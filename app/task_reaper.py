@@ -228,48 +228,64 @@ def assign_windows_job(task_id: str, pid: int) -> None:
 
     The spawn must be CREATE_SUSPENDED: assign BEFORE the first
     instruction runs, then resume, so no grandchild can be born
-    outside the job (D-C3-4's race). No-op off Windows.
+    outside the job (D-C3-4's race). Any failure terminates the frozen
+    child and raises, making the launch transactional. No-op off Windows.
     """
     if not IS_WINDOWS:  # pragma: no cover - platform guard
         return
+    kernel = ctypes.windll.kernel32
+    job = None
+    proc = None
+    stage = 'CreateJobObjectW'
     try:  # pragma: no cover - Windows only, proved natively
-        kernel = ctypes.windll.kernel32
         job = kernel.CreateJobObjectW(None, None)
         if not job:
-            return
+            raise OSError('CreateJobObjectW returned no handle')
         info = _JobObjectExtendedLimitInformation()
         info.BasicLimitInformation.LimitFlags = 0
+        stage = 'SetInformationJobObject'
         if not kernel.SetInformationJobObject(
             job,
             _JOB_OBJECT_ASSIGNED_PROCESS,
             ctypes.byref(info),
             ctypes.sizeof(info),
         ):
-            kernel.CloseHandle(job)
-            return
+            raise OSError('SetInformationJobObject failed')
+        stage = 'OpenProcess'
         proc = kernel.OpenProcess(_PROCESS_ALL_ACCESS, False, pid)
         if not proc:
-            kernel.CloseHandle(job)
-            return
-        ok = kernel.AssignProcessToJobObject(job, proc)
+            raise OSError('OpenProcess returned no handle')
+        stage = 'AssignProcessToJobObject'
+        if not kernel.AssignProcessToJobObject(job, proc):
+            raise OSError('AssignProcessToJobObject failed')
         kernel.CloseHandle(proc)
-        if not ok:
-            kernel.CloseHandle(job)
-            return
+        proc = None
+        stage = 'resume'
         psutil.Process(pid).resume()  # lift the CREATE_SUSPENDED
-        _WIN_JOBS.setdefault(task_id, []).append(job)
-        logger.info(
-            'Task %s agent pid %d assigned to its job object',
-            task_id[:8],
-            pid,
-        )
-    except Exception:
-        logger.warning(
-            'Job-object assign failed for task %s pid %s',
-            task_id[:8],
-            pid,
-            exc_info=True,
-        )
+    except Exception as exc:
+        if proc:
+            kernel.CloseHandle(proc)
+        if job:
+            kernel.CloseHandle(job)
+        try:
+            psutil.Process(pid).terminate()
+        except psutil.NoSuchProcess:
+            pass
+        except Exception:
+            logger.warning(
+                'Failed to terminate aborted agent pid %s',
+                pid,
+                exc_info=True,
+            )
+        raise RuntimeError(
+            f'Windows agent launch failed during {stage} for pid {pid}: {exc}'
+        ) from exc
+    _WIN_JOBS.setdefault(task_id, []).append(job)
+    logger.info(
+        'Task %s agent pid %d assigned to its job object',
+        task_id[:8],
+        pid,
+    )
 
 
 def _terminate_windows_jobs(task_id: str) -> int:
