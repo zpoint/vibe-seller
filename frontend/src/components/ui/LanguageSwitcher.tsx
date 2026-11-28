@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { saveLanguagePreference } from '../../i18n'
+import { Tooltip } from './Tooltip'
 
 export function LanguageSwitcher() {
   const { i18n, t } = useTranslation()
@@ -12,12 +13,14 @@ export function LanguageSwitcher() {
   }
 
   return (
-    <button
-      onClick={toggleLanguage}
-      className="px-2 py-1 text-xs font-medium text-gray-600 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 rounded transition-colors whitespace-nowrap shrink-0"
-      title={t('language.title')}
-    >
-      {currentLang === 'zh' ? 'EN' : '中文'}
-    </button>
+    <Tooltip label={t('language.title')}>
+      <button
+        type="button"
+        onClick={toggleLanguage}
+        className="inline-flex h-6 min-w-6 items-center justify-center whitespace-nowrap rounded-md bg-gray-100 px-2 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-200 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
+      >
+        {currentLang === 'zh' ? 'EN' : '中文'}
+      </button>
+    </Tooltip>
   )
 }
