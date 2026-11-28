@@ -13,9 +13,11 @@ from unittest import mock
 
 import pytest
 
+from app.browser import vendor_creds
 from app.browser.adapters import adspower as ads_client
 from app.browser.adapters.adspower import AdsPowerClient
 import app.browser.adapters.adspower_backend as ads_backend
+from app.browser.adapters.adspower_backend import ADSPOWER_VENDOR
 from app.browser.adapters.adspower_common import KernelProcess
 from app.browser.inject.client import OpenedStore, StoreRef
 from app.browser.inject.errors import (
@@ -134,6 +136,53 @@ async def test_wrong_key_error_text_hides_the_key(api, caplog):
     with pytest.raises(AccountMismatch):
         await c.list_stores()
     assert 'very-secret-key-xyz' not in caplog.text
+
+
+async def test_only_the_vendor_prefixed_config_key_authenticates(api):
+    # A neutral ``api_key`` is accepted as opaque store config, but the
+    # client's credential contract is ``<vendor>_<field>`` only.
+    plain = AdsPowerClient({'api_key': _KEY})
+    plain._port = api.port
+    plain._read_port = lambda: api.port
+    with pytest.raises(LoginRequired):
+        await plain.list_stores()
+
+    # When both names are present the prefixed value wins; the neutral
+    # value is neither a fallback nor an override.
+    c = AdsPowerClient({
+        'api_key': 'plain-value-must-not-be-used',
+        'adspower_api_key': _KEY,
+    })
+    c._port = api.port
+    c._read_port = lambda: api.port
+    assert len(await c.list_stores()) == 2
+
+
+async def test_machine_credential_overrides_per_store_config(
+    api, async_db_session
+):
+    # The supported UI saves ONE machine login. Injection deliberately
+    # replaces a stale per-store prefixed value with that account's key.
+    machine_key = 'machine-credential-canary-9876'
+    api.api_key = machine_key
+    await vendor_creds.save_credentials(
+        async_db_session, ADSPOWER_VENDOR, {'api_key': machine_key}
+    )
+    cfg = {
+        'api_key': 'plain-value-must-not-be-used',
+        'adspower_api_key': 'stale-per-store-value',
+    }
+    await vendor_creds.inject_vendor_config(
+        cfg, async_db_session, ADSPOWER_VENDOR
+    )
+    assert cfg == {
+        'api_key': 'plain-value-must-not-be-used',
+        'adspower_api_key': machine_key,
+    }
+    c = AdsPowerClient(cfg)
+    c._port = api.port
+    c._read_port = lambda: api.port
+    assert len(await c.list_stores()) == 2
 
 
 # ── list paging + parsing ────────────────────────────────────────────

@@ -132,6 +132,22 @@ class ZiniaoBackend(BrowserBackend):
         self._socket_port: int | None = None
 
     async def start(self, browser_config: dict) -> BrowserSessionInfo:
+        """Start this store, cleaning up its env if any launch stage fails.
+
+        BrowserManager discards a failed backend before the immediate retry,
+        so the backend itself must close a half-started proxy and this store's
+        env. ``stop`` only sends this profile's stopBrowser payload; it never
+        stops another store or the shared Ziniao client.
+        """
+        try:
+            return await self._start(browser_config)
+        except BaseException:
+            # Preserve the launch error (including cancellation); stop() is
+            # best-effort and already guards each cleanup phase.
+            await self.stop(BrowserSessionInfo())
+            raise
+
+    async def _start(self, browser_config: dict) -> BrowserSessionInfo:
         # Credentials come from ZiniaoAccount (injected by BrowserManager)
         company = browser_config.get('company', '')
         username = browser_config.get('username', '')
