@@ -274,7 +274,10 @@ Tools (`tools/call` → `params.name`, `params.arguments`): `list_stores`,
 `browser`, `manage_ziniao_account`, `manage_profile`, `app_settings`,
 `manage_email_account`, `manage_chat_bot`, `manage_ticktick`) — one
 tool per resource with an `action` enum, so the
-list stays usable in a client's context. `manage_store` `create`
+list stays usable in a client's context. `manage_store` advertises its
+`browser_backend` choices from the live vendor registry (including registered
+plugin vendors), and `browser_oauth` is the selected vendor's profile reference,
+not a Ziniao-only field. `manage_store` `create`
 records only the platforms and countries it is given: leave them out
 and the store has none (there is no `amazon` / `US` default). Every mutating tool calls the
 REST route handlers, so the task state machine, the plan lifecycle and the

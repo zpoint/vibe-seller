@@ -219,7 +219,7 @@ curl -sS http://127.0.0.1:7777/api/mcp \
 | `update_schedule` | Edit a schedule, pause/resume it, or re-plan it. |
 | `delete_schedule` | Delete a schedule (its fired tasks are kept; an in-flight planner is stopped, never left parked). |
 | `run_schedule` | Fire a schedule now, outside its cron. Refused while its plan is not ready; fires a paused schedule too (get your user's go-ahead first). |
-| `manage_store` | Stores: list/get/create/update/delete, and a store's browser bookmarks (Settings → Stores). |
+| `manage_store` | Stores: list/get/create/update/delete, and a store's browser bookmarks (Settings → Stores). `browser_backend` choices come from the live vendor registry, and `browser_oauth` is the selected vendor's profile reference. |
 | `browser` | Start a browser session a task uses (store main / aux / store-less web); the Ziniao Windows launcher download URL. |
 | `manage_ziniao_account` | Ziniao accounts: CRUD, list their browser profiles (Ziniao is relaunched in WebDriver mode first when it is not answering). |
 | `manage_profile` | AI profiles: CRUD, set the default, validate (one tiny real model call), provider presets. |
