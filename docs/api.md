@@ -42,9 +42,10 @@ UI's edit forms read (the profile list's `env` with
 `secret`). Non-JSON responses (SSE, file downloads) pass untouched.
 The write side holds too: a mask a caller sends back through an
 update route (`PUT /api/profiles/{id}`, `PUT /api/chat-bots/{id}`,
-`PUT /api/vision/config`, email/Ziniao account updates) is recognised
-as an echo of the read and the stored secret is kept; a mask on a
-create-style route is a 400, never a stored `****`.
+`PUT /api/vision/config`, `PUT /api/stores/{store_id}` for nested
+`browser_config` secrets such as `adspower_api_key`, and email/Ziniao
+account updates) is recognised as an echo of the read and the stored
+secret is kept; a mask on a create-style route is a 400, never a stored `****`.
 
 
 ## `secrets.py` — Stored secrets are write-only, for every caller
