@@ -48,7 +48,7 @@ jobs:
               foreach ($path in $paths) {
                 $text = $text.Replace($path, '<workspace>')
               }
-              $text = $text -replace '(?m)^\s*hostname="[^"]*"', ' hostname="<windows-runner>"'
+              $text = $text -replace 'hostname="[^"]*"', 'hostname="<windows-runner>"'
               [IO.File]::WriteAllText($_.FullName, $text)
             }
           }
