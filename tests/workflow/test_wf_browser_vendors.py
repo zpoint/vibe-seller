@@ -38,6 +38,7 @@ from app.models.store import Store
 import app.plugins as plugins_mod
 from app.plugins import ExtensionContext, Plugin, reset_for_tests
 import app.routers.tasks as tasks_mod
+from tests.workflow.test_wf_agent_mcp import call_tool, tool_definition
 
 pytestmark = pytest.mark.workflow
 
@@ -141,6 +142,38 @@ async def test_fake_vendor_appears_in_the_generic_surface(
     meta = next(v for v in r.json() if v['key'] == 'fakevendor')
     assert meta['account_cardinality'] == 'single'
     assert meta['credential_fields'][1]['secret'] is True
+
+
+async def test_fake_vendor_is_advertised_by_mcp_store_tool(
+    admin_client, fake_vendor
+):
+    """The MCP backend choices track the registry behind the UI picker."""
+    ui_vendors = (await admin_client.get('/api/browser-vendors')).json()
+    assert 'fakevendor' in [vendor['key'] for vendor in ui_vendors]
+
+    definition = await tool_definition(admin_client, 'manage_store')
+    choices = definition['inputSchema']['properties']['browser_backend']['enum']
+    assert 'fakevendor' in choices
+
+
+async def test_mcp_manage_store_creates_fake_vendor_store(
+    admin_client, fake_vendor
+):
+    """A plugin vendor can be created over MCP without launching its client."""
+    created, envelope = await call_tool(
+        admin_client,
+        'manage_store',
+        {
+            'action': 'create',
+            'name': 'MCP FakeVendor Store',
+            'browser_backend': 'fakevendor',
+            'browser_oauth': 'fv-ref-a',
+        },
+    )
+    assert envelope['isError'] is False
+    store = created['created']
+    assert store['browser_backend'] == 'fakevendor'
+    assert store['browser_oauth'] == 'fv-ref-a'
 
 
 async def test_fake_vendor_credentials_roundtrip(admin_client, fake_vendor):
@@ -389,6 +422,60 @@ async def test_fake_vendor_lists_stores_through_generic_route(
     assert body[1]['ref'] == ''
     assert body[2]['available'] is False
     assert body[2]['unavailable_reason'] == 'no device'
+
+
+@pytest.mark.parametrize(
+    'stage',
+    [
+        'ensure_running',
+        'ensure_logged_in',
+        'list_stores',
+    ],
+)
+@pytest.mark.parametrize(
+    'error',
+    [
+        ClientNotRunning('start the client, then refresh'),
+        LoginRequired('log into the client, then refresh'),
+        PlanRequired('upgrade to a plan with local API access'),
+        ApiNotEnabled('enable the local API in client settings'),
+        AccountMismatch('client account does not match the saved account'),
+    ],
+    ids=lambda error: type(error).__name__,
+)
+async def test_every_picker_stage_maps_the_shared_error_taxonomy(
+    admin_client, fake_vendor, stage, error
+):
+    """An actionable failure is structured at whichever stage raises it."""
+    _client_behavior()
+    setattr(_CLIENT, stage, mock.AsyncMock(side_effect=error))
+
+    r = await admin_client.get('/api/browser-vendors/fakevendor/stores')
+
+    assert r.status_code == 502, f'{stage}/{type(error).__name__}: {r.text}'
+    expected = {
+        'status': type(error).code.lower(),
+        'message': str(error),
+    }
+    if stage == 'ensure_logged_in' and isinstance(error, LoginRequired):
+        # Preserve the picker's historical login-required response shape.
+        expected = {'status': 'login_required'}
+    assert json.loads(r.json()['detail']) == expected
+
+
+@pytest.mark.parametrize('stage', ['ensure_running', 'ensure_logged_in'])
+async def test_twist_non_taxonomy_stage_errors_still_propagate(
+    admin_client, fake_vendor, stage
+):
+    """Only the shared taxonomy is mapped; client bugs stay server errors."""
+    _client_behavior()
+    setattr(
+        _CLIENT,
+        stage,
+        mock.AsyncMock(side_effect=RuntimeError('a client bug')),
+    )
+    with pytest.raises(RuntimeError, match='a client bug'):
+        await admin_client.get('/api/browser-vendors/fakevendor/stores')
 
 
 async def test_fake_vendor_list_error_codes_are_structured(

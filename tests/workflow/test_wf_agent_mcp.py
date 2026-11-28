@@ -81,6 +81,15 @@ async def rpc(client, method, params=None, request_id=1):
     return await client.post(MCP_PATH, json=payload)
 
 
+async def tool_definition(client, name):
+    """Return one tool's advertised definition from ``tools/list``."""
+    r = await rpc(client, 'tools/list')
+    assert r.status_code == 200, r.text
+    return next(
+        tool for tool in r.json()['result']['tools'] if tool['name'] == name
+    )
+
+
 async def call_tool(client, name, arguments=None):
     """Call one MCP tool; return (parsed result, raw envelope).
 

@@ -781,10 +781,10 @@ deserves the same pause: check with your user first.
 | `action` | string | Required. `list`, `get`, `create`, `update`, `delete` or `bookmarks`. |
 | `store_id` | string | The store, for `get`/`update`/`delete`/`bookmarks`. |
 | `name` | string | Store name; required for `create`. |
-| `browser_backend` | string | `create` only: `chrome` (default) or `ziniao`. |
+| `browser_backend` | string | `create` only: a registered browser backend advertised by `tools/list` (default `chrome`). |
 | `browser_config` | object | `create`/`update`: e.g. `{"proxy_server": …, "proxy_bypass": …}` for chrome. |
 | `ziniao_account_id` | string | `create`, ziniao stores: the account id. |
-| `browser_oauth` | string | `create`, ziniao stores: the profile oauth from `manage_ziniao_account(browsers)`. |
+| `browser_oauth` | string | `create`: the browser profile reference/oauth from the vendor picker, for vendors that bind a profile. |
 | `platforms` | list | `create`/`update`: marketplaces, default `['amazon']`. |
 | `countries` | list | `create`/`update`: countries, default `['US']`. |
 | `platform_countries` | object | `create`/`update`: per-marketplace countries, e.g. `{"amazon": ["US","AE"]}`. |
