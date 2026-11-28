@@ -114,8 +114,8 @@ class TestStoreCrud:
         r = await admin_client.post('/api/stores', json={'name': 'my_shop'})
         assert r.status_code == 409
         detail = r.json()['detail']
-        assert 'My Shop' in detail  # names the existing colliding store
-        assert 'my-shop' in detail  # names the shared folder slug
+        assert detail['store_name'] == 'My Shop'  # existing colliding store
+        assert detail['slug'] == 'my-shop'  # shared folder slug
 
     async def test_recreate_same_name_starts_fresh(
         self, admin_client, mock_workspace
