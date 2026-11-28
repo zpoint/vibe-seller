@@ -29,6 +29,7 @@ src/
       StepIcon.tsx            # Step status icon
       CollapsibleSection.tsx  # Collapsible markdown section
       LanguageSwitcher.tsx    # EN/ZH toggle button
+      Tooltip.tsx             # Hover/focus tooltip; role=tooltip + aria-describedby, no duplicate accessible name
       WsFileItem.tsx          # Workspace file tree item
       index.ts                # Barrel re-export
     conversation/

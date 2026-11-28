@@ -109,7 +109,7 @@ describe('landing on "/"', () => {
               : undefined,
     })
     expect(router.state.location.pathname).toBe('/stores/store-a')
-    await act(async () => { fireEvent.click(screen.getByTitle('Sign Out')) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Sign Out' })) })
     fireEvent.change(screen.getByPlaceholderText('Username or email'), { target: { value: 'admin' } })
     fireEvent.change(screen.getByPlaceholderText('Enter your password'), { target: { value: 'pw' } })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /sign in/i })) })
