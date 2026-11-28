@@ -71,6 +71,7 @@ from app.api_tokens import TOKEN_PREFIX
 from app.database import async_session
 from app.models.chat_bot import ChatBot
 from app.models.email_account import EmailAccount
+from app.models.store import Store
 from app.models.ziniao_account import ZiniaoAccount
 from app.routers.dida365_oauth import load_backend_config
 from app.utils.crypto import decrypt_password
@@ -234,6 +235,21 @@ async def _stored_ziniao_password(
     return {'password': decrypt_password(account.encrypted_password)}
 
 
+async def _stored_store_browser_config(
+    match: dict[str, str], body: dict
+) -> StoredMap:
+    """The stored backend config, whose nested fields may be secrets."""
+    async with async_session() as db:
+        store = await db.get(Store, match['store_id'])
+    if store is None:
+        return {}
+    return {
+        'browser_config': (
+            json.loads(store.browser_config) if store.browser_config else {}
+        )
+    }
+
+
 async def _stored_dida_secret(match: dict[str, str], body: dict) -> StoredMap:
     """The stored (decrypted) Dida365 OAuth client secret."""
     enc = load_backend_config('dida365').get('client_secret_enc')
@@ -269,6 +285,14 @@ RESTORE_RULES: tuple[RestoreRule, ...] = (
         {'PUT'},
         '/api/ziniao-accounts/{account_id}',
         _stored_ziniao_password,
+    ),
+    # Stores — browser_config is backend-specific, so secret fields are
+    # nested rather than named by StoreUpdate. Restore an echoed mask
+    # against the same nested shape before the route replaces the JSON.
+    _rule(
+        {'PUT'},
+        '/api/stores/{store_id}',
+        _stored_store_browser_config,
     ),
     # Browser vendors — the generic machine-login upsert (one rule for
     # every vendor; the route reads the registry). Like the yuehulian
