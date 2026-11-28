@@ -98,12 +98,17 @@ async def _refuse_taken_slug(
             continue
         raise HTTPException(
             status_code=409,
-            detail=(
-                f'Name collides with existing store {other_name!r}: '
-                f'both reduce to the same folder name {slug!r} '
-                '(names are slugified to ASCII for on-disk paths). '
-                'Choose a different name.'
-            ),
+            detail={
+                'code': 'store_name_collision',
+                'store_name': other_name,
+                'slug': slug,
+                'message': (
+                    f'Name collides with existing store {other_name!r}: '
+                    f'both reduce to the same folder name {slug!r} '
+                    '(names are slugified to ASCII for on-disk paths). '
+                    'Choose a different name.'
+                ),
+            },
         )
 
 
@@ -182,10 +187,17 @@ async def _refuse_duplicate_binding(
     if existing is not None:
         raise HTTPException(
             status_code=409,
-            detail=(
-                f'This browser profile is already bound to store {existing!r}. '
-                'Select a different profile or delete the existing store first.'
-            ),
+            detail={
+                'code': 'browser_profile_already_bound',
+                'store_name': existing,
+                # Non-i18n API clients keep a human-readable fallback; the
+                # web UI translates the stable code and interpolates the name.
+                'message': (
+                    'This browser profile is already bound to store '
+                    f'{existing!r}. Select a different profile or delete the '
+                    'existing store first.'
+                ),
+            },
         )
 
 
@@ -227,13 +239,13 @@ async def create_store(
         ):
             raise HTTPException(
                 status_code=409,
-                detail=json.dumps({
-                    'status': 'account_changed',
+                detail={
+                    'code': 'account_changed',
                     'message': (
                         'The vendor account changed during store creation; '
                         'select the store again.'
                     ),
-                }),
+                },
             )
         await _refuse_taken_slug(db, data.name)
         await _refuse_duplicate_binding(db, data)

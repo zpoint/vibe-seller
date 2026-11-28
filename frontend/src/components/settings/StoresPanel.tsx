@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api } from '../../api'
+import { api, storeErrorMessage } from '../../api'
 import { StoreForm } from '../StoreForm'
 import type { EmailAccount, Store, StoreEmailLink } from '../../types'
 
@@ -47,7 +47,7 @@ export function StoresPanel({ stores, loadStores, emailAccounts, loadEmailAccoun
       setEditingStore(null)
       loadStores()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Update failed')
+      setError(e instanceof Error ? storeErrorMessage(e, t) : 'Update failed')
     }
   }
 

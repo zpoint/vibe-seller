@@ -98,8 +98,8 @@ store creation, store deletion, and both the generic and legacy credential
 save routes. Creation snapshots the opaque stored (still encrypted) values
 before waiting for that lock and revalidates them after acquiring it; if
 the account changed in flight it creates nothing and returns
-`409 {status: "account_changed", message}` so the user selects the profile
-again. Deleting the vendor's LAST bound store deletes only its declared
+`409 {detail: {code: "account_changed", message}}` so the user selects the
+profile again. Deleting the vendor's LAST bound store deletes only its declared
 credential fields in the same database transaction as the store delete;
 unrelated settings such as the client path survive. `multi` / `none`
 vendors and `single` vendors without stored credential fields do not enter
