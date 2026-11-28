@@ -103,7 +103,11 @@ class TestCreate:
         assert (await _create(admin_client, first)).status_code == 200
         r = await _create(admin_client, second)
         assert r.status_code == 409
-        assert 'Name collides with existing store' in r.json()['detail']
+        detail = r.json()['detail']
+        assert detail['code'] == 'store_name_collision'
+        assert detail['store_name'] == first
+        assert detail['slug']
+        assert 'Name collides with existing store' in detail['message']
 
 
 class TestRename:
