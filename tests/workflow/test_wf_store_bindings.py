@@ -37,9 +37,9 @@ async def test_duplicate_external_binding_is_rejected(admin_client, backend):
     assert first.status_code == 200
     assert duplicate.status_code == 409, duplicate.text
     detail = duplicate.json()['detail']
-    assert isinstance(detail, str)
-    assert 'Original store' in detail
-    assert 'already bound' in detail
+    assert detail['code'] == 'browser_profile_already_bound'
+    assert detail['store_name'] == 'Original store'
+    assert 'already bound' in detail['message']
     stores = (await admin_client.get('/api/stores')).json()
     assert [store['name'] for store in stores] == ['Original store']
 
@@ -117,11 +117,12 @@ async def test_machine_login_scope_ignores_account_metadata(admin_client):
     assert duplicate.status_code == 409
 
 
-async def test_duplicate_binding_409_detail_is_plain_ui_safe_text(admin_client):
-    """storeCreateError displays ordinary details verbatim, not raw JSON."""
+async def test_duplicate_binding_409_detail_is_typed_and_ui_safe(admin_client):
+    """The UI translates the code and never has to parse English prose."""
+    existing_name = 'Readable <store> & "example"'
     await admin_client.post(
         '/api/stores',
-        json=_payload('Readable store', 'wenmai', 'profile-001'),
+        json=_payload(existing_name, 'wenmai', 'profile-001'),
     )
     response = await admin_client.post(
         '/api/stores',
@@ -129,9 +130,11 @@ async def test_duplicate_binding_409_detail_is_plain_ui_safe_text(admin_client):
     )
 
     assert response.status_code == 409
-    detail = response.json()['detail']
-    assert detail == (
-        "This browser profile is already bound to store 'Readable store'. "
-        'Select a different profile or delete the existing store first.'
-    )
-    assert not detail.lstrip().startswith(('{', '['))
+    assert response.json()['detail'] == {
+        'code': 'browser_profile_already_bound',
+        'store_name': existing_name,
+        'message': (
+            f'This browser profile is already bound to store {existing_name!r}. '
+            'Select a different profile or delete the existing store first.'
+        ),
+    }

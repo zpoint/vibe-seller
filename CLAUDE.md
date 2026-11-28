@@ -134,6 +134,20 @@ UI's behaviour. See [.claude/skills/debug-store/SKILL.md § Reproduce what
 the FRONTEND sends](.claude/skills/debug-store/SKILL.md) for the queries
 and the post-hoc verification (task row + `ps eww` on the agent).
 
+## Same-server frontend/backend contracts
+
+The built frontend and backend ship together and are served by the same
+backend version. For these internal API contracts, migrate both sides and
+their tests in one change, deleting superseded response branches and tests.
+Do not add compatibility shims for hypothetical old clients, failed upgrades,
+or unsupported or rare deployment scenarios; choose the smallest direct
+implementation. A structured error's human `message` is its current API
+fallback, not a legacy-response path.
+
+This rule is scoped to same-server application contracts. Explicitly versioned
+external runtime assets and plugin/public interfaces keep their own documented
+compatibility rules.
+
 ## Fix from design, not from symptom
 
 When given a bug or failing test, **review the design that produced it

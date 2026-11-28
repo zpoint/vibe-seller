@@ -452,6 +452,8 @@
     "yuehulianLoginSaving": "保存中...",
     "yuehulianLoginAllRequired": "团队名称、子账号和密码均必填。",
     "createStoreFailed": "创建店铺失败：{{msg}}",
+    "browserProfileAlreadyBound": "这个浏览器环境已绑定店铺「{{name}}」。请选择其他环境，或先删除已绑定的店铺。",
+    "storeAccountChanged": "创建店铺期间，浏览器账号发生了变化。请重新选择店铺。",
     "creatingStore": "创建中…",
     "storeNameCollision": "这个名称与已有店铺「{{name}}」冲突：两者用于保存店铺文件的名称都是「{{slug}}」。请换一个名称。",
     "ziniaoLoading": "正在加载店铺列表...",
