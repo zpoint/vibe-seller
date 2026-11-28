@@ -357,9 +357,7 @@ async def test_create_racing_last_delete_revalidates_account(
 
     assert deleted.status_code == 200
     assert raced_create.status_code == 409
-    assert json.loads(raced_create.json()['detail'])['status'] == (
-        'account_changed'
-    )
+    assert raced_create.json()['detail']['code'] == 'account_changed'
     stores = (await admin_client.get('/api/stores')).json()
     assert [store['name'] for store in stores] == []
     status = (

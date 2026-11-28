@@ -40,7 +40,10 @@ async def test_a_name_with_another_stores_slug_is_refused():
     with pytest.raises(HTTPException) as err:
         await stores._refuse_taken_slug(db, 'acme!')
     assert err.value.status_code == 409
-    assert "'acme'" in err.value.detail
+    detail = err.value.detail
+    assert detail['code'] == 'store_name_collision'
+    assert detail['store_name'] == 'Acme'
+    assert detail['slug'] == 'acme'
 
 
 async def test_an_identical_name_is_refused():
