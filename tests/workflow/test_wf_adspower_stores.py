@@ -157,6 +157,8 @@ async def test_mcp_manage_store_still_rejects_an_unknown_vendor(admin_client):
     assert r.json()['error']['code'] == -32602
     assert 'not-registered' in r.json()['error']['message']
     assert (await admin_client.get('/api/stores')).json() == []
+
+
 async def test_masked_prefixed_key_echo_preserves_auth(
     admin_client, override_async_session, fake_adspower_api
 ):
