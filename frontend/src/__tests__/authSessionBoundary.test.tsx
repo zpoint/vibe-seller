@@ -64,7 +64,7 @@ describe('login request boundary', () => {
     const { fetchMock } = await bootApp({
       route: url => url === '/api/auth/login' ? response.promise : route(url),
     })
-    await act(async () => { fireEvent.click(screen.getByTitle('Sign Out')) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Sign Out' })) })
     await settle()
 
     const identifier = screen.getByPlaceholderText('Username or email')
@@ -95,7 +95,7 @@ describe('login request boundary', () => {
         return route(url)
       },
     })
-    await act(async () => { fireEvent.click(screen.getByTitle('Sign Out')) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Sign Out' })) })
     await settle()
     await signInB()
     expect(screen.getByText('user-b', { exact: false })).toBeInTheDocument()
@@ -235,7 +235,7 @@ describe('cross-user sensitive-state teardown', () => {
     const oldSource = sources[0]
 
     if (path === 'logout') {
-      await act(async () => { fireEvent.click(screen.getByTitle('Sign Out')) })
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Sign Out' })) })
     } else {
       act(() => { window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT)) })
     }
