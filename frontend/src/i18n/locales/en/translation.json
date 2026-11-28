@@ -450,6 +450,8 @@
     "yuehulianLoginSaving": "Saving...",
     "yuehulianLoginAllRequired": "Team name, sub-account and password are all required.",
     "createStoreFailed": "Couldn't create store: {{msg}}",
+    "browserProfileAlreadyBound": "This browser profile is already bound to store “{{name}}”. Select a different profile or delete the existing store first.",
+    "storeAccountChanged": "The vendor account changed while the store was being created. Select the store again.",
     "creatingStore": "Creating…",
     "storeNameCollision": "This name conflicts with “{{name}}”: both use “{{slug}}” for the store's files. Choose a different name.",
     "ziniaoLoading": "Loading store profiles...",

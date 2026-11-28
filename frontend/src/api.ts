@@ -44,27 +44,46 @@ const handleResponse = async (r: Response, requestGeneration: number) => {
   return r.json()
 }
 
-// Friendly message for a failed store-create (POST /api/stores). Shows the
-// backend detail verbatim — a create 409 names the existing store whose
-// folder slug collides (distinct display names can reduce to the same
-// on-disk slug), which a generic "name taken" hid. The account-changed race
-// is the one structured detail: show its human message instead of raw JSON.
-// Pure (no alert) so the UI layer decides how to surface it.
+// Store API errors: stable structured codes are localized here, never matched
+// against English prose. Ordinary plain-text server errors pass through.
+// Pure (no alert) so each UI layer decides how to surface the result.
+export function storeErrorMessage(
+  e: unknown,
+  t: (k: string, o?: Record<string, unknown>) => string,
+): string {
+  const value = (e as { detail?: unknown } | null)?.detail
+  const detail = value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null
+  const code = detail?.code
+  if (
+    code === 'browser_profile_already_bound' &&
+    typeof detail?.store_name === 'string'
+  ) {
+    return t('settings.browserProfileAlreadyBound', {
+      name: detail.store_name,
+    })
+  }
+  if (
+    code === 'store_name_collision' &&
+    typeof detail?.store_name === 'string' &&
+    typeof detail?.slug === 'string'
+  ) {
+    return t('settings.storeNameCollision', {
+      name: detail.store_name,
+      slug: detail.slug,
+    })
+  }
+  if (code === 'account_changed') return t('settings.storeAccountChanged')
+  return e instanceof Error ? e.message : ''
+}
+
+// Friendly message for a failed store-create (POST /api/stores).
 export function storeCreateError(
   e: unknown,
   t: (k: string, o?: Record<string, unknown>) => string,
 ): string {
-  const raw = e instanceof Error ? e.message : ''
-  let msg = raw
-  try {
-    const detail = JSON.parse(raw)
-    if (detail?.status === 'account_changed' && typeof detail.message === 'string') {
-      msg = detail.message
-    }
-  } catch {
-    // Ordinary backend details are already plain text and stay verbatim.
-  }
-  return t('settings.createStoreFailed', { msg })
+  return t('settings.createStoreFailed', { msg: storeErrorMessage(e, t) })
 }
 
 const jsonInit = (method: string, body?: unknown): RequestInit => ({

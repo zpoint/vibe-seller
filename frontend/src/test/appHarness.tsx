@@ -89,7 +89,7 @@ export async function bootApp(opts: BootOptions = {}) {
   }
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     const body = respond(url, init)
-    if (body instanceof Promise) return body
+    if (body instanceof Promise || body instanceof Response) return body
     return { ok: true, status: 200, json: async () => body, blob: async () => new Blob() } as unknown as Response
   })
   vi.stubGlobal('fetch', fetchMock)

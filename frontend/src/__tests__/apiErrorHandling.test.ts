@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { api, storeCreateError } from '../api'
+import { api, storeCreateError, storeErrorMessage } from '../api'
 
 const mockFetch = vi.fn()
 global.fetch = mockFetch
@@ -123,13 +123,36 @@ describe('storeCreateError', () => {
   const t = (key: string, opts?: Record<string, unknown>) =>
     opts ? `${key}:${JSON.stringify(opts)}` : key
 
-  it('surfaces the 409 detail verbatim (names the colliding store, not a generic message)', () => {
-    const detail =
-      "Name collides with existing store 'other-shop': both reduce to " +
-      "the same folder name 'shop'. Choose a different name."
-    const e = Object.assign(new Error(detail), { status: 409 })
+  it('passes through an ordinary plain-text server error', () => {
+    const e = Object.assign(new Error('Store creation failed'), {
+      status: 409,
+      detail: 'Store creation failed',
+    })
     expect(storeCreateError(e, t)).toBe(
-      `settings.createStoreFailed:${JSON.stringify({ msg: detail })}`
+      'settings.createStoreFailed:{"msg":"Store creation failed"}',
+    )
+  })
+
+  it('translates a typed store-name collision with its existing localized copy', () => {
+    const e = Object.assign(new Error('Request failed (409)'), {
+      status: 409,
+      detail: {
+        code: 'store_name_collision', store_name: 'Existing <Store>',
+        slug: 'existing', message: 'English API fallback',
+      },
+    })
+    expect(storeCreateError(e, t)).toBe(
+      `settings.createStoreFailed:${JSON.stringify({
+        msg: `settings.storeNameCollision:${JSON.stringify({
+          name: 'Existing <Store>', slug: 'existing',
+        })}`,
+      })}`,
+    )
+    // The rename form uses the unwrapped helper for the same backend code.
+    expect(storeErrorMessage(e, t)).toBe(
+      `settings.storeNameCollision:${JSON.stringify({
+        name: 'Existing <Store>', slug: 'existing',
+      })}`,
     )
   })
 
@@ -138,23 +161,30 @@ describe('storeCreateError', () => {
     expect(storeCreateError(e, t)).toBe('settings.createStoreFailed:{"msg":"boom"}')
   })
 
-  it('shows the human message for an account_changed race', () => {
-    const message =
-      'The vendor account changed during store creation; select the store again.'
-    const e = Object.assign(
-      new Error(JSON.stringify({ status: 'account_changed', message })),
-      { status: 409 },
-    )
+  it('translates a duplicate binding and interpolates the existing store name', () => {
+    const name = `Existing <Store> & "A"`
+    const e = Object.assign(new Error('Request failed (409)'), {
+      status: 409,
+      detail: {
+        code: 'browser_profile_already_bound',
+        store_name: name,
+        message: 'English API fallback',
+      },
+    })
     expect(storeCreateError(e, t)).toBe(
-      `settings.createStoreFailed:${JSON.stringify({ msg: message })}`
+      `settings.createStoreFailed:${JSON.stringify({
+        msg: `settings.browserProfileAlreadyBound:${JSON.stringify({ name })}`,
+      })}`,
     )
   })
 
-  it('leaves other structured JSON errors verbatim', () => {
-    const detail = JSON.stringify({ status: 'one_account', message: 'raw detail' })
-    const e = Object.assign(new Error(detail), { status: 409 })
+  it('translates the structured account_changed race', () => {
+    const e = Object.assign(new Error('Request failed (409)'), {
+      status: 409,
+      detail: { code: 'account_changed', message: 'English API fallback' },
+    })
     expect(storeCreateError(e, t)).toBe(
-      `settings.createStoreFailed:${JSON.stringify({ msg: detail })}`
+      'settings.createStoreFailed:{"msg":"settings.storeAccountChanged"}',
     )
   })
 
