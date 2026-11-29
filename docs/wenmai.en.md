@@ -17,11 +17,11 @@ Not using Wenmai? Skip this page; Vibe Seller supports other browsers too — se
 
 ## Create and authorise a sub-account
 
-**You do not need to register a separate company.** Create a sub-account under your existing main account, authorise its stores, and use that sub-account's login details in Vibe Seller. The form is called **enterprise login** and asks for company name + company username + sub-account password; do not use the main account's phone-number login directly.
+Wenmai uses the **enterprise login**: company name + company username + sub-account password. Create a sub-account under your existing main account, authorise its stores, and use that sub-account's login details in Vibe Seller. Enter the company name exactly as shown by the client.
 
 1. In the Wenmai client, as the admin, open **团队管理 → 成员** (Team management → Members) and create a sub-account.
 2. Under **店铺权限** (store permissions), tick the stores this sub-account may operate. A sub-account only sees the stores authorised to it — authorise none and it lists zero stores in Vibe Seller. If devices (network environments) need their own grant, tick those here too.
-3. Write down three things: the **company name shown by the client**, the **sub-account username**, and the **sub-account password**. That is what you fill into Vibe Seller. A company account usually shows a company name; if a personal main account shows its phone number, use the value shown by the client — no separate company registration is needed.
+3. Write down three things: the **company name shown by the client**, the **sub-account username**, and the **sub-account password**. That is what you fill into Vibe Seller.
 
 ## Bind a device to each store
 
@@ -39,7 +39,7 @@ When creating a store, pick Wenmai as the browser backend — the same form as Z
 
 | Field | What it is |
 |---|---|
-| Company name | The company identifier actually shown by the Wenmai client; if a personal main account shows its phone number, use the displayed value |
+| Company name | The company identifier actually shown by the Wenmai client |
 | Company username | The sub-account's username |
 | Company password | That sub-account's password |
 
