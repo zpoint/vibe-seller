@@ -1,5 +1,5 @@
 ---
-description: One page for connecting Wenmai (稳卖) to Vibe Seller — download, create an enterprise sub-account with store permissions, bind a device to each store, what to fill in, one account per machine, and how to read the common statuses and errors.
+description: One page for connecting Wenmai (稳卖) to Vibe Seller — download, create and authorise a sub-account under your main account, bind a device to each store, what to fill in, one account per machine, and how to read the common statuses and errors.
 ---
 
 # Wenmai (稳卖): Setup Guide
@@ -15,13 +15,16 @@ Not using Wenmai? Skip this page; Vibe Seller supports other browsers too — se
 1. Open the official site <https://www.wenmai-ai.com>, download the client for your system (Windows / Mac) and install it. Any install folder works — Vibe Seller finds it on its own.
 2. After installing, start and log into the Wenmai client once by hand to confirm the account works and you can see your store list. After that Vibe Seller launches and logs in for you.
 
-## Create an enterprise account (and authorise stores)
+## Create and authorise a sub-account
 
-Wenmai logs in with the **enterprise login**: company name + company username + company password. **Phone-number login is not supported** — use the enterprise login.
+Wenmai uses the **enterprise login**: company name + company username + sub-account password. Create a sub-account under your existing main account, authorise its stores, and use that sub-account's login details in Vibe Seller. Enter the company name exactly as shown by the client.
 
-1. In the Wenmai client, as the admin, open **团队管理 → 成员** (Team management → Members) and create an enterprise sub-account.
+1. In the Wenmai client, as the admin, open **团队管理 → 成员** (Team management → Members) and create a sub-account.
 2. Under **店铺权限** (store permissions), tick the stores this sub-account may operate. A sub-account only sees the stores authorised to it — authorise none and it lists zero stores in Vibe Seller. If devices (network environments) need their own grant, tick those here too.
-3. Write down three things: the **company name**, the **company username**, and that **user's password**. That is what you fill into Vibe Seller.
+3. Write down three things: the **company name shown by the client**, the **sub-account username**, and the **sub-account password**. That is what you fill into Vibe Seller.
+
+!!! note "Is an enterprise plan or company name required?"
+    No. Personal accounts can create sub-accounts too. **Company name** is required when signing in with a sub-account. For a sub-account created by a personal account, Wenmai may show the personal account's phone number in this field — use the exact value displayed after the sub-account is created.
 
 ## Bind a device to each store
 
@@ -39,7 +42,7 @@ When creating a store, pick Wenmai as the browser backend — the same form as Z
 
 | Field | What it is |
 |---|---|
-| Company name | Your Wenmai enterprise identifier |
+| Company name | The company identifier actually shown by the Wenmai client |
 | Company username | The sub-account's username |
 | Company password | That sub-account's password |
 
