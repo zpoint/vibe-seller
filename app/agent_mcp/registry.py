@@ -8,33 +8,53 @@ import time via the :func:`tool` decorator.
 """
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from app.agent_mcp.support import McpContext
 
 
-@dataclass
 class ToolDef:
-    """One MCP tool: its wire schema and the handler behind it."""
+    """One MCP tool: its wire schema and the handler behind it.
 
-    name: str
-    description: str
-    input_schema: dict
-    handler: Callable[['McpContext', dict], Awaitable[Any]]
+    A schema factory is evaluated on every access so registry-backed
+    choices cannot freeze at module import, before plugins are loaded.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        description: str,
+        input_schema: dict | Callable[[], dict],
+        handler: Callable[['McpContext', dict], Awaitable[Any]],
+    ):
+        self.name = name
+        self.description = description
+        self._input_schema = input_schema
+        self.handler = handler
+
+    @property
+    def input_schema(self) -> dict:
+        if callable(self._input_schema):
+            return self._input_schema()
+        return self._input_schema
 
 
 TOOLS: list[ToolDef] = []
 _TOOLS_BY_NAME: dict[str, ToolDef] = {}
 
 
-def tool(name: str, description: str, input_schema: dict):
+def tool(
+    name: str,
+    description: str,
+    input_schema: dict | Callable[[], dict],
+):
     """Register a tool: name, description and JSON Schema for its args.
 
     The decorator runs at import time, so importing a tool module is
     what makes its tools appear in ``tools/list`` — ``tools.py`` is the
-    assembly point that imports them all.
+    assembly point that imports them all. A callable schema stays lazy
+    until a schema is served or a call is validated.
     """
 
     def decorator(func):

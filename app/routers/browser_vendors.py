@@ -33,11 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import get_current_user
 from app.browser import vendor_creds
-from app.browser.inject.errors import (
-    ClientNotRunning,
-    InjectError,
-    LoginRequired,
-)
+from app.browser.inject.errors import InjectError, LoginRequired
 from app.browser.vendors import (
     CARDINALITY_SINGLE,
     BrowserVendorSpec,
@@ -95,20 +91,23 @@ async def list_store_refs(spec: BrowserVendorSpec, client, platform: str):
         )
     try:
         await client.ensure_running()
-    except ClientNotRunning as e:
+    except InjectError as e:
         raise HTTPException(
             status_code=502,
             detail=json.dumps({
-                'status': 'client_not_running',
+                'status': e.code.lower(),
                 'message': str(e),
             }),
         ) from e
     try:
         await client.ensure_logged_in()
-    except LoginRequired as e:
+    except InjectError as e:
+        detail = {'status': e.code.lower()}
+        if not isinstance(e, LoginRequired):
+            detail['message'] = str(e)
         raise HTTPException(
             status_code=502,
-            detail=json.dumps({'status': 'login_required'}),
+            detail=json.dumps(detail),
         ) from e
     try:
         return await client.list_stores()

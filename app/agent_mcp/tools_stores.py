@@ -29,21 +29,15 @@ from app.agent_mcp.support import (
     call_route,
     require,
 )
+from app.browser.vendors import registered_vendor_specs
 from app.routers import browser as browser_route, stores as stores_route
 from app.schemas.store import StoreCreate, StoreUpdate
 
 _ACTIONS = ('list', 'get', 'create', 'update', 'delete', 'bookmarks')
 
 
-@tool(
-    'manage_store',
-    "Manage the server's stores — the Settings → Stores page over "
-    'MCP. Actions: list, get, create, update, delete, bookmarks '
-    "(a store's browser bookmarks). Deleting a store deletes its "
-    'tasks and schedules (the route refuses while a task on it is '
-    'active); pass delete_files=true to also remove its workspace '
-    'and browser profile — ask your user before deleting anything.',
-    action_schema(
+def _manage_store_schema() -> dict:
+    return action_schema(
         {
             'store_id': {
                 'type': ['string', 'null'],
@@ -56,10 +50,10 @@ _ACTIONS = ('list', 'get', 'create', 'update', 'delete', 'bookmarks')
             },
             'browser_backend': {
                 'type': ['string', 'null'],
-                'enum': ['chrome', 'ziniao', 'winchrome'],
+                'enum': list(registered_vendor_specs()),
                 'description': (
-                    "Browser backend for create: 'chrome' (default) "
-                    "or 'ziniao' (anti-detect client)."
+                    'Browser backend for create: a registered browser '
+                    "vendor ('chrome' by default)."
                 ),
             },
             'browser_config': {
@@ -81,9 +75,8 @@ _ACTIONS = ('list', 'get', 'create', 'update', 'delete', 'bookmarks')
             'browser_oauth': {
                 'type': ['string', 'null'],
                 'description': (
-                    'Ziniao browser profile oauth, from '
-                    'manage_ziniao_account(action=browsers) — '
-                    'required for a ziniao store.'
+                    'Browser profile reference/oauth from the vendor '
+                    'picker, for vendors that bind a profile.'
                 ),
             },
             'platforms': {
@@ -121,7 +114,18 @@ _ACTIONS = ('list', 'get', 'create', 'update', 'delete', 'bookmarks')
             },
         },
         actions=_ACTIONS,
-    ),
+    )
+
+
+@tool(
+    'manage_store',
+    "Manage the server's stores — the Settings → Stores page over "
+    'MCP. Actions: list, get, create, update, delete, bookmarks '
+    "(a store's browser bookmarks). Deleting a store deletes its "
+    'tasks and schedules (the route refuses while a task on it is '
+    'active); pass delete_files=true to also remove its workspace '
+    'and browser profile — ask your user before deleting anything.',
+    _manage_store_schema,
 )
 async def manage_store(ctx: McpContext, args: dict) -> dict:
     action = action_arg(args, _ACTIONS)
