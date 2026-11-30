@@ -249,11 +249,14 @@ async def _scenario_auto_login(client: HubStudioClient) -> str | None:
 
 
 async def _kill_api_child(port: int) -> bool:
-    """taskkill /F ONLY the httpServer child owning the API port —
-    the half-dead state: the main stays alive, a plain relaunch is a
-    single-instance no-op, and only the recovery round comes back."""
+    """Kill ONLY the httpServer child owning the API port (Windows:
+    taskkill; macOS: SIGKILL the lsof-named listener) — the half-dead
+    state: the main stays alive, a plain relaunch is a single-instance
+    no-op, and only the recovery round comes back."""
     import subprocess
 
+    if get_platform() == 'mac':
+        return await asyncio.to_thread(_kill_api_child_mac, port)
     script = (
         f'$p = (Get-NetTCPConnection -LocalPort {port} -State Listen '
         '-ErrorAction SilentlyContinue | Select-Object -First 1)'
@@ -279,6 +282,32 @@ async def _kill_api_child(port: int) -> bool:
     except (OSError, subprocess.TimeoutExpired):
         return False
     return 'killed' in (out.stdout or '')
+
+
+def _kill_api_child_mac(port: int) -> bool:
+    """SIGKILL the process listening on the port (macOS)."""
+    import os
+    import signal
+    import subprocess
+
+    try:
+        out = subprocess.run(
+            ['lsof', '-nP', '-t', f'-iTCP:{port}', '-sTCP:LISTEN'],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    pids = [int(x) for x in (out.stdout or '').split() if x.isdigit()]
+    if not pids:
+        return False
+    try:
+        os.kill(pids[0], signal.SIGKILL)
+    except OSError:
+        return False
+    return True
 
 
 async def _scenario_api_child_killed(
