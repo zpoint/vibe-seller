@@ -31,7 +31,7 @@ import aiohttp
 import yaml
 
 from app.browser.adapters.hubstudio import HubStudioClient
-from app.browser.inject.errors import ClientNotRunning
+from app.browser.inject.errors import ClientNotRunning, LoginRequired
 from app.browser.ziniao_utils import get_platform
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -317,7 +317,11 @@ async def _scenario_api_child_killed(
     next browser use recovers through the bounded round (stop the
     install's own processes → relaunch → the API answers). A forced
     kill can also drop the client's session, so the engine's next
-    step (ensure_logged_in) runs too."""
+    step (ensure_logged_in) runs too. On macOS the API can answer
+    BEFORE the login subsystem is ready (recorded live: the first
+    login right after the recovery relaunch answers 登录未成功, a
+    login seconds later succeeds) — exactly like the engine's next
+    browser use, the scenario retries the login ONCE after a wait."""
     port = int(cfg['api_port'])
     if not await _kill_api_child(port):
         return 'could not kill the API child (no port owner?)'
@@ -325,11 +329,17 @@ async def _scenario_api_child_killed(
     client2 = HubStudioClient(creds)  # no pinned port: full discovery
     try:
         await client2.ensure_running()  # probe → launch(no-op) → round
-        await client2.ensure_logged_in()
+        try:
+            await client2.ensure_logged_in()
+        except LoginRequired:
+            await asyncio.sleep(10)
+            await client2.ensure_logged_in()
         await client2.list_stores()
         return None
     except ClientNotRunning as e:
         return f'ensure_running did not recover: {e}'
+    except LoginRequired as e:
+        return f'auto-login after the recovery round failed: {e}'
     finally:
         await client2.aclose()
 
