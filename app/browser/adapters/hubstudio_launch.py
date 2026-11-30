@@ -26,9 +26,9 @@ import asyncio
 import ntpath
 import os
 import re
-import subprocess
 
 import aiohttp
+import psutil
 
 from app.browser.win_app_locator import win_path_to_local
 from app.browser.win_app_registry import run_powershell
@@ -178,16 +178,54 @@ def _stop_processes_win(install_dir: str) -> bool:
 
 
 def _stop_processes_mac(app_path: str) -> bool:
-    """Stop the .app bundle's own processes (identity by path)."""
-    try:
-        proc = subprocess.run(
-            ['pkill', '-f', app_path],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
+    """Stop the .app bundle's own Electron processes (identity by path).
+
+    Ours are the processes whose EXECUTABLE lives under the bundle's
+    ``Contents/MacOS`` or ``Contents/Frameworks`` — the main, the
+    Electron helpers and the httpServer child. The bundle also carries
+    ``Contents/Resources/assets/sdk/env-kit``, the env-kit service
+    that PARENTS every open store kernel (the kernels themselves run
+    from ``~/Library/Caches/env-kit``, outside the install), so a bare
+    ``pkill -f <bundle>`` command-line substring match would signal
+    that service and orphan a user's open store browsers — the exact
+    thing the identity rule forbids. Matching is therefore by
+    executable prefix, never by command-line substring. SIGTERM first,
+    then SIGKILL for whatever is still alive after 5 s. Returns True
+    when at least one process was signalled.
+    """
+    bundle = app_path.rstrip('/')
+    roots = tuple(
+        os.path.join(bundle, 'Contents', part)
+        for part in ('MacOS', 'Frameworks')
+    )
+
+    def _ours(proc) -> bool:
+        exe = proc.info.get('exe') or ''
+        return any(
+            exe == root or exe.startswith(root + os.sep) for root in roots
         )
-    except (OSError, subprocess.TimeoutExpired):
+
+    ours: list = []
+    try:
+        for proc in psutil.process_iter(['pid', 'exe']):
+            if _ours(proc):
+                ours.append(proc)
+    except psutil.Error:
         return False
-    # pkill: 0 = something matched (and was signalled), 1 = no match.
-    return proc.returncode == 0
+    for proc in ours:
+        try:
+            proc.terminate()
+        except (psutil.Error, OSError):
+            pass
+    if not ours:
+        return False
+    try:
+        alive, _ = psutil.wait_procs(ours, timeout=5)
+    except psutil.Error:
+        return True
+    for proc in alive:
+        try:
+            proc.kill()
+        except (psutil.Error, OSError):
+            pass
+    return True

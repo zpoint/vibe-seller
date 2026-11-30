@@ -13,6 +13,7 @@ import asyncio
 import os
 
 from aiohttp import web
+import psutil
 import pytest
 
 import app.browser.adapters.hubstudio as hs
@@ -661,6 +662,98 @@ async def test_stop_client_processes_needs_a_located_install():
     client = _client()
     assert client._located_install == ''
     assert await client._stop_client_processes() is False
+
+
+# ── _stop_processes_mac: identity by executable, never by name ──────
+
+
+class _FakeProc:
+    """A psutil-shaped process for the stop-helper identity tests."""
+
+    def __init__(self, pid: int, exe: str):
+        self.info = {'pid': pid, 'exe': exe}
+        self.terminated = False
+        self.killed = False
+
+    def terminate(self) -> None:
+        self.terminated = True
+
+    def kill(self) -> None:
+        self.killed = True
+
+
+_BUNDLE = '/Applications/Hubstudio.app'
+
+
+def _mac_layout() -> list[_FakeProc]:
+    """The live macOS process layout (recorded on the mac pass).
+
+    The bundle's own Electron tree (main, Frameworks helpers, the
+    httpServer child that runs the main exe with arguments) sits under
+    Contents/MacOS and Contents/Frameworks; the env-kit SERVICE lives
+    inside the bundle under Contents/Resources/assets/sdk and parents
+    every open store kernel; the kernels themselves run from
+    ~/Library/Caches/env-kit, outside the install.
+    """
+    return [
+        _FakeProc(1, f'{_BUNDLE}/Contents/MacOS/Hubstudio'),
+        _FakeProc(
+            2,
+            f'{_BUNDLE}/Contents/Frameworks/Hubstudio Helper.app/'
+            'Contents/MacOS/Hubstudio Helper',
+        ),
+        _FakeProc(
+            3,
+            f'{_BUNDLE}/Contents/Frameworks/Electron Framework.framework/'
+            'Helpers/chrome_crashpad_handler',
+        ),
+        _FakeProc(4, f'{_BUNDLE}/Contents/Resources/assets/sdk/env-kit'),
+        _FakeProc(
+            5,
+            '/Users/demo/Library/Caches/env-kit/Core/chrome_64_154/'
+            'hubstudio.app/Contents/MacOS/hubstudio',
+        ),
+        _FakeProc(6, '/Applications/Other.app/Contents/MacOS/Other'),
+    ]
+
+
+def _patch_procs(monkeypatch, procs, wait_returns=([], [])):
+    monkeypatch.setattr(psutil, 'process_iter', lambda attrs=None: list(procs))
+    monkeypatch.setattr(psutil, 'wait_procs', lambda *a, **k: wait_returns)
+
+
+def test_stop_processes_mac_spares_the_env_kit_tree(monkeypatch):
+    """Only the bundle's own ELECTRON executables are signalled: the
+    in-bundle env-kit service (the parent of every open store kernel)
+    and the Caches/env-kit kernels are never matched — a command-line
+    substring pkill would hit both (the mac layout, recorded live)."""
+    procs = _mac_layout()
+    _patch_procs(monkeypatch, procs)
+    assert hs._stop_processes_mac(_BUNDLE) is True
+    assert [p.terminated for p in procs] == [
+        True,
+        True,
+        True,
+        False,
+        False,
+        False,
+    ]
+
+
+def test_stop_processes_mac_nothing_ours_means_false(monkeypatch):
+    procs = [_FakeProc(6, '/Applications/Other.app/Contents/MacOS/Other')]
+    _patch_procs(monkeypatch, procs)
+    assert hs._stop_processes_mac(_BUNDLE) is False
+    assert procs[0].terminated is False
+
+
+def test_stop_processes_mac_force_kills_sigterm_survivors(monkeypatch):
+    """Whatever is still alive after the 5 s grace gets SIGKILL."""
+    procs = _mac_layout()[:1]
+    _patch_procs(monkeypatch, procs, wait_returns=([procs[0]], []))
+    assert hs._stop_processes_mac(_BUNDLE) is True
+    assert procs[0].terminated is True
+    assert procs[0].killed is True
 
 
 # ── the spec ─────────────────────────────────────────────────────────
