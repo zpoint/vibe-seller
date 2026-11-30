@@ -94,8 +94,8 @@ Build the spec (parent + one child per confirmed colour/size) and hand
 off to the template round trip (`template-round-trip.md` §3–4): `fill`,
 upload, `parse-feedback`, iterate on row errors.
 
-The reference implementation that predates this skill
-(`AmazonListingCreator/listing_util`) fills a **single** variant and
+The reference implementation that predates this skill (an internal
+listing tool) fills a **single** variant and
 matches by localised label; this skill supersedes it with multi-row
 parent/child filling keyed by field API name and an explicit operation
 column.

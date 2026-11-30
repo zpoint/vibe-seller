@@ -3,7 +3,7 @@
 The client used to learn about a new skill from the ``ads_skill`` job's
 daily check alone, so a document the service had already corrected kept
 its agents guessing at paths for another day. The service now names its
-skill version on every answer it gives (vibe-ads-server PR #19), and
+skill version on every answer it gives, and
 this module asks the two questions that matter about that:
 
 1. **Does one ordinary call turn into a refresh?** No model, no agent —
