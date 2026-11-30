@@ -220,7 +220,9 @@ def _stop_processes_mac(app_path: str) -> bool:
     if not ours:
         return False
     try:
-        alive, _ = psutil.wait_procs(ours, timeout=5)
+        # wait_procs returns (gone, alive): the SURVIVORS are the ones
+        # the graceful quit did not finish in time — they get SIGKILL.
+        gone, alive = psutil.wait_procs(ours, timeout=5)
     except psutil.Error:
         return True
     for proc in alive:

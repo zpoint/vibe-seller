@@ -718,6 +718,10 @@ def _mac_layout() -> list[_FakeProc]:
 
 
 def _patch_procs(monkeypatch, procs, wait_returns=([], [])):
+    """Patch psutil; ``wait_returns`` is ``(gone, alive)`` — the order
+    :func:`psutil.wait_procs` really returns (an (alive, gone) swap
+    once made the SIGKILL fallback target dead processes and left a
+    slow-quitting main alive through the recovery round)."""
     monkeypatch.setattr(psutil, 'process_iter', lambda attrs=None: list(procs))
     monkeypatch.setattr(psutil, 'wait_procs', lambda *a, **k: wait_returns)
 
@@ -748,9 +752,12 @@ def test_stop_processes_mac_nothing_ours_means_false(monkeypatch):
 
 
 def test_stop_processes_mac_force_kills_sigterm_survivors(monkeypatch):
-    """Whatever is still alive after the 5 s grace gets SIGKILL."""
+    """Whatever is still alive after the 5 s grace gets SIGKILL —
+    wait_procs returns (gone, alive), and the survivor sits in the
+    SECOND slot (a slow-quitting main; recorded live twice on the
+    mac)."""
     procs = _mac_layout()[:1]
-    _patch_procs(monkeypatch, procs, wait_returns=([procs[0]], []))
+    _patch_procs(monkeypatch, procs, wait_returns=([], [procs[0]]))
     assert hs._stop_processes_mac(_BUNDLE) is True
     assert procs[0].terminated is True
     assert procs[0].killed is True
