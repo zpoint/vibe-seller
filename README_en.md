@@ -3,7 +3,7 @@
 <h1 align="center">Vibe Seller</h1>
 
 <p align="center">
-  <b>AI automation framework for cross-border sellers (supports Amazon, Noon, Mercado Libre, Qianniu and more; Ziniao, Yuehulian, BitBrowser, AdsPower, Wenmai, Chrome and other browsers). Freely connect any LLM.</b><br/>
+  <b>AI automation framework for cross-border sellers (supports Amazon, Noon, Mercado Libre, Qianniu and more; Ziniao, Yuehulian, BitBrowser, AdsPower, Wenmai, HubStudio, Chrome and other browsers). Freely connect any LLM.</b><br/>
   Runs on macOS, Linux, or Windows (native installer). Local-first — code on your machine, data on your disk. Works with Claude, DeepSeek, GLM, Qwen, Kimi, MiniMax — any Anthropic-compatible provider.
 </p>
 
@@ -87,7 +87,7 @@ scratch.
   and the agent operates it directly — usually right on the
   first try, no step-by-step guidance needed.
 - **Any browser, controlled natively.** Anti-detect browsers such as
-  **Ziniao, Yuehulian, BitBrowser, AdsPower and Wenmai**, and **plain Chrome**,
+  **Ziniao, Yuehulian, BitBrowser, AdsPower, Wenmai and HubStudio**, and **plain Chrome**,
   are all first-class backends — pick per store. The agent drives the
   logged-in store profile over CDP — not Playwright on vanilla Chrome,
   not UI-coordinate clicks — so risk-control risk stays low and runs
@@ -140,7 +140,7 @@ illustrated walkthrough is the [Quickstart](https://docs.vibe-sellers.com/en/qui
    is the easiest first choice; how to get one from each provider:
    [Configure AI Models](https://docs.vibe-sellers.com/en/llm-keys/);
 2. **Add a store**: click **+ New Store**. If your store uses Ziniao,
-   Yuehulian, BitBrowser, AdsPower or Wenmai, pick that browser; otherwise pick Chrome. Using Ziniao? Its
+   Yuehulian, BitBrowser, AdsPower, Wenmai or HubStudio, pick that browser; otherwise pick Chrome. Using Ziniao? Its
    main account has to grant access first; see
    [Ziniao: Prerequisites](https://docs.vibe-sellers.com/en/ziniao/#prerequisites-developer-mode-and-webdriver-login);
 3. **Create a task**: select the store, click **+ New Task**, say what you
