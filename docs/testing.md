@@ -152,7 +152,9 @@ What an owned server deliberately takes from the shared install, and why:
   Integrations visit registers a real installation there; with it, ads
   point at the local stand-in (and the CDP proxy port base moves to
   the test range, 9322). An explicit `env` still wins — the ads
-  modules point their own servers at a fake they own.
+  modules point their own servers at a fake they own. The mock-CLI CI
+  job starts the shared local stand-in on port 7791 before launching
+  either its shared server or any owned server.
 
 ## Parallel test servers: separate CDP port ranges
 
