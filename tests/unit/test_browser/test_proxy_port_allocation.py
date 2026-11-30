@@ -36,6 +36,20 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
+def _free_port_block(count: int) -> tuple[int, list[socket.socket]]:
+    """Hold a sequential port block until each allocation is ready."""
+    reservations = []
+    for offset in range(count):
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        if offset == 0:
+            s.bind(('127.0.0.1', 0))
+            base = s.getsockname()[1]
+        else:
+            s.bind(('127.0.0.1', base + offset))
+        reservations.append(s)
+    return base, reservations
+
+
 class _ForeignListener:
     """A listener that answers /vibe/instance like ANOTHER server's
     CDPMuxProxy (or an agent-spawned CDP bridge: pass instance_id=None
@@ -170,12 +184,19 @@ class TestSingleInstanceNoChange:
         """The Ziniao no-regression pin: on a single-instance machine
         (no foreign listeners) stores keep getting sequential ports
         from the base — exactly main's behaviour."""
-        base = _free_port()
-        mgr = _manager_at(base)
-        p1 = await mgr.ports.allocate('store-a')
-        p2 = await mgr.ports.allocate('store-b')
-        p3 = await mgr.ports.allocate('store-c')
-        assert [p1, p2, p3] == [base, base + 1, base + 2]
+        base, reservations = _free_port_block(3)
+        try:
+            mgr = _manager_at(base)
+            reservations.pop(0).close()
+            p1 = await mgr.ports.allocate('store-a')
+            reservations.pop(0).close()
+            p2 = await mgr.ports.allocate('store-b')
+            reservations.pop(0).close()
+            p3 = await mgr.ports.allocate('store-c')
+            assert [p1, p2, p3] == [base, base + 1, base + 2]
+        finally:
+            for reservation in reservations:
+                reservation.close()
 
     async def test_the_base_is_9222_outside_demo_mode(self):
         """Non-demo machines keep 9222 as the preferred start — the
