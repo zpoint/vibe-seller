@@ -145,6 +145,14 @@ What an owned server deliberately takes from the shared install, and why:
   `resolve_claude_binary()`; `start.sh` keeps the incoming `PATH`. In CI
   the CLI exists only in the shared home, so without this no agent on an
   owned server can start.
+- **Demo mode.** Every owned launch runs with `VIBE_DEMO_MODE=1` — set
+  in `OwnServer.start`, the one choke point both `owned_agent_stack`
+  and a plain `OwnServer` go through. Without it the ads client
+  defaults to the production service, and the first Settings →
+  Integrations visit registers a real installation there; with it, ads
+  point at the local stand-in (and the CDP proxy port base moves to
+  the test range, 9322). An explicit `env` still wins — the ads
+  modules point their own servers at a fake they own.
 
 ## Parallel test servers: separate CDP port ranges
 
