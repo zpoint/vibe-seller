@@ -635,6 +635,14 @@ class BitBrowserClient(LocalApiClient):
             await asyncio.sleep(_LAUNCH_POLL_DELAY_S)
             if await self._probe_running():
                 return
+            # The just-launched client may have MOVED its API port: a
+            # leftover process held its configured port, so it bound
+            # the next free one (54346 held → API on 54347, verified
+            # live) and rewrote config.json — its own record is the
+            # source of truth, so re-read it on every failed probe.
+            self._port = None
+            self._config_cache = None
+            self._port = await self.discover_port() or self.api_port
         raise ClientNotRunning(
             'the BitBrowser client did not come up within '
             f'{_LAUNCH_POLL_ATTEMPTS * _LAUNCH_POLL_DELAY_S:.0f} s of '
