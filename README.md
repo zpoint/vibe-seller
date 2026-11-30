@@ -3,7 +3,7 @@
 <h1 align="center">Vibe Seller</h1>
 
 <p align="center">
-  <b>跨境卖家的 AI 自动化框架（支持亚马逊、Noon、美客多、千牛等平台，紫鸟、悦互联、比特浏览器、AdsPower、稳卖、Chrome 等浏览器），自由接入任意大模型</b><br/>
+  <b>跨境卖家的 AI 自动化框架（支持亚马逊、Noon、美客多、千牛等平台，紫鸟、悦互联、比特浏览器、AdsPower、稳卖、HubStudio、Chrome 等浏览器），自由接入任意大模型</b><br/>
   支持 macOS、Linux、Windows（原生安装包）· 全程本地部署，代码和数据都在你自己机器上 · 兼容 Claude / DeepSeek / GLM / Qwen / Kimi / MiniMax 等主流模型
 </p>
 
@@ -65,7 +65,7 @@ flowchart LR
 相比常见的自动化工具，Vibe Seller 更贴近卖家的实际工作方式，也更贴近当前 AI 真正能做好的水平：从设计上就由 AI 驱动，内置 Skill，多店铺隔离，全程本地部署。浏览器操作基于 [browser-use](https://github.com/browser-use/browser-use)，而不是靠截图猜坐标——比让 AI 从零摸索页面快得多，也省 token 得多。
 
 - **开箱即用，无需引导**——亚马逊（全站点）、Noon 等平台内置 Skill，覆盖卖家真正需要的操作：报表与对账单导出、Listing 上架与更新、广告调优。创建任务后，系统自动打开这家店的浏览器，AI 直接上手操作，通常一次就能完成，不需要逐步引导。
-- **不挑浏览器**——**紫鸟、悦互联、比特浏览器、AdsPower、稳卖**等防关联浏览器和**普通 Chrome** 都是一等公民，可以按店铺分别选择。AI 通过 CDP 直接控制浏览器里已登录的店铺环境，不是用 Playwright 驱动裸 Chrome，也不是按界面坐标点击，因此风控风险低、运行稳定。各自的下载、配置与选型见 [浏览器](https://docs.vibe-sellers.com/browsers/)。
+- **不挑浏览器**——**紫鸟、悦互联、比特浏览器、AdsPower、稳卖、HubStudio**等防关联浏览器和**普通 Chrome** 都是一等公民，可以按店铺分别选择。AI 通过 CDP 直接控制浏览器里已登录的店铺环境，不是用 Playwright 驱动裸 Chrome，也不是按界面坐标点击，因此风控风险低、运行稳定。各自的下载、配置与选型见 [浏览器](https://docs.vibe-sellers.com/browsers/)。
 - **模型可自由切换**——底层使用 Claude Code CLI，凡是兼容 Anthropic 协议的供应商都能接入：**Claude、DeepSeek、Kimi、MiniMax、智谱 GLM、通义千问**。在设置里切换即可，不需要改代码；API Key 由你自己充值。
 - **没有 SaaS 绑定**——代码在你机器上，数据在你硬盘里，不需要注册账号。
 - **可审计**——每一步操作、每条 Prompt、每张截图都有日志，可以回放，出了问题能追溯原因。
@@ -90,7 +90,7 @@ vibe-seller start
 装好之后三步跑通第一个任务，图文步骤见 [快速开始](https://docs.vibe-sellers.com/quickstart/)：
 
 1. **配置 AI**：进入<kbd>设置 › AI</kbd>，点<kbd>添加模型</kbd>，选服务商、粘贴 API 密钥，点<kbd>创建</kbd>。还没有 Key？第一次用推荐 DeepSeek，各家怎么申请见 [配置 AI 模型](https://docs.vibe-sellers.com/llm-keys/)；
-2. **新建店铺**：点<kbd>+ 新建店铺</kbd>，店铺用的是紫鸟、悦互联、比特浏览器、AdsPower 或稳卖，就选对应的浏览器；都没有就选 Chrome。用紫鸟的话，先让主账号开通权限，见 [紫鸟：开通前提](https://docs.vibe-sellers.com/ziniao/#开通前提开发者模式与-webdriver-登录)；
+2. **新建店铺**：点<kbd>+ 新建店铺</kbd>，店铺用的是紫鸟、悦互联、比特浏览器、AdsPower、稳卖或 HubStudio，就选对应的浏览器；都没有就选 Chrome。用紫鸟的话，先让主账号开通权限，见 [紫鸟：开通前提](https://docs.vibe-sellers.com/ziniao/#开通前提开发者模式与-webdriver-登录)；
 3. **创建任务**：选中店铺，点<kbd>+ 新建任务</kbd>，用一句话写清要做的事，比如“导出过去 7 天的销售报表”，点<kbd>创建并运行</kbd>。
 
 ## 能干什么
