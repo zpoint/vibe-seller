@@ -67,6 +67,7 @@ async def auto_run_task(task_id: str, store: Store | None):
     catalog_backups: dict = {}
     cleanup_pending: str | None = None
     cleanup_snapshot: dict = {}
+    cleanup_restored: list | None = None
     schedule: Schedule | None = None
     try:
         # Check task wasn't cancelled while queued.  Also load the
@@ -314,7 +315,18 @@ async def auto_run_task(task_id: str, store: Store | None):
         if agent_manager.get_session(task_id) is not my_session:
             return
 
-        # 7. Terminal transition (shared with follow-up path).
+        # 7a. Put back forbidden cleanup writes BEFORE the task becomes
+        # visibly terminal. A caller that sees COMPLETED must never still
+        # read the agent's invalid edit while the finally block restores it.
+        if cleanup_pending is not None:
+            others = knowledge_contract.end_watch(task_id)
+            cleanup_restored = await asyncio.to_thread(
+                knowledge_contract.undo_non_deletions,
+                cleanup_snapshot,
+                others,
+            )
+
+        # 7b. Terminal transition (shared with follow-up path).
         await _finalize_terminal_state(task_id, my_session)
 
     except Exception as e:
@@ -348,14 +360,17 @@ async def auto_run_task(task_id: str, store: Store | None):
             # (out of credits, a crash) also leaves it owing, so the next
             # catalog sync runs the cleanup again.
             tier = 'l2' if cleanup_pending == L2_SCOPE else 'l3'
-            restored = []
-            others = knowledge_contract.end_watch(task_id)
+            restored = cleanup_restored or []
             try:
-                restored = await asyncio.to_thread(
-                    knowledge_contract.undo_non_deletions,
-                    cleanup_snapshot,
-                    others,
-                )
+                if cleanup_restored is None:
+                    # Early return/error before the normal pre-terminal
+                    # restoration above still gets the same best-effort undo.
+                    others = knowledge_contract.end_watch(task_id)
+                    restored = await asyncio.to_thread(
+                        knowledge_contract.undo_non_deletions,
+                        cleanup_snapshot,
+                        others,
+                    )
                 if restored:
                     logger.warning(
                         'Knowledge cleanup %s changed more than lines; '

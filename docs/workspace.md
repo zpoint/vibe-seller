@@ -170,7 +170,9 @@ the global run edits `knowledge/` but not the read-only
 `knowledge/project/`, a store's run edits `stores/<slug>/` only. A file
 changed by more than deleting lines is restored from the pre-run
 snapshot, unless someone else wrote it through the endpoint meanwhile —
-their edit is not undone. A run that restored anything leaves the scope
+their edit is not undone. Restoration finishes before a successful task's
+terminal status is written, so a caller that sees COMPLETED never still
+reads the invalid edit. A run that restored anything leaves the scope
 owing and is retried by the next catalog sync.
 
 ## Skills System
