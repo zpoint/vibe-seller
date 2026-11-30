@@ -833,3 +833,45 @@ def test_an_owned_server_finds_the_agent_cli(tmp_path, monkeypatch):
     monkeypatch.setattr(OwnServer, 'wait_health', lambda self: None)
     OwnServer(port=4243, home=tmp_path / 'own-home').start()
     assert seen['PATH'].split(os.pathsep)[0] == str(cli.parent)
+
+
+def test_an_owned_server_is_always_a_demo_server(tmp_path, monkeypatch):
+    """Every server the e2e harness owns must run in demo mode.
+
+    Without it the ads client defaults to the production service, and
+    the first Settings → Integrations visit registers a real
+    installation there and uploads the home's store names — observed
+    from CI: e2e modules that own a server leaked installations to
+    the production service for days.
+    """
+    seen = {}
+
+    def fake_run(argv, env=None, **_):
+        seen.update(env or {})
+        return subprocess.CompletedProcess(argv, 0, '', '')
+
+    monkeypatch.setattr(subprocess, 'run', fake_run)
+    monkeypatch.setattr(OwnServer, 'wait_health', lambda self: None)
+    OwnServer(port=4244, home=tmp_path / 'own-home').start()
+    assert seen['VIBE_DEMO_MODE'] == '1'
+
+
+def test_an_owned_server_env_still_wins_over_the_demo_default(
+    tmp_path,
+    monkeypatch,
+):
+    """Demo is the default, not a lock: the ads modules point their own
+    servers at a fake they own, and that explicit URL must survive."""
+    seen = {}
+
+    def fake_run(argv, env=None, **_):
+        seen.update(env or {})
+        return subprocess.CompletedProcess(argv, 0, '', '')
+
+    monkeypatch.setattr(subprocess, 'run', fake_run)
+    monkeypatch.setattr(OwnServer, 'wait_health', lambda self: None)
+    OwnServer(port=4245, home=tmp_path / 'own-home').start(
+        env={'VIBE_ADS_SERVICE_URL': 'http://127.0.0.1:9'}
+    )
+    assert seen['VIBE_DEMO_MODE'] == '1'
+    assert seen['VIBE_ADS_SERVICE_URL'] == 'http://127.0.0.1:9'

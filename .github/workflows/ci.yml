@@ -259,6 +259,10 @@ jobs:
         env:
           MOCK_CLI: tests/e2e/mock_cli.py
           VIBE_SELLER_TELEMETRY: '0'
+          # A test server never reaches the production ads service:
+          # demo mode points ads at the local stand-in (the same
+          # invariant OwnServer.start enforces for owned servers).
+          VIBE_DEMO_MODE: '1'
           # The tree under test is this PR, not main: no scheduled pulls
           # from GitHub main, and no outside calls except in the e2e that
           # test the sync jobs (they start their own server, switches on).
