@@ -1,11 +1,11 @@
 """Live smoke test for the HubStudio bind / open / auto-login flow.
 
-Runs against the REAL HubStudio client on Windows (or WSL driving the
-Windows side over 127.0.0.1). NOT a CI test: it pins the coupling to
-the vendor's local API shapes (verified live 2026-11-30, client
-3.61.2). If HubStudio changes its API (logged-out shape, the
-debuggingPort field, the child-log port record), a scenario FAILS and
-names what broke.
+Runs against the REAL HubStudio client on Windows, WSL (driving the
+Windows side over 127.0.0.1) or macOS. NOT a CI test: it pins the
+coupling to the vendor's local API shapes (verified live 2026-11-30,
+client 3.61.2, on Windows and macOS). If HubStudio changes its API
+(logged-out shape, the debuggingPort field, the child-log port
+record), a scenario FAILS and names what broke.
 
 It reads `test.yaml` from the repo root (gitignored — local-only
 config) and SKIPS cleanly when the file or the client is absent:
@@ -32,6 +32,7 @@ import yaml
 
 from app.browser.adapters.hubstudio import HubStudioClient
 from app.browser.inject.errors import ClientNotRunning
+from app.browser.ziniao_utils import get_platform
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _TEST_YAML = _REPO_ROOT / 'test.yaml'
@@ -98,17 +99,66 @@ async def _status_of(client: HubStudioClient, ref: str) -> int | None:
     return None
 
 
+def _main_process_mac() -> str | None:
+    """The located bundle's MAIN executable path (macOS), or None.
+
+    The main process's whole command line IS the executable (no
+    arguments); the httpServer child runs the SAME executable with a
+    long argument tail, and the Electron helpers live under
+    ``Contents/Frameworks`` — so an exactly-anchored match singles out
+    the main.
+    """
+    import subprocess
+
+    from app.browser import mac_app_locator
+    from app.browser.adapters.hubstudio import mac_app_descriptor
+
+    located = mac_app_locator.locate(mac_app_descriptor())
+    if located is None:
+        return None
+    try:
+        proc = subprocess.run(
+            ['pgrep', '-f', f'^{located.exe_path}$'],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return located.exe_path if proc.returncode == 0 else None
+
+
 async def _kill_client(port: int) -> bool:
-    """taskkill /F the client's MAIN process.
+    """Kill the client's MAIN process (Windows: taskkill; macOS: pkill
+    on the exactly-anchored main executable).
 
     The API port is owned by the httpServer CHILD (verified live), so
     killing the port owner would leave the main alive — a relaunch is
     then a single-instance no-op and the API never comes back. The
     main is the Hubstudio.exe under the install dir whose parent is
     not itself a Hubstudio process; killing it takes the whole tree.
+    On macOS the main is the only process whose ENTIRE command line is
+    the bundle executable (children and helpers carry arguments).
     """
     import subprocess
 
+    if get_platform() == 'mac':
+        exe = await asyncio.to_thread(_main_process_mac)
+        if exe is None:
+            return False
+        try:
+            proc = await asyncio.to_thread(
+                subprocess.run,
+                ['pkill', '-f', f'^{exe}$'],
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        return proc.returncode == 0
     script = (
         '($p = Get-CimInstance Win32_Process -Filter '
         '"Name=\'Hubstudio.exe\'" | '
