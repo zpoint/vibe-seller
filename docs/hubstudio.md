@@ -25,7 +25,11 @@ HubStudio 的本地接口（API）只对付费团队开放：免费版每天能�
 
 新建店铺时浏览器后端选「HubStudio」，和紫鸟在同一个表单里绑定：
 
+![新建店铺选择 HubStudio](images/hubstudio_form_zh.png)
+
 1. 点账号栏右侧的「+」，填写三项并保存：
+
+![HubStudio 凭证表单](images/hubstudio_credentials_zh.png)
 
 | 字段 | 是什么 | 在哪里取 |
 |---|---|---|
