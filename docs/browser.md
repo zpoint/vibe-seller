@@ -14,7 +14,8 @@ BrowserBackend (abstract)         BrowserManager (singleton)
     └── InjectCdpBackend              anti-detect, no API → inject CDP port
           ├── YuehulianBackend        悦互联 (Windows/WSL + macOS)
           ├── WenmaiBackend           稳卖 (Windows + WSL + macOS)
-          └── BitBrowserBackend       比特浏览器 (Windows/macOS, WSL-on-Windows)
+          ├── BitBrowserBackend       比特浏览器 (Windows/macOS, WSL-on-Windows)
+          └── HubStudioBackend        HubStudio (Windows/macOS, WSL-on-Windows)
 
 All backends front their browser with CDPMuxProxy for shared access and
 cookie persistence; BrowserManager generates a per-store browser-use

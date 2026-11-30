@@ -15,11 +15,9 @@ Not using HubStudio? Skip this page; Vibe Seller supports other browsers too —
 1. Open the [download page](https://www.hubstudio.cn/download), download the client for your system (Windows / Mac) and install it.
 2. Start and sign in once by hand to confirm the account works and you can see your environment list.
 
-## Plan and API access
+## API access
 
-HubStudio's local API is only available to paid teams: the free plan opens 20 environments a day but has **no API access**; VIP and above include the API (500+ opens a day) and 1 API seat.
-
-To upgrade: click 升级 (Upgrade) at the bottom left of the client, or open **费用 (Billing) → 团队账户 (Team account) → 升级套餐 (Upgrade plan)**; Alipay, WeChat and balance payments are accepted.
+HubStudio's local API is only available to paid teams. To upgrade: click 升级 (Upgrade) at the bottom left of the client, or open **费用 (Billing) → 团队账户 (Team account) → 升级套餐 (Upgrade plan)**.
 
 ## What to fill in when binding
 
