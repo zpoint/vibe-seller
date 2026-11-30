@@ -4,10 +4,10 @@
 
 <p align="center">
   <b>AI automation framework for cross-border sellers — freely connect any LLM.</b><br/>
-  Runs on macOS, Linux, or Windows · Local-first — code on your machine, data on your disk<br/>
   Works with Amazon, Noon, Mercado Libre, Qianniu and other marketplaces<br/>
   Supports Ziniao, Yuehulian, BitBrowser, AdsPower, Wenmai, HubStudio, Chrome and other browsers<br/>
-  Compatible with Claude, DeepSeek, GLM, Qwen, Kimi, MiniMax — any Anthropic-compatible provider
+  Compatible with Claude, DeepSeek, GLM, Qwen, Kimi, MiniMax — any Anthropic-compatible provider<br/>
+  Runs on macOS, Linux, or Windows · Local-first — code on your machine, data on your disk
 </p>
 
 <p align="center">

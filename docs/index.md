@@ -6,10 +6,10 @@ description: 跨境卖家的 AI 自动化框架——本地部署，AI 通过 CD
 
 <p align="center">
   <b>跨境卖家的 AI 自动化框架，自由接入任意大模型</b><br/>
-  支持 macOS、Linux、Windows · 全程本地部署，代码和数据都在你自己机器上<br/>
   支持亚马逊、Noon、美客多、千牛等平台<br/>
   支持紫鸟、悦互联、比特浏览器、AdsPower、稳卖、HubStudio、Chrome 等浏览器<br/>
-  兼容 Claude / DeepSeek / GLM / Qwen / Kimi / MiniMax 等主流模型
+  支持 Claude、DeepSeek、GLM、Qwen、Kimi、MiniMax 等主流模型<br/>
+  支持 macOS、Linux、Windows · 全程本地部署，代码和数据都在你自己机器上
 </p>
 
 <p align="center">
