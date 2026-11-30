@@ -25,11 +25,7 @@ To upgrade: click 升级 (Upgrade) at the bottom left of the client, or open **�
 
 When creating a store, pick HubStudio as the browser backend — the same form as Ziniao:
 
-![Creating a store with HubStudio](images/hubstudio_form_zh.png)
-
 1. Click the **+** next to the account row, fill in three fields and save:
-
-![The HubStudio credential form](images/hubstudio_credentials_zh.png)
 
 | Field | What it is | Where to get it |
 |---|---|---|
