@@ -13,7 +13,7 @@ from unittest import mock
 from aiohttp import web
 import pytest
 
-from app.browser.adapters import wenmai_dom
+from app.browser.adapters import wenmai_cdp, wenmai_dom
 import app.browser.adapters.wenmai_client as mod
 from app.browser.adapters.wenmai_client import RealWenmaiClient
 from app.browser.inject.client import OpenedStore
@@ -55,6 +55,55 @@ async def api():
 def _client(api: FakeWenmaiApi, cfg: dict | None = None) -> RealWenmaiClient:
     merged = {'api_port': api.port, **(cfg or {})}
     return RealWenmaiClient(merged)
+
+
+class _FakeProc:
+    def __init__(self):
+        self.launched = False
+        self.locate_error = None
+        #: The recovery surface: the 3980 owner (pid, exe) or None,
+        #: how many processes a kill would stop, and the located exe.
+        self.port_owner_result: tuple[int, str | None] | None = None
+        self.kill_count = 0
+        self.killed = 0
+        self.exe = r'C:\Program Files\WenMaiAIBrowser\WenMaiAIBrowser.exe'
+
+    def launch(self):
+        self.launched = True
+        return True
+
+    def main_pid(self):
+        return 4242
+
+    def exe_path(self):
+        return self.exe
+
+    def exe_path_script(self):
+        return "$exe='C:\\demo\\app.exe';"
+
+    def port_owner(self, api_port=3980):
+        return self.port_owner_result
+
+    def kill_main_client(self):
+        self.killed += 1
+        return self.kill_count
+
+
+def _hermetic(client: RealWenmaiClient, monkeypatch) -> _FakeProc:
+    """Pin the client to a FAKE process layer (Windows pick).
+
+    Tests that reach the never-ready recovery round would otherwise
+    drive the REAL Windows layer — and on a WSL host PowerShell
+    interop makes that a live kill/launch against the host machine.
+    The fake's defaults (no port owner, no stale processes, a no-op
+    launch) make the recovery round a relaunch that changes nothing,
+    which is exactly what these bounded-failure tests assert.
+    """
+    proc = _FakeProc()
+    monkeypatch.setattr(mod, 'get_platform', lambda: 'windows')
+    monkeypatch.setattr(mod, 'WenmaiProcessLayer', lambda _p=None: proc)
+    client._proc = proc
+    return proc
 
 
 # ── is_logged_out: the ONE function, both shapes ─────────────────────
@@ -349,7 +398,7 @@ async def test_after_open_clicks_open_store_on_the_middle_page():
         await cdp.stop()
 
 
-async def test_after_open_waits_for_the_page_to_be_ready():
+async def test_after_open_waits_for_the_page_to_be_ready(monkeypatch):
     """The middle page renders async: openEnv answers when the KERNEL
     is up, but the button (and its handler) appears a moment later. A
     click fired before that is silently dropped — after_open must wait
@@ -360,14 +409,14 @@ async def test_after_open_waits_for_the_page_to_be_ready():
         cdp.ready = False  # the page has not rendered its button yet
         client = RealWenmaiClient({})
         # Flip to ready after the first readiness probe.
-        real_eval = client._cdp_eval
+        real_eval = wenmai_cdp.cdp_eval
 
         async def flipping_eval(target, js):
             if js == wenmai_dom.MIDDLE_READY_JS and not cdp.ready:
                 cdp.ready = True
             return await real_eval(target, js)
 
-        client._cdp_eval = flipping_eval
+        monkeypatch.setattr(wenmai_cdp, 'cdp_eval', flipping_eval)
         await client.after_open(OpenedStore('127.0.0.1', cdp.port))
         assert cdp.store_page_open is True
         # Every click on the fake is recorded; the lost-early-click
@@ -413,22 +462,6 @@ async def test_after_open_negative_control_no_pages_never_raises():
 
 
 # ── ensure_running: launch + relay readiness ─────────────────────────
-
-
-class _FakeProc:
-    def __init__(self):
-        self.launched = False
-        self.locate_error = None
-
-    def launch(self):
-        self.launched = True
-        return True
-
-    def main_pid(self):
-        return 4242
-
-    def exe_path_script(self):
-        return "$exe='C:\\demo\\app.exe';"
 
 
 async def test_ensure_running_launches_when_the_api_is_dead(monkeypatch):
@@ -501,13 +534,157 @@ async def test_ensure_running_negative_control_dead_relay_raises(
     api, monkeypatch
 ):
     """Twist: the relay NEVER answers (window never loads) → a clear
-    ClientNotRunning after the bounded budget, not an infinite wait."""
+    ClientNotRunning after the bounded budget, not an infinite wait.
+
+    (The recovery round runs too — no stale client of the located
+    install, a relaunch that changes nothing — and the SECOND budget
+    is what finally raises, still bounded.)"""
     api.slow_relay_s = 5.0
     client = _client(api)
+    _hermetic(client, monkeypatch)
     monkeypatch.setattr(client, 'request_timeout_s', 0.05)
     monkeypatch.setattr(client, 'relay_timeout_s', 0.3)
     with pytest.raises(ClientNotRunning):
         await client.ensure_running()
+
+
+# ── the stale-client recovery (the user-reported 0.4.0 bug) ──────────
+# Live evidence 2026-11-30, native Windows v0.4.0: something held the
+# fixed API port 3980, the auto-launched client silently fell back to a
+# random port, every refresh re-failed for the full 120 s budget, and
+# only quitting the stale processes fixed it. The recovery mirrors the
+# Ziniao startup rule: after the budget, a FOREIGN holder is named and
+# never killed; OUR install's stale client is stopped and relaunched
+# exactly once.
+
+
+async def test_recovery_kills_our_stale_client_and_relaunches(api, monkeypatch):
+    """A wedged client of OUR install holds the port and never becomes
+    ready → it is stopped, the client is relaunched, readiness passes."""
+    proc = _FakeProc()
+    proc.port_owner_result = (111, proc.exe)  # ours, wedged
+    proc.kill_count = 3
+    monkeypatch.setattr(mod, 'get_platform', lambda: 'windows')
+    monkeypatch.setattr(mod, 'WenmaiProcessLayer', lambda _p=None: proc)
+    client = RealWenmaiClient({'api_port': api.port + 1})
+    monkeypatch.setattr(RealWenmaiClient, 'connect_timeout_s', 0.2)
+    monkeypatch.setattr(client, 'relay_timeout_s', 0.6)
+    monkeypatch.setattr(client, 'relay_poll_s', 0.05)
+
+    def fake_launch():
+        proc.launched = True
+        # Electron single-instance: launching over the wedged client
+        # is a no-op — the port stays dead (the reproduced bug).
+        return True
+
+    def fake_kill():
+        proc.killed += 1
+        # The stale holder dies: the port frees and the relaunched
+        # client's API answers on it.
+        client._port = api.port
+        proc.port_owner_result = None
+        return proc.kill_count
+
+    proc.launch = fake_launch
+    proc.kill_main_client = fake_kill
+    await client.ensure_running()
+    assert proc.killed == 1
+    assert proc.launched
+
+
+async def test_recovery_names_a_foreign_holder_and_never_kills(monkeypatch):
+    """Another program holds the port → a precise port-conflict error,
+    and the kill is never attempted."""
+    proc = _FakeProc()
+    proc.port_owner_result = (999, r'C:\Program Files\other\app.exe')
+    monkeypatch.setattr(mod, 'get_platform', lambda: 'windows')
+    monkeypatch.setattr(mod, 'WenmaiProcessLayer', lambda _p=None: proc)
+    client = RealWenmaiClient({'api_port': 1})
+    monkeypatch.setattr(RealWenmaiClient, 'connect_timeout_s', 0.2)
+    monkeypatch.setattr(client, 'relay_timeout_s', 0.4)
+    monkeypatch.setattr(client, 'relay_poll_s', 0.05)
+    with pytest.raises(ClientNotRunning) as exc:
+        await client.ensure_running()
+    assert 'held by pid 999' in str(exc.value)
+    assert proc.killed == 0
+
+
+async def test_recovery_treats_an_unreadable_owner_as_foreign(monkeypatch):
+    """A holder whose exe cannot be read is NOT provably ours → named,
+    never killed (the same rule as the wedged-kernel refusal)."""
+    proc = _FakeProc()
+    proc.port_owner_result = (999, None)
+    monkeypatch.setattr(mod, 'get_platform', lambda: 'windows')
+    monkeypatch.setattr(mod, 'WenmaiProcessLayer', lambda _p=None: proc)
+    client = RealWenmaiClient({'api_port': 1})
+    monkeypatch.setattr(RealWenmaiClient, 'connect_timeout_s', 0.2)
+    monkeypatch.setattr(client, 'relay_timeout_s', 0.4)
+    monkeypatch.setattr(client, 'relay_poll_s', 0.05)
+    with pytest.raises(ClientNotRunning) as exc:
+        await client.ensure_running()
+    assert 'unreadable executable' in str(exc.value)
+    assert proc.killed == 0
+
+
+async def test_recovery_names_a_foreign_snatch_after_the_kill(monkeypatch):
+    """Live-found twist: after OUR stale client is stopped, the freed
+    port can be snatched by a FOREIGN program — relaunching into that
+    is futile, so the precise port-conflict error fires instead of a
+    second doomed budget."""
+    proc = _FakeProc()
+    proc.port_owner_result = (111, proc.exe)  # ours, wedged
+    proc.kill_count = 2
+    monkeypatch.setattr(mod, 'get_platform', lambda: 'windows')
+    monkeypatch.setattr(mod, 'WenmaiProcessLayer', lambda _p=None: proc)
+    client = RealWenmaiClient({'api_port': 1})
+    monkeypatch.setattr(RealWenmaiClient, 'connect_timeout_s', 0.2)
+    monkeypatch.setattr(client, 'relay_timeout_s', 0.4)
+    monkeypatch.setattr(client, 'relay_poll_s', 0.05)
+    launches = {'n': 0}
+
+    def fake_launch():
+        launches['n'] += 1
+        return True
+
+    def fake_kill():
+        proc.killed += 1
+        # Our stale client dies — and a foreign program takes the port.
+        proc.port_owner_result = (777, r'C:\Program Files\other\app.exe')
+        return proc.kill_count
+
+    proc.launch = fake_launch
+    proc.kill_main_client = fake_kill
+    with pytest.raises(ClientNotRunning) as exc:
+        await client.ensure_running()
+    assert 'held by pid 777' in str(exc.value)
+    assert proc.killed == 1
+    # The first-budget launch happened; the post-kill relaunch did NOT.
+    assert launches['n'] == 1
+
+
+async def test_recovery_is_bounded_to_one_round(api, monkeypatch):
+    """The relaunch itself never becomes ready → a clear failure after
+    the second budget, not an unbounded kill/relaunch loop."""
+    proc = _FakeProc()
+    proc.port_owner_result = (111, proc.exe)
+    proc.kill_count = 2
+    monkeypatch.setattr(mod, 'get_platform', lambda: 'windows')
+    monkeypatch.setattr(mod, 'WenmaiProcessLayer', lambda _p=None: proc)
+    client = RealWenmaiClient({'api_port': api.port + 1})
+    monkeypatch.setattr(RealWenmaiClient, 'connect_timeout_s', 0.2)
+    monkeypatch.setattr(client, 'relay_timeout_s', 0.4)
+    monkeypatch.setattr(client, 'relay_poll_s', 0.05)
+
+    def fake_kill():
+        proc.killed += 1
+        proc.port_owner_result = None
+        return proc.kill_count
+
+    proc.kill_main_client = fake_kill
+    with pytest.raises(ClientNotRunning) as exc:
+        await client.ensure_running()
+    assert 'relaunched' in str(exc.value)
+    assert proc.killed == 1  # exactly one round
 
 
 async def test_ensure_running_waits_for_the_account_state(api, monkeypatch):
@@ -547,6 +724,7 @@ async def test_ensure_running_times_out_when_user_info_never_loads(
     login step."""
     api.user_info_loading = True
     client = _client(api)
+    _hermetic(client, monkeypatch)
     monkeypatch.setattr(client, 'relay_poll_s', 0.02)
     monkeypatch.setattr(client, 'relay_timeout_s', 0.25)
     with pytest.raises(ClientNotRunning) as excinfo:

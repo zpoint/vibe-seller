@@ -53,11 +53,8 @@ import weakref
 import aiohttp
 
 from app.browser.adapters import wenmai_mac
-from app.browser.adapters.wenmai_dom import (
-    CLICK_OPEN_STORE_JS,
-    MIDDLE_READY_JS,
-    fill_enterprise_login_js,
-)
+from app.browser.adapters.wenmai_cdp import click_open_store
+from app.browser.adapters.wenmai_dom import fill_enterprise_login_js
 from app.browser.adapters.wenmai_win import WenmaiProcessLayer
 from app.browser.inject.client import (
     UNAVAILABLE_NO_DEVICE,
@@ -126,6 +123,21 @@ def inspector_session(proc) -> InspectorSession:
 def _parse_running_ids(payload: list) -> set[str]:
     """Env ids from a QueueRunningStoreList array (ids or dicts)."""
     return {str(x.get('id') if isinstance(x, dict) else x) for x in payload}
+
+
+def _port_held_error(port: int, pid: int, exe: str | None) -> ClientNotRunning:
+    """The typed error for a FOREIGN holder of the client's API port.
+
+    One copy for both checks in the stale-client recovery (before the
+    kill, and in the wait for the freed socket): the holder is named so
+    the operator can close exactly that program — never killed by us.
+    """
+    return ClientNotRunning(
+        f'port {port} (the 稳卖 local API port) is held by pid {pid} '
+        f'({exe or "an unreadable executable"}) — the located 稳卖 '
+        'client cannot use it. Close that program (or move it off the '
+        'port) and retry'
+    )
 
 
 class RealWenmaiClient(LocalApiClient):
@@ -347,10 +359,111 @@ class RealWenmaiClient(LocalApiClient):
             else:
                 streak = 0
             await asyncio.sleep(self.relay_poll_s)
+        await self._recover_stale_client()
+
+    async def _recover_stale_client(self) -> None:
+        """One kill-and-relaunch round after readiness never came up.
+
+        Live evidence (2026-11-30, native Windows, client v5.1.0715,
+        published v0.4.0 — the user-reported "second task fails,
+        refresh never helps, quitting the client fixes it"): the client
+        runs its local API on the FIXED port 3980; when something else
+        holds that port, a freshly launched client SILENTLY falls back
+        to a random port (verified: an instance ran its whole API on
+        18004) while our probes only ever look at 3980 — so every
+        retry, refresh included, fails the same way, and launching
+        again is a no-op (Electron single-instance). The client also
+        KEEPS RETRYING the bind: the moment 3980 frees, the running
+        instance rebinds it (verified: the fallback instance picked up
+        3980 within seconds of the holder dying). So the recovery the
+        Ziniao startup path taught us applies here too — when the
+        client's API never became ready, a stale client is standing in
+        the way, and clearing exactly OUR install's processes lets a
+        fresh launch take the port.
+
+        The rules (mirroring ``kill_all_ziniao`` / the handoff):
+
+        - A FOREIGN 3980 holder (another program, or a 稳买 install we
+          cannot identify as the located one) is NEVER killed — the
+          failure becomes a precise, actionable port-conflict error
+          instead of the generic launch failure.
+        - Only processes whose executable IS the located install's main
+          exe are stopped (Electron helpers share it; store kernels run
+          from userData and never match; another install never does).
+        - A client that IS answering (readiness passed at any point)
+          never reaches this code — a healthy manually launched client
+          stays untouched. The price, accepted like Ziniao's: a client
+          whose API is wedged while one of its kernels is still being
+          driven by a running task is restarted, and that task's
+          browser dies with it — visible, retryable, and rarer than
+          the wedged state this recovers.
+
+        Bounded to ONE round per ``ensure_running``; the relaunch gets
+        the same relay budget and the cold-launch two-poll rule.
+        """
+        main_exe = await asyncio.to_thread(self._proc.exe_path)
+        owner = await asyncio.to_thread(self._proc.port_owner, self.api_port)
+        if owner is not None:
+            owner_pid, owner_exe = owner
+            ours = bool(
+                main_exe and owner_exe and owner_exe.lower() == main_exe.lower()
+            )
+            if not ours:
+                # Never kill what we cannot prove is ours: another
+                # program (or another install) owns the port. Name it.
+                raise _port_held_error(self.api_port, owner_pid, owner_exe)
+        killed = await asyncio.to_thread(self._proc.kill_main_client)
+        if killed:
+            logger.warning(
+                '稳卖: the client never became ready; stopping %d stale '
+                'client process(es) of the located install and '
+                'relaunching',
+                killed,
+            )
+            # The freed port is what the relaunch needs; a lingering
+            # socket would make the fresh instance fall back again.
+            # But the port can also be snatched by something that is
+            # NOT the client we stopped (seen live: after the kill a
+            # foreign holder owned the port again) — relaunching into
+            # that is futile, so surface the port conflict instead.
+            for _ in range(5):
+                owner = await asyncio.to_thread(
+                    self._proc.port_owner, self.api_port
+                )
+                if owner is None:
+                    break
+                _pid, exe = owner
+                if not (main_exe and exe and exe.lower() == main_exe.lower()):
+                    raise _port_held_error(self.api_port, _pid, exe)
+                await asyncio.sleep(1.0)
+        else:
+            logger.warning(
+                '稳卖: the client never became ready (no stale client '
+                'process of the located install found); relaunching'
+            )
+        if not await asyncio.to_thread(self._proc.launch):
+            detail = (
+                self._proc.locate_error
+                or 'could not relaunch the WenMaiAIBrowser client'
+            )
+            raise ClientNotRunning(detail)
+        streak = 0
+        deadline = time.monotonic() + self.relay_timeout_s
+        while time.monotonic() < deadline:
+            if await self._ready():
+                streak += 1
+                if streak >= 2:  # a fresh launch: two consecutive polls
+                    logger.info(
+                        '稳卖: recovered after the stale-client restart'
+                    )
+                    return
+            else:
+                streak = 0
+            await asyncio.sleep(self.relay_poll_s)
         raise ClientNotRunning(
-            'client is running but its API never finished loading '
-            '(the main window or the account state did not come up); '
-            'retry, or open the 稳卖 client once by hand'
+            'relaunched the 稳卖 client but its API still did not '
+            'finish loading (the main window or the account state did '
+            'not come up); retry, or open the client once by hand'
         )
 
     async def _ready(self) -> bool:
@@ -671,130 +784,10 @@ class RealWenmaiClient(LocalApiClient):
     # ── after_open: the store-entry middle page ──────────────────────
 
     async def after_open(self, opened: OpenedStore) -> None:
-        """Click 打开店铺 on the store-entry middle page.
+        """Click 打开店铺 on the store-entry middle page (wenmai_cdp).
 
-        A fresh env opens on ``chrome-extension://<id>/middlePage/...``
-        (a 店铺信息 card); the store's real page only appears after its
-        打开店铺 button is clicked — or by itself when 以后自动打开 was
-        ticked. 悦互联 lands directly on the store, so the agent must
-        not have to discover this step: click it here, over CDP on the
-        middle-page target (matched by PATH, never by extension id),
-        then wait for the platform page target. The engine calls this
-        BEFORE the CDPMuxProxy fronts the env, and the proxy's
-        keep_last_page keeps the produced page alive.
+        悦互联 lands directly on the store, so the agent must not have
+        to discover this step. The whole flow lives in
+        :func:`wenmai_cdp.click_open_store`.
         """
-        # The middle page renders async: openEnv answers as soon as the
-        # KERNEL is up, but the page's button (and its click handler)
-        # appears a moment later. A click fired into a half-loaded page
-        # is lost and the store page never opens (seen live). So: wait
-        # for the page to be ready, click, and if the store page still
-        # does not appear, click again — an early click is silently
-        # dropped, and clicking when the store page is already open
-        # never happens (we return first). A target listing that fails,
-        # or succeeds before the kernel created its initial page, is
-        # retried — "no middle page" is only concluded after the
-        # full budget (an early empty listing skipped the click
-        # entirely, seen live).
-        clicks = 0
-        middle: dict | None = None
-        for _ in range(15):
-            pages = await self._cdp_pages(opened)
-            if pages:
-                if self._store_page(pages):
-                    return  # auto-open, or a person opened the store
-                if middle is None:
-                    middle = self._middle_page(pages)
-            if middle is not None:
-                ready = await self._cdp_eval(middle, MIDDLE_READY_JS)
-                if ready is True and clicks < 2:
-                    clicked = await self._cdp_eval(middle, CLICK_OPEN_STORE_JS)
-                    clicks += 1
-                    logger.info(
-                        'middlePage 打开店铺 click #%d → %s',
-                        clicks,
-                        clicked,
-                    )
-            await asyncio.sleep(2.0)
-        if middle is None:
-            # Never saw a middle page and no store page: the env may
-            # open straight to the store in a future client. Loud
-            # failure is wrong here (the env IS open and CDP answers)
-            # — log and let the agent navigate.
-            logger.warning(
-                '稳卖 env on %s:%s has no middlePage and no store page; '
-                'continuing without clicking 打开店铺',
-                opened.cdp_host,
-                opened.cdp_port,
-            )
-            return
-        raise CdpUnreachable(
-            'clicked 打开店铺 on the middle page but no store page opened '
-            f'({opened.cdp_host}:{opened.cdp_port})'
-        )
-
-    @staticmethod
-    def _store_page(pages: list[dict]) -> dict | None:
-        """The first real web page target (the store's platform page)."""
-        for p in pages:
-            if str(p.get('url', '')).startswith(('http://', 'https://')):
-                return p
-        return None
-
-    @staticmethod
-    def _middle_page(pages: list[dict]) -> dict | None:
-        """The store-entry middle page target (matched by path)."""
-        for p in pages:
-            if 'middlepage' in str(p.get('url', '')).lower():
-                return p
-        return None
-
-    async def _cdp_pages(self, opened: OpenedStore) -> list[dict] | None:
-        """Page targets from the kernel's CDP ``/json/list``.
-
-        ``None`` means the LISTING failed (transient — the engine has
-        already verified /json/version answers); ``[]`` means it
-        succeeded and there are no pages. Callers must not read a
-        failed listing as "no middle page": that skipped the 打开店铺
-        click entirely (seen live — one failed listing made a whole
-        scenario run without ever clicking).
-        """
-        url = f'http://{opened.cdp_host}:{opened.cdp_port}/json/list'
-        try:
-            async with aiohttp.ClientSession() as s:
-                async with s.get(
-                    url, timeout=aiohttp.ClientTimeout(total=5)
-                ) as r:
-                    targets = await r.json(content_type=None)
-        except (TimeoutError, aiohttp.ClientError, ValueError):
-            return None
-        if not isinstance(targets, list):
-            return None
-        return [t for t in targets if t.get('type') == 'page']
-
-    async def _cdp_eval(self, target: dict, js: str):
-        """Runtime.evaluate ``js`` on one page target's WS endpoint."""
-        ws_url = target.get('webSocketDebuggerUrl')
-        if not ws_url:
-            return 'NOWS'
-        try:
-            async with aiohttp.ClientSession() as s:
-                async with s.ws_connect(ws_url, max_msg_size=0) as ws:
-                    await ws.send_json({
-                        'id': 1,
-                        'method': 'Runtime.evaluate',
-                        'params': {
-                            'expression': js,
-                            'returnByValue': True,
-                            'awaitPromise': True,
-                        },
-                    })
-                    while True:
-                        msg = await asyncio.wait_for(
-                            ws.receive_json(), timeout=10
-                        )
-                        if msg.get('id') == 1:
-                            res = msg.get('result', {}).get('result', {})
-                            return res.get('value')
-        except Exception as e:  # best-effort click; the wait loop decides
-            logger.warning('middlePage CDP eval failed: %s', e)
-            return 'EVALFAIL'
+        await click_open_store(opened)
