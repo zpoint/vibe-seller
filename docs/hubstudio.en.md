@@ -33,7 +33,7 @@ When creating a store, pick HubStudio as the browser backend — the same form a
 | APP Secret | The matching application secret | Same place — click the copy icon |
 | Team code | The team to operate on | Click your **avatar (top right) → 用户中心 (User Center) → 团队信息 (Team Info)** |
 
-2. After saving, Vibe Seller loads the environment list this team can see. When the client's session expires, it signs back in **automatically** with these three fields, so tasks are not interrupted by a signed-out client — that is why the form asks for API credentials, never your account password.
+2. After saving, Vibe Seller loads the environment list this team can see, and signs the client back in **automatically** when its session expires, so tasks are not interrupted by a signed-out client.
 3. Pick this store's environment in the picker and click Create.
 
 !!! warning "Stores must use a Chrome kernel"
