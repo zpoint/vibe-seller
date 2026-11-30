@@ -247,3 +247,75 @@ def test_kill_stops_only_the_confirmed_kernel(monkeypatch):
         is True
     )
     assert len(kills) == 1 and 'Stop-Process -Id 123' in kills[0]
+
+
+# ── the stale-client recovery surface (the 0.4.0 port-holder bug) ────
+
+
+def test_port_owner_parses_pid_and_exe(monkeypatch):
+    _captured_ps(
+        monkeypatch,
+        json.dumps({'ProcessId': 40488, 'ExecutablePath': r'C:\wm\WenMai.exe'}),
+    )
+    owner = WenmaiProcessLayer().port_owner()
+    assert owner == (40488, r'C:\wm\WenMai.exe')
+
+
+def test_port_owner_none_when_no_listener(monkeypatch):
+    _captured_ps(monkeypatch, '')
+    assert WenmaiProcessLayer().port_owner() is None
+
+
+def test_port_owner_unreadable_exe_is_none_not_a_guess(monkeypatch):
+    """A pid whose exe cannot be read must surface as a None path —
+    the client treats an unprovable owner as foreign and never kills."""
+    _captured_ps(
+        monkeypatch,
+        json.dumps({'ProcessId': 999, 'ExecutablePath': None}),
+    )
+    assert WenmaiProcessLayer().port_owner() == (999, None)
+
+
+def test_port_owner_unparseable_output_is_none(monkeypatch):
+    _captured_ps(monkeypatch, 'garbage')
+    assert WenmaiProcessLayer().port_owner() is None
+
+
+def test_kill_main_client_matches_only_the_located_exe(monkeypatch):
+    """The kill identity is EXACT-path equality with the located main
+    exe — the same executable a launch would run. Store kernels (the
+    userData Browser tree) and foreign paths never match; the kill
+    itself is one Stop-Process over the confirmed pids."""
+    kills = []
+
+    def fake_run(script, *a, **kw):
+        if 'Where-Object' in script:
+            assert r"$_.ExecutablePath -eq 'C:\wm\WenMai.exe'" in script
+            return json.dumps([{'ProcessId': 11}, {'ProcessId': 22}])
+        kills.append(script)
+        return 'ok'
+
+    monkeypatch.setattr(win_mod, '_run_ps', fake_run)
+    monkeypatch.setattr(
+        locator,
+        'locate',
+        lambda spec, configured_path=None: _located(r'C:\wm\WenMai.exe'),
+    )
+    assert WenmaiProcessLayer().kill_main_client() == 2
+    assert kills == [
+        "Stop-Process -Id 11,22 -Force -ErrorAction SilentlyContinue;'ok'"
+    ]
+
+
+def test_kill_main_client_without_a_located_exe_kills_nothing(monkeypatch):
+    kills = []
+    # No PS call may run at all: with no located exe there is no safe
+    # identity, so the caller must not keep guessing.
+    monkeypatch.setattr(
+        win_mod, '_run_ps', lambda *a, **k: kills.append(a) or 'ok'
+    )
+    monkeypatch.setattr(
+        locator, 'locate', lambda spec, configured_path=None: None
+    )
+    assert WenmaiProcessLayer().kill_main_client() == 0
+    assert kills == []

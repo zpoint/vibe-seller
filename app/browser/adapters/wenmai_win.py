@@ -28,8 +28,12 @@ from app.browser.win_app_locator import (
 logger = logging.getLogger(__name__)
 
 # The client's local HTTP API port (docs + verified live). If 3980 is
-# busy the client silently falls back to a random port — out of scope
-# here; the common install lands on 3980.
+# busy the client silently falls back to a random port (verified live
+# 2026-11-30: a dual-stack holder on 3980 made a freshly launched
+# client run its whole API on a random port — invisible to a fixed-port
+# probe), and it KEEPS RETRYING 3980: the moment the port frees, the
+# same running instance rebinds it. The stale-client recovery in
+# ``wenmai_client._recover_stale_client`` builds on both facts.
 DEFAULT_API_PORT = 3980
 
 # Install discovery for THIS vendor, declared here (not in the shared
@@ -102,6 +106,82 @@ class WenmaiProcessLayer:
             except ValueError:
                 continue
         return None
+
+    def port_owner(
+        self, api_port: int = DEFAULT_API_PORT
+    ) -> tuple[int, str | None] | None:
+        """The API-port listener's owner as ``(pid, exe_path)``.
+
+        ``exe_path`` is None when the pid exists but its path cannot be
+        read (permissions / a dead race) — the CALLER treats an
+        unprovable owner as not ours and never kills. All blocking;
+        call via ``asyncio.to_thread``.
+        """
+        script = (
+            f'$c = Get-NetTCPConnection -LocalPort {api_port} -State Listen '
+            '-ErrorAction SilentlyContinue; '
+            '$p = ($c | Select-Object -First 1).OwningProcess; '
+            'if ($p) { Get-CimInstance Win32_Process -Filter "ProcessId=$p" '
+            '| Select-Object ProcessId, ExecutablePath | ConvertTo-Json '
+            '-Compress }'
+        )
+        out = _run_ps(script).strip()
+        if not out:
+            return None
+        try:
+            info = json.loads(out)
+        except ValueError:
+            return None
+        if not isinstance(info, dict):
+            return None
+        try:
+            pid = int(info['ProcessId'])
+        except (KeyError, TypeError, ValueError):
+            return None
+        path = info.get('ExecutablePath')
+        return pid, (str(path) if path else None)
+
+    def kill_main_client(self) -> int:
+        """Stop every process of the LOCATED client install; count.
+
+        The identity is exact-path equality with the located main exe
+        (``exe_path()``) — the same executable the launch would run, so
+        Electron helpers match (they share the exe) while store kernels
+        never do (they run from the userData ``Browser`` tree) and
+        another install's client or any foreign program never does.
+        Returns the number of processes identified (the kills
+        themselves are best-effort, like every kill); 0 means the
+        install could not be located or nothing matched — the caller
+        must NOT keep guessing.
+        """
+        exe = self.exe_path()
+        if not exe:
+            return 0
+        esc = exe.replace("'", "''")
+        script = (
+            '@(Get-CimInstance Win32_Process | Where-Object { '
+            f"$_.ExecutablePath -eq '{esc}'"
+            ' } | Select-Object ProcessId | ConvertTo-Json -Compress)'
+        )
+        out = _run_ps(script).strip()
+        try:
+            procs = json.loads(out) if out else []
+        except ValueError:
+            return 0
+        if isinstance(procs, dict):  # one result is not an array
+            procs = [procs]
+        victims = [
+            str(p['ProcessId'])
+            for p in procs
+            if isinstance(p, dict) and p.get('ProcessId')
+        ]
+        if not victims:
+            return 0
+        _run_ps(
+            f'Stop-Process -Id {",".join(victims)} -Force '
+            "-ErrorAction SilentlyContinue;'ok'"
+        )
+        return len(victims)
 
     def kill_kernel_by_debug_port(self, port: int, env_id: str) -> bool:
         """Kill THIS store's stuck 稳卖 kernel, and nothing else.

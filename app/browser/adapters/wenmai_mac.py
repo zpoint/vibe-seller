@@ -156,6 +156,50 @@ class WenmaiMacProcessLayer:
             return proc.pid
         return None
 
+    def port_owner(
+        self, api_port: int = DEFAULT_API_PORT
+    ) -> tuple[int, str | None] | None:
+        """The API-port listener's owner — always ``None`` on macOS.
+
+        macOS refuses the process-fd enumeration psutil needs to map a
+        listening port to a pid (``proc_pidinfo(PROC_PIDLISTFDS)`` →
+        EPERM, seen live — same reason ``main_pid`` scans processes
+        instead). The stale-client recovery therefore cannot see a
+        FOREIGN port holder here; it degrades to killing only provably
+        ours (the located bundle's processes) and reporting.
+        """
+        return None
+
+    def kill_main_client(self) -> int:
+        """Stop every process of the LOCATED app bundle; count.
+
+        The identity is the located bundle (``locate_install_dir``)
+        via the shared locator's process scan — the same executable
+        the launch would run. Store kernels run from userData, outside
+        the bundle, so they never match; another app's processes never
+        do either. Returns the number of processes identified (the
+        kills themselves are best-effort); 0 means the bundle could
+        not be located or nothing matched — the caller must NOT keep
+        guessing.
+        """
+        if not self.locate_install_dir():
+            return 0
+        procs = list(mac_locator.app_processes(self._located))
+        if not procs:
+            return 0
+        for proc in procs:
+            try:
+                psutil.Process(proc.pid).terminate()
+            except (psutil.Error, OSError) as e:
+                logger.debug(
+                    'could not terminate client pid %s: %s', proc.pid, e
+                )
+        logger.info(
+            'terminated stale 稳卖 client pid(s) %s',
+            [p.pid for p in procs],
+        )
+        return len(procs)
+
     def kill_kernel_by_debug_port(self, port: int, env_id: str) -> bool:
         """Kill THIS store's stuck 稳卖 kernel, and nothing else.
 
