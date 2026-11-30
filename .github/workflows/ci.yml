@@ -255,10 +255,34 @@ jobs:
       - name: Clean stale data from previous runs
         run: rm -rf ~/.vibe-seller
 
+      # Demo mode defaults every owned server to this stand-in on 7791.
+      # Without the process, the Integrations panel's automatic store sync
+      # correctly stays local but answers 400 whenever it cannot register.
+      - name: Start fake ads service
+        run: |
+          mkdir -p logs
+          uv run python -m tests.e2e.fake_ads_service \
+            > logs/fake_ads_service.log 2>&1 &
+          echo $! > logs/fake_ads_service.pid
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:7791/skill/version > /dev/null; then
+              echo "Fake ads service healthy after $i seconds"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "ERROR: Fake ads service failed to start"
+          cat logs/fake_ads_service.log
+          exit 1
+
       - name: Start server with mock CLI
         env:
           MOCK_CLI: tests/e2e/mock_cli.py
           VIBE_SELLER_TELEMETRY: '0'
+          # A test server never reaches the production ads service:
+          # demo mode points ads at the local stand-in (the same
+          # invariant OwnServer.start enforces for owned servers).
+          VIBE_DEMO_MODE: '1'
           # The tree under test is this PR, not main: no scheduled pulls
           # from GitHub main, and no outside calls except in the e2e that
           # test the sync jobs (they start their own server, switches on).
@@ -340,7 +364,11 @@ jobs:
 
       - name: Stop mock CLI server
         if: always()
-        run: lsof -ti:7777 | xargs kill -9 2>/dev/null || true
+        run: |
+          lsof -ti:7777 | xargs kill -9 2>/dev/null || true
+          if [ -f logs/fake_ads_service.pid ]; then
+            kill "$(cat logs/fake_ads_service.pid)" 2>/dev/null || true
+          fi
 
       - name: Upload server logs
         if: always()

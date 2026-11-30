@@ -101,6 +101,17 @@ AGENT_SERVER_ENV = {
     'VIBE_SELLER_TELEMETRY': '0',
 }
 
+#: Every server the e2e harness owns is a test server, so it never
+#: reaches the production ads service: without demo mode the ads client
+#: defaults to the production URL, and the first Settings → Integrations
+#: visit (the panel syncs on mount) registers a real installation there
+#: and uploads the home's store names. Demo mode points ads at the local
+#: stand-in instead. Enforced in :meth:`OwnServer.start` — the one
+#: choke point every owned launch goes through, plain ``OwnServer``
+#: included — and an explicit ``env`` still wins (the ads modules point
+#: their own servers at a fake they own, which demo mode allows).
+DEMO_ENV = {'VIBE_DEMO_MODE': '1'}
+
 
 @contextmanager
 def owned_agent_stack(
@@ -269,6 +280,11 @@ class OwnServer:
             env={
                 **os.environ,
                 'VIBE_HOME': str(self.home),
+                # A server the e2e harness owns is a test server: demo
+                # mode keeps ads off the production service (see
+                # DEMO_ENV). Placed before the merges so an explicit
+                # env still wins.
+                **DEMO_ENV,
                 **self.extra_env,
                 **(env or {}),
                 # Rebuilding would empty the frontend the shared server
