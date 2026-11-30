@@ -3,8 +3,11 @@
 <h1 align="center">Vibe Seller</h1>
 
 <p align="center">
-  <b>AI automation framework for cross-border sellers (supports Amazon, Noon, Mercado Libre, Qianniu and more; Ziniao, Yuehulian, BitBrowser, AdsPower, Wenmai, HubStudio, Chrome and other browsers). Freely connect any LLM.</b><br/>
-  Runs on macOS, Linux, or Windows (native installer). Local-first — code on your machine, data on your disk. Works with Claude, DeepSeek, GLM, Qwen, Kimi, MiniMax — any Anthropic-compatible provider.
+  <b>AI automation framework for cross-border sellers — freely connect any LLM.</b><br/>
+  Works with Amazon, Noon, Mercado Libre, Qianniu and other marketplaces<br/>
+  Supports Ziniao, Yuehulian, BitBrowser, AdsPower, Wenmai, HubStudio, Chrome and other browsers<br/>
+  Compatible with Claude, DeepSeek, GLM, Qwen, Kimi, MiniMax — any Anthropic-compatible provider<br/>
+  Runs on macOS, Linux, or Windows · Local-first — code on your machine, data on your disk
 </p>
 
 <p align="center">
@@ -16,7 +19,6 @@
   <a href="https://join.slack.com/t/vibeseller/shared_invite/zt-4fjzkwkqs-L0pM6VS7~_2WsPCxTeLbew"><img alt="Slack" src="https://img.shields.io/badge/Slack-Join-4A154B?logo=slack&logoColor=white" /></a>
   <a href="#community"><img alt="WeChat group" src="https://img.shields.io/badge/WeChat-Scan%20to%20join-07C160?logo=wechat&logoColor=white" /></a>
 </p>
-
 
 <img alt="Vibe Seller demo" src="docs/images/demo_en.gif" width="100%" />
 
