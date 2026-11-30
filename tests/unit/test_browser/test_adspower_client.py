@@ -8,6 +8,7 @@ v8.9.23). Placeholder data only.
 """
 
 import logging
+import socket
 import time
 from unittest import mock
 
@@ -107,11 +108,24 @@ async def test_discovery_stale_file_counts_as_not_running(api):
     assert await c._api_up() is False
 
 
-async def test_discovery_missing_file_falls_back_to_default(api):
-    c = AdsPowerClient({'adspower_api_key': _KEY})
-    c._read_port = lambda: None
-    assert await c._api_up() is False
-    assert c._port == AdsPowerClient.api_port
+async def test_discovery_missing_file_falls_back_to_default(api, monkeypatch):
+    # The default-port probe must never reach a REAL AdsPower client.
+    # On a dev machine with the client installed (WSL's mirrored
+    # loopback reaches the Windows app on 50325), the GET /status
+    # wakes the app up and "nothing answers" is machine-dependent —
+    # the test failed AND popped the client's window. We HOLD the
+    # default port ourselves (bound, never listening): the probe is
+    # refused deterministically and nothing real can ever answer it.
+    holder = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    holder.bind(('127.0.0.1', 0))
+    monkeypatch.setattr(AdsPowerClient, 'api_port', holder.getsockname()[1])
+    try:
+        c = AdsPowerClient({'adspower_api_key': _KEY})
+        c._read_port = lambda: None
+        assert await c._api_up() is False
+        assert c._port == AdsPowerClient.api_port
+    finally:
+        holder.close()
 
 
 # ── auth mapping (D8) ────────────────────────────────────────────────

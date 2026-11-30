@@ -204,6 +204,57 @@ export const DOCS_HELP = {
     en: 'https://docs.vibe-sellers.com/en/chat-bots/#test-errors',
   },
 
+  // ── Integration cards (Settings → Integrations): the help icon
+  //    beside each card's title opens the card's own docs page. A
+  //    failure inside a card still links its anchored section above. ──
+  /** Vibe Seller 广告 API 服务 (Amazon Ads). */
+  adsApiPage: {
+    zh: 'https://docs.vibe-sellers.com/ads-api/',
+    en: 'https://docs.vibe-sellers.com/en/ads-api/',
+  },
+  /** API keys: connecting an external agent over MCP. */
+  apiKeysPage: {
+    zh: 'https://docs.vibe-sellers.com/mcp/',
+    en: 'https://docs.vibe-sellers.com/en/mcp/',
+  },
+  /** 群机器人 (WeCom / DingTalk / Feishu / Slack webhooks). */
+  chatBotsPage: {
+    zh: 'https://docs.vibe-sellers.com/chat-bots/',
+    en: 'https://docs.vibe-sellers.com/en/chat-bots/',
+  },
+  /** Workplace CLIs: the overview page of 企业微信 / 飞书 / 钉钉. */
+  workplaceCliPage: {
+    zh: 'https://docs.vibe-sellers.com/workplace-cli/',
+    en: 'https://docs.vibe-sellers.com/en/workplace-cli/',
+  },
+  workplaceCliWecomPage: {
+    zh: 'https://docs.vibe-sellers.com/workplace-cli-wecom/',
+    en: 'https://docs.vibe-sellers.com/en/workplace-cli-wecom/',
+  },
+  workplaceCliFeishuPage: {
+    zh: 'https://docs.vibe-sellers.com/workplace-cli-feishu/',
+    en: 'https://docs.vibe-sellers.com/en/workplace-cli-feishu/',
+  },
+  workplaceCliDingtalkPage: {
+    zh: 'https://docs.vibe-sellers.com/workplace-cli-dingtalk/',
+    en: 'https://docs.vibe-sellers.com/en/workplace-cli-dingtalk/',
+  },
+  /** Google Workspace. */
+  googleWorkspacePage: {
+    zh: 'https://docs.vibe-sellers.com/google-workspace/',
+    en: 'https://docs.vibe-sellers.com/en/google-workspace/',
+  },
+  /** 滴答清单 / TickTick. */
+  ticktickPage: {
+    zh: 'https://docs.vibe-sellers.com/ticktick/',
+    en: 'https://docs.vibe-sellers.com/en/ticktick/',
+  },
+  /** Custom MCP servers. */
+  customMcpPage: {
+    zh: 'https://docs.vibe-sellers.com/mcp-custom/',
+    en: 'https://docs.vibe-sellers.com/en/mcp-custom/',
+  },
+
   // ── Sign-in ──
   loginPassword: {
     zh: 'https://docs.vibe-sellers.com/faq-login/#登录密码怎么设置和找回',
