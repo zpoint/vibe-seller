@@ -143,6 +143,15 @@ Check the address and port, and whether the tool's machine can reach Vibe
 Seller at all. A server bound to `127.0.0.1` is only reachable from the same
 machine; put an HTTPS reverse proxy in front for remote use.
 
+**Codex on the web can't connect**
+
+Codex on the web (the one you use in a browser at chatgpt.com/codex) runs on
+OpenAI's servers, not on your computer, so it can't reach the Vibe Seller
+installed on your computer. Use a Codex installed on your computer instead —
+the desktop app, the command line and the editor extension all work; see
+[Codex](mcp-codex.md). The same goes for any other AI tool you use in a
+browser.
+
 **Tools are listed but every call fails**
 
 Usually a wrong address. All the configs on the tool pages want the address

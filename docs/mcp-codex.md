@@ -11,7 +11,9 @@ description: 在 Codex 里接入 Vibe Seller：在设置里填一张表单，或
 1. 一个 API Key：见[第一步：创建 API Key](mcp.md#第一步创建-api-key)。创建
    成功后弹出的窗口里有你的服务器地址和 Codex 的现成
    配置；
-2. 已经安装 Codex：从 [chatgpt.com/codex](https://chatgpt.com/codex) 下载。
+2. 已经在电脑上安装 Codex（桌面应用、命令行、编辑器插件都可以）：从
+   [chatgpt.com/codex](https://chatgpt.com/codex) 下载。网页版 Codex 连不上
+   装在你电脑上的 Vibe Seller，见[常见问题](mcp.md#常见问题)。
 
 ## 接入
 
