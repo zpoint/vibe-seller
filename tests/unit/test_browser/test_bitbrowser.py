@@ -584,6 +584,30 @@ def _record_launch(sink: list):
     return _launch
 
 
+async def test_ensure_running_follows_a_port_the_client_moved(monkeypatch):
+    """Live-found (2026-11-30): BitBrowser's API port MOVES when its
+    configured port is held by a leftover process (54346 held → the
+    API came up on 54347) and the client rewrites its config.json.
+    The launch poll must re-discover from the client's own record
+    instead of probing the stale port for the whole 30 s budget."""
+    server = await _serve(_default_routes())  # the API at its NEW port
+    client = _client(1)  # the STALE port: nothing answers there
+    monkeypatch.setattr(bb, '_LAUNCH_POLL_DELAY_S', 0.05)
+    # Discovery: the config said the stale port at entry; after the
+    # launch it records the port the client actually took.
+    ports = iter([1, server.port])
+
+    async def _moving_discover():
+        return next(ports, server.port)
+
+    monkeypatch.setattr(client, 'discover_port', _moving_discover)
+    launched: list[str] = []
+    monkeypatch.setattr(client, 'launch_client', _record_launch(launched))
+    await client.ensure_running()
+    assert launched == ['launched']
+    assert client._port == server.port  # followed the client's record
+
+
 async def test_ensure_running_not_found_is_client_not_running(monkeypatch):
     """Nothing on disk (launch seam raises the install-hint error) →
     CLIENT_NOT_RUNNING, surfaced immediately."""
