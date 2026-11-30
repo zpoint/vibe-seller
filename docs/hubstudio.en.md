@@ -44,6 +44,8 @@ Like Yuehulian, Vibe Seller keeps one HubStudio team's credentials per machine, 
 
 If any HubStudio stores are already bound on this machine, adding new credentials is refused. To switch teams: delete every HubStudio store under Settings → Stores first, then click + and bind stores again.
 
+Also, one team's sign-in is held by one computer at a time: signing in (or running tasks) with the same credentials on another computer signs this one out. Do not use the same team's HubStudio on two computers at once.
+
 ## Common messages / errors
 
 <details id="free-plan">
