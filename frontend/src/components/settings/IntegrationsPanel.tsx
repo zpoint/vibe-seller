@@ -13,14 +13,14 @@ export function IntegrationsPanel({
   return (
     <div className="space-y-4">
       {/* Order: ads service, API keys, chat bots, workplace CLIs,
-          Google Workspace, TickTick, custom MCP servers. */}
+          Google Workspace, custom MCP servers, TickTick. */}
       <AmazonAdsPanel />
       <ApiTokensPanel />
       <ChatBotSection isAdmin={isAdmin} />
       <WorkplaceCliPanel isAdmin={isAdmin} />
       <WorkplaceCliPanel isAdmin={isAdmin} google />
-      <Dida365Panel />
       <CustomMcpPanel isAdmin={isAdmin} />
+      <Dida365Panel />
     </div>
   )
 }

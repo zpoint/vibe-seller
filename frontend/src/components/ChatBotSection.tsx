@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api'
 import { SecretReveal } from './SecretReveal'
-import { DocsHelpLink } from './ui/DocsHelpLink'
+import { DocsHelpLink, DocsIconButton } from './ui/DocsHelpLink'
 
 /** Registry metadata from GET /api/chat-bots/platforms.
  *
@@ -333,7 +333,10 @@ export function ChatBotSection({ isAdmin = false }: { isAdmin?: boolean }) {
     <div className="bg-white rounded-lg border border-gray-200 p-4" data-testid="chat-bot-section">
       <div className="flex items-start justify-between mb-3">
         <div>
-          <h3 className="font-semibold mb-1">{t('integrations.chat_bot.title')}</h3>
+          <div className="flex items-center gap-1 mb-1">
+            <h3 className="font-semibold">{t('integrations.chat_bot.title')}</h3>
+            <DocsIconButton topic="chatBotsPage" />
+          </div>
           <p className="text-xs text-gray-500">{t('integrations.chat_bot.description')}</p>
         </div>
         {!creating && editingId === null && (

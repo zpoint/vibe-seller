@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../api'
 import { LONG_TIMEOUT_MS } from '../../lib/requestDeadline'
-import { DocsHelpLink } from '../ui/DocsHelpLink'
+import { DocsHelpLink, DocsIconButton } from '../ui/DocsHelpLink'
 import { MCP_CONFIG_ERROR_HELP, MCP_REASON_HELP, type DocsHelpTopic } from '../../lib/docsHelp'
 
 // One external MCP server an admin added for every task's agent
@@ -165,7 +165,10 @@ export function CustomMcpPanel({ isAdmin = false }: { isAdmin?: boolean }) {
   return (
     <div className="bg-white rounded-lg border border-gray-200 p-4" data-testid="custom-mcp-card">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="font-semibold">{t('customMcp.title')}</h3>
+        <div className="flex items-center gap-1">
+          <h3 className="font-semibold">{t('customMcp.title')}</h3>
+          <DocsIconButton topic="customMcpPage" />
+        </div>
         {isAdmin && !adding && (
           <button
             type="button"

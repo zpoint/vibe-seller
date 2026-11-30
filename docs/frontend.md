@@ -30,6 +30,7 @@ src/
       CollapsibleSection.tsx  # Collapsible markdown section
       LanguageSwitcher.tsx    # EN/ZH toggle button
       Tooltip.tsx             # Hover/focus tooltip; role=tooltip + aria-describedby, no duplicate accessible name
+      DocsHelpLink.tsx        # Error/help links + integration-card DocsIconButton
       WsFileItem.tsx          # Workspace file tree item
       index.ts                # Barrel re-export
     conversation/
@@ -278,6 +279,14 @@ missing from those maps has no docs section yet and shows no link.
   with both URLs written out in full, map the error to it, and render
   `DocsHelpLink` next to the error text (beside, not inside, an element
   whose exact text a test pins).
+- **Integration-card help icons:** `DocsIconButton` (also exported from
+  `components/ui/DocsHelpLink.tsx`) sits beside each integration card's
+  title in Settings → Integrations and opens that card's own docs page in
+  the UI's language. Its topics live in `DOCS_HELP`'s **Integration cards**
+  group: `adsApiPage`, `apiKeysPage`, `chatBotsPage`, `workplaceCliPage`,
+  `googleWorkspacePage`, `customMcpPage`, and `ticktickPage`; the
+  WeCom/Feishu/DingTalk rows additionally have their own page topics. Use
+  this for card navigation, not error-specific anchored links.
 - **Browser-vendor links come from the spec, not `DOCS_HELP`:** each
   vendor's docs links (its `errors` / `one_account` topics) are declared
   in its `BrowserVendorSpec` and served by `/api/browser-vendors`; the

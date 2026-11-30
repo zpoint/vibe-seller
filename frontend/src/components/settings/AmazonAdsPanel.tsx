@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../api'
 import { LONG_TIMEOUT_MS } from '../../lib/requestDeadline'
-import { DocsHelpLink } from '../ui/DocsHelpLink'
+import { DocsHelpLink, DocsIconButton } from '../ui/DocsHelpLink'
 import { sendEvent } from '../../lib/telemetry'
 import { FrontendEvent } from '../../lib/telemetryEvents'
 
@@ -213,7 +213,13 @@ export function AmazonAdsPanel() {
       className="bg-white rounded-lg border border-gray-200 p-4 space-y-6"
     >
       <section className="space-y-3">
-        <h3 className="font-semibold mb-1">{t('ads.title')}</h3>
+        {/* The heading stays pure text: the docs icon sits beside it,
+            so the heading's accessible name (what tests and screen
+            readers see) is just the card's title. */}
+        <div className="flex items-center gap-1 mb-1">
+          <h3 className="font-semibold">{t('ads.title')}</h3>
+          <DocsIconButton topic="adsApiPage" />
+        </div>
         <p className="text-xs text-gray-500">{t('ads.blurb')}</p>
         <ol
           data-testid="ads-steps"
