@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../api'
 import { LONG_TIMEOUT_MS } from '../../lib/requestDeadline'
 import { CLI_ERROR_HELP, CLI_NOTICE_HELP, DOCS_HELP } from '../../lib/docsHelp'
-import { DocsHelpLink } from '../ui/DocsHelpLink'
+import { DocsHelpLink, DocsIconButton } from '../ui/DocsHelpLink'
+import type { DocsHelpTopic } from '../../lib/docsHelp'
 import type { CliCard, LoginView, Notice } from './cliTypes'
 import { useCliExpiry } from '../../hooks/useCliExpiry'
 import { useScrollIntoViewOnHash } from '../../hooks/useScrollIntoViewOnHash'
@@ -155,7 +156,10 @@ export function WorkplaceCliPanel({
       className="bg-white rounded-lg border border-gray-200 p-4"
       data-testid={google ? 'gws-card' : 'cli-card'}
     >
-      <h3 className="font-semibold mb-1">{t(`${group}.title`)}</h3>
+      <div className="flex items-center gap-1 mb-1">
+        <h3 className="font-semibold">{t(`${group}.title`)}</h3>
+        <DocsIconButton topic={google ? 'googleWorkspacePage' : 'workplaceCliPage'} />
+      </div>
       <p className="text-xs text-gray-500 mb-3">{t(`${group}.description`)}</p>
       {loading ? (
         <p className="text-sm text-gray-500">{t('common.loading')}</p>
@@ -169,6 +173,15 @@ export function WorkplaceCliPanel({
       )}
     </div>
   )
+}
+
+/** Each workplace platform's own docs page, linked from its row. The
+ *  Google Workspace panel title already links that page, so the gws
+ *  row carries no second link to it. */
+const ROW_DOCS: Partial<Record<string, DocsHelpTopic>> = {
+  wecom: 'workplaceCliWecomPage',
+  feishu: 'workplaceCliFeishuPage',
+  dingtalk: 'workplaceCliDingtalkPage',
 }
 
 function CliRow({
@@ -312,7 +325,10 @@ function CliRow({
     <div id={`cli-${card.key}`} className="p-3 bg-gray-50 rounded-lg space-y-2" data-testid={`cli-row-${card.key}`}>
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm font-medium">{name}</p>
+          <div className="flex items-center gap-1">
+            <p className="text-sm font-medium">{name}</p>
+            {ROW_DOCS[card.key] && <DocsIconButton topic={ROW_DOCS[card.key]!} />}
+          </div>
           <p className="text-xs text-gray-500" data-testid={`cli-status-${card.key}`}>
             {card.installed
               ? t('integrations.cli.version', { version: card.version ?? '' })

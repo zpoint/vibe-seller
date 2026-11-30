@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../api'
 import { LONG_TIMEOUT_MS } from '../../lib/requestDeadline'
+import { DocsIconButton } from '../ui/DocsHelpLink'
 
 export function Dida365Panel() {
   const { t } = useTranslation()
@@ -170,29 +171,23 @@ export function Dida365Panel() {
 
   return (
     <div className="bg-white rounded-lg border border-gray-200 p-4">
-      <button
-        type="button"
-        data-testid="dida365-toggle"
-        aria-expanded={isOpen}
-        onClick={() => { if (!forcedOpen) setExpanded(v => !v) }}
-        className="w-full flex items-center justify-between gap-3 text-left"
-      >
-        <span className="font-semibold flex items-center gap-1.5">
-          {t('settings.dida365')}
-          <svg
-            data-testid="dida365-chevron"
-            className={`w-4 h-4 text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`}
-            viewBox="0 0 20 20"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            <path
-              fillRule="evenodd"
-              d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
-              clipRule="evenodd"
-            />
-          </svg>
-        </span>
+      {/* Like every other integration card: title + docs icon on the
+          left, the card's control on the right. The control here is
+          the collapse toggle (status badge + chevron), a compact
+          button beside the docs icon — never wrapping it, so the two
+          clicks can't be confused. */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-1 min-w-0">
+          <h3 className="font-semibold">{t('settings.dida365')}</h3>
+          <DocsIconButton topic="ticktickPage" />
+        </div>
+        <button
+          type="button"
+          data-testid="dida365-toggle"
+          aria-expanded={isOpen}
+          onClick={() => { if (!forcedOpen) setExpanded(v => !v) }}
+          className="flex items-center gap-2 text-left shrink-0"
+        >
         <span
           data-testid="dida365-status"
           className={
@@ -205,7 +200,21 @@ export function Dida365Panel() {
             ? `${t('settings.dida365Connected')} · ${serviceLabel}`
             : t('settings.dida365NotConnected')}
         </span>
-      </button>
+        <svg
+          data-testid="dida365-chevron"
+          className={`w-4 h-4 text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+          viewBox="0 0 20 20"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <path
+            fillRule="evenodd"
+            d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+            clipRule="evenodd"
+          />
+        </svg>
+        </button>
+      </div>
 
       {isOpen && (
       <div className="mt-3" data-testid="dida365-panel">

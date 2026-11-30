@@ -26,7 +26,8 @@
     "filter": "Filter",
     "all": "All",
     "optional": "optional",
-    "docsHelp": "How to fix this"
+    "docsHelp": "How to fix this",
+    "openDocs": "Open the docs"
   },
   "auth": {
     "signIn": "Sign In",

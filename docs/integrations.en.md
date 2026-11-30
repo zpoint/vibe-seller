@@ -6,7 +6,7 @@ description: Integrations overview — what Vibe Seller can connect to, where ea
 
 Vibe Seller itself only schedules and executes. Getting into a store, reading mail, posting to a group or making an image all need an external service hooked up. This page answers three things: **what you can connect**, **where you configure it**, and **how they differ from each other**.
 
-Configuration lives in three places: `Settings → Integrations` (seven cards, in this order: ads, API keys, chat bots, WeCom / Feishu / DingTalk, Google Workspace, TickTick, custom MCP servers), `Settings → Email` (its own tab), and `Settings → AI` (image generation is the card at the bottom).
+Configuration lives in three places: `Settings → Integrations` (seven cards, in this order: ads, API keys, chat bots, WeCom / Feishu / DingTalk, Google Workspace, custom MCP servers, TickTick), `Settings → Email` (its own tab), and `Settings → AI` (image generation is the card at the bottom).
 
 ## What you can connect
 
