@@ -13,6 +13,7 @@ are exactly what they were.
 import asyncio
 import errno
 import json
+import os
 import socket
 from unittest import mock
 
@@ -34,6 +35,57 @@ def _free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind(('127.0.0.1', 0))
         return s.getsockname()[1]
+
+
+# Fixed-port band for this file's exact-port pins: BELOW every
+# mainstream OS's ephemeral range (Linux 32768–60999, macOS and
+# Windows 49152–65535), so the kernel can never hand these ports to
+# an outgoing connection. That is the thief which broke the
+# sequentiality pin in CI: a runner's log upload held base+1 as an
+# ESTABLISHED socket, the allocator (correctly) skipped it, and the
+# test's "quiet machine" premise proved to be an assumption —
+# ``_free_port()`` answers from the ephemeral range, the one range
+# the OS hands to every network-active process on the machine.
+# Production anchors at the FIXED 9222 for exactly this reason; the
+# pins below reproduce that anchor.
+_FIXED_BAND_START = 22000
+_FIXED_BAND_END = 32000
+# Per-process start offset, so parallel pytest processes (a future
+# xdist run) scan different regions of the band.
+_fixed_band_cursor = _FIXED_BAND_START + (os.getpid() % 900) * 10
+
+
+def _fixed_base() -> int:
+    """A base whose window (base, base+1, base+2) binds right now.
+
+    After the probes release the window, only an explicit fixed-port
+    listener could take a neighbour — nothing on a test machine binds
+    arbitrary 22xxx ports, and the kernel cannot (ephemeral
+    allocations stay above the band). Each call returns the NEXT free
+    window, so two bases in one test never collide.
+    """
+    global _fixed_band_cursor
+    for _ in range(_FIXED_BAND_START, _FIXED_BAND_END):
+        base = _fixed_band_cursor
+        _fixed_band_cursor += 3
+        if _fixed_band_cursor >= _FIXED_BAND_END:
+            _fixed_band_cursor = _FIXED_BAND_START
+        probes: list[socket.socket] = []
+        for port in (base, base + 1, base + 2):
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            try:
+                s.bind(('127.0.0.1', port))
+                probes.append(s)
+            except OSError:
+                s.close()
+                break
+        for s in probes:
+            s.close()
+        if len(probes) == 3:
+            return base
+    pytest.fail(
+        f'No free fixed-port window in {_FIXED_BAND_START}..{_FIXED_BAND_END}'
+    )
 
 
 class _ForeignListener:
@@ -80,7 +132,7 @@ class TestBindBeforeUse:
         """D-C1-1: the allocation is atomic with the bind. Two managers
         allocating at the same moment (asyncio.gather, like two servers
         on one machine) get distinct ports, and both are bound."""
-        base = _free_port()
+        base = _fixed_base()
         mgr_a, mgr_b = _manager_at(base), _manager_at(base)
         pa, pb = await asyncio.gather(
             mgr_a.ports.allocate('store-a'),
@@ -140,7 +192,7 @@ class TestSavedPorts:
     async def test_a_free_saved_port_is_adopted(self):
         """Single-instance behaviour unchanged: after a restart the DB
         port is re-adopted when free."""
-        saved = _free_port()
+        saved = _fixed_base()
         mgr = _manager_at(_free_port())
         assert await mgr.ports.allocate('s1', saved) == saved
         assert mgr.ports.sockets[saved] is not None
@@ -169,8 +221,11 @@ class TestSingleInstanceNoChange:
     async def test_sequential_ports_from_the_base(self):
         """The Ziniao no-regression pin: on a single-instance machine
         (no foreign listeners) stores keep getting sequential ports
-        from the base — exactly main's behaviour."""
-        base = _free_port()
+        from the base — exactly main's behaviour. The fixed-band base
+        makes "no foreign listeners" true by construction (see
+        _fixed_base): the kernel cannot hand the neighbours to an
+        outgoing connection from down there."""
+        base = _fixed_base()
         mgr = _manager_at(base)
         p1 = await mgr.ports.allocate('store-a')
         p2 = await mgr.ports.allocate('store-b')
@@ -293,7 +348,7 @@ class TestPerInstanceBase:
         # A runtime-free port as the base: the first allocation IS the
         # base (a hard-coded 95xx would collide with C1's own live
         # proof servers on this machine).
-        base = _free_port()
+        base = _fixed_base()
         monkeypatch.setenv('VIBE_CDP_PROXY_BASE', str(base))
         mgr = BrowserManager()
         first = await mgr.ports.allocate('store-a')
@@ -318,7 +373,7 @@ class TestPerInstanceBase:
     async def test_two_managers_with_different_bases_never_collide(
         self, monkeypatch
     ):
-        base_a, base_b = _free_port(), _free_port()
+        base_a, base_b = _fixed_base(), _fixed_base()
         monkeypatch.setenv('VIBE_CDP_PROXY_BASE', str(base_a))
         mgr_a = BrowserManager()
         monkeypatch.setenv('VIBE_CDP_PROXY_BASE', str(base_b))

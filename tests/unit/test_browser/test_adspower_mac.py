@@ -245,10 +245,18 @@ async def test_mac_platform_passes_the_backend_gate():
     # 'mac' is a supported platform now (the live pass is recorded:
     # task a3f8c7d6). The gate passes; the flow then fails on Linux
     # with anything OTHER than UnsupportedPlatform.
-    with mock.patch(
-        'app.browser.adapters.adspower_backend.get_platform',
-        return_value='mac',
+    # api_port pins the client to a dead port (the contract suite's
+    # convention) — on a dev machine with AdsPower installed, an
+    # UNPINNED client reads the real local_api file, probes the real
+    # API on 50325 (popping the app's window) and spawns PowerShell
+    # to look for its GUI. A unit test never touches a real client.
+    with (
+        mock.patch(
+            'app.browser.adapters.adspower_backend.get_platform',
+            return_value='mac',
+        ),
+        mock.patch.object(ads_mod.AdsPowerClient, 'connect_timeout_s', 0.3),
     ):
         with pytest.raises(Exception) as ei:
-            await AdsPowerBackend().start({'browser_ref': 'x'})
+            await AdsPowerBackend().start({'browser_ref': 'x', 'api_port': 1})
         assert not isinstance(ei.value, UnsupportedPlatform)

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { apiTokens } from '../../api'
 import type { ApiToken } from '../../types'
+import { DocsIconButton } from '../ui/DocsHelpLink'
 import { ApiTokenCreatedModal } from './ApiTokenCreatedModal'
 
 /** Expiry choices, in days. `null` = never expires. The API's own
@@ -109,7 +110,10 @@ export function ApiTokensPanel() {
         className="bg-white rounded-lg border border-gray-200 p-4"
       >
         <div className="flex items-center justify-between mb-1">
-          <h3 className="font-semibold text-sm">{t('apiTokens.title')}</h3>
+          <div className="flex items-center gap-1">
+            <h3 className="font-semibold text-sm">{t('apiTokens.title')}</h3>
+            <DocsIconButton topic="apiKeysPage" />
+          </div>
           <button
             data-testid="api-tokens-create"
             onClick={() => setShowCreate((v) => !v)}
