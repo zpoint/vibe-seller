@@ -23,7 +23,8 @@ over TWO fixture sources, treated identically:
 - an unknown ref maps to ``StoreNotFound`` through the vendor's
   ``map_error``;
 - the paid gate ("API not enabled" — the #1 support case) maps to
-  ``ApiNotEnabled``, not a generic failure;
+  ``ApiNotEnabled`` or ``PlanRequired`` (a settings switch vs a paid
+  plan — both are correct gates), not a generic failure;
 - a client that is not answering is ``ClientNotRunning``;
 - ``close_store`` never raises;
 - calls are spaced at least ``min_interval_s`` apart (rate limits);
@@ -57,6 +58,7 @@ from app.browser.inject.errors import (
     ClientNotRunning,
     InjectError,
     LoginRequired,
+    PlanRequired,
     StoreNotFound,
 )
 from app.browser.local_api_client import (
@@ -738,9 +740,13 @@ async def test_contract_logged_out_is_login_required_not_empty(fx):
     ids=[fx.client_cls.vendor_key for fx in _with('paid_gate_routes')],
 )
 async def test_contract_paid_gate_maps_to_api_not_enabled(fx):
+    # The taxonomy has TWO paid-gate codes: ApiNotEnabled (the API is
+    # switched off in the client's settings) and PlanRequired (the API
+    # needs a paid plan). Either is a correct mapping of a vendor's
+    # documented gate — a generic failure is what the test refuses.
     server = await _serve(fx.paid_gate_routes)
     client = _client(fx.client_cls, server.port)
-    with pytest.raises(ApiNotEnabled):
+    with pytest.raises((ApiNotEnabled, PlanRequired)):
         await client.list_stores()
 
 

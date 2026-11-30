@@ -600,7 +600,10 @@
     "wenmaiPassword": "企业密码",
     "wenmaiLoginRequired": "未能自动登录稳卖——请检查这里保存的企业名称 / 用户名 / 密码是否正确（客户端能手动登录），再点「刷新」。",
     "bitbrowserUsername": "比特浏览器账号",
-    "bitbrowserPassword": "比特浏览器密码"
+    "bitbrowserPassword": "比特浏览器密码",
+    "hubstudioAppKey": "HubStudio APP ID",
+    "hubstudioAppSecret": "HubStudio APP Secret",
+    "hubstudioGroupCode": "HubStudio 团队ID"
   },
   "browserVendor": {
     "NoAccount": "还未配置账号",
@@ -1628,6 +1631,12 @@
         "unsupported_kernel": "FlowerBrowser（火狐）内核，无法操作"
       },
       "ClientNotRunning": "没找到 AdsPower：请先安装并打开 AdsPower；如果装在别的位置，请在设置里选一下它的安装位置，然后点刷新。"
+    },
+    "hubstudio": {
+      "LoginRequired": "客户端未登录，自动登录也没成功。请在设置里核对 HubStudio 的 APP ID / APP Secret / 团队ID（客户端「开发者中心」→「浏览器&云手机API」取前两项，「用户中心」→「团队信息」取团队ID），或打开 HubStudio 客户端登录后再点「刷新」。",
+      "task": {
+        "LoginRequired": "客户端未登录，自动登录也没成功。请核对 HubStudio 的 APP ID / APP Secret / 团队ID（客户端「开发者中心」→「浏览器&云手机API」取前两项，「用户中心」→「团队信息」取团队ID），或打开 HubStudio 客户端登录后再点「重试」。"
+      }
     }
   }
 }

@@ -29,6 +29,10 @@ from app.browser.adapters.bitbrowser import (
     BITBROWSER_VENDOR,
     BitBrowserBackend,
 )
+from app.browser.adapters.hubstudio import (
+    HUBSTUDIO_VENDOR,
+    HubStudioBackend,
+)
 from app.browser.adapters.wenmai import (
     WENMAI_VENDOR,
     WenmaiBackend,
@@ -112,6 +116,9 @@ class BuiltinPlugin(Plugin):
         ctx.register_browser_backend('wenmai', WenmaiBackend, WENMAI_VENDOR)
         ctx.register_browser_backend(
             'bitbrowser', BitBrowserBackend, BITBROWSER_VENDOR
+        )
+        ctx.register_browser_backend(
+            'hubstudio', HubStudioBackend, HUBSTUDIO_VENDOR
         )
         # The /api/yuehulian compat aliases (see app/routers/yuehulian.py)
         # are a vendor contribution: mounting them here keeps main.py
