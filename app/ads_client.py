@@ -118,7 +118,7 @@ _REGISTERING = asyncio.Lock()
 _ROUTE_ABSENT = {'detail': 'Not Found'}
 
 #: The version of the skill the service is serving, on **every** answer
-#: it gives (see vibe-ads-server's ``docs/api.md``). Reading it here is
+#: it gives (documented with the service's API). Reading it here is
 #: what lets a machine notice a skill change on the call it was already
 #: making, instead of at tomorrow's scheduled check.
 SKILL_VERSION_HEADER = 'X-Skill-Version'

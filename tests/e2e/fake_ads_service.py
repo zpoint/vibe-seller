@@ -184,9 +184,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(payload)))
         # What the real service puts on EVERY answer, the refused ones
-        # included (vibe-ads-server PR #19), and the reason this whole
-        # test module exists. One place, in the reply, so no route here
-        # can miss it either.
+        # included, and the reason this whole test module exists. One
+        # place, in the reply, so no route here can miss it either.
         self.send_header('X-Skill-Version', self.server.served_version())
         self.end_headers()
         self.wfile.write(payload)
