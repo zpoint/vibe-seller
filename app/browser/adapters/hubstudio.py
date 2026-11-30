@@ -148,8 +148,10 @@ HUBSTUDIO_WIN_APP = WinAppSpec(
     dir_names=('Hubstudio',),
 )
 
-# The macOS bundle (verified during the mac live pass; the locator
-# also falls back to an /Applications name match).
+# The macOS bundle (verified live on the mac pass, client 3.61.2:
+# CFBundleIdentifier com.hubstudio.client, CFBundleExecutable
+# Hubstudio, /Applications/Hubstudio.app); the locator also falls back
+# to an /Applications name match.
 
 
 def mac_app_descriptor():
@@ -157,7 +159,7 @@ def mac_app_descriptor():
     return _mac_locator.MacAppSpec(
         key='hubstudio',
         display_name='HubStudio',
-        bundle_ids=('cn.hubstudio.client',),
+        bundle_ids=('com.hubstudio.client',),
         app_names=('HubStudio.app', 'Hubstudio.app'),
     )
 
