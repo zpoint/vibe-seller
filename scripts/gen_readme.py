@@ -33,9 +33,15 @@ Every rewrite rule (docs source -> GitHub README), applied per locale:
 5.  Links to sibling docs pages open on the docs site, not as raw
     markdown on GitHub: ``](tasks.md#x)`` -> ``](https://docs.vibe-sellers.com/tasks/#x)``,
     ``](mcp.en.md)`` -> ``](https://docs.vibe-sellers.com/en/mcp/)``.
-6.  Language-switch links open the docs site homepages: ``](/en/)`` and
-    ``href="/en/"`` -> ``https://docs.vibe-sellers.com/en/``; ``](/)`` and
-    ``href="/"`` -> ``https://docs.vibe-sellers.com/``.
+6.  Homepage links (``](/)`` / ``href="/"`` and ``](/en/)`` /
+    ``href="/en/"``, the row under the hero) split by whose homepage
+    they name.  The OTHER language's homepage is the language switch
+    and stays on GitHub: zh ``/en/`` -> ``README_en.md``, en ``/`` ->
+    ``README.md``.  The page's OWN homepage is the docs link and opens
+    the site: zh ``/`` -> ``https://docs.vibe-sellers.com/``, en
+    ``/en/`` -> ``https://docs.vibe-sellers.com/en/``.  So the 中文
+    README reads "English · 官方文档" and the English one "中文 · Docs" —
+    never a link to the language you are already reading.
 7.  ``markdown="1"`` attributes on ``<details>`` are stripped — they are
     for python-markdown (with ``md_in_html``), which the site needs and
     GitHub does not; GitHub renders markdown inside ``<details>``
@@ -153,11 +159,15 @@ def generate(text: str, source_name: str, locale: str) -> str:
 
     text = _DOC_LINK.sub(_site_link, text)
 
-    # Rule 6: language-switch links back to the READMEs.
-    text = text.replace('](/en/)', f']({SITE_URL}en/)')
-    text = text.replace('](/)', f']({SITE_URL})')
-    text = text.replace('href="/en/"', f'href="{SITE_URL}en/"')
-    text = text.replace('href="/"', f'href="{SITE_URL}"')
+    # Rule 6: the other language's homepage -> the other README (the
+    # language switch); this page's own homepage -> the docs site.
+    if locale == 'en':
+        targets = {'/': 'README.md', '/en/': f'{SITE_URL}en/'}
+    else:
+        targets = {'/en/': 'README_en.md', '/': SITE_URL}
+    for home, target in targets.items():
+        text = text.replace(f']({home})', f']({target})')
+        text = text.replace(f'href="{home}"', f'href="{target}"')
 
     # Rule 7: strip the site-only markdown attribute on <details>.
     text = text.replace('<details markdown="1">', '<details>')

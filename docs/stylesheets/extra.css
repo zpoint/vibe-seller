@@ -720,8 +720,8 @@ body:not(.mdx-home) .md-typeset figcaption {
   margin-bottom: .3em;
 }
 
-/* GitHub-only furniture: badge buttons and the in-body language switch
- * (the header already has the real switcher). */
+/* GitHub-only furniture: badge buttons and the in-body "other language ·
+ * docs" row (the header already has the real switcher). */
 .mdx-home .md-content p[align="center"]:has(img[src*="img.shields.io"]),
 .mdx-home .md-content p[align="center"]:has(a[href="/en/"]) {
   display: none;
