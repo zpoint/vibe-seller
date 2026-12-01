@@ -11,8 +11,8 @@
 </p>
 
 <p align="center">
-  <a href="https://docs.vibe-sellers.com/en/">English</a> ·
-  <a href="https://docs.vibe-sellers.com/">中文</a>
+  <a href="README.md">中文</a> ·
+  <a href="https://docs.vibe-sellers.com/en/">Docs</a>
 </p>
 
 <p align="center">

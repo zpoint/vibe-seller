@@ -70,14 +70,48 @@ def test_docs_page_links_open_on_the_site(source, locale, expected):
     assert expected in out
 
 
-def test_language_switch_links_open_the_docs_site():
-    src = '<a href="/en/">English</a> · <a href="/">中文</a> [en](/en/) [zh](/)'
-    out = gen_readme.generate(src, 'index.md', 'zh')
-    assert 'href="https://docs.vibe-sellers.com/en/"' in out
-    assert 'href="https://docs.vibe-sellers.com/"' in out
-    assert '](https://docs.vibe-sellers.com/en/)' in out
-    assert '](https://docs.vibe-sellers.com/)' in out
-    assert 'README' not in out.split('-->', 1)[1]
+@pytest.mark.parametrize(
+    ('locale', 'other_readme', 'own_site'),
+    [
+        ('zh', 'README_en.md', 'https://docs.vibe-sellers.com/'),
+        ('en', 'README.md', 'https://docs.vibe-sellers.com/en/'),
+    ],
+)
+def test_homepage_links_switch_readme_or_open_the_docs(
+    locale, other_readme, own_site
+):
+    # The other language's homepage switches README on GitHub; the page's
+    # own homepage is its docs link. Neither README links to itself.
+    src = '<a href="/en/">x</a> · <a href="/">y</a> [x](/en/) [y](/)'
+    out = gen_readme.generate(src, 'index.md', locale)
+    self_readme = 'README.md' if locale == 'zh' else 'README_en.md'
+    assert f'href="{other_readme}"' in out
+    assert f'href="{own_site}"' in out
+    assert f']({other_readme})' in out
+    assert f']({own_site})' in out
+    assert self_readme not in out.split('-->', 1)[1]
+
+
+@pytest.mark.parametrize(
+    ('source', 'locale', 'row'),
+    [
+        (
+            'index.md',
+            'zh',
+            ('README_en.md">English', 'vibe-sellers.com/">官方文档'),
+        ),
+        (
+            'index.en.md',
+            'en',
+            ('README.md">中文', 'vibe-sellers.com/en/">Docs'),
+        ),
+    ],
+)
+def test_readme_header_row_is_other_language_and_docs(source, locale, row):
+    src = (Path(gen_readme.DOCS) / source).read_text(encoding='utf-8')
+    out = gen_readme.generate(src, source, locale)
+    for link in row:
+        assert link in out
 
 
 def test_ui_labels_render_as_kbd_in_the_zh_readme():
