@@ -21,14 +21,15 @@ If you don't use Ziniao, skip this page. Vibe Seller supports other browsers too
 
 ## How is this different from using the Ziniao CLI directly?
 
-At the "open a page and operate it" layer both drive the same browser backend (Vibe Seller rides Ziniao too), but the attachment differs: the Ziniao CLI never connects to the browser itself — every browser action goes through a fixed action vocabulary exposed by a bridge service built into the Ziniao client, so that vocabulary is the ceiling; Vibe Seller attaches to the store browser kernel over native CDP, where the full protocol is available, unbounded by any intermediate action table — whatever the protocol layer can do is fair game: downloads, for instance, are routed straight into the store's own folder, so the agent picks up the report file and keeps working instead of someone digging through a downloads directory. On top of that sits the framework:
+At the "open a page and operate it" layer both drive the same browser backend (Vibe Seller rides Ziniao too), but the attachment differs: the Ziniao CLI never connects to the browser itself — every browser action goes through a fixed command table exposed by a bridge service built into the Ziniao client, so what it can do is decided by that table; Vibe Seller attaches to the store browser kernel over native CDP, where the full protocol is available, unbounded by any command table. Set the two tables side by side and the difference is concrete:
 
-- **Many stores, many tasks** — each store gets its own browser session; tasks run in parallel, and tasks on different countries of the same platform queue up automatically. Several tasks can drive one store's browser at the same time, each in its own tabs;
-- **A memory per store** — how this console works, past mistakes, your house rules are kept in the store's own knowledge base, so the next task starts with experience;
-- **Built-in Skills and integrations** — playbooks for Amazon, Noon, Qianniu and more work out of the box, plus email, group bots, the Amazon Ads API and other integrations a task can call;
-- **A team panel** — colleagues build stores, send tasks, review plans and read results together in the browser.
+- **Hover** — its command table (as of 2026-12) has no hover or mouse move: menus that only open on hover, and chart values that only appear on hover, are out of reach. Vibe Seller dispatches real mouse events the page cannot tell apart from a human's
+- **Downloads** — it has no download command: the agent clicks "export" and the report lands in the system downloads folder, out of reach for further processing. Vibe Seller takes downloads over at the protocol level — the file lands in the store's own folder and the agent picks it up and keeps working
+- **Several tasks on one store** — one store's browser can run several tasks at the same time, one tuning ads while another checks stock, each in its own tabs
 
-While a task runs, Vibe Seller takes over that store's browser window — don't operate the same window by hand. Several stores can run at the same time: see [Running several stores at once](stores.en.md#running-several-stores-at-once).
+On top of that sits the whole framework — a memory per store, built-in Skills and integrations, a team panel — see [Core Concepts](concepts.md).
+
+While a task runs, Vibe Seller takes over that store's browser window — don't operate the same window by hand. Several stores can run at the same time (the one queue: tasks on different countries of the same platform within one store wait their turn, because switching country reopens the session). See [Running several stores at once](stores.en.md#running-several-stores-at-once).
 
 ## Prerequisites: developer mode and WebDriver login
 
