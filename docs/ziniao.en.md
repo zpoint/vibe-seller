@@ -27,7 +27,7 @@ At the "open a page and operate it" layer both drive the same browser backend (V
 - **Downloading a report**: the agent clicks "export" and the file lands in the store's own folder, ready to be opened and crunched into a conclusion; the Ziniao CLI has no download command, so the report drops into the system downloads folder where the agent cannot reach it
 - **Several tasks on one store**: in one store's browser, one task tunes ads while another checks stock, side by side in separate tabs
 
-Vibe Seller is bounded by nothing but the browser kernel itself. On top of that, Vibe Seller is a whole framework — a memory per store, built-in Skills and integrations, a team panel — see [Core Concepts](concepts.md).
+Vibe Seller is bounded by nothing but the browser kernel itself. On top of that, Vibe Seller is a whole framework — a memory per store, built-in Skills and integrations, a team panel — none of which the Ziniao CLI has. See [Core Concepts](concepts.md).
 
 While a task runs, Vibe Seller takes over that store's browser window — don't operate the same window by hand. Several stores can run at the same time (the one queue: tasks on different countries of the same platform within one store wait their turn, because switching country reopens the session). See [Running several stores at once](stores.en.md#running-several-stores-at-once).
 
