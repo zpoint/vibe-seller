@@ -21,13 +21,13 @@ If you don't use Ziniao, skip this page. Vibe Seller supports other browsers too
 
 ## How is this different from using the Ziniao CLI directly?
 
-At the "open a page and operate it" layer both drive the same browser backend (Vibe Seller rides Ziniao too), but the attachment differs: the Ziniao CLI never connects to the browser itself — every browser action goes through a fixed command table exposed by a bridge service built into the Ziniao client, so what it can do is decided by that table; Vibe Seller attaches to the store browser kernel over native CDP, where the full protocol is available, unbounded by any command table. Set the two tables side by side and the difference is concrete:
+In one line: everything the Ziniao CLI can do to a webpage, Vibe Seller can do too — and a few things we use every day are not in its command table (as of 2026-12). The reason is the attachment: the Ziniao CLI never connects to the browser itself; every browser action goes through a fixed command table exposed by a bridge inside the Ziniao client, and what that table lists is all it can do. Vibe Seller speaks native CDP straight to the store browser kernel, so anything the browser supports is fair game. A few concrete scenarios:
 
-- **Hover** — its command table (as of 2026-12) has no hover or mouse move: menus that only open on hover, and chart values that only appear on hover, are out of reach. Vibe Seller dispatches real mouse events the page cannot tell apart from a human's
-- **Downloads** — it has no download command: the agent clicks "export" and the report lands in the system downloads folder, out of reach for further processing. Vibe Seller takes downloads over at the protocol level — the file lands in the store's own folder and the agent picks it up and keeps working
-- **Several tasks on one store** — one store's browser can run several tasks at the same time, one tuning ads while another checks stock, each in its own tabs
+- **Hover**: many backends have menus that only open when the mouse rests on them, and report charts that only show their values on hover — the AI dispatches real mouse events the page cannot tell apart from a human's
+- **Downloading a report**: the agent clicks "export" and the file lands in the store's own folder, ready to be opened and crunched into a conclusion; the Ziniao CLI has no download command, so the report drops into the system downloads folder where the agent cannot reach it
+- **Several tasks on one store**: in one store's browser, one task tunes ads while another checks stock, side by side in separate tabs
 
-On top of that sits the whole framework — a memory per store, built-in Skills and integrations, a team panel — see [Core Concepts](concepts.md).
+The Ziniao CLI is closed-source and moving fast, so its table may grow; Vibe Seller is bounded by nothing but the browser kernel itself. On top of that, Vibe Seller is a whole framework — a memory per store, built-in Skills and integrations, a team panel — see [Core Concepts](concepts.md).
 
 While a task runs, Vibe Seller takes over that store's browser window — don't operate the same window by hand. Several stores can run at the same time (the one queue: tasks on different countries of the same platform within one store wait their turn, because switching country reopens the session). See [Running several stores at once](stores.en.md#running-several-stores-at-once).
 
