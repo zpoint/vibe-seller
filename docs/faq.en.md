@@ -9,6 +9,8 @@ The questions live on topic pages, each one listed in the left navigation. This 
 ## About Vibe Seller
 
 - [Which platforms are supported?](index.en.md#platforms) Any platform you can open in a browser, in China or abroad.
+- [How is this different from using the Ziniao CLI directly?](ziniao.en.md#how-is-this-different-from-using-the-ziniao-cli-directly) A whole framework on top of the browser — parallel stores, a memory per store, built-in Skills and integrations, a team panel.
+- [Does a running task occupy the browser?](ziniao.en.md#how-is-this-different-from-using-the-ziniao-cli-directly) Yes, it takes over that store's window; several stores can run at once.
 
 ## Ziniao
 

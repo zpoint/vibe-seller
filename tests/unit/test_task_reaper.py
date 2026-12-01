@@ -62,6 +62,32 @@ def _reap(proc: subprocess.Popen) -> None:
         proc.kill()
 
 
+def _wait_env_marked(pid: int, task_id: str, timeout: float = 5.0) -> bool:
+    """Wait until the child's exec has made its ``VIBE_TASK_ID`` visible
+    in ``/proc/<pid>/environ``.
+
+    Between ``fork`` and ``execve`` the entry still shows THIS process's
+    environment (the mm is a COW copy of ours), so a scan in that window
+    misses a child that is alive and about to carry the mark — under CPU
+    load the window is wide (reproduced locally: 106 of 300 immediate
+    scans missed it with 8 busy loops running). The precondition these
+    tests pin is an env-marked child, not a merely forked one, so both
+    the positive test and the negative control wait for the mark before
+    they reap: without it the positive test races its own child, and the
+    negative control passes vacuously on the same race."""
+    mark = f'VIBE_TASK_ID={task_id}'.encode()
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            with open(f'/proc/{pid}/environ', 'rb') as fh:
+                if mark in fh.read().split(b'\0'):
+                    return True
+        except OSError:
+            return False
+        time.sleep(0.02)
+    return False
+
+
 def _wait_dead(pid: int, timeout: float = 15.0) -> bool:
     deadline = time.monotonic() + timeout
     while _alive(pid) and time.monotonic() < deadline:
@@ -75,6 +101,7 @@ def test_a_detached_child_of_the_task_is_reaped():
     pid, proc = _spawn_detached({'VIBE_TASK_ID': task})
     try:
         assert _alive(pid), 'detached child did not start'
+        assert _wait_env_marked(pid, task), 'child env mark never visible'
         killed = asyncio.run(reap_task_processes(task))
         assert killed >= 1
         assert _wait_dead(pid), 'detached child survived its task end'
@@ -92,6 +119,9 @@ def test_another_tasks_child_is_not_reaped():
     plain_pid, plain_proc = _spawn_detached({})
     try:
         assert _alive(other_pid) and _alive(plain_pid)
+        assert _wait_env_marked(other_pid, other), (
+            'other child env mark never visible'
+        )
         asyncio.run(reap_task_processes(mine))
         time.sleep(0.3)
         assert _alive(other_pid), "another task's child was reaped"

@@ -146,7 +146,11 @@ will redirect it right away").
   server (`~/.vibe-seller/tasks/<task id>/`; the report usually names the
   paths). Store tasks' important outputs (reports, exports) are filed into that
   store's **Run Data**, which you can browse and download on the
-  [Knowledge](knowledge.md) page;
+  [Knowledge](knowledge.md) page. There is no switch to hide this
+  **Generated Files** list; it shows the task workspace's files, which are
+  removed when the task is deleted and auto-cleaned 30 days after a task
+  finishes or fails by default (see below). Outputs already archived into a
+  store's **Run Data** are not affected by task deletion;
 - **Chat** — the conversation stays open: see the next section.
 
 The task-detail footer also shows a **Usage** chip: how much context is used

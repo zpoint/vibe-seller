@@ -1,5 +1,5 @@
 ---
-description: Ziniao with Vibe Seller in one page — developer-mode and WebDriver prerequisites, what to fill in when binding a store, the WSL launcher, and common statuses / errors (including where the credentials are stored).
+description: Ziniao with Vibe Seller in one page — how this differs from using the Ziniao CLI directly, developer-mode and WebDriver prerequisites, what to fill in when binding a store, the WSL launcher, and common statuses / errors (including where the credentials are stored).
 ---
 
 <a id="ziniao-setup-guide"></a>
@@ -18,6 +18,18 @@ If you don't use Ziniao, skip this page. Vibe Seller supports other browsers too
 - **An error while binding**: find the matching entry in [Common statuses / errors](#common-statuses--errors) at the bottom — ["无权限通过 webdriver 登录"](#无权限通过-webdriver-登录-when-binding-a-store) or ["检测到您在新终端登录"](#检测到您在新终端登录-when-binding-a-store).
 - **Vibe Seller runs inside WSL**: also read [getting Ziniao into developer mode (ziniao_webdriver.bat)](#windows-wsl-getting-ziniao-into-developer-mode-ziniao_webdriverbat).
 - The rest (install folder, where credentials are stored) is detail; read it when you need it.
+
+## How is this different from using the Ziniao CLI directly?
+
+At the "open a page and operate it" layer both drive the same browser backend (Vibe Seller rides Ziniao too), but the attachment differs: the Ziniao CLI never connects to the browser itself — every browser action goes through a fixed command table exposed by a bridge service built into the Ziniao client, and what that table lists is all it can do; Vibe Seller speaks native CDP straight to the store browser kernel, where the full protocol is available, unbounded by any command table. So everything the Ziniao CLI can do to a webpage, Vibe Seller can do too — and the reverse does not hold: some operations Vibe Seller performs are simply not in the Ziniao CLI's command table. A few concrete scenarios:
+
+- **Hover**: many backends have menus that only open when the mouse rests on them, and report charts that only show their values on hover — the AI dispatches real mouse events the page cannot tell apart from a human's
+- **Downloading a report**: the agent clicks "export" and the file lands in the store's own folder, ready to be opened and crunched into a conclusion; the Ziniao CLI has no download command, so the report drops into the system downloads folder where the agent cannot reach it
+- **Several tasks on one store**: in one store's browser, one task tunes ads while another checks stock, side by side in separate tabs
+
+Vibe Seller is bounded by nothing but the browser kernel itself. On top of that, Vibe Seller is a whole framework — a memory per store, built-in Skills and integrations, a team panel — none of which the Ziniao CLI has. See [Core Concepts](concepts.md).
+
+While a task runs, Vibe Seller takes over that store's browser window — don't operate the same window by hand. Several stores can run at the same time (the one queue: tasks on different countries of the same platform within one store wait their turn, because switching country reopens the session). See [Running several stores at once](stores.en.md#running-several-stores-at-once).
 
 ## Prerequisites: developer mode and WebDriver login
 
