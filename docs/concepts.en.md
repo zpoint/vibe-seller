@@ -90,7 +90,7 @@ Where to get keys and which preset to pick: [Configure AI Models](llm-keys.md).
 
 ## How is this different from using the Ziniao CLI directly?
 
-At the "open a page and operate it" layer there is no difference: when a task needs a seller console, Vibe Seller drives it through the same browser backends, Ziniao included. The difference is the whole framework on top of the browser:
+At the "open a page and operate it" layer both drive the same browser backends (Vibe Seller rides Ziniao and the others too), but the control path differs: the Ziniao CLI operates through the interface Ziniao wraps and exposes, so what it can do is bounded by that interface; Vibe Seller attaches to the store browser over native CDP, unbounded by the wrapper — running arbitrary JS, hover and other fine-grained input events included. On top of that sits the framework:
 
 - **Many stores, many tasks** — each store gets its own browser session; tasks run in parallel, and tasks on different countries of the same platform queue up automatically;
 - **A memory per store** — how this console works, past mistakes, your house rules are kept in the store's own knowledge base, so the next task starts with experience;
