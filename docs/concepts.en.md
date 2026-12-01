@@ -88,17 +88,6 @@ One AI profile = one provider + one model + one API key, stored on this machine.
 
 Where to get keys and which preset to pick: [Configure AI Models](llm-keys.md).
 
-## How is this different from using the Ziniao CLI directly?
-
-At the "open a page and operate it" layer both drive the same browser backends (Vibe Seller rides Ziniao and the others too), but the attachment differs: the Ziniao CLI never connects to the browser itself — every browser action goes through a fixed action vocabulary exposed by a bridge service built into the Ziniao client, so that vocabulary is the ceiling; Vibe Seller attaches to the store browser kernel over native CDP, where the full protocol is available, unbounded by any intermediate action table. On top of that sits the framework:
-
-- **Many stores, many tasks** — each store gets its own browser session; tasks run in parallel, and tasks on different countries of the same platform queue up automatically;
-- **A memory per store** — how this console works, past mistakes, your house rules are kept in the store's own knowledge base, so the next task starts with experience;
-- **Built-in Skills and integrations** — playbooks for Amazon, Noon, Qianniu and more work out of the box, plus email, group bots, the Amazon Ads API and other integrations a task can call;
-- **A team panel** — colleagues build stores, send tasks, review plans and read results together in the browser.
-
-While a task runs, Vibe Seller takes over that store's browser window — don't operate the same window by hand. Several stores can run at the same time: see [Running several stores at once](stores.en.md#running-several-stores-at-once).
-
 ---
 
 Ready? Go on to the [Quickstart](quickstart.md); if something breaks, the [FAQ](faq.md).

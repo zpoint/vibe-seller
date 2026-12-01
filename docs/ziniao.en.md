@@ -1,5 +1,5 @@
 ---
-description: Ziniao with Vibe Seller in one page — developer-mode and WebDriver prerequisites, what to fill in when binding a store, the WSL launcher, and common statuses / errors (including where the credentials are stored).
+description: Ziniao with Vibe Seller in one page — how this differs from using the Ziniao CLI directly, developer-mode and WebDriver prerequisites, what to fill in when binding a store, the WSL launcher, and common statuses / errors (including where the credentials are stored).
 ---
 
 <a id="ziniao-setup-guide"></a>
@@ -18,6 +18,17 @@ If you don't use Ziniao, skip this page. Vibe Seller supports other browsers too
 - **An error while binding**: find the matching entry in [Common statuses / errors](#common-statuses--errors) at the bottom — ["无权限通过 webdriver 登录"](#无权限通过-webdriver-登录-when-binding-a-store) or ["检测到您在新终端登录"](#检测到您在新终端登录-when-binding-a-store).
 - **Vibe Seller runs inside WSL**: also read [getting Ziniao into developer mode (ziniao_webdriver.bat)](#windows-wsl-getting-ziniao-into-developer-mode-ziniao_webdriverbat).
 - The rest (install folder, where credentials are stored) is detail; read it when you need it.
+
+## How is this different from using the Ziniao CLI directly?
+
+At the "open a page and operate it" layer both drive the same browser backend (Vibe Seller rides Ziniao too), but the attachment differs: the Ziniao CLI never connects to the browser itself — every browser action goes through a fixed action vocabulary exposed by a bridge service built into the Ziniao client, so that vocabulary is the ceiling; Vibe Seller attaches to the store browser kernel over native CDP, where the full protocol is available, unbounded by any intermediate action table. On top of that sits the framework:
+
+- **Many stores, many tasks** — each store gets its own browser session; tasks run in parallel, and tasks on different countries of the same platform queue up automatically. Several tasks can drive one store's browser at the same time, each in its own tabs;
+- **A memory per store** — how this console works, past mistakes, your house rules are kept in the store's own knowledge base, so the next task starts with experience;
+- **Built-in Skills and integrations** — playbooks for Amazon, Noon, Qianniu and more work out of the box, plus email, group bots, the Amazon Ads API and other integrations a task can call;
+- **A team panel** — colleagues build stores, send tasks, review plans and read results together in the browser.
+
+While a task runs, Vibe Seller takes over that store's browser window — don't operate the same window by hand. Several stores can run at the same time: see [Running several stores at once](stores.en.md#running-several-stores-at-once).
 
 ## Prerequisites: developer mode and WebDriver login
 
