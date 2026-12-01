@@ -33,6 +33,15 @@ MAX_JSON_BYTES = 8 * 1024 * 1024
 _CHUNK = 1024 * 1024
 _UA = 'vibe-seller-cli-integrations'
 
+# GitHub's release-asset CDN answers 618 "jwt:expired" when the
+# short-lived signed URL a redirect handed out has expired — its cache
+# can serve a stale redirect, so even a fresh request can follow a dead
+# token (community/discussions/169381). Asking the ORIGINAL url again
+# mints a fresh one, so this code means "ask again now", not "this
+# candidate is unreachable".
+SIGNED_URL_EXPIRED = 618
+SIGNED_URL_ATTEMPTS = 3
+
 
 class DownloadError(RuntimeError):
     """No candidate URL produced the artifact (each failure named)."""
@@ -63,25 +72,37 @@ def fetch(
 
     Returns ``(data, url)``. A candidate whose bytes fail *verify* is
     skipped like an unreachable one — a mirror serving stale or wrong
-    bytes must not win over the next candidate.
+    bytes must not win over the next candidate. An expired signed-asset
+    redirect (``618 jwt:expired``, see ``SIGNED_URL_EXPIRED``) is neither:
+    the same url is asked again, bounded, before the next candidate.
     """
     errors: list[str] = []
     for url in urls:
-        req = urllib.request.Request(url, headers={'User-Agent': _UA})
-        try:
-            with system_proxy.urlopen(req, timeout=TIMEOUT_S) as resp:
-                data = _read_capped(resp, max_bytes)
-            if verify is not None:
-                verify(data)
-        except (
-            OSError,
-            urllib.error.URLError,
-            http.client.HTTPException,
-            DownloadError,
-        ) as e:
-            errors.append(f'{url}: {e}')
-            continue
-        return data, url
+        for attempt in range(1, SIGNED_URL_ATTEMPTS + 1):
+            req = urllib.request.Request(url, headers={'User-Agent': _UA})
+            try:
+                with system_proxy.urlopen(req, timeout=TIMEOUT_S) as resp:
+                    data = _read_capped(resp, max_bytes)
+                if verify is not None:
+                    verify(data)
+            except urllib.error.HTTPError as e:
+                if (
+                    e.code == SIGNED_URL_EXPIRED
+                    and attempt < SIGNED_URL_ATTEMPTS
+                ):
+                    continue
+                errors.append(f'{url}: {e}')
+                break
+            except (
+                OSError,
+                urllib.error.URLError,
+                http.client.HTTPException,
+                DownloadError,
+            ) as e:
+                errors.append(f'{url}: {e}')
+                break
+            else:
+                return data, url
     raise DownloadError('; '.join(errors) or 'no candidate URL')
 
 

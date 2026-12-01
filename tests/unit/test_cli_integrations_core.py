@@ -7,6 +7,7 @@ an agent gets for any combination of enabled platforms.
 
 import ast
 import base64
+import email
 import hashlib
 import io
 import os
@@ -130,6 +131,63 @@ def test_fetch_tries_candidates_in_order_and_skips_bad_bytes(tmp_path):
     with pytest.raises(download.DownloadError) as e:
         download.fetch([wrong.as_uri()], verify=verify)
     assert 'wrong.bin' in str(e.value)
+
+
+def test_fetch_retries_an_expired_signed_asset_redirect(monkeypatch):
+    """A 618 jwt:expired from GitHub's release-asset CDN is transient:
+    asking the original URL again mints a fresh signed redirect, so the
+    same candidate is retried in place instead of being skipped."""
+    calls: list[str] = []
+
+    def fake_urlopen(req, timeout):
+        calls.append(req.full_url)
+        if len(calls) < download.SIGNED_URL_ATTEMPTS:
+            raise urllib.error.HTTPError(
+                req.full_url,
+                download.SIGNED_URL_EXPIRED,
+                'jwt:expired',
+                hdrs=email.message.Message(),
+                fp=None,
+            )
+        return io.BytesIO(b'right')
+
+    monkeypatch.setattr(download.system_proxy, 'urlopen', fake_urlopen)
+    data, url = download.fetch(['https://example.com/a.bin'])
+    assert (data, url) == (b'right', 'https://example.com/a.bin')
+    assert len(calls) == download.SIGNED_URL_ATTEMPTS
+
+
+def test_fetch_falls_through_after_signed_asset_retries_run_out(
+    monkeypatch,
+):
+    """A persistently expired redirect is retried exactly the bounded
+    number of times, then the next candidate wins."""
+    calls: list[str] = []
+
+    def fake_urlopen(req, timeout):
+        calls.append(req.full_url)
+        if req.full_url.endswith('a.bin'):
+            raise urllib.error.HTTPError(
+                req.full_url,
+                download.SIGNED_URL_EXPIRED,
+                'jwt:expired',
+                hdrs=email.message.Message(),
+                fp=None,
+            )
+        return io.BytesIO(b'right')
+
+    monkeypatch.setattr(download.system_proxy, 'urlopen', fake_urlopen)
+    data, url = download.fetch([
+        'https://example.com/a.bin',
+        'https://example.com/b.bin',
+    ])
+    assert (data, url) == (b'right', 'https://example.com/b.bin')
+    assert calls.count('https://example.com/a.bin') == (
+        download.SIGNED_URL_ATTEMPTS
+    )
+    with pytest.raises(download.DownloadError) as e:
+        download.fetch(['https://example.com/a.bin'])
+    assert 'jwt:expired' in str(e.value)
 
 
 # ── umbrella skill ─────────────────────────────────────
