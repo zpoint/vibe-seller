@@ -7,10 +7,18 @@ role='result' card; ``_result_text`` tracks the LAST non-empty one —
 the process's final word is the deliverable.
 """
 
+import asyncio
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+from sqlalchemy.ext.asyncio import (
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+from sqlalchemy.pool import StaticPool
 
+from app.ai import claude_backend_stream as stream_mod
 from app.ai.claude_backend import AgentSession
 from app.ai.claude_backend_utils import (
     AUTO_APPROVE_CALLBACK,
@@ -18,6 +26,8 @@ from app.ai.claude_backend_utils import (
 )
 from app.ai.stop_gates import record_skill_load
 from app.ai.turn_hold_budget import RedriveClock
+from app.database import Base
+from app.models.task import Task
 
 pytestmark = pytest.mark.unit
 
@@ -991,3 +1001,222 @@ class TestSubagentCannotFinishTheTask:
             )
             decisions[tid] = sent[0]['hookSpecificOutput']['permissionDecision']
         assert decisions == {'call_main': 'allow', 'call_sub': 'deny'}
+
+
+class TestCredentialErrorResultsAreNotResults:
+    """A CLI credential error is not a deliverable.
+
+    The CLI's "Not logged in · Please run /login" (and its wrong-key
+    twin "Invalid API key · …") is terminal-user advice, not an answer:
+    it must not become a conversation card or the stored result — the
+    error banner, keyed by the terminal category, says what to do. The
+    text stays captured on the session, where the terminal category is
+    decided from it.
+    """
+
+    async def _drive(self, session, event):
+        emitted: list[tuple[str, str]] = []
+
+        async def _mock_emit(role, content):
+            emitted.append((role, content))
+
+        with patch.object(session, '_emit_message', _mock_emit):
+            await session._handle_event(event)
+        return emitted
+
+    async def test_not_logged_in_result_is_not_a_result_card(self):
+        session = _make_session('execute')
+        emitted = await self._drive(
+            session,
+            {
+                'type': 'result',
+                'result': 'Not logged in · Please run /login',
+                'is_error': True,
+            },
+        )
+        # No result card, no assistant echo — but the text is still
+        # captured: the terminal category is decided from it.
+        assert emitted == []
+        assert session._result_text == 'Not logged in · Please run /login'
+        assert session._turn_result_seen is True
+
+    async def test_invalid_key_result_is_not_a_result_card(self):
+        session = _make_session('execute')
+        emitted = await self._drive(
+            session,
+            {
+                'type': 'result',
+                'result': 'Invalid API key · Please run /login',
+                'is_error': True,
+            },
+        )
+        assert emitted == []
+        assert session._result_text == 'Invalid API key · Please run /login'
+
+    async def test_credential_error_assistant_text_is_not_a_card(self):
+        session = _make_session('execute')
+        emitted = await self._drive(
+            session,
+            {
+                'type': 'assistant',
+                'message': {
+                    'content': [
+                        {
+                            'type': 'text',
+                            'text': 'Not logged in · Please run /login',
+                        },
+                    ]
+                },
+            },
+        )
+        assert emitted == []
+        # The dedupe bookkeeping still sees the text.
+        assert session._last_assistant_text == (
+            'Not logged in · Please run /login'
+        )
+
+    async def test_planning_phase_credential_error_not_a_message(self):
+        session = _make_session('plan_then_execute')
+        emitted = await self._drive(
+            session,
+            {
+                'type': 'result',
+                'result': 'Not logged in · Please run /login',
+                'is_error': True,
+            },
+        )
+        assert emitted == []
+        assert session._is_error_result is True
+        assert session._last_result_event == (
+            'Not logged in · Please run /login'
+        )
+
+    async def test_normal_result_still_emitted_and_captured(self):
+        """Regression pin: an ordinary result is unaffected."""
+        session = _make_session('execute')
+        emitted = await self._drive(
+            session,
+            {
+                'type': 'result',
+                'result': 'All done, the file is written.',
+            },
+        )
+        assert emitted == [('result', 'All done, the file is written.')]
+        assert session._result_text == 'All done, the file is written.'
+
+    async def test_normal_assistant_text_still_emitted(self):
+        session = _make_session('execute')
+        emitted = await self._drive(
+            session,
+            {
+                'type': 'assistant',
+                'message': {
+                    'content': [
+                        {'type': 'text', 'text': 'Working on it…'},
+                    ]
+                },
+            },
+        )
+        assert emitted == [('assistant', 'Working on it…')]
+
+
+class _ResultThenEofStdout:
+    """Yields one stream-json line, then EOF."""
+
+    def __init__(self, line: bytes):
+        self._lines = [line]
+
+    async def readline(self):
+        if self._lines:
+            return self._lines.pop(0)
+        return b''
+
+
+class _ExitingProc:
+    """A CLI process that already wrote its result and exits rc=1."""
+
+    def __init__(self, line: bytes):
+        self.stdout = _ResultThenEofStdout(line)
+        self.stdin = None
+        self.returncode = None
+
+    async def wait(self):
+        self.returncode = 1
+        return 1
+
+
+@pytest.fixture
+async def _row_db():
+    """A Task row the stream loop can heartbeat against."""
+    engine = create_async_engine(
+        'sqlite+aiosqlite://',
+        connect_args={'check_same_thread': False},
+        poolclass=StaticPool,
+    )
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    maker = async_sessionmaker(
+        engine, class_=AsyncSession, expire_on_commit=False
+    )
+    async with maker() as db:
+        db.add(
+            Task(
+                id='task-cred-result',
+                title='t',
+                created_by='u',
+                status='running',
+                priority=1,
+                plan_mode=False,
+                created_at='2026-01-01T00:00:00',
+                updated_at='2026-01-01T00:00:00',
+            )
+        )
+        await db.commit()
+    yield maker
+    await engine.dispose()
+
+
+class TestNotLoggedInRunEndToEnd:
+    """The whole stream tail for a not-logged-in run: no result card,
+    no stored result, and the specific terminal category — while the
+    error text stays captured for the finalizer's task.error."""
+
+    async def test_result_empty_category_set_no_result_card(
+        self, _row_db, monkeypatch
+    ):
+        monkeypatch.setattr(stream_mod, 'async_session', _row_db)
+        session = AgentSession(
+            task_id='task-cred-result', prompt='hi', mode='auto'
+        )
+        session._proc = _ExitingProc(
+            b'{"type":"result","result":"Not logged in \xc2\xb7 Please'
+            b' run /login","is_error":true}\n'
+        )
+
+        emitted: list[tuple[str, str]] = []
+
+        async def _mock_emit(role, content):
+            emitted.append((role, content))
+
+        saved = AsyncMock()
+        with (
+            patch.object(session, '_emit_message', _mock_emit),
+            patch.object(session, '_save_result', saved),
+        ):
+            await asyncio.wait_for(session._stream_output(), timeout=5.0)
+
+        # The CLI's credential error is nowhere as a deliverable.
+        assert not [e for e in emitted if e[0] in ('result', 'assistant')]
+        saved.assert_not_called()
+        async with _row_db() as db:
+            row = await db.get(Task, 'task-cred-result')
+            assert not (row.result or '').strip()
+        # But the diagnosis survived: the specific category, the error
+        # text the finalizer writes into task.error, and the
+        # error-result flag that fails the run.
+        assert session._result_text == ('Not logged in · Please run /login')
+        assert session._last_result_event == (
+            'Not logged in · Please run /login'
+        )
+        assert session._error_category == 'claude_not_logged_in'
+        assert session._is_error_result is True

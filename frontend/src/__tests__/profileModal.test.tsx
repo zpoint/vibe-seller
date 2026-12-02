@@ -246,12 +246,13 @@ describe('ProfileModal', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  it('a not-Claude key with no base URL gets the plain-language sentence', async () => {
+  it('a not-Claude key with no base URL gets the plain sentence ALONE', async () => {
     // The keyed-native-Claude outcomes (no base URL in the form) show
-    // their own translated sentence — the raw server error names env
-    // vars a seller has never seen. This is the broken first-run
-    // profile (a provider key pasted without its service address),
-    // caught at save time.
+    // their own translated sentence, without the "connection test
+    // failed" prefix — the sentence already says what happened and
+    // what to do, and the raw server error names env vars a seller has
+    // never seen. This is the broken first-run profile (a provider key
+    // pasted without its service address), caught at save time.
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: false,
       code: 'not_claude_key',
@@ -272,15 +273,98 @@ describe('ProfileModal', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
 
-    // The translated sentence — not the env-var-named server string.
+    // Exactly the sentence — no prefix, no env-var-named server string.
     await waitFor(() => {
-      const box = screen.getByText(/Connection test failed:/)
-      expect(box).toHaveTextContent(
+      const box = screen.getByText(
         enTranslation.profiles.validationNotClaudeKey
       )
+      expect(box).not.toHaveTextContent('Connection test failed')
       expect(box).not.toHaveTextContent('ANTHROPIC_BASE_URL')
     })
     expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('a rejected Claude key with no base URL shows its sentence ALONE', async () => {
+    ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ok: false,
+      code: 'auth',
+      error: 'Authentication failed (HTTP 401). Check the API key.',
+    })
+    renderModal()
+
+    fireEvent.change(screen.getByPlaceholderText('e.g., MiniMax'), {
+      target: { value: 'My Model' },
+    })
+    fireEvent.change(
+      screen.getByPlaceholderText('Paste your provider API key'),
+      { target: { value: 'sk-ant-fake-invalid-key-12345' } }
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() => {
+      const box = screen.getByText(
+        enTranslation.profiles.validationClaudeKeyRejected
+      )
+      expect(box).not.toHaveTextContent('Connection test failed')
+    })
+  })
+
+  it('unreachable Claude with no base URL shows its sentence ALONE', async () => {
+    ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ok: false,
+      code: 'unreachable',
+      error: 'Could not reach https://api.anthropic.com: timeout',
+    })
+    renderModal()
+
+    fireEvent.change(screen.getByPlaceholderText('e.g., MiniMax'), {
+      target: { value: 'My Model' },
+    })
+    fireEvent.change(
+      screen.getByPlaceholderText('Paste your provider API key'),
+      { target: { value: 'sk-ant-fake-key-unreachable' } }
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() => {
+      const box = screen.getByText(
+        enTranslation.profiles.validationClaudeUnreachable
+      )
+      expect(box).not.toHaveTextContent('Connection test failed')
+    })
+  })
+
+  it('another validation failure keeps the "connection test failed" prefix', async () => {
+    // A base-URL profile whose endpoint rejects the key: the provider's
+    // own message, prefixed as before — the plain-sentence cases are
+    // only the keyed-native-Claude outcomes.
+    ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ok: false,
+      code: 'auth',
+      error: 'Authentication failed (HTTP 401). Check the API key.',
+    })
+    renderModal()
+
+    fireEvent.change(screen.getByPlaceholderText('e.g., MiniMax'), {
+      target: { value: 'Bad Key Co' },
+    })
+    fireEvent.change(
+      screen.getByPlaceholderText('Paste your provider API key'),
+      { target: { value: 'sk-bad' } }
+    )
+    fireEvent.change(
+      screen.getByPlaceholderText('https://api.example.com/anthropic'),
+      { target: { value: 'https://api.custom.com/anthropic' } }
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() => {
+      const box = screen.getByText(/Connection test failed:/)
+      expect(box).toHaveTextContent('Authentication failed (HTTP 401)')
+    })
   })
 
   it('lets the user turn off set-as-default', async () => {

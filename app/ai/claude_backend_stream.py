@@ -25,7 +25,11 @@ from app.ai.stop_gates.listing_upload_gate import rollover_upload_markers
 from app.ai.stream_event_trace import trace_stream_event
 from app.ai.task_status_reconcile import reconcile_streaming_run_status
 from app.database import async_session
-from app.errors import STREAM_ERROR_MAP, terminal_error_category
+from app.errors import (
+    STREAM_ERROR_MAP,
+    is_credential_error_result,
+    terminal_error_category,
+)
 from app.events.bus import event_bus
 from app.models.task import Task
 from app.models.task_message import TaskMessage
@@ -211,12 +215,8 @@ class _StreamMixin(_TripwireMixin):
             if getattr(self, '_last_result_is_error', False):
                 self._is_error_result = True
 
-            # Fallback: categorize from result text if no
-            # structured error was captured from stream events — and
-            # the CLI's own "Not logged in" result overrides the
-            # generic auth category with the specific diagnosis (no
-            # usable native-Claude credential at all; see
-            # ``app.errors.terminal_error_category``).
+            # Categorize from the result text when events set no
+            # category; the not-logged-in marker overrides (errors.py).
             if self._is_error_result:
                 self._error_category = terminal_error_category(
                     self._error_category,
@@ -238,9 +238,12 @@ class _StreamMixin(_TripwireMixin):
             ):
                 self._result_text = self._last_result_event
 
-            # Save result for execute and plan_then_execute
-            if self._result_text and return_code == 0:
-                await self._save_result(self._result_text)
+            # Save the result — never a credential-error line.
+            if return_code == 0 and not is_credential_error_result(
+                self._result_text
+            ):
+                if self._result_text:
+                    await self._save_result(self._result_text)
 
             # Exited plan mode with no plan — benign or a dead run,
             # depending on whether execution ever started.
@@ -335,7 +338,10 @@ class _StreamMixin(_TripwireMixin):
                     if self._executing:
                         self._exec_phase_text_parts.append(block['text'])
                     self._last_assistant_text = block['text']
-                    await self._emit_message('assistant', block['text'])
+                    # A credential error is not an answer — never a
+                    # card (app.errors.is_credential_error_result).
+                    if not is_credential_error_result(block['text']):
+                        await self._emit_message('assistant', block['text'])
                 elif block.get('type') == 'thinking':
                     thinking = block.get('thinking', '')
                     if thinking:
@@ -477,7 +483,8 @@ class _StreamMixin(_TripwireMixin):
                 if text:
                     self._result_text = text
                 self._turn_result_seen = True
-                await self._emit_message('result', text)
+                if not is_credential_error_result(text):
+                    await self._emit_message('result', text)
             elif should_emit:
                 # Planning-phase results are conversation, not a turn
                 # boundary. The CLI's result repeats the turn's last
@@ -487,7 +494,9 @@ class _StreamMixin(_TripwireMixin):
                 self._last_result_event = text
                 if is_error:
                     self._is_error_result = True
-                if text.strip() != self._last_assistant_text.strip():
+                if text.strip() != self._last_assistant_text.strip() and (
+                    not is_credential_error_result(text)
+                ):
                     await self._emit_message('assistant', text)
             # Turn termination. The CLI never exits on its own with
             # stdin open (spike-verified), so closing stdin IS the

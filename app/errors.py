@@ -64,9 +64,28 @@ def categorize_error_text(text: str) -> str | None:
 # own category and sentence instead of the generic auth failure.
 NOT_LOGGED_IN_MARKER = 'Not logged in'
 
+# The wrong-key twin: the CLI's result line when the credential it did
+# have was rejected (a 401 against the profile's endpoint).
+INVALID_KEY_MARKER = 'Invalid API key'
+
 # Category for the marker above: "set up AI" is the fix, not "check a
 # key" — there may be no key at all.
 NOT_LOGGED_IN_CATEGORY = 'claude_not_logged_in'
+
+
+def is_credential_error_result(text: str | None) -> bool:
+    """True when the CLI's result text is a credential error, not a
+    deliverable.
+
+    Such a line is never a result: it must not become a conversation
+    card or the task's stored result — the error banner (keyed by the
+    terminal category) already says what to do. The text itself stays
+    captured on the session, where the terminal category is decided
+    from it.
+    """
+    if not text:
+        return False
+    return text.startswith((NOT_LOGGED_IN_MARKER, INVALID_KEY_MARKER))
 
 
 def terminal_error_category(
@@ -81,16 +100,15 @@ def terminal_error_category(
     ``auth_failed`` from an ``authentication_failed`` error event);
     ``result_text`` is the CLI's final result. The not-logged-in marker
     in the result is the MORE specific diagnosis — no usable native
-    Claude credential — so it overrides the generic category, unless
-    the run was ended by our own credential-rejection stop
-    (``fatal_error``: a key the provider really did reject twice, which
-    is "wrong key", not "no login"). With no category from events, the
+    Claude credential — so it decides the category whether or not an
+    event already set one, unless the run was ended by our own
+    credential-rejection stop (``fatal_error``: a key the provider
+    really did reject twice, which is "wrong key", not "no login").
+    Otherwise ``current`` stands, and with no category from events the
     text fallback (``categorize_error_text``) decides as before.
     """
+    if not fatal_error and (result_text or '').startswith(NOT_LOGGED_IN_MARKER):
+        return NOT_LOGGED_IN_CATEGORY
     if current:
-        if not fatal_error and (result_text or '').startswith(
-            NOT_LOGGED_IN_MARKER
-        ):
-            return NOT_LOGGED_IN_CATEGORY
         return current
     return categorize_error_text(result_text or '')
