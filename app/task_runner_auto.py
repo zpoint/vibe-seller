@@ -337,6 +337,10 @@ async def auto_run_task(task_id: str, store: Store | None):
                 if task and can_transition(task.status, TaskStatus.FAILED):
                     task.status = TaskStatus.FAILED
                     task.error = str(e)
+                    # A typed launch-phase failure (LaunchError) carries
+                    # its own category, so the frontend renders the
+                    # localized sentence instead of the raw text.
+                    task.error_category = getattr(e, 'category', None)
                     task.updated_at = datetime.now(UTC).isoformat()
                     await db.commit()
                     await event_bus.emit(
@@ -344,7 +348,8 @@ async def auto_run_task(task_id: str, store: Store | None):
                         {
                             'task_id': task_id,
                             'status': TaskStatus.FAILED,
-                            'error': str(e),
+                            'error': task.error,
+                            'error_category': task.error_category,
                         },
                     )
         except Exception:

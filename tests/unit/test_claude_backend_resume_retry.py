@@ -122,7 +122,11 @@ def _patch_backend(monkeypatch, _db):
     monkeypatch.setattr(
         mgr_mod,
         'workspace_manager',
-        MagicMock(prepare_task_workspace=AsyncMock(return_value=None)),
+        MagicMock(
+            prepare_task_workspace=AsyncMock(return_value=None),
+            # run() awaits ensure_init (the abortable venv wait).
+            ensure_init=AsyncMock(return_value=None),
+        ),
     )
 
 

@@ -53,7 +53,16 @@ async def python_runnable(venv_dir: Path) -> bool:
 
 
 async def bootstrap_venv_tools(venv_dir: Path) -> None:
-    """Install pip and uv into the venv."""
+    """Install pip and uv into the venv.
+
+    Guarded by the no-progress watchdog (``proc_guard.run_guarded``):
+    a bootstrap child that stops making progress is tree-killed and
+    the failure logged — tolerated, like any other bootstrap failure,
+    so a restricted-network install still gets an agent that answers
+    (the venv dir exists; only skill scripts are degraded until the
+    network allows the install)."""
+    from app.workspace import proc_guard  # noqa: PLC0415
+
     python = str(venv_python(venv_dir))
     proc = await asyncio.create_subprocess_exec(
         'uv',
@@ -68,7 +77,12 @@ async def bootstrap_venv_tools(venv_dir: Path) -> None:
         stderr=asyncio.subprocess.PIPE,
         env=await checked_download_env_async((pypi_target(),)),
     )
-    _, stderr_bytes = await proc.communicate()
+    timed_out, (_out, stderr_bytes) = await proc_guard.run_guarded(
+        proc, what='pip/uv bootstrap'
+    )
+    if timed_out:
+        logger.warning('Pip/uv bootstrap stalled — child killed (network?)')
+        return
     if proc.returncode != 0:
         stderr = stderr_bytes.decode() if stderr_bytes else ''
         logger.warning(

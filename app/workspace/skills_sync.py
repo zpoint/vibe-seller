@@ -35,10 +35,8 @@ import httpx
 from app.config import AI_BOT_USER_ID, SKILLS_REPO_URL, SKILLS_SUBDIR
 from app.database import async_session
 from app.models.event import Event
-from app.platform import venv_executable, venv_python
 from app.plugins import registered_skill_sources
 from app.sync import github as github_probe
-from app.system_proxy import checked_download_env_async, pypi_target
 from app.utils.json_file import read_json_object, update_json_file
 from app.workspace import skills_tree
 from app.workspace.manager import VIBE_SELLER_DIR
@@ -52,6 +50,14 @@ from app.workspace.skill_mirror import (
 logger = logging.getLogger(__name__)
 
 
+# Wall-clock hang guard for ONE install child (`uv pip install` /
+# `pip install`). Not a performance timeout: it replaces an infinite
+# wait on a network that accepts connections and never answers
+# (observed: Windows installs behind a restricted network where every
+# task launch parked forever in ``wait_deps_ready``). Generous — a
+# legitimately slow big wheel over a bad network — but finite: past it
+# the child is KILLED and the install is skipped (best-effort, same as
+# a non-zero exit), so the launch and the next boot can proceed.
 class SkillsSyncManager(SkillMirrorMixin):
     """Syncs built-in skills to ~/.vibe-seller/.claude/skills/.
 
@@ -62,34 +68,77 @@ class SkillsSyncManager(SkillMirrorMixin):
     def __init__(self):
         self._dest_dir = VIBE_SELLER_DIR / '.claude' / 'skills'
         self._lock = asyncio.Lock()
-        # Strong ref to the deferred boot-time dep install (see fetch).
-        self._deps_task: asyncio.Task | None = None
+        # Skills whose latest dep install failed or stalled (cleared
+        # when one succeeds). EnvPrepare — the one installer — reads
+        # and writes this; the Skill hook's timeout notice is the
+        # user-visible side.
+        self.deps_failed: set[str] = set()
 
-    @staticmethod
-    def _log_deps_result(task: asyncio.Task) -> None:
-        """Surface failures from the deferred install — background
-        task exceptions are otherwise silently dropped."""
-        if task.cancelled():
-            return
-        exc = task.exception()
-        if exc:
-            logger.error('Deferred skill dep install failed: %s', exc)
+    # ── dependency-install RECORDS (the installer is EnvPrepare) ──
 
-    async def wait_deps_ready(self) -> None:
-        """Join point for the deferred boot-time dep install.
-
-        Task launches await this so skill scripts can rely on their
-        requirements being installed; SERVING never waits (that is
-        the whole point of defer_deps). Install failures are logged
-        by the done-callback and are non-fatal here — matching the
-        pre-existing per-skill best-effort semantics.
-        """
-        task = self._deps_task
-        if task is not None and not task.done():
+    def deps_to_install(self) -> list[tuple[str, Path]]:
+        """``(skill name, requirements.txt path)`` pairs whose content
+        hash is not recorded as installed. LOCAL ONLY — no network,
+        no venv check: the caller decides what "ready" means."""
+        installed = self._deps_record()
+        out: list[tuple[str, Path]] = []
+        for skill_dir in sorted(self._dest_dir.iterdir()):
+            if not skill_dir.is_dir() or skill_dir.name.startswith('.'):
+                continue
+            req = skill_dir / 'requirements.txt'
+            if not req.exists():
+                continue
             try:
-                await asyncio.shield(task)
-            except Exception:
-                pass
+                content_hash = hashlib.md5(req.read_bytes()).hexdigest()
+            except OSError:
+                content_hash = ''
+            if installed.get(skill_dir.name) != content_hash:
+                out.append((skill_dir.name, req))
+        return out
+
+    def dep_recorded(self, skill_name: str) -> bool:
+        """The skill's requirements.txt hash is recorded as installed
+        (as of the current file content)."""
+        try:
+            req = self._dest_dir / skill_name / 'requirements.txt'
+            if not req.exists():
+                return True
+            content_hash = hashlib.md5(req.read_bytes()).hexdigest()
+        except OSError:
+            return False
+        return self._deps_record().get(skill_name) == content_hash
+
+    def record_dep_installed(self, skill_name: str, req: Path) -> None:
+        """Record THIS skill's hash the moment its install lands
+        (merge-on-write, never a batch: one slow or hung skill must
+        not make the next pass redo the ones that finished — #204)."""
+        try:
+            content_hash = hashlib.md5(req.read_bytes()).hexdigest()
+        except OSError:
+            content_hash = ''
+        self._update_sync_meta(
+            lambda meta, name=skill_name, ch=content_hash: meta.setdefault(
+                'installed_deps', {}
+            ).__setitem__(name, ch)
+        )
+
+    def note_dep_failed(self, skill_name: str) -> None:
+        self.deps_failed.add(skill_name)
+
+    def clear_dep_failed(self, skill_name: str) -> None:
+        self.deps_failed.discard(skill_name)
+
+    def clear_installed_deps(self) -> None:
+        """Forget every recorded dep hash — the shared venv was
+        recreated, so the packages are gone even where the hashes say
+        ``installed``. Without this, a venv rebuild would make every
+        readiness check skip installs that are actually missing."""
+        self._update_sync_meta(lambda meta: meta.update({'installed_deps': {}}))
+        logger.info('Cleared installed_deps (shared venv recreated)')
+
+    def _deps_record(self) -> dict:
+        installed = self._read_sync_meta().get('installed_deps', {})
+        return installed if isinstance(installed, dict) else {}
 
     # ── Staging (atomic tree updates) ───────────────────
 
@@ -137,7 +186,7 @@ class SkillsSyncManager(SkillMirrorMixin):
                 ordered.append(s)
         return ordered
 
-    async def fetch(self, *, defer_deps: bool = False) -> dict:
+    async def fetch(self) -> dict:
         """Sync built-in + plugin skill dirs to the workspace.
 
         Each skill directory is replaced atomically: build it in the
@@ -149,10 +198,6 @@ class SkillsSyncManager(SkillMirrorMixin):
         Serialized with an asyncio.Lock so concurrent task launches
         don't race.
 
-        ``defer_deps=True`` (the boot path) runs the per-skill pip
-        installs as a background task instead of blocking the caller
-        — cold installs can take tens of seconds and must never keep
-        the health endpoint down.
         """
         srcs = self._get_source_dirs()
         if not srcs:
@@ -162,11 +207,9 @@ class SkillsSyncManager(SkillMirrorMixin):
             }
 
         async with self._lock:
-            return await self._fetch_locked(srcs, defer_deps=defer_deps)
+            return await self._fetch_locked(srcs)
 
-    async def _fetch_locked(
-        self, srcs: list[Path], *, defer_deps: bool = False
-    ) -> dict:
+    async def _fetch_locked(self, srcs: list[Path]) -> dict:
         """Inner fetch, called under lock."""
         # The tree lock is the one contract for skills-tree mutation
         # (and for the task-workspace copy) — see
@@ -177,15 +220,10 @@ class SkillsSyncManager(SkillMirrorMixin):
                 self._sync_skill_dirs, srcs
             )
 
-        # Auto-install skill Python deps into shared workspace venv.
-        # On the boot path this is deferred to a background task so
-        # serving (incl. /api/health) starts immediately; task
-        # launches join it via wait_deps_ready().
-        if defer_deps:
-            self._deps_task = asyncio.create_task(self._install_skill_deps())
-            self._deps_task.add_done_callback(self._log_deps_result)
-        else:
-            await self._install_skill_deps()
+        # Skill DEP installs no longer run here: EnvPrepare
+        # (app/workspace/env_prepare.py) is the one owner of the
+        # venv → bootstrap → deps chain, kicked at boot and retried
+        # on its sync-job cadence.
 
         logger.info(
             'Skills sync (local): %d replaced, %d unchanged',
@@ -605,7 +643,11 @@ class SkillsSyncManager(SkillMirrorMixin):
             self._update_synced_skills(sorted(manifest_skill_dirs))
 
             # Post-sync: install deps into shared venv
-            await self._install_skill_deps()
+            # New requirements landed: kick the ONE installer (lazy
+            # import — env_prepare imports this module).
+            from app.workspace.env_prepare import env_prepare  # noqa: PLC0415
+
+            asyncio.create_task(env_prepare.run_once())
 
             applied['skipped'] += local_skips
             logger.info(
@@ -632,104 +674,6 @@ class SkillsSyncManager(SkillMirrorMixin):
             logger.warning(err)
             await self._log_sync_event('failed', err)
             return {'status': 'failed', 'error': err}
-
-    async def _install_skill_deps(self) -> None:
-        """Install skill requirements.txt into shared venv.
-
-        Uses ``uv pip install`` which applies a file-based lock
-        on the target venv, so concurrent calls are safe.
-
-        The initial ``installed_deps`` read is a SNAPSHOT for the skip
-        check only — it is never written back. The pip awaits below can
-        run for tens of seconds, and writing the snapshot afterwards
-        would clobber whatever concurrent writers recorded in the
-        meantime (#204). New hashes are collected locally and MERGED
-        into a fresh read (per skill key) via :meth:`_update_sync_meta`
-        at the end.
-        """
-        venv = VIBE_SELLER_DIR / '.venv'
-        py = venv_python(venv)
-        if not py.exists():
-            return
-
-        installed = self._read_sync_meta().get('installed_deps', {})
-        if not isinstance(installed, dict):
-            installed = {}
-        new_hashes: dict[str, str] = {}
-
-        for skill_dir in self._dest_dir.iterdir():
-            if not skill_dir.is_dir() or skill_dir.name.startswith('.'):
-                continue
-            req = skill_dir / 'requirements.txt'
-            if not req.exists():
-                continue
-
-            # Skip if requirements.txt content hasn't changed
-            try:
-                raw = await asyncio.to_thread(req.read_bytes)
-                content_hash = hashlib.md5(raw).hexdigest()
-            except Exception:
-                content_hash = ''
-            if installed.get(skill_dir.name) == content_hash:
-                continue
-
-            logger.info(
-                'Installing deps for skill %s into shared venv',
-                skill_dir.name,
-            )
-            try:
-                uv_bin = venv_executable(venv, 'uv')
-                if uv_bin.exists():
-                    cmd = [
-                        str(uv_bin),
-                        'pip',
-                        'install',
-                        '-r',
-                        str(req),
-                        '--python',
-                        str(py),
-                    ]
-                else:
-                    cmd = [
-                        str(py),
-                        '-m',
-                        'pip',
-                        'install',
-                        '-r',
-                        str(req),
-                    ]
-                proc = await asyncio.create_subprocess_exec(
-                    *cmd,
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.PIPE,
-                    env=await checked_download_env_async((pypi_target(),)),
-                )
-                _, stderr = await proc.communicate()
-                if proc.returncode != 0:
-                    logger.warning(
-                        'Failed to install deps for %s: %s',
-                        skill_dir.name,
-                        stderr.decode()[:200] if stderr else '',
-                    )
-                    continue
-                new_hashes[skill_dir.name] = content_hash
-            except Exception as e:
-                logger.warning(
-                    'Error installing deps for %s: %s',
-                    skill_dir.name,
-                    e,
-                )
-
-        if new_hashes:
-
-            def _merge(meta: dict) -> None:
-                deps = meta.get('installed_deps')
-                if not isinstance(deps, dict):
-                    deps = {}
-                deps.update(new_hashes)
-                meta['installed_deps'] = deps
-
-            self._update_sync_meta(_merge)
 
     # ── System event logging ────────────────────────────
 

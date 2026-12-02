@@ -145,6 +145,7 @@ async def test_plugin_sync_jobs_are_registered_alongside_core(
         'workplace_clis',
         'email',
         'daemon_reaper',
+        'env_prepare',
         'plugin_thing',
     }
 
@@ -675,7 +676,7 @@ def test_no_env_var_can_stop_the_products_own_work(monkeypatch):
     """Mail polling and the daemon reaper have no switch: set every
     option the app reads to every 'off' spelling and they still tick."""
     own = [j for j in sync_jobs.core_jobs() if not j.sources]
-    assert {j.name for j in own} == {'email', 'daemon_reaper'}
+    assert {j.name for j in own} == {'email', 'daemon_reaper', 'env_prepare'}
     for off in ('off', '0', 'false', 'no', '1'):
         for opt in Options:
             monkeypatch.setenv(opt.value[0], off)

@@ -106,6 +106,7 @@ from app.uploads import UploadBodyLimitMiddleware
 from app.url_redact import install_log_redaction
 from app.version import get_version
 from app.workspace.claude_memory_cleanup import purge_on_boot
+from app.workspace.env_prepare import env_prepare
 from app.workspace.knowledge_sync import knowledge_sync
 from app.workspace.manager import workspace_manager
 from app.workspace.skills_sync import skills_sync
@@ -220,10 +221,11 @@ async def lifespan(app: FastAPI):
     # version — what the daily update compares — did not move.
     await cli_manager.refresh_umbrellas()
     # Sync built-in knowledge + skills from package (local, no network).
-    # Skill dep installs are deferred to a background task — cold pip
-    # installs must not delay /api/health past CI/user boot windows.
+    # The venv → bootstrap → skill-dep chain (EnvPrepare) is kicked as
+    # ONE background task below — cold network installs must not delay
+    # /api/health past CI/user boot windows.
     await knowledge_sync.fetch()
-    await skills_sync.fetch(defer_deps=True)
+    await skills_sync.fetch()
     # Load skill-bundled exit gates ONCE from the just-synced tree. Gates
     # never hot-reload — a restart is the only way to pick up changed gate
     # code, so synced (possibly remote) Python can't inject into a running
@@ -241,8 +243,12 @@ async def lifespan(app: FastAPI):
     # (app/sync/jobs.py). Registered after the local sync above so the
     # first remote tick cannot race the boot-time copy.
     await sync_jobs.register_jobs(sync_scheduler)
-    # Build the shared agent venv in the background (see above).
-    venv_task = asyncio.create_task(workspace_manager.ensure_shared_venv())
+    # The ONE background environment chain: venv → pip/uv bootstrap →
+    # skill deps, lightest first. Replaces the two racing tasks (the
+    # deferred dep install that no-op'd on a fresh install because the
+    # venv did not exist yet, plus the bare venv build) and retries on
+    # its sync-job cadence while anything is unfinished.
+    env_prepare_task = asyncio.create_task(env_prepare.run_once())
     # One-shot: drop ignored runtime paths (the app DB above all) from the
     # workspace history. Can take minutes on a large history, so never
     # awaited here; a marker in .git makes every later boot a no-op.
@@ -343,7 +349,7 @@ async def lifespan(app: FastAPI):
     yield
     # Cancel background tasks
     for t in [
-        venv_task,
+        env_prepare_task,
         history_task,
         upgrade_task,
         auto_update_task,

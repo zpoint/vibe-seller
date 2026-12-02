@@ -17,9 +17,11 @@ import time
 import git as gitlib
 
 from app.config import VIBE_SELLER_DIR
+from app.errors import LaunchError
 from app.platform import agent_venv_python
+from app.system_proxy import GITHUB, checked_download_env_async
 from app.text_utils import sanitize_text
-from app.workspace import skills_tree, task_links, venv_bootstrap
+from app.workspace import proc_guard, skills_tree, task_links, venv_bootstrap
 from app.workspace.actor import current_actor
 from app.workspace.fs_walk import safe_stat, tolerant_rglob
 from app.workspace.git_run import run_git
@@ -63,6 +65,11 @@ class WorkspaceManager(SkillsMixin):
         self._git_lock = asyncio.Lock()
         # Serialise shared-venv creation (boot build vs agent ensure_init).
         self._venv_lock = asyncio.Lock()
+        # Whether the shared venv has working pip/uv, as of the last
+        # ``ensure_init`` (None = never checked). The task launch reads
+        # this to tell the user the task proceeds without some
+        # components (notice ``env_partial``) instead of guessing.
+        self.venv_tools_ready: bool | None = None
 
     async def ensure_init(self, *, create_venv: bool = True):
         """Ensure workspace directory exists and is a git repo.
@@ -127,10 +134,12 @@ class WorkspaceManager(SkillsMixin):
         # the app database after every task (see ignored_paths).
         await untrack_ignored(self.root, self._git_lock)
 
-        # Ensure shared agent venv exists (slow on a cold first boot —
-        # skipped at server startup, built in the background instead).
+        # Ensure the venv DIRECTORY exists (the launch's only venv
+        # wait — local, guarded). The pip/uv bootstrap is EnvPrepare's
+        # network work and is deliberately not waited for here.
+        # create_venv=False (boot/read paths) skips even this.
         if create_venv:
-            await self._ensure_venv()
+            await self.ensure_venv_dir()
 
     async def purge_ignored_history(self) -> bool:
         """One-shot, at boot, in the background: drop ignored runtime
@@ -147,18 +156,50 @@ class WorkspaceManager(SkillsMixin):
         guarded, races safely with an agent run's ``ensure_init()``)."""
         await self._ensure_venv()
 
+    @property
+    def venv_dir(self) -> Path:
+        """The shared agent venv directory."""
+        return self.root / '.venv'
+
+    async def ensure_venv_dir(self) -> None:
+        """Ensure the venv DIRECTORY exists — the launch path's only
+        environment wait (B'): local and fast when a Python is
+        available, guarded + typed when uv must download a managed
+        one. The pip/uv BOOTSTRAP is deliberately NOT here — it is
+        network work owned by EnvPrepare (``ensure_shared_venv``);
+        a launch must never wait for it. The lock-free fast path is
+        the point: a bootstrap holding the lock (downloading pip/uv
+        on a slow link) must not park every launch behind it when the
+        directory already exists and its python runs."""
+        if self.venv_dir.exists() and await venv_bootstrap.python_runnable(
+            self.venv_dir
+        ):
+            return
+        async with self._venv_lock:
+            await self._ensure_venv_dir_locked()
+
     async def _ensure_venv(self):
         """Create the shared agent venv at ~/.vibe-seller/.venv/ (uv venv
         + pip/uv bootstrap; re-bootstraps if tools are missing).
-        Lock-guarded against concurrent ``uv venv`` invocations."""
-        async with self._venv_lock:
-            await self._ensure_venv_locked()
+        Lock-guarded against concurrent ``uv venv`` invocations.
 
-    async def _ensure_venv_locked(self):
-        venv_dir = self.root / '.venv'
-        if venv_dir.exists():
+        On return, ``venv_tools_ready`` says whether the venv has
+        working pip/uv (a bootstrap that failed or stalled is
+        tolerated — the dir exists, so agent PATH is right and only
+        skill scripts are degraded)."""
+        async with self._venv_lock:
+            await self._ensure_venv_dir_locked()
+            venv_dir = self.venv_dir
             if await venv_bootstrap.venv_tools_ok(venv_dir):
+                self.venv_tools_ready = True
                 return
+            logger.info('Venv missing tools, bootstrapping pip/uv')
+            await venv_bootstrap.bootstrap_venv_tools(venv_dir)
+            self.venv_tools_ready = await venv_bootstrap.venv_tools_ok(venv_dir)
+
+    async def _ensure_venv_dir_locked(self) -> None:
+        venv_dir = self.venv_dir
+        if venv_dir.exists():
             # Is python3 itself broken (not just missing tools)?
             if not await venv_bootstrap.python_runnable(venv_dir):
                 logger.warning(
@@ -178,12 +219,25 @@ class WorkspaceManager(SkillsMixin):
                         broken,
                         exc_info=True,
                     )
+                # The packages are gone with the old venv: forget the
+                # recorded dep hashes or every later readiness check
+                # would skip installs that are actually missing.
+                self._forget_installed_deps()
                 # Fall through to create fresh venv
             else:
-                logger.info('Venv missing tools, bootstrapping pip/uv')
-                await venv_bootstrap.bootstrap_venv_tools(venv_dir)
+                # The directory exists and its python runs: the
+                # directory need is SATISFIED. Re-running ``uv venv``
+                # here would fail on the existing dir (and, tools
+                # missing, rmtree it below!) — re-bootstrapping tools
+                # is ``_ensure_venv``'s step, not this one's.
                 return
         logger.info('Creating shared agent venv at %s', venv_dir)
+        # ``uv venv`` may download a managed Python (astral-sh/
+        # python-build-standalone, served from GitHub releases) when
+        # no local interpreter matches — a DOWNLOAD, so it goes
+        # through the system-proxy decision like every other download
+        # (a bare inherit-the-server-env uv would ignore a dead OS
+        # proxy; see app/system_proxy.py).
         proc = await asyncio.create_subprocess_exec(
             'uv',
             'venv',
@@ -192,21 +246,38 @@ class WorkspaceManager(SkillsMixin):
             agent_venv_python(),
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            env=await checked_download_env_async((GITHUB,)),
         )
-        _, stderr_bytes = await proc.communicate()
-        if proc.returncode != 0:
-            # Race: another task may have created it concurrently
-            if venv_dir.exists():
-                logger.info('Venv appeared concurrently, reusing')
-                if not await venv_bootstrap.venv_tools_ok(venv_dir):
-                    await venv_bootstrap.bootstrap_venv_tools(venv_dir)
+        timed_out, (_out, stderr_bytes) = await proc_guard.run_guarded(
+            proc, what='uv venv'
+        )
+        if timed_out or proc.returncode != 0:
+            # Kill/tree-kill and venv-dir cleanup already happened in
+            # the guard; a partial venv dir must not survive (PATH
+            # wiring would prepend a broken bin for the whole session)
+            # — unless someone else finished a build concurrently.
+            if venv_dir.exists() and await venv_bootstrap.venv_tools_ok(
+                venv_dir
+            ):
                 return
+            await asyncio.to_thread(shutil.rmtree, venv_dir, True)
             stderr = stderr_bytes.decode() if stderr_bytes else ''
-            raise RuntimeError(
-                f'Failed to create agent venv at {venv_dir}: {stderr}'
+            raise LaunchError(
+                f'Failed to create agent venv at {venv_dir}: '
+                + ('no progress (network?)' if timed_out else stderr)
             )
+        self._forget_installed_deps()
 
-        await venv_bootstrap.bootstrap_venv_tools(venv_dir)
+    def _forget_installed_deps(self) -> None:
+        """Invalidate the skills' recorded dep hashes (venv recreated)."""
+        # Lazy import of the SINGLETON: the module imports
+        # VIBE_SELLER_DIR from here, so a module-level import would be
+        # circular.
+        from app.workspace.skills_sync import (  # noqa: PLC0415
+            skills_sync as _skills_sync,
+        )
+
+        _skills_sync.clear_installed_deps()
 
     async def list_tree(self) -> list[dict]:
         """Return a flat list of all files in the workspace."""

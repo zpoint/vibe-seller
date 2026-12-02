@@ -41,6 +41,7 @@ from app.models.base import Base
 from app.models.task import Task
 from app.models.task_message import TaskMessage
 import app.scheduler.stall_reaper as _reaper
+from app.task_owners import holding
 from app.task_states import TaskStatus
 
 pytestmark = pytest.mark.unit
@@ -70,6 +71,7 @@ class _FakeManager:
         self.stopped: list[str] = []
         self.pending: dict[str, dict] = {}
         self.sessions: dict[str, _FakeAgentSession] = {}
+        self.launching: set[str] = set()
 
     async def stop(self, task_id: str) -> bool:
         self.stopped.append(task_id)
@@ -85,6 +87,9 @@ class _FakeManager:
         session = self.sessions.get(task_id)
         proc = getattr(session, '_proc', None) if session else None
         return proc is not None and proc.returncode is None
+
+    def is_launching(self, task_id: str) -> bool:
+        return task_id in self.launching
 
 
 @pytest_asyncio.fixture
@@ -455,6 +460,150 @@ class TestAliveAgentDefersToStreamIdleBound:
         )
         await _reaper.reap_stalled_running_tasks()
         assert (await _get(maker, task_id)).status == TaskStatus.FAILED
+
+
+class TestLaunchOwnerIsAlive:
+    """A launch/pipeline owner still working toward the spawn is alive.
+
+    The parked-launch bug: run() flips the task RUNNING at on_start,
+    then can wait minutes (skill-dep install join, shared-venv build)
+    before any CLI process exists. Reaped as agent_stream_stalled, that
+    produced a wrong "provider dropped the SSE stream" failure for a
+    task whose model was never contacted. The reaper must leave such
+    tasks to their owner — the same rule plan_reaper applies
+    (pipeline_owns_outcome)."""
+
+    async def test_launching_task_not_reaped(self, reaper_env):
+        """Between run() accepting the task and the subprocess existing
+        — no session, no process — the launch owns the outcome."""
+        maker, fake = reaper_env
+        task_id = await _seed(
+            maker, status=TaskStatus.RUNNING, minutes_since_update=10
+        )
+        fake.launching.add(task_id)
+        await _reaper.reap_stalled_running_tasks()
+        assert (await _get(maker, task_id)).status == TaskStatus.RUNNING
+        assert fake.stopped == []
+
+    async def test_held_task_with_no_process_not_reaped(self, reaper_env):
+        """The orchestrator (@holds_task) is preparing the run or
+        unwinding a finished one with no agent process — it writes the
+        terminal status, not the reaper."""
+        maker, fake = reaper_env
+        task_id = await _seed(
+            maker, status=TaskStatus.RUNNING, minutes_since_update=10
+        )
+        with holding(task_id):
+            await _reaper.reap_stalled_running_tasks()
+        assert (await _get(maker, task_id)).status == TaskStatus.RUNNING
+        assert fake.stopped == []
+
+    async def test_held_task_with_live_process_keeps_silence_bound(
+        self, reaper_env
+    ):
+        """Held WITH a live process: the hold adds nothing — the
+        stream-silence bound still governs (an unheld task in the same
+        shape is reaped past it, see TestAliveAgentDefersToStreamIdle
+        Bound)."""
+        maker, fake = reaper_env
+        task_id = await _seed(
+            maker, status=TaskStatus.RUNNING, minutes_since_update=10
+        )
+        fake.sessions[task_id] = _FakeAgentSession(
+            running=True, returncode=None
+        )
+        with holding(task_id):
+            await _reaper.reap_stalled_running_tasks()
+        assert (await _get(maker, task_id)).status == TaskStatus.RUNNING
+        assert fake.stopped == []
+
+    async def test_agent_cannot_progress_false_while_launching(
+        self, reaper_env
+    ):
+        """The exported verdict agrees with the scan (plan_reaper
+        consumes it through _planner_live)."""
+        maker, fake = reaper_env
+        task_id = await _seed(
+            maker, status=TaskStatus.RUNNING, minutes_since_update=10
+        )
+        fake.launching.add(task_id)
+        task = await _get(maker, task_id)
+        assert _reaper.agent_cannot_progress(task, datetime.now(UTC)) is False
+
+    async def test_unowned_stale_task_still_reaped(self, reaper_env):
+        """No owner, no process, no session — the fast rule keeps its
+        backstop role (a task nothing can advance still ends)."""
+        maker, fake = reaper_env
+        task_id = await _seed(
+            maker, status=TaskStatus.RUNNING, minutes_since_update=10
+        )
+        await _reaper.reap_stalled_running_tasks()
+        t = await _get(maker, task_id)
+        assert t.status == TaskStatus.FAILED
+        assert t.error_category == 'agent_stream_stalled'
+
+    async def test_launch_parked_past_launch_bound_reaped_honestly(
+        self, reaper_env
+    ):
+        """A launch parked pre-spawn past ``_LAUNCH_BOUND`` (every
+        launch-phase wait expired) is wedged, not waiting: it fails
+        with ``agent_launch_stalled`` — never the SSE-stream text."""
+        maker, fake = reaper_env
+        task_id = await _seed(
+            maker, status=TaskStatus.RUNNING, minutes_since_update=30
+        )
+        fake.launching.add(task_id)
+        await _reaper.reap_stalled_running_tasks()
+        t = await _get(maker, task_id)
+        assert t.status == TaskStatus.FAILED
+        assert t.error_category == 'agent_launch_stalled'
+        assert 'get started' in t.error
+        assert fake.stopped == [task_id]
+
+    async def test_launch_parked_below_launch_bound_not_reaped(
+        self, reaper_env
+    ):
+        """Inside the launch bound (deps/venv waits still legitimately
+        running) the launch owns the outcome."""
+        maker, fake = reaper_env
+        task_id = await _seed(
+            maker, status=TaskStatus.RUNNING, minutes_since_update=5
+        )
+        fake.launching.add(task_id)
+        await _reaper.reap_stalled_running_tasks()
+        assert (await _get(maker, task_id)).status == TaskStatus.RUNNING
+        assert fake.stopped == []
+
+    async def test_unwinding_pipeline_protected_then_reaped_past_grace(
+        self, reaper_env
+    ):
+        """Held with a session whose process exited: the pipeline is
+        unwinding a finished run and writes the outcome itself — so it
+        is protected for a short grace past the staleness threshold
+        (the finalizer commits within seconds), and reaped past it: a
+        HUNG unwinding pipeline must not be immortal (a crashed one
+        releases its hold; see test_unowned_stale_task_still_reaped).
+        """
+        maker, fake = reaper_env
+        # Inside the grace (3.2 min stale < threshold + 30 s).
+        fresh_id = await _seed(
+            maker, status=TaskStatus.RUNNING, minutes_since_update=3.2
+        )
+        fake.sessions[fresh_id] = _FakeAgentSession(running=False, returncode=0)
+        with holding(fresh_id):
+            await _reaper.reap_stalled_running_tasks()
+        assert (await _get(maker, fresh_id)).status == TaskStatus.RUNNING
+        assert fake.stopped == []
+        # Past the grace (10 min stale): the fast rule resumes.
+        task_id = await _seed(
+            maker, status=TaskStatus.RUNNING, minutes_since_update=10
+        )
+        fake.sessions[task_id] = _FakeAgentSession(running=False, returncode=0)
+        with holding(task_id):
+            await _reaper.reap_stalled_running_tasks()
+        t = await _get(maker, task_id)
+        assert t.status == TaskStatus.FAILED
+        assert t.error_category == 'agent_stream_stalled'
 
 
 class TestEffectiveApiTimeout:
