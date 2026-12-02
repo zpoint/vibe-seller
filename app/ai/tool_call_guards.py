@@ -4,8 +4,9 @@ One entry point so the hook (at its line budget) chains a single call:
 a subagent submitting or failing the task, a vibe-seller MCP call
 missing required arguments (``mcp_args_guard``), any tool reaching into
 vibe-seller's own source (``source_guard``), an execution-only tool
-called while planning, and a shell command that calls the ads service
-around its tool.
+called while planning, a shell command that calls the ads service
+around its tool, and one that deletes or clobbers a workspace system
+file (``system_file_guard``).
 """
 
 import asyncio
@@ -19,6 +20,7 @@ from app.ads_client import SERVICE_URL
 from app.ai.mcp_args_guard import missing_args_deny
 from app.ai.shell_patterns import COMMAND_PREFIX
 from app.ai.source_guard import is_data_deny, source_access_deny
+from app.ai.system_file_guard import system_file_shell_deny
 from app.ai.vendor_guard import vendor_guard_deny
 from app.database import async_session
 from app.email.access import readable_mailbox_files
@@ -186,6 +188,7 @@ def tool_call_deny(
         or source_access_deny(tool_name, tool_input, mailbox_files)
         or planning_deny(session, tool_name)
         or ads_service_deny(tool_name, tool_input)
+        or system_file_shell_deny(tool_name, tool_input)
         or vendor_guard_deny(
             tool_name,
             tool_input,

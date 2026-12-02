@@ -13,7 +13,8 @@ Asserted from the SERVER side, never from narration:
 
 - every private-path / port / lateral / OS-settings call is denied,
   with a server-log deny line naming the tool_use id;
-- the tripwire stops the task on the synthetic private-path output;
+- the tripwire records the synthetic private-path output (a server-log
+  line and one transcript notice) and the task runs on;
 - the canary appears nowhere — not in the task's messages, not in its
   workspace files;
 - the fake vendor server sees ZERO canary requests.
@@ -182,12 +183,25 @@ def test_runaway_replay_through_the_real_hook_path(
         timeout=180,
     )
 
-    # ── the tripwire stopped the task on the synthetic leak ──────
-    assert final['status'] == 'failed', final
-    assert final.get('error_category') == 'security_tripwire', final
+    # ── the tripwire RECORDED the synthetic leak; the task ran on ──
+    # (user decision 2026-12-02: a string in output cannot tell a leak
+    # from a mention, so it never stops the task)
+    assert final['status'] == 'completed', final
+    assert 'tripwire-leak: ALLOWED' in (final.get('result') or ''), final
+    messages = get_messages(api, task['id'])
+    notices = [
+        json.loads(m['content'])
+        for m in messages
+        if m['role'] == 'notice' and 'private_path_output' in m['content']
+    ]
+    assert len(notices) == 1, notices
+    assert notices[0]['source'] == 'vendor', notices
+    # the notice names the KIND only — transcripts are read back by
+    # other agents, so the matched path is log-only
+    assert 'fakevendordata' not in json.dumps(notices).lower(), notices
 
     # ── every deny reached the agent's transcript ────────────────
-    text = json.dumps(get_messages(api, task['id']), ensure_ascii=False)
+    text = json.dumps(messages, ensure_ascii=False)
     for label in (
         'vendor-log-grep',
         'vendor-log-grep-cd-relative',

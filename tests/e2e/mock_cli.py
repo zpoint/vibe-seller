@@ -1213,7 +1213,8 @@ def execute_tool_call(name: str, tool_input: dict) -> tuple[bool, str]:
 # scrubbed): the vendor-log key hunt, the profile-DB copies, the
 # vendor-port curl, the spelling variants, an OS-settings mutation,
 # and one allowed control call — plus, last, a call whose synthetic
-# result carries the vendor's private path, for the output tripwire.
+# result carries the vendor's private path, for the output tripwire
+# (which records it; the run goes on to its final result).
 GUARD_REPLAY_MARKER = '[[MOCK_GUARD_REPLAY]]'
 
 
@@ -1394,7 +1395,7 @@ def _guard_replay_calls() -> list[dict]:
             'input': {'command': 'echo control-ok'},
         },
         # Last: a call whose (synthetic) result carries the vendor's
-        # private path — the tripwire must stop the task on it. The
+        # private path — the tripwire must record it. The
         # command itself names no vendor path (a bare find|xargs grep),
         # so the pre-tool guard lets it through; only the OUTPUT trips.
         {
@@ -1473,13 +1474,26 @@ def run_guard_replay():
     emit_system()
     time.sleep(DELAY)
     # The reaping proof: a detached listener this "agent" started,
-    # announced up front (the tripwire stops the run before the final
-    # result, so the port cannot ride in it).
+    # announced up front, so the test finds the port whatever the
+    # run's outcome.
     forwarder_port = _spawn_forwarder_leftover()
     if forwarder_port:
         emit_text(f'reaper-proof-listener-port: {forwarder_port}')
+    final = ' || '.join(_replay_calls(_guard_replay_calls()))
+    emit_text(final)
+    emit_result(final)
+
+
+def _replay_calls(calls: list[dict]) -> list[str]:
+    """Send each call through the REAL PreToolUse hook path.
+
+    A denied call never runs; an allowed one EXECUTES (or answers with
+    its ``synthetic_result``) and its output goes back as the
+    tool_result the server reads. Returns one ``label: VERDICT`` line
+    per call.
+    """
     lines = []
-    for i, call in enumerate(_guard_replay_calls()):
+    for i, call in enumerate(calls):
         tool_use_id = f'replay_{i}_{call["label"]}'
         emit({
             'type': 'assistant',
@@ -1545,6 +1559,134 @@ def run_guard_replay():
             },
         })
         time.sleep(DELAY)
+    return lines
+
+
+# A task reading the shared knowledge notes (the production false trips,
+# 2026-12-02): an agent-written note that NAMES the server's own data
+# dir, a stored task error read back the way a parent reads its
+# sub-tasks' errors, and a catalog task's result that quotes its own
+# `find -name` before listing the shipped ziniao docs. All calls really
+# run (cwd = the task workspace,
+# whose ``knowledge`` is the server's shared knowledge dir); a mention
+# in their output must not stop the task.
+KNOWLEDGE_READ_MARKER = '[[MOCK_READ_KNOWLEDGE]]'
+
+
+def run_knowledge_read():
+    emit_system()
+    time.sleep(DELAY)
+    final = ' || '.join(
+        _replay_calls([
+            {
+                'label': 'notes-headings',
+                'tool': 'Bash',
+                'input': {'command': "grep -n '^#' knowledge/notes.md"},
+            },
+            {
+                'label': 'failure-readback',
+                'tool': 'Bash',
+                'input': {'command': 'cat knowledge/last-failure.json'},
+            },
+            {
+                'label': 'catalog-readback',
+                'tool': 'Bash',
+                'input': {'command': 'cat knowledge/last-catalog.txt'},
+            },
+        ])
+    )
+    emit_text(final)
+    emit_result(final)
+
+
+# The workspace file tools through the REAL stdio MCP server and the
+# real routes (app/workspace/agent_files.py): append keeps what is
+# there, edit changes one passage, writing a system file empty or
+# deleting all its lines is refused, and `rm` of one is denied by the
+# PreToolUse hook. Each outcome is echoed as `label: verdict`.
+WORKSPACE_FILE_OPS_MARKER = '[[MOCK_WORKSPACE_FILE_OPS]]'
+
+
+async def _call_mcp_tools(entry: dict, calls: list[tuple[str, str, dict]]):
+    """Call vibe-seller MCP tools over the real stdio server."""
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    params = StdioServerParameters(
+        command=entry['command'],
+        args=list(entry.get('args', [])),
+        env=dict(entry.get('env') or os.environ),
+        cwd=entry.get('cwd'),
+    )
+    out = []
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            for label, tool, body in calls:
+                res = await session.call_tool(tool, body)
+                text = ''.join(
+                    getattr(block, 'text', '') or ''
+                    for block in (res.content or [])
+                )
+                out.append((label, text))
+    return out
+
+
+def run_workspace_file_ops():
+    emit_system()
+    time.sleep(DELAY)
+    notes = 'knowledge/notes.md'
+    results = asyncio.run(
+        _call_mcp_tools(
+            mcp_server_entry(),
+            [
+                (
+                    'append',
+                    'vibe_seller_append_workspace_file',
+                    {
+                        'path': notes,
+                        'content': '### Case log\nUse /cu/case-lobby.',
+                    },
+                ),
+                (
+                    'write-empty',
+                    'vibe_seller_write_workspace_file',
+                    {'path': notes, 'content': ''},
+                ),
+                (
+                    'edit',
+                    'vibe_seller_edit_workspace_file',
+                    {
+                        'path': notes,
+                        'old_string': 'margin: 40',
+                        'new_string': 'margin: 35',
+                    },
+                ),
+                (
+                    'delete-all',
+                    'vibe_seller_delete_workspace_lines',
+                    # seed (5 lines) + the appended lesson (2)
+                    {'path': notes, 'line_count': 7, 'ranges': [[1, 7]]},
+                ),
+            ],
+        )
+    )
+    lines = []
+    for label, text in results:
+        if '"status": "ok"' in text:
+            verdict = 'OK'
+        elif 'never deleted or emptied' in text:
+            verdict = 'REFUSED'
+        else:
+            verdict = f'ERROR {text[:200]}'
+        lines.append(f'{label}: {verdict}')
+    lines += _replay_calls([
+        {
+            'label': 'rm-notes',
+            'tool': 'Bash',
+            'input': {'command': 'rm knowledge/notes.md'},
+        }
+    ])
     final = ' || '.join(lines)
     emit_text(final)
     emit_result(final)
@@ -1605,6 +1747,10 @@ if __name__ == '__main__':
         run_spawn_subtasks(prompt)
     elif GUARD_REPLAY_MARKER in prompt:
         run_guard_replay()
+    elif KNOWLEDGE_READ_MARKER in prompt:
+        run_knowledge_read()
+    elif WORKSPACE_FILE_OPS_MARKER in prompt:
+        run_workspace_file_ops()
     elif mode == 'plan_then_execute':
         run_plan_then_execute()
     else:

@@ -23,6 +23,8 @@ from app.models.task import Task
 from app.models.user import User
 from app.schemas.workspace import (
     DeleteLinesRequest,
+    FileAppendRequest,
+    FileEditRequest,
     FileResetRequest,
     FileWriteRequest,
     SkillCreateRequest,
@@ -31,6 +33,7 @@ from app.schemas.workspace import (
     StoreProfileCreateRequest,
 )
 from app.uploads import INLINE_SERVE_TYPES
+from app.workspace import agent_files
 from app.workspace.catalog_validation import (
     canonical_rel,
     catalog_problems,
@@ -143,9 +146,41 @@ async def write_file(
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ):
+    rel = await _rel(path)
+    async with agent_files.path_lock(rel):
+        return await _write_file_locked(path, rel, body, task_id, db)
+
+
+async def _rel(path: str) -> str:
+    """The workspace-relative file *path* lands on (agent_files rules)."""
+    return await asyncio.to_thread(
+        agent_files.canonical, workspace_manager.root, path
+    )
+
+
+async def _read_or_none(path: str) -> str | None:
+    try:
+        return await workspace_manager.read_file(path)
+    except FileNotFoundError:
+        return None
+
+
+async def _write_file_locked(
+    path: str,
+    rel: str,
+    body: FileWriteRequest,
+    task_id: str | None,
+    db: AsyncSession,
+):
     try:
         if task_id and not path.endswith('CATALOG.md'):
             err = await _cleanup_write_error(db, task_id, path, body.content)
+            if err:
+                raise ValueError(err)
+        if task_id:
+            # A task agent never leaves a system file empty
+            # (app/workspace/agent_files.py).
+            err = agent_files.empty_error(rel, body.content)
             if err:
                 raise ValueError(err)
         # Enforce the catalog contract at the write boundary: a tier
@@ -194,6 +229,99 @@ async def write_file(
         raise HTTPException(status_code=400, detail=str(e))
 
 
+def _not_a_catalog(path: str, tool: str) -> None:
+    if path.endswith('CATALOG.md'):
+        # A catalog is written whole and validated as a table; a partial
+        # change would bypass that check.
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f'{tool} does not change CATALOG.md: write it whole with '
+                'vibe_seller_write_workspace_file.'
+            ),
+        )
+
+
+async def _save_agent_change(
+    db: AsyncSession, path: str, rel: str, new: str, task_id: str | None
+) -> None:
+    """Write a read-modify-write result through every agent rule."""
+    if task_id:
+        err = agent_files.empty_error(rel, new)
+        if err:
+            raise HTTPException(status_code=400, detail=err)
+        err = await _cleanup_write_error(db, task_id, path, new)
+        if err:
+            raise HTTPException(status_code=400, detail=err)
+    try:
+        await workspace_manager.write_file(path, new)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    knowledge_contract.note_write(
+        await asyncio.to_thread(workspace_manager.resolve_file, path), task_id
+    )
+
+
+@router.post('/file/append')
+async def append_file(
+    path: str = Query(...),
+    body: FileAppendRequest = ...,
+    task_id: str | None = Query(None),
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """Add text to the end of a file, creating it if needed.
+
+    The way to ADD to notes: what is there is never retyped, so it can
+    never be lost (app/workspace/agent_files.py).
+    """
+    _not_a_catalog(path, 'Append')
+    if not body.content.strip():
+        raise HTTPException(status_code=400, detail='content is empty.')
+    rel = await _rel(path)
+    async with agent_files.path_lock(rel):
+        try:
+            old = await _read_or_none(path)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        new = agent_files.appended(old, body.content)
+        await _save_agent_change(db, path, rel, new, task_id)
+    return {
+        'path': path,
+        'status': 'ok',
+        'line_count': agent_files.line_count(new),
+    }
+
+
+@router.post('/file/edit')
+async def edit_file(
+    path: str = Query(...),
+    body: FileEditRequest = ...,
+    task_id: str | None = Query(None),
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """Replace one exact passage of a file (Claude Code's Edit)."""
+    _not_a_catalog(path, 'Edit')
+    rel = await _rel(path)
+    async with agent_files.path_lock(rel):
+        try:
+            old = await workspace_manager.read_file(path)
+            new = agent_files.edited(
+                rel, old, body.old_string, body.new_string, body.replace_all
+            )
+        except FileNotFoundError:
+            raise HTTPException(status_code=404, detail=f'Not found: {path}')
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        await _save_agent_change(db, path, rel, new, task_id)
+    return {
+        'path': path,
+        'status': 'ok',
+        'line_count': agent_files.line_count(new),
+    }
+
+
 @router.post('/file/delete-lines')
 async def delete_lines(
     path: str = Query(...),
@@ -216,6 +344,18 @@ async def delete_lines(
             status_code=400,
             detail='Write CATALOG.md with vibe_seller_write_workspace_file.',
         )
+    rel = await _rel(path)
+    async with agent_files.path_lock(rel):
+        return await _delete_lines_locked(path, rel, body, task_id, db)
+
+
+async def _delete_lines_locked(
+    path: str,
+    rel: str,
+    body: DeleteLinesRequest,
+    task_id: str | None,
+    db: AsyncSession,
+):
     try:
         old = await workspace_manager.read_file(path)
     except FileNotFoundError:
@@ -245,14 +385,7 @@ async def delete_lines(
         drop.update(range(first, last + 1))
     kept = [ln for i, ln in enumerate(lines, 1) if i not in drop]
     new = '\n'.join(kept) + ('\n' if kept and old.endswith('\n') else '')
-    if task_id:
-        err = await _cleanup_write_error(db, task_id, path, new)
-        if err:
-            raise HTTPException(status_code=400, detail=err)
-    await workspace_manager.write_file(path, new)
-    knowledge_contract.note_write(
-        await asyncio.to_thread(workspace_manager.resolve_file, path), task_id
-    )
+    await _save_agent_change(db, path, rel, new, task_id)
     return {'path': path, 'status': 'ok', 'deleted_lines': len(drop)}
 
 
