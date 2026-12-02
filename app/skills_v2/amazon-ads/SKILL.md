@@ -100,9 +100,9 @@ campaigns.
 
 | kind | Deliverable | Reference |
 |---|---|---|
-| `audit` | `AD_AUDIT_<YYYY-MM-DD>.md` for the user, plus `CAMPAIGNS.tsv`, two TSVs per live campaign, and `CHANGES.tsv` | [`audit-quickref.md`](references/audit-quickref.md) (procedure), [`data-contract.md`](references/data-contract.md) (files and columns) |
+| `audit` | `AD_AUDIT_<YYYY-MM-DD>.md` for the user, plus `CAMPAIGNS.tsv`, this run's `TARGETS.tsv` / `SEARCH_TERMS.tsv`, and `CHANGES.tsv` | [`audit-quickref.md`](references/audit-quickref.md) (procedure), [`data-contract.md`](references/data-contract.md) (files and columns) |
 | `change` | `CHANGES.tsv` with the rows the user named — the one file this kind needs — and the turn ends showing them | [`data-contract.md`](references/data-contract.md) (columns), [`execution.md`](references/execution.md) (what their reply opens) |
-| `execute` | Approved changes applied and verified, `EXECUTION_LOG.tsv`, `applied_*` columns filled | [`execution.md`](references/execution.md) |
+| `execute` | Approved changes applied and verified, `EXECUTION_LOG.tsv`, each change synced with `vibe_seller_sync_ad_tables` | [`execution.md`](references/execution.md) |
 | `create` | New campaigns, verified live | [`bulk-operations.md`](references/bulk-operations.md), [`mechanics-create.md`](references/mechanics-create.md) |
 | `investigate` | The figures asked for, as the task result | this page, §0 |
 
@@ -179,7 +179,7 @@ value, or no audit to execute against — see
 |---|---|
 | [`data-contract.md`](references/data-contract.md) | Writing any ad TSV: file names, paths, columns, store-rule keys and defaults. |
 | [`audit-quickref.md`](references/audit-quickref.md) | Running an audit — the procedure end to end. |
-| [`output-spec.md`](references/output-spec.md) | Filling the per-campaign TSVs correctly and writing the human report. |
+| [`output-spec.md`](references/output-spec.md) | Filling the run's `TARGETS.tsv` / `SEARCH_TERMS.tsv` correctly and writing the human report. |
 | [`tuning-recommendation-format.md`](references/tuning-recommendation-format.md) | Deciding each row's action: PROTECT, bid floor and step cap, missing margin, zero-sales rows, search-term actions. |
 | [`tuning-workflow.md`](references/tuning-workflow.md) | What to read on each campaign tab and how to diagnose it; handling follow-up replies to an audit. |
 | [`tuning-thresholds.md`](references/tuning-thresholds.md) | Deriving the store's breakeven / target ACOS, waste and harvest cutoffs. |
@@ -215,9 +215,10 @@ value, or no audit to execute against — see
   § PROTECT.
 - **Per-run captures go to a subfolder of the task dir (your CWD)**;
   `stores/` and `knowledge/` hold lasting notes, and `knowledge/` is
-  synced into other agents' context (`amazon-shared` §5). The
-  per-campaign TSVs go where
-  [`data-contract.md`](references/data-contract.md) says.
+  synced into other agents' context (`amazon-shared` §5). The run's
+  drill tables also live in the task dir; the store's three ad tables
+  are written by `vibe_seller_sync_ad_tables`
+  ([`data-contract.md`](references/data-contract.md)).
 
 ## Default analysis window
 

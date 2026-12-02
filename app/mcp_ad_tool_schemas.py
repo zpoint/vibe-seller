@@ -186,4 +186,26 @@ AD_TOOLS = [
             'required': ['kind'],
         },
     },
+    {
+        'name': 'vibe_seller_sync_ad_tables',
+        **_ALWAYS_LOADED,
+        'description': (
+            "Advertising work only. Push this run's ad tables into the "
+            "store's tables: the task-dir TARGETS.tsv / SEARCH_TERMS.tsv "
+            'replace the rows of the campaigns they cover, and '
+            'EXECUTION_LOG.tsv rows are appended to the store CHANGE_LOG '
+            '(with the bid/state they set applied to the store '
+            'TARGETS.tsv). Takes no arguments. Call it after you have '
+            "written this run's TARGETS.tsv / SEARCH_TERMS.tsv (after "
+            'each campaign is fine, so progress survives compaction), and '
+            'again after each change you record in EXECUTION_LOG.tsv — '
+            'the cooldown check reads the change from the store tables, '
+            'so it must see the change at once. If a file you wrote '
+            'cannot be used, the result says why; fix it in the TASK '
+            'DIR and call this again. Never write into '
+            'store-data/<slug>/ads/ yourself — that dir holds only the '
+            'three server-written tables.'
+        ),
+        'inputSchema': {'type': 'object', 'properties': {}},
+    },
 ]

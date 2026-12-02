@@ -203,10 +203,14 @@ ships the warning.
    upload".
 
 **Ad gates read fixed-header TSVs, never the report prose.** An audit
-writes `CAMPAIGNS.tsv` and `CHANGES.tsv` in the task dir and per-campaign
-`<campaign_id>.tsv` / `.searchterms.tsv` under
-`store-data/<slug>/ads/<platform>/<country>/`; execution writes
-`EXECUTION_LOG.tsv` (parsed by `app/ai/stop_gates/ad_tables.py`). The
+writes `CAMPAIGNS.tsv`, `TARGETS.tsv`, `SEARCH_TERMS.tsv` and
+`CHANGES.tsv` in the task dir; execution writes `EXECUTION_LOG.tsv`
+(parsed by `app/ai/stop_gates/ad_tables.py`). The agent calls the
+`vibe_seller_sync_ad_tables` MCP tool (route
+`POST /api/tasks/{task_id}/ad-tables/sync`, `app/ads_store_tables.py`)
+to merge this run's tables into the store's three tables under
+`store-data/<slug>/ads/` — that dir is server-owned, and every
+workspace write path refuses it (`app/workspace/paths.py`). The
 column contract the agent follows is
 `app/skills_v2/amazon-ads/references/data-contract.md` (`noon-ads`
 ships a byte-identical copy) — that file is the
@@ -221,9 +225,12 @@ source of truth; do not restate it.
   action word, a target bid for a bid action, a row that moves the way
   its action says); an `investigate` phase
   proposes nothing; every `EXECUTION_LOG.tsv` row matches an approved
-  change (bid within 0.01) and the per-campaign `applied_*` columns agree.
-  Execution findings and broken tables are contradictions (banner);
-  store-rule findings on a proposal are caveats.
+  change (bid within 0.01); the cooldown reads a target's last change
+  from the store `CHANGE_LOG.tsv` the sync wrote. Execution findings and
+  broken tables are contradictions (banner); store-rule findings on a
+  proposal are caveats, and so is the one-round nudge to call
+  `vibe_seller_sync_ad_tables` for logged changes the change log does
+  not hold yet.
 - **Approval freeze**: when the phase declares `execute`, its
   `CHANGES.tsv` is copied to `data/approved_changes/<task_id>.tsv`, out of
   the agent's reach. Execution is checked against that copy (this task's
@@ -232,9 +239,10 @@ source of truth; do not restate it.
   are kept, so changes made under them stay approved.
 - `ad_coverage`: only an `audit` declaration owes coverage
   (`ad_declaration.owed_combos`) — every owed marketplace has rows in
-  `CAMPAIGNS.tsv`, live campaigns are drilled with both files, and
-  search terms reconcile with targeting spend. Spend that cannot be true
-  (search terms above targeting) is a contradiction.
+  `CAMPAIGNS.tsv`, every live campaign has rows in this run's
+  `TARGETS.tsv` / `SEARCH_TERMS.tsv`, and search terms reconcile with
+  targeting spend. Spend that cannot be true (search terms above
+  targeting) is a contradiction.
 
 `vibe_seller_ads_call` (Ads API) is separately scope-checked against the
 declaration by `ads_call_refusal` (`app/ai/ad_scope_access.py`).

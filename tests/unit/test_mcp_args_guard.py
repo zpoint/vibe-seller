@@ -110,6 +110,11 @@ class TestFixedPointToolsAlwaysLoaded:
             # agent could not reach the tool would ship an unverified
             # month with nothing anywhere saying so.
             'vibe_seller_declare_report_run',
+            # The ad-table sync is the fixed point at the END of ad work:
+            # the store tables (and the cooldown's view of a change) only
+            # move when the agent calls it, so it cannot be deferred
+            # behind a search the model may fumble.
+            'vibe_seller_sync_ad_tables',
         }
 
     def test_the_base_prompt_says_they_need_no_search(self):

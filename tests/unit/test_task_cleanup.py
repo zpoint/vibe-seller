@@ -1,6 +1,9 @@
 """Tests for the daily task cleanup job (app/scheduler/task_cleanup.py)."""
 
 from datetime import UTC, datetime, timedelta
+import os
+from pathlib import Path
+import time
 import uuid
 
 import pytest
@@ -48,6 +51,7 @@ async def cleanup_env(tmp_path, monkeypatch):
     monkeypatch.setattr(_cleanup, 'async_session', maker)
     monkeypatch.setattr(_task_delete, 'agent_manager', _StubAgentManager())
     monkeypatch.setattr(_task_delete, 'VIBE_SELLER_DIR', tmp_path)
+    monkeypatch.setattr(_cleanup, 'VIBE_SELLER_DIR', tmp_path)
     yield maker, tmp_path
 
 
@@ -301,3 +305,215 @@ async def test_workspace_dir_cleaned(cleanup_env):
     deleted = await _cleanup.cleanup_old_tasks()
     assert deleted == 1
     assert not task_dir.exists()
+
+
+# ── the orphan-folder sweep ─────────────────────────────────────────
+
+
+def _age(path, days: float) -> None:
+    when = time.time() - days * 86400
+    os.utime(path, (when, when))
+
+
+def _age_tree(path, days: float) -> None:
+    """Age a folder and everything in it, symlinks as links."""
+    when = time.time() - days * 86400
+    _age(path, days)
+    stack = [path]
+    while stack:
+        d = stack.pop()
+        for child in d.iterdir():
+            try:
+                os.utime(child, (when, when), follow_symlinks=False)
+            except (OSError, NotImplementedError):
+                pass
+            if child.is_dir() and not child.is_symlink():
+                stack.append(child)
+
+
+async def _orphan(tmp_path, name='orphan', days_old=45.0) -> Path:
+    d = tmp_path / 'tasks' / name
+    d.mkdir(parents=True)
+    (d / 'note.md').write_text('left behind')
+    _age(d, days_old)
+    _age(d / 'note.md', days_old)
+    return d
+
+
+@pytest.mark.asyncio
+async def test_an_old_orphan_folder_is_deleted(cleanup_env):
+    """A task dir no row owns, older than retention, goes away."""
+    maker, tmp_path = cleanup_env
+    await _set_retention(maker, 30)
+    orphan = await _orphan(tmp_path)
+    deleted = await _cleanup.cleanup_old_tasks()
+    assert deleted == 0  # no DB rows involved
+    assert not orphan.exists()
+
+
+@pytest.mark.asyncio
+async def test_a_recent_orphan_folder_is_kept(cleanup_env):
+    maker, tmp_path = cleanup_env
+    await _set_retention(maker, 30)
+    orphan = await _orphan(tmp_path, days_old=2)
+    await _cleanup.cleanup_old_tasks()
+    assert orphan.exists()
+
+
+@pytest.mark.asyncio
+async def test_an_old_folder_with_one_recent_file_is_kept(cleanup_env):
+    """The sweep judges the NEWEST mtime in the tree, not the folder's
+    own (a file written later inside a subfolder, with the folder
+    re-dated, still keeps it)."""
+    maker, tmp_path = cleanup_env
+    await _set_retention(maker, 30)
+    orphan = await _orphan(tmp_path, days_old=45)
+    deep = orphan / 'scratch'
+    deep.mkdir()
+    (deep / 'fresh.log').write_text('written later')
+    _age(orphan, 45)  # the folder itself looks old again
+    await _cleanup.cleanup_old_tasks()
+    assert orphan.exists()
+
+
+@pytest.mark.asyncio
+async def test_a_folder_with_a_task_row_is_untouched(cleanup_env):
+    """The orphan rule never applies to a folder the DB owns, however
+    old — the DB-driven half decides those."""
+    maker, tmp_path = cleanup_env
+    user_id, store_id = await _seed_user_and_store(maker)
+    await _set_retention(maker, 30)
+    # A RUNNING task (never DB-deleted) with an old folder.
+    tid = await _seed_task(
+        maker,
+        status='running',
+        days_ago=120,
+        user_id=user_id,
+        store_id=store_id,
+    )
+    task_dir = tmp_path / 'tasks' / tid
+    task_dir.mkdir(parents=True)
+    (task_dir / 'note.md').write_text('live')
+    _age_tree(task_dir, 120)
+    await _cleanup.cleanup_old_tasks()
+    assert task_dir.exists()
+
+
+@pytest.mark.asyncio
+async def test_retention_zero_touches_nothing_even_orphans(cleanup_env):
+    maker, tmp_path = cleanup_env
+    await _set_retention(maker, 0)
+    orphan = await _orphan(tmp_path, days_old=999)
+    deleted = await _cleanup.cleanup_old_tasks()
+    assert deleted == 0
+    assert orphan.exists()
+
+
+@pytest.mark.asyncio
+async def test_a_folder_with_shared_links_is_removed_targets_survive(
+    cleanup_env,
+):
+    """remove_task_workspace clears the links first, so the sweep can
+    never descend into shared knowledge/stores."""
+    maker, tmp_path = cleanup_env
+    await _set_retention(maker, 30)
+    knowledge = tmp_path / 'knowledge'
+    stores = tmp_path / 'stores'
+    knowledge.mkdir()
+    stores.mkdir()
+    (knowledge / 'K.md').write_text('shared knowledge')
+    (stores / 'S.md').write_text('shared store notes')
+    orphan = tmp_path / 'tasks' / 'orphan'
+    orphan.mkdir(parents=True)
+    (orphan / 'note.md').write_text('left behind')
+    (orphan / 'knowledge').symlink_to(knowledge)
+    (orphan / 'stores').symlink_to(stores)
+    _age_tree(orphan, 45)
+    await _cleanup.cleanup_old_tasks()
+    assert not orphan.exists()
+    assert (knowledge / 'K.md').read_text() == 'shared knowledge'
+    assert (stores / 'S.md').read_text() == 'shared store notes'
+
+
+# ── the boot catch-up ───────────────────────────────────────────────
+
+
+async def _last_run(maker) -> str | None:
+    async with maker() as db:
+        row = await db.get(AppSettings, _cleanup.LAST_RUN_KEY)
+        return row.value if row else None
+
+
+@pytest.mark.asyncio
+async def test_a_cleanup_run_records_the_last_run_time(cleanup_env):
+    """The 03:30 run (any run) updates the record the boot catch-up
+    reads."""
+    maker, tmp_path = cleanup_env
+    await _set_retention(maker, 30)
+    assert await _last_run(maker) is None
+    await _cleanup.cleanup_old_tasks()
+    stamp = await _last_run(maker)
+    assert stamp
+    assert (
+        abs((datetime.now(UTC) - datetime.fromisoformat(stamp)).total_seconds())
+        < 60
+    )
+
+
+@pytest.mark.asyncio
+async def test_boot_with_no_record_runs_the_cleanup(cleanup_env):
+    maker, tmp_path = cleanup_env
+    await _set_retention(maker, 30)
+    orphan = await _orphan(tmp_path)
+    assert await _cleanup.catchup_if_stale() is True
+    assert not orphan.exists()
+    assert await _last_run(maker)
+
+
+@pytest.mark.asyncio
+async def test_boot_with_a_recent_run_does_nothing(cleanup_env):
+    maker, tmp_path = cleanup_env
+    await _set_retention(maker, 30)
+    orphan = await _orphan(tmp_path)
+    async with maker() as db:
+        db.add(
+            AppSettings(
+                key=_cleanup.LAST_RUN_KEY,
+                value=(datetime.now(UTC) - timedelta(hours=2)).isoformat(),
+            )
+        )
+        await db.commit()
+    assert await _cleanup.catchup_if_stale() is False
+    assert orphan.exists()  # the run was not made up
+
+
+@pytest.mark.asyncio
+async def test_boot_after_a_stale_record_runs_the_cleanup(cleanup_env):
+    maker, tmp_path = cleanup_env
+    await _set_retention(maker, 30)
+    async with maker() as db:
+        db.add(
+            AppSettings(
+                key=_cleanup.LAST_RUN_KEY,
+                value=(datetime.now(UTC) - timedelta(hours=30)).isoformat(),
+            )
+        )
+        await db.commit()
+    assert await _cleanup.catchup_if_stale() is True
+
+
+@pytest.mark.asyncio
+async def test_boot_catchup_never_raises(cleanup_env):
+    """The background task swallows a failure so boot stays clean."""
+    maker, tmp_path = cleanup_env
+    await _set_retention(maker, 30)
+
+    async def _boom():
+        raise RuntimeError('db went away')
+
+    monkeypatch_fn = _cleanup.cleanup_old_tasks
+    _cleanup.cleanup_old_tasks = _boom
+    try:
+        await _cleanup.boot_catchup(delay_s=0)
+    finally:
+        _cleanup.cleanup_old_tasks = monkeypatch_fn

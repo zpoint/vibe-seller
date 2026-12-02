@@ -54,6 +54,7 @@ async def _running(admin_client, install_fake_agent, monkeypatch, name):
         result='narration', gate=asyncio.Event()
     )
     r = await admin_client.post('/api/stores', json={'name': name})
+    slug = r.json()['slug']
     r = await admin_client.post(
         '/api/tasks', json={'title': 'ads', 'store_id': r.json()['id']}
     )
@@ -63,7 +64,12 @@ async def _running(admin_client, install_fake_agent, monkeypatch, name):
         if data['status'] == 'running':
             break
         await asyncio.sleep(0.02)
-    return AdTask(task_id, monkeypatch, None)
+    task = AdTask(task_id, monkeypatch)
+    # The REAL slug: the sync route resolves it from the task's store,
+    # and the gates must read the tables it lands in.
+    monkeypatch.setattr(ad_changes, 'store_slug_for', lambda _t: slug)
+    task.slug = slug
+    return task
 
 
 async def _declare(admin_client, task, kind, scope=None):
@@ -359,7 +365,12 @@ class TestTheMoneyGuardIsIntact:
             await _declare(admin_client, task, 'execute')
         ).status_code == 200
 
+        # A compliant agent records the change, then syncs the store
+        # tables (execution.md: append the row, call
+        # vibe_seller_sync_ad_tables) — only then is the turn clean.
         task.execution([_executed()])
+        r = await admin_client.post(f'/api/tasks/{task.id}/ad-tables/sync')
+        assert r.status_code == 200, r.text
         r = await _submit(admin_client, task)
         assert r.status_code == 200, r.text
         data = (await admin_client.get(f'/api/tasks/{task.id}')).json()

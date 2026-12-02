@@ -9,7 +9,6 @@ Pins how the two ad gates are enforced at the endpoint:
 """
 
 import asyncio
-from datetime import UTC, datetime
 import uuid
 
 from httpx import ASGITransport, AsyncClient
@@ -47,6 +46,7 @@ async def _running(admin_client, install_fake_agent, monkeypatch, name):
         result='narration', gate=asyncio.Event()
     )
     r = await admin_client.post('/api/stores', json={'name': name})
+    slug = r.json()['slug']
     r = await admin_client.post(
         '/api/tasks', json={'title': 'ads', 'store_id': r.json()['id']}
     )
@@ -56,7 +56,12 @@ async def _running(admin_client, install_fake_agent, monkeypatch, name):
         if data['status'] == 'running':
             break
         await asyncio.sleep(0.02)
-    return AdTask(task_id, monkeypatch, None)
+    task = AdTask(task_id, monkeypatch)
+    # The REAL slug: the sync route resolves it from the task's store,
+    # and the gates must read the tables it lands in.
+    monkeypatch.setattr(ad_changes, 'store_slug_for', lambda _t: slug)
+    task.slug = slug
+    return task
 
 
 async def _submit(admin_client, task):
@@ -162,6 +167,7 @@ async def test_execution_is_held_to_the_value_the_user_approved(
         }
     ])
     task.changes([change(target_bid='1.35')])
+    task.sync()
     r = await _submit(admin_client, task)
     assert r.status_code == 200, r.text
     data = (await admin_client.get(f'/api/tasks/{task.id}')).json()
@@ -211,23 +217,7 @@ async def test_the_executed_change_is_not_its_own_cooldown(
     r = await _declare(admin_client, task, 'execute')
     assert r.status_code == 200, r.text
     task.execution([_LOGGED])
-    task.drill(
-        'A1234567',
-        [
-            {
-                'ad_group': 'g1',
-                'target': 'widget',
-                'match_type': 'exact',
-                'bid': '1.35',
-                'applied_action': 'raise',
-                'applied_at': _LOGGED['applied_at'].replace(
-                    '2026-01-01', datetime.now(UTC).strftime('%Y-%m-%d')
-                ),
-                'previous_bid': '1.00',
-            }
-        ],
-        [],
-    )
+    task.sync()
     r = await _submit(admin_client, task)
     assert r.status_code == 200, r.text
     data = (await admin_client.get(f'/api/tasks/{task.id}')).json()
@@ -325,6 +315,7 @@ async def test_matching_execution_is_accepted_first_time(
             'applied_at': '2026-01-01T00:00:00+00:00',
         }
     ])
+    task.sync()
     r = await _submit(admin_client, task)
     assert r.status_code == 200, r.text
 

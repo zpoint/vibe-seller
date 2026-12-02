@@ -11,6 +11,10 @@ workspace resources are linked in:
   artefacts go under `store-data/<slug>/<area>/<YYYY-MM>/<file>`;
   cross-run working files (workbooks, cursors) at the area root. Read
   earlier runs' outputs here before collecting data again.
+  `store-data/<slug>/ads/` is the exception: it holds only the three
+  server-written ad tables (TARGETS / SEARCH_TERMS / CHANGE_LOG),
+  updated by `vibe_seller_sync_ad_tables` — never write there
+  yourself.
 
 Knowledge (`stores/`, `knowledge/`) holds facts every later task reads;
 run data and results never go there.

@@ -31,6 +31,14 @@ reasoning that makes it auditable.
    it locally would be overwritten at the next sync, so it is
    refused.
 
+4. **The store ad tables** (:meth:`WorkspacePaths.reject_ads_write`)
+   — ``store-data/<slug>/ads/`` holds EXACTLY the three server-written
+   tables (``app.ads_store_tables``); anything else there would grow
+   the unbounded file pile this layout replaced, so a write through
+   the workspace is refused and the agent is pointed at the sync
+   tool. The sync and the one-time migration write that dir directly,
+   never through here.
+
 The manager keeps its method names (``_safe_path``, ``resolve_file``,
 ``_reject_l1_write``) as thin delegations, so every existing import
 site — ``routers/workspace.py`` passes ``workspace_manager.resolve_file``
@@ -105,6 +113,37 @@ class WorkspacePaths:
             'Write to knowledge/ (L2) or '
             'stores/<slug>/ (L3).'
         )
+
+    def reject_ads_write(self, rel_path: str) -> None:
+        """Raise if *rel_path* targets the store ad tables dir.
+
+        ``store-data/<slug>/ads/`` is server-owned: only
+        ``vibe_seller_sync_ad_tables`` writes it. Decided on the
+        RESOLVED target (containment-checked first, symlinks followed)
+        relative to the resolved root, so no spelling of the request —
+        ``./`` prefixes, ``a/../`` traversals, doubled separators,
+        improvised casing, a symlink pointing into the dir — slips
+        past. The resolved first components are matched
+        case-insensitively — Linux does not fold case, and an
+        agent-invented casing would otherwise create a parallel tree.
+        """
+        resolved = self.safe_path(rel_path)
+        try:
+            parts = resolved.relative_to(self.root.resolve()).parts
+        except ValueError:
+            return  # Outside the root: containment's refusal, not ours.
+        if (
+            len(parts) >= 3
+            and parts[0].lower() == 'store-data'
+            and parts[2].lower() == 'ads'
+        ):
+            raise ValueError(
+                f'{rel_path}: store-data/<slug>/ads/ holds only the '
+                'server-written ad tables (TARGETS.tsv, SEARCH_TERMS.tsv, '
+                "CHANGE_LOG.tsv). Write this run's TARGETS.tsv / "
+                'SEARCH_TERMS.tsv / EXECUTION_LOG.tsv in your task dir '
+                'and call vibe_seller_sync_ad_tables.'
+            )
 
     def under_root(self, candidate: Path) -> bool:
         """Whether *candidate* (resolved) sits inside the workspace."""

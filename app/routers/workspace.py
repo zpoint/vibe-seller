@@ -249,7 +249,13 @@ async def delete_lines(
         err = await _cleanup_write_error(db, task_id, path, new)
         if err:
             raise HTTPException(status_code=400, detail=err)
-    await workspace_manager.write_file(path, new)
+    try:
+        await workspace_manager.write_file(path, new)
+    except ValueError as e:
+        # The manager's write policy (read-only L1, the server-owned
+        # ad tables) refuses as ValueError; the caller asked for a
+        # line deletion, so it gets the 400, not a 500.
+        raise HTTPException(status_code=400, detail=str(e))
     knowledge_contract.note_write(
         await asyncio.to_thread(workspace_manager.resolve_file, path), task_id
     )
