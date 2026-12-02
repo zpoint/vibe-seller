@@ -51,10 +51,6 @@ ADSPOWER_SPEC = WinAppSpec(
     dir_names=('AdsPower Global',),
 )
 
-#: The Electron shell's process name (main + helpers, without .exe —
-#: Get-Process -Name form).
-SHELL_PROCESS_NAME = 'AdsPower Global'
-
 # R6: resolving APPDATA from WSL spawns PowerShell on EVERY discovery
 # poll while a client launches; the answer is cached per process.
 _APPDATA_PS = "[Environment]::GetFolderPath('ApplicationData')"

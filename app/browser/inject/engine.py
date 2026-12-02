@@ -495,7 +495,3 @@ class InjectCdpBackend(BrowserBackend):
             if i < self._CDP_ATTEMPTS - 1:
                 await asyncio.sleep(self._CDP_DELAY)
         return None
-
-    async def _cdp_reachable(self, host: str, port: int) -> bool:
-        """Back-compat bool view of :meth:`_cdp_version` (tests)."""
-        return await self._cdp_version(host, port) is not None

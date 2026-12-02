@@ -83,7 +83,11 @@ def _patch(monkeypatch, tmp_path, env: dict | None = None):
         staticmethod(lambda pid: False),
     )
     monkeypatch.setattr(mcp_mod, 'read_mcp_config', lambda: {'mcpServers': {}})
-    monkeypatch.setattr(cb_mod, 'async_session', _make_fake_db_session())
+    # raising=False: the launch path no longer imports the DB session;
+    # the patch re-arms as a tripwire if one ever comes back.
+    monkeypatch.setattr(
+        cb_mod, 'async_session', _make_fake_db_session(), raising=False
+    )
     monkeypatch.setattr(
         mcp_mod,
         'atomic_write_json',

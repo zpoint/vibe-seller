@@ -309,8 +309,6 @@ Assembly order (fixed for all task types):
 
 The store context always carries a one-line `## Email System` section (`app/email/access.py` → `store_prompt_section`). It names each of the store's mailboxes and what it can do, for example `a@x (read and send)` or `b@y (read only: …)`, or says plainly that this task cannot read or send the store's mail. A no-store task's context gets the same summary for every mailbox (`all_mailboxes_line`). Both come from the function that also answers the email tools and gates sending, so the prompt cannot claim a mailbox sends when the server would refuse it. Details (DB paths, schema) come from `vibe_seller_email_info`, not the prompt. The agent queries those databases with `sqlite3`: they are the only files in the data dir its tool calls may read (`app/ai/tool_call_guards.py` → `tool_call_refusal` asks `readable_mailbox_files` per call), so another store's mailbox stays out of reach.
 
-`start_agent()` (ad-hoc) intentionally skips full context — it's for raw interaction.
-
 **Task dispatch**: All task launch paths (create, retry, continue, execute-plan, scheduled) route through `TaskQueueScheduler`. Store tasks are gated by platform/country compatibility (`RUN`, `RUN_IN_NEW_TAB`, `QUEUE`). No-store tasks (`store_id=None`) always dispatch immediately — they bypass the *per-store* browser config, session tracking, and store CDP proxy. They still get the store-less `web` browser wrapper (`bin/_web`), which lazy-starts its own Chrome + CDP proxy on first use via `POST /api/browser/web/start` (so a no-store task that never browses pays nothing). Per-store tasks can run concurrently when sharing the same platform/country, with CDP-level isolation provided by `CDPMuxProxy`.
 
 ## Turn Lifecycle

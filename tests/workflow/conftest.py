@@ -351,9 +351,6 @@ def mock_browser_wf(monkeypatch):
             # without it makes every browser start an AttributeError.
             self.instance_id = 'wf-test-instance'
 
-        async def ensure_session(self, store, db):
-            pass
-
         async def write_browser_config_for_store(self, store, db):
             self.config_calls.append(store.id)
 

@@ -92,7 +92,11 @@ def _apply_common_mocks(monkeypatch, tmp_path, load_global_mcp=False):
         'read_mcp_config',
         lambda: {'mcpServers': {}},
     )
-    monkeypatch.setattr(cb_mod, 'async_session', _make_fake_db_session())
+    # raising=False: the launch path no longer imports the DB session;
+    # the patch re-arms as a tripwire if one ever comes back.
+    monkeypatch.setattr(
+        cb_mod, 'async_session', _make_fake_db_session(), raising=False
+    )
     monkeypatch.setattr(
         mcp_mod,
         'atomic_write_json',
@@ -191,7 +195,10 @@ class TestMcpToken:
         )
         # No DB at all: the identity must not depend on a lookup.
         monkeypatch.setattr(
-            cb_mod, 'async_session', MagicMock(side_effect=AssertionError)
+            cb_mod,
+            'async_session',
+            MagicMock(side_effect=AssertionError),
+            raising=False,
         )
         session = AgentSession(
             task_id='test-mcp-token',

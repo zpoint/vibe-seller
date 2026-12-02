@@ -11,7 +11,7 @@ import type { SettingsTab } from '../views/SettingsView'
  *                  expired (app/cli_integrations/skills.py umbrella
  *                  rules) — with the platform, its row is scrolled to
  */
-export const SETTINGS_LINKS: Record<string, SettingsTab> = {
+const SETTINGS_LINKS: Record<string, SettingsTab> = {
   '#vision-setup': 'aiAgent',
   '#integrations': 'integrations',
 }

@@ -90,8 +90,6 @@ DELETE_TASK = 'delete_task'
 UPDATE_SCHEDULE = 'update_schedule'
 RUN_SCHEDULE = 'run_schedule'
 REVIEW_SCHEDULE_PLAN = 'review_schedule_plan'
-GET_ATTENTION = 'get_attention'
-
 # Statuses where waiting means something: the task may still move on
 # its own. wait_task returns IMMEDIATELY on planned (needs_operator),
 # waiting, completed and failed, so advising it there would be a

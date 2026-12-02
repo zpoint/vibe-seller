@@ -188,12 +188,6 @@ class BrowserVendorSpec:
     private_paths: tuple[str, ...] = ()
     local_ports: tuple[int, ...] = ()
 
-    def credential_field(self, key: str) -> VendorCredentialField | None:
-        for f in self.credential_fields:
-            if f.key == key:
-                return f
-        return None
-
     def public_metadata(self) -> dict:
         """The UI-facing metadata (no secrets, no wiring callables)."""
         return {

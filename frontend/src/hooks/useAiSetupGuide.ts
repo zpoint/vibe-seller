@@ -18,7 +18,7 @@ import { FrontendEvent } from '../lib/telemetryEvents'
 
 export const AI_GUIDE_SEEN_KEY = 'vibe-seller-ai-guide-seen'
 
-export type AiGuideCloseVia = 'later' | 'add_model'
+type AiGuideCloseVia = 'later' | 'add_model'
 
 export interface AiGuideController {
   open: boolean

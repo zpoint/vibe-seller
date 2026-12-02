@@ -106,13 +106,6 @@ def read_local_api_port() -> int | None:
     return parse_local_api_port_text(text)
 
 
-def _cmdline(proc: psutil.Process) -> list[str]:
-    try:
-        return proc.as_dict(['cmdline']).get('cmdline') or []
-    except psutil.Error:
-        return []
-
-
 def list_kernel_processes() -> list[KernelProcess]:
     """Every store-browser kernel with its profile id, via psutil.
 

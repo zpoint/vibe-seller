@@ -137,26 +137,3 @@ async def kill_aux_daemons() -> int:
             total,
         )
     return total
-
-
-async def _kill_all_browser_daemons() -> int:
-    """Kill all browser-use daemon processes (startup only).
-
-    Intended for server startup when no tasks are running yet. Kills
-    every 0.13 (pid-file) and legacy 0.12 daemon found. Returns the
-    number of processes killed.
-    """
-    try:
-        killed = await kill_bh_daemons(lambda _name: True)
-        legacy = await find_processes_by_pattern(LEGACY_DAEMON_PATTERN)
-        for pid in legacy:
-            await kill_process(pid)
-        total = killed + len(legacy)
-        if total:
-            logger.info(
-                'Startup: killed %d browser-use daemon(s) from previous run',
-                total,
-            )
-        return total
-    except Exception:
-        return 0

@@ -75,24 +75,6 @@ def clear_plan_failure(sched) -> None:
     sched.plan_error = None
 
 
-def freeze_schedule_plan(sched, plan_text: str | None, now: str) -> None:
-    """Make *plan_text* the schedule's approved plan: the one commit point.
-
-    Only an explicit approval (``POST /plan/approve``) reaches this —
-    never the planner itself. Marks it READY, clears the proposal and
-    the reviewer's feedback, and bumps ``plan_version`` (the
-    optimistic-lock token). Callers commit the session.
-    """
-    sched.plan = plan_text
-    sched.proposed_plan = None
-    sched.plan_feedback = None
-    sched.plan_status = PlanStatus.READY.value
-    sched.plan_version = (sched.plan_version or 0) + 1
-    clear_plan_failure(sched)
-    sched.current_planning_task_id = None
-    sched.updated_at = now
-
-
 def review_plan_fires(sched) -> bool:
     """Whether a REVIEW schedule may fire now: the one fire-gate rule.
 

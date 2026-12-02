@@ -138,15 +138,6 @@ def _env_proxy() -> str | None:
     return None
 
 
-def candidate_proxy() -> str | None:
-    """The proxy an https download would take: exported, else the OS's.
-
-    None when the only exported var is ``http_proxy``: the download
-    will not use it for https, so there is nothing to decide.
-    """
-    return _env_proxy() or proxy_env().get('HTTPS_PROXY')
-
-
 def _origin(url: str) -> str:
     """``scheme://host[:port]/`` of *url*: no credentials, no path.
 

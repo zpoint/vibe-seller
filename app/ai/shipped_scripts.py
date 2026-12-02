@@ -41,10 +41,3 @@ def is_shipped_script(path: Path) -> bool:
         except OSError:
             continue
     return False
-
-
-def source_unless_shipped(path: Path) -> str:
-    """A script's source to inspect; empty for a skill's own, unedited."""
-    if is_shipped_script(path):
-        return ''
-    return path.read_text(encoding='utf-8', errors='ignore')

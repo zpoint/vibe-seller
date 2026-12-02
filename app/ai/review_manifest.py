@@ -58,7 +58,6 @@ import sqlite3
 
 from app.config import VIBE_SELLER_DIR
 
-SCHEMA = 'reviews/v1'
 MANIFEST_NAME = '_MANIFEST.json'
 
 

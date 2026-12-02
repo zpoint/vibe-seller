@@ -137,9 +137,7 @@ and the reveal endpoint below.
 | POST | `/api/tasks/{task_id}/retry` | Retry failed/completed task (clears plan_history, wipes workspace, and deletes the prior run's `ad_task_declarations` + `report_run_declarations` with its messages — a declaration belongs to the run, and a retried run has no files from it). A fired task follows its schedule's CURRENT mode: auto → a plain auto run; review → the approved plan is re-seeded so the retry executes it directly, and with no approved plan the retry is refused (409). A plan-only task (`is_plan_only`) is never re-seeded: retrying it re-attaches it as the schedule's current planner and re-writes the plan (409 if the schedule went auto or a newer planner exists). |
 | POST | `/api/tasks/{task_id}/start` | Queue task via scheduler |
 | GET | `/api/tasks/{task_id}/steps` | Get task steps |
-| POST | `/api/tasks/{task_id}/agent/start` | Start Claude Code agent |
 | POST | `/api/tasks/{task_id}/agent/stop` | Stop agent |
-| POST | `/api/tasks/{task_id}/design` | Start design agent |
 | POST | `/api/tasks/{task_id}/execute-plan` | Execute planned task (plan mode only) |
 | PATCH | `/api/tasks/{task_id}/review-plan` | Body `{plan_mode}`. Switch THIS task between auto and review-the-plan-first (the task-detail footer switch). Switching a task whose plan is parked for review (`planned`) to auto runs that plan, as `execute-plan` does. A switch while the agent runs reaches its live session too (`set_auto_approve_plan`), so the session's next plan follows the new mode, not the one it was launched in. A plan is reviewed once per task: after approval, re-plans run whatever the switch says. Never changes the user's default (`plan_mode_default`, set via `PATCH /api/auth/me/profile`). |
 | GET | `/api/tasks/{task_id}/questions/pending` | The question the task waits on: live in the session, being parked, or parked on a WAITING row (`source: live\|parked`); `{pending: false}` otherwise |
@@ -525,7 +523,6 @@ On create, if the request body omits `timezone` (or sends `null`), the router re
 | GET | `/api/stores/{id}/emails` | List linked emails for store |
 | POST | `/api/stores/{id}/emails` | Link email account to store |
 | DELETE | `/api/stores/{id}/emails/{link_id}` | Unlink email from store |
-| POST | `/api/stores/{id}/emails/poll` | Poll emails (deprecated, use background sync) |
 
 **Send permission (`allow_send`).** Every email account carries a
 boolean `allow_send`, default `true` (also for accounts that predate
@@ -871,7 +868,6 @@ The returned key is stored encrypted and never returned. Amazon stores only.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/ads/config` | Whether this installation has registered (`configured`); never the key |
 | POST | `/api/ads/stores/sync` | Register if needed, upload the stores and record which are authorized; write an authorized store's marketplaces back onto its `platforms` / `countries` / `platform_countries` (add only). Also how a deployment learns a consent finished; pulls the skill once a store is authorized |
 | POST | `/api/ads/stores/{id}/unbind` | Revoke one store's authorization (admin only). Body `{"purge": bool}`: also delete its ad history, unless another installation still manages the same Amazon ads account (`kept_shared`). Removes the skill when no store is left authorized |
 | GET | `/api/ads/stores/{id}/auth-url` | A consent link for the store (admin only). The service call includes the store's actual `browser_backend` and the app's `client_version`; a service-supplied non-secret `attempt_id` is returned unchanged, and older responses without it remain valid |
