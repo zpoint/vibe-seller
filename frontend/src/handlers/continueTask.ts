@@ -23,7 +23,7 @@ import type { Task } from '../types'
  *  Text lives in the i18n layer (`tasks.continueMessage`), never inline. */
 export const continueMessage = () => i18n.t('tasks.continueMessage')
 
-export interface ContinueTaskApi {
+interface ContinueTaskApi {
   post(url: string, body: unknown): Promise<unknown>
   get(url: string): Promise<Task>
 }

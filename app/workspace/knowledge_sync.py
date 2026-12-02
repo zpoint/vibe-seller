@@ -53,10 +53,6 @@ class KnowledgeSyncManager:
         except Exception:
             return None
 
-    @property
-    def source_dir(self) -> Path | None:
-        return self._get_local_source()
-
     def _read_manifest(self, src: Path) -> set[str] | None:
         """Read MANIFEST.txt and return the set of relative paths."""
         manifest = src / 'MANIFEST.txt'

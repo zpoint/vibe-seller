@@ -83,16 +83,6 @@ def _bullets(lines: list[str]) -> list[str]:
     return ['\n'.join(item).rstrip() for item in items]
 
 
-def _cut_section(lines: list[str], start: int) -> list[str]:
-    """Lines after heading *start*, up to the next ``## `` heading."""
-    out = []
-    for line in lines[start + 1 :]:
-        if _SECTION_HEAD.match(line):
-            break
-        out.append(line)
-    return out
-
-
 def parse_release_body(body: str) -> dict | None:
     """Split a release body into its changelog sections.
 

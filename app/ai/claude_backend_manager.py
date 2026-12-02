@@ -139,7 +139,6 @@ class ClaudeCodeBackend(AIAgentBackend):
         prompt: str,
         system_extra: str = '',
         mode: str = 'execute',
-        on_event=None,
         profile_id: str = DEFAULT_PROFILE_ID,
         message_history: list[dict] | None = None,
         no_store: bool = False,

@@ -20,7 +20,7 @@
  * makes the visible update synchronous with the user's click so
  * there's no UI lag.
  */
-export interface TriggerScheduleApi {
+interface TriggerScheduleApi {
   post(url: string): Promise<unknown>
   get<T>(url: string): Promise<T>
 }

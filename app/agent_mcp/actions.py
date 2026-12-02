@@ -45,16 +45,6 @@ def opt_str(args: dict, key: str) -> str | None:
     return value
 
 
-def opt_bool(args: dict, key: str) -> bool | None:
-    """An optional boolean argument."""
-    value = args.get(key)
-    if value is None:
-        return None
-    if not isinstance(value, bool):
-        raise ToolError(f'{key} must be true or false')
-    return value
-
-
 def opt_int(args: dict, key: str) -> int | None:
     """An optional integer argument."""
     value = args.get(key)

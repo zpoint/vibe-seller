@@ -6,9 +6,9 @@ import json
 import pytest
 from sqlalchemy import select as sa_select
 
+import app.database as db_mod
 from app.models.schedule import Schedule
 from app.models.task import Task
-import app.routers.tasks as tasks_mod
 from app.store_metadata import sync_store_metadata
 from tests.workflow.conftest import wait_for_task
 from tests.workflow.fake_agent import FakeAgentScenario
@@ -501,7 +501,7 @@ class TestStoreDeleteCascade:
 
         # Insert schedule directly into DB (bypass API to avoid
         # apscheduler next_run_time bug in test environment)
-        async with tasks_mod.async_session() as db:
+        async with db_mod.async_session() as db:
             sched = Schedule(
                 store_id=sid,
                 title='Daily task',
@@ -520,7 +520,7 @@ class TestStoreDeleteCascade:
         assert r.status_code == 200
 
         # Schedule should be gone
-        async with tasks_mod.async_session() as db:
+        async with db_mod.async_session() as db:
             result = await db.execute(
                 sa_select(Schedule).where(Schedule.id == sched_id)
             )
@@ -686,7 +686,7 @@ class TestStoreMetadata:
             created_by='user-1',
             status='completed',
         )
-        async with tasks_mod.async_session() as db:
+        async with db_mod.async_session() as db:
             db.add(task)
             await db.commit()
             await sync_store_metadata(sid, db, 'meta-two-task')
@@ -719,7 +719,7 @@ class TestStoreMetadata:
         meta = {'platforms': {'amazon': ['US', 'UK'], 'noon': ['EG']}}
         (store_dir / 'metadata.json').write_text(json.dumps(meta))
 
-        async_session_maker = tasks_mod.async_session
+        async_session_maker = db_mod.async_session
         async with async_session_maker() as db:
             await sync_store_metadata(sid, db)
 
@@ -744,7 +744,7 @@ class TestStoreMetadata:
         store_dir.mkdir(parents=True, exist_ok=True)
         (store_dir / 'metadata.json').write_text('not json')
 
-        async with tasks_mod.async_session() as db:
+        async with db_mod.async_session() as db:
             await sync_store_metadata(sid, db)
 
         # Store unchanged
@@ -765,7 +765,7 @@ class TestStoreMetadata:
         meta = {'platforms': {'Amazon': ['us', 'uk'], ' NOON ': ['Eg']}}
         (store_dir / 'metadata.json').write_text(json.dumps(meta))
 
-        async with tasks_mod.async_session() as db:
+        async with db_mod.async_session() as db:
             await sync_store_metadata(sid, db)
 
         r = await admin_client.get(f'/api/stores/{sid}')

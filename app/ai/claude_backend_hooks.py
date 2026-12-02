@@ -466,8 +466,6 @@ class _HookMixin:
         # (``set_auto_approve_plan``), and saving and deciding must agree.
         auto = self.auto_approve_plan
         await self._save_design_plan(plan_text, waits_for_approval=not auto)
-        self._pending_plan_request_id = request_id
-        self._pending_plan_tool_input = tool_input
 
         # No validation of the plan's WORDING here, deliberately. A
         # substring check on the plan text used to deny ExitPlanMode for

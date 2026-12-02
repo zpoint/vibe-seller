@@ -210,8 +210,8 @@ async def test_stale_stop_leaves_a_hand_opened_kernel_alone(tmp_path):
             ours.stop()
             client.open_port = hand.port
             await backend.stop(BrowserSessionInfo())
-            # The fresh start — what ensure_session does right after
-            # the stale stop, on a NEW backend like the manager's.
+            # The fresh start right after the stale stop, on a NEW
+            # backend like the manager's.
             attached = await _backend(client).start(_cfg())
         assert client.closed == []  # never closed the profile
         assert closer.await_count == 0  # nor sent Browser.close anywhere

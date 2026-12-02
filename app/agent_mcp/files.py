@@ -40,14 +40,6 @@ logger = logging.getLogger(__name__)
 #: Key a tool result uses to hand the dispatcher pictures to SHOW; they
 #: leave as MCP ``image`` content blocks, not as JSON (router.py).
 IMAGES_KEY = '_images'
-#: Image types MCP clients render.
-IMAGE_MIME_TYPES = frozenset({
-    'image/png',
-    'image/jpeg',
-    'image/gif',
-    'image/webp',
-})
-# An image block is base64 in the JSON-RPC reply. Clients cap one image
 # around 5 MB ENCODED (Claude's API limit), so the raw ceiling is ~3/4
 # of that; anything larger is downscaled for viewing — the download URL
 # still serves the original.

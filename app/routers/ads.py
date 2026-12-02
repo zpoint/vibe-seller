@@ -44,14 +44,6 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix='/api/ads', tags=['ads'])
 
 
-@router.get('/config')
-async def read_config(
-    db=Depends(get_db), _user: User = Depends(get_current_user)
-) -> dict:
-    """Whether this installation has registered. The key is never returned."""
-    return await ads_client.get_config(db)
-
-
 @router.post('/stores/sync')
 async def sync_stores(
     db=Depends(get_db), _user: User = Depends(require_admin)

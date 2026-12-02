@@ -1,11 +1,6 @@
 // ─── Types ───────────────────────────────────────────
 export type ServerPlatform = 'mac' | 'windows' | 'wsl' | 'linux'
-export interface ServerInfo {
-  platform: ServerPlatform
-  version: string
-  commit: string | null
-}
-export interface ReleaseNote {
+interface ReleaseNote {
   version: string; name: string; body: string; url: string; published_at: string | null;
 }
 export interface UpdateCheckResult {
@@ -40,16 +35,16 @@ export interface ReleaseNotesRange {
   highlights: ReleaseHighlight[]
   notes: ReleaseNoteItem[]
 }
-export type AutoUpdateState = 'idle' | 'downloading' | 'ready' | 'error' | 'restarting'
+type AutoUpdateState = 'idle' | 'downloading' | 'ready' | 'error' | 'restarting'
 /** Which of the two apply paths a release is on. `pip` changes only the
  *  Python package (a few MB, applied by the server itself when idle);
  *  `installer` changes the bundled runtime, so nothing happens until an
  *  admin clicks. null = nothing is staged. */
-export type UpdatePath = 'pip' | 'installer'
-export type LastUpdateOutcome = 'ok' | 'rolled_back' | 'failed'
+type UpdatePath = 'pip' | 'installer'
+type LastUpdateOutcome = 'ok' | 'rolled_back' | 'failed'
 /** How the last apply was started: by the idle watcher, or by a click
  *  (the latter after the ready-but-never-idle day was up). */
-export type LastUpdateTrigger = 'auto_idle' | 'manual' | 'manual_after_24h'
+type LastUpdateTrigger = 'auto_idle' | 'manual' | 'manual_after_24h'
 /** What the PREVIOUS apply did, kept by the server across restarts
  *  (`<VIBE_HOME>/updates/last.json`). Without it a rolled-back update
  *  would look like one that never happened. */
@@ -249,7 +244,7 @@ export interface VendorStoreRef {
   unavailable_detail?: string;
 }
 /** One credential field of a browser vendor's machine login (spec-driven). */
-export interface VendorCredentialField {
+interface VendorCredentialField {
   key: string;
   label_i18n: string;
   secret: boolean;

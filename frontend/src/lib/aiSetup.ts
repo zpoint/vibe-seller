@@ -1,7 +1,6 @@
 // "Set up AI first": what the set-up-AI dialog and the AI settings
 // guide share. A module store, not App state: the dialog lives over the
 // task list and the guide on the AI settings tab.
-import { useSyncExternalStore } from 'react'
 import { api } from '../api'
 
 /** What `GET /api/profiles/readiness` answers (app/ai/ai_readiness.py). */
@@ -57,8 +56,4 @@ export const aiSetupStore = {
   },
   /** Tests only. */
   reset: () => update({ guideRequested: false }),
-}
-
-export function useAiSetupState(): State {
-  return useSyncExternalStore(aiSetupStore.subscribe, aiSetupStore.get, aiSetupStore.get)
 }

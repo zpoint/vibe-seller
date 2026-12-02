@@ -50,9 +50,6 @@
  *                  (built-in MCP; writes `~/.pi/agent/mcp.json`)
  */
 
-/** The MCP endpoint of the server this page was loaded from. */
-export const mcpUrl = (): string => `${window.location.origin}/api/mcp`
-
 /** Hostnames that only THIS machine can reach. A config pointing at
  *  them works for a local agent and silently fails for anything on
  *  another machine — worth saying out loud before the user copies it. */

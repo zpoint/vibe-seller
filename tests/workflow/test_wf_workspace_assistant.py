@@ -39,9 +39,6 @@ def mock_ws_assistant(monkeypatch):
             # both busy and alive — the two facts the route reports.
             return user_id in self._started
 
-        def clear_history(self, user_id):
-            self._messages.pop(user_id, None)
-
     mock = _MockManager()
     monkeypatch.setattr(
         'app.routers.workspace_assistant.ws_assistant_manager',

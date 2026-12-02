@@ -207,13 +207,6 @@ class TestKernels:
             ym.psutil, 'process_iter', lambda _attrs=None: self._procs()
         )
 
-    def test_kernel_user_data_dirs_lists_unique_envs(self):
-        with self._patch_process_iter():
-            assert ym.MacProcessLayer().kernel_user_data_dirs() == [
-                OTHER_UDD,
-                UDD,
-            ]
-
     def test_terminate_kernels_kills_only_that_envs_kernels(self):
         """Only kernels whose exe is under YueHuLian-Resources AND whose
         ``--user-data-dir`` equals this env's dir are terminated: the

@@ -27,7 +27,6 @@ class AIAgentBackend(ABC):
         prompt: str,
         system_extra: str = '',
         mode: str = 'execute',
-        on_event: Callable | None = None,
         profile_id: str = 'default',
         message_history: list[dict] | None = None,
         no_store: bool = False,
@@ -43,7 +42,6 @@ class AIAgentBackend(ABC):
             prompt: The user prompt / task description
             system_extra: Additional system prompt context
             mode: "execute", "plan_then_execute", or "auto"
-            on_event: Optional callback for streaming events
             profile_id: AI profile environment to use
             message_history: Prior conversation for context
             no_store: True if task has no associated store

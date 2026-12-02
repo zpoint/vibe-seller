@@ -13,7 +13,6 @@
   },
   "dependencies": {
     "@tailwindcss/typography": "^0.5.19",
-    "@tanstack/react-query": "^5.90.21",
     "@tanstack/react-router": "^1.163.2",
     "i18next": "^26.3.4",
     "posthog-js": "1.445.3",
@@ -22,8 +21,7 @@
     "react-i18next": "^15.4.0",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
-    "zustand": "^5.0.11"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "overrides": {
     "@posthog/browser-common": "0.10.5",

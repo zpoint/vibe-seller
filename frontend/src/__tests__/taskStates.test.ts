@@ -57,7 +57,6 @@ describe('getUI', () => {
     const ui = getUI('waiting')
     expect(ui.canStopHeader).toBe(true)
     expect(ui.canSendMessage).toBe(true)
-    expect(ui.canWake).toBe(true)
     expect(ui.showResult).toBe(true)
     expect(ui.isActive).toBe(false)
   })
@@ -171,7 +170,7 @@ describe('progressing vs terminal classification', () => {
  *
  * Columns (TaskUIConfig keys, in stable order):
  *   isExecutePhase, isActive, canStopHeader, canSendMessage,
- *   canRetry, showResult, showModeToggle, showPlanConfirm, canWake
+ *   canRetry, showResult, showModeToggle, showPlanConfirm
  */
 describe('TASK_UI button matrix — exhaustive per status', () => {
   type Flag =
@@ -183,7 +182,6 @@ describe('TASK_UI button matrix — exhaustive per status', () => {
     | 'showResult'
     | 'showModeToggle'
     | 'showPlanConfirm'
-    | 'canWake'
 
   const FLAGS: Flag[] = [
     'isExecutePhase',
@@ -194,7 +192,6 @@ describe('TASK_UI button matrix — exhaustive per status', () => {
     'showResult',
     'showModeToggle',
     'showPlanConfirm',
-    'canWake',
   ]
 
   // Each row = 9 booleans in FLAGS order.
@@ -208,7 +205,6 @@ describe('TASK_UI button matrix — exhaustive per status', () => {
       showResult: false,
       showModeToggle: true,
       showPlanConfirm: false,
-      canWake: false,
     },
     queued: {
       isExecutePhase: false,
@@ -219,7 +215,6 @@ describe('TASK_UI button matrix — exhaustive per status', () => {
       showResult: false,
       showModeToggle: true,
       showPlanConfirm: false,
-      canWake: false,
     },
     designing: {
       isExecutePhase: false,
@@ -230,7 +225,6 @@ describe('TASK_UI button matrix — exhaustive per status', () => {
       showResult: false,
       showModeToggle: true,
       showPlanConfirm: false,
-      canWake: false,
     },
     planned: {
       isExecutePhase: false,
@@ -241,7 +235,6 @@ describe('TASK_UI button matrix — exhaustive per status', () => {
       showResult: false,
       showModeToggle: true,
       showPlanConfirm: true,
-      canWake: false,
     },
     running: {
       isExecutePhase: true,
@@ -252,7 +245,6 @@ describe('TASK_UI button matrix — exhaustive per status', () => {
       showResult: false,
       showModeToggle: true,
       showPlanConfirm: false,
-      canWake: false,
     },
     waiting: {
       isExecutePhase: true,
@@ -263,7 +255,6 @@ describe('TASK_UI button matrix — exhaustive per status', () => {
       showResult: true,
       showModeToggle: true,
       showPlanConfirm: false,
-      canWake: true,
     },
     completed: {
       isExecutePhase: true,
@@ -274,7 +265,6 @@ describe('TASK_UI button matrix — exhaustive per status', () => {
       showResult: true,
       showModeToggle: true,
       showPlanConfirm: false,
-      canWake: false,
     },
     failed: {
       isExecutePhase: true,
@@ -285,7 +275,6 @@ describe('TASK_UI button matrix — exhaustive per status', () => {
       showResult: false,
       showModeToggle: true,
       showPlanConfirm: false,
-      canWake: false,
     },
   }
 
@@ -307,14 +296,6 @@ describe('TASK_UI button matrix — exhaustive per status', () => {
   }
   it.each(CELLS)('%s.%s === %s', (status, flag, expected) => {
     expect(getUI(status)[flag]).toBe(expected)
-  })
-
-  // Invariants across the matrix.
-  it('exactly one status allows canWake (waiting)', () => {
-    const wakeable = Object.entries(MATRIX).filter(
-      ([, row]) => row.canWake,
-    )
-    expect(wakeable.map(([s]) => s)).toEqual(['waiting'])
   })
 
   it('canStopHeader ⊆ { active | waiting | planned }', () => {

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { api } from '../api'
-import { useBrowserVendors } from './useBrowserVendors'
 import type { VendorStoreRef } from '../types'
 
 /**
@@ -78,9 +77,3 @@ export function useBrowserVendor(key: string) {
 
   return { stores, error, errorMessage, fetching, fetchStores, reset }
 }
-
-/**
- * Re-export so components that need both the vendor list and one
- * vendor's stores can import from one place.
- */
-export { useBrowserVendors }

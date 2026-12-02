@@ -155,10 +155,6 @@ class SkillsSyncManager(SkillMirrorMixin):
         except Exception:
             return None
 
-    @property
-    def source_dir(self) -> Path | None:
-        return self._get_local_source()
-
     def _get_source_dirs(self) -> list[Path]:
         """Skill source dirs to sync: core's ``app/skills`` + plugins'.
 

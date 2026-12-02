@@ -66,9 +66,7 @@ from app.browser.bh_daemons import LEGACY_DAEMON_PATTERN, kill_bh_daemons
 from app.browser.downloads import store_downloads_dir
 from app.browser.process_utils import kill_with_escalation, taskkill_tree
 from app.custom_mcp import load_launch_servers
-from app.database import async_session
 from app.env_options import Options
-from app.models.task import Task
 from app.platform import IS_WINDOWS, find_processes_by_pattern
 from app.task_reaper import arm_agent_job, win_spawn_creationflags
 from app.workspace.manager import (
@@ -132,7 +130,6 @@ class AgentSession(
         self._error_category: str | None = None
         self.session_id: str | None = None
         # Plan approval state (native plan mode)
-        self._pending_plan_request_id: str | None = None
         self._plan_approval_event: asyncio.Event = asyncio.Event()
         self._plan_approved: bool = False
         self._plan_saved: bool = False
@@ -739,17 +736,3 @@ class AgentSession(
         # ``send_user_message`` callers fall through to the resume
         # path instead of writing into a dying pipe.
         return not (self._input_closed or self._stopping)
-
-    async def _is_scheduled_task(self) -> bool:
-        """True if this task was spawned by a schedule."""
-        try:
-            async with async_session() as db:
-                task = await db.get(Task, self.task_id)
-                return bool(task and task.schedule_id)
-        except Exception as e:
-            logger.error(
-                'Failed to check schedule_id for task %s: %s',
-                self.task_id,
-                e,
-            )
-            return False

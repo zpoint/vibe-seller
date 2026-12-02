@@ -459,8 +459,6 @@ def test_error_codes_do_not_collide():
             StoreUnavailable,
             UnsupportedKernel,
             errors_mod.CdpUnreachable,
-            errors_mod.AccountConflict,
-            errors_mod.IdleExpired,
             errors_mod.UnsupportedPlatform,
         )
     ]

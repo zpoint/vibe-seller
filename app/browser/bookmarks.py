@@ -4,7 +4,6 @@ import json
 import logging
 import os
 from pathlib import Path
-import platform
 
 from app.config import VIBE_SELLER_DIR
 
@@ -66,24 +65,6 @@ def read_ziniao_bookmarks(browser_oauth: str) -> list[dict]:
         'Ziniao bookmarks are encrypted; skipping filesystem read',
     )
     return []
-
-
-def _ziniao_userdata_dir() -> Path | None:
-    """Return Ziniao's local userdata directory for this OS."""
-    system = platform.system()
-    if system == 'Darwin':
-        return (
-            Path.home()
-            / 'Library'
-            / 'Application Support'
-            / 'ziniaobrowser'
-            / 'userdata'
-        )
-    # TODO: Windows support
-    # Likely: Path.home() / 'AppData' / 'Roaming' / 'ziniaobrowser'
-    #         / 'userdata'
-    logger.debug('Ziniao bookmarks not supported on %s', system)
-    return None
 
 
 def _parse_bookmarks_file(bookmarks_file: Path, label: str) -> list[dict]:
