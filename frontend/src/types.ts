@@ -343,6 +343,10 @@ export interface TaskNotice {
   kind: string
   model?: string | null
   files?: string[]
+  /** private_path_output: whose private path a step's output showed */
+  source?: 'vendor' | 'profile_db'
+  vendor_name_en?: string
+  vendor_name_zh?: string
 }
 
 export interface ConversationItem {

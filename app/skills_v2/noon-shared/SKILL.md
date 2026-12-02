@@ -163,12 +163,15 @@ read it from the post-login URL rather than asking the user — the welcome / st
 reuse for the rest of the task. A project's countries share the same
 numeric project ID; only the URL country suffix (`/en-<cc>/`) differs.
 
-Optionally persist what you learned back to the store profile:
+Optionally persist what you learned back to the store profile. Read
+`stores/<slug>/metadata.json` first and keep every key it already has:
+merge in `platform_countries.noon` and `noon_project_id`, then write the
+whole file back (writing only the new keys would erase the rest):
 
 ```
 vibe_seller_write_workspace_file(
   path="stores/<slug>/metadata.json",
-  content='{"platform_countries": {"noon": ["EG", "KW"]}, "noon_project_id": "<project_id>"}'
+  content='<the merged JSON>'
 )
 ```
 

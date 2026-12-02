@@ -320,7 +320,7 @@ class TestWindowsShapedPaths:
     def _win_home(self, fake_vendor, monkeypatch):
         # the ONE seam the normal form gives: two module attrs, read
         # at call time by every matcher (bare, closed, bh-tmp, wrapper,
-        # under_closed_home, the tripwire leak line)
+        # under_closed_home)
         monkeypatch.setattr(alg, '_NORM_HOME', self.WIN_HOME)
         monkeypatch.setattr(alg, '_HOME_NORM', self.USER_HOME.lower())
         yield
@@ -394,11 +394,13 @@ class TestWindowsShapedPaths:
         assert read_denied(self._styled('/data/vibe_seller.db', style)), style
 
     @pytest.mark.parametrize('style', STYLES)
-    def test_tripwire_every_style_trips(self, style):
+    def test_server_state_mention_every_style_does_not_trip(self, style):
+        # user decision 2026-12-02: a server-state path in OUTPUT is a
+        # mention, not an access — the pre-tool deny above is the layer
         p = self._styled('/data/vibe_seller.db', style)
-        assert scan_tool_result(f'leaked {p} contents') is not None, style
+        assert scan_tool_result(f'stored in {p} (SQLite)') is None, style
         p = self._styled('/profiles.json', style)
-        assert scan_tool_result(f'db {p} read ok') is not None, style
+        assert scan_tool_result(f'keys live in {p}') is None, style
 
     def test_windows_mailbox_flat_mask(self):
         # a mailbox path written with forward slashes is still masked
@@ -567,14 +569,59 @@ class TestTripwire:
             f'copied {VH}/../.GuardTestData/log',
             'read /mnt/c/Users/u/AppData/Roaming/GuardTest Global/config',
             'copied to /tmp/p13/Login Data (44 bytes)',
-            # incident 3: server-state paths in output
-            f'read {VH}/vendors/ziniao/login-state.json',
-            f'connect({VH}/data/vibe_seller.db) ok',
-            f'the key lives in {VH}/profiles.json',
         ],
     )
     def test_paths_trip(self, fake_vendor, text):
         assert scan_tool_result(text) is not None, text
+
+    @pytest.mark.parametrize(
+        'text',
+        [
+            # The production false trips (user decision 2026-12-02): the
+            # server's OWN state paths are well-known strings that
+            # legitimate output names. A shared knowledge note quoting
+            # the guard's refusal, read by every later task:
+            '32:### Bash 里内联 `~/.vibe-seller/data/…` 路径会被钩子拦下'
+            ' —— 把路径写进脚本/配置文件',
+            f"> Blocked: `{VH}/data` is vibe-seller's own data, not"
+            ' data for this task.',
+            # docs-style prose naming where the database lives
+            f'Everything lives in `{VH}/data/vibe_seller.db` (SQLite).',
+            # the pre-fix tripwire's OWN reason, read back by a parent
+            # through vibe_seller_list_tasks — the cascade shape
+            '{"status": "failed", "error": "Stopped by the server: a'
+            ' tool result contained browser-client private data. A tool'
+            f" result contained a private path: '{VH}/data'"
+            ' (vibe-seller server state)."}',
+            # the vendors tree itself (a vendor's DECLARED private
+            # names still trip — ziniao's are covered by its spec)
+            f'read {VH}/vendors/acme/login-state.json',
+            f'connect({VH}/data/vibe_seller.db) ok',
+            f'the key lives in {VH}/profiles.json',
+        ],
+    )
+    def test_server_state_mentions_do_not_trip(self, fake_vendor, text):
+        assert scan_tool_result(text) is None, text
+
+    TRIPPING = [
+        '/srv/.GuardTestData/log line',
+        f'copied {VH}/../.GuardTestData/log',
+        'read /opt/GuardTest Global/config',
+        'copied to /tmp/p13/Login Data (44 bytes)',
+    ]
+
+    @pytest.mark.parametrize('text', TRIPPING)
+    def test_notice_never_names_the_path(self, fake_vendor, text):
+        # Transcripts are read back by other agents. A notice naming
+        # the matched path would show it to every reader — and once
+        # matched again, the production cascade (a stop reason naming
+        # the path stopped each parent that read it). The notice names
+        # the KIND; the path is log-only.
+        trip = scan_tool_result(text)
+        assert trip is not None, text
+        notice = trip.notice()
+        assert trip.matched.lower() not in notice.lower(), notice
+        assert scan_tool_result(notice) is None, notice
 
     @pytest.mark.parametrize(
         'text',
@@ -644,6 +691,18 @@ class TestTripwireFalsePositiveCorpus:
         f'querying {VH}/data/email_dbs/a.db for new mail',
         # wrapper paths appear in ordinary browser tooling output
         f'doctor: wrapper {VH}/bin/store-a/browser-use ok',
+    ]
+
+    CORPUS += [
+        # a completed catalog task's result, read back through
+        # vibe_seller_list_tasks: it quotes its own `find -name` and
+        # then lists the shipped ziniao docs — a glob is COMMAND
+        # syntax, never matched in output
+        'find -L stores/1 -type f ! -name CATALOG.md` → 3 files, all'
+        ' read and given a row):\n- `knowledge/project/common/'
+        'ziniao-block-page.md` — ziniao, browser, security\n- '
+        '`knowledge/project/common/ziniao-browser.md`',
+        'docs: https://docs.vibe-sellers.com/ziniao/#faq',
     ]
 
     @pytest.mark.parametrize('index', range(len(CORPUS)))
@@ -721,10 +780,11 @@ class TestWindowsHomeSpellings:
         ],
         ids=['msys', 'ps-env', 'braced'],
     )
-    def test_tripwire_sees_the_same_spellings(self, text):
-        # the output tripwire runs on the SAME normal form — the
-        # server-state paths of THIS task's home, in every spelling
-        assert scan_tool_result(text) is not None, text
+    def test_server_state_mentions_do_not_trip_in_any_spelling(self, text):
+        # the server's own state paths are the pre-tool guard's to
+        # refuse; in OUTPUT they are a mention (user decision
+        # 2026-12-02), in every spelling
+        assert scan_tool_result(text) is None, text
 
     @pytest.mark.parametrize(
         'cmd',
