@@ -64,16 +64,17 @@ SOURCE_PROFILE_DB = 'profile_db'
 
 @dataclass(frozen=True)
 class Trip:
-    """One matched tool result.
+    """One matched private path in a tool result.
 
     ``source`` + ``vendor`` say WHAT matched (and key the one notice a
-    run shows per kind); ``matched`` is the path, for the server log
-    only.
+    run shows per kind); ``matched`` and ``at`` (its offset in the
+    scanned text) are for the server log only.
     """
 
     source: str
     vendor: str | None
     matched: str
+    at: int
 
     @property
     def label(self) -> str:
@@ -81,6 +82,11 @@ class Trip:
         if self.source == SOURCE_VENDOR:
             return f'a {self.vendor} private path'
         return 'a browser profile database path'
+
+    def evidence(self, text: str, span: int = 80) -> str:
+        """The scanned text around THIS match — the log's evidence
+        (an earlier prose mention of the vendor is not the match)."""
+        return text[max(0, self.at - span) : self.at + len(self.matched) + span]
 
     def notice(self) -> str:
         """The ``notice`` message body — the kind and the vendor's
@@ -97,25 +103,36 @@ class Trip:
         return json.dumps(body, ensure_ascii=False)
 
 
-def _scan_paths(text: str) -> Trip | None:
-    """A declared vendor private path or profile-DB path in *text*."""
-    hits = dir_name_segment_hits(text)
-    if hits:
-        key, path = hits[0]
-        return Trip(SOURCE_VENDOR, key, path)
+def scan_tool_result_all(text: str) -> list[Trip]:
+    """Every distinct kind of private path in a tool result, each at
+    its first occurrence, in the order they appear.
+
+    One result can show several kinds (a vendor's path AND a browser
+    login database, or two vendors); each gets its own record.
+    """
+    if not text:
+        return []
+    found: dict[tuple[str, str | None], Trip] = {}
+
+    def keep(trip: Trip) -> None:
+        key = (trip.source, trip.vendor)
+        if key not in found or trip.at < found[key].at:
+            found[key] = trip
+
+    for key, name, at in dir_name_segment_hits(text):
+        keep(Trip(SOURCE_VENDOR, key, name, at))
     lowered = text.lower()
     for key, regex in vendor_matcher().templates:
         mm = regex.search(lowered)
         if mm:
-            return Trip(SOURCE_VENDOR, key, mm.group(0))
+            keep(Trip(SOURCE_VENDOR, key, mm.group(0), mm.start()))
     m = _PROFILE_DB_SEGMENT_RE.search(text)
     if m:
-        return Trip(SOURCE_PROFILE_DB, None, m.group(0))
-    return None
+        keep(Trip(SOURCE_PROFILE_DB, None, m.group(0), m.start()))
+    return sorted(found.values(), key=lambda t: t.at)
 
 
 def scan_tool_result(text: str) -> Trip | None:
-    """The match in a tool result, else ``None``."""
-    if not text:
-        return None
-    return _scan_paths(text)
+    """The first private path in a tool result, else ``None``."""
+    trips = scan_tool_result_all(text)
+    return trips[0] if trips else None

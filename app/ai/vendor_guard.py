@@ -313,8 +313,10 @@ def _segment_hit_at(text: str, at: int, max_spaces: int = 3) -> bool:
     return False
 
 
-def dir_name_segment_hits(text: str) -> list[tuple[str, str]]:
-    """(vendor key, name) hits: dir names as segments of absolute paths.
+def dir_name_segment_hits(text: str) -> list[tuple[str, str, int]]:
+    """(vendor key, name, offset) hits: dir names as segments of
+    absolute paths; *offset* is where the name starts in *text* (the
+    quote normalisation keeps every offset).
 
     Searched on BOTH the quote-normalised text (a quoted path's spaces
     blanked, so its token walks back whole) and the raw text — a
@@ -324,7 +326,7 @@ def dir_name_segment_hits(text: str) -> list[tuple[str, str]]:
     carries a leak as a PATH.
     """
     m = vendor_matcher()
-    hits: list[tuple[str, str]] = []
+    hits: list[tuple[str, str, int]] = []
     for lowered in {
         _quote_normalize(text).lower(),
         text.lower(),
@@ -335,7 +337,7 @@ def dir_name_segment_hits(text: str) -> list[tuple[str, str]]:
                 lowered,
             ):
                 if _segment_hit_at(lowered, mm.start()):
-                    hits.append((key, mm.group(0).lstrip('/\\')))
+                    hits.append((key, mm.group(0)[1:], mm.start() + 1))
     return hits
 
 
@@ -349,7 +351,7 @@ def dir_name_hits(text: str) -> list[tuple[str, str]]:
     and then listing ``ziniao-browser.md`` read as a ziniao glob.
     """
     m = vendor_matcher()
-    hits = dir_name_segment_hits(text)
+    hits = [(key, name) for key, name, _ in dir_name_segment_hits(text)]
     for gm in _FIND_GLOB_RE.finditer(text):
         pat = gm.group(1).lower().strip()
         for key, name in m.dir_names:

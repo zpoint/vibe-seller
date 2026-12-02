@@ -119,3 +119,37 @@ def test_a_guard_refused_call_is_not_noticed():
     s._guard_denied_tool_use_ids = {'t1'}
     _run(s, _result(f'Blocked: `{ZINIAO_PATH}` is private', 't1'))
     assert s.emitted == []
+
+
+def test_every_kind_in_one_result_is_noticed():
+    # one result showing two vendors' paths and a login database: each
+    # kind is recorded, not just the first one found
+    s = _session()
+    _run(
+        s,
+        _result(
+            f'{COOKIES_PATH} then {ZINIAO_PATH} then /opt/YueHuLian/cache/x',
+            't1',
+        ),
+    )
+    got = [
+        (json.loads(c)['source'], json.loads(c).get('vendor_name_en'))
+        for _, c in s.emitted
+    ]
+    assert got == [
+        ('profile_db', None),
+        ('vendor', 'Ziniao'),
+        ('vendor', 'Yuehulian'),
+    ]
+
+
+def test_the_log_holds_the_text_around_the_match(caplog):
+    # a report that names the vendor in prose long before the path:
+    # the log's evidence is the text around the PATH, not the heading
+    s = _session()
+    text = 'Ziniao diagnostics\n' + 'x' * 300 + f'\nfound {ZINIAO_PATH}'
+    with caplog.at_level(logging.WARNING):
+        _run(s, _result(text, 't1'))
+    lines = [r.getMessage() for r in caplog.records]
+    assert any('vendor-data/ziniao/cache' in line for line in lines), lines
+    assert not any('Ziniao diagnostics' in line for line in lines), lines

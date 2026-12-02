@@ -10,18 +10,10 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from app.ai.output_tripwire import scan_tool_result
+from app.ai.output_tripwire import scan_tool_result_all
 from app.ai.unseen_images import NOTICE_ROLE
 
 logger = logging.getLogger(__name__)
-
-
-def _around(text: str, matched: str, span: int = 80) -> str:
-    """The text around the first occurrence of *matched*."""
-    at = text.lower().find(matched.lower())
-    if at < 0:
-        return matched[: 2 * span]
-    return text[max(0, at - span) : at + len(matched) + span]
 
 
 class _TripwireMixin:
@@ -66,22 +58,21 @@ class _TripwireMixin:
                 )
             else:
                 text = str(raw or '')
-            trip = await asyncio.to_thread(scan_tool_result, text)
-            if trip is None:
-                continue
-            # The path goes to the server log ONLY (transcripts are
-            # read back by other agents) — with the text around it, so
-            # whoever reads the log sees what the step showed.
-            logger.warning(
-                'Output tripwire: task %s tool_use %s showed %s: %r',
-                self.task_id[:8],
-                block.get('tool_use_id') or '-',
-                trip.label,
-                _around(text, trip.matched),
-            )
-            key = (trip.source, trip.vendor)
-            if key in noticed:
-                continue
-            noticed.add(key)
-            notice = await asyncio.to_thread(trip.notice)
-            await self._emit_message(NOTICE_ROLE, notice)
+            trips = await asyncio.to_thread(scan_tool_result_all, text)
+            for trip in trips:
+                # The path goes to the server log ONLY (transcripts are
+                # read back by other agents) — with the text around
+                # THIS match, so the log holds what the step showed.
+                logger.warning(
+                    'Output tripwire: task %s tool_use %s showed %s: %r',
+                    self.task_id[:8],
+                    block.get('tool_use_id') or '-',
+                    trip.label,
+                    trip.evidence(text),
+                )
+                key = (trip.source, trip.vendor)
+                if key in noticed:
+                    continue
+                noticed.add(key)
+                notice = await asyncio.to_thread(trip.notice)
+                await self._emit_message(NOTICE_ROLE, notice)
