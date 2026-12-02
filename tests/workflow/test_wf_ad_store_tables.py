@@ -365,6 +365,17 @@ async def test_the_real_manager_refuses_the_ads_dir(
         json={'line_count': 2, 'ranges': [[1, 1]]},
     )
     assert r.status_code == 400 and 'sync_ad_tables' in r.text, r.text
+    # The agent's append and edit tools write through the same manager.
+    r = await raw_client.post(
+        f'/api/workspace/file/append?path={path}',
+        json={'content': 'forged\n'},
+    )
+    assert r.status_code == 400 and 'sync_ad_tables' in r.text, r.text
+    r = await raw_client.post(
+        f'/api/workspace/file/edit?path={path}',
+        json={'old_string': 'platform', 'new_string': 'forged'},
+    )
+    assert r.status_code == 400 and 'sync_ad_tables' in r.text, r.text
     r = await raw_client.post(
         '/api/workspace/file/reset',
         json={'path': path, 'commit': '0' * 40},
