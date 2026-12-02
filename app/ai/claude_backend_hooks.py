@@ -9,7 +9,6 @@ import asyncio
 from datetime import UTC, datetime
 import json
 import logging
-import time
 
 from app import ads_routing
 from app.ai.background_wait import long_sleep_deny
@@ -335,7 +334,11 @@ class _HookMixin:
                     )
                     is not None
                 ):
-                    await self._await_skill_env(skill_name)
+                    from app.ai.skill_env_wait import (  # noqa: PLC0415
+                        await_skill_env,
+                    )
+
+                    await await_skill_env(self, skill_name)
                     self._loaded_skills.add(skill_name)
                     record_skill_load(self.task_id, skill_name)
             # Auto-approve all other tools
@@ -768,69 +771,3 @@ class _HookMixin:
             }),
         )
         asyncio.create_task(self.stop())
-
-    async def _await_skill_env(self, skill_name: str) -> None:
-        """B' — wait for a skill's dependencies before its load.
-
-        The launch no longer waits for skill deps (the model starts
-        answering at once); THIS is where the wait lives, and only for
-        a skill whose packages are not installed yet. Bounded at
-        ``SKILL_WAIT_S``; on timeout the load is allowed anyway and
-        the user is told the task continues without some components
-        (the install keeps running in the background). While waiting,
-        the task's liveness is tied to the install's progress
-        (``proc_guard.last_progress_at``) so the stall reaper never
-        sees a healthy install as a dead stream.
-
-        Runs inside the control-request handler, which parks the
-        session's read loop — the same well-precedented park
-        AskUserQuestion uses. A priority jump cannot preempt a child
-        already running (uv locks the venv); the bound covers it.
-        """
-        from app.ai.unseen_images import NOTICE_ROLE  # noqa: PLC0415
-        from app.workspace import proc_guard  # noqa: PLC0415
-        from app.workspace.env_prepare import (  # noqa: PLC0415
-            SKILL_WAIT_S,
-            env_prepare,
-        )
-
-        if env_prepare.skill_ready(skill_name):
-            return
-        if not getattr(self, '_env_notice_posted', False):
-            self._env_notice_posted = True
-            await self._emit_message(
-                NOTICE_ROLE, json.dumps({'kind': 'env_downloading'})
-            )
-        # A partial notice is only due while the downloading notice is
-        # fresh; once it has fired once it never fires again.
-        if not getattr(self, '_env_partial_notice_posted', False):
-            self._env_partial_notice_due = True
-
-        async def _bump_on_progress() -> None:
-            seen = proc_guard.last_progress_at
-            deadline = time.monotonic() + SKILL_WAIT_S
-            while time.monotonic() < deadline:
-                await asyncio.sleep(10)
-                if proc_guard.last_progress_at != seen:
-                    seen = proc_guard.last_progress_at
-                    await self._maybe_bump_updated_at()
-
-        bumper = asyncio.create_task(_bump_on_progress())
-        try:
-            ready = await env_prepare.ensure_skill_ready(
-                skill_name, timeout_s=SKILL_WAIT_S
-            )
-        finally:
-            bumper.cancel()
-            try:
-                await bumper
-            except asyncio.CancelledError:
-                pass
-        if not ready and getattr(self, '_env_partial_notice_due', False):
-            # At most once per task: a second unready Skill load tells
-            # the user nothing new.
-            self._env_partial_notice_due = False
-            self._env_partial_notice_posted = True
-            await self._emit_message(
-                NOTICE_ROLE, json.dumps({'kind': 'env_partial'})
-            )

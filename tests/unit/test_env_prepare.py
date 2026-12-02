@@ -29,6 +29,7 @@ import psutil
 import pytest
 
 import app.ai.claude_backend_hooks as hooks_mod
+from app.ai.skill_env_wait import await_skill_env
 from app.workspace import env_prepare as ep_mod
 from app.workspace.env_prepare import HEAVY_SKILLS
 import app.workspace.proc_guard as proc_guard
@@ -364,8 +365,10 @@ async def test_env_partial_notice_posted_at_most_once(monkeypatch):
 
     monkeypatch.setattr(ep_mod, 'env_prepare', _NeverReady())
     session = _Session()
-    await session._await_skill_env('some-skill')
-    await session._await_skill_env('some-skill')
+    # The hook's wait (extracted to skill_env_wait for the module
+    # size gate) takes the session; the notices it posts land on it.
+    await await_skill_env(session, 'some-skill')
+    await await_skill_env(session, 'some-skill')
     # downloading notice once, partial notice ONCE across both waits.
     assert session.posted == ['env_downloading', 'env_partial']
 

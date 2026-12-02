@@ -12,16 +12,12 @@ import os
 from pathlib import Path
 import re
 import shutil
-import time
 
 import git as gitlib
 
 from app.config import VIBE_SELLER_DIR
-from app.errors import LaunchError
-from app.platform import agent_venv_python
-from app.system_proxy import GITHUB, checked_download_env_async
 from app.text_utils import sanitize_text
-from app.workspace import proc_guard, skills_tree, task_links, venv_bootstrap
+from app.workspace import skills_tree, task_links, venv_bootstrap
 from app.workspace.actor import current_actor
 from app.workspace.fs_walk import safe_stat, tolerant_rglob
 from app.workspace.git_run import run_git
@@ -176,7 +172,9 @@ class WorkspaceManager(SkillsMixin):
         ):
             return
         async with self._venv_lock:
-            await self._ensure_venv_dir_locked()
+            await venv_bootstrap.ensure_venv_dir_locked(
+                self.venv_dir, forget_deps=self._forget_installed_deps
+            )
 
     async def _ensure_venv(self):
         """Create the shared agent venv at ~/.vibe-seller/.venv/ (uv venv
@@ -188,7 +186,9 @@ class WorkspaceManager(SkillsMixin):
         tolerated — the dir exists, so agent PATH is right and only
         skill scripts are degraded)."""
         async with self._venv_lock:
-            await self._ensure_venv_dir_locked()
+            await venv_bootstrap.ensure_venv_dir_locked(
+                self.venv_dir, forget_deps=self._forget_installed_deps
+            )
             venv_dir = self.venv_dir
             if await venv_bootstrap.venv_tools_ok(venv_dir):
                 self.venv_tools_ready = True
@@ -196,77 +196,6 @@ class WorkspaceManager(SkillsMixin):
             logger.info('Venv missing tools, bootstrapping pip/uv')
             await venv_bootstrap.bootstrap_venv_tools(venv_dir)
             self.venv_tools_ready = await venv_bootstrap.venv_tools_ok(venv_dir)
-
-    async def _ensure_venv_dir_locked(self) -> None:
-        venv_dir = self.venv_dir
-        if venv_dir.exists():
-            # Is python3 itself broken (not just missing tools)?
-            if not await venv_bootstrap.python_runnable(venv_dir):
-                logger.warning(
-                    'Venv python3 broken, recreating: %s',
-                    venv_dir,
-                )
-                broken = venv_dir.with_name(f'.venv.broken.{time.time_ns()}')
-                try:
-                    venv_dir.rename(broken)
-                except (FileNotFoundError, FileExistsError):
-                    pass  # concurrent caller handled it
-                try:
-                    await asyncio.to_thread(shutil.rmtree, broken)
-                except Exception:
-                    logger.warning(
-                        'Failed to remove broken venv: %s',
-                        broken,
-                        exc_info=True,
-                    )
-                # The packages are gone with the old venv: forget the
-                # recorded dep hashes or every later readiness check
-                # would skip installs that are actually missing.
-                self._forget_installed_deps()
-                # Fall through to create fresh venv
-            else:
-                # The directory exists and its python runs: the
-                # directory need is SATISFIED. Re-running ``uv venv``
-                # here would fail on the existing dir (and, tools
-                # missing, rmtree it below!) — re-bootstrapping tools
-                # is ``_ensure_venv``'s step, not this one's.
-                return
-        logger.info('Creating shared agent venv at %s', venv_dir)
-        # ``uv venv`` may download a managed Python (astral-sh/
-        # python-build-standalone, served from GitHub releases) when
-        # no local interpreter matches — a DOWNLOAD, so it goes
-        # through the system-proxy decision like every other download
-        # (a bare inherit-the-server-env uv would ignore a dead OS
-        # proxy; see app/system_proxy.py).
-        proc = await asyncio.create_subprocess_exec(
-            'uv',
-            'venv',
-            str(venv_dir),
-            '--python',
-            agent_venv_python(),
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            env=await checked_download_env_async((GITHUB,)),
-        )
-        timed_out, (_out, stderr_bytes) = await proc_guard.run_guarded(
-            proc, what='uv venv'
-        )
-        if timed_out or proc.returncode != 0:
-            # Kill/tree-kill and venv-dir cleanup already happened in
-            # the guard; a partial venv dir must not survive (PATH
-            # wiring would prepend a broken bin for the whole session)
-            # — unless someone else finished a build concurrently.
-            if venv_dir.exists() and await venv_bootstrap.venv_tools_ok(
-                venv_dir
-            ):
-                return
-            await asyncio.to_thread(shutil.rmtree, venv_dir, True)
-            stderr = stderr_bytes.decode() if stderr_bytes else ''
-            raise LaunchError(
-                f'Failed to create agent venv at {venv_dir}: '
-                + ('no progress (network?)' if timed_out else stderr)
-            )
-        self._forget_installed_deps()
 
     def _forget_installed_deps(self) -> None:
         """Invalidate the skills' recorded dep hashes (venv recreated)."""
