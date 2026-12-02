@@ -72,9 +72,8 @@ developer portal of the version you actually use.
 
 ## Step 4 (optional): Pick a default project
 
-Once connected you can choose a **default project** — automatically
-created tasks (from event sync, for example) land there. Leave it
-empty and the AI can reach every project. Click **Save** to keep the
+Once connected you can choose a **default project** — tasks the AI
+creates land there. Leave it empty and the AI can reach every project. Click **Save** to keep the
 choice.
 
 ## Verify
