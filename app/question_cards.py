@@ -35,7 +35,3 @@ def answered_after(task_id: str, when: str | None) -> bool:
     if since.tzinfo is None:
         since = since.replace(tzinfo=UTC)
     return datetime.fromisoformat(last) > since
-
-
-def forget(task_id: str) -> None:
-    _answered.pop(task_id, None)

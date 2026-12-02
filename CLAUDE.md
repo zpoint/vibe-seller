@@ -309,7 +309,7 @@ All LLM system prompts live in `app/prompts/*.md`, loaded once at import via `ap
 - One template (`design_system.md`) with `{workspace_guidance}` slot (used for the catalog-sync restriction or the one-time knowledge-cleanup instruction; empty for regular tasks)
 - One builder assembles all context in fixed order for every task type
 - Callers pass `TaskHeader` enum + optional `extra_context`, get back `PromptBundle(prompt, system_extra, mode)`
-- No inline prompt assembly outside the builder (except `start_agent` which is intentionally minimal)
+- No inline prompt assembly outside the builder
 - `AGENT_DEBUG=1` logs a truncated preview of the assembled prompt to server output
 - Snapshot tests in `tests/unit/test_prompt_assembly.py` verify every `TaskHeader` variant
 
@@ -329,8 +329,6 @@ All LLM system prompts live in `app/prompts/*.md`, loaded once at import via `ap
 11. Store ads note (the last word — a fanout plan is shared), then plugin `system_extra` fragments
 
 There is no post-task reflection turn: the agent keeps `knowledge/` and `stores/` correct in-task, after its result is recorded (`design_system.md` § Keeping knowledge correct). Claude Code's own auto-memory is off for every agent (`profiles.disable_auto_memory` env + `autoMemoryEnabled: false` in the launch `--settings`, `app/ai/claude_isolation.py`); `knowledge/` + `stores/` is the only memory.
-
-`start_agent()` (ad-hoc agent start) intentionally skips full context — it's for raw interaction.
 
 **Plan-skipping**: Some agents (e.g. MiniMax) may execute simple tasks directly without calling `ExitPlanMode`, leaving the task in DESIGNING with a result but no plan. The state machine allows DESIGNING → COMPLETED for this case. `_auto_run_task` detects this (result set, plan null, no error) and transitions directly to COMPLETED.
 

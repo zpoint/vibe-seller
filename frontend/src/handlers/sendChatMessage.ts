@@ -12,7 +12,7 @@ interface SendChatResponse {
   content?: string
 }
 
-export interface SendChatApi {
+interface SendChatApi {
   post(
     url: string,
     body: unknown,

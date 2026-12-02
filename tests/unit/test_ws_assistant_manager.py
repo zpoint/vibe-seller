@@ -76,14 +76,6 @@ class TestLastReplySurvivesSessions:
             await session._handle_event({'type': 'result', 'result': text})
         assert manager.last_reply('u2') == 'Two'
 
-    async def test_clear_history_drops_the_reply_too(self):
-        manager = WorkspaceAssistantManager()
-        session = _session_reporting_to(manager, '__ws_assistant_u3__')
-        await session._handle_event({'type': 'result', 'result': 'Bye'})
-        assert manager.last_reply('u3') == 'Bye'
-        manager.clear_history('u3')
-        assert manager.last_reply('u3') is None
-
 
 class TestSendLock:
     def test_one_lock_per_user_two_users_do_not_share(self):

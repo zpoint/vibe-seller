@@ -21,7 +21,7 @@ export const GUIDE_SEEN_KEY = 'vibe-seller-guide-seen'
 const readSeen = () => readKey(GUIDE_SEEN_KEY)
 const writeSeen = () => writeKey(GUIDE_SEEN_KEY)
 
-export type GuideCloseVia = 'done' | 'skip' | 'close'
+type GuideCloseVia = 'done' | 'skip' | 'close'
 
 export interface GuideController {
   open: boolean

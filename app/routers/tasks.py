@@ -20,8 +20,7 @@ from app.ai.stop_gates import (
 )
 from app.ai.turn_hold_budget import reset_ledger
 from app.auth import get_current_user
-from app.database import async_session, get_db
-from app.email.access import mailboxes_for
+from app.database import get_db
 from app.events.bus import event_bus
 from app.models.schedule import Schedule
 from app.models.store import Store
@@ -46,15 +45,9 @@ from app.task_delete import delete_task as delete_task_record
 from app.task_finalize import stop_as_failed
 from app.task_launch import schedule_or_run
 from app.task_outcome import apply_outcome, resolve_outcome
-from app.task_runner import (
-    TaskHeader,
-    build_store_context,
-    build_system_extra,
-    reopen_parent_if_child_active,
-)
+from app.task_runner import reopen_parent_if_child_active
 from app.task_runner_exec import execute_planned_task
 from app.task_states import (
-    DESIGNABLE,
     STARTABLE,
     STOPPABLE,
     WAKEABLE,
@@ -346,108 +339,6 @@ async def get_task_steps(
         .order_by(TaskStep.step_index)
     )
     return result.scalars().all()
-
-
-@router.post('/{task_id}/agent/start')
-async def start_agent(
-    task_id: str,
-    db: AsyncSession = Depends(get_db),
-    _user: User = Depends(get_current_user),
-):
-    """Start a Claude Code agent session for this task."""
-    task = await db.get(Task, task_id)
-    if not task:
-        raise HTTPException(status_code=404, detail='Task not found')
-
-    prompt = task.description or task.title
-
-    # Build store context for system prompt
-    system_extra = ''
-    store = None
-    if task.store_id:
-        store = await db.get(Store, task.store_id)
-        if store:
-            system_extra = build_store_context(store)
-
-    # If task has a plan, include it as context for execution
-    if task.plan:
-        system_extra += f'\n\nExecution Plan:\n{task.plan}'
-
-    slug = store.slug if store else None
-    started = await agent_manager.run(
-        task_id,
-        prompt,
-        system_extra=system_extra,
-        profile_id=task.ai_profile_id or DEFAULT_PROFILE_ID,
-        store_slug=slug,
-    )
-    if not started:
-        raise HTTPException(
-            status_code=409, detail='Agent is already running for this task'
-        )
-    return {'ok': True, 'task_id': task_id, 'status': 'agent_started'}
-
-
-@router.post('/{task_id}/design')
-async def design_task(
-    task_id: str,
-    db: AsyncSession = Depends(get_db),
-    _user: User = Depends(get_current_user),
-):
-    """Start a design agent to create an execution plan for this task."""
-    task = await db.get(Task, task_id)
-    if not task:
-        raise HTTPException(status_code=404, detail='Task not found')
-    if task.status not in DESIGNABLE:
-        raise HTTPException(
-            status_code=400,
-            detail=f'Cannot design task in status {task.status}',
-        )
-
-    store = await db.get(Store, task.store_id) if task.store_id else None
-    store_emails = await mailboxes_for(db, store.id) if store else []
-
-    bundle = await build_system_extra(
-        task,
-        store,
-        header=TaskHeader.DESIGN,
-        store_emails=store_emails,
-    )
-
-    async def _on_design_start() -> bool:
-        async with async_session() as db2:
-            t = await db2.get(Task, task_id)
-            if not t or t.status not in DESIGNABLE:
-                return False
-            assert_transition(t.status, TaskStatus.DESIGNING)
-            t.status = TaskStatus.DESIGNING
-            t.updated_at = datetime.now(UTC).isoformat()
-            await db2.commit()
-            await event_bus.emit(
-                'task_update',
-                {'task_id': task_id, 'status': t.status},
-            )
-        return True
-
-    started = await agent_manager.run(
-        task_id,
-        bundle.prompt,
-        system_extra=bundle.system_extra,
-        mode=bundle.mode,
-        profile_id=task.ai_profile_id or DEFAULT_PROFILE_ID,
-        no_store=not task.store_id,
-        store_slug=(store.slug if store else None),
-        on_start=_on_design_start,
-    )
-    if not started:
-        raise HTTPException(
-            status_code=409, detail='Agent is already running for this task'
-        )
-    return {
-        'ok': True,
-        'task_id': task_id,
-        'status': TaskStatus.DESIGNING,
-    }
 
 
 @router.patch('/{task_id}/review-plan')

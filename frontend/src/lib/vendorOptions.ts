@@ -7,7 +7,7 @@ import type { BrowserVendor } from '../types'
  * While the platform is still unknown, only all-platform vendors are
  * offered (the pre-registry behavior: never a platform-gated one).
  */
-export const ALL_PLATFORM_COUNT = 4 // windows / wsl / mac / linux
+const ALL_PLATFORM_COUNT = 4 // windows / wsl / mac / linux
 
 export function vendorBackendOptions(
   vendors: BrowserVendor[] | null,

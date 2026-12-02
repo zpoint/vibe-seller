@@ -33,11 +33,11 @@ from app.browser.vendors import (
     registered_vendor_specs,
     vendor_spec,
 )
+import app.database as db_mod
 from app.models.app_settings import AppSettings
 from app.models.store import Store
 import app.plugins as plugins_mod
 from app.plugins import ExtensionContext, Plugin, reset_for_tests
-import app.routers.tasks as tasks_mod
 from tests.workflow.test_wf_agent_mcp import call_tool, tool_definition
 
 pytestmark = pytest.mark.workflow
@@ -205,7 +205,7 @@ async def test_fake_vendor_one_account_refusal(admin_client, fake_vendor):
         '/api/browser-vendors/fakevendor/credentials',
         json={'acct': 'acme', 'password': 'pw'},
     )
-    async with tasks_mod.async_session() as db:
+    async with db_mod.async_session() as db:
         db.add(Store(name='fv-store', browser_backend='fakevendor'))
         await db.commit()
     r = await admin_client.post(
@@ -244,7 +244,7 @@ async def test_single_vendor_create_delete_readd_starts_without_old_account(
     assert status['configured'] is False
     assert status['acct'] == ''
     assert 'password' not in status
-    async with tasks_mod.async_session() as db:
+    async with db_mod.async_session() as db:
         assert await db.get(AppSettings, 'fakevendor_acct') is None
         assert await db.get(AppSettings, 'fakevendor_password') is None
 
@@ -590,7 +590,7 @@ async def test_r8_a_save_refused_while_stores_exist(admin_client, key):
     store belongs to the current account."""
     r = await _save_credentials(admin_client, key, 'first')
     assert r.status_code == 200
-    async with tasks_mod.async_session() as db:
+    async with db_mod.async_session() as db:
         db.add(Store(name=f'r8-{key}', browser_backend=key))
         await db.commit()
     r = await _save_credentials(admin_client, key, 'second')
@@ -604,13 +604,13 @@ async def test_r8_b_after_stores_deleted_save_replaces(admin_client, key):
     accepted and REPLACES the stored account."""
     r = await _save_credentials(admin_client, key, 'first')
     assert r.status_code == 200
-    async with tasks_mod.async_session() as db:
+    async with db_mod.async_session() as db:
         store = Store(name=f'r8-{key}', browser_backend=key)
         db.add(store)
         await db.commit()
     r = await _save_credentials(admin_client, key, 'second')
     assert r.status_code == 400  # still bound → refused
-    async with tasks_mod.async_session() as db:
+    async with db_mod.async_session() as db:
         await db.delete(store)
         await db.commit()
     r = await _save_credentials(admin_client, key, 'second')
@@ -642,7 +642,7 @@ async def test_r8_twist_b_a_refused_save_does_not_replace(admin_client, key):
     """Negative control for (B): while the store exists, the refused
     save leaves the ORIGINAL account in place."""
     await _save_credentials(admin_client, key, 'first')
-    async with tasks_mod.async_session() as db:
+    async with db_mod.async_session() as db:
         db.add(Store(name=f'r8-{key}', browser_backend=key))
         await db.commit()
     await _save_credentials(admin_client, key, 'second')

@@ -601,12 +601,6 @@ class WorkspaceAssistantManager:
         """
         return self._last_replies.get(self._session_key(user_id))
 
-    def clear_history(self, user_id: str):
-        """Clear message history for a user (and their last reply)."""
-        key = self._session_key(user_id)
-        self._message_history.pop(key, None)
-        self._last_replies.pop(key, None)
-
 
 # Singleton
 ws_assistant_manager = WorkspaceAssistantManager()

@@ -374,22 +374,6 @@ def supersedes(
     return False
 
 
-def scope_summary(scope: dict | None) -> str:
-    """One human-readable line, for gate denials and log lines."""
-    if is_whole_store(scope):
-        return '全店所有市场'
-    scope = scope or {}
-    combos = '、'.join(
-        f'{c["platform"]} {c["country"]}' for c in scope.get('combos') or []
-    )
-    campaigns = scope.get('campaigns') or []
-    if campaigns:
-        shown = '、'.join(str(c) for c in campaigns[:4])
-        more = f' 等 {len(campaigns)} 个' if len(campaigns) > 4 else ''
-        return f'{combos}（活动 {shown}{more}）'
-    return f'{combos}（该市场全部活动）'
-
-
 def write_declaration_file(task_id: str, kind: str, scope: dict) -> None:
     """Mirror an ACCEPTED declaration into the task workspace.
 
@@ -434,12 +418,6 @@ def load_declaration(task_id: str | None) -> dict | None:
     if kind not in AD_TASK_KINDS:
         return None
     return {'kind': kind, 'scope': normalise_scope(raw.get('scope'))}
-
-
-def declared_kind(task_id: str | None) -> str | None:
-    """Just the kind, or None when nothing was declared."""
-    decl = load_declaration(task_id)
-    return decl['kind'] if decl else None
 
 
 def owed_combos(decl: dict | None, store_combos: list[dict]) -> list[dict]:

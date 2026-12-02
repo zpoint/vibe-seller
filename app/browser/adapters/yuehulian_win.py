@@ -153,27 +153,6 @@ class ProcessLayer:
         )
         return _run_ps(script).strip().endswith('ok')
 
-    def kernel_user_data_dirs(self) -> list[str]:
-        """``--user-data-dir`` of every running Yuehulian kernel.
-
-        Matches the ``YueHuLianData`` NAME in the kernel's command
-        line — the client builds that data dir under its own fixed
-        name wherever it is installed, so a custom install dir does
-        not change this match (unlike the exe-path matches above).
-        """
-        script = (
-            'Get-CimInstance Win32_Process | '
-            + _where_ps(
-                "$_.Name -eq 'chrome.exe'",
-                "$_.CommandLine -match 'YueHuLianData'",
-            )
-            + ' | ForEach-Object { if($_.CommandLine -match '
-            '\'--user-data-dir="?([^" ]+)\'){$matches[1]} } | '
-            'Sort-Object -Unique'
-        )
-        out = _run_ps(script)
-        return [ln.strip() for ln in out.splitlines() if ln.strip()]
-
     def terminate_kernels(self, user_data_dir: str) -> list[int]:
         """No-op on Windows: kernels die with their client here.
 

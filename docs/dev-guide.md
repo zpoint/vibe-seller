@@ -197,7 +197,6 @@ See `CLAUDE.md` for Claude Code conventions and workflows. See `DESIGN.md` for t
 | GET | `/api/stores/:id/emails` | List linked emails for store |
 | POST | `/api/stores/:id/emails` | Link email account to store |
 | DELETE | `/api/stores/:id/emails/:link_id` | Unlink email from store |
-| POST | `/api/stores/:id/emails/poll` | Poll new emails (watermark-based) |
 | GET | `/api/stores/:id/bookmarks` | Read Chrome profile bookmarks |
 | GET | `/api/dida365/status` | TickTick/Dida365 connection status |
 | POST | `/api/dida365/authorize` | Start OAuth2 flow |

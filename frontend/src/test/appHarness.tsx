@@ -22,7 +22,7 @@ import { makeTask } from './factories'
 beforeAll(async () => { await import('../router') })
 
 type Listener = ((evt: MessageEvent) => void) | null
-export interface FakeEventSource { onmessage: Listener; close: () => void }
+interface FakeEventSource { onmessage: Listener; close: () => void }
 
 export interface BootOptions {
   task?: Partial<Task>
@@ -46,7 +46,7 @@ export interface BootOptions {
 // every boot in jsdom (1.7 s → 0.46 s), and the suites that use this
 // assert render COUNTS, which no table size changes — under a full
 // parallel run that boot alone crossed the 5 s test timeout.
-export const REPORT_ROWS = 20
+const REPORT_ROWS = 20
 
 /** A long task: ~1000 transcript entries and a markdown report table. */
 export function longTranscript(

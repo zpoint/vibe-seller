@@ -24,7 +24,7 @@
  */
 import type { Task } from '../types'
 
-export interface RetryTaskApi {
+interface RetryTaskApi {
   post(url: string, body: unknown): Promise<unknown>
   get(url: string): Promise<Task>
 }

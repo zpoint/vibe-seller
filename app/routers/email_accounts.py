@@ -312,42 +312,6 @@ async def delete_email_account(
     return {'ok': True}
 
 
-@router.post('/api/email-accounts/{account_id}/test')
-async def test_email_account(
-    account_id: str,
-    db: AsyncSession = Depends(get_db),
-    _user: User = Depends(get_current_user),
-):
-    """Test IMAP connection for an email account."""
-    account = await db.get(EmailAccount, account_id)
-    if not account:
-        raise HTTPException(status_code=404, detail='Email account not found')
-
-    password = decrypt_password(account.encrypted_password)
-
-    def _test_sync():
-        try:
-            if account.use_ssl:
-                mail = imaplib.IMAP4_SSL(account.imap_host, account.imap_port)
-            else:
-                mail = imaplib.IMAP4(account.imap_host, account.imap_port)
-            mail.login(account.email, password)
-            mail.logout()
-            return {'ok': True, 'message': 'Connection successful'}
-        except imaplib.IMAP4.error as e:
-            return {
-                'ok': False,
-                'message': f'IMAP login failed: {e}',
-            }
-        except Exception as e:
-            return {
-                'ok': False,
-                'message': f'Connection failed: {e}',
-            }
-
-    return await asyncio.to_thread(_test_sync)
-
-
 @router.post('/api/email-accounts/{account_id}/test-smtp')
 async def test_smtp_account(
     account_id: str,

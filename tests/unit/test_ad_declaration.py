@@ -235,7 +235,6 @@ class TestTheMirrorKnowsEveryKind:
             'kind': 'change',
             'scope': _AE_ONLY,
         }
-        assert ad.declared_kind('t-change') == 'change'
 
     def test_an_unknown_kind_is_still_no_declaration(
         self, monkeypatch, tmp_path

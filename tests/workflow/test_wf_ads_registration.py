@@ -98,9 +98,9 @@ async def _stored_key(db) -> str | None:
 
 class TestRegistration:
     async def test_nothing_is_sent_until_ads_are_used(
-        self, authenticated_client, service
+        self, authenticated_client, async_db_session, service
     ):
-        body = (await authenticated_client.get('/api/ads/config')).json()
+        body = await ads_client.get_config(async_db_session)
         assert body == {'configured': False}
         assert service.registrations == 0
         assert service.requests == []
@@ -128,7 +128,7 @@ class TestRegistration:
         stored = await _stored_key(async_db_session)
         assert stored and 'vas_minted_1' not in stored
         assert decrypt_password(stored) == 'vas_minted_1'
-        body = (await authenticated_client.get('/api/ads/config')).json()
+        body = await ads_client.get_config(async_db_session)
         assert body == {'configured': True}
 
     async def test_an_installation_registers_once(
@@ -264,10 +264,14 @@ class TestRegistration:
         assert not await _stored_key(async_db_session)
 
     async def test_there_is_no_key_to_set(self, authenticated_client):
+        # The config route is gone entirely; nothing can PUT a key.
+        # The path falls through to the SPA static mount, which
+        # answers 404 without a built frontend and 405 with one
+        # (GET/HEAD only) — either way the PUT never succeeds.
         response = await authenticated_client.put(
             '/api/ads/config', json={'api_key': 'vas_x'}
         )
-        assert response.status_code == 405
+        assert response.status_code in (404, 405)
 
     async def test_an_agent_cannot_register_or_unbind(
         self, authenticated_client, service, test_task

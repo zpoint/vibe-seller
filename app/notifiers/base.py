@@ -56,8 +56,6 @@ SECURITY_IP = 'ip'
 #: sends from wherever it runs, so there is nothing to store here —
 #: but storing WHICH setting is in use is what tells an IP-secured bot
 #: apart from one whose fields were simply left blank.
-SECURITY_OPTIONS = (SECURITY_SIGN, SECURITY_KEYWORD, SECURITY_IP)
-
 #: How to name one option in a server-side error.
 SECURITY_LABELS = {
     SECURITY_SIGN: 'signing secret (加签 / 签名校验)',

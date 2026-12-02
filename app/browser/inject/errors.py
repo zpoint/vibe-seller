@@ -133,16 +133,6 @@ class CdpUnreachable(InjectError):
     hint = 'Retry; if it persists the client version may need adapting.'
 
 
-class AccountConflict(InjectError):
-    code = 'ACCOUNT_CONFLICT'
-    hint = 'One login per machine: stop the other account sessions first.'
-
-
-class IdleExpired(InjectError):
-    code = 'IDLE_EXPIRED'
-    hint = 'The session dropped while idle; it will be reopened.'
-
-
 class UnsupportedPlatform(InjectError):
     code = 'UNSUPPORTED_PLATFORM'
     hint = 'This backend is Windows-only (incl. WSL on Windows).'

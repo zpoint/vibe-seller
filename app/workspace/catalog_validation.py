@@ -12,8 +12,9 @@ sync task's prompt — an unfamiliar tag is harmless (no task's
 platform matches it, so it makes no read mandatory). What must never
 depend on the model is the structure — which rows exist and which
 tier they belong to. This module enforces exactly that at the
-write boundary (``routers/workspace.py`` → :func:`validate_catalog_write`),
-so a wrong catalog is rejected naming the rows to fix, instead of
+write boundary (``routers/workspace.py`` → :func:`catalog_problems` /
+:func:`catalog_rejection`), so a wrong catalog is rejected naming the
+rows to fix, instead of
 silently hiding knowledge from every later task:
 
 - **format** — header row, 3 columns per row, tier path prefixes;
@@ -162,34 +163,6 @@ def find_wrongly_stubbed(
         if content is not None and not is_near_empty(content):
             bad.append(row.path)
     return bad
-
-
-def reject_wrong_stubs(
-    catalog_text: str, resolve_file: Callable[[str], Path]
-) -> None:
-    """Raise ValueError if the catalog stubs a substantive file.
-
-    ``resolve_file(rel_path)`` returns the workspace Path for a row's
-    file (may raise OSError/ValueError if missing/unsafe — treated as
-    unreadable). Called from the CATALOG.md write path so the contract
-    is enforced server-side rather than trusted to the sync agent.
-    """
-
-    def _read(rel: str) -> str | None:
-        try:
-            return resolve_file(rel).read_text(encoding='utf-8')
-        except (OSError, ValueError):
-            return None
-
-    bad = find_wrongly_stubbed(catalog_text, _read)
-    if bad:
-        listed = ', '.join(bad[:10])
-        raise ValueError(
-            f'CATALOG marks {len(bad)} file(s) as "{STUB_SUMMARY}" but '
-            f'they have real content: {listed}. Read each and write a '
-            'one-line topic summary (≤80 chars) instead of the stub, '
-            'then write CATALOG.md again.'
-        )
 
 
 # ── Tier context (filesystem truth the gate compares against) ──
@@ -568,18 +541,3 @@ def catalog_rejection(path: str, errors: list[str]) -> str:
     return f'{path} rejected — fix every item and write again:\n' + '\n'.join(
         lines
     )
-
-
-def validate_catalog_write(
-    path: str,
-    content: str,
-    *,
-    root: Path,
-    resolve_file: Callable[[str], Path],
-) -> None:
-    """Raise ValueError naming every problem, hard or content."""
-    hard, errors = catalog_problems(
-        path, content, root=root, resolve_file=resolve_file
-    )
-    if hard or errors:
-        raise ValueError(catalog_rejection(path, hard + errors))

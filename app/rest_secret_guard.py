@@ -314,14 +314,6 @@ RESTORE_RULES: tuple[RestoreRule, ...] = (
 )
 
 
-def matching_restore_rule(method: str, path: str) -> RestoreRule | None:
-    """The first rule whose (method, path) this request matches."""
-    for rule in RESTORE_RULES:
-        if rule.matches(method, path):
-            return rule
-    return None
-
-
 # ── scope helpers ───────────────────────────────────────────────
 
 _COOKIE_NAME = b'auth_token'

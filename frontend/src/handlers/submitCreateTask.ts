@@ -26,7 +26,7 @@
  */
 import type { PendingFile, Task } from '../types'
 
-export interface SubmitCreateTaskApi {
+interface SubmitCreateTaskApi {
   post(url: string, body: unknown): Promise<Task>
   get(url: string): Promise<Task>
 }

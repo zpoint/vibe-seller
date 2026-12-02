@@ -58,14 +58,6 @@ REASON_BOOT = 'boot'
 #: the client found out, and the log line has to tell them apart.
 REASON_STALE = 'stale'
 
-REASONS = (
-    REASON_TICK,
-    REASON_MANUAL,
-    REASON_EVENT,
-    REASON_BOOT,
-    REASON_STALE,
-)
-
 
 class Cadence(Enum):
     """How often a job runs, in seconds."""

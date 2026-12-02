@@ -6,7 +6,7 @@ import { FrontendEvent } from '../lib/telemetryEvents'
 
 export type WsSaveVia = 'button' | 'shortcut'
 
-export function wsFileArea(path: string): string {
+function wsFileArea(path: string): string {
   const top = path.split('/')[0]
   if (top === 'knowledge') return 'knowledge'
   if (top === 'stores') return 'store'

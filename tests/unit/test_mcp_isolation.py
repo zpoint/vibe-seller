@@ -9,7 +9,6 @@ VIBE_SELLER_DIR to self.task_dir, breaking the .mcp.json check.
 """
 
 import asyncio
-from contextlib import asynccontextmanager
 import json
 import os
 from unittest.mock import AsyncMock, MagicMock
@@ -23,25 +22,6 @@ import app.ai.claude_backend_mcp as mcp_mod
 from app.config import AI_BOT_USER_ID, JWT_SECRET
 
 pytestmark = pytest.mark.unit
-
-
-def _make_fake_db_session():
-    """Return a fake async_session context manager."""
-    fake_user = MagicMock()
-    fake_user.id = 'fake-bot-id'
-    fake_user.role = 'ai_bot'
-
-    fake_result = MagicMock()
-    fake_result.scalars.return_value.first.return_value = fake_user
-
-    fake_db = AsyncMock()
-    fake_db.execute = AsyncMock(return_value=fake_result)
-
-    @asynccontextmanager
-    async def _ctx():
-        yield fake_db
-
-    return _ctx
 
 
 def _make_fake_subprocess():
@@ -92,7 +72,6 @@ def _apply_common_mocks(monkeypatch, tmp_path, load_global_mcp=False):
         'read_mcp_config',
         lambda: {'mcpServers': {}},
     )
-    monkeypatch.setattr(cb_mod, 'async_session', _make_fake_db_session())
     monkeypatch.setattr(
         mcp_mod,
         'atomic_write_json',
@@ -188,10 +167,6 @@ class TestMcpToken:
             mcp_mod,
             'atomic_write_json',
             lambda path, data: path.write_text(json.dumps(data)),
-        )
-        # No DB at all: the identity must not depend on a lookup.
-        monkeypatch.setattr(
-            cb_mod, 'async_session', MagicMock(side_effect=AssertionError)
         )
         session = AgentSession(
             task_id='test-mcp-token',

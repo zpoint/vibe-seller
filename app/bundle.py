@@ -156,12 +156,6 @@ def pinned_claude_version(root: Path | None = None) -> str:
     return str(pins['claude_code']['version'])
 
 
-def pinned_playwright_version(root: Path | None = None) -> str:
-    """The manifest's Playwright pin (which fixes the bundled Chromium)."""
-    pins = load_pins(root)
-    return str(pins['playwright']['version'])
-
-
 #: ``name[extras] ==specifier`` — the PEP 508 shapes a dependency line
 #: can take, with the extras optional. The version SPEC is what matters
 #: here, and only an exact ``==`` is acceptable (see below).
@@ -426,12 +420,6 @@ def read_bundle(path: Path | None) -> dict | None:
     if not isinstance(doc, dict) or not isinstance(doc.get('fingerprint'), str):
         return None
     return doc
-
-
-def installed_fingerprint(root: Path | None = None) -> str | None:
-    """The fingerprint of the bundle on this machine, or None."""
-    doc = read_bundle(bundle_file(root))
-    return None if doc is None else doc['fingerprint']
 
 
 def pip_path_applies(
