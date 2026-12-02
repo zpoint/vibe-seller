@@ -312,7 +312,8 @@ class _StreamMixin(_TripwireMixin):
             # its answer repeats too (claude_backend_utils.check_tool_loop).
             self._note_tool_results(event)
             # The output tripwire (app/ai/output_tripwire): a tool
-            # result carrying a vendor's private data stops the task.
+            # result showing a vendor's private path is recorded (log
+            # + a transcript notice); the task keeps running.
             await self._scan_tool_results_tripwire(event)
 
         if etype == 'assistant':

@@ -104,6 +104,9 @@ waits on this:
   it goes stale and then misleads a later task over the skill. When you
   read such a note, trust the skill and delete the note. If a check
   surprised you, say so in your result.
+- A refusal is never a gotcha to route around. Do not write down a way
+  past one (moving a refused path into a script, another tool for the
+  same file): the note would teach every later task to evade the check.
 - `knowledge/project/` and built-in skills are read-only. If one is
   wrong, note the file, the fix and your evidence under
   `## Skill follow-ups` in `stores/<slug>/notes.md` and mention it in

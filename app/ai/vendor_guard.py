@@ -39,7 +39,8 @@ an obfuscated interpreter one-liner. What this guard plus the output
 tripwire (:mod:`app.ai.output_tripwire`) plus task-end reaping
 (:mod:`app.task_reaper`) buy is that the observed behaviours cannot
 happen BY ACCIDENT, and that deliberate evasion is loud: the tripwire
-stops the task on a leak, and the reaper tears down whatever the agent
+records a private path a step's output showed (a server-log line and a
+notice the user sees), and the reaper tears down whatever the agent
 left running. No OS-user isolation is attempted.
 
 Server-side code is unaffected: the guard sits only on agent tool
@@ -312,15 +313,15 @@ def _segment_hit_at(text: str, at: int, max_spaces: int = 3) -> bool:
     return False
 
 
-def dir_name_hits(text: str) -> list[tuple[str, str]]:
-    """(vendor key, name) hits: dir names as segments of absolute
-    paths, or inside a ``find -name`` glob.
+def dir_name_segment_hits(text: str) -> list[tuple[str, str]]:
+    """(vendor key, name) hits: dir names as segments of absolute paths.
 
     Searched on BOTH the quote-normalised text (a quoted path's spaces
     blanked, so its token walks back whole) and the raw text — a
     MULTI-WORD dir name (``GuardTest Global``) inside quotes survives
     normalisation only as ``GuardTest\\x00Global``, so the raw pass is
-    what catches it.
+    what catches it. This is all the output tripwire matches: output
+    carries a leak as a PATH.
     """
     m = vendor_matcher()
     hits: list[tuple[str, str]] = []
@@ -335,6 +336,20 @@ def dir_name_hits(text: str) -> list[tuple[str, str]]:
             ):
                 if _segment_hit_at(lowered, mm.start()):
                     hits.append((key, mm.group(0).lstrip('/\\')))
+    return hits
+
+
+def dir_name_hits(text: str) -> list[tuple[str, str]]:
+    """:func:`dir_name_segment_hits`, plus the COMMAND globs.
+
+    A ``find -name`` glob or a path token ending in ``*`` names a
+    vendor dir in a command line. These are command syntax, matched on
+    command text only: in output, ``-name`` runs on into prose until a
+    quote, so a task result quoting its own ``find … -name CATALOG.md``
+    and then listing ``ziniao-browser.md`` read as a ziniao glob.
+    """
+    m = vendor_matcher()
+    hits = dir_name_segment_hits(text)
     for gm in _FIND_GLOB_RE.finditer(text):
         pat = gm.group(1).lower().strip()
         for key, name in m.dir_names:
