@@ -64,6 +64,20 @@ error becomes a caveat on the result. `apply_outcome` then persists the
 consumed caveats into `review_gaps` and clears the error pair, which is
 what makes re-resolution idempotent (finalizers run more than once).
 
+Two launch-phase categories name environment preparation, never the
+SSE-stream text (the model was never contacted): `env_prepare_failed` —
+the shared agent venv could not be created (typed `LaunchError`,
+`app/errors.py`) — and `agent_launch_stalled` — a launch that made no
+progress past the reaper's bound (see [subsystems.md § System Scheduler
+Jobs](subsystems.md#system-scheduler-jobs)). Both banners say it is
+usually a network problem and to retry. A Stop during the launch's
+pre-spawn waits unwinds it and releases its agent slot
+(`ai/claude_backend_manager.py`), so a stopped cold-start never wedges
+the concurrency slots. While the launch or the Skill hook waits on
+environment preparation, the task's transcript shows the localized
+`env_downloading` / `env_partial` notices (see [workspace.md §
+Environment preparation](workspace.md#environment-preparation-env_preparepy)).
+
 `DELIVERED` and `INCOMPLETE` both map to `completed` (`TERMINAL_STATUS`):
 a partial deliverable with an honest gap list is something the user can
 act on, not a failure.
