@@ -50,7 +50,6 @@ ASYNC_SESSION_MODULES = [
     'app.custom_mcp',
     'app.rest_secret_guard',
     'app.routers.secrets',
-    'app.routers.tasks',
     'app.routers.vision',
     'app.task_runner',
     'app.task_title',
