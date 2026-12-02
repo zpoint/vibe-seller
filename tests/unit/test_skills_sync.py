@@ -426,3 +426,107 @@ async def test_synced_skills_derived_from_source(sync_mgr, tmp_path):
     # user-skill may or may not be there from prior writes,
     # but the key point: it's not erroneously added
     # from dest dir scanning in this fetch
+
+
+# ── boot-time package-skill mirroring ────────────────────
+# (restored verbatim from before the EnvPrepare move: fetch() still
+# owns this behaviour — it has nothing to do with dependency installs)
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_boot_sync_drops_a_skill_the_package_no_longer_ships(
+    sync_mgr, tmp_path, monkeypatch
+):
+    """A release that drops a skill must drop it locally (rule 8).
+
+    Scoped to skills the previous boot saw the PACKAGE ship — a
+    remote-only skill is never in that set and stays the remote job's
+    to own. Same mass-delete guard as the remote tier.
+    """
+    src = tmp_path / 'source_skills'
+    (src / 'still-shipped').mkdir(parents=True)
+    (src / 'still-shipped' / 'SKILL.md').write_text('v2')
+    monkeypatch.setattr(type(sync_mgr), '_get_source_dirs', lambda self: [src])
+    dest = sync_mgr._dest_dir
+    for name in ('still-shipped', 'dropped-001'):
+        (dest / name).mkdir(parents=True)
+        (dest / name / 'SKILL.md').write_text('v1')
+    sync_mgr._update_sync_meta(
+        lambda m: m.update({
+            'synced_skills': ['still-shipped', 'dropped-001'],
+            'package_skills': ['still-shipped', 'dropped-001'],
+        })
+    )
+
+    await sync_mgr.fetch()
+
+    assert (dest / 'still-shipped').is_dir()
+    assert not (dest / 'dropped-001').exists()
+    assert sync_mgr._read_sync_meta()['package_skills'] == ['still-shipped']
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_boot_sync_refuses_to_drop_most_of_the_tree(
+    sync_mgr, tmp_path, monkeypatch
+):
+    """The guard applies at boot too: an empty source must not wipe."""
+    src = tmp_path / 'source_skills'
+    src.mkdir()
+    monkeypatch.setattr(type(sync_mgr), '_get_source_dirs', lambda self: [src])
+    dest = sync_mgr._dest_dir
+    for i in range(4):
+        (dest / f'dropped-{i}').mkdir(parents=True)
+        (dest / f'dropped-{i}' / 'SKILL.md').write_text('v1')
+    sync_mgr._update_sync_meta(
+        lambda m: m.update({
+            'synced_skills': [f'dropped-{i}' for i in range(4)],
+            'package_skills': [f'dropped-{i}' for i in range(4)],
+        })
+    )
+
+    await sync_mgr.fetch()
+
+    for i in range(4):
+        assert (dest / f'dropped-{i}').exists()
+
+
+@pytest.mark.unit
+def test_update_sync_meta_merges_and_leaves_no_tmp(sync_mgr):
+    """Successive mutations merge key-by-key (never replace siblings)
+    and the atomic write leaves a parseable file, no tmp strays."""
+    sync_mgr._update_sync_meta(lambda m: m.update({'a': 1}))
+    sync_mgr._update_sync_meta(lambda m: m.update({'b': 2}))
+    meta = json.loads(
+        (sync_mgr._dest_dir / '.sync_meta.json').read_text(encoding='utf-8')
+    )
+    assert meta == {'a': 1, 'b': 2}
+    assert not list(sync_mgr._dest_dir.glob('*.tmp'))
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_local_fetch_never_runs_dep_installs(
+    sync_mgr, tmp_path, monkeypatch
+):
+    """fetch() never installs skill dependencies — the boot-order bug
+    this PR fixes had the deferred install racing the venv build.
+    Installs are EnvPrepare's chain alone; the local sync must return
+    having spawned nothing. (Replaces the old defer_deps pair: the
+    parameter is gone because NO fetch path waits on installs.)
+    """
+    src = tmp_path / 'src'
+    _make_source_skill(
+        src, 'skill-a', {'SKILL.md': '# a', 'requirements.txt': 'x'}
+    )
+    monkeypatch.setattr(sync_mgr, '_get_local_source', lambda: src)
+
+    async def _no_children(*_a, **_kw):
+        raise AssertionError('fetch() spawned an install child')
+
+    with patch('asyncio.create_subprocess_exec', _no_children):
+        result = await sync_mgr.fetch()
+    assert result['synced'] is True
+    # The requirement landed in the tree; its install is the chain's.
+    assert (sync_mgr._dest_dir / 'skill-a' / 'requirements.txt').exists()

@@ -17,6 +17,7 @@ Pins:
 
 import asyncio
 import contextlib
+import hashlib
 import itertools
 import json
 import logging
@@ -367,3 +368,102 @@ async def test_env_partial_notice_posted_at_most_once(monkeypatch):
     await session._await_skill_env('some-skill')
     # downloading notice once, partial notice ONCE across both waits.
     assert session.posted == ['env_downloading', 'env_partial']
+
+
+# ── dep-hash recording semantics (moved from the old installer) ──
+
+
+async def test_recorded_hash_skips_and_changed_hash_reinstalls(env, sync_mgr):
+    """A recorded hash is not re-installed; a CHANGED requirements.txt
+    is (the skip/trigger pair the old _install_skill_deps tests
+    pinned)."""
+    req = _make_skill(sync_mgr, 'changing')
+
+    async def _ok(*args, **kw):
+        return _FakeProc(returncode=0)
+
+    with patch('asyncio.create_subprocess_exec', side_effect=_ok):
+        first = await env.run_once()
+    assert first['installed'] == ['changing']
+
+    # Unchanged hash: nothing to install, no child spawned.
+    with patch(
+        'asyncio.create_subprocess_exec',
+        side_effect=AssertionError('unchanged hash re-installed'),
+    ):
+        second = await env.run_once()
+    assert second['status'] == 'ok'
+    assert second['installed'] == []
+
+    # A changed requirements.txt re-triggers the install.
+    req.write_text('# different content\n')
+    with patch('asyncio.create_subprocess_exec', side_effect=_ok):
+        third = await env.run_once()
+    assert third['installed'] == ['changing']
+
+
+async def test_dep_hash_write_never_clobbers_concurrent_meta_writes(
+    env, sync_mgr
+):
+    """The #204 shape, re-pinned against the new recorder: while an
+    install child runs, other writers touch .sync_meta.json — when
+    the install lands, record_dep_installed MERGES the hash into a
+    fresh read, so every concurrent write survives and no tmp strays
+    are left."""
+    req = _make_skill(sync_mgr, 'test-skill')
+    content_hash = hashlib.md5(req.read_bytes()).hexdigest()
+    meta_path = sync_mgr._dest_dir / '.sync_meta.json'
+    meta_path.write_text(
+        json.dumps({'last_sync_at': '2026-11-01T00:00:00+00:00'})
+    )
+    started, gate = asyncio.Event(), asyncio.Event()
+
+    class _GatedProc:
+        returncode = 0
+
+        async def communicate(self):
+            await gate.wait()
+            return (b'', b'')
+
+    async def _gated_exec(*args, **kw):
+        started.set()
+        return _GatedProc()
+
+    async def _guard(proc, **kw):
+        await gate.wait()
+        return False, (b'', b'')
+
+    with (
+        patch('asyncio.create_subprocess_exec', _gated_exec),
+        patch('app.workspace.proc_guard.run_guarded', _guard),
+    ):
+        chain = asyncio.create_task(env.run_once())
+        await asyncio.wait_for(started.wait(), timeout=5)
+
+        # Concurrent writers, exactly as at boot: a sync records a
+        # newly synced skill, and the legacy trim drops the schedule
+        # key from the file.
+        sync_mgr._update_synced_skills(['concurrent-skill'])
+        blob = json.loads(meta_path.read_text())
+        blob.pop('last_sync_at', None)
+        meta_path.write_text(json.dumps(blob))
+
+        # A sibling skill's dep hash recorded while ours 'ran'.
+        sync_mgr._update_sync_meta(
+            lambda m: m.setdefault('installed_deps', {}).__setitem__(
+                'skill-b', 'h2'
+            )
+        )
+
+        gate.set()
+        await asyncio.wait_for(chain, timeout=5)
+
+    meta = json.loads(meta_path.read_text())
+    assert 'last_sync_at' not in meta, 'trim was clobbered by the recording'
+    assert 'concurrent-skill' in meta['synced_skills'], (
+        'concurrent inventory write was clobbered'
+    )
+    # OUR hash merged into the fresh read — the sibling's survives.
+    assert meta['installed_deps']['test-skill'] == content_hash
+    assert meta['installed_deps']['skill-b'] == 'h2'
+    assert not list(sync_mgr._dest_dir.glob('*.tmp'))

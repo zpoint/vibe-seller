@@ -48,14 +48,6 @@ from app.workspace.skill_mirror import (
 logger = logging.getLogger(__name__)
 
 
-# Wall-clock hang guard for ONE install child (`uv pip install` /
-# `pip install`). Not a performance timeout: it replaces an infinite
-# wait on a network that accepts connections and never answers
-# (observed: Windows installs behind a restricted network where every
-# task launch parked forever in ``wait_deps_ready``). Generous — a
-# legitimately slow big wheel over a bad network — but finite: past it
-# the child is KILLED and the install is skipped (best-effort, same as
-# a non-zero exit), so the launch and the next boot can proceed.
 class SkillsSyncManager(SkillMirrorMixin):
     """Syncs built-in skills to ~/.vibe-seller/.claude/skills/.
 
