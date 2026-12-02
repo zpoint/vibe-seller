@@ -16,7 +16,6 @@ src/
     LoginPage.tsx             # Auth login form
     Sidebar.tsx               # Left sidebar: nav tabs, store list, workspace tree
     CreateTaskModal.tsx       # Task creation modal with file attachments
-    CreateEventModal.tsx      # Event creation modal
     CreateScheduleModal.tsx   # Schedule creation modal; wraps ScheduleForm, prefills timezone from /api/settings
     EditScheduleModal.tsx     # Schedule edit modal; wraps ScheduleForm, PUTs /api/schedules/:id
     ScheduleForm.tsx          # Shared controlled form for create/edit (one prompt box — the title is derived server-side, cadence, hour/minute selects, timezone)
@@ -69,8 +68,8 @@ src/
 └──────────┴──────────────┴─────────────────────────┘
 ```
 
-1. **Left sidebar** (`Sidebar.tsx`): Nav tabs (Tasks, Events, Workspace, Settings), store list, workspace file tree
-2. **Middle panel**: Task/event list for selected context + chat input
+1. **Left sidebar** (`Sidebar.tsx`): Nav tabs (Tasks, Workspace, Settings), store list, workspace file tree
+2. **Middle panel**: Task list for selected context + chat input
 3. **Right panel**: Conversation-first task detail — a unified scrollable timeline in which each run of the agent's thinking + tool calls folds into one line saying what was done (expand for the steps), with each plan version (via `PlanCard`) at the point it was written and an `ExecutionSeparator` right after the current plan, between the agent/user messages (via `MessageBubble`), with a chat input at the bottom. A plan is shown in full only while it waits for the user's confirmation (status `planned`, review mode, not a schedule); otherwise it is one line (`Plan v2 · Plan updated · Revised from v1 · View plan ›`) the user can open and hide. A turn whose `result` is empty (a turn-end signal with nothing to say) draws no result card. Header shows step progress bar (`Step 2/5 ●●○○○`) clickable to scroll to plan. Both the header counter and the PlanCard step list use `TodoWrite` items as the single source of truth for step progress.
 
 ## Views
@@ -346,7 +345,6 @@ missing from those maps has no docs section yet and shows no link.
 | `ws_assistant_message` | Append workspace assistant message |
 | `ws_assistant_turn_done` | TURN end — the assistant process lives across turns, so this is what clears `wsAssistantRunning` (composer back to Send, thinking indicator gone) and refreshes the workspace tree after the assistant's edits |
 | `ws_assistant_done` | PROCESS exit (stop/crash/EOF) — clears `wsAssistantRunning` too, as the backstop so the flag has one clear rule |
-| `event_created` / `event_updated` | Refresh event list |
 
 ## Development
 
