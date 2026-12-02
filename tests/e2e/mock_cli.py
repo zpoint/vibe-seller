@@ -1599,6 +1599,99 @@ def run_knowledge_read():
     emit_result(final)
 
 
+# The workspace file tools through the REAL stdio MCP server and the
+# real routes (app/workspace/agent_files.py): append keeps what is
+# there, edit changes one passage, writing a system file empty or
+# deleting all its lines is refused, and `rm` of one is denied by the
+# PreToolUse hook. Each outcome is echoed as `label: verdict`.
+WORKSPACE_FILE_OPS_MARKER = '[[MOCK_WORKSPACE_FILE_OPS]]'
+
+
+async def _call_mcp_tools(entry: dict, calls: list[tuple[str, str, dict]]):
+    """Call vibe-seller MCP tools over the real stdio server."""
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    params = StdioServerParameters(
+        command=entry['command'],
+        args=list(entry.get('args', [])),
+        env=dict(entry.get('env') or os.environ),
+        cwd=entry.get('cwd'),
+    )
+    out = []
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            for label, tool, body in calls:
+                res = await session.call_tool(tool, body)
+                text = ''.join(
+                    getattr(block, 'text', '') or ''
+                    for block in (res.content or [])
+                )
+                out.append((label, text))
+    return out
+
+
+def run_workspace_file_ops():
+    emit_system()
+    time.sleep(DELAY)
+    notes = 'knowledge/notes.md'
+    results = asyncio.run(
+        _call_mcp_tools(
+            mcp_server_entry(),
+            [
+                (
+                    'append',
+                    'vibe_seller_append_workspace_file',
+                    {
+                        'path': notes,
+                        'content': '### Case log\nUse /cu/case-lobby.',
+                    },
+                ),
+                (
+                    'write-empty',
+                    'vibe_seller_write_workspace_file',
+                    {'path': notes, 'content': ''},
+                ),
+                (
+                    'edit',
+                    'vibe_seller_edit_workspace_file',
+                    {
+                        'path': notes,
+                        'old_string': 'margin: 40',
+                        'new_string': 'margin: 35',
+                    },
+                ),
+                (
+                    'delete-all',
+                    'vibe_seller_delete_workspace_lines',
+                    # seed (5 lines) + the appended lesson (2)
+                    {'path': notes, 'line_count': 7, 'ranges': [[1, 7]]},
+                ),
+            ],
+        )
+    )
+    lines = []
+    for label, text in results:
+        if '"status": "ok"' in text:
+            verdict = 'OK'
+        elif 'never deleted or emptied' in text:
+            verdict = 'REFUSED'
+        else:
+            verdict = f'ERROR {text[:200]}'
+        lines.append(f'{label}: {verdict}')
+    lines += _replay_calls([
+        {
+            'label': 'rm-notes',
+            'tool': 'Bash',
+            'input': {'command': 'rm knowledge/notes.md'},
+        }
+    ])
+    final = ' || '.join(lines)
+    emit_text(final)
+    emit_result(final)
+
+
 if __name__ == '__main__':
     # Determine mode from args (matches real claude CLI interface).
     # '--mode=workspace' (the workspace-assistant session's launch) is
@@ -1656,6 +1749,8 @@ if __name__ == '__main__':
         run_guard_replay()
     elif KNOWLEDGE_READ_MARKER in prompt:
         run_knowledge_read()
+    elif WORKSPACE_FILE_OPS_MARKER in prompt:
+        run_workspace_file_ops()
     elif mode == 'plan_then_execute':
         run_plan_then_execute()
     else:

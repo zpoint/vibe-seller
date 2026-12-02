@@ -579,6 +579,10 @@ accepts `allow_send` or any other handler assigns it.
 | GET | `/api/workspace/structured` | Workspace grouped for the UI. One entry per store joining `stores/<slug>/` knowledge `files` with `store-data/<slug>/` run-data `data_files`/`data_path` (run-data sorted newest-first) |
 | GET | `/api/workspace/file` | Read a text file (`{path, content}`); decodes utf-8 with GB18030 fallback; 400 with a pointer to `/file/raw` for binary |
 | GET | `/api/workspace/file/raw` | Raw bytes with guessed content type. `Content-Disposition: inline` only for non-scriptable types (pdf, png/jpeg/gif/webp); everything else `attachment` (stored-XSS guard) |
+| PUT | `/api/workspace/file` | Write a file whole (`{content}`; query `task_id` marks an agent write — an agent never leaves a system file empty). A tier `CATALOG.md` is validated (`catalog_validation`) |
+| POST | `/api/workspace/file/append` | Add `{content}` to the end of a file, creating it if needed (query `task_id?`); returns the new `line_count`. Never for `CATALOG.md` |
+| POST | `/api/workspace/file/edit` | Replace one exact passage: `{old_string, new_string, replace_all}` (Claude Code's Edit parameters) — 400 when it matches 0 times, or more than once without `replace_all`. Never for `CATALOG.md` |
+| POST | `/api/workspace/file/delete-lines` | Drop 1-based inclusive `ranges` from a file read with `line_count` lines (409 when it changed since). An agent never empties a system file |
 | GET | `/api/stores/{id}/bookmarks` | Read Chrome profile bookmarks |
 
 ## `sync.py` — Central sync scheduler

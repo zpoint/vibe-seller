@@ -14,7 +14,9 @@ Tools provided:
   - get_new_emails: Scheduled sweep — only emails since the cursor
   - send_email: Send from one of this task's mailboxes
   - sync_email_now: Trigger immediate IMAP sync for one of its mailboxes
-  - write_workspace_file: Write file via relative path (stores/, knowledge/)
+  - write_workspace_file / append_workspace_file / edit_workspace_file /
+    delete_workspace_lines: the shared workspace files (stores/,
+    knowledge/) — create, add to, change a passage, drop lines
   - list_chat_bots / send_chat_message: Post to a group chat via a
     chat bot webhook (WeCom / DingTalk / Feishu / Slack)
   - list_skills / save_skill / import_skill: the workspace's agent
@@ -330,14 +332,38 @@ async def handle_tool_call(name: str, arguments: dict) -> str:
                 {'account_email': arguments['account_email']},
             )
         elif name == 'vibe_seller_write_workspace_file':
-            # The task id lets the server hold a knowledge-cleanup run
-            # to deletion-only edits (app/knowledge_contract.py).
+            # The task id lets the server apply the agent rules: a
+            # knowledge-cleanup run's deletion-only edits
+            # (app/knowledge_contract.py) and the system-file rule
+            # (app/workspace/agent_files.py).
             tid = _config['task_id']
             result = await call_api(
                 'PUT',
                 f'/api/workspace/file?path={quote(arguments["path"], safe="/")}'
                 + (f'&task_id={tid}' if tid else ''),
                 {'content': arguments['content']},
+            )
+        elif name == 'vibe_seller_append_workspace_file':
+            tid = _config['task_id']
+            result = await call_api(
+                'POST',
+                '/api/workspace/file/append'
+                f'?path={quote(arguments["path"], safe="/")}'
+                + (f'&task_id={tid}' if tid else ''),
+                {'content': arguments['content']},
+            )
+        elif name == 'vibe_seller_edit_workspace_file':
+            tid = _config['task_id']
+            result = await call_api(
+                'POST',
+                '/api/workspace/file/edit'
+                f'?path={quote(arguments["path"], safe="/")}'
+                + (f'&task_id={tid}' if tid else ''),
+                {
+                    'old_string': arguments['old_string'],
+                    'new_string': arguments['new_string'],
+                    'replace_all': bool(arguments.get('replace_all')),
+                },
             )
         elif name == 'vibe_seller_delete_workspace_lines':
             tid = _config['task_id']
