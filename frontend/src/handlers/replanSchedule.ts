@@ -7,7 +7,7 @@
  * also refetch its child tasks so the new plan-only task appears
  * without waiting for SSE.
  */
-export interface ReplanScheduleApi {
+interface ReplanScheduleApi {
   post(url: string): Promise<unknown>
   get<T>(url: string): Promise<T>
 }

@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 
 /** Fired (detail: an element id) right after the app navigates to a
  *  page section — the router changes the URL without a hashchange. */
-export const SCROLL_TO_EVENT = 'vibe:scroll-to'
+const SCROLL_TO_EVENT = 'vibe:scroll-to'
 
 /** Ask the page to bring element *id* into view (see the hook below). */
 export function scrollToSection(id: string): void {

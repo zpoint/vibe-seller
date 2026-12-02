@@ -137,9 +137,7 @@ and the reveal endpoint below.
 | POST | `/api/tasks/{task_id}/retry` | Retry failed/completed task (clears plan_history, wipes workspace, and deletes the prior run's `ad_task_declarations` + `report_run_declarations` with its messages — a declaration belongs to the run, and a retried run has no files from it). A fired task follows its schedule's CURRENT mode: auto → a plain auto run; review → the approved plan is re-seeded so the retry executes it directly, and with no approved plan the retry is refused (409). A plan-only task (`is_plan_only`) is never re-seeded: retrying it re-attaches it as the schedule's current planner and re-writes the plan (409 if the schedule went auto or a newer planner exists). |
 | POST | `/api/tasks/{task_id}/start` | Queue task via scheduler |
 | GET | `/api/tasks/{task_id}/steps` | Get task steps |
-| POST | `/api/tasks/{task_id}/agent/start` | Start Claude Code agent |
 | POST | `/api/tasks/{task_id}/agent/stop` | Stop agent |
-| POST | `/api/tasks/{task_id}/design` | Start design agent |
 | POST | `/api/tasks/{task_id}/execute-plan` | Execute planned task (plan mode only) |
 | PATCH | `/api/tasks/{task_id}/review-plan` | Body `{plan_mode}`. Switch THIS task between auto and review-the-plan-first (the task-detail footer switch). Switching a task whose plan is parked for review (`planned`) to auto runs that plan, as `execute-plan` does. A switch while the agent runs reaches its live session too (`set_auto_approve_plan`), so the session's next plan follows the new mode, not the one it was launched in. A plan is reviewed once per task: after approval, re-plans run whatever the switch says. Never changes the user's default (`plan_mode_default`, set via `PATCH /api/auth/me/profile`). |
 | GET | `/api/tasks/{task_id}/questions/pending` | The question the task waits on: live in the session, being parked, or parked on a WAITING row (`source: live\|parked`); `{pending: false}` otherwise |
@@ -497,24 +495,6 @@ return 422 (`model_config = extra='forbid'`).
 
 On create, if the request body omits `timezone` (or sends `null`), the router resolves it in order: `AppSettings['default_schedule_timezone']` → `get_server_timezone()` (via `tzlocal`, UTC fallback). PUT accepts `timezone` and re-registers the APScheduler job with the new zone. Invalid IANA strings → 400.
 
-## `events.py` — Event Tracking
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/events?status=&store_id=` | List events (multi-status filter, comma-separated) |
-| POST | `/api/events` | Create event manually |
-| GET | `/api/events/{id}` | Get event |
-| PUT | `/api/events/{id}` | Update event fields |
-| POST | `/api/events/{id}/status` | Change status with transition validation |
-| POST | `/api/events/{id}/confirm` | Confirm draft → open |
-| POST | `/api/events/{id}/dismiss` | Dismiss event |
-| POST | `/api/events/{id}/sync` | Sync to external backend |
-| DELETE | `/api/events/{id}` | Delete event |
-| GET | `/api/events/{id}/activities` | List activity timeline |
-| POST | `/api/events/{id}/activities` | Add note to timeline |
-| GET | `/api/events/backends` | List sync backends |
-| POST | `/api/events/backends/configure` | Configure sync backend |
-
 ## `email_accounts.py` — Email Account Management
 
 | Method | Path | Description |
@@ -533,7 +513,6 @@ On create, if the request body omits `timezone` (or sends `null`), the router re
 | GET | `/api/stores/{id}/emails` | List linked emails for store |
 | POST | `/api/stores/{id}/emails` | Link email account to store |
 | DELETE | `/api/stores/{id}/emails/{link_id}` | Unlink email from store |
-| POST | `/api/stores/{id}/emails/poll` | Poll emails (deprecated, use background sync) |
 
 **Send permission (`allow_send`).** Every email account carries a
 boolean `allow_send`, default `true` (also for accounts that predate
@@ -587,6 +566,10 @@ accepts `allow_send` or any other handler assigns it.
 | GET | `/api/workspace/structured` | Workspace grouped for the UI. One entry per store joining `stores/<slug>/` knowledge `files` with `store-data/<slug>/` run-data `data_files`/`data_path` (run-data sorted newest-first) |
 | GET | `/api/workspace/file` | Read a text file (`{path, content}`); decodes utf-8 with GB18030 fallback; 400 with a pointer to `/file/raw` for binary |
 | GET | `/api/workspace/file/raw` | Raw bytes with guessed content type. `Content-Disposition: inline` only for non-scriptable types (pdf, png/jpeg/gif/webp); everything else `attachment` (stored-XSS guard) |
+| PUT | `/api/workspace/file` | Write a file whole (`{content}`; query `task_id` marks an agent write — an agent never leaves a system file empty). A tier `CATALOG.md` is validated (`catalog_validation`) |
+| POST | `/api/workspace/file/append` | Add `{content}` to the end of a file, creating it if needed (query `task_id?`); returns the new `line_count`. Never for `CATALOG.md` |
+| POST | `/api/workspace/file/edit` | Replace one exact passage: `{old_string, new_string, replace_all}` (Claude Code's Edit parameters) — 400 when it matches 0 times, or more than once without `replace_all`. Never for `CATALOG.md` |
+| POST | `/api/workspace/file/delete-lines` | Drop 1-based inclusive `ranges` from a file read with `line_count` lines (409 when it changed since). An agent never empties a system file |
 | GET | `/api/stores/{id}/bookmarks` | Read Chrome profile bookmarks |
 
 ## `sync.py` — Central sync scheduler
@@ -743,8 +726,6 @@ never echoes the URL back to the client.
 |--------|------|-------------|
 | GET | `/api/sse` | Authenticated SSE stream of all real-time events; anonymous requests are rejected when `auth_required` is enabled |
 
-Note: SSE endpoint was renamed from `/api/events` to `/api/sse` to free up `/api/events` for event tracking.
-
 ## `browser.py` — Browser / Ziniao Utilities
 
 | Method | Path | Description |
@@ -828,17 +809,6 @@ The frontend never states the limit itself: `max_upload_size` from
 `GET /api/settings` drives both the hint text and the "too large"
 message (`frontend/src/uploadLimits.ts`).
 
-## `channels.py` — Message Channels
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/channels/types` | List channel types |
-| POST | `/api/channels/configure` | Configure channel |
-| GET | `/api/channels/active` | List active channels |
-| POST | `/api/channels/{id}/poll` | Poll for messages + extract events |
-| POST | `/api/channels/{id}/send` | Send message (read-write channels) |
-| DELETE | `/api/channels/{id}` | Remove channel |
-
 ## `cron.py` — Cron Jobs
 
 | Method | Path | Description |
@@ -875,7 +845,6 @@ The returned key is stored encrypted and never returned. Amazon stores only.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/ads/config` | Whether this installation has registered (`configured`); never the key |
 | POST | `/api/ads/stores/sync` | Register if needed, upload the stores and record which are authorized; write an authorized store's marketplaces back onto its `platforms` / `countries` / `platform_countries` (add only). Also how a deployment learns a consent finished; pulls the skill once a store is authorized |
 | POST | `/api/ads/stores/{id}/unbind` | Revoke one store's authorization (admin only). Body `{"purge": bool}`: also delete its ad history, unless another installation still manages the same Amazon ads account (`kept_shared`). Removes the skill when no store is left authorized |
 | GET | `/api/ads/stores/{id}/auth-url` | A consent link for the store (admin only). The service call includes the store's actual `browser_backend` and the app's `client_version`; a service-supplied non-secret `attempt_id` is returned unchanged, and older responses without it remain valid |

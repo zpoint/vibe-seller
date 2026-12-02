@@ -191,15 +191,176 @@ async def test_non_json_200_is_protocol_error():
     assert result.code == 'protocol'
 
 
-async def test_no_base_url_is_noop_pass_without_network():
-    """Native-Claude shape (no endpoint) must not hit the network."""
+async def test_no_base_url_and_no_key_is_noop_pass_without_network(
+    monkeypatch,
+):
+    """The pure OAuth native-Claude shape — no endpoint, no key — has
+    nothing to probe and must not hit the network.
+
+    (Split from the old single no-op-pass test, which used a keyed env:
+    a KEY with no base URL is now checked, in the tests below — that
+    pinned no-op pass was the broken first-run profile slipping
+    through the save gate.)
+    """
+    monkeypatch.delenv('ANTHROPIC_BASE_URL', raising=False)
     async with _client(_no_call) as c:
-        result = await validate_profile_env(
-            {'ANTHROPIC_AUTH_TOKEN': 'x'}, client=c
-        )
+        result = await validate_profile_env({}, client=c)
 
     assert result.ok
     assert result.code == 'no_endpoint'
+
+
+async def test_provider_key_without_base_url_refused_without_network(
+    monkeypatch,
+):
+    """A key pasted with no base URL is used against plain Claude — one
+    that doesn't even look like Claude's cannot work there, so it is
+    refused before any network call. This is the common broken
+    first-run profile (a provider key pasted without its service
+    address), caught at save time instead of on the first task."""
+    monkeypatch.delenv('ANTHROPIC_BASE_URL', raising=False)
+    async with _client(_no_call) as c:
+        result = await validate_profile_env(
+            {'ANTHROPIC_AUTH_TOKEN': 'sk-test-123'}, client=c
+        )
+
+    assert not result.ok
+    assert result.code == 'not_claude_key'
+
+
+async def test_claude_shaped_key_without_base_url_probes_models(
+    monkeypatch,
+):
+    """An Anthropic-shaped key on the native endpoint is verified with
+    a model-free GET /v1/models — no model id needed, no tokens spent —
+    using the same auth-header mapping as the messages probe."""
+    monkeypatch.delenv('ANTHROPIC_BASE_URL', raising=False)
+    captured = {}
+
+    def handler(request):
+        captured['url'] = str(request.url)
+        captured['x_api_key'] = request.headers.get('x-api-key')
+        captured['version'] = request.headers.get('anthropic-version')
+        return httpx.Response(200, json={'data': []})
+
+    async with _client(handler) as c:
+        result = await validate_profile_env(
+            {'ANTHROPIC_API_KEY': 'sk-ant-api03-example'}, client=c
+        )
+
+    assert result.ok
+    assert result.code == 'ok'
+    assert captured['url'] == 'https://api.anthropic.com/v1/models'
+    assert captured['x_api_key'] == 'sk-ant-api03-example'
+    assert captured['version'] == '2023-06-01'
+
+
+async def test_claude_shaped_key_rejected_by_models_is_reported(monkeypatch):
+    monkeypatch.delenv('ANTHROPIC_BASE_URL', raising=False)
+
+    def handler(request):
+        return httpx.Response(
+            401, json={'error': {'message': 'invalid x-api-key'}}
+        )
+
+    async with _client(handler) as c:
+        result = await validate_profile_env(
+            {'ANTHROPIC_API_KEY': 'sk-ant-api03-example'}, client=c
+        )
+
+    assert not result.ok
+    assert result.code == 'claude_key_rejected'
+
+
+async def test_claude_shaped_key_unreachable_is_reported(monkeypatch):
+    monkeypatch.delenv('ANTHROPIC_BASE_URL', raising=False)
+
+    def handler(request):
+        raise httpx.ConnectError('no route to host')
+
+    async with _client(handler) as c:
+        result = await validate_profile_env(
+            {'ANTHROPIC_AUTH_TOKEN': 'sk-ant-oat01-example'}, client=c
+        )
+
+    assert not result.ok
+    assert result.code == 'claude_unreachable'
+
+
+async def test_keyed_no_base_url_probes_the_machine_env_endpoint(
+    monkeypatch,
+):
+    """The runtime merge: with no base URL of its own, the profile
+    inherits the server env's endpoint, and the probe must go there —
+    a relay key on a relay machine is not sent to api.anthropic.com."""
+    monkeypatch.setenv('ANTHROPIC_BASE_URL', 'https://relay.example/anth')
+    captured = {}
+
+    def handler(request):
+        captured['url'] = str(request.url)
+        return httpx.Response(200, json={'data': []})
+
+    async with _client(handler) as c:
+        result = await validate_profile_env(
+            {'ANTHROPIC_AUTH_TOKEN': 'relay-key'}, client=c
+        )
+
+    assert result.ok
+    assert captured['url'] == 'https://relay.example/anth/v1/models'
+
+
+async def test_relay_without_models_endpoint_still_saves(monkeypatch):
+    """A relay that 404s on GET /v1/models must not block the save.
+
+    Many Anthropic-compatible relays only proxy /v1/messages; against
+    a server-env endpoint only an explicit rejection (401/403) refuses
+    — an unclear answer is ``unverified``, a pass, so a working relay
+    setup stays savable.
+    """
+    monkeypatch.setenv('ANTHROPIC_BASE_URL', 'https://relay.example/anth')
+
+    def handler(request):
+        return httpx.Response(404, text='not found')
+
+    async with _client(handler) as c:
+        result = await validate_profile_env(
+            {'ANTHROPIC_AUTH_TOKEN': 'relay-key'}, client=c
+        )
+
+    assert result.ok
+    assert result.code == 'unverified'
+
+
+async def test_relay_unreachable_still_saves(monkeypatch):
+    monkeypatch.setenv('ANTHROPIC_BASE_URL', 'https://relay.example/anth')
+
+    def handler(request):
+        raise httpx.ConnectError('no route to host')
+
+    async with _client(handler) as c:
+        result = await validate_profile_env(
+            {'ANTHROPIC_AUTH_TOKEN': 'relay-key'}, client=c
+        )
+
+    assert result.ok
+    assert result.code == 'unverified'
+
+
+async def test_relay_rejected_key_still_refuses(monkeypatch):
+    # The one relay outcome that refuses the save: the relay itself
+    # rejected the key.
+    monkeypatch.setenv('ANTHROPIC_BASE_URL', 'https://relay.example/anth')
+
+    def handler(request):
+        return httpx.Response(401, json={'error': {'message': 'bad relay key'}})
+
+    async with _client(handler) as c:
+        result = await validate_profile_env(
+            {'ANTHROPIC_AUTH_TOKEN': 'relay-key'}, client=c
+        )
+
+    assert not result.ok
+    assert result.code == 'auth'
 
 
 async def test_missing_key_reported_without_network():

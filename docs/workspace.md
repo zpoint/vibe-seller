@@ -301,7 +301,20 @@ Called automatically by `ClaudeCodeBackend.run()` before launching the agent sub
 
 Claude Code's `--add-dir` is set to the task directory only. The Read tool resolves symlinks and returns absolute paths in results (e.g., `~/.vibe-seller/stores/...` instead of `tasks/{id}/stores/...`). Some models reuse these resolved paths for Write, which silently fails because the absolute path is outside `--add-dir` scope.
 
-**Solution**: The MCP `vibe_seller_write_workspace_file` tool takes a relative path (e.g., `stores/<slug>/CATALOG.md`) and writes through the workspace manager API, bypassing Claude Code's path restrictions. Any task that writes to `stores/` or `knowledge/` must use this MCP tool — not the built-in Write tool.
+**Solution**: The MCP workspace file tools take a relative path (e.g., `stores/<slug>/notes.md`) and change the file through the workspace manager API, bypassing Claude Code's path restrictions. Any task that changes `stores/` or `knowledge/` must use them — not the built-in Write tool.
+
+### Agent file operations (`app/workspace/agent_files.py`)
+
+The tools are CRUD, shaped after Claude Code's own Write/Edit, because a tool that can only replace a file makes every change a full retype — observed in production, agents meaning to ADD a few lines rewrote a 1,700-line shared note with just their new section:
+
+| Tool | Route | What it does |
+|---|---|---|
+| `vibe_seller_append_workspace_file` | `POST /api/workspace/file/append` | Adds text to the end; never touches what is there. The way to add to notes. |
+| `vibe_seller_edit_workspace_file` | `POST /api/workspace/file/edit` | Replaces one exact passage (must match once, or `replace_all`). |
+| `vibe_seller_delete_workspace_lines` | `POST /api/workspace/file/delete-lines` | Drops numbered lines from the file as read (line-count guard). |
+| `vibe_seller_write_workspace_file` | `PUT /api/workspace/file` | Writes a whole file (creating it, or replacing what it says). |
+
+**System files** — `knowledge/notes.md`, `knowledge/CATALOG.md`, and each store's `notes.md`, `STORE.md`, `CATALOG.md`, `logistics.md`, `metadata.json`, `browser-routing.md` — are never deleted or emptied by an agent (the one enforced rule; a whole-file write that replaces a note is not refused — every write is committed, so the history keeps the old version): the routes refuse a write, edit or line deletion that would leave one empty, and the PreToolUse guard (`app/ai/system_file_guard.py`) refuses a Bash `rm` / `mv` / `truncate` / `>` on one (or on a directory holding them). Read-modify-write operations take a per-file lock. None of this applies to a person editing in the UI (no `task_id`).
 
 **Note**: The `Edit` tool (unlike `Write`) can modify previously-read files through resolved symlink paths, bypassing `--add-dir` scope. This means `Edit` can write to L1 files, and those edits do **not** go through the workspace manager API or the `write_file()` guard. The `write_file()` guard only protects writes performed via the workspace manager / MCP write tool; prompt-level guidance is the primary mitigation against accidental L1 edits via `Edit`.
 
@@ -311,7 +324,7 @@ Defined in `app/mcp_server.py`; every tool proxies an HTTP call to the backend. 
 
 | Tool | Purpose |
 |---|---|
-| `vibe_seller_write_workspace_file` | Write through symlinks (see caveat above) |
+| `vibe_seller_write_workspace_file` / `_append_` / `_edit_` / `vibe_seller_delete_workspace_lines` | Create / add to / change a passage of / drop lines from a shared workspace file (see Agent file operations above) |
 | `vibe_seller_email_info` / `vibe_seller_send_email` / `vibe_seller_sync_email_now` | The task's own mailboxes (a store task: its store's only): what each can read and send and why not, DB paths; send; force-sync |
 | `vibe_seller_get_schedule_state` / `vibe_seller_set_schedule_state` | Cross-run cursor for scheduled tasks (e.g. email watermark) |
 | `vibe_seller_list_chat_bots` | List configured chat bots (WeCom 企业微信 / DingTalk 钉钉 / Feishu 飞书 / Slack) as `[{id, name, platform, can_send_file, max_message}]`. Webhook URLs and secrets are stripped so nothing secret reaches the LLM. Formerly `vibe_seller_list_wecom_bots` |

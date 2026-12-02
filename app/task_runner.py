@@ -59,7 +59,6 @@ class TaskHeader(enum.StrEnum):
     EXECUTE = 'execute'
     WOKEN = 'woken'
     CHAT = 'chat'
-    RAW = 'raw'
 
 
 @dataclass(frozen=True)
@@ -120,7 +119,6 @@ def _format_header(
         mode = 'plan_then_execute' if task.plan_mode else 'auto'
         return desc, mode, ''
 
-    # RAW
     return desc, 'auto', ''
 
 

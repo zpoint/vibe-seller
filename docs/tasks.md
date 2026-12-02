@@ -48,6 +48,15 @@ its result.
    call `set_task_result`, and for a lookup the chat output *is* the answer)
 4. nothing → **FAILED**
 
+The CLI's own credential-error line ("Not logged in · Please run /login",
+a rejected key's "API Error: 401 …") is never a deliverable: when the
+event carries the CLI's error signal (the assistant event's `error`, the
+result's `is_error`), that line becomes no result or assistant card and
+is not saved as `transcript_tail`. The task fails with the category
+`terminal_error_category` derives (`claude_not_logged_in` for the
+not-logged-in line), and its banner says what to do. An answer that
+merely starts like that line, without the signal, is kept as usual.
+
 An **infra-detected** error (browser launch, stall reaper, stopped-by-user)
 outranks all of it. An **agent-reported** error does not — an agent that
 produced output and then explained its caveats has not failed, so the
@@ -308,8 +317,6 @@ Assembly order (fixed for all task types):
 2. Language hint → 3. Waiting instruction → 4. Store/all-stores context → 5. TickTick → 6. System context (+ vision breadcrumb, scheduled / plan-only blocks) → 7. Header extra (plan text) → 8. Caller extra (conversation history) → 9. Store ads note (the last word — a fanout plan is shared) → 10. Plugin `system_extra` fragments
 
 The store context always carries a one-line `## Email System` section (`app/email/access.py` → `store_prompt_section`). It names each of the store's mailboxes and what it can do, for example `a@x (read and send)` or `b@y (read only: …)`, or says plainly that this task cannot read or send the store's mail. A no-store task's context gets the same summary for every mailbox (`all_mailboxes_line`). Both come from the function that also answers the email tools and gates sending, so the prompt cannot claim a mailbox sends when the server would refuse it. Details (DB paths, schema) come from `vibe_seller_email_info`, not the prompt. The agent queries those databases with `sqlite3`: they are the only files in the data dir its tool calls may read (`app/ai/tool_call_guards.py` → `tool_call_refusal` asks `readable_mailbox_files` per call), so another store's mailbox stays out of reach.
-
-`start_agent()` (ad-hoc) intentionally skips full context — it's for raw interaction.
 
 **Task dispatch**: All task launch paths (create, retry, continue, execute-plan, scheduled) route through `TaskQueueScheduler`. Store tasks are gated by platform/country compatibility (`RUN`, `RUN_IN_NEW_TAB`, `QUEUE`). No-store tasks (`store_id=None`) always dispatch immediately — they bypass the *per-store* browser config, session tracking, and store CDP proxy. They still get the store-less `web` browser wrapper (`bin/_web`), which lazy-starts its own Chrome + CDP proxy on first use via `POST /api/browser/web/start` (so a no-store task that never browses pays nothing). Per-store tasks can run concurrently when sharing the same platform/country, with CDP-level isolation provided by `CDPMuxProxy`.
 

@@ -1,7 +1,7 @@
 import i18n from '../i18n'
 import type { Task } from '../types'
 
-export interface DeleteTaskApi {
+interface DeleteTaskApi {
   get(url: string): Promise<Task[]>
   del(url: string): Promise<unknown>
 }

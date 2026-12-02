@@ -1,28 +1,34 @@
-"""MCP tool schemas for editing workspace notes in place.
+"""MCP tool schemas for the shared workspace files (CRUD for agents).
 
 Split out of ``app/mcp_tool_schemas.py`` (800-line cap); ``TOOLS``
 splices ``WORKSPACE_EDIT_TOOLS`` in, so the agent-facing list is one.
 
-**Why a delete tool and not "write the file back".** Removing passages
-from a long note by rewriting the whole file makes the model retype
-hundreds of lines; observed on a 640-line store note, every retype
-slipped somewhere (a line split in two, a phrase dropped), the
-deletion-only check refused each attempt, and the run looped until it
-was stopped. Naming the lines to drop leaves nothing to retype, and the
-server applies the deletion itself.
+Shaped after Claude Code's own Write/Edit tools: append ADDS, edit
+replaces one exact passage, delete-lines drops numbered lines, and
+write writes a whole file. The rules live server-side in
+``app/workspace/agent_files.py``.
+
+**Why not "write the file back" for every change.** A tool that can
+only replace makes every change a full retype. Observed: removing
+passages from a 640-line store note, every retype slipped somewhere and
+the run looped; adding a few lines, agents rewrote a 1,700-line shared
+note with just their new section, and one "tried the tool" by writing
+``test`` over a store's notes. Naming the passage or the lines leaves
+nothing to retype, and the server applies the change itself.
 """
 
 WORKSPACE_EDIT_TOOLS = [
     {
         'name': 'vibe_seller_write_workspace_file',
         'description': (
-            'Write a file to the shared workspace using a '
-            'relative path (e.g. "stores/my-store/CATALOG.md" '
-            'or "knowledge/CATALOG.md"). This is the ONLY '
-            'reliable way to write to stores/ and knowledge/ '
-            'directories — the built-in Write tool cannot '
-            'write through workspace symlinks. Creates parent '
-            'directories automatically.'
+            'Write a whole file in the shared workspace from a relative '
+            'path (e.g. "stores/my-store/seller-info.md", '
+            '"store-data/my-store/ads/report.tsv", or a tier '
+            '"knowledge/CATALOG.md"). The built-in Write tool cannot write '
+            'through the workspace symlinks; this can, and creates parent '
+            'directories. It replaces what the file says: to add to an '
+            'existing file use vibe_seller_append_workspace_file; to '
+            'change a passage, vibe_seller_edit_workspace_file.'
         ),
         'inputSchema': {
             'type': 'object',
@@ -36,10 +42,69 @@ WORKSPACE_EDIT_TOOLS = [
                 },
                 'content': {
                     'type': 'string',
-                    'description': 'File content to write',
+                    'description': 'The whole file content',
                 },
             },
             'required': ['path', 'content'],
+        },
+    },
+    {
+        'name': 'vibe_seller_append_workspace_file',
+        'description': (
+            'Add text to the end of a shared workspace file (e.g. a new '
+            'lesson to "knowledge/notes.md" or "stores/my-store/notes.md"), '
+            'creating the file if it does not exist. What the file already '
+            'says is kept as it is — this is the way to add to notes.'
+        ),
+        'inputSchema': {
+            'type': 'object',
+            'properties': {
+                'path': {
+                    'type': 'string',
+                    'description': (
+                        'Relative path from workspace root '
+                        '(e.g. "knowledge/notes.md")'
+                    ),
+                },
+                'content': {
+                    'type': 'string',
+                    'description': 'The text to add, on lines of its own',
+                },
+            },
+            'required': ['path', 'content'],
+        },
+    },
+    {
+        'name': 'vibe_seller_edit_workspace_file',
+        'description': (
+            'Replace one exact passage of a shared workspace file (e.g. a '
+            'line in "stores/my-store/notes.md" that is no longer true). '
+            'old_string must match the file exactly and only once — include '
+            'surrounding lines to make it unique, or set replace_all. An '
+            'empty new_string removes the passage. Same parameters as the '
+            'built-in Edit tool.'
+        ),
+        'inputSchema': {
+            'type': 'object',
+            'properties': {
+                'path': {
+                    'type': 'string',
+                    'description': 'Relative path from workspace root',
+                },
+                'old_string': {
+                    'type': 'string',
+                    'description': 'The exact text to replace',
+                },
+                'new_string': {
+                    'type': 'string',
+                    'description': 'The text to put in its place',
+                },
+                'replace_all': {
+                    'type': 'boolean',
+                    'description': 'Replace every occurrence (default false)',
+                },
+            },
+            'required': ['path', 'old_string', 'new_string'],
         },
     },
     {

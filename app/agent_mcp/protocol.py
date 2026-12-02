@@ -14,8 +14,6 @@ PARSE_ERROR = -32700
 INVALID_REQUEST = -32600
 METHOD_NOT_FOUND = -32601
 INVALID_PARAMS = -32602
-INTERNAL_ERROR = -32603
-# Application-level code: the request never reached a tool because the
 # caller was not authenticated (HTTP 401).
 UNAUTHORIZED = -32001
 # Application-level code: the request was refused by the transport

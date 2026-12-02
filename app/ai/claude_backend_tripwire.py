@@ -8,29 +8,34 @@ event, next to the loop breaker's ``_note_tool_results``.
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 
-from app.ai.output_tripwire import scan_tool_result
+from app.ai.output_tripwire import scan_tool_result_all
+from app.ai.unseen_images import NOTICE_ROLE
 
 logger = logging.getLogger(__name__)
 
 
 class _TripwireMixin:
-    """Stops the task when a tool result leaks vendor private data."""
+    """Records tool results that show a vendor's private path."""
 
     async def _scan_tool_results_tripwire(self, event: dict) -> None:
-        """The second net behind the pre-tool guard.
+        """The second net behind the pre-tool guard — it records only.
 
-        A tool result carrying a vendor's private PATH (the tripwire
-        matches paths only — user decision 2026-11-27) ends the run
-        FAILED: output that reached the model is already out of our
-        control, so there are no redaction games. The reason names
-        what matched, never a key value.
+        A tool result carrying a vendor's private PATH (paths only —
+        user decision 2026-11-27) is logged with the path, and the
+        user gets a ``notice`` in the transcript naming the KIND of
+        path (one per kind per run, so a note read ten times does not
+        bury the conversation). The task keeps running (user decision
+        2026-12-02): a string in output cannot tell a leak from a
+        mention, and stopping on a mention killed legitimate tasks.
         """
         blocks = event.get('message', {}).get('content', [])
-        if not isinstance(blocks, list) or self._fatal_error:
+        if not isinstance(blocks, list):
             return
+        noticed = getattr(self, '_tripwire_noticed', None)
+        if noticed is None:
+            noticed = self._tripwire_noticed = set()
         for block in blocks:
             if (
                 not isinstance(block, dict)
@@ -38,8 +43,8 @@ class _TripwireMixin:
             ):
                 continue
             # A result the GUARD itself refused: the deny reason names
-            # a path (never file contents) and must not trip the wire
-            # — the deny having worked is not a leak.
+            # a path (never file contents) — the deny having worked is
+            # not something the output showed.
             if block.get('tool_use_id') in getattr(
                 self, '_guard_denied_tool_use_ids', ()
             ):
@@ -53,29 +58,21 @@ class _TripwireMixin:
                 )
             else:
                 text = str(raw or '')
-            reason = await asyncio.to_thread(scan_tool_result, text)
-            if reason is None:
-                continue
-            tool_use_id = block.get('tool_use_id')
-            logger.warning(
-                'Output tripwire: task %s tool_use %s tripped — '
-                'stopping the task (%s)',
-                self.task_id[:8],
-                tool_use_id or '-',
-                reason.splitlines()[0][:160],
-            )
-            self._fatal_error = (
-                'Stopped by the server: a tool result contained '
-                'browser-client private data. ' + reason
-            )
-            self._is_error_result = True
-            self._error_category = 'security_tripwire'
-            await self._emit_message(
-                'agent_event',
-                json.dumps({
-                    'event': 'output_tripwire',
-                    'tool_use_id': tool_use_id,
-                }),
-            )
-            asyncio.create_task(self.stop())
-            return
+            trips = await asyncio.to_thread(scan_tool_result_all, text)
+            for trip in trips:
+                # The path goes to the server log ONLY (transcripts are
+                # read back by other agents) — with the text around
+                # THIS match, so the log holds what the step showed.
+                logger.warning(
+                    'Output tripwire: task %s tool_use %s showed %s: %r',
+                    self.task_id[:8],
+                    block.get('tool_use_id') or '-',
+                    trip.label,
+                    trip.evidence(text),
+                )
+                key = (trip.source, trip.vendor)
+                if key in noticed:
+                    continue
+                noticed.add(key)
+                notice = await asyncio.to_thread(trip.notice)
+                await self._emit_message(NOTICE_ROLE, notice)

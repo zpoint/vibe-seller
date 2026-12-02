@@ -496,8 +496,6 @@ Each Ziniao store gets a stable CDP multiplexing proxy (`app/browser/cdp_mux_pro
 
 **Lifecycle**: The proxy stays alive while any task uses it. Client disconnect (clean or crash) triggers cleanup: close the client's tabs, remove routing entries. Startup cleanup closes orphan tabs from prior server crashes.
 
-A legacy TCP relay (`CDPTcpProxy` in `cdp_proxy.py`) is kept as fallback for single-client scenarios.
-
 ## Ad task declarations
 
 An ad-task phase declares what it is for **before** working
@@ -964,11 +962,17 @@ deliberate evasion is loud.
   home-relative. Documented limit: a cd in one Bash call and the
   read in the next is out of reach, as is a cd into a subdirectory.
 - **Output tripwire** (`app/ai/output_tripwire.py`): a tool RESULT
-  carrying a vendor private path or a vibe-seller server-state path
-  (paths only — no key formats, no content signatures) stops the
-  task FAILED with error category `security_tripwire`. The guard's
-  own deny messages never trip it (refused tool_use ids are
-  skipped).
+  showing a vendor private path or a browser-profile database path
+  (paths only — no key formats, no content signatures) is recorded,
+  never stopped on: a server-log line with the text around the path,
+  and one transcript `notice` (`private_path_output`) per kind per
+  run, naming the kind and the vendor, never the path. A string in
+  output cannot tell a leak from a mention, so the pre-tool deny is
+  the enforcement. The guard's own deny messages are skipped (refused
+  tool_use ids). A vendor dir name counts only as a segment of an
+  absolute path — the `find -name` / trailing-`*` glob heuristics are
+  command syntax, never run on output — and vibe-seller's own
+  server-state paths are not matched.
 - **Task-end reaping** (`app/task_reaper.py`): on any terminal state
   or external stop (both go through `task_finalize.stop_as_failed`),
   every process whose environment carries the task's `VIBE_TASK_ID`

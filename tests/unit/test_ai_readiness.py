@@ -13,22 +13,42 @@ import sys
 import pytest
 
 from app.ai import ai_readiness
+from app.ai.profile_validation import ProfileValidationResult
 from app.ai.profiles import ProfileManager
 
 pytestmark = pytest.mark.unit
 
 LOGGED_OUT = 'print(\'{"loggedIn": false, "authMethod": "none"}\'); sys.exit(1)'
 LOGGED_IN = 'print(\'{"loggedIn": true, "authMethod": "claude.ai"}\')'
+# What `claude auth status` answers when the credential comes from the
+# ENV: loggedIn for ANY key, however bogus — the flag alone is a lie
+# (verified live 2026-12-02 with a bogus key on an empty config dir).
+ENV_KEY_LOGGED_IN = 'print(\'{"loggedIn": true, "authMethod": "api_key"}\')'
+ENV_TOKEN_LOGGED_IN = (
+    'print(\'{"loggedIn": true, "authMethod": "oauth_token"}\')'
+)
 
 
 @pytest.fixture
 def env(monkeypatch, tmp_path):
-    """Isolated profiles file, no mock CLI, fresh module state."""
+    """Isolated profiles file, no mock CLI, fresh module state.
+
+    The machine env is scrubbed of ANTHROPIC_* credentials: the rules
+    under test read the effective base URL and any env key from it, and
+    a dev machine running Claude through a relay must not leak into
+    the verdicts.
+    """
     monkeypatch.setattr(
         'app.ai.profiles.PROFILES_PATH', tmp_path / 'profiles.json'
     )
     monkeypatch.setattr(ai_readiness, 'VIBE_SELLER_DIR', tmp_path)
     monkeypatch.delenv('MOCK_CLI', raising=False)
+    for var in (
+        'ANTHROPIC_BASE_URL',
+        'ANTHROPIC_API_KEY',
+        'ANTHROPIC_AUTH_TOKEN',
+    ):
+        monkeypatch.delenv(var, raising=False)
     ai_readiness.reset()
     yield monkeypatch
     ai_readiness.reset()
@@ -94,6 +114,107 @@ async def test_another_ai_added_is_ready_without_login(env, tmp_path):
         },
     )
     assert await ai_readiness.ai_ready() is True
+
+
+async def test_provider_key_without_base_url_does_not_end_prompt(env, tmp_path):
+    # The field bug: a provider key pasted with no base URL is native
+    # Claude with a key that cannot work there. It must NOT count as
+    # "other AI" — the prompt stays and the user is told to set up AI.
+    _use_cli(env, tmp_path, LOGGED_OUT)
+    assert await _after_startup_check() is False
+    ProfileManager.create_profile(
+        'my-model', 'My Model', {'ANTHROPIC_AUTH_TOKEN': 'sk-test-123'}
+    )
+    assert await ai_readiness.ai_ready() is False
+
+
+async def test_key_only_profile_on_a_relay_machine_ends_prompt(env, tmp_path):
+    # The server env points the CLI at a relay: a key-only profile
+    # inherits it, its key belongs to the relay (its shape says
+    # nothing), and the save probe accepted it there — it counts.
+    _use_cli(env, tmp_path, LOGGED_OUT)
+    assert await _after_startup_check() is False
+    env.setenv('ANTHROPIC_BASE_URL', 'https://relay.example/anthropic')
+    ProfileManager.create_profile(
+        'relay-key', 'Relay Key', {'ANTHROPIC_AUTH_TOKEN': 'relay-token'}
+    )
+    assert await ai_readiness.ai_ready() is True
+
+
+async def test_claude_shaped_key_without_base_url_ends_prompt(env, tmp_path):
+    # A real Anthropic key (sk-ant-…) on the native endpoint works — it
+    # counts as set-up AI without a base URL.
+    _use_cli(env, tmp_path, LOGGED_OUT)
+    assert await _after_startup_check() is False
+    ProfileManager.create_profile(
+        'claude-key',
+        'Claude Key',
+        {'ANTHROPIC_API_KEY': 'sk-ant-api03-example'},
+    )
+    assert await ai_readiness.ai_ready() is True
+
+
+def _probe_stub(result):
+    """A stand-in for verify_key_via_models with its real signature."""
+    calls = []
+
+    async def _probe(base_url, env, *, client=None):
+        calls.append(base_url)
+        return result
+
+    return _probe, calls
+
+
+async def test_env_key_rejected_at_startup_is_not_ready(env, tmp_path):
+    # `claude auth status` says loggedIn for any env key (authMethod
+    # api_key); a rejected one must not count as logged in.
+    _use_cli(env, tmp_path, ENV_KEY_LOGGED_IN)
+    env.setenv('ANTHROPIC_API_KEY', 'bogus-key-123')
+    probe, _ = _probe_stub(
+        ProfileValidationResult(ok=False, code='auth', error='401')
+    )
+    env.setattr(ai_readiness, 'verify_key_via_models', probe)
+    assert await _after_startup_check() is False
+
+
+async def test_env_key_accepted_at_startup_is_ready(env, tmp_path):
+    _use_cli(env, tmp_path, ENV_KEY_LOGGED_IN)
+    env.setenv('ANTHROPIC_API_KEY', 'sk-ant-api03-example')
+    probe, _ = _probe_stub(ProfileValidationResult(ok=True))
+    env.setattr(ai_readiness, 'verify_key_via_models', probe)
+    assert await _after_startup_check() is True
+
+
+async def test_env_key_unreachable_keeps_cli_answer(env, tmp_path):
+    # Conservative: an endpoint that cannot answer must not become a
+    # new way to nag a working setup — the CLI's answer stands.
+    _use_cli(env, tmp_path, ENV_KEY_LOGGED_IN)
+    env.setenv('ANTHROPIC_API_KEY', 'sk-ant-api03-example')
+    probe, _ = _probe_stub(
+        ProfileValidationResult(ok=False, code='unreachable', error='x')
+    )
+    env.setattr(ai_readiness, 'verify_key_via_models', probe)
+    assert await _after_startup_check() is True
+
+
+async def test_oauth_login_is_trusted_without_probe(env, tmp_path):
+    # A claude.ai OAuth login is a real login — no key to verify.
+    _use_cli(env, tmp_path, LOGGED_IN)
+    probe, calls = _probe_stub(ProfileValidationResult(ok=True))
+    env.setattr(ai_readiness, 'verify_key_via_models', probe)
+    assert await _after_startup_check() is True
+    assert not calls
+
+
+async def test_invisible_env_credential_is_trusted(env, tmp_path):
+    # authMethod says oauth_token but nothing is server-visible (the
+    # CLI keeps the key in its own settings.json, cc-switch style):
+    # there is nothing to probe, the CLI's answer stands.
+    _use_cli(env, tmp_path, ENV_TOKEN_LOGGED_IN)
+    probe, calls = _probe_stub(ProfileValidationResult(ok=True))
+    env.setattr(ai_readiness, 'verify_key_via_models', probe)
+    assert await _after_startup_check() is True
+    assert not calls
 
 
 async def test_mock_cli_is_ready(env):

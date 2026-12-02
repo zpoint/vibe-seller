@@ -278,7 +278,6 @@ class FakeAgent(AIAgentBackend):
         prompt: str,
         system_extra: str = '',
         mode: str = 'execute',
-        on_event=None,
         profile_id: str = 'default',
         message_history: list[dict] | None = None,
         no_store: bool = False,

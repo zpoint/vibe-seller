@@ -6,7 +6,7 @@ import logging
 import shutil
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import store_platforms, telemetry
@@ -30,7 +30,6 @@ from app.browser.ziniao_startup import ZiniaoAccountConflictError
 from app.database import get_db
 from app.loop_lock import LoopLock
 from app.models.browser_session import BrowserSession
-from app.models.event import Event
 from app.models.schedule import Schedule
 from app.models.store import Store
 from app.models.store_email_link import StoreEmailLink
@@ -524,11 +523,6 @@ async def _delete_store(
 
     # Delete tasks belonging to this store
     await db.execute(delete(Task).where(Task.store_id == store_id))
-    # Nullify event references (preserve history)
-    await db.execute(
-        update(Event).where(Event.store_id == store_id).values(store_id=None)
-    )
-
     slug = store.slug
     age_days: float | None = None
     if store.created_at:

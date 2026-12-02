@@ -11,7 +11,7 @@ import type { ConversationItem } from '../types'
 
 type T = (key: string, opts?: Record<string, unknown>) => string
 
-export type Category =
+type Category =
   | 'read' | 'search' | 'edit' | 'run' | 'browse' | 'web'
   | 'agent' | 'todo' | 'skill' | 'tools' | 'ask' | 'plan' | 'mcp' | 'other'
 

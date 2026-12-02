@@ -87,16 +87,19 @@ them to it.
 
 Every later task trusts what `knowledge/` and `stores/<slug>/` say.
 Once your result is recorded, and before you end the turn, update them
-through `vibe_seller_write_workspace_file` — the deliverable never
-waits on this:
+— the deliverable never waits on this. Change only what you mean to:
+`vibe_seller_append_workspace_file` adds, `vibe_seller_edit_workspace_file`
+replaces one passage, `vibe_seller_delete_workspace_lines` drops lines,
+and the rest of the file stays as it is.
 
-- When what you see contradicts a note you read, rewrite that line in
-  place so it states only the current fact. Leave out the old value,
-  "was stale" remarks and verification dates: a later reader skims for
-  the answer, and a wrong value still in the file is one it may pick up.
+- When what you see contradicts a note you read, change that line in
+  place (edit) so it states only the current fact. Leave out the old
+  value, "was stale" remarks and verification dates: a later reader
+  skims for the answer, and a wrong value still in the file is one it
+  may pick up.
 - When you learn something a different task would need on its first
   try (a page path, a UI quirk, a gotcha behind a failed attempt, a
-  business rule or standard the user stated), add it to the existing
+  business rule or standard the user stated), append it to the existing
   file on that topic: `stores/<slug>/...` for one store,
   `knowledge/notes.md` for several. Skip what a skill or catalog file
   already says.
@@ -108,6 +111,9 @@ waits on this:
   it goes stale and then misleads a later task over the skill. When you
   read such a note, trust the skill and delete the note. If a check
   surprised you, say so in your result.
+- A refusal is never a gotcha to route around. Do not write down a way
+  past one (moving a refused path into a script, another tool for the
+  same file): the note would teach every later task to evade the check.
 - `knowledge/project/` and built-in skills are read-only. If one is
   wrong, note the file, the fix and your evidence under
   `## Skill follow-ups` in `stores/<slug>/notes.md` and mention it in

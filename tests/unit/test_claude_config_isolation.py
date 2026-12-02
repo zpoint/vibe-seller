@@ -16,7 +16,6 @@ owns the contract; these tests pin how every launch composes it:
 """
 
 import asyncio
-from contextlib import asynccontextmanager
 import json
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
@@ -173,21 +172,6 @@ class TestMcpFlags:
 # ── the task agent launch ───────────────────────────────────────────
 
 
-def _fake_db_session():
-    fake_db = AsyncMock()
-    result = MagicMock()
-    result.scalars.return_value.first.return_value = MagicMock(
-        id='bot', role='ai_bot'
-    )
-    fake_db.execute = AsyncMock(return_value=result)
-
-    @asynccontextmanager
-    async def _ctx():
-        yield fake_db
-
-    return _ctx
-
-
 def _fake_exec(captured: list):
     async def fake_exec(*args, **kwargs):
         captured.extend(args)
@@ -244,7 +228,6 @@ def _patch_launch(monkeypatch, tmp_path, claude_home, load_global):
         staticmethod(lambda pid: load_global),
     )
     monkeypatch.setattr(mcp_mod, 'read_mcp_config', lambda: {'mcpServers': {}})
-    monkeypatch.setattr(cb_mod, 'async_session', _fake_db_session())
     monkeypatch.setattr(
         mcp_mod,
         'atomic_write_json',

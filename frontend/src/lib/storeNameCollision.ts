@@ -1,7 +1,7 @@
 import type { Store } from '../types'
 
 /** The ASCII folder-name residue used by the server's create/rename guard. */
-export function storeNameSlug(name: string): string {
+function storeNameSlug(name: string): string {
   return name
     .toLowerCase()
     .replace(/[^a-z0-9_-]/g, '-')

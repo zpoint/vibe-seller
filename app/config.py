@@ -14,10 +14,6 @@ VIBE_SELLER_DIR = Path(
     os.environ.get('VIBE_HOME') or str(Path.home() / '.vibe-seller')
 )
 DEMO_MODE = os.environ.get('VIBE_DEMO_MODE', '').lower() in ('1', 'true', 'yes')
-DEMO_AMAZON_BASE = (
-    os.environ.get('VIBE_DEMO_AMAZON_BASE') or 'http://127.0.0.1:8866'
-)
-
 DATA_DIR = VIBE_SELLER_DIR / 'data'
 
 # Frontend assets live in two places depending on install mode:

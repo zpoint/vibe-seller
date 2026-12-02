@@ -41,7 +41,7 @@ export interface ChatBotSummary {
   updated_at: string
 }
 
-export interface ChatBot extends Omit<ChatBotSummary, 'webhook_url_masked' | 'has_secret' | 'can_send_file' | 'keyword'> {
+interface ChatBot extends Omit<ChatBotSummary, 'webhook_url_masked' | 'has_secret' | 'can_send_file' | 'keyword'> {
   webhook_url: string
   secret: string | null
   keyword: string | null

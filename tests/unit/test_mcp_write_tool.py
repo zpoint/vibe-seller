@@ -48,3 +48,49 @@ class TestWriteWorkspaceFile:
             )
             data = json.loads(result)
             assert 'error' in data
+
+
+class TestAppendAndEdit:
+    @pytest.mark.asyncio
+    async def test_append_calls_the_append_route(self):
+        with patch(
+            'app.mcp_server.call_api',
+            new_callable=AsyncMock,
+            return_value={'status': 'ok', 'line_count': 3},
+        ) as mock_api:
+            await handle_tool_call(
+                'vibe_seller_append_workspace_file',
+                {'path': 'knowledge/notes.md', 'content': '### New\nx'},
+            )
+        method, url, body = mock_api.await_args.args
+        assert method == 'POST'
+        assert url.startswith(
+            '/api/workspace/file/append?path=knowledge/notes.md'
+        )
+        assert body == {'content': '### New\nx'}
+
+    @pytest.mark.asyncio
+    async def test_edit_calls_the_edit_route(self):
+        with patch(
+            'app.mcp_server.call_api',
+            new_callable=AsyncMock,
+            return_value={'status': 'ok'},
+        ) as mock_api:
+            await handle_tool_call(
+                'vibe_seller_edit_workspace_file',
+                {
+                    'path': 'stores/acme/notes.md',
+                    'old_string': 'margin: 40',
+                    'new_string': 'margin: 35',
+                },
+            )
+        method, url, body = mock_api.await_args.args
+        assert method == 'POST'
+        assert url.startswith(
+            '/api/workspace/file/edit?path=stores/acme/notes.md'
+        )
+        assert body == {
+            'old_string': 'margin: 40',
+            'new_string': 'margin: 35',
+            'replace_all': False,
+        }

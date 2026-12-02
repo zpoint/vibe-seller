@@ -14,9 +14,9 @@ import pytest
 from sqlalchemy import select
 
 from app.config import VIBE_SELLER_DIR
+import app.database as db_mod
 from app.models.store import Store
 from app.models.task import Task
-import app.routers.tasks as tasks_mod
 from tests.workflow.conftest import wait_for_task
 
 pytestmark = pytest.mark.workflow
@@ -27,7 +27,7 @@ async def _create(client, name, **extra):
 
 
 async def _slug_of(store_id: str) -> str | None:
-    async with tasks_mod.async_session() as db:
+    async with db_mod.async_session() as db:
         store = await db.get(Store, store_id)
         return store.slug if store else None
 
@@ -198,7 +198,7 @@ class TestDeleteAndRecreate:
         assert r.status_code == 404
         listed = (await admin_client.get('/api/stores')).json()
         assert sid not in {s['id'] for s in listed}
-        async with tasks_mod.async_session() as db:
+        async with db_mod.async_session() as db:
             assert await db.get(Store, sid) is None
             left = await db.execute(select(Task).where(Task.store_id == sid))
             assert left.scalars().all() == []

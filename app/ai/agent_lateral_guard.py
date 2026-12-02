@@ -442,9 +442,6 @@ def _bh_tmp_re_for(home: str) -> str:
     return re.escape(home) + r'/bh-tmp/(?![^/\s\'"]*(?:{owned}))'
 
 
-HOME_BARE_RE = _home_bare_re(_NORM_HOME)
-
-
 def home_bare_re() -> re.Pattern:
     """The bare-home regex, read at CALL time (test seam — a direct
     ``from … import`` freezes the module-level original)."""

@@ -17,7 +17,6 @@ interface TaskUIConfig {
   showResult: boolean
   showModeToggle: boolean
   showPlanConfirm: boolean // also requires plan_mode=true
-  canWake: boolean // wake a waiting task
 }
 
 export const TASK_UI: Record<TaskStatus, TaskUIConfig> = {
@@ -30,7 +29,6 @@ export const TASK_UI: Record<TaskStatus, TaskUIConfig> = {
     showResult: false,
     showModeToggle: true,
     showPlanConfirm: false,
-    canWake: false,
   },
   queued: {
     isExecutePhase: false,
@@ -41,7 +39,6 @@ export const TASK_UI: Record<TaskStatus, TaskUIConfig> = {
     showResult: false,
     showModeToggle: true,
     showPlanConfirm: false,
-    canWake: false,
   },
   designing: {
     isExecutePhase: false,
@@ -52,7 +49,6 @@ export const TASK_UI: Record<TaskStatus, TaskUIConfig> = {
     showResult: false,
     showModeToggle: true,
     showPlanConfirm: false,
-    canWake: false,
   },
   planned: {
     isExecutePhase: false,
@@ -63,7 +59,6 @@ export const TASK_UI: Record<TaskStatus, TaskUIConfig> = {
     showResult: false,
     showModeToggle: true,
     showPlanConfirm: true,
-    canWake: false,
   },
   running: {
     isExecutePhase: true,
@@ -74,7 +69,6 @@ export const TASK_UI: Record<TaskStatus, TaskUIConfig> = {
     showResult: false,
     showModeToggle: true,
     showPlanConfirm: false,
-    canWake: false,
   },
   waiting: {
     isExecutePhase: true,
@@ -85,7 +79,6 @@ export const TASK_UI: Record<TaskStatus, TaskUIConfig> = {
     showResult: true,
     showModeToggle: true,
     showPlanConfirm: false,
-    canWake: true,
   },
   completed: {
     isExecutePhase: true,
@@ -96,7 +89,6 @@ export const TASK_UI: Record<TaskStatus, TaskUIConfig> = {
     showResult: true,
     showModeToggle: true,
     showPlanConfirm: false,
-    canWake: false,
   },
   failed: {
     isExecutePhase: true,
@@ -107,7 +99,6 @@ export const TASK_UI: Record<TaskStatus, TaskUIConfig> = {
     showResult: false,
     showModeToggle: true,
     showPlanConfirm: false,
-    canWake: false,
   },
 }
 

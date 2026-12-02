@@ -205,9 +205,10 @@ value, or no audit to execute against — see
   them with `key: value` lines in `stores/<slug>/notes.md`. The tuning
   references are defaults for what the user left open: a margin, goal or
   standard the user states applies to this task. A notes line changes
-  what the server checks on every later run, so write one (with
-  `vibe_seller_write_workspace_file`) only when the user states it as
-  their standard for every run.
+  what the server checks on every later run, so add one (append it with
+  `vibe_seller_append_workspace_file`, or change an existing key's line
+  with `vibe_seller_edit_workspace_file`) only when the user states it
+  as their standard for every run.
 - **Check the field's valid range before proposing a value** (e.g.
   placement modifiers are 0% to +900%, increase-only).
 - **By default, what drives orders is protected from cuts** — see

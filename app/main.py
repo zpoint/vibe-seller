@@ -17,7 +17,6 @@ from app.ai.skill_gate_loader import preload_skill_gates
 from app.api_token_scope import ApiTokenScopeMiddleware
 from app.browser import chromium_engine
 from app.browser.manager import browser_manager
-from app.channels import wecom_channel as wecom_channel  # registers channel
 from app.cli_integrations import gws_legacy, manager as cli_manager
 from app.cli_integrations.login import login_manager as cli_login_manager
 from app.config import (
@@ -28,10 +27,6 @@ from app.config import (
 )
 from app.database import async_session, init_db
 from app.env_options import Options
-from app.events_system.backends import (  # registers backends
-    dida365 as dida365,
-    google_calendar as google_calendar,
-)
 from app.interactive_only import InteractiveOnlyMiddleware
 from app.logging_setup import build_file_handler
 from app.models.app_settings import AppSettings
@@ -49,7 +44,6 @@ from app.routers.attachments import router as attachments_router
 from app.routers.auth import router as auth_router
 from app.routers.browser import router as browser_router
 from app.routers.browser_vendors import router as browser_vendors_router
-from app.routers.channels import router as channels_router
 from app.routers.chat_bots import router as chat_bots_router
 from app.routers.cli_integrations import router as cli_integrations_router
 from app.routers.cron import router as cron_router
@@ -59,8 +53,6 @@ from app.routers.dida365_oauth import (
     router as dida365_oauth_router,
 )
 from app.routers.email_accounts import router as email_accounts_router
-from app.routers.email_polling import router as email_polling_router
-from app.routers.events import router as events_router
 from app.routers.profiles import router as profiles_router
 from app.routers.schedule_review import router as schedule_review_router
 from app.routers.schedules import router as schedules_router
@@ -456,13 +448,11 @@ app.include_router(task_mailboxes_router)
 app.include_router(telemetry_router)
 app.include_router(browser_router)
 app.include_router(sse_router)
-app.include_router(events_router)
 app.include_router(screenshots_router)
 app.include_router(secrets_router)
 app.include_router(attachments_router)
 app.include_router(workspace_router)
 app.include_router(skill_uploads_router)
-app.include_router(channels_router)
 app.include_router(cron_router)
 # Before schedules_router: GET /api/schedules/attention must not be
 # captured by GET /api/schedules/{schedule_id}.
@@ -471,7 +461,6 @@ app.include_router(schedules_router)
 app.include_router(ziniao_accounts_router)
 app.include_router(browser_vendors_router)
 app.include_router(email_accounts_router)
-app.include_router(email_polling_router)
 app.include_router(profiles_router)
 app.include_router(dida365_oauth_router)
 app.include_router(ws_assistant_router)

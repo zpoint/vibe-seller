@@ -21,7 +21,7 @@ export interface RawMessage {
  * card. Used by the history rebuild and the live SSE path alike, so a
  * reload and a live view agree.
  */
-export function appendResult(
+function appendResult(
   items: ConversationItem[],
   item: ConversationItem & { type: 'result' },
 ): ConversationItem[] {

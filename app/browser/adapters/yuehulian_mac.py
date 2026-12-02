@@ -168,12 +168,6 @@ class MacProcessLayer:
             return False
         return True
 
-    def kernel_user_data_dirs(self) -> list[str]:
-        """``--user-data-dir`` of every running YueHuLian kernel."""
-        return sorted({
-            udd for udd in (_udd_of(p.args) for p in _kernel_processes()) if udd
-        })
-
     def terminate_kernels(self, user_data_dir: str) -> list[int]:
         """Kill leftover kernels bound to one env's user-data-dir.
 

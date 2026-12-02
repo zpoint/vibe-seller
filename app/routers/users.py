@@ -10,8 +10,6 @@ from app.auth import require_admin
 from app.database import get_db
 from app.models.api_token import ApiToken
 from app.models.email_account import EmailAccount
-from app.models.event import Event
-from app.models.event_activity import EventActivity
 from app.models.schedule import Schedule
 from app.models.task import Task
 from app.models.user import User
@@ -157,14 +155,6 @@ async def delete_user(
         update(EmailAccount)
         .where(EmailAccount.created_by == user_id)
         .values(created_by=admin.id)
-    )
-    await db.execute(
-        update(Event).where(Event.created_by == user_id).values(created_by=None)
-    )
-    await db.execute(
-        update(EventActivity)
-        .where(EventActivity.user_id == user_id)
-        .values(user_id=None)
     )
     # A deleted user's credentials die with them. The tokens cannot
     # authenticate any more (the owner is gone), but leaving the rows

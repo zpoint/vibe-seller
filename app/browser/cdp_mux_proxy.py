@@ -161,7 +161,6 @@ class CDPMuxProxy(_UpstreamMixin, _RoutingMixin):
 
         # Upstream connection to browser
         self._upstream: websockets.ClientConnection | None = None
-        self._upstream_lock = asyncio.Lock()
         # Identity of the upstream browser (the GUID from its
         # webSocketDebuggerUrl), recorded at first connect and compared
         # on every reconnect — see ``_connect_upstream``. A port

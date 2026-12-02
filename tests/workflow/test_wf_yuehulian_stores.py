@@ -12,16 +12,16 @@ import pytest
 
 from app.browser.inject.client import StoreRef
 from app.browser.inject.errors import ClientNotRunning, LoginRequired
+import app.database as db_mod
 from app.models.app_settings import AppSettings
 from app.models.store import Store
-import app.routers.tasks as tasks_mod
 from app.utils.crypto import decrypt_password
 
 pytestmark = pytest.mark.workflow
 
 
 async def _add_yuehulian_store(name='yhl-store'):
-    async with tasks_mod.async_session() as db:
+    async with db_mod.async_session() as db:
         db.add(Store(name=name, browser_backend='yuehulian'))
         await db.commit()
 
@@ -115,7 +115,7 @@ async def test_credentials_password_stored_encrypted(admin_client):
             'password': 'plaintext-secret',
         },
     )
-    async with tasks_mod.async_session() as db:
+    async with db_mod.async_session() as db:
         row = await db.get(AppSettings, 'yuehulian_password')
     assert row.value != 'plaintext-secret'  # encrypted at rest
     assert decrypt_password(row.value) == 'plaintext-secret'
@@ -163,7 +163,7 @@ async def test_resave_same_account_also_blocked_with_stores(admin_client):
     )
     assert r.status_code == 400
     assert json.loads(r.json()['detail'])['status'] == 'one_account'
-    async with tasks_mod.async_session() as db:
+    async with db_mod.async_session() as db:
         row = await db.get(AppSettings, 'yuehulian_password')
     assert decrypt_password(row.value) == 'pw1'  # unchanged — save refused
 

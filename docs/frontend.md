@@ -16,7 +16,6 @@ src/
     LoginPage.tsx             # Auth login form
     Sidebar.tsx               # Left sidebar: nav tabs, store list, workspace tree
     CreateTaskModal.tsx       # Task creation modal with file attachments
-    CreateEventModal.tsx      # Event creation modal
     CreateScheduleModal.tsx   # Schedule creation modal; wraps ScheduleForm, prefills timezone from /api/settings
     EditScheduleModal.tsx     # Schedule edit modal; wraps ScheduleForm, PUTs /api/schedules/:id
     ScheduleForm.tsx          # Shared controlled form for create/edit (one prompt box — the title is derived server-side, cadence, hour/minute selects, timezone)
@@ -25,7 +24,6 @@ src/
     AttentionBanner.tsx       # ONE top bar: replies > planner questions > task plans > schedule plans > expired workplace authorizations (admins only; opens Settings → Integrations at the platform row)
     ui/
       StatusBadge.tsx         # Task status pill
-      EventStatusBadge.tsx    # Event status pill
       StepIcon.tsx            # Step status icon
       CollapsibleSection.tsx  # Collapsible markdown section
       LanguageSwitcher.tsx    # EN/ZH toggle button
@@ -45,7 +43,6 @@ src/
       ThinkingBlock.tsx       # A lone thought: "Thinking..." + preview while streaming, its first line as narration once finished; WorkingIndicator fallback
   views/
     TasksView.tsx             # Task list + task detail + agent session
-    EventsView.tsx            # Event list + detail + activities
     WorkspaceView.tsx         # File editor + history viewer
     WorkspaceAssistantView.tsx  # Workspace AI chat interface
     SettingsView.tsx          # Stores, general, AI, email, account, integrations tabs (delegates to components/settings/*Panel.tsx)
@@ -71,14 +68,13 @@ src/
 └──────────┴──────────────┴─────────────────────────┘
 ```
 
-1. **Left sidebar** (`Sidebar.tsx`): Nav tabs (Tasks, Events, Workspace, Settings), store list, workspace file tree
-2. **Middle panel**: Task/event list for selected context + chat input
+1. **Left sidebar** (`Sidebar.tsx`): Nav tabs (Tasks, Workspace, Settings), store list, workspace file tree
+2. **Middle panel**: Task list for selected context + chat input
 3. **Right panel**: Conversation-first task detail — a unified scrollable timeline in which each run of the agent's thinking + tool calls folds into one line saying what was done (expand for the steps), with each plan version (via `PlanCard`) at the point it was written and an `ExecutionSeparator` right after the current plan, between the agent/user messages (via `MessageBubble`), with a chat input at the bottom. A plan is shown in full only while it waits for the user's confirmation (status `planned`, review mode, not a schedule); otherwise it is one line (`Plan v2 · Plan updated · Revised from v1 · View plan ›`) the user can open and hide. A turn whose `result` is empty (a turn-end signal with nothing to say) draws no result card. Header shows step progress bar (`Step 2/5 ●●○○○`) clickable to scroll to plan. Both the header counter and the PlanCard step list use `TodoWrite` items as the single source of truth for step progress.
 
 ## Views
 
 - **TasksView**: Sub-tabs (One-time / Scheduled / Patrol), task list, conversation-first task detail rendered via `ConversationStream`
-- **EventsView**: Event list with status filters, event detail with activity timeline
 - **WorkspaceView**: File editor for knowledge/skills files, file history viewer
 - **WorkspaceAssistantView**: AI chat for workspace organization (default when entering Workspace)
 - **SettingsView**: Tabbed settings — Stores, General (cross-cutting defaults: default execution mode [Auto/Review segmented control], task retention, max concurrency, default schedule timezone via `TimezoneSelect`, fanout/single schedule default, telemetry opt-out), AI (backend status + AI profiles), Email (email accounts), Account (auth toggle, profile, password, users), Integrations (API keys first — `ApiTokensPanel.tsx`, personal API keys for external agents: list, mint with a name and expiry [never by default], revoke behind a confirm; the plaintext is shown once, in `ApiTokenCreatedModal.tsx`, next to copy-paste configs for Claude Code / Codex / WorkBuddy / Qoder / Hermes Agent / Pi built by `lib/apiTokenSnippets.ts` — then Google Workspace toggle with prereq check, chat bots (WeCom/DingTalk/Feishu/Slack, `ChatBotSection.tsx` — live platform badge from `/api/chat-bots/platforms`, and a per-platform security section built ONLY from the registry's `security_options`/`security_required`: DingTalk requires at least one of 加签 / 自定义关键词 / IP 地址段, Feishu offers the same three all-optional, WeCom/Slack show none — each ticked option reveals its own field; the edit form holds the server's MASKS for the webhook URL + secret — untouched means keep, typing a new value replaces — and admins get Show/Copy buttons via `SecretReveal.tsx` → `POST /api/secrets/reveal`), Dida365/TickTick, then custom MCP servers — `CustomMcpPanel.tsx`: admins paste a vendor's MCP config and give it a name — required by the panel, any text (「西柚MCP」); the row shows that name and, when it differs, the ASCII key the AI's tool names use (derived from the domain), Save connects first and shows the tool list (a server that does not connect is not saved), and each row has Test / Turn off / Delete; config and connection errors arrive with codes the panel says in the UI language (`customMcp.configErrors.*`, `customMcp.reasons.*`), falling back to the server's sentence; members see the list only). Masked-secret handling is app-wide: the profile modal (`ProfileModal.tsx`) shows masked env keys, sends `profile_id` with the validate probe so untouched keys probe the stored secret, and offers admin reveal; the vision panel, email-account rows and the Ziniao account form (Sidebar) carry the same admin Show/Copy. Each tab's body is a separate `components/settings/*Panel.tsx` component. The `SettingsTab` union type is exported from `SettingsView.tsx` and reused by `App.tsx`; each tab has a URL slug in `lib/route.ts` (`ai` ↔ `aiAgent`); the retired `api-tokens` slug redirects to Integrations, where the API-key card lives.
@@ -349,7 +345,6 @@ missing from those maps has no docs section yet and shows no link.
 | `ws_assistant_message` | Append workspace assistant message |
 | `ws_assistant_turn_done` | TURN end — the assistant process lives across turns, so this is what clears `wsAssistantRunning` (composer back to Send, thinking indicator gone) and refreshes the workspace tree after the assistant's edits |
 | `ws_assistant_done` | PROCESS exit (stop/crash/EOF) — clears `wsAssistantRunning` too, as the backstop so the flag has one clear rule |
-| `event_created` / `event_updated` | Refresh event list |
 
 ## Development
 
