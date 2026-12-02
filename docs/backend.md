@@ -236,14 +236,25 @@ Decides whether the UI asks a user to set up AI before creating a task
   `settings.json` as cc-switch writes it, Bedrock/Vertex). The JSON is
   the verdict, not the exit code (it exits 1 when logged out); a
   missing CLI, a timeout (10 s, the process is killed) or unparseable
-  output count as not logged in; or
-- **any profile other than `default` exists** (read on each request, so
-  adding a model counts at once, without a restart).
+  output count as not logged in. When the credential comes from the
+  env (`authMethod` `api_key` / `oauth_token`), `loggedIn` is not
+  trusted on its own — the CLI reports it for any env key, however
+  bogus — so the key is checked with a model-free `GET /v1/models`
+  against the env's effective base URL: only an auth rejection
+  (401/403) overturns `loggedIn`; an endpoint that cannot answer keeps
+  the CLI's answer. A claude.ai login is trusted as before; or
+- **another AI is configured** (read on each request, so adding a
+  model counts at once, without a restart): a profile with its own
+  `ANTHROPIC_BASE_URL`, or a native-Claude profile (no base URL) whose
+  key has Anthropic's `sk-ant-` shape. A provider key pasted without
+  picking the provider (so with no base URL) does not count — that is
+  native Claude with a key that cannot work there, and the save probe
+  (below) refuses it too.
 
 Under `MOCK_CLI` it is always set up. A Claude Code login made after
 the server started counts only after a restart (or once a model is
-added). It checks that a setup is configured, not that it works: a
-wrong key still counts. Task creation is not checked.
+added). Beyond the two checks above it does not prove a setup works.
+Task creation is not checked.
 
 ## Profile Endpoint Validation (`ai/profile_validation.py`)
 
@@ -254,14 +265,15 @@ Every non-`default` profile routes the agent through an Anthropic-compatible end
 | Field | Meaning |
 |---|---|
 | `ok` | The gate the router/UI enforces. |
-| `code` | Stable machine-readable outcome: `ok`, `no_endpoint` (native Claude — no base URL, no-op pass), `missing_key`, `missing_model`, `unreachable`, `auth`, `not_found`, `http_error`, `protocol`. |
+| `code` | Stable machine-readable outcome: `ok`, `no_endpoint` (native Claude with no key — no-op pass), `not_claude_key` (a key with no base URL that is not Claude-shaped), `claude_key_rejected` / `claude_unreachable` (plain Claude rejected the key / could not be reached — distinct from a relay's `auth` / `unreachable`), `unverified` (a server-env relay that could not confirm the key — a pass), `placeholder`, `missing_key`, `missing_model`, `unreachable`, `auth`, `not_found`, `http_error`, `protocol`. |
 | `error` | Human-facing message, often the provider's own text (e.g. a retired model id) — the stale-model signal. |
 | `reported_model` | The `model` string the endpoint echoed back on success. Reveals silent fallbacks: lenient providers (e.g. MiniMax) 200 on an unknown model and report the real served model instead of rejecting. |
 
 Design notes:
 
 - Auth mirrors Claude Code so a pass here means a pass at runtime: `ANTHROPIC_AUTH_TOKEN` → `Authorization: Bearer`, `ANTHROPIC_API_KEY` → `x-api-key` (both if both set). The token is **never logged**.
-- No `ANTHROPIC_BASE_URL` → no-op pass (`no_endpoint`): the native-Claude/`default` shape has no third-party endpoint to probe.
+- No `ANTHROPIC_BASE_URL` and no key → no-op pass (`no_endpoint`): the OAuth native-Claude/`default` shape has no third-party endpoint to probe.
+- No `ANTHROPIC_BASE_URL` but a key → the key is used against plain Claude. A key without Anthropic's `sk-ant-` shape is refused before any network call (`not_claude_key` — the provider was not picked); a Claude-shaped key is checked with a model-free `GET /v1/models`, and a rejection (`claude_key_rejected`) or an unreachable endpoint (`claude_unreachable`) refuses the save. The add-model dialog shows its plain "your Claude key …" sentences for exactly these codes; an empty base URL field alone does not mean Claude. When the server env points the CLI at a relay instead, only the relay's explicit 401/403 refuses; anything unclear is `unverified`, a pass (relays often do not implement `/v1/models`).
 - `client` is injectable so unit tests drive it with an `httpx.MockTransport`.
 
 ### Wired into

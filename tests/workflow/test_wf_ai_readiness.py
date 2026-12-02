@@ -25,6 +25,10 @@ LOGGED_IN = 'print(\'{"loggedIn": true, "authMethod": "claude.ai"}\')'
 def cli(monkeypatch, tmp_path):
     """Install a stub ``claude`` answering with ``body``."""
     monkeypatch.delenv('MOCK_CLI', raising=False)
+    # The readiness rules read the effective base URL from the machine
+    # env — scrub it so a dev machine running Claude through a relay
+    # cannot leak into the verdicts.
+    monkeypatch.delenv('ANTHROPIC_BASE_URL', raising=False)
     ai_readiness.reset()
 
     def install(body: str):
@@ -72,6 +76,46 @@ async def test_adding_a_model_ends_the_prompt(admin_client, cli):
                 'ANTHROPIC_AUTH_TOKEN': 'sk-test',
                 'ANTHROPIC_MODEL': 'deepseek-chat',
             },
+        },
+    )
+    assert r.status_code == 200, r.text
+    assert await _ready(admin_client) is True
+
+
+async def test_provider_key_without_base_url_does_not_end_the_prompt(
+    admin_client, cli
+):
+    # The field bug: a provider key pasted with no base URL is native
+    # Claude with a key that cannot work there. Saving it through the
+    # same API the add-model dialog uses must NOT flip readiness — the
+    # prompt stays and the user is told to set up AI.
+    cli(LOGGED_OUT)
+    await ai_readiness.run_startup_check()
+    assert await _ready(admin_client) is False
+    r = await admin_client.post(
+        '/api/profiles',
+        json={
+            'id': 'my-model',
+            'name': 'My Model',
+            'env': {'ANTHROPIC_AUTH_TOKEN': 'sk-test-123'},
+        },
+    )
+    assert r.status_code == 200, r.text
+    assert await _ready(admin_client) is False
+
+
+async def test_claude_key_without_base_url_ends_the_prompt(admin_client, cli):
+    # A real Anthropic key (sk-ant-…) on the native endpoint works —
+    # readiness turns true without a base URL or a login.
+    cli(LOGGED_OUT)
+    await ai_readiness.run_startup_check()
+    assert await _ready(admin_client) is False
+    r = await admin_client.post(
+        '/api/profiles',
+        json={
+            'id': 'claude-key',
+            'name': 'Claude Key',
+            'env': {'ANTHROPIC_API_KEY': 'sk-ant-api03-example'},
         },
     )
     assert r.status_code == 200, r.text

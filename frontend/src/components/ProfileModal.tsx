@@ -7,6 +7,7 @@ import { ProfileModalPresets } from './ProfileModalPresets'
 import { effectiveWindowLabel } from './contextWindow'
 import { localizePresets } from './presetI18n'
 import { SecretReveal } from './SecretReveal'
+import { validationFailureMessage } from '../lib/validationSentence'
 
 interface Profile {
   id: string
@@ -388,8 +389,15 @@ function ProfileForm({
         ...(editingProfile ? { profile_id: editingProfile.id } : {}),
       })
       if (!res.ok) {
+        // Keyed-native-Claude outcomes show their plain sentence
+        // ALONE; other failures keep the prefix + provider message.
         setError(
-          `${t('profiles.validationFailed')}: ${res.error || ''}`.trim()
+          validationFailureMessage(
+            t,
+            i18n,
+            res.code,
+            res.error,
+          ),
         )
         // The usual culprit (base URL) lives in Advanced — reveal it.
         setShowAdvanced(true)
