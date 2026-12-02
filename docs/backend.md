@@ -265,7 +265,7 @@ Every non-`default` profile routes the agent through an Anthropic-compatible end
 | Field | Meaning |
 |---|---|
 | `ok` | The gate the router/UI enforces. |
-| `code` | Stable machine-readable outcome: `ok`, `no_endpoint` (native Claude with no key — no-op pass), `not_claude_key` (a key with no base URL that is not Claude-shaped), `unverified` (a server-env relay that could not confirm the key — a pass), `placeholder`, `missing_key`, `missing_model`, `unreachable`, `auth`, `not_found`, `http_error`, `protocol`. |
+| `code` | Stable machine-readable outcome: `ok`, `no_endpoint` (native Claude with no key — no-op pass), `not_claude_key` (a key with no base URL that is not Claude-shaped), `claude_key_rejected` / `claude_unreachable` (plain Claude rejected the key / could not be reached — distinct from a relay's `auth` / `unreachable`), `unverified` (a server-env relay that could not confirm the key — a pass), `placeholder`, `missing_key`, `missing_model`, `unreachable`, `auth`, `not_found`, `http_error`, `protocol`. |
 | `error` | Human-facing message, often the provider's own text (e.g. a retired model id) — the stale-model signal. |
 | `reported_model` | The `model` string the endpoint echoed back on success. Reveals silent fallbacks: lenient providers (e.g. MiniMax) 200 on an unknown model and report the real served model instead of rejecting. |
 
@@ -273,7 +273,7 @@ Design notes:
 
 - Auth mirrors Claude Code so a pass here means a pass at runtime: `ANTHROPIC_AUTH_TOKEN` → `Authorization: Bearer`, `ANTHROPIC_API_KEY` → `x-api-key` (both if both set). The token is **never logged**.
 - No `ANTHROPIC_BASE_URL` and no key → no-op pass (`no_endpoint`): the OAuth native-Claude/`default` shape has no third-party endpoint to probe.
-- No `ANTHROPIC_BASE_URL` but a key → the key is used against plain Claude. A key without Anthropic's `sk-ant-` shape is refused before any network call (`not_claude_key` — the provider was not picked); a Claude-shaped key is checked with a model-free `GET /v1/models`, and a rejection or an unreachable endpoint refuses the save. When the server env points the CLI at a relay instead, only the relay's explicit 401/403 refuses; anything unclear is `unverified`, a pass (relays often do not implement `/v1/models`).
+- No `ANTHROPIC_BASE_URL` but a key → the key is used against plain Claude. A key without Anthropic's `sk-ant-` shape is refused before any network call (`not_claude_key` — the provider was not picked); a Claude-shaped key is checked with a model-free `GET /v1/models`, and a rejection (`claude_key_rejected`) or an unreachable endpoint (`claude_unreachable`) refuses the save. The add-model dialog shows its plain "your Claude key …" sentences for exactly these codes; an empty base URL field alone does not mean Claude. When the server env points the CLI at a relay instead, only the relay's explicit 401/403 refuses; anything unclear is `unverified`, a pass (relays often do not implement `/v1/models`).
 - `client` is injectable so unit tests drive it with an `httpx.MockTransport`.
 
 ### Wired into

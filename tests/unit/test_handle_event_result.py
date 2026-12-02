@@ -1264,3 +1264,31 @@ class TestNotLoggedInRunEndToEnd:
         )
         assert session._error_category == 'claude_not_logged_in'
         assert session._is_error_result is True
+
+    async def test_planning_phase_failure_gets_the_same_category(
+        self, _row_db, monkeypatch
+    ):
+        # A plan-review task that fails before ExitPlanMode never sets
+        # _result_text (only execute-phase results do): the category
+        # must still come from the CLI's line in the last result event.
+        monkeypatch.setattr(stream_mod, 'async_session', _row_db)
+        session = AgentSession(
+            task_id='task-cred-result',
+            prompt='hi',
+            mode='plan_then_execute',
+        )
+        session._proc = _ExitingProc(
+            b'{"type":"result","result":"Not logged in \xc2\xb7 Please'
+            b' run /login","is_error":true}\n'
+        )
+
+        async def _mock_emit(role, content):
+            pass
+
+        with (
+            patch.object(session, '_emit_message', _mock_emit),
+            patch.object(session, '_save_result', AsyncMock()),
+        ):
+            await asyncio.wait_for(session._stream_output(), timeout=5.0)
+
+        assert session._error_category == 'claude_not_logged_in'

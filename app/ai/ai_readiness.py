@@ -169,9 +169,15 @@ def _counts_as_other_ai(profile: dict) -> bool:
     env = profile.get('env') or {}
     if (env.get('ANTHROPIC_BASE_URL') or '').strip():
         return True
-    return effective_base_url(env) == NATIVE_CLAUDE_BASE_URL and (
-        has_anthropic_key_shape(env)
-    )
+    if effective_base_url(env) != NATIVE_CLAUDE_BASE_URL:
+        # A key-only profile on a machine whose env points the CLI at a
+        # relay: the key belongs to the relay (its shape says nothing),
+        # and the save probe already accepted it there.
+        return any(
+            (env.get(k) or '').strip()
+            for k in ('ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY')
+        )
+    return has_anthropic_key_shape(env)
 
 
 def _other_ai_configured() -> bool:

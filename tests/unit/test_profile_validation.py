@@ -255,7 +255,7 @@ async def test_claude_shaped_key_without_base_url_probes_models(
     assert captured['version'] == '2023-06-01'
 
 
-async def test_claude_shaped_key_rejected_by_models_is_auth(monkeypatch):
+async def test_claude_shaped_key_rejected_by_models_is_reported(monkeypatch):
     monkeypatch.delenv('ANTHROPIC_BASE_URL', raising=False)
 
     def handler(request):
@@ -269,7 +269,7 @@ async def test_claude_shaped_key_rejected_by_models_is_auth(monkeypatch):
         )
 
     assert not result.ok
-    assert result.code == 'auth'
+    assert result.code == 'claude_key_rejected'
 
 
 async def test_claude_shaped_key_unreachable_is_reported(monkeypatch):
@@ -284,7 +284,7 @@ async def test_claude_shaped_key_unreachable_is_reported(monkeypatch):
         )
 
     assert not result.ok
-    assert result.code == 'unreachable'
+    assert result.code == 'claude_unreachable'
 
 
 async def test_keyed_no_base_url_probes_the_machine_env_endpoint(

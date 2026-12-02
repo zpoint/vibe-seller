@@ -128,6 +128,19 @@ async def test_provider_key_without_base_url_does_not_end_prompt(env, tmp_path):
     assert await ai_readiness.ai_ready() is False
 
 
+async def test_key_only_profile_on_a_relay_machine_ends_prompt(env, tmp_path):
+    # The server env points the CLI at a relay: a key-only profile
+    # inherits it, its key belongs to the relay (its shape says
+    # nothing), and the save probe accepted it there — it counts.
+    _use_cli(env, tmp_path, LOGGED_OUT)
+    assert await _after_startup_check() is False
+    env.setenv('ANTHROPIC_BASE_URL', 'https://relay.example/anthropic')
+    ProfileManager.create_profile(
+        'relay-key', 'Relay Key', {'ANTHROPIC_AUTH_TOKEN': 'relay-token'}
+    )
+    assert await ai_readiness.ai_ready() is True
+
+
 async def test_claude_shaped_key_without_base_url_ends_prompt(env, tmp_path):
     # A real Anthropic key (sk-ant-…) on the native endpoint works — it
     # counts as set-up AI without a base URL.

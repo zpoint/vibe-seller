@@ -81,6 +81,16 @@ _PROBE_MAX_TOKENS = 64
 _TIMEOUT_SECONDS = 20.0
 
 
+# A key with no base URL checked against plain Claude: its rejection
+# and its unreachability are reported under their own codes (the
+# add-model dialog's plain "your Claude key …" sentences), distinct
+# from the same outcomes on a relay or a provider endpoint.
+_NATIVE_CODES = {
+    'auth': 'claude_key_rejected',
+    'unreachable': 'claude_unreachable',
+}
+
+
 def has_anthropic_key_shape(env: dict) -> bool:
     """True when one of ``env``'s credentials looks like Claude's own.
 
@@ -344,7 +354,14 @@ async def validate_profile_env(
                         f'{BASE_URL_KEY} of that provider.'
                     ),
                 )
-            return await verify_key_via_models(effective, env, client=client)
+            # Native Claude's own verdicts get their own codes, so the
+            # UI can say "your Claude key" only when it really was
+            # Claude that answered (a relay's 401 stays ``auth``).
+            result = await verify_key_via_models(effective, env, client=client)
+            native = _NATIVE_CODES.get(result.code)
+            if native:
+                result.code = native
+            return result
         # The effective endpoint is a server-env relay, so the key
         # belongs to the relay and its shape says nothing. Only the
         # relay's own rejection refuses the save — the same conservative

@@ -396,7 +396,6 @@ function ProfileForm({
             t,
             i18n,
             res.code,
-            !!getEnvValue(BASE_URL_KEY).trim(),
             res.error,
           ),
         )

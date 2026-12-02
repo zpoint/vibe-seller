@@ -207,9 +207,12 @@ class _StreamMixin(_TripwireMixin):
             # Categorize from the result text when events set no
             # category; the not-logged-in marker overrides (errors.py).
             if self._is_error_result:
+                # A planning-phase failure leaves _result_text empty
+                # (only execute-phase results set it): the last result
+                # event carries the CLI's line there.
                 self._error_category = terminal_error_category(
                     self._error_category,
-                    self._result_text,
+                    self._result_text or self._last_result_event,
                     fatal_error=bool(self._fatal_error),
                 )
 

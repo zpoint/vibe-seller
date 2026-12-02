@@ -8,27 +8,17 @@
 // "connection test failed" prefix with the provider's own message.
 
 /** The sentence key for a code, when it has one. */
+// Only the server knows whether plain Claude answered (an empty base
+// URL in the form may still inherit a relay from the server env), so
+// the keyed-native-Claude outcomes have their own codes.
 const CODE_SENTENCE_KEYS: Record<string, string> = {
   not_claude_key: 'profiles.validationNotClaudeKey',
+  claude_key_rejected: 'profiles.validationClaudeKeyRejected',
+  claude_unreachable: 'profiles.validationClaudeUnreachable',
 }
 
-/** The keyed-native-Claude codes: no base URL in the form, so ``auth``
- *  and ``unreachable`` mean the Claude key was rejected / Claude could
- *  not be reached — the plain-sentence cases. */
-function plainSentenceKey(
-  code: string | undefined,
-  hasBaseUrl: boolean,
-): string {
-  if (code !== undefined && CODE_SENTENCE_KEYS[code]) {
-    return CODE_SENTENCE_KEYS[code]
-  }
-  if (!hasBaseUrl && code === 'auth') {
-    return 'profiles.validationClaudeKeyRejected'
-  }
-  if (!hasBaseUrl && code === 'unreachable') {
-    return 'profiles.validationClaudeUnreachable'
-  }
-  return ''
+function plainSentenceKey(code: string | undefined): string {
+  return (code !== undefined && CODE_SENTENCE_KEYS[code]) || ''
 }
 
 /** The complete error-box message for a failed save-probe, in the UI's
@@ -39,10 +29,9 @@ export function validationFailureMessage(
   t: (key: string) => string,
   i18n: { exists: (key: string) => boolean },
   code: string | undefined,
-  hasBaseUrl: boolean,
   fallback: string | undefined,
 ): string {
-  const key = plainSentenceKey(code, hasBaseUrl)
+  const key = plainSentenceKey(code)
   if (key && i18n.exists(key)) return t(key)
   return `${t('profiles.validationFailed')}: ${fallback || ''}`.trim()
 }

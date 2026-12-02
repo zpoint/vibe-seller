@@ -287,7 +287,7 @@ describe('ProfileModal', () => {
   it('a rejected Claude key with no base URL shows its sentence ALONE', async () => {
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: false,
-      code: 'auth',
+      code: 'claude_key_rejected',
       error: 'Authentication failed (HTTP 401). Check the API key.',
     })
     renderModal()
@@ -313,7 +313,7 @@ describe('ProfileModal', () => {
   it('unreachable Claude with no base URL shows its sentence ALONE', async () => {
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: false,
-      code: 'unreachable',
+      code: 'claude_unreachable',
       error: 'Could not reach https://api.anthropic.com: timeout',
     })
     renderModal()
@@ -334,6 +334,37 @@ describe('ProfileModal', () => {
       )
       expect(box).not.toHaveTextContent('Connection test failed')
     })
+  })
+
+  it('a relay rejection with no base URL in the form keeps the prefix', async () => {
+    // An empty base URL field can still inherit a relay from the
+    // server env; a rejection there is the relay's ``auth``, not
+    // "your Claude key is invalid" — prefix + the relay's message.
+    ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ok: false,
+      code: 'auth',
+      error: 'bad relay key',
+    })
+    renderModal()
+
+    fireEvent.change(screen.getByPlaceholderText('e.g., MiniMax'), {
+      target: { value: 'My Model' },
+    })
+    fireEvent.change(
+      screen.getByPlaceholderText('Paste your provider API key'),
+      { target: { value: 'relay-token' } }
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() =>
+      expect(
+        screen.getByText(/Connection test failed.*bad relay key/)
+      ).toBeInTheDocument()
+    )
+    expect(
+      screen.queryByText(enTranslation.profiles.validationClaudeKeyRejected)
+    ).not.toBeInTheDocument()
   })
 
   it('another validation failure keeps the "connection test failed" prefix', async () => {
