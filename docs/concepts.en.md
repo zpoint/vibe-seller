@@ -90,4 +90,4 @@ Where to get keys and which preset to pick: [Configure AI Models](llm-keys.md).
 
 ---
 
-Ready? Go on to the [Quickstart](quickstart.md); if something breaks, the [FAQ](faq.md).
+Ready? Go on to the [Quickstart](quickstart.md); if something breaks, the FAQ section in the left menu.

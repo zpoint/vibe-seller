@@ -28,4 +28,4 @@ description: 加入 Vibe Seller 用户群和 Slack，或者在 GitHub 上反馈�
 4. **截图**：报错提示、任务详情页的截图。
 5. **日志**（可选）：服务日志在 `~/.vibe-seller/logs/` 目录下，例如 `backend_7777.log`（Windows 上是 `C:\Users\<你的用户名>\.vibe-seller\logs\`）。
 
-紫鸟绑定报错这类常见问题，可能已经有现成的解决办法，可以先看[常见问题](faq.md)。
+紫鸟绑定报错这类常见问题，可能已经有现成的解决办法，可以先看[紫鸟浏览器报错](faq-ziniao.md)。

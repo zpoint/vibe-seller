@@ -19,10 +19,12 @@ docs_dir: docs
 site_dir: site
 # docs/README.md is a GitHub-only index page; the site builds its own nav.
 # docs/requirements.txt pins the CI build deps — a build input, not site
-# content.
+# content. docs/_includes/ holds sections shown on several pages
+# (docs_includes.py) — never a page of its own.
 exclude_docs: |
   README.md
   requirements.txt
+  _includes/
 
 hooks:
   - docs_hooks.py
@@ -132,7 +134,7 @@ plugins:
             Cost & Model Choice: 费用与模型选择
             Login & Accounts: 登录与账号
             Deployment & Data: 部署与数据
-            All Questions: 全部问题
+            Ziniao Errors: 紫鸟浏览器报错
             Community & Feedback: 加入社区与问题反馈
             Integrations: 集成
             Overview: 集成总览
@@ -261,7 +263,7 @@ nav:
           - Cost & Model Choice: faq-cost.md
           - Login & Accounts: faq-login.md
           - Deployment & Data: faq-data.md
-          - All Questions: faq.md
+          - Ziniao Errors: faq-ziniao.md
       - Community & Feedback: community.md
   # English-only reference. The titles stay English in the Chinese build
   # too — see nav_translations.

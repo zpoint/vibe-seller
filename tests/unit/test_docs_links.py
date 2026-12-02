@@ -22,6 +22,8 @@ from urllib.parse import unquote
 
 import pytest
 
+from docs_includes import expand_includes
+
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / 'docs'
 SITE = 'https://docs.vibe-sellers.com/'
@@ -54,7 +56,8 @@ def _anchors(page: Path) -> set[str]:
     """Every anchor a link can land on in *page*."""
     anchors: set[str] = set()
     in_fence = False
-    for line in page.read_text(encoding='utf-8').splitlines():
+    text = expand_includes(page.read_text(encoding='utf-8'))
+    for line in text.splitlines():
         if _FENCE.match(line):
             in_fence = not in_fence
             continue
