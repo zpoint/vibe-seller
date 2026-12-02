@@ -12,7 +12,6 @@ dead-proxy blanks merged into that same payload, never a second flag.
 """
 
 import asyncio
-from contextlib import asynccontextmanager
 import json
 import os
 from unittest.mock import AsyncMock, MagicMock
@@ -25,22 +24,6 @@ from app.ai.claude_backend import AgentSession
 import app.ai.claude_backend_mcp as mcp_mod
 
 pytestmark = pytest.mark.unit
-
-
-def _make_fake_db_session():
-    fake_user = MagicMock()
-    fake_user.id = 'fake-bot-id'
-    fake_user.role = 'ai_bot'
-    fake_result = MagicMock()
-    fake_result.scalars.return_value.first.return_value = fake_user
-    fake_db = AsyncMock()
-    fake_db.execute = AsyncMock(return_value=fake_result)
-
-    @asynccontextmanager
-    async def _ctx():
-        yield fake_db
-
-    return _ctx
 
 
 def _make_fake_subprocess():
@@ -83,11 +66,6 @@ def _patch(monkeypatch, tmp_path, env: dict | None = None):
         staticmethod(lambda pid: False),
     )
     monkeypatch.setattr(mcp_mod, 'read_mcp_config', lambda: {'mcpServers': {}})
-    # raising=False: the launch path no longer imports the DB session;
-    # the patch re-arms as a tripwire if one ever comes back.
-    monkeypatch.setattr(
-        cb_mod, 'async_session', _make_fake_db_session(), raising=False
-    )
     monkeypatch.setattr(
         mcp_mod,
         'atomic_write_json',
