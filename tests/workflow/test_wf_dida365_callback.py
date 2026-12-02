@@ -49,15 +49,15 @@ def pending_connect(monkeypatch):
     saved = {}
     monkeypatch.setattr(
         oauth,
-        'load_backend_config',
-        lambda name: {
+        'load_dida365_config',
+        lambda: {
             'client_id': 'cid',
             'client_secret_enc': encrypt_password('secret'),
             'token_url': 'https://provider.invalid/oauth/token',
         },
     )
     monkeypatch.setattr(
-        oauth, 'save_backend_config', lambda name, cfg: saved.update(cfg)
+        oauth, 'save_dida365_config', lambda cfg: saved.update(cfg)
     )
     monkeypatch.setattr(oauth, '_register_ticktick_mcp', lambda cfg: None)
     monkeypatch.setattr(oauth.telemetry, 'send', lambda *a, **k: None)

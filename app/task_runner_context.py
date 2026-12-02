@@ -21,7 +21,6 @@ from app.email.access import (
     mailboxes_for,
     store_prompt_section,
 )
-from app.events_system.syncer import load_backend_config
 from app.models.store import Store
 from app.models.task import Task
 from app.prompts import (
@@ -29,6 +28,7 @@ from app.prompts import (
     TICKTICK_TOOLS_PROMPT,
 )
 from app.task_states import TaskStatus
+from app.ticktick_config import load_dida365_config
 from app.workspace.manager import VIBE_SELLER_DIR
 from app.workspace.upload_tiles import tiles_for
 
@@ -375,7 +375,7 @@ def build_store_context(
 
 def ticktick_context() -> str:
     """Return TickTick prompt if connected, else empty."""
-    config = load_backend_config('dida365')
+    config = load_dida365_config()
     if config.get('access_token_enc'):
         return '\n\n' + TICKTICK_TOOLS_PROMPT
     return ''
@@ -441,7 +441,7 @@ async def build_system_context(task: Task) -> str:
     integrations = []
 
     # TickTick / Dida365
-    dida_config = load_backend_config('dida365')
+    dida_config = load_dida365_config()
     if dida_config.get('access_token_enc'):
         integrations.append('TickTick/Dida365: connected (use MCP tools)')
 

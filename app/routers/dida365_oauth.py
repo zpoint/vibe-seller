@@ -15,9 +15,9 @@ from pydantic import BaseModel
 from app import telemetry, ticktick_mcp_install
 from app.auth import get_current_user
 from app.browser.manager import atomic_write_json, read_mcp_config
-from app.events_system.syncer import load_backend_config, save_backend_config
 from app.platform import safe_chmod
 from app.telemetry_events import TelemetryEvent
+from app.ticktick_config import load_dida365_config, save_dida365_config
 from app.ticktick_mcp_install import (
     ensure_ticktick_mcp,
     ticktick_mcp_installed,
@@ -104,7 +104,7 @@ async def refresh_token_if_needed() -> bool:
 
     Returns True if the token was refreshed.
     """
-    config = load_backend_config('dida365')
+    config = load_dida365_config()
     if not config.get('access_token_enc'):
         return False
 
@@ -145,7 +145,7 @@ async def refresh_token_if_needed() -> bool:
     if tokens.get('refresh_token'):
         config['refresh_token_enc'] = encrypt_password(tokens['refresh_token'])
     config['expires_at'] = time.time() + tokens.get('expires_in', 3600)
-    await asyncio.to_thread(save_backend_config, 'dida365', config)
+    await asyncio.to_thread(save_dida365_config, config)
 
     # Re-register MCP with new token
     _register_ticktick_mcp(config)
@@ -159,7 +159,7 @@ async def get_status(
     _user=Depends(get_current_user),
 ):
     """Check Dida365/TickTick connection status."""
-    config = load_backend_config('dida365')
+    config = load_dida365_config()
     return {
         'connected': bool(config.get('access_token_enc')),
         'service_type': config.get('service_type', ''),
@@ -208,14 +208,14 @@ async def authorize(
     urls = _SERVICE_URLS[svc]
 
     # Save client credentials
-    config = load_backend_config('dida365')
+    config = load_dida365_config()
     config['service_type'] = svc
     config['client_id'] = body.client_id
     config['client_secret_enc'] = encrypt_password(body.client_secret)
     config['base_url'] = urls['base_url']
     config['token_url'] = urls['token_url']
     config['auth_url'] = urls['auth_url']
-    await asyncio.to_thread(save_backend_config, 'dida365', config)
+    await asyncio.to_thread(save_dida365_config, config)
 
     # Generate single-use state and store callback URL for reuse
     # in /callback (ensures exact redirect_uri match).
@@ -298,7 +298,7 @@ async def oauth_callback(
     state_data = _pending_states.pop(state)
     callback_url = state_data.get('redirect_uri', '')
 
-    config = load_backend_config('dida365')
+    config = load_dida365_config()
     if not config.get('client_id'):
         return _page(
             'Configuration Error',
@@ -345,7 +345,7 @@ async def oauth_callback(
     if tokens.get('refresh_token'):
         config['refresh_token_enc'] = encrypt_password(tokens['refresh_token'])
     config['expires_at'] = time.time() + tokens.get('expires_in', 3600)
-    await asyncio.to_thread(save_backend_config, 'dida365', config)
+    await asyncio.to_thread(save_dida365_config, config)
     telemetry.send(TelemetryEvent.DIDA365_AUTHORIZED)
 
     # Register MCP server
@@ -363,13 +363,13 @@ async def list_projects(
     _user=Depends(get_current_user),
 ):
     """List TickTick/Dida365 projects."""
-    config = load_backend_config('dida365')
+    config = load_dida365_config()
     if not config.get('access_token_enc'):
         raise HTTPException(status_code=400, detail='Not connected')
 
     # Try refresh first
     await refresh_token_if_needed()
-    config = load_backend_config('dida365')
+    config = load_dida365_config()
 
     access_token = decrypt_password(config['access_token_enc'])
     base_url = config.get('base_url', 'https://api.ticktick.com/open/v1')
@@ -384,7 +384,7 @@ async def list_projects(
                 # Token might be stale, try refresh
                 refreshed = await refresh_token_if_needed()
                 if refreshed:
-                    config = load_backend_config('dida365')
+                    config = load_dida365_config()
                     access_token = decrypt_password(config['access_token_enc'])
                     resp = await client.get(
                         f'{base_url}/project',
@@ -416,9 +416,9 @@ async def configure(
     _user=Depends(get_current_user),
 ):
     """Save project ID configuration."""
-    config = load_backend_config('dida365')
+    config = load_dida365_config()
     config['project_id'] = body.project_id
-    await asyncio.to_thread(save_backend_config, 'dida365', config)
+    await asyncio.to_thread(save_dida365_config, config)
 
     # Re-register MCP with updated config
     if config.get('access_token_enc'):
@@ -432,7 +432,7 @@ async def disconnect(
     _user=Depends(get_current_user),
 ):
     """Disconnect Dida365/TickTick integration."""
-    config = load_backend_config('dida365')
+    config = load_dida365_config()
 
     # Clear tokens
     for key in [
@@ -441,7 +441,7 @@ async def disconnect(
         'expires_at',
     ]:
         config.pop(key, None)
-    await asyncio.to_thread(save_backend_config, 'dida365', config)
+    await asyncio.to_thread(save_dida365_config, config)
 
     # Remove ticktick from .mcp.json
     mcp_data = read_mcp_config()

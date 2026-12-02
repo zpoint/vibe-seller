@@ -489,24 +489,6 @@ return 422 (`model_config = extra='forbid'`).
 
 On create, if the request body omits `timezone` (or sends `null`), the router resolves it in order: `AppSettings['default_schedule_timezone']` → `get_server_timezone()` (via `tzlocal`, UTC fallback). PUT accepts `timezone` and re-registers the APScheduler job with the new zone. Invalid IANA strings → 400.
 
-## `events.py` — Event Tracking
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/events?status=&store_id=` | List events (multi-status filter, comma-separated) |
-| POST | `/api/events` | Create event manually |
-| GET | `/api/events/{id}` | Get event |
-| PUT | `/api/events/{id}` | Update event fields |
-| POST | `/api/events/{id}/status` | Change status with transition validation |
-| POST | `/api/events/{id}/confirm` | Confirm draft → open |
-| POST | `/api/events/{id}/dismiss` | Dismiss event |
-| POST | `/api/events/{id}/sync` | Sync to external backend |
-| DELETE | `/api/events/{id}` | Delete event |
-| GET | `/api/events/{id}/activities` | List activity timeline |
-| POST | `/api/events/{id}/activities` | Add note to timeline |
-| GET | `/api/events/backends` | List sync backends |
-| POST | `/api/events/backends/configure` | Configure sync backend |
-
 ## `email_accounts.py` — Email Account Management
 
 | Method | Path | Description |
@@ -735,8 +717,6 @@ never echoes the URL back to the client.
 |--------|------|-------------|
 | GET | `/api/sse` | Authenticated SSE stream of all real-time events; anonymous requests are rejected when `auth_required` is enabled |
 
-Note: SSE endpoint was renamed from `/api/events` to `/api/sse` to free up `/api/events` for event tracking.
-
 ## `browser.py` — Browser / Ziniao Utilities
 
 | Method | Path | Description |
@@ -819,17 +799,6 @@ network error.
 The frontend never states the limit itself: `max_upload_size` from
 `GET /api/settings` drives both the hint text and the "too large"
 message (`frontend/src/uploadLimits.ts`).
-
-## `channels.py` — Message Channels
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/channels/types` | List channel types |
-| POST | `/api/channels/configure` | Configure channel |
-| GET | `/api/channels/active` | List active channels |
-| POST | `/api/channels/{id}/poll` | Poll for messages + extract events |
-| POST | `/api/channels/{id}/send` | Send message (read-write channels) |
-| DELETE | `/api/channels/{id}` | Remove channel |
 
 ## `cron.py` — Cron Jobs
 

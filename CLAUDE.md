@@ -17,7 +17,7 @@ Team collaboration platform for e-commerce store automation. Users create browse
 
 ## Key Conventions
 
-- Component-based frontend: `App.tsx` (state + layout shell) delegates to `views/` (TasksView, EventsView, WorkspaceView, SettingsView), `components/` (Sidebar, modals, UI primitives), `hooks/` (useSSE), with shared `types.ts` and `api.ts`
+- Component-based frontend: `App.tsx` (state + layout shell) delegates to `views/` (TasksView, WorkspaceView, SettingsView), `components/` (Sidebar, modals, UI primitives), `hooks/` (useSSE), with shared `types.ts` and `api.ts`
 - Optional integration bundles (WeCom / Feishu / DingTalk / Google Workspace) are connected by an admin in Settings → Integrations; see `app/cli_integrations/`.
 - **Workplace CLIs (WeCom `wecom-cli`, Feishu `lark-cli`, DingTalk `dws`, Google Workspace `gws`) are managed by Vibe Seller itself** (`app/cli_integrations/`): it downloads the official build per OS through `system_proxy.urlopen` (official host → mirror, checksum-verified), drives the CLI's own login from Settings (no terminal), and on enable installs the platform's official skills — of the installed version — as ONE umbrella skill. There is no update button: the DAILY `workplace_clis` sync job moves every INSTALLED platform (never one nobody connected) to the vendor's latest release and brings an enabled one's skills to that same version. State is on disk only (`paths.py`: `tools/<key>/install.json` → `versions/<v>/`, login in `tools/<key>/state/`, umbrella in `.claude/skills/<key>/`); only ENABLED platforms reach an agent's PATH/env (`apply_agent_venv_path`). One signed-in identity per platform per install, shared by the team; an agent must never log in, update or install skills (the umbrella's rules override the official skills, which say otherwise). See [docs/workspace.md § Workplace CLIs](docs/workspace.md#workplace-clis-wecom--feishu--dingtalk--google-workspace).
 - Pluggable browser backends in `app/browser/` (base.py defines interface); multi-client CDP proxy in `cdp_mux_proxy.py` for concurrent per-store tasks
@@ -257,21 +257,6 @@ Existing backends: `chrome` (Playwright Chromium, macOS/Linux/WSLg), `ziniao` (a
 2. Implement `run()`, `stop()`, `submit_answer()`, `is_running()`
 3. Instantiate and wire up in place of `agent_manager` singleton
 
-### Adding a Message Channel
-
-1. Create `app/channels/mybackend.py`
-2. Subclass `BaseChannel` or `ReadWriteChannel`
-3. Use `@register_channel` decorator
-4. Channel poll → messages → agent extracts events (via agent backend)
-
-> **Note**: The email channel (`email_channel.py`) was removed. Email is now handled via per-account SQLite DBs synced by a background job (`app/scheduler/email_sync.py`), with agent access through `vibe_seller_email_info` and `vibe_seller_send_email` MCP tools instead of the old `vibe_seller_poll_emails` channel-based approach.
-
-### Adding an Event Sync Backend
-
-1. Create `app/events_system/backends/mybackend.py`
-2. Subclass `EventBackend` from `syncer.py`
-3. Use `@register_backend("mybackend")` decorator
-
 ### Adding a Built-in Skill
 
 Current skills live in **`app/skills_v2/`** (see "Skill hosting across release lines" below). To add one:
@@ -316,7 +301,6 @@ All LLM system prompts live in `app/prompts/*.md`, loaded once at import via `ap
 | `ticktick_tools.md` | TickTick/Dida365 tool reference — appended when TickTick is connected (`ticktick_context()`) |
 | `vision_setup_breadcrumb.md` | One-line breadcrumb to Settings → AI → Vision when no image key is configured — the same gate that hides the image tool |
 | `workspace_assistant.md` | The Workspace page assistant's own system prompt (`{stores_list}` filled at runtime) — not a task prompt |
-| `event_extraction.md` | Event extraction (used by `extractor.py`, not task prompts) |
 
 ### Design Principle
 
@@ -382,7 +366,7 @@ pytest --e2e tests/e2e        # E2E only (requires running server)
 - [docs/testing.md](docs/testing.md) — test tiers, fixtures, FakeAgent
 - [docs/browser.md](docs/browser.md) — browser backends, Ziniao, WSL, CDP proxy
 - [docs/ziniao-concurrency.md](docs/ziniao-concurrency.md) — Ziniao WebDriver mechanism, multi-store concurrency, the "browsers kill each other" root cause + per-store-recovery fix
-- [docs/events.md](docs/events.md) — SSE event bus, event types, business events
+- [docs/events.md](docs/events.md) — SSE event bus, event types
 - [docs/vision.md](docs/vision.md) — AI product-image generation (kie.ai/Nano Banana): Settings→AI→Vision key, `vibe_seller_generate_image` MCP tool, the user confirm-gate flow, inline image display
 - [docs/windows-setup.md](docs/windows-setup.md) — Windows+WSL2 deployment: SSH bootstrap, WSL2 mirrored networking (MUST be Win 11 25H2/build 26200+ for external port access), `winchrome` native-Chrome backend, systemd service, Tailscale, auto-start, full troubleshooting cheatsheet
 - [docs/macos-setup.md](docs/macos-setup.md) — macOS deployment: `launchd` LaunchAgent for auto-start on login + crash-restart, the `EX_CONFIG`/TCC/PATH gotchas, deploy flow, troubleshooting cheatsheet

@@ -25,6 +25,7 @@ from app.routers import (
     dida365_oauth as dida_route,
 )
 from app.routers.dida365_oauth import AuthorizeRequest, ConfigureRequest
+from app.ticktick_config import load_dida365_config
 from app.utils.crypto import decrypt_password
 
 _TICKTICK_ACTIONS = (
@@ -94,7 +95,7 @@ async def manage_ticktick(ctx: McpContext, args: dict) -> dict:
         # A masked client_secret is an echo of the one already stored
         # (the config keeps it encrypted); restore it so a re-auth
         # keeps the credential instead of writing '****' into it.
-        stored_config = dida_route.load_backend_config('dida365')
+        stored_config = load_dida365_config()
         stored_secret = stored_config.get('client_secret_enc')
         body = AuthorizeRequest(
             client_id=require(args, 'client_id'),
