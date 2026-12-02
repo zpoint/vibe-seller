@@ -391,6 +391,19 @@ A leaked key lets anyone spend your money — don't wait.
 
 </details>
 
+<details markdown="1" id="claude-not-logged-in">
+<summary><b>A task failed with "Claude is not logged in on this computer".
+What do I do?</b></summary>
+
+Claude Code on this computer has no usable login or key. Two ways to fix it:
+
+1. Simplest: add an AI provider under `Settings → AI` (DeepSeek is a good
+   first choice) and use its API key — no Claude account needed.
+2. If you specifically want Claude: follow the Claude section above to log
+   in Claude Code on this computer first.
+
+</details>
+
 <details markdown="1" id="auth-failed">
 <summary><b>The connection test says 401 / authentication failed</b></summary>
 

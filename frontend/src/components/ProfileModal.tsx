@@ -7,6 +7,7 @@ import { ProfileModalPresets } from './ProfileModalPresets'
 import { effectiveWindowLabel } from './contextWindow'
 import { localizePresets } from './presetI18n'
 import { SecretReveal } from './SecretReveal'
+import { validationFailureSentence } from '../lib/validationSentence'
 
 interface Profile {
   id: string
@@ -389,7 +390,13 @@ function ProfileForm({
       })
       if (!res.ok) {
         setError(
-          `${t('profiles.validationFailed')}: ${res.error || ''}`.trim()
+          `${t('profiles.validationFailed')}: ${validationFailureSentence(
+            t,
+            i18n,
+            res.code,
+            !!getEnvValue(BASE_URL_KEY).trim(),
+            res.error,
+          )}`.trim()
         )
         // The usual culprit (base URL) lives in Advanced — reveal it.
         setShowAdvanced(true)

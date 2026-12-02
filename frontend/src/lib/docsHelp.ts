@@ -99,6 +99,12 @@ export const DOCS_HELP = {
     zh: 'https://docs.vibe-sellers.com/llm-keys/#auth-failed',
     en: 'https://docs.vibe-sellers.com/en/llm-keys/#auth-failed',
   },
+  /** Native Claude with no usable credential at all: the fix is to
+   *  set up any provider (or log Claude Code in), not "check a key". */
+  aiClaudeNotLoggedIn: {
+    zh: 'https://docs.vibe-sellers.com/llm-keys/#claude-not-logged-in',
+    en: 'https://docs.vibe-sellers.com/en/llm-keys/#claude-not-logged-in',
+  },
   aiBalanceOrQuota: {
     zh: 'https://docs.vibe-sellers.com/llm-keys/#balance-or-quota',
     en: 'https://docs.vibe-sellers.com/en/llm-keys/#balance-or-quota',
@@ -305,6 +311,7 @@ export const MCP_REASON_HELP: Partial<Record<string, DocsHelpTopic>> = {
 /** A failed task's error categories (app/errors.py) that the docs explain. */
 const TASK_ERROR_HELP: Partial<Record<string, DocsHelpTopic>> = {
   auth_failed: 'aiAuthFailed',
+  claude_not_logged_in: 'aiClaudeNotLoggedIn',
   billing_error: 'aiBalanceOrQuota',
   rate_limit: 'aiBalanceOrQuota',
   invalid_request: 'aiFaq',

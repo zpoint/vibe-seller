@@ -10,7 +10,7 @@
  * prop is main's TaskErrorNote, and it must show the shared text.
  */
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
 import i18n from 'i18next'
 import enTranslation from '../i18n/locales/en/translation.json'
@@ -243,5 +243,101 @@ describe('TaskErrorNote speaks the store vendor', () => {
     )
     expect(note().textContent).not.toContain('Chrome client')
     expect(helpLink().dataset.topic).toBe('browserLoginRequired')
+  })
+})
+
+describe('claude_not_logged_in: the fix is setting up AI, not checking a key', () => {
+  // The CLI's own result when a native-Claude run had no usable
+  // credential at all. The category sentence must say what to DO (set
+  // up any provider, or log Claude Code in), and the help link goes to
+  // the llm-keys FAQ entry — in each language.
+  const RAW = 'Not logged in · Please run /login'
+
+  const renderIn = (lng: 'en' | 'zh') => {
+    render(
+      <I18nextProvider i18n={i18nFor(lng)}>
+        <TaskErrorNote error={RAW} category="claude_not_logged_in" />
+      </I18nextProvider>,
+    )
+  }
+
+  it('shows the setup sentence and the FAQ link (en)', () => {
+    renderIn('en')
+    expect(note().textContent).toContain(
+      enTranslation.tasks.error_claude_not_logged_in
+    )
+    // The raw CLI text is terminal advice that makes no sense here.
+    expect(note().textContent).not.toContain('run /login')
+    expect(helpLink().dataset.topic).toBe('aiClaudeNotLoggedIn')
+    expect(helpLink().href).toBe(
+      'https://docs.vibe-sellers.com/en/llm-keys/#claude-not-logged-in'
+    )
+  })
+
+  it('shows the setup sentence and the FAQ link (zh)', () => {
+    renderIn('zh')
+    expect(note().textContent).toContain(
+      zhTranslation.tasks.error_claude_not_logged_in
+    )
+    expect(helpLink().dataset.topic).toBe('aiClaudeNotLoggedIn')
+    expect(helpLink().href).toBe(
+      'https://docs.vibe-sellers.com/llm-keys/#claude-not-logged-in'
+    )
+  })
+
+  it('negative control: without the category the raw text shows, no docs link', () => {
+    renderNote({ error: RAW })
+    expect(note().textContent).toContain(RAW)
+    expect(screen.queryByTestId('docs-help-link')).toBeNull()
+  })
+
+  it('renders the in-page "Set up AI" button; clicking opens the AI settings tab', () => {
+    // The same indigo button the expired-sign-in pattern renders,
+    // keyed by the STABLE category — one click to where the fix is.
+    const onOpenSettings = vi.fn()
+    render(
+      <I18nextProvider i18n={i18nEn}>
+        <TaskErrorNote
+          error={RAW}
+          category="claude_not_logged_in"
+          onOpenSettings={onOpenSettings}
+        />
+      </I18nextProvider>,
+    )
+    const button = screen.getByTestId('task-error-settings-aiAgent')
+    expect(button).toHaveTextContent(enTranslation.aiSetup.prompt.goToSettings)
+    fireEvent.click(button)
+    // The AI tab has no in-page anchor id — the tab alone.
+    expect(onOpenSettings).toHaveBeenCalledWith('aiAgent', undefined)
+  })
+
+  it('auth_failed renders the same button (its sentence says "check your key in Settings")', () => {
+    const onOpenSettings = vi.fn()
+    render(
+      <I18nextProvider i18n={i18nEn}>
+        <TaskErrorNote
+          error="The AI provider rejected the credentials (HTTP 401)"
+          category="auth_failed"
+          onOpenSettings={onOpenSettings}
+        />
+      </I18nextProvider>,
+    )
+    fireEvent.click(screen.getByTestId('task-error-settings-aiAgent'))
+    expect(onOpenSettings).toHaveBeenCalledWith('aiAgent', undefined)
+  })
+
+  it('a category with no mapping renders no settings button', () => {
+    const onOpenSettings = vi.fn()
+    render(
+      <I18nextProvider i18n={i18nEn}>
+        <TaskErrorNote
+          error="Too many requests"
+          category="rate_limit"
+          onOpenSettings={onOpenSettings}
+        />
+      </I18nextProvider>,
+    )
+    expect(screen.queryByTestId('task-error-settings-aiAgent')).toBeNull()
+    expect(onOpenSettings).not.toHaveBeenCalled()
   })
 })

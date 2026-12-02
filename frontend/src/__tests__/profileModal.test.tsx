@@ -246,6 +246,43 @@ describe('ProfileModal', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it('a not-Claude key with no base URL gets the plain-language sentence', async () => {
+    // The keyed-native-Claude outcomes (no base URL in the form) show
+    // their own translated sentence — the raw server error names env
+    // vars a seller has never seen. This is the broken first-run
+    // profile (a provider key pasted without its service address),
+    // caught at save time.
+    ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ok: false,
+      code: 'not_claude_key',
+      error:
+        'This key is not a Claude key. A key from another provider only works together with that provider\'s ANTHROPIC_BASE_URL.',
+    })
+    const { onSave } = renderModal()
+
+    fireEvent.change(screen.getByPlaceholderText('e.g., MiniMax'), {
+      target: { value: 'My Model' },
+    })
+    fireEvent.change(
+      screen.getByPlaceholderText('Paste your provider API key'),
+      { target: { value: 'sk-test-123' } }
+    )
+    // No base URL — the Custom template's row stays empty and is
+    // dropped on save.
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+
+    // The translated sentence — not the env-var-named server string.
+    await waitFor(() => {
+      const box = screen.getByText(/Connection test failed:/)
+      expect(box).toHaveTextContent(
+        enTranslation.profiles.validationNotClaudeKey
+      )
+      expect(box).not.toHaveTextContent('ANTHROPIC_BASE_URL')
+    })
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
   it('lets the user turn off set-as-default', async () => {
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true })
     const { onSave } = renderModal()

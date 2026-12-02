@@ -25,7 +25,7 @@ from app.ai.stop_gates.listing_upload_gate import rollover_upload_markers
 from app.ai.stream_event_trace import trace_stream_event
 from app.ai.task_status_reconcile import reconcile_streaming_run_status
 from app.database import async_session
-from app.errors import STREAM_ERROR_MAP, categorize_error_text
+from app.errors import STREAM_ERROR_MAP, terminal_error_category
 from app.events.bus import event_bus
 from app.models.task import Task
 from app.models.task_message import TaskMessage
@@ -212,9 +212,17 @@ class _StreamMixin(_TripwireMixin):
                 self._is_error_result = True
 
             # Fallback: categorize from result text if no
-            # structured error was captured from stream events.
-            if self._is_error_result and not self._error_category:
-                self._error_category = categorize_error_text(self._result_text)
+            # structured error was captured from stream events — and
+            # the CLI's own "Not logged in" result overrides the
+            # generic auth category with the specific diagnosis (no
+            # usable native-Claude credential at all; see
+            # ``app.errors.terminal_error_category``).
+            if self._is_error_result:
+                self._error_category = terminal_error_category(
+                    self._error_category,
+                    self._result_text,
+                    fatal_error=bool(self._fatal_error),
+                )
 
             # Plan-skip fallback: agent exited plan_then_execute
             # without calling ExitPlanMode, so _executing was
