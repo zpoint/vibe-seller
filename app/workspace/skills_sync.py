@@ -32,9 +32,7 @@ import shutil
 
 import httpx
 
-from app.config import AI_BOT_USER_ID, SKILLS_REPO_URL, SKILLS_SUBDIR
-from app.database import async_session
-from app.models.event import Event
+from app.config import SKILLS_REPO_URL, SKILLS_SUBDIR
 from app.plugins import registered_skill_sources
 from app.sync import github as github_probe
 from app.utils.json_file import read_json_object, update_json_file
@@ -656,11 +654,6 @@ class SkillsSyncManager(SkillMirrorMixin):
                 applied['skipped'],
                 applied['deleted'],
             )
-            if applied['copied']:
-                await self._log_sync_event(
-                    'success',
-                    f'Synced {applied["copied"]} skill files from remote',
-                )
             return {
                 'status': 'success',
                 'copied': applied['copied'],
@@ -672,30 +665,7 @@ class SkillsSyncManager(SkillMirrorMixin):
         except Exception as e:
             err = f'Remote skills sync error: {e}'
             logger.warning(err)
-            await self._log_sync_event('failed', err)
             return {'status': 'failed', 'error': err}
-
-    # ── System event logging ────────────────────────────
-
-    async def _log_sync_event(
-        self,
-        status: str,
-        details: str,
-    ) -> None:
-        """Log a sync result as a system Event."""
-        try:
-            async with async_session() as db:
-                event = Event(
-                    title=f'Skills sync: {status}',
-                    description=details,
-                    status=('resolved' if status == 'success' else 'open'),
-                    created_by=AI_BOT_USER_ID,
-                    platform='system',
-                )
-                db.add(event)
-                await db.commit()
-        except Exception as e:
-            logger.warning('Failed to log sync event: %s', e)
 
 
 # Singleton

@@ -45,7 +45,7 @@ site they are marked as such.
 | [faq-cost.md](faq-cost.md) / [faq-cost.en.md](faq-cost.en.md) | Cost, which LLM to pick |
 | [faq-login.md](faq-login.md) / [faq-login.en.md](faq-login.en.md) | Login password setup / recovery, no `vibe-seller` command on Windows |
 | [faq-data.md](faq-data.md) / [faq-data.en.md](faq-data.en.md) | Cloud servers, data privacy, where the agent's memory lives, why product names stay in English |
-| [faq.md](faq.md) / [faq.en.md](faq.en.md) | Section overview: index of every question |
+| [faq-ziniao.md](faq-ziniao.md) / [faq-ziniao.en.md](faq-ziniao.en.md) | Ziniao errors — shows the same entries as the Ziniao page's error section, from `_includes/ziniao-errors*.md` |
 
 ## Integrations
 
@@ -67,7 +67,7 @@ site they are marked as such.
 | [tasks.md](tasks.md) | Task lifecycle internals, data persistence, agent context |
 | [workspace.md](workspace.md) | Workspace assistant, knowledge system, skills |
 | [subsystems.md](subsystems.md) | Plan-state machine, email sync, browser profiles, concurrency, report gate |
-| [events.md](events.md) | SSE event bus, event types, business events |
+| [events.md](events.md) | SSE event bus, event types |
 | [browser.md](browser.md) | Browser backends, wrapper scripts, CDP proxy, store-less web browser |
 | [ziniao-concurrency.md](ziniao-concurrency.md) | Ziniao WebDriver mechanism and multi-store concurrency |
 | [browser-use-0.13-migration.md](browser-use-0.13-migration.md) | The browser-use 0.13 interface change |

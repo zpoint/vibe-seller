@@ -348,6 +348,35 @@ describe('Backend notices', () => {
     )
   })
 
+  it('renders a private_path_output notice naming the vendor', () => {
+    const items: ConversationItem[] = [
+      makeConversationItem('notice', {
+        notice: {
+          kind: 'private_path_output',
+          source: 'vendor',
+          vendor_name_en: 'Ziniao',
+          vendor_name_zh: '紫鸟',
+        },
+      }),
+    ]
+    renderConversationStream({ items })
+    const banner = screen.getByTestId('notice-private-path')
+    expect(banner).toHaveTextContent('private file path of Ziniao')
+    expect(banner).toHaveTextContent('The task kept running')
+  })
+
+  it('renders a private_path_output notice for a browser login data file', () => {
+    const items: ConversationItem[] = [
+      makeConversationItem('notice', {
+        notice: { kind: 'private_path_output', source: 'profile_db' },
+      }),
+    ]
+    renderConversationStream({ items })
+    expect(screen.getByTestId('notice-private-path')).toHaveTextContent(
+      'browser login data file (cookies, saved passwords)',
+    )
+  })
+
   it('renders nothing for an unknown notice kind', () => {
     const items: ConversationItem[] = [
       makeConversationItem('notice', { notice: { kind: 'from-the-future' } }),

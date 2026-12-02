@@ -7,6 +7,17 @@ class FileWriteRequest(BaseModel):
     content: SafeStr
 
 
+class FileAppendRequest(BaseModel):
+    content: SafeStr
+
+
+class FileEditRequest(BaseModel):
+    # Claude Code's own Edit parameter names: the model knows them.
+    old_string: SafeStr
+    new_string: SafeStr = ''
+    replace_all: bool = False
+
+
 class DeleteLinesRequest(BaseModel):
     # The file's line count as the caller read it, so a deletion is never
     # applied to a file that changed since (the ranges would shift).

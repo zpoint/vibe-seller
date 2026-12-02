@@ -57,6 +57,78 @@ def categorize_error_text(text: str) -> str | None:
     return None
 
 
+# The CLI's result lines for credential failures — captured live
+# 2026-12-02, CLI 2.1.334. The not-logged-in shape is one exact line.
+# The rejected-key shape EMBEDS the provider's own 401 message
+# (captured: "Failed to authenticate. API Error: 401 <provider
+# message>"; against api.anthropic.com itself, "API Error: 401
+# Invalid API key · Please run /login"), so it is matched by its
+# fixed CLI prefixes — safe because callers gate on the CLI's
+# STRUCTURED error signals (the event's ``error`` field / the result
+# event's ``is_error``) BEFORE consulting this, and a legitimate
+# agent answer never carries those signals. An answer that merely
+# starts like one ("Not logged in to Seller Central yet — …") is
+# never eaten.
+NOT_LOGGED_IN_MARKER = 'Not logged in · Please run /login'
+_KEY_REJECTION_PREFIXES = (
+    'Failed to authenticate. API Error: 401',
+    'API Error: 401 Invalid API key',
+)
+
+# Category for the not-logged-in marker: "set up AI" is the fix, not
+# "check a key" — there may be no key at all.
+NOT_LOGGED_IN_CATEGORY = 'claude_not_logged_in'
+
+
+def is_credential_error_result(text: str | None) -> bool:
+    """True for one of the CLI's credential-failure result lines.
+
+    Exact full-line match for the not-logged-in shape; the fixed CLI
+    prefixes for the rejected-key shape (the rest of that line is the
+    provider's own message). Such a line is not a deliverable: it must
+    not become a conversation card or the task's stored result — the
+    error banner (keyed by the terminal category) already says what to
+    do. The text itself stays captured on the session, where the
+    terminal category is decided from it.
+    """
+    if not text:
+        return False
+    stripped = text.strip()
+    if stripped == NOT_LOGGED_IN_MARKER:
+        return True
+    return stripped.startswith(_KEY_REJECTION_PREFIXES)
+
+
+def terminal_error_category(
+    current: str | None,
+    result_text: str | None,
+    *,
+    fatal_error: bool = False,
+) -> str | None:
+    """The category a failed run's error should carry.
+
+    ``current`` is what stream events already derived (e.g.
+    ``auth_failed`` from an ``authentication_failed`` error event);
+    ``result_text`` is the CLI's final result. The CLI's exact
+    not-logged-in result line is the MORE specific diagnosis — no
+    usable native Claude credential — so it decides the category
+    whether or not an event already set one, unless the run was ended
+    by our own credential-rejection stop (``fatal_error``: a key the
+    provider really did reject twice, which is "wrong key", not "no
+    login"). Otherwise ``current`` stands, and with no category from
+    events the text fallback (``categorize_error_text``) decides as
+    before. The match is the exact full line — a result that merely
+    starts like it is a legitimate answer, not this diagnosis.
+    """
+    if not fatal_error and (result_text or '').strip() == (
+        NOT_LOGGED_IN_MARKER
+    ):
+        return NOT_LOGGED_IN_CATEGORY
+    if current:
+        return current
+    return categorize_error_text(result_text or '')
+
+
 class LaunchError(RuntimeError):
     """A launch-phase prerequisite could not be prepared at all.
 

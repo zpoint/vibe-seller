@@ -55,7 +55,7 @@ from app.models.email_account import EmailAccount
 from app.models.user import User
 from app.models.ziniao_account import ZiniaoAccount
 from app.rest_secret_guard import mark_secret_disclosure
-from app.routers.dida365_oauth import load_backend_config
+from app.ticktick_config import load_dida365_config
 from app.utils.crypto import decrypt_password
 from app.vision import get_kie_api_key
 
@@ -123,7 +123,7 @@ async def _reveal_vision_key(_resource_id: str, field: str):
 async def _reveal_dida_secret(_resource_id: str, field: str):
     if field != 'client_secret':
         return None
-    enc = load_backend_config('dida365').get('client_secret_enc')
+    enc = load_dida365_config().get('client_secret_enc')
     return decrypt_password(enc) if enc else None
 
 

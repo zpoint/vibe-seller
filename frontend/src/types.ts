@@ -299,19 +299,6 @@ export interface AuthUser {
   id: string; username: string; email: string | null; role: string; is_active: boolean;
   avatar_url: string | null; plan_mode_default: boolean; debug_mode: boolean; default_profile_id: string; sync_profile_to_schedules: boolean; created_at: string;
 }
-export interface EventItem {
-  id: string; channel_message_id: string | null; channel_type: string | null;
-  store_id: string | null; title: string; description: string | null;
-  event_date: string | null; deadline: string | null; platform: string | null;
-  source_text: string | null; status: string; sync_backend: string | null;
-  sync_id: string | null; sync_error: string | null;
-  case_id: string | null; assignees: string | null; created_by: string | null;
-  priority: number; created_at: string; updated_at: string;
-}
-export interface EventActivity {
-  id: string; event_id: string; user_id: string | null; actor_type: string;
-  action: string; content: string; extra_data: string | null; created_at: string;
-}
 
 // One selectable image model, as served by GET /api/vision/config and
 // the image_request SSE event. Price is a per-image hint in both USD
@@ -343,6 +330,10 @@ export interface TaskNotice {
   kind: string
   model?: string | null
   files?: string[]
+  /** private_path_output: whose private path a step's output showed */
+  source?: 'vendor' | 'profile_db'
+  vendor_name_en?: string
+  vendor_name_zh?: string
 }
 
 export interface ConversationItem {

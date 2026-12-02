@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { taskErrorHelp } from '../lib/docsHelp'
 import { camelCase, vendorText } from '../lib/vendorText'
 import { DocsHelpLink } from './ui/DocsHelpLink'
-import { settingsLinksIn } from '../lib/settingsLinks'
+import { settingsLinkForCategory, settingsLinksIn } from '../lib/settingsLinks'
 import type { SettingsTab } from '../views/SettingsView'
 import { useIntegrationAttention } from '../hooks/useIntegrationAttention'
 import type { BrowserVendor } from '../types'
@@ -70,6 +70,24 @@ export function TaskErrorNote({
   }) : undefined
   if (named && !links.some(link => link.anchor === `cli-${named.key}`)) {
     links.push({ label: t('integrationBanner.action'), tab: 'integrations', anchor: `cli-${named.key}` })
+  }
+  // The category's own Settings button — the same indigo button the
+  // expired-sign-in pattern renders (e.g. "Set up AI →" for a native
+  // Claude run with no usable credential), keyed by the STABLE
+  // category, never matched out of the error text.
+  const categoryLink = settingsLinkForCategory(category)
+  if (
+    categoryLink &&
+    !links.some(
+      link =>
+        link.tab === categoryLink.tab && link.anchor === categoryLink.anchor
+    )
+  ) {
+    links.push({
+      tab: categoryLink.tab,
+      anchor: categoryLink.anchor,
+      label: t(categoryLink.labelKey),
+    })
   }
   return (
     <div data-testid="task-error" className="mt-2 text-sm text-red-600 bg-red-50 px-3 py-2 rounded whitespace-pre-line">

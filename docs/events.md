@@ -47,9 +47,6 @@ Each subscriber gets its own `asyncio.Queue`. Events are JSON-serialized with `t
 | `image_request_expired` | `task_id`, `request_id` | `routers/vision.py` |
 | `image_request_interrupted` | `task_id`, `request_id` | `vision.py` |
 | `agent_done` | `task_id`, `return_code`, `mode?` | `claude_backend.py` |
-| `event_created` | `event_id`, `title`, `status` | `events.py`, `channels.py` |
-| `event_updated` | `event_id`, `status`, `old_status?` | `events.py` |
-| `event_activity` | `event_id`, `activity_id`, `actor_type`, `action`, `content` | `events.py` |
 | `schedule_triggered` | `schedule_id`, `task_id`, `title` | `cron.py`, `fanout.py`, `schedules.py` |
 | `fanout_triggered` | `schedule_id`, `batch_id`, `store_count`, `title` | `fanout.py` |
 | `schedule_skipped` | `schedule_id`, `reason`, `plan_status` | `cron.py`, `fanout.py` |
@@ -138,37 +135,3 @@ The `task_questions` event supports structured questions:
 - All subscribers receive all events (no filtering). Filtering is done client-side
 - Events are fire-and-forget: if a subscriber's queue is full, the emitter still continues
 - Keepalive pings every 30 seconds to prevent connection timeouts
-
-## Business Event System (`app/events_system/`)
-
-Extracts business events (deadlines, campaigns, cases) from channel messages via LLM, manages their lifecycle, and syncs to external backends.
-
-### Architecture
-
-```
-Channel Poll → extractor.py → Event model → Activity Timeline
-                                    ↓
-                              syncer.py → backends/ → Dida365, Google Calendar
-```
-
-### Components
-
-- **`extractor.py`**: Uses Claude Haiku to parse unstructured text (emails, WeChat messages) into structured events with `title`, `description`, `event_date`, `deadline`, `platform`
-- **`syncer.py`**: Abstract backend pattern — `EventBackend` ABC with `sync_event()`, `update_event()`, `delete_event()`. Uses `@register_backend(name)` decorator + `EVENT_BACKEND_REGISTRY` dict
-- **`backends/dida365.py`**: Dida365 (TickTick China) task sync via REST API
-- **`backends/google_calendar.py`**: Google Calendar event sync via API
-
-### Event Lifecycle
-
-Statuses: `draft → open → in_progress → waiting → resolved → closed` (+ `dismissed`)
-
-Each status change recorded as an `EventActivity` entry in the activity timeline.
-
-### Activity Timeline
-
-| Action | Actor | Description |
-|--------|-------|-------------|
-| `created` | user/channel/system | Event creation |
-| `status_changed` | user | Status transitions |
-| `note_added` | user/ai | Manual notes |
-| `synced` | system | Sync to external backend |
