@@ -25,6 +25,9 @@ What counts as a label, and what is left as plain quoted text:
 - no sentence punctuation inside (，。！？；：“”), which is what a quoted
   user prompt or a full sentence looks like;
 - not on a heading line (``#``) — heading anchors must not change;
+- not on a Q&A title line (``<summary>``) — a title names its entry, it
+  is not a button to press; and since a quoted message with a comma
+  stays prose, chipping titles made a list of them look half code;
 - not inside inline code, a fenced or indented code block, an HTML tag
   or attribute (including a link's target or an image's alt text), or
   front matter — ``docs_cjk.classify_lines`` says which lines are prose,
@@ -85,6 +88,9 @@ _PROTECTED = (
 # A heading line, whose text must keep its anchors. Shared with
 # docs_prompts, which must not rewrite inside a heading either.
 HEADING_LINE = re.compile(r'^ *(?:#{1,6})\s')
+
+# A collapsible Q&A entry's title, which reads like a heading.
+_SUMMARY_LINE = re.compile(r'<summary\b')
 
 # The muted separator inside a menu-path chip.
 _SEP = '<span class="ui-sep">›</span>'
@@ -212,7 +218,11 @@ def mark_ui_labels(markdown: str, render: ChipRenderer = site_chip) -> str:
     """Rewrite every prose line of ``markdown`` with label chips."""
     out: list[str] = []
     for kind, line in classify_lines(markdown):
-        if kind != 'prose' or HEADING_LINE.match(line):
+        if (
+            kind != 'prose'
+            or HEADING_LINE.match(line)
+            or _SUMMARY_LINE.search(line)
+        ):
             out.append(line)
             continue
         out.append(_mark_line(line, render))

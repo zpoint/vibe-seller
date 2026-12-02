@@ -52,6 +52,22 @@ def test_heading_line_is_left_alone():
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    'title',
+    [
+        '「客户端里找不到这个店铺」',
+        # A comma would keep this one prose anyway; chipping only the
+        # titles without one made a list of them look half code.
+        '「客户端打开了这个店铺，但提示无法使用」',
+        '报错：「无权限通过 webdriver 登录」',
+    ],
+)
+def test_qa_title_is_left_alone(title):
+    src = f'<details markdown="1" id="e"><summary><b>{title}</b></summary>'
+    assert mark_ui_labels(src) == src
+
+
+@pytest.mark.unit
 def test_inline_code_is_left_alone():
     src = '运行 `vibe-seller 「启动」` 即可。'
     assert mark_ui_labels(src) == src
