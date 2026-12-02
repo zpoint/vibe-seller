@@ -28,6 +28,24 @@ def test_marker_overrides_generic_auth_category():
     )
 
 
+def test_prose_starting_like_the_marker_is_not_the_diagnosis():
+    # An agent answer ("Not logged in to Seller Central yet — …") is a
+    # legitimate result, not the CLI's credential-error line: only the
+    # exact full line maps to the category.
+    assert (
+        terminal_error_category(
+            'auth_failed', 'Not logged in to Seller Central yet, retry later'
+        )
+        == 'auth_failed'
+    )
+    # Prose about an invalid key falls to the legacy text fallback —
+    # auth-shaped, yes, but never the not-logged-in category.
+    assert (
+        terminal_error_category(None, 'Invalid API key for the ERP')
+        == 'auth_failed'
+    )
+
+
 def test_marker_does_not_override_credential_rejection_stop():
     # _on_credential_rejected (a key the provider rejected twice) keeps
     # auth_failed: that shape really is "wrong key".

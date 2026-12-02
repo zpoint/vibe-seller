@@ -57,35 +57,46 @@ def categorize_error_text(text: str) -> str | None:
     return None
 
 
-# The CLI's stable result marker when a native-Claude run had no usable
-# credential at all (no login, and the profile/env key was rejected or
-# absent). Its own advice ("Please run /login") is aimed at terminal
-# users and makes no sense inside the app, so this marker maps to our
-# own category and sentence instead of the generic auth failure.
-NOT_LOGGED_IN_MARKER = 'Not logged in'
+# The CLI's result lines for credential failures — captured live
+# 2026-12-02, CLI 2.1.334. The not-logged-in shape is one exact line.
+# The rejected-key shape EMBEDS the provider's own 401 message
+# (captured: "Failed to authenticate. API Error: 401 <provider
+# message>"; against api.anthropic.com itself, "API Error: 401
+# Invalid API key · Please run /login"), so it is matched by its
+# fixed CLI prefixes — safe because callers gate on the CLI's
+# STRUCTURED error signals (the event's ``error`` field / the result
+# event's ``is_error``) BEFORE consulting this, and a legitimate
+# agent answer never carries those signals. An answer that merely
+# starts like one ("Not logged in to Seller Central yet — …") is
+# never eaten.
+NOT_LOGGED_IN_MARKER = 'Not logged in · Please run /login'
+_KEY_REJECTION_PREFIXES = (
+    'Failed to authenticate. API Error: 401',
+    'API Error: 401 Invalid API key',
+)
 
-# The wrong-key twin: the CLI's result line when the credential it did
-# have was rejected (a 401 against the profile's endpoint).
-INVALID_KEY_MARKER = 'Invalid API key'
-
-# Category for the marker above: "set up AI" is the fix, not "check a
-# key" — there may be no key at all.
+# Category for the not-logged-in marker: "set up AI" is the fix, not
+# "check a key" — there may be no key at all.
 NOT_LOGGED_IN_CATEGORY = 'claude_not_logged_in'
 
 
 def is_credential_error_result(text: str | None) -> bool:
-    """True when the CLI's result text is a credential error, not a
-    deliverable.
+    """True for one of the CLI's credential-failure result lines.
 
-    Such a line is never a result: it must not become a conversation
-    card or the task's stored result — the error banner (keyed by the
-    terminal category) already says what to do. The text itself stays
-    captured on the session, where the terminal category is decided
-    from it.
+    Exact full-line match for the not-logged-in shape; the fixed CLI
+    prefixes for the rejected-key shape (the rest of that line is the
+    provider's own message). Such a line is not a deliverable: it must
+    not become a conversation card or the task's stored result — the
+    error banner (keyed by the terminal category) already says what to
+    do. The text itself stays captured on the session, where the
+    terminal category is decided from it.
     """
     if not text:
         return False
-    return text.startswith((NOT_LOGGED_IN_MARKER, INVALID_KEY_MARKER))
+    stripped = text.strip()
+    if stripped == NOT_LOGGED_IN_MARKER:
+        return True
+    return stripped.startswith(_KEY_REJECTION_PREFIXES)
 
 
 def terminal_error_category(
@@ -98,16 +109,20 @@ def terminal_error_category(
 
     ``current`` is what stream events already derived (e.g.
     ``auth_failed`` from an ``authentication_failed`` error event);
-    ``result_text`` is the CLI's final result. The not-logged-in marker
-    in the result is the MORE specific diagnosis — no usable native
-    Claude credential — so it decides the category whether or not an
-    event already set one, unless the run was ended by our own
-    credential-rejection stop (``fatal_error``: a key the provider
-    really did reject twice, which is "wrong key", not "no login").
-    Otherwise ``current`` stands, and with no category from events the
-    text fallback (``categorize_error_text``) decides as before.
+    ``result_text`` is the CLI's final result. The CLI's exact
+    not-logged-in result line is the MORE specific diagnosis — no
+    usable native Claude credential — so it decides the category
+    whether or not an event already set one, unless the run was ended
+    by our own credential-rejection stop (``fatal_error``: a key the
+    provider really did reject twice, which is "wrong key", not "no
+    login"). Otherwise ``current`` stands, and with no category from
+    events the text fallback (``categorize_error_text``) decides as
+    before. The match is the exact full line — a result that merely
+    starts like it is a legitimate answer, not this diagnosis.
     """
-    if not fatal_error and (result_text or '').startswith(NOT_LOGGED_IN_MARKER):
+    if not fatal_error and (result_text or '').strip() == (
+        NOT_LOGGED_IN_MARKER
+    ):
         return NOT_LOGGED_IN_CATEGORY
     if current:
         return current

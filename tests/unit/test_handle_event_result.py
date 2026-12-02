@@ -1006,12 +1006,15 @@ class TestSubagentCannotFinishTheTask:
 class TestCredentialErrorResultsAreNotResults:
     """A CLI credential error is not a deliverable.
 
-    The CLI's "Not logged in · Please run /login" (and its wrong-key
-    twin "Invalid API key · …") is terminal-user advice, not an answer:
-    it must not become a conversation card or the stored result — the
-    error banner, keyed by the terminal category, says what to do. The
-    text stays captured on the session, where the terminal category is
-    decided from it.
+    The CLI's exact result lines ("Not logged in · Please run /login",
+    "API Error: 401 Invalid API key · Please run /login") are
+    terminal-user advice, not answers: with the CLI's STRUCTURED error
+    signal on the event (the ``error`` field / ``is_error``), they must
+    not become a conversation card or the stored result — the error
+    banner, keyed by the terminal category, says what to do. The text
+    stays captured on the session, where the terminal category is
+    decided from it. A legitimate answer that merely STARTS like one
+    ("Not logged in to Seller Central yet — …") is never eaten.
     """
 
     async def _drive(self, session, event):
@@ -1042,23 +1045,25 @@ class TestCredentialErrorResultsAreNotResults:
 
     async def test_invalid_key_result_is_not_a_result_card(self):
         session = _make_session('execute')
+        # Captured live: the rejected-key line embeds the
+        # provider's own 401 message after the fixed prefix.
+        line = 'Failed to authenticate. API Error: 401 invalid test key'
         emitted = await self._drive(
             session,
-            {
-                'type': 'result',
-                'result': 'Invalid API key · Please run /login',
-                'is_error': True,
-            },
+            {'type': 'result', 'result': line, 'is_error': True},
         )
         assert emitted == []
-        assert session._result_text == 'Invalid API key · Please run /login'
+        assert session._result_text == line
 
     async def test_credential_error_assistant_text_is_not_a_card(self):
+        # The CLI's synthetic assistant message carries the structured
+        # error field alongside the text — that pairing is the gate.
         session = _make_session('execute')
         emitted = await self._drive(
             session,
             {
                 'type': 'assistant',
+                'error': 'authentication_failed',
                 'message': {
                     'content': [
                         {
@@ -1074,6 +1079,45 @@ class TestCredentialErrorResultsAreNotResults:
         assert session._last_assistant_text == (
             'Not logged in · Please run /login'
         )
+
+    async def test_seller_central_prose_is_never_eaten(self):
+        """The negative control against prefix matching: an agent
+        answer that starts like the CLI's line is a real answer."""
+        prose = 'Not logged in to Seller Central yet, please log in.'
+        # As an assistant block without the error field → emitted.
+        session = _make_session('execute')
+        emitted = await self._drive(
+            session,
+            {
+                'type': 'assistant',
+                'message': {
+                    'content': [{'type': 'text', 'text': prose}],
+                },
+            },
+        )
+        assert emitted == [('assistant', prose)]
+        # As a non-error result → emitted as the result card.
+        session2 = _make_session('execute')
+        emitted2 = await self._drive(
+            session2,
+            {'type': 'result', 'result': prose},
+        )
+        assert emitted2 == [('result', prose)]
+        assert session2._result_text == prose
+
+    async def test_exact_line_without_the_error_signal_is_emitted(self):
+        # The suppression needs the structured signal, not just the
+        # text: a result event worded exactly like the CLI's line but
+        # not marked is_error is an ordinary result.
+        session = _make_session('execute')
+        emitted = await self._drive(
+            session,
+            {
+                'type': 'result',
+                'result': 'Not logged in · Please run /login',
+            },
+        )
+        assert emitted == [('result', 'Not logged in · Please run /login')]
 
     async def test_planning_phase_credential_error_not_a_message(self):
         session = _make_session('plan_then_execute')
