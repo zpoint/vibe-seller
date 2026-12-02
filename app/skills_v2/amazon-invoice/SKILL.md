@@ -37,8 +37,10 @@ Look for the seller's legal name and VAT/TRN/RFC numbers in this order:
 1. `stores/<slug>/seller-info.md` or `notes.md`.
 2. The order detail page, if it shows them.
 3. Ask the user once through `AskUserQuestion`. If they answer, save it
-   to `stores/<slug>/seller-info.md` with `vibe_seller_write_workspace_file`
-   (the built-in Write tool can't write through the `stores/` symlink).
+   to `stores/<slug>/seller-info.md`: `vibe_seller_write_workspace_file`
+   creates the file, `vibe_seller_append_workspace_file` adds to it if it
+   exists (the built-in Write tool can't write through the `stores/`
+   symlink).
 
 If none of these has it, proceed without — the script omits the seller
 block. Missing seller details never block an invoice.

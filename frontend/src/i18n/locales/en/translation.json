@@ -193,6 +193,8 @@
     "error_rate_limit": "API rate limit reached. Please wait a moment and retry.",
     "noticeImagesUnseen": "{{model}} can't see images, so {{files}} won't be read. To have the image understood, switch to a model that can see images in the selector below and send it again.",
     "noticeThisModel": "This model",
+    "noticePrivatePathVendor": "One step's output showed a private file path of {{vendor}}. The task kept running. If you didn't ask it to look at these files, check what the AI did.",
+    "noticePrivatePathProfileDb": "One step's output showed the path of a browser login data file (cookies, saved passwords). The task kept running. If you didn't ask it to look at these files, check what the AI did.",
     "error_auth_failed": "API authentication failed. Check your API key in Settings.",
     "error_claude_not_logged_in": "Claude is not logged in on this computer, so the task cannot run. The simplest fix: add an AI provider in Settings → AI (DeepSeek is a good choice) — no Claude account needed.",
     "error_billing_error": "Your AI service account is out of credit or has a billing problem. Check it on the provider's site.",
