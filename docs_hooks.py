@@ -7,6 +7,10 @@ for the full list of docs -> README rewrite rules). Nothing here reads
 or writes the READMEs; these hooks only adapt content at site build
 time:
 
+- ``on_page_markdown``: first, ``docs_includes.expand_includes``
+  replaces each ``<!-- include NAME.md -->`` line with that file from
+  ``docs/_includes/`` — one text shown on several pages — so the
+  passes below treat it like the rest of the page.
 - ``on_page_markdown``: Chinese sources are wrapped by hand and Markdown
   renders each of those newlines as a space inside a Chinese sentence.
   ``docs_cjk.join_cjk_lines`` rejoins them at build time, so the sources
@@ -23,8 +27,8 @@ time:
   corner-bracketed UI names the Chinese pages quote (「新建任务」,
   「设置 → 集成」) into ``<span class="ui">`` chips, and the English
   pages' ``"**Label**"`` convention with them, so a button reads as a
-  button. Prose in the same brackets, headings, code and HTML are left
-  alone; the sources keep their plain text.
+  button. Prose in the same brackets, headings, Q&A titles, code and
+  HTML are left alone; the sources keep their plain text.
 - ``on_page_markdown``: docs pages that link ``../README.md`` (correct
   on GitHub, outside the docs root on the site) are pointed at the
   homepage of whichever language is being built instead. Links to
@@ -63,6 +67,7 @@ from mkdocs.structure.files import Files
 from mkdocs.structure.pages import Page
 
 from docs_cjk import join_cjk_lines
+from docs_includes import expand_includes
 from docs_prompts import mark_prompts
 from docs_ui_chips import mark_ui_labels
 
@@ -287,7 +292,8 @@ def on_page_markdown(
     markdown: str, *, page: Page, config: MkDocsConfig, files: Files
 ) -> str:
     """Per-page site-only adaptations (source files stay GitHub-clean)."""
-    # First, on the source text: rejoined wrapped Chinese lines cannot
+    markdown = expand_includes(markdown)
+    # Then, on the source text: rejoined wrapped Chinese lines cannot
     # confuse the anchors the homepage transform looks for below.
     markdown = join_cjk_lines(markdown)
     markdown = mark_prompts(markdown)

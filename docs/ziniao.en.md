@@ -17,13 +17,22 @@ If you don't use Ziniao, skip this page. Vibe Seller supports other browsers too
 - **Connecting Ziniao for the first time**: read [Prerequisites](#prerequisites-developer-mode-and-webdriver-login) and have the main account grant the two permissions; then read [What you fill in](#what-you-fill-in-when-binding-a-store) and [Picking a Ziniao account reopens Ziniao](#picking-a-ziniao-account-reopens-ziniao), and go create the store.
 - **An error while binding**: find the matching entry in [Common statuses / errors](#common-statuses--errors) at the bottom — ["无权限通过 webdriver 登录"](#无权限通过-webdriver-登录-when-binding-a-store) or ["检测到您在新终端登录"](#检测到您在新终端登录-when-binding-a-store).
 - **Vibe Seller runs inside WSL**: also read [getting Ziniao into developer mode (ziniao_webdriver.bat)](#windows-wsl-getting-ziniao-into-developer-mode-ziniao_webdriverbat).
-- The rest (install folder, where credentials are stored) is detail; read it when you need it.
+- [Where the credentials are stored](#where-the-credentials-are-stored) is detail; read it when you need it.
 
 ## Prerequisites: developer mode and WebDriver login
 
 The BOSS (admin) account has to do two one-time things before a sub-account can bind a store:
 
-1. **Enable developer mode for the company on the [Ziniao Open Platform](https://open.ziniao.com/docSupport?docId=99)**. Without it, Ziniao rejects the login with `statusCode: -10003` — Ziniao's own error for "developer mode isn't enabled for this company".
+1. **Enable developer mode for the company on the Ziniao Open Platform**. Without it, Ziniao rejects the login with `statusCode: -10003` — Ziniao's own error for "developer mode isn't enabled for this company".
+
+    Get to the Open Platform from the Ziniao home page: click **查看全部** next to **紫鸟生态**, then **紫鸟开放平台**.
+
+    ![Ziniao home page: 紫鸟生态 → 查看全部](images/ziniao_open_platform_entry_home.png)
+
+    ![The 发现 page: 紫鸟开放平台](images/ziniao_open_platform_entry_discover.png)
+
+    Once in, follow [Ziniao's official guide](https://open.ziniao.com/docSupport?docId=99) to enable developer mode.
+
 2. **Tick the WebDriver-login option for the sub-account** that will log in via WebDriver. Without it, binding a store shows "无权限通过 webdriver 登录" — see ["无权限通过 webdriver 登录"](#无权限通过-webdriver-登录-when-binding-a-store) below.
 
 Why developer mode: Ziniao runs in exactly one mode at a time:
@@ -85,47 +94,7 @@ If a task starts before Ziniao is ready, the error reads "Ziniao is not running.
 
 ## Common statuses / errors
 
-<details markdown="1" id="无权限通过-webdriver-登录-when-binding-a-store"><summary><b>"无权限通过 webdriver 登录" when binding a store</b></summary>
-
-The BOSS (admin) account hasn't enabled WebDriver login for your sub-account yet. Follow [Ziniao's official guide](https://open.ziniao.com/docSupport?docId=99#%E7%AC%AC%E4%B8%80%E6%AD%A5%EF%BC%9A%E7%99%BB%E5%BD%95%E5%BC%80%E6%94%BE%E5%B9%B3%E5%8F%B0%E6%8E%A7%E5%88%B6%E5%8F%B00) and tick the WebDriver-login option in the Open Platform console:
-
-![Ziniao Open Platform — enable WebDriver login](images/ziniao_webdriver_login.png)
-
-The admin (BOSS) account has to do this once. After it's saved, your sub-account can log in via WebDriver and Vibe Seller will bind the store on the next refresh.
-
-In the app this shows as Ziniao's own message (for example "无权限通过webdriver登录"), or, when Ziniao gives none, "WebDriver is not enabled for this account." followed by "The BOSS account must enable WebDriver in the developer console." Under it, **How to fix this** opens this section, and the **How to enable WebDriver** button opens Ziniao's guide above.
-
-</details>
-
-<details markdown="1" id="检测到您在新终端登录-when-binding-a-store"><summary><b>"检测到您在新终端登录" when binding a store</b></summary>
-
-Ziniao's new-device check: this account is logging in on this computer for the first time, and
-Ziniao wants one manual approval first. Do this:
-
-1. **Quit Ziniao**: right-click the Ziniao icon in the taskbar (the menu bar / Dock on a Mac) and quit;
-2. **Open Ziniao yourself** by double-clicking it — that starts the Ziniao you use by hand, not
-   the one Vibe Seller launches;
-3. **Log in to the same account by hand**: Ziniao says it's a new device — submit the approval
-   request it offers;
-4. **Have the admin (BOSS) account approve** the device in the Ziniao back office;
-5. **Once the login works**, go back to Vibe Seller and click **Refresh**.
-
-From then on Ziniao trusts this computer and the prompt doesn't come back.
-
-</details>
-
-<details markdown="1" id="any-install-folder-works-windows"><summary><b>Any install folder works (Windows)</b></summary>
-
-On Windows, Vibe Seller needs the full path of `ziniao.exe` to launch it with flags. The default `C:\Program Files\ziniao` works, and so does anywhere else you installed it — `D:\紫鸟\ziniao`, a folder with spaces or Chinese characters, another drive. The lookup order:
-
-1. the install path of the Ziniao process that was alive just before launch (recorded before the auto-restart closes it);
-2. the registry App Paths / Uninstall entries (`InstallLocation`, `DisplayIcon`, …);
-3. what the Desktop and Start-Menu shortcuts point at (Ziniao's own shortcut points wherever you installed it);
-4. the conventional folders on every fixed drive (`X:\Program Files\ziniao`, `X:\Program Files (x86)\ziniao`, `X:\ziniao`, …).
-
-Every hit is validated to really be `ziniao.exe` — an uninstaller is never mistaken for the client. If nothing checks out, the error lists everything that was searched; **open Ziniao once by hand from its shortcut and retry** (the next start records where it lives), or reinstall to the default folder.
-
-</details>
+<!-- include ziniao-errors.en.md -->
 
 <details markdown="1" id="where-the-credentials-are-stored"><summary><b>Where the credentials are stored</b></summary>
 
@@ -138,11 +107,3 @@ Everything lives in `~/.vibe-seller/data/vibe_seller.db` (local SQLite). Nothing
 Contributors curious about the exact encryption implementation can check the [developer guide](dev-guide.md).
 
 </details>
-
-| Message | Meaning / what to do |
-|---|---|
-| WebDriver is not enabled for this account. | The admin hasn't enabled WebDriver login for this sub-account. See ["无权限通过 webdriver 登录"](#无权限通过-webdriver-登录-when-binding-a-store) above. |
-| Ziniao detected a login from a new device. Please open Ziniao manually to complete login verification, then come back and retry. | Ziniao's new-device check; approve the device once. See ["检测到您在新终端登录"](#检测到您在新终端登录-when-binding-a-store) above. |
-| Ziniao is not running or not in WebDriver mode. | On WSL, run the launcher. See [WSL: getting Ziniao into developer mode](#windows-wsl-getting-ziniao-into-developer-mode-ziniao_webdriverbat) above. |
-| Ziniao is not running. Please download and run ziniao_webdriver.bat on Windows, then retry. | Same fix: double-click `ziniao_webdriver.bat`, then retry. |
-| Cannot launch Ziniao. Download and run ziniao_webdriver.bat on Windows. | Same fix. |
