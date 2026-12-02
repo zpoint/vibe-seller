@@ -37,6 +37,7 @@ from app.models.app_settings import AppSettings
 from app.models.base import Base
 from app.models.user import User
 from app.password import hash_password
+from app.workspace.manager import WorkspaceManager
 from tests.workflow.db_calls import db_calls, wait_db_idle
 from tests.workflow.fake_agent import FakeAgent
 
@@ -517,7 +518,17 @@ def mock_workspace(monkeypatch, tmp_path):
                 'project_knowledge': [],
                 'local_knowledge': [],
                 'root_files': [],
+                'errors': [],
             }
+
+        async def get_structured_lazy(self):
+            # The knowledge page's listing: the real code, on this
+            # test's own workspace root, so the contract tests pin the
+            # shape the page actually gets.
+            return await WorkspaceManager(self.root).get_structured_lazy()
+
+        def list_run_data_folder(self, rel_path):
+            return WorkspaceManager(self.root).list_run_data_folder(rel_path)
 
         def resolve_file(self, path):
             # The real manager's contract for the raw route (and the

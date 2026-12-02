@@ -189,6 +189,13 @@ export interface WsFile {
   size: number;
   has_content?: boolean;
 }
+/** One run-data folder in the lazy listing: the folder's path
+ *  (relative to the store's data root) and its direct file count.
+ *  The files themselves load on expand. */
+export interface WsDataFolder {
+  folder: string;
+  file_count: number;
+}
 export interface WsStoreProfile {
   slug: string;
   path: string;
@@ -196,7 +203,8 @@ export interface WsStoreProfile {
   file_count: number;
   has_content: boolean;
   data_path: string;
-  data_files: WsFile[];
+  data_folders: WsDataFolder[];
+  data_root_file_count: number;
   data_file_count: number;
 }
 export interface WsSkill {
@@ -208,12 +216,19 @@ export interface WsSkill {
   source: 'builtin' | 'imported' | 'custom';
   origin_url?: string;
 }
+/** A directory the listing could not read (locked, permissions).
+ *  Named so the UI can say so; everything else still loads. */
+export interface WsReadError {
+  section: string;
+  path: string;
+}
 export interface WsStructured {
   skills: WsSkill[];
   store_profiles: WsStoreProfile[];
   project_knowledge: WsFile[];
   local_knowledge: WsFile[];
   root_files: WsFile[];
+  errors?: WsReadError[];
 }
 export interface AgentMessage {
   role: string;

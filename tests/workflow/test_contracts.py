@@ -139,6 +139,9 @@ WS_STRUCTURED_KEYS = {
     'project_knowledge',
     'local_knowledge',
     'root_files',
+    # Fault isolation: unreadable directories are named here instead
+    # of failing the whole listing (empty when everything reads).
+    'errors',
 }
 WS_STORE_PROFILE_KEYS = {
     'slug',
@@ -147,9 +150,15 @@ WS_STORE_PROFILE_KEYS = {
     'file_count',
     'has_content',
     'data_path',
-    'data_files',
+    # Run data is listed as folders with counts; a folder's files load
+    # on expand (GET /api/workspace/store-data/files).
+    'data_folders',
+    'data_root_file_count',
     'data_file_count',
 }
+WS_DATA_FOLDER_KEYS = {'folder', 'file_count'}
+WS_FOLDER_FILES_KEYS = {'path', 'files'}
+WS_FOLDER_FILE_KEYS = {'path', 'name', 'size', 'mtime'}
 
 
 # ── Store contracts ──────────────────────────────────
@@ -371,16 +380,35 @@ WS_SKILL_KEYS = {
 
 
 class TestWorkspaceContracts:
-    async def test_workspace_structured_shape(self, admin_client):
+    async def test_workspace_structured_shape(self, admin_client, tmp_path):
+        (tmp_path / 'stores' / 'acme').mkdir(parents=True)
+        (tmp_path / 'stores' / 'acme' / 'notes.md').write_text('n')
+        month = tmp_path / 'store-data' / 'acme' / 'ads' / '2026-06'
+        month.mkdir(parents=True)
+        (month / 'r.csv').write_text('a,b\n')
+
         r = await admin_client.get('/api/workspace/structured')
         assert r.status_code == 200
         assert WS_STRUCTURED_KEYS <= set(r.json().keys()), (
             f'Missing: {WS_STRUCTURED_KEYS - set(r.json().keys())}'
         )
-        for store in r.json()['store_profiles']:
+        stores = r.json()['store_profiles']
+        assert [s['slug'] for s in stores] == ['acme']
+        for store in stores:
             assert WS_STORE_PROFILE_KEYS <= set(store.keys()), (
                 f'Missing: {WS_STORE_PROFILE_KEYS - set(store.keys())}'
             )
+            for folder in store['data_folders']:
+                assert set(folder) == WS_DATA_FOLDER_KEYS
+
+        r = await admin_client.get(
+            '/api/workspace/store-data/files',
+            params={'path': 'store-data/acme/ads/2026-06'},
+        )
+        assert r.status_code == 200
+        assert WS_FOLDER_FILES_KEYS <= set(r.json().keys())
+        for f in r.json()['files']:
+            assert WS_FOLDER_FILE_KEYS <= set(f.keys())
 
     async def test_skill_has_source_field(self, admin_client):
         """User-created skills must have source='user'."""

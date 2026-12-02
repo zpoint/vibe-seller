@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  BinaryDownload, DelimitedTable, ImageViewer, MarkdownView,
+  BinaryDownload, DelimitedTable, ImageViewer, MarkdownView, TooLargeDownload,
   PdfViewer, SpreadsheetViewer,
 } from '../components/FileViewers'
 import { fileKind, isRawKind, rawUrl } from '../lib/fileKind'
@@ -18,7 +18,11 @@ interface WorkspaceViewProps {
   wsFileHistory: Array<{ sha: string; message: string; date: string; author: string }>
   wsPreviewCommit: string | null
   wsPreviewContent: string
+  /** The preview limit (bytes) when the open file is over it. */
+  wsFileTooLarge: number | null
   wsStructured: WsStructured | null
+  wsStructuredError: boolean
+  retryLoadStructured: () => void
   setWsEditorContent: (v: string) => void
   setWsEditorDirty: (v: boolean) => void
   setWsShowHistory: (v: boolean) => void
@@ -28,6 +32,31 @@ interface WorkspaceViewProps {
   resetFileToVersion: (path: string, sha: string) => void
   deleteWsFile: (path: string) => void
   saveWsFile: (via?: WsSaveVia) => void
+}
+
+/** The banner for a knowledge page that could not load at all — the
+ *  only surface for a failed listing (a silent empty page was the old
+ *  behaviour). It shows only with NO data on screen: a failed refetch
+ *  over the last good listing keeps the data quietly. A part of the
+ *  page that could not be read shows its own row in the sidebar. */
+function WorkspaceLoadFailed(p: {
+  wsStructured: WsStructured | null
+  wsStructuredError: boolean
+  retryLoadStructured: () => void
+}) {
+  const { t } = useTranslation()
+  if (!p.wsStructuredError || p.wsStructured !== null) return null
+  return (
+    <div className="px-4 py-2.5 bg-red-50 border-b border-red-200 flex items-center gap-3">
+      <p className="text-xs text-red-700 flex-1 min-w-0">{t('workspace.loadFailed')}</p>
+      <button
+        onClick={p.retryLoadStructured}
+        className="px-3 py-1.5 text-xs font-medium text-red-700 bg-white border border-red-300 rounded-lg hover:bg-red-100 transition-colors flex-shrink-0"
+      >
+        {t('tasks.retry')}
+      </button>
+    </div>
+  )
 }
 
 export function WorkspaceView({
@@ -40,7 +69,10 @@ export function WorkspaceView({
   wsFileHistory,
   wsPreviewCommit,
   wsPreviewContent,
+  wsFileTooLarge,
   wsStructured,
+  wsStructuredError,
+  retryLoadStructured,
   setWsEditorContent,
   setWsEditorDirty,
   setWsShowHistory,
@@ -64,12 +96,18 @@ export function WorkspaceView({
     return wsSelectedFile?.startsWith(prefix) ?? false
   }) ?? false
   const kind = wsSelectedFile ? fileKind(wsSelectedFile) : 'text'
-  const isViewerOnly = kind === 'sheet' || kind === 'pdf' || kind === 'image' || kind === 'binary' || kind === 'delimited'
+  const tooLarge = wsFileTooLarge !== null
+  const isViewerOnly = tooLarge || kind === 'sheet' || kind === 'pdf' || kind === 'image' || kind === 'binary' || kind === 'delimited'
   const isReadOnly = isProjectKnowledge || isBuiltinSkill || isViewerOnly
 
   if (!wsSelectedFile) {
     return (
       <div className="flex-1 flex flex-col bg-gray-50">
+        <WorkspaceLoadFailed
+          wsStructured={wsStructured}
+          wsStructuredError={wsStructuredError}
+          retryLoadStructured={retryLoadStructured}
+        />
         <div className="flex flex-col items-center justify-center h-full text-gray-400 gap-2">
           <div className="text-4xl opacity-30">&#128218;</div>
           <p className="text-sm">{t('workspace.emptyState')}</p>
@@ -81,6 +119,11 @@ export function WorkspaceView({
 
   return (
     <div className="flex-1 flex flex-col bg-gray-50">
+      <WorkspaceLoadFailed
+        wsStructured={wsStructured}
+        wsStructuredError={wsStructuredError}
+        retryLoadStructured={retryLoadStructured}
+      />
       <div className="px-4 py-3 bg-white border-b border-gray-200 flex items-center justify-between">
         <div className="flex items-center gap-3 min-w-0">
           <div className="min-w-0">
@@ -98,7 +141,7 @@ export function WorkspaceView({
             {t('workspace.download')}
           </a>
           {/* git history previews decode as text — hide for raw kinds */}
-          {!isRawKind(kind) && (
+          {!isRawKind(kind) && !tooLarge && (
             <button
               onClick={() => { if (!wsShowHistory) { loadFileHistory(wsSelectedFile); setWsShowHistory(true); setWsPreviewCommit(null) } else { setWsShowHistory(false); setWsPreviewCommit(null) } }}
               className={`px-3 py-1.5 text-xs rounded-lg transition-colors ${wsShowHistory ? 'bg-gray-200 text-gray-700' : 'text-gray-500 hover:bg-gray-100'}`}
@@ -197,6 +240,8 @@ export function WorkspaceView({
             )}
           </div>
         </div>
+      ) : tooLarge ? (
+        <TooLargeDownload path={wsSelectedFile} limit={wsFileTooLarge} />
       ) : kind === 'sheet' ? (
         <SpreadsheetViewer path={wsSelectedFile} />
       ) : kind === 'pdf' ? (

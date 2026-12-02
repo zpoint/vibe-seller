@@ -213,7 +213,10 @@ class TestWorkspaceFile:
             admin_client, 'workspace_file', {'action': 'structured'}
         )
         assert envelope['isError'] is False, envelope
+        # The tool keeps the FULL listing (an agent cannot expand
+        # folders), plus the read-error list.
         assert 'skills' in structured
+        assert structured['errors'] == []
 
         profile, _ = await call_tool(
             admin_client,

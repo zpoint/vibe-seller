@@ -26,7 +26,7 @@ function deps(selected: string | null) {
     setWsEditorDirty: noop, setWsShowHistory: noop, setWsPreviewCommit: noop,
     setWsPreviewContent: noop, setWsSaving: noop, setWsSyncing: noop,
     setWsSyncMeta: noop, setWsSkillsSyncing: noop, setWsFileHistory: noop,
-    setWsNewFileName: noop, setWsNewFileSection: noop,
+    setWsNewFileName: noop, setWsNewFileSection: noop, setWsFileTooLarge: noop,
     loadWsStructured: async () => {},
   }
 }
