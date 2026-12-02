@@ -98,8 +98,9 @@ states it as their standard for every run. A value worked out from
 another number is not such a standard: a 40% margin turned into
 `acos_no_lower: 40` would change every later run's checks with no one
 having chosen it. When the user states a standing standard, write it
-there with `vibe_seller_write_workspace_file` so this and later runs use
-it.
+there — append the line with `vibe_seller_append_workspace_file`, or
+change an existing key's line with `vibe_seller_edit_workspace_file` —
+so this and later runs use it.
 
 | key | default | rule |
 |---|---|---|

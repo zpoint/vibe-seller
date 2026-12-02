@@ -193,6 +193,8 @@
     "error_rate_limit": "API 请求频率超限，请稍等后重试。",
     "noticeImagesUnseen": "{{model}} 不能识别图片，{{files}} 不会被读取。如需识别图片内容，请在下方切换到支持图片的模型后重新发送。",
     "noticeThisModel": "当前模型",
+    "noticePrivatePathVendor": "有一步的输出里出现了{{vendor}}的私有文件路径。任务没有停止。如果你没有让它去看这些文件，请检查 AI 做了什么。",
+    "noticePrivatePathProfileDb": "有一步的输出里出现了浏览器登录数据文件（Cookies、保存的密码）的路径。任务没有停止。如果你没有让它去看这些文件，请检查 AI 做了什么。",
     "error_auth_failed": "API 认证失败，请在设置中检查密钥。",
     "error_billing_error": "AI 服务账户余额不足或欠费，请到服务商后台查看。",
     "error_overloaded": "API 当前过载，请稍后再试。",
