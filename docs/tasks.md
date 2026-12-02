@@ -48,6 +48,15 @@ its result.
    call `set_task_result`, and for a lookup the chat output *is* the answer)
 4. nothing → **FAILED**
 
+The CLI's own credential-error line ("Not logged in · Please run /login",
+a rejected key's "API Error: 401 …") is never a deliverable: when the
+event carries the CLI's error signal (the assistant event's `error`, the
+result's `is_error`), that line becomes no result or assistant card and
+is not saved as `transcript_tail`. The task fails with the category
+`terminal_error_category` derives (`claude_not_logged_in` for the
+not-logged-in line), and its banner says what to do. An answer that
+merely starts like that line, without the signal, is kept as usual.
+
 An **infra-detected** error (browser launch, stall reaper, stopped-by-user)
 outranks all of it. An **agent-reported** error does not — an agent that
 produced output and then explained its caveats has not failed, so the
