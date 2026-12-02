@@ -12,10 +12,6 @@ import logging
 import time
 
 from app.ai.claude_backend_tripwire import _TripwireMixin
-from app.ai.claude_backend_turn_hold import (
-    REDRIVE_INSTRUCTION,
-    open_work_banner,
-)
 from app.ai.claude_backend_utils import (
     AGENT_DEBUG,
     discard_custom_mcp_config,
@@ -25,13 +21,16 @@ from app.ai.stop_gates.listing_upload_gate import rollover_upload_markers
 from app.ai.stream_event_trace import trace_stream_event
 from app.ai.task_status_reconcile import reconcile_streaming_run_status
 from app.database import async_session
-from app.errors import STREAM_ERROR_MAP, categorize_error_text
+from app.errors import (
+    STREAM_ERROR_MAP,
+    is_credential_error_result,
+    terminal_error_category,
+)
 from app.events.bus import event_bus
 from app.models.task import Task
 from app.models.task_message import TaskMessage
 from app.task_states import TaskStatus
 from app.task_usage import meter_event
-from app.telemetry_tasks import accumulate_run_usage
 from app.todos import valid_todos
 
 logger = logging.getLogger(__name__)
@@ -47,12 +46,6 @@ AUTH_REJECTIONS_BEFORE_STOP = 2
 # heartbeats land just inside `_maybe_bump_updated_at`'s 60s
 # throttle. Module-level so tests can patch.
 _READLINE_HEARTBEAT_TIMEOUT_S = 60.0
-
-
-EMPTY_TURN_CONTINUE = (
-    'Your last response ended before you answered or acted — the model '
-    "stream stopped early. Continue with the user's last request."
-)
 
 
 class _StreamMixin(_TripwireMixin):
@@ -211,10 +204,17 @@ class _StreamMixin(_TripwireMixin):
             if getattr(self, '_last_result_is_error', False):
                 self._is_error_result = True
 
-            # Fallback: categorize from result text if no
-            # structured error was captured from stream events.
-            if self._is_error_result and not self._error_category:
-                self._error_category = categorize_error_text(self._result_text)
+            # Categorize from the result text when events set no
+            # category; the not-logged-in marker overrides (errors.py).
+            if self._is_error_result:
+                # A planning-phase failure leaves _result_text empty
+                # (only execute-phase results set it): the last result
+                # event carries the CLI's line there.
+                self._error_category = terminal_error_category(
+                    self._error_category,
+                    self._result_text or self._last_result_event,
+                    fatal_error=bool(self._fatal_error),
+                )
 
             # Plan-skip fallback: agent exited plan_then_execute
             # without calling ExitPlanMode, so _executing was
@@ -230,9 +230,14 @@ class _StreamMixin(_TripwireMixin):
             ):
                 self._result_text = self._last_result_event
 
-            # Save result for execute and plan_then_execute
-            if self._result_text and return_code == 0:
-                await self._save_result(self._result_text)
+            # Save the result — never a credential-error line (the
+            # last result event's is_error plus the CLI's exact line).
+            if return_code == 0 and not (
+                self._last_result_is_error
+                and is_credential_error_result(self._result_text)
+            ):
+                if self._result_text:
+                    await self._save_result(self._result_text)
 
             # Exited plan mode with no plan — benign or a dead run,
             # depending on whether execution ever started.
@@ -328,7 +333,14 @@ class _StreamMixin(_TripwireMixin):
                     if self._executing:
                         self._exec_phase_text_parts.append(block['text'])
                     self._last_assistant_text = block['text']
-                    await self._emit_message('assistant', block['text'])
+                    # A credential error is not an answer — never a
+                    # card. Gated on the event's STRUCTURED error
+                    # field plus the CLI's exact line, so a legitimate
+                    # answer that starts like one is never eaten.
+                    if not (
+                        err_type and is_credential_error_result(block['text'])
+                    ):
+                        await self._emit_message('assistant', block['text'])
                 elif block.get('type') == 'thinking':
                     thinking = block.get('thinking', '')
                     if thinking:
@@ -381,122 +393,7 @@ class _StreamMixin(_TripwireMixin):
                     )
 
         elif etype == 'result':
-            await accumulate_run_usage(self.task_id, event)
-            text = event.get('result', '')
-            is_error = event.get('is_error', False)
-            # ── Open-work guard ─────────────────────────────────
-            # A `result` while async subagents this turn launched are
-            # still running is NOT the end of the turn: closing stdin here
-            # would drop the approvals that work still needs. Re-drive
-            # the agent on the live channel instead, within the budget
-            # `_TurnHoldMixin` owns.
-            if self._executing and not is_error:
-                self._note_hold_turn_end()
-                # A turn whose model response stopped with NO stop reason,
-                # no text and no action is a stream that ended early, not
-                # an answer. Observed in CI: "save this as a skill" got a
-                # thinking block, stop_reason "", and the CLI closed the
-                # turn as success with nothing done. Continue it once.
-                if (
-                    event.get('stop_reason') == ''
-                    and not (text or '').strip()
-                    and not self._empty_turn_continued
-                ):
-                    self._empty_turn_continued = True
-                    await self.send_user_message(EMPTY_TURN_CONTINUE)
-                    return
-                hold_reason = self._async_agents_pending_reason()
-                if hold_reason and not self._hold_exhausted():
-                    self._note_hold_redrive()
-                    await self._emit_message(
-                        'agent_event',
-                        json.dumps({
-                            'event': 'open_work_redrive',
-                            'iter': self._hold_redrive_count,
-                        }),
-                    )
-                    await self.send_user_message(
-                        REDRIVE_INSTRUCTION + hold_reason
-                    )
-                    return
-                if hold_reason:
-                    self._note_hold_failed_open()
-                    await self._emit_message(
-                        'agent_event',
-                        json.dumps({
-                            'event': 'open_work_failed_open',
-                            'iter': self._hold_redrive_count,
-                            'budget': self._hold_budget_note(),
-                        }),
-                    )
-                    text = open_work_banner(hold_reason) + (text or '')
-            if event.get('subtype') == 'success' and not is_error:
-                self._agent_success = True
-            # A result message is the "turn ended" signal downstream
-            # consumers (UI, the e2e test poll, the follow-up agent
-            # loop) depend on — and a process now hosts MANY turns
-            # (initial turn, hold redrives, task-notification
-            # continuations, injected follow-ups). Every ACCEPTED
-            # execute-phase result is a turn boundary and gets its own
-            # ``result`` card; ``_result_text`` tracks the LAST one
-            # (the process's final word is the deliverable).
-            #
-            # Keep:
-            #   - any non-empty text (real result)
-            #   - the first result of a TURN even if empty — the only
-            #     end-of-turn signal a chat-mode follow-up session
-            #     ever produces, and weaker models (GLM-4.7, observed)
-            #     sometimes emit their answer only in a ``thinking``
-            #     block, leaving the result text empty.
-            # Drop:
-            #   - empty non-first results (no payload, no new turn)
-            #   - empty planning-phase results
-            is_turn_first_result = (
-                self._executing and not self._turn_result_seen
-            )
-            should_emit = text or is_turn_first_result
-            if should_emit and self._executing:
-                self._last_result_event = text
-                # Last-wins, assigned not sticky: a recovered turn
-                # (error result, then a later success) must not ship
-                # FAILED; the fold into ``_is_error_result`` happens
-                # at process exit. Forced errors (circuit breaker,
-                # rc!=0) set ``_is_error_result`` directly and are
-                # never cleared here.
-                self._last_result_is_error = bool(is_error)
-                # Last non-empty wins; an empty turn-end signal (GLM
-                # thinking-only turn) never clears an earlier turn's
-                # deliverable.
-                if text:
-                    self._result_text = text
-                self._turn_result_seen = True
-                await self._emit_message('result', text)
-            elif should_emit:
-                # Planning-phase results are conversation, not a turn
-                # boundary. The CLI's result repeats the turn's last
-                # assistant text, already emitted above: only a result
-                # that says something new (e.g. an answer the model
-                # gave in no text block) becomes a message.
-                self._last_result_event = text
-                if is_error:
-                    self._is_error_result = True
-                if text.strip() != self._last_assistant_text.strip():
-                    await self._emit_message('assistant', text)
-            # Turn termination. The CLI never exits on its own with
-            # stdin open (spike-verified), so closing stdin IS the
-            # terminator — the question is when. With a linger window
-            # configured, the quiescence watchdog in
-            # _maybe_close_idle_turn owns it (close only when gates
-            # pass, no async subagents pending, and the stream has
-            # been quiet); linger=0 preserves the legacy close-at-
-            # result. The plan-skip close stays unconditional: an
-            # agent that exited plan_then_execute without ExitPlanMode
-            # deadlocks otherwise (we wait for stdout, CLI waits for
-            # stdin).
-            if not self._plan_saved and not self._executing:
-                await self._close_stdin('plan_skip', emit=False)
-            elif self._executing and self._turn_linger_seconds() <= 0:
-                await self._close_stdin('legacy_result_close', emit=False)
+            await self._handle_result_event(event)
 
         elif etype == 'stream_event':
             # Partial-message SSE part (CLAUDE_CODE_INCLUDE_PARTIAL_

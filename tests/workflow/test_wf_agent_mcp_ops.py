@@ -1264,17 +1264,17 @@ class _FakeDidaConfig:
     def __init__(self, monkeypatch, initial=None):
         self.store = dict(initial or {})
 
-        def load(name):
-            return dict(self.store.get(name, {}))
+        def load():
+            return dict(self.store.get('dida365', {}))
 
-        def save(name, config):
-            self.store[name] = dict(config)
+        def save(config):
+            self.store['dida365'] = dict(config)
 
         monkeypatch.setattr(
-            'app.routers.dida365_oauth.load_backend_config', load
+            'app.routers.dida365_oauth.load_dida365_config', load
         )
         monkeypatch.setattr(
-            'app.routers.dida365_oauth.save_backend_config', save
+            'app.routers.dida365_oauth.save_dida365_config', save
         )
 
 

@@ -25,7 +25,6 @@ For the user-facing landing page, see [`../README.md`](../README.md).
 - **Knowledge System**: Two-layer knowledge — project-level (synced from repo) + local (agent-generated)
 - **Task Integration**: TickTick/Dida365 via OAuth — AI agent gets MCP tools for task management
 - **Skills System**: Reusable agent procedures with per-skill venvs, synced from repo with user config preservation
-- **Channel Integration**: Email (IMAP) and WeCom channels with agent-based event extraction
 - **Real-time Feedback**: See live progress, agent messages, and execution logs via SSE streaming
 - **Multi-store Parallelism**: Each store gets its own browser instance; tasks across stores run in parallel
 - **Workspace AI Assistant**: Conversational chat in the Workspace page — users describe store knowledge in natural language and the AI organizes it into the correct files (store notes, skills, cross-store knowledge)
@@ -136,8 +135,7 @@ vibe-seller/
 │   ├── skills/            # Bundled skills (synced to workspace)
 │   ├── workspace/         # Workspace management (~/.vibe-seller/)
 │   ├── executor/          # Legacy browser task runner
-│   ├── channels/          # Message channel integrations
-│   ├── events_system/     # Business event extraction + sync
+│   ├── channels/          # Email polling/discovery helpers for the sync job
 │   ├── events/            # SSE event bus
 │   ├── models/            # SQLAlchemy ORM models
 │   ├── routers/           # FastAPI API routes
@@ -297,9 +295,7 @@ curl -N http://localhost:7777/api/sse
 - Dual browser for Ziniao stores: auxiliary Chrome session with persistent profile for non-seller-center URLs
 - Chrome bookmark reading with auto-injection into agent context
 - Structured proxy config for Chrome stores
-- Channel configuration persistence (email IMAP, WeCom)
-- Event sync backends (Dida365, Google Calendar)
-- Settings UI with tabs: Users, Channels (email management), Event Sync, AI Agent, Integrations (WeCom / Feishu / DingTalk / Google Workspace connect)
+- Settings UI with tabs: Users, Email (account management), AI Agent, Integrations (WeCom / Feishu / DingTalk / Google Workspace / TickTick connect)
 - Real-time SSE streaming (task status, agent messages, progress, logs)
 - Three-panel UI: store sidebar, task list, agent chat with progress
 - Bilingual i18n support (English/Chinese) with language switcher

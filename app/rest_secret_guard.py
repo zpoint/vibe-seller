@@ -73,7 +73,7 @@ from app.models.chat_bot import ChatBot
 from app.models.email_account import EmailAccount
 from app.models.store import Store
 from app.models.ziniao_account import ZiniaoAccount
-from app.routers.dida365_oauth import load_backend_config
+from app.ticktick_config import load_dida365_config
 from app.utils.crypto import decrypt_password
 from app.vision import get_kie_api_key
 
@@ -252,7 +252,7 @@ async def _stored_store_browser_config(
 
 async def _stored_dida_secret(match: dict[str, str], body: dict) -> StoredMap:
     """The stored (decrypted) Dida365 OAuth client secret."""
-    enc = load_backend_config('dida365').get('client_secret_enc')
+    enc = load_dida365_config().get('client_secret_enc')
     return {'client_secret': decrypt_password(enc) if enc else None}
 
 

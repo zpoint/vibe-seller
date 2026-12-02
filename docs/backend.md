@@ -22,8 +22,7 @@ Python FastAPI backend serving the REST API, managing browser sessions, and exec
 | `vision.py` / `vision_catalog.py` / `vision_catalog_sync.py` / `vision_models.py` | Image generation via kie.ai: config + client + confirm registry (`vision.py`); the curated model catalog as literal data (`vision_models.py`); the served catalog — validation + served state (`vision_catalog.py`) and the network steps of its `vision_catalog` sync job (`vision_catalog_sync.py`) — catalog from `main` (literal parse + schema validation), live per-tier prices from kie.ai's public pricing table, availability via `GET /api/v1/models` (deny-list), cache `~/.vibe-seller/cache/vision_catalog.json`, env `VISION_CATALOG_URL`; runs only with a kie.ai key. See [vision.md § Kept current](vision.md#kept-current-by-the-vision_catalog-sync-job) |
 | `executor/` | Legacy browser task runner (deprecated — browser automation now via browser-use CLI) |
 | `events/` | SSE event bus for real-time streaming |
-| `events_system/` | Business event extraction + sync backends |
-| `channels/` | Message channel integrations (WeCom self-built app) |
+| `channels/` | Email polling/discovery helpers used by the email sync job and the email-accounts router |
 | `email/` | Mailboxes. `db.py`: the per-account SQLite mail stores. `access.py`: the ONE place that decides what a task may do with each mailbox: `send_problem` (sending turned off, no outgoing server), `read_problem` (its sync is failing) and `mailboxes_for` (a store task gets its store's mailboxes only). The in-task email tools, the send gate, the prompt's one email line and the tool-call guard (`readable_mailbox_files`: the task's own mailbox databases are the only files in the data dir its agent may read) all report its answer. `info.py`: the mailbox-info payload both info routes return. `sender.py`: SMTP send, which opens a connection only when `send_problem` is `None`. See [subsystems.md § Email System](subsystems.md#email-system) |
 | `agent_mcp/` | The hosted MCP endpoint (`POST /api/mcp`, 32 tools): JSON-RPC dispatch, tool registry, lifecycle/status guidance, and one thin adapter module per tool family — every adapter calls the REST route handlers via `call_route`, never the DB directly. See [api.md § Hosted MCP endpoint](api.md#agent_mcp--hosted-mcp-endpoint-external-agents) and [agents.md](agents.md). |
 | `mcp_server.py` / `mcp_tool_schemas.py` | The IN-TASK stdio MCP (never exposed as a server-side endpoint — CLAUDE.md): tools proxy loopback REST calls with the session token. `--tools name,name` restricts a session to the allowlist — enforced twice (`tools/list` intersection AND dispatch refusal) and needing no task id in that mode; the workspace assistant is launched with exactly the three skill tools. See [workspace.md § Workspace AI Assistant](workspace.md#workspace-ai-assistant) |
@@ -109,8 +108,6 @@ SQLAlchemy 2.0 ORM models. All extend `Base` from `app/database.py`.
 | `TaskAttachment` | `task_attachments` | File attachments for tasks |
 | `TaskMessage` | `task_messages` | Agent chat history per task |
 | `ZiniaoAccount` | `ziniao_accounts` | Ziniao anti-detect browser accounts |
-| `Event` | `events` | Business events (deadlines, campaigns, cases) |
-| `EventActivity` | `event_activities` | Activity timeline entries per event |
 | `Schedule` | `schedules` | Recurring task schedules (daily/weekly/monthly, store-specific or all-stores) |
 | `ScheduleState` | `schedule_state` | Agent-managed cross-run cursor per schedule (`schedule_id`, `key`) → `value`. Lets one scheduled run persist a watermark (e.g. last processed email date) for the next run to resume from. |
 | `EmailAccount` | `email_accounts` | Email accounts with Fernet-encrypted IMAP passwords. `allow_send` defaults to true; the user can turn it off per mailbox. `sync_error` / `synced_at` hold the last sync's outcome: the error while syncing fails, and the time of the last success. Whether a mailbox can send or read is decided from these and `smtp_host` in `app/email/access.py` (`send_problem` / `read_problem`), and the send gate is enforced in `app/email/sender.py` |
@@ -236,14 +233,25 @@ Decides whether the UI asks a user to set up AI before creating a task
   `settings.json` as cc-switch writes it, Bedrock/Vertex). The JSON is
   the verdict, not the exit code (it exits 1 when logged out); a
   missing CLI, a timeout (10 s, the process is killed) or unparseable
-  output count as not logged in; or
-- **any profile other than `default` exists** (read on each request, so
-  adding a model counts at once, without a restart).
+  output count as not logged in. When the credential comes from the
+  env (`authMethod` `api_key` / `oauth_token`), `loggedIn` is not
+  trusted on its own — the CLI reports it for any env key, however
+  bogus — so the key is checked with a model-free `GET /v1/models`
+  against the env's effective base URL: only an auth rejection
+  (401/403) overturns `loggedIn`; an endpoint that cannot answer keeps
+  the CLI's answer. A claude.ai login is trusted as before; or
+- **another AI is configured** (read on each request, so adding a
+  model counts at once, without a restart): a profile with its own
+  `ANTHROPIC_BASE_URL`, or a native-Claude profile (no base URL) whose
+  key has Anthropic's `sk-ant-` shape. A provider key pasted without
+  picking the provider (so with no base URL) does not count — that is
+  native Claude with a key that cannot work there, and the save probe
+  (below) refuses it too.
 
 Under `MOCK_CLI` it is always set up. A Claude Code login made after
 the server started counts only after a restart (or once a model is
-added). It checks that a setup is configured, not that it works: a
-wrong key still counts. Task creation is not checked.
+added). Beyond the two checks above it does not prove a setup works.
+Task creation is not checked.
 
 ## Profile Endpoint Validation (`ai/profile_validation.py`)
 
@@ -254,14 +262,15 @@ Every non-`default` profile routes the agent through an Anthropic-compatible end
 | Field | Meaning |
 |---|---|
 | `ok` | The gate the router/UI enforces. |
-| `code` | Stable machine-readable outcome: `ok`, `no_endpoint` (native Claude — no base URL, no-op pass), `missing_key`, `missing_model`, `unreachable`, `auth`, `not_found`, `http_error`, `protocol`. |
+| `code` | Stable machine-readable outcome: `ok`, `no_endpoint` (native Claude with no key — no-op pass), `not_claude_key` (a key with no base URL that is not Claude-shaped), `claude_key_rejected` / `claude_unreachable` (plain Claude rejected the key / could not be reached — distinct from a relay's `auth` / `unreachable`), `unverified` (a server-env relay that could not confirm the key — a pass), `placeholder`, `missing_key`, `missing_model`, `unreachable`, `auth`, `not_found`, `http_error`, `protocol`. |
 | `error` | Human-facing message, often the provider's own text (e.g. a retired model id) — the stale-model signal. |
 | `reported_model` | The `model` string the endpoint echoed back on success. Reveals silent fallbacks: lenient providers (e.g. MiniMax) 200 on an unknown model and report the real served model instead of rejecting. |
 
 Design notes:
 
 - Auth mirrors Claude Code so a pass here means a pass at runtime: `ANTHROPIC_AUTH_TOKEN` → `Authorization: Bearer`, `ANTHROPIC_API_KEY` → `x-api-key` (both if both set). The token is **never logged**.
-- No `ANTHROPIC_BASE_URL` → no-op pass (`no_endpoint`): the native-Claude/`default` shape has no third-party endpoint to probe.
+- No `ANTHROPIC_BASE_URL` and no key → no-op pass (`no_endpoint`): the OAuth native-Claude/`default` shape has no third-party endpoint to probe.
+- No `ANTHROPIC_BASE_URL` but a key → the key is used against plain Claude. A key without Anthropic's `sk-ant-` shape is refused before any network call (`not_claude_key` — the provider was not picked); a Claude-shaped key is checked with a model-free `GET /v1/models`, and a rejection (`claude_key_rejected`) or an unreachable endpoint (`claude_unreachable`) refuses the save. The add-model dialog shows its plain "your Claude key …" sentences for exactly these codes; an empty base URL field alone does not mean Claude. When the server env points the CLI at a relay instead, only the relay's explicit 401/403 refuses; anything unclear is `unverified`, a pass (relays often do not implement `/v1/models`).
 - `client` is injectable so unit tests drive it with an `httpx.MockTransport`.
 
 ### Wired into

@@ -67,7 +67,7 @@ site they are marked as such.
 | [tasks.md](tasks.md) | Task lifecycle internals, data persistence, agent context |
 | [workspace.md](workspace.md) | Workspace assistant, knowledge system, skills |
 | [subsystems.md](subsystems.md) | Plan-state machine, email sync, browser profiles, concurrency, report gate |
-| [events.md](events.md) | SSE event bus, event types, business events |
+| [events.md](events.md) | SSE event bus, event types |
 | [browser.md](browser.md) | Browser backends, wrapper scripts, CDP proxy, store-less web browser |
 | [ziniao-concurrency.md](ziniao-concurrency.md) | Ziniao WebDriver mechanism and multi-store concurrency |
 | [browser-use-0.13-migration.md](browser-use-0.13-migration.md) | The browser-use 0.13 interface change |
