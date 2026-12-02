@@ -342,18 +342,6 @@ Vibe Seller 的「设置 → AI」里，找到使用这个 Key 的配置，点�
 
 </details>
 
-<details markdown="1" id="claude-not-logged-in">
-<summary><b>任务报错「这台电脑还没有登录 Claude」怎么办？</b></summary>
-
-说明这台电脑上的 Claude Code 没有可用的登录或 Key。两个解决办法：
-
-1. 最简单：到「设置 → AI」添加一家 AI 服务商（推荐 DeepSeek），用它家的 API
-   Key，不需要 Claude 账号。
-2. 如果你确实要用 Claude：按上面「Claude」一节的步骤，先在这台电脑上登录
-   Claude Code。
-
-</details>
-
 <details markdown="1" id="auth-failed">
 <summary><b>测试连接报 401 / 认证失败</b></summary>
 

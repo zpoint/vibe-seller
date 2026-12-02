@@ -100,9 +100,11 @@ export const DOCS_HELP = {
     en: 'https://docs.vibe-sellers.com/en/llm-keys/#auth-failed',
   },
   /** Native Claude with no usable credential at all: the fix is to
-   *  set up any provider (or log Claude Code in), not "check a key". */
+   *  set up any provider (or log Claude Code in), not "check a key".
+   *  zh links the DeepSeek section — the fix the zh sentence names
+   *  (Chinese users don't use Claude; the login FAQ is en-only). */
   aiClaudeNotLoggedIn: {
-    zh: 'https://docs.vibe-sellers.com/llm-keys/#claude-not-logged-in',
+    zh: 'https://docs.vibe-sellers.com/llm-keys/#deepseek',
     en: 'https://docs.vibe-sellers.com/en/llm-keys/#claude-not-logged-in',
   },
   aiBalanceOrQuota: {

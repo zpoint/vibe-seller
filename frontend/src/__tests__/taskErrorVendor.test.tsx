@@ -274,14 +274,16 @@ describe('claude_not_logged_in: the fix is setting up AI, not checking a key', (
     )
   })
 
-  it('shows the setup sentence and the FAQ link (zh)', () => {
+  it('shows the setup sentence and the DeepSeek docs link (zh)', () => {
     renderIn('zh')
     expect(note().textContent).toContain(
       zhTranslation.tasks.error_claude_not_logged_in
     )
     expect(helpLink().dataset.topic).toBe('aiClaudeNotLoggedIn')
+    // zh links the DeepSeek section — the fix the sentence names; the
+    // Claude-login FAQ is en-only (Chinese users don't use Claude).
     expect(helpLink().href).toBe(
-      'https://docs.vibe-sellers.com/llm-keys/#claude-not-logged-in'
+      'https://docs.vibe-sellers.com/llm-keys/#deepseek'
     )
   })
 
