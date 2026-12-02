@@ -264,10 +264,14 @@ class TestRegistration:
         assert not await _stored_key(async_db_session)
 
     async def test_there_is_no_key_to_set(self, authenticated_client):
+        # The config route is gone entirely; nothing can PUT a key.
+        # The path falls through to the SPA static mount, which
+        # answers 404 without a built frontend and 405 with one
+        # (GET/HEAD only) — either way the PUT never succeeds.
         response = await authenticated_client.put(
             '/api/ads/config', json={'api_key': 'vas_x'}
         )
-        assert response.status_code == 405
+        assert response.status_code in (404, 405)
 
     async def test_an_agent_cannot_register_or_unbind(
         self, authenticated_client, service, test_task
