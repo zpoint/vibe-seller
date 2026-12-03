@@ -131,23 +131,33 @@ function TaskFiles({ taskId }: { taskId: string }) {
 
   if (!loaded || files.length === 0) return null
 
+  // The same card, label and Show/Hide as a folded report (ResultCard),
+  // so the two read as one design; the ZIP download stays on the line.
   return (
-    <div className="mt-3 bg-gray-50 rounded-lg border border-gray-200 p-3">
-      <div className={`flex items-center justify-between ${open ? 'mb-2' : ''}`}>
+    <div className={`mt-3 bg-white rounded-2xl border border-gray-200 shadow-sm ${open ? 'p-5 sm:p-6' : 'px-5 py-3'}`}>
+      <div className={`flex items-center gap-2 ${open ? 'mb-3' : ''}`}>
         <button
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(o => !o)}
-          className="flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-gray-700"
+          className="flex-1 min-w-0 flex items-center gap-2 text-left"
         >
-          <span className={`inline-block transition-transform ${open ? 'rotate-90' : ''}`}>›</span>
-          {t('tasks.generatedFiles', 'Generated Files')}
-          <span className="text-gray-400 font-normal">({files.length})</span>
+          <span className="w-1.5 h-1.5 rounded-full bg-gray-400 shrink-0" />
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500 shrink-0">
+            {t('tasks.generatedFiles', 'Generated Files')}
+          </span>
+          <span className="text-[15px] font-medium text-gray-800 truncate min-w-0">
+            {t('tasks.fileCount', { count: files.length })}
+          </span>
+          <span className="ml-auto text-xs text-indigo-500 hover:text-indigo-700 shrink-0">
+            {open ? t('tasks.hideResult') : `${t('tasks.viewResult')} ›`}
+          </span>
         </button>
+        <span className="text-gray-200 shrink-0">|</span>
         <a
           href={`/api/tasks/${taskId}/files-zip`}
           download
-          className="text-[10px] text-indigo-600 hover:underline cursor-pointer"
+          className="text-xs text-indigo-500 hover:text-indigo-700 shrink-0"
         >
           {t('tasks.downloadZip', 'Download All (ZIP)')}
         </a>

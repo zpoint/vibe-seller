@@ -11,7 +11,8 @@ const PROSE_RESULT = 'prose prose-neutral max-w-none text-[17px] leading-[1.65] 
 // text changes, not on every re-render of the stream. Only the latest
 // turn's report is open by default; an earlier one is one line (its title)
 // the user can open — a task asked four questions otherwise reads as four
-// full reports in a row. A click pins the user's choice. Its Settings
+// full reports in a row. A click on the header line opens or folds any
+// card, the latest too, and pins the user's choice. Its Settings
 // links (an expired workplace sign-in) are in-app buttons; the handler is
 // left out of the comparison — every version of it opens the same tab.
 export const ResultCard = memo(function ResultCard({
@@ -29,41 +30,30 @@ export const ResultCard = memo(function ResultCard({
   const [pinned, setPinned] = useState<boolean | null>(null)
   const open = pinned ?? defaultOpen
 
-  if (!open) {
-    return (
+  // The whole header line toggles, open or folded (the same as the
+  // generated-files card).
+  return (
+    <div className={`bg-white rounded-2xl border border-gray-200 shadow-sm ${open ? 'p-5 sm:p-6' : 'px-5 py-3'}`}>
       <button
         type="button"
-        data-result-collapsed
-        onClick={() => setPinned(true)}
-        className="w-full text-left bg-white rounded-2xl border border-gray-200 shadow-sm px-5 py-3 flex items-center gap-2 hover:bg-gray-50"
+        aria-expanded={open}
+        data-result-collapsed={open ? undefined : ''}
+        onClick={() => setPinned(!open)}
+        className={`w-full text-left flex items-center gap-2 ${open ? 'mb-3' : ''}`}
       >
         <span className="w-1.5 h-1.5 rounded-full bg-green-500 shrink-0" />
         <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-green-600 shrink-0">{label}</span>
-        <span className="text-[15px] font-medium text-gray-800 truncate min-w-0">{resultTitle(result)}</span>
-        <span className="ml-auto text-xs text-indigo-500 shrink-0">{t('tasks.viewResult')} ›</span>
+        {!open && (
+          <span className="text-[15px] font-medium text-gray-800 truncate min-w-0">{resultTitle(result)}</span>
+        )}
+        <span className="ml-auto text-xs text-indigo-500 hover:text-indigo-700 shrink-0">
+          {open ? t('tasks.hideResult') : `${t('tasks.viewResult')} ›`}
+        </span>
       </button>
-    )
-  }
-
-  return (
-    <div>
-      <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 sm:p-6">
-        <div className="flex items-center gap-2 mb-3">
-          <span className="w-1.5 h-1.5 rounded-full bg-green-500" />
-          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-green-600">{label}</span>
-          {!defaultOpen && (
-            <button
-              type="button"
-              onClick={() => setPinned(false)}
-              className="ml-auto text-xs text-indigo-500 hover:text-indigo-700"
-            >
-              {t('tasks.hideResult')}
-            </button>
-          )}
-        </div>
-        {/* No sideways scroll on the whole report: its scrollbar sat under
-            the last line, out of sight. Each table scrolls in its own box
-            (MarkdownTable); a long word or link breaks instead. */}
+      {open && (
+        // No sideways scroll on the whole report: its scrollbar sat under
+        // the last line, out of sight. Each table scrolls in its own box
+        // (MarkdownTable); a long word or link breaks instead.
         <div className={`text-gray-800 ${PROSE_RESULT} break-words`}>
           <AppMarkdown
             components={{ a: (props) => <MarkdownLink {...props} onOpenSettings={onOpenSettings} /> }}
@@ -71,7 +61,7 @@ export const ResultCard = memo(function ResultCard({
             {result}
           </AppMarkdown>
         </div>
-      </div>
+      )}
     </div>
   )
 }, (a, b) => a.result === b.result && a.label === b.label && a.defaultOpen === b.defaultOpen)

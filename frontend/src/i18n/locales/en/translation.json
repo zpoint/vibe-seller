@@ -273,7 +273,9 @@
     "actionTimeout": "The server did not answer in time — the action may not have gone through. Refresh to see the task's current state.",
     "loadingConversation": "Loading the conversation…",
     "generatedFiles": "Generated Files",
-    "downloadZip": "Download All (ZIP)"
+    "downloadZip": "Download All (ZIP)",
+    "fileCount_one": "{{count}} file",
+    "fileCount_other": "{{count}} files"
   },
   "runMode": {
     "label": "Execution mode",

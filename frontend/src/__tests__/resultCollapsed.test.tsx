@@ -23,8 +23,20 @@ describe('result cards fold to their title', () => {
 
     fireEvent.click(screen.getByText('Report 1'))
     expect(screen.getByText('body of report 1')).toBeInTheDocument()
-    fireEvent.click(screen.getByText('Hide'))
+    // The whole header line folds it again, not only the Hide word.
+    const [first] = screen.getAllByRole('button', { name: /Hide/ })
+    fireEvent.click(first)
     expect(screen.queryByText('body of report 1')).not.toBeInTheDocument()
+  })
+
+  it('folds the latest report too, from its header line', () => {
+    renderConversationStream({ items: [asked(1), res(1)] })
+    const header = screen.getByRole('button', { name: /Hide/ })
+    expect(header).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(header)
+    expect(screen.queryByText('body of report 1')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Report 1/ }))
+    expect(screen.getByText('body of report 1')).toBeInTheDocument()
   })
 
   it('folds the previous report when a new turn answers', () => {

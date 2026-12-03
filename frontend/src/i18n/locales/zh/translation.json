@@ -275,7 +275,8 @@
     "actionTimeout": "服务器未及时响应，操作可能没有生效。请刷新查看任务的当前状态。",
     "loadingConversation": "正在加载对话…",
     "generatedFiles": "生成的文件",
-    "downloadZip": "全部下载（ZIP）"
+    "downloadZip": "全部下载（ZIP）",
+    "fileCount_other": "{{count}} 个文件"
   },
   "runMode": {
     "label": "执行模式",

@@ -22,13 +22,16 @@ describe('generated files', () => {
   it('are folded to one line with their count, and open on click', async () => {
     renderConversationStream({ items: [], task: { id: 't1', status: 'completed' } })
     const header = await screen.findByRole('button', { name: /Generated Files/ })
-    expect(header).toHaveTextContent('(2)')
+    // The same Show/Hide wording as a folded report.
+    expect(header).toHaveTextContent('2 files')
+    expect(header).toHaveTextContent('Show')
     expect(header).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByText('report.md')).not.toBeInTheDocument()
     expect(screen.getByText('Download All (ZIP)')).toBeInTheDocument()
 
     fireEvent.click(header)
     expect(screen.getByText('report.md')).toBeInTheDocument()
+    expect(header).toHaveTextContent('Hide')
     fireEvent.click(header)
     expect(screen.queryByText('report.md')).not.toBeInTheDocument()
   })
