@@ -37,8 +37,8 @@ def test_every_header_in_the_doc_is_one_the_server_reads():
     blocks = _code_blocks(AMAZON.read_text(encoding='utf-8'))
     for columns in (
         ad_tables.CAMPAIGN_COLUMNS,
-        ad_tables.TARGETING_COLUMNS,
-        ad_tables.SEARCHTERM_COLUMNS,
+        ad_tables.TASK_TARGET_COLUMNS,
+        ad_tables.TASK_TERM_COLUMNS,
         ad_tables.CHANGE_COLUMNS,
         ad_tables.EXECUTION_COLUMNS,
     ):

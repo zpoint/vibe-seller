@@ -68,6 +68,7 @@ from app.routers.tasks import router as tasks_router
 from app.routers.tasks_ad_declaration import (
     router as tasks_ad_declaration_router,
 )
+from app.routers.tasks_ad_tables import router as tasks_ad_tables_router
 from app.routers.tasks_attention import router as tasks_attention_router
 from app.routers.tasks_conversation import router as tasks_conversation_router
 from app.routers.tasks_files import router as tasks_files_router
@@ -88,6 +89,7 @@ from app.scheduler.cron import (
     start_scheduler,
     stop_scheduler,
 )
+from app.scheduler.task_cleanup import boot_catchup as _task_cleanup_boot
 from app.scheduler.task_queue import task_queue_scheduler
 from app.sync import jobs as sync_jobs
 from app.sync.migrate import migrate_legacy_state
@@ -97,6 +99,7 @@ from app.telemetry_events import TelemetryEvent
 from app.uploads import UploadBodyLimitMiddleware
 from app.url_redact import install_log_redaction
 from app.version import get_version
+from app.workspace import ads_tables_migrate
 from app.workspace.claude_memory_cleanup import purge_on_boot
 from app.workspace.knowledge_sync import knowledge_sync
 from app.workspace.manager import workspace_manager
@@ -244,6 +247,19 @@ async def lifespan(app: FastAPI):
     history_task = asyncio.create_task(
         workspace_manager.purge_ignored_history()
     )
+    # One-shot: fold the legacy per-campaign ad files into the store's
+    # three tables and delete them (app.workspace.ads_tables_migrate).
+    # Also in the background — it can walk thousands of files on a
+    # long-lived install — under the same per-store locks as the sync,
+    # and a root marker makes every later boot O(1).
+    ads_tables_task = asyncio.create_task(
+        asyncio.to_thread(ads_tables_migrate.run_if_needed)
+    )
+    # A machine that is off at 03:30 never runs the daily task cleanup
+    # (the in-memory scheduler has no catch-up). A few minutes after
+    # boot, in the background, one run is made up if the last one is
+    # over 24 h ago (app/scheduler/task_cleanup.py).
+    task_cleanup_task = asyncio.create_task(_task_cleanup_boot())
     # Enrich app_started with rough install scale.
     try:
         async with async_session() as db_counts:
@@ -337,6 +353,8 @@ async def lifespan(app: FastAPI):
     for t in [
         venv_task,
         history_task,
+        ads_tables_task,
+        task_cleanup_task,
         upgrade_task,
         auto_update_task,
         idle_apply_task,
@@ -422,6 +440,7 @@ app.include_router(tasks_attention_router)
 app.include_router(tasks_router)
 app.include_router(tasks_conversation_router)
 app.include_router(tasks_ad_declaration_router)
+app.include_router(tasks_ad_tables_router)
 app.include_router(tasks_files_router)
 app.include_router(tasks_report_declaration_router)
 app.include_router(tasks_schedule_state_router)

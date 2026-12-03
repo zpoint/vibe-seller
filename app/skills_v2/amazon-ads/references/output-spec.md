@@ -28,13 +28,15 @@ week's audit, so the same column has to mean the same thing every time.
   (`B0EXAMPLE1`) for a product-page placement. A raw DOM attribute or a
   lower-cased `b0…` string doesn't match the same term in the export.
 
-**Targeting file (`<campaign_id>.tsv`)**
+**Targets table (`TARGETS.tsv`, task dir — every drilled campaign of this run)**
 
 - One row per keyword, product target, or auto-target group (SP Auto: the
   four groups; noon Auto: its auto keyword / auto category groups from
   the Targets sheet). A single row restating the campaign
   total is not a drill — bids, pauses and negatives are decided per
-  target.
+  target. Every row carries `platform`, `country` and `campaign_id`:
+  they are how the server replaces that campaign's rows in the store
+  table when you call `vibe_seller_sync_ad_tables`.
 - Include paused targets that spent in the window. Their spend is part of
   the campaign total; filtering to `state=enabled` makes the targeting
   layer smaller than the search terms it contains, which is impossible
@@ -52,12 +54,7 @@ week's audit, so the same column has to mean the same thing every time.
   no sales, leave `acos` empty and write `roas` `0`: Amazon prints
   `ACOS 0.00` there, which reads as excellent but means every unit of
   spend was wasted.
-- `applied_action`, `applied_at`, `previous_bid` stay blank on rows an
-  audit writes fresh. When you rewrite a file that already exists, carry
-  forward the values on rows you aren't changing — they are the history
-  of what was done, and the cooldown reads them.
-
-**Search-term file (`<campaign_id>.searchterms.tsv`)**
+**Search-terms table (`SEARCH_TERMS.tsv`, task dir — same campaigns)**
 
 - The full set for the window, not the top rows a page shows: Amazon from
   the bulk export's `SP/SB Search Term Report` sheet or the Search Terms

@@ -138,8 +138,8 @@ winner leaves profitable demand unclaimed.
 
 ## Cooldown
 
-A target changed within `change_cooldown_days` (its `applied_at` in the
-targeting TSV) has too little data since the change to judge. The server
+A target changed within `change_cooldown_days` (its last row in the
+store `CHANGE_LOG.tsv`) has too little data since the change to judge. The server
 expects a `hold` on it, with the change and its age in the reason — e.g.
 "raised 2 days ago, waiting for a week of data". Moving it again would
 react to noise and destroy the evidence for the first change.

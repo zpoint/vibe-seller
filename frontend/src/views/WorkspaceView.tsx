@@ -5,6 +5,7 @@ import {
   PdfViewer, SpreadsheetViewer,
 } from '../components/FileViewers'
 import { fileKind, isRawKind, rawUrl } from '../lib/fileKind'
+import { isServerOwnedAdsPath } from '../lib/storeAds'
 import type { WsSaveVia } from '../hooks/useWsFiles'
 import type { WsStructured } from '../types'
 
@@ -65,7 +66,11 @@ export function WorkspaceView({
   }) ?? false
   const kind = wsSelectedFile ? fileKind(wsSelectedFile) : 'text'
   const isViewerOnly = kind === 'sheet' || kind === 'pdf' || kind === 'image' || kind === 'binary' || kind === 'delimited'
-  const isReadOnly = isProjectKnowledge || isBuiltinSkill || isViewerOnly
+  const isReadOnly =
+    isProjectKnowledge ||
+    isBuiltinSkill ||
+    isViewerOnly ||
+    isServerOwnedAdsPath(wsSelectedFile)
 
   if (!wsSelectedFile) {
     return (

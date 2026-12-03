@@ -10,13 +10,23 @@ unreadable (extra columns are fine). Numbers are plain (`12.5`, not
 | File | Where | Written by |
 |---|---|---|
 | `CAMPAIGNS.tsv` | task dir | audit |
-| `<campaign_id>.tsv` | `store-data/<slug>/ads/<platform>/<country>/` | audit (+ execution fills `applied_*`) |
-| `<campaign_id>.searchterms.tsv` | same dir | audit |
+| `TARGETS.tsv` | task dir | audit |
+| `SEARCH_TERMS.tsv` | task dir | audit |
 | `CHANGES.tsv` | task dir | audit, change |
 | `EXECUTION_LOG.tsv` | task dir | execution |
+| `TARGETS.tsv` / `SEARCH_TERMS.tsv` / `CHANGE_LOG.tsv` | `store-data/<slug>/ads/` | only the server, via `vibe_seller_sync_ad_tables` |
 
 `<platform>` is lower-case (`amazon`, `noon`), `<country>` the market
-code (`SA`, `AE`).
+code (`SA`, `AE`). The store dir holds exactly its three tables and
+nothing else: never write there yourself. The store `TARGETS.tsv`
+adds `window_start window_end read_at task_id` to this run's columns;
+its `SEARCH_TERMS.tsv` keeps the task columns only — that bookkeeping
+is per campaign and sits on the same campaign's TARGETS rows. After
+drilling, call
+`vibe_seller_sync_ad_tables` — it merges this run's tables into the
+store's (per campaign: the rows of the last run that synced that
+campaign) and appends `EXECUTION_LOG.tsv` to the store `CHANGE_LOG.tsv`
+so the cooldown sees each change at once.
 
 ## CAMPAIGNS.tsv — what you enumerated
 
@@ -26,30 +36,36 @@ platform country campaign_id name type state currency window_start window_end sp
 
 One row per campaign in every marketplace the declaration covers — read
 the whole list (scroll, page, or use the export). `drill_status` is
-`drilled` (both per-campaign files written), `inactive` (not live, not
-drilled) or `blocked` (live but could not be read: say why in `note`).
-A marketplace with no campaigns gets one row with an empty
-`campaign_id` and a `note`. Dates are `YYYY-MM-DD`; `window_*` is the
-date range the figures cover.
+`drilled` (rows for it in this run's `TARGETS.tsv` / `SEARCH_TERMS.tsv`),
+`inactive` (not live, not drilled) or `blocked` (live but could not be
+read: say why in `note`). A marketplace with no campaigns gets one row
+with an empty `campaign_id` and a `note`. Dates are `YYYY-MM-DD`;
+`window_*` is the date range the figures cover.
 
-## Per-campaign files — the drill
+## This run's tables — the drill
 
-Targeting, one row per keyword/target (not a campaign total):
-
-```
-ad_group target match_type state bid currency clicks spend orders sales acos roas applied_action applied_at previous_bid
-```
-
-Search terms, the full set (use the export when the page shows only the
-top rows):
+`TARGETS.tsv`, one row per keyword/target of every campaign this run
+drilled (not a campaign total):
 
 ```
-ad_group search_term source_target match_type currency clicks spend orders sales roas applied_action applied_at previous_bid
+platform country campaign_id ad_group target match_type state bid currency clicks spend orders sales acos roas
 ```
+
+`SEARCH_TERMS.tsv`, the full set for those campaigns (use the export
+when the page shows only the top rows):
+
+```
+platform country campaign_id ad_group search_term source_target match_type currency clicks spend orders sales roas
+```
+
+Each file covers all drilled campaigns of this run, with the locating
+columns on every row. Write rows as you finish each campaign — a long
+audit gets compacted, and only what is on disk survives — and call
+`vibe_seller_sync_ad_tables` once when drilling is done, before
+deciding.
 
 The search terms' spend should add up to the targeting spend for the
-same window, and `CAMPAIGNS.tsv`'s spend to the targeting total. Leave
-`applied_*` blank in an audit — execution fills them.
+same window, and `CAMPAIGNS.tsv`'s spend to the targeting total.
 
 `ad_group` is the ad group's name as the console shows it, the same in
 every file. Leave it blank when the console shows none: a blank names
@@ -107,7 +123,7 @@ so this and later runs use it.
 | `acos_no_lower` | 25 | no `lower` while ACOS is under this % (or ROAS above 100/this) |
 | `cpc_floor_multiplier` | 1.1 | a new bid is at least `cpc` x this |
 | `scale_roas` | 5 | a `hold` on a row with higher ROAS needs a `reason` |
-| `change_cooldown_days` | 7 | a target changed within this window is held, with the date in `reason` |
+| `change_cooldown_days` | 7 | a target changed within this window is held, with the date in `reason` — the record is the store `CHANGE_LOG.tsv` the sync writes |
 | `reconcile_tolerance` | 0.15 | search-term spend may exceed targeting spend by at most this fraction; `CAMPAIGNS.tsv` spend and the targeting total may differ by this fraction (or 1.00) |
 | `noon_reconcile_floor` | 0.85 | search terms covering less than this share of targeting spend are a gap (both platforms) |
 
@@ -122,10 +138,11 @@ give it as the store's figure for every run.
 campaign_id ad_group target match_type action from_bid to_bid applied_at
 ```
 
-One row per change actually made, after it is visible on the console.
-The server checks it against the frozen approval: a row that isn't
+One row per change actually made, after it is visible on the console,
+then call `vibe_seller_sync_ad_tables` so the change log records it at
+once. The server checks it against the frozen approval: a row that isn't
 approved, or whose `to_bid` is more than 0.01 from the approved
-`target_bid`, is flagged as a contradiction. Also record each change in
-the campaign's targeting file (`applied_action`, `applied_at` as ISO
-time, `previous_bid`). A change you could not make is left out of the
-log and explained in your result.
+`target_bid`, is flagged as a contradiction. The sync also applies the
+new bid (and `paused` for a pause) to the store `TARGETS.tsv` row. A
+change you could not make is left out of the log and explained in your
+result.

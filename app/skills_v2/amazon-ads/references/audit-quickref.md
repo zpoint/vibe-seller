@@ -8,7 +8,7 @@ to them.
 1. [Declare, then read the menu](#1-declare-then-read-the-menu)
 2. [Pin the window](#2-pin-the-window)
 3. [Enumerate every campaign → CAMPAIGNS.tsv](#3-enumerate-every-campaign--campaignstsv)
-4. [Drill each live campaign → two TSVs](#4-drill-each-live-campaign--two-tsvs)
+4. [Drill each live campaign → this run's TARGETS.tsv / SEARCH_TERMS.tsv](#4-drill-each-live-campaign--this-runs-targetstsv--search-termstsv)
 5. [Decide → CHANGES.tsv](#5-decide--changestsv)
 6. [Write the report and submit](#6-write-the-report-and-submit)
 7. [PDF copy](#7-pdf-copy)
@@ -70,7 +70,8 @@ ones included, with the campaign's real name — the console shows one on
 every row and the export carries `Campaign Name`; a reader can't act on
 a bare id. `state` is the console's own state. `drill_status`:
 
-- `drilled` — both per-campaign files written (step 4);
+- `drilled` — rows for it in this run's `TARGETS.tsv` /
+  `SEARCH_TERMS.tsv` (step 4);
 - `inactive` — not live in the window, not drilled;
 - `blocked` — live but you could not read it; `note` says why.
 
@@ -83,14 +84,18 @@ the period. A marketplace with no campaigns gets one row with an empty
 Auditing a subset on purpose (the declaration names campaigns) is fine:
 list those campaigns.
 
-## 4. Drill each live campaign → two TSVs
+## 4. Drill each live campaign → this run's TARGETS.tsv / SEARCH_TERMS.tsv
 
 A drill is two layers on the same window: every target (keyword, product
-target, auto-target group) and the full search-term set. Both files go
-to `store-data/<slug>/ads/<platform>/<country>/` via
-`vibe_seller_write_workspace_file`. Write them right after drilling each
-campaign, before the next — a long audit gets compacted, and only what is
-on disk survives.
+target, auto-target group) and the full search-term set. Both files are
+this run's `TARGETS.tsv` / `SEARCH_TERMS.tsv` in the TASK dir (your CWD),
+one file per run covering every campaign you drilled — write them with
+your normal tools. Write rows right after drilling each campaign, before
+the next — a long audit gets compacted, and only what is on disk
+survives. When drilling is done, before deciding, call
+`vibe_seller_sync_ad_tables` ONCE: it merges this run's tables into the
+store's. Never write into `store-data/<slug>/ads/` yourself: it holds
+only the three server-written tables and refuses your writes.
 
 How to fill the columns (paused targets included, `ad_group`,
 `source_target`, zero-sales rows, missing clicks): [`output-spec.md`](output-spec.md)
@@ -132,11 +137,15 @@ What to do when they don't:
 - If it still won't reconcile, mark the campaign `blocked` with the
   numbers in `note`, and propose no bid changes for it.
 
-**Before overwriting last run's file**, read it. Carry forward
-`applied_*` values on rows you are not changing — they are the record of
-what was done and drive the cooldown. If a target's bid or state differs
-from last time with no `applied_*` record behind it, someone changed it
-outside these runs; mention it in the report.
+**Compare with last run before deciding.** The server's tables —
+`store-data/<slug>/ads/TARGETS.tsv` and `CHANGE_LOG.tsv` — are
+read-only for you and can hold thousands of rows: look up only the
+campaigns and targets you are deciding on (grep / awk / a few lines of
+Python), never read the whole file. A bid or state that differs from
+`TARGETS.tsv` with no `CHANGE_LOG.tsv` row behind it means someone
+changed it outside these runs; mention it in the report. A target with
+a `CHANGE_LOG.tsv` row inside `change_cooldown_days` (default 7) is
+held, with the date in its `reason`.
 
 ## 5. Decide → CHANGES.tsv
 
@@ -175,9 +184,8 @@ Write `AD_AUDIT_<YYYY-MM-DD>.md` in the task dir, for the person
 file, not a summary.
 
 The server reads the TSVs and replies with anything that doesn't hold up:
-a live campaign without both files, a marketplace far smaller than its
-recent history with no note, layers that don't add up, a change that
-breaks a store rule. Fix the data (usually by drilling or recapturing),
+a live campaign without rows in this run's tables, layers that don't add
+up, a change that breaks a store rule. Fix the data (usually by drilling or recapturing),
 update the report, and submit again. Each check refuses once; gaps you
 genuinely can't close are then delivered as caveats. A store-rule breach
 on `CHANGES.tsv` is about money: fix the row, unless it follows the
@@ -185,9 +193,10 @@ user's own instruction (their margin, "cut anything over 20% ACOS") —
 then keep it and name that instruction in its `reason`.
 
 Your CWD is the task dir. Keep its top level to the deliverables
-(report, `CAMPAIGNS.tsv`, `CHANGES.tsv`, PDF); put scratch scripts and
-captures in a subfolder of it. The per-campaign TSVs live under
-`store-data/` ([`data-contract.md`](data-contract.md)).
+(report, `CAMPAIGNS.tsv`, `TARGETS.tsv`, `SEARCH_TERMS.tsv`, `CHANGES.tsv`,
+PDF); put scratch scripts and captures in a subfolder of it. The store's
+three tables live under `store-data/<slug>/ads/`, written only by
+`vibe_seller_sync_ad_tables` ([`data-contract.md`](data-contract.md)).
 
 ## 7. PDF copy
 

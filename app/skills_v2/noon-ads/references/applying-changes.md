@@ -1,8 +1,8 @@
 # Noon Ads — applying approved changes
 
 The noon click paths for an `execute` phase. The contract — which rows
-you may apply, verifying on the console, `EXECUTION_LOG.tsv` and the
-`applied_*` columns — is
+you may apply, verifying on the console, and `EXECUTION_LOG.tsv` plus
+the `vibe_seller_sync_ad_tables` call that records it — is
 [`../../amazon-ads/references/execution.md`](../../amazon-ads/references/execution.md);
 the columns are in [`data-contract.md`](data-contract.md).
 
