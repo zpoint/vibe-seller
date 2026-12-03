@@ -102,7 +102,6 @@
     "noStore": "No Store",
     "filterByStore": "Filter by store",
     "allStores": "All Stores",
-    "allStoresHint": "Tasks here don't open any store's seller center. Use them for public web pages (search, shipment tracking), reading email, and sending WeCom messages. To work in a store's seller center, pick the store on the left first, then create a task.",
     "noStoreTasks": "No Store Tasks",
     "browser": "Browser",
     "browserBackend": "Browser Backend",
@@ -184,6 +183,8 @@
     "agentStarting": "AI starting...",
     "debugMode": "Debug",
     "result": "Result",
+    "viewResult": "Show",
+    "hideResult": "Hide",
     "noStoreWarning": "This task doesn't belong to a store. It can visit public web pages, but not a store's seller center.",
     "subtasks": "Subtasks",
     "ziniaoWslNotRunning": "Ziniao isn't open yet. Open it with the launcher script:\n  1. Download the .bat file below\n  2. Double-click ziniao_webdriver.bat on Windows\n  3. Wait for \"ready\", then retry",
@@ -272,7 +273,9 @@
     "actionTimeout": "The server did not answer in time — the action may not have gone through. Refresh to see the task's current state.",
     "loadingConversation": "Loading the conversation…",
     "generatedFiles": "Generated Files",
-    "downloadZip": "Download All (ZIP)"
+    "downloadZip": "Download All (ZIP)",
+    "fileCount_one": "{{count}} file",
+    "fileCount_other": "{{count}} files"
   },
   "runMode": {
     "label": "Execution mode",

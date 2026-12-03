@@ -15,6 +15,7 @@ Python FastAPI backend serving the REST API, managing browser sessions, and exec
 | `models/` | SQLAlchemy ORM models (DB schema) |
 | `models/base.py` | SQLAlchemy declarative `Base` (decoupled from `database.py` to break circular imports) |
 | `task_runner.py` | Task prompt assembly + execution pipelines (extracted from `routers/tasks.py`) |
+| `task_children.py` / `subtask_results.py` | The parent/sub-task wait and wake contract: a parent that delegated waits (`{"strategy": "children"}`), and once every sub-task has ended it is woken so its OWN agent writes the answer (`wake_if_children_done`; a busy parent is flagged `children_unreported` and its summary turn queued at the end of its run). `subtask_results.py` builds that wake turn's context from each sub-task's outcome; it never writes `parent.result`. See [tasks.md § Parent and sub-tasks](tasks.md#parent--sub-task-hierarchy) |
 | `schemas/` | Pydantic request/response schemas |
 | `routers/` | FastAPI route handlers (API endpoints) |
 | `browser/` | Pluggable browser backends + session management |

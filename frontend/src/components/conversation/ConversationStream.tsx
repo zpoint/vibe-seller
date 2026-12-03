@@ -1,14 +1,13 @@
-import { memo, useState, useEffect, useRef, useCallback, useMemo, type ReactNode } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo, type ReactNode } from 'react'
 import { TaskFileTree } from './TaskFileTree'
 import type { TaskFileEntry } from './fileTree'
 import { useTranslation } from 'react-i18next'
-import { AppMarkdown } from '../markdown/AppMarkdown'
 import { parseUserContent } from '../../lib/userContent'
 import { api } from '../../api'
 import { PlanCard } from './PlanCard'
 import { TaskStartCard } from './TaskStartCard'
 import { MessageBubble } from './MessageBubble'
-import { MarkdownLink } from './MarkdownLink'
+import { ResultCard } from './ResultCard'
 import { NoticeBanner } from './NoticeBanner'
 import { ExecutionSeparator } from './ExecutionSeparator'
 import { ActivityGroup, ToolCallLine } from './ToolCallCard'
@@ -118,6 +117,9 @@ function TaskFiles({ taskId }: { taskId: string }) {
   const { t } = useTranslation()
   const [files, setFiles] = useState<TaskFileEntry[]>([])
   const [loaded, setLoaded] = useState(false)
+  // Folded to one line by default: a task's workspace often holds dozens
+  // of scratch scripts and data dumps, a page of rows under the answer.
+  const [open, setOpen] = useState(false)
 
   const load = useCallback(() => {
     api.get(`/api/tasks/${taskId}/files`)
@@ -129,26 +131,41 @@ function TaskFiles({ taskId }: { taskId: string }) {
 
   if (!loaded || files.length === 0) return null
 
+  // The same card, label and Show/Hide as a folded report (ResultCard),
+  // so the two read as one design; the ZIP download stays on the line.
   return (
-    <div className="mt-3 bg-gray-50 rounded-lg border border-gray-200 p-3">
-      <div className="flex items-center justify-between mb-2">
-        <h4 className="text-xs font-medium text-gray-500">
-          {t('tasks.generatedFiles', 'Generated Files')}
-        </h4>
+    <div className={`mt-3 bg-white rounded-2xl border border-gray-200 shadow-sm ${open ? 'p-5 sm:p-6' : 'px-5 py-3'}`}>
+      <div className={`flex items-center gap-2 ${open ? 'mb-3' : ''}`}>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(o => !o)}
+          className="flex-1 min-w-0 flex items-center gap-2 text-left"
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-gray-400 shrink-0" />
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500 shrink-0">
+            {t('tasks.generatedFiles', 'Generated Files')}
+          </span>
+          <span className="text-[15px] font-medium text-gray-800 truncate min-w-0">
+            {t('tasks.fileCount', { count: files.length })}
+          </span>
+          <span className="ml-auto text-xs text-indigo-500 hover:text-indigo-700 shrink-0">
+            {open ? t('tasks.hideResult') : `${t('tasks.viewResult')} ›`}
+          </span>
+        </button>
+        <span className="text-gray-200 shrink-0">|</span>
         <a
           href={`/api/tasks/${taskId}/files-zip`}
           download
-          className="text-[10px] text-indigo-600 hover:underline cursor-pointer"
+          className="text-xs text-indigo-500 hover:text-indigo-700 shrink-0"
         >
           {t('tasks.downloadZip', 'Download All (ZIP)')}
         </a>
       </div>
-      <TaskFileTree taskId={taskId} files={files} />
+      {open && <TaskFileTree taskId={taskId} files={files} />}
     </div>
   )
 }
-
-const PROSE_RESULT = 'prose prose-neutral max-w-none text-[17px] leading-[1.65] prose-code:text-[14px] prose-code:font-mono prose-code:text-gray-800 prose-code:bg-gray-100 prose-code:px-1 prose-code:py-0.5 prose-code:rounded prose-code:before:content-none prose-code:after:content-none prose-pre:bg-gray-50 prose-pre:text-gray-800 prose-pre:border prose-pre:border-gray-200 prose-pre:rounded prose-pre:p-3 prose-pre:my-3 prose-pre:text-[14px] prose-h1:text-[20px] prose-h1:font-bold prose-h1:text-gray-900 prose-h1:border-b prose-h1:border-gray-200 prose-h1:pb-2 prose-h1:mb-3 prose-h2:text-[17px] prose-h2:font-semibold prose-h2:text-gray-800 prose-h2:border-b prose-h2:border-gray-100 prose-h2:pb-1.5 prose-h2:mb-2.5 prose-h2:mt-5 prose-p:my-2.5 prose-p:text-gray-800 prose-p:leading-[1.65] prose-ul:my-2.5 prose-ul:pl-6 prose-li:my-1 prose-li:marker:text-gray-400'
 
 interface ConversationStreamProps {
   items: ConversationItem[]
@@ -180,40 +197,6 @@ interface ConversationStreamProps {
   onOpenSettings?: (tab: SettingsTab, anchor?: string) => void
 }
 
-// The task result, often a long report: parsed as markdown only when its
-// text changes, not on every re-render of the stream. Its Settings links
-// (an expired workplace sign-in) are in-app buttons; the handler is left
-// out of the comparison — every version of it opens the same tab.
-const ResultCard = memo(function ResultCard({
-  result,
-  label,
-  onOpenSettings,
-}: {
-  result: string
-  label: string
-  onOpenSettings?: (tab: SettingsTab, anchor?: string) => void
-}) {
-  return (
-    <div>
-      <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 sm:p-6">
-        <div className="flex items-center gap-2 mb-3">
-          <span className="w-1.5 h-1.5 rounded-full bg-green-500" />
-          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-green-600">{label}</span>
-        </div>
-        {/* No sideways scroll on the whole report: its scrollbar sat under
-            the last line, out of sight. Each table scrolls in its own box
-            (MarkdownTable); a long word or link breaks instead. */}
-        <div className={`text-gray-800 ${PROSE_RESULT} break-words`}>
-          <AppMarkdown
-            components={{ a: (props) => <MarkdownLink {...props} onOpenSettings={onOpenSettings} /> }}
-          >
-            {result}
-          </AppMarkdown>
-        </div>
-      </div>
-    </div>
-  )
-}, (a, b) => a.result === b.result && a.label === b.label)
 
 export function ConversationStream({
   items,
@@ -256,6 +239,15 @@ export function ConversationStream({
   // a 200 KB report) made typing lag when each key re-grouped and
   // re-rendered all of it; with stable groups the leaves below skip.
   const displayItems = useMemo(() => groupItems(items), [items])
+  // Only the latest answer is open by default; earlier turns' reports
+  // fold to their title (ResultCard).
+  const latestResultId = useMemo(() => {
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i]
+      if (it.type === 'result' && (it.result ?? '').trim()) return it.id
+    }
+    return null
+  }, [items])
 
   return (
     <div className="space-y-5">
@@ -349,7 +341,15 @@ export function ConversationStream({
             // turn-end signal, app/ai/claude_backend_stream.py) — there is
             // nothing to show, and an empty card reads as a lost answer.
             if (!(item.result ?? '').trim()) return null
-            return <ResultCard key={item.id} result={item.result || ''} label={t('tasks.result')} onOpenSettings={onOpenSettings} />
+            return (
+              <ResultCard
+                key={item.id}
+                result={item.result || ''}
+                label={t('tasks.result')}
+                defaultOpen={item.id === latestResultId}
+                onOpenSettings={onOpenSettings}
+              />
+            )
           case 'question': {
             const isActive = pendingQuestions?.request_id === item.questions?.request_id
             if (isActive) {

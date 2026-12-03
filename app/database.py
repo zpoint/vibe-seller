@@ -123,6 +123,7 @@ def _ensure_added_columns(conn) -> None:
         ('tasks', 'retry_count', 'INTEGER NOT NULL DEFAULT 0'),
         ('tasks', 'paused_seconds', 'INTEGER NOT NULL DEFAULT 0'),
         ('tasks', 'paused_since', 'TEXT'),
+        ('tasks', 'children_unreported', 'BOOLEAN NOT NULL DEFAULT 0'),
         # Per-mailbox send permission. Mailboxes that predate it come out
         # ON, so upgrading changes nothing; the user turns sending off
         # per mailbox under Settings → Email. Enforced in

@@ -108,6 +108,18 @@ class AIAgentBackend(ABC):
         if session is not None:
             session.auto_approve_plan = value
 
+    def note_recorded_result(self, task_id: str, text: str) -> None:
+        """The agent recorded *text* as its current turn's deliverable.
+
+        That turn's result message then carries it, so each turn keeps
+        its own full answer in the transcript; ``task.result`` holds
+        only the latest one. Backends whose sessions keep no turns
+        ignore it.
+        """
+        note = getattr(self.get_session(task_id), 'note_recorded_result', None)
+        if note is not None:
+            note(text)
+
     async def wait_question_park_settled(
         self, task_id: str, request_id: str, timeout_s: float = 60
     ) -> bool:

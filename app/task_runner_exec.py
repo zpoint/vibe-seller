@@ -19,6 +19,8 @@ from app.models.store import Store
 from app.models.task import Task
 from app.models.task_message import TaskMessage
 from app.question_park import settle_question_park
+from app.subtask_results import children_done_context
+from app.task_children import maybe_wait_for_children
 from app.task_finalize import check_parent_after_run
 from app.task_outcome import OutcomeKind, apply_outcome, resolve_outcome
 from app.task_owners import holds_task
@@ -30,7 +32,6 @@ from app.task_runner import (
     has_incomplete_todos,
     mark_waiting_for_input,
     maybe_inject_pending_answers,
-    maybe_wait_for_children,
 )
 from app.task_session_lifecycle import (
     _wait_for_session_end,
@@ -426,9 +427,21 @@ async def execute_woken_task(task_id: str, store: Store | None):
                     wait_secs = None
             send_task_resumed(task, wait_secs=wait_secs, wake_reason=woken_by)
 
-            trigger_context = format_trigger_context(
-                strategy, woken_by, trigger_data
-            )
+            if woken_by == 'children':
+                # Read now, not at wake: a sub-task the user followed up
+                # on meanwhile counts with its latest outcome.
+                kids = await db.execute(
+                    select(Task)
+                    .where(Task.parent_task_id == task_id)
+                    .order_by(Task.created_at)
+                )
+                trigger_context = children_done_context(
+                    list(kids.scalars().all())
+                )
+            else:
+                trigger_context = format_trigger_context(
+                    strategy, woken_by, trigger_data
+                )
 
             prompt = (
                 f'You were working on: {task.title}\n\n'
@@ -615,6 +628,11 @@ async def execute_woken_task(task_id: str, store: Store | None):
                         db,
                         task_id,
                     )
+                    return
+
+                # The summary turn may delegate more work; and a
+                # sub-task that ended during it was never seen.
+                if await maybe_wait_for_children(task, task_id, db):
                     return
 
                 # Clear old wait_condition on completion

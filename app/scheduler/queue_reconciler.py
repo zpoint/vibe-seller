@@ -37,6 +37,7 @@ Scope, deliberately narrow:
 - A task with a live agent session is skipped — it is running.
 """
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 import logging
 
@@ -111,6 +112,36 @@ async def reconcile_orphaned_tasks() -> int:
                 store_id,
             )
     return adopted
+
+
+async def adopt_once_released(
+    task_id: str, store_id: str | None, timeout_s: float = 120.0
+) -> bool:
+    """Hand a QUEUED task to its lane the moment nothing holds it.
+
+    For a run that queues its OWN next turn (a parent whose sub-tasks
+    ended during its run): submitting from inside the run would launch
+    the next turn beside it, so this waits for the run's holders to let
+    go — the same check the periodic pass makes, without its grace and
+    interval. Gives up quietly at *timeout_s*; the periodic pass is the
+    backstop. Returns True when it handed the task over.
+    """
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout_s
+    while loop.time() < deadline:
+        async with async_session() as db:
+            status = await db.scalar(
+                select(Task.status).where(Task.id == task_id)
+            )
+        if status != TaskStatus.QUEUED:
+            return False  # stopped, or something else started it
+        if not (
+            task_owners.is_held(task_id) or _has_live_session(task_id)
+        ) and await task_queue_scheduler.adopt_orphan(task_id, store_id):
+            logger.info('Queued turn of %s handed to its lane', task_id)
+            return True
+        await asyncio.sleep(0.5)
+    return False
 
 
 def register_queue_reconciler(scheduler) -> None:

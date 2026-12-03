@@ -40,11 +40,7 @@ footer; it follows your default profile unless you pick another one.
 | **Execution mode** | **Auto** by default, switchable to **Review** | The same rule: your default decides, the footer switch overrides per task |
 | **Typical use** | Ad tuning, report exports, listings for one shop | "Check every store for inactive listings", cross-store summaries, looking things up on the public web |
 
-The app says the same thing: while you're in the All Stores list, it states that
-these tasks "have a general web browser for public pages (search,
-tracking/logistics) plus email and messaging — but not a specific store's
-backend", and tells you to click the store on the left first if you need the
-seller center. Cross-store tasks **can** read email and send messages to your
+Cross-store tasks **can** read email and send messages to your
 group chat — neither needs a browser.
 
 ### How an All Stores task still gets into your stores: parent and sub-tasks
@@ -55,11 +51,13 @@ becomes a **sub-task**: one per store, each using that store's logged-in browser
 session. You see them under **Subtasks** in the parent task's detail, each with
 its own status.
 
-The parent parks itself in **Waiting** after creating its sub-tasks and
-**completes automatically once every sub-task is done**, with an aggregated
-summary — one line per sub-task, ✓ or ✗ plus its result. Afterwards you can
-open any single sub-task and keep talking to it; if a finished sub-task is
-resumed, the completed parent reopens and re-aggregates when it finishes again.
+The parent parks itself in **Waiting** after creating its sub-tasks. **Once
+every sub-task has ended, the parent's AI picks up again by itself**: it gets
+each sub-task's outcome (succeeded or failed), combines them with its own
+earlier findings into the final answer, and says which sub-tasks failed and
+what is missing because of it. Afterwards you can open any single sub-task and
+keep talking to it; if a finished sub-task is resumed, the completed parent
+reopens and summarises again when it finishes.
 
 ![Parent task detail: the sub-task list and the aggregated summary](images/using-tasks-app-subtasks_en.png)
 
