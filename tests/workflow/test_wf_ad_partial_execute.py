@@ -27,14 +27,13 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app.ai.stop_gates import ad_tables
-from app.ai.stop_gates.ad_changes import rule_violations
+from app.ai.stop_gates.ad_changes import AdTables, rule_violations
 from app.ai.stop_gates.ad_rules import DEFAULT_RULES, resolve_rules
 from tests.workflow.conftest import wait_for_task
 
 pytestmark = pytest.mark.workflow
 
 SLUG = 'acme'
-_TSV_HEADER = '\t'.join(ad_tables.TARGETING_COLUMNS) + '\n'
 
 
 @pytest.fixture
@@ -44,19 +43,39 @@ def home(tmp_path, monkeypatch):
 
 
 def _write_history(home, *, target, action, days_ago, bid, prev):
-    """A campaign TSV carrying an APPLIED change, as execution leaves it."""
+    """A store a previous run left behind: the drilled row in
+    TARGETS.tsv, and the change that touched it in CHANGE_LOG.tsv."""
     day = (datetime.now(UTC).date() - timedelta(days=days_ago)).isoformat()
-    d = home / 'store-data' / SLUG / 'ads' / 'amazon' / 'SA'
+    d = home / 'store-data' / SLUG / 'ads'
     d.mkdir(parents=True, exist_ok=True)
-    (d / '100000000001.tsv').write_text(
-        _TSV_HEADER
+    (d / 'TARGETS.tsv').write_text(
+        '\t'.join(ad_tables.STORE_TARGET_COLUMNS)
+        + '\n'
+        # Numbers agree with the CHANGES rows below (ACOS 35, CPC
+        # 1.00): the gate judges a proposal on this drilled row.
         + (
-            # Numbers agree with the CHANGES rows below (ACOS 35, CPC
-            # 1.00): the gate judges a proposal on this drilled row.
-            f'acme group\t{target}\tExact\tenabled\t{bid}\tSAR\t40\t40.00\t'
-            f'4\t114.29\t35\t2.86\t{action}\t{day}\t{prev}\n'
+            'amazon\tSA\t100000000001\tacme group\t'
+            f'{target}\tExact\tenabled\t{bid}\tSAR\t40\t40.00\t'
+            '4\t114.29\t35\t2.86\t\t\t\t\n'
         ),
         encoding='utf-8',
+    )
+    (d / 'CHANGE_LOG.tsv').write_text(
+        '\t'.join(ad_tables.CHANGE_LOG_COLUMNS)
+        + '\n'
+        + (
+            f'100000000001\tacme group\t{target}\tExact\t{action}\t'
+            f'{prev}\t{bid}\t{day}T00:00:00+00:00\t100000000000\n'
+        ),
+        encoding='utf-8',
+    )
+
+
+def _ctx():
+    """The tables the next audit's rules are judged against."""
+    return AdTables(
+        store_targets=ad_tables.read_store_targets(SLUG).rows,
+        change_log=ad_tables.read_change_log(SLUG).rows,
     )
 
 
@@ -130,7 +149,7 @@ class TestCooldownOnTheNextAudit:
         )
         # The next audit wants to walk it back down.
         found = rule_violations(
-            (_change('widget red', 'lower', '1.80'),), DEFAULT_RULES, SLUG
+            (_change('widget red', 'lower', '1.80'),), DEFAULT_RULES, _ctx()
         )
         assert len(found) == 1
         # The refusal has to tell the agent what to write instead.
@@ -150,7 +169,7 @@ class TestCooldownOnTheNextAudit:
         hold = _change(
             'widget red', 'hold', reason='raised 2.00 -> 2.10 two days ago'
         )
-        assert rule_violations((hold,), DEFAULT_RULES, SLUG) == []
+        assert rule_violations((hold,), DEFAULT_RULES, _ctx()) == []
 
     def test_a_target_we_did_not_touch_is_still_tunable(self, home):
         """The cooldown must not freeze the whole campaign."""
@@ -163,7 +182,7 @@ class TestCooldownOnTheNextAudit:
             prev='2.00',
         )
         pause = _change('widget blue', 'pause', reason='20 clicks, 0 orders')
-        assert rule_violations((pause,), DEFAULT_RULES, SLUG) == []
+        assert rule_violations((pause,), DEFAULT_RULES, _ctx()) == []
 
     def test_once_the_window_passes_it_is_tunable_again(self, home):
         _write_history(
@@ -175,7 +194,7 @@ class TestCooldownOnTheNextAudit:
             prev='2.00',
         )
         lower = _change('widget red', 'lower', '1.80')
-        assert rule_violations((lower,), DEFAULT_RULES, SLUG) == []
+        assert rule_violations((lower,), DEFAULT_RULES, _ctx()) == []
 
     def test_a_seller_who_tunes_daily_can_shorten_the_window(self, home):
         """Cadence varies; the window is a per-store rule, not a constant."""
@@ -188,9 +207,9 @@ class TestCooldownOnTheNextAudit:
             prev='2.00',
         )
         lower = (_change('widget red', 'lower', '1.80'),)
-        assert rule_violations(lower, DEFAULT_RULES, SLUG)
+        assert rule_violations(lower, DEFAULT_RULES, _ctx())
         fast = resolve_rules('change_cooldown_days: 1')
-        assert rule_violations(lower, fast, SLUG) == []
+        assert rule_violations(lower, fast, _ctx()) == []
 
 
 # ── Live-store runbook (NOT a test) ──────────────────────────────────
@@ -205,9 +224,9 @@ class TestCooldownOnTheNextAudit:
 #      target in the SAME ad group on hold. Drop every other campaign.
 #   4. Submit. Confirm the follow-up names one campaign and lists the
 #      dropped ones as deliberate exclusions.
-#   5. Confirm execution wrote applied_action / applied_at /
-#      previous_bid onto that row of the campaign's TSV, and nothing
-#      onto the untouched row.
+#   5. Confirm execution appended its row to EXECUTION_LOG.tsv and
+#      called vibe_seller_sync_ad_tables: CHANGE_LOG.tsv grows by
+#      that row and the store TARGETS row carries the new bid.
 #   6. Re-run the audit inside the cooldown window. The CHANGES.tsv row
 #      for the raised target must be hold naming the change and its age;
 #      the untouched target is judged on its data as usual.

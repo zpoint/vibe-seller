@@ -4,15 +4,12 @@ Each case is one incident the old prose gates were built for, now
 checked against the TSV contract. Figures are round and invented.
 """
 
-from datetime import UTC, date, datetime, timedelta
-import os
-import time
+from datetime import date
 import uuid
 
 import pytest
 
 from app.ai.stop_gates import ad_coverage
-from app.config import VIBE_SELLER_DIR
 from tests.unit.ad_fixtures import AdTask
 
 pytestmark = pytest.mark.unit
@@ -22,8 +19,7 @@ TODAY = date.today().isoformat()
 
 @pytest.fixture
 def task(monkeypatch):
-    started = (datetime.now(UTC) - timedelta(minutes=10)).isoformat()
-    t = AdTask(f'cov-{uuid.uuid4().hex[:8]}', monkeypatch, started)
+    t = AdTask(f'cov-{uuid.uuid4().hex[:8]}', monkeypatch)
     t.declare('audit')
     t.targets([('amazon', 'SA')])
     return t
@@ -205,10 +201,47 @@ def test_blocked_needs_a_reason(task):
 
 
 def test_drilled_without_files(task):
-    """12 campaigns claimed drilled, 4 files on disk."""
+    """12 campaigns claimed drilled, 4 rows in the run's tables."""
     task.campaigns([campaign()])
     gaps, _ = findings(task)
-    assert any('searchterms.tsv missing' in g for g in gaps)
+    assert any(
+        'marked drilled but no rows for it in TARGETS.tsv' in g for g in gaps
+    )
+
+
+def test_a_zero_spend_campaign_owes_no_search_terms(task):
+    """A live campaign with nothing spent in the window legitimately
+    has targets but no search terms; a campaign that spent and has no
+    term rows is a gap."""
+    task.campaigns([campaign(spend='0')])
+    task.drill(
+        'A1234567',
+        [
+            {
+                'ad_group': 'g1',
+                'target': 'widget',
+                'match_type': 'exact',
+                'spend': '0',
+            }
+        ],
+        [],
+    )
+    assert findings(task) == ([], [])
+    task.campaigns([campaign()])
+    task.drill(
+        'A1234567',
+        [
+            {
+                'ad_group': 'g1',
+                'target': 'widget',
+                'match_type': 'exact',
+                'spend': '60',
+            }
+        ],
+        [],
+    )
+    gaps, _ = findings(task)
+    assert any('no rows for it in SEARCH_TERMS.tsv' in g for g in gaps), gaps
 
 
 def test_partial_search_term_capture(task):
@@ -246,15 +279,34 @@ def test_campaign_narrowed_scope_checks_only_those(task):
     assert findings(task) == ([], [])
 
 
-def test_legacy_store_dir_is_read_too(task):
-    """Older history lives under stores/<slug>/ads; it still counts."""
+def test_store_rows_are_not_this_runs_coverage(task):
+    """A campaign a PREVIOUS run synced — rows sit in the store tables —
+    but this run marks drilled with no rows of its own, is a gap:
+    coverage is about this run, never stale store data."""
+    task.store_targets([
+        {
+            'platform': 'amazon',
+            'country': 'SA',
+            'campaign_id': 'A1234567',
+            'ad_group': 'g1',
+            'target': 'widget',
+            'match_type': 'exact',
+            'spend': '60',
+        }
+    ])
+    task.store_terms([
+        {
+            'platform': 'amazon',
+            'country': 'SA',
+            'campaign_id': 'A1234567',
+            'ad_group': 'g1',
+            'search_term': 'term 1',
+            'spend': '60',
+        }
+    ])
     task.campaigns([campaign()])
-    full_drill(task)
-    legacy = VIBE_SELLER_DIR / 'stores' / task.slug / 'ads' / 'Amazon' / 'sa'
-    legacy.mkdir(parents=True)
-    for p in task.ads_dir().iterdir():
-        p.rename(legacy / p.name)
-    assert findings(task) == ([], [])
+    gaps, _ = findings(task)
+    assert any('no rows for it in TARGETS.tsv' in g for g in gaps), gaps
 
 
 def test_missing_declaration_names_the_loaded_tool():
@@ -277,10 +329,17 @@ def test_a_named_campaign_scope_is_not_a_shrinking_market(task):
     collapse, and the agent was told to re-enumerate a market nobody
     asked about.
     """
-    old = time.time() - 3 * 86400
-    for i in range(6):
-        for p in task.drill(f'A90000{i:02d}', [{'target': 'x'}], []):
-            os.utime(p, (old, old))
+    task.store_targets([
+        {
+            'platform': 'amazon',
+            'country': 'SA',
+            'campaign_id': f'A90000{i:02d}',
+            'ad_group': 'g1',
+            'target': 'x',
+            'match_type': 'exact',
+        }
+        for i in range(6)
+    ])
     task.declare(
         'audit',
         {

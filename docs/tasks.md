@@ -438,10 +438,12 @@ Two paths share one helper, `app/task_delete.py`:
   - `is_plan_only` is `false`, **and**
   - the task is a leaf (no other task points at it via `parent_task_id`).
   Parent rows of fanout / scheduled runs stay around so the user can still see the run summary; only leaves get reaped. The job is hidden — it never inserts a `Schedule` row, so it doesn't appear in the Schedules UI.
+  The same run also removes **orphan task folders**: directories under `tasks/` that no `tasks` row owns, when the newest mtime inside is older than the retention window. They are removed with `remove_task_workspace`, never a bare `rmtree`.
+  **Boot catch-up**: the 03:30 trigger has no catch-up, so a machine that is off at 03:30 would never clean. A few minutes after boot, `boot_catchup` runs the job once when the last successful run (`AppSettings` key `task_cleanup_last_run`) is over 24 h old or missing.
 
 The retention setting is configured in **Settings → AI Agent → Auto-delete old tasks**. UI input is clamped to `[0, 3650]`; `PUT /api/settings` enforces the same range (out-of-range values are clamped, non-integers are silently dropped).
 
-Tests: `tests/unit/test_routers/test_tasks_delete.py` covers the endpoint + cascade behavior; `tests/unit/test_task_cleanup.py` covers the scheduler job (retention, leaf-only, `is_plan_only` skip, workspace dir removal); `tests/workflow/test_wf_task_retention.py` covers the settings CRUD.
+Tests: `tests/unit/test_routers/test_tasks_delete.py` covers the endpoint + cascade behavior; `tests/unit/test_task_cleanup.py` covers the scheduler job (retention, leaf-only, `is_plan_only` skip, workspace dir removal, orphan folders, boot catch-up); `tests/workflow/test_wf_task_retention.py` covers the settings CRUD.
 
 ## Frontend Task Detail UI
 

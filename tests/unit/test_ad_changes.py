@@ -19,7 +19,7 @@ pytestmark = pytest.mark.unit
 
 @pytest.fixture
 def task(monkeypatch):
-    t = AdTask(f'chg-{uuid.uuid4().hex[:8]}', monkeypatch, None)
+    t = AdTask(f'chg-{uuid.uuid4().hex[:8]}', monkeypatch)
     t.declare('audit')
     return t
 
@@ -102,21 +102,10 @@ def test_store_notes_override_the_defaults(task):
 
 
 def test_cooldown_holds_a_recently_changed_target(task):
+    """The record of a change is the store CHANGE_LOG, written by the
+    sync; a target changed inside the window is held, not re-moved."""
     recent = (datetime.now(UTC) - timedelta(days=2)).isoformat()
-    task.drill(
-        'A1234567',
-        [
-            {
-                'ad_group': 'g1',
-                'target': 'widget',
-                'match_type': 'exact',
-                'bid': '1.00',
-                'applied_action': 'raise',
-                'applied_at': recent,
-            }
-        ],
-        [],
-    )
+    task.store_change_log([task.applied(applied_at=recent)])
     task.changes([change()])
     assert any('cooldown' in g for g in _gaps(task))
     assert _gaps(task, resolve_rules('change_cooldown_days: 1')) == []
@@ -152,39 +141,6 @@ def test_investigate_after_execution_does_not_count_what_was_done(task):
     assert any('investigate' in g for g in _gaps(task)), _gaps(task)
 
 
-def test_a_stamped_change_needs_its_log_row(monkeypatch):
-    """The execution log is the money record; the browser write is not
-    visible to the server.
-
-    Observed: an execute phase applied the approved bid, stamped the
-    campaign TSV, said "wrote row to EXECUTION_LOG.tsv" -- and never
-    wrote it. The submit went through and the change had no record.
-    """
-    start = datetime.now(UTC) - timedelta(hours=1)
-    t = AdTask(f'chg-{uuid.uuid4().hex[:8]}', monkeypatch, start.isoformat())
-    _approve(t, [change(target_bid='1.20')])
-    t.declare('execute')
-    assert _contradictions(t) == []  # nothing applied, nothing owed
-    t.drill(
-        'A1234567',
-        [
-            {
-                'ad_group': 'g1',
-                'target': 'widget',
-                'match_type': 'exact',
-                'bid': '1.20',
-                'applied_action': 'raise',
-                'applied_at': datetime.now(UTC).isoformat(),
-            }
-        ],
-        [],
-    )
-    found = _contradictions(t)
-    assert any('EXECUTION_LOG.tsv has no row' in c for c in found), found
-    t.execution([_done()])
-    assert _gaps(t) == []
-
-
 def test_unreadable_changes_file_is_reported(task):
     (task.dir / 'CHANGES.tsv').write_text('a|b|c\n1|2|3\n')
     assert any('not tab-separated' in g for g in _gaps(task))
@@ -216,6 +172,7 @@ def _done(**kw):
 def test_execution_matching_the_approval_passes(task):
     _approve(task, [change()])
     task.execution([_done()])
+    task.sync()
     assert _gaps(task) == []
 
 
@@ -248,30 +205,11 @@ def test_execution_without_any_approval_is_refused(task):
     assert any('no approved' in g for g in _gaps(task))
 
 
-def test_per_campaign_record_must_agree_with_the_log(task):
-    _approve(task, [change()])
-    task.execution([_done()])
-    task.drill(
-        'A1234567',
-        [
-            {
-                'ad_group': 'g1',
-                'target': 'widget',
-                'match_type': 'exact',
-                'bid': '1.20',
-                'applied_action': 'pause',
-            }
-        ],
-        [],
-    )
-    assert any('records applied_action' in g for g in _gaps(task))
-
-
 def test_approval_is_inherited_by_an_execution_child(task, monkeypatch):
     """An execution task spawned from an audit freezes, when it declares
     ``execute``, the parent audit's CHANGES.tsv — and is held to it."""
     task.changes([change()])
-    child = AdTask(f'{task.id}-exec', monkeypatch, None)
+    child = AdTask(f'{task.id}-exec', monkeypatch)
     monkeypatch.setattr(
         ad_changes,
         'parent_task_id',
@@ -279,6 +217,7 @@ def test_approval_is_inherited_by_an_execution_child(task, monkeypatch):
     )
     assert ad_changes.freeze_approved_changes(child.id) is not None
     child.execution([_done()])
+    child.sync()
     assert ad_changes.check('', child.id) is None
     child.execution([_done(to_bid='2.00')])
     assert ad_changes.check('', child.id) is not None
@@ -346,6 +285,7 @@ def test_an_approved_change_is_not_re_judged_by_the_defaults(task):
     _approve(task, [applied, approved_cut])
     task.declare('execute')
     task.execution([_done(target='gadget')])
+    task.sync()
     assert _gaps(task) == []
 
 
@@ -454,63 +394,41 @@ def test_pausing_a_converting_target_is_flagged(task):
     assert any('pause with ACOS 20' in g for g in _gaps(task))
 
 
-def test_a_target_changed_since_the_task_started_is_not_re_judged(
-    monkeypatch,
-):
+def test_a_target_its_execution_child_logged_is_not_re_judged(monkeypatch):
     """A parent audit whose execution child applied its proposal: the
-    child rewrote the campaign TSV (new bid, fresh applied_at) and logged
-    the change, so the parent's proposal row now reads as a cut inside
-    the cooldown and a 'raise' that does not go up. A target changed by
-    an execution since this task began is no longer this task's proposal
-    to judge."""
-    start = datetime.now(UTC) - timedelta(hours=1)
-    t = AdTask(f'chg-{uuid.uuid4().hex[:8]}', monkeypatch, start.isoformat())
+    child logged the change, so the parent's proposal row is no longer
+    a proposal to judge (it would compare the change with itself — the
+    store row now carries the new bid)."""
+    t = AdTask(f'chg-{uuid.uuid4().hex[:8]}', monkeypatch)
     t.declare('audit')
     t.changes([change(target_bid='1.35')])
     t.execution_child([_done(action='raise', to_bid='1.35')])
-    t.drill(
-        'A1234567',
-        [
-            {
-                'ad_group': 'g1',
-                'target': 'widget',
-                'match_type': 'exact',
-                'bid': '1.35',
-                'applied_action': 'raise',
-                'applied_at': datetime.now(UTC).isoformat(),
-            }
-        ],
-        [],
-    )
     assert _gaps(t) == []
-    # Control: the same change applied BEFORE the task began is still a
-    # target inside the cooldown.
-    t.drill(
-        'A1234567',
-        [
-            {
-                'ad_group': 'g1',
-                'target': 'widget',
-                'match_type': 'exact',
-                'bid': '1.35',
-                'applied_action': 'raise',
-                'applied_at': (start - timedelta(days=1)).isoformat(),
-            }
-        ],
-        [],
-    )
+    # Control: a target a PREVIOUS run changed is inside the cooldown.
+    recent = (datetime.now(UTC) - timedelta(days=2)).isoformat()
+    t.store_change_log([
+        {
+            'campaign_id': 'A1234567',
+            'ad_group': 'g1',
+            'target': 'gadget',
+            'match_type': 'exact',
+            'action': 'raise',
+            'from_bid': '1.00',
+            'to_bid': '1.20',
+            'applied_at': recent,
+            'task_id': f'{t.id}-old',
+        }
+    ])
+    t.changes([change(target='gadget', target_bid='1.35')])
     assert any('cooldown' in g for g in _gaps(t)), _gaps(t)
 
 
-def test_a_stamp_no_execution_log_backs_is_still_judged(monkeypatch):
-    """The writeback columns are the agent's own text: stamping
-    ``applied_at`` after the task began used to exempt the target from
-    EVERY store rule, without any bid being moved. The same cut — ACOS 5
-    under the floor, 0.40 under CPC 2.00 x 1.1 — is refused on its own
-    numbers, and the stamp excuses it only once an execution log (this
-    task's or a child's) records the change it claims."""
-    start = datetime.now(UTC) - timedelta(hours=1)
-    t = AdTask(f'chg-{uuid.uuid4().hex[:8]}', monkeypatch, start.isoformat())
+def test_a_claim_no_execution_log_backs_is_still_judged(monkeypatch):
+    """Only a log row exempts a target: the drilled numbers alone —
+    ACOS 5 under the floor, 0.40 under CPC 2.00 x 1.1 — are refused on
+    their own numbers, and the proposal is excused only once an
+    execution log (this task's or a child's) records the change."""
+    t = AdTask(f'chg-{uuid.uuid4().hex[:8]}', monkeypatch)
     t.declare('audit')
     t.changes([
         change(
@@ -532,8 +450,6 @@ def test_a_stamp_no_execution_log_backs_is_still_judged(monkeypatch):
                 'clicks': '10',
                 'spend': '20.00',
                 'acos': '5',
-                'applied_action': 'lower',
-                'applied_at': datetime.now(UTC).isoformat(),
             }
         ],
         [],
@@ -541,7 +457,7 @@ def test_a_stamp_no_execution_log_backs_is_still_judged(monkeypatch):
     gaps = _gaps(t)
     assert any('under 25% ACOS' in g for g in gaps), gaps
     assert any('below CPC' in g for g in gaps), gaps
-    # Backed by the execution that made it, the same stamp is a done
+    # Backed by the execution that made it, the same row is a done
     # change and the proposal is not re-judged.
     t.execution_child([_done(action='lower', from_bid='1.00', to_bid='0.40')])
     assert _gaps(t) == [], _gaps(t)
@@ -554,9 +470,11 @@ def test_a_second_approval_keeps_the_first_rounds_changes_approved(task):
     _approve(task, [change()])
     task.declare('execute')
     task.execution([_done()])
+    task.sync()
     assert _gaps(task) == []
     _approve(task, [change(target='gadget', target_bid='1.50')])
     task.execution([_done(), _done(target='gadget', to_bid='1.50')])
+    task.sync()
     assert _gaps(task) == []
     # Neither approval holds this one.
     task.execution([_done(), _done(target='gadget', to_bid='1.90')])
@@ -699,6 +617,7 @@ def test_a_blank_ad_group_on_the_log_row_finds_its_copy(task):
         [],
     )
     task.execution([_done(ad_group='')])
+    task.sync()
     assert _gaps(task) == [], _gaps(task)
 
 
@@ -711,3 +630,65 @@ def test_a_blank_ad_group_on_the_log_row_names_one_copy_not_any(task):
     task.declare('execute')
     task.execution([_done(ad_group='', to_bid='1.20')])
     assert any('not in the approved' in g for g in _gaps(task)), _gaps(task)
+
+
+def test_a_duplicate_row_does_not_make_a_blank_ad_group_ambiguous(task):
+    """Observed on a long-lived install: the task's own TARGETS.tsv
+    carried the same target twice (a capture artefact), and the blank
+    ad_group on the EXECUTION_LOG row then read as naming no copy — a
+    correctly applied change came back "not in the approved". The rule
+    is about ad GROUPS: two rows in ONE group are one copy."""
+    task.drill(
+        'A1234567',
+        [
+            {
+                'ad_group': 'g1',
+                'target': 'widget',
+                'match_type': 'exact',
+                'bid': '1.20',
+                'clicks': '10',
+                'spend': '5.00',
+                'acos': '20',
+            },
+            {  # the same entity, captured twice
+                'ad_group': 'g1',
+                'target': 'widget',
+                'match_type': 'exact',
+                'bid': '1.20',
+                'clicks': '10',
+                'spend': '5.00',
+                'acos': '20',
+            },
+        ],
+        [],
+    )
+    cut = change(
+        ad_group='',
+        action='lower',
+        acos='45',
+        current_bid='1.20',
+        target_bid='1.10',
+    )
+    _approve(task, [cut])
+    task.declare('execute')
+    task.execution([_done(action='lower', from_bid='1.20', to_bid='1.10')])
+    task.sync()
+    assert not any('not in the approved' in g for g in _gaps(task)), _gaps(task)
+    # Control: the same blank with the target in TWO groups still
+    # names no copy.
+    task.drill(
+        'A1234567',
+        [
+            {
+                'ad_group': 'g2',
+                'target': 'widget',
+                'match_type': 'exact',
+                'bid': '1.20',
+                'acos': '20',
+            }
+        ],
+        [],
+    )
+    task.execution([_done(action='lower', from_bid='1.20', to_bid='1.10')])
+    gaps = _gaps(task)
+    assert any('not in the approved' in g for g in gaps), gaps

@@ -831,10 +831,11 @@ left nav "Top Search Terms" / "搜索词排名" → toggle Category ↔ ASIN.
    last 30 days, and run it.
 3. Export (CSV/TSV); it lands in `$VIBE_STORE_DOWNLOADS/`.
 4. Keep a copy at
-   `store-data/<slug>/ads/brand-analytics/<ASIN>_<YYYY-MM-DD>.tsv`
-   (a run-data capture, not one of the audit files in
-   [`data-contract.md`](data-contract.md) — the `#` preamble below is
-   fine for it), normalised to:
+   `brand-analytics/<ASIN>_<YYYY-MM-DD>.tsv` in a subfolder of the
+   task dir (your CWD) — `store-data/<slug>/ads/` is server-owned and
+   refuses writes. It is a run-data capture, not one of the audit files
+   in [`data-contract.md`](data-contract.md) — the `#` preamble below
+   is fine for it — normalised to:
 
    ```
    # asin: B0EXAMPLE1
