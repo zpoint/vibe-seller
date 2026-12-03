@@ -33,7 +33,7 @@ from app.workspace.skills_manager import (
 )
 from app.workspace.store_data_migrate import migrate_store_data
 from app.workspace.store_profile import scaffold_store_profile
-from app.workspace.structured_stores import collect_store_entries
+from app.workspace.structured_listing import StructuredListingMixin
 from app.workspace.templates import WORKSPACE_CLAUDE_MD
 
 logger = logging.getLogger(__name__)
@@ -48,7 +48,7 @@ logger = logging.getLogger(__name__)
 PRESERVED_ON_CLEAN = ('uploads',)
 
 
-class WorkspaceManager(SkillsMixin):
+class WorkspaceManager(StructuredListingMixin, SkillsMixin):
     """File operations + git auto-commit for ~/.vibe-seller/."""
 
     def __init__(self, root: Path | None = None):
@@ -208,8 +208,12 @@ class WorkspaceManager(SkillsMixin):
         _skills_sync.clear_installed_deps()
 
     async def list_tree(self) -> list[dict]:
-        """Return a flat list of all files in the workspace."""
-        await self.ensure_init()
+        """Return a flat list of all files in the workspace.
+
+        A pure read: no ``ensure_init()`` — the boot lifespan
+        guarantees the layout before the server serves, and the walk
+        treats a missing tree as empty.
+        """
         return await asyncio.to_thread(self._list_tree_entries)
 
     def _list_tree_entries(self) -> list[dict]:
@@ -243,7 +247,15 @@ class WorkspaceManager(SkillsMixin):
         the web UI (maintainer-installed external skills) but stay
         contained for API-token callers — see ``resolve_file``. Every
         other tree keeps the strict ``_safe_path`` guard.
+
+        The read runs in a thread: a file of any size is read without
+        holding the event loop, so opening a large export never stalls
+        every other request.
         """
+        return await asyncio.to_thread(self._read_file_text, rel_path)
+
+    def _read_file_text(self, rel_path: str) -> str:
+        """The text of one workspace file (blocking; see read_file)."""
         file_path = self.resolve_file(rel_path)
         try:
             return file_path.read_text(encoding='utf-8')
@@ -319,133 +331,6 @@ class WorkspaceManager(SkillsMixin):
         the listings cannot drift apart.
         """
         return parse_yaml_frontmatter(text)
-
-    async def get_structured(self) -> dict:
-        """Return workspace organized by section for the UI."""
-        await self.ensure_init()
-        return await asyncio.to_thread(self._structured_snapshot)
-
-    def _structured_snapshot(self) -> dict:
-        """Build the tree snapshot (blocking — runs in a thread)."""
-        knowledge_dir = self.root / 'knowledge'
-        skills_dir = self.root / '.claude' / 'skills'
-
-        # Collect skills (built-in from _builtin/ + user top-level)
-        skills = []
-        if skills_dir.is_dir():
-            lockfile = self._read_lockfile()
-
-            # Helper to collect one skill directory
-            def _collect_skill(skill_path, source, origin_url=''):
-                files = []
-                description = ''
-                for f in sorted(tolerant_rglob(skill_path)):
-                    if f.is_file() and '.git' not in f.parts:
-                        if '.venv' in f.parts:
-                            continue
-                        if '__pycache__' in f.parts:
-                            continue
-                        if f.suffix == '.pyc':
-                            continue
-                        stat = safe_stat(f)
-                        if stat is None:
-                            continue
-                        rel = f.relative_to(self.root)
-                        files.append({
-                            'path': str(rel),
-                            'name': f.name,
-                            'size': stat.st_size,
-                        })
-                        if f.name == 'SKILL.md':
-                            try:
-                                fm = self._parse_yaml_frontmatter(
-                                    f.read_text(encoding='utf-8')
-                                )
-                                description = fm.get(
-                                    'description',
-                                    '',
-                                )
-                            except Exception:
-                                pass
-                return {
-                    'slug': skill_path.name,
-                    'path': str(skill_path.relative_to(self.root)),
-                    'files': files,
-                    'file_count': len(files),
-                    'description': description,
-                    'source': source,
-                    'origin_url': origin_url,
-                }
-
-            # All skills are direct children of skills/
-            synced = self._read_synced_skills(skills_dir)
-            for skill_path in sorted(skills_dir.iterdir()):
-                if not skill_path.is_dir():
-                    continue
-                if skill_path.name.startswith('.'):
-                    continue
-                lock_entry = lockfile['skills'].get(skill_path.name, {})
-                if skill_path.name in synced:
-                    source = 'builtin'
-                    origin_url = ''
-                elif lock_entry.get('source') == 'url':
-                    source = 'imported'
-                    origin_url = lock_entry.get('origin_url', '')
-                else:
-                    source = 'custom'
-                    origin_url = ''
-                skills.append(_collect_skill(skill_path, source, origin_url))
-
-        # One entry per store: stores/ (knowledge) + store-data/ (run
-        # data) joined by slug in the backend — see structured_stores.
-        store_profiles = collect_store_entries(self.root)
-
-        # Collect knowledge files, split into project (synced from repo) and local
-        project_knowledge_dir = knowledge_dir / 'project'
-        project_knowledge = []
-        local_knowledge = []
-        if knowledge_dir.is_dir():
-            for f in sorted(tolerant_rglob(knowledge_dir)):
-                if not f.is_file():
-                    continue
-                if '.git' in f.parts or '__pycache__' in f.parts:
-                    continue
-                stat = safe_stat(f)
-                if stat is None:
-                    continue
-                rel = f.relative_to(self.root)
-                entry = {
-                    'path': str(rel),
-                    'name': f.name,
-                    'size': stat.st_size,
-                }
-                if project_knowledge_dir.is_dir() and f.is_relative_to(
-                    project_knowledge_dir
-                ):
-                    project_knowledge.append(entry)
-                else:
-                    local_knowledge.append(entry)
-
-        # Collect root-level files (gitignore, etc.)
-        root_files = []
-        for f in sorted(self.root.iterdir()):
-            if f.is_file() and f.name != '.DS_Store':
-                stat = safe_stat(f)
-                if stat is None:
-                    continue
-                root_files.append({
-                    'path': f.name,
-                    'name': f.name,
-                    'size': stat.st_size,
-                })
-
-        return {
-            'skills': skills,
-            'store_profiles': store_profiles,
-            'project_knowledge': project_knowledge,
-            'local_knowledge': local_knowledge,
-            'root_files': root_files,
-        }
 
     async def create_store_profile(
         self,

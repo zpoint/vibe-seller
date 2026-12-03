@@ -11,7 +11,8 @@ task-workspace copy by :mod:`app.workspace.skills_tree`; these helpers
 are what the lock-free readers use.)
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+import os
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,55 @@ def tolerant_rglob(root: Path, pattern: str = '*') -> Iterator[Path]:
         yield from root.rglob(pattern)
     except OSError:
         return
+
+
+def walk_files(
+    root: Path,
+    on_unreadable: Callable[[OSError], None] | None = None,
+) -> list[Path]:
+    """Every FILE under ``root``, sorted, naming unreadable dirs.
+
+    ``os.walk`` with ``onerror``, unlike ``Path.rglob``: a directory
+    that exists but cannot be LISTED (locked, permissions) is reported
+    through ``on_unreadable`` instead of being dropped silently — a
+    listing that quietly omits a subtree is indistinguishable from the
+    subtree being empty. A path that vanished mid-walk
+    (``FileNotFoundError``) is still skipped without a report, the
+    same contract as :func:`tolerant_rglob`. Only files are returned;
+    the order matches ``sorted(root.rglob('*'))`` so listings keep
+    their display order.
+    """
+    files: list[Path] = []
+    for dirpath, filenames in walk_dirs(root, on_unreadable):
+        files.extend(dirpath / name for name in filenames)
+    files.sort()
+    return files
+
+
+def walk_dirs(
+    root: Path,
+    on_unreadable: Callable[[OSError], None] | None = None,
+) -> Iterator[tuple[Path, list[str]]]:
+    """Every directory under ``root`` (root first) with its entries.
+
+    The directories-only walk the lazy run-data listing is built on:
+    cost grows with the number of DIRECTORIES, not files — the file
+    names each directory holds come along for free (``os.walk``
+    enumerates them anyway), which is how folder counts are counted
+    without a per-file ``stat``. Unreadable/vanished dirs follow the
+    :func:`walk_files` contract.
+    """
+
+    def _on_error(exc: OSError) -> None:
+        # A dir that no longer exists never existed for this snapshot.
+        if isinstance(exc, FileNotFoundError):
+            return
+        if on_unreadable is not None:
+            on_unreadable(exc)
+
+    for dirpath, dirnames, filenames in os.walk(root, onerror=_on_error):
+        dirnames.sort()  # deterministic traversal order
+        yield Path(dirpath), filenames
 
 
 def safe_stat(path: Path) -> Any | None:

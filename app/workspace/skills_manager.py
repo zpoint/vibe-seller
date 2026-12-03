@@ -364,9 +364,9 @@ description: {description}
         The directory walk and frontmatter reads run in ONE thread
         hop (the same shape ``get_structured`` uses) — the tree grows
         with every import and a synchronous sweep on the loop is the
-        pattern the blocking gate exists to prevent.
+        pattern the blocking gate exists to prevent. A pure read: no
+        ``ensure_init()`` (see ``get_structured``).
         """
-        await self.ensure_init()
         return await asyncio.to_thread(self._list_skills_blocking)
 
     def _list_skills_blocking(self) -> list[dict]:

@@ -3,9 +3,11 @@ import { useTranslation } from 'react-i18next'
 import { RestartNeededNotice } from './RestartNeededNotice'
 import { OnboardingGuide } from './OnboardingGuide'
 import { useOnboardingGuide } from '../hooks/useOnboardingGuide'
+import type { WsFolders } from '../hooks/useWsFolders'
 import { LanguageSwitcher, Tooltip, WsFileItem } from './ui'
 import { SkillItem } from './SkillItem'
-import { StoreFilesSection } from './WorkspaceStoreSections'
+import { StoreFilesSection, WsReadErrorRow } from './WorkspaceStoreSections'
+import { unreadableUnder } from '../lib/wsReadErrors'
 import { api } from '../api'
 import { vendorBackendOptions } from '../lib/vendorOptions'
 import { findStoreNameCollision } from '../lib/storeNameCollision'
@@ -91,6 +93,7 @@ interface SidebarProps {
   deleteZiniaoAccount: (id: string) => void
   // Workspace
   wsStructured: WsStructured | null
+  wsFolders: WsFolders
   wsSelectedFile: string | null
   wsExpandedStores: Set<string>
   wsExpandedSkills: Set<string>
@@ -133,7 +136,8 @@ export function Sidebar(props: SidebarProps) {
     showAddAccount, setShowAddAccount, showAccountPassword, setShowAccountPassword,
     editingAccountId, setEditingAccountId, newAccount, setNewAccount,
     createZiniaoAccount, updateZiniaoAccount, deleteZiniaoAccount,
-    wsStructured, wsSelectedFile, wsExpandedStores, wsExpandedSkills,
+    wsStructured, wsFolders,
+    wsSelectedFile, wsExpandedStores, wsExpandedSkills,
     toggleStoreExpanded, toggleSkillExpanded, openWsFile, deleteWsFile,
     wsNewFileName, setWsNewFileName, wsNewFileSection, setWsNewFileSection,
     createWsFile, syncProjectKnowledge, wsSyncing, wsSyncMeta, loadWsStructured,
@@ -322,6 +326,7 @@ export function Sidebar(props: SidebarProps) {
       ) : appView === 'workspace' ? (
         <WorkspaceSidebar
           wsStructured={wsStructured} wsSelectedFile={wsSelectedFile}
+          wsFolders={wsFolders}
           wsExpandedStores={wsExpandedStores} wsExpandedSkills={wsExpandedSkills}
           toggleStoreExpanded={toggleStoreExpanded} toggleSkillExpanded={toggleSkillExpanded}
           openWsFile={openWsFile} deleteWsFile={deleteWsFile}
@@ -510,6 +515,7 @@ function StoreCreationForm(props: {
 // ─── Workspace sidebar tree ──────────────────────────
 function WorkspaceSidebar(props: {
   wsStructured: WsStructured | null; wsSelectedFile: string | null
+  wsFolders: WsFolders
   wsExpandedStores: Set<string>; wsExpandedSkills: Set<string>
   toggleStoreExpanded: (slug: string) => void; toggleSkillExpanded: (slug: string) => void
   openWsFile: (path: string) => void; deleteWsFile: (path: string) => void
@@ -528,6 +534,15 @@ function WorkspaceSidebar(props: {
   const builtinSkills = p.wsStructured?.skills.filter(s => s.source === 'builtin') ?? []
   const customSkills = p.wsStructured?.skills.filter(s => s.source === 'custom') ?? []
   const importedSkills = p.wsStructured?.skills.filter(s => s.source === 'imported') ?? []
+  // A part the listing could not read shows its message in place.
+  const readErrors = p.wsStructured?.errors
+  const skillsUnreadable = unreadableUnder(readErrors, '.claude/skills')
+  const knowledgeUnreadable = unreadableUnder(readErrors, 'knowledge')
+  const projectKnowledgeUnreadable = [
+    ...knowledgeUnreadable.filter(f => f === ''),
+    ...unreadableUnder(readErrors, 'knowledge/project'),
+  ]
+  const localKnowledgeUnreadable = knowledgeUnreadable.filter(f => f !== 'project' && !f.startsWith('project/'))
 
   const uninstallSkill = async (slug: string) => {
     if (!confirm(t('workspace.uninstallSkillConfirm', { name: slug }))) return
@@ -574,6 +589,7 @@ function WorkspaceSidebar(props: {
           </div>
         </div>
         <p className="px-3 pb-2 text-[10px] text-gray-400 leading-tight">{t('workspace.skillsHint')}</p>
+        {skillsUnreadable.map(folder => <WsReadErrorRow key={folder} folder={folder || undefined} onRetry={p.loadWsStructured} />)}
 
         {/* Built-in tab content */}
         {skillsTab === 'builtin' && (
@@ -590,7 +606,7 @@ function WorkspaceSidebar(props: {
                 deleteWsFile={p.deleteWsFile}
               />
             ))}
-            {builtinSkills.length === 0 && (
+            {builtinSkills.length === 0 && skillsUnreadable.length === 0 && (
               <div className="px-4 py-2 text-xs text-gray-400 italic">{t('workspace.noBuiltinSkills')}</div>
             )}
           </>
@@ -635,7 +651,7 @@ function WorkspaceSidebar(props: {
                 onDelete={uninstallSkill}
               />
             ))}
-            {customSkills.length === 0 && (
+            {customSkills.length === 0 && skillsUnreadable.length === 0 && (
               <div className="px-4 py-2 text-xs text-gray-400 italic">{t('workspace.noCustomSkills')}</div>
             )}
 
@@ -654,7 +670,7 @@ function WorkspaceSidebar(props: {
                 onDelete={uninstallSkill}
               />
             ))}
-            {importedSkills.length === 0 && (
+            {importedSkills.length === 0 && skillsUnreadable.length === 0 && (
               <div className="px-4 py-2 text-xs text-gray-400 italic">{t('workspace.noImportedSkills')}</div>
             )}
           </>
@@ -686,10 +702,11 @@ function WorkspaceSidebar(props: {
             </p>
           </div>
         )}
+        {projectKnowledgeUnreadable.map(folder => <WsReadErrorRow key={folder} folder={folder || undefined} onRetry={p.loadWsStructured} />)}
         {p.wsStructured?.project_knowledge.map(f => (
           <WsFileItem key={f.path} file={f} selected={p.wsSelectedFile === f.path} onSelect={p.openWsFile} onDelete={p.deleteWsFile} displayPrefix="knowledge/project/" />
         ))}
-        {p.wsStructured && p.wsStructured.project_knowledge.length === 0 && (
+        {p.wsStructured && p.wsStructured.project_knowledge.length === 0 && projectKnowledgeUnreadable.length === 0 && (
           <div className="px-4 py-2 text-xs text-gray-400 italic">{t('workspace.noProjectKnowledge')}</div>
         )}
       </div>
@@ -717,10 +734,11 @@ function WorkspaceSidebar(props: {
             />
           </div>
         )}
+        {localKnowledgeUnreadable.map(folder => <WsReadErrorRow key={folder} folder={folder || undefined} onRetry={p.loadWsStructured} />)}
         {p.wsStructured?.local_knowledge.map(f => (
           <WsFileItem key={f.path} file={f} selected={p.wsSelectedFile === f.path} onSelect={p.openWsFile} onDelete={p.deleteWsFile} />
         ))}
-        {p.wsStructured && p.wsStructured.local_knowledge.length === 0 && !p.wsNewFileSection && (
+        {p.wsStructured && p.wsStructured.local_knowledge.length === 0 && !p.wsNewFileSection && localKnowledgeUnreadable.length === 0 && (
           <div className="px-4 py-2 text-xs text-gray-400 italic">{t('workspace.noLocalKnowledge')}</div>
         )}
       </div>

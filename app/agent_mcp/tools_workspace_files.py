@@ -239,7 +239,11 @@ async def workspace_file(ctx: McpContext, args: dict) -> dict:
         }
 
     if action == 'structured':
-        return await call_route(workspace_route.get_structured, _user=ctx.user)
+        # The FULL listing, not the page's lazy one: an agent cannot
+        # expand folders, so its contract keeps every run-data file.
+        return await call_route(
+            workspace_route.structured_payload, _user=ctx.user
+        )
 
     if action == 'store_profile':
         slug = require(args, 'slug')

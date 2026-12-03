@@ -151,6 +151,20 @@ export function ImageViewer({ path }: { path: string }) {
   )
 }
 
+/** A file over the preview limit: the limit, and a download button. */
+export function TooLargeDownload({ path, limit }: { path: string; limit: number }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex-1 flex flex-col items-center justify-center gap-3 text-gray-500 px-6 text-center">
+      <div className="text-4xl opacity-40">&#128230;</div>
+      <p className="text-sm">{t('workspace.fileTooLarge', { limit: Math.round(limit / (1024 * 1024)) })}</p>
+      <a href={rawUrl(path)} download className="px-4 py-2 text-xs font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">
+        {t('workspace.download')} {path.split('/').pop()}
+      </a>
+    </div>
+  )
+}
+
 export function BinaryDownload({ path }: { path: string }) {
   const { t } = useTranslation()
   return (

@@ -33,18 +33,23 @@ interface WsFileDeps {
   setWsFileHistory: (v: Array<{ sha: string; message: string; date: string; author: string }>) => void
   setWsNewFileName: (v: string) => void
   setWsNewFileSection: (v: string | null) => void
-  loadWsStructured: () => Promise<void>
+  setWsFileTooLarge: (v: number | null) => void
+  loadWsStructured: () => Promise<unknown>
 }
 
 /** Workspace file CRUD/history/sync handlers (state stays in App). */
 export function useWsFiles(d: WsFileDeps) {
   const clearSelection = (path: string | null, content = '') => {
-    d.setWsSelectedFile(path); d.setWsFileContent(content); d.setWsEditorContent(content); d.setWsEditorDirty(false); d.setWsShowHistory(false); d.setWsPreviewCommit(null)
+    d.setWsSelectedFile(path); d.setWsFileContent(content); d.setWsEditorContent(content); d.setWsEditorDirty(false); d.setWsShowHistory(false); d.setWsPreviewCommit(null); d.setWsFileTooLarge(null)
   }
   const openWsFile = async (path: string) => {
-    /* raw kinds (xlsx/pdf/image/zip): viewers fetch /file/raw themselves */
-    if (isRawKind(fileKind(path))) { clearSelection(path); return }
     try {
+      /* Size first: a file over the preview limit is offered for
+         download only — its content is never fetched. */
+      const meta = await api.get(`/api/workspace/file/meta?path=${encodeURIComponent(path)}`) as { limit?: number; previewable?: boolean }
+      if (meta.previewable === false) { clearSelection(path); d.setWsFileTooLarge(meta.limit ?? 0); return }
+      /* raw kinds (xlsx/pdf/image/zip): viewers fetch /file/raw themselves */
+      if (isRawKind(fileKind(path))) { clearSelection(path); return }
       const data = await api.get(`/api/workspace/file?path=${encodeURIComponent(path)}`)
       clearSelection(path, data.content)
     } catch (err) {

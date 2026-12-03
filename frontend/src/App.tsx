@@ -6,6 +6,7 @@ import { LoginPage } from './components/LoginPage'
 import { Sidebar } from './components/Sidebar'
 import { MobileMenuButton } from './components/MobileMenuButton'
 import { useWsFiles } from './hooks/useWsFiles'
+import { useWsFolders } from './hooks/useWsFolders'
 import { useUpdateFlow } from './hooks/useUpdateFlow'
 import { useSessionKeepalive } from './hooks/useSessionKeepalive'
 import { useSessionBoundary } from './hooks/useSessionBoundary'
@@ -149,6 +150,7 @@ export default function App() {
 
   // Workspace state
   const [wsStructured, setWsStructured] = useState<WsStructured | null>(null)
+  const [wsStructuredError, setWsStructuredError] = useState(false)
   const [wsSelectedFile, setWsSelectedFile] = useState<string | null>(null)
   const [wsFileContent, setWsFileContent] = useState('')
   const [wsEditorContent, setWsEditorContent] = useState('')
@@ -165,6 +167,7 @@ export default function App() {
   const [wsShowHistory, setWsShowHistory] = useState(false)
   const [wsPreviewCommit, setWsPreviewCommit] = useState<string | null>(null)
   const [wsPreviewContent, setWsPreviewContent] = useState('')
+  const [wsFileTooLarge, setWsFileTooLarge] = useState<number | null>(null) // preview limit (bytes) when the open file is over it
 
   // Proxy config state
   const [showProxy, setShowProxy] = useState(false)
@@ -241,6 +244,7 @@ export default function App() {
       wsNewFileName: setWsNewFileName, wsNewFileSection: setWsNewFileSection, wsSyncMeta: setWsSyncMeta,
       wsSyncing: setWsSyncing, wsSkillsSyncing: setWsSkillsSyncing, wsFileHistory: setWsFileHistory,
       wsShowHistory: setWsShowHistory, wsPreviewCommit: setWsPreviewCommit, wsPreviewContent: setWsPreviewContent,
+      wsFileTooLarge: setWsFileTooLarge,
       showProxy: setShowProxy, newStoreProxyServer: setNewStoreProxyServer, newStoreProxyBypass: setNewStoreProxyBypass,
       schedules: setSchedules, selectedSchedule: setSelectedSchedule, scheduleTasks: setScheduleTasks,
       showCreateSchedule: setShowCreateSchedule, emailAccounts: setEmailAccounts, allUsers: setAllUsers,
@@ -408,7 +412,9 @@ export default function App() {
   const loadEmailAccounts = async () => {
     try { setEmailAccounts(await api.get('/api/email-accounts')) } catch { setEmailAccounts([]) }
   }
-  const loadWsStructured = async () => { setWsStructured(await api.get('/api/workspace/structured')) }
+  // A failed load keeps the last good listing (only an empty page shows the banner); open run-data folders refetch after a good one.
+  const loadWsStructured = async () => { try { setWsStructured(await api.get('/api/workspace/structured')); setWsStructuredError(false); wsFolders.invalidateFolders(); return true } catch { setWsStructuredError(true); return false } }
+  const wsFolders = useWsFolders(loadWsStructured) // run-data folders load one at a time on expand
   const loadSyncMeta = async () => { try { const s = await api.get('/api/sync/status') as { jobs?: Array<Record<string, unknown>>; needs_restart?: boolean }; setWsSyncMeta({ ...(s.jobs?.find(j => j.name === 'knowledge') ?? {}), needs_restart: s.needs_restart }) } catch { /* ignore */ } }
 
   // ─── Store helpers ─────────────────────────────────
@@ -517,7 +523,7 @@ export default function App() {
     t, wsSelectedFile, wsEditorContent, wsSaving,
     setWsSelectedFile, setWsFileContent, setWsEditorContent, setWsEditorDirty, setWsShowHistory,
     setWsPreviewCommit, setWsPreviewContent, setWsSaving, setWsSyncing, setWsSyncMeta,
-    setWsSkillsSyncing, setWsFileHistory, setWsNewFileName, setWsNewFileSection, loadWsStructured,
+    setWsSkillsSyncing, setWsFileHistory, setWsNewFileName, setWsNewFileSection, setWsFileTooLarge, loadWsStructured,
   })
   const toggleStoreExpanded = (slug: string) => { setWsExpandedStores(prev => { const next = new Set(prev); if (next.has(slug)) next.delete(slug); else next.add(slug); return next }) }
   const toggleSkillExpanded = (slug: string) => { setWsExpandedSkills(prev => { const next = new Set(prev); if (next.has(slug)) next.delete(slug); else next.add(slug); return next }) }
@@ -631,6 +637,7 @@ export default function App() {
         newAccount={ziniao.newAccount} setNewAccount={ziniao.setNewAccount}
         createZiniaoAccount={ziniao.createZiniaoAccount} updateZiniaoAccount={ziniao.updateZiniaoAccount} deleteZiniaoAccount={ziniao.deleteZiniaoAccount}
         wsStructured={wsStructured} wsSelectedFile={wsSelectedFile}
+        wsFolders={wsFolders}
         wsExpandedStores={wsExpandedStores} wsExpandedSkills={wsExpandedSkills}
         toggleStoreExpanded={toggleStoreExpanded} toggleSkillExpanded={toggleSkillExpanded}
         openWsFile={openWsFile} deleteWsFile={deleteWsFile}
@@ -710,8 +717,9 @@ export default function App() {
             <WorkspaceView
               wsSelectedFile={wsSelectedFile} wsEditorContent={wsEditorContent} wsFileContent={wsFileContent}
               wsEditorDirty={wsEditorDirty} wsSaving={wsSaving} wsShowHistory={wsShowHistory}
-              wsFileHistory={wsFileHistory} wsPreviewCommit={wsPreviewCommit} wsPreviewContent={wsPreviewContent}
-              wsStructured={wsStructured}
+              wsFileHistory={wsFileHistory} wsPreviewCommit={wsPreviewCommit} wsPreviewContent={wsPreviewContent} wsFileTooLarge={wsFileTooLarge}
+              wsStructured={wsStructured} wsStructuredError={wsStructuredError}
+              retryLoadStructured={loadWsStructured}
               setWsEditorContent={setWsEditorContent} setWsEditorDirty={setWsEditorDirty}
               setWsShowHistory={setWsShowHistory} setWsPreviewCommit={setWsPreviewCommit}
               loadFileHistory={loadFileHistory} previewVersion={previewVersion}

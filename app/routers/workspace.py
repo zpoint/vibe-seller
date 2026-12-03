@@ -47,15 +47,87 @@ router = APIRouter(prefix='/api/workspace', tags=['workspace'])
 
 @router.get('/tree')
 async def list_tree(_user: User = Depends(get_current_user)):
-    await workspace_manager.ensure_init()
     return await workspace_manager.list_tree()
 
 
-@router.get('/structured')
-async def get_structured(_user: User = Depends(get_current_user)):
-    """Return workspace data grouped by section for the UI."""
-    await workspace_manager.ensure_init()
+async def structured_payload(
+    _user: User = Depends(get_current_user),
+) -> dict:
+    """The FULL workspace listing — the in-task MCP
+    ``workspace_file action=structured`` contract: one code path, one
+    contract (a dict), every run-data file included, unchanged shape.
+    Kept as a seam (not called by the HTTP route) because the workflow
+    tests patch ``app.routers.workspace.workspace_manager`` — a direct
+    manager call from the MCP adapter would bypass the mock and read
+    the developer's real workspace in tests."""
     return await workspace_manager.get_structured()
+
+
+@router.get('/structured')
+async def get_structured(user: User = Depends(get_current_user)):
+    """Return workspace data grouped by section for the UI.
+
+    The LAZY shape: run data is listed as folders with counts
+    (``data_folders``); a folder's files load on expand through
+    ``/store-data/files``. The walk runs in a thread (one per request,
+    pre-existing shape); the payload is folders-only, so serialization
+    on the loop is bounded by the folder count.
+    """
+    return await workspace_manager.get_structured_lazy()
+
+
+@router.get('/store-data/files')
+async def store_data_files(
+    path: str = Query(...), _user: User = Depends(get_current_user)
+):
+    """The files of ONE run-data folder — the lazy listing's expand.
+
+    A pure read like every knowledge-page path: no git, no venv, no
+    locks, no writes. ``404`` when the folder vanished between list
+    and expand (the client silently refreshes the top list — normal,
+    not an error); ``200`` with ``error: 'unreadable'`` when it exists
+    but cannot be listed (the client shows that row's message).
+    """
+    try:
+        return await asyncio.to_thread(
+            workspace_manager.list_run_data_folder, path
+        )
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail=f'Folder not found: {path}')
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+#: The largest file the knowledge page previews. A bigger one is only
+#: offered for download (``/file/raw`` streams it): reading it whole
+#: into one response stalls the server and can hang the browser tab.
+PREVIEW_LIMIT_BYTES = 50 * 1024 * 1024
+
+
+async def _file_size(path: str) -> int:
+    """Size of a workspace file, without reading it (stat in a thread)."""
+    return await asyncio.to_thread(
+        lambda: workspace_manager.resolve_file(path).stat().st_size
+    )
+
+
+@router.get('/file/meta')
+async def file_meta(
+    path: str = Query(...), _user: User = Depends(get_current_user)
+):
+    """Whether the page may preview a file: its size, never its content."""
+    try:
+        size = await _file_size(path)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail=f'File not found: {path}')
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {
+        'path': path,
+        'size': size,
+        'previewable': size <= PREVIEW_LIMIT_BYTES,
+        'limit': PREVIEW_LIMIT_BYTES,
+    }
 
 
 @router.get('/file')
@@ -63,6 +135,16 @@ async def read_file(
     path: str = Query(...), _user: User = Depends(get_current_user)
 ):
     try:
+        size = await _file_size(path)
+        if size > PREVIEW_LIMIT_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail={
+                    'code': 'file_too_large',
+                    'size': size,
+                    'limit': PREVIEW_LIMIT_BYTES,
+                },
+            )
         content = await workspace_manager.read_file(path)
         return {'path': path, 'content': content}
     except FileNotFoundError:
@@ -416,7 +498,6 @@ async def list_skills(
     must not be shown the API skill — observed, an agent that saw it
     listed spent minutes probing whether its store was authorized.
     """
-    await workspace_manager.ensure_init()
     skills = await workspace_manager.list_skills()
     barred = ads_routing.excluded(task_id)
     return [s for s in skills if s.get('slug') not in barred]

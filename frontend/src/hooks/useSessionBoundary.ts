@@ -66,6 +66,7 @@ interface SessionSetterValues {
   wsShowHistory: boolean
   wsPreviewCommit: string | null
   wsPreviewContent: string
+  wsFileTooLarge: number | null
   showProxy: boolean
   newStoreProxyServer: string
   newStoreProxyBypass: string
@@ -136,7 +137,7 @@ export function useSessionBoundary(d: SessionBoundaryDeps) {
     s.wsStructured(null); s.wsSelectedFile(null); s.wsFileContent(''); s.wsEditorContent(''); s.wsEditorDirty(false)
     s.wsSaving(false); s.wsExpandedStores(new Set()); s.wsExpandedSkills(new Set())
     s.wsNewFileName(''); s.wsNewFileSection(null); s.wsSyncMeta(null); s.wsSyncing(false); s.wsSkillsSyncing(false)
-    s.wsFileHistory([]); s.wsShowHistory(false); s.wsPreviewCommit(null); s.wsPreviewContent('')
+    s.wsFileHistory([]); s.wsShowHistory(false); s.wsPreviewCommit(null); s.wsPreviewContent(''); s.wsFileTooLarge(null)
     s.showProxy(false); s.newStoreProxyServer(''); s.newStoreProxyBypass('')
     s.schedules([]); s.selectedSchedule(null); s.scheduleTasks([]); s.showCreateSchedule(false)
     s.emailAccounts([]); s.allUsers([]); s.showAddUser(false)

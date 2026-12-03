@@ -28,7 +28,10 @@ function renderWorkspace(path: string) {
         wsFileHistory={[]}
         wsPreviewCommit={null}
         wsPreviewContent=""
+        wsFileTooLarge={null}
         wsStructured={null}
+        wsStructuredError={false}
+        retryLoadStructured={noop}
         setWsEditorContent={noop}
         setWsEditorDirty={noop}
         setWsShowHistory={noop}
