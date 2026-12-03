@@ -24,7 +24,8 @@ export interface TurnFile {
   report?: boolean
 }
 
-export type TurnFileKind = 'image' | 'markdown' | 'table' | 'text' | 'other'
+export type TurnFileKind =
+  | 'image' | 'markdown' | 'table' | 'text' | 'sheet' | 'pdf' | 'other'
 
 /** A ``files`` row's entries; a malformed row shows nothing. */
 export function parseTurnFiles(content: string): TurnFile[] {
@@ -49,6 +50,7 @@ const ext = (name: string) => {
 // (app/uploads.py INLINE_SERVE_TYPES); an SVG is served as a download.
 const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp'])
 const TEXT_EXTS = new Set(['txt', 'json', 'log'])
+const SHEET_EXTS = new Set(['xlsx', 'xls', 'xlsm'])
 
 export function turnFileKind(name: string): TurnFileKind {
   const e = ext(name)
@@ -56,7 +58,50 @@ export function turnFileKind(name: string): TurnFileKind {
   if (e === 'md' || e === 'markdown') return 'markdown'
   if (e === 'csv' || e === 'tsv') return 'table'
   if (TEXT_EXTS.has(e)) return 'text'
+  if (SHEET_EXTS.has(e)) return 'sheet'
+  if (e === 'pdf') return 'pdf'
   return 'other'
+}
+
+// A workbook or a PDF is read whole to preview it; past these sizes the
+// card is download-only instead of pulling megabytes into the page.
+export const SHEET_PREVIEW_MAX = 5 * 1024 * 1024
+export const PDF_PREVIEW_MAX = 15 * 1024 * 1024
+
+/** The preview a card shows: its kind, or ``other`` (download only) for
+ *  the declared report (its text is the result card above) and for a
+ *  workbook or PDF too big to read whole. Heavy types (pptx, docx, zip,
+ *  …) are ``other`` already. */
+export function previewKind(file: TurnFile): TurnFileKind {
+  const kind = turnFileKind(file.name)
+  if (file.report && kind !== 'image') return 'other'
+  if (kind === 'sheet' && file.size > SHEET_PREVIEW_MAX) return 'other'
+  if (kind === 'pdf' && file.size > PDF_PREVIEW_MAX) return 'other'
+  return kind
+}
+
+/** The first sheet's name and its first *maxRows* rows, as text cells.
+ *  The spreadsheet library loads with the first workbook shown. */
+export async function readFirstSheet(
+  data: ArrayBuffer,
+  maxRows: number,
+): Promise<{ sheet: string; rows: string[][] }> {
+  const { read, utils } = await import('xlsx')
+  // Only the first sheet, only the rows shown: a big workbook's other
+  // sheets and rows are never materialised.
+  const book = read(data, { sheets: 0, sheetRows: maxRows })
+  const sheet = book.SheetNames[0] ?? ''
+  const ws = book.Sheets[sheet]
+  const raw = ws ? (utils.sheet_to_json(ws, { header: 1, defval: '' }) as unknown[][]) : []
+  // Cell values render as text through React, never as markup.
+  return { sheet, rows: raw.map(r => r.map(c => (c == null ? '' : String(c)))) }
+}
+
+/** A whole file's bytes, ``null`` when it is gone. */
+export async function fetchBytes(url: string): Promise<ArrayBuffer | null> {
+  const r = await fetch(url, { credentials: 'same-origin' })
+  if (!r.ok) return null
+  return r.arrayBuffer()
 }
 
 /** The short type label on a card's icon. */

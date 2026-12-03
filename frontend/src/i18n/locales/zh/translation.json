@@ -1603,6 +1603,10 @@
     "showMore": "展开",
     "showLess": "收起",
     "firstRows": "仅显示前 {{count}} 行，完整内容请下载",
-    "previewCut": "预览仅显示开头部分，完整内容请下载"
+    "previewCut": "预览仅显示开头部分，完整内容请下载",
+    "noPreview": "无法预览，请下载查看",
+    "sheet": "工作表：{{name}}",
+    "pdfPages_one": "第 1 页，共 {{count}} 页",
+    "pdfPages_other": "第 1 页，共 {{count}} 页"
   }
 }

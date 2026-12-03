@@ -623,9 +623,111 @@ def run_record_report(tag: str):
 # turn rewrites all three, so a later turn overwrites an earlier one's
 # files), then record the answer through the REAL in-task tool with
 # ``files`` naming only the listed kinds (``md``, ``csv``, ``png``,
-# comma-separated; empty attaches none).
+# ``zip``, comma-separated; empty attaches none). ``missing`` and ``dir``
+# name a path that does not exist and a folder, which the server skips.
+# A ``zip`` turn also writes ``bundle.zip`` and the ``out/`` folder.
 TURN_FILES_RE = re.compile(r'\[\[MOCK_TURN_FILES:([\w-]+):([\w,]*)\]\]')
-TURN_FILE_NAMES = {'md': 'summary.md', 'csv': 'sales.csv', 'png': 'chart.png'}
+TURN_FILE_NAMES = {
+    'md': 'summary.md',
+    'csv': 'sales.csv',
+    'png': 'chart.png',
+    'zip': 'bundle.zip',
+    'missing': 'missing.csv',
+    'dir': 'out',
+    'xlsx': 'stock.xlsx',
+    'pdf': 'invoice.pdf',
+    'pptx': 'deck.pptx',
+}
+
+
+def turn_xlsx(tag: str) -> bytes:
+    """A minimal one-sheet workbook (sheet ``Stock``), stdlib only."""
+    import io  # noqa: PLC0415
+    import zipfile  # noqa: PLC0415
+
+    rows = [('sku', 'turn', 'units')] + [
+        (f'widget-{i:03d}', tag, str(i)) for i in range(25)
+    ]
+
+    def cell(ref: str, value: str) -> str:
+        if value.isdigit():
+            return f'<c r="{ref}"><v>{value}</v></c>'
+        return f'<c r="{ref}" t="inlineStr"><is><t>{value}</t></is></c>'
+
+    sheet_rows = ''.join(
+        f'<row r="{n}">'
+        + ''.join(cell(f'{"ABC"[j]}{n}', v) for j, v in enumerate(row))
+        + '</row>'
+        for n, row in enumerate(rows, start=1)
+    )
+    ns = 'http://schemas.openxmlformats.org'
+    parts = {
+        '[Content_Types].xml': (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            f'<Types xmlns="{ns}/package/2006/content-types">'
+            '<Default Extension="rels" ContentType="application/'
+            'vnd.openxmlformats-package.relationships+xml"/>'
+            '<Default Extension="xml" ContentType="application/xml"/>'
+            '<Override PartName="/xl/workbook.xml" ContentType="application/'
+            'vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+            '<Override PartName="/xl/worksheets/sheet1.xml" ContentType='
+            '"application/vnd.openxmlformats-officedocument.spreadsheetml.'
+            'worksheet+xml"/></Types>'
+        ),
+        '_rels/.rels': (
+            f'<Relationships xmlns="{ns}/package/2006/relationships">'
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/'
+            'officeDocument/2006/relationships/officeDocument" '
+            'Target="xl/workbook.xml"/></Relationships>'
+        ),
+        'xl/workbook.xml': (
+            f'<workbook xmlns="{ns}/spreadsheetml/2006/main" '
+            f'xmlns:r="{ns}/officeDocument/2006/relationships">'
+            '<sheets><sheet name="Stock" sheetId="1" r:id="rId1"/>'
+            '</sheets></workbook>'
+        ),
+        'xl/_rels/workbook.xml.rels': (
+            f'<Relationships xmlns="{ns}/package/2006/relationships">'
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/'
+            'officeDocument/2006/relationships/worksheet" '
+            'Target="worksheets/sheet1.xml"/></Relationships>'
+        ),
+        'xl/worksheets/sheet1.xml': (
+            f'<worksheet xmlns="{ns}/spreadsheetml/2006/main">'
+            f'<sheetData>{sheet_rows}</sheetData></worksheet>'
+        ),
+    }
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
+        for name, xml in parts.items():
+            zf.writestr(name, xml)
+    return buf.getvalue()
+
+
+def turn_pdf(tag: str) -> bytes:
+    """A one-page PDF with a line of text, xref offsets computed."""
+    text = f'Invoice {tag}'
+    stream = f'BT /F1 28 Tf 72 700 Td ({text}) Tj ET'.encode()
+    objs = [
+        b'<< /Type /Catalog /Pages 2 0 R >>',
+        b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+        b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] '
+        b'/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+        b'<< /Length %d >>\nstream\n' % len(stream) + stream + b'\nendstream',
+        b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    ]
+    out = bytearray(b'%PDF-1.4\n')
+    offsets = []
+    for n, body in enumerate(objs, start=1):
+        offsets.append(len(out))
+        out += b'%d 0 obj\n' % n + body + b'\nendobj\n'
+    xref = len(out)
+    out += b'xref\n0 %d\n0000000000 65535 f \n' % (len(objs) + 1)
+    for off in offsets:
+        out += b'%010d 00000 n \n' % off
+    out += b'trailer\n<< /Size %d /Root 1 0 R >>\n' % (len(objs) + 1)
+    out += b'startxref\n%d\n%%%%EOF\n' % xref
+    return bytes(out)
 
 
 def turn_csv(tag: str) -> str:
@@ -669,7 +771,28 @@ def run_turn_files(tag: str, kinds: str):
     shade = sum(map(ord, tag)) % 200
     with open(TURN_FILE_NAMES['png'], 'wb') as fh:
         fh.write(tiny_png((shade, 80, 200)))
-    files = [TURN_FILE_NAMES[k] for k in kinds.split(',') if k]
+    wanted = [k for k in kinds.split(',') if k]
+    if 'zip' in wanted or 'dir' in wanted:
+        import zipfile  # noqa: PLC0415
+
+        os.makedirs('out', exist_ok=True)
+        with open(os.path.join('out', 'part.txt'), 'w', encoding='utf-8') as fh:
+            fh.write(f'part of {tag}\n')
+        with zipfile.ZipFile(TURN_FILE_NAMES['zip'], 'w') as zf:
+            zf.writestr('part.txt', f'part of {tag}\n')
+    if 'xlsx' in wanted:
+        with open(TURN_FILE_NAMES['xlsx'], 'wb') as fh:
+            fh.write(turn_xlsx(tag))
+    if 'pdf' in wanted:
+        with open(TURN_FILE_NAMES['pdf'], 'wb') as fh:
+            fh.write(turn_pdf(tag))
+    if 'pptx' in wanted:
+        import zipfile  # noqa: PLC0415
+
+        # Never previewed: any bytes do, a zip like a real deck.
+        with zipfile.ZipFile(TURN_FILE_NAMES['pptx'], 'w') as zf:
+            zf.writestr('ppt/slides/slide1.xml', f'<slide>{tag}</slide>')
+    files = [TURN_FILE_NAMES[k] for k in wanted]
     try:
         out = asyncio.run(
             asyncio.wait_for(
@@ -686,7 +809,7 @@ def run_turn_files(tag: str, kinds: str):
                 timeout=60,
             )
         )
-        note = out[0][1][:300]
+        note = out[0][1][:1000]
     except Exception as exc:  # noqa: BLE001 — report into the transcript
         note = f'{type(exc).__name__}: {exc}'
     closing = f'Turn {tag} done. ({note})'

@@ -14,6 +14,23 @@ import { parseDelimited, type TurnFile } from '../lib/turnFiles'
 import { makeTask } from '../test/factories'
 import { renderConversationStream } from '../test/helpers'
 import type { ConversationItem } from '../types'
+import { utils, write } from 'xlsx'
+
+// pdf.js needs a real canvas and worker (jsdom has neither): the card's
+// wiring is checked here with the renderer stubbed, the drawing itself
+// in tests/e2e/test_turn_files_mock.py in a real browser.
+const { renderFirstPage } = vi.hoisted(() => ({ renderFirstPage: vi.fn(async () => 3) }))
+vi.mock('../lib/pdfThumb', () => ({ renderFirstPage }))
+
+/** A two-sheet workbook; the first sheet has 30 data rows. */
+function workbook(): ArrayBuffer {
+  const book = utils.book_new()
+  const rows = [['sku', 'units'], ...Array.from({ length: 30 }, (_, i) => [`widget-${i}`, i])]
+  utils.book_append_sheet(book, utils.aoa_to_sheet(rows), 'Sales')
+  utils.book_append_sheet(book, utils.aoa_to_sheet([['other', 'sheet']]), 'Stock')
+  return write(book, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer
+}
+const PDF_BYTES = new TextEncoder().encode('%PDF-1.4 tiny').buffer
 
 const file = (name: string, over: Partial<TurnFile> = {}): TurnFile => ({
   name,
@@ -25,7 +42,9 @@ const file = (name: string, over: Partial<TurnFile> = {}): TurnFile => ({
   ...over,
 })
 
-const BODIES: Record<string, string> = {
+const BODIES: Record<string, string | ArrayBuffer> = {
+  'book.xlsx': workbook(),
+  'invoice.pdf': PDF_BYTES,
   'report.md': '# Weekly report\n\nSales went **up**.\n\n' + 'More line.\n\n'.repeat(30),
   'sales.csv': 'sku,qty\n' + Array.from({ length: 40 }, (_, i) => `widget-${i},${i}`).join('\n'),
   'notes.txt': Array.from({ length: 30 }, (_, i) => `line ${i}`).join('\n'),
@@ -182,9 +201,9 @@ describe('a file card', () => {
     show([file('report.md')])
     const md = await within(card('report.md')).findByTestId('turn-file-md')
     expect(within(md).getByRole('heading', { name: 'Weekly report' })).toBeInTheDocument()
-    expect(md.className).toContain('max-h-24')
+    expect(md.className).toContain('max-h-28')
     fireEvent.click(within(card('report.md')).getByRole('button', { name: 'Show more' }))
-    expect(md.className).not.toContain('max-h-24')
+    expect(md.className).not.toContain('max-h-28')
   })
 
   it('shows the first rows of a CSV as a table', async () => {
@@ -208,7 +227,20 @@ describe('a file card', () => {
     const thumb = within(card('chart.png')).getByTestId('turn-file-thumb')
     expect(thumb).toHaveAttribute('src', f.url)
     fireEvent.click(thumb)
-    expect(screen.getByTestId('turn-file-full')).toBeInTheDocument()
+    const full = screen.getByTestId('turn-file-full')
+    expect(full).toHaveFocus()
+    fireEvent.click(full)
+    expect(screen.queryByTestId('turn-file-full')).toBeNull()
+  })
+
+  it('closes the full-size image on Escape and gives focus back', () => {
+    show([file('chart.png')])
+    const thumb = within(card('chart.png')).getByTestId('turn-file-thumb')
+    fireEvent.click(thumb)
+    expect(screen.getByTestId('turn-file-full')).toHaveFocus()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByTestId('turn-file-full')).toBeNull()
+    expect(thumb.closest('button')).toHaveFocus()
   })
 
   it('has no second preview for the report the result card shows', async () => {
@@ -216,15 +248,6 @@ describe('a file card', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalled())
     const c = card('report.md')
     expect(within(c).queryByTestId('turn-file-md')).toBeNull()
-    expect(within(c).getByTestId('turn-file-download')).toBeInTheDocument()
-  })
-
-  it('has no preview for a pdf', async () => {
-    show([file('invoice.pdf')])
-    await waitFor(() => expect(fetch).toHaveBeenCalled())
-    const c = card('invoice.pdf')
-    expect(within(c).queryByTestId('turn-file-md')).toBeNull()
-    expect(within(c).queryByTestId('turn-file-table')).toBeNull()
     expect(within(c).getByTestId('turn-file-download')).toBeInTheDocument()
   })
 
@@ -241,6 +264,56 @@ describe('a file card', () => {
     fireEvent.error(within(card('chart.png')).getByTestId('turn-file-thumb'))
     expect(card('chart.png')).toHaveAttribute('data-unavailable', 'true')
     expect(within(card('chart.png')).queryByTestId('turn-file-download')).toBeNull()
+  })
+})
+
+describe('a workbook or PDF card', () => {
+  it('shows the first sheet\'s first rows, with its name', async () => {
+    show([file('book.xlsx')])
+    const c = card('book.xlsx')
+    const table = await within(c).findByTestId('turn-file-table')
+    expect(within(table).getAllByRole('columnheader').map(h => h.textContent)).toEqual(['sku', 'units'])
+    expect(within(table).getAllByRole('row')).toHaveLength(20)
+    expect(c).toHaveTextContent('Sheet: Sales')
+    expect(c).toHaveTextContent('First 20 rows')
+    expect(c).not.toHaveTextContent('other')
+  })
+
+  it('draws a PDF\'s first page from its bytes', async () => {
+    renderFirstPage.mockClear()
+    show([file('invoice.pdf')])
+    const canvas = await within(card('invoice.pdf')).findByTestId('turn-file-pdf')
+    await waitFor(() => expect(canvas).toHaveAttribute('data-rendered', 'true'))
+    expect(card('invoice.pdf')).toHaveTextContent('Page 1 of 3')
+    const [data, target] = renderFirstPage.mock.calls[0] as unknown as [ArrayBuffer, HTMLCanvasElement]
+    expect(new TextDecoder().decode(data)).toBe('%PDF-1.4 tiny')
+    expect(target).toBe(canvas)
+  })
+
+  it.each([
+    ['book.xlsx', 6 * 1024 * 1024],
+    ['invoice.pdf', 16 * 1024 * 1024],
+  ])('is download-only when %s is too big to read whole', async (name, size) => {
+    show([file(name, { size })])
+    await waitFor(() => expect(fetch).toHaveBeenCalled())
+    const c = card(name)
+    expect(within(c).queryByTestId('turn-file-table')).toBeNull()
+    expect(within(c).queryByTestId('turn-file-pdf')).toBeNull()
+    expect(within(c).getByTestId('turn-file-download')).toBeInTheDocument()
+  })
+})
+
+describe('a heavy file card', () => {
+  it.each(['deck.pptx', 'brief.docx', 'bundle.zip'])('%s is icon, name, size and download only', async name => {
+    show([file(name)])
+    await waitFor(() => expect(fetch).toHaveBeenCalled())
+    const c = card(name)
+    for (const id of ['turn-file-md', 'turn-file-table', 'turn-file-text', 'turn-file-thumb', 'turn-file-pdf']) {
+      expect(within(c).queryByTestId(id)).toBeNull()
+    }
+    expect(c).toHaveTextContent(name.split('.')[1].toUpperCase())
+    expect(c).toHaveTextContent('2.0 KB')
+    expect(within(c).getByTestId('turn-file-download')).toHaveAttribute('href', file(name).url)
   })
 })
 

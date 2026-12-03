@@ -1,24 +1,31 @@
 """E2E (mock CLI): each turn shows the files it handed to the user.
 
 Runs in the e2e-mock-cli job (no model credits) on a server this module
-owns. The mock CLI writes a markdown summary, a CSV and a PNG and
-records its answer through the REAL ``vibe_seller_set_task_result``
-with ``files``, so the whole pipeline is exercised: stdio MCP → API
-(snapshot copy) → backend stream (``files`` row after the turn's
-result) → DB → UI.
+owns. The mock CLI writes a markdown summary, a CSV, a PNG and (when
+asked) a zip and a folder, and records its answer through the REAL
+``vibe_seller_set_task_result`` with ``files``, so the whole pipeline is
+exercised: stdio MCP → API (snapshot copy) → backend stream (``files``
+row after the turn's result) → DB → UI.
 
-Three turns: the first attaches one file, the second two, the third
-none. Every turn rewrites all three files, so turn 1's CSV is
-overwritten on disk by the time the page is reloaded. After the
-reload, each turn's cards sit under its own result; the CSV and the
-markdown previews render, the image thumbnail loads, and turn 1's CSV
-still downloads with turn 1's bytes.
+One task, four turns (``chat``, run once for the module):
+
+1. attaches the CSV;
+2. attaches the markdown and the PNG;
+3. records an answer with NO files;
+4. attaches the zip, the CSV, a workbook, a PDF and a slide deck, plus
+   a missing path and a folder, which are skipped.
+
+Every turn rewrites the files on disk, so turn 1's CSV is long
+overwritten when the page is reloaded. Each test reloads the task page
+in a real browser and checks one behaviour there.
 """
 
+import io
 import json
 import os
 from pathlib import Path
 import time
+import zipfile
 
 import httpx
 from playwright.sync_api import Page, expect
@@ -38,6 +45,11 @@ if not MOCK_CLI:
 pytestmark = [pytest.mark.e2e]
 
 TERMINAL_S = 120
+TURNS = (
+    '[[MOCK_TURN_FILES:t2:md,png]] add a chart',
+    '[[MOCK_TURN_FILES:t3:]] just tell me the total',
+    '[[MOCK_TURN_FILES:t4:zip,missing,dir,csv,xlsx,pdf,pptx]] bundle it',
+)
 
 
 def turn_csv(tag: str) -> str:
@@ -54,14 +66,18 @@ def files_server(tmp_path_factory):
         yield server
 
 
+def _login(base: str) -> httpx.Client:
+    client = httpx.Client(timeout=60)
+    login_client(client, base)
+    client.patch(
+        f'{base}/api/auth/me/profile', json={'plan_mode_default': False}
+    ).raise_for_status()
+    return client
+
+
 @pytest.fixture
 def api(files_server):
-    client = httpx.Client(timeout=60)
-    login_client(client, files_server.base_url)
-    client.patch(
-        f'{files_server.base_url}/api/auth/me/profile',
-        json={'plan_mode_default': False},
-    ).raise_for_status()
+    client = _login(files_server.base_url)
     yield client
     client.close()
 
@@ -93,96 +109,292 @@ def _turn(client: httpx.Client, base: str, task_id: str, text: str):
     _done(client, task_id)
 
 
-def _rows(client: httpx.Client, base: str, task_id: str) -> list[list]:
-    """Each ``files`` row's entries, checking it follows a result."""
-    msgs = client.get(f'{base}/api/tasks/{task_id}/messages').json()
-    out = []
-    for i, m in enumerate(msgs):
-        if m['role'] == 'files':
-            assert msgs[i - 1]['role'] == 'result', [x['role'] for x in msgs]
-            out.append(json.loads(m['content']))
-    return out
-
-
-def test_each_turn_shows_its_own_files(
-    files_server, api, authenticated_page: Page
-):
+@pytest.fixture(scope='module')
+def chat(files_server):
+    """The four-turn task, run once: ``(base, store, task, rows, msgs)``."""
     base = files_server.base_url
-    store = create_store(api, f'turn-files-{int(time.time())}')
+    client = _login(base)
+    store = create_store(client, f'turn-files-{int(time.time())}')
     task = create_task(
-        api,
+        client,
         'Sales export',
         store_id=store['id'],
         description='[[MOCK_TURN_FILES:t1:csv]] export the sales',
         profile_id=e2e_helpers.DEFAULT_PROFILE_ID,
     )
     task_id = task['id']
-    _done(api, task_id)
-    _turn(api, base, task_id, '[[MOCK_TURN_FILES:t2:md,png]] add a chart')
-    _turn(api, base, task_id, '[[MOCK_TURN_FILES:t3:]] thanks')
+    _done(client, task_id)
+    for text in TURNS:
+        _turn(client, base, task_id, text)
+    msgs = client.get(f'{base}/api/tasks/{task_id}/messages').json()
+    client.close()
+    rows = []
+    for i, m in enumerate(msgs):
+        if m['role'] == 'files':
+            # Each turn's files row comes right after its result.
+            assert msgs[i - 1]['role'] == 'result', [x['role'] for x in msgs]
+            rows.append(json.loads(m['content']))
+    yield base, store['id'], task_id, rows, msgs
 
-    rows = _rows(api, base, task_id)
+
+def _open(page: Page, chat) -> tuple:
+    """Reload the task page; ``(groups, asks)`` in document order."""
+    base, store_id, task_id, _, _ = chat
+    page.goto(f'{base}/stores/{store_id}/tasks/{task_id}')
+    groups = page.get_by_test_id('turn-files')
+    expect(groups).to_have_count(3, timeout=20_000)
+    asks = [page.get_by_text(t.split(']] ')[1]).first for t in TURNS]
+    return groups, asks
+
+
+def _toggle(group):
+    """The card's whole header line (its Show/Hide toggle)."""
+    return group.get_by_role('button').first
+
+
+def _ensure_open(group) -> None:
+    if _toggle(group).get_attribute('aria-expanded') == 'false':
+        _toggle(group).click()
+    expect(_toggle(group)).to_have_attribute('aria-expanded', 'true')
+
+
+def _card(group, name: str):
+    return group.locator(f'[data-testid="turn-file"][data-file-name="{name}"]')
+
+
+def _names(group) -> list[str]:
+    cards = group.get_by_test_id('turn-file')
+    return [
+        cards.nth(i).get_attribute('data-file-name')
+        for i in range(cards.count())
+    ]
+
+
+def _before(a, b) -> bool:
+    """``a`` comes before ``b`` in the document."""
+    return a.evaluate(
+        '(x, y) => !!(x.compareDocumentPosition(y) & 4)', b.element_handle()
+    )
+
+
+def _download(page: Page, link) -> bytes:
+    with page.expect_download() as dl:
+        link.click()
+    return Path(dl.value.path()).read_bytes()
+
+
+def _loaded(page: Page, img) -> None:
+    page.wait_for_function(
+        '(img) => img.complete && img.naturalWidth > 0',
+        arg=img.element_handle(),
+        timeout=10_000,
+    )
+
+
+def test_each_turn_records_its_own_files(chat, api):
+    base, _, task_id, rows, msgs = chat
     assert [[f['name'] for f in r] for r in rows] == [
         ['sales.csv'],
         ['summary.md', 'chart.png'],
+        ['bundle.zip', 'sales.csv', 'stock.xlsx', 'invoice.pdf', 'deck.pptx'],
     ]
-    csv1 = rows[0][0]
-    # Turn 3 rewrote the workspace CSV; turn 1's card keeps its copy.
+    # Turn 4 rewrote the workspace CSV; turn 1's copy is turn 1's.
     live = api.get(f'{base}/api/tasks/{task_id}/files/sales.csv')
-    assert live.text == turn_csv('t3')
-    r = api.get(f'{base}{csv1["url"]}')
-    assert r.status_code == 200
-    assert r.text == turn_csv('t1')
-    # The copies stay out of the generated-files list.
-    listed = api.get(f'{base}/api/tasks/{task_id}/files').json()
-    assert not [f for f in listed if '.turn-files' in f['name']], listed
+    assert live.text == turn_csv('t4')
+    assert api.get(f'{base}{rows[0][0]["url"]}').text == turn_csv('t1')
+    # The tool reply named the two skipped paths.
+    said = ' '.join(m['content'] for m in msgs if m['role'] == 'assistant')
+    assert '"missing.csv"' in said and '"out"' in said, said
 
+
+def test_a_turn_without_files_shows_no_card(chat, authenticated_page: Page):
     page = authenticated_page
-    page.goto(f'{base}/stores/{store["id"]}/tasks/{task_id}')
-    groups = page.get_by_test_id('turn-files')
-    expect(groups).to_have_count(2, timeout=20_000)
+    groups, (ask2, ask3, ask4) = _open(page, chat)
+    # Turn 1's card, turn 2's question, turn 2's card, turn 3's question
+    # — then the next card is turn 4's, after turn 4's question: turn 3
+    # (no files) has none, and its neighbours keep theirs.
+    assert _before(groups.nth(0), ask2)
+    assert _before(ask2, groups.nth(1))
+    assert _before(groups.nth(1), ask3)
+    assert _before(ask4, groups.nth(2))
+    expect(groups.nth(0)).to_contain_text('sales.csv')
+    expect(groups.nth(1)).to_contain_text('summary.md, chart.png')
+
+
+def test_previews_open_and_close_on_the_header(chat, authenticated_page: Page):
+    page = authenticated_page
+    groups, _ = _open(page, chat)
     first, second = groups.nth(0), groups.nth(1)
-    # Like the reports, only the latest answer's files open by default;
-    # turn 3 made none, so both fold to their names until clicked.
-    expect(first).to_contain_text('sales.csv')
-    expect(second).to_contain_text('summary.md, chart.png')
-    expect(first.get_by_test_id('turn-file')).to_have_count(0)
-    first.get_by_role('button').first.click()
-    second.get_by_role('button').first.click()
-    expect(first.get_by_test_id('turn-file')).to_have_count(1)
-    expect(second.get_by_test_id('turn-file')).to_have_count(2)
-
-    # Turn 1's cards come before turn 2's question, turn 2's after it.
-    ask2 = page.get_by_text('add a chart').first
-    before = first.evaluate(
-        '(g, q) => !!(g.compareDocumentPosition(q) & 4)', ask2.element_handle()
-    )
-    after = second.evaluate(
-        '(g, q) => !!(q.compareDocumentPosition(g) & 4)', ask2.element_handle()
-    )
-    assert before and after
-
-    # CSV preview: turn 1's rows, even though the file now says t3.
+    # An earlier turn folds to its names; the header line toggles it.
+    expect(_toggle(first)).to_have_attribute('aria-expanded', 'false')
+    expect(first.get_by_test_id('turn-file-table')).to_have_count(0)
+    _toggle(first).click()
     table = first.get_by_test_id('turn-file-table')
     expect(table.get_by_role('cell', name='widget-000')).to_be_visible()
     expect(table.get_by_role('cell', name='t1').first).to_be_visible()
+    _toggle(first).click()
+    expect(first.get_by_test_id('turn-file-table')).to_have_count(0)
 
-    # Markdown preview, folded, then opened.
+    _toggle(second).click()
     md = second.get_by_test_id('turn-file-md')
     expect(md.get_by_role('heading', name='Summary t2')).to_be_visible()
     second.get_by_role('button', name='Show more').click()
     expect(md.get_by_text('point 11 of t2')).to_be_visible()
+    second.get_by_role('button', name='Show less').click()
+    expect(second.get_by_role('button', name='Show more')).to_be_visible()
+    _toggle(second).click()
+    expect(second.get_by_test_id('turn-file-md')).to_have_count(0)
 
-    # The image thumbnail loads.
+
+def test_the_image_loads_and_opens_full_size(chat, authenticated_page: Page):
+    page = authenticated_page
+    groups, _ = _open(page, chat)
+    second = groups.nth(1)
+    _ensure_open(second)
     thumb = second.get_by_test_id('turn-file-thumb')
     expect(thumb).to_be_visible()
-    page.wait_for_function(
-        '(img) => img.complete && img.naturalWidth > 0',
-        arg=thumb.element_handle(),
-        timeout=10_000,
+    _loaded(page, thumb)
+    thumb.click()
+    full = page.get_by_test_id('turn-file-full')
+    expect(full).to_be_visible()
+    _loaded(page, full.locator('img'))
+    full.click()
+    expect(full).to_have_count(0)
+    # Escape closes it too, and focus returns to the thumbnail.
+    thumb.click()
+    expect(full).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(full).to_have_count(0)
+    focused = thumb.evaluate(
+        '(img) => document.activeElement === img.closest("button")'
     )
+    assert focused
+    # The thumbnail fits its box: no strip of empty card under it.
+    box = second.get_by_test_id('turn-file-thumb').evaluate(
+        '(img) => { const b = img.closest("button").getBoundingClientRect();'
+        ' const i = img.getBoundingClientRect();'
+        ' return [b.top <= i.top, i.bottom <= b.bottom + 1] }'
+    )
+    assert box == [True, True], box
 
-    # Downloading turn 1's CSV gets turn 1's bytes.
-    with page.expect_download() as dl:
-        first.get_by_test_id('turn-file-download').click()
-    assert Path(dl.value.path()).read_text() == turn_csv('t1')
+
+def test_every_kind_downloads_the_turns_copy(
+    chat, api, authenticated_page: Page
+):
+    base, _, _, rows, _ = chat
+    page = authenticated_page
+    groups, _ = _open(page, chat)
+    for n, row in enumerate(rows):
+        group = groups.nth(n)
+        _ensure_open(group)
+        for entry in row:
+            link = _card(group, entry['name']).get_by_test_id(
+                'turn-file-download'
+            )
+            got = _download(page, link)
+            assert got == api.get(f'{base}{entry["url"]}').content, entry
+    # Turn 1's CSV is still turn 1's, though the file now says t4.
+    link = _card(groups.nth(0), 'sales.csv').get_by_test_id(
+        'turn-file-download'
+    )
+    assert _download(page, link).decode() == turn_csv('t1')
+
+
+def test_a_zip_is_download_only(chat, api, authenticated_page: Page):
+    base, _, _, rows, _ = chat
+    page = authenticated_page
+    groups, _ = _open(page, chat)
+    last = groups.nth(2)
+    # The latest answer's files are open.
+    expect(_toggle(last)).to_have_attribute('aria-expanded', 'true')
+    card = _card(last, 'bundle.zip')
+    expect(card).to_contain_text('ZIP')
+    for preview in ('md', 'table', 'text', 'thumb'):
+        expect(card.get_by_test_id(f'turn-file-{preview}')).to_have_count(0)
+    got = _download(page, card.get_by_test_id('turn-file-download'))
+    assert got == api.get(f'{base}{rows[2][0]["url"]}').content
+    assert zipfile.ZipFile(io.BytesIO(got)).namelist() == ['part.txt']
+
+
+def test_skipped_paths_leave_the_kept_files(chat, authenticated_page: Page):
+    page = authenticated_page
+    groups, _ = _open(page, chat)
+    last = groups.nth(2)
+    _ensure_open(last)
+    assert _names(last) == [
+        'bundle.zip',
+        'sales.csv',
+        'stock.xlsx',
+        'invoice.pdf',
+        'deck.pptx',
+    ]
+    expect(last).not_to_contain_text('missing.csv')
+    table = _card(last, 'sales.csv').get_by_test_id('turn-file-table')
+    expect(table).to_be_visible()
+
+
+def test_generated_files_hold_the_originals_only(
+    chat, authenticated_page: Page
+):
+    _, _, task_id, _, _ = chat
+    page = authenticated_page
+    _open(page, chat)
+    header = page.get_by_role('button', name='Generated Files')
+    expect(header).to_have_attribute('aria-expanded', 'false')
+    header.click()
+    expect(header).to_have_attribute('aria-expanded', 'true')
+    for name in ('sales.csv', 'summary.md', 'chart.png', 'bundle.zip'):
+        link = page.locator(f'a[href="/api/tasks/{task_id}/files/{name}"]')
+        expect(link).to_be_visible()
+    expect(page.get_by_test_id('folder-out')).to_be_visible()
+    # The turns' copies never show up as workspace files.
+    expect(page.locator('a[href*="/files/.turn-files"]')).to_have_count(0)
+    expect(page.get_by_text('.turn-files')).to_have_count(0)
+
+    got = _download(page, page.get_by_text('Download All (ZIP)'))
+    names = zipfile.ZipFile(io.BytesIO(got)).namelist()
+    originals = {
+        'sales.csv',
+        'summary.md',
+        'chart.png',
+        'bundle.zip',
+        'out/part.txt',
+    }
+    assert originals <= set(names), names
+    assert not [n for n in names if '.turn-files' in n], names
+
+
+def test_workbook_pdf_and_deck_cards(chat, authenticated_page: Page):
+    page = authenticated_page
+    groups, _ = _open(page, chat)
+    last = groups.nth(2)
+    _ensure_open(last)
+    # The workbook: its first sheet's first rows, with the sheet name.
+    sheet = _card(last, 'stock.xlsx')
+    table = sheet.get_by_test_id('turn-file-table')
+    expect(table.get_by_role('columnheader', name='sku')).to_be_visible()
+    expect(table.get_by_role('cell', name='widget-000')).to_be_visible()
+    expect(table.get_by_role('row')).to_have_count(20)
+    expect(sheet).to_contain_text('Sheet: Stock')
+    expect(sheet).to_contain_text('First 20 rows')
+    # The PDF: page 1 drawn by pdf.js, with ink on it.
+    pdf = _card(last, 'invoice.pdf')
+    canvas = pdf.get_by_test_id('turn-file-pdf')
+    expect(canvas).to_have_attribute('data-rendered', 'true', timeout=20_000)
+    expect(pdf).to_contain_text('Page 1 of 1')
+    inked = canvas.evaluate(
+        """(c) => {
+            const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+            for (let i = 0; i < d.length; i += 4) {
+                if (d[i] < 128 && d[i + 3] > 0) return true
+            }
+            return false
+        }"""
+    )
+    assert inked, 'the PDF page drew no text'
+    # The deck: download only.
+    deck = _card(last, 'deck.pptx')
+    expect(deck).to_contain_text('PPTX')
+    for preview in ('md', 'table', 'text', 'thumb', 'pdf'):
+        expect(deck.get_by_test_id(f'turn-file-{preview}')).to_have_count(0)
+    expect(deck.get_by_test_id('turn-file-download')).to_be_visible()
