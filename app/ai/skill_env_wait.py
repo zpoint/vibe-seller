@@ -11,6 +11,9 @@ import asyncio
 import json
 import time
 
+from app.ai.unseen_images import NOTICE_ROLE
+from app.workspace import env_prepare, proc_guard
+
 
 async def await_skill_env(session, skill_name: str) -> None:
     """Wait for a skill's dependencies before its load.
@@ -28,14 +31,7 @@ async def await_skill_env(session, skill_name: str) -> None:
     A priority jump cannot preempt a child already running (uv
     locks the venv); the bound covers it.
     """
-    from app.ai.unseen_images import NOTICE_ROLE  # noqa: PLC0415
-    from app.workspace import proc_guard  # noqa: PLC0415
-    from app.workspace.env_prepare import (  # noqa: PLC0415
-        SKILL_WAIT_S,
-        env_prepare,
-    )
-
-    if env_prepare.skill_ready(skill_name):
+    if env_prepare.env_prepare.skill_ready(skill_name):
         return
     if not getattr(session, '_env_notice_posted', False):
         session._env_notice_posted = True
@@ -49,7 +45,7 @@ async def await_skill_env(session, skill_name: str) -> None:
 
     async def _bump_on_progress() -> None:
         seen = proc_guard.last_progress_at
-        deadline = time.monotonic() + SKILL_WAIT_S
+        deadline = time.monotonic() + env_prepare.SKILL_WAIT_S
         while time.monotonic() < deadline:
             await asyncio.sleep(10)
             if proc_guard.last_progress_at != seen:
@@ -58,8 +54,8 @@ async def await_skill_env(session, skill_name: str) -> None:
 
     bumper = asyncio.create_task(_bump_on_progress())
     try:
-        ready = await env_prepare.ensure_skill_ready(
-            skill_name, timeout_s=SKILL_WAIT_S
+        ready = await env_prepare.env_prepare.ensure_skill_ready(
+            skill_name, timeout_s=env_prepare.SKILL_WAIT_S
         )
     finally:
         bumper.cancel()

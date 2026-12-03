@@ -199,10 +199,9 @@ class WorkspaceManager(SkillsMixin):
 
     def _forget_installed_deps(self) -> None:
         """Invalidate the skills' recorded dep hashes (venv recreated)."""
-        # Lazy import of the SINGLETON: the module imports
-        # VIBE_SELLER_DIR from here, so a module-level import would be
-        # circular.
         from app.workspace.skills_sync import (  # noqa: PLC0415
+            # cycle: manager ↔ skills_sync (it imports
+            # VIBE_SELLER_DIR from here)
             skills_sync as _skills_sync,
         )
 

@@ -36,7 +36,11 @@ from app.ai.question_wait import (
     verdict,
     wait_for_answer,
 )
-from app.ai.skill_gate_utils import find_skill_md, unloaded_skill_read_hint
+from app.ai.skill_env_wait import await_skill_env
+from app.ai.skill_gate_utils import (
+    find_skill_md,
+    unloaded_skill_read_hint,
+)
 from app.ai.stop_gates import record_skill_load
 from app.ai.tool_call_guards import tool_call_refusal
 from app.database import async_session
@@ -334,10 +338,6 @@ class _HookMixin:
                     )
                     is not None
                 ):
-                    from app.ai.skill_env_wait import (  # noqa: PLC0415
-                        await_skill_env,
-                    )
-
                     await await_skill_env(self, skill_name)
                     self._loaded_skills.add(skill_name)
                     record_skill_load(self.task_id, skill_name)

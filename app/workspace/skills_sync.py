@@ -629,9 +629,11 @@ class SkillsSyncManager(SkillMirrorMixin):
             self._update_synced_skills(sorted(manifest_skill_dirs))
 
             # Post-sync: install deps into shared venv
-            # New requirements landed: kick the ONE installer (lazy
-            # import — env_prepare imports this module).
-            from app.workspace.env_prepare import env_prepare  # noqa: PLC0415
+            # New requirements landed: kick the ONE installer.
+            from app.workspace.env_prepare import (  # noqa: PLC0415
+                # cycle: env_prepare ↔ skills_sync
+                env_prepare,
+            )
 
             asyncio.create_task(env_prepare.run_once())
 

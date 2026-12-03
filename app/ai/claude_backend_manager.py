@@ -21,6 +21,7 @@ from app.events.bus import event_bus
 from app.models.store import Store
 from app.models.task import Task
 from app.models.task_message import TaskMessage
+from app.workspace import proc_guard
 from app.workspace.manager import workspace_manager
 
 logger = logging.getLogger(__name__)
@@ -373,7 +374,6 @@ class ClaudeCodeBackend(AIAgentBackend):
         ``updated_at`` is bumped — so a slow-but-working download is
         never reaped, and the 20-min launch backstop fires only on a
         true no-progress wedge."""
-        from app.workspace import proc_guard  # noqa: PLC0415
 
         async def _watch():
             seen = proc_guard.last_progress_at

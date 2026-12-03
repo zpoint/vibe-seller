@@ -19,6 +19,7 @@ import time
 from app.errors import LaunchError
 from app.platform import agent_venv_python, venv_executable, venv_python
 from app.system_proxy import GITHUB, checked_download_env_async, pypi_target
+from app.workspace import proc_guard
 
 logger = logging.getLogger(__name__)
 
@@ -65,8 +66,6 @@ async def bootstrap_venv_tools(venv_dir: Path) -> None:
     so a restricted-network install still gets an agent that answers
     (the venv dir exists; only skill scripts are degraded until the
     network allows the install)."""
-    from app.workspace import proc_guard  # noqa: PLC0415
-
     python = str(venv_python(venv_dir))
     proc = await asyncio.create_subprocess_exec(
         'uv',
@@ -105,8 +104,6 @@ async def ensure_venv_dir_locked(venv_dir: Path, forget_deps=None) -> None:
     broken one removed — so the manager can clear the skills' records
     (its ownership; this module never touches skills_sync).
     """
-    from app.workspace import proc_guard  # noqa: PLC0415
-
     if venv_dir.exists():
         # Is python3 itself broken (not just missing tools)?
         if not await python_runnable(venv_dir):

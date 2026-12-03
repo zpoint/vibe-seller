@@ -49,6 +49,7 @@ from app.sync.state import (
     STATUS_UNCHANGED,
     STATUS_UPDATED,
 )
+from app.workspace import env_prepare
 from app.workspace.knowledge_sync import knowledge_sync
 from app.workspace.skills_sync import skills_sync
 
@@ -314,9 +315,7 @@ async def _run_env_prepare(ctx: SyncContext) -> SyncResult:
     unfinished. The check is LOCAL (hash + file existence — no
     network); the run itself backs off on consecutive failures, so a
     dead network costs one cheap check per 5 minutes."""
-    from app.workspace.env_prepare import env_prepare  # noqa: PLC0415
-
-    outcome = await env_prepare.run_once()
+    outcome = await env_prepare.env_prepare.run_once()
     status = {
         'ok': STATUS_SKIPPED,
         'busy': STATUS_SKIPPED,
