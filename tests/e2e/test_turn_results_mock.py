@@ -8,7 +8,8 @@ whole pipeline: stdio MCP → API → backend stream → DB → UI.
 
 * T1 (API + UI): a task answers two questions in two turns, each
   recording a report with a table from a workspace file. After a
-  reload, BOTH reports' tables are on the page. Before the fix each
+  reload, BOTH reports' tables are on the page: the latest open, the
+  earlier one behind its title (one click). Before the fix each
   turn's transcript kept only the agent's one-line closing text, and
   ``task.result`` held only the latest report, so the first report's
   table was gone from the page for good.
@@ -133,10 +134,27 @@ class TestT1EachTurnKeepsItsReport:
 
         page = authenticated_page
         page.goto(f'{base}/stores/{store["id"]}/tasks/{task_id}')
-        for tag in ('first', 'second'):
-            expect(
-                page.get_by_role('cell', name=f'{tag}-cell', exact=True)
-            ).to_be_visible(timeout=20_000)
+
+        def cell(tag: str):
+            return page.get_by_role('cell', name=f'{tag}-cell', exact=True)
+
+        # The latest report is open; the earlier one is folded to its
+        # title and opens on click, its table intact.
+        expect(cell('second')).to_be_visible(timeout=20_000)
+        expect(cell('first')).to_have_count(0)
+        page.get_by_text('Report first', exact=True).click()
+        expect(cell('first')).to_be_visible(timeout=20_000)
+
+        # The generated files are one line until opened.
+        files = page.get_by_role('button', name='Generated Files')
+        expect(files).to_have_attribute('aria-expanded', 'false')
+        # The transcript names the file too; this is the file list's link.
+        link = page.locator(
+            f'a[href="/api/tasks/{task_id}/files/report-first.md"]'
+        )
+        expect(link).to_have_count(0)
+        files.click()
+        expect(link).to_be_visible()
 
 
 class TestT2ParentWritesTheAnswer:

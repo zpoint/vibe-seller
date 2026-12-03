@@ -40,11 +40,7 @@ footer; it follows your default profile unless you pick another one.
 | **Execution mode** | **Auto** by default, switchable to **Review** | The same rule: your default decides, the footer switch overrides per task |
 | **Typical use** | Ad tuning, report exports, listings for one shop | "Check every store for inactive listings", cross-store summaries, looking things up on the public web |
 
-The app says the same thing: while you're in the All Stores list, it states that
-these tasks "have a general web browser for public pages (search,
-tracking/logistics) plus email and messaging — but not a specific store's
-backend", and tells you to click the store on the left first if you need the
-seller center. Cross-store tasks **can** read email and send messages to your
+Cross-store tasks **can** read email and send messages to your
 group chat — neither needs a browser.
 
 ### How an All Stores task still gets into your stores: parent and sub-tasks
