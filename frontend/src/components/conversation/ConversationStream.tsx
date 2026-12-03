@@ -2,8 +2,7 @@ import { memo, useState, useEffect, useRef, useCallback, useMemo, type ReactNode
 import { TaskFileTree } from './TaskFileTree'
 import type { TaskFileEntry } from './fileTree'
 import { useTranslation } from 'react-i18next'
-import Markdown from 'react-markdown'
-import { REMARK_PLUGINS } from '../../lib/markdownPlugins'
+import { AppMarkdown } from '../markdown/AppMarkdown'
 import { parseUserContent } from '../../lib/userContent'
 import { api } from '../../api'
 import { PlanCard } from './PlanCard'
@@ -201,13 +200,15 @@ const ResultCard = memo(function ResultCard({
           <span className="w-1.5 h-1.5 rounded-full bg-green-500" />
           <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-green-600">{label}</span>
         </div>
-        <div className={`text-gray-800 ${PROSE_RESULT} overflow-x-auto`}>
-          <Markdown
-            remarkPlugins={REMARK_PLUGINS}
+        {/* No sideways scroll on the whole report: its scrollbar sat under
+            the last line, out of sight. Each table scrolls in its own box
+            (MarkdownTable); a long word or link breaks instead. */}
+        <div className={`text-gray-800 ${PROSE_RESULT} break-words`}>
+          <AppMarkdown
             components={{ a: (props) => <MarkdownLink {...props} onOpenSettings={onOpenSettings} /> }}
           >
             {result}
-          </Markdown>
+          </AppMarkdown>
         </div>
       </div>
     </div>

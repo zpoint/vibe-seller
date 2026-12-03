@@ -1588,5 +1588,14 @@
         "LoginRequired": "The client is signed out and auto-login failed. Check the HubStudio APP ID / APP Secret / team code (client: Developer Center → Browser & Cloud Phone API for the first two, User Center → Team Info for the team code), or sign in inside the HubStudio client, then click Retry."
       }
     }
+  },
+  "markdownTable": {
+    "fullscreen": "Full screen",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyFailed": "Copy failed",
+    "download": "Download Excel",
+    "close": "Close",
+    "fileName": "table"
   }
 }

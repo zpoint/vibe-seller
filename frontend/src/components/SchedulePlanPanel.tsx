@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import Markdown from 'react-markdown'
-import { REMARK_PLUGINS } from '../lib/markdownPlugins'
+import { AppMarkdown } from './markdown/AppMarkdown'
 
 import { api } from '../api'
 import type { Schedule, SchedulePlanStatus } from '../types'
@@ -316,7 +315,7 @@ export function SchedulePlanPanel({
             className={`px-4 pb-4 text-sm text-gray-700 ${PROSE}`}
             data-testid="plan-proposed-markdown"
           >
-            <Markdown remarkPlugins={REMARK_PLUGINS}>{proposedText}</Markdown>
+            <AppMarkdown>{proposedText}</AppMarkdown>
           </div>
         </div>
       )}
@@ -358,7 +357,7 @@ export function SchedulePlanPanel({
               className={`px-4 pb-4 text-sm text-gray-700 ${PROSE}`}
               data-testid="plan-markdown"
             >
-              <Markdown remarkPlugins={REMARK_PLUGINS}>{planText}</Markdown>
+              <AppMarkdown>{planText}</AppMarkdown>
             </div>
           )}
         </div>
@@ -392,9 +391,9 @@ export function SchedulePlanPanel({
             className={`mt-2 text-sm text-gray-700 ${PROSE}`}
             data-testid="schedule-finalize-text"
           >
-            <Markdown remarkPlugins={REMARK_PLUGINS}>
+            <AppMarkdown>
               {finalizeDescription}
-            </Markdown>
+            </AppMarkdown>
           </div>
         </div>
       )}

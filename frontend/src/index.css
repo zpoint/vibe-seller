@@ -17,6 +17,28 @@ body {
   border: 1px solid #e5e7eb;
   white-space: nowrap;
 }
+/* Short cells (numbers, names, SKUs) stay on one line; a long one — a
+   reason, a note — wraps instead of stretching the table off the page.
+   lib/markdownPlugins marks the long cells. */
+.prose :is(th, td).md-cell-wrap {
+  white-space: normal;
+  min-width: 20em;
+}
+/* components/markdown/MarkdownTable: the tool row + the table's own
+   sideways scroll box take the table's place in the flow. */
+.prose .md-table {
+  margin: 0.25em 0 1.5em;
+}
+.prose .md-table table {
+  margin: 0;
+}
+/* Full-screen view: the header row stays in view while the rows scroll. */
+.md-table-full thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background-color: #f9fafb;
+}
 .prose th {
   font-weight: 600;
 }
