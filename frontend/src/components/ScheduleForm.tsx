@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { ModeSwitch } from './ModeSwitch'
 import { TimezoneSelect } from './TimezoneSelect'
 
 export type ScheduleType =
@@ -18,7 +19,7 @@ export interface ScheduleFormState {
   dayOfWeek: number
   dayOfMonth: number
   timezone: string
-  // "Let me review the plan before it runs" (Schedule.plan_mode).
+  // Auto (false) or Review (true) — Schedule.plan_mode.
   reviewPlan: boolean
 }
 
@@ -218,35 +219,26 @@ export function ScheduleForm({
         </p>
       </div>
 
-      {/* Review mode — off (auto) by default. */}
-      <label className="flex items-start gap-2 cursor-pointer">
-        <input
-          type="checkbox"
-          className="mt-1"
-          checked={value.reviewPlan}
-          onChange={e => set('reviewPlan', e.target.checked)}
-          data-testid="schedule-review-plan"
-        />
-        <span className="flex-1">
-          <span className="block text-sm font-medium text-gray-700">
-            {t('schedules.reviewPlan.label')}
-          </span>
-          <span className="block text-xs text-gray-500 mt-0.5">
-            {/* Describes what the CURRENT choice does, not both. */}
-            {value.reviewPlan
-              ? t('schedules.reviewPlan.hintOn')
-              : t('schedules.reviewPlan.hintOff')}
-          </span>
-          {savedReviewPlan === false && value.reviewPlan && (
-            <span
-              className="block text-xs text-amber-700 mt-1"
-              data-testid="schedule-review-plan-note"
-            >
-              {t('schedules.reviewPlan.turnOnNote')}
-            </span>
-          )}
+      {/* Auto / Review — the same switch and words as a task's footer
+          and Settings → task defaults. Auto by default. */}
+      <div>
+        <span className="block text-sm font-medium text-gray-700 mb-1">
+          {t('runMode.label')}
         </span>
-      </label>
+        <ModeSwitch
+          planMode={value.reviewPlan}
+          onChange={v => set('reviewPlan', v)}
+          testId="schedule-review-plan"
+        />
+        {savedReviewPlan === false && value.reviewPlan && (
+          <p
+            className="text-xs text-amber-700 mt-1"
+            data-testid="schedule-review-plan-note"
+          >
+            {t('schedules.reviewTurnOnNote')}
+          </p>
+        )}
+      </div>
     </div>
   )
 }

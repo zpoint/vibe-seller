@@ -71,7 +71,7 @@ results. Schedules have the same two scopes — see
 
 ## Auto mode vs Review mode
 
-- **Auto** — "Skip review, run immediately": the AI plans and executes on its
+- **Auto** — runs automatically: the AI plans and executes on its
   own; watch and stop any time. Good for routine operations you trust.
 - **Review** ("Review plan first") — the AI first writes an **Execution Plan**
   and the task waits at **Needs your approval**. Click **Confirm & Execute** to let it
@@ -80,9 +80,9 @@ results. Schedules have the same two scopes — see
   approve.
 
 The **Auto / Review** switch sits in the **task-detail footer**, with a helper
-line ("Skip review, run immediately" / "Draft a plan, run after approval").
-Your default for new tasks is set in **Settings → General → Task Defaults →
-Default Execution Mode**. You can flip the switch after creating a task too;
+line for the current choice ("Runs automatically" / "Runs after you approve the
+plan"). Your default for new tasks is set in **Settings → General → Task
+Defaults → Execution mode**. You can flip the switch after creating a task too;
 it changes only that task (not your default), from the next run (follow-ups
 included). The switch works for every task, an All Stores one included —
 execution mode depends on your choice, not on the scope.
@@ -192,6 +192,6 @@ Tasks for different stores run in parallel — each store has its own browser.
 Within one store, several tasks also run side by side as separate browser tabs.
 A task queues (status **Queued**) in exactly two situations: it needs the same
 Ziniao profile switched to a different country site (one profile, one country
-at a time), or a [schedule](schedules.md) runs with "Run stores one at a time"
+at a time), or a [schedule](schedules.md) runs with "Run in order"
 ticked. Separately, there's a machine-wide cap on how many agents work at once
 — **Settings → General → Max Concurrency** (default 2, up to 10).

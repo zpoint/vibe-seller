@@ -169,9 +169,9 @@ async def approve_over_mcp(client, schedule_id):
     return decided
 
 
-async def create_ready_schedule(client, *, store_id=None):
+async def create_ready_schedule(client, *, store_id=None, **extra):
     """A review schedule whose plan the user approved (ready)."""
-    result = await create_review_schedule(client, store_id=store_id)
+    result = await create_review_schedule(client, store_id=store_id, **extra)
     schedule_id = result['schedule_id']
     await approve_over_mcp(client, schedule_id)
     return result, schedule_id
@@ -589,7 +589,9 @@ class TestRunSchedule:
         the result reports the mode and steers to list_tasks instead
         of inventing a task id."""
         install_fake_agent.default_scenario = FakeAgentScenario(plan=PLAN_TEXT)
-        _, schedule_id = await create_ready_schedule(admin_client)
+        _, schedule_id = await create_ready_schedule(
+            admin_client, phase_mode='fanout'
+        )
         run, is_error = await call_tool(
             admin_client, 'run_schedule', {'schedule_id': schedule_id}
         )

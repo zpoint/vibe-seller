@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../api'
 import { optOutTelemetry, sendEvent } from '../../lib/telemetry'
 import { FrontendEvent } from '../../lib/telemetryEvents'
+import { ModeSwitch } from '../ModeSwitch'
 import { TimezoneSelect } from '../TimezoneSelect'
 import type { AuthUser } from '../../types'
 
@@ -15,7 +16,6 @@ export function GeneralPanel({ currentUser, setCurrentUser }: GeneralPanelProps)
   const { t } = useTranslation()
   const [maxConcurrency, setMaxConcurrency] = useState<number>(2)
   const [taskRetentionDays, setTaskRetentionDays] = useState<number>(30)
-  const [defaultPhaseMode, setDefaultPhaseMode] = useState<'fanout' | 'single'>('fanout')
   const browserZone =
     (typeof Intl !== 'undefined' &&
       Intl.DateTimeFormat().resolvedOptions().timeZone) ||
@@ -36,9 +36,6 @@ export function GeneralPanel({ currentUser, setCurrentUser }: GeneralPanelProps)
       if (s.browser_headless !== undefined) {
         setBrowserHeadless(s.browser_headless === 'true')
       }
-      if (s.default_schedule_phase_mode === 'fanout' || s.default_schedule_phase_mode === 'single') {
-        setDefaultPhaseMode(s.default_schedule_phase_mode)
-      }
       if (s.default_schedule_timezone) {
         setDefaultTimezone(s.default_schedule_timezone)
       }
@@ -56,11 +53,6 @@ export function GeneralPanel({ currentUser, setCurrentUser }: GeneralPanelProps)
     const clamped = Math.max(1, Math.min(10, val))
     setMaxConcurrency(clamped)
     try { await api.put('/api/settings', { max_agent_concurrency: clamped }) } catch { /* ignore */ }
-  }
-
-  const saveDefaultPhaseMode = async (val: 'fanout' | 'single') => {
-    setDefaultPhaseMode(val)
-    try { await api.put('/api/settings', { default_schedule_phase_mode: val }) } catch { /* ignore */ }
   }
 
   const saveDefaultTimezone = async (tz: string) => {
@@ -117,7 +109,6 @@ export function GeneralPanel({ currentUser, setCurrentUser }: GeneralPanelProps)
   }
 
   const planMode = currentUser.plan_mode_default
-  const planModeDesc = planMode ? t('tasks.modePlanDesc') : t('tasks.modeAutoDesc')
 
   return (
     <div className="space-y-4">
@@ -125,30 +116,10 @@ export function GeneralPanel({ currentUser, setCurrentUser }: GeneralPanelProps)
       <div className="bg-white rounded-lg border border-gray-200 p-4">
         <h3 className="font-semibold text-sm mb-3">{t('settings.taskDefaultsTitle')}</h3>
         <div className="space-y-3">
-          {/* Default execution mode (segmented) */}
+          {/* Default execution mode: the same switch as a task's footer */}
           <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg gap-3">
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium">{t('settings.defaultExecutionMode')}</p>
-              <p className="text-xs text-gray-500">{planModeDesc}</p>
-            </div>
-            <div className="inline-flex items-center rounded-md border border-gray-200 bg-white p-0.5">
-              <button
-                type="button"
-                aria-pressed={!planMode}
-                onClick={() => setDefaultPlanMode(false)}
-                className={`px-2.5 py-1 text-xs rounded transition-colors ${!planMode ? 'bg-gray-100 text-gray-800 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
-              >
-                {t('tasks.modeAuto')}
-              </button>
-              <button
-                type="button"
-                aria-pressed={planMode}
-                onClick={() => setDefaultPlanMode(true)}
-                className={`px-2.5 py-1 text-xs rounded transition-colors ${planMode ? 'bg-gray-100 text-gray-800 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
-              >
-                {t('tasks.modePlan')}
-              </button>
-            </div>
+            <p className="text-sm font-medium">{t('runMode.label')}</p>
+            <ModeSwitch planMode={planMode} onChange={setDefaultPlanMode} />
           </div>
           {/* Task retention */}
           <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg gap-3">
@@ -217,38 +188,6 @@ export function GeneralPanel({ currentUser, setCurrentUser }: GeneralPanelProps)
               />
             </div>
           </div>
-          <fieldset className="p-3 bg-gray-50 rounded-lg space-y-2">
-            <legend className="mb-1">
-              <p className="text-sm font-medium mb-0.5">{t('schedules.defaultMode')}</p>
-              <p className="text-xs text-gray-500">{t('schedules.defaultModeHelp')}</p>
-            </legend>
-            <label className="flex items-start gap-2 p-2 border border-gray-200 bg-white rounded-lg cursor-pointer hover:bg-gray-50">
-              <input
-                type="radio"
-                name="default-schedule-phase-mode"
-                className="mt-1"
-                checked={defaultPhaseMode === 'fanout'}
-                onChange={() => saveDefaultPhaseMode('fanout')}
-              />
-              <div className="flex-1">
-                <div className="text-sm font-medium text-gray-900">{t('schedules.fanoutMode')}</div>
-                <div className="text-xs text-gray-500">{t('schedules.fanoutModeDescription')}</div>
-              </div>
-            </label>
-            <label className="flex items-start gap-2 p-2 border border-gray-200 bg-white rounded-lg cursor-pointer hover:bg-gray-50">
-              <input
-                type="radio"
-                name="default-schedule-phase-mode"
-                className="mt-1"
-                checked={defaultPhaseMode === 'single'}
-                onChange={() => saveDefaultPhaseMode('single')}
-              />
-              <div className="flex-1">
-                <div className="text-sm font-medium text-gray-900">{t('schedules.singleMode')}</div>
-                <div className="text-xs text-gray-500">{t('schedules.singleModeDescription')}</div>
-              </div>
-            </label>
-          </fieldset>
         </div>
       </div>
 

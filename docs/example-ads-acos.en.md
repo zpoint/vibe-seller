@@ -44,8 +44,7 @@ and how to authorize several marketplaces are in
 ## 2. Create the task in the store
 
 **Tasks** in the sidebar → **select this store** on the left → **New Task**. The
-dialog is titled "New Task for {store}" — a store task acts on that one store, so
-there is no execution mode to pick.
+dialog is titled "New Task for {store}" — a store task acts on that one store.
 
 **Title**: "Ad ACOS clean-up"
 

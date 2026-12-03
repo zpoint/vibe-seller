@@ -3,8 +3,11 @@
 What the user sees, end to end, on a real server with the mock CLI as
 the agent (no model credits):
 
-  - the create form's "Let me review the plan before it runs" box is
-    OFF by default; an auto schedule runs its instructions on Run now;
+  - the create form's Auto / Review switch (the same one as a task's
+    footer) starts on Auto; an auto schedule runs its instructions on
+    Run now;
+  - an all-stores schedule is one task unless "One task for each store"
+    is ticked under Advanced, and only then is "Run in order" offered;
   - a review schedule's plan comes back for approval: a banner at the
     very top of the app says so, one click opens the plan, Approve makes
     it ready;
@@ -85,16 +88,23 @@ def _open_schedule(page, store_id, schedule_id):
 
 
 class TestCreateForm:
-    def test_review_box_is_off_by_default_and_auto_runs(
+    def test_review_is_off_by_default_and_auto_runs(
         self, authenticated_page, api
     ):
         page = authenticated_page
         store_id = _store(api, 'UI Auto Store')
         page.goto(f'{e2e_helpers.BASE_URL}/stores/{store_id}/schedules')
         page.get_by_role('button', name='New Schedule').first.click()
-        box = page.get_by_test_id('schedule-review-plan')
-        expect(box).to_be_visible()
-        expect(box).not_to_be_checked()
+        switch = page.get_by_test_id('schedule-review-plan')
+        expect(switch).to_be_visible()
+        expect(switch.get_by_role('button', name='Auto')).to_have_attribute(
+            'aria-pressed', 'true'
+        )
+        expect(switch.get_by_role('button', name='Review')).to_have_attribute(
+            'aria-pressed', 'false'
+        )
+        # A store's schedule has no all-stores options.
+        expect(page.get_by_test_id('schedule-advanced')).to_have_count(0)
         # One prompt box; the title is derived from it.
         page.locator('#schedule-prompt').fill('Auto daily check.')
         page.get_by_role('button', name='Create').click()
@@ -127,6 +137,39 @@ class TestCreateForm:
             time.sleep(0.5)
         assert runs, 'Run now created no task'
         assert runs[0]['plan_mode'] is False
+
+    def test_all_stores_is_one_task_unless_advanced_says_otherwise(
+        self, authenticated_page, api
+    ):
+        page = authenticated_page
+        page.goto(f'{e2e_helpers.BASE_URL}/schedules')
+        page.get_by_role('button', name='New Schedule').first.click()
+        page.locator('#schedule-prompt').fill('Weekly stock check.')
+
+        # Folded away: nothing to choose for the common case.
+        expect(page.get_by_test_id('schedule-fanout-toggle')).to_have_count(0)
+        page.get_by_role('button', name='Advanced').click()
+        fanout = page.get_by_test_id('schedule-fanout-toggle').locator('input')
+        expect(fanout).not_to_be_checked()
+        expect(page.get_by_test_id('fanout-serial-toggle')).to_have_count(0)
+        fanout.check()
+        serial = page.get_by_test_id('fanout-serial-toggle').locator('input')
+        serial.check()
+        fanout.uncheck()
+        expect(page.get_by_test_id('fanout-serial-toggle')).to_have_count(0)
+
+        with page.expect_response(
+            lambda r: r.url.endswith('/api/schedules')
+            and r.request.method == 'POST'
+        ) as created:
+            page.get_by_role('button', name='Create').click()
+        assert created.value.ok, created.value.text()
+        sent = created.value.request.post_data_json
+        assert sent['phase_mode'] == 'single'
+        assert 'fanout_serial' not in sent
+        schedule = created.value.json()
+        assert schedule['store_id'] is None
+        assert schedule['phase_mode'] == 'single'
 
 
 class TestReviewFlow:

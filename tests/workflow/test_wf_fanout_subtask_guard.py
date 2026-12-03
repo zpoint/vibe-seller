@@ -74,7 +74,7 @@ class TestFanoutChildCannotSpawn:
     async def test_subtask_under_a_fanout_task_is_refused(self, admin_client):
         """THE OBLIGATION, still enforced."""
         store_id = await _store(admin_client, 'Fanout Guard Store')
-        sched_id = await _schedule(admin_client, 'fanout')
+        sched_id = await _schedule(admin_client, 'fanout', phase_mode='fanout')
         fire_id = await _scheduled_task(admin_client, store_id, sched_id)
 
         r = await admin_client.post(
