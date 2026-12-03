@@ -131,7 +131,12 @@ FakeAgent) runs one transaction:
 2. `proposed_plan = <plan>`, `plan_status='pending_approval'`,
    `plan_version += 1`. The approved `plan` is untouched.
 3. Task → COMPLETED; the hook answers `deny` and stops the session —
-   the agent slot is free while the owner takes their time.
+   the agent slot is free while the owner takes their time. An
+   ExitPlanMode the agent sends after that deny (it may read the deny as
+   "revise the plan") is denied too and changes nothing: an agent's plan
+   save is a `transition_if` from `AGENT_PLAN_SOURCES` only
+   (`task_status_cas.save_agent_plan`), so the planner stays
+   COMPLETED and the proposal it made stays the one awaiting approval.
 4. Emits `schedule_plan_pending_approval` after commit.
 
 A task of a review schedule that ends up planning for itself (a retry

@@ -14,16 +14,32 @@ slot (tests/workflow/test_wf_review_fix_b.py,
 ``UPDATE … WHERE id = :id AND status IN (:from)`` — so whichever
 writer lands second sees the status the first one wrote and either
 applies its own legal transition from it or reports that it did not.
+
+:func:`save_agent_plan` is the same rule for an agent session's plan
+save (ExitPlanMode): a :func:`transition_if` from
+:data:`~app.task_states.AGENT_PLAN_SOURCES`, so a late ExitPlanMode — a
+schedule's planner calling it again after its plan was handed over, a
+call in flight when the task was stopped — cannot reopen a task another
+path already ended.
 """
 
 from collections.abc import Iterable
 from datetime import UTC, datetime
+import json
+import logging
 
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.task import Task
-from app.task_states import TaskStatus, assert_transition, can_transition
+from app.task_states import (
+    AGENT_PLAN_SOURCES,
+    TaskStatus,
+    assert_transition,
+    can_transition,
+)
+
+logger = logging.getLogger(__name__)
 
 
 async def transition_if(
@@ -63,3 +79,53 @@ async def transition_if(
 FAILABLE = frozenset(
     s for s in TaskStatus if can_transition(s, TaskStatus.FAILED)
 )
+
+
+async def save_agent_plan(
+    db: AsyncSession,
+    task_id: str,
+    plan_text: str,
+    *,
+    session_id: str | None = None,
+) -> bool:
+    """Save an agent session's plan and move the task to ``planned`` —
+    only from :data:`~app.task_states.AGENT_PLAN_SOURCES`; commit, and
+    say whether it landed.
+
+    The status check and the write are ONE statement
+    (:func:`transition_if`), so a hand-off or a stop that lands first
+    always wins. The plan is appended to ``plan_history`` as the next
+    version.
+    """
+    task = await db.get(Task, task_id)
+    if task is None:
+        return False
+    try:
+        history = json.loads(task.plan_history or '[]')
+    except (json.JSONDecodeError, TypeError):
+        logger.warning('Malformed plan_history for task %s, resetting', task_id)
+        history = []
+    history.append({
+        'version': len(history) + 1,
+        'content': plan_text,
+        'created_at': datetime.now(UTC).isoformat(),
+    })
+    values = {
+        'plan': plan_text,
+        'plan_history': json.dumps(history, ensure_ascii=False),
+    }
+    if session_id:
+        values['session_id'] = session_id
+    # A session that plans is live. If on_start has not moved the task
+    # out of PENDING/QUEUED yet, take the legal step to DESIGNING first —
+    # the same backstop the stream applies to its first message
+    # (``app.ai.task_status_reconcile``). A finished task is untouched.
+    await transition_if(
+        db,
+        task_id,
+        (TaskStatus.PENDING, TaskStatus.QUEUED),
+        TaskStatus.DESIGNING,
+    )
+    return await transition_if(
+        db, task_id, AGENT_PLAN_SOURCES, TaskStatus.PLANNED, **values
+    )

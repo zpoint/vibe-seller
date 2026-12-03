@@ -77,6 +77,24 @@ def _wait_status(api, schedule_id, target, timeout=60):
     )
 
 
+def _planners_ended_clean(api, schedule_id):
+    """Every planner of the schedule handed its plan over and ended
+    ``completed`` — none was failed as "replaced" afterwards.
+
+    The mock CLI answers the hand-off's deny with a second ExitPlanMode
+    (it reads every deny as "revise"), so this is the late-ExitPlanMode
+    path on every run: the plan save must not reopen the finished
+    planner (``task_status_cas.save_agent_plan``).
+    """
+    history = api.get(f'/api/schedules/{schedule_id}/plan').json()[
+        'planning_task_history'
+    ]
+    assert history, 'no planner recorded for the schedule'
+    assert [(h['status'], h['error']) for h in history] == [
+        ('completed', None)
+    ] * len(history), history
+
+
 def _store(api, name):
     return e2e_helpers.create_store(api, name)['id']
 
@@ -209,6 +227,7 @@ class TestReviewFlow:
         )
         expect(banner).to_have_count(0)
         assert api.get(f'/api/schedules/{schedule_id}').json()['plan'] == PLAN
+        _planners_ended_clean(api, schedule_id)
 
     def test_request_changes_replans(self, authenticated_page, api):
         page = authenticated_page
@@ -245,6 +264,7 @@ class TestReviewFlow:
         assert s['plan_feedback'] == 'Also check the ads.'
         assert s['plan_version'] > first['plan_version']
         expect(page.get_by_test_id('plan-approve')).to_be_visible()
+        _planners_ended_clean(api, schedule_id)
 
 
 class TestOneBox:

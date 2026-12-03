@@ -48,6 +48,9 @@ TRANSITIONS: dict[TaskStatus, set[TaskStatus]] = {
         TaskStatus.FAILED,
     },
     TaskStatus.RUNNING: {
+        # A re-plan during an approved run (``plan_auto_accepted``) — the
+        # hook moves it straight back to RUNNING.
+        TaskStatus.PLANNED,
         TaskStatus.COMPLETED,
         TaskStatus.FAILED,
         TaskStatus.WAITING,
@@ -87,6 +90,16 @@ DESIGNABLE = {
     TaskStatus.FAILED,
     TaskStatus.PLANNED,
 }
+# Where an agent session's OWN plan save (ExitPlanMode) may move a task
+# to PLANNED from: the statuses a live session plans in. A finished,
+# waiting or already-planned task is never a source, so a late
+# ExitPlanMode — a schedule planner calling it again after its hand-off,
+# a call still in flight when the task was stopped — cannot reopen or
+# overwrite it. Only a user action (follow-up, retry, wake) reopens a
+# finished task, and it moves the status itself before the new session
+# starts. (A session still PENDING/QUEUED is first moved to DESIGNING —
+# see ``task_status_cas.save_agent_plan``.)
+AGENT_PLAN_SOURCES = frozenset({TaskStatus.DESIGNING, TaskStatus.RUNNING})
 
 
 def can_transition(from_s: str, to_s: str) -> bool:

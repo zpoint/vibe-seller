@@ -30,6 +30,7 @@ from app.events.bus import event_bus
 from app.models.task import Task
 from app.models.task_message import TaskMessage
 from app.task_states import TaskStatus
+from app.task_status_cas import save_agent_plan
 from app.task_usage import meter_event
 from app.todos import valid_todos
 
@@ -505,66 +506,61 @@ class _StreamMixin(_TripwireMixin):
 
     async def _save_design_plan(
         self, plan_text: str, *, waits_for_approval: bool = True
-    ):
+    ) -> bool:
         """Save the plan to DB and emit SSE update.
 
         ``waits_for_approval`` False: the plan runs at once, so the
         session is not parked and the lifecycle owner keeps waiting for
         the session to end.
+
+        Returns False when the task is no longer in a planning status —
+        another path (the hand-off of a schedule planner's plan, a stop)
+        already moved it — and the plan was not saved (see
+        :func:`app.task_status_cas.save_agent_plan`). The caller must
+        then refuse the ExitPlanMode. A DB error is logged and returns
+        True, leaving the flow as it was.
         """
         try:
             async with async_session() as db:
-                task = await db.get(Task, self.task_id)
-                if task:
-                    try:
-                        history = json.loads(task.plan_history or '[]')
-                    except (json.JSONDecodeError, TypeError):
-                        logger.warning(
-                            'Malformed plan_history for task %s, resetting',
-                            self.task_id,
-                        )
-                        history = []
-                    history.append({
-                        'version': len(history) + 1,
-                        'content': plan_text,
-                        'created_at': datetime.now(UTC).isoformat(),
-                    })
-                    task.plan_history = json.dumps(history, ensure_ascii=False)
-                    task.plan = plan_text
-                    task.status = TaskStatus.PLANNED
-                    task.updated_at = datetime.now(UTC).isoformat()
-                    # For --resume runs this is a no-op (value
-                    # already in DB); for fresh runs it's the
-                    # end-of-plan-phase checkpoint.
-                    if self.session_id:
-                        task.session_id = self.session_id
-                    await db.commit()
-                    await event_bus.emit(
-                        'task_update',
-                        {
-                            'task_id': self.task_id,
-                            'status': TaskStatus.PLANNED,
-                            'plan': plan_text,
-                            'error': None,
-                        },
-                    )
-                    self._plan_saved = True
-                    # Wake any waiter in `_wait_for_session_end`
-                    # (interactive plan mode) so ownership of the task
-                    # can pass to `execute_planned_task` while the
-                    # session stays alive awaiting user approval. An
-                    # auto-approved plan does not park: its waiter
-                    # (possibly started while the task was in Review)
-                    # must stay on the session end, or the task would
-                    # be finalized while the plan executes.
-                    if waits_for_approval:
-                        self.plan_saved_event.set()
+                # For --resume runs the session id is a no-op (value
+                # already in DB); for fresh runs it's the
+                # end-of-plan-phase checkpoint.
+                saved = await save_agent_plan(
+                    db, self.task_id, plan_text, session_id=self.session_id
+                )
+            if not saved:
+                logger.warning(
+                    'Task %s is no longer planning; its late ExitPlanMode '
+                    'plan was not saved',
+                    self.task_id[:8],
+                )
+                return False
+            await event_bus.emit(
+                'task_update',
+                {
+                    'task_id': self.task_id,
+                    'status': TaskStatus.PLANNED,
+                    'plan': plan_text,
+                    'error': None,
+                },
+            )
+            self._plan_saved = True
+            # Wake any waiter in `_wait_for_session_end` (interactive
+            # plan mode) so ownership of the task can pass to
+            # `execute_planned_task` while the session stays alive
+            # awaiting user approval. An auto-approved plan does not
+            # park: its waiter (possibly started while the task was in
+            # Review) must stay on the session end, or the task would
+            # be finalized while the plan executes.
+            if waits_for_approval:
+                self.plan_saved_event.set()
         except Exception as e:
             logger.error(
                 'Failed to save design plan for task %s: %s',
                 self.task_id,
                 e,
             )
+        return True
 
     async def _emit_ephemeral(self, role: str, content: str):
         """Emit SSE event only — no DB persistence.
