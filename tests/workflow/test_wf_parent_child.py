@@ -2,7 +2,8 @@
 
 Covers:
 - Parent waits for children (WAITING with strategy=children)
-- Parent auto-completes when all children are terminal
+- Once all children are terminal, the parent's own agent is woken with
+  their outcomes and writes the answer
 - Parent reopens (WAITING) when a completed child gets follow-up
 - Parent reopens when a failed child is retried
 - Mixed child statuses (some complete, some fail)
@@ -13,7 +14,7 @@ import pytest
 from tests.workflow.conftest import wait_for_task
 from tests.workflow.fake_agent import FakeAgentScenario
 
-pytestmark = pytest.mark.workflow
+pytestmark = [pytest.mark.workflow, pytest.mark.usefixtures('live_queue')]
 
 
 async def _create_store(client, name='Parent-Child Store'):
@@ -78,17 +79,20 @@ class TestParentWaitsForChildren:
         await wait_for_task(admin_client, child1_id, timeout=10)
         await wait_for_task(admin_client, child2_id, timeout=10)
 
-        # Parent should auto-complete with aggregated results
+        # The parent's agent writes the answer from their results
         parent = await wait_for_task(
             admin_client, parent_id, target='completed', timeout=10
         )
         assert parent['result'] is not None
+        woken = install_fake_agent.get_calls(task_id=parent_id, action='run')
+        assert '### ✓ Child 1' in woken[-1].prompt
+        assert '### ✓ Child 2' in woken[-1].prompt
 
     async def test_parent_waits_mixed_success_fail(
         self, admin_client, install_fake_agent
     ):
-        """Parent completes when all children are terminal,
-        even if some failed."""
+        """Parent is woken when all children are terminal, even if
+        some failed, and its agent is told which."""
         store_id = await _create_store(admin_client, 'Mixed Store')
         parent_id = await _create_parent_and_execute(admin_client)
 
@@ -123,12 +127,14 @@ class TestParentWaitsForChildren:
             admin_client, child2_id, target='failed', timeout=10
         )
 
-        # Parent should complete (all children terminal)
-        parent = await wait_for_task(
+        # Parent should complete (all children terminal); its agent
+        # was told which sub-task succeeded and which failed.
+        await wait_for_task(
             admin_client, parent_id, target='completed', timeout=10
         )
-        assert '\u2713' in parent['result']  # checkmark
-        assert '\u2717' in parent['result']  # cross
+        woken = install_fake_agent.get_calls(task_id=parent_id, action='run')
+        assert '### \u2713 Success child' in woken[-1].prompt
+        assert '### \u2717 Fail child' in woken[-1].prompt
 
 
 class TestParentReopensOnChildResume:

@@ -339,6 +339,30 @@ def install_fake_agent(fake_agent, monkeypatch):
     return fake_agent
 
 
+@pytest.fixture
+async def live_queue(
+    monkeypatch, override_async_session, mock_browser_wf, install_fake_agent
+):
+    """A running task queue, wired into every site that submits to it.
+
+    Woken tasks (a parent whose sub-tasks ended, an answered wait) run
+    only through the queue's dispatcher.
+    """
+    from app.scheduler.task_queue import TaskQueueScheduler  # noqa: PLC0415
+
+    scheduler = TaskQueueScheduler()
+    for site in (
+        'app.routers.tasks',
+        'app.routers.tasks_conversation',
+        'app.scheduler.waiting',
+        'app.scheduler.queue_reconciler',
+    ):
+        monkeypatch.setattr(f'{site}.task_queue_scheduler', scheduler)
+    await scheduler.start()
+    yield scheduler
+    await scheduler.stop()
+
+
 # ── Mock browser ─────────────────────────────────────
 
 

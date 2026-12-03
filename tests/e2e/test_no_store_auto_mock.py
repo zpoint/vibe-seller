@@ -99,6 +99,18 @@ def _result_row(client: httpx.Client, base_url: str, task_id: str) -> str:
     return rows[-1]
 
 
+def _spawn_turn_row(client: httpx.Client, base_url: str, task_id: str) -> str:
+    """The result message of the turn that spawned (it echoes each
+    ``SPAWN[...]`` tool result)."""
+    rows = [
+        str(m.get('content') or '')
+        for m in _messages(client, base_url, task_id)
+        if m.get('role') == 'result' and 'SPAWN[' in str(m.get('content'))
+    ]
+    assert len(rows) == 1, rows
+    return rows[0]
+
+
 def _children(client: httpx.Client, base_url: str, parent_id: str) -> list:
     return client.get(f'{base_url}/api/tasks?parent_task_id={parent_id}').json()
 
@@ -185,12 +197,11 @@ class TestM2OrchestratorSpawns:
             assert k['status'] in ('completed', 'failed'), k['status']
 
         # The no-store spawn was refused on the action; the mock
-        # echoes every tool result into its transcript. (The parent's
-        # `result` FIELD is the child-aggregation summary once
-        # children finish — see aggregate_child_results — so the
-        # refusal text is asserted in the agent's own result row,
-        # exactly once for the one attempt.)
-        echoed = _result_row(api, base, parent_id)
+        # echoes every tool result into its transcript. (Once the
+        # children finish, the parent's agent is woken for a summary
+        # turn, so the refusal is asserted in the result row of the
+        # turn that spawned, exactly once for the one attempt.)
+        echoed = _spawn_turn_row(api, base, parent_id)
         assert echoed.count('must carry a store_id') == 1, echoed[-800:]
 
         # Total rows: exactly parent + 2 children (the refused spawn

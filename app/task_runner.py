@@ -4,7 +4,6 @@ import enum
 import json
 import logging
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import knowledge_contract, vision
@@ -32,7 +31,6 @@ from app.prompts import (
     render_prompt,
 )
 from app.question_answers import expand_free_text_answers
-from app.subtask_results import aggregate_child_results
 from app.task_runner_context import (
     ads_store_note,
     build_all_stores_context,
@@ -657,126 +655,3 @@ def format_trigger_context(
         return f'Trigger data: {json.dumps(trigger_data, indent=2)}'
 
     return 'The wait condition has been resolved.'
-
-
-_TERMINAL = {TaskStatus.COMPLETED, TaskStatus.FAILED}
-
-
-async def maybe_wait_for_children(
-    task: 'Task',
-    task_id: str,
-    db: AsyncSession,
-) -> bool:
-    """If task has pending children, transition to WAITING.
-
-    Returns True if the task was moved to WAITING (caller should
-    ``return`` instead of completing).  Returns False if there
-    are no children or all children are already terminal.
-    """
-    result = await db.execute(
-        select(Task).where(Task.parent_task_id == task_id)
-    )
-    kids = list(result.scalars().all())
-    if not kids:
-        return False
-
-    pending = [k for k in kids if k.status not in _TERMINAL]
-    if not pending:
-        # All children done — aggregate results into parent
-        aggregate_child_results(task, kids)
-        return False
-
-    # Children still running — wait
-    task.wait_condition = json.dumps({'strategy': 'children'})
-    assert_transition(task.status, TaskStatus.WAITING)
-    task.status = TaskStatus.WAITING
-    task.updated_at = datetime.now(UTC).isoformat()
-    await db.commit()
-    await event_bus.emit(
-        'task_update',
-        {'task_id': task_id, 'status': TaskStatus.WAITING},
-    )
-    return True
-
-
-async def check_parent_completion(
-    task: 'Task',
-    db: AsyncSession,
-) -> None:
-    """If task's parent is WAITING on children, check siblings."""
-    if task.parent_task_id:
-        parent = await db.get(Task, task.parent_task_id)
-        await complete_if_children_done(parent, db)
-
-
-async def complete_if_children_done(parent, db: AsyncSession) -> None:
-    """A parent WAITING on its children completes, with their results
-    aggregated, once every child is terminal. Called after each child's
-    run AND by the waiting checker (``app/scheduler/waiting.py``), so a
-    child ended by a path that skipped the first cannot strand it."""
-    if not parent or parent.status != TaskStatus.WAITING:
-        return
-    try:
-        cond = json.loads(parent.wait_condition or '{}')
-    except (json.JSONDecodeError, TypeError):
-        return
-    if not isinstance(cond, dict) or cond.get('strategy') != 'children':
-        return
-    result = await db.execute(
-        select(Task).where(Task.parent_task_id == parent.id)
-    )
-    siblings = list(result.scalars().all())
-    if not siblings or not all(k.status in _TERMINAL for k in siblings):
-        return
-    aggregate_child_results(parent, siblings)
-    assert_transition(parent.status, TaskStatus.COMPLETED)
-    parent.status = TaskStatus.COMPLETED
-    parent.completed_at = datetime.now(UTC).isoformat()
-    parent.updated_at = datetime.now(UTC).isoformat()
-    parent.wait_condition = None
-    await db.commit()
-    await event_bus.emit(
-        'task_update',
-        {
-            'task_id': parent.id,
-            'status': TaskStatus.COMPLETED,
-            'result': parent.result,
-        },
-    )
-
-
-async def reopen_parent_if_child_active(
-    task: 'Task',
-    db: AsyncSession,
-) -> None:
-    """If a child leaves terminal state, revert parent to WAITING.
-
-    When a completed/failed child gets a follow-up message and
-    re-enters RUNNING, the parent (which auto-completed) must
-    go back to WAITING until the child finishes again.
-    """
-    if not task.parent_task_id:
-        return
-    parent = await db.get(Task, task.parent_task_id)
-    if not parent or parent.status != TaskStatus.COMPLETED:
-        return
-    # Only revert if parent was auto-completed by children strategy
-    # (indicated by parent having children at all)
-    result = await db.execute(
-        select(Task).where(Task.parent_task_id == task.parent_task_id)
-    )
-    kids = list(result.scalars().all())
-    if not kids:
-        return
-    # At least one child is non-terminal → revert parent
-    if any(k.status not in _TERMINAL for k in kids):
-        assert_transition(parent.status, TaskStatus.WAITING)
-        parent.status = TaskStatus.WAITING
-        parent.wait_condition = json.dumps({'strategy': 'children'})
-        parent.completed_at = None
-        parent.updated_at = datetime.now(UTC).isoformat()
-        await db.commit()
-        await event_bus.emit(
-            'task_update',
-            {'task_id': parent.id, 'status': TaskStatus.WAITING},
-        )

@@ -143,6 +143,7 @@ class TestDeadline:
         assert fake._sessions[task_id].resume_session_id == 'sess-parked'
 
 
+@pytest.mark.usefixtures('live_queue')
 class TestParentOfATimedOutChild:
     async def test_timed_out_subtask_completes_its_parent(
         self, admin_client, install_fake_agent, override_async_session
@@ -150,13 +151,14 @@ class TestParentOfATimedOutChild:
         maker = override_async_session
         _, child_id, _ = await _park(admin_client, install_fake_agent)
         parent_id = await _parent_waiting_on(admin_client, maker, child_id)
+        # The parent's own summary run answers; it does not ask.
+        install_fake_agent.scenarios[parent_id] = FakeAgentScenario()
         await _waited(maker, child_id, 8 * DAY_H)
 
         await waiting.check_waiting_tasks()
 
         assert (await _task(admin_client, child_id))['status'] == 'failed'
-        parent = await _task(admin_client, parent_id)
-        assert parent['status'] == 'completed', parent
+        parent = await _wait_status(admin_client, parent_id, 'completed')
         assert parent['wait_condition'] is None
 
     async def test_parent_whose_children_ended_elsewhere_completes(
@@ -168,12 +170,12 @@ class TestParentOfATimedOutChild:
         maker = override_async_session
         _, child_id, _ = await _park(admin_client, install_fake_agent)
         parent_id = await _parent_waiting_on(admin_client, maker, child_id)
+        install_fake_agent.scenarios[parent_id] = FakeAgentScenario()
         await _edit(maker, child_id, status='failed', error='ended elsewhere')
 
         await waiting.check_waiting_tasks()
 
-        parent = await _task(admin_client, parent_id)
-        assert parent['status'] == 'completed', parent
+        await _wait_status(admin_client, parent_id, 'completed')
 
     async def test_parent_with_a_child_still_waiting_keeps_waiting(
         self, admin_client, install_fake_agent, override_async_session

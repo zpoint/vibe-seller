@@ -28,13 +28,12 @@ from app.database import async_session
 from app.events.bus import event_bus
 from app.models.task import Task
 from app.question_park import settle_question_park
+from app.task_children import check_parent_completion, maybe_wait_for_children
 from app.task_outcome import OutcomeKind, apply_outcome, resolve_outcome
 from app.task_reaper import reap_task_processes
 from app.task_runner import (
-    check_parent_completion,
     has_incomplete_todos,
     mark_waiting_for_input,
-    maybe_wait_for_children,
     park_waiting_for_pending_question,
     park_waiting_for_text_only_response,
 )

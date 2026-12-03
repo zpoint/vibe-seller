@@ -98,11 +98,23 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
         """
         self._init_turn_hold_state()
         self._turn_result_seen: bool = False
+        self._recorded_result: str | None = None
         self._last_result_is_error: bool = False
         self._escalation_reaped: bool = False
         self._had_async_spawns: bool = False
         self._last_activity_at: float = time.monotonic()
         self._stdin_closed_at: float | None = None
+
+    def note_recorded_result(self, text: str) -> None:
+        """The deliverable ``set_task_result`` accepted this turn.
+
+        The turn's ``result`` message carries it instead of the CLI's
+        result text, which only repeats the agent's closing words: a
+        report recorded from a file (or written in an earlier text
+        block) otherwise survived only in ``task.result``, and the next
+        turn's result overwrote it there.
+        """
+        self._recorded_result = text
 
     def _turn_linger_seconds(self) -> float:
         """The soft-linger window for this process's current state."""
@@ -399,8 +411,10 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
             # Credential error (is_error + the CLI's exact line):
             # not a result card; the text above still feeds the
             # terminal-category decision.
+            card = self._recorded_result or text
+            self._recorded_result = None
             if not (is_error and is_credential_error_result(text)):
-                await self._emit_message('result', text)
+                await self._emit_message('result', card)
         elif should_emit:
             # Planning-phase results are conversation, not a turn
             # boundary. The CLI's result repeats the turn's last

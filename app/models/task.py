@@ -143,6 +143,12 @@ class Task(Base):
         Integer, nullable=False, default=0
     )
     paused_since: Mapped[str | None] = mapped_column(String, nullable=True)
+    # A sub-task ended while this (parent) task was busy with a run:
+    # that run's end queues the turn that summarises the sub-tasks
+    # (app.task_children.maybe_wait_for_children).
+    children_unreported: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
+    )
     session_id: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[str] = mapped_column(
         String, default=lambda: datetime.now(UTC).isoformat()

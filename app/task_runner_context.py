@@ -631,8 +631,9 @@ async def build_all_stores_context(
         'IMPORTANT: You cannot wait for sub-task results '
         'in this session. Create the sub-tasks with clear '
         'instructions, then END YOUR TURN with a short note of what '
-        'you delegated. This task then waits and completes by itself '
-        "with every sub-task's result. Do not poll, sleep or monitor "
+        'you delegated. This task then waits, and once every sub-task '
+        'has ended you are resumed with their results to write the '
+        'final answer. Do not poll, sleep or monitor '
         'for them here — this session cannot see them finish sooner, '
         'and it holds a run slot the sub-tasks may be waiting for. '
         '(`vibe_seller_list_tasks(parent_task_id=<your_id>)` is for a '

@@ -6,7 +6,7 @@ task depending on strategy, timing, and external signals (e.g. email).
 
 It owns every WAITING row, so it is also the backstop for a parent
 waiting on its children: whichever path ended the last child, the
-parent completes here at the latest.
+parent is woken here at the latest, to summarise them.
 """
 
 import asyncio
@@ -24,8 +24,8 @@ from app.models.email_account import EmailAccount
 from app.models.store_email_link import StoreEmailLink
 from app.models.task import Task
 from app.scheduler.task_queue import task_queue_scheduler
+from app.task_children import children_wake_condition, wake_if_children_done
 from app.task_finalize import check_parent_after_run
-from app.task_runner import complete_if_children_done
 from app.task_states import TaskStatus
 from app.task_status_cas import transition_if
 from app.telemetry_tasks import send_task_failed
@@ -112,7 +112,7 @@ async def _check_one_task(task: Task) -> None:
     if condition.get('strategy') == 'children':
         # Ends when the last child is terminal, never on a clock.
         async with async_session() as db:
-            await complete_if_children_done(await db.get(Task, task.id), db)
+            await wake_if_children_done(await db.get(Task, task.id), db)
         return
 
     # ── Timeout check ───────────────────────────────────────
@@ -272,6 +272,34 @@ async def _wake_task(
     await task_queue_scheduler.submit(task.id, task.store_id)
 
     logger.info('Woke waiting task %s', task.id)
+
+
+async def wake_for_children(parent: Task) -> None:
+    """WAITING on its sub-tasks -> QUEUED for the turn in which the
+    parent's agent writes the answer from their results.
+
+    One conditional write on the row as the caller read it: of two
+    sub-tasks ending at once, one wakes the parent and the other finds
+    it already moved.
+    """
+    async with async_session() as db:
+        moved = await transition_if(
+            db,
+            parent.id,
+            [TaskStatus.WAITING],
+            TaskStatus.QUEUED,
+            where=[Task.wait_condition == parent.wait_condition],
+            wait_condition=json.dumps(children_wake_condition()),
+            children_unreported=False,
+        )
+    if not moved:
+        return
+    await event_bus.emit(
+        'task_update',
+        {'task_id': parent.id, 'status': TaskStatus.QUEUED},
+    )
+    await task_queue_scheduler.submit(parent.id, parent.store_id)
+    logger.info('Woke parent %s to summarise its sub-tasks', parent.id)
 
 
 async def _timeout_task(task: Task, condition: dict) -> None:

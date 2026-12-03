@@ -192,6 +192,7 @@ class TestReviewPlanSwitchWorksForNoStore:
 
 
 class TestOrchestratorFlow:
+    @pytest.mark.usefixtures('live_queue')
     async def test_auto_parent_with_auto_children(
         self, admin_client, install_fake_agent
     ):
@@ -200,8 +201,8 @@ class TestOrchestratorFlow:
         A parent created Auto has already had its review decided by
         the user, so the children it spawns run Auto with NO explicit
         plan_mode — even though the same user defaults new tasks to
-        Review. The parent goes WAITING while children run and
-        auto-completes with the aggregated result.
+        Review. The parent goes WAITING while children run; then its
+        own agent is woken with their results and completes.
         """
         await _set_default(admin_client, True)
         store_a = await _store(admin_client, 'store-a')
@@ -245,7 +246,8 @@ class TestOrchestratorFlow:
 
         parent = await wait_for_task(admin_client, parent_id)
         assert parent['status'] == 'completed'
-        assert '✓' in (parent['result'] or '')
+        woken = install_fake_agent.get_calls(parent_id, action='run')
+        assert woken[-1].prompt.count('### ✓ store work') == 2
         # Children really ran the work, in auto mode.
         for child_id in children:
             runs = install_fake_agent.get_calls(child_id, action='run')

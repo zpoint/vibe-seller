@@ -41,11 +41,11 @@ from app.scheduler.task_queue import task_queue_scheduler
 from app.schemas.task import TaskCreate, TaskResponse, TaskStepResponse
 from app.schemas.user import TaskModeToggle
 from app.subtask_rules import validate_parent_task
+from app.task_children import reopen_parent_if_child_active
 from app.task_delete import delete_task as delete_task_record
 from app.task_finalize import stop_as_failed
 from app.task_launch import schedule_or_run
 from app.task_outcome import apply_outcome, resolve_outcome
-from app.task_runner import reopen_parent_if_child_active
 from app.task_runner_exec import execute_planned_task
 from app.task_states import (
     STARTABLE,
@@ -571,6 +571,9 @@ async def set_task_result(
     # turn hold's re-drive ledger, so the next turn gets its own round.
     reset_attempts(task_id)
     reset_ledger(task_id)
+    # This turn's result message carries the deliverable, so a later
+    # turn's result cannot take its place in the transcript.
+    agent_manager.note_recorded_result(task_id, task.result)
 
     # Emit a result message so the frontend conversation stream
     # renders the Result section immediately via SSE. Don't

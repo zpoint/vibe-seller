@@ -46,8 +46,9 @@ from app.text_utils import sanitize_json
 SUBTASK_NEXT = (
     'Sub-task created; it runs on its own. Once all your sub-tasks are '
     'created, end your turn with a short note of what you delegated: '
-    "this task then waits and completes by itself with every sub-task's "
-    'result. Do not poll, sleep or monitor for them in this session.'
+    'this task then waits, and once every sub-task has ended you are '
+    'resumed with their results to write the final answer. Do not '
+    'poll, sleep or monitor for them in this session.'
 )
 
 # ``--tools`` sets a hard allowlist for non-task sessions: the

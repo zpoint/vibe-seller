@@ -42,13 +42,13 @@ from app.routers.schedule_planning import retry_schedule_plan
 from app.routers.tasks_files import promote_staged_attachments
 from app.scheduler.task_queue import task_queue_scheduler
 from app.task_chat_context import build_chat_context
+from app.task_children import reopen_parent_if_child_active
 from app.task_delete import clear_gate_state
 from app.task_launch import schedule_or_run
 from app.task_outcome import clear_run_state
 from app.task_runner import (
     TaskHeader,
     build_system_extra,
-    reopen_parent_if_child_active,
 )
 from app.task_runner_auto import auto_run_task
 from app.task_runner_exec import execute_planned_task

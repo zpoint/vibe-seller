@@ -700,6 +700,7 @@ class AgentSession(
         if self._stopping:
             return False
         self._turn_result_seen = False
+        self._recorded_result = None
         return await self._send_stdin({
             'type': 'user',
             'message': {

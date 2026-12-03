@@ -571,6 +571,69 @@ def run_spawn_subtasks(prompt: str):
     emit_result(final)
 
 
+# The record-report marker, ``[[MOCK_RECORD_REPORT:<tag>]]``: write a
+# report with a table to the workspace and record it through the REAL
+# in-task tool (``vibe_seller_set_task_result`` with ``result_file``),
+# the way an agent ships a long report. The turn's closing text only
+# points at it, so the report reaches the transcript only if the
+# server keeps the recorded deliverable as that turn's result.
+RECORD_REPORT_RE = re.compile(r'\[\[MOCK_RECORD_REPORT:([\w-]+)\]\]')
+
+
+def report_text(tag: str) -> str:
+    return (
+        f'# Report {tag}\n\n'
+        '| metric | value |\n|---|---|\n'
+        f'| {tag}-cell | 42 |\n'
+    )
+
+
+def run_record_report(tag: str):
+    emit_system()
+    time.sleep(DELAY)
+    name = f'report-{tag}.md'
+    with open(name, 'w', encoding='utf-8') as fh:
+        fh.write(report_text(tag))
+    try:
+        out = asyncio.run(
+            asyncio.wait_for(
+                _call_mcp_tools(
+                    mcp_server_entry(),
+                    [
+                        (
+                            'record',
+                            'vibe_seller_set_task_result',
+                            {'result_file': f'./{name}'},
+                        )
+                    ],
+                ),
+                timeout=60,
+            )
+        )
+        note = out[0][1][:200]
+    except Exception as exc:  # noqa: BLE001 — report into the transcript
+        note = f'{type(exc).__name__}: {exc}'
+    closing = f'Report {tag} is in {name}. ({note})'
+    emit_text(closing)
+    emit_result(closing)
+
+
+# What a parent is told once all its sub-tasks have ended
+# (app/subtask_results.CHILDREN_DONE_INSTRUCTION). The mock answers
+# the way the instruction asks: one summary from the listed outcomes.
+CHILDREN_DONE_PREFIX = 'Every sub-task you delegated has ended'
+
+
+def run_children_summary(prompt: str):
+    emit_system()
+    time.sleep(DELAY)
+    done = prompt.count('### ✓ ')
+    failed = prompt.count('### ✗ ')
+    summary = f'SUMMARY: {done} sub-task(s) done, {failed} failed.'
+    emit_text(summary)
+    emit_result(summary)
+
+
 # The store-browser-start marker: run the task's store wrapper for
 # real (``browser-use`` resolves through the agent PATH to the
 # per-store wrapper), emit its outcome as a real tool_use/tool_result
@@ -1725,6 +1788,13 @@ if __name__ == '__main__':
     prompt = read_initial_prompt()
     if mode == 'workspace':
         run_workspace(prompt)
+    elif CHILDREN_DONE_PREFIX in prompt:
+        # Before every marker: the wake prompt repeats the parent's
+        # earlier result, which may echo the marker that spawned them.
+        run_children_summary(prompt)
+    elif tags := RECORD_REPORT_RE.findall(prompt):
+        # The LAST tag: a follow-up's prompt may replay earlier turns.
+        run_record_report(tags[-1])
     elif PARK_MARKER in prompt:
         run_ask_park(prompt)
     elif ASK_ON_EXECUTE_MARKER in prompt and mode == 'execute':
