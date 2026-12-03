@@ -369,7 +369,7 @@ recurrence.
 | `interval_value` | int | Optional. Every N units (default 1). |
 | `timezone` | string | Optional. IANA zone for `schedule_time`. Omit for the server's default. |
 | `store_id` | string | Optional. Bind to one store. Omit for an all-stores schedule. |
-| `phase_mode` | string | Optional. All-stores only: `single` (one no-store task per fire) or `fanout` (one task per store). |
+| `phase_mode` | string | Optional. All-stores only: `single` (one no-store task per fire; the default) or `fanout` (one task per store). |
 | `fanout_serial` | bool | Optional. Fanout only: run the batch's stores one at a time. |
 | `finalize_description` | string | Optional. Fanout only: a reduce task run after every store of a batch finishes. |
 | `ai_profile_id` | string | Optional. Pin an AI profile. Omit to inherit the owner's current default at fire time. |
@@ -889,7 +889,7 @@ the vision (image-generation) key — Settings → General / Integrations
 | Name | Type | Notes |
 | --- | --- | --- |
 | `action` | string | Required. `get`, `update`, `gws_status`, `gws_enable`, `gws_disable`, `vision_get` or `vision_update`. |
-| `settings` | object | `update`: setting key → value. Accepted keys: `auth_required`, `browser_headless`, `max_agent_concurrency`, `default_schedule_phase_mode`, `default_schedule_timezone`, `telemetry_enabled`, `skills_auto_sync_enabled`, `task_retention_days`. Unknown keys are an error, and the result echoes the values that LANDED (the route clamps and normalizes). |
+| `settings` | object | `update`: setting key → value. Accepted keys: `auth_required`, `browser_headless`, `max_agent_concurrency`, `default_schedule_timezone`, `telemetry_enabled`, `skills_auto_sync_enabled`, `task_retention_days`. Unknown keys are an error, and the result echoes the values that LANDED (the route clamps and normalizes). |
 | `kie_api_key` | string | `vision_update`: the kie.ai key. **Write-only**; the result only reports whether one is set. |
 
 **Returns.** The settings map (`get`), the landed values (`update`),

@@ -220,10 +220,6 @@
     "error_account_mismatch": "The browser client is signed into a different account than the saved one. Sign out in the client, or re-save the matching account, then retry.",
     "error_login_required": "The browser client is signed out and no saved login exists. Sign into the client on this machine, then retry.",
     "error_client_not_running": "The browser client is not running. Open the client on this machine, then retry.",
-    "modeAuto": "Auto",
-    "modePlan": "Review",
-    "modeAutoDesc": "Skip review, run immediately",
-    "modePlanDesc": "Draft a plan, run after approval",
     "executePlan": "Execute Plan",
     "approvePlan": "Approve & Execute",
     "planReadyConfirm": "Plan is ready. Review above, then approve or edit.",
@@ -277,6 +273,13 @@
     "loadingConversation": "Loading the conversation…",
     "generatedFiles": "Generated Files",
     "downloadZip": "Download All (ZIP)"
+  },
+  "runMode": {
+    "label": "Execution mode",
+    "auto": "Auto",
+    "review": "Review",
+    "autoHint": "Runs automatically",
+    "reviewHint": "Runs after you approve the plan"
   },
   "workspace": {
     "title": "Knowledge",
@@ -471,7 +474,6 @@
     "browserHeadlessTitle": "Run browsers in the background",
     "browserHeadlessDesc": "When on, browsers run without a window — you won't see anything on screen. Good for servers, or to save resources. When off (the default), every browser opens a window you can watch.",
     "browserHeadlessWarn": "Some browsers will restart, and running tasks may be interrupted. Continue?",
-    "defaultExecutionMode": "Default Execution Mode",
     "dida365": "Dida365 / TickTick",
     "dida365ServiceType": "Service",
     "dida365ClientId": "Client ID",
@@ -938,7 +940,6 @@
         "none": "No plan has been authored yet. Start planning to create one.",
         "pending_approval": "The AI wrote this plan. Nothing runs until you approve it. Approval never expires."
       },
-      "fanoutSerial": "Stores run one at a time, in order, so they never share the browser at the same moment.",
       "finalize": {
         "heading": "Summary step",
         "explainer": "After all stores finish, one extra step runs to combine their results. No action needed."
@@ -995,22 +996,13 @@
     "promptPlaceholder": "e.g. Every morning, download yesterday's orders and summarize returns",
     "promptHint": "The title is generated automatically.",
     "editScheduleFor": "Edit Schedule for {{storeName}}",
-    "mode": "Mode",
-    "fanoutMode": "One task per store",
-    "fanoutModeDescription": "Each run creates one task for every store — good for work every store needs.",
-    "singleMode": "Single (one task)",
-    "singleModeDescription": "Each run creates a single task that doesn't open any store — good for work like checking a shared inbox.",
-    "fanoutSerial": "Run stores one at a time",
-    "fanoutSerialDescription": "Start each store only after the one before it has finished, so stores never share the browser at the same moment. Use it for work that drives the same marketplace portal in every store.",
-    "modeLocked": "Mode and store are fixed at creation.",
-    "defaultMode": "Default Mode",
-    "defaultModeHelp": "Default mode pre-selected when creating a new 'All Stores' schedule.",
-    "reviewPlan": {
-      "label": "Let me review the plan before it runs",
-      "hintOff": "The AI runs it automatically at each scheduled time.",
-      "hintOn": "The AI writes a plan first, and it runs only after you approve the plan.",
-      "turnOnNote": "After saving, it stops running until you approve a plan."
-    }
+    "advanced": "Advanced",
+    "fanout": "One task for each store",
+    "fanoutDescription": "At each run, every store does the instructions above on its own",
+    "fanoutSerial": "Run in order",
+    "fanoutSerialDescription": "Finish one store before starting the next, instead of running them all at once",
+    "modeLocked": "Can't be changed after creation",
+    "reviewTurnOnNote": "After saving, it pauses and runs only once you approve a plan."
   },
   "waiting": {
     "reason": "Waiting Reason",

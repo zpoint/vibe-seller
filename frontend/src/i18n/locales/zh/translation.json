@@ -220,10 +220,6 @@
     "error_account_mismatch": "浏览器客户端登录的账号和保存的不一致。请在客户端里退出登录，或重新保存对应的账号，再重试。",
     "error_login_required": "浏览器客户端处于未登录状态，也没有保存的登录信息。请在本机登录客户端后重试。",
     "error_client_not_running": "浏览器客户端没有在运行。请先在本机打开客户端，再重试。",
-    "modeAuto": "自动",
-    "modePlan": "先审核",
-    "modeAutoDesc": "跳过审核，立即执行",
-    "modePlanDesc": "先生成方案，确认后执行",
     "executePlan": "执行计划",
     "approvePlan": "确认执行",
     "planReadyConfirm": "计划已就绪，请审核后确认执行或编辑修改。",
@@ -279,6 +275,13 @@
     "loadingConversation": "正在加载对话…",
     "generatedFiles": "生成的文件",
     "downloadZip": "全部下载（ZIP）"
+  },
+  "runMode": {
+    "label": "执行模式",
+    "auto": "自动",
+    "review": "先审核",
+    "autoHint": "自动执行",
+    "reviewHint": "审核方案后执行"
   },
   "workspace": {
     "title": "知识库",
@@ -473,7 +476,6 @@
     "browserHeadlessTitle": "后台运行浏览器",
     "browserHeadlessDesc": "打开后，浏览器运行时不显示窗口，你在屏幕上什么都看不到，适合服务器部署或想节省资源的用户。关闭时（默认），每个浏览器都会弹出窗口显示。",
     "browserHeadlessWarn": "切换后部分浏览器会重启，正在运行的任务可能会中断。确定吗？",
-    "defaultExecutionMode": "默认执行模式",
     "dida365": "滴答清单 / TickTick",
     "dida365ServiceType": "服务类型",
     "dida365ClientId": "Client ID",
@@ -940,7 +942,6 @@
         "none": "尚未生成计划。点击开始规划以创建一个。",
         "pending_approval": "AI 已写好方案。你同意之前不会运行任何内容。审批没有时限，随时都可以处理。"
       },
-      "fanoutSerial": "各店铺按顺序逐个运行，不会同时占用浏览器。",
       "finalize": {
         "heading": "汇总步骤",
         "explainer": "所有店铺完成后,会自动运行一个汇总步骤来合并各店铺的结果。无需手动操作。"
@@ -997,22 +998,13 @@
     "promptPlaceholder": "例如：每天早上下载昨天的订单，并汇总退货情况",
     "promptHint": "标题会自动生成。",
     "editScheduleFor": "编辑 {{storeName}} 的定时任务",
-    "mode": "执行模式",
-    "fanoutMode": "每个店铺各跑一次",
-    "fanoutModeDescription": "每次执行时给每个店铺各建一个任务，适合每个店都要做的事。",
-    "singleMode": "单任务",
-    "singleModeDescription": "每次执行只建一个任务，不进入店铺后台，适合统一收邮件这类工作。",
-    "fanoutSerial": "店铺逐个运行",
-    "fanoutSerialDescription": "前一个店铺跑完才开始下一个，各店铺不会同时占用浏览器。适合每个店铺都要登录同一个平台后台的任务。",
-    "modeLocked": "模式与店铺绑定在创建时固定，无法修改。",
-    "defaultMode": "默认模式",
-    "defaultModeHelp": "新建「全部店铺」类定时任务时默认选中的模式。",
-    "reviewPlan": {
-      "label": "运行前先让我审核方案",
-      "hintOff": "到点后由 AI 自动执行。",
-      "hintOn": "AI 先写好方案，等你审核通过后再执行。",
-      "turnOnNote": "保存后会暂停运行，直到你同意一个方案。"
-    }
+    "advanced": "高级设置",
+    "fanout": "每个店铺各开一个任务",
+    "fanoutDescription": "到点后，每个店铺各自做一遍上面的内容",
+    "fanoutSerial": "按顺序执行",
+    "fanoutSerialDescription": "一个店铺做完再做下一个，而不是并行同时做",
+    "modeLocked": "创建后不能更改",
+    "reviewTurnOnNote": "保存后会先暂停，等你同意方案后才会运行。"
   },
   "waiting": {
     "reason": "等待原因",

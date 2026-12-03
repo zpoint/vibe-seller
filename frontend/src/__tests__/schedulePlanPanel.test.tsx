@@ -343,9 +343,12 @@ describe('SchedulePlanPanel', () => {
     it('says so when the schedule runs its stores one at a time', async () => {
       mockGet.mockResolvedValue(ready)
       renderPanel(sched({ plan_status: 'ready', fanout_serial: true }))
+      // The same label + description as the form's "Run in order" box.
       expect(
         (await screen.findByTestId('schedule-fanout-serial')).textContent,
-      ).toContain('one at a time')
+      ).toBe(
+        'Run in order Finish one store before starting the next, instead of running them all at once',
+      )
     })
 
     it('stays silent for an ordinary fanout', async () => {

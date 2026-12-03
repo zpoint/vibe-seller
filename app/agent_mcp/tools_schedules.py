@@ -300,8 +300,7 @@ async def list_schedules(ctx: McpContext, args: dict) -> dict:
             'store_id': {
                 'type': ['string', 'null'],
                 'description': (
-                    'Bind to one store. Omit for an all-stores '
-                    'schedule (one task per store per fire).'
+                    'Bind to one store. Omit for an all-stores schedule.'
                 ),
             },
             'phase_mode': {
@@ -309,8 +308,8 @@ async def list_schedules(ctx: McpContext, args: dict) -> dict:
                 'enum': ['single', 'fanout', None],
                 'description': (
                     'All-stores schedules only: single (one no-store '
-                    'task per fire) or fanout (one task per store). '
-                    "Omit for the server's default."
+                    'task per fire; the default) or fanout (one task '
+                    'per store).'
                 ),
             },
             'fanout_serial': {

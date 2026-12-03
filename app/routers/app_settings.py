@@ -13,7 +13,6 @@ from app.browser.manager import kill_aux_daemons
 from app.database import get_db
 from app.env_options import Options
 from app.models.app_settings import AppSettings
-from app.models.schedule_constants import USER_SELECTABLE_PHASE_MODES
 from app.models.user import User
 from app.scheduler.task_cleanup import (
     DEFAULT_TASK_RETENTION_DAYS,
@@ -32,7 +31,6 @@ ALLOWED_KEYS = {
     'auth_required',
     'browser_headless',
     'max_agent_concurrency',
-    'default_schedule_phase_mode',
     'default_schedule_timezone',
     'telemetry_enabled',
     'skills_auto_sync_enabled',
@@ -62,8 +60,6 @@ def _bucket_setting_value(key: str, value: str):
             return int(value)
         except (ValueError, TypeError):
             return None
-    if key == 'default_schedule_phase_mode':
-        return value
     if key == 'default_schedule_timezone':
         return telemetry.tz_continent_bucket(value)
     if key == TASK_RETENTION_KEY:
@@ -150,9 +146,6 @@ async def update_settings(
         'max_agent_concurrency': (1, MAX_CONCURRENCY_LIMIT),
         TASK_RETENTION_KEY: (0, MAX_TASK_RETENTION_DAYS),
     }
-    enum_keys = {
-        'default_schedule_phase_mode': USER_SELECTABLE_PHASE_MODES,
-    }
     tz_keys = {'default_schedule_timezone'}
     accepted_ints: dict[str, int] = {}
 
@@ -176,10 +169,6 @@ async def update_settings(
             int_val = max(lo, min(hi, int_val))
             accepted_ints[key] = int_val
             value = str(int_val)
-        elif key in enum_keys:
-            value = str(value)
-            if value not in enum_keys[key]:
-                continue  # silently skip invalid enum values
         elif key in tz_keys:
             tz = str(value)
             try:

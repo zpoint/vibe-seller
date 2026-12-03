@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api'
-import type { Schedule, SchedulePhaseMode } from '../types'
-import { FanoutSerialToggle } from './FanoutSerialToggle'
+import type { Schedule } from '../types'
+import { ScheduleAdvanced } from './ScheduleAdvanced'
 import {
   ScheduleForm,
   type ScheduleFormState,
@@ -40,19 +40,17 @@ export function CreateScheduleModal({
   const [form, setForm] = useState<ScheduleFormState>(
     initialState(browserZone),
   )
-  // phase_mode only meaningful for all-stores schedules; store-bound
-  // schedules always resolve to 'single' on the backend regardless.
-  const [phaseMode, setPhaseMode] = useState<SchedulePhaseMode>(
-    storeId ? 'single' : 'fanout',
-  )
+  // An all-stores schedule is one task unless "one task for each
+  // store" is ticked under Advanced. A store-bound schedule has no
+  // such choice (the server makes it 'single').
+  const [fanout, setFanout] = useState(false)
   const [fanoutSerial, setFanoutSerial] = useState(false)
   const [creating, setCreating] = useState(false)
 
-  const showModeSelector = storeId === null
+  const allStores = storeId === null
 
-  // Pull workspace-level defaults: timezone (when the picker is still
-  // on the browser-zone seed) and schedule phase_mode for all-stores
-  // create flows. Single fetch covers both.
+  // The workspace's default timezone, applied while the picker is still
+  // on the browser-zone seed.
   useEffect(() => {
     api
       .get('/api/settings')
@@ -63,14 +61,9 @@ export function CreateScheduleModal({
             prev.timezone === browserZone ? { ...prev, timezone: tz } : prev,
           )
         }
-        if (showModeSelector) {
-          const pref = s.default_schedule_phase_mode
-          if (pref === 'fanout' || pref === 'single') setPhaseMode(pref)
-        }
       })
       .catch(() => {})
-    // browserZone is captured at mount; showModeSelector only flips
-    // if storeId changes, which remounts this component anyway.
+    // browserZone is captured at mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -95,10 +88,8 @@ export function CreateScheduleModal({
         timezone: form.timezone,
         plan_mode: form.reviewPlan,
       }
-      if (showModeSelector) body.phase_mode = phaseMode
-      if (showModeSelector && phaseMode === 'fanout') {
-        body.fanout_serial = fanoutSerial
-      }
+      if (allStores) body.phase_mode = fanout ? 'fanout' : 'single'
+      if (allStores && fanout) body.fanout_serial = fanoutSerial
       const schedule = await api.post('/api/schedules', body)
       // schedule_created is emitted server-side (routers/schedules.py)
       // with the schedule_id join keys — no client copy here.
@@ -132,49 +123,13 @@ export function CreateScheduleModal({
           </p>
         </div>
         <ScheduleForm value={form} onChange={setForm} />
-        {showModeSelector && (
-          <fieldset className="px-6 pb-4 space-y-2">
-            <legend className="block text-sm font-medium text-gray-700 mb-1">
-              {t('schedules.mode')}
-            </legend>
-            <label className="flex items-start gap-2 p-2 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50">
-              <input
-                type="radio"
-                name="schedule-phase-mode"
-                className="mt-1"
-                checked={phaseMode === 'fanout'}
-                onChange={() => setPhaseMode('fanout')}
-              />
-              <div className="flex-1">
-                <div className="text-sm font-medium text-gray-900">
-                  {t('schedules.fanoutMode')}
-                </div>
-                <div className="text-xs text-gray-500">
-                  {t('schedules.fanoutModeDescription')}
-                </div>
-              </div>
-            </label>
-            <label className="flex items-start gap-2 p-2 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50">
-              <input
-                type="radio"
-                name="schedule-phase-mode"
-                className="mt-1"
-                checked={phaseMode === 'single'}
-                onChange={() => setPhaseMode('single')}
-              />
-              <div className="flex-1">
-                <div className="text-sm font-medium text-gray-900">
-                  {t('schedules.singleMode')}
-                </div>
-                <div className="text-xs text-gray-500">
-                  {t('schedules.singleModeDescription')}
-                </div>
-              </div>
-            </label>
-          </fieldset>
-        )}
-        {showModeSelector && phaseMode === 'fanout' && (
-          <FanoutSerialToggle checked={fanoutSerial} onChange={setFanoutSerial} />
+        {allStores && (
+          <ScheduleAdvanced
+            fanout={fanout}
+            onFanoutChange={setFanout}
+            serial={fanoutSerial}
+            onSerialChange={setFanoutSerial}
+          />
         )}
         <div className="px-6 py-4 border-t border-gray-200 flex justify-end gap-3">
           <button

@@ -589,6 +589,25 @@ class TestAppSettings:
         assert envelope['isError'] is True
         assert 'max_agent_concurency' in envelope['content'][0]['text']
 
+    async def test_retired_schedule_mode_default_is_named_as_unknown(
+        self, admin_client
+    ):
+        """An agent that learned the old workspace default for an
+        all-stores schedule's mode is told it is gone, and what is
+        accepted — not silently ignored."""
+        _, envelope = await call_tool(
+            admin_client,
+            'app_settings',
+            {
+                'action': 'update',
+                'settings': {'default_schedule_phase_mode': 'fanout'},
+            },
+        )
+        assert envelope['isError'] is True
+        text = envelope['content'][0]['text']
+        assert 'Unknown setting(s): default_schedule_phase_mode' in text
+        assert 'default_schedule_timezone' in text
+
     async def test_update_requires_a_settings_object(self, admin_client):
         _, envelope = await call_tool(
             admin_client, 'app_settings', {'action': 'update'}

@@ -2,7 +2,7 @@
 
 Covers:
 - Create-time ``phase_mode`` resolution (store-bound → single,
-  client override, global default from AppSettings, fanout fallback).
+  client override, single when omitted; no workspace default).
 - ``ScheduleUpdate`` rejects ``phase_mode`` / ``store_id`` via
   ``extra='forbid'``.
 - Update preserves ``interval_value`` when it re-registers the
@@ -53,8 +53,18 @@ def _valid_payload(**overrides):
 
 
 class TestCreatePhaseMode:
-    async def test_all_stores_defaults_to_fanout(self, admin_client):
+    async def test_all_stores_defaults_to_single(self, admin_client):
+        """One task per fire unless "one task for each store" is asked
+        for — the create form's default, and the MCP tool's."""
         r = await admin_client.post('/api/schedules', json=_valid_payload())
+        assert r.status_code == 201, r.text
+        assert r.json()['phase_mode'] == PhaseMode.SINGLE.value
+
+    async def test_client_override_fanout_honored(self, admin_client):
+        r = await admin_client.post(
+            '/api/schedules',
+            json=_valid_payload(phase_mode='fanout'),
+        )
         assert r.status_code == 201, r.text
         assert r.json()['phase_mode'] == PhaseMode.FANOUT.value
 
@@ -81,20 +91,30 @@ class TestCreatePhaseMode:
         assert r.status_code == 201, r.text
         assert r.json()['phase_mode'] == PhaseMode.SINGLE.value
 
-    async def test_uses_global_default_when_unspecified(
+    async def test_a_leftover_default_setting_changes_nothing(
         self,
         admin_client,
         override_async_session,
     ):
+        """The workspace default mode is gone: a row an older version
+        saved neither steers a new schedule nor comes back from, or
+        can be written through, /api/settings."""
         async with override_async_session() as db:
             db.add(
-                AppSettings(key='default_schedule_phase_mode', value='single')
+                AppSettings(key='default_schedule_phase_mode', value='fanout')
             )
             await db.commit()
 
         r = await admin_client.post('/api/schedules', json=_valid_payload())
         assert r.status_code == 201, r.text
         assert r.json()['phase_mode'] == PhaseMode.SINGLE.value
+
+        r = await admin_client.put(
+            '/api/settings', json={'default_schedule_phase_mode': 'single'}
+        )
+        assert r.status_code == 200, r.text
+        settings = (await admin_client.get('/api/settings')).json()
+        assert 'default_schedule_phase_mode' not in settings
 
     async def test_rejects_two_phase_from_client(self, admin_client):
         r = await admin_client.post(
