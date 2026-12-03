@@ -18,7 +18,7 @@ import pytest
 
 from app import claude_cli_install, cli, pip_update, system_proxy, uv_tool
 from app.platform import venv_bin_dir, venv_python
-from app.workspace import skills_sync, venv_bootstrap
+from app.workspace import env_prepare as ep, skills_sync, venv_bootstrap
 
 pytestmark = pytest.mark.unit
 
@@ -109,18 +109,35 @@ async def test_venv_tool_bootstrap_probes_a_configured_mirror(
 
 
 async def test_skill_requirements_install(network, monkeypatch, tmp_path):
+    """The ONE installer (EnvPrepare) asks about the index like every
+    other download: no child may inherit the server env."""
     mgr = skills_sync.SkillsSyncManager()
     mgr._dest_dir = tmp_path / '.claude' / 'skills'
     skill = mgr._dest_dir / 'a-skill'
     skill.mkdir(parents=True)
-    (skill / 'requirements.txt').write_text('reportlab==4.2.5\n')
+    req = skill / 'requirements.txt'
+    req.write_text('reportlab==4.2.5\n')
     venv = tmp_path / '.venv'
     venv_bin_dir(venv).mkdir(parents=True)
     venv_python(venv).write_text('fake')
     (mgr._dest_dir / '.sync_meta.json').write_text(json.dumps({}))
     seen = _capture_async(monkeypatch)
+    monkeypatch.setattr(ep, 'skills_sync', mgr)
+    monkeypatch.setattr(
+        ep,
+        'workspace_manager',
+        type(
+            'W',
+            (),
+            {
+                'venv_dir': venv,
+            },
+        )(),
+    )
     with patch('app.workspace.skills_sync.VIBE_SELLER_DIR', tmp_path):
-        await mgr._install_skill_deps()
+        preparer = ep.EnvPrepare()
+        ok = await preparer._install_one('a-skill', req)
+    assert ok is True
     assert 'pip' in seen['cmd'], 'the install did not run'
     _assert_env(seen['env'], network)
     assert [u for u, _ in network] == [system_proxy.PYPI]

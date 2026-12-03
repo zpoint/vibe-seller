@@ -127,3 +127,16 @@ def terminal_error_category(
     if current:
         return current
     return categorize_error_text(result_text or '')
+
+
+class LaunchError(RuntimeError):
+    """A launch-phase prerequisite could not be prepared at all.
+
+    Raised by the agent-launch path (shared agent venv cannot be
+    created — see ``app.workspace.manager``) and caught by the task
+    pipeline's error handler, which records ``category`` as the task's
+    ``error_category`` so the frontend renders the localized
+    ``tasks.error_env_prepare_failed`` sentence. Distinct from a
+    stream/agent failure: the model was never contacted."""
+
+    category = 'env_prepare_failed'

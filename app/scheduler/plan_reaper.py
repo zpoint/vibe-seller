@@ -33,7 +33,6 @@ import logging
 
 from sqlalchemy import select
 
-from app import task_owners
 from app.ai.claude_backend_manager import agent_manager
 from app.database import async_session
 from app.events.bus import event_bus
@@ -44,7 +43,10 @@ from app.schedule_plan_review import (
     emit_proposal_events,
     end_planner_with_proposal,
 )
-from app.scheduler.stall_reaper import agent_cannot_progress
+from app.scheduler.stall_reaper import (
+    agent_cannot_progress,
+    pipeline_owns_outcome,
+)
 from app.task_reaper import reap_task_processes
 from app.task_states import TaskStatus, can_transition
 
@@ -79,13 +81,11 @@ def _fail_schedule(
 
 def _planner_live(task: Task, now: datetime) -> bool:
     """Whether anything can still advance this planner."""
-    if task_owners.is_held(task.id) and not agent_manager.is_process_alive(
-        task.id
-    ):
+    if pipeline_owns_outcome(task.id):
         # Its launcher is preparing the run or unwinding it; the
-        # launcher writes the outcome.
-        return True
-    if agent_manager.is_launching(task.id):
+        # launcher writes the outcome. The rule lives in stall_reaper
+        # (shared with its RUNNING scan) so the two reapers can never
+        # disagree about what "someone is still working on this" means.
         return True
     return not agent_cannot_progress(task, now)
 

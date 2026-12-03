@@ -63,11 +63,16 @@ def manager(monkeypatch):
         return set()
 
     monkeypatch.setattr(mgr_mod, 'AgentSession', _HeldSession)
-    monkeypatch.setattr(mgr_mod.skills_sync, 'wait_deps_ready', _none)
     monkeypatch.setattr(mgr_mod, '_ads_skill_exclusions', _no_exclusions)
     monkeypatch.setattr(
         mgr_mod.workspace_manager, 'prepare_task_workspace', _none
     )
+    # run() also awaits ensure_init (the abortable venv wait) — keep it
+    # off the real disk/venv in these tests.
+    monkeypatch.setattr(mgr_mod.workspace_manager, 'ensure_init', _none)
+    # The launch's env-prep notice posts a real TaskMessage; these
+    # tests pin concurrency/stop semantics, not notices.
+    monkeypatch.setattr(mgr_mod, '_post_task_notice', _none)
     return mgr_mod.ClaudeCodeBackend()
 
 

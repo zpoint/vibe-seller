@@ -36,7 +36,7 @@ src/
       PlanCard.tsx            # Plan card with confirm/request-changes buttons; full only while awaiting confirmation, else one expandable line; superseded versions are a thin marker
       MessageBubble.tsx       # Single agent or user message bubble (user attachments → AttachmentThumbs; answers to an agent's questions → AnswerBubble: each question, then its answer — a live answer is its own `answer` row, a parked one the user's resumed turn)
       AttachmentThumbs.tsx    # Thumbnails / PDF chips for a user message's `![name](url)` attachments
-      NoticeBanner.tsx        # Backend-authored transcript notice (role `notice`, e.g. images the model cannot see)
+      NoticeBanner.tsx        # Backend-authored transcript notice (role `notice`): images the model cannot see, environment preparation (env_downloading / env_partial)
       TaskStartCard.tsx       # Plan-mode opening message card (title, collapsible details, create-time attachments)
       ExecutionSeparator.tsx  # Visual divider between plan and execution phases
       ToolCallCard.tsx        # ActivityGroup: one summary line per run ("Read notes.md, called the Ads API 2 times"), a live label on the in-flight run ("Running …", "Waiting for your answer"), expanding to purpose-named rows + thoughts; ToolCallLine for a lone call
@@ -50,7 +50,7 @@ src/
     activity.ts               # Plain-language names for the agent's steps (pure): describeStep, summarizeRun, buildRows, liveLabel; Vibe Seller tools named by what they do (Ads API, email, result…); zh/en strings under `activity.*`
     vendorText.ts             # The ONE vendor-first text chain (camelCase + vendorText): a vendor's own override, else the shared browserVendor.* key with {{vendor}} interpolated — with a context ('form' names the store form's buttons, 'task' may only name Retry), shared by the settings vendor panel and the task error banner
     userContent.ts            # parseUserContent: split a stored user message into text + attachments (app/attachment_markdown.py encoding)
-    notice.ts                 # parseNotice: the JSON body of a `notice` transcript row (app/ai/unseen_images.py)
+    notice.ts                 # parseNotice: the JSON body of a `notice` transcript row (kinds from `app/ai/unseen_images.py` and the launch/hook environment notices)
     answerBubble.ts           # parseAnswerBubble: a user turn of `Q:` / `A:` pairs, the answers to an agent's questions, live (role `answer`) or parked (the user's turn) (app/question_park.py answered_lines); anything else is an ordinary message
   hooks/
     useSSE.ts                 # SSE event listener hook

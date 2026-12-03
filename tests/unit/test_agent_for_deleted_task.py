@@ -70,11 +70,19 @@ async def test_a_stop_during_the_launch_cancels_it(monkeypatch, tmp_path):
         return d
 
     monkeypatch.setattr(mgr_mod, 'AgentSession', _Session)
-    monkeypatch.setattr(mgr_mod.skills_sync, 'wait_deps_ready', _no_wait)
     monkeypatch.setattr(mgr_mod, '_ads_skill_exclusions', _no_exclusions)
     monkeypatch.setattr(
         mgr_mod.workspace_manager, 'prepare_task_workspace', _workspace
     )
+    # run() also awaits ensure_init (the abortable venv wait) — keep it
+    # off the real disk/venv in this test — and its env-prep notice
+    # posts a real TaskMessage this test has no DB for.
+    monkeypatch.setattr(mgr_mod.workspace_manager, 'ensure_init', _no_wait)
+
+    async def _no_notice(*_a):
+        return None
+
+    monkeypatch.setattr(mgr_mod, '_post_task_notice', _no_notice)
     in_flight_before = manager._slots.in_flight
 
     ok = await manager.run('gone-task', 'p', no_store=True)

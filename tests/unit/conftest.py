@@ -6,6 +6,7 @@ import pytest
 
 from app import bundle, system_proxy
 import app.pip_update as pu
+from app.workspace import env_prepare
 
 
 @pytest.fixture(name='bundle_home')
@@ -47,3 +48,37 @@ def _hermetic_proxy(monkeypatch):
     # The OS settings read directly (when a proxy var is exported).
     monkeypatch.setattr(system_proxy, '_platform_proxies', dict)
     system_proxy._reach_cache.clear()
+
+
+@pytest.fixture(autouse=True)
+def _inert_env_prepare(monkeypatch):
+    """The env-prepare singleton never does real work in a unit test.
+
+    Product code fires it in the background — the Skill-tool hook
+    waits on a skill's readiness and a remote skills sync kicks the
+    chain — which means real ``uv venv`` / ``uv pip install`` children
+    on the network, and an ``asyncio.Lock`` bound to the firing
+    test's event loop. A unit test that reaches those paths
+    incidentally must spawn nothing and leak no loop-bound state
+    across pytest-asyncio's per-test loops (observed as full-suite
+    deadlocks once the Skill hook began awaiting the environment).
+    Every test gets a FRESH, inert singleton: nothing is ready to
+    install and everything reads as ready. A test that drives the
+    real chain builds its own ``EnvPrepare`` (test_env_prepare) or
+    swaps its own singleton in — a test-level patch applies after
+    this fixture and wins.
+    """
+    inert = env_prepare.EnvPrepare()
+
+    async def _no_run_once(*_a, **_kw):
+        return {'status': 'inert'}
+
+    monkeypatch.setattr(inert, 'run_once', _no_run_once)
+    monkeypatch.setattr(inert, 'skill_ready', lambda *_a, **_kw: True)
+
+    async def _ready_now(*_a, **_kw):
+        return True
+
+    monkeypatch.setattr(inert, 'ensure_skill_ready', _ready_now)
+    monkeypatch.setattr(env_prepare, 'env_prepare', inert)
+    return inert

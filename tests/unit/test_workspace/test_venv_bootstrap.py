@@ -6,12 +6,16 @@ usable inside the venv (not just that binaries exist).
 
 import asyncio
 import os
+import pathlib
 import shutil
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.errors import LaunchError
 from app.platform import venv_bin_dir, venv_executable, venv_python
 from app.workspace.manager import WorkspaceManager
+import app.workspace.proc_guard as proc_guard
 
 
 @pytest.fixture
@@ -161,9 +165,82 @@ class TestEnsureVenv:
         # python and python3 should be symlinks (uv venv default)
         python_bin = venv_bin / 'python'
         python3_bin = venv_bin / 'python3'
-        assert os.path.islink(str(python_bin)), (
+        assert await asyncio.to_thread(os.path.islink, str(python_bin)), (
             f'python is not a symlink: {python_bin}'
         )
-        assert os.path.islink(str(python3_bin)), (
+        assert await asyncio.to_thread(os.path.islink, str(python3_bin)), (
             f'python3 is not a symlink: {python3_bin}'
         )
+
+
+class _HangProc:
+    """A subprocess stand-in whose communicate() can hang forever."""
+
+    def __init__(self, *, hang: bool = True, returncode: int = 0):
+        self.pid = -1
+        self._hang = hang
+        self.returncode = None
+        self._rc = returncode
+        self.killed = False
+        self._dead = asyncio.Event()
+
+    async def communicate(self):
+        if self._hang:
+            # A real child's pipes close when it is killed.
+            await self._dead.wait()
+        self.returncode = self._rc if not self.killed else -9
+        return (b'', b'')
+
+    def kill(self):
+        self.killed = True
+        self.returncode = -9
+        self._dead.set()
+
+    async def wait(self):
+        return self.returncode
+
+
+@pytest.mark.unit
+class TestVenvHangGuard:
+    async def test_hung_uv_venv_killed_lock_freed_launch_error(
+        self, ws, tmp_path, monkeypatch
+    ):
+        """A ``uv venv`` that never answers is killed INSIDE the lock,
+        the partial venv dir is removed, and the caller gets a typed
+        LaunchError — never an infinite wait that parks the task
+        launch (and, via the held lock, the knowledge page's venv
+        wait) behind a hung child."""
+        monkeypatch.setattr(proc_guard, '_SAMPLE_INTERVAL_S', 0.05)
+        monkeypatch.setattr(proc_guard, '_NO_PROGRESS_S', 0.2)
+        monkeypatch.setattr(proc_guard, '_NO_PROGRESS_FALLBACK_S', 0.2)
+        monkeypatch.setattr(proc_guard, '_io_progress', lambda pids: None)
+        monkeypatch.setattr(
+            proc_guard, '_fallback_dirs', lambda: [pathlib.Path('/nonexistent')]
+        )
+        proc = _HangProc()
+        with patch(
+            'asyncio.create_subprocess_exec', new_callable=AsyncMock
+        ) as mock_exec:
+            mock_exec.return_value = proc
+            with pytest.raises(LaunchError) as exc:
+                await ws._ensure_venv()
+        # The child is dead, the lock is free, the partial dir is gone.
+        assert proc.killed is True
+        assert ws._venv_lock.locked() is False
+        assert not await asyncio.to_thread((tmp_path / '.venv').exists)
+        assert exc.value.category == 'env_prepare_failed'
+
+    async def test_fast_failing_uv_venv_is_typed_launch_error(
+        self, ws, tmp_path, monkeypatch
+    ):
+        """A uv venv that fails outright (no hang, no dir) raises the
+        same typed LaunchError the pipeline maps to
+        ``error_category='env_prepare_failed'``."""
+
+        async def _fail_exec(*_a, **_kw):
+            return _HangProc(hang=False, returncode=2)
+
+        with patch('asyncio.create_subprocess_exec', side_effect=_fail_exec):
+            with pytest.raises(LaunchError):
+                await ws._ensure_venv()
+        assert ws._venv_lock.locked() is False

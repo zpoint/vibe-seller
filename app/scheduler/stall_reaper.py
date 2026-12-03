@@ -51,7 +51,10 @@ slow model from a dropped stream (both are minutes of silence):
   ``stop()`` began, and the post-close kill escalation disposes of
   the process within its grace): nothing can bump ``updated_at``
   any more, so staleness is authoritative again and the fast 3-min
-  rule applies.
+  rule applies. One clause comes first, though: a task whose
+  launch/pipeline owner is still working toward the spawn — or
+  unwinding a finished run — is alive regardless of staleness
+  (:func:`pipeline_owns_outcome`); its owner writes the outcome.
 
 The ``updated_at`` signal itself (every streamed event, tool call,
 and hook callback bumps it — see ``claude_backend_stream.py``) is
@@ -87,6 +90,7 @@ from app.database import async_session
 from app.events.bus import event_bus
 from app.models.task import Task
 from app.models.task_message import TaskMessage
+from app.task_owners import is_held
 from app.task_reaper import reap_task_processes
 from app.task_states import TaskStatus
 
@@ -118,6 +122,28 @@ _RECOVERY_HEADROOM = timedelta(seconds=360)
 # CLI's request timeout + the same poll/heartbeat slack, which is
 # the best bound available when nothing bounds body silence.
 _ALIVE_MARGIN = timedelta(seconds=120)
+
+# Backstop for a task whose launch is parked pre-spawn (deps install
+# join / shared-venv build). NOT a raised timeout — it replaces "a
+# hung launch is immortal" once the pipeline-owns-outcome rule started
+# protecting launches from the fast 3-min rule. The value covers every
+# bounded launch-phase wait plus headroom, so it can never fire while
+# a bounded step is still legitimately running: the launch-side deps
+# wait (120 s) + the venv-build hang guard (900 s, the largest single
+# launch-phase child) + the install chain's slack and one poll
+# interval, rounded up. Past it, the launch coroutine is wedged, not
+# waiting — and it fails with the honest ``agent_launch_stalled``
+# category, never the SSE-stream text.
+_LAUNCH_BOUND = timedelta(seconds=1200)
+
+# Grace for a pipeline UNWINDING a finished run (session exists, its
+# process exited, the orchestrator coroutine still holds the task).
+# The finalizer writes the terminal status within seconds of process
+# exit; past this grace the pipeline is wedged, not unwinding, and
+# the fast rule resumes — a lost finalizer must not become immortal
+# (pinned by test_wf_stall_reaper's dead-process case: reaped
+# "promptly", i.e. threshold + grace, not never).
+_UNWIND_GRACE = timedelta(seconds=30)
 
 
 def _stream_silence_bound(task: Task) -> timedelta:
@@ -172,20 +198,74 @@ def _staleness(updated_at: str | None, now: datetime) -> timedelta:
         return timedelta.max
 
 
+def pipeline_owns_outcome(task_id: str) -> bool:
+    """True while a launch/pipeline coroutine can still advance the task.
+
+    THE one liveness rule for "is someone working on this?", shared by
+    this module's RUNNING scan, :func:`agent_cannot_progress` and
+    ``plan_reaper._planner_live`` (which is where it was first
+    expressed — as a planner-only guard). Two signals, both about
+    coroutines this process owns:
+
+    - ``agent_manager.is_launching`` — between ``run()`` accepting the
+      task and the CLI subprocess existing. The launch can be parked
+      minutes in a pre-spawn wait (skill-dep install join, shared-venv
+      build); a DB timestamp cannot tell that from a dead stream, and
+      reaping it here produced ``agent_stream_stalled`` failures for
+      tasks whose model was never even contacted.
+    - ``task_owners.is_held`` with no agent process — the orchestrator
+      (``auto_run_task`` & co, ``@holds_task``) is preparing the run or
+      unwinding a finished one; it owns the terminal write, so the
+      reaper must not race it. Once a process exists this clause is
+      inert and liveness falls to the process/stream rules below.
+
+    A task matching this is NOT reapable by the fast 3-min rule. A
+    launch parked by a bug is still stoppable by the user (Stop aborts
+    a parked launch) and bounded by the launch-phase waits.
+    """
+    if agent_manager.is_launching(task_id):
+        return True
+    return is_held(task_id) and not agent_manager.is_process_alive(task_id)
+
+
+def _launch_parked(task_id: str) -> bool:
+    """A RUNNING task whose launch has not spawned anything yet.
+
+    Narrower than :func:`pipeline_owns_outcome`: no session exists, so
+    the run never started (the launch is between ``run()`` and the
+    subprocess, or the orchestrator is preparing it). A task WITH a
+    session whose process exited is unwinding a finished run — its
+    pipeline writes the outcome and the reaper leaves it alone
+    (a crashed pipeline releases its ``task_owners`` hold, so the
+    fast rule remains its backstop).
+    """
+    if agent_manager.is_launching(task_id):
+        return True
+    return is_held(task_id) and agent_manager.get_session(task_id) is None
+
+
 def agent_cannot_progress(task: Task, now: datetime) -> bool:
     """This module's death verdict, for callers outside the RUNNING scan.
 
     The same authority split as the module docstring: an outstanding
-    question never counts; a live, input-capable agent counts only once
-    its silence outlasts :func:`_stream_silence_bound`; anything else
-    once its row is older than ``_STALL_THRESHOLD``. ``plan_reaper``
-    uses it for planners (DESIGNING/PLANNED), so a planner is judged by
-    the same rule as a running task, never by a wall-clock timeout.
+    question never counts; a launch parked pre-spawn counts as alive
+    only until the launch backstop (:func:`_launch_parked` +
+    ``_LAUNCH_BOUND``); a pipeline unwinding a finished run counts as
+    alive, period (its owner writes the outcome); a live,
+    input-capable agent counts only once its silence outlasts
+    :func:`_stream_silence_bound`; anything else once its row is older
+    than ``_STALL_THRESHOLD``. ``plan_reaper`` uses it for planners
+    (DESIGNING/PLANNED), so a planner is judged by the same rule as a
+    running task, never by a wall-clock timeout.
     """
     stale_for = _staleness(task.updated_at, now)
     if stale_for < _STALL_THRESHOLD:
         return False
     if agent_manager.get_pending_questions(task.id):
+        return False
+    if _launch_parked(task.id):
+        return stale_for >= _LAUNCH_BOUND
+    if pipeline_owns_outcome(task.id):
         return False
     session = agent_manager.get_session(task.id)
     if agent_manager.is_process_alive(task.id) and getattr(
@@ -201,6 +281,17 @@ def _stall_error_message(minutes: int) -> str:
         'Upstream provider likely dropped the SSE stream without '
         'emitting a stop event. Task was force-failed by '
         'stall_reaper. Re-run to retry.'
+    )
+
+
+def _launch_stalled_error_message(minutes: int) -> str:
+    """The launch backstop's text — the EN fallback of the localized
+    ``tasks.error_agent_launch_stalled`` sentence."""
+    return (
+        f'The task took too long to get started ({minutes}+ minutes '
+        'preparing its run environment) and was stopped. This is '
+        'usually a network problem. Check your network, then click '
+        'Retry.'
     )
 
 
@@ -258,14 +349,17 @@ async def reap_stalled_running_tasks() -> None:
         if not stalled:
             return
 
-        # (task_id, terminal_status, stale_minutes) actually written
-        # this pass — tasks the re-check skipped must NOT get events
-        # emitted.
-        outcomes: list[tuple[str, str, int]] = []
+        # (task_id, terminal_status, stale_minutes, category) actually
+        # written this pass — tasks the re-check skipped must NOT get
+        # events emitted.
+        outcomes: list[tuple[str, str, int, str | None]] = []
 
         now = datetime.now(UTC)
         for task in stalled:
             stale_for = _staleness(task.updated_at, now)
+            # Which honest failure text applies when this pass reaps:
+            # the launch backstop's, or the stream-stall one.
+            category: str | None = None
             # Authority check: an alive, input-capable agent owns its
             # in-flight request (CLI timeout + retries; turn
             # watchdog owns the process). Silence alone — even
@@ -295,6 +389,47 @@ async def reap_stalled_running_tasks() -> None:
                     stale_for.total_seconds(),
                     bound.total_seconds(),
                 )
+            elif _launch_parked(task.id):
+                # The launch owns this task and has not spawned yet.
+                # Below the launch bound it is waiting (deps install
+                # join, shared-venv build), not stalled. Past the
+                # bound every launch-phase wait has expired, so the
+                # launch coroutine is wedged — fail it with the
+                # honest category, never the SSE-stream text.
+                if stale_for < _LAUNCH_BOUND:
+                    logger.info(
+                        'Task %s stale for %.0fs but its launch is '
+                        'still preparing (no agent process yet) — '
+                        'not reaping',
+                        task.id,
+                        stale_for.total_seconds(),
+                    )
+                    continue
+                category = 'agent_launch_stalled'
+                logger.warning(
+                    'Task %s launch parked for %.0fs — past the '
+                    'launch bound of %.0fs; reaping as '
+                    'agent_launch_stalled',
+                    task.id,
+                    stale_for.total_seconds(),
+                    _LAUNCH_BOUND.total_seconds(),
+                )
+            elif pipeline_owns_outcome(task.id) and stale_for < (
+                _STALL_THRESHOLD + _UNWIND_GRACE
+            ):
+                # A pipeline coroutine is unwinding a finished run —
+                # its owner writes the outcome within seconds. Past
+                # the grace the pipeline is wedged, not unwinding,
+                # and the reaper takes over (a crashed pipeline
+                # releases its hold immediately; a HUNG one is what
+                # the grace bounds).
+                logger.info(
+                    'Task %s stale for %.0fs but its pipeline owner '
+                    'is unwinding a finished run — not reaping yet',
+                    task.id,
+                    stale_for.total_seconds(),
+                )
+                continue
 
             logger.warning(
                 'Reaping stalled task %s (updated_at=%s, threshold=%s)',
@@ -372,26 +507,39 @@ async def reap_stalled_running_tasks() -> None:
                 fresh.status = TaskStatus.COMPLETED
             else:
                 fresh.status = TaskStatus.FAILED
-                fresh.error = _stall_error_message(stale_minutes)
-                fresh.error_category = 'agent_stream_stalled'
+                if category == 'agent_launch_stalled':
+                    fresh.error = _launch_stalled_error_message(stale_minutes)
+                    fresh.error_category = 'agent_launch_stalled'
+                else:
+                    fresh.error = _stall_error_message(stale_minutes)
+                    fresh.error_category = 'agent_stream_stalled'
             fresh.updated_at = now_iso
             fresh.completed_at = now_iso
-            outcomes.append((task.id, fresh.status, stale_minutes))
+            outcomes.append((
+                task.id,
+                fresh.status,
+                stale_minutes,
+                fresh.error_category,
+            ))
 
         await db.commit()
 
-    for task_id, status, stale_minutes in outcomes:
+    for task_id, status, stale_minutes, error_category in outcomes:
         await event_bus.emit(
             'task_update',
             {'task_id': task_id, 'status': status},
         )
         if status == TaskStatus.FAILED:
+            if error_category == 'agent_launch_stalled':
+                error = _launch_stalled_error_message(stale_minutes)
+            else:
+                error = _stall_error_message(stale_minutes)
             await event_bus.emit(
                 'task_failed',
                 {
                     'task_id': task_id,
-                    'error': _stall_error_message(stale_minutes),
-                    'error_category': 'agent_stream_stalled',
+                    'error': error,
+                    'error_category': error_category,
                 },
             )
             # A stalled agent was killpg'd, but its DETACHED children

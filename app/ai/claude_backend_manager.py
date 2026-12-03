@@ -1,6 +1,8 @@
 """ClaudeCodeBackend — AgentSession orchestrator / singleton."""
 
 import asyncio
+import contextlib
+from datetime import UTC, datetime
 import json
 import logging
 import shutil
@@ -8,18 +10,77 @@ import shutil
 from app import ads_routing, task_owners
 from app.ai.base import AIAgentBackend
 from app.ai.claude_backend import AgentSession
+from app.ai.claude_backend_utils import get_next_seq
 from app.ai.concurrency import ResizableLimiter
 from app.ai.profiles import DEFAULT_PROFILE_ID
 from app.ai.stop_gates import ad_scope, recorded_skills
+from app.ai.unseen_images import NOTICE_ROLE
 from app.database import async_session
 from app.env_options import Options
 from app.events.bus import event_bus
 from app.models.store import Store
 from app.models.task import Task
+from app.models.task_message import TaskMessage
+from app.workspace import proc_guard
 from app.workspace.manager import workspace_manager
-from app.workspace.skills_sync import skills_sync
 
 logger = logging.getLogger(__name__)
+
+
+class _LaunchAborted(Exception):
+    """A stop() won the race against a launch parked pre-spawn."""
+
+
+async def _bump_updated_at(task_id: str) -> None:
+    """Refresh the task's staleness clock (the reaper's signal)."""
+    try:
+        async with async_session() as db:
+            task = await db.get(Task, task_id)
+            if task is not None:
+                task.updated_at = datetime.now(UTC).isoformat()
+                await db.commit()
+    except Exception:
+        logger.debug('Failed to bump updated_at for %s', task_id, exc_info=True)
+
+
+async def _post_task_notice(task_id: str, kind: str) -> None:
+    """Persist + broadcast a launch-phase notice (role ``notice``).
+
+    Same carrier and shape as the backend-authored transcript notices
+    (``app.ai.unseen_images`` — JSON ``{kind}`` content the frontend
+    localizes via ``NoticeBanner``), posted from the LAUNCH: the waits
+    it explains happen before any session exists. Also bumps
+    ``updated_at`` so the stall reaper's clock stays honest while the
+    launch parks.
+    """
+    notice = json.dumps({'kind': kind})
+    try:
+        async with async_session() as db:
+            seq = await get_next_seq(db, task_id)
+            db.add(
+                TaskMessage(
+                    task_id=task_id,
+                    role=NOTICE_ROLE,
+                    content=notice,
+                    seq=seq,
+                )
+            )
+            task = await db.get(Task, task_id)
+            if task is not None:
+                task.updated_at = datetime.now(UTC).isoformat()
+            await db.commit()
+        await event_bus.emit(
+            'task_message',
+            {
+                'task_id': task_id,
+                'role': NOTICE_ROLE,
+                'content': notice,
+            },
+        )
+    except Exception:
+        logger.warning(
+            'Failed to post launch notice for %s', task_id, exc_info=True
+        )
 
 
 class ClaudeCodeBackend(AIAgentBackend):
@@ -37,6 +98,13 @@ class ClaudeCodeBackend(AIAgentBackend):
         # ones a stop asked to drop (``run`` checks before spawning).
         self._launching: set[str] = set()
         self._cancelled: set[str] = set()
+        # Per-task stop signal for a launch parked in a pre-spawn wait
+        # (dependency-install join, shared-venv build). stop() sets it
+        # so the parked run() unwinds NOW — releasing its agent slot —
+        # instead of whenever the wait returns (observed: never, on a
+        # machine whose package index hangs; each stopped attempt
+        # leaked one of the two default slots until a restart).
+        self._launch_aborts: dict[str, asyncio.Event] = {}
 
     @property
     def _in_flight(self) -> int:
@@ -83,12 +151,29 @@ class ClaudeCodeBackend(AIAgentBackend):
     ) -> bool:
         if task_id in self._sessions and self._sessions[task_id].running:
             return False
-        # A run waiting for a slot holds its task: the orphan reconciler
-        # must not launch it a second time (``app.task_owners``).
-        with task_owners.holding(task_id):
-            await self._slots.acquire()
+        # The launch is abortable from the SLOT WAIT on: a stop that
+        # arrives while this run is queued for an agent slot must
+        # unwind it (observed live: stopped slot-waiting tasks stayed
+        # PENDING and sprang to life minutes later when a slot freed —
+        # a stopped task coming back is worse than the leak). The
+        # acquire is abandoned without a release (none was taken).
         self._launching.add(task_id)
+        abort = asyncio.Event()
+        self._launch_aborts[task_id] = abort
         try:
+            # A run waiting for a slot holds its task: the orphan
+            # reconciler must not launch it a second time.
+            with task_owners.holding(task_id):
+                try:
+                    await self._await_abortable(self._slots.acquire(), abort)
+                except _LaunchAborted:
+                    logger.info(
+                        'Task %s was stopped while waiting for an agent slot',
+                        task_id[:8],
+                    )
+                    self._launching.discard(task_id)
+                    self._cancelled.discard(task_id)
+                    return False
             # Notify caller that semaphore was acquired (e.g. to
             # transition task status).  Return False to abort.
             if on_start is not None:
@@ -98,11 +183,23 @@ class ClaudeCodeBackend(AIAgentBackend):
                     self._slots.release()
                     return False
 
-            # Skill scripts may import their requirements — join the
-            # deferred boot-time dep install before the agent starts
-            # (no-op once installs finish; SERVING never waits, only
-            # task launches do).
-            await skills_sync.wait_deps_ready()
+            # Pre-spawn waits are ABORTABLE by a stop: the launch's
+            # one environment wait (the shared venv DIRECTORY — B';
+            # the pip/uv bootstrap and skill deps are EnvPrepare's
+            # background work and are deliberately NOT waited for
+            # here) races stop()'s abort event, so a parked launch
+            # unwinds and releases its slot instead of leaking it.
+            # Everything else between here and the spawn stays a
+            # plain await — see _await_abortable for why the spawn
+            # itself must never be inside an abortable step.
+            env_wait = not workspace_manager.venv_dir.exists()
+            if env_wait:
+                # Cold install: uv venv may need to fetch a Python.
+                # Tell the user WHY nothing seems to happen — a
+                # "running" task with zero output for minutes is what
+                # made users press Stop on perfectly healthy installs.
+                await _post_task_notice(task_id, 'env_downloading')
+            aborted = False
 
             # Which ads skill this task gets is decided from the store's
             # binding, not left to the agent: a store bound to an ads
@@ -149,12 +246,29 @@ class ClaudeCodeBackend(AIAgentBackend):
                             task_id,
                         )
 
+            # The venv DIRECTORY (local, fast; guarded + typed when
+            # uv must download a managed Python). Wait for it HERE,
+            # where a stop can abort the wait; progress made by the
+            # download bumps the task's liveness (the reaper's launch
+            # backstop then fires only on true no-progress), and
+            # ``AgentSession.start()`` calls ``ensure_init()`` again —
+            # idempotent — so ``retry_without_resume`` and every other
+            # ``start()`` caller keep today's path.
+            if not aborted and env_wait:
+                try:
+                    await self._await_abortable(
+                        self._ensure_venv_with_liveness(task_id), abort
+                    )
+                except _LaunchAborted:
+                    aborted = True
+
             # A stop that arrived while this launch was still preparing
-            # (skill deps, workspace copy) found no session to stop, so it
-            # left this note; honour it instead of spawning (observed: a
-            # task stopped and deleted mid-launch got an agent that ran on
-            # for minutes with no row, which nothing could stop).
-            if task_id in self._cancelled:
+            # (skill deps, workspace copy, venv) found no session to
+            # stop, so it left this note (and set the abort event);
+            # honour it instead of spawning (observed: a task stopped
+            # and deleted mid-launch got an agent that ran on for
+            # minutes with no row, which nothing could stop).
+            if aborted or task_id in self._cancelled:
                 self._cancelled.discard(task_id)
                 self._launching.discard(task_id)
                 logger.info(
@@ -209,6 +323,11 @@ class ClaudeCodeBackend(AIAgentBackend):
             self._cancelled.discard(task_id)
             self._slots.release()
             raise
+        finally:
+            # The abort event's job ends with the try: past this point
+            # either the session exists (stop() takes the session path)
+            # or run() has returned.
+            self._launch_aborts.pop(task_id, None)
 
         async def _release_on_done():
             """Wait for the session to finish, persist session_id,
@@ -247,6 +366,68 @@ class ClaudeCodeBackend(AIAgentBackend):
 
         asyncio.create_task(_release_on_done())
         return True
+
+    async def _ensure_venv_with_liveness(self, task_id: str):
+        """``ensure_init()`` with the launch's liveness tied to the
+        environment download's progress: while the venv build moves
+        (proc_guard's progress timestamp advances), the task's
+        ``updated_at`` is bumped — so a slow-but-working download is
+        never reaped, and the 20-min launch backstop fires only on a
+        true no-progress wedge."""
+
+        async def _watch():
+            seen = proc_guard.last_progress_at
+            while True:
+                await asyncio.sleep(30)
+                if proc_guard.last_progress_at != seen:
+                    seen = proc_guard.last_progress_at
+                    await _bump_updated_at(task_id)
+
+        watcher = asyncio.create_task(_watch())
+        try:
+            await workspace_manager.ensure_init()
+        finally:
+            watcher.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await watcher
+
+    async def _await_abortable(self, step, abort: asyncio.Event):
+        """Await a pre-spawn launch step; raise ``_LaunchAborted`` if
+        stop() wins the race.
+
+        Only WAITS belong here — a dependency-install join, the venv
+        lock — never the CLI spawn itself. Cancelling the step is safe
+        for exactly that reason: the boot-time install runs under
+        ``asyncio.shield`` (a cancelled join leaves it running for the
+        next task), and a cancelled venv wait just stops waiting (the
+        lock releases; any ``uv venv`` child it was watching is left
+        to finish or be bounded by the launch-phase hang guard). The
+        subprocess spawn MUST NOT be abortable: on Windows the CLI
+        child is born ``CREATE_SUSPENDED`` and only resumes after job
+        assignment — a cancellation landing between spawn and
+        assignment would freeze-orphan the child.
+        """
+        work = asyncio.ensure_future(step)
+        stopper = asyncio.ensure_future(abort.wait())
+        try:
+            done, _pending = await asyncio.wait(
+                {work, stopper}, return_when=asyncio.FIRST_COMPLETED
+            )
+            if work in done:
+                return work.result()
+            work.cancel()
+            try:
+                await work
+            except (asyncio.CancelledError, Exception):
+                pass
+            raise _LaunchAborted()
+        finally:
+            if not stopper.done():
+                stopper.cancel()
+                try:
+                    await stopper
+                except asyncio.CancelledError:
+                    pass
 
     async def retry_without_resume(self, task_id: str) -> bool:
         """Restart a just-finished session fresh, with no
@@ -397,6 +578,16 @@ class ClaudeCodeBackend(AIAgentBackend):
         if not session or not session.running:
             if task_id in self._launching:
                 self._cancelled.add(task_id)
+                # Wake a launch parked in a pre-spawn wait (deps
+                # install / venv build) so it unwinds and releases its
+                # agent slot NOW. Without this the parked run() only
+                # noticed the cancellation after the wait returned —
+                # observed never, on a machine whose package index
+                # hangs — and every stopped attempt leaked one of the
+                # two default slots until a server restart.
+                abort = self._launch_aborts.get(task_id)
+                if abort is not None:
+                    abort.set()
                 return True
             return False
         await session.stop()
