@@ -512,9 +512,9 @@ _SETTINGS_ACTIONS = (
                 'description': (
                     'update: the keys to set, as the UI sends them — '
                     'auth_required, browser_headless, '
-                    'max_agent_concurrency, default_schedule_phase_mode, '
-                    'default_schedule_timezone, telemetry_enabled, '
-                    'skills_auto_sync_enabled, task_retention_days.'
+                    'max_agent_concurrency, default_schedule_timezone, '
+                    'telemetry_enabled, skills_auto_sync_enabled, '
+                    'task_retention_days.'
                 ),
                 'additionalProperties': True,
             },

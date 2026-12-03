@@ -368,7 +368,10 @@ export function SchedulePlanPanel({
           className="border-t border-gray-100 px-4 py-3 text-xs text-gray-500"
           data-testid="schedule-fanout-serial"
         >
-          {t('schedules.plan.fanoutSerial')}
+          <span className="font-medium text-gray-700">
+            {t('schedules.fanoutSerial')}
+          </span>{' '}
+          {t('schedules.fanoutSerialDescription')}
         </div>
       )}
 

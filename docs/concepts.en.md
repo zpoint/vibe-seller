@@ -45,7 +45,7 @@ There are two scopes — the only choice you need to think about up front. Pick 
 
 The app says it itself: "This is the cross-store task list. These tasks have a general web browser for public pages (search, tracking/logistics) plus email and messaging — but not a specific store's backend."
 
-**Auto / Review** — the picker in the task footer: **Auto** means "Skip review, run immediately", **Review** means "Draft a plan, run after approval". The switch changes only that task, not your default; what new tasks start in is set in **Settings → General → Task Defaults → Default Execution Mode**. For anything hard to roll back — bid changes, budget moves, bulk listing changes — review first. After reading the plan, hit **Confirm & Execute**, or **Request Changes** to keep talking.
+**Auto / Review** — the switch in the task footer: **Auto** runs automatically, **Review** runs after you approve the plan. The switch changes only that task, not your default; what new tasks start in is set in **Settings → General → Task Defaults → Execution mode**. For anything hard to roll back — bid changes, budget moves, bulk listing changes — review first. After reading the plan, hit **Confirm & Execute**, or **Request Changes** to keep talking.
 
 A **parent task and its sub-tasks** form a tree: the parent decides what needs doing and merges the findings, the children do the in-store work. When the parent finishes dispatching it doesn't complete — it parks in **Waiting** until every child has ended, then closes itself with a combined summary of the results. The default shape is one sub-task per store; different country sites of one store are handled inside that same sub-task rather than split up. Deleting a parent deletes the whole tree.
 
@@ -57,9 +57,9 @@ Day-to-day usage: [Tasks](using-tasks.en.md#two-scopes-where-you-create-a-task-d
 
 Turns a one-off sentence into “do this every Monday”. A schedule creates ordinary tasks when it fires and keeps their history attached to itself.
 
-A store-bound schedule fires exactly one task. An **All Stores** schedule picks its shape once, when you create it: **Fan out (one task per store)** or **Single (one task)**, with an optional **Run stores one at a time** so no two shops share the browser at the same moment.
+A store-bound schedule fires exactly one task. An **All Stores** schedule fires one task by default; when you create it, you can tick **One task for each store** under **Advanced**, and then **Run in order** to finish one store before starting the next.
 
-Schedules you create yourself **run automatically by default**: when due, they run your instructions directly. Tick **Let me review the plan before it runs** and the AI writes a plan first; it runs only after you press **Approve** (in the bar at the top of the app or on the schedule's page), and every later fire follows that plan. Approval never expires.
+Schedules you create yourself **run automatically by default**: when due, they run your instructions directly. Switch **Execution mode** to **Review** and the AI writes a plan first; it runs only after you press **Approve** (in the bar at the top of the app or on the schedule's page), and every later fire follows that plan. Approval never expires.
 
 What suits a schedule and how to review or revise its plan: [Schedules](schedules.en.md#review-the-plan-first-optional).
 

@@ -16,6 +16,7 @@ import { isAwaitingUser } from '../handlers/composerGate'
 import { ScheduleList } from '../components/ScheduleList'
 import { ScheduleDetailView } from '../components/ScheduleDetailView'
 import { EditScheduleModal } from '../components/EditScheduleModal'
+import { ModeSwitch } from '../components/ModeSwitch'
 import { SubtaskList } from '../components/SubtaskList'
 import { MobileMenuButton } from '../components/MobileMenuButton'
 import { getUI, hasProgressingTask } from '../taskStates'
@@ -702,9 +703,6 @@ export function TasksView({
                 {/* Mode picker: Auto vs. Review plan first */}
                 {getUI(selectedTask.status).showModeToggle && (() => {
                   const planMode = selectedTask.plan_mode
-                  const description = planMode
-                    ? t('tasks.modePlanDesc')
-                    : t('tasks.modeAutoDesc')
                   const setMode = (newVal: boolean) => {
                     if (newVal === planMode) return
                     const id = selectedTask.id
@@ -716,27 +714,7 @@ export function TasksView({
                     })
                   }
                   return (
-                    <div className="flex items-center gap-1.5 flex-shrink-0">
-                      <div aria-busy={busy('mode')} className={`inline-flex items-center rounded-md border border-gray-200 bg-gray-50 p-0.5${busyCls('mode')}`}>
-                        <button
-                          type="button"
-                          aria-pressed={!planMode}
-                          onClick={() => setMode(false)}
-                          className={`px-2 py-0.5 text-xs rounded transition-colors ${!planMode ? 'bg-white text-gray-800 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
-                        >
-                          {t('tasks.modeAuto')}
-                        </button>
-                        <button
-                          type="button"
-                          aria-pressed={planMode}
-                          onClick={() => setMode(true)}
-                          className={`px-2 py-0.5 text-xs rounded transition-colors ${planMode ? 'bg-white text-gray-800 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
-                        >
-                          {t('tasks.modePlan')}
-                        </button>
-                      </div>
-                      <span className="text-[11px] text-gray-400 hidden md:inline">{description}</span>
-                    </div>
+                    <ModeSwitch planMode={planMode} onChange={setMode} busy={busy('mode')} compact />
                   )
                 })()}
                 <TaskUsageMeter usage={selectedTask} />

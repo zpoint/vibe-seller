@@ -48,8 +48,8 @@ always covers the **previous calendar month**, so any of the first few days work
 
 Click **Create**. From then on it runs these instructions on the 1st of every
 month at 09:30 (export order lines → summarise by SKU → post to the group). To
-read the AI's plan before it starts, tick **Let me review the plan before it
-runs** — see [Review the plan first](schedules.md#review-the-plan-first-optional).
+read the AI's plan before it starts, switch **Execution mode** to **Review** —
+see [Review the plan first](schedules.md#review-the-plan-first-optional).
 
 You don't restate "last month" each time: on every fire it works out the previous
 calendar month from the date then. Exporting Amazon reports is something the
@@ -60,11 +60,11 @@ to teach it.
 ## 3. Several stores: one schedule each
 
 Per-store schedules are the clearest way to do reports: create a "Monthly sales
-report" under each store and each posts its own files to the group. **All Stores ·
-Fan out** covers every store in one schedule too, but each store's task sends its
+report" under each store and each posts its own files to the group. **All Stores** with
+**One task for each store** ticked covers every store in one schedule too, but each store's task sends its
 own files, so the group gets N messages — with many stores, separate schedules
 read better. Scopes are compared in
-[Two scopes and the execution modes](schedules.md#two-scopes-and-the-execution-modes).
+[Which scope to pick](schedules.md#which-scope-to-pick).
 
 ## What you get after it runs
 

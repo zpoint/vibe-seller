@@ -4,7 +4,7 @@ import { api } from '../api'
 import { sendEvent } from '../lib/telemetry'
 import { FrontendEvent } from '../lib/telemetryEvents'
 import type { Schedule } from '../types'
-import { FanoutSerialToggle } from './FanoutSerialToggle'
+import { ScheduleAdvanced } from './ScheduleAdvanced'
 import {
   ScheduleForm,
   type ScheduleFormState,
@@ -123,8 +123,14 @@ export function EditScheduleModal({
           onChange={setForm}
           savedReviewPlan={!!schedule.plan_mode}
         />
+        {/* The mode is fixed at creation; only a fanout has something
+            left to set here. */}
         {fansOut && (
-          <FanoutSerialToggle checked={fanoutSerial} onChange={setFanoutSerial} />
+          <ScheduleAdvanced
+            fanout
+            serial={fanoutSerial}
+            onSerialChange={setFanoutSerial}
+          />
         )}
         <div className="px-6 py-4 border-t border-gray-200 flex justify-end gap-3">
           <button

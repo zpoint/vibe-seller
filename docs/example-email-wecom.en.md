@@ -24,7 +24,8 @@ Setup takes about 10 minutes; after that it runs every day by itself.
 If the mailbox belongs to one store (a store's customer-service address, say),
 decide that up front: link it to that store and create the schedule under that
 store too. A shared inbox (purchasing and operations both use it) stays
-unlinked, and the schedule runs as **All Stores · Single (one task)**.
+unlinked, and the schedule goes under **All Stores**, one task per run (the
+default).
 
 ## 1. Add the group bot
 
@@ -79,15 +80,15 @@ inbox isn't tied to a store), switch to the **Scheduled** sub-tab and click
 zone you work in — the schedule fires in that zone, whatever timezone the server
 is in.
 
-**Mode**: choose **Single (one task)**. A shared inbox belongs to no store, so one
-task reading the whole mailbox is enough; **Fan out** would create a task per
-store and read the same mail several times.
+**Advanced**: leave it as is — one task. A shared inbox belongs to no store, so one
+task reading the whole mailbox is enough; **One task for each store** would
+create a task per store and read the same mail several times.
 
-![The New Schedule form: description, every day 09:00, mode set to Single](images/example-email-schedule_en.png)
+![The New Schedule form: description, every day 09:00, Advanced left as is](images/example-email-schedule_en.png)
 
 Click **Create**. From then on it runs these instructions every day at 09:00 —
-nothing to confirm. To read and approve a plan first, tick **Let me review the
-plan before it runs** — see
+nothing to confirm. To read and approve a plan first, switch **Execution mode**
+to **Review** — see
 [Review the plan first](schedules.md#review-the-plan-first-optional).
 
 ## What you get after it runs

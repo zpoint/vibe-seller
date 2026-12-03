@@ -95,39 +95,30 @@ def _check(error: str | None) -> None:
         raise HTTPException(status_code=400, detail=error)
 
 
-async def _resolve_phase_mode(
-    db: AsyncSession,
+def _resolve_phase_mode(
     store_id: str | None,
     requested: str | None,
 ) -> str:
     """Pick the phase_mode for a new schedule.
 
-    Precedence:
     - Store-bound schedule (``store_id`` set) → always ``'single'``.
     - Client passed a user-selectable mode → honor it.
-    - Fall back to ``AppSettings.default_schedule_phase_mode``.
-    - Fall back to ``PhaseMode.FANOUT``.
+    - Otherwise ``'single'``: one task per fire, as the create form
+      sends unless "one task for each store" is ticked.
 
     Rejects ``'two_phase'`` from clients (system seeds use it directly).
     """
-    if store_id is not None:
+    if store_id is not None or requested is None:
         return PhaseMode.SINGLE.value
-
-    if requested is not None:
-        if requested not in USER_SELECTABLE_PHASE_MODES:
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    f'Invalid phase_mode: {requested}. '
-                    f'Must be one of {sorted(USER_SELECTABLE_PHASE_MODES)}'
-                ),
-            )
-        return requested
-
-    row = await db.get(AppSettings, 'default_schedule_phase_mode')
-    if row and row.value in USER_SELECTABLE_PHASE_MODES:
-        return row.value
-    return PhaseMode.FANOUT.value
+    if requested not in USER_SELECTABLE_PHASE_MODES:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f'Invalid phase_mode: {requested}. '
+                f'Must be one of {sorted(USER_SELECTABLE_PHASE_MODES)}'
+            ),
+        )
+    return requested
 
 
 async def _enrich_response(
@@ -228,7 +219,7 @@ async def create_schedule(
         if not store:
             raise HTTPException(status_code=404, detail='Store not found')
 
-    phase_mode = await _resolve_phase_mode(db, data.store_id, data.phase_mode)
+    phase_mode = _resolve_phase_mode(data.store_id, data.phase_mode)
 
     validate_finalize_description(
         data.finalize_description, data.store_id, phase_mode
