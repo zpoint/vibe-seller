@@ -37,42 +37,42 @@ to the **Scheduled** sub-tab and click **New Schedule**.
 > or that are missing a main image or required attributes. List them by SKU with
 > the cause and a suggested action, and send the result to the "Ops group" bot.
 
-Leave "this store" as it is in the description: each task Fan out creates is bound
+Leave "this store" as it is in the description: each per-store task is bound
 to one store, so that's the store the AI reads.
 
 **Frequency**: every 1 weeks, **Day of Week** "Tuesday", **At time** 10:00;
 **Timezone** your own zone — the schedule fires in that zone.
 
-**Mode**: choose **Fan out (one task per store)**.
+**Advanced**: open it and tick **One task for each store**.
 
-![The New Schedule form: every 1 week Tuesday 10:00, mode set to Fan out](images/example-listing-schedule_en.png)
+![The New Schedule form: every 1 week Tuesday 10:00, One task for each store ticked under Advanced](images/example-listing-schedule_en.png)
 
 Click **Create**. Every fire runs your instructions directly; to approve a plan
-first, tick **Let me review the plan before it runs** — see
+first, switch **Execution mode** to **Review** — see
 [Review the plan first](schedules.md#review-the-plan-first-optional).
 
-## 2. Tick "Run stores one at a time" when every store logs in to the same portal
+## 2. Tick "Run in order" when every store logs in to the same portal
 
-**Fan out** runs the batch's stores in parallel by default. When every store has
-to sign in to the same platform, parallel runs push the browser profiles on one
-machine against each other — tick **Run stores one at a time** and each store
-finishes before the next starts, and a store that fails in the middle doesn't
+With **One task for each store**, the batch's stores run in parallel by default.
+When every store has to sign in to the same platform, parallel runs push the
+browser profiles on one machine against each other — tick **Run in order** and
+each store finishes before the next starts, and a store that fails in the middle doesn't
 stop the ones after it. The screenshot above doesn't have it ticked: when each
 store has its own separate browser, parallel runs don't push each other out and
 you can leave it alone.
 
 The full comparison of scopes and modes:
-[Two scopes and the execution modes](schedules.md#two-scopes-and-the-execution-modes).
+[Which scope to pick](schedules.md#which-scope-to-pick).
 
 ## 3. You don't have to arrange the cross-store list
 
 Merging the stores at the end is something the AI plans for itself: it registers a
-**finalize step** for this schedule, shown in the plan panel as "**Finalize step
-(registered by the agent)**" with the text it intends to merge by. When the time
+**summary step** for this schedule, shown in the plan panel as "**Summary step**"
+with the text it intends to merge by. When the time
 comes, the system adds one more task — it takes no store browser — that combines
 the stores' results into the overall report. No action on your side.
 
-![The schedule detail: plan Ready, the finalize step registered by the agent, runs grouped by store](images/example-listing-runs_en.png)
+![The schedule detail: plan Ready, a summary step, runs grouped by store](images/example-listing-runs_en.png)
 
 Runs are grouped by store: one entry per store, and the merge task sits in the
 **System** group because it isn't bound to any store.
@@ -108,7 +108,7 @@ session). Open that store's browser from the web UI, confirm you can get in, the
 **Re-run** that record.
 
 **Can it check only some of the stores?**
-Not today: **Fan out** creates a task for **every** store on this server, with no
+Not today: **One task for each store** creates a task for **every** store on this server, with no
 exceptions. If it's always the same few stores you care about, create a store
 schedule under each of those stores instead.
 

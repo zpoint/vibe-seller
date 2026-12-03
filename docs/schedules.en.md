@@ -1,5 +1,5 @@
 ---
-description: "Scheduled tasks: frequency and timezone choices, store schedules vs All-Stores schedules (Fan out / Single), optional plan review, pause and Run-now, run history, and cross-run memory."
+description: "Scheduled tasks: frequency and timezone choices, store schedules vs All-Stores schedules (one task / one task for each store), optional plan review, pause and Run-now, run history, and cross-run memory."
 ---
 
 # Scheduled Tasks
@@ -17,48 +17,49 @@ create it decides its scope** — [Tasks](using-tasks.md) explains the two scope
 - Created **with a store selected** — the modal is titled "New Schedule for
   {store}"; each fire creates one task for that store, using that store's
   browser and memory;
-- Created **with no store selected** (All Stores scope) — you get an extra
-  **Mode** choice, covered in the next section.
+- Created **with no store selected** (All Stores scope) — each fire is one task
+  by default, and the form gains an **Advanced** section, covered in the next
+  section.
 
 Write what the AI should do on each recurring basis (the subtitle asks "What
 should the AI do on a recurring basis?" — phrase it like a [task
 description](using-tasks.md#creating-a-task)), pick the frequency and time,
 submit.
 
-![The New Schedule form: frequency, at-time, timezone, and — in the All Stores scope — the execution mode with "Run stores one at a time"](images/schedules-app-new-modal_en.png)
+![The New Schedule form: frequency, at-time, timezone, execution mode, and — in the All Stores scope — the Advanced section opened](images/schedules-app-new-modal_en.png)
 
-## Two scopes and the execution modes
+## Which scope to pick
 
-| | Store schedule | All Stores · **Fan out** | All Stores · **Single** |
+| | Store schedule | All Stores (default) | All Stores · **One task for each store** ticked |
 |---|---|---|---|
-| Per fire | **1 task** for that store | **one task per store**, fired in parallel | exactly **1 task**, bound to no store |
-| Browser | That store's Ziniao / Chrome profile | Each store task uses its own store's browser | The generic web browser (public pages, email, chat messages); store-backend work is split into sub-tasks by the agent |
-| Good for | One shop's reports or ad patrols | Every store doing the same job: weekly ad audit, listing patrol | Work that spans or sits outside stores: a shared mailbox, cross-store summaries |
+| Per fire | **1 task** for that store | exactly **1 task**, bound to no store | **one task per store**, in parallel — or one after another with **Run in order** |
+| Browser | That store's Ziniao / Chrome profile | The generic web browser (public pages, email, chat messages); store-backend work is split into sub-tasks by the agent | Each store task uses its own store's browser |
+| Good for | One shop's reports or ad patrols | Work that spans or sits outside stores: a shared mailbox, cross-store summaries | Every store doing the same job: weekly ad audit, listing patrol |
 
-Fan-out schedules have two optional behaviors:
+Under **Advanced**, tick **One task for each store** and at each run every store
+does your instructions on its own. Two options come with it:
 
-- **Run stores one at a time** — the batch's store tasks line up and run one
-  after another instead of sharing browsers at the same moment. Use it when
-  every store logs into the same marketplace portal: on one machine the Ziniao
-  profiles crowd into one client, and two stores driving the same portal at
-  once starve each other. Unchecked, the stores run in parallel. One store
+- **Run in order** — finish one store before starting the next, instead of
+  running them all at once. Use it when every store logs into the same
+  marketplace portal: on one machine the Ziniao profiles crowd into one client,
+  and two stores driving the same portal at once starve each other. One store
   failing does not block the rest of the line;
-- **Finalize step** — when the job needs a single cross-store summary after
+- **Summary step** — when the job needs a single cross-store summary after
   every store finishes, the AI registers it while authoring the plan (the plan
-  panel then shows "Finalize step (registered by the agent)"). Once the whole
+  panel then shows "Summary step"). Once the whole
   batch is done, the system automatically runs one extra store-less task that
   receives every store's results and merges them into the overall report.
   Nothing for you to do — just read it in the run history.
 
-![A fan-out schedule with serial runs: the plan panel shows "stores run one at a time" and the finalize step; runs are grouped per store](images/schedules-app-fanout-serial_en.png)
+![A schedule with one task for each store, run in order: the plan panel shows "Run in order" and the summary step; runs are grouped per store](images/schedules-app-fanout-serial_en.png)
 
 ## Review the plan first (optional)
 
-A new schedule is **automatic** by default: when it's due, it runs your
-instructions directly — nothing to confirm.
+A new schedule's **Execution mode** is **Auto** by default: when it's due, it
+runs your instructions directly — nothing to confirm.
 
-If you'd like to see how the AI plans to do it first, tick **Let me review the
-plan before it runs** when you create it:
+If you'd like to see how the AI plans to do it first, switch **Execution mode**
+to **Review** when you create it:
 
 - Right after creation the AI writes a plan (status **Planning**); when it's
   done the status becomes **Needs your approval**, and a bar appears at the
@@ -77,9 +78,9 @@ plan before it runs** when you create it:
 - If writing the plan fails, the status shows **Plan failed** with the reason;
   press **Try again**.
 
-You can switch review on or off any time under **Edit**: switched on, it needs
-an approved plan before it runs again; switched off, the plan is dropped and it
-runs your instructions directly.
+You can change **Execution mode** any time under **Edit**: switched to
+**Review**, it needs an approved plan before it runs again; switched back to
+**Auto**, the plan is dropped and it runs your instructions directly.
 
 ## Frequency and timezone
 
@@ -95,11 +96,9 @@ Schedule Defaults → Default Schedule Timezone**.
 
 ## Defaults
 
-**Settings → General → Schedule Defaults** controls two things: the default
-timezone above, and **Default Mode** — whether a new *All Stores* schedule
-starts with **Fan out (one task per store)** or **Single (one task)**
-pre-selected. (The default Auto/Review choice for one-off tasks lives next door
-under **Task Defaults → Default Execution Mode**.)
+**Settings → General → Schedule Defaults** holds the default timezone above.
+(The default Auto/Review choice for one-off tasks lives next door under
+**Task Defaults → Execution mode**.)
 
 ## Pause, resume, Run Now
 
@@ -140,15 +139,16 @@ maintains this per task type on its own.
 | What you want | How to set it up |
 |---|---|
 | Export yesterday's sales report for this shop at 9:00 every morning | Schedule under the store, every 1 day at 09:00 |
-| A weekly ad audit of every store, plus one merged summary | No store, **Fan out** + **Run stores one at a time**; the finalize step gets registered by the AI in the plan |
-| Sweep the shared inbox hourly: reply where due, file what matters | No store, **Single**, every 1 hour |
+| A weekly ad audit of every store, plus one merged summary | No store, **One task for each store** + **Run in order**; the summary step gets registered by the AI in the plan |
+| Sweep the shared inbox hourly: reply where due, file what matters | No store, Advanced left as is, every 1 hour |
 
 ## Limits and gotchas
 
-- **Mode and store binding are fixed at creation.** You can't convert a store
-  schedule into an All-Stores one later — delete it and create it again;
-- A **Fan out** schedule creates a task for **every store on this server** per
-  fire — with many stores, mind concurrency and token spend;
+- **Store binding and One task for each store are fixed at creation.** You
+  can't convert a store schedule into an All-Stores one later — delete it and
+  create it again;
+- With **One task for each store**, every fire creates a task for **every store
+  on this server** — with many stores, mind concurrency and token spend;
 - A schedule with plan review but no approved plan yet skips its fires and
   refuses Run Now;
 - **A fired run never waits for an answer.** Nobody is at the screen when a
