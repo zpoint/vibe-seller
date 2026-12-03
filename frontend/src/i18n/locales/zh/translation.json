@@ -1590,5 +1590,14 @@
         "LoginRequired": "客户端未登录，自动登录也没成功。请核对 HubStudio 的 APP ID / APP Secret / 团队ID（客户端「开发者中心」→「浏览器&云手机API」取前两项，「用户中心」→「团队信息」取团队ID），或打开 HubStudio 客户端登录后再点「重试」。"
       }
     }
+  },
+  "markdownTable": {
+    "fullscreen": "全屏查看",
+    "copy": "复制",
+    "copied": "已复制",
+    "copyFailed": "复制失败",
+    "download": "下载 Excel",
+    "close": "关闭",
+    "fileName": "表格"
   }
 }
