@@ -30,6 +30,7 @@ from app.models.task_message import TaskMessage
 from app.schedule_plan_review import record_plan_proposal
 from app.task_outcome import apply_outcome, resolve_outcome
 from app.task_states import TaskStatus
+from app.task_status_cas import save_plan_if_planning
 from tests.workflow.db_calls import wait_db_idle
 
 # Real asyncio.sleep — never affected by fast_polling monkeypatch
@@ -664,15 +665,12 @@ class FakeAgent(AIAgentBackend):
             for tc in scenario.tool_calls:
                 await self._create_message(task_id, 'tool_use', json.dumps(tc))
 
-        # Save plan
+        # Save plan — the same write the real ExitPlanMode hook makes
+        # (``save_plan_if_planning``): a task that already finished is
+        # not reopened, and the agent stops (the hook denies).
         async with _db.async_session() as db:
-            task = await db.get(Task, task_id)
-            if not task:
+            if not await save_plan_if_planning(db, task_id, scenario.plan):
                 return
-            task.plan = scenario.plan
-            task.status = TaskStatus.PLANNED
-            task.updated_at = datetime.now(UTC).isoformat()
-            await db.commit()
 
         await self._create_message(task_id, 'plan', scenario.plan)
 
@@ -698,13 +696,8 @@ class FakeAgent(AIAgentBackend):
                 session._plan_approval_event.clear()
                 revised = f'{scenario.plan}\n\n(revised #{replan_count})'
                 async with _db.async_session() as db:
-                    task = await db.get(Task, task_id)
-                    if not task:
+                    if not await save_plan_if_planning(db, task_id, revised):
                         return
-                    task.plan = revised
-                    task.status = TaskStatus.PLANNED
-                    task.updated_at = datetime.now(UTC).isoformat()
-                    await db.commit()
                 await self._create_message(task_id, 'plan', revised)
                 if replan_count >= 3:
                     return  # Safety cap

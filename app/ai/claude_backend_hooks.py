@@ -468,7 +468,18 @@ class _HookMixin:
         # Read once: the task's mode can change while the session runs
         # (``set_auto_approve_plan``), and saving and deciding must agree.
         auto = self.auto_approve_plan
-        await self._save_design_plan(plan_text, waits_for_approval=not auto)
+        if not await self._save_design_plan(
+            plan_text, waits_for_approval=not auto
+        ):
+            # The task already finished (a schedule planner whose plan
+            # was handed over, a stopped task): nothing to approve or
+            # hand over, and nothing this session may reopen.
+            await self._send_control_response(
+                request_id,
+                'deny',
+                message='This task has already finished; stop here.',
+            )
+            return
 
         # No validation of the plan's WORDING here, deliberately. A
         # substring check on the plan text used to deny ExitPlanMode for

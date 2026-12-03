@@ -114,9 +114,10 @@ class Schedule(Base):
     plan_status: Mapped[str] = mapped_column(
         String(16), nullable=False, default='none'
     )
-    # Monotonic plan commit counter. Bumped on every successful
-    # ExitPlanMode approval. Also serves as the optimistic-lock
-    # token for PUT (clients send If-Match: <plan_version>).
+    # Monotonic plan counter: bumped on every proposal (the planner's
+    # hand-off) and every approval, so one planned-and-approved plan
+    # reads 2. Also the optimistic-lock token for PUT and for
+    # approve / request-changes (clients send the version they read).
     plan_version: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0
     )
