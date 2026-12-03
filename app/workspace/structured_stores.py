@@ -36,23 +36,14 @@ def _collect_store_tree(
     empty entry, never an exception.
     """
     entries: list[dict] = []
-    if not base_dir.is_dir():
-        return entries
-    try:
-        store_paths = sorted(base_dir.iterdir())
-    except OSError as exc:
-        if not isinstance(exc, FileNotFoundError):
-            _report(errors, section, base_dir, root, exc)
-        return entries
-    for store_path in store_paths:
-        if not store_path.is_dir() or store_path.name.startswith('.'):
-            continue
+    for store_path, readable in _store_dirs(root, base_dir, section, errors):
         files = []
 
         def _unreadable(exc: OSError, _sp=store_path) -> None:
             _report(errors, section, _sp, root, exc)
 
-        for f in walk_files(store_path, on_unreadable=_unreadable):
+        walked = walk_files(store_path, _unreadable) if readable else []
+        for f in walked:
             if '.git' in f.parts:
                 continue
             rel = f.relative_to(root)
@@ -74,6 +65,41 @@ def _collect_store_tree(
             'has_content': any(f['has_content'] for f in files),
         })
     return entries
+
+
+def _store_dirs(
+    root: Path, base_dir: Path, section: str, errors: list[dict]
+) -> list[tuple[Path, bool]]:
+    """The ``<slug>`` dirs under ``base_dir``, each with ``readable``.
+
+    Every probe sits behind a boundary. When a parent cannot be
+    traversed (no execute bit, an ACL, an antivirus lock), ``stat``
+    fails and pathlib RAISES instead of answering False. So a base dir
+    that cannot be probed or listed is reported and yields nothing,
+    and a store dir that cannot be probed is reported and still
+    returned (``readable=False``): the page shows the store, empty,
+    with its error, and every other store as usual.
+    """
+    try:
+        if not base_dir.is_dir():
+            return []
+        candidates = sorted(base_dir.iterdir())
+    except OSError as exc:
+        if not isinstance(exc, FileNotFoundError):
+            _report(errors, section, base_dir, root, exc)
+        return []
+    out: list[tuple[Path, bool]] = []
+    for path in candidates:
+        if path.name.startswith('.'):
+            continue
+        try:
+            if path.is_dir():
+                out.append((path, True))
+        except OSError as exc:
+            if not isinstance(exc, FileNotFoundError):
+                _report(errors, section, path, root, exc)
+                out.append((path, False))
+    return out
 
 
 def _report(
@@ -114,17 +140,9 @@ def _collect_store_data_tree(
     folder on expand (``list_run_data_folder``).
     """
     entries: list[dict] = []
-    if not base_dir.is_dir():
-        return entries
-    try:
-        store_paths = sorted(base_dir.iterdir())
-    except OSError as exc:
-        if not isinstance(exc, FileNotFoundError):
-            _report(errors, 'store-data', base_dir, root, exc)
-        return entries
-    for store_path in store_paths:
-        if not store_path.is_dir() or store_path.name.startswith('.'):
-            continue
+    for store_path, readable in _store_dirs(
+        root, base_dir, 'store-data', errors
+    ):
         folders: list[dict] = []
         root_file_count = 0
         total = 0
@@ -132,9 +150,8 @@ def _collect_store_data_tree(
         def _unreadable(exc: OSError, _sp=store_path) -> None:
             _report(errors, 'store-data', _sp, root, exc)
 
-        for dir_path, filenames in walk_dirs(
-            store_path, on_unreadable=_unreadable
-        ):
+        walked = walk_dirs(store_path, _unreadable) if readable else []
+        for dir_path, filenames in walked:
             count = len(filenames)
             total += count
             if count == 0:

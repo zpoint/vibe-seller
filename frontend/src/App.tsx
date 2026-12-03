@@ -413,7 +413,7 @@ export default function App() {
     try { setEmailAccounts(await api.get('/api/email-accounts')) } catch { setEmailAccounts([]) }
   }
   // A failed load keeps the last good listing (only an empty page shows the banner); open run-data folders refetch after a good one.
-  const loadWsStructured = async () => { try { setWsStructured(await api.get('/api/workspace/structured')); setWsStructuredError(false); wsFolders.invalidateFolders() } catch { setWsStructuredError(true) } }
+  const loadWsStructured = async () => { try { setWsStructured(await api.get('/api/workspace/structured')); setWsStructuredError(false); wsFolders.invalidateFolders(); return true } catch { setWsStructuredError(true); return false } }
   const wsFolders = useWsFolders(loadWsStructured) // run-data folders load one at a time on expand
   const loadSyncMeta = async () => { try { const s = await api.get('/api/sync/status') as { jobs?: Array<Record<string, unknown>>; needs_restart?: boolean }; setWsSyncMeta({ ...(s.jobs?.find(j => j.name === 'knowledge') ?? {}), needs_restart: s.needs_restart }) } catch { /* ignore */ } }
 

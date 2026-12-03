@@ -34,7 +34,7 @@ interface WsFileDeps {
   setWsNewFileName: (v: string) => void
   setWsNewFileSection: (v: string | null) => void
   setWsFileTooLarge: (v: number | null) => void
-  loadWsStructured: () => Promise<void>
+  loadWsStructured: () => Promise<unknown>
 }
 
 /** Workspace file CRUD/history/sync handlers (state stays in App). */

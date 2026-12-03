@@ -37,13 +37,17 @@ function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T
  *
  * Failures:
  * - any error or the 10 s timeout marks the folder failed, and the row
- *   shows its message with a Retry;
+ *   shows its message with a Retry. The next successful listing load
+ *   clears the mark, so an open folder recovers on its own;
  * - a 404 (the folder vanished between list and expand) shows nothing
  *   and reloads the top listing once, after which the folder is gone.
- *   The row waits for that reload. If the new listing still names the
- *   folder and it 404s again, that is a failure, so the two never loop.
+ *   The row waits for that reload. If the reload fails, or the new
+ *   listing still names the folder and it 404s again, that is a
+ *   failure, so the row never waits forever and the two never loop.
+ *
+ * ``reloadTopList`` resolves true when the listing loaded.
  */
-export function useWsFolders(reloadTopList: () => void) {
+export function useWsFolders(reloadTopList: () => Promise<boolean>) {
   const [generation, setGeneration] = useState(0)
   const [files, setFiles] = useState<Record<string, { gen: number; files: WsFile[] }>>({})
   const [failed, setFailed] = useState<Record<string, true>>({})
@@ -51,12 +55,19 @@ export function useWsFolders(reloadTopList: () => void) {
   const [vanished, setVanished] = useState<Record<string, number>>({})
   const vanishedRef = useRef<Record<string, number>>({})
   const inflight = useRef<Set<string>>(new Set())
+  /** Folder → a newer generation asked for while its fetch was out. */
+  const wanted = useRef<Record<string, number>>({})
   const reloadRef = useRef(reloadTopList)
   useEffect(() => { reloadRef.current = reloadTopList })
   useEffect(() => { vanishedRef.current = vanished }, [vanished])
 
-  const loadFolder = useCallback(async (path: string, gen: number) => {
-    if (inflight.current.has(path)) return
+  const loadFolder = useCallback(async function load(path: string, gen: number): Promise<void> {
+    if (inflight.current.has(path)) {
+      // The listing moved on while this folder's fetch is out: fetch
+      // again for the newer generation as soon as that one returns.
+      wanted.current[path] = Math.max(wanted.current[path] ?? 0, gen)
+      return
+    }
     inflight.current.add(path)
     try {
       const r = await api.get(
@@ -76,12 +87,15 @@ export function useWsFolders(reloadTopList: () => void) {
         vanishedRef.current = { ...vanishedRef.current, [path]: gen }
         setVanished(prev => ({ ...prev, [path]: gen }))
         setFiles(prev => withoutKey(prev, path))
-        reloadRef.current()
+        if (!(await reloadRef.current())) setFailed(prev => ({ ...prev, [path]: true }))
       } else {
         setFailed(prev => ({ ...prev, [path]: true }))
       }
     } finally {
       inflight.current.delete(path)
+      const next = wanted.current[path]
+      delete wanted.current[path]
+      if (next !== undefined && next > gen) void load(path, next)
     }
   }, [])
 
@@ -91,8 +105,12 @@ export function useWsFolders(reloadTopList: () => void) {
     setVanished(prev => withoutKey(prev, path))
   }, [])
 
-  /** Called after every successful top-listing load. */
-  const invalidateFolders = useCallback(() => setGeneration(g => g + 1), [])
+  /** Called after every successful top-listing load: open folders
+   *  refetch, failed ones included. */
+  const invalidateFolders = useCallback(() => {
+    setGeneration(g => g + 1)
+    setFailed({})
+  }, [])
 
   const viewFolder = (path: string): FolderView => {
     const entry = files[path]

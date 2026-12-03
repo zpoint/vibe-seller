@@ -250,3 +250,104 @@ describe('lazy run-data folder expand timeout', () => {
     }
   })
 })
+
+describe('lazy run-data folders recover', () => {
+  beforeEach(() => {
+    window.history.pushState({}, '', '/workspace')
+  })
+
+  it('refetches a folder whose listing reloaded while its fetch was in flight', async () => {
+    const { bootApp } = await import('../test/appHarness')
+    let release: (v: unknown) => void = () => {}
+    let folderCalls = 0
+    const view = await bootApp({
+      route: url => {
+        if (url.split('?')[0] === '/api/workspace/structured') return LAZY
+        if (url.split('?')[0] === '/api/workspace/store-data/files') {
+          folderCalls += 1
+          // The first answer is held back; the second is current.
+          return folderCalls === 1
+            ? new Promise(r => { release = r }).then(() => FOLDER_FILES)
+            : { ...FOLDER_FILES, files: FOLDER_FILES.files.slice(0, 1) }
+        }
+        return undefined
+      },
+    })
+    await expandStore()
+    fireEvent.click(await screen.findByText(`${FOLDER}/`))
+    await waitFor(() => expect(folderCalls).toBe(1))
+
+    // The listing reloads while the first fetch is still out…
+    const before = structuredCalls(view)
+    view.emit({ type: 'ws_assistant_turn_done' })
+    await waitFor(() => expect(structuredCalls(view)).toBe(before + 1))
+    await new Promise(r => setTimeout(r, 200)) // the reload has settled
+    const settled = structuredCalls(view)
+    // …then the stale answer lands, and nothing else reloads the list.
+    release(undefined)
+    await new Promise(r => setTimeout(r, 200))
+    expect(structuredCalls(view)).toBe(settled)
+
+    // The folder fetches again for the new listing: report-2 is gone.
+    await waitFor(() => expect(folderCalls).toBe(2))
+    await waitFor(() =>
+      expect(screen.queryByText('report-2.csv')).not.toBeInTheDocument(),
+    )
+    expect(screen.getByText('report-1.csv')).toBeInTheDocument()
+  })
+
+  it('shows the row when the reload after a vanished folder fails', async () => {
+    const { bootApp } = await import('../test/appHarness')
+    let structured = 0
+    await bootApp({
+      route: url => {
+        if (url.split('?')[0] === '/api/workspace/structured') {
+          structured += 1
+          return structured === 1
+            ? LAZY
+            : new Response(JSON.stringify({ detail: 'boom' }), { status: 500 })
+        }
+        if (url.split('?')[0] === '/api/workspace/store-data/files') {
+          return new Response(JSON.stringify({ detail: 'gone' }), { status: 404 })
+        }
+        return undefined
+      },
+    })
+    await expandStore()
+    fireEvent.click(await screen.findByText(`${FOLDER}/`))
+
+    // The listing could not be reloaded: the row says so, with Retry,
+    // instead of loading forever.
+    expect(
+      await screen.findByText("This folder won't open right now."),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Loading...')).not.toBeInTheDocument()
+  })
+
+  it('lets a failed folder recover when the listing reloads', async () => {
+    const { bootApp } = await import('../test/appHarness')
+    let folderCalls = 0
+    const view = await bootApp({
+      route: url => {
+        if (url.split('?')[0] === '/api/workspace/structured') return LAZY
+        if (url.split('?')[0] === '/api/workspace/store-data/files') {
+          folderCalls += 1
+          return folderCalls === 1
+            ? new Response(JSON.stringify({ detail: 'busy' }), { status: 500 })
+            : FOLDER_FILES
+        }
+        return undefined
+      },
+    })
+    await expandStore()
+    fireEvent.click(await screen.findByText(`${FOLDER}/`))
+    expect(
+      await screen.findByText("This folder won't open right now."),
+    ).toBeInTheDocument()
+
+    // A later listing reload retries the open folder on its own.
+    view.emit({ type: 'ws_assistant_turn_done' })
+    expect(await screen.findByText('report-1.csv')).toBeInTheDocument()
+    expect(screen.queryByText("This folder won't open right now.")).not.toBeInTheDocument()
+  })
+})

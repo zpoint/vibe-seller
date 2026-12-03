@@ -384,3 +384,114 @@ class TestLazyRunData:
         assert len(result['files']) == 3
         assert lazy['errors'] == []
         assert before == after  # nothing created, nothing removed
+
+
+def _deny_is_dir(monkeypatch, target: Path):
+    """``Path.is_dir`` raises ``PermissionError`` for ``target`` only.
+
+    What a probe does when the PARENT cannot be traversed (no execute
+    bit, an ACL or an antivirus lock): ``stat`` fails with EACCES, and
+    pathlib re-raises it instead of answering False.
+    """
+    real_is_dir = Path.is_dir
+
+    def _fake(self):
+        if self == target:
+            raise PermissionError(13, 'Permission denied', str(self))
+        return real_is_dir(self)
+
+    monkeypatch.setattr(Path, 'is_dir', _fake)
+
+
+class TestProbeFailuresStayLocal:
+    """A probe that raises is one section's error, never the page's."""
+
+    @pytest.mark.parametrize('lazy', [True, False])
+    async def test_untraversable_skills_dir(self, tmp_path, monkeypatch, lazy):
+        root = tmp_path / 'ws'
+        root.mkdir()
+        _make_workspace(root)
+        _make_run_data(root)
+        _deny_is_dir(monkeypatch, root / '.claude' / 'skills')
+        mgr = WorkspaceManager(root)
+
+        result = await (
+            mgr.get_structured_lazy() if lazy else mgr.get_structured()
+        )
+
+        assert result['skills'] == []
+        assert {'section': 'skills', 'path': '.claude/skills'} in (
+            result['errors']
+        )
+        # Everything else still lists.
+        assert len(result['local_knowledge']) == 1
+        assert {s['slug'] for s in result['store_profiles']} == {
+            'alpha',
+            'beta',
+        }
+
+    async def test_one_untraversable_store(self, tmp_path, monkeypatch):
+        root = tmp_path / 'ws'
+        root.mkdir()
+        _make_workspace(root)
+        _make_run_data(root)
+        _deny_is_dir(monkeypatch, root / 'store-data' / 'alpha')
+
+        result = await WorkspaceManager(root).get_structured_lazy()
+
+        by_slug = {s['slug']: s for s in result['store_profiles']}
+        assert by_slug['beta']['data_file_count'] == 4
+        assert by_slug['alpha']['data_folders'] == []
+        assert {'section': 'store-data', 'path': 'store-data/alpha'} in (
+            result['errors']
+        )
+
+    async def test_untraversable_store_data_root(self, tmp_path, monkeypatch):
+        root = tmp_path / 'ws'
+        root.mkdir()
+        _make_workspace(root)
+        _make_run_data(root)
+        _deny_is_dir(monkeypatch, root / 'store-data')
+
+        result = await WorkspaceManager(root).get_structured_lazy()
+
+        # The store profiles still list; their run data is the error.
+        by_slug = {s['slug']: s for s in result['store_profiles']}
+        assert by_slug['alpha']['files']
+        assert {'section': 'store-data', 'path': 'store-data'} in (
+            result['errors']
+        )
+
+
+class TestFolderPathsWithAnAliasedRoot:
+    """The workspace root may be a symlink or a relative path."""
+
+    def test_symlinked_root(self, tmp_path):
+        real = tmp_path / 'real-home'
+        real.mkdir()
+        _make_run_data(real)
+        link = tmp_path / 'home-link'
+        link.symlink_to(real, target_is_directory=True)
+
+        result = WorkspaceManager(link).list_run_data_folder(
+            'store-data/alpha/ads/2026-06'
+        )
+
+        assert [f['path'] for f in result['files']] == [
+            'store-data/alpha/ads/2026-06/r2.csv',
+            'store-data/alpha/ads/2026-06/r1.csv',
+            'store-data/alpha/ads/2026-06/r0.csv',
+        ]
+
+    def test_relative_root(self, tmp_path, monkeypatch):
+        (tmp_path / 'ws').mkdir()
+        _make_run_data(tmp_path / 'ws')
+        monkeypatch.chdir(tmp_path)
+
+        result = WorkspaceManager(Path('ws')).list_run_data_folder(
+            'store-data/alpha/ads/2026-05'
+        )
+
+        assert [f['path'] for f in result['files']] == [
+            'store-data/alpha/ads/2026-05/old.csv'
+        ]

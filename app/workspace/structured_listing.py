@@ -16,7 +16,7 @@ and never silently dropped the way ``Path.rglob`` drops it.
 
 import asyncio
 import logging
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from app.workspace.fs_walk import safe_stat, walk_files
 from app.workspace.structured_stores import collect_store_entries
@@ -75,27 +75,32 @@ class StructuredListingMixin:
         message, not a failed request.
         """
         folder = self._resolve_run_data_dir(rel_path)
+        # Paths are spelled from the request, not from the resolved
+        # folder: with a symlinked or relative workspace root the two
+        # no longer share a prefix with ``self.root``.
+        base = PurePosixPath(rel_path).as_posix()
         files: list[dict] = []
         try:
-            entries = sorted(folder.iterdir())
+            for entry in sorted(folder.iterdir()):
+                if not entry.is_file():
+                    continue
+                stat = safe_stat(entry)
+                if stat is None:
+                    continue
+                files.append({
+                    'path': f'{base}/{entry.name}',
+                    'name': entry.name,
+                    'size': stat.st_size,
+                    'mtime': stat.st_mtime,
+                })
         except OSError as exc:
             if isinstance(exc, FileNotFoundError):
                 raise FileNotFoundError(
                     f'Folder not found: {rel_path}'
                 ) from exc
+            # Listed but its entries cannot be probed (no execute bit):
+            # the same unreadable folder as one that cannot be listed.
             return {'path': rel_path, 'files': [], 'error': 'unreadable'}
-        for entry in entries:
-            if not entry.is_file():
-                continue
-            stat = safe_stat(entry)
-            if stat is None:
-                continue
-            files.append({
-                'path': entry.relative_to(self.root).as_posix(),
-                'name': entry.name,
-                'size': stat.st_size,
-                'mtime': stat.st_mtime,
-            })
         files.sort(key=lambda f: -f['mtime'])
         return {'path': rel_path, 'files': files}
 
@@ -271,6 +276,24 @@ class StructuredListingMixin:
                 })
         return root_files
 
+    def _guarded(self, errors, section, base, collect, empty):
+        """Run one section's collector behind its own boundary.
+
+        The collectors handle the failures they expect, but a probe
+        can still raise: pathlib re-raises EACCES from ``is_dir`` /
+        ``is_file`` when a parent cannot be traversed. Whatever escapes
+        empties THIS section and is named in ``errors``; the other
+        sections still list.
+        """
+        try:
+            return collect(errors)
+        except OSError as exc:
+            if not isinstance(exc, FileNotFoundError):
+                self._unreadable_recorder(errors, section, self.root / base)(
+                    exc
+                )
+            return empty
+
     def _structured_snapshot(self, lazy_run_data: bool = False) -> dict:
         """Build the tree snapshot (blocking — runs in a thread).
 
@@ -282,14 +305,30 @@ class StructuredListingMixin:
         folders-only walk (see :meth:`get_structured_lazy`).
         """
         errors: list[dict] = []
-        skills = self._structured_skills(errors)
+        skills = self._guarded(
+            errors, 'skills', '.claude/skills', self._structured_skills, []
+        )
         # One entry per store: stores/ (knowledge) + store-data/ (run
         # data) joined by slug in the backend — see structured_stores.
-        store_profiles = collect_store_entries(
-            self.root, errors, lazy_run_data=lazy_run_data
+        store_profiles = self._guarded(
+            errors,
+            'stores',
+            'stores',
+            lambda e: collect_store_entries(
+                self.root, e, lazy_run_data=lazy_run_data
+            ),
+            [],
         )
-        project_knowledge, local_knowledge = self._structured_knowledge(errors)
-        root_files = self._structured_root_files(errors)
+        project_knowledge, local_knowledge = self._guarded(
+            errors,
+            'knowledge',
+            'knowledge',
+            self._structured_knowledge,
+            ([], []),
+        )
+        root_files = self._guarded(
+            errors, 'root_files', '.', self._structured_root_files, []
+        )
         return {
             'skills': skills,
             'store_profiles': store_profiles,

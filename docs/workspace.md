@@ -277,8 +277,11 @@ subdirectories found under `stores/<slug>/` are run data by definition and
 move to `store-data/<slug>/`; loose dated files bucket into the month
 derived from the file's own name. The UI mirrors the agent view — one
 entry per store with knowledge files plus a run-data section
-(`/api/workspace/structured`); binary artifacts are served via
-`/api/workspace/file/raw`.
+(`/api/workspace/structured`). The knowledge page only reads files: the
+run-data section lists folders with file counts, and a folder's files
+load when it is expanded (`/api/workspace/store-data/files`). A file
+over 50 MB is offered for download instead of a preview; binary
+artifacts are served via `/api/workspace/file/raw`.
 
 ## Per-Task Workspace Isolation
 
