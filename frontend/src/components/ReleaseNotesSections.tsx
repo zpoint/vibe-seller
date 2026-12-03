@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import Markdown from 'react-markdown'
-import { REMARK_PLUGINS } from '../lib/markdownPlugins'
+import { AppMarkdown } from './markdown/AppMarkdown'
 import type { ReleaseHighlight, ReleaseNoteItem } from '../types'
 
 /**
@@ -123,7 +122,7 @@ export function ReleaseNotesSections({
                   v{item.version}
                 </span>
                 <div className={`min-w-0 flex-1 text-gray-600 ${PROSE}`}>
-                  <Markdown remarkPlugins={REMARK_PLUGINS}>{body(pick(item))}</Markdown>
+                  <AppMarkdown>{body(pick(item))}</AppMarkdown>
                 </div>
               </li>
             ))}
@@ -152,7 +151,7 @@ export function ReleaseNotesSections({
                   v{item.version}
                 </span>
                 <div className={`min-w-0 flex-1 text-gray-600 ${PROSE}`}>
-                  <Markdown remarkPlugins={REMARK_PLUGINS}>{body(item.text)}</Markdown>
+                  <AppMarkdown>{body(item.text)}</AppMarkdown>
                 </div>
               </li>
             ))}

@@ -1,8 +1,7 @@
 import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
-import Markdown from 'react-markdown'
+import { AppMarkdown } from '../markdown/AppMarkdown'
 import { parseAnswerBubble, type AnswerPair } from '../../lib/answerBubble'
-import { REMARK_PLUGINS } from '../../lib/markdownPlugins'
 import type { Components } from 'react-markdown'
 import { parseUserContent } from '../../lib/userContent'
 import { AttachmentThumbs } from './AttachmentThumbs'
@@ -66,7 +65,7 @@ function MessageBubbleView({ role, content, onOpenSettings }: MessageBubbleProps
   return (
     <div className="min-w-0">
       <div className={`ph-sensitive text-gray-800 ${PROSE}`}>
-        <Markdown remarkPlugins={REMARK_PLUGINS} components={components}>{content}</Markdown>
+        <AppMarkdown components={components}>{content}</AppMarkdown>
       </div>
       {isStreaming && (
         <span className="inline-block w-1.5 h-[18px] bg-indigo-500 animate-pulse rounded-sm ml-0.5 align-text-bottom" />

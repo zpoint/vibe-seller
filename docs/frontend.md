@@ -22,6 +22,9 @@ src/
     TimezoneSelect.tsx        # Native <select> backed by Intl.supportedValuesOf('timeZone') (no hardcoded list)
     QuestionBanner.tsx        # Agent question card: one pick per question, several for a `multiSelect` one (picks + typed text sent joined, `A, B, text`); once answered it is drawn as the answer card, and only a question replied to in chat instead keeps a summary line
     AttentionBanner.tsx       # ONE top bar: replies > planner questions > task plans > schedule plans > expired workplace authorizations (admins only; opens Settings → Integrations at the platform row)
+    markdown/
+      AppMarkdown.tsx         # The ONLY markdown renderer (ESLint refuses react-markdown elsewhere): shared remark/rehype plugins + MarkdownTable
+      MarkdownTable.tsx       # Every markdown table: its own sideways scroll box; on hover full screen / copy (TSV) / download Excel
     ui/
       StatusBadge.tsx         # Task status pill
       StepIcon.tsx            # Step status icon
@@ -51,6 +54,8 @@ src/
     vendorText.ts             # The ONE vendor-first text chain (camelCase + vendorText): a vendor's own override, else the shared browserVendor.* key with {{vendor}} interpolated — with a context ('form' names the store form's buttons, 'task' may only name Retry), shared by the settings vendor panel and the task error banner
     userContent.ts            # parseUserContent: split a stored user message into text + attachments (app/attachment_markdown.py encoding)
     notice.ts                 # parseNotice: the JSON body of a `notice` transcript row (kinds from `app/ai/unseen_images.py` and the launch/hook environment notices)
+    markdownPlugins.ts        # REMARK_PLUGINS (GFM) + REHYPE_PLUGINS (marks long table cells so they wrap); imported only by AppMarkdown
+    tableData.ts              # A rendered table's cells → TSV / sheet rows (plain numbers become numbers) / a download name from the heading above it
     answerBubble.ts           # parseAnswerBubble: a user turn of `Q:` / `A:` pairs, the answers to an agent's questions, live (role `answer`) or parked (the user's turn) (app/question_park.py answered_lines); anything else is an ordinary message
   hooks/
     useSSE.ts                 # SSE event listener hook
@@ -172,6 +177,37 @@ Two rules keep the UI from feeling (or being) stuck:
   deadline rejects with `RequestTimeoutError` and callers show an error
   instead of hanging. The timeout's message carries no URL (routes hold
   store names), for exception telemetry.
+
+## Markdown tables
+
+Agents write reports with wide tables — a SKU list whose last column is
+a sentence of reasons per row. Every markdown surface (agent messages,
+task results, plans, questions, workspace files, the workspace
+assistant) renders through `components/markdown/AppMarkdown.tsx`, so
+every table gets the same handling:
+
+- **Short cells stay on one line, long cells wrap.** A cell wider than
+  `LONG_CELL_WIDTH` (40 columns, a CJK character counting two) gets the
+  `md-cell-wrap` class from a rehype plugin (`lib/markdownPlugins.ts`)
+  and wraps at a 20em minimum; numbers, names and SKUs never break.
+- **Each table scrolls sideways in its own box** (`MarkdownTable`), so
+  its scrollbar sits under the table. The result card is not one
+  sideways scroll box any more — that put the scrollbar under the
+  report's last line, out of sight, and the table looked cut off.
+- **On hover: full screen, copy, download.** Full screen opens the same
+  table over the window (portal; both directions scroll, the header row
+  sticks; Esc / close / backdrop closes; its events never bubble to the
+  card around the table). Copy puts tab-separated text on the clipboard
+  (pastes into a spreadsheet as cells). Download writes an `.xlsx` named
+  after the heading above the table; plain numbers become numbers, any
+  other text (`10/11`, `007`, `41%`) stays exact.
+
+All of it works on the table already on the page: no request, and the
+cells are read only on a click. The spreadsheet library (`xlsx`, about a
+quarter of the app's code) is a dynamic import — loaded by the first
+download or the first spreadsheet opened in the workspace, never with
+the page; a static `import ... from 'xlsx'` anywhere would put it back
+in the main bundle.
 
 ## First-run guide
 

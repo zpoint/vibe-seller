@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import Markdown from 'react-markdown'
-import { REMARK_PLUGINS } from '../lib/markdownPlugins'
+import { AppMarkdown } from './markdown/AppMarkdown'
 import { useTranslation } from 'react-i18next'
-import { read, utils } from 'xlsx'
 import { rawUrl } from '../lib/fileKind'
 
 const PROSE = 'prose prose-sm max-w-none prose-code:text-xs prose-code:font-mono prose-code:text-gray-800 prose-code:bg-gray-100 prose-code:px-1 prose-code:py-0.5 prose-code:rounded prose-code:before:content-none prose-code:after:content-none prose-pre:bg-gray-50 prose-pre:text-gray-800 prose-pre:border prose-pre:border-gray-200 prose-pre:rounded prose-pre:p-2 prose-pre:my-2 prose-table:text-xs prose-th:px-2 prose-th:py-1 prose-td:px-2 prose-td:py-1'
@@ -11,7 +9,7 @@ export function MarkdownView({ content }: { content: string }) {
   return (
     <div className="flex-1 overflow-y-auto bg-white">
       <div className={`${PROSE} p-6`}>
-        <Markdown remarkPlugins={REMARK_PLUGINS}>{content}</Markdown>
+        <AppMarkdown>{content}</AppMarkdown>
       </div>
     </div>
   )
@@ -80,33 +78,37 @@ export function DelimitedTable({ content, path }: { content: string; path: strin
 export function SpreadsheetViewer({ path }: { path: string }) {
   const { t } = useTranslation()
   const [sheets, setSheets] = useState<string[]>([])
+  const [sheetRows, setSheetRows] = useState<unknown[][][]>([])
   const [active, setActive] = useState(0)
   const [error, setError] = useState('')
-  const [wb, setWb] = useState<ReturnType<typeof read> | null>(null)
 
   useEffect(() => {
-    setWb(null); setSheets([]); setActive(0); setError('')
+    let stale = false
+    setSheets([]); setSheetRows([]); setActive(0); setError('')
     ;(async () => {
       try {
         const res = await fetch(rawUrl(path), { credentials: 'same-origin' })
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         const ab = await res.arrayBuffer()
+        // The spreadsheet library (about a quarter of the app's code)
+        // loads with the first spreadsheet opened, not with the page.
+        const { read, utils } = await import('xlsx')
         const book = read(ab, { sheetRows: 300 })
-        setWb(book)
+        // Cell values render through React (no innerHTML) — spreadsheet
+        // content is untrusted, so we never let it shape markup.
+        const rows = book.SheetNames.map((n) =>
+          utils.sheet_to_json(book.Sheets[n], { header: 1 }) as unknown[][])
+        if (stale) return
         setSheets(book.SheetNames)
+        setSheetRows(rows)
       } catch (e) {
-        setError(e instanceof Error ? e.message : String(e))
+        if (!stale) setError(e instanceof Error ? e.message : String(e))
       }
     })()
+    return () => { stale = true }
   }, [path])
 
-  // Cell values render through React (no innerHTML) — spreadsheet
-  // content is untrusted, so we never let it shape markup.
-  const rows = useMemo<unknown[][]>(() => {
-    if (!wb || !sheets.length) return []
-    const ws = wb.Sheets[sheets[active]]
-    return ws ? utils.sheet_to_json(ws, { header: 1 }) as unknown[][] : []
-  }, [wb, sheets, active])
+  const rows = sheetRows[active] ?? []
 
   if (error) return <div className="flex-1 flex items-center justify-center text-sm text-red-500">{error}</div>
   return (

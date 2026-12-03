@@ -22,6 +22,7 @@ export const FrontendEvent = {
   KNOWLEDGE_FILE_SAVED: 'knowledge_file_saved',
   KNOWLEDGE_FILE_CREATED: 'knowledge_file_created',
   ADS_STORE_BIND_RECHECKED: 'ads_store_bind_rechecked',
+  MARKDOWN_TABLE_ACTION: 'markdown_table_action',
 } as const
 
 export type FrontendEventName =
