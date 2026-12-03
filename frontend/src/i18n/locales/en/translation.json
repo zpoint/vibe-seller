@@ -1592,5 +1592,16 @@
     "download": "Download Excel",
     "close": "Close",
     "fileName": "table"
+  },
+  "turnFiles": {
+    "title_one": "{{count}} file",
+    "title_other": "{{count}} files",
+    "download": "Download",
+    "unavailable": "No longer available",
+    "liveCopy": "too large to keep a copy, links the current file",
+    "showMore": "Show more",
+    "showLess": "Show less",
+    "firstRows": "First {{count}} rows; download for the rest",
+    "previewCut": "Preview shows the beginning; download for the full file"
   }
 }

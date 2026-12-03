@@ -618,6 +618,82 @@ def run_record_report(tag: str):
     emit_result(closing)
 
 
+# The turn-files marker, ``[[MOCK_TURN_FILES:<tag>:<kinds>]]``: write a
+# markdown summary, a CSV and a small PNG into the workspace (every
+# turn rewrites all three, so a later turn overwrites an earlier one's
+# files), then record the answer through the REAL in-task tool with
+# ``files`` naming only the listed kinds (``md``, ``csv``, ``png``,
+# comma-separated; empty attaches none).
+TURN_FILES_RE = re.compile(r'\[\[MOCK_TURN_FILES:([\w-]+):([\w,]*)\]\]')
+TURN_FILE_NAMES = {'md': 'summary.md', 'csv': 'sales.csv', 'png': 'chart.png'}
+
+
+def turn_csv(tag: str) -> str:
+    rows = '\n'.join(f'widget-{i:03d},{tag},{i}' for i in range(30))
+    return f'sku,turn,qty\n{rows}\n'
+
+
+def turn_md(tag: str) -> str:
+    return f'# Summary {tag}\n\n' + ''.join(
+        f'- point {i} of {tag}\n' for i in range(12)
+    )
+
+
+def tiny_png(rgb: tuple[int, int, int], size: int = 96) -> bytes:
+    """A solid-colour RGB PNG, built without an imaging library."""
+    import struct  # noqa: PLC0415
+    import zlib  # noqa: PLC0415
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        crc = struct.pack('>I', zlib.crc32(body) & 0xFFFFFFFF)
+        return struct.pack('>I', len(data)) + body + crc
+
+    row = b'\x00' + bytes(rgb) * size
+    ihdr = struct.pack('>IIBBBBB', size, size, 8, 2, 0, 0, 0)
+    return (
+        b'\x89PNG\r\n\x1a\n'
+        + chunk(b'IHDR', ihdr)
+        + chunk(b'IDAT', zlib.compress(row * size))
+        + chunk(b'IEND', b'')
+    )
+
+
+def run_turn_files(tag: str, kinds: str):
+    emit_system()
+    time.sleep(DELAY)
+    with open(TURN_FILE_NAMES['md'], 'w', encoding='utf-8') as fh:
+        fh.write(turn_md(tag))
+    with open(TURN_FILE_NAMES['csv'], 'w', encoding='utf-8') as fh:
+        fh.write(turn_csv(tag))
+    shade = sum(map(ord, tag)) % 200
+    with open(TURN_FILE_NAMES['png'], 'wb') as fh:
+        fh.write(tiny_png((shade, 80, 200)))
+    files = [TURN_FILE_NAMES[k] for k in kinds.split(',') if k]
+    try:
+        out = asyncio.run(
+            asyncio.wait_for(
+                _call_mcp_tools(
+                    mcp_server_entry(),
+                    [
+                        (
+                            'record',
+                            'vibe_seller_set_task_result',
+                            {'result': f'Files for {tag}', 'files': files},
+                        )
+                    ],
+                ),
+                timeout=60,
+            )
+        )
+        note = out[0][1][:300]
+    except Exception as exc:  # noqa: BLE001 — report into the transcript
+        note = f'{type(exc).__name__}: {exc}'
+    closing = f'Turn {tag} done. ({note})'
+    emit_text(closing)
+    emit_result(closing)
+
+
 # What a parent is told once all its sub-tasks have ended
 # (app/subtask_results.CHILDREN_DONE_INSTRUCTION). The mock answers
 # the way the instruction asks: one summary from the listed outcomes.
@@ -1795,6 +1871,9 @@ if __name__ == '__main__':
     elif tags := RECORD_REPORT_RE.findall(prompt):
         # The LAST tag: a follow-up's prompt may replay earlier turns.
         run_record_report(tags[-1])
+    elif turns := TURN_FILES_RE.findall(prompt):
+        # The LAST marker: a follow-up's prompt may replay earlier turns.
+        run_turn_files(*turns[-1])
     elif PARK_MARKER in prompt:
         run_ask_park(prompt)
     elif ASK_ON_EXECUTE_MARKER in prompt and mode == 'execute':

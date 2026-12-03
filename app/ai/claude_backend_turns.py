@@ -61,6 +61,7 @@ from app.ai.claude_backend_turn_hold import (
 from app.env_options import Options
 from app.errors import is_credential_error_result
 from app.telemetry_tasks import accumulate_run_usage
+from app.turn_files import FILES_ROLE
 
 logger = logging.getLogger(__name__)
 
@@ -99,13 +100,16 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
         self._init_turn_hold_state()
         self._turn_result_seen: bool = False
         self._recorded_result: str | None = None
+        self._recorded_files: list[dict] = []
         self._last_result_is_error: bool = False
         self._escalation_reaped: bool = False
         self._had_async_spawns: bool = False
         self._last_activity_at: float = time.monotonic()
         self._stdin_closed_at: float | None = None
 
-    def note_recorded_result(self, text: str) -> None:
+    def note_recorded_result(
+        self, text: str, files: list[dict] | None = None
+    ) -> None:
         """The deliverable ``set_task_result`` accepted this turn.
 
         The turn's ``result`` message carries it instead of the CLI's
@@ -113,8 +117,13 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
         report recorded from a file (or written in an earlier text
         block) otherwise survived only in ``task.result``, and the next
         turn's result overwrote it there.
+
+        *files* are the turn's attached deliverables (already copied,
+        ``app/turn_files.py``); they follow the result as one ``files``
+        row. The last accepted call of a turn wins, as for the text.
         """
         self._recorded_result = text
+        self._recorded_files = list(files or [])
 
     def _turn_linger_seconds(self) -> float:
         """The soft-linger window for this process's current state."""
@@ -412,9 +421,15 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
             # not a result card; the text above still feeds the
             # terminal-category decision.
             card = self._recorded_result or text
+            files = self._recorded_files
             self._recorded_result = None
+            self._recorded_files = []
             if not (is_error and is_credential_error_result(text)):
                 await self._emit_message('result', card)
+                if files:
+                    await self._emit_message(
+                        FILES_ROLE, json.dumps(files, ensure_ascii=False)
+                    )
         elif should_emit:
             # Planning-phase results are conversation, not a turn
             # boundary. The CLI's result repeats the turn's last

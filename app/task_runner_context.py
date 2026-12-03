@@ -407,6 +407,8 @@ async def build_system_context(task: Task) -> str:
         'from your last chat message (e.g. a structured summary, '
         'JSON). `result` is the TEXT — when the deliverable is a '
         'file you wrote, pass `result_file` (its path) instead. '
+        'Deliverable files the user will want to open or download '
+        'go in `files` (workspace paths; never scratch files). '
         'Optional — if you never call this, '
         'your last assistant message is saved as the result. '
         'Does NOT mark the task completed; completion is '

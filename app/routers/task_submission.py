@@ -63,6 +63,11 @@ class SetTaskResultRequest(BaseModel):
     # which means unrecoverable failure and was being used as an
     # escape hatch because it was the only door out.
     incomplete: list[SafeStr] | None = None
+    # Workspace paths of the files this turn hands to the user. Each is
+    # copied as this turn's own (``app/turn_files.py``) and shown under
+    # the turn's result; a path that names nothing usable is skipped and
+    # named in the response, never refused.
+    files: list[SafeStr] | None = None
 
 
 logger = logging.getLogger(__name__)

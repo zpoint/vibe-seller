@@ -6,7 +6,8 @@ import { uuid } from '../uuid'
 import { patchById } from '../lib/patchById'
 import { NOTICE_ROLE, parseNotice } from '../lib/notice'
 import { ATTENTION_EVENT } from './useScheduleAttention'
-import { addLiveResult, refreshLatestResult } from '../lib/conversation'
+import { addLiveResult, appendTurnFiles, refreshLatestResult } from '../lib/conversation'
+import { FILES_ROLE } from '../lib/turnFiles'
 
 /** Finalize any streaming thinking block — set isStreaming to false. */
 function _finalizeThinking(items: ConversationItem[]): ConversationItem[] {
@@ -355,6 +356,13 @@ export function useSSE({
                     timestamp: new Date().toISOString(),
                     result: data.content,
                   }, data.provisional === true))
+                }
+              } else if (data.role === FILES_ROLE) {
+                // The turn's files, right after its result (as on reload).
+                if (selectedTaskIdRef.current === data.task_id) {
+                  setConversationItems(items => appendTurnFiles(
+                    items, data.content, `files-${uuid()}`, new Date().toISOString(),
+                  ))
                 }
               } else if (data.role === NOTICE_ROLE) {
                 const notice = parseNotice(data.content)

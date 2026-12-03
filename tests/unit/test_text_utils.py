@@ -174,7 +174,7 @@ class TestAgentFacingRequestModels:
         [
             (
                 'app.routers.task_submission.SetTaskResultRequest',
-                ('result', 'incomplete'),
+                ('result', 'incomplete', 'files'),
             ),
             ('app.routers.tasks_files.SetTaskErrorRequest', ('error',)),
             ('app.schemas.workspace.FileWriteRequest', ('content',)),

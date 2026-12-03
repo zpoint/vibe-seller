@@ -1,0 +1,220 @@
+"""Files a turn hands to the user, kept as that turn's own copies.
+
+The agent names its deliverables when it records the answer
+(``vibe_seller_set_task_result(files=[...])``). Each one is copied into
+``<task dir>/.turn-files/<snapshot id>/<name>`` at that moment, so the
+turn's cards keep downloading what the turn made even after a later turn
+overwrites the same workspace path. The report row is a snapshot of the
+turn; its files are too.
+
+A file over ``MAX_SNAPSHOT_BYTES`` is not copied: its card links the live
+workspace file and says so. A path that names nothing attachable is
+skipped and named once in the tool result, never refused: the agent
+decides what to do about it (zip a folder, copy a shared file in).
+
+The store is a dot directory, so the generated-files list and the ZIP
+(``_walk_task_files``) and the workspace file route (``_safe_task_file``)
+never see it; ``snapshot_file`` is its only way out.
+"""
+
+from dataclasses import dataclass
+import mimetypes
+from pathlib import Path
+import re
+import shutil
+from urllib.parse import quote
+import uuid
+
+SNAPSHOT_DIR = '.turn-files'
+# Above this a deliverable is linked live instead of copied: a turn's
+# copy must not double a multi-GB export on disk.
+MAX_SNAPSHOT_BYTES = 25 * 1024 * 1024
+# A turn shows a handful of deliverables; a longer list is a folder the
+# agent should zip.
+MAX_FILES_PER_TURN = 20
+# The role of the transcript row that carries a turn's files, right
+# after that turn's ``result`` row.
+FILES_ROLE = 'files'
+
+# How ``vibe_seller_set_task_result`` tells the agent about ``files``
+# (app/mcp_tool_schemas.py).
+FILES_TOOL_NOTE = (
+    'Deliverable files (an export, a spreadsheet, a chart) go in '
+    "`files`: download cards under this turn's answer. Never scratch "
+    'scripts or intermediate dumps. A path that is missing, a folder '
+    '(zip it) or outside your workspace is skipped and named in the '
+    'reply.'
+)
+FILES_ARG_SCHEMA = {
+    'type': 'array',
+    'items': {'type': 'string'},
+    'description': (
+        'Optional. Workspace paths of the files the user asked for or '
+        'will want to download. A `result_file` is attached by itself.'
+    ),
+}
+
+_SNAPSHOT_ID_RE = re.compile(r'^[0-9a-f]{32}$')
+# Never handed out, whatever the agent names: the agent's own config
+# (``.claude``, ``.mcp.json``, ``.custom-mcp.json`` with third-party
+# tokens) and the task's system prompt. Same exclusions as the
+# workspace file routes.
+_SKIP_NAMES = {'.claude', '.mcp.json', 'CLAUDE.md'}
+
+
+@dataclass
+class AttachResult:
+    """What ``attach_turn_files`` kept and what it skipped (and why)."""
+
+    files: list[dict]
+    skipped: list[dict]
+
+
+def _resolve(raw: str, task_root: Path) -> tuple[Path | None, str]:
+    """The workspace file ``raw`` names, else ``(None, reason)``."""
+    if not isinstance(raw, str) or not raw.strip() or '\n' in raw:
+        return None, 'not a path'
+    raw = raw.strip()
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in ('"', "'"):
+        raw = raw[1:-1].strip()
+    rel = raw[2:] if raw.startswith('./') else raw
+    candidate = Path(rel) if Path(rel).is_absolute() else task_root / rel
+    try:
+        target = candidate.resolve()
+    except (OSError, ValueError):
+        return None, 'not a path'
+    # Resolved first, so a symlink that points out of the workspace
+    # (``stores/`` and ``knowledge/`` are such links) is outside too.
+    if not target.is_relative_to(task_root):
+        return None, (
+            'outside your task workspace — copy it into your task folder first'
+        )
+    parts = target.relative_to(task_root).parts
+    if not parts or any(p.startswith('.') or p in _SKIP_NAMES for p in parts):
+        return None, 'a hidden or system file'
+    if (task_root / parts[0]).is_symlink():
+        return None, 'outside your task workspace'
+    if target.is_dir():
+        return None, 'a directory — zip it and attach the archive'
+    if not target.is_file():
+        return None, 'no such file'
+    return target, ''
+
+
+def _unique_name(name: str, taken: set[str]) -> str:
+    if name not in taken:
+        return name
+    stem, suffix = Path(name).stem, Path(name).suffix
+    n = 2
+    while f'{stem}-{n}{suffix}' in taken:
+        n += 1
+    return f'{stem}-{n}{suffix}'
+
+
+def _keep(
+    task_id: str,
+    task_root: Path,
+    target: Path,
+    store: Path,
+    names: set[str],
+    max_bytes: int,
+) -> dict:
+    """The card entry for *target*, copied into *store* when small."""
+    rel = target.relative_to(task_root).as_posix()
+    size = target.stat().st_size
+    mime = mimetypes.guess_type(target.name)[0]
+    entry = {
+        'name': target.name,
+        'path': rel,
+        'size': size,
+        'mime': mime or 'application/octet-stream',
+    }
+    if size > max_bytes:
+        entry['snapshot'] = False
+        entry['url'] = f'/api/tasks/{task_id}/files/{quote(rel)}'
+        return entry
+    name = _unique_name(target.name, names)
+    store.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(target, store / name)
+    names.add(name)
+    entry['snapshot'] = True
+    entry['url'] = f'/api/tasks/{task_id}/turn-files/{store.name}/{quote(name)}'
+    return entry
+
+
+def attach_turn_files(
+    task_id: str,
+    task_root: Path,
+    paths: list[str],
+    report: str | None = None,
+    max_bytes: int = MAX_SNAPSHOT_BYTES,
+) -> AttachResult:
+    """Snapshot the named workspace files for this turn (blocking I/O).
+
+    Returns one entry per kept file — ``{name, path, size, mime, url,
+    snapshot}``, the transcript row's shape — and one ``{path, reason}``
+    per skipped one. Call it off the event loop.
+
+    *report* is the turn's declared ``result_file``: attached first, and
+    marked ``report: true`` because its text is already the turn's
+    result card — the UI offers its download without a second preview.
+    """
+    task_root = task_root.resolve()
+    report_target = _resolve(report, task_root)[0] if report else None
+    if report:
+        paths = [report, *paths]
+    files: list[dict] = []
+    skipped: list[dict] = []
+    seen: set[Path] = set()
+    names: set[str] = set()
+    snapshot_id = uuid.uuid4().hex
+    store = task_root / SNAPSHOT_DIR / snapshot_id
+    for raw in paths:
+        target, reason = _resolve(raw, task_root)
+        if target is None:
+            skipped.append({'path': raw, 'reason': reason})
+            continue
+        if target in seen:
+            continue
+        if len(files) >= MAX_FILES_PER_TURN:
+            skipped.append({
+                'path': raw,
+                'reason': (
+                    f'more than {MAX_FILES_PER_TURN} files — zip the '
+                    'rest and attach the archive'
+                ),
+            })
+            continue
+        seen.add(target)
+        try:
+            entry = _keep(task_id, task_root, target, store, names, max_bytes)
+            if target == report_target:
+                entry['report'] = True
+            files.append(entry)
+        except OSError:
+            skipped.append({'path': raw, 'reason': 'could not be read'})
+    return AttachResult(files=files, skipped=skipped)
+
+
+def snapshot_file(task_root: Path, snapshot_id: str, name: str) -> Path | None:
+    """The stored copy ``<snapshot id>/<name>`` of a turn, else None.
+
+    The only way a file leaves ``.turn-files``: the id is a hex uuid,
+    the name one plain component, and the result a real file (never a
+    symlink) inside that snapshot.
+    """
+    if not _SNAPSHOT_ID_RE.match(snapshot_id):
+        return None
+    if not name or '/' in name or '\\' in name or name in ('.', '..'):
+        return None
+    base = (task_root / SNAPSHOT_DIR / snapshot_id).resolve()
+    path = base / name
+    if path.is_symlink():
+        return None
+    try:
+        resolved = path.resolve()
+    except (OSError, ValueError):
+        return None
+    if not resolved.is_relative_to(base) or not resolved.is_file():
+        return None
+    return resolved

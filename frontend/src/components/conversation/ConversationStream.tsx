@@ -15,6 +15,7 @@ import { ThinkingBlock, WorkingIndicator } from './ThinkingBlock'
 import { QuestionBanner } from '../QuestionBanner'
 import { ImageRequestCard } from './ImageRequestCard'
 import { GeneratedImageCard } from './GeneratedImageCard'
+import { TurnFiles } from './TurnFiles'
 import { StepIcon } from '../ui'
 import type { ConversationItem, TodoItem, TaskStep, Task } from '../../types'
 import { daysLeft, parseWaitCondition, waitBadgeKey, waitDeadline } from '../../lib/waitCondition'
@@ -240,13 +241,17 @@ export function ConversationStream({
   // re-rendered all of it; with stable groups the leaves below skip.
   const displayItems = useMemo(() => groupItems(items), [items])
   // Only the latest answer is open by default; earlier turns' reports
-  // fold to their title (ResultCard).
-  const latestResultId = useMemo(() => {
+  // fold to their title (ResultCard), and so do their files (TurnFiles):
+  // the files card right after the latest answer opens with it.
+  const [latestResultId, latestFilesId] = useMemo(() => {
     for (let i = items.length - 1; i >= 0; i--) {
       const it = items[i]
-      if (it.type === 'result' && (it.result ?? '').trim()) return it.id
+      if (it.type === 'result' && (it.result ?? '').trim()) {
+        const next = items[i + 1]
+        return [it.id, next?.type === 'turn_files' ? next.id : null]
+      }
     }
-    return null
+    return [null, null]
   }, [items])
 
   return (
@@ -350,6 +355,8 @@ export function ConversationStream({
                 onOpenSettings={onOpenSettings}
               />
             )
+          case 'turn_files':
+            return <TurnFiles key={item.id} files={item.turnFiles!} defaultOpen={item.id === latestFilesId} />
           case 'question': {
             const isActive = pendingQuestions?.request_id === item.questions?.request_id
             if (isActive) {

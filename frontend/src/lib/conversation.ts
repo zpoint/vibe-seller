@@ -5,6 +5,7 @@
  */
 import type { ConversationItem, Task } from '../types'
 import { NOTICE_ROLE, parseNotice } from './notice'
+import { FILES_ROLE, parseTurnFiles } from './turnFiles'
 
 export interface RawMessage {
   role: string
@@ -68,6 +69,23 @@ export function addLiveResult(
   return refreshLatestResult(merged, items[pending].result ?? '')
 }
 
+/**
+ * Add a turn's files card. The server writes the ``files`` row right after
+ * the turn's result, so the card sits under that result in the history
+ * rebuild and in the live stream alike; a later turn's cards never join
+ * it. A row with no usable entry adds nothing.
+ */
+export function appendTurnFiles(
+  items: ConversationItem[],
+  content: string,
+  id: string,
+  timestamp: string,
+): ConversationItem[] {
+  const turnFiles = parseTurnFiles(content)
+  if (turnFiles.length === 0) return items
+  return [...items, { id, type: 'turn_files', timestamp, turnFiles }]
+}
+
 export function buildConversationItems(
   msgs: RawMessage[],
   task: Task,
@@ -89,6 +107,8 @@ export function buildConversationItems(
       // demoting the later ones put each answer somewhere other than
       // under the question that asked for it.
       convItems = appendResult(convItems, { id: `hist-result-${convItems.length}`, type: 'result', timestamp: ts, result: m.content })
+    } else if (m.role === FILES_ROLE) {
+      convItems = appendTurnFiles(convItems, m.content, `hist-files-${convItems.length}`, ts)
     } else if (m.role === 'tool_use') {
       try {
         const toolInfo = JSON.parse(m.content)

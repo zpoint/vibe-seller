@@ -10,6 +10,7 @@ from app.mcp_ad_tool_schemas import _ALWAYS_LOADED, AD_TOOLS
 from app.mcp_email_tool_schemas import EMAIL_TOOLS
 from app.mcp_report_tool_schemas import REPORT_TOOLS
 from app.mcp_workspace_tool_schemas import WORKSPACE_EDIT_TOOLS
+from app.turn_files import FILES_ARG_SCHEMA, FILES_TOOL_NOTE
 
 # Agent-facing image-model enum + a CONCISE guidance line, both derived
 # from the single source of truth in ``app/vision.py`` so the tool schema
@@ -445,7 +446,7 @@ TOOLS = [
             'still call this — pass the partial output and list '
             'what is missing in `incomplete`. That is the right '
             'way to end an unfinished-but-useful run.\n'
-            '\n'
+            '\n' + FILES_TOOL_NOTE + '\n\n'
             'Reserve `vibe_seller_set_task_error` for having '
             '**no usable deliverable at all** (browser never '
             'started, site unreachable). It means unrecoverable '
@@ -488,6 +489,7 @@ TOOLS = [
                         'otherwise.'
                     ),
                 },
+                'files': FILES_ARG_SCHEMA,
             },
             # Exactly one of the two deliverable fields is enforced by the
             # handler (app/routers/task_submission.py), not here: the API

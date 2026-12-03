@@ -58,6 +58,7 @@ from app.task_title import derive_placeholder, refresh_title
 from app.telemetry_events import TaskSource, TelemetryEvent
 from app.telemetry_tasks import send_plan_verdict, send_task_created
 from app.telemetry_via import current_via, source_of_via
+from app.turn_files import AttachResult, attach_turn_files
 from app.workspace.manager import VIBE_SELLER_DIR
 
 logger = logging.getLogger(__name__)
@@ -571,9 +572,22 @@ async def set_task_result(
     # turn hold's re-drive ledger, so the next turn gets its own round.
     reset_attempts(task_id)
     reset_ledger(task_id)
+    # The files this turn hands over, copied as the turn's own (a
+    # declared result_file is one of them). One thread for the whole
+    # snapshot: it stats and copies each file.
+    wanted = [p for p in body.files or [] if p]
+    report = (body.result_file or '').strip() or None
+    attached = (
+        await asyncio.to_thread(
+            attach_turn_files, task_id, task_root, wanted, report
+        )
+        if wanted or report
+        else AttachResult(files=[], skipped=[])
+    )
     # This turn's result message carries the deliverable, so a later
-    # turn's result cannot take its place in the transcript.
-    agent_manager.note_recorded_result(task_id, task.result)
+    # turn's result cannot take its place in the transcript; its files
+    # row follows it.
+    agent_manager.note_recorded_result(task_id, task.result, attached.files)
 
     # Emit a result message so the frontend conversation stream
     # renders the Result section immediately via SSE. Don't
@@ -593,6 +607,8 @@ async def set_task_result(
         'task_id': task_id,
         'status': task.status,
         'resolved_from_file': resolved_from_file,
+        'files_attached': [f['path'] for f in attached.files],
+        'files_skipped': attached.skipped,
     }
 
 

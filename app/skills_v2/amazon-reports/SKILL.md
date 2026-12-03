@@ -83,7 +83,9 @@ the page:
   `vibe_seller_set_task_error`.
 
 State per report which of these it is, and don't turn "I didn't check" into
-"N/A".
+"N/A". When the user asked for the files themselves, pass the downloaded
+reports in `files` of `vibe_seller_set_task_result` so they can download
+them from the answer (a whole month-end folder: zip it and pass the zip).
 
 ## Clicking Download / Request buttons (`kat-*` shadow DOM)
 

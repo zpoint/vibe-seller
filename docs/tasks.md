@@ -46,6 +46,18 @@ the turn's result card), or the turn's closing text when it recorded
 none. A later turn therefore never replaces an earlier turn's report on
 the page.
 
+The files a turn hands to the user travel the same way. The agent names
+its deliverables in `set_task_result(files=[...])` (a `result_file` is
+attached by itself, marked `report` so the UI does not preview its text
+twice). The route copies each into `<task>/.turn-files/<id>/` off the
+event loop (`app/turn_files.py`; a file over 25 MB is linked live
+instead, and a path that is missing, a directory, hidden or outside the
+workspace is skipped and named in the reply, never refused). The live
+session writes them as one `role='files'` message right after the
+turn's result, `[{name, path, size, mime, url, snapshot}]`, so a later
+turn that overwrites the same path never changes what an earlier
+turn's card downloads.
+
 ### Precedence
 
 `resolve_outcome(task)` picks the best available deliverable:

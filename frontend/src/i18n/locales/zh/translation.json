@@ -1593,5 +1593,16 @@
     "download": "下载 Excel",
     "close": "关闭",
     "fileName": "表格"
+  },
+  "turnFiles": {
+    "title_one": "{{count}} 个文件",
+    "title_other": "{{count}} 个文件",
+    "download": "下载",
+    "unavailable": "文件已不存在",
+    "liveCopy": "文件过大未保留副本，链接为当前文件",
+    "showMore": "展开",
+    "showLess": "收起",
+    "firstRows": "仅显示前 {{count}} 行，完整内容请下载",
+    "previewCut": "预览仅显示开头部分，完整内容请下载"
   }
 }

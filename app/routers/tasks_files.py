@@ -27,6 +27,7 @@ from app.models.task import Task
 from app.models.user import User
 from app.task_states import TaskStatus
 from app.text_utils import SafeStr
+from app.turn_files import snapshot_file
 from app.uploads import safe_suffix, save_upload, serve_file
 from app.workspace.manager import VIBE_SELLER_DIR
 
@@ -282,6 +283,26 @@ def download_task_files_zip(
         media_type='application/zip',
         background=BackgroundTask(os.unlink, tmp_path),
     )
+
+
+@router.get('/{task_id}/turn-files/{snapshot_id}/{name}')
+def download_turn_file(
+    task_id: str,
+    snapshot_id: str,
+    name: str,
+    _user: User = Depends(get_current_user),
+):
+    """Download a turn's copy of a file it handed over.
+
+    Same access as the workspace file route below; ``snapshot_file`` is
+    the only way into ``.turn-files`` (``app/turn_files.py``). A plain
+    ``def`` route: the containment checks touch the disk.
+    """
+    resolved = snapshot_file(_validate_task_id(task_id), snapshot_id, name)
+    if resolved is None:
+        raise HTTPException(status_code=404, detail='File not found')
+    mime, _ = mimetypes.guess_type(resolved.name)
+    return serve_file(resolved, resolved.name, mime)
 
 
 @router.get('/{task_id}/files/{filename:path}')
