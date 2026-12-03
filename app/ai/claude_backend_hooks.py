@@ -471,13 +471,13 @@ class _HookMixin:
         if not await self._save_design_plan(
             plan_text, waits_for_approval=not auto
         ):
-            # The task already finished (a schedule planner whose plan
-            # was handed over, a stopped task): nothing to approve or
-            # hand over, and nothing this session may reopen.
+            # The task is no longer planning (a schedule planner whose
+            # plan was handed over, a stopped task): nothing to approve
+            # or hand over, and nothing this session may reopen.
             await self._send_control_response(
                 request_id,
                 'deny',
-                message='This task has already finished; stop here.',
+                message='This task is no longer planning; stop here.',
             )
             return
 

@@ -203,13 +203,14 @@ class TestFinishedTaskIsNotReopened:
         assert task.plan is None
         assert task.plan_history is None
         assert session._sent == [
-            ('r1', 'deny', 'This task has already finished; stop here.')
+            ('r1', 'deny', 'This task is no longer planning; stop here.')
         ]
         assert not session.plan_saved_event.is_set()
 
 
 class TestPlanningTaskStillSavesItsPlan:
-    """The guard refuses finished tasks only; every live status saves."""
+    """A live session's plan still lands: from designing, from running
+    (a re-plan), and from a status on_start has not moved yet."""
 
     async def test_first_plan_waits_for_review(self, maker):
         task_id = await _task(maker, 'designing')
@@ -241,3 +242,19 @@ class TestPlanningTaskStillSavesItsPlan:
         assert task.status == 'running'
         assert task.plan == REVISED
         assert [(r, b) for r, b, _ in session._sent] == [('r1', 'allow')]
+
+    @pytest.mark.parametrize('status', ['pending', 'queued'])
+    async def test_plan_before_on_start_moved_the_status(self, maker, status):
+        """The session planned before on_start moved the task: the save
+        takes the legal steps (→ designing → planned), never a skip."""
+        task_id = await _task(maker, status)
+        session = _session(task_id, auto=False)
+
+        call = asyncio.create_task(
+            session._handle_exit_plan_mode_can_use_tool('r1', {'plan': PLAN})
+        )
+        await asyncio.wait_for(session.plan_saved_event.wait(), 2)
+        task = await _row(maker, Task, task_id)
+        assert task.status == 'planned'
+        assert task.plan == PLAN
+        call.cancel()

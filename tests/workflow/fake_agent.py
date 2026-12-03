@@ -30,7 +30,7 @@ from app.models.task_message import TaskMessage
 from app.schedule_plan_review import record_plan_proposal
 from app.task_outcome import apply_outcome, resolve_outcome
 from app.task_states import TaskStatus
-from app.task_status_cas import save_plan_if_planning
+from app.task_status_cas import save_agent_plan
 from tests.workflow.db_calls import wait_db_idle
 
 # Real asyncio.sleep — never affected by fast_polling monkeypatch
@@ -666,10 +666,10 @@ class FakeAgent(AIAgentBackend):
                 await self._create_message(task_id, 'tool_use', json.dumps(tc))
 
         # Save plan — the same write the real ExitPlanMode hook makes
-        # (``save_plan_if_planning``): a task that already finished is
-        # not reopened, and the agent stops (the hook denies).
+        # (``save_agent_plan``): only from a planning status, so a task
+        # that already finished is not reopened (the hook denies).
         async with _db.async_session() as db:
-            if not await save_plan_if_planning(db, task_id, scenario.plan):
+            if not await save_agent_plan(db, task_id, scenario.plan):
                 return
 
         await self._create_message(task_id, 'plan', scenario.plan)
@@ -696,7 +696,7 @@ class FakeAgent(AIAgentBackend):
                 session._plan_approval_event.clear()
                 revised = f'{scenario.plan}\n\n(revised #{replan_count})'
                 async with _db.async_session() as db:
-                    if not await save_plan_if_planning(db, task_id, revised):
+                    if not await save_agent_plan(db, task_id, revised):
                         return
                 await self._create_message(task_id, 'plan', revised)
                 if replan_count >= 3:

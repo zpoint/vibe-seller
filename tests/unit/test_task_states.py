@@ -4,6 +4,7 @@ import pytest
 
 from app.task_states import (
     ACTIVE,
+    AGENT_PLAN_SOURCES,
     DESIGNABLE,
     RETRIABLE,
     STARTABLE,
@@ -179,6 +180,7 @@ _EXPECTED_TRANSITIONS: dict[TaskStatus, set[TaskStatus]] = {
         TaskStatus.FAILED,
     },
     TaskStatus.RUNNING: {
+        TaskStatus.PLANNED,
         TaskStatus.COMPLETED,
         TaskStatus.FAILED,
         TaskStatus.WAITING,
@@ -259,6 +261,27 @@ class TestTransitionTableExhaustive:
                     continue
                 with pytest.raises(ValueError, match='Invalid task transition'):
                     assert_transition(from_status, to_status)
+
+
+class TestAgentPlanSources:
+    """Where an agent's own plan save (ExitPlanMode) may land — the set
+    ``task_status_cas.save_agent_plan`` hands to ``transition_if``."""
+
+    def test_every_source_may_move_to_planned(self):
+        for status in AGENT_PLAN_SOURCES:
+            assert can_transition(status, TaskStatus.PLANNED), status
+
+    def test_never_moves_a_finished_waiting_or_planned_task(self):
+        """A late ExitPlanMode must not reopen what another path ended
+        (a handed-over planner, a stopped task) nor overwrite a plan
+        that is waiting for review."""
+        for status in (
+            TaskStatus.COMPLETED,
+            TaskStatus.FAILED,
+            TaskStatus.WAITING,
+            TaskStatus.PLANNED,
+        ):
+            assert status not in AGENT_PLAN_SOURCES, status
 
 
 class TestStateGroupSemantics:

@@ -30,7 +30,7 @@ from app.events.bus import event_bus
 from app.models.task import Task
 from app.models.task_message import TaskMessage
 from app.task_states import TaskStatus
-from app.task_status_cas import save_plan_if_planning
+from app.task_status_cas import save_agent_plan
 from app.task_usage import meter_event
 from app.todos import valid_todos
 
@@ -513,24 +513,24 @@ class _StreamMixin(_TripwireMixin):
         session is not parked and the lifecycle owner keeps waiting for
         the session to end.
 
-        Returns False only when the task already finished — another
-        path (the hand-off of a schedule planner's plan, a stop) ended
-        it — and the plan was not saved (see
-        :func:`app.task_status_cas.save_plan_if_planning`). The caller
-        must then refuse the ExitPlanMode. A DB error is logged and
-        returns True, leaving the flow as it was.
+        Returns False when the task is no longer in a planning status —
+        another path (the hand-off of a schedule planner's plan, a stop)
+        already moved it — and the plan was not saved (see
+        :func:`app.task_status_cas.save_agent_plan`). The caller must
+        then refuse the ExitPlanMode. A DB error is logged and returns
+        True, leaving the flow as it was.
         """
         try:
             async with async_session() as db:
                 # For --resume runs the session id is a no-op (value
                 # already in DB); for fresh runs it's the
                 # end-of-plan-phase checkpoint.
-                saved = await save_plan_if_planning(
+                saved = await save_agent_plan(
                     db, self.task_id, plan_text, session_id=self.session_id
                 )
             if not saved:
                 logger.warning(
-                    'Task %s already finished; its late ExitPlanMode '
+                    'Task %s is no longer planning; its late ExitPlanMode '
                     'plan was not saved',
                     self.task_id[:8],
                 )

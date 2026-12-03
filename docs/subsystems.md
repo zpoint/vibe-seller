@@ -134,8 +134,8 @@ FakeAgent) runs one transaction:
    the agent slot is free while the owner takes their time. An
    ExitPlanMode the agent sends after that deny (it may read the deny as
    "revise the plan") is denied too and changes nothing: an agent's plan
-   save never lands on a finished task
-   (`task_status_cas.save_plan_if_planning`), so the planner stays
+   save is a `transition_if` from `AGENT_PLAN_SOURCES` only
+   (`task_status_cas.save_agent_plan`), so the planner stays
    COMPLETED and the proposal it made stays the one awaiting approval.
 4. Emits `schedule_plan_pending_approval` after commit.
 
