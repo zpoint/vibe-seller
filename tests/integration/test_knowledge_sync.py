@@ -1,13 +1,11 @@
 """Integration tests for knowledge sync: local package + remote fetch."""
 
 import subprocess
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 import httpx
 import pytest
-from sqlalchemy import select
 
-from app.models.event import Event
 from app.workspace.knowledge_sync import KnowledgeSyncManager
 from app.workspace.manager import WorkspaceManager
 
@@ -237,42 +235,6 @@ async def test_sync_failure_records_error(sync_manager, knowledge_dest):
     )
     assert result['status'] == 'failed'
     assert 'MANIFEST' in result['error']
-
-
-@pytest.mark.asyncio
-async def test_sync_creates_system_event_on_success(
-    sync_manager,
-    knowledge_dest,
-    async_db_session,
-):
-    """Successful remote sync creates a system Event."""
-    mock_ctx = AsyncMock()
-    mock_ctx.__aenter__ = AsyncMock(return_value=async_db_session)
-    mock_ctx.__aexit__ = AsyncMock(return_value=False)
-
-    with (
-        patch(
-            'app.workspace.knowledge_sync.httpx.AsyncClient',
-            _patched_client(_mock_transport()),
-        ),
-        patch(
-            'app.workspace.knowledge_sync.async_session',
-            return_value=mock_ctx,
-        ),
-        # Opt out of local-precedence so this test exercises the
-        # remote-write path that emits the success Event.
-        patch.object(sync_manager, '_get_local_source', return_value=None),
-    ):
-        result = await _remote_sync(sync_manager)
-
-    assert result['status'] == 'success'
-
-    db_result = await async_db_session.execute(
-        select(Event).where(Event.platform == 'system')
-    )
-    events = db_result.scalars().all()
-    assert len(events) >= 1
-    assert 'success' in events[0].title.lower()
 
 
 @pytest.mark.asyncio

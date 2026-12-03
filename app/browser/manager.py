@@ -766,25 +766,6 @@ class BrowserManager:
             session_start=session_start,
         )
 
-    async def ensure_session(
-        self, store: Store, db: AsyncSession
-    ) -> BrowserSession:
-        """Ensure a browser session is running, starting if needed.
-
-        Always rewrites the wrapper so the agent sees the
-        current CDP endpoint.
-        """
-        return await self.start_session(store, db)
-
-    def get_browser(self, store_id: str):
-        """Get the Playwright Browser object for a store."""
-        info = self._active_sessions.get(store_id)
-        return info.browser if info else None
-
-    def get_cdp_port(self, store_id: str) -> int | None:
-        info = self._active_sessions.get(store_id)
-        return info.cdp_port if info else None
-
 
 # Singleton
 browser_manager = BrowserManager()

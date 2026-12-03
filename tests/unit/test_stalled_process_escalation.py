@@ -145,7 +145,7 @@ def _capture_session(monkeypatch, proc):
         'app.ai.claude_backend_turns._POST_CLOSE_KILL_GRACE_S', 0.05
     )
     monkeypatch.setattr(
-        'app.ai.claude_backend_stream.accumulate_run_usage',
+        'app.ai.claude_backend_turns.accumulate_run_usage',
         _async_noop,
     )
     return session, sent

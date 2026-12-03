@@ -459,10 +459,12 @@ The AI provider presets (Settings → AI) auto-sync from `main` every 48 h: fetc
 | `plan_reaper` | every 5 min | `app/scheduler/plan_reaper.py` | Fail schedules stuck in `plan_status='planning'` |
 | `stall_reaper` | every 1 min | `app/scheduler/stall_reaper.py` | Terminalize RUNNING tasks whose agent can no longer progress |
 | `queue_reconciler` | every 1 min | `app/scheduler/queue_reconciler.py` | Re-queue orphaned rows — `queued`, or scheduled `pending`/`planned` — that nothing in the process will start (no lane, launcher or slot wait; `app/task_owners.py`). Does at runtime what `_recover_from_db` does at boot, via `TaskQueueScheduler.adopt_orphan` (re-checked under the queue lock, so never a double launch). Skips held tasks, live agent sessions, rows changed in the last 60 s, plan-only tasks and unscheduled `pending` rows parked for `/start` (`defer_start`) |
-| `task_cleanup` | daily 03:30 server-tz | `app/scheduler/task_cleanup.py` | Auto-delete terminal leaf tasks past `AppSettings.task_retention_days` (see [docs/tasks.md § Task deletion + auto-cleanup](tasks.md#task-deletion--auto-cleanup)) |
+| `task_cleanup` | daily 03:30 server-tz | `app/scheduler/task_cleanup.py` | Auto-delete terminal leaf tasks, and task folders with no task row, past `AppSettings.task_retention_days`; caught up once at boot when the last run is over 24 h old (see [docs/tasks.md § Task deletion + auto-cleanup](tasks.md#task-deletion--auto-cleanup)) |
 | `ai_setup_check` | once, at scheduler start (`DateTrigger` "now", `misfire_grace_time=None`) | `app/ai/ai_readiness.py` | Run `claude auth status --json` once in the background; its answer decides whether new users are asked to set up AI (see [backend.md § AI setup check](backend.md#ai-setup-check-aiai_readinesspy)) |
 
 **stall_reaper's authority split** — who may declare "this request is dead": while the agent **process is alive and input-capable**, the CLI owns the in-flight request, and every spawn env arms the CLI's own dead-stream machinery (`ProfileManager.get_env_for_profile` → `ensure_stream_liveness_env`): `CLAUDE_ENABLE_STREAM_WATCHDOG=1` + `CLAUDE_STREAM_IDLE_TIMEOUT_MS=420000` (7 min) make the CLI abort a stream with no chunk for 7 min (TTFB counts, every chunk resets it) and fall into its non-streaming fallback, with each failed attempt announced on stdout as `system/api_retry`; `CLAUDE_CODE_INCLUDE_PARTIAL_MESSAGES=1` forwards every raw SSE part (message_start / deltas / pings) as a stdout line, so a healthy compose bumps `updated_at` per part instead of going silent. The reaper only fires after **true stdout silence** has outlasted that watchdog bound + recovery headroom (~200 s retry backoff + 60 s poll + 60 s heartbeat throttle) — **13 min with presets** — instead of the earlier `API_TIMEOUT_MS + 2 min` (~52 min), which only bounded the headers phase. A slow first token is structurally inside the bound: a healthy agent composing a long report after a large `tool_result` can be silent for minutes (observed 3–4 min live), and `updated_at` staleness alone can't distinguish it from a dropped stream. When there is **no session, the process has exited, or the process is past its turn terminator** (stdin closed — the post-close kill escalation in `app/ai/claude_backend_turns.py` disposes of it), nothing can bump `updated_at` any more and the flat 3-min silence rule applies. Pending `AskUserQuestion`s are always skipped (the operator may take hours).
+
+**A task whose launch is still preparing is alive** (`pipeline_owns_outcome` in `stall_reaper`, the rule the plan reaper already applied): between the row flipping to RUNNING and the CLI subprocess existing, the launch may wait on environment preparation — and a wait with no process and no heartbeat must not be diagnosed as a dead stream. Such a task is never reaped by the flat 3-min rule; a launch parked past a generous bound (1200 s, covering every bounded launch-phase wait plus headroom) fails instead with `error_category: agent_launch_stalled` and copy that names environment preparation, never the SSE-stream text — "no process yet" and "process died mid-stream" are different failures and never share a message. A venv that cannot be created at all fails faster: the typed `LaunchError` (`app/errors.py`) maps to `error_category: env_prepare_failed` with its own sentence. See [workspace.md § Environment preparation](workspace.md#environment-preparation-env_preparepy).
 
 ## Ziniao on WSL
 
@@ -495,8 +497,6 @@ Each Ziniao store gets a stable CDP multiplexing proxy (`app/browser/cdp_mux_pro
 - **Pending event cache**: Handles the race where `Target.attachedToTarget` arrives before `Target.createTarget` response (common with browser-use's `setAutoAttach`)
 
 **Lifecycle**: The proxy stays alive while any task uses it. Client disconnect (clean or crash) triggers cleanup: close the client's tabs, remove routing entries. Startup cleanup closes orphan tabs from prior server crashes.
-
-A legacy TCP relay (`CDPTcpProxy` in `cdp_proxy.py`) is kept as fallback for single-client scenarios.
 
 ## Ad task declarations
 
@@ -537,6 +537,60 @@ needs); the same call again is recorded as the agent declared it. Narrowing at t
 kind and the `investigate` → `audit` correction are always accepted
 (`ad_declaration.supersedes` — a re-declaration may never reduce what the
 phase owes nor widen its reach).
+
+## Store ad tables
+
+Each store keeps its ad data in exactly three files under
+`store-data/<slug>/ads/`, and only the server writes them
+(`app/ads_store_tables.py`):
+
+| File | Holds |
+|---|---|
+| `TARGETS.tsv` | The current targeting rows, one per `(platform, country, campaign_id, ad_group, target, match_type)`, plus the per-campaign read window and `read_at` |
+| `SEARCH_TERMS.tsv` | The current search-term rows (no per-run bookkeeping columns) |
+| `CHANGE_LOG.tsv` | Append-only: one row per applied change |
+
+**How they are written.** The agent writes this run's `TARGETS.tsv` /
+`SEARCH_TERMS.tsv` (and `EXECUTION_LOG.tsv` when it executes) in its
+TASK dir with its normal tools. Then it calls `vibe_seller_sync_ad_tables`
+(`POST /api/tasks/{id}/ad-tables/sync`). The sync works as follows:
+
+- Per `(platform, country, campaign_id)`, the rows of the run that synced
+  that campaign last replace what was there. The tables grow with the
+  store's entities, not with the number of runs.
+- Duplicate targeting rows collapse to the last one in file order;
+  search terms drop exact duplicates only.
+- New `EXECUTION_LOG.tsv` rows are appended to `CHANGE_LOG.tsv`, and the
+  applied bid or state is written onto the matching `TARGETS` row.
+- It runs under a per-store `threading.Lock`, off the event loop, and
+  writes atomically (a temp file, then `os.replace`). A missing or corrupt
+  store table counts as empty and is rebuilt from the run.
+
+There is no sync on task end and no background re-merge. If a run never
+syncs, the next one will.
+
+**Who reads them.** The ad gates read the store tables through
+`app/ai/stop_gates/ad_tables.py`. The cooldown reads a target's last
+change from `CHANGE_LOG.tsv`, which is why the agent syncs right after
+each change it logs. A logged change that the change log does not hold
+yet gets one nudge, like every other check (one round). The knowledge
+page shows the three tables read-only (`frontend/src/lib/storeAds.ts`).
+
+**The one contract in code:** every workspace write path refuses
+`store-data/<slug>/ads/`. That covers write, append, edit, delete-lines,
+delete and reset (`WorkspacePaths.reject_ads_write`, checked on the
+resolved path). The refusal names the sync tool.
+
+**Upgrade.** `app/workspace/ads_tables_migrate.py` runs once at boot, in
+the background, and records `.ads-tables-version` when it is done:
+
+1. Fold the older per-campaign contract-header files (from `store-data`
+   and the legacy `stores/<slug>/ads/`) into the three tables, dropping
+   what it cannot parse.
+2. Verify the read-back.
+3. Delete the old layout, including `ads-audit/` and `stores/<slug>/ads/`.
+
+A store that never had ad files is left alone.
 
 ## Report-run declarations
 

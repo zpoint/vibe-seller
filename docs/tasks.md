@@ -48,12 +48,35 @@ its result.
    call `set_task_result`, and for a lookup the chat output *is* the answer)
 4. nothing → **FAILED**
 
+The CLI's own credential-error line ("Not logged in · Please run /login",
+a rejected key's "API Error: 401 …") is never a deliverable: when the
+event carries the CLI's error signal (the assistant event's `error`, the
+result's `is_error`), that line becomes no result or assistant card and
+is not saved as `transcript_tail`. The task fails with the category
+`terminal_error_category` derives (`claude_not_logged_in` for the
+not-logged-in line), and its banner says what to do. An answer that
+merely starts like that line, without the signal, is kept as usual.
+
 An **infra-detected** error (browser launch, stall reaper, stopped-by-user)
 outranks all of it. An **agent-reported** error does not — an agent that
 produced output and then explained its caveats has not failed, so the
 error becomes a caveat on the result. `apply_outcome` then persists the
 consumed caveats into `review_gaps` and clears the error pair, which is
 what makes re-resolution idempotent (finalizers run more than once).
+
+Two launch-phase categories name environment preparation, never the
+SSE-stream text (the model was never contacted): `env_prepare_failed` —
+the shared agent venv could not be created (typed `LaunchError`,
+`app/errors.py`) — and `agent_launch_stalled` — a launch that made no
+progress past the reaper's bound (see [subsystems.md § System Scheduler
+Jobs](subsystems.md#system-scheduler-jobs)). Both banners say it is
+usually a network problem and to retry. A Stop during the launch's
+pre-spawn waits unwinds it and releases its agent slot
+(`ai/claude_backend_manager.py`), so a stopped cold-start never wedges
+the concurrency slots. While the launch or the Skill hook waits on
+environment preparation, the task's transcript shows the localized
+`env_downloading` / `env_partial` notices (see [workspace.md §
+Environment preparation](workspace.md#environment-preparation-env_preparepy)).
 
 `DELIVERED` and `INCOMPLETE` both map to `completed` (`TERMINAL_STATUS`):
 a partial deliverable with an honest gap list is something the user can
@@ -309,8 +332,6 @@ Assembly order (fixed for all task types):
 
 The store context always carries a one-line `## Email System` section (`app/email/access.py` → `store_prompt_section`). It names each of the store's mailboxes and what it can do, for example `a@x (read and send)` or `b@y (read only: …)`, or says plainly that this task cannot read or send the store's mail. A no-store task's context gets the same summary for every mailbox (`all_mailboxes_line`). Both come from the function that also answers the email tools and gates sending, so the prompt cannot claim a mailbox sends when the server would refuse it. Details (DB paths, schema) come from `vibe_seller_email_info`, not the prompt. The agent queries those databases with `sqlite3`: they are the only files in the data dir its tool calls may read (`app/ai/tool_call_guards.py` → `tool_call_refusal` asks `readable_mailbox_files` per call), so another store's mailbox stays out of reach.
 
-`start_agent()` (ad-hoc) intentionally skips full context — it's for raw interaction.
-
 **Task dispatch**: All task launch paths (create, retry, continue, execute-plan, scheduled) route through `TaskQueueScheduler`. Store tasks are gated by platform/country compatibility (`RUN`, `RUN_IN_NEW_TAB`, `QUEUE`). No-store tasks (`store_id=None`) always dispatch immediately — they bypass the *per-store* browser config, session tracking, and store CDP proxy. They still get the store-less `web` browser wrapper (`bin/_web`), which lazy-starts its own Chrome + CDP proxy on first use via `POST /api/browser/web/start` (so a no-store task that never browses pays nothing). Per-store tasks can run concurrently when sharing the same platform/country, with CDP-level isolation provided by `CDPMuxProxy`.
 
 ## Turn Lifecycle
@@ -417,10 +438,12 @@ Two paths share one helper, `app/task_delete.py`:
   - `is_plan_only` is `false`, **and**
   - the task is a leaf (no other task points at it via `parent_task_id`).
   Parent rows of fanout / scheduled runs stay around so the user can still see the run summary; only leaves get reaped. The job is hidden — it never inserts a `Schedule` row, so it doesn't appear in the Schedules UI.
+  The same run also removes **orphan task folders**: directories under `tasks/` that no `tasks` row owns, when the newest mtime inside is older than the retention window. They are removed with `remove_task_workspace`, never a bare `rmtree`.
+  **Boot catch-up**: the 03:30 trigger has no catch-up, so a machine that is off at 03:30 would never clean. A few minutes after boot, `boot_catchup` runs the job once when the last successful run (`AppSettings` key `task_cleanup_last_run`) is over 24 h old or missing.
 
 The retention setting is configured in **Settings → AI Agent → Auto-delete old tasks**. UI input is clamped to `[0, 3650]`; `PUT /api/settings` enforces the same range (out-of-range values are clamped, non-integers are silently dropped).
 
-Tests: `tests/unit/test_routers/test_tasks_delete.py` covers the endpoint + cascade behavior; `tests/unit/test_task_cleanup.py` covers the scheduler job (retention, leaf-only, `is_plan_only` skip, workspace dir removal); `tests/workflow/test_wf_task_retention.py` covers the settings CRUD.
+Tests: `tests/unit/test_routers/test_tasks_delete.py` covers the endpoint + cascade behavior; `tests/unit/test_task_cleanup.py` covers the scheduler job (retention, leaf-only, `is_plan_only` skip, workspace dir removal, orphan folders, boot catch-up); `tests/workflow/test_wf_task_retention.py` covers the settings CRUD.
 
 ## Frontend Task Detail UI
 

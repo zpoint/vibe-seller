@@ -435,8 +435,9 @@ switcher, not the URL — read the flag first (`noon-shared` § 2).
   countries; one country's figures are not a baseline for another's.
 - **Per-run captures go to a subfolder of the task dir (your CWD)**,
   not under `knowledge/`, which later tasks read as
-  standing knowledge. The per-campaign TSVs go where the data contract
-  says.
+  standing knowledge. The run's drill tables also live in the task
+  dir; the store's three ad tables are written by
+  `vibe_seller_sync_ad_tables` (data contract).
 
 ## Tips
 

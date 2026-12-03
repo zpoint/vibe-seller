@@ -17,7 +17,7 @@
 import { LONG_TIMEOUT_MS, type RequestOptions } from '../lib/requestDeadline'
 import type { ZiniaoBrowserProfile } from '../types'
 
-export interface BrowserProfilesApi {
+interface BrowserProfilesApi {
   get(url: string, opts?: RequestOptions): Promise<ZiniaoBrowserProfile[]>
 }
 
@@ -36,9 +36,9 @@ export interface BrowserProfilesDeps {
 }
 
 /** Ask again this soon after a "starting" answer. */
-export const STARTING_POLL_MS = 1000
+const STARTING_POLL_MS = 1000
 /** Stop asking after this long; a server round never takes this long. */
-export const STARTING_GIVE_UP_MS = 8 * 60_000
+const STARTING_GIVE_UP_MS = 8 * 60_000
 
 // Only the latest fetch may update state: picking another account while
 // Ziniao starts must not be overwritten by the old account's answer.

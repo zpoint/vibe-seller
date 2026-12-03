@@ -36,7 +36,11 @@ from app.ai.question_wait import (
     verdict,
     wait_for_answer,
 )
-from app.ai.skill_gate_utils import find_skill_md, unloaded_skill_read_hint
+from app.ai.skill_env_wait import await_skill_env
+from app.ai.skill_gate_utils import (
+    find_skill_md,
+    unloaded_skill_read_hint,
+)
 from app.ai.stop_gates import record_skill_load
 from app.ai.tool_call_guards import tool_call_refusal
 from app.database import async_session
@@ -334,6 +338,7 @@ class _HookMixin:
                     )
                     is not None
                 ):
+                    await await_skill_env(self, skill_name)
                     self._loaded_skills.add(skill_name)
                     record_skill_load(self.task_id, skill_name)
             # Auto-approve all other tools
@@ -464,8 +469,6 @@ class _HookMixin:
         # (``set_auto_approve_plan``), and saving and deciding must agree.
         auto = self.auto_approve_plan
         await self._save_design_plan(plan_text, waits_for_approval=not auto)
-        self._pending_plan_request_id = request_id
-        self._pending_plan_tool_input = tool_input
 
         # No validation of the plan's WORDING here, deliberately. A
         # substring check on the plan text used to deny ExitPlanMode for

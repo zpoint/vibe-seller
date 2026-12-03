@@ -21,18 +21,23 @@ with a banner at the top of the result.
    - no bare ``hold`` on a row with ROAS above ``scale_roas`` — a proven
      winner is raised, or the reason says why not;
    - nothing but ``hold`` on a target changed within
-     ``change_cooldown_days`` — yesterday's move has not produced data yet.
+     ``change_cooldown_days`` — yesterday's move has not produced data
+     yet. The record of a change is the store ``CHANGE_LOG.tsv``,
+     written by ``vibe_seller_sync_ad_tables``.
 2. **investigate proposes nothing** — a phase declared read-only owes no
    coverage, so it may not hand out decisions.
 3. **Execution matches the approval** — every EXECUTION_LOG.tsv row is
    an approved CHANGES.tsv row (frozen when the task declared
-   ``execute``, so it cannot be edited mid-execution), bids within 0.01 (the live
-   ``1.30 → 11.3`` 10x overspend), and the per-campaign TSV's
-   ``applied_*`` columns agree with the log.
+   ``execute``, so it cannot be edited mid-execution) and bids within
+   0.01 (the live ``1.30 → 11.3`` 10x overspend). What the browser
+   actually serves is no longer cross-checked against a data file the
+   agent edits: the agent cannot write the store tables at all, and
+   the log is the record.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 import shutil
@@ -47,9 +52,12 @@ from app.ai.stop_gates.ad_tables import (
     CHANGES_FILE,
     EXECUTION_COLUMNS,
     EXECUTION_LOG_FILE,
-    TARGETING_COLUMNS,
-    campaign_files,
+    TASK_TARGET_COLUMNS,
+    TASK_TARGETS_FILE,
+    change_key,
     number,
+    read_change_log,
+    read_store_targets,
     read_table,
 )
 from app.ai.stop_gates.ad_task import (
@@ -57,7 +65,6 @@ from app.ai.stop_gates.ad_task import (
     parent_task_id,
     store_slug_for,
     task_dir,
-    task_started_at,
 )
 from app.config import DATA_DIR
 from app.models.ad_declaration import KIND_EXECUTE, KIND_INVESTIGATE
@@ -65,6 +72,51 @@ from app.models.ad_declaration import KIND_EXECUTE, KIND_INVESTIGATE
 GATE_NAME = 'ad_changes'
 APPROVED_DIR = DATA_DIR / 'approved_changes'
 BID_TOLERANCE = 0.01
+
+
+@dataclass(frozen=True)
+class AdTables:
+    """The tables a check judges against, read once per check:
+    this task's TARGETS.tsv rows (``task_targets``), the store's
+    current tables (``store_targets`` / ``change_log``, written by the
+    sync), and the store slug (``None`` for a store-less task —
+    nothing to check against, and the sync nudge stays quiet)."""
+
+    task_targets: tuple[dict, ...] = ()
+    store_targets: tuple[dict, ...] = ()
+    change_log: tuple[dict, ...] = ()
+    slug: str | None = None
+
+
+def load_tables(task_id: str) -> AdTables:
+    """Read the task's and the store's tables once (blocking).
+
+    An unreadable table reads as absent — the sync that owns it
+    reports the problem to the agent, and a check never fails on a
+    file it cannot parse.
+    """
+    task_t = read_table(
+        task_dir(task_id) / TASK_TARGETS_FILE, TASK_TARGET_COLUMNS
+    )
+    slug = store_slug_for(task_id)
+    task_targets = (
+        task_t.rows if task_t is not None and not task_t.error else ()
+    )
+    store_targets: tuple[dict, ...] = ()
+    change_log: tuple[dict, ...] = ()
+    if slug:
+        targets_t = read_store_targets(slug)
+        log_t = read_change_log(slug)
+        if not targets_t.error:
+            store_targets = targets_t.rows
+        if not log_t.error:
+            change_log = log_t.rows
+    return AdTables(
+        task_targets=task_targets,
+        store_targets=store_targets,
+        change_log=change_log,
+        slug=slug,
+    )
 
 
 def _same_target(a: dict, b: dict) -> bool:
@@ -92,48 +144,70 @@ def _key(row: dict) -> tuple[str, str, str, str]:
 
 
 def _campaign_rows(
-    slug: str | None, row: dict, where: dict | None = None
+    ctx: AdTables | None, row: dict, where: dict | None = None
 ) -> tuple[dict, ...]:
-    """The campaign TSV's rows for this target/match_type, if drilled.
+    """The rows that locate *row*'s target, if any table holds them.
 
-    ``where`` locates the campaign for *row*: an EXECUTION_LOG row (and
-    a drilled one) carries no platform/country, so it is found through
-    the row it is matched against. Neither side carrying a platform, or
-    no drilled TSV, means there is nothing to count.
+    This task's ``TARGETS.tsv`` is the authority for a campaign this
+    run drilled; a campaign it did not drill — an ``execute`` or
+    ``change`` task has no drill of its own — comes from the store
+    ``TARGETS.tsv``. ``where`` locates the campaign for *row*: an
+    EXECUTION_LOG row (and a store row) carries no platform/country,
+    so it is found through the row it is matched against. Neither
+    side carrying a platform means there is nothing to count.
     """
-    if not slug:
+    if ctx is None:
         return ()
     at = next((r for r in (where, row) if r and r.get('platform')), None)
     if at is None:
         return ()
     cid = at.get('campaign_id') or row.get('campaign_id', '')
-    path, _ = campaign_files(slug, at['platform'], at.get('country', ''), cid)
-    table = read_table(path, TARGETING_COLUMNS) if path else None
-    if not table or table.error:
-        return ()
+    plat = at.get('platform', '').strip().lower()
+    country = at.get('country', '').strip().lower()
+
+    def in_campaign(rows: tuple[dict, ...]) -> list[dict]:
+        return [
+            t
+            for t in rows
+            if t.get('campaign_id', '') == cid
+            and t.get('platform', '').strip().lower() == plat
+            and t.get('country', '').strip().lower() == country
+        ]
+
+    rows = in_campaign(ctx.task_targets) or in_campaign(ctx.store_targets)
     key = _key(row)
-    return tuple(
-        t for t in table.rows if _key({**t, 'campaign_id': cid})[2:] == key[2:]
-    )
+    return tuple(t for t in rows if _key(t)[2:] == key[2:])
 
 
-def _matched(slug: str | None, a: dict, b: dict) -> bool:
+def _ad_group_count(rows) -> int:
+    """How many distinct ad groups the rows span.
+
+    The blank-ad_group rule is about GROUPS — "a blank names one only
+    while the target sits in one ad group" — never about rows: a
+    duplicate row for the same target (a capture artefact the sync
+    collapses) must not make a blank look ambiguous, or a correctly
+    applied change reads as "not approved".
+    """
+    return len({r.get('ad_group', '').lower() for r in rows})
+
+
+def _matched(ctx: AdTables | None, a: dict, b: dict) -> bool:
     """``_same_target``, but a blank ad_group names one copy only.
 
     One keyword can sit in several ad groups of a campaign, and a blank
     then names none of them: which copy it means has to be said (the
-    same rule ``ads_bulk --from-changes`` enforces). With no drilled TSV
-    there is nothing to count, so a blank matches as it always did —
-    otherwise a correctly applied change read as "not approved". The
-    other side locates the campaign for a blank that has no
-    platform/country of its own (an executed row).
+    same rule ``ads_bulk --from-changes`` enforces). With no rows for
+    the campaign there is nothing to count, so a blank matches as it
+    always did — otherwise a correctly applied change read as "not
+    approved". The other side locates the campaign for a blank that
+    has no platform/country of its own (an executed row).
     """
     if not _same_target(a, b):
         return False
     if _key(a)[1] and _key(b)[1]:
         return True
     blank, other = (a, b) if not _key(a)[1] else (b, a)
-    return len(_campaign_rows(slug, blank, other)) <= 1
+    return _ad_group_count(_campaign_rows(ctx, blank, other)) <= 1
 
 
 def _label(row: dict) -> str:
@@ -183,13 +257,13 @@ def unfrozen_changes(task_id: str) -> list[dict]:
         t = read_table(f, CHANGE_COLUMNS)
         if t is not None and not t.error:
             frozen.extend(t.rows)
-    slug = store_slug_for(task_id)
+    ctx = load_tables(task_id)
 
     def held(row: dict) -> bool:
         for a in frozen:
             if a['action'].lower() != row['action'].lower():
                 continue
-            if not _matched(slug, a, row):
+            if not _matched(ctx, a, row):
                 continue
             want, got = number(row.get('target_bid')), number(a['target_bid'])
             if want is None or (
@@ -213,8 +287,8 @@ def declined_earlier(task_id: str, rows: list[dict]) -> list[dict]:
         t = read_table(f, CHANGE_COLUMNS)
         if t is not None and not t.error:
             held.extend(r for r in t.rows if r['action'].lower() == 'hold')
-    slug = store_slug_for(task_id)
-    return [r for r in rows if any(_matched(slug, h, r) for h in held)]
+    ctx = load_tables(task_id)
+    return [r for r in rows if any(_matched(ctx, h, r) for h in held)]
 
 
 def remove_approvals(task_id: str) -> None:
@@ -286,9 +360,10 @@ def _execution_rows(task_id: str) -> tuple[dict, ...]:
 def family_execution_rows(task_id: str) -> tuple[dict, ...]:
     """This task's EXECUTION_LOG rows plus its children's.
 
-    The log a parent audit's execution child wrote is the only record
-    that a stamped ``applied_at`` on the campaign TSV is a change that
-    really happened: the parent's own dir has no log of it.
+    A parent audit's execution child writes its log in its own dir; the
+    parent's own dir has no record of it. A row any of them logged is
+    a change that really happened, so a proposal it matches is no
+    longer a proposal.
     """
     rows = _execution_rows(task_id)
     for child in child_task_ids(task_id):
@@ -352,59 +427,62 @@ def approved_bid_values(task_id: str) -> frozenset[float] | None:
 
 
 def _recently_applied(
-    slug: str | None, row: dict, cooldown_days: float
+    ctx: AdTables | None, row: dict, cooldown_days: float
 ) -> str | None:
-    """``applied_at`` of the target's last change if inside the window."""
-    if not slug or cooldown_days <= 0:
-        return None
-    path, _ = campaign_files(
-        slug, row['platform'], row['country'], row['campaign_id']
-    )
-    table = read_table(path, TARGETING_COLUMNS) if path else None
-    if not table or table.error:
+    """``applied_at`` of the target's last change if inside the window.
+
+    The record is the store ``CHANGE_LOG.tsv``, matched with
+    ``_same_target``: a change the cooldown can see is one the sync
+    wrote there, never text the agent could stamp itself.
+    """
+    if ctx is None or cooldown_days <= 0:
         return None
     now = datetime.now(UTC)
-    for t in table.rows:
-        if not _same_target({**t, 'campaign_id': row['campaign_id']}, row):
+    best = None
+    best_when: datetime | None = None
+    for t in ctx.change_log:
+        if not _same_target(t, row):
             continue
-        stamp = t.get('applied_at', '')
         try:
-            when = datetime.fromisoformat(stamp)
+            when = datetime.fromisoformat(t.get('applied_at', ''))
         except ValueError:
             continue
         if when.tzinfo is None:
             when = when.replace(tzinfo=UTC)
         if (now - when).total_seconds() < cooldown_days * 86400:
-            return stamp
-    return None
+            if best_when is None or when > best_when:
+                best, best_when = t.get('applied_at', ''), when
+    return best
 
 
-def _drilled(slug: str | None, row: dict) -> dict | None:
-    """The target's row in its campaign's own TSV, if drilled.
+def _drilled(ctx: AdTables | None, row: dict) -> dict | None:
+    """The target's row in a targets table, if any table holds it.
 
     A blank ad_group is resolved only while the target sits in one ad
-    group; in several the lookup gives up, so the proposal is judged on
-    its own numbers instead of one copy's.
+    GROUP (distinct groups, not rows — a duplicate row for the same
+    target is a capture artefact, not ambiguity); in several the lookup
+    gives up, so the proposal is judged on its own numbers instead of
+    one copy's.
     """
-    rows = _campaign_rows(slug, row)
-    if not _key(row)[1] and len(rows) > 1:
+    rows = _campaign_rows(ctx, row)
+    if not _key(row)[1] and _ad_group_count(rows) > 1:
         return None
     for t in rows:
-        if _same_target({**t, 'campaign_id': row['campaign_id']}, row):
+        if _same_target(t, row):
             return t
     return None
 
 
-def _evidence(slug: str | None, row: dict) -> dict:
+def _evidence(ctx: AdTables | None, row: dict) -> dict:
     """The numbers a proposal is judged on.
 
-    Each one comes from the campaign's own TSV when the drilled row has
-    it, and only otherwise from the copy the proposal carries — the
-    copy is what a mistaken or motivated row gets wrong (observed class:
-    a ``lower 1.30 → 0.05`` with blank metrics skipped every check).
-    CPC from the drilled row is spend / clicks.
+    Each one comes from a targets table row when it has the number,
+    and only otherwise from the copy the proposal carries — the copy
+    is what a mistaken or motivated row gets wrong (observed class: a
+    ``lower 1.30 → 0.05`` with blank metrics skipped every check).
+    CPC from a targets row is spend / clicks.
     """
-    t = _drilled(slug, row) or {}
+    t = _drilled(ctx, row) or {}
     spend, clicks = number(t.get('spend')), number(t.get('clicks'))
     drilled_cpc = spend / clicks if spend is not None and clicks else None
 
@@ -415,31 +493,16 @@ def _evidence(slug: str | None, row: dict) -> dict:
         'acos': pick(number(t.get('acos')), number(row.get('acos'))),
         'roas': pick(number(t.get('roas')), number(row.get('roas'))),
         # A proposal's own CPC of 0 is no evidence (it would void the
-        # floor); a drilled row with no clicks has none either.
+        # floor); a targets row with no clicks has none either.
         'cpc': pick(drilled_cpc, number(row.get('cpc')) or None),
         'bid': pick(number(t.get('bid')), number(row.get('current_bid'))),
     }
 
 
-def _changed_since(drilled: dict | None, since: datetime | None) -> bool:
-    """Whether the drilled target was applied at or after *since*."""
-    if since is None or not drilled:
-        return False
-    try:
-        when = datetime.fromisoformat(drilled.get('applied_at') or '')
-    except ValueError:
-        return False
-    if when.tzinfo is None:
-        when = when.replace(tzinfo=UTC)
-    return when >= since
-
-
 def rule_violations(
     rows: tuple[dict, ...],
     rules: dict,
-    slug: str | None,
-    executed: tuple[dict, ...] = (),
-    since: datetime | None = None,
+    ctx: AdTables | None,
     logged: tuple[dict, ...] = (),
     *,
     store_rules: bool = True,
@@ -454,33 +517,22 @@ def rule_violations(
     ACOS/CPC evidence they feed is what made a one-row instruction
     compute a whole audit.
 
-    *executed* are this task's EXECUTION_LOG rows: their targets were
-    just changed by this very execution, so the cooldown — which keeps a
-    proposal off a target changed recently — does not apply to them
-    (observed: an execution refused because its own change was "inside
-    the cooldown").
-
-    *logged* are the EXECUTION_LOG rows that can back a stamp this task
-    did not write itself — its own plus its children's (an audit whose
-    execution child applied the change and rewrote the campaign TSV).
-    A target stamped applied after *since* is excused only while one of
-    them records it: the stamp is text in the agent's own file, and an
-    unbacked one would exempt the row from every rule below.
+    *logged* are the EXECUTION_LOG rows that can back a row this task
+    did not execute itself — its own plus its children's (an audit
+    whose execution child applied the change). A row any of them
+    records is no longer a proposal: the store TARGETS row now carries
+    the new bid, so judging it again would compare the change with
+    itself.
     """
-    done = tuple(executed)
-    backing = tuple(logged) or done
     acos_floor = rules['acos_no_lower']
     roas_equiv = 100.0 / acos_floor if acos_floor else None
     out = []
     for row in rows:
-        if any(_matched(slug, row, d) for d in done) or (
-            _changed_since(_drilled(slug, row), since)
-            and any(_matched(slug, row, d) for d in backing)
-        ):
-            # Already executed — by this task, or since it started by an
-            # execution child of it whose log backs the stamp: no longer
-            # a proposal, and its campaign TSV now carries the new bid,
-            # so judging it again would compare the change with itself.
+        if any(_matched(ctx, row, d) for d in logged):
+            # Already executed — by this task or an execution child of
+            # it: no longer a proposal, and the store TARGETS row now
+            # carries the new bid, so judging it again would compare
+            # the change with itself.
             continue
         action = row['action'].lower()
         if action not in ACTIONS:
@@ -489,7 +541,7 @@ def rule_violations(
                 f'{" / ".join(ACTIONS)}'
             )
             continue
-        ev = _evidence(slug, row) if action != 'hold' else {}
+        ev = _evidence(ctx, row) if action != 'hold' else {}
         if action == 'hold':
             ev = {
                 'acos': number(row.get('acos')),
@@ -573,7 +625,7 @@ def rule_violations(
                 f'{rules["scale_roas"]:g}) needs a reason, or raise it'
             )
         if store_rules and action != 'hold':
-            stamp = _recently_applied(slug, row, rules['change_cooldown_days'])
+            stamp = _recently_applied(ctx, row, rules['change_cooldown_days'])
             if stamp:
                 out.append(
                     f'{_label(row)}: changed at {stamp}, inside the '
@@ -592,17 +644,17 @@ def _bid_matches(row: dict, want: dict) -> bool:
     )
 
 
-def _carried_out(slug: str | None, row: dict, done: dict) -> bool:
+def _carried_out(ctx: AdTables | None, row: dict, done: dict) -> bool:
     """Whether a logged execution *done* is the change *row* proposes."""
     if done.get('action', '').lower() != row['action'].lower():
         return False
-    if not _matched(slug, done, row):
+    if not _matched(ctx, done, row):
         return False
     return number(row.get('target_bid')) is None or _bid_matches(done, row)
 
 
 def execution_violations(
-    executed: tuple[dict, ...], approved: tuple[dict, ...], slug: str | None
+    executed: tuple[dict, ...], approved: tuple[dict, ...], ctx: AdTables | None
 ) -> list[str]:
     """Each logged change against the approvals (oldest first).
 
@@ -616,7 +668,7 @@ def execution_violations(
         wants = [
             w
             for w in approved
-            if _matched(slug, w, row) and w['action'].lower() == action
+            if _matched(ctx, w, row) and w['action'].lower() == action
         ]
         if not wants:
             out.append(
@@ -631,49 +683,7 @@ def execution_violations(
                     f'approved {wants[-1]["target_bid"]}'
                 )
                 continue
-            wants = held
-        out.extend(_writeback_mismatch(slug, wants[-1], row))
     return out
-
-
-def _writeback_mismatch(slug: str | None, want: dict, row: dict) -> list[str]:
-    """The per-campaign TSV must record what the log says was applied."""
-    if not slug or row['action'].lower() not in BID_ACTIONS + ('pause',):
-        return []
-    path, _ = campaign_files(
-        slug, want['platform'], want['country'], want['campaign_id']
-    )
-    table = read_table(path, TARGETING_COLUMNS) if path else None
-    if not table or table.error:
-        return []
-    # Neither the drilled rows nor the log carry platform/country: the
-    # approval row is where they are located from.
-    at = {
-        'campaign_id': want['campaign_id'],
-        'platform': want['platform'],
-        'country': want['country'],
-    }
-    for t in table.rows:
-        if not _matched(slug, {**t, **at}, row):
-            continue
-        if t.get('applied_action', '').lower() != row['action'].lower():
-            return [
-                f'{_label(row)}: {path.name} records applied_action '
-                f'"{t.get("applied_action")}", the log says {row["action"]}'
-            ]
-        return []
-    return []
-
-
-def _started(task_id: str) -> datetime | None:
-    raw = task_started_at(task_id)
-    try:
-        when = datetime.fromisoformat(raw) if raw else None
-    except ValueError:
-        return None
-    if when is not None and when.tzinfo is None:
-        when = when.replace(tzinfo=UTC)
-    return when
 
 
 def check(final_result: str, task_id: str, rules: dict | None = None):
@@ -683,7 +693,7 @@ def check(final_result: str, task_id: str, rules: dict | None = None):
     executed = read_table(d / EXECUTION_LOG_FILE, EXECUTION_COLUMNS)
     if changes is None and executed is None:
         return None
-    slug = store_slug_for(task_id)
+    ctx = load_tables(task_id)
     # Same round for all; two weights for what is left after it. A broken
     # store rule in a PROPOSAL spends nothing — the user sees it and
     # decides (their value wins over a default) — so it ships beside the
@@ -703,7 +713,7 @@ def check(final_result: str, task_id: str, rules: dict | None = None):
             r
             for r in changes.rows
             if r['action'].lower() != 'hold'
-            and not any(_carried_out(slug, r, e) for e in logged)
+            and not any(_carried_out(ctx, r, e) for e in logged)
         ]
         if decl and decl['kind'] == KIND_INVESTIGATE and proposals:
             problems.append(
@@ -720,40 +730,14 @@ def check(final_result: str, task_id: str, rules: dict | None = None):
         # row that moves the way its action says.
         named = ad_declaration.kind_is_user_named_change(decl)
         if not (decl and decl['kind'] == KIND_EXECUTE):
-            done = (
-                executed.rows
-                if executed is not None and not executed.error
-                else ()
-            )
             advisories.extend(
                 rule_violations(
                     changes.rows,
                     rules,
-                    slug,
-                    done,
-                    _started(task_id),
+                    ctx,
                     logged,
                     store_rules=not named,
                 )
-            )
-    if changes is not None and not changes.error:
-        # The log is the only record of a live change the server can
-        # read (observed: a phase applied the bid, stamped the campaign
-        # TSV, said it had logged it, and had not). A target stamped
-        # applied since the task began, with no log row behind it, is
-        # a change without a record.
-        since = _started(task_id)
-        for r in changes.rows:
-            if r['action'].lower() == 'hold':
-                continue
-            if not _changed_since(_drilled(slug, r), since):
-                continue
-            if any(_matched(slug, e, r) for e in logged):
-                continue
-            problems.append(
-                f'{_label(r)} is stamped applied on its campaign file but '
-                f'{EXECUTION_LOG_FILE} has no row for it: write the row '
-                'for the change you made'
             )
     if executed is not None and not executed.error and executed.rows:
         files = approval_files(task_id)
@@ -770,8 +754,27 @@ def check(final_result: str, task_id: str, rules: dict | None = None):
                 table = read_table(f, CHANGE_COLUMNS)
                 approved.extend(table.rows if table else ())
             problems.extend(
-                execution_violations(executed.rows, tuple(approved), slug)
+                execution_violations(executed.rows, tuple(approved), ctx)
             )
+        # The one nudge, inside this check: an execution the store's
+        # change log does not record yet is invisible to the cooldown,
+        # so the agent is told once to sync (the round above then
+        # ships it as a caveat).
+        if ctx.slug:
+            known = {
+                change_key(r.get('task_id', '') or task_id, r)
+                for r in ctx.change_log
+            }
+            unsynced = [
+                r for r in executed.rows if change_key(task_id, r) not in known
+            ]
+            if unsynced:
+                advisories.append(
+                    f'{EXECUTION_LOG_FILE} records {len(unsynced)} '
+                    'change(s) the store CHANGE_LOG.tsv does not: call '
+                    'vibe_seller_sync_ad_tables so the change log '
+                    'records them'
+                )
     if not problems and not advisories:
         return None
     reason = (

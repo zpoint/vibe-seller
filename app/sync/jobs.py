@@ -43,7 +43,13 @@ from app.sync.scheduler import (
     SyncScheduler,
     warn_retired_switch,
 )
-from app.sync.state import STATUS_FAILED, STATUS_UNCHANGED, STATUS_UPDATED
+from app.sync.state import (
+    STATUS_FAILED,
+    STATUS_SKIPPED,
+    STATUS_UNCHANGED,
+    STATUS_UPDATED,
+)
+from app.workspace import env_prepare
 from app.workspace.knowledge_sync import knowledge_sync
 from app.workspace.skills_sync import skills_sync
 
@@ -55,6 +61,7 @@ ADS_SKILL_JOB = 'ads_skill'
 PRESETS_JOB = 'presets'
 EMAIL_JOB = 'email'
 REAPER_JOB = 'daemon_reaper'
+ENV_PREPARE_JOB = 'env_prepare'
 VISION_JOB = 'vision_catalog'
 PRICING_JOB = 'model_pricing'
 WORKPLACE_CLIS_JOB = 'workplace_clis'
@@ -303,6 +310,20 @@ async def _run_reaper(ctx: SyncContext) -> SyncResult:
     return SyncResult(status=STATUS_UPDATED, detail={'reaped': killed})
 
 
+async def _run_env_prepare(ctx: SyncContext) -> SyncResult:
+    """Retry the venv → bootstrap → skill-dep chain while anything is
+    unfinished. The check is LOCAL (hash + file existence — no
+    network); the run itself backs off on consecutive failures, so a
+    dead network costs one cheap check per 5 minutes."""
+    outcome = await env_prepare.env_prepare.run_once()
+    status = {
+        'ok': STATUS_SKIPPED,
+        'busy': STATUS_SKIPPED,
+        'backing-off': STATUS_SKIPPED,
+    }.get(outcome.get('status'), STATUS_UPDATED)
+    return SyncResult(status=status, detail=outcome)
+
+
 # ── the list ───────────────────────────────────────────────────────
 
 
@@ -366,6 +387,12 @@ def core_jobs() -> list[SyncJob]:
             name=REAPER_JOB,
             cadence=Cadence.FAST,
             run=_run_reaper,
+            sources=frozenset(),
+        ),
+        SyncJob(
+            name=ENV_PREPARE_JOB,
+            cadence=Cadence.FAST,
+            run=_run_env_prepare,
             sources=frozenset(),
         ),
     ]

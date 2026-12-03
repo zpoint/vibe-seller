@@ -1,19 +1,22 @@
 """Gate: an ad audit covered what it declared, with numbers that add up.
 
-Reads ``CAMPAIGNS.tsv`` and the per-campaign TSVs (``ad_tables``); the
-report's prose is never parsed. What a phase owes comes from its
-declaration (``ad_declaration.owed_combos``), never from the shape of
-its output — only ``audit`` owes coverage, and no declaration means no
-inferred obligation. A change the user named themselves (``change``) is
-not a coverage question: they said which row and what value, so nothing
-is owed but that row, and drilling its market to justify it is the work
+Reads ``CAMPAIGNS.tsv`` and this run's ``TARGETS.tsv`` /
+``SEARCH_TERMS.tsv`` (``ad_tables``); the report's prose is never
+parsed. Coverage is about THIS run — a campaign the store tables
+already hold rows for is not covered because a previous run drilled
+it. What a phase owes comes from its declaration
+(``ad_declaration.owed_combos``), never from the shape of its output —
+only ``audit`` owes coverage, and no declaration means no inferred
+obligation. A change the user named themselves (``change``) is not a
+coverage question: they said which row and what value, so nothing is
+owed but that row, and drilling its market to justify it is the work
 this gate refusing to run for that kind is what stops.
 
 Gaps (refused once, then shipped as caveats on the result):
 - a marketplace the declaration owes has no rows in CAMPAIGNS.tsv
   (a 5-market store once got a 1-market audit);
-- a live campaign not drilled, or drilled without both TSVs (12
-  campaigns claimed, 4 files on disk);
+- a live campaign not drilled, or drilled with no rows in either
+  table (12 campaigns claimed, 4 rows on disk);
 - search terms far short of the targeting spend (noon's top-15 tab read
   instead of the export: 0.27 of the real total).
 
@@ -34,13 +37,14 @@ from app.ai.stop_gates.ad_tables import (
     CAMPAIGNS_FILE,
     CHANGES_FILE,
     DRILL_STATUSES,
-    SEARCHTERM_COLUMNS,
-    TARGETING_COLUMNS,
-    campaign_files,
+    TASK_TARGET_COLUMNS,
+    TASK_TARGETS_FILE,
+    TASK_TERM_COLUMNS,
+    TASK_TERMS_FILE,
     number,
     read_table,
 )
-from app.ai.stop_gates.ad_task import store_slug_for, task_dir
+from app.ai.stop_gates.ad_task import task_dir
 from app.models.ad_declaration import KIND_AUDIT
 
 GATE_NAME = 'ad_coverage'
@@ -68,40 +72,53 @@ def _sum(rows, column: str) -> float:
     return sum(number(r.get(column)) or 0.0 for r in rows)
 
 
+def _rows_for(rows: tuple[dict, ...], row: dict) -> list[dict]:
+    """One run-table's rows for the campaign *row* names."""
+    platform = row.get('platform', '').strip().lower()
+    country = row.get('country', '').strip().lower()
+    cid = row.get('campaign_id', '')
+    return [
+        r
+        for r in rows
+        if r.get('campaign_id', '') == cid
+        and r.get('platform', '').strip().lower() == platform
+        and r.get('country', '').strip().lower() == country
+    ]
+
+
 def _drill_problems(
-    slug: str, row: dict, rules: dict
+    row: dict,
+    rules: dict,
+    targets,
+    terms,
 ) -> tuple[list[str], list[str]]:
+    """Gaps and contradictions for one drilled campaign.
+
+    Both tables are this run's, read once for the whole check and
+    filtered here; a campaign with rows only in the STORE tables is a
+    previous run's coverage, never this one's. Target rows are always
+    owed; search-term rows only when the campaign spent in the window
+    — a zero-spend campaign legitimately has targets but no terms.
+    """
     gaps: list[str] = []
     contradictions: list[str] = []
     cid = row['campaign_id']
     label = f'{row["platform"]} {row["country"]} {cid}'
-    targeting_path, terms_path = campaign_files(
-        slug, row['platform'], row['country'], cid
-    )
-    targeting = (
-        read_table(targeting_path, TARGETING_COLUMNS)
-        if targeting_path
-        else None
-    )
-    terms = read_table(terms_path, SEARCHTERM_COLUMNS) if terms_path else None
-    if targeting is None or terms is None:
-        missing = [
-            n
-            for n, t in (
-                (f'{cid}.tsv', targeting),
-                (f'{cid}.searchterms.tsv', terms),
-            )
-            if t is None
-        ]
-        gaps.append(f'{label}: marked drilled but {", ".join(missing)} missing')
+    t_rows = _rows_for(targets.rows if targets else (), row)
+    s_rows = _rows_for(terms.rows if terms else (), row)
+    if not t_rows:
+        gaps.append(
+            f'{label}: marked drilled but no rows for it in {TASK_TARGETS_FILE}'
+        )
         return gaps, contradictions
-    for t in (targeting, terms):
-        if t.error:
-            gaps.append(f'{label}: {t.error}')
-    if targeting.error or terms.error:
+    t_spend = _sum(t_rows, 'spend')
+    spend_for_terms = t_spend or (number(row.get('spend')) or 0.0)
+    if not s_rows and spend_for_terms > 0:
+        gaps.append(
+            f'{label}: marked drilled but no rows for it in {TASK_TERMS_FILE}'
+        )
         return gaps, contradictions
-    t_spend = _sum(targeting.rows, 'spend')
-    s_spend = _sum(terms.rows, 'spend')
+    s_spend = _sum(s_rows, 'spend')
     c_spend = number(row.get('spend'))
     if t_spend > 0:
         ratio = s_spend / t_spend
@@ -152,7 +169,23 @@ def audit_findings(
                 f'{CAMPAIGNS_FILE} (no campaigns? add one row with an empty '
                 'campaign_id and a note)'
             )
-    slug = store_slug_for(task_id)
+    # This run's drill tables, read ONCE for the whole check and
+    # filtered per campaign inside ``_drill_problems``. A table-level
+    # error (missing columns and the like) is reported once per check
+    # and stops the per-campaign drill checks: the run's data cannot
+    # be judged past it.
+    targets = read_table(
+        task_dir(task_id) / TASK_TARGETS_FILE, TASK_TARGET_COLUMNS
+    )
+    terms = read_table(task_dir(task_id) / TASK_TERMS_FILE, TASK_TERM_COLUMNS)
+    drill_readable = True
+    for _name, _table in (
+        (TASK_TARGETS_FILE, targets),
+        (TASK_TERMS_FILE, terms),
+    ):
+        if _table is not None and _table.error:
+            gaps.append(_table.error)
+            drill_readable = False
     for (platform, country), rows in sorted(by_combo.items()):
         if not ad_declaration.combo_in_scope(scope, platform, country):
             gaps.append(
@@ -180,8 +213,8 @@ def audit_findings(
             elif status == 'inactive':
                 if live:
                     gaps.append(f'{label}: live campaign marked inactive')
-            elif slug:
-                g, c = _drill_problems(slug, row, rules)
+            elif drill_readable:
+                g, c = _drill_problems(row, rules, targets, terms)
                 gaps.extend(g)
                 contradictions.extend(c)
     return gaps, contradictions

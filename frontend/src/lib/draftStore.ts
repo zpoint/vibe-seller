@@ -3,7 +3,7 @@ import type { StagedAttachment } from '../types'
 
 /** A send that failed after the user had left its task: what to put
  *  back, and why, when that task's composer is shown again. */
-export interface UnsentMessage {
+interface UnsentMessage {
   text: string
   attachments: StagedAttachment[]
   error: string

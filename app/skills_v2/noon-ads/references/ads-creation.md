@@ -53,11 +53,13 @@ single-digit SOI.
 **Prefer the store's own history over any rule of thumb.** Before
 picking a number, read what already works on this account:
 
-```bash
-# click-weighted bid distribution from earlier audits' targeting files
-#   store-data/<slug>/ads/noon/<cc>/*.tsv (not *.searchterms.tsv)  → bid, clicks, spend
-# report P25 / P50 / P75 and the realised CPC (spend / clicks), then start at ~P75
-```
+The store table `store-data/<slug>/ads/TARGETS.tsv` (read-only for
+you, written by `vibe_seller_sync_ad_tables`) holds every target the
+audits have read. Select only the rows you need — grep / awk for
+`platform=noon` and the market you are creating in, never read the
+whole file — and compute the click-weighted bid distribution from
+`bid`, `clicks` and `spend` of those rows: report P25 / P50 / P75 and
+the realised CPC (spend / clicks), then start at ~P75.
 
 That gives an empirically-supported opening bid instead of a guess.
 Absent any history, start at the high end of noon's range and treat

@@ -326,6 +326,28 @@ describe('Backend notices', () => {
     expect(banner).toHaveTextContent('shot.png')
   })
 
+  it('renders the env_downloading notice (launch waiting on components)', () => {
+    const items: ConversationItem[] = [
+      makeConversationItem('notice', { notice: { kind: 'env_downloading' } }),
+    ]
+    renderConversationStream({ items })
+    expect(screen.getByTestId('notice-env-downloading')).toBeInTheDocument()
+    expect(screen.getByTestId('notice-env-downloading')).toHaveTextContent(
+      'Downloading the components'
+    )
+  })
+
+  it('renders the env_partial notice (task continues without components)', () => {
+    const items: ConversationItem[] = [
+      makeConversationItem('notice', { notice: { kind: 'env_partial' } }),
+    ]
+    renderConversationStream({ items })
+    expect(screen.getByTestId('notice-env-partial')).toBeInTheDocument()
+    expect(screen.getByTestId('notice-env-partial')).toHaveTextContent(
+      'going ahead without them'
+    )
+  })
+
   it('renders a private_path_output notice naming the vendor', () => {
     const items: ConversationItem[] = [
       makeConversationItem('notice', {

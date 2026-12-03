@@ -93,10 +93,6 @@ def _generated() -> list[tuple[str, str]]:
         custom.is_running()
     with mock.patch.object(yw, '_run_ps', record('yuehulian: main_pid')):
         custom.main_pid()
-    with mock.patch.object(
-        yw, '_run_ps', record('yuehulian: kernel_user_data_dirs')
-    ):
-        custom.kernel_user_data_dirs()
     with mock.patch.object(yw, '_run_ps', record('yuehulian: launch')):
         custom.launch()
     out.append(('yuehulian: exe_path_script', custom.exe_path_script()))
@@ -109,7 +105,6 @@ _SCRIPTS = [
     'locator: Uninstall (WSL)',
     'yuehulian: is_running',
     'yuehulian: main_pid',
-    'yuehulian: kernel_user_data_dirs',
     'yuehulian: launch',
     'yuehulian: exe_path_script',
 ]
@@ -266,18 +261,6 @@ def test_main_pid_none_when_not_located_and_nothing_runs():
 
 def test_main_pid_falls_back_to_the_name_when_not_located():
     assert _call('main_pid', None, default_dir=True) == (17, '17')
-
-
-def test_kernel_user_data_dirs_from_a_custom_install():
-    """Kernels are found by their fixed YueHuLianData dir name, wherever
-    the client is installed."""
-    assert _call('kernel_user_data_dirs', None) == (
-        [r'D:\悦互联\YueHuLianData\p1', r'D:\悦互联\YueHuLianData\p2'],
-        '\n'.join([
-            r'D:\悦互联\YueHuLianData\p1',
-            r'D:\悦互联\YueHuLianData\p2',
-        ]),
-    )
 
 
 # ---- 3. the shortcut folders, asked from the shell on a real engine -------

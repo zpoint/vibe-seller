@@ -278,7 +278,6 @@ class FakeAgent(AIAgentBackend):
         prompt: str,
         system_extra: str = '',
         mode: str = 'execute',
-        on_event=None,
         profile_id: str = 'default',
         message_history: list[dict] | None = None,
         no_store: bool = False,
@@ -457,6 +456,12 @@ class FakeAgent(AIAgentBackend):
         session = self._sessions.get(task_id)
         proc = getattr(session, '_proc', None) if session else None
         return proc is not None and getattr(proc, 'returncode', None) is None
+
+    def is_launching(self, task_id: str) -> bool:
+        """Mirror ClaudeCodeBackend.is_launching (stall reaper): the
+        fake backend spawns sessions synchronously, so a task is never
+        between run() and its process."""
+        return False
 
     async def wait_started(self, task_id: str, timeout: float = 5.0) -> None:
         """Wait until the agent session for *task_id* has started."""

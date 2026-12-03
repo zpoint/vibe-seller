@@ -17,7 +17,7 @@ Team collaboration platform for e-commerce store automation. Users create browse
 
 ## Key Conventions
 
-- Component-based frontend: `App.tsx` (state + layout shell) delegates to `views/` (TasksView, EventsView, WorkspaceView, SettingsView), `components/` (Sidebar, modals, UI primitives), `hooks/` (useSSE), with shared `types.ts` and `api.ts`
+- Component-based frontend: `App.tsx` (state + layout shell) delegates to `views/` (TasksView, WorkspaceView, SettingsView), `components/` (Sidebar, modals, UI primitives), `hooks/` (useSSE), with shared `types.ts` and `api.ts`
 - Optional integration bundles (WeCom / Feishu / DingTalk / Google Workspace) are connected by an admin in Settings → Integrations; see `app/cli_integrations/`.
 - **Workplace CLIs (WeCom `wecom-cli`, Feishu `lark-cli`, DingTalk `dws`, Google Workspace `gws`) are managed by Vibe Seller itself** (`app/cli_integrations/`): it downloads the official build per OS through `system_proxy.urlopen` (official host → mirror, checksum-verified), drives the CLI's own login from Settings (no terminal), and on enable installs the platform's official skills — of the installed version — as ONE umbrella skill. There is no update button: the DAILY `workplace_clis` sync job moves every INSTALLED platform (never one nobody connected) to the vendor's latest release and brings an enabled one's skills to that same version. State is on disk only (`paths.py`: `tools/<key>/install.json` → `versions/<v>/`, login in `tools/<key>/state/`, umbrella in `.claude/skills/<key>/`); only ENABLED platforms reach an agent's PATH/env (`apply_agent_venv_path`). One signed-in identity per platform per install, shared by the team; an agent must never log in, update or install skills (the umbrella's rules override the official skills, which say otherwise). See [docs/workspace.md § Workplace CLIs](docs/workspace.md#workplace-clis-wecom--feishu--dingtalk--google-workspace).
 - Pluggable browser backends in `app/browser/` (base.py defines interface); multi-client CDP proxy in `cdp_mux_proxy.py` for concurrent per-store tasks
@@ -32,7 +32,7 @@ Team collaboration platform for e-commerce store automation. Users create browse
 - API routes prefixed with `/api/`
 - i18n translations in `frontend/src/i18n/locales/{en,zh}/`
 - **An error the user docs explain links its section** ("How to fix this ↗", `DocsHelpLink`; topics and error→topic maps in `frontend/src/lib/docsHelp.ts`, zh + en URLs written out in full). `tests/unit/test_docs_links.py` fails on any `docs.vibe-sellers.com` link in `app/` or `frontend/src/` whose page or anchor is missing from `docs/`; an FAQ `<details>` entry is linked by an `id` on its tag. See [docs/frontend.md § Errors link their docs section](docs/frontend.md#errors-link-their-docs-section).
-- **Ad tasks declare their kind + scope before working, and are checked from TSVs, never from prose.** The ad skills have the agent call `vibe_seller_declare_ad_task` (`kind` ∈ audit/change/create/execute/investigate, `scope` = combos/campaigns/products). The declaration decides what a phase owes: only `audit` owes marketplace coverage, `investigate` proposes nothing, and `change` — a change the **user** named, row and value ("lower widget-006 to 1.00") — owes its `CHANGES.tsv` rows only: no coverage, no drilling, and no store-rule check on their value, because the user's instruction beats a default. What `change` never sheds is the confirmation: the turn ends showing the change, only a user reply opens `execute`, and execution is still held to the frozen approval. Never infer "this one is direct" from the text — the kind is declared. Declarations are append-only. The agent's numbers and decisions live in fixed-header TSVs (`app/skills_v2/amazon-ads/references/data-contract.md`): `CAMPAIGNS.tsv`, per-campaign targeting/search-term files, `CHANGES.tsv` (the approval, frozen when the phase declares `execute`) and `EXECUTION_LOG.tsv`. `ad_changes` (store rules, investigate, execution vs the frozen approval) and `ad_coverage` (coverage, reconciliation) compare fields. **Every check is one round**: refused once naming what is unmet, then the result ships with caveats (contradictions and unapproved changes get a banner) — the same for declarations (a widening re-declaration, or `execute` without a user reply, is answered once). Never add a check that refuses twice; the decision after one round is the agent's. Thresholds are defaults; a `key: value` line in the store's `notes.md` overrides them. **Never parse the report's prose or infer "is this an audit?" from output shape** — no declaration means no inferred obligation.
+- **Ad tasks declare their kind + scope before working, and are checked from TSVs, never from prose.** The ad skills have the agent call `vibe_seller_declare_ad_task` (`kind` ∈ audit/change/create/execute/investigate, `scope` = combos/campaigns/products). The declaration decides what a phase owes: only `audit` owes marketplace coverage, `investigate` proposes nothing, and `change` — a change the **user** named, row and value ("lower widget-006 to 1.00") — owes its `CHANGES.tsv` rows only: no coverage, no drilling, and no store-rule check on their value, because the user's instruction beats a default. What `change` never sheds is the confirmation: the turn ends showing the change, only a user reply opens `execute`, and execution is still held to the frozen approval. Never infer "this one is direct" from the text — the kind is declared. Declarations are append-only. The agent's numbers and decisions live in fixed-header TSVs (`app/skills_v2/amazon-ads/references/data-contract.md`): `CAMPAIGNS.tsv`, this run's `TARGETS.tsv` / `SEARCH_TERMS.tsv`, `CHANGES.tsv` (the approval, frozen when the phase declares `execute`) and `EXECUTION_LOG.tsv`. Only the server writes a store's `store-data/<slug>/ads/` (via `vibe_seller_sync_ad_tables`; see [docs/subsystems.md § Store ad tables](docs/subsystems.md#store-ad-tables)). `ad_changes` (store rules, investigate, execution vs the frozen approval) and `ad_coverage` (coverage, reconciliation) compare fields. **Every check is one round**: refused once naming what is unmet, then the result ships with caveats (contradictions and unapproved changes get a banner) — the same for declarations (a widening re-declaration, or `execute` without a user reply, is answered once). Never add a check that refuses twice; the decision after one round is the agent's. Thresholds are defaults; a `key: value` line in the store's `notes.md` overrides them. **Never parse the report's prose or infer "is this an audit?" from output shape** — no declaration means no inferred obligation.
 - **The monthly report check engages only on a declaration, never on folder names.** A store task doing the month-end download calls `vibe_seller_declare_report_run` (`month` = `YYYY-MM`, an ended month); with no declaration `app/deliverables/gate.py` checks nothing, and a retry deletes the run's declarations. See [docs/subsystems.md § Report-run declarations](docs/subsystems.md#report-run-declarations).
 - **Release channels: stable never sees nightly.** `.github/workflows/nightly.yml` publishes `<next patch>.dev<UTC timestamp>` to PyPI plus a rolling `nightly` GitHub prerelease, only when `main` moved. The channel is read from the version string (`app/release_channel.py`). The stable update paths (PyPI `info.version`, `releases/latest`, plain `uv tool upgrade`) are untouched and must stay unable to name a pre-release. A nightly install is offered the highest newer nightly or stable build, and upgrades by **pinning the exact version**, never with `--prerelease allow`/`--pre`, which would admit alpha dependencies too. Keep the rolling tag digit-free, or setuptools-scm will read it as a version.
 - Agents change `stores/` and `knowledge/` through the MCP workspace file tools (not the built-in Write tool — it can't write through workspace symlinks; see [docs/workspace.md](docs/workspace.md#symlink-write-caveat)): append adds, edit replaces one passage, delete-lines drops lines, write writes a whole file — and a system file is never deleted or emptied by an agent (`app/workspace/agent_files.py`)
@@ -257,21 +257,6 @@ Existing backends: `chrome` (Playwright Chromium, macOS/Linux/WSLg), `ziniao` (a
 2. Implement `run()`, `stop()`, `submit_answer()`, `is_running()`
 3. Instantiate and wire up in place of `agent_manager` singleton
 
-### Adding a Message Channel
-
-1. Create `app/channels/mybackend.py`
-2. Subclass `BaseChannel` or `ReadWriteChannel`
-3. Use `@register_channel` decorator
-4. Channel poll → messages → agent extracts events (via agent backend)
-
-> **Note**: The email channel (`email_channel.py`) was removed. Email is now handled via per-account SQLite DBs synced by a background job (`app/scheduler/email_sync.py`), with agent access through `vibe_seller_email_info` and `vibe_seller_send_email` MCP tools instead of the old `vibe_seller_poll_emails` channel-based approach.
-
-### Adding an Event Sync Backend
-
-1. Create `app/events_system/backends/mybackend.py`
-2. Subclass `EventBackend` from `syncer.py`
-3. Use `@register_backend("mybackend")` decorator
-
 ### Adding a Built-in Skill
 
 Current skills live in **`app/skills_v2/`** (see "Skill hosting across release lines" below). To add one:
@@ -316,7 +301,6 @@ All LLM system prompts live in `app/prompts/*.md`, loaded once at import via `ap
 | `ticktick_tools.md` | TickTick/Dida365 tool reference — appended when TickTick is connected (`ticktick_context()`) |
 | `vision_setup_breadcrumb.md` | One-line breadcrumb to Settings → AI → Vision when no image key is configured — the same gate that hides the image tool |
 | `workspace_assistant.md` | The Workspace page assistant's own system prompt (`{stores_list}` filled at runtime) — not a task prompt |
-| `event_extraction.md` | Event extraction (used by `extractor.py`, not task prompts) |
 
 ### Design Principle
 
@@ -325,7 +309,7 @@ All LLM system prompts live in `app/prompts/*.md`, loaded once at import via `ap
 - One template (`design_system.md`) with `{workspace_guidance}` slot (used for the catalog-sync restriction or the one-time knowledge-cleanup instruction; empty for regular tasks)
 - One builder assembles all context in fixed order for every task type
 - Callers pass `TaskHeader` enum + optional `extra_context`, get back `PromptBundle(prompt, system_extra, mode)`
-- No inline prompt assembly outside the builder (except `start_agent` which is intentionally minimal)
+- No inline prompt assembly outside the builder
 - `AGENT_DEBUG=1` logs a truncated preview of the assembled prompt to server output
 - Snapshot tests in `tests/unit/test_prompt_assembly.py` verify every `TaskHeader` variant
 
@@ -345,8 +329,6 @@ All LLM system prompts live in `app/prompts/*.md`, loaded once at import via `ap
 11. Store ads note (the last word — a fanout plan is shared), then plugin `system_extra` fragments
 
 There is no post-task reflection turn: the agent keeps `knowledge/` and `stores/` correct in-task, after its result is recorded (`design_system.md` § Keeping knowledge correct). Claude Code's own auto-memory is off for every agent (`profiles.disable_auto_memory` env + `autoMemoryEnabled: false` in the launch `--settings`, `app/ai/claude_isolation.py`); `knowledge/` + `stores/` is the only memory.
-
-`start_agent()` (ad-hoc agent start) intentionally skips full context — it's for raw interaction.
 
 **Plan-skipping**: Some agents (e.g. MiniMax) may execute simple tasks directly without calling `ExitPlanMode`, leaving the task in DESIGNING with a result but no plan. The state machine allows DESIGNING → COMPLETED for this case. `_auto_run_task` detects this (result set, plan null, no error) and transitions directly to COMPLETED.
 
@@ -382,7 +364,7 @@ pytest --e2e tests/e2e        # E2E only (requires running server)
 - [docs/testing.md](docs/testing.md) — test tiers, fixtures, FakeAgent
 - [docs/browser.md](docs/browser.md) — browser backends, Ziniao, WSL, CDP proxy
 - [docs/ziniao-concurrency.md](docs/ziniao-concurrency.md) — Ziniao WebDriver mechanism, multi-store concurrency, the "browsers kill each other" root cause + per-store-recovery fix
-- [docs/events.md](docs/events.md) — SSE event bus, event types, business events
+- [docs/events.md](docs/events.md) — SSE event bus, event types
 - [docs/vision.md](docs/vision.md) — AI product-image generation (kie.ai/Nano Banana): Settings→AI→Vision key, `vibe_seller_generate_image` MCP tool, the user confirm-gate flow, inline image display
 - [docs/windows-setup.md](docs/windows-setup.md) — Windows+WSL2 deployment: SSH bootstrap, WSL2 mirrored networking (MUST be Win 11 25H2/build 26200+ for external port access), `winchrome` native-Chrome backend, systemd service, Tailscale, auto-start, full troubleshooting cheatsheet
 - [docs/macos-setup.md](docs/macos-setup.md) — macOS deployment: `launchd` LaunchAgent for auto-start on login + crash-restart, the `EX_CONFIG`/TCC/PATH gotchas, deploy flow, troubleshooting cheatsheet

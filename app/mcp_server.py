@@ -395,6 +395,15 @@ async def handle_tool_call(name: str, arguments: dict) -> str:
                     'scope': arguments.get('scope') or {},
                 },
             )
+        elif name == 'vibe_seller_sync_ad_tables':
+            # No arguments: the task id comes from --task-id, and the
+            # route resolves the store. The summary (counts, problems)
+            # is the result the agent reads.
+            result = await call_api(
+                'POST',
+                f'/api/tasks/{_config["task_id"]}/ad-tables/sync',
+                {},
+            )
         elif name == 'vibe_seller_declare_report_run':
             result = await call_api(
                 'POST',

@@ -12,12 +12,10 @@ import os
 from pathlib import Path
 import re
 import shutil
-import time
 
 import git as gitlib
 
 from app.config import VIBE_SELLER_DIR
-from app.platform import agent_venv_python
 from app.text_utils import sanitize_text
 from app.workspace import skills_tree, task_links, venv_bootstrap
 from app.workspace.actor import current_actor
@@ -63,6 +61,11 @@ class WorkspaceManager(StructuredListingMixin, SkillsMixin):
         self._git_lock = asyncio.Lock()
         # Serialise shared-venv creation (boot build vs agent ensure_init).
         self._venv_lock = asyncio.Lock()
+        # Whether the shared venv has working pip/uv, as of the last
+        # ``ensure_init`` (None = never checked). The task launch reads
+        # this to tell the user the task proceeds without some
+        # components (notice ``env_partial``) instead of guessing.
+        self.venv_tools_ready: bool | None = None
 
     async def ensure_init(self, *, create_venv: bool = True):
         """Ensure workspace directory exists and is a git repo.
@@ -127,10 +130,12 @@ class WorkspaceManager(StructuredListingMixin, SkillsMixin):
         # the app database after every task (see ignored_paths).
         await untrack_ignored(self.root, self._git_lock)
 
-        # Ensure shared agent venv exists (slow on a cold first boot —
-        # skipped at server startup, built in the background instead).
+        # Ensure the venv DIRECTORY exists (the launch's only venv
+        # wait — local, guarded). The pip/uv bootstrap is EnvPrepare's
+        # network work and is deliberately not waited for here.
+        # create_venv=False (boot/read paths) skips even this.
         if create_venv:
-            await self._ensure_venv()
+            await self.ensure_venv_dir()
 
     async def purge_ignored_history(self) -> bool:
         """One-shot, at boot, in the background: drop ignored runtime
@@ -147,66 +152,60 @@ class WorkspaceManager(StructuredListingMixin, SkillsMixin):
         guarded, races safely with an agent run's ``ensure_init()``)."""
         await self._ensure_venv()
 
+    @property
+    def venv_dir(self) -> Path:
+        """The shared agent venv directory."""
+        return self.root / '.venv'
+
+    async def ensure_venv_dir(self) -> None:
+        """Ensure the venv DIRECTORY exists — the launch path's only
+        environment wait (B'): local and fast when a Python is
+        available, guarded + typed when uv must download a managed
+        one. The pip/uv BOOTSTRAP is deliberately NOT here — it is
+        network work owned by EnvPrepare (``ensure_shared_venv``);
+        a launch must never wait for it. The lock-free fast path is
+        the point: a bootstrap holding the lock (downloading pip/uv
+        on a slow link) must not park every launch behind it when the
+        directory already exists and its python runs."""
+        if self.venv_dir.exists() and await venv_bootstrap.python_runnable(
+            self.venv_dir
+        ):
+            return
+        async with self._venv_lock:
+            await venv_bootstrap.ensure_venv_dir_locked(
+                self.venv_dir, forget_deps=self._forget_installed_deps
+            )
+
     async def _ensure_venv(self):
         """Create the shared agent venv at ~/.vibe-seller/.venv/ (uv venv
         + pip/uv bootstrap; re-bootstraps if tools are missing).
-        Lock-guarded against concurrent ``uv venv`` invocations."""
+        Lock-guarded against concurrent ``uv venv`` invocations.
+
+        On return, ``venv_tools_ready`` says whether the venv has
+        working pip/uv (a bootstrap that failed or stalled is
+        tolerated — the dir exists, so agent PATH is right and only
+        skill scripts are degraded)."""
         async with self._venv_lock:
-            await self._ensure_venv_locked()
-
-    async def _ensure_venv_locked(self):
-        venv_dir = self.root / '.venv'
-        if venv_dir.exists():
-            if await venv_bootstrap.venv_tools_ok(venv_dir):
-                return
-            # Is python3 itself broken (not just missing tools)?
-            if not await venv_bootstrap.python_runnable(venv_dir):
-                logger.warning(
-                    'Venv python3 broken, recreating: %s',
-                    venv_dir,
-                )
-                broken = venv_dir.with_name(f'.venv.broken.{time.time_ns()}')
-                try:
-                    venv_dir.rename(broken)
-                except (FileNotFoundError, FileExistsError):
-                    pass  # concurrent caller handled it
-                try:
-                    await asyncio.to_thread(shutil.rmtree, broken)
-                except Exception:
-                    logger.warning(
-                        'Failed to remove broken venv: %s',
-                        broken,
-                        exc_info=True,
-                    )
-                # Fall through to create fresh venv
-            else:
-                logger.info('Venv missing tools, bootstrapping pip/uv')
-                await venv_bootstrap.bootstrap_venv_tools(venv_dir)
-                return
-        logger.info('Creating shared agent venv at %s', venv_dir)
-        proc = await asyncio.create_subprocess_exec(
-            'uv',
-            'venv',
-            str(venv_dir),
-            '--python',
-            agent_venv_python(),
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        _, stderr_bytes = await proc.communicate()
-        if proc.returncode != 0:
-            # Race: another task may have created it concurrently
-            if venv_dir.exists():
-                logger.info('Venv appeared concurrently, reusing')
-                if not await venv_bootstrap.venv_tools_ok(venv_dir):
-                    await venv_bootstrap.bootstrap_venv_tools(venv_dir)
-                return
-            stderr = stderr_bytes.decode() if stderr_bytes else ''
-            raise RuntimeError(
-                f'Failed to create agent venv at {venv_dir}: {stderr}'
+            await venv_bootstrap.ensure_venv_dir_locked(
+                self.venv_dir, forget_deps=self._forget_installed_deps
             )
+            venv_dir = self.venv_dir
+            if await venv_bootstrap.venv_tools_ok(venv_dir):
+                self.venv_tools_ready = True
+                return
+            logger.info('Venv missing tools, bootstrapping pip/uv')
+            await venv_bootstrap.bootstrap_venv_tools(venv_dir)
+            self.venv_tools_ready = await venv_bootstrap.venv_tools_ok(venv_dir)
 
-        await venv_bootstrap.bootstrap_venv_tools(venv_dir)
+    def _forget_installed_deps(self) -> None:
+        """Invalidate the skills' recorded dep hashes (venv recreated)."""
+        from app.workspace.skills_sync import (  # noqa: PLC0415
+            # cycle: manager ↔ skills_sync (it imports
+            # VIBE_SELLER_DIR from here)
+            skills_sync as _skills_sync,
+        )
+
+        _skills_sync.clear_installed_deps()
 
     async def list_tree(self) -> list[dict]:
         """Return a flat list of all files in the workspace.
@@ -286,6 +285,13 @@ class WorkspaceManager(StructuredListingMixin, SkillsMixin):
         """
         self._paths.reject_l1_write(rel_path)
 
+    def _reject_ads_write(self, rel_path: str) -> None:
+        """Raise if rel_path targets the server-owned store ad tables.
+
+        The rule lives in ``app/workspace/paths.py``.
+        """
+        self._paths.reject_ads_write(rel_path)
+
     async def write_file(self, rel_path: str, content: str) -> None:
         """Write a file and auto-commit.
 
@@ -297,6 +303,7 @@ class WorkspaceManager(StructuredListingMixin, SkillsMixin):
         await self.ensure_init()
         file_path = self._safe_path(rel_path)
         self._reject_l1_write(rel_path)
+        self._reject_ads_write(rel_path)
         file_path.parent.mkdir(parents=True, exist_ok=True)
         await asyncio.to_thread(
             file_path.write_text, sanitize_text(content), encoding='utf-8'
@@ -307,6 +314,7 @@ class WorkspaceManager(StructuredListingMixin, SkillsMixin):
         """Delete a file and auto-commit."""
         file_path = self._safe_path(rel_path)
         self._reject_l1_write(rel_path)
+        self._reject_ads_write(rel_path)
         if file_path.is_file():
             file_path.unlink()
         elif file_path.is_dir():
@@ -392,6 +400,7 @@ class WorkspaceManager(StructuredListingMixin, SkillsMixin):
     ) -> None:
         """Reset a file to a specific commit version and auto-commit."""
         self._reject_l1_write(rel_path)
+        self._reject_ads_write(rel_path)
         content = await self.file_at_commit(rel_path, commit_sha)
         file_path = self._safe_path(rel_path)
         file_path.parent.mkdir(parents=True, exist_ok=True)

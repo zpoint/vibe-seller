@@ -6,7 +6,8 @@ Two layers:
   ``find_wrongly_stubbed``) — pins the bug that made the
   catalog-navigation e2e flake: the sync agent stubbing a file that
   actually has a describable topic;
-- the tier gate (``validate_catalog_write``): accumulation
+- the tier gate (``catalog_problems`` / ``catalog_rejection``,
+  what the write boundary in ``routers/workspace.py`` calls): accumulation
   (L1 ⊆ L2 ⊆ L3), completeness (every tier file exactly once — names
   set the REQUIREMENT default, a row naming an existing file is the
   writer's declaration and is always honoured), isolation (no other
@@ -24,13 +25,13 @@ import pytest
 
 from app.workspace.catalog_validation import (
     STUB_SUMMARY,
+    catalog_problems,
+    catalog_rejection,
     find_wrongly_stubbed,
     is_machine_file_name,
     is_near_empty,
     is_run_output_name,
     parse_catalog,
-    reject_wrong_stubs,
-    validate_catalog_write,
 )
 
 pytestmark = pytest.mark.unit
@@ -125,33 +126,6 @@ class TestFindWronglyStubbed:
         ]
 
 
-class TestRejectWrongStubs:
-    """The function the write boundary (router) calls to enforce."""
-
-    def _catalog(self, row: str) -> str:
-        return '| File | Relevance | Summary |\n|---|---|---|\n' + row
-
-    def test_raises_for_substantive_stub(self, tmp_path):
-        f = tmp_path / 'topic.md'
-        f.write_text('# T\n\nA real paragraph with several words here.\n')
-        catalog = self._catalog(f'| knowledge/topic.md | | {STUB_SUMMARY} |\n')
-        with pytest.raises(ValueError, match='real content'):
-            reject_wrong_stubs(catalog, lambda _rel: f)
-
-    def test_ok_for_empty_stub(self, tmp_path):
-        f = tmp_path / 'empty.md'
-        f.write_text('# Empty\n\n')
-        catalog = self._catalog(f'| stores/s/empty.md | | {STUB_SUMMARY} |\n')
-        reject_wrong_stubs(catalog, lambda _rel: f)  # no raise
-
-    def test_ok_when_unreadable(self):
-        def boom(_rel):
-            raise FileNotFoundError(_rel)
-
-        catalog = self._catalog(f'| knowledge/x.md | | {STUB_SUMMARY} |\n')
-        reject_wrong_stubs(catalog, boom)  # no raise — can't disprove
-
-
 # ── Tier-gate fixtures ─────────────────────────────────
 
 
@@ -211,12 +185,16 @@ class _Gate:
         self.root = root
 
     def __call__(self, path, content):
-        validate_catalog_write(
+        # What the write boundary (routers/workspace.py) does with the
+        # two live gate functions.
+        hard, errors = catalog_problems(
             path,
             content,
             root=self.root,
             resolve_file=lambda rel: self.root / rel,
         )
+        if hard or errors:
+            raise ValueError(catalog_rejection(path, hard + errors))
 
 
 @pytest.fixture

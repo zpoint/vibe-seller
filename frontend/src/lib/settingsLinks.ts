@@ -11,7 +11,7 @@ import type { SettingsTab } from '../views/SettingsView'
  *                  expired (app/cli_integrations/skills.py umbrella
  *                  rules) — with the platform, its row is scrolled to
  */
-export const SETTINGS_LINKS: Record<string, SettingsTab> = {
+const SETTINGS_LINKS: Record<string, SettingsTab> = {
   '#vision-setup': 'aiAgent',
   '#integrations': 'integrations',
 }
@@ -47,4 +47,36 @@ export function settingsLinksIn(text: string): { text: string; links: (SettingsT
     return label
   })
   return { text: plain, links }
+}
+
+/** Error categories whose fix lives on a Settings page: the task-error
+ *  banner renders the same in-page button the expired-sign-in pattern
+ *  uses (TaskErrorNote), next to the sentence — one click to where the
+ *  fix is, instead of the user hunting for the page. Keyed by the
+ *  STABLE category string the backend records, never by error prose.
+ *
+ *  ``labelKey`` is an existing translation key, so no new copy rides
+ *  along with a link. The AI tab has no in-page anchor id today (the
+ *  add-model highlight is a data-tour attribute, not an element id),
+ *  so the link opens the tab alone. */
+export const CATEGORY_SETTINGS_LINKS: Partial<
+  Record<string, SettingsTarget & { labelKey: string }>
+> = {
+  claude_not_logged_in: {
+    tab: 'aiAgent',
+    labelKey: 'aiSetup.prompt.goToSettings',
+  },
+  // The sentence already says "check your API key in Settings" — the
+  // button is that Settings, one click closer.
+  auth_failed: {
+    tab: 'aiAgent',
+    labelKey: 'aiSetup.prompt.goToSettings',
+  },
+}
+
+/** The Settings button an error category carries, if any. */
+export function settingsLinkForCategory(
+  category: string | null | undefined
+): (SettingsTarget & { labelKey: string }) | undefined {
+  return category ? CATEGORY_SETTINGS_LINKS[category] : undefined
 }

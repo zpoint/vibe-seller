@@ -7,7 +7,7 @@ import { api } from '../api'
 import type { Schedule, SchedulePlanStatus } from '../types'
 
 /** Planning-task row returned by GET /api/schedules/{id}/plan. */
-export interface PlanningTaskSummary {
+interface PlanningTaskSummary {
   id: string
   status: string
   created_at: string

@@ -27,9 +27,7 @@ import uuid
 
 import httpx
 
-from app.config import AI_BOT_USER_ID, KNOWLEDGE_REPO_URL
-from app.database import async_session
-from app.models.event import Event
+from app.config import KNOWLEDGE_REPO_URL
 from app.sync import github as github_probe
 from app.workspace.fs_walk import safe_stat, tolerant_rglob
 from app.workspace.manager import VIBE_SELLER_DIR
@@ -54,10 +52,6 @@ class KnowledgeSyncManager:
             return p if p.is_dir() else None
         except Exception:
             return None
-
-    @property
-    def source_dir(self) -> Path | None:
-        return self._get_local_source()
 
     def _read_manifest(self, src: Path) -> set[str] | None:
         """Read MANIFEST.txt and return the set of relative paths."""
@@ -239,11 +233,6 @@ class KnowledgeSyncManager:
                 }
             copied = applied['copied']
             skipped = applied['skipped']
-            if copied:
-                await self._log_sync_event(
-                    'success',
-                    f'Synced {copied} files from remote',
-                )
             if failed:
                 err = f'{len(failed)} files failed to download'
                 logger.warning('Knowledge sync (remote): %s', err)
@@ -264,7 +253,6 @@ class KnowledgeSyncManager:
         except Exception as e:
             err = f'Remote sync error: {e}'
             logger.warning(err)
-            await self._log_sync_event('failed', err)
             return {'status': 'failed', 'error': err}
 
     # ── Staging (atomic file writes) ────────────────────
@@ -553,24 +541,6 @@ class KnowledgeSyncManager:
         saved: dict[str, tuple[Path, str]],
     ) -> None:
         """No-op: content was in memory, nothing to clean."""
-
-    # ── System event logging ────────────────────────────
-
-    async def _log_sync_event(self, status: str, details: str) -> None:
-        """Log a sync result as a system Event."""
-        try:
-            async with async_session() as db:
-                event = Event(
-                    title=f'Knowledge sync: {status}',
-                    description=details,
-                    status='resolved' if status == 'success' else 'open',
-                    created_by=AI_BOT_USER_ID,
-                    platform='system',
-                )
-                db.add(event)
-                await db.commit()
-        except Exception as e:
-            logger.warning('Failed to log sync event: %s', e)
 
 
 # Singleton

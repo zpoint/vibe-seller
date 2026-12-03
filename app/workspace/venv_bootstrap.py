@@ -1,20 +1,25 @@
 """Agent-venv bootstrap helpers.
 
-Extracted from ``WorkspaceManager`` so the venv-creation cluster (tool
-checks + pip/uv bootstrap) lives in its own focused module rather than
-inflating ``manager.py``. Behaviour is unchanged — these were
-``@staticmethod``s taking ``venv_dir`` and are now plain module
-functions. Tests exercise them through ``WorkspaceManager._ensure_venv``
-(see ``tests/unit/test_workspace/test_venv_bootstrap.py``).
+Extracted from ``WorkspaceManager`` so the venv-creation cluster (dir
+creation + tool checks + pip/uv bootstrap) lives in its own focused
+module rather than inflating ``manager.py``. Behaviour is unchanged —
+these were ``@staticmethod``s / methods taking ``venv_dir`` and are
+now plain module functions. Tests exercise them through
+``WorkspaceManager._ensure_venv`` (see
+``tests/unit/test_workspace/test_venv_bootstrap.py``).
 """
 
 import asyncio
 import contextlib
 import logging
 from pathlib import Path
+import shutil
+import time
 
-from app.platform import venv_executable, venv_python
-from app.system_proxy import checked_download_env_async, pypi_target
+from app.errors import LaunchError
+from app.platform import agent_venv_python, venv_executable, venv_python
+from app.system_proxy import GITHUB, checked_download_env_async, pypi_target
+from app.workspace import proc_guard
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +58,14 @@ async def python_runnable(venv_dir: Path) -> bool:
 
 
 async def bootstrap_venv_tools(venv_dir: Path) -> None:
-    """Install pip and uv into the venv."""
+    """Install pip and uv into the venv.
+
+    Guarded by the no-progress watchdog (``proc_guard.run_guarded``):
+    a bootstrap child that stops making progress is tree-killed and
+    the failure logged — tolerated, like any other bootstrap failure,
+    so a restricted-network install still gets an agent that answers
+    (the venv dir exists; only skill scripts are degraded until the
+    network allows the install)."""
     python = str(venv_python(venv_dir))
     proc = await asyncio.create_subprocess_exec(
         'uv',
@@ -68,7 +80,12 @@ async def bootstrap_venv_tools(venv_dir: Path) -> None:
         stderr=asyncio.subprocess.PIPE,
         env=await checked_download_env_async((pypi_target(),)),
     )
-    _, stderr_bytes = await proc.communicate()
+    timed_out, (_out, stderr_bytes) = await proc_guard.run_guarded(
+        proc, what='pip/uv bootstrap'
+    )
+    if timed_out:
+        logger.warning('Pip/uv bootstrap stalled — child killed (network?)')
+        return
     if proc.returncode != 0:
         stderr = stderr_bytes.decode() if stderr_bytes else ''
         logger.warning(
@@ -77,3 +94,73 @@ async def bootstrap_venv_tools(venv_dir: Path) -> None:
         )
     else:
         logger.info('Bootstrapped pip and uv into agent venv')
+
+
+async def ensure_venv_dir_locked(venv_dir: Path, forget_deps=None) -> None:
+    """Create the venv DIRECTORY if missing (caller holds the venv lock).
+
+    ``forget_deps`` (a callable) fires whenever the recorded skill-dep
+    hashes are invalidated — the venv was created fresh or the old,
+    broken one removed — so the manager can clear the skills' records
+    (its ownership; this module never touches skills_sync).
+    """
+    if venv_dir.exists():
+        # Is python3 itself broken (not just missing tools)?
+        if not await python_runnable(venv_dir):
+            logger.warning('Venv python3 broken, recreating: %s', venv_dir)
+            broken = venv_dir.with_name(f'.venv.broken.{time.time_ns()}')
+            try:
+                venv_dir.rename(broken)
+            except (FileNotFoundError, FileExistsError):
+                pass  # concurrent caller handled it
+            try:
+                await asyncio.to_thread(shutil.rmtree, broken)
+            except Exception:
+                logger.warning(
+                    'Failed to remove broken venv: %s', broken, exc_info=True
+                )
+            if forget_deps is not None:
+                forget_deps()
+            # Fall through to create fresh venv
+        else:
+            # The directory exists and its python runs: the
+            # directory need is SATISFIED. Re-running ``uv venv``
+            # here would fail on the existing dir (and, tools
+            # missing, rmtree it below!) — re-bootstrapping tools
+            # is ``_ensure_venv``'s step, not this one's.
+            return
+    logger.info('Creating shared agent venv at %s', venv_dir)
+    # ``uv venv`` may download a managed Python (astral-sh/
+    # python-build-standalone, served from GitHub releases) when
+    # no local interpreter matches — a DOWNLOAD, so it goes
+    # through the system-proxy decision like every other download
+    # (a bare inherit-the-server-env uv would ignore a dead OS
+    # proxy; see app/system_proxy.py).
+    proc = await asyncio.create_subprocess_exec(
+        'uv',
+        'venv',
+        str(venv_dir),
+        '--python',
+        agent_venv_python(),
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        env=await checked_download_env_async((GITHUB,)),
+    )
+    timed_out, (_out, stderr_bytes) = await proc_guard.run_guarded(
+        proc, what='uv venv'
+    )
+    if timed_out or proc.returncode != 0:
+        # Kill/tree-kill and venv-dir cleanup already happened in
+        # the guard; a partial venv dir must not survive (PATH
+        # wiring would prepend a broken bin for the whole session)
+        # — unless someone else finished a build concurrently.
+        if venv_dir.exists() and await venv_tools_ok(venv_dir):
+            return
+        await asyncio.to_thread(shutil.rmtree, venv_dir, True)
+        stderr = stderr_bytes.decode() if stderr_bytes else ''
+        raise LaunchError(
+            f'Failed to create agent venv at {venv_dir}: '
+            + ('no progress (network?)' if timed_out else stderr)
+        )
+    if forget_deps is not None:
+        forget_deps()

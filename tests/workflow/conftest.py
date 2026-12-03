@@ -51,7 +51,6 @@ ASYNC_SESSION_MODULES = [
     'app.custom_mcp',
     'app.rest_secret_guard',
     'app.routers.secrets',
-    'app.routers.tasks',
     'app.routers.vision',
     'app.task_runner',
     'app.task_title',
@@ -351,9 +350,6 @@ def mock_browser_wf(monkeypatch):
             # The typed start-route fields (PR C1) read this; a fake
             # without it makes every browser start an AttributeError.
             self.instance_id = 'wf-test-instance'
-
-        async def ensure_session(self, store, db):
-            pass
 
         async def write_browser_config_for_store(self, store, db):
             self.config_calls.append(store.id)

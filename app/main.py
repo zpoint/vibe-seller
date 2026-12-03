@@ -17,7 +17,6 @@ from app.ai.skill_gate_loader import preload_skill_gates
 from app.api_token_scope import ApiTokenScopeMiddleware
 from app.browser import chromium_engine
 from app.browser.manager import browser_manager
-from app.channels import wecom_channel as wecom_channel  # registers channel
 from app.cli_integrations import gws_legacy, manager as cli_manager
 from app.cli_integrations.login import login_manager as cli_login_manager
 from app.config import (
@@ -28,10 +27,6 @@ from app.config import (
 )
 from app.database import async_session, init_db
 from app.env_options import Options
-from app.events_system.backends import (  # registers backends
-    dida365 as dida365,
-    google_calendar as google_calendar,
-)
 from app.interactive_only import InteractiveOnlyMiddleware
 from app.logging_setup import build_file_handler
 from app.models.app_settings import AppSettings
@@ -49,7 +44,6 @@ from app.routers.attachments import router as attachments_router
 from app.routers.auth import router as auth_router
 from app.routers.browser import router as browser_router
 from app.routers.browser_vendors import router as browser_vendors_router
-from app.routers.channels import router as channels_router
 from app.routers.chat_bots import router as chat_bots_router
 from app.routers.cli_integrations import router as cli_integrations_router
 from app.routers.cron import router as cron_router
@@ -59,8 +53,6 @@ from app.routers.dida365_oauth import (
     router as dida365_oauth_router,
 )
 from app.routers.email_accounts import router as email_accounts_router
-from app.routers.email_polling import router as email_polling_router
-from app.routers.events import router as events_router
 from app.routers.profiles import router as profiles_router
 from app.routers.schedule_review import router as schedule_review_router
 from app.routers.schedules import router as schedules_router
@@ -76,6 +68,7 @@ from app.routers.tasks import router as tasks_router
 from app.routers.tasks_ad_declaration import (
     router as tasks_ad_declaration_router,
 )
+from app.routers.tasks_ad_tables import router as tasks_ad_tables_router
 from app.routers.tasks_attention import router as tasks_attention_router
 from app.routers.tasks_conversation import router as tasks_conversation_router
 from app.routers.tasks_files import router as tasks_files_router
@@ -96,6 +89,7 @@ from app.scheduler.cron import (
     start_scheduler,
     stop_scheduler,
 )
+from app.scheduler.task_cleanup import boot_catchup as _task_cleanup_boot
 from app.scheduler.task_queue import task_queue_scheduler
 from app.sync import jobs as sync_jobs
 from app.sync.migrate import migrate_legacy_state
@@ -105,7 +99,9 @@ from app.telemetry_events import TelemetryEvent
 from app.uploads import UploadBodyLimitMiddleware
 from app.url_redact import install_log_redaction
 from app.version import get_version
+from app.workspace import ads_tables_migrate
 from app.workspace.claude_memory_cleanup import purge_on_boot
+from app.workspace.env_prepare import env_prepare
 from app.workspace.knowledge_sync import knowledge_sync
 from app.workspace.manager import workspace_manager
 from app.workspace.skills_sync import skills_sync
@@ -220,10 +216,11 @@ async def lifespan(app: FastAPI):
     # version — what the daily update compares — did not move.
     await cli_manager.refresh_umbrellas()
     # Sync built-in knowledge + skills from package (local, no network).
-    # Skill dep installs are deferred to a background task — cold pip
-    # installs must not delay /api/health past CI/user boot windows.
+    # The venv → bootstrap → skill-dep chain (EnvPrepare) is kicked as
+    # ONE background task below — cold network installs must not delay
+    # /api/health past CI/user boot windows.
     await knowledge_sync.fetch()
-    await skills_sync.fetch(defer_deps=True)
+    await skills_sync.fetch()
     # Load skill-bundled exit gates ONCE from the just-synced tree. Gates
     # never hot-reload — a restart is the only way to pick up changed gate
     # code, so synced (possibly remote) Python can't inject into a running
@@ -241,8 +238,12 @@ async def lifespan(app: FastAPI):
     # (app/sync/jobs.py). Registered after the local sync above so the
     # first remote tick cannot race the boot-time copy.
     await sync_jobs.register_jobs(sync_scheduler)
-    # Build the shared agent venv in the background (see above).
-    venv_task = asyncio.create_task(workspace_manager.ensure_shared_venv())
+    # The ONE background environment chain: venv → pip/uv bootstrap →
+    # skill deps, lightest first. Replaces the two racing tasks (the
+    # deferred dep install that no-op'd on a fresh install because the
+    # venv did not exist yet, plus the bare venv build) and retries on
+    # its sync-job cadence while anything is unfinished.
+    env_prepare_task = asyncio.create_task(env_prepare.run_once())
     # One-shot: drop ignored runtime paths (the app DB above all) from the
     # workspace history. Can take minutes on a large history, so never
     # awaited here; a marker in .git makes every later boot a no-op.
@@ -252,6 +253,19 @@ async def lifespan(app: FastAPI):
     history_task = asyncio.create_task(
         workspace_manager.purge_ignored_history()
     )
+    # One-shot: fold the legacy per-campaign ad files into the store's
+    # three tables and delete them (app.workspace.ads_tables_migrate).
+    # Also in the background — it can walk thousands of files on a
+    # long-lived install — under the same per-store locks as the sync,
+    # and a root marker makes every later boot O(1).
+    ads_tables_task = asyncio.create_task(
+        asyncio.to_thread(ads_tables_migrate.run_if_needed)
+    )
+    # A machine that is off at 03:30 never runs the daily task cleanup
+    # (the in-memory scheduler has no catch-up). A few minutes after
+    # boot, in the background, one run is made up if the last one is
+    # over 24 h ago (app/scheduler/task_cleanup.py).
+    task_cleanup_task = asyncio.create_task(_task_cleanup_boot())
     # Enrich app_started with rough install scale.
     try:
         async with async_session() as db_counts:
@@ -343,8 +357,10 @@ async def lifespan(app: FastAPI):
     yield
     # Cancel background tasks
     for t in [
-        venv_task,
+        env_prepare_task,
         history_task,
+        ads_tables_task,
+        task_cleanup_task,
         upgrade_task,
         auto_update_task,
         idle_apply_task,
@@ -430,6 +446,7 @@ app.include_router(tasks_attention_router)
 app.include_router(tasks_router)
 app.include_router(tasks_conversation_router)
 app.include_router(tasks_ad_declaration_router)
+app.include_router(tasks_ad_tables_router)
 app.include_router(tasks_files_router)
 app.include_router(tasks_report_declaration_router)
 app.include_router(tasks_schedule_state_router)
@@ -437,13 +454,11 @@ app.include_router(task_mailboxes_router)
 app.include_router(telemetry_router)
 app.include_router(browser_router)
 app.include_router(sse_router)
-app.include_router(events_router)
 app.include_router(screenshots_router)
 app.include_router(secrets_router)
 app.include_router(attachments_router)
 app.include_router(workspace_router)
 app.include_router(skill_uploads_router)
-app.include_router(channels_router)
 app.include_router(cron_router)
 # Before schedules_router: GET /api/schedules/attention must not be
 # captured by GET /api/schedules/{schedule_id}.
@@ -452,7 +467,6 @@ app.include_router(schedules_router)
 app.include_router(ziniao_accounts_router)
 app.include_router(browser_vendors_router)
 app.include_router(email_accounts_router)
-app.include_router(email_polling_router)
 app.include_router(profiles_router)
 app.include_router(dida365_oauth_router)
 app.include_router(ws_assistant_router)

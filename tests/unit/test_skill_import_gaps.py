@@ -150,7 +150,7 @@ class TestSyncTakeoverKeepsLyingLockfile:
         sync_mgr = SkillsSyncManager()
         sync_mgr._dest_dir = skills_dir
         monkeypatch.setattr(sync_mgr, '_get_local_source', lambda: src)
-        monkeypatch.setattr(sync_mgr, '_install_skill_deps', _noop)
+
         await sync_mgr.fetch()
 
         assert (skills_dir / 'gap-skill' / 'SKILL.md').read_text() == (

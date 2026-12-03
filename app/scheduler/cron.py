@@ -696,16 +696,6 @@ def pause_schedule_job(schedule_id: str) -> bool:
         return False
 
 
-def resume_schedule_job(schedule_id: str) -> bool:
-    """Resume the APScheduler job for a schedule."""
-    job_id = f'schedule_{schedule_id}'
-    try:
-        scheduler.resume_job(job_id)
-        return True
-    except Exception:
-        return False
-
-
 def get_schedule_next_run(schedule_id: str) -> str | None:
     """Get the next run time for a schedule's APScheduler job.
 

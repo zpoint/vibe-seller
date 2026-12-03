@@ -77,40 +77,6 @@ TASK_MESSAGE_KEYS = {
 PROFILE_KEYS = {'id', 'name', 'description', 'env', 'load_global_mcp'}
 READINESS_KEYS = {'ready'}
 
-EVENT_KEYS = {
-    'id',
-    'channel_message_id',
-    'channel_type',
-    'store_id',
-    'title',
-    'description',
-    'event_date',
-    'deadline',
-    'platform',
-    'source_text',
-    'status',
-    'sync_backend',
-    'sync_id',
-    'sync_error',
-    'case_id',
-    'assignees',
-    'created_by',
-    'priority',
-    'created_at',
-    'updated_at',
-}
-
-EVENT_ACTIVITY_KEYS = {
-    'id',
-    'event_id',
-    'user_id',
-    'actor_type',
-    'action',
-    'content',
-    'extra_data',
-    'created_at',
-}
-
 AUTH_USER_KEYS = {
     'id',
     'username',
@@ -271,35 +237,6 @@ class TestProfileContracts:
         r = await admin_client.get('/api/profiles/readiness')
         assert r.status_code == 200
         assert set(r.json()) == READINESS_KEYS
-
-
-# ── Event contracts ──────────────────────────────────
-
-
-class TestEventContracts:
-    async def test_event_shape(self, admin_client):
-        r = await admin_client.post(
-            '/api/events', json={'title': 'Shape event'}
-        )
-        assert r.status_code == 200
-        assert EVENT_KEYS <= set(r.json().keys()), (
-            f'Missing: {EVENT_KEYS - set(r.json().keys())}'
-        )
-
-    async def test_event_activity_shape(self, admin_client):
-        # Create event, then add an activity note
-        r = await admin_client.post(
-            '/api/events', json={'title': 'Activity shape'}
-        )
-        eid = r.json()['id']
-        r2 = await admin_client.post(
-            f'/api/events/{eid}/activities',
-            json={'content': 'test note', 'action': 'note_added'},
-        )
-        assert r2.status_code == 200
-        assert EVENT_ACTIVITY_KEYS <= set(r2.json().keys()), (
-            f'Missing: {EVENT_ACTIVITY_KEYS - set(r2.json().keys())}'
-        )
 
 
 # ── Auth contracts ───────────────────────────────────

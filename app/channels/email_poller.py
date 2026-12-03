@@ -20,20 +20,14 @@ import logging
 import os
 import re
 
-from sqlalchemy import select
-
-from app.database import async_session
 from app.email.db import (
     attachments_dir_for_account,
     get_sync_state,
     init_email_db,
-    search_emails,
     store_emails,
     update_sync_state,
 )
 from app.models.email_account import EmailAccount
-from app.models.store_email_link import StoreEmailLink
-from app.utils.crypto import decrypt_password
 
 logger = logging.getLogger(__name__)
 
@@ -301,68 +295,6 @@ def _sync_folder(
     )
 
     return new_count
-
-
-# ── Legacy poll wrapper ────────────────────────────────
-
-
-async def poll_store_emails(
-    store_id: str,
-    advance_watermark: bool = True,
-) -> list[dict]:
-    """Poll new emails for every account linked to *store_id*.
-
-    Backward-compat wrapper: syncs accounts, then queries
-    the local SQLite DB for recent emails.
-    """
-    async with async_session() as db:
-        result = await db.execute(
-            select(StoreEmailLink, EmailAccount)
-            .join(
-                EmailAccount,
-                StoreEmailLink.email_account_id == EmailAccount.id,
-            )
-            .where(StoreEmailLink.store_id == store_id)
-        )
-        rows = result.all()
-
-    if not rows:
-        return []
-
-    all_emails: list[dict] = []
-
-    for link, account in rows:
-        password = decrypt_password(account.encrypted_password)
-
-        if advance_watermark:
-            try:
-                await sync_account_emails(account, password)
-            except Exception:
-                logger.exception('Sync failed for %s', account.email)
-        # Query local DB for recent emails
-        since = (
-            datetime.now(UTC) - timedelta(days=DEFAULT_LOOKBACK_DAYS)
-        ).isoformat()
-        rows_db = await asyncio.to_thread(
-            search_emails,
-            account.id,
-            since,
-            [],  # No keyword filter — return all
-        )
-        for r in rows_db:
-            all_emails.append({
-                'message_id': r.get('message_id', ''),
-                'subject': r.get('subject', ''),
-                'sender': r.get('sender', ''),
-                'date': r.get('date', ''),
-                'body': r.get('body_text', ''),
-                'email_account': account.email,
-            })
-
-    return all_emails
-
-
-# ── Internal helpers ────────────────────────────────
 
 
 def _normalize_date(raw_date: str) -> str:

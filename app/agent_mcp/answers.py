@@ -33,18 +33,6 @@ class UnknownQuestionKey(ValueError):
     """An answer key that matches none of the pending questions."""
 
 
-def _normalise_index(key: str) -> int | None:
-    """Return the 1-based question index *key* names, if any."""
-    token = key.strip().lower()
-    for prefix in ('question ', 'question', 'q'):
-        if token.startswith(prefix):
-            token = token[len(prefix) :].strip()
-            break
-    if token.isdigit():
-        return int(token)
-    return None
-
-
 def question_keys(questions: list[dict]) -> dict[str, str]:
     """Map every accepted key for a question to its full question text.
 

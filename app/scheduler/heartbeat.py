@@ -28,7 +28,6 @@ from app.ai.profiles import (
 )
 from app.cli_integrations import paths as cli_paths, registry as cli_registry
 from app.database import async_session
-from app.events_system.syncer import load_backend_config
 from app.models.api_token import ApiToken
 from app.models.chat_bot import ChatBot
 from app.models.custom_mcp_server import CustomMcpServer
@@ -42,6 +41,7 @@ from app.store_platforms import parse_platform_countries
 from app.sync.scheduler import sync_scheduler
 from app.telemetry_events import TelemetryEvent
 from app.telemetry_mcp import mcp_calls_last_24h
+from app.ticktick_config import load_dida365_config
 from app.utils.timezone import get_server_timezone
 from app.vision import get_kie_api_key
 
@@ -262,6 +262,6 @@ def _ai_profile_count() -> int:
 def _ticktick_enabled() -> bool:
     """TickTick/Dida365 is connected when an access token is stored."""
     try:
-        return bool(load_backend_config('dida365').get('access_token_enc'))
+        return bool(load_dida365_config().get('access_token_enc'))
     except Exception:
         return False

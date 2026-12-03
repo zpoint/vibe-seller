@@ -118,14 +118,11 @@ For each change confirmed on the console:
    approved row; `from_bid` (the bid before) and `to_bid` (the bid now
    showing, equal to the approved `target_bid` within 0.01) for bid
    changes, blank otherwise; `applied_at` as an ISO time.
-2. **Update the campaign's TSV** in
-   `store-data/<slug>/ads/<platform>/<country>/` via
-   `vibe_seller_write_workspace_file`: on the matching row set
-   `applied_action` to the action word (`raise`, `lower`, `pause`,
-   `negate`), `applied_at` to the same ISO time, `previous_bid` to the
-   old bid, and update `bid` / `state` to what the console now shows.
-   Negates go on the search-term file's row for that term. Leave other
-   rows' `applied_*` values as they are.
+2. **Call `vibe_seller_sync_ad_tables`.** It appends the log to the
+   store `CHANGE_LOG.tsv` and applies the new bid (and `paused` for a
+   pause) to the store `TARGETS.tsv` row itself — you never write the
+   store tables. The cooldown reads the change from the change log, so
+   it must be synced at once.
 
 Write these only after the console shows the change. A record written on
 intent outlives a failed apply: the next audit would read a change the
@@ -138,10 +135,11 @@ in the same campaign — even a paused one — and reports only "X of Y
 keywords failed to add". Before adding a harvested keyword:
 
 1. Find the manual campaigns for this SKU in the same marketplace (the
-   audit usually names them; otherwise read the per-campaign TSVs in
-   `store-data/<slug>/ads/<platform>/<country>/`).
+   audit usually names them; otherwise look them up in the store table
+   `store-data/<slug>/ads/TARGETS.tsv` — grep / awk for the campaign's
+   rows only, never read the whole file).
 2. Look for the term and its obvious variants (word order, singular /
-   plural, extra qualifiers) in their targeting files.
+   plural, extra qualifiers) in those campaigns' target rows.
 3. A live variant anywhere → the goal is already met; skip and say which
    campaign serves it.
 4. A paused variant in the target campaign → re-enable it at the harvest
@@ -152,7 +150,7 @@ keywords failed to add". Before adding a harvested keyword:
 ## When a change won't apply
 
 Retry once by the other path (bulk vs click). If it still fails, leave
-it out of `EXECUTION_LOG.tsv` and the TSV, and explain in your result
+it out of `EXECUTION_LOG.tsv`, and explain in your result
 what you tried and what the console said, so the user can decide. A
 campaign type that doesn't support the action (e.g. keyword targets in
 an auto ad group) is a reason to report, not to improvise a different
