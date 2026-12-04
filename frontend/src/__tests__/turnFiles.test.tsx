@@ -142,7 +142,7 @@ describe('turn files in the conversation', () => {
     expect(cards).toHaveLength(3)
     expect(Array.from(cards).map(c => c.getAttribute('data-file-count'))).toEqual(['1', '2', null])
     const names = (g: Element) =>
-      Array.from(g.querySelectorAll('[data-file-name]')).map(e => e.getAttribute('data-file-name'))
+      Array.from(g.querySelectorAll('[data-testid="turn-file-row"]')).map(e => e.getAttribute('data-file-name'))
     // Only the latest answer opens by default (turn 3, no files); an
     // earlier one folds to its title and its file count, and opens on a
     // click of the line with its files under the answer.
@@ -180,8 +180,17 @@ function show(files: TurnFile[]) {
   return renderConversationStream({ items, task: { id: 't1', status: 'running' } })
 }
 
-const card = (name: string) =>
-  screen.getAllByTestId('turn-file').find(e => e.getAttribute('data-file-name') === name)!
+/** A file as the user reaches it: a file with a preview is its card in
+ *  the popup its row opens; any other is its row. */
+const card = (name: string) => {
+  const open = screen.queryAllByTestId('turn-file').find(e => e.getAttribute('data-file-name') === name)
+  if (open) return open
+  const row = screen.getAllByTestId('turn-file-row').find(e => e.getAttribute('data-file-name') === name)!
+  const opener = within(row).queryByTestId('turn-file-open')
+  if (!opener) return row
+  fireEvent.click(opener)
+  return within(screen.getByTestId('turn-file-dialog')).getByTestId('turn-file')
+}
 
 describe('a file card', () => {
   it('opens with the latest answer', () => {
@@ -189,7 +198,7 @@ describe('a file card', () => {
     const answer = screen.getByTestId('result-card')
     expect(within(answer).getAllByRole('button')[0]).toHaveAttribute('aria-expanded', 'true')
     // The answer and its file are one card.
-    expect(within(answer).getByTestId('turn-file')).toHaveAttribute('data-file-name', 'orders.xlsx')
+    expect(within(answer).getByTestId('turn-file-row')).toHaveAttribute('data-file-name', 'orders.xlsx')
   })
 
   it('shows name, size and a download of the turn\'s copy', () => {
@@ -354,7 +363,7 @@ describe('a turn of hundreds of files', () => {
     const rows = screen.getAllByTestId('turn-file-row')
     expect(rows.map(r => r.getAttribute('data-file-name'))).toEqual(many.map(f => f.name))
     // The open list scrolls inside the card instead of growing the page.
-    expect(rows[0].parentElement!.className).toMatch(/max-h-\S+ overflow-y-auto/)
+    expect(rows[0].closest('ul')!.className).toMatch(/max-h-\S+ overflow-y-auto/)
     // An image row's thumbnail loads only when scrolled to; every row downloads.
     const png = rows.find(r => r.getAttribute('data-file-name')!.endsWith('.png'))!
     expect(png.querySelector('img')).toHaveAttribute('loading', 'lazy')
@@ -391,11 +400,14 @@ describe('a turn of hundreds of files', () => {
     expect(screen.queryAllByTestId('turn-file-row')).toHaveLength(0)
   })
 
-  it('previews a single file, with no ZIP or list', () => {
+  it('shows a lone file as the same row, its preview open under it', () => {
     show([file('one.png', { turn: TURN })])
-    expect(screen.getByTestId('turn-file-thumb')).toBeInTheDocument()
+    // The same list and row as several files have; no ZIP for one.
+    const list = screen.getByTestId('turn-files-list')
+    expect(within(list).getAllByTestId('turn-file-row').map(r => r.getAttribute('data-file-name'))).toEqual(['one.png'])
+    expect(within(list).getByTestId('turn-file-thumb')).toBeInTheDocument()
     expect(screen.queryByTestId('turn-files-zip')).toBeNull()
-    expect(screen.queryByTestId('turn-files-list')).toBeNull()
+    expect(screen.queryByTestId('turn-files-more')).toBeNull()
   })
 })
 

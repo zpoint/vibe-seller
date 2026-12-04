@@ -89,8 +89,10 @@ function DownloadIcon() {
   )
 }
 
-function FileCard({ file }: { file: TurnFile }) {
-  const { t } = useTranslation()
+/** A file's preview (by ``previewKind``) and whether the file is gone:
+ *  the bytes a preview needs are read once, a no-preview file is only
+ *  checked to still exist. */
+function useFilePreview(file: TurnFile): { kind: TurnFileKind; gone: boolean; preview: ReactNode; cut: boolean } {
   const kind = previewKind(file)
   const head = useHead(file.url, TEXTUAL.has(kind))
   const bytes = useBytes(file.url, BINARY.has(kind))
@@ -107,16 +109,21 @@ function FileCard({ file }: { file: TurnFile }) {
     else if (bytes && kind === 'sheet') preview = <SheetPreview data={bytes} />
     else if (bytes && kind === 'pdf') preview = <PdfPreview data={bytes} />
   }
-  // A document preview (text, table, workbook, PDF) takes the whole row;
-  // an image or a download-only file is a card two to a row.
-  const wide = !gone && kind !== 'other' && kind !== 'image'
+  return { kind, gone, preview, cut: !gone && !!head?.truncated && kind !== 'table' }
+}
+
+/** A file's card in the preview popup: badge, name, size, download and
+ *  its preview. */
+function FileCard({ file }: { file: TurnFile }) {
+  const { t } = useTranslation()
+  const { kind, gone, preview, cut } = useFilePreview(file)
 
   return (
     <div
       data-testid="turn-file"
       data-file-name={file.name}
       data-unavailable={gone ? 'true' : undefined}
-      className={`rounded-xl border bg-white p-3 transition-colors ${wide ? 'sm:col-span-2' : ''} ${gone ? 'border-dashed border-gray-200' : 'border-gray-200 hover:border-gray-300'}`}
+      className={`rounded-xl border bg-white p-3 ${gone ? 'border-dashed border-gray-200' : 'border-gray-200'}`}
     >
       <div className="flex items-center gap-3">
         <span className={`shrink-0 w-10 h-10 rounded-lg ring-1 ring-inset flex items-center justify-center text-[10px] font-bold tracking-wide ${TONE[kind === 'other' ? 'other' : kind]}`}>
@@ -148,22 +155,39 @@ function FileCard({ file }: { file: TurnFile }) {
         )}
       </div>
       {preview && <div className="mt-3">{preview}</div>}
-      {!gone && head?.truncated && kind !== 'table' && (
-        <div className="mt-1 text-[11px] text-gray-400">{t('turnFiles.previewCut')}</div>
+      {cut && <div className="mt-1 text-[11px] text-gray-400">{t('turnFiles.previewCut')}</div>}
+    </div>
+  )
+}
+
+/** A turn's lone file: the same row as in a list, its preview open under
+ *  it in the same box (a no-preview file is the row alone). */
+function SingleFile({ file, onPreview }: { file: TurnFile; onPreview: (f: TurnFile) => void }) {
+  const { t } = useTranslation()
+  const { gone, preview, cut } = useFilePreview(file)
+  return (
+    <div data-testid="turn-file" data-file-name={file.name} data-unavailable={gone ? 'true' : undefined}>
+      <FileRow file={file} onPreview={onPreview} gone={gone} />
+      {preview && (
+        <div className="border-t border-gray-100 px-2.5 pt-3 pb-2">
+          {preview}
+          {cut && <div className="mt-1 text-[11px] text-gray-400">{t('turnFiles.previewCut')}</div>}
+        </div>
       )}
     </div>
   )
 }
 
-/** One file of a several-file turn: a small thumbnail (images, loaded
- *  only when scrolled into view) or the type badge, the name, the size
- *  and a download. No preview fetch: a turn may list hundreds. A file
- *  with a preview opens it in a popup on a click anywhere on the row but
- *  the download; any other row does nothing on a click. */
-function FileRow({ file, onPreview }: { file: TurnFile; onPreview: (f: TurnFile) => void }) {
+/** One file's row: a small thumbnail (images, loaded only when scrolled
+ *  into view) or the type badge, the name, the size and a download. It
+ *  reads nothing itself: a turn may list hundreds. A file with a preview
+ *  opens it in a popup on a click anywhere on the row but the download;
+ *  any other row does nothing on a click. *gone* (known only for a lone
+ *  file, SingleFile) says so in place of the size and the download. */
+function FileRow({ file, onPreview, gone = false }: { file: TurnFile; onPreview: (f: TurnFile) => void; gone?: boolean }) {
   const { t } = useTranslation()
   const kind = turnFileKind(file.name)
-  const previewable = previewKind(file) !== 'other'
+  const previewable = !gone && previewKind(file) !== 'other'
   const [thumbGone, setThumbGone] = useState(false)
   const body = (
     <>
@@ -180,17 +204,21 @@ function FileRow({ file, onPreview }: { file: TurnFile; onPreview: (f: TurnFile)
           {turnFileBadge(file.name)}
         </span>
       )}
-      <span className="min-w-0 flex-1 text-[13px] text-gray-800 truncate" title={file.path}>
+      <span className={`min-w-0 flex-1 text-[13px] truncate ${gone ? 'text-gray-400 line-through' : 'text-gray-800'}`} title={file.path}>
         {file.name}
       </span>
-      <span className="shrink-0 text-[11px] text-gray-400 tabular-nums">{formatSize(file.size)}</span>
+      <span className="shrink-0 max-w-[50%] truncate text-[11px] text-gray-400 tabular-nums">
+        {gone
+          ? t('turnFiles.unavailable')
+          : file.snapshot === false ? `${formatSize(file.size)} · ${t('turnFiles.liveCopy')}` : formatSize(file.size)}
+      </span>
     </>
   )
   return (
-    <li
+    <div
       data-testid="turn-file-row"
       data-file-name={file.name}
-      className="flex items-center gap-1 pr-2.5 hover:bg-gray-50"
+      className="flex items-center gap-1 pr-2.5 rounded-lg hover:bg-gray-50"
     >
       {previewable ? (
         <button
@@ -205,17 +233,19 @@ function FileRow({ file, onPreview }: { file: TurnFile; onPreview: (f: TurnFile)
       ) : (
         <div className="min-w-0 flex-1 flex items-center gap-3 pl-2.5 py-2">{body}</div>
       )}
-      <a
-        href={file.url}
-        download={file.name}
-        data-testid="turn-file-download"
-        title={t('turnFiles.download')}
-        aria-label={`${t('turnFiles.download')} ${file.name}`}
-        className="shrink-0 p-1.5 rounded-md text-gray-400 hover:text-indigo-600 hover:bg-indigo-50"
-      >
-        <DownloadIcon />
-      </a>
-    </li>
+      {!gone && (
+        <a
+          href={file.url}
+          download={file.name}
+          data-testid="turn-file-download"
+          title={t('turnFiles.download')}
+          aria-label={`${t('turnFiles.download')} ${file.name}`}
+          className="shrink-0 p-1.5 rounded-md text-gray-400 hover:text-indigo-600 hover:bg-indigo-50"
+        >
+          <DownloadIcon />
+        </a>
+      )}
+    </div>
   )
 }
 
@@ -223,11 +253,12 @@ function FileRow({ file, onPreview }: { file: TurnFile; onPreview: (f: TurnFile)
  *  (ResultCard), under the answer: a small label with the count and, for
  *  several, the whole turn as a ZIP.
  *
- *  A single file is a card with its preview. Several are one plain list,
- *  no previews (a mix of previews reads as clutter): the first
- *  ``LIST_FILES`` rows in the agent's order, the rest behind a
- *  "N more" toggle, scrolling inside the card once open so hundreds stay
- *  one card tall. */
+ *  One style for any count: a list of rows — the first ``LIST_FILES``
+ *  in the agent's order, the rest behind a "N more" toggle, scrolling
+ *  inside the card once open so hundreds stay one card tall. Only a lone
+ *  file's preview is open under its row; in a list (a mix of previews
+ *  reads as clutter) a file with a preview opens it in a popup from its
+ *  row. */
 export const TurnFilesSection = memo(function TurnFilesSection({
   taskId,
   files,
@@ -258,29 +289,24 @@ export const TurnFilesSection = memo(function TurnFilesSection({
           </a>
         )}
       </div>
-      {files.length === 1 && (
-        <div className="grid gap-2.5 sm:grid-cols-2 items-start">
-          <FileCard file={files[0]} />
-        </div>
-      )}
-      {files.length > 1 && (
-        <div data-testid="turn-files-list" className="rounded-xl border border-gray-200">
-          <ul className={`p-1 divide-y divide-gray-100 ${restOpen ? 'max-h-96 overflow-y-auto' : ''}`}>
-            {(restOpen ? files : files.slice(0, LIST_FILES)).map(f => <FileRow key={f.url} file={f} onPreview={setPreviewing} />)}
-          </ul>
-          {rest > 0 && (
-            <button
-              type="button"
-              aria-expanded={restOpen}
-              data-testid="turn-files-more"
-              onClick={() => setRestOpen(o => !o)}
-              className="w-full flex items-center gap-2 px-3 py-2 text-left border-t border-gray-100 text-xs text-indigo-500 hover:text-indigo-700 hover:bg-gray-50 rounded-b-xl"
-            >
-              {restOpen ? t('turnFiles.showLess') : `${t('turnFiles.more', { count: rest })} ›`}
-            </button>
-          )}
-        </div>
-      )}
+      <div data-testid="turn-files-list" className="rounded-xl border border-gray-200">
+        <ul className={`p-1 divide-y divide-gray-100 ${restOpen ? 'max-h-96 overflow-y-auto' : ''}`}>
+          {files.length === 1
+            ? <li><SingleFile file={files[0]} onPreview={setPreviewing} /></li>
+            : (restOpen ? files : files.slice(0, LIST_FILES)).map(f => <li key={f.url}><FileRow file={f} onPreview={setPreviewing} /></li>)}
+        </ul>
+        {rest > 0 && (
+          <button
+            type="button"
+            aria-expanded={restOpen}
+            data-testid="turn-files-more"
+            onClick={() => setRestOpen(o => !o)}
+            className="w-full flex items-center gap-2 px-3 py-2 text-left border-t border-gray-100 text-xs text-indigo-500 hover:text-indigo-700 hover:bg-gray-50 rounded-b-xl"
+          >
+            {restOpen ? t('turnFiles.showLess') : `${t('turnFiles.more', { count: rest })} ›`}
+          </button>
+        )}
+      </div>
       {previewing && <PreviewDialog file={previewing} onClose={() => setPreviewing(null)} />}
     </div>
   )

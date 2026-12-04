@@ -206,17 +206,19 @@ def _ensure_open(group) -> None:
 
 
 def _card(group, name: str):
-    """A lone file's previewed card."""
+    """A lone file's row with its open preview, or the popup's card."""
     return group.locator(f'[data-testid="turn-file"][data-file-name="{name}"]')
 
 
 def _file(group, name: str):
-    """A file's card or list row, whichever the turn shows."""
-    return group.locator(f'[data-file-name="{name}"]')
+    """A file's row (a lone file's preview sits under it)."""
+    return group.locator(
+        f'[data-testid="turn-file-row"][data-file-name="{name}"]'
+    )
 
 
 def _names(group) -> list[str]:
-    files = group.locator('[data-file-name]')
+    files = group.get_by_test_id('turn-file-row')
     return [
         files.nth(i).get_attribute('data-file-name')
         for i in range(files.count())
@@ -311,7 +313,11 @@ def test_previews_open_and_close_on_the_header(
     expect(_toggle(first)).to_have_attribute('aria-expanded', 'false')
     expect(first.get_by_test_id('turn-file-table')).to_have_count(0)
     _toggle(first).click()
-    table = first.get_by_test_id('turn-file-table')
+    # One style for any count: a lone file is the same row in the same
+    # list box as several, its preview open under the row.
+    listing = first.get_by_test_id('turn-files-list')
+    expect(listing.get_by_test_id('turn-file-row')).to_have_count(1)
+    table = listing.get_by_test_id('turn-file-table')
     expect(table.get_by_role('cell', name='widget-000')).to_be_visible()
     expect(table.get_by_role('cell', name='t1').first).to_be_visible()
     _toggle(first).click()
