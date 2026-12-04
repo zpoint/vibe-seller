@@ -77,14 +77,14 @@ const HISTORY = [
 ]
 
 const shape = (items: ConversationItem[]) =>
-  items.map(i => (i.type === 'turn_files' ? `files:${i.turnFiles!.map(f => f.name).join('+')}` : i.type))
+  items.map(i => (i.turnFiles ? `${i.type}+files:${i.turnFiles.map(f => f.name).join('+')}` : i.type))
 
 describe('turn files in the conversation', () => {
-  it('rebuild under the turn that made them', () => {
+  it('rebuild into the result of the turn that made them', () => {
     const items = buildConversationItems(HISTORY, makeTask({ id: 't1', status: 'completed', result: 'Turn 3 answer' }))
     expect(shape(items)).toEqual([
-      'user_message', 'result', 'files:sales.csv',
-      'user_message', 'result', 'files:report.md+chart.png',
+      'user_message', 'result+files:sales.csv',
+      'user_message', 'result+files:report.md+chart.png',
       'user_message', 'result',
     ])
   })
@@ -134,38 +134,48 @@ describe('turn files in the conversation', () => {
     )
   })
 
-  it('render each turn\'s cards after its own result', () => {
+  it('render inside each turn\'s own result card', () => {
     const items = buildConversationItems(HISTORY, makeTask({ id: 't1', status: 'completed', result: 'Turn 3 answer' }))
     const { container } = renderConversationStream({ items, task: { id: 't1', status: 'completed' } })
-    const groups = container.querySelectorAll('[data-testid="turn-files"]')
-    expect(groups).toHaveLength(2)
+    // One card per answer; no card of files beside it.
+    const cards = container.querySelectorAll('[data-testid="result-card"]')
+    expect(cards).toHaveLength(3)
+    expect(Array.from(cards).map(c => c.getAttribute('data-file-count'))).toEqual(['1', '2', null])
     const names = (g: Element) =>
       Array.from(g.querySelectorAll('[data-file-name]')).map(e => e.getAttribute('data-file-name'))
-    // Like the reports: only the latest answer's files open by default
-    // (turn 3 made none), an earlier turn's fold to their names and open
-    // on a click of the line.
+    // Only the latest answer opens by default (turn 3, no files); an
+    // earlier one folds to its title and its file count, and opens on a
+    // click of the line with its files under the answer.
     const toggle = (g: Element) => within(g as HTMLElement).getAllByRole('button')[0]
-    expect(toggle(groups[0])).toHaveAttribute('aria-expanded', 'false')
-    expect(groups[0]).toHaveTextContent('sales.csv')
-    expect(groups[1]).toHaveTextContent('report.md, chart.png')
-    expect(names(groups[0])).toEqual([])
-    fireEvent.click(toggle(groups[0]))
-    fireEvent.click(toggle(groups[1]))
-    expect(names(groups[0])).toEqual(['sales.csv'])
-    expect(names(groups[1])).toEqual(['report.md', 'chart.png'])
-    fireEvent.click(toggle(groups[1]))
-    expect(names(groups[1])).toEqual([])
-    // Document order: turn 1's cards come before turn 2's question.
+    expect(toggle(cards[0])).toHaveAttribute('aria-expanded', 'false')
+    expect(cards[0]).toHaveTextContent('Turn 1 answer· 1 file')
+    expect(cards[1]).toHaveTextContent('Turn 2 answer· 2 files')
+    expect(names(cards[0])).toEqual([])
+    fireEvent.click(toggle(cards[0]))
+    fireEvent.click(toggle(cards[1]))
+    expect(names(cards[0])).toEqual(['sales.csv'])
+    expect(names(cards[1])).toEqual(['report.md', 'chart.png'])
+    expect(cards[1]).toHaveTextContent('Turn 2 answer')
+    fireEvent.click(toggle(cards[1]))
+    expect(names(cards[1])).toEqual([])
+    // Document order: turn 1's card comes before turn 2's question.
     const ask2 = screen.getByText('Add a summary and a chart')
-    expect(groups[0].compareDocumentPosition(ask2) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(ask2.compareDocumentPosition(groups[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(cards[0].compareDocumentPosition(ask2) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(ask2.compareDocumentPosition(cards[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('get a card of their own when the turn\'s answer has no text', () => {
+    const items = buildConversationItems(
+      [msg('user', 'Export', 't'), msg('result', '', 't'), filesRow([file('a.csv')], 't')],
+      makeTask({ id: 't1', status: 'completed' }),
+    )
+    expect(shape(items)).toEqual(['user_message', 'result+files:a.csv'])
   })
 })
 
 function show(files: TurnFile[]) {
   const items: ConversationItem[] = [
-    { id: 'r', type: 'result', timestamp: 't', result: 'Done' },
-    { id: 'f', type: 'turn_files', timestamp: 't', turnFiles: files },
+    { id: 'r', type: 'result', timestamp: 't', result: 'Done', turnFiles: files },
   ]
   return renderConversationStream({ items, task: { id: 't1', status: 'running' } })
 }
@@ -176,7 +186,10 @@ const card = (name: string) =>
 describe('a file card', () => {
   it('opens with the latest answer', () => {
     show([file('orders.xlsx')])
-    expect(screen.getByRole('button', { name: /1 file/ })).toHaveAttribute('aria-expanded', 'true')
+    const answer = screen.getByTestId('result-card')
+    expect(within(answer).getAllByRole('button')[0]).toHaveAttribute('aria-expanded', 'true')
+    // The answer and its file are one card.
+    expect(within(answer).getByTestId('turn-file')).toHaveAttribute('data-file-name', 'orders.xlsx')
   })
 
   it('shows name, size and a download of the turn\'s copy', () => {
@@ -369,12 +382,13 @@ describe('a turn of hundreds of files', () => {
     expect(screen.getByTestId('turn-files-zip')).toHaveAttribute('href', `/api/tasks/t1/turn-files/${TURN}.zip`)
   })
 
-  it('folds to the first names only', () => {
+  it('folds with its answer to the title and the count', () => {
     show(many)
-    fireEvent.click(screen.getByRole('button', { name: /300 files/ }))
-    const header = screen.getByRole('button', { name: /300 files/ })
-    expect(header).toHaveTextContent('item-000.png, item-001.xlsx, item-002.txt…')
-    expect(header).not.toHaveTextContent('item-003')
+    const header = within(screen.getByTestId('result-card')).getAllByRole('button')[0]
+    fireEvent.click(header)
+    expect(header).toHaveAttribute('aria-expanded', 'false')
+    expect(header).toHaveTextContent('Done· 300 files')
+    expect(screen.queryAllByTestId('turn-file-row')).toHaveLength(0)
   })
 
   it('previews a single file, with no ZIP or list', () => {

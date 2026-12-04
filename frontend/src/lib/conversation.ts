@@ -70,10 +70,13 @@ export function addLiveResult(
 }
 
 /**
- * Add a turn's files card. The server writes the ``files`` row right after
- * the turn's result, so the card sits under that result in the history
- * rebuild and in the live stream alike; a later turn's cards never join
- * it. A row with no usable entry adds nothing.
+ * Join a turn's files to its result card. The server writes the ``files``
+ * row right after the turn's result, so the files belong to the latest
+ * result of the current turn — in the history rebuild and in the live
+ * stream alike; a later turn's files never join an earlier card (the
+ * search stops at the user's message). With no result card in the turn
+ * (its text was empty), the files get a card of their own with no text.
+ * A row with no usable entry adds nothing.
  */
 export function appendTurnFiles(
   items: ConversationItem[],
@@ -83,7 +86,14 @@ export function appendTurnFiles(
 ): ConversationItem[] {
   const turnFiles = parseTurnFiles(content)
   if (turnFiles.length === 0) return items
-  return [...items, { id, type: 'turn_files', timestamp, turnFiles }]
+  for (let n = items.length - 1; n >= 0; n--) {
+    const it = items[n]
+    if (it.type === 'user_message') break
+    if (it.type === 'result') {
+      return items.map((x, k) => (k === n ? { ...x, turnFiles } : x))
+    }
+  }
+  return [...items, { id, type: 'result', timestamp, result: '', turnFiles }]
 }
 
 export function buildConversationItems(

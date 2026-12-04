@@ -49,6 +49,8 @@ if not MOCK_CLI:
 pytestmark = [pytest.mark.e2e]
 
 TERMINAL_S = 120
+# A turn's answer card that carries its files (ResultCard).
+FILE_CARDS = '[data-testid="result-card"][data-file-count]'
 TURNS = (
     '[[MOCK_TURN_FILES:t2:md,png]] add a chart',
     '[[MOCK_TURN_FILES:t3:]] just tell me the total',
@@ -175,7 +177,7 @@ def _open(page: Page, chat) -> tuple:
     """Reload the task page; ``(groups, asks)`` in document order."""
     base, store_id, task_id, _, _ = chat
     page.goto(f'{base}/stores/{store_id}/tasks/{task_id}')
-    groups = page.get_by_test_id('turn-files')
+    groups = page.locator(FILE_CARDS)
     expect(groups).to_have_count(3, timeout=20_000)
     asks = [page.get_by_text(t.split(']] ')[1]).first for t in TURNS]
     return groups, asks
@@ -185,7 +187,7 @@ def _open_single(page: Page, singles, kind: str):
     """Reload the one-file task; the open group of *kind*'s turn."""
     base, store_id, task_id = singles
     page.goto(f'{base}/stores/{store_id}/tasks/{task_id}')
-    groups = page.get_by_test_id('turn-files')
+    groups = page.locator(FILE_CARDS)
     expect(groups).to_have_count(len(SINGLES), timeout=20_000)
     group = groups.nth(SINGLES.index(kind))
     _ensure_open(group)
@@ -270,14 +272,17 @@ def test_a_turn_without_files_shows_no_card(chat, authenticated_page: Page):
     page = authenticated_page
     groups, (ask2, ask3, ask4) = _open(page, chat)
     # Turn 1's card, turn 2's question, turn 2's card, turn 3's question
-    # — then the next card is turn 4's, after turn 4's question: turn 3
-    # (no files) has none, and its neighbours keep theirs.
+    # — then the next card with files is turn 4's, after turn 4's
+    # question: turn 3 (no files) has none, and its neighbours keep theirs.
     assert _before(groups.nth(0), ask2)
     assert _before(ask2, groups.nth(1))
     assert _before(groups.nth(1), ask3)
     assert _before(ask4, groups.nth(2))
-    expect(groups.nth(0)).to_contain_text('sales.csv')
-    expect(groups.nth(1)).to_contain_text('summary.md, chart.png')
+    # Each turn's files are in its answer's card, never a card of their
+    # own: four answers, four cards. Folded, a card names its count.
+    expect(page.get_by_test_id('result-card')).to_have_count(4)
+    expect(groups.nth(0)).to_contain_text('1 file')
+    expect(groups.nth(1)).to_contain_text('2 files')
 
 
 def test_several_files_are_a_plain_list(chat, authenticated_page: Page):
@@ -526,7 +531,7 @@ def test_hundreds_of_files_stay_one_tidy_card(
 
     page = authenticated_page
     page.goto(f'{base}/stores/{store_id}/tasks/{task_id}')
-    group = page.get_by_test_id('turn-files')
+    group = page.locator(FILE_CARDS)
     expect(group).to_have_count(1, timeout=20_000)
     expect(_toggle(group)).to_have_attribute('aria-expanded', 'true')
     # A plain list: the first few rows, no previews, the rest folded.

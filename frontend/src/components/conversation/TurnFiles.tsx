@@ -199,78 +199,50 @@ function FileRow({ file }: { file: TurnFile }) {
   )
 }
 
-/** The files one turn handed to the user, under that turn's result.
- *  The same card, label and whole-line Show/Hide as a report
- *  (ResultCard): open with the latest answer, an earlier turn's folded
- *  to the files' names. A click pins the user's choice.
+/** The files one turn handed to the user, inside that turn's result card
+ *  (ResultCard), under the answer: a small label with the count and, for
+ *  several, the whole turn as a ZIP.
  *
  *  A single file is a card with its preview. Several are one plain list,
  *  no previews (a mix of previews reads as clutter): the first
  *  ``LIST_FILES`` rows in the agent's order, the rest behind a
  *  "N more" toggle, scrolling inside the card once open so hundreds stay
- *  one card tall; the header offers the whole turn as a ZIP. */
-export const TurnFiles = memo(function TurnFiles({
+ *  one card tall. */
+export const TurnFilesSection = memo(function TurnFilesSection({
   taskId,
   files,
-  defaultOpen,
 }: {
   taskId: string
   files: TurnFile[]
-  defaultOpen: boolean
 }) {
   const { t } = useTranslation()
-  const [pinned, setPinned] = useState<boolean | null>(null)
   const [restOpen, setRestOpen] = useState(false)
-  const open = pinned ?? defaultOpen
   if (files.length === 0) return null
   const rest = Math.max(0, files.length - LIST_FILES)
   const zip = files.length > 1 ? turnZipUrl(taskId, files) : null
-  const shown = files.slice(0, 3).map(f => f.name).join(', ')
   return (
-    <div
-      data-testid="turn-files"
-      className={`bg-white rounded-2xl border border-gray-200 shadow-sm ${open ? 'p-5 sm:p-6' : 'px-5 py-3'}`}
-    >
-      <div className={`flex items-center gap-2 ${open ? 'mb-3' : ''}`}>
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setPinned(!open)}
-          className="flex-1 min-w-0 text-left flex items-center gap-2"
-        >
-          <span className="w-1.5 h-1.5 rounded-full bg-gray-400 shrink-0" />
-          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500 shrink-0">
-            {t('turnFiles.title', { count: files.length })}
-          </span>
-          {!open && (
-            <span className="text-[15px] font-medium text-gray-800 truncate min-w-0">
-              {files.length > 3 ? `${shown}…` : shown}
-            </span>
-          )}
-          <span className="ml-auto text-xs text-indigo-500 hover:text-indigo-700 shrink-0">
-            {open ? t('tasks.hideResult') : `${t('tasks.viewResult')} ›`}
-          </span>
-        </button>
+    <div data-testid="turn-files" className="mt-5 pt-4 border-t border-gray-100">
+      <div className="flex items-center gap-2 mb-2.5">
+        <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">
+          {t('turnFiles.title', { count: files.length })}
+        </span>
         {zip && (
-          <>
-            <span className="text-gray-200 shrink-0">|</span>
-            <a
-              href={zip}
-              download
-              data-testid="turn-files-zip"
-              className="text-xs text-indigo-500 hover:text-indigo-700 shrink-0"
-            >
-              {t('turnFiles.downloadAll')}
-            </a>
-          </>
+          <a
+            href={zip}
+            download
+            data-testid="turn-files-zip"
+            className="ml-auto text-xs text-indigo-500 hover:text-indigo-700 shrink-0"
+          >
+            {t('turnFiles.downloadAll')}
+          </a>
         )}
       </div>
-      {open && files.length === 1 && (
+      {files.length === 1 && (
         <div className="grid gap-2.5 sm:grid-cols-2 items-start">
           <FileCard file={files[0]} />
         </div>
       )}
-      {open && files.length > 1 && (
+      {files.length > 1 && (
         <div data-testid="turn-files-list" className="rounded-xl border border-gray-200">
           <ul className={`p-1 divide-y divide-gray-100 ${restOpen ? 'max-h-96 overflow-y-auto' : ''}`}>
             {(restOpen ? files : files.slice(0, LIST_FILES)).map(f => <FileRow key={f.url} file={f} />)}

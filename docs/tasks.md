@@ -62,7 +62,8 @@ files (its copies plus its live-linked ones, listed in the snapshot's
 message right after the turn's result,
 `[{name, path, size, mime, url, snapshot, turn}]`, so a later
 turn that overwrites the same path never changes what an earlier
-turn's card downloads.
+turn's card downloads. The page shows the two rows as one result
+card: the report, then its files.
 
 ### Precedence
 

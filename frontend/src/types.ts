@@ -330,7 +330,6 @@ export type ConversationItemType =
   | 'streaming' | 'question' | 'execution_separator'
   | 'result' | 'tool_call' | 'thinking' | 'answer'
   | 'image_request' | 'generated_image' | 'notice'
-  | 'turn_files'
 
 export interface PlanVersion {
   version: number
@@ -383,8 +382,8 @@ export interface ConversationItem {
     // ~1-2 min). Drives the "generating…" state in ImageRequestCard.
     generating?: boolean
   }
-  // The files a turn handed to the user, right after its result
-  // (lib/turnFiles.ts).
+  // On a result: the files that turn handed to the user
+  // (lib/turnFiles.ts), shown in its card.
   turnFiles?: TurnFile[]
   generatedImage?: {
     requestId: string

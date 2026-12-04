@@ -15,7 +15,6 @@ import { ThinkingBlock, WorkingIndicator } from './ThinkingBlock'
 import { QuestionBanner } from '../QuestionBanner'
 import { ImageRequestCard } from './ImageRequestCard'
 import { GeneratedImageCard } from './GeneratedImageCard'
-import { TurnFiles } from './TurnFiles'
 import { StepIcon } from '../ui'
 import type { ConversationItem, TodoItem, TaskStep, Task } from '../../types'
 import { daysLeft, parseWaitCondition, waitBadgeKey, waitDeadline } from '../../lib/waitCondition'
@@ -241,17 +240,13 @@ export function ConversationStream({
   // re-rendered all of it; with stable groups the leaves below skip.
   const displayItems = useMemo(() => groupItems(items), [items])
   // Only the latest answer is open by default; earlier turns' reports
-  // fold to their title (ResultCard), and so do their files (TurnFiles):
-  // the files card right after the latest answer opens with it.
-  const [latestResultId, latestFilesId] = useMemo(() => {
+  // fold to their title (ResultCard), their files with them.
+  const latestResultId = useMemo(() => {
     for (let i = items.length - 1; i >= 0; i--) {
       const it = items[i]
-      if (it.type === 'result' && (it.result ?? '').trim()) {
-        const next = items[i + 1]
-        return [it.id, next?.type === 'turn_files' ? next.id : null]
-      }
+      if (it.type === 'result' && ((it.result ?? '').trim() || it.turnFiles?.length)) return it.id
     }
-    return [null, null]
+    return null
   }, [items])
 
   return (
@@ -345,18 +340,18 @@ export function ConversationStream({
             // An empty result only marks the end of a turn (kept for the
             // turn-end signal, app/ai/claude_backend_stream.py) — there is
             // nothing to show, and an empty card reads as a lost answer.
-            if (!(item.result ?? '').trim()) return null
+            if (!(item.result ?? '').trim() && !item.turnFiles?.length) return null
             return (
               <ResultCard
                 key={item.id}
                 result={item.result || ''}
                 label={t('tasks.result')}
                 defaultOpen={item.id === latestResultId}
+                taskId={task.id}
+                files={item.turnFiles}
                 onOpenSettings={onOpenSettings}
               />
             )
-          case 'turn_files':
-            return <TurnFiles key={item.id} taskId={task.id} files={item.turnFiles!} defaultOpen={item.id === latestFilesId} />
           case 'question': {
             const isActive = pendingQuestions?.request_id === item.questions?.request_id
             if (isActive) {
