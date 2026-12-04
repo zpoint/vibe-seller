@@ -92,6 +92,10 @@ dependencies = [
     "google-auth-oauthlib",
     "PyJWT>=2.8.0",
     "bcrypt",
+    # bcrypt 5.1 ships macOS wheels for arm64 only (5.0 had universal2),
+    # so on an Intel Mac the newest version is a Rust source build. Same
+    # cap as cryptography below.
+    "bcrypt<5.1; sys_platform == 'darwin' and platform_machine == 'x86_64'",
     "cryptography",
     # cryptography 49+ ships macOS wheels for arm64 only. On an Intel
     # Mac the newest version is a source build that needs Rust and
