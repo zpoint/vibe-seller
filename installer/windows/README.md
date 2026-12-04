@@ -137,6 +137,19 @@ and its installer always agree. When the resolved pair differs from the
 previous release's, the bundle fingerprint moves and Windows installs
 take the full installer for that release; otherwise it is a pip update.
 
+**Keeping the previous bundle** (off by default). To ship a release that
+Windows installs apply by themselves, turn on `keep_bundle` on a
+`release.yml` run, or set the repository variable
+`BUNDLE_KEEP_PREVIOUS=true` for a tag push. The resolver then reads the
+last stable release's `bundle.json` (`releases/latest`, never a nightly)
+and bundles the same Claude Code CLI and Playwright, unless a version is
+named outright. If that bundle cannot be read, the release fails instead
+of taking the newest. The run then prints `bundle kept: same fingerprint
+as <version>`, or a `::warning::` naming what still differs (another pin
+or an installer file), since only those two floating pins are kept.
+Turn it off again (or name new versions) when a release should upgrade
+the bundled runtime.
+
 ## Verification status
 
 - [x] CI builds the `.exe` on `windows-latest`

@@ -92,6 +92,17 @@ on:
         required: false
         default: ''
         type: string
+      keep_bundle:
+        description: >-
+          Keep the previous stable release's bundle: bundle the same
+          Claude Code CLI and Playwright it did (read from its
+          bundle.json), so Windows installs take this release as a pip
+          update that applies itself. A version named above still wins.
+          Off = the newest releases. A tag push reads the repository
+          variable BUNDLE_KEEP_PREVIOUS (true) instead.
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -120,6 +131,9 @@ jobs:
         env:
           BUNDLE_CLAUDE_VERSION: ${{ inputs.claude_version || vars.BUNDLE_CLAUDE_VERSION }}
           BUNDLE_PLAYWRIGHT_VERSION: ${{ inputs.playwright_version || vars.BUNDLE_PLAYWRIGHT_VERSION }}
+          # Off unless the run's checkbox or the repository variable
+          # says so (a tag push has no inputs).
+          BUNDLE_KEEP_PREVIOUS: ${{ inputs.keep_bundle && 'true' || vars.BUNDLE_KEEP_PREVIOUS }}
         run: python scripts/resolve_bundle_pins.py
 
   windows-upgrade-test:
