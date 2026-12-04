@@ -16,8 +16,12 @@ One task, four turns (``chat``, run once for the module):
    a missing path and a folder, which are skipped.
 
 Every turn rewrites the files on disk, so turn 1's CSV is long
-overwritten when the page is reloaded. Each test reloads the task page
-in a real browser and checks one behaviour there.
+overwritten when the page is reloaded. Only a turn's lone file is
+previewed; turns 2 and 4 are plain lists. So a second task
+(``singles``) hands over one file per turn (markdown, image, workbook,
+PDF, deck) for the previews, and a third (``batch``) 300 mixed files
+in one turn. Each test reloads a task page in a real browser and checks
+one behaviour there.
 """
 
 import io
@@ -137,6 +141,36 @@ def chat(files_server):
     yield base, store['id'], task_id, rows, msgs
 
 
+# One file per turn: the kinds with a preview, each the turn's only
+# file (a turn of several is a plain list with none).
+SINGLES = ('md', 'png', 'xlsx', 'pdf', 'pptx')
+
+
+@pytest.fixture(scope='module')
+def singles(files_server):
+    """Five turns of one file each: ``(base, store, task)``."""
+    base = files_server.base_url
+    client = _login(base)
+    store = create_store(client, f'turn-single-{int(time.time())}')
+    task = create_task(
+        client,
+        'One at a time',
+        store_id=store['id'],
+        description=f'[[MOCK_TURN_FILES:s1:{SINGLES[0]}]] the summary',
+        profile_id=e2e_helpers.DEFAULT_PROFILE_ID,
+    )
+    _done(client, task['id'])
+    for n, kind in enumerate(SINGLES[1:], start=2):
+        _turn(
+            client,
+            base,
+            task['id'],
+            f'[[MOCK_TURN_FILES:s{n}:{kind}]] now the {kind}',
+        )
+    client.close()
+    yield base, store['id'], task['id']
+
+
 def _open(page: Page, chat) -> tuple:
     """Reload the task page; ``(groups, asks)`` in document order."""
     base, store_id, task_id, _, _ = chat
@@ -145,6 +179,17 @@ def _open(page: Page, chat) -> tuple:
     expect(groups).to_have_count(3, timeout=20_000)
     asks = [page.get_by_text(t.split(']] ')[1]).first for t in TURNS]
     return groups, asks
+
+
+def _open_single(page: Page, singles, kind: str):
+    """Reload the one-file task; the open group of *kind*'s turn."""
+    base, store_id, task_id = singles
+    page.goto(f'{base}/stores/{store_id}/tasks/{task_id}')
+    groups = page.get_by_test_id('turn-files')
+    expect(groups).to_have_count(len(SINGLES), timeout=20_000)
+    group = groups.nth(SINGLES.index(kind))
+    _ensure_open(group)
+    return group
 
 
 def _toggle(group):
@@ -159,15 +204,29 @@ def _ensure_open(group) -> None:
 
 
 def _card(group, name: str):
+    """A lone file's previewed card."""
     return group.locator(f'[data-testid="turn-file"][data-file-name="{name}"]')
 
 
+def _file(group, name: str):
+    """A file's card or list row, whichever the turn shows."""
+    return group.locator(f'[data-file-name="{name}"]')
+
+
 def _names(group) -> list[str]:
-    cards = group.get_by_test_id('turn-file')
+    files = group.locator('[data-file-name]')
     return [
-        cards.nth(i).get_attribute('data-file-name')
-        for i in range(cards.count())
+        files.nth(i).get_attribute('data-file-name')
+        for i in range(files.count())
     ]
+
+
+PREVIEWS = ('md', 'table', 'text', 'thumb', 'pdf')
+
+
+def _no_previews(locator) -> None:
+    for preview in PREVIEWS:
+        expect(locator.get_by_test_id(f'turn-file-{preview}')).to_have_count(0)
 
 
 def _before(a, b) -> bool:
@@ -221,10 +280,28 @@ def test_a_turn_without_files_shows_no_card(chat, authenticated_page: Page):
     expect(groups.nth(1)).to_contain_text('summary.md, chart.png')
 
 
-def test_previews_open_and_close_on_the_header(chat, authenticated_page: Page):
+def test_several_files_are_a_plain_list(chat, authenticated_page: Page):
     page = authenticated_page
     groups, _ = _open(page, chat)
-    first, second = groups.nth(0), groups.nth(1)
+    for n, names in ((1, ['summary.md', 'chart.png']), (2, None)):
+        group = groups.nth(n)
+        _ensure_open(group)
+        rows = group.get_by_test_id('turn-file-row')
+        if names:
+            expect(rows).to_have_count(len(names))
+            assert _names(group) == names
+        expect(group.get_by_test_id('turn-file')).to_have_count(0)
+        _no_previews(group)
+        # Five or fewer: nothing folded away.
+        expect(group.get_by_test_id('turn-files-more')).to_have_count(0)
+
+
+def test_previews_open_and_close_on_the_header(
+    chat, singles, authenticated_page: Page
+):
+    page = authenticated_page
+    groups, _ = _open(page, chat)
+    first = groups.nth(0)
     # An earlier turn folds to its names; the header line toggles it.
     expect(_toggle(first)).to_have_attribute('aria-expanded', 'false')
     expect(first.get_by_test_id('turn-file-table')).to_have_count(0)
@@ -235,23 +312,21 @@ def test_previews_open_and_close_on_the_header(chat, authenticated_page: Page):
     _toggle(first).click()
     expect(first.get_by_test_id('turn-file-table')).to_have_count(0)
 
-    _toggle(second).click()
-    md = second.get_by_test_id('turn-file-md')
-    expect(md.get_by_role('heading', name='Summary t2')).to_be_visible()
-    second.get_by_role('button', name='Show more').click()
-    expect(md.get_by_text('point 11 of t2')).to_be_visible()
-    second.get_by_role('button', name='Show less').click()
-    expect(second.get_by_role('button', name='Show more')).to_be_visible()
-    _toggle(second).click()
-    expect(second.get_by_test_id('turn-file-md')).to_have_count(0)
+    md_turn = _open_single(page, singles, 'md')
+    md = md_turn.get_by_test_id('turn-file-md')
+    expect(md.get_by_role('heading', name='Summary s1')).to_be_visible()
+    md_turn.get_by_role('button', name='Show more').click()
+    expect(md.get_by_text('point 11 of s1')).to_be_visible()
+    md_turn.get_by_role('button', name='Show less').click()
+    expect(md_turn.get_by_role('button', name='Show more')).to_be_visible()
+    _toggle(md_turn).click()
+    expect(md_turn.get_by_test_id('turn-file-md')).to_have_count(0)
 
 
-def test_the_image_loads_and_opens_full_size(chat, authenticated_page: Page):
+def test_the_image_loads_and_opens_full_size(singles, authenticated_page: Page):
     page = authenticated_page
-    groups, _ = _open(page, chat)
-    second = groups.nth(1)
-    _ensure_open(second)
-    thumb = second.get_by_test_id('turn-file-thumb')
+    group = _open_single(page, singles, 'png')
+    thumb = group.get_by_test_id('turn-file-thumb')
     expect(thumb).to_be_visible()
     _loaded(page, thumb)
     thumb.click()
@@ -270,7 +345,7 @@ def test_the_image_loads_and_opens_full_size(chat, authenticated_page: Page):
     )
     assert focused
     # The thumbnail fits its box: no strip of empty card under it.
-    box = second.get_by_test_id('turn-file-thumb').evaluate(
+    box = group.get_by_test_id('turn-file-thumb').evaluate(
         '(img) => { const b = img.closest("button").getBoundingClientRect();'
         ' const i = img.getBoundingClientRect();'
         ' return [b.top <= i.top, i.bottom <= b.bottom + 1] }'
@@ -288,13 +363,13 @@ def test_every_kind_downloads_the_turns_copy(
         group = groups.nth(n)
         _ensure_open(group)
         for entry in row:
-            link = _card(group, entry['name']).get_by_test_id(
+            link = _file(group, entry['name']).get_by_test_id(
                 'turn-file-download'
             )
             got = _download(page, link)
             assert got == api.get(f'{base}{entry["url"]}').content, entry
     # Turn 1's CSV is still turn 1's, though the file now says t4.
-    link = _card(groups.nth(0), 'sales.csv').get_by_test_id(
+    link = _file(groups.nth(0), 'sales.csv').get_by_test_id(
         'turn-file-download'
     )
     assert _download(page, link).decode() == turn_csv('t1')
@@ -307,11 +382,10 @@ def test_a_zip_is_download_only(chat, api, authenticated_page: Page):
     last = groups.nth(2)
     # The latest answer's files are open.
     expect(_toggle(last)).to_have_attribute('aria-expanded', 'true')
-    card = _card(last, 'bundle.zip')
-    expect(card).to_contain_text('ZIP')
-    for preview in ('md', 'table', 'text', 'thumb'):
-        expect(card.get_by_test_id(f'turn-file-{preview}')).to_have_count(0)
-    got = _download(page, card.get_by_test_id('turn-file-download'))
+    row = _file(last, 'bundle.zip')
+    expect(row).to_contain_text('ZIP')
+    _no_previews(row)
+    got = _download(page, row.get_by_test_id('turn-file-download'))
     assert got == api.get(f'{base}{rows[2][0]["url"]}').content
     assert zipfile.ZipFile(io.BytesIO(got)).namelist() == ['part.txt']
 
@@ -329,8 +403,25 @@ def test_skipped_paths_leave_the_kept_files(chat, authenticated_page: Page):
         'deck.pptx',
     ]
     expect(last).not_to_contain_text('missing.csv')
-    table = _card(last, 'sales.csv').get_by_test_id('turn-file-table')
-    expect(table).to_be_visible()
+    expect(
+        _file(last, 'sales.csv').get_by_test_id('turn-file-download')
+    ).to_be_visible()
+
+
+def test_a_turn_downloads_whole_as_one_zip(chat, api, authenticated_page: Page):
+    page = authenticated_page
+    groups, _ = _open(page, chat)
+    last = groups.nth(2)
+    got = _download(page, last.get_by_test_id('turn-files-zip'))
+    assert sorted(zipfile.ZipFile(io.BytesIO(got)).namelist()) == sorted([
+        'bundle.zip',
+        'sales.csv',
+        'stock.xlsx',
+        'invoice.pdf',
+        'deck.pptx',
+    ])
+    # A lone file has nothing to bundle.
+    expect(groups.nth(0).get_by_test_id('turn-files-zip')).to_have_count(0)
 
 
 def test_generated_files_hold_the_originals_only(
@@ -364,13 +455,10 @@ def test_generated_files_hold_the_originals_only(
     assert not [n for n in names if '.turn-files' in n], names
 
 
-def test_workbook_pdf_and_deck_cards(chat, authenticated_page: Page):
+def test_workbook_pdf_and_deck_cards(singles, authenticated_page: Page):
     page = authenticated_page
-    groups, _ = _open(page, chat)
-    last = groups.nth(2)
-    _ensure_open(last)
     # The workbook: its first sheet's first rows, with the sheet name.
-    sheet = _card(last, 'stock.xlsx')
+    sheet = _card(_open_single(page, singles, 'xlsx'), 'stock.xlsx')
     table = sheet.get_by_test_id('turn-file-table')
     expect(table.get_by_role('columnheader', name='sku')).to_be_visible()
     expect(table.get_by_role('cell', name='widget-000')).to_be_visible()
@@ -378,7 +466,7 @@ def test_workbook_pdf_and_deck_cards(chat, authenticated_page: Page):
     expect(sheet).to_contain_text('Sheet: Stock')
     expect(sheet).to_contain_text('First 20 rows')
     # The PDF: page 1 drawn by pdf.js, with ink on it.
-    pdf = _card(last, 'invoice.pdf')
+    pdf = _card(_open_single(page, singles, 'pdf'), 'invoice.pdf')
     canvas = pdf.get_by_test_id('turn-file-pdf')
     expect(canvas).to_have_attribute('data-rendered', 'true', timeout=20_000)
     expect(pdf).to_contain_text('Page 1 of 1')
@@ -392,11 +480,10 @@ def test_workbook_pdf_and_deck_cards(chat, authenticated_page: Page):
         }"""
     )
     assert inked, 'the PDF page drew no text'
-    # The deck: download only.
-    deck = _card(last, 'deck.pptx')
+    # The deck: download only, even alone.
+    deck = _card(_open_single(page, singles, 'pptx'), 'deck.pptx')
     expect(deck).to_contain_text('PPTX')
-    for preview in ('md', 'table', 'text', 'thumb', 'pdf'):
-        expect(deck.get_by_test_id(f'turn-file-{preview}')).to_have_count(0)
+    _no_previews(deck)
     expect(deck.get_by_test_id('turn-file-download')).to_be_visible()
 
 
@@ -405,7 +492,7 @@ def test_workbook_pdf_and_deck_cards(chat, authenticated_page: Page):
 # The batch mock_cli writes for a ``many`` turn: 300 mixed files.
 MANY_KINDS = ('png', 'xlsx', 'txt', 'csv', 'pdf', 'png', 'md', 'zip')
 MANY = [f'item-{i:03d}.{MANY_KINDS[i % len(MANY_KINDS)]}' for i in range(300)]
-CARD_FILES = 6  # frontend/src/lib/turnFiles.ts
+LIST_FILES = 5  # frontend/src/lib/turnFiles.ts
 
 
 @pytest.fixture(scope='module')
@@ -442,39 +529,37 @@ def test_hundreds_of_files_stay_one_tidy_card(
     group = page.get_by_test_id('turn-files')
     expect(group).to_have_count(1, timeout=20_000)
     expect(_toggle(group)).to_have_attribute('aria-expanded', 'true')
-    # The first few are previewed cards; the rest is one folded line.
-    expect(group.get_by_test_id('turn-file')).to_have_count(CARD_FILES)
-    assert _names(group) == MANY[:CARD_FILES]
+    # A plain list: the first few rows, no previews, the rest folded.
     rows = group.get_by_test_id('turn-file-row')
-    expect(rows).to_have_count(0)
-    rest = group.get_by_test_id('turn-files-rest')
-    more = rest.get_by_role('button')
-    expect(more).to_contain_text(f'{len(MANY) - CARD_FILES} more files')
+    expect(rows).to_have_count(LIST_FILES)
+    assert _names(group) == MANY[:LIST_FILES]
+    _no_previews(group)
+    more = group.get_by_test_id('turn-files-more')
+    expect(more).to_contain_text(f'{len(MANY) - LIST_FILES} more files')
     more.click()
-    expect(rows).to_have_count(len(MANY) - CARD_FILES)
-    assert [
-        rows.nth(i).get_attribute('data-file-name') for i in range(rows.count())
-    ] == MANY[CARD_FILES:]
+    expect(rows).to_have_count(len(MANY))
+    assert _names(group) == MANY
+    _no_previews(group)
 
-    # The list scrolls inside the card: the card stays a bounded height
-    # and the page never scrolls sideways.
-    listing = rest.locator('ul')
+    # The open list scrolls inside the card: the card stays a bounded
+    # height and the page never scrolls sideways.
+    listing = group.get_by_test_id('turn-files-list').locator('ul')
     box = listing.bounding_box()
-    assert box and box['height'] <= 330, box
+    assert box and box['height'] <= 400, box
     assert listing.evaluate('(e) => e.scrollHeight > e.clientHeight')
     assert page.evaluate(
         '() => document.documentElement.scrollWidth'
         ' <= document.documentElement.clientWidth'
     )
     # A row's thumbnail loads once it is in view; a far row downloads.
-    png_row = group.locator(
-        '[data-testid="turn-file-row"][data-file-name="item-008.png"]'
-    )
-    _loaded(page, png_row.locator('img'))
+    _loaded(page, _file(group, 'item-000.png').locator('img'))
     last = rows.last
     last.scroll_into_view_if_needed()
     got = _download(page, last.get_by_test_id('turn-file-download'))
     assert got == api.get(f'{base}{row[-1]["url"]}').content
+    # Folding the rest again leaves the first few.
+    more.click()
+    expect(rows).to_have_count(LIST_FILES)
 
     # One ZIP holds every file of the turn.
     got = _download(page, group.get_by_test_id('turn-files-zip'))

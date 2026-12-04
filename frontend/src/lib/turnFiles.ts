@@ -26,9 +26,9 @@ export interface TurnFile {
   turn?: string
 }
 
-// A turn's first files are cards with a preview; the rest are one-line
-// rows behind a fold, beside a ZIP of the whole turn.
-export const CARD_FILES = 6
+// A turn of several files is a plain list (only a lone file is previewed):
+// this many rows show, the rest behind a toggle, beside a ZIP of the turn.
+export const LIST_FILES = 5
 
 /** The ZIP of every file a turn handed over, if the row names its turn. */
 export function turnZipUrl(taskId: string, files: TurnFile[]): string | null {

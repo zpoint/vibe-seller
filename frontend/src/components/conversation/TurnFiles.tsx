@@ -1,7 +1,7 @@
 import { memo, useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  CARD_FILES,
+  LIST_FILES,
   fetchBytes,
   fetchHead,
   fileAvailable,
@@ -155,9 +155,9 @@ function FileCard({ file }: { file: TurnFile }) {
   )
 }
 
-/** One line of the folded rest: a small thumbnail (images, loaded only
- *  when scrolled into view) or the type badge, the name, the size and a
- *  download. No preview fetch: a turn may list hundreds. */
+/** One file of a several-file turn: a small thumbnail (images, loaded
+ *  only when scrolled into view) or the type badge, the name, the size
+ *  and a download. No preview fetch: a turn may list hundreds. */
 function FileRow({ file }: { file: TurnFile }) {
   const { t } = useTranslation()
   const kind = turnFileKind(file.name)
@@ -166,7 +166,7 @@ function FileRow({ file }: { file: TurnFile }) {
     <li
       data-testid="turn-file-row"
       data-file-name={file.name}
-      className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-gray-50"
+      className="flex items-center gap-3 px-2.5 py-2 hover:bg-gray-50"
     >
       {kind === 'image' && !thumbGone ? (
         <img
@@ -174,10 +174,10 @@ function FileRow({ file }: { file: TurnFile }) {
           alt=""
           loading="lazy"
           onError={() => setThumbGone(true)}
-          className="shrink-0 w-7 h-7 rounded-md object-cover ring-1 ring-inset ring-gray-200 bg-gray-50"
+          className="shrink-0 w-8 h-8 rounded-md object-cover ring-1 ring-inset ring-gray-200 bg-gray-50"
         />
       ) : (
-        <span className={`shrink-0 w-7 h-7 rounded-md ring-1 ring-inset flex items-center justify-center text-[8px] font-bold tracking-wide ${TONE[kind]}`}>
+        <span className={`shrink-0 w-8 h-8 rounded-md ring-1 ring-inset flex items-center justify-center text-[9px] font-bold tracking-wide ${TONE[kind]}`}>
           {turnFileBadge(file.name)}
         </span>
       )}
@@ -204,10 +204,11 @@ function FileRow({ file }: { file: TurnFile }) {
  *  (ResultCard): open with the latest answer, an earlier turn's folded
  *  to the files' names. A click pins the user's choice.
  *
- *  The first ``CARD_FILES`` are cards with a preview, in the order the
- *  agent listed them; any more fold into one scrolling list of rows, so
- *  a turn of hundreds of files stays one card tall. With more than one
- *  file, the header offers the whole turn as a ZIP. */
+ *  A single file is a card with its preview. Several are one plain list,
+ *  no previews (a mix of previews reads as clutter): the first
+ *  ``LIST_FILES`` rows in the agent's order, the rest behind a
+ *  "N more" toggle, scrolling inside the card once open so hundreds stay
+ *  one card tall; the header offers the whole turn as a ZIP. */
 export const TurnFiles = memo(function TurnFiles({
   taskId,
   files,
@@ -222,8 +223,7 @@ export const TurnFiles = memo(function TurnFiles({
   const [restOpen, setRestOpen] = useState(false)
   const open = pinned ?? defaultOpen
   if (files.length === 0) return null
-  const cards = files.slice(0, CARD_FILES)
-  const rest = files.slice(CARD_FILES)
+  const rest = Math.max(0, files.length - LIST_FILES)
   const zip = files.length > 1 ? turnZipUrl(taskId, files) : null
   const shown = files.slice(0, 3).map(f => f.name).join(', ')
   return (
@@ -265,34 +265,28 @@ export const TurnFiles = memo(function TurnFiles({
           </>
         )}
       </div>
-      {open && (
-        <>
-          <div className="grid gap-2.5 sm:grid-cols-2 items-start">
-            {cards.map(f => <FileCard key={f.url} file={f} />)}
-          </div>
-          {rest.length > 0 && (
-            <div data-testid="turn-files-rest" className="mt-2.5 rounded-xl border border-gray-200">
-              <button
-                type="button"
-                aria-expanded={restOpen}
-                onClick={() => setRestOpen(o => !o)}
-                className="w-full flex items-center gap-2 px-3 py-2 text-left"
-              >
-                <span className="text-[13px] font-medium text-gray-700">
-                  {t('turnFiles.more', { count: rest.length })}
-                </span>
-                <span className="ml-auto text-xs text-indigo-500 hover:text-indigo-700 shrink-0">
-                  {restOpen ? t('tasks.hideResult') : `${t('tasks.viewResult')} ›`}
-                </span>
-              </button>
-              {restOpen && (
-                <ul className="max-h-80 overflow-y-auto border-t border-gray-100 p-1">
-                  {rest.map(f => <FileRow key={f.url} file={f} />)}
-                </ul>
-              )}
-            </div>
+      {open && files.length === 1 && (
+        <div className="grid gap-2.5 sm:grid-cols-2 items-start">
+          <FileCard file={files[0]} />
+        </div>
+      )}
+      {open && files.length > 1 && (
+        <div data-testid="turn-files-list" className="rounded-xl border border-gray-200">
+          <ul className={`p-1 divide-y divide-gray-100 ${restOpen ? 'max-h-96 overflow-y-auto' : ''}`}>
+            {(restOpen ? files : files.slice(0, LIST_FILES)).map(f => <FileRow key={f.url} file={f} />)}
+          </ul>
+          {rest > 0 && (
+            <button
+              type="button"
+              aria-expanded={restOpen}
+              data-testid="turn-files-more"
+              onClick={() => setRestOpen(o => !o)}
+              className="w-full flex items-center gap-2 px-3 py-2 text-left border-t border-gray-100 text-xs text-indigo-500 hover:text-indigo-700 hover:bg-gray-50 rounded-b-xl"
+            >
+              {restOpen ? t('turnFiles.showLess') : `${t('turnFiles.more', { count: rest })} ›`}
+            </button>
           )}
-        </>
+        </div>
       )}
     </div>
   )

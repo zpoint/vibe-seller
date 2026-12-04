@@ -140,7 +140,7 @@ describe('turn files in the conversation', () => {
     const groups = container.querySelectorAll('[data-testid="turn-files"]')
     expect(groups).toHaveLength(2)
     const names = (g: Element) =>
-      Array.from(g.querySelectorAll('[data-testid="turn-file"]')).map(e => e.getAttribute('data-file-name'))
+      Array.from(g.querySelectorAll('[data-file-name]')).map(e => e.getAttribute('data-file-name'))
     // Like the reports: only the latest answer's files open by default
     // (turn 3 made none), an earlier turn's fold to their names and open
     // on a click of the line.
@@ -324,23 +324,23 @@ describe('a turn of hundreds of files', () => {
   const many = Array.from({ length: 300 }, (_, i) =>
     file(`item-${String(i).padStart(3, '0')}.${KINDS[i % KINDS.length]}`, { turn: TURN }))
 
-  it('previews only the first few; the rest is one folded list', async () => {
-    show(many)
-    const cards = screen.getAllByTestId('turn-file')
-    expect(cards.map(c => c.getAttribute('data-file-name'))).toEqual(many.slice(0, 6).map(f => f.name))
-    expect(screen.queryAllByTestId('turn-file-row')).toHaveLength(0)
-    // Previews read only the cards' files, never the folded rest.
-    await waitFor(() => expect(fetch).toHaveBeenCalled())
-    const fetched = vi.mocked(fetch).mock.calls.map(c => decodeURIComponent(String(c[0]).split('/').pop() || ''))
-    expect(fetched.every(n => many.slice(0, 6).some(f => f.name === n))).toBe(true)
+  const rowNames = () => screen.queryAllByTestId('turn-file-row').map(r => r.getAttribute('data-file-name'))
 
-    const rest = screen.getByTestId('turn-files-rest')
-    const toggle = within(rest).getByRole('button', { name: /294 more files/ })
+  it('lists the first few with no previews; the rest open and close', async () => {
+    show(many)
+    expect(screen.queryAllByTestId('turn-file')).toHaveLength(0)
+    expect(rowNames()).toEqual(many.slice(0, 5).map(f => f.name))
+    // No preview is read: a row is its name, size and download.
+    await new Promise(r => setTimeout(r, 20))
+    expect(fetch).not.toHaveBeenCalled()
+
+    const toggle = screen.getByTestId('turn-files-more')
+    expect(toggle).toHaveTextContent('295 more files')
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     fireEvent.click(toggle)
     const rows = screen.getAllByTestId('turn-file-row')
-    expect(rows.map(r => r.getAttribute('data-file-name'))).toEqual(many.slice(6).map(f => f.name))
-    // The list scrolls inside the card instead of growing the page.
+    expect(rows.map(r => r.getAttribute('data-file-name'))).toEqual(many.map(f => f.name))
+    // The open list scrolls inside the card instead of growing the page.
     expect(rows[0].parentElement!.className).toMatch(/max-h-\S+ overflow-y-auto/)
     // An image row's thumbnail loads only when scrolled to; every row downloads.
     const png = rows.find(r => r.getAttribute('data-file-name')!.endsWith('.png'))!
@@ -349,8 +349,19 @@ describe('a turn of hundreds of files', () => {
       const name = r.getAttribute('data-file-name')!
       expect(within(r).getByTestId('turn-file-download')).toHaveAttribute('href', file(name).url)
     }
+    expect(toggle).toHaveTextContent('Show less')
     fireEvent.click(toggle)
-    expect(screen.queryAllByTestId('turn-file-row')).toHaveLength(0)
+    expect(rowNames()).toEqual(many.slice(0, 5).map(f => f.name))
+  })
+
+  it('previews nothing when a turn has two files', async () => {
+    show([file('report.md', { turn: TURN }), file('chart.png', { turn: TURN })])
+    expect(screen.queryAllByTestId('turn-file')).toHaveLength(0)
+    expect(rowNames()).toEqual(['report.md', 'chart.png'])
+    expect(screen.queryByTestId('turn-files-more')).toBeNull()
+    for (const id of ['turn-file-md', 'turn-file-thumb']) expect(screen.queryByTestId(id)).toBeNull()
+    await new Promise(r => setTimeout(r, 20))
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('offers the whole turn as one ZIP', () => {
@@ -366,10 +377,11 @@ describe('a turn of hundreds of files', () => {
     expect(header).not.toHaveTextContent('item-003')
   })
 
-  it('has no ZIP or list for a single file', () => {
+  it('previews a single file, with no ZIP or list', () => {
     show([file('one.png', { turn: TURN })])
+    expect(screen.getByTestId('turn-file-thumb')).toBeInTheDocument()
     expect(screen.queryByTestId('turn-files-zip')).toBeNull()
-    expect(screen.queryByTestId('turn-files-rest')).toBeNull()
+    expect(screen.queryByTestId('turn-files-list')).toBeNull()
   })
 })
 
