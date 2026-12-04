@@ -57,7 +57,7 @@ The browser path loses time in two places: **28 minutes opening and waiting for 
 
 - A vibe-seller **admin** account (authorize / unbind are admin-only).
 - An Amazon store (only Amazon is supported so far).
-- **That store's Amazon Seller Central login** — the consent has to be completed inside the store's own browser environment (the Ziniao window, or whatever browser the store uses).
+- **That store's Amazon Seller Central login** — the consent has to be completed inside the store's own browser environment (the window of its anti-detect browser, or its Chrome).
 - **Nothing to type or configure**: no API key, client id or secret. The first time the Integrations page opens, this machine registers itself with the ads service and keeps the returned key encrypted locally; the whole Amazon consent round trip happens on the service's own domain.
 
 ### 1. Open the panel
@@ -78,7 +78,7 @@ The link is short-lived — the page shows how many minutes are left. Expired: c
 
 ### 3. Complete the Amazon consent in the store's browser
 
-Open the copied link **in Ziniao (or the browser this store uses)**, sign in as **this store's** Amazon seller, and approve.
+Open the copied link **in this store's own browser** (its anti-detect browser or Chrome), sign in as **this store's** Amazon seller, and approve.
 
 > ⚠ Check the seller account you are signed in to is this store's — otherwise the wrong account gets bound to it. The consent binds whichever account is signed in there, and a wrong one looks exactly like a success.
 
@@ -190,7 +190,7 @@ Numbers are kept per marketplace (e.g. `US` / `AE`). Say which marketplace you m
 
 <details markdown="1"><summary><b>The link won't open / has expired</b></summary>
 
-Link lifetime is whatever the page shows (not long), and the link must be opened **inside the store's own browser environment** (the Ziniao window, or the store's browser) — not your everyday browser, or you may bind the wrong seller account. Expired links: click Authorize again.
+Link lifetime is whatever the page shows (not long), and the link must be opened **inside the store's own browser environment** (the window of its anti-detect browser, or its Chrome) — not your everyday browser, or you may bind the wrong seller account. Expired links: click Authorize again.
 
 </details>
 

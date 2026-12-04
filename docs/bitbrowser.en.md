@@ -27,7 +27,7 @@ Not using BitBrowser? Skip this page; Vibe Seller supports other browsers too �
 
 ## What to fill in when binding
 
-When creating a store, pick BitBrowser as the browser backend — the same form as Ziniao:
+When creating a store, pick BitBrowser as the browser backend — bound in the same new-store form as every other browser:
 
 1. Click **[+]** next to the account row and fill in two fields:
 

@@ -9,7 +9,9 @@ Once it's installed, three steps get you going: set up AI, add a store, create a
 ## Have two things ready
 
 - **An API key for an AI model**: Vibe Seller's work is done by AI, so you need a key of your own. For a first try, [DeepSeek](llm-keys.md#deepseek) is easiest — sign up and top up a few dollars. For the other providers, see [Configure AI Models](llm-keys.md).
-- **Your store's browser**: if your store uses Ziniao or Yuehulian, have the sub-account's username and password at hand. If not, use the Chrome browser that comes with Vibe Seller and sign in to your seller center yourself, once.
+- **Your store's browser**: Ziniao, Chrome or any other anti-detect browser works.
+    - Ziniao or another anti-detect browser: have its sign-in account and password at hand. What each one needs is in [Supported browsers](browsers.md#supported-browsers).
+    - Chrome: nothing else to install. Use the Chrome that comes with Vibe Seller and sign in to your seller center yourself, once. See [Creating a store](stores.md#creating-a-store).
 
 ## 1. Open Vibe Seller
 
@@ -48,14 +50,14 @@ Everything else fills itself in. Your key is stored only on your own computer.
 ## 3. Add a store
 
 1. In the sidebar click **+ New Store** and give it a **Store Name** you'll recognise;
-2. Pick a browser: if your store uses Ziniao, pick **Ziniao (Browser Backend)**; if it uses Yuehulian, pick **Yuehulian (Browser Backend)** (Windows only); otherwise pick **Chrome**;
-3. For Ziniao or Yuehulian: click the `+` next to the account field, enter its login, then pick this store from the list;
+2. Pick a browser: pick the anti-detect browser your store lives in, such as **Ziniao (Browser Backend)** or **AdsPower (Browser Backend)**; if you don't use one, pick **Chrome**;
+3. For an anti-detect browser: click the `+` next to the account field, enter its sign-in details (usually an account and password; a few use an API key), then pick this store from the list;
 4. Click **Create**.
 
 With Chrome, the first time the AI opens your seller center you may need to sign in once in the browser window that pops up; it stays signed in after that.
 
-!!! warning "Using Ziniao? Turn on access first"
-    Ziniao's main (BOSS) account has to grant two permissions on the Ziniao website first, or binding fails. How: [Ziniao: Prerequisites](ziniao.en.md#prerequisites-developer-mode-and-webdriver-login).
+!!! warning "First time with an anti-detect browser? Read its setup guide first"
+    Some browsers need access turned on, or the right plan, on their side first, or binding fails. Ziniao, for example, needs its main account to enable developer mode; AdsPower needs a paid plan and an API key. What each one needs is in the "Setup guide" column of [Supported browsers](browsers.md#supported-browsers).
 
 What each browser needs and how they differ: [Browsers](browsers.md).
 

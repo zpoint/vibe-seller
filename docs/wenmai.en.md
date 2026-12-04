@@ -36,7 +36,7 @@ Every store in Wenmai needs a device (network environment) bound before it can b
 
 ## What to fill in when binding
 
-When creating a store, pick Wenmai as the browser backend — the same form as Ziniao:
+When creating a store, pick Wenmai as the browser backend — bound in the same new-store form as every other browser:
 
 1. Click **[+]** next to the account row and fill in three fields:
 

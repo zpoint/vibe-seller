@@ -31,8 +31,8 @@ copied to your clipboard.
 
 ![The Ads API panel: one row per store, Authorize next to the store](images/ads_panel_en.png)
 
-Open that link in **this store's own browser** (its Ziniao window, or the Chrome
-it uses), sign in with that store's seller account and consent, then come back
+Open that link in **this store's own browser** (the window of its anti-detect
+browser, or the Chrome it uses), sign in with that store's seller account and consent, then come back
 and click **Done authorizing**. The authorization belongs to the store, not to
 you, and only an admin can authorize or revoke it.
 
