@@ -250,12 +250,12 @@ class OwnServer:
                     os.kill(int(kid), 15)
                 except (ProcessLookupError, ValueError):
                     pass
-            for _ in range(30):
+            for _ in range(150):
                 try:
                     os.kill(pid, 0)
                 except ProcessLookupError:
                     break
-                time.sleep(1)
+                time.sleep(0.2)
         pidfile.unlink(missing_ok=True)
         # Stopped means the PORT is free: the pid file holds `uv run`,
         # whose uvicorn child still listens through its shutdown, and

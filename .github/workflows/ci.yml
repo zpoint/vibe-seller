@@ -295,6 +295,11 @@ jobs:
           # E2E fixture opt-in (see the install step): registers the
           # fake-start browser backend on this server only.
           FAKE_START_VENDOR: '1'
+          # The tests run on several xdist workers at once (see the test
+          # step); the default of 2 agent slots would queue their tasks
+          # behind each other. Same capacity as every owned server
+          # (tests/e2e/own_server.py AGENT_SERVER_ENV).
+          MAX_AGENT_CONCURRENCY: '16'
         run: |
           mkdir -p logs
           BACKEND_PORT=7777 MOCK_CLI=tests/e2e/mock_cli.py \
@@ -327,8 +332,16 @@ jobs:
           exit 1
 
       - name: Run mock CLI E2E tests
-        # A hung turn shows up here; the suite itself runs in under a
-        # minute (see the job-level timeout note above).
+        # A hung turn shows up here. The suite is ~480s of work run
+        # serially (no model; most of it is real server boots, UI walks
+        # and the question-timeout waits), so it runs on 4 workers, one
+        # whole FILE per worker at a time (--dist loadfile: a module that
+        # owns its server boots it once): ~2-3 minutes. 8 minutes is the
+        # budget for that, with room for a slow runner — not for the
+        # serial suite, which had already grown to 7m40s and crossed it.
+        # A module that changes server-wide state (auth switch, settings)
+        # owns its server (tests/e2e/own_server.py), never the shared one
+        # below. Longest files first, so none starts at the tail.
         timeout-minutes: 8
         env:
           E2E_BASE_URL: http://127.0.0.1:7777
@@ -337,34 +350,35 @@ jobs:
           # terminal-stop line in the server's own log.
           MOCK_SERVER_LOG: logs/mock_server_stdout.log
         run: >
-          uv run pytest tests/e2e/test_conversation_ui.py
-          tests/e2e/test_task_usage_ui.py
-          tests/e2e/test_turn_lifecycle_mock.py
-          tests/e2e/test_agent_mcp.py
-          tests/e2e/test_cli_port_reaches_mcp.py
-          tests/e2e/test_agent_mcp_schedules.py
-          tests/e2e/test_schedule_review_ui.py
-          tests/e2e/test_create_task_dialog.py
-          tests/e2e/test_task_mode_switch.py
-          tests/e2e/test_agent_mcp_files.py
-          tests/e2e/test_agent_mcp_ops.py
-          tests/e2e/test_agent_mcp_workspace.py
+          uv run pytest --e2e -v --log-cli-level=INFO
+          -n 4 --dist loadfile
+          tests/e2e/test_turn_files_mock.py
           tests/e2e/test_question_park_mock.py
           tests/e2e/test_waiting_banner_mock.py
-          tests/e2e/test_question_decline_mock.py
-          tests/e2e/test_no_store_auto_mock.py
+          tests/e2e/test_update_failure_ui.py
           tests/e2e/test_turn_results_mock.py
-          tests/e2e/test_turn_files_mock.py
-          tests/e2e/test_custom_mcp_ui.py
+          tests/e2e/test_no_store_auto_mock.py
+          tests/e2e/test_agent_mcp.py
+          tests/e2e/test_agent_mcp_files.py
+          tests/e2e/test_conversation_ui.py
           tests/e2e/test_wecom_expiry_ui.py
           tests/e2e/test_workplace_expiry_ui.py
-          tests/e2e/test_update_failure_ui.py
-          tests/e2e/test_guard_replay.py --e2e -v
-          tests/e2e/test_tripwire_mentions_mock.py
-          tests/e2e/test_workspace_file_ops_mock.py
+          tests/e2e/test_guard_replay.py
+          tests/e2e/test_turn_lifecycle_mock.py
+          tests/e2e/test_browser_start_failure_mock.py
+          tests/e2e/test_schedule_review_ui.py
+          tests/e2e/test_agent_mcp_schedules.py
           tests/e2e/test_cdp_instance_ports.py
-          tests/e2e/test_browser_start_failure_mock.py --e2e -v
-          --log-cli-level=INFO
+          tests/e2e/test_workspace_file_ops_mock.py
+          tests/e2e/test_question_decline_mock.py
+          tests/e2e/test_tripwire_mentions_mock.py
+          tests/e2e/test_agent_mcp_ops.py
+          tests/e2e/test_agent_mcp_workspace.py
+          tests/e2e/test_task_usage_ui.py
+          tests/e2e/test_cli_port_reaches_mcp.py
+          tests/e2e/test_custom_mcp_ui.py
+          tests/e2e/test_create_task_dialog.py
+          tests/e2e/test_task_mode_switch.py
 
       - name: Stop mock CLI server
         if: always()

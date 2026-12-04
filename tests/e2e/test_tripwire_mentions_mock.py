@@ -18,6 +18,7 @@ no tripwire line.
 
 import json
 import os
+import time
 
 import httpx
 import pytest
@@ -48,7 +49,19 @@ def server(tmp_path_factory):
         env={'MOCK_CLI': MOCK_CLI},
         auto_answer=False,
     ) as srv:
+        _wait_for_agent_venv(srv.home)
         yield srv
+
+
+def _wait_for_agent_venv(home, timeout: float = 120) -> None:
+    """The server's shared agent venv exists — the boot creates it in
+    the background, and a task launched before it does is told
+    ``env_downloading``, a notice this test does not expect (seen on a
+    loaded runner: the venv took 6s, the task came first)."""
+    deadline = time.time() + timeout
+    while not (home / '.venv').is_dir():
+        assert time.time() < deadline, f'no agent venv under {home}'
+        time.sleep(0.2)
 
 
 @pytest.fixture

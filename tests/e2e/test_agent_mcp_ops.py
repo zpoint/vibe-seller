@@ -22,8 +22,9 @@ import os
 
 import pytest
 
-from tests.e2e.conftest import BASE_URL
+from tests.e2e import e2e_helpers
 from tests.e2e.e2e_helpers import create_store
+from tests.e2e.own_server import owned_agent_stack
 from tests.e2e.test_agent_mcp import McpClient
 
 logger = logging.getLogger(__name__)
@@ -37,6 +38,20 @@ if not MOCK_CLI:
     )
 
 pytestmark = [pytest.mark.e2e]
+
+
+@pytest.fixture(scope='module', autouse=True)
+def own_stack(tmp_path_factory):
+    """This module turns the server-wide auth switch on and changes
+    server-wide settings (agent concurrency, profiles), so it owns its
+    server (see ``test_agent_mcp.own_stack``)."""
+    with owned_agent_stack(
+        tmp_path_factory,
+        'agent-mcp-ops',
+        env={'MOCK_CLI': MOCK_CLI, 'VISION_FAKE': '1'},
+    ) as server:
+        yield server
+
 
 # A real-shaped WeCom webhook with an all-zero key: the platform is
 # derived from the host (the URL is validated, never called).
@@ -60,12 +75,12 @@ def api_token(api_client):
     """A minted token, with auth ON for the module (mirrors
     test_agent_mcp)."""
     resp = api_client.put(
-        f'{BASE_URL}/api/settings', json={'auth_required': 'true'}
+        f'{e2e_helpers.BASE_URL}/api/settings', json={'auth_required': 'true'}
     )
     resp.raise_for_status()
 
     created = api_client.post(
-        f'{BASE_URL}/api/auth/tokens',
+        f'{e2e_helpers.BASE_URL}/api/auth/tokens',
         json={'name': 'e2e-mcp-ops', 'expires_in_days': 1},
     )
     created.raise_for_status()
@@ -73,9 +88,12 @@ def api_token(api_client):
     try:
         yield {'token': body['token'], 'id': body['id']}
     finally:
-        api_client.delete(f'{BASE_URL}/api/auth/tokens/{body["id"]}')
+        api_client.delete(
+            f'{e2e_helpers.BASE_URL}/api/auth/tokens/{body["id"]}'
+        )
         api_client.put(
-            f'{BASE_URL}/api/settings', json={'auth_required': 'false'}
+            f'{e2e_helpers.BASE_URL}/api/settings',
+            json={'auth_required': 'false'},
         )
 
 
