@@ -145,7 +145,8 @@ will redirect it right away").
   paths). Store tasks' important outputs (reports, exports) are filed into that
   store's **Run Data**, which you can browse and download on the
   [Knowledge](knowledge.md) page. There is no switch to hide this
-  **Generated Files** list; it shows the task workspace's files, which are
+  **files the AI made while working** list (folded to one line until you
+  open it); it shows the task workspace's files, which are
   removed when the task is deleted and auto-cleaned 30 days after a task
   finishes or fails by default (see below). Outputs already archived into a
   store's **Run Data** are not affected by task deletion;

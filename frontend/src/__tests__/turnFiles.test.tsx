@@ -265,12 +265,20 @@ describe('a file card', () => {
     expect(thumb.closest('button')).toHaveFocus()
   })
 
-  it('has no second preview for the report the result card shows', async () => {
-    show([file('report.md', { report: true })])
-    await waitFor(() => expect(fetch).toHaveBeenCalled())
-    const c = card('report.md')
-    expect(within(c).queryByTestId('turn-file-md')).toBeNull()
-    expect(within(c).getByTestId('turn-file-download')).toBeInTheDocument()
+  it('leaves out the report the result card already shows', () => {
+    // The declared report is the card's own text, rendered in full: it is
+    // not listed again under it (the task's working files still hold it).
+    const alone = buildConversationItems(
+      [msg('user', 'Report', 't'), msg('result', '# Weekly', 't'), filesRow([file('report.md', { report: true })], 't')],
+      makeTask({ id: 't1', status: 'completed' }),
+    )
+    expect(shape(alone)).toEqual(['user_message', 'result'])
+    const withMore = buildConversationItems(
+      [msg('user', 'Report', 't'), msg('result', '# Weekly', 't'),
+        filesRow([file('report.md', { report: true }), file('chart.png')], 't')],
+      makeTask({ id: 't1', status: 'completed' }),
+    )
+    expect(shape(withMore)).toEqual(['user_message', 'result+files:chart.png'])
   })
 
   it.each(['report.md', 'sales.csv', 'invoice.pdf'])('marks %s unavailable once it is gone', async name => {

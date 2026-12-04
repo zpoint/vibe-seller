@@ -409,6 +409,8 @@ async def build_system_context(task: Task) -> str:
         'file you wrote, pass `result_file` (its path) instead. '
         'Deliverable files the user will want to open or download '
         'go in `files` (workspace paths; never scratch files). '
+        'A markdown report is the answer, not a download: pass it '
+        'as `result_file` and do not also list it in `files`. '
         'Optional — if you never call this, '
         'your last assistant message is saved as the result. '
         'Does NOT mark the task completed; completion is '

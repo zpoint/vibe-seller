@@ -54,8 +54,9 @@ event loop (`app/turn_files.py`; a file over 25 MB, or past the turn's
 200 MB copy budget, is linked live instead, and a path that is missing,
 a directory, hidden or outside the workspace is skipped and named in
 the reply, never refused). A turn may hand over up to 500 files; the
-page previews a lone file and lists several (first five, the rest
-behind a toggle), and
+page lists them as rows (first five, the rest behind a toggle), each
+previewable file opening its preview in a popup — nothing previews
+inside the answer card — and
 `GET /api/tasks/{id}/turn-files/{turn}.zip` packs all of one turn's
 files (its copies plus its live-linked ones, listed in the snapshot's
 `.live.json`). The live session writes them as one `role='files'`

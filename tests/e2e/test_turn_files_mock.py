@@ -28,6 +28,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import time
 import zipfile
 
@@ -441,8 +442,12 @@ def test_generated_files_hold_the_originals_only(
     _, _, task_id, _, _ = chat
     page = authenticated_page
     _open(page, chat)
-    header = page.get_by_role('button', name='Generated Files')
+    header = page.get_by_role(
+        'button', name=re.compile('files the AI made while working')
+    )
     expect(header).to_have_attribute('aria-expanded', 'false')
+    # The ZIP shows up only with the list.
+    expect(page.get_by_text('Download All (ZIP)')).to_have_count(0)
     header.click()
     expect(header).to_have_attribute('aria-expanded', 'true')
     for name in ('sales.csv', 'summary.md', 'chart.png', 'bundle.zip'):

@@ -53,16 +53,22 @@ FILES_ROLE = 'files'
 FILES_TOOL_NOTE = (
     'Deliverable files (an export, a spreadsheet, a chart) go in '
     "`files`: download cards under this turn's answer. Never scratch "
-    'scripts or intermediate dumps. A path that is missing, a folder '
-    '(zip it) or outside your workspace is skipped and named in the '
-    'reply.'
+    'scripts or intermediate dumps. A markdown report is not a file '
+    'deliverable: the answer card renders markdown, so a report you '
+    'wrote to a `.md` is the answer itself — declare it as '
+    '`result_file`, never as a summary in `result` plus the same '
+    'report in `files` (the user reads it twice, in two versions). '
+    'List a `.md` in `files` only when the user asked for the file. '
+    'A path that is missing, a folder (zip it) or outside your '
+    'workspace is skipped and named in the reply.'
 )
 FILES_ARG_SCHEMA = {
     'type': 'array',
     'items': {'type': 'string'},
     'description': (
         'Optional. Workspace paths of the files the user asked for or '
-        'will want to download. A `result_file` is attached by itself.'
+        'will want to download — not a markdown report (that is '
+        '`result_file`). A `result_file` is attached by itself.'
     ),
 }
 
