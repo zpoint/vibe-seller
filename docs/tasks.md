@@ -50,11 +50,16 @@ The files a turn hands to the user travel the same way. The agent names
 its deliverables in `set_task_result(files=[...])` (a `result_file` is
 attached by itself, marked `report` so the UI does not preview its text
 twice). The route copies each into `<task>/.turn-files/<id>/` off the
-event loop (`app/turn_files.py`; a file over 25 MB is linked live
-instead, and a path that is missing, a directory, hidden or outside the
-workspace is skipped and named in the reply, never refused). The live
-session writes them as one `role='files'` message right after the
-turn's result, `[{name, path, size, mime, url, snapshot}]`, so a later
+event loop (`app/turn_files.py`; a file over 25 MB, or past the turn's
+200 MB copy budget, is linked live instead, and a path that is missing,
+a directory, hidden or outside the workspace is skipped and named in
+the reply, never refused). A turn may hand over up to 500 files; the
+page previews the first six and lists the rest, and
+`GET /api/tasks/{id}/turn-files/{turn}.zip` packs all of one turn's
+files (its copies plus its live-linked ones, listed in the snapshot's
+`.live.json`). The live session writes them as one `role='files'`
+message right after the turn's result,
+`[{name, path, size, mime, url, snapshot, turn}]`, so a later
 turn that overwrites the same path never changes what an earlier
 turn's card downloads.
 

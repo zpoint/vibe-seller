@@ -1,12 +1,15 @@
 import { memo, useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
+  CARD_FILES,
   fetchBytes,
   fetchHead,
   fileAvailable,
   formatSize,
   previewKind,
   turnFileBadge,
+  turnFileKind,
+  turnZipUrl,
   type TurnFile,
   type TurnFileKind,
 } from '../../lib/turnFiles'
@@ -152,49 +155,144 @@ function FileCard({ file }: { file: TurnFile }) {
   )
 }
 
+/** One line of the folded rest: a small thumbnail (images, loaded only
+ *  when scrolled into view) or the type badge, the name, the size and a
+ *  download. No preview fetch: a turn may list hundreds. */
+function FileRow({ file }: { file: TurnFile }) {
+  const { t } = useTranslation()
+  const kind = turnFileKind(file.name)
+  const [thumbGone, setThumbGone] = useState(false)
+  return (
+    <li
+      data-testid="turn-file-row"
+      data-file-name={file.name}
+      className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-gray-50"
+    >
+      {kind === 'image' && !thumbGone ? (
+        <img
+          src={file.url}
+          alt=""
+          loading="lazy"
+          onError={() => setThumbGone(true)}
+          className="shrink-0 w-7 h-7 rounded-md object-cover ring-1 ring-inset ring-gray-200 bg-gray-50"
+        />
+      ) : (
+        <span className={`shrink-0 w-7 h-7 rounded-md ring-1 ring-inset flex items-center justify-center text-[8px] font-bold tracking-wide ${TONE[kind]}`}>
+          {turnFileBadge(file.name)}
+        </span>
+      )}
+      <span className="min-w-0 flex-1 text-[13px] text-gray-800 truncate" title={file.path}>
+        {file.name}
+      </span>
+      <span className="shrink-0 text-[11px] text-gray-400 tabular-nums">{formatSize(file.size)}</span>
+      <a
+        href={file.url}
+        download={file.name}
+        data-testid="turn-file-download"
+        title={t('turnFiles.download')}
+        aria-label={`${t('turnFiles.download')} ${file.name}`}
+        className="shrink-0 p-1.5 rounded-md text-gray-400 hover:text-indigo-600 hover:bg-indigo-50"
+      >
+        <DownloadIcon />
+      </a>
+    </li>
+  )
+}
+
 /** The files one turn handed to the user, under that turn's result.
  *  The same card, label and whole-line Show/Hide as a report
  *  (ResultCard): open with the latest answer, an earlier turn's folded
- *  to the files' names. A click pins the user's choice. */
+ *  to the files' names. A click pins the user's choice.
+ *
+ *  The first ``CARD_FILES`` are cards with a preview, in the order the
+ *  agent listed them; any more fold into one scrolling list of rows, so
+ *  a turn of hundreds of files stays one card tall. With more than one
+ *  file, the header offers the whole turn as a ZIP. */
 export const TurnFiles = memo(function TurnFiles({
+  taskId,
   files,
   defaultOpen,
 }: {
+  taskId: string
   files: TurnFile[]
   defaultOpen: boolean
 }) {
   const { t } = useTranslation()
   const [pinned, setPinned] = useState<boolean | null>(null)
+  const [restOpen, setRestOpen] = useState(false)
   const open = pinned ?? defaultOpen
   if (files.length === 0) return null
+  const cards = files.slice(0, CARD_FILES)
+  const rest = files.slice(CARD_FILES)
+  const zip = files.length > 1 ? turnZipUrl(taskId, files) : null
+  const shown = files.slice(0, 3).map(f => f.name).join(', ')
   return (
     <div
       data-testid="turn-files"
       className={`bg-white rounded-2xl border border-gray-200 shadow-sm ${open ? 'p-5 sm:p-6' : 'px-5 py-3'}`}
     >
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setPinned(!open)}
-        className={`w-full text-left flex items-center gap-2 ${open ? 'mb-3' : ''}`}
-      >
-        <span className="w-1.5 h-1.5 rounded-full bg-gray-400 shrink-0" />
-        <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500 shrink-0">
-          {t('turnFiles.title', { count: files.length })}
-        </span>
-        {!open && (
-          <span className="text-[15px] font-medium text-gray-800 truncate min-w-0">
-            {files.map(f => f.name).join(', ')}
+      <div className={`flex items-center gap-2 ${open ? 'mb-3' : ''}`}>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setPinned(!open)}
+          className="flex-1 min-w-0 text-left flex items-center gap-2"
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-gray-400 shrink-0" />
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500 shrink-0">
+            {t('turnFiles.title', { count: files.length })}
           </span>
+          {!open && (
+            <span className="text-[15px] font-medium text-gray-800 truncate min-w-0">
+              {files.length > 3 ? `${shown}…` : shown}
+            </span>
+          )}
+          <span className="ml-auto text-xs text-indigo-500 hover:text-indigo-700 shrink-0">
+            {open ? t('tasks.hideResult') : `${t('tasks.viewResult')} ›`}
+          </span>
+        </button>
+        {zip && (
+          <>
+            <span className="text-gray-200 shrink-0">|</span>
+            <a
+              href={zip}
+              download
+              data-testid="turn-files-zip"
+              className="text-xs text-indigo-500 hover:text-indigo-700 shrink-0"
+            >
+              {t('turnFiles.downloadAll')}
+            </a>
+          </>
         )}
-        <span className="ml-auto text-xs text-indigo-500 hover:text-indigo-700 shrink-0">
-          {open ? t('tasks.hideResult') : `${t('tasks.viewResult')} ›`}
-        </span>
-      </button>
+      </div>
       {open && (
-        <div className="grid gap-2.5 sm:grid-cols-2 items-start">
-          {files.map(f => <FileCard key={f.url} file={f} />)}
-        </div>
+        <>
+          <div className="grid gap-2.5 sm:grid-cols-2 items-start">
+            {cards.map(f => <FileCard key={f.url} file={f} />)}
+          </div>
+          {rest.length > 0 && (
+            <div data-testid="turn-files-rest" className="mt-2.5 rounded-xl border border-gray-200">
+              <button
+                type="button"
+                aria-expanded={restOpen}
+                onClick={() => setRestOpen(o => !o)}
+                className="w-full flex items-center gap-2 px-3 py-2 text-left"
+              >
+                <span className="text-[13px] font-medium text-gray-700">
+                  {t('turnFiles.more', { count: rest.length })}
+                </span>
+                <span className="ml-auto text-xs text-indigo-500 hover:text-indigo-700 shrink-0">
+                  {restOpen ? t('tasks.hideResult') : `${t('tasks.viewResult')} ›`}
+                </span>
+              </button>
+              {restOpen && (
+                <ul className="max-h-80 overflow-y-auto border-t border-gray-100 p-1">
+                  {rest.map(f => <FileRow key={f.url} file={f} />)}
+                </ul>
+              )}
+            </div>
+          )}
+        </>
       )}
     </div>
   )

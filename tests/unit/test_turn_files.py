@@ -14,10 +14,12 @@ import pytest
 from app.ai.claude_backend import AgentSession
 from app.turn_files import (
     FILES_ROLE,
+    LIVE_MANIFEST,
     MAX_FILES_PER_TURN,
     SNAPSHOT_DIR,
     attach_turn_files,
     snapshot_file,
+    turn_zip_members,
 )
 
 pytestmark = pytest.mark.unit
@@ -145,7 +147,55 @@ def test_a_file_over_the_cap_links_the_live_file(ws):
     [entry] = _attach(ws, 'big.zip', max_bytes=10).files
     assert entry['snapshot'] is False
     assert entry['url'] == '/api/tasks/t-1/files/big.zip'
-    assert not (ws / SNAPSHOT_DIR).exists()
+    # Nothing copied; the turn's snapshot only lists it for its ZIP.
+    store = ws / SNAPSHOT_DIR / entry['turn']
+    assert [p.name for p in store.iterdir()] == [LIVE_MANIFEST]
+
+
+def test_past_the_turn_budget_files_link_live(ws):
+    for name in ('a.png', 'b.png', 'c.png'):
+        (ws / name).write_bytes(b'x' * 6)
+    got = _attach(ws, 'a.png', 'b.png', 'c.png', turn_bytes=12)
+    assert [f['snapshot'] for f in got.files] == [True, True, False]
+    assert got.files[2]['url'] == '/api/tasks/t-1/files/c.png'
+
+
+def test_a_turn_of_hundreds_of_files_zips_whole(ws):
+    paths = []
+    for i in range(300):
+        ext = ('png', 'xlsx', 'txt')[i % 3]
+        (ws / f'item-{i}.{ext}').write_text(str(i))
+        paths.append(f'item-{i}.{ext}')
+    (ws / 'big.csv').write_text('y' * 50)
+    got = _attach(ws, *paths, 'big.csv', max_bytes=20)
+    assert got.skipped == []
+    assert len(got.files) == 301
+    [turn] = {f['turn'] for f in got.files}
+    members = turn_zip_members(ws, turn)
+    assert sorted(n for _, n in members) == sorted([*paths, 'big.csv'])
+    # The live file is the workspace's own, read at download time.
+    assert dict((n, p) for p, n in members)['big.csv'] == ws / 'big.csv'
+
+
+def test_a_turn_zip_leaves_out_a_live_file_turned_into_a_link(ws, tmp_path):
+    (ws / 'big.csv').write_text('y' * 50)
+    turn = _attach(ws, 'big.csv', max_bytes=20).files[0]['turn']
+    secret = tmp_path / 'secret.txt'
+    secret.write_text('private')
+    (ws / 'big.csv').unlink()
+    (ws / 'big.csv').symlink_to(secret)
+    assert turn_zip_members(ws, turn) == []
+
+
+@pytest.mark.parametrize('turn', ['not-hex', '0' * 32])
+def test_a_turn_zip_needs_a_real_turn(ws, turn):
+    assert turn_zip_members(ws, turn) is None
+
+
+def test_the_live_list_is_never_served_as_a_copy(ws):
+    (ws / 'big.zip').write_bytes(b'x' * 11)
+    turn = _attach(ws, 'big.zip', max_bytes=10).files[0]['turn']
+    assert snapshot_file(ws, turn, LIVE_MANIFEST) is None
 
 
 def test_more_files_than_a_turn_shows_are_named_as_skipped(ws):

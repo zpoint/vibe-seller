@@ -7,8 +7,12 @@ turn's cards keep downloading what the turn made even after a later turn
 overwrites the same workspace path. The report row is a snapshot of the
 turn; its files are too.
 
-A file over ``MAX_SNAPSHOT_BYTES`` is not copied: its card links the live
-workspace file and says so. A path that names nothing attachable is
+A file over ``MAX_SNAPSHOT_BYTES``, or past the turn's
+``MAX_TURN_SNAPSHOT_BYTES`` budget, is not copied: its card links the
+live workspace file and says so. Every entry of a turn carries the
+turn's snapshot id (``turn``), which also names the turn's ZIP
+(``turn_zip_members``): its copies plus its live files, listed in the
+snapshot's ``LIVE_MANIFEST``. A path that names nothing attachable is
 skipped and named once in the tool result, never refused: the agent
 decides what to do about it (zip a folder, copy a shared file in).
 
@@ -18,6 +22,7 @@ never see it; ``snapshot_file`` is its only way out.
 """
 
 from dataclasses import dataclass
+import json
 import mimetypes
 from pathlib import Path
 import re
@@ -29,9 +34,16 @@ SNAPSHOT_DIR = '.turn-files'
 # Above this a deliverable is linked live instead of copied: a turn's
 # copy must not double a multi-GB export on disk.
 MAX_SNAPSHOT_BYTES = 25 * 1024 * 1024
-# A turn shows a handful of deliverables; a longer list is a folder the
-# agent should zip.
-MAX_FILES_PER_TURN = 20
+# What one turn's copies may take on disk in all; later files are linked
+# live, like an oversize one.
+MAX_TURN_SNAPSHOT_BYTES = 200 * 1024 * 1024
+# A turn may hand over hundreds of files (a batch of product images): the
+# page previews the first few and lists the rest beside a ZIP of the
+# turn. The cap only stops a runaway list.
+MAX_FILES_PER_TURN = 500
+# The snapshot's list of the turn's live-linked workspace paths, so its
+# ZIP holds them too. A dot name: never served as a copy.
+LIVE_MANIFEST = '.live.json'
 # The role of the transcript row that carries a turn's files, right
 # after that turn's ``result`` row.
 FILES_ROLE = 'files'
@@ -117,9 +129,11 @@ def _keep(
     target: Path,
     store: Path,
     names: set[str],
+    budget: list[int],
     max_bytes: int,
 ) -> dict:
-    """The card entry for *target*, copied into *store* when small."""
+    """The card entry for *target*: copied into *store* when it fits
+    both the per-file cap and what is left of the turn's *budget*."""
     rel = target.relative_to(task_root).as_posix()
     size = target.stat().st_size
     mime = mimetypes.guess_type(target.name)[0]
@@ -128,15 +142,16 @@ def _keep(
         'path': rel,
         'size': size,
         'mime': mime or 'application/octet-stream',
+        'turn': store.name,
     }
-    if size > max_bytes:
+    if size > max_bytes or size > budget[0]:
         entry['snapshot'] = False
         entry['url'] = f'/api/tasks/{task_id}/files/{quote(rel)}'
         return entry
     name = _unique_name(target.name, names)
-    store.mkdir(parents=True, exist_ok=True)
     shutil.copy2(target, store / name)
     names.add(name)
+    budget[0] -= size
     entry['snapshot'] = True
     entry['url'] = f'/api/tasks/{task_id}/turn-files/{store.name}/{quote(name)}'
     return entry
@@ -148,6 +163,7 @@ def attach_turn_files(
     paths: list[str],
     report: str | None = None,
     max_bytes: int = MAX_SNAPSHOT_BYTES,
+    turn_bytes: int = MAX_TURN_SNAPSHOT_BYTES,
 ) -> AttachResult:
     """Snapshot the named workspace files for this turn (blocking I/O).
 
@@ -169,6 +185,7 @@ def attach_turn_files(
     names: set[str] = set()
     snapshot_id = uuid.uuid4().hex
     store = task_root / SNAPSHOT_DIR / snapshot_id
+    budget = [turn_bytes]
     for raw in paths:
         target, reason = _resolve(raw, task_root)
         if target is None:
@@ -187,13 +204,56 @@ def attach_turn_files(
             continue
         seen.add(target)
         try:
-            entry = _keep(task_id, task_root, target, store, names, max_bytes)
+            # The turn's id names its ZIP even when nothing is copied.
+            store.mkdir(parents=True, exist_ok=True)
+            entry = _keep(
+                task_id, task_root, target, store, names, budget, max_bytes
+            )
             if target == report_target:
                 entry['report'] = True
             files.append(entry)
         except OSError:
             skipped.append({'path': raw, 'reason': 'could not be read'})
+    live = [f['path'] for f in files if not f['snapshot']]
+    if live:
+        (store / LIVE_MANIFEST).write_text(json.dumps(live), encoding='utf-8')
     return AttachResult(files=files, skipped=skipped)
+
+
+def turn_zip_members(
+    task_root: Path, snapshot_id: str
+) -> list[tuple[Path, str]] | None:
+    """``(file, name in the archive)`` for every file of one turn, else
+    None when *snapshot_id* names no turn.
+
+    The turn's copies, then its live-linked files (``LIVE_MANIFEST``),
+    each still held to the attach rules: a live file since deleted or
+    swapped for a link out of the workspace is left out.
+    """
+    if not _SNAPSHOT_ID_RE.match(snapshot_id):
+        return None
+    task_root = task_root.resolve()
+    store = task_root / SNAPSHOT_DIR / snapshot_id
+    if store.is_symlink() or not store.is_dir():
+        return None
+    members: list[tuple[Path, str]] = []
+    names: set[str] = set()
+    for path in sorted(store.iterdir()):
+        if path.name.startswith('.') or path.is_symlink() or not path.is_file():
+            continue
+        members.append((path, path.name))
+        names.add(path.name)
+    try:
+        live = json.loads((store / LIVE_MANIFEST).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        live = []
+    for rel in live if isinstance(live, list) else []:
+        target, _ = _resolve(rel, task_root)
+        if target is not None:
+            name = _unique_name(target.name, names)
+            names.add(name)
+            members.append((target, name))
+    return members
 
 
 def snapshot_file(task_root: Path, snapshot_id: str, name: str) -> Path | None:
@@ -205,7 +265,9 @@ def snapshot_file(task_root: Path, snapshot_id: str, name: str) -> Path | None:
     """
     if not _SNAPSHOT_ID_RE.match(snapshot_id):
         return None
-    if not name or '/' in name or '\\' in name or name in ('.', '..'):
+    # A copy's name is a workspace file's, never a dot name; the
+    # snapshot's own LIVE_MANIFEST is one.
+    if not name or '/' in name or '\\' in name or name.startswith('.'):
         return None
     base = (task_root / SNAPSHOT_DIR / snapshot_id).resolve()
     path = base / name

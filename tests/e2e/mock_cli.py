@@ -761,6 +761,51 @@ def tiny_png(rgb: tuple[int, int, int], size: int = 96) -> bytes:
     )
 
 
+# ``many``: a batch of ``MANY_TURN_FILES`` mixed files under ``batch/``
+# (images, workbooks, PDFs, text, tables, archives), as a product-image
+# or per-SKU export run hands over, in the order written here.
+MANY_TURN_FILES = 300
+MANY_KINDS = ('png', 'xlsx', 'txt', 'csv', 'pdf', 'png', 'md', 'zip')
+
+
+def many_turn_file_names() -> list[str]:
+    return [
+        f'item-{i:03d}.{MANY_KINDS[i % len(MANY_KINDS)]}'
+        for i in range(MANY_TURN_FILES)
+    ]
+
+
+def write_many_turn_files(tag: str) -> list[str]:
+    import zipfile  # noqa: PLC0415
+
+    os.makedirs('batch', exist_ok=True)
+    xlsx, pdf = turn_xlsx(tag), turn_pdf(tag)
+    paths = []
+    for i, name in enumerate(many_turn_file_names()):
+        path = os.path.join('batch', name)
+        kind = name.rsplit('.', 1)[1]
+        paths.append(path)
+        if kind == 'zip':
+            with zipfile.ZipFile(path, 'w') as zf:
+                zf.writestr('part.txt', f'{name} of {tag}\n')
+            continue
+        if kind == 'png':
+            body = tiny_png((i % 200, 120, 255 - i % 200), size=48)
+        elif kind == 'xlsx':
+            body = xlsx
+        elif kind == 'pdf':
+            body = pdf
+        elif kind == 'csv':
+            body = turn_csv(f'{tag}-{i}').encode()
+        elif kind == 'md':
+            body = turn_md(f'{tag}-{i}').encode()
+        else:
+            body = f'{name} of {tag}\n'.encode()
+        with open(path, 'wb') as fh:
+            fh.write(body)
+    return paths
+
+
 def run_turn_files(tag: str, kinds: str):
     emit_system()
     time.sleep(DELAY)
@@ -792,7 +837,9 @@ def run_turn_files(tag: str, kinds: str):
         # Never previewed: any bytes do, a zip like a real deck.
         with zipfile.ZipFile(TURN_FILE_NAMES['pptx'], 'w') as zf:
             zf.writestr('ppt/slides/slide1.xml', f'<slide>{tag}</slide>')
-    files = [TURN_FILE_NAMES[k] for k in wanted]
+    files = [TURN_FILE_NAMES[k] for k in wanted if k != 'many']
+    if 'many' in wanted:
+        files += write_many_turn_files(tag)
     try:
         out = asyncio.run(
             asyncio.wait_for(
@@ -1105,7 +1152,8 @@ def run_ask_question():
     answers = {}
     if response:
         answers = (
-            response.get('response', {})
+            response
+            .get('response', {})
             .get('response', {})
             .get('updatedInput', {})
             .get('answers', {})
@@ -1192,7 +1240,8 @@ def run_ask_park(prompt: str):
     if response is None:
         sys.exit(130)  # interrupted while waiting, like a stopped CLI
     answers = (
-        response.get('response', {})
+        response
+        .get('response', {})
         .get('response', {})
         .get('updatedInput', {})
         .get('answers', {})

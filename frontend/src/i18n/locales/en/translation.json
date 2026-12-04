@@ -1604,6 +1604,9 @@
     "firstRows": "First {{count}} rows; download for the rest",
     "previewCut": "Preview shows the beginning; download for the full file",
     "noPreview": "No preview; download to open",
+    "downloadAll": "Download this turn (ZIP)",
+    "more_one": "{{count}} more file",
+    "more_other": "{{count}} more files",
     "sheet": "Sheet: {{name}}",
     "pdfPages_one": "Page 1 of {{count}}",
     "pdfPages_other": "Page 1 of {{count}}"

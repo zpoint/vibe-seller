@@ -317,6 +317,62 @@ describe('a heavy file card', () => {
   })
 })
 
+describe('a turn of hundreds of files', () => {
+  const TURN = 'b'.repeat(32)
+  const KINDS = ['png', 'xlsx', 'txt', 'csv', 'pdf', 'jpg', 'md', 'zip']
+  // 300 files of mixed kinds, in the order the agent listed them.
+  const many = Array.from({ length: 300 }, (_, i) =>
+    file(`item-${String(i).padStart(3, '0')}.${KINDS[i % KINDS.length]}`, { turn: TURN }))
+
+  it('previews only the first few; the rest is one folded list', async () => {
+    show(many)
+    const cards = screen.getAllByTestId('turn-file')
+    expect(cards.map(c => c.getAttribute('data-file-name'))).toEqual(many.slice(0, 6).map(f => f.name))
+    expect(screen.queryAllByTestId('turn-file-row')).toHaveLength(0)
+    // Previews read only the cards' files, never the folded rest.
+    await waitFor(() => expect(fetch).toHaveBeenCalled())
+    const fetched = vi.mocked(fetch).mock.calls.map(c => decodeURIComponent(String(c[0]).split('/').pop() || ''))
+    expect(fetched.every(n => many.slice(0, 6).some(f => f.name === n))).toBe(true)
+
+    const rest = screen.getByTestId('turn-files-rest')
+    const toggle = within(rest).getByRole('button', { name: /294 more files/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(toggle)
+    const rows = screen.getAllByTestId('turn-file-row')
+    expect(rows.map(r => r.getAttribute('data-file-name'))).toEqual(many.slice(6).map(f => f.name))
+    // The list scrolls inside the card instead of growing the page.
+    expect(rows[0].parentElement!.className).toMatch(/max-h-\S+ overflow-y-auto/)
+    // An image row's thumbnail loads only when scrolled to; every row downloads.
+    const png = rows.find(r => r.getAttribute('data-file-name')!.endsWith('.png'))!
+    expect(png.querySelector('img')).toHaveAttribute('loading', 'lazy')
+    for (const r of rows) {
+      const name = r.getAttribute('data-file-name')!
+      expect(within(r).getByTestId('turn-file-download')).toHaveAttribute('href', file(name).url)
+    }
+    fireEvent.click(toggle)
+    expect(screen.queryAllByTestId('turn-file-row')).toHaveLength(0)
+  })
+
+  it('offers the whole turn as one ZIP', () => {
+    show(many)
+    expect(screen.getByTestId('turn-files-zip')).toHaveAttribute('href', `/api/tasks/t1/turn-files/${TURN}.zip`)
+  })
+
+  it('folds to the first names only', () => {
+    show(many)
+    fireEvent.click(screen.getByRole('button', { name: /300 files/ }))
+    const header = screen.getByRole('button', { name: /300 files/ })
+    expect(header).toHaveTextContent('item-000.png, item-001.xlsx, item-002.txt…')
+    expect(header).not.toHaveTextContent('item-003')
+  })
+
+  it('has no ZIP or list for a single file', () => {
+    show([file('one.png', { turn: TURN })])
+    expect(screen.queryByTestId('turn-files-zip')).toBeNull()
+    expect(screen.queryByTestId('turn-files-rest')).toBeNull()
+  })
+})
+
 describe('parseDelimited', () => {
   it('reads quoted fields and TSV', () => {
     expect(parseDelimited('a,"b,c"\r\n"x ""y""",2\n', 'f.csv', 10)).toEqual([['a', 'b,c'], ['x "y"', '2']])

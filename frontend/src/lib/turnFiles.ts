@@ -22,6 +22,20 @@ export interface TurnFile {
   // The turn's declared result_file: its text is already the result
   // card above, so its card offers the download without a preview.
   report?: boolean
+  // The turn's snapshot id: names the ZIP of all the turn's files.
+  turn?: string
+}
+
+// A turn's first files are cards with a preview; the rest are one-line
+// rows behind a fold, beside a ZIP of the whole turn.
+export const CARD_FILES = 6
+
+/** The ZIP of every file a turn handed over, if the row names its turn. */
+export function turnZipUrl(taskId: string, files: TurnFile[]): string | null {
+  const turn = files.find(f => f.turn)?.turn
+  return turn && /^[0-9a-f]{32}$/.test(turn)
+    ? `/api/tasks/${taskId}/turn-files/${turn}.zip`
+    : null
 }
 
 export type TurnFileKind =

@@ -356,7 +356,7 @@ export function ConversationStream({
               />
             )
           case 'turn_files':
-            return <TurnFiles key={item.id} files={item.turnFiles!} defaultOpen={item.id === latestFilesId} />
+            return <TurnFiles key={item.id} taskId={task.id} files={item.turnFiles!} defaultOpen={item.id === latestFilesId} />
           case 'question': {
             const isActive = pendingQuestions?.request_id === item.questions?.request_id
             if (isActive) {

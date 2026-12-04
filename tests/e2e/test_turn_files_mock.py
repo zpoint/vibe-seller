@@ -398,3 +398,84 @@ def test_workbook_pdf_and_deck_cards(chat, authenticated_page: Page):
     for preview in ('md', 'table', 'text', 'thumb', 'pdf'):
         expect(deck.get_by_test_id(f'turn-file-{preview}')).to_have_count(0)
     expect(deck.get_by_test_id('turn-file-download')).to_be_visible()
+
+
+# ── a turn of hundreds of files ──────────────────────
+
+# The batch mock_cli writes for a ``many`` turn: 300 mixed files.
+MANY_KINDS = ('png', 'xlsx', 'txt', 'csv', 'pdf', 'png', 'md', 'zip')
+MANY = [f'item-{i:03d}.{MANY_KINDS[i % len(MANY_KINDS)]}' for i in range(300)]
+CARD_FILES = 6  # frontend/src/lib/turnFiles.ts
+
+
+@pytest.fixture(scope='module')
+def batch(files_server):
+    """One turn that hands over 300 mixed files: ``(base, store, task,
+    row)``."""
+    base = files_server.base_url
+    client = _login(base)
+    store = create_store(client, f'turn-batch-{int(time.time())}')
+    task = create_task(
+        client,
+        'Listing images',
+        store_id=store['id'],
+        description='[[MOCK_TURN_FILES:many:many]] export every listing file',
+        profile_id=e2e_helpers.DEFAULT_PROFILE_ID,
+    )
+    _done(client, task['id'])
+    msgs = client.get(f'{base}/api/tasks/{task["id"]}/messages').json()
+    client.close()
+    [row] = [json.loads(m['content']) for m in msgs if m['role'] == 'files']
+    yield base, store['id'], task['id'], row
+
+
+def test_hundreds_of_files_stay_one_tidy_card(
+    batch, api, authenticated_page: Page
+):
+    base, store_id, task_id, row = batch
+    # Every file is kept, in the agent's order, as one turn.
+    assert [f['name'] for f in row] == MANY
+    assert len({f['turn'] for f in row}) == 1
+
+    page = authenticated_page
+    page.goto(f'{base}/stores/{store_id}/tasks/{task_id}')
+    group = page.get_by_test_id('turn-files')
+    expect(group).to_have_count(1, timeout=20_000)
+    expect(_toggle(group)).to_have_attribute('aria-expanded', 'true')
+    # The first few are previewed cards; the rest is one folded line.
+    expect(group.get_by_test_id('turn-file')).to_have_count(CARD_FILES)
+    assert _names(group) == MANY[:CARD_FILES]
+    rows = group.get_by_test_id('turn-file-row')
+    expect(rows).to_have_count(0)
+    rest = group.get_by_test_id('turn-files-rest')
+    more = rest.get_by_role('button')
+    expect(more).to_contain_text(f'{len(MANY) - CARD_FILES} more files')
+    more.click()
+    expect(rows).to_have_count(len(MANY) - CARD_FILES)
+    assert [
+        rows.nth(i).get_attribute('data-file-name') for i in range(rows.count())
+    ] == MANY[CARD_FILES:]
+
+    # The list scrolls inside the card: the card stays a bounded height
+    # and the page never scrolls sideways.
+    listing = rest.locator('ul')
+    box = listing.bounding_box()
+    assert box and box['height'] <= 330, box
+    assert listing.evaluate('(e) => e.scrollHeight > e.clientHeight')
+    assert page.evaluate(
+        '() => document.documentElement.scrollWidth'
+        ' <= document.documentElement.clientWidth'
+    )
+    # A row's thumbnail loads once it is in view; a far row downloads.
+    png_row = group.locator(
+        '[data-testid="turn-file-row"][data-file-name="item-008.png"]'
+    )
+    _loaded(page, png_row.locator('img'))
+    last = rows.last
+    last.scroll_into_view_if_needed()
+    got = _download(page, last.get_by_test_id('turn-file-download'))
+    assert got == api.get(f'{base}{row[-1]["url"]}').content
+
+    # One ZIP holds every file of the turn.
+    got = _download(page, group.get_by_test_id('turn-files-zip'))
+    assert sorted(zipfile.ZipFile(io.BytesIO(got)).namelist()) == sorted(MANY)

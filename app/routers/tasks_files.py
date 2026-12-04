@@ -27,7 +27,7 @@ from app.models.task import Task
 from app.models.user import User
 from app.task_states import TaskStatus
 from app.text_utils import SafeStr
-from app.turn_files import snapshot_file
+from app.turn_files import snapshot_file, turn_zip_members
 from app.uploads import safe_suffix, save_upload, serve_file
 from app.workspace.manager import VIBE_SELLER_DIR
 
@@ -280,6 +280,37 @@ def download_task_files_zip(
     return FileResponse(
         path=tmp_path,
         filename=f'{task_id[:8]}_files.zip',
+        media_type='application/zip',
+        background=BackgroundTask(os.unlink, tmp_path),
+    )
+
+
+@router.get('/{task_id}/turn-files/{snapshot_id}.zip')
+def download_turn_zip(
+    task_id: str,
+    snapshot_id: str,
+    _user: User = Depends(get_current_user),
+):
+    """Download every file one turn handed over, as one ZIP.
+
+    The turn's copies plus its live-linked files (``turn_zip_members``).
+    A plain ``def`` route: packing is blocking I/O.
+    """
+    members = turn_zip_members(_validate_task_id(task_id), snapshot_id)
+    if not members:
+        raise HTTPException(status_code=404, detail='Turn not found')
+    with tempfile.NamedTemporaryFile(suffix='.zip', delete=False) as tmp:
+        tmp_path = tmp.name
+    try:
+        with zipfile.ZipFile(tmp_path, 'w', zipfile.ZIP_DEFLATED) as zf:
+            for path, name in members:
+                zf.write(path, arcname=name)
+    except Exception:
+        os.unlink(tmp_path)
+        raise
+    return FileResponse(
+        path=tmp_path,
+        filename=f'{task_id[:8]}_turn_{snapshot_id[:8]}.zip',
         media_type='application/zip',
         background=BackgroundTask(os.unlink, tmp_path),
     )

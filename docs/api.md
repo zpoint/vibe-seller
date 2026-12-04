@@ -159,6 +159,7 @@ and the reveal endpoint below.
 | POST | `/api/tasks/{task_id}/messages` | Send chat message to agent; if task is in `waiting` status, also wakes the task (response includes `woken: true`). On a task at `planned`, the message is a plan REJECTION: the route flips it to `designing` and the text becomes the re-plan feedback — there is no neutral "comment" channel into a planned task. |
 | GET | `/api/tasks/{task_id}/files` | List agent-generated files in task workspace (non-symlink, non-dot files in task root) |
 | GET | `/api/tasks/{task_id}/files/{filename}` | Download a task output file (path traversal protected) |
+| GET | `/api/tasks/{task_id}/turn-files/{snapshot_id}.zip` | Every file one turn handed over, as one ZIP: the turn's copies plus its live-linked files (`turn_zip_members`), each re-checked against the attach rules. 404 for an unknown turn |
 | GET | `/api/tasks/{task_id}/turn-files/{snapshot_id}/{name}` | Download a turn's own copy of a file it handed over (`set_task_result` `files`, `app/turn_files.py`). Same access as the file route; `snapshot_id` is a hex uuid and `name` one component. The copies live in `<task>/.turn-files/`, which the file list and ZIP never show |
 
 `TaskResponse` includes `created_by_name: str | null` — the creator's display name resolved from the users table (defaults to `"admin"` if not found).
