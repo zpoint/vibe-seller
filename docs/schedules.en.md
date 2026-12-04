@@ -33,7 +33,7 @@ submit.
 | | Store schedule | All Stores (default) | All Stores · **One task for each store** ticked |
 |---|---|---|---|
 | Per fire | **1 task** for that store | exactly **1 task**, bound to no store | **one task per store**, in parallel — or one after another with **Run in order** |
-| Browser | That store's own browser (an anti-detect browser or Chrome) | The generic web browser (public pages, email, chat messages); store-backend work is split into sub-tasks by the agent | Each store task uses its own store's browser |
+| Browser | That store's Ziniao (or other anti-detect browser) / Chrome profile | The generic web browser (public pages, email, chat messages); store-backend work is split into sub-tasks by the agent | Each store task uses its own store's browser |
 | Good for | One shop's reports or ad patrols | Work that spans or sits outside stores: a shared mailbox, cross-store summaries | Every store doing the same job: weekly ad audit, listing patrol |
 
 Under **Advanced**, tick **One task for each store** and at each run every store
@@ -41,7 +41,7 @@ does your instructions on its own. Two options come with it:
 
 - **Run in order** — finish one store before starting the next, instead of
   running them all at once. Use it when every store logs into the same
-  marketplace portal: on one machine the anti-detect stores crowd into one client,
+  marketplace portal: on one machine the Ziniao profiles crowd into one client,
   and two stores driving the same portal at once starve each other. One store
   failing does not block the rest of the line;
 - **Summary step** — when the job needs a single cross-store summary after

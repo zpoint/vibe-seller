@@ -12,7 +12,7 @@ For backend choices and setup, see [Browsers Overview](browsers.en.md) and [Per-
 
 | What belongs to the store | Notes |
 |---|---|
-| Browser | A backend (an anti-detect browser such as Ziniao or AdsPower, or Chrome) plus a browser profile of its own; logins survive across tasks. A store in an anti-detect browser also gets a Chrome auxiliary browser |
+| Browser | A backend (Ziniao, Yuehulian or another anti-detect browser, or Chrome) plus a browser profile of its own; logins survive across tasks. A Ziniao / Yuehulian or other anti-detect store also gets a Chrome auxiliary browser |
 | Store memory | Files that belong to this store alone — operation notes, logistics, product catalog and so on — visible and editable on the **Knowledge** page |
 | Linked emails | Mailboxes you've already added, bound to this store under `Settings → Stores → Linked Emails` |
 | Ads authorization | Amazon Ads is authorized store by store; one store's authorization is never reused by another |
@@ -30,7 +30,7 @@ Click "**+ New Store**" in the left sidebar of the home page. Type a "**Store Na
 
 ![Demo: bind a store](images/setup_store_en.gif)
 
-Every browser's passwords and API keys are encrypted before they're saved and never shown again; only a Ziniao account's password can be got back out, by an admin, through "**Edit Ziniao Account**". Where credentials live, who can see them, and what to do about "The stored password can't be decrypted on this machine…": [Where the credentials are stored](ziniao.en.md#where-the-credentials-are-stored).
+Other anti-detect browsers' passwords and API keys are encrypted on this machine too. The Ziniao password is encrypted before it's saved, and only an admin can get it back out through "**Edit Ziniao Account**". Where credentials live, who can see them, and what to do about "The stored password can't be decrypted on this machine…": [Where the credentials are stored](ziniao.en.md#where-the-credentials-are-stored).
 
 Then hit "**Create**". From here on, the store's browser opens by itself when the AI runs a task for it — you never have to start it.
 
@@ -38,7 +38,7 @@ Then hit "**Create**". From here on, the store's browser opens by itself when th
 
 `Settings → Stores` shows one card per store, each with **Edit** and **Delete**.
 
-- **Edit** changes the store name (and the proxy on a Chrome store) and nothing else. The browser backend and the bound store are marked "cannot be changed" — to switch backends, create the store again. Renaming to a name another store already holds is refused (the backend's English text: "A store with this name already exists"), and renaming is blocked while the store has a live browser session.
+- **Edit** changes the store name (and the proxy on a Chrome store) and nothing else. The browser backend and the bound Ziniao profile are marked "cannot be changed" — to switch backends, create the store again. Renaming to a name another store already holds is refused (the backend's English text: "A store with this name already exists"), and renaming is blocked while the store has a live browser session.
 - **Delete** warns: "This will permanently delete store *<your store's name>*. Tasks and events will be preserved but unlinked from this store." The "**Also delete local files**" checkbox is off by default: tick it and the store's knowledge files and its browser profile directory go too, which is where its logins live.
 - While the store still has tasks running, rename and delete are both refused — the error bar shows the backend's English text ("Cannot rename store with active tasks" / "Cannot delete store with active tasks"), which isn't localized. Let the tasks finish or stop them first.
 
@@ -57,17 +57,17 @@ collected in the [Browsers](browsers.en.md) chapter:
 A store's browser isn't a fresh incognito window every task:
 
 - **Chrome stores** each have a persistent profile: cookies, localStorage and sessions carry across tasks. The first time the AI reaches a seller center that throws a slider or SMS check at you, you log in once by hand in that browser window; after that the AI works with the session already in place.
-- **Stores in an anti-detect browser** (Ziniao, AdsPower and the like) keep their logins in that browser itself — Vibe Seller asks it to open the store, so the one-time manual login happens in that browser.
-- An anti-detect store's Chrome auxiliary browser keeps its own persistent profile too — see [Store browser and auxiliary browser](browsers.en.md#store-browser--auxiliary-browser).
+- **Ziniao stores** keep their logins in the Ziniao profile itself — Vibe Seller asks Ziniao to open that profile, so the one-time manual login happens in Ziniao.
+- **Stores in other anti-detect browsers** (Yuehulian, AdsPower and the like) work the same way: the login lives in that browser, and the one-time manual login happens there.
+- A Ziniao / Yuehulian or other anti-detect store's Chrome auxiliary browser keeps its own persistent profile too — see [Store browser and auxiliary browser](browsers.en.md#store-browser--auxiliary-browser).
 
 ## Running several stores at once
 
-Tasks for different stores run in parallel by default, each in its own browser session; several tasks on one store open side by side in separate tabs. Two cases queue instead: tasks on the **same platform but different countries** (Ziniao has to reopen the session to switch country), and schedules you set to "one store after another".
+Tasks for different stores run in parallel by default, each in its own browser session; several tasks on one store open side by side in separate tabs. Two cases queue instead: tasks on the **same platform but different countries** (Ziniao has to reopen the session to switch country), and schedules you set to "one store after another". Ziniao adds one hard limit: a machine can be connected to only one Ziniao account at a time — starting a store bound to a second account fails with an error telling you to stop the first store's browser session first. Different Ziniao profiles *under the same account* run in parallel fine. The mechanics and troubleshooting are in [Ziniao concurrency](ziniao-concurrency.md).
 
-Anti-detect browsers add one more limit: on one machine, each browser can use only one account at a time; several stores under that account run together fine.
+Yuehulian is stricter: a machine supports only one Yuehulian account — a second account can't even be added. To switch accounts, delete every Yuehulian store under `Settings → Stores` first, then add the new one. All Yuehulian stores share this single login, so there's no runtime account conflict. See [Yuehulian: one account per machine](yuehulian.en.md#one-account-per-machine).
 
-- **Ziniao** lets you add several accounts, but connects to only one of them at a time. Starting a store bound to a second account fails with an error telling you to stop the first store's browser session first. The mechanics and troubleshooting are in [Ziniao concurrency](ziniao-concurrency.md).
-- **The other anti-detect browsers** (AdsPower, Yuehulian, Wenmai, BitBrowser, HubStudio) keep one account per machine (to switch accounts once stores are bound, you usually delete those stores first). All of that browser's stores share this one login, so there's no runtime account conflict. How to switch accounts is in each browser's setup guide, e.g. [Yuehulian: one account per machine](yuehulian.en.md#one-account-per-machine).
+AdsPower, Wenmai, BitBrowser and HubStudio are like Yuehulian: one account per machine. How to switch accounts is in each one's setup guide.
 
 ---
 

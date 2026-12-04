@@ -39,7 +39,7 @@ last row) and the task belongs to no store. The difference:
 
 | | Created under a store | Created under All Stores |
 |---|---|---|
-| **Browser** | That store's own browser (an anti-detect browser or Chrome), already logged in | A generic Chrome not logged in to any store |
+| **Browser** | That store's Ziniao (or other anti-detect browser) or Chrome, already logged in | A generic Chrome not logged in to any store |
 | **Can it open the seller center?** | Yes, directly | Not by itself; when it needs to, it sends sub-tasks in (see below) |
 | **What the AI reads** | That store's notes, plus the [knowledge](knowledge.en.md#three-layers-of-knowledge) all stores share; never another store's notes | The knowledge all stores share |
 | **Good for** | One store's work: ad tuning, report exports, listing products | Work across stores: check every store, combine their numbers; or public web lookups only (search, parcel tracking) |

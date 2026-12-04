@@ -6,7 +6,7 @@ description: Deployment and data — running on a cloud server, what happens to 
 
 ## Can I run it on a cloud server?
 
-Yes — you just have to solve the browser/GUI part yourself. Vibe Seller runs fine on a headless server; an anti-detect browser (and the Chrome backend, if you want to watch it work) needs somewhere to render into: a virtual display (Xvfb), a cloud desktop VM, or VNC into a real GUI session all work.
+Yes — you just have to solve the browser/GUI part yourself. Vibe Seller runs fine on a headless server; Ziniao and other anti-detect browsers (and the Chrome backend, if you want to watch it work) needs somewhere to render into: a virtual display (Xvfb), a cloud desktop VM, or VNC into a real GUI session all work.
 
 The simpler common setup is a small always-on machine in the office — a Mac mini, a mini-PC running WSL, a spare laptop — that the team reaches over the LAN. Auto-start on boot and crash-restart are set up in [Installation](install.md#keep-it-running-around-the-clock).
 
@@ -19,7 +19,7 @@ Only two things ever leave your machine:
 1. **The prompts you send to your LLM provider** — these contain whatever page content the agent read. That's the unavoidable cost of having an AI do the work, and it's governed by that provider's privacy terms;
 2. **Anonymous usage telemetry** — install and task counts only, **no store content whatsoever**. It's on by default; turn it off under **Settings → General → "Anonymous usage telemetry"**, or set `VIBE_SELLER_TELEMETRY=0`.
 
-Nothing else goes out. Browser passwords and API keys are encrypted and stay on this machine; where they're stored and who can see them in the UI, taking Ziniao as the example: [Where the credentials are stored](ziniao.en.md#where-the-credentials-are-stored).
+Nothing else goes out. Where Ziniao credentials are stored and who can see them in the UI: [Where the credentials are stored](ziniao.en.md#where-the-credentials-are-stored).
 
 ## Where does the agent's memory live?
 

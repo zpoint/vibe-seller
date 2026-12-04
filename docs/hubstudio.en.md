@@ -21,7 +21,7 @@ HubStudio's local API is only available to paid teams. To upgrade: click 升级 
 
 ## What to fill in when binding
 
-When creating a store, pick HubStudio as the browser backend — bound in the same new-store form as every other browser:
+When creating a store, pick HubStudio as the browser backend — the same form as Ziniao:
 
 1. Click the **+** next to the account row, fill in three fields and save:
 
