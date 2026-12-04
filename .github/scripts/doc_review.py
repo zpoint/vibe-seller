@@ -387,8 +387,9 @@ def validate_comment(
     comment: dict, line_map: dict[tuple[str, int], int]
 ) -> tuple[int, str] | None:
     """
-    Validate a comment and return (position, body) if valid.
-    Returns None if the comment cannot be mapped to a valid position.
+    Validate a comment and return (line, body) if valid: *line* is a
+    new-file line the diff shows (added or context), so GitHub accepts
+    a comment on it. Returns None for anything else.
     """
     file_path = comment.get('file')
     line = comment.get('line')
@@ -397,12 +398,39 @@ def validate_comment(
     if not file_path or not line or not body:
         return None
 
-    # Look up position in the map
-    position = line_map.get((file_path, line))
-    if position is None:
+    # Only a line the diff shows on the RIGHT side can take a comment.
+    if (file_path, line) not in line_map:
         return None
 
-    return (position, body.strip())
+    return (line, body.strip())
+
+
+def review_comments(
+    comments_data: list[dict], line_map: dict[tuple[str, int], int]
+) -> list[dict]:
+    """The review's inline comments in GitHub's format, by file line.
+
+    Each one names its real line (``line`` + ``side: RIGHT``), never a
+    diff ``position``: position counting (the first ``@@`` is position
+    0, the line under it 1) was off by one here, so every comment
+    landed a line low, and one on a file's last diff line pointed past
+    the diff and GitHub refused the whole review (422). A comment on a
+    line the diff does not show is skipped.
+    """
+    github_comments = []
+    for comment in comments_data:
+        result = validate_comment(comment, line_map)
+        if result is None:
+            print(f'Skipping unmappable comment: {comment}')
+            continue
+        line, body = result
+        github_comments.append({
+            'path': comment['file'],
+            'line': line,
+            'side': 'RIGHT',
+            'body': body,
+        })
+    return github_comments
 
 
 def create_pr_review(
@@ -535,18 +563,7 @@ def main():
     print(f'LLM returned {len(comments_data)} comments to validate')
 
     # Validate and convert comments to GitHub format
-    github_comments = []
-    for comment in comments_data:
-        result = validate_comment(comment, line_map)
-        if result is not None:
-            position, body = result
-            github_comments.append({
-                'path': comment['file'],
-                'position': position,
-                'body': body,
-            })
-        else:
-            print(f'Skipping unmappable comment: {comment}')
+    github_comments = review_comments(comments_data, line_map)
 
     # Create the PR review with line-by-line comments
     create_pr_review(
