@@ -38,7 +38,7 @@ vibe-seller reset-auth disable
 
 !!! note "改了密码，已经登录的人不会被踢下线"
     已登录的浏览器会继续有效，最长 24 小时。要让所有人马上重新登录：停止服务，删除
-    `~/.vibe-seller/data/jwt_secret`，再启动。注意这份文件也用来加密你保存的紫鸟、邮箱、广告 API
+    `~/.vibe-seller/data/jwt_secret`，再启动。注意这份文件也用来加密你保存的紫鸟等浏览器账号、邮箱、广告 API
     凭据，删除后这些都要重新填写一遍；只是想让某个人进不来，改掉他的密码就够了。
 
 ## Windows 上为什么没有 vibe-seller 命令？

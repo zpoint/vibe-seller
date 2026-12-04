@@ -182,7 +182,7 @@ description to copy, the settings screenshots and the finished result — see
 | | |
 |---|---|
 | **Getting started** | [Installation](https://docs.vibe-sellers.com/en/install/) · [Quickstart](https://docs.vibe-sellers.com/en/quickstart/) · [Configure AI Models](https://docs.vibe-sellers.com/en/llm-keys/) · [Core Concepts](https://docs.vibe-sellers.com/en/concepts/) |
-| **Browsers** | [Browsers Overview](https://docs.vibe-sellers.com/en/browsers/) · [Ziniao: Setup Guide](https://docs.vibe-sellers.com/en/ziniao/) · [Yuehulian: Setup Guide](https://docs.vibe-sellers.com/en/yuehulian/) · [AdsPower: Setup Guide](https://docs.vibe-sellers.com/en/adspower/) · [Wenmai: Setup Guide](https://docs.vibe-sellers.com/en/wenmai/) |
+| **Browsers** | [Browsers Overview](https://docs.vibe-sellers.com/en/browsers/) · [Ziniao: Setup Guide](https://docs.vibe-sellers.com/en/ziniao/) · [Yuehulian: Setup Guide](https://docs.vibe-sellers.com/en/yuehulian/) · [AdsPower: Setup Guide](https://docs.vibe-sellers.com/en/adspower/) · [Wenmai: Setup Guide](https://docs.vibe-sellers.com/en/wenmai/) · [BitBrowser: Setup Guide](https://docs.vibe-sellers.com/en/bitbrowser/) · [HubStudio: Setup Guide](https://docs.vibe-sellers.com/en/hubstudio/) |
 | **Integrations** | [Overview](https://docs.vibe-sellers.com/en/integrations/) · [MCP setup](https://docs.vibe-sellers.com/en/mcp/) · [Amazon Ads API](https://docs.vibe-sellers.com/en/ads-api/) · [Email](https://docs.vibe-sellers.com/en/email/) · [Chat bots](https://docs.vibe-sellers.com/en/chat-bots/) · [WeCom / Feishu / DingTalk](https://docs.vibe-sellers.com/en/workplace-cli/) · [TickTick / Dida365](https://docs.vibe-sellers.com/en/ticktick/) · [Google Workspace](https://docs.vibe-sellers.com/en/google-workspace/) |
 | **Examples** | [All Examples](https://docs.vibe-sellers.com/en/examples/) · [Daily email digest to WeCom](https://docs.vibe-sellers.com/en/example-email-wecom/) · [Analyse ad ACOS and apply fixes](https://docs.vibe-sellers.com/en/example-ads-acos/) · [Weekly listing check](https://docs.vibe-sellers.com/en/example-listing-check/) · [Monthly sales report](https://docs.vibe-sellers.com/en/example-daily-report/) · [Export a Ziniao store's finances with Codex](https://docs.vibe-sellers.com/en/example-mcp/) |
 | **User guide** | [Stores & Browsers](https://docs.vibe-sellers.com/en/stores/) · [Tasks](https://docs.vibe-sellers.com/en/using-tasks/) · [Schedules](https://docs.vibe-sellers.com/en/schedules/) · [Knowledge & Skills](https://docs.vibe-sellers.com/en/knowledge/) |
@@ -219,7 +219,7 @@ review next week" todo into TickTick. Start at the
 
 Any marketplace you can work in a browser — Amazon, Noon, Mercado Libre, Qianniu (Taobao /
 Tmall), AliExpress, Shopee, TikTok Shop… **If it runs in a browser, Vibe Seller can work it.**
-At its core it is **an AI agent + the store's browser (an anti-detect browser such as Ziniao, Yuehulian, BitBrowser, AdsPower or Wenmai, or plain Chrome) + built-in tools**: the
+At its core it is **an AI agent + the store's browser (an anti-detect browser such as Ziniao, Yuehulian, BitBrowser, AdsPower, Wenmai or HubStudio, or plain Chrome) + built-in tools**: the
 agent opens the store's back office and storefront the way you would — clicking, reading,
 filling in forms, downloading.
 

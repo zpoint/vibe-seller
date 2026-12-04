@@ -186,7 +186,7 @@ description to copy, the settings screenshots and the finished result — see
 | | |
 |---|---|
 | **Getting started** | [Installation](install.en.md) · [Quickstart](quickstart.en.md) · [Configure AI Models](llm-keys.en.md) · [Core Concepts](concepts.en.md) |
-| **Browsers** | [Browsers Overview](browsers.en.md) · [Ziniao: Setup Guide](ziniao.en.md) · [Yuehulian: Setup Guide](yuehulian.en.md) · [AdsPower: Setup Guide](adspower.en.md) · [Wenmai: Setup Guide](wenmai.en.md) |
+| **Browsers** | [Browsers Overview](browsers.en.md) · [Ziniao: Setup Guide](ziniao.en.md) · [Yuehulian: Setup Guide](yuehulian.en.md) · [AdsPower: Setup Guide](adspower.en.md) · [Wenmai: Setup Guide](wenmai.en.md) · [BitBrowser: Setup Guide](bitbrowser.en.md) · [HubStudio: Setup Guide](hubstudio.en.md) |
 | **Integrations** | [Overview](integrations.en.md) · [MCP setup](mcp.en.md) · [Amazon Ads API](ads-api.en.md) · [Email](email.en.md) · [Chat bots](chat-bots.en.md) · [WeCom / Feishu / DingTalk](workplace-cli.en.md) · [TickTick / Dida365](ticktick.en.md) · [Google Workspace](google-workspace.en.md) |
 | **Examples** | [All Examples](examples.en.md) · [Daily email digest to WeCom](example-email-wecom.en.md) · [Analyse ad ACOS and apply fixes](example-ads-acos.en.md) · [Weekly listing check](example-listing-check.en.md) · [Monthly sales report](example-daily-report.en.md) · [Export a Ziniao store's finances with Codex](example-mcp.en.md) |
 | **User guide** | [Stores & Browsers](stores.en.md) · [Tasks](using-tasks.en.md) · [Schedules](schedules.en.md) · [Knowledge & Skills](knowledge.en.md) |
@@ -223,7 +223,7 @@ review next week" todo into TickTick. Start at the
 
 Any marketplace you can work in a browser — Amazon, Noon, Mercado Libre, Qianniu (Taobao /
 Tmall), AliExpress, Shopee, TikTok Shop… **If it runs in a browser, Vibe Seller can work it.**
-At its core it is **an AI agent + the store's browser (an anti-detect browser such as Ziniao, Yuehulian, BitBrowser, AdsPower or Wenmai, or plain Chrome) + built-in tools**: the
+At its core it is **an AI agent + the store's browser (an anti-detect browser such as Ziniao, Yuehulian, BitBrowser, AdsPower, Wenmai or HubStudio, or plain Chrome) + built-in tools**: the
 agent opens the store's back office and storefront the way you would — clicking, reading,
 filling in forms, downloading.
 

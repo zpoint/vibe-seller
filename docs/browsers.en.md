@@ -30,9 +30,9 @@ go through each vendor's own site:
 ## Store Browser & Auxiliary Browser
 
 This is Vibe Seller's browser design: an anti-detect store's (Ziniao /
-Yuehulian) tasks have two browsers, each with its own job.
+Yuehulian and the like) tasks have two browsers, each with its own job.
 
-| | Store browser (main — Ziniao / Yuehulian) | Chrome auxiliary browser |
+| | Store browser (main — Ziniao / Yuehulian and the like) | Chrome auxiliary browser |
 |---|---|---|
 | Used for | The seller center: listings, inventory, reports, ads | Everything outside the seller center: carrier tracking, overseas sites, search engines, supplier sites, public product pages |
 | Strength | Fingerprint and IP isolation, holds the store's login — the safest way into the seller center | No restrictions; opens any site |

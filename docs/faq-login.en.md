@@ -45,7 +45,7 @@ A source install (cloned and run from the repo) has no `vibe-seller` command; us
 !!! note "Changing a password doesn't log anyone out"
     Browsers that are already logged in stay in, for up to 24 hours. To force everyone back to the
     login page: stop the server, delete `~/.vibe-seller/data/jwt_secret`, start it again. That file
-    also encrypts the Ziniao, mailbox and Ads API credentials you've saved, so they'll all need to be
+    also encrypts the Ziniao and other browser, mailbox and Ads API credentials you've saved, so they'll all need to be
     entered again; to lock out one person, just change their password.
 
 ## Why is there no vibe-seller command on Windows?

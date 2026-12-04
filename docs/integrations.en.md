@@ -42,7 +42,7 @@ Configuration lives in three places: `Settings → Integrations` (seven cards, i
 
 ### What follows a store, a person, or the machine
 
-- **Per store**: the browser backend and its profile (Ziniao account or persistent Chrome profile — see [Stores & Browsers](stores.en.md)), the Amazon Ads authorization, and the mailboxes linked to the store.
+- **Per store**: the browser backend and its profile (Ziniao or another anti-detect browser account, or persistent Chrome profile — see [Stores & Browsers](stores.en.md)), the Amazon Ads authorization, and the mailboxes linked to the store.
 - **Per person**: API keys for MCP access.
 - **Per machine (whole install)**: mailboxes, chat bots, the WeCom / Feishu / DingTalk CLI sign-ins, Dida365 / TickTick, Google Workspace, custom MCP servers, the image-generation key.
 - In practice: a second person signing in has to create their own API key, while mail, bots, lists, Workspace and image generation are one shared set for the machine. Ads authorization hangs off the store rather than the person and only an admin can grant or revoke it — two people sharing a store authorize it once, through the admin.

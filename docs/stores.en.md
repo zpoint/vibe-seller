@@ -12,7 +12,7 @@ For backend choices and setup, see [Browsers Overview](browsers.en.md) and [Per-
 
 | What belongs to the store | Notes |
 |---|---|
-| Browser | A backend (Ziniao, Yuehulian or Chrome) plus a browser profile of its own; logins survive across tasks. A Ziniao / Yuehulian store also gets a Chrome auxiliary browser |
+| Browser | A backend (Ziniao, Yuehulian or another anti-detect browser, or Chrome) plus a browser profile of its own; logins survive across tasks. A Ziniao / Yuehulian or other anti-detect store also gets a Chrome auxiliary browser |
 | Store memory | Files that belong to this store alone — operation notes, logistics, product catalog and so on — visible and editable on the **Knowledge** page |
 | Linked emails | Mailboxes you've already added, bound to this store under `Settings → Stores → Linked Emails` |
 | Ads authorization | Amazon Ads is authorized store by store; one store's authorization is never reused by another |
@@ -24,7 +24,8 @@ Click "**+ New Store**" in the left sidebar of the home page. Type a "**Store Na
 
 - "**Chrome**" — no extra software needed. To route it through a proxy, tick "**Use proxy**" and fill "**Proxy Server**" (e.g. `http://127.0.0.1:7890`) and "**Proxy Bypass**" (e.g. `.amazon.com,.google.com`); the hint reads "Route browser traffic through a proxy". A proxy that needs a login is written `http://user:password@host:port`; `socks5://host:port` works too. With no proxy filled in, the browser follows this computer's system proxy.
 - "**Ziniao (Browser Backend)**" — bind the Ziniao side in the same form: click "**+**" to open "**Add Ziniao Account**", fill "**Company**", "**Username**" and "**Password**" and save. Then select the account under "**Select Ziniao account...**" — the profiles under that account load on their own ("Loading store profiles...") — and pick the one this store should use under "**Select store profile...**". First time with Ziniao? The admin side has to enable it once — see [Ziniao: Setup & Common Errors](ziniao.en.md).
-- "**Yuehulian (Browser Backend)**" — Windows only. Bind it in the same form: click "**+**", fill "**Team name**", "**Sub-account login**" and "**Password**" and save; Vibe Seller signs the client in with it and auto-loads the stores, then pick this store under "**Select a store...**". Yuehulian keeps only one account per machine (the account row has a single "+"; filling it again overwrites). Download, team-account creation, switching accounts and errors: [Yuehulian: Setup Guide](yuehulian.en.md).
+- "**Yuehulian (Browser Backend)**" — bind it in the same form: click "**+**", fill "**Team name**", "**Sub-account login**" and "**Password**" and save; Vibe Seller signs the client in with it and auto-loads the stores, then pick this store under "**Select a store...**". Yuehulian keeps only one account per machine (the account row has a single "+"; filling it again overwrites). Download, team-account creation, switching accounts and errors: [Yuehulian: Setup Guide](yuehulian.en.md).
+- "**AdsPower**", "**Wenmai**", "**BitBrowser**", "**HubStudio**" (Browser Backend) — bind them in the same form: click "**+**", enter its login, then pick this store. What each one needs, and what to turn on first: [AdsPower](adspower.en.md) · [Wenmai](wenmai.en.md) · [BitBrowser](bitbrowser.en.md) · [HubStudio](hubstudio.en.md).
 
 ![New store form](images/setup_store_en.png)
 
@@ -58,13 +59,16 @@ A store's browser isn't a fresh incognito window every task:
 
 - **Chrome stores** each have a persistent profile: cookies, localStorage and sessions carry across tasks. The first time the AI reaches a seller center that throws a slider or SMS check at you, you log in once by hand in that browser window; after that the AI works with the session already in place.
 - **Ziniao stores** keep their logins in the Ziniao profile itself — Vibe Seller asks Ziniao to open that profile, so the one-time manual login happens in Ziniao.
-- A Ziniao / Yuehulian store's Chrome auxiliary browser keeps its own persistent profile too — see [Store browser and auxiliary browser](browsers.en.md#store-browser--auxiliary-browser).
+- **Stores in other anti-detect browsers** (Yuehulian, AdsPower and the like) work the same way: the login lives in that browser, and the one-time manual login happens there.
+- A Ziniao / Yuehulian or other anti-detect store's Chrome auxiliary browser keeps its own persistent profile too — see [Store browser and auxiliary browser](browsers.en.md#store-browser--auxiliary-browser).
 
 ## Running several stores at once
 
 Tasks for different stores run in parallel by default, each in its own browser session; several tasks on one store open side by side in separate tabs. Two cases queue instead: tasks on the **same platform but different countries** (Ziniao has to reopen the session to switch country), and schedules you set to "one store after another". Ziniao adds one hard limit: a machine can be connected to only one Ziniao account at a time — starting a store bound to a second account fails with an error telling you to stop the first store's browser session first. Different Ziniao profiles *under the same account* run in parallel fine. The mechanics and troubleshooting are in [Ziniao concurrency](ziniao-concurrency.md).
 
 Yuehulian is stricter: a machine supports only one Yuehulian account — a second account can't even be added. To switch accounts, delete every Yuehulian store under `Settings → Stores` first, then add the new one. All Yuehulian stores share this single login, so there's no runtime account conflict. See [Yuehulian: one account per machine](yuehulian.en.md#one-account-per-machine).
+
+AdsPower, Wenmai, BitBrowser and HubStudio are like Yuehulian: one account per machine. How to switch accounts is in each one's setup guide.
 
 ---
 

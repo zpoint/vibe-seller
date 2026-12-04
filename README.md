@@ -121,7 +121,7 @@ Vibe Seller 是一个 **AI 自动化框架**，浏览器只是它的工具之一
 | | |
 |---|---|
 | **入门** | [安装](https://docs.vibe-sellers.com/install/) · [快速开始](https://docs.vibe-sellers.com/quickstart/) · [配置 AI 模型](https://docs.vibe-sellers.com/llm-keys/) · [核心概念](https://docs.vibe-sellers.com/concepts/) |
-| **浏览器** | [浏览器总览](https://docs.vibe-sellers.com/browsers/) · [紫鸟：配置指南](https://docs.vibe-sellers.com/ziniao/) · [悦互联：配置指南](https://docs.vibe-sellers.com/yuehulian/) · [AdsPower：配置指南](https://docs.vibe-sellers.com/adspower/) · [稳卖：配置指南](https://docs.vibe-sellers.com/wenmai/) |
+| **浏览器** | [浏览器总览](https://docs.vibe-sellers.com/browsers/) · [紫鸟：配置指南](https://docs.vibe-sellers.com/ziniao/) · [悦互联：配置指南](https://docs.vibe-sellers.com/yuehulian/) · [AdsPower：配置指南](https://docs.vibe-sellers.com/adspower/) · [稳卖：配置指南](https://docs.vibe-sellers.com/wenmai/) · [比特浏览器：配置指南](https://docs.vibe-sellers.com/bitbrowser/) · [HubStudio：配置指南](https://docs.vibe-sellers.com/hubstudio/) |
 | **集成** | [集成总览](https://docs.vibe-sellers.com/integrations/) · [MCP 接入](https://docs.vibe-sellers.com/mcp/) · [广告 API 绑定](https://docs.vibe-sellers.com/ads-api/) · [邮件](https://docs.vibe-sellers.com/email/) · [群机器人](https://docs.vibe-sellers.com/chat-bots/) · [企业微信 / 飞书 / 钉钉](https://docs.vibe-sellers.com/workplace-cli/) · [滴答清单 / TickTick](https://docs.vibe-sellers.com/ticktick/) · [Google Workspace](https://docs.vibe-sellers.com/google-workspace/) |
 | **使用示例** | [全部示例](https://docs.vibe-sellers.com/examples/) · [每天把重要邮件发到企业微信](https://docs.vibe-sellers.com/example-email-wecom/) · [分析广告 ACOS 并执行优化](https://docs.vibe-sellers.com/example-ads-acos/) · [每周巡检 Listing](https://docs.vibe-sellers.com/example-listing-check/) · [每月导出销售报表](https://docs.vibe-sellers.com/example-daily-report/) · [用 Codex 导出紫鸟店铺财务数据进行分析](https://docs.vibe-sellers.com/example-mcp/) |
 | **使用指南** | [店铺与浏览器](https://docs.vibe-sellers.com/stores/) · [任务](https://docs.vibe-sellers.com/using-tasks/) · [定时任务](https://docs.vibe-sellers.com/schedules/) · [知识库与 Skill](https://docs.vibe-sellers.com/knowledge/) |
@@ -149,7 +149,7 @@ Vibe Seller 是一个 **AI 自动化框架**，浏览器只是它的工具之一
 ## 支持的平台
 
 国内外的电商平台——亚马逊、Noon、美客多、千牛（淘宝 / 天猫）、速卖通、Shopee、TikTok Shop……
-**只要能在浏览器里操作，Vibe Seller 就能用。** 它本质上是 **AI + 店铺浏览器（紫鸟、悦互联、比特浏览器、AdsPower、稳卖等防关联
+**只要能在浏览器里操作，Vibe Seller 就能用。** 它本质上是 **AI + 店铺浏览器（紫鸟、悦互联、比特浏览器、AdsPower、稳卖、HubStudio 等防关联
 浏览器，或普通 Chrome）+ 内置工具**：AI 像你一样打开店铺的后台和前台，点击、查看、填写、下载。
 
 亚马逊和 Noon 的内置工具最多：
