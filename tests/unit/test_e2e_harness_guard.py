@@ -540,35 +540,6 @@ SINGLETON_SURFACES = {
 OWNERSHIP_TOKENS = ('owned_agent_stack', 'OwnServer(')
 
 
-def _skips_unless_mock_cli(tree: ast.Module) -> bool:
-    """True when the module refuses to run at all without ``MOCK_CLI``.
-
-    A ``if not MOCK_CLI: pytest.skip(..., allow_module_level=True)`` at
-    module level means the module only ever runs in the ``e2e-mock-cli``
-    CI lane — ONE pytest process, no xdist (pinned below) — so there is
-    no second worker to race on that lane's shared server. The gate must
-    be module-level and on MOCK_CLI being ABSENT: a module that skips
-    when it is present (``test_auto_memory_off``) runs in the parallel
-    lane and gets no exemption.
-    """
-    for node in tree.body:
-        if not isinstance(node, ast.If):
-            continue
-        if 'MOCK_CLI' not in ast.dump(node.test):
-            continue
-        if any(isinstance(n, ast.UnaryOp) for n in ast.walk(node.test)):
-            for sub in ast.walk(node):
-                if (
-                    isinstance(sub, ast.Call)
-                    and getattr(sub.func, 'attr', '') == 'skip'
-                    and any(
-                        kw.arg == 'allow_module_level' for kw in sub.keywords
-                    )
-                ):
-                    return True
-    return False
-
-
 def _owns_its_server(text: str) -> bool:
     return any(token in text for token in OWNERSHIP_TOKENS)
 
@@ -582,55 +553,26 @@ def test_no_shared_server_module_touches_a_server_singleton():
     vision key another test reads back. Nothing here can be caught at
     runtime by the test that caused it — it shows up as an unrelated
     test failing on a different worker — so it is caught statically.
+    Every e2e lane runs xdist (the mock-CLI lane too), so no lane is
+    exempt: there is always a second worker.
     """
     offenders = []
-    exempt: list[str] = []
     for path in sorted(E2E_DIR.glob('test_*.py')):
         text = path.read_text(encoding='utf-8')
         if _owns_its_server(text):
             continue
-        tree = ast.parse(text)
         surfaces = sorted(
             surface
             for surface, tokens in SINGLETON_SURFACES.items()
             if any(token in text for token in tokens)
         )
-        if not surfaces:
-            continue
-        if _skips_unless_mock_cli(tree):
-            exempt.append(f'{path.name}: {", ".join(surfaces)}')
-            continue
-        offenders.append(f'{path.name}: {", ".join(surfaces)}')
+        if surfaces:
+            offenders.append(f'{path.name}: {", ".join(surfaces)}')
     assert not offenders, (
         'these modules touch SERVER-GLOBAL state on the shared e2e '
         'server, where another xdist worker can change or observe it — '
         'give them their own server via '
-        'tests/e2e/own_server.owned_agent_stack:\n  '
-        + '\n  '.join(offenders)
-        + '\n(serial-lane exempt, gated on MOCK_CLI: '
-        + '; '.join(exempt)
-        + ')'
-    )
-
-
-def test_the_serial_lane_stay_serial():
-    """The MOCK_CLI exemption is only true while that lane has no -n.
-
-    If the e2e-mock-cli job ever runs xdist, the exempted modules DO
-    have a second worker to race, and the exemption above must stop
-    applying to them.
-    """
-    ci = (E2E_DIR.parents[1] / '.github' / 'workflows' / 'ci.yml').read_text(
-        encoding='utf-8'
-    )
-    step = ci.split('- name: Run mock CLI E2E tests', 1)[1].split(
-        '- name: Stop mock CLI server', 1
-    )[0]
-    assert ' -n ' not in step and '--dist' not in step, (
-        'the mock-CLI lane now runs xdist — the MOCK_CLI exemption in '
-        'test_no_shared_server_module_touches_a_server_singleton no '
-        'longer means "no other worker": give those modules their own '
-        'servers'
+        'tests/e2e/own_server.owned_agent_stack:\n  ' + '\n  '.join(offenders)
     )
 
 
