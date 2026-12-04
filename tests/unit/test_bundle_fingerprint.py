@@ -529,3 +529,125 @@ class TestReleaseBundleMustBeResolved:
         assert 'still say "latest"' in capsys.readouterr().err
         # The cross-OS agreement check fingerprints a checkout as it is.
         assert mod.main(['--print']) == 0
+
+
+# ── keep the previous release's bundle (off by default) ──────────────
+
+
+def _released(tmp_path: Path, claude: str, playwright: str) -> dict:
+    """The ``bundle.json`` a release built from this tree published."""
+    root = _floating_root(tmp_path / 'released')
+    bundle.stamp_pins(root, {'claude_code': claude, 'playwright': playwright})
+    return bundle.bundle_document('0.4.1', root)
+
+
+class TestKeepPreviousBundle:
+    def test_off_unless_asked(self):
+        keep = _resolver().keep_previous
+        assert keep(False, {}) is False
+        assert keep(False, {'BUNDLE_KEEP_PREVIOUS': ''}) is False
+        assert keep(False, {'BUNDLE_KEEP_PREVIOUS': 'false'}) is False
+        assert keep(False, {'BUNDLE_KEEP_PREVIOUS': 'true'}) is True
+        assert keep(True, {}) is True
+
+    def test_it_reads_the_last_stable_release(self, tmp_path):
+        prev = _released(tmp_path, '2.1.332', '1.65.2')
+        seen = []
+
+        def fetch(url):
+            seen.append(url)
+            return prev
+
+        got = _resolver().previous_bundle({'GITHUB_REPOSITORY': 'o/r'}, fetch)
+        assert got is prev
+        # releases/latest: never a nightly (a prerelease) or a draft.
+        assert seen == [
+            'https://github.com/o/r/releases/latest/download/bundle.json'
+        ]
+
+    def test_an_unreadable_previous_bundle_stops_the_build(self):
+        mod = _resolver()
+        with pytest.raises(RuntimeError, match='playwright'):
+            mod.previous_bundle(
+                {}, lambda _: {'pins': {'claude_code': {'version': '2.1.0'}}}
+            )
+        with pytest.raises(ValueError, match='not a version'):
+            mod.previous_bundle(
+                {},
+                lambda _: {
+                    'pins': {
+                        'claude_code': {'version': '2; rm -rf /'},
+                        'playwright': {'version': '1.65.2'},
+                    }
+                },
+            )
+
+    def test_kept_versions_come_after_a_named_one(self, tmp_path):
+        prev = _released(tmp_path, '2.1.332', '1.65.2')
+        choose = _resolver().choose
+        fetch = TestResolverChoice()._fetch
+        assert choose('claude_code', None, {}, 'latest', fetch, prev) == (
+            '2.1.332',
+            'kept from 0.4.1',
+        )
+        env = {'BUNDLE_PLAYWRIGHT_VERSION': '1.66.0'}
+        assert choose('playwright', None, env, 'latest', fetch, prev)[0] == (
+            '1.66.0'
+        )
+        assert choose('claude_code', '2.2.0', {}, 'latest', fetch, prev)[0] == (
+            '2.2.0'
+        )
+
+    def test_a_kept_build_has_the_previous_fingerprint(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """The whole point: the new release is a pip update for Windows."""
+        prev = _released(tmp_path, '2.1.332', '1.65.2')
+        mod = _resolver()
+        monkeypatch.setattr(mod, '_get_json', lambda _: prev)
+        monkeypatch.delenv('GITHUB_OUTPUT', raising=False)
+        monkeypatch.delenv('BUNDLE_CLAUDE_VERSION', raising=False)
+        monkeypatch.delenv('BUNDLE_PLAYWRIGHT_VERSION', raising=False)
+        root = _floating_root(tmp_path / 'candidate')
+        assert mod.main(['--keep-previous', '--root', str(root)]) == 0
+        out = capsys.readouterr().out
+        assert 'claude_code 2.1.332 (kept from 0.4.1)' in out
+        assert 'bundle kept: same fingerprint as 0.4.1' in out
+        doc = bundle.bundle_document('0.4.2', root)
+        assert doc['fingerprint'] == prev['fingerprint']
+
+    def test_a_changed_installer_file_is_named_in_a_warning(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        prev = _released(tmp_path, '2.1.332', '1.65.2')
+        mod = _resolver()
+        monkeypatch.setattr(mod, '_get_json', lambda _: prev)
+        monkeypatch.setenv('BUNDLE_KEEP_PREVIOUS', 'true')
+        monkeypatch.delenv('GITHUB_OUTPUT', raising=False)
+        monkeypatch.delenv('BUNDLE_CLAUDE_VERSION', raising=False)
+        monkeypatch.delenv('BUNDLE_PLAYWRIGHT_VERSION', raising=False)
+        root = _floating_root(tmp_path / 'candidate')
+        (root / 'installer/windows/tray.py').write_text('# changed\n')
+        # Still the release's call: it builds, and the run says why
+        # Windows will need the installer.
+        assert mod.main(['--root', str(root)]) == 0
+        out = capsys.readouterr().out
+        assert '::warning::bundle not kept' in out
+        assert 'file installer/windows/tray.py' in out
+
+    def test_without_the_flag_nothing_is_read(self, tmp_path, monkeypatch):
+        mod = _resolver()
+
+        def boom(url):
+            if 'releases' in url:
+                raise AssertionError('read the previous release unasked')
+            return {'version': '9.9.9', 'info': {'version': '8.8.8'}}
+
+        monkeypatch.setattr(mod, '_get_json', boom)
+        monkeypatch.delenv('BUNDLE_KEEP_PREVIOUS', raising=False)
+        monkeypatch.delenv('GITHUB_OUTPUT', raising=False)
+        monkeypatch.delenv('BUNDLE_CLAUDE_VERSION', raising=False)
+        monkeypatch.delenv('BUNDLE_PLAYWRIGHT_VERSION', raising=False)
+        root = _floating_root(tmp_path / 'candidate')
+        assert mod.main(['--root', str(root)]) == 0
+        assert bundle.load_pins(root)['claude_code']['version'] == '9.9.9'
