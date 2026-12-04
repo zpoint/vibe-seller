@@ -51,9 +51,10 @@ left, or the last row, **All Stores**.
 
 | | Created under a store | Created under All Stores |
 |---|---|---|
-| **Browser** | That store's own browser, already logged in | A generic Chrome not logged in to any store — public pages only |
-| **Can it open the seller center?** | Yes, directly | Not by itself — it sends sub-tasks in, one per store |
-| **Good for** | One shop's work: ad tuning, listings, report exports, stock checks | Work across stores, or public-web lookups only: tracking shipments, looking things up, comparing shops |
+| Browser | That store's own browser, already logged in | A generic Chrome not logged in to any store — public pages only |
+| Can it open the seller center? | Yes, directly | Not by itself — it sends sub-tasks in, one per store |
+| Good for | One shop's work: ad tuning, listings, report exports, stock checks | Work across stores, or public-web lookups only: tracking shipments, looking things up, comparing shops |
+| Execution mode | Follows your default (Auto by default) | Follows your default (Auto by default) |
 
 After sending its sub-tasks, an All Stores task waits in **Waiting**; once
 they have all finished, it combines each store's result into one answer for
