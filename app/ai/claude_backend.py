@@ -701,6 +701,7 @@ class AgentSession(
             return False
         self._turn_result_seen = False
         self._recorded_result = None
+        self._recorded_files = []
         return await self._send_stdin({
             'type': 'user',
             'message': {

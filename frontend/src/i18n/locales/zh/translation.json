@@ -1593,5 +1593,24 @@
     "download": "下载 Excel",
     "close": "关闭",
     "fileName": "表格"
+  },
+  "turnFiles": {
+    "title_one": "{{count}} 个文件",
+    "title_other": "{{count}} 个文件",
+    "download": "下载",
+    "unavailable": "文件已不存在",
+    "liveCopy": "文件过大未保留副本，链接为当前文件",
+    "showMore": "展开",
+    "showLess": "收起",
+    "firstRows": "仅显示前 {{count}} 行，完整内容请下载",
+    "previewCut": "预览仅显示开头部分，完整内容请下载",
+    "noPreview": "无法预览，请下载查看",
+    "downloadAll": "下载全部（ZIP）",
+    "preview": "预览",
+    "closePreview": "关闭预览",
+    "more_other": "其余 {{count}} 个文件",
+    "sheet": "工作表：{{name}}",
+    "pdfPages_one": "第 1 页，共 {{count}} 页",
+    "pdfPages_other": "第 1 页，共 {{count}} 页"
   }
 }

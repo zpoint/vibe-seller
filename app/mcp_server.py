@@ -477,6 +477,7 @@ async def handle_tool_call(name: str, arguments: dict) -> str:
                     'result': arguments.get('result'),
                     'result_file': arguments.get('result_file'),
                     'incomplete': arguments.get('incomplete') or [],
+                    'files': arguments.get('files') or [],
                 },
             )
         elif name == 'vibe_seller_generate_image':

@@ -1,3 +1,5 @@
+import type { TurnFile } from './lib/turnFiles'
+
 // ─── Types ───────────────────────────────────────────
 export type ServerPlatform = 'mac' | 'windows' | 'wsl' | 'linux'
 interface ReleaseNote {
@@ -380,6 +382,9 @@ export interface ConversationItem {
     // ~1-2 min). Drives the "generating…" state in ImageRequestCard.
     generating?: boolean
   }
+  // On a result: the files that turn handed to the user
+  // (lib/turnFiles.ts), shown in its card.
+  turnFiles?: TurnFile[]
   generatedImage?: {
     requestId: string
     path: string

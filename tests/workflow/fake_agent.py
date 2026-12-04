@@ -31,6 +31,7 @@ from app.schedule_plan_review import record_plan_proposal
 from app.task_outcome import apply_outcome, resolve_outcome
 from app.task_states import TaskStatus
 from app.task_status_cas import save_agent_plan
+from app.turn_files import FILES_ROLE
 from tests.workflow.db_calls import wait_db_idle
 
 # Real asyncio.sleep — never affected by fast_polling monkeypatch
@@ -192,6 +193,13 @@ class _FakeSession:
         self._question_park: QuestionPark | None = None
         self._stopping: bool = False
         self.prompt: str = ''
+        # What set_task_result attached this turn (AgentSession's
+        # ``note_recorded_result``): written as the ``files`` row right
+        # after the turn's result.
+        self.recorded_files: list[dict] = []
+
+    def note_recorded_result(self, text: str, files: list[dict]) -> None:
+        self.recorded_files = list(files)
 
     async def approve_plan(self):
         self._plan_approved = True
@@ -272,6 +280,13 @@ class FakeAgent(AIAgentBackend):
             )
             db.add(msg)
             await db.commit()
+        if role == 'result':
+            session = self._sessions.get(task_id)
+            if session is not None and session.recorded_files:
+                files, session.recorded_files = session.recorded_files, []
+                await self._create_message(
+                    task_id, FILES_ROLE, json.dumps(files)
+                )
 
     async def run(
         self,

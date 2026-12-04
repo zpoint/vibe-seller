@@ -34,7 +34,9 @@ checked at `set_task_result`, and the declaration answers with the list it
 will be checked against. For a declared run the expected layout is
 `reports_noon_<MM>_<slug>/noon_financeweb_transactionviewreport.csv`
 (one file for all countries). Keep copies you want to reuse across runs
-under `store-data/<slug>/exports/<YYYY-MM>/`.
+under `store-data/<slug>/exports/<YYYY-MM>/`. The export the user asked
+for goes in `files` of `vibe_seller_set_task_result` (its workspace path),
+so they can download it from the answer.
 
 ## Choosing the country
 

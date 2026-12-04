@@ -1592,5 +1592,25 @@
     "download": "Download Excel",
     "close": "Close",
     "fileName": "table"
+  },
+  "turnFiles": {
+    "title_one": "{{count}} file",
+    "title_other": "{{count}} files",
+    "download": "Download",
+    "unavailable": "No longer available",
+    "liveCopy": "too large to keep a copy, links the current file",
+    "showMore": "Show more",
+    "showLess": "Show less",
+    "firstRows": "First {{count}} rows; download for the rest",
+    "previewCut": "Preview shows the beginning; download for the full file",
+    "noPreview": "No preview; download to open",
+    "downloadAll": "Download this turn (ZIP)",
+    "preview": "Preview",
+    "closePreview": "Close preview",
+    "more_one": "{{count}} more file",
+    "more_other": "{{count}} more files",
+    "sheet": "Sheet: {{name}}",
+    "pdfPages_one": "Page 1 of {{count}}",
+    "pdfPages_other": "Page 1 of {{count}}"
   }
 }

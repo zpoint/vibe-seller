@@ -36,6 +36,10 @@ yet, so it never shows them.
   CWD with the Write tool, then its **filename** is passed
   (`"./AUDIT_2026-04-30.md"`). Large single tool inputs stall some
   providers; Write streams.
+- Files the user asked for or will want to download (a spreadsheet, an
+  export, a chart) are listed in its `files` (workspace paths): they show
+  as download cards under this answer. Deliverables only — never scratch
+  scripts or intermediate dumps.
 
 `vibe_seller_set_task_error` marks the whole task failed — use it only
 when there is no usable deliverable, never for caveats.

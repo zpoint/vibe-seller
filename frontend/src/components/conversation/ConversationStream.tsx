@@ -240,11 +240,11 @@ export function ConversationStream({
   // re-rendered all of it; with stable groups the leaves below skip.
   const displayItems = useMemo(() => groupItems(items), [items])
   // Only the latest answer is open by default; earlier turns' reports
-  // fold to their title (ResultCard).
+  // fold to their title (ResultCard), their files with them.
   const latestResultId = useMemo(() => {
     for (let i = items.length - 1; i >= 0; i--) {
       const it = items[i]
-      if (it.type === 'result' && (it.result ?? '').trim()) return it.id
+      if (it.type === 'result' && ((it.result ?? '').trim() || it.turnFiles?.length)) return it.id
     }
     return null
   }, [items])
@@ -340,13 +340,15 @@ export function ConversationStream({
             // An empty result only marks the end of a turn (kept for the
             // turn-end signal, app/ai/claude_backend_stream.py) — there is
             // nothing to show, and an empty card reads as a lost answer.
-            if (!(item.result ?? '').trim()) return null
+            if (!(item.result ?? '').trim() && !item.turnFiles?.length) return null
             return (
               <ResultCard
                 key={item.id}
                 result={item.result || ''}
                 label={t('tasks.result')}
                 defaultOpen={item.id === latestResultId}
+                taskId={task.id}
+                files={item.turnFiles}
                 onOpenSettings={onOpenSettings}
               />
             )

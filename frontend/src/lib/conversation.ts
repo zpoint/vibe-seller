@@ -5,6 +5,7 @@
  */
 import type { ConversationItem, Task } from '../types'
 import { NOTICE_ROLE, parseNotice } from './notice'
+import { FILES_ROLE, parseTurnFiles } from './turnFiles'
 
 export interface RawMessage {
   role: string
@@ -68,6 +69,33 @@ export function addLiveResult(
   return refreshLatestResult(merged, items[pending].result ?? '')
 }
 
+/**
+ * Join a turn's files to its result card. The server writes the ``files``
+ * row right after the turn's result, so the files belong to the latest
+ * result of the current turn — in the history rebuild and in the live
+ * stream alike; a later turn's files never join an earlier card (the
+ * search stops at the user's message). With no result card in the turn
+ * (its text was empty), the files get a card of their own with no text.
+ * A row with no usable entry adds nothing.
+ */
+export function appendTurnFiles(
+  items: ConversationItem[],
+  content: string,
+  id: string,
+  timestamp: string,
+): ConversationItem[] {
+  const turnFiles = parseTurnFiles(content)
+  if (turnFiles.length === 0) return items
+  for (let n = items.length - 1; n >= 0; n--) {
+    const it = items[n]
+    if (it.type === 'user_message') break
+    if (it.type === 'result') {
+      return items.map((x, k) => (k === n ? { ...x, turnFiles } : x))
+    }
+  }
+  return [...items, { id, type: 'result', timestamp, result: '', turnFiles }]
+}
+
 export function buildConversationItems(
   msgs: RawMessage[],
   task: Task,
@@ -89,6 +117,8 @@ export function buildConversationItems(
       // demoting the later ones put each answer somewhere other than
       // under the question that asked for it.
       convItems = appendResult(convItems, { id: `hist-result-${convItems.length}`, type: 'result', timestamp: ts, result: m.content })
+    } else if (m.role === FILES_ROLE) {
+      convItems = appendTurnFiles(convItems, m.content, `hist-files-${convItems.length}`, ts)
     } else if (m.role === 'tool_use') {
       try {
         const toolInfo = JSON.parse(m.content)
