@@ -399,6 +399,60 @@ describe('a turn of hundreds of files', () => {
   })
 })
 
+describe('a listed file', () => {
+  const TURN = 'c'.repeat(32)
+  const LIST = ['sales.csv', 'book.xlsx', 'invoice.pdf', 'chart.png', 'deck.pptx', 'bundle.zip'].map(n => file(n, { turn: TURN }))
+  const row = (name: string) =>
+    screen.getAllByTestId('turn-file-row').find(r => r.getAttribute('data-file-name') === name)!
+
+  it('with a preview opens it in a popup on a click of the row', async () => {
+    show(LIST)
+    expect(screen.queryByTestId('turn-file-dialog')).toBeNull()
+    fireEvent.click(within(row('sales.csv')).getByTestId('turn-file-open'))
+    const dialog = screen.getByTestId('turn-file-dialog')
+    // The same card a lone file shows: name, download and its preview.
+    const card = within(dialog).getByTestId('turn-file')
+    expect(card).toHaveAttribute('data-file-name', 'sales.csv')
+    expect(within(card).getByTestId('turn-file-download')).toHaveAttribute('href', file('sales.csv').url)
+    await waitFor(() => expect(within(dialog).getByRole('cell', { name: 'widget-0' })).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('turn-file-dialog-close'))
+    expect(screen.queryByTestId('turn-file-dialog')).toBeNull()
+  })
+
+  it('previews a workbook, a PDF and an image the same way', async () => {
+    show(LIST)
+    fireEvent.click(within(row('book.xlsx')).getByTestId('turn-file-open'))
+    await waitFor(() => expect(within(screen.getByTestId('turn-file-dialog')).getByText('Sheet: Sales')).toBeInTheDocument())
+    fireEvent.keyDown(screen.getByTestId('turn-file-dialog'), { key: 'Escape' })
+    expect(screen.queryByTestId('turn-file-dialog')).toBeNull()
+
+    fireEvent.click(within(row('invoice.pdf')).getByTestId('turn-file-open'))
+    await waitFor(() => expect(within(screen.getByTestId('turn-file-dialog')).getByTestId('turn-file-pdf')).toBeInTheDocument())
+    // A click outside the card closes it.
+    fireEvent.click(screen.getByTestId('turn-file-dialog'))
+    expect(screen.queryByTestId('turn-file-dialog')).toBeNull()
+
+    fireEvent.click(within(row('chart.png')).getByTestId('turn-file-open'))
+    expect(within(screen.getByTestId('turn-file-dialog')).getByTestId('turn-file-thumb')).toBeInTheDocument()
+  })
+
+  it('with no preview does nothing on a click', () => {
+    show(LIST)
+    fireEvent.click(screen.getByTestId('turn-files-more'))
+    for (const name of ['deck.pptx', 'bundle.zip']) {
+      expect(within(row(name)).queryByTestId('turn-file-open')).toBeNull()
+      fireEvent.click(row(name))
+      expect(screen.queryByTestId('turn-file-dialog')).toBeNull()
+    }
+  })
+
+  it('downloads without opening the popup', () => {
+    show(LIST)
+    fireEvent.click(within(row('sales.csv')).getByTestId('turn-file-download'))
+    expect(screen.queryByTestId('turn-file-dialog')).toBeNull()
+  })
+})
+
 describe('parseDelimited', () => {
   it('reads quoted fields and TSV', () => {
     expect(parseDelimited('a,"b,c"\r\n"x ""y""",2\n', 'f.csv', 10)).toEqual([['a', 'b,c'], ['x "y"', '2']])

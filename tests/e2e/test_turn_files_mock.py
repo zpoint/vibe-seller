@@ -492,6 +492,66 @@ def test_workbook_pdf_and_deck_cards(singles, authenticated_page: Page):
     expect(deck.get_by_test_id('turn-file-download')).to_be_visible()
 
 
+def test_a_listed_file_previews_in_a_popup(chat, authenticated_page: Page):
+    page = authenticated_page
+    groups, _ = _open(page, chat)
+    last = groups.nth(2)
+    _ensure_open(last)
+    dialog = page.get_by_test_id('turn-file-dialog')
+
+    def open_row(name: str):
+        _file(last, name).get_by_test_id('turn-file-open').click()
+        expect(dialog).to_be_visible()
+        expect(dialog.get_by_test_id('turn-file')).to_have_attribute(
+            'data-file-name', name
+        )
+
+    # A CSV: its first rows; the close button shuts it.
+    open_row('sales.csv')
+    table = dialog.get_by_test_id('turn-file-table')
+    expect(table.get_by_role('cell', name='widget-000')).to_be_visible()
+    dialog.get_by_test_id('turn-file-dialog-close').click()
+    expect(dialog).to_have_count(0)
+    # A workbook: its first sheet; Escape shuts it.
+    open_row('stock.xlsx')
+    expect(dialog).to_contain_text('Sheet: Stock')
+    expect(
+        dialog.get_by_test_id('turn-file-table').get_by_role('row')
+    ).to_have_count(20)
+    page.keyboard.press('Escape')
+    expect(dialog).to_have_count(0)
+    # A PDF: page 1 drawn; a click outside the card shuts it.
+    open_row('invoice.pdf')
+    expect(dialog.get_by_test_id('turn-file-pdf')).to_have_attribute(
+        'data-rendered', 'true', timeout=20_000
+    )
+    dialog.click(position={'x': 5, 'y': 5})
+    expect(dialog).to_have_count(0)
+    # No preview, no popup: the row has nothing to click.
+    for name in ('deck.pptx', 'bundle.zip'):
+        expect(
+            _file(last, name).get_by_test_id('turn-file-open')
+        ).to_have_count(0)
+        _file(last, name).click()
+        expect(dialog).to_have_count(0)
+
+    # An image: its full size opens over the popup, and Escape closes
+    # only the top one.
+    second = groups.nth(1)
+    _ensure_open(second)
+    _file(second, 'chart.png').get_by_test_id('turn-file-open').click()
+    thumb = dialog.get_by_test_id('turn-file-thumb')
+    _loaded(page, thumb)
+    thumb.click()
+    full = page.get_by_test_id('turn-file-full')
+    expect(full).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(full).to_have_count(0)
+    expect(dialog).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(dialog).to_have_count(0)
+
+
 # ── a turn of hundreds of files ──────────────────────
 
 # The batch mock_cli writes for a ``many`` turn: 300 mixed files.

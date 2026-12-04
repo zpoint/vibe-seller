@@ -1605,6 +1605,8 @@
     "previewCut": "Preview shows the beginning; download for the full file",
     "noPreview": "No preview; download to open",
     "downloadAll": "Download this turn (ZIP)",
+    "preview": "Preview",
+    "closePreview": "Close preview",
     "more_one": "{{count}} more file",
     "more_other": "{{count}} more files",
     "sheet": "Sheet: {{name}}",

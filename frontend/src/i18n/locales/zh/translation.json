@@ -1606,6 +1606,8 @@
     "previewCut": "预览仅显示开头部分，完整内容请下载",
     "noPreview": "无法预览，请下载查看",
     "downloadAll": "下载全部（ZIP）",
+    "preview": "预览",
+    "closePreview": "关闭预览",
     "more_other": "其余 {{count}} 个文件",
     "sheet": "工作表：{{name}}",
     "pdfPages_one": "第 1 页，共 {{count}} 页",

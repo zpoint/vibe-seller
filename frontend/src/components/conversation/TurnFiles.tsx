@@ -1,4 +1,4 @@
-import { memo, useEffect, useState, type ReactNode } from 'react'
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   LIST_FILES,
@@ -157,17 +157,16 @@ function FileCard({ file }: { file: TurnFile }) {
 
 /** One file of a several-file turn: a small thumbnail (images, loaded
  *  only when scrolled into view) or the type badge, the name, the size
- *  and a download. No preview fetch: a turn may list hundreds. */
-function FileRow({ file }: { file: TurnFile }) {
+ *  and a download. No preview fetch: a turn may list hundreds. A file
+ *  with a preview opens it in a popup on a click anywhere on the row but
+ *  the download; any other row does nothing on a click. */
+function FileRow({ file, onPreview }: { file: TurnFile; onPreview: (f: TurnFile) => void }) {
   const { t } = useTranslation()
   const kind = turnFileKind(file.name)
+  const previewable = previewKind(file) !== 'other'
   const [thumbGone, setThumbGone] = useState(false)
-  return (
-    <li
-      data-testid="turn-file-row"
-      data-file-name={file.name}
-      className="flex items-center gap-3 px-2.5 py-2 hover:bg-gray-50"
-    >
+  const body = (
+    <>
       {kind === 'image' && !thumbGone ? (
         <img
           src={file.url}
@@ -185,6 +184,27 @@ function FileRow({ file }: { file: TurnFile }) {
         {file.name}
       </span>
       <span className="shrink-0 text-[11px] text-gray-400 tabular-nums">{formatSize(file.size)}</span>
+    </>
+  )
+  return (
+    <li
+      data-testid="turn-file-row"
+      data-file-name={file.name}
+      className="flex items-center gap-1 pr-2.5 hover:bg-gray-50"
+    >
+      {previewable ? (
+        <button
+          type="button"
+          data-testid="turn-file-open"
+          onClick={() => onPreview(file)}
+          title={t('turnFiles.preview')}
+          className="min-w-0 flex-1 flex items-center gap-3 pl-2.5 py-2 text-left cursor-pointer"
+        >
+          {body}
+        </button>
+      ) : (
+        <div className="min-w-0 flex-1 flex items-center gap-3 pl-2.5 py-2">{body}</div>
+      )}
       <a
         href={file.url}
         download={file.name}
@@ -217,6 +237,7 @@ export const TurnFilesSection = memo(function TurnFilesSection({
 }) {
   const { t } = useTranslation()
   const [restOpen, setRestOpen] = useState(false)
+  const [previewing, setPreviewing] = useState<TurnFile | null>(null)
   if (files.length === 0) return null
   const rest = Math.max(0, files.length - LIST_FILES)
   const zip = files.length > 1 ? turnZipUrl(taskId, files) : null
@@ -245,7 +266,7 @@ export const TurnFilesSection = memo(function TurnFilesSection({
       {files.length > 1 && (
         <div data-testid="turn-files-list" className="rounded-xl border border-gray-200">
           <ul className={`p-1 divide-y divide-gray-100 ${restOpen ? 'max-h-96 overflow-y-auto' : ''}`}>
-            {(restOpen ? files : files.slice(0, LIST_FILES)).map(f => <FileRow key={f.url} file={f} />)}
+            {(restOpen ? files : files.slice(0, LIST_FILES)).map(f => <FileRow key={f.url} file={f} onPreview={setPreviewing} />)}
           </ul>
           {rest > 0 && (
             <button
@@ -260,6 +281,55 @@ export const TurnFilesSection = memo(function TurnFilesSection({
           )}
         </div>
       )}
+      {previewing && <PreviewDialog file={previewing} onClose={() => setPreviewing(null)} />}
     </div>
   )
 })
+
+/** A listed file's preview in a popup: the same card a lone file shows.
+ *  Escape, a click outside or the close button closes it; an Escape meant
+ *  for the full-size image inside closes only that. */
+function PreviewDialog({ file, onClose }: { file: TurnFile; onClose: () => void }) {
+  const { t } = useTranslation()
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const back = document.activeElement as HTMLElement | null
+    ref.current?.focus()
+    return () => { back?.focus() }
+  }, [])
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={file.name}
+      data-testid="turn-file-dialog"
+      tabIndex={-1}
+      ref={ref}
+      onClick={e => { if (e.target === e.currentTarget) onClose() }}
+      onKeyDown={e => {
+        if (e.key !== 'Escape') return
+        if ((e.target as Element).closest('[data-testid="turn-file-full"]')) return
+        e.stopPropagation()
+        onClose()
+      }}
+      className="fixed inset-0 z-40 bg-black/40 flex items-center justify-center p-4 sm:p-8 outline-none"
+    >
+      <div className="relative w-full max-w-3xl max-h-[85vh] overflow-y-auto rounded-2xl bg-white shadow-xl p-4 sm:p-5">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t('turnFiles.closePreview')}
+          data-testid="turn-file-dialog-close"
+          className="absolute top-3 right-3 z-10 w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100"
+        >
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" className="w-4 h-4" aria-hidden="true">
+            <path d="M4 4l8 8M12 4l-8 8" strokeLinecap="round" />
+          </svg>
+        </button>
+        <div className="pr-10">
+          <FileCard file={file} />
+        </div>
+      </div>
+    </div>
+  )
+}
