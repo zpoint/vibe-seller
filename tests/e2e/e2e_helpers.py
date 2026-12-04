@@ -11,6 +11,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import socket
 import tempfile
 import threading
 import time
@@ -105,6 +106,18 @@ def server_log_path(base_url: str | None = None) -> Path:
 
 POLL_INTERVAL = 3  # seconds between status polls
 PIPELINE_TIMEOUT = 600  # max seconds for entire pipeline (Kimi can take 8+ min)
+
+
+def _poll_delay(elapsed: float) -> float:
+    """Seconds before the next status poll, *elapsed* seconds in.
+
+    Fine at first, then ``POLL_INTERVAL``: a mock-CLI task ends in well
+    under a second, and a flat 3s poll made each one cost 3s (the mock
+    job waited ~30 of them); a model's run takes minutes, where 3s is
+    plenty.
+    """
+    return 0.25 if elapsed < 10 else POLL_INTERVAL
+
 
 _logger = logging.getLogger('e2e')
 
@@ -366,7 +379,7 @@ def poll_task_status(
         if fail_statuses and status in fail_statuses:
             return data
 
-        time.sleep(POLL_INTERVAL)
+        time.sleep(_poll_delay(time.time() - start))
 
     # Best-effort: a stop failure must not mask the TimeoutError.
     # Observed in CI (PR #181 e2e run 41162900220): the timed-out
@@ -609,10 +622,14 @@ def answers_claimed(task_id: str) -> bool:
     return (_ANSWER_CLAIMS / task_id).exists()
 
 
-def _auto_answer_listener(base_url: str, stop: threading.Event) -> None:
+def _auto_answer_listener(
+    base_url: str, stop: threading.Event, live: dict
+) -> None:
     """Answer every pending agent question on the server at *base_url*.
 
     Thread body for :func:`start_auto_answer`; exits when *stop* is set.
+    The open event stream is kept in ``live['resp']`` so the shutdown
+    can cut a read that is blocked waiting for the next event.
     """
     sse_client = httpx.Client(timeout=None)
     answer_client = httpx.Client(timeout=30)
@@ -634,6 +651,9 @@ def _auto_answer_listener(base_url: str, stop: threading.Event) -> None:
             with sse_client.stream(
                 'GET', f'{base_url}/api/sse', timeout=PIPELINE_TIMEOUT
             ) as resp:
+                live['resp'] = resp
+                if stop.is_set():
+                    break
                 for line in resp.iter_lines():
                     if stop.is_set():
                         break
@@ -711,16 +731,37 @@ def start_auto_answer(base_url: str) -> Callable[[], None]:
     out. Same thread, same loop, one per server.
     """
     stop = threading.Event()
+    live: dict = {}
     thread = threading.Thread(
-        target=_auto_answer_listener, args=(base_url, stop), daemon=True
+        target=_auto_answer_listener,
+        args=(base_url, stop, live),
+        daemon=True,
     )
     thread.start()
 
     def _shutdown() -> None:
         stop.set()
+        # The listener sits in a blocking read of the event stream and
+        # sees ``stop`` only when the next event arrives — the server
+        # pings every 30s, so every shutdown used to wait out the whole
+        # join timeout (5s per owned server). Shutting the socket down
+        # ends that read now (closing the client does not wake a recv).
+        _cut_stream(live.get('resp'))
         thread.join(timeout=5)
 
     return _shutdown
+
+
+def _cut_stream(resp: httpx.Response | None) -> None:
+    """Shut down the socket under an open streaming response."""
+    stream = resp.extensions.get('network_stream') if resp else None
+    sock = stream.get_extra_info('socket') if stream else None
+    if sock is None:
+        return
+    try:
+        sock.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass  # already closed: the read has ended on its own
 
 
 @contextmanager

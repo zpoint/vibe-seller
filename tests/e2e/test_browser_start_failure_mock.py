@@ -118,16 +118,25 @@ class TestTerminalStartFailureStopsTheAgent:
         # line is written AFTER the agent stop completes (it audits
         # the completed stop), which trails the task's FAILED flip by
         # the stop's graceful-interrupt window — so poll for it
-        # briefly rather than reading once.
+        # briefly rather than reading once. The line must name THIS
+        # task: the log is the shared server's, written by every
+        # worker's tests at once.
         if SERVER_LOG and os.path.isfile(SERVER_LOG):
             deadline = time.time() + 20.0
             while time.time() < deadline:
-                log = open(
-                    SERVER_LOG, encoding='utf-8', errors='replace'
-                ).read()
-                if 'terminal browser-start failure' in log:
+                lines = _terminal_stop_lines(SERVER_LOG, task_id)
+                if lines:
                     break
                 time.sleep(1.0)
-            assert 'terminal browser-start failure' in log, (
-                'the terminal-stop log line is missing'
+            assert lines, (
+                f'the terminal-stop log line for task {task_id} is missing'
             )
+
+
+def _terminal_stop_lines(path: str, task_id: str) -> list[str]:
+    with open(path, encoding='utf-8', errors='replace') as f:
+        return [
+            line
+            for line in f
+            if 'terminal browser-start failure' in line and task_id in line
+        ]

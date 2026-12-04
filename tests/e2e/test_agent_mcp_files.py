@@ -29,12 +29,13 @@ import time
 import httpx
 import pytest
 
-from tests.e2e.conftest import BASE_URL
-from tests.e2e.e2e_helpers import admin_credentials, create_store, run_tag
+from tests.e2e import e2e_helpers
+from tests.e2e.e2e_helpers import create_store, run_tag
 from tests.e2e.mock_cli import (
     OUTPUT_FILES_MARKER,
     OUTPUT_PNG,
 )
+from tests.e2e.own_server import owned_agent_stack
 from tests.e2e.test_agent_mcp import McpClient, wait_for_terminal, wait_until
 
 logger = logging.getLogger(__name__)
@@ -53,24 +54,18 @@ pytestmark = [pytest.mark.e2e]
 _PNG = b'\x89PNG\r\n\x1a\n' + b'\x00\x01\x02fake-png-body' * 8
 
 
-def _vision_fake() -> bool:
-    """Whether the server runs fake vision mode (``VISION_FAKE=1``, as
-    the e2e CI lanes set it). Without it the generate call would hit a
-    real image API and the gate tests would hang, not fail."""
-    try:
-        probe = httpx.Client(timeout=10, trust_env=False)
-        probe.post(f'{BASE_URL}/api/auth/login', json=admin_credentials())
-        cfg = probe.get(f'{BASE_URL}/api/vision/config')
-        probe.close()
-        return bool(cfg.json().get('fake'))
-    except Exception:  # noqa: BLE001 - a probe must never fail a run
-        return False
-
-
-requires_fake_vision = pytest.mark.skipif(
-    not _vision_fake(),
-    reason='the image gate needs a VISION_FAKE=1 server',
-)
+@pytest.fixture(scope='module', autouse=True)
+def own_stack(tmp_path_factory):
+    """This module turns the server-wide auth switch on, so it owns its
+    server (see ``test_agent_mcp.own_stack``). Fake vision is part of
+    it: without ``VISION_FAKE=1`` the image gate's generate call would
+    reach a real image API and hang, not fail."""
+    with owned_agent_stack(
+        tmp_path_factory,
+        'agent-mcp-files',
+        env={'MOCK_CLI': MOCK_CLI, 'VISION_FAKE': '1'},
+    ) as server:
+        yield server
 
 
 def _attachment(filename: str, mime: str, data: bytes) -> dict:
@@ -89,12 +84,12 @@ def api_token(api_client):
     """A minted token, with auth ON for the module (mirrors
     test_agent_mcp)."""
     resp = api_client.put(
-        f'{BASE_URL}/api/settings', json={'auth_required': 'true'}
+        f'{e2e_helpers.BASE_URL}/api/settings', json={'auth_required': 'true'}
     )
     resp.raise_for_status()
 
     created = api_client.post(
-        f'{BASE_URL}/api/auth/tokens',
+        f'{e2e_helpers.BASE_URL}/api/auth/tokens',
         json={'name': 'e2e-mcp-files', 'expires_in_days': 1},
     )
     created.raise_for_status()
@@ -102,9 +97,12 @@ def api_token(api_client):
     try:
         yield {'token': body['token'], 'id': body['id']}
     finally:
-        api_client.delete(f'{BASE_URL}/api/auth/tokens/{body["id"]}')
+        api_client.delete(
+            f'{e2e_helpers.BASE_URL}/api/auth/tokens/{body["id"]}'
+        )
         api_client.put(
-            f'{BASE_URL}/api/settings', json={'auth_required': 'false'}
+            f'{e2e_helpers.BASE_URL}/api/settings',
+            json={'auth_required': 'false'},
         )
 
 
@@ -378,7 +376,6 @@ class TestAttachments:
 # ── the image confirm gate (fake vision) ─────────────
 
 
-@requires_fake_vision
 class TestImageConfirmGate:
     """The gate end to end: a generate call parks on a card, wait_task
     surfaces it, and confirm resolves it with the operator's edit.
@@ -388,13 +385,19 @@ class TestImageConfirmGate:
     BLOCKS until the decision arrives, so it runs on a side thread.
     """
 
+    @pytest.fixture(autouse=True)
+    def _fake_vision(self, api_client):
+        """The module's server runs fake vision (``own_stack``)."""
+        cfg = api_client.get(f'{e2e_helpers.BASE_URL}/api/vision/config')
+        assert cfg.json().get('fake'), cfg.text
+
     def _generate_async(self, api_client, task_id: str, body: dict):
         response: dict = {}
 
         def _post():
             try:
                 r = api_client.post(
-                    f'{BASE_URL}/api/tasks/{task_id}/image/generate',
+                    f'{e2e_helpers.BASE_URL}/api/tasks/{task_id}/image/generate',
                     json=body,
                     timeout=120,
                 )
