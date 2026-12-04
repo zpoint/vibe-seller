@@ -59,7 +59,7 @@ description: 第一次使用：配置 AI、新建店铺、创建第一个任务�
 !!! warning "用紫鸟的话，先开通权限"
     紫鸟要先由主账号（BOSS 账号）在紫鸟官网开通两项权限，否则会绑定失败。怎么开通见 [紫鸟：开通前提](ziniao.md#开通前提开发者模式与-webdriver-登录)。
 
-其他防关联浏览器也各有要先准备的东西（比如 AdsPower 要付费套餐和 API Key）。每种浏览器要填什么、有什么区别，见 [浏览器](browsers.md)。
+每种浏览器要填什么、有什么区别，见 [浏览器](browsers.md)。
 
 ![演示：新建店铺](images/setup_store_zh.gif)
 

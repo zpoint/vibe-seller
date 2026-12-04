@@ -6,7 +6,7 @@ description: Deployment and data — running on a cloud server, what happens to 
 
 ## Can I run it on a cloud server?
 
-Yes — you just have to solve the browser/GUI part yourself. Vibe Seller runs fine on a headless server; Ziniao and other anti-detect browsers (and the Chrome backend, if you want to watch it work) needs somewhere to render into: a virtual display (Xvfb), a cloud desktop VM, or VNC into a real GUI session all work.
+Yes — you just have to solve the browser/GUI part yourself. Vibe Seller runs fine on a headless server; Ziniao and other anti-detect browsers (and the Chrome backend, if you want to watch it work) need somewhere to render into: a virtual display (Xvfb), a cloud desktop VM, or VNC into a real GUI session all work.
 
 The simpler common setup is a small always-on machine in the office — a Mac mini, a mini-PC running WSL, a spare laptop — that the team reaches over the LAN. Auto-start on boot and crash-restart are set up in [Installation](install.md#keep-it-running-around-the-clock).
 

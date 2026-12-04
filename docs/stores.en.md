@@ -25,12 +25,13 @@ Click "**+ New Store**" in the left sidebar of the home page. Type a "**Store Na
 - "**Chrome**" — no extra software needed. To route it through a proxy, tick "**Use proxy**" and fill "**Proxy Server**" (e.g. `http://127.0.0.1:7890`) and "**Proxy Bypass**" (e.g. `.amazon.com,.google.com`); the hint reads "Route browser traffic through a proxy". A proxy that needs a login is written `http://user:password@host:port`; `socks5://host:port` works too. With no proxy filled in, the browser follows this computer's system proxy.
 - "**Ziniao (Browser Backend)**" — bind the Ziniao side in the same form: click "**+**" to open "**Add Ziniao Account**", fill "**Company**", "**Username**" and "**Password**" and save. Then select the account under "**Select Ziniao account...**" — the profiles under that account load on their own ("Loading store profiles...") — and pick the one this store should use under "**Select store profile...**". First time with Ziniao? The admin side has to enable it once — see [Ziniao: Setup & Common Errors](ziniao.en.md).
 - "**Yuehulian (Browser Backend)**" — bind it in the same form: click "**+**", fill "**Team name**", "**Sub-account login**" and "**Password**" and save; Vibe Seller signs the client in with it and auto-loads the stores, then pick this store under "**Select a store...**". Yuehulian keeps only one account per machine (the account row has a single "+"; filling it again overwrites). Download, team-account creation, switching accounts and errors: [Yuehulian: Setup Guide](yuehulian.en.md).
+- "**AdsPower**", "**Wenmai**", "**BitBrowser**", "**HubStudio**" (Browser Backend) — bind them in the same form: click "**+**", enter its login, then pick this store. What each one needs, and what to turn on first: [AdsPower](adspower.en.md) · [Wenmai](wenmai.en.md) · [BitBrowser](bitbrowser.en.md) · [HubStudio](hubstudio.en.md).
 
 ![New store form](images/setup_store_en.png)
 
 ![Demo: bind a store](images/setup_store_en.gif)
 
-Other anti-detect browsers' passwords and API keys are encrypted on this machine too. The Ziniao password is encrypted before it's saved, and only an admin can get it back out through "**Edit Ziniao Account**". Where credentials live, who can see them, and what to do about "The stored password can't be decrypted on this machine…": [Where the credentials are stored](ziniao.en.md#where-the-credentials-are-stored).
+The Ziniao password is encrypted before it's saved, and only an admin can get it back out through "**Edit Ziniao Account**". Where credentials live, who can see them, and what to do about "The stored password can't be decrypted on this machine…": [Where the credentials are stored](ziniao.en.md#where-the-credentials-are-stored).
 
 Then hit "**Create**". From here on, the store's browser opens by itself when the AI runs a task for it — you never have to start it.
 
