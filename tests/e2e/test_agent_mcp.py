@@ -22,9 +22,10 @@ import time
 
 import pytest
 
-from tests.e2e.conftest import BASE_URL
+from tests.e2e import e2e_helpers
 from tests.e2e.e2e_helpers import create_store, run_tag
 from tests.e2e.mcp_client import McpClient
+from tests.e2e.own_server import owned_agent_stack
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,19 @@ if not MOCK_CLI:
     )
 
 pytestmark = [pytest.mark.e2e]
+
+
+@pytest.fixture(scope='module', autouse=True)
+def own_stack(tmp_path_factory):
+    """This module turns the server-wide auth switch on and asserts on
+    it, so it owns its server: on the shared one, another worker's
+    module would flip the switch under it."""
+    with owned_agent_stack(
+        tmp_path_factory,
+        'agent-mcp',
+        env={'MOCK_CLI': MOCK_CLI, 'VISION_FAKE': '1'},
+    ) as server:
+        yield server
 
 
 # The toolset the endpoint must expose. A literal, so a rename on the
@@ -92,17 +106,17 @@ ASK_QUESTION = 'Which marketplaces should I audit? (free-text-e2e)'
 def api_token(api_client):
     """Turn auth on, mint a token, hand it over — and clean up after.
 
-    Auth is a server-wide switch and the token is a live credential, so
-    both are undone when the module finishes: the other e2e modules in
-    the same run expect the seeded admin to work without one.
+    Auth is a server-wide switch, which is why the server is this
+    module's own (``own_stack``); the token is a live credential, so
+    both are still undone when the module finishes.
     """
     resp = api_client.put(
-        f'{BASE_URL}/api/settings', json={'auth_required': 'true'}
+        f'{e2e_helpers.BASE_URL}/api/settings', json={'auth_required': 'true'}
     )
     resp.raise_for_status()
 
     created = api_client.post(
-        f'{BASE_URL}/api/auth/tokens',
+        f'{e2e_helpers.BASE_URL}/api/auth/tokens',
         json={'name': 'e2e-mcp', 'expires_in_days': 1},
     )
     created.raise_for_status()
@@ -113,9 +127,12 @@ def api_token(api_client):
     try:
         yield {'token': token, 'id': body['id']}
     finally:
-        api_client.delete(f'{BASE_URL}/api/auth/tokens/{body["id"]}')
+        api_client.delete(
+            f'{e2e_helpers.BASE_URL}/api/auth/tokens/{body["id"]}'
+        )
         api_client.put(
-            f'{BASE_URL}/api/settings', json={'auth_required': 'false'}
+            f'{e2e_helpers.BASE_URL}/api/settings',
+            json={'auth_required': 'false'},
         )
 
 
@@ -138,7 +155,7 @@ def store_id(api_client, api_token):
     # server must not collide with the first one's store.
     store = create_store(api_client, f'mcp-e2e-{run_tag()}')
     yield store['id']
-    api_client.delete(f'{BASE_URL}/api/stores/{store["id"]}')
+    api_client.delete(f'{e2e_helpers.BASE_URL}/api/stores/{store["id"]}')
 
 
 def wait_until(
@@ -504,7 +521,7 @@ class TestMcpTokenLifecycle:
     def test_revoked_token_is_refused(self, mcp, api_client):
         """Revoking a token really cuts it off — even with auth on."""
         created = api_client.post(
-            f'{BASE_URL}/api/auth/tokens',
+            f'{e2e_helpers.BASE_URL}/api/auth/tokens',
             json={'name': 'e2e-mcp-to-revoke', 'expires_in_days': 1},
         )
         created.raise_for_status()
@@ -516,7 +533,7 @@ class TestMcpTokenLifecycle:
             assert result['ok'], result['text']
 
             revoked = api_client.delete(
-                f'{BASE_URL}/api/auth/tokens/{body["id"]}'
+                f'{e2e_helpers.BASE_URL}/api/auth/tokens/{body["id"]}'
             )
             revoked.raise_for_status()
 
