@@ -20,6 +20,7 @@ whole pipeline: stdio MCP → API → backend stream → DB → UI.
 """
 
 import os
+import re
 import time
 
 import httpx
@@ -145,8 +146,22 @@ class TestT1EachTurnKeepsItsReport:
         page.get_by_text('Report first', exact=True).click()
         expect(cell('first')).to_be_visible(timeout=20_000)
 
-        # The generated files are one line until opened.
-        files = page.get_by_role('button', name='Generated Files')
+        # Each report is its card's own text: the declared report file is
+        # not listed again under the card (no row, no second rendering).
+        cards = page.get_by_test_id('result-card')
+        expect(cards).to_have_count(2)
+        for n in range(2):
+            expect(cards.nth(n).get_by_test_id('turn-file-row')).to_have_count(
+                0
+            )
+            expect(cards.nth(n)).not_to_have_attribute(
+                'data-file-count', re.compile('.')
+            )
+
+        # The working files are one line until opened.
+        files = page.get_by_role(
+            'button', name=re.compile('files the AI made while working')
+        )
         expect(files).to_have_attribute('aria-expanded', 'false')
         # The transcript names the file too; this is the file list's link.
         link = page.locator(

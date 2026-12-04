@@ -76,7 +76,8 @@ export function addLiveResult(
  * stream alike; a later turn's files never join an earlier card (the
  * search stops at the user's message). With no result card in the turn
  * (its text was empty), the files get a card of their own with no text.
- * A row with no usable entry adds nothing.
+ * The declared report is left out (it is the card's text); a row with no
+ * other usable entry adds nothing.
  */
 export function appendTurnFiles(
   items: ConversationItem[],
@@ -84,7 +85,10 @@ export function appendTurnFiles(
   id: string,
   timestamp: string,
 ): ConversationItem[] {
-  const turnFiles = parseTurnFiles(content)
+  // The turn's declared report (``result_file``) is the result card's own
+  // text: rendered there in full, so it is not listed again under it. It
+  // stays downloadable with the task's working files.
+  const turnFiles = parseTurnFiles(content).filter(f => !f.report)
   if (turnFiles.length === 0) return items
   for (let n = items.length - 1; n >= 0; n--) {
     const it = items[n]

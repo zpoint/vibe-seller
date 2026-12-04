@@ -131,38 +131,40 @@ function TaskFiles({ taskId }: { taskId: string }) {
 
   if (!loaded || files.length === 0) return null
 
-  // The same card, label and Show/Hide as a folded report (ResultCard),
-  // so the two read as one design; the ZIP download stays on the line.
+  // A thin divider line, not a card: these are the AI's working files, not
+  // the answer, so they sit under it as one quiet line until opened. The
+  // ZIP download appears with the list.
   return (
-    <div className={`mt-3 bg-white rounded-2xl border border-gray-200 shadow-sm ${open ? 'p-5 sm:p-6' : 'px-5 py-3'}`}>
-      <div className={`flex items-center gap-2 ${open ? 'mb-3' : ''}`}>
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(o => !o)}
-          className="flex-1 min-w-0 flex items-center gap-2 text-left"
-        >
-          <span className="w-1.5 h-1.5 rounded-full bg-gray-400 shrink-0" />
-          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500 shrink-0">
-            {t('tasks.generatedFiles', 'Generated Files')}
-          </span>
-          <span className="text-[15px] font-medium text-gray-800 truncate min-w-0">
-            {t('tasks.fileCount', { count: files.length })}
-          </span>
-          <span className="ml-auto text-xs text-indigo-500 hover:text-indigo-700 shrink-0">
-            {open ? t('tasks.hideResult') : `${t('tasks.viewResult')} ›`}
-          </span>
-        </button>
-        <span className="text-gray-200 shrink-0">|</span>
-        <a
-          href={`/api/tasks/${taskId}/files-zip`}
-          download
-          className="text-xs text-indigo-500 hover:text-indigo-700 shrink-0"
-        >
-          {t('tasks.downloadZip', 'Download All (ZIP)')}
-        </a>
-      </div>
-      {open && <TaskFileTree taskId={taskId} files={files} />}
+    <div data-testid="task-files" className="mt-4">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(o => !o)}
+        className="group w-full flex items-center gap-3 text-left"
+      >
+        <span className="shrink-0 text-xs text-gray-400 group-hover:text-gray-600">
+          {t('tasks.workFiles', { count: files.length })}
+        </span>
+        <span className="h-px flex-1 bg-gray-200" />
+        {/* The same Show/Hide, on the right, as every card's header. */}
+        <span className="shrink-0 text-xs text-indigo-500 group-hover:text-indigo-700">
+          {open ? t('tasks.hideResult') : `${t('tasks.viewResult')} ›`}
+        </span>
+      </button>
+      {open && (
+        <div className="mt-2 px-1">
+          <div className="flex justify-end mb-1">
+            <a
+              href={`/api/tasks/${taskId}/files-zip`}
+              download
+              className="text-xs text-indigo-500 hover:text-indigo-700"
+            >
+              {t('tasks.downloadZip')}
+            </a>
+          </div>
+          <TaskFileTree taskId={taskId} files={files} />
+        </div>
+      )}
     </div>
   )
 }

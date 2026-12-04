@@ -56,9 +56,9 @@ same chat — no new task needed:
 - “Put it in an Excel workbook, one sheet per month.”
 
 The task also shows up on the Vibe Seller **Tasks** page, just like one you
-created by hand. Open it to see the run and the result; the **Generated Files**
-panel at the bottom holds the 3 downloaded reports — download one, or take
-everything with **Download All (ZIP)**.
+created by hand. Open it to see the run and the result; open the **N files the
+AI made while working** line at the bottom for the 3 downloaded reports —
+download one, or take everything with **Download All (ZIP)**.
 
 ## FAQ
 

@@ -274,9 +274,8 @@
     "actionFailed": "操作未完成：{{error}}",
     "actionTimeout": "服务器未及时响应，操作可能没有生效。请刷新查看任务的当前状态。",
     "loadingConversation": "正在加载对话…",
-    "generatedFiles": "生成的文件",
     "downloadZip": "全部下载（ZIP）",
-    "fileCount_other": "{{count}} 个文件"
+    "workFiles_other": "任务过程中 AI 生成了 {{count}} 个文件"
   },
   "runMode": {
     "label": "执行模式",

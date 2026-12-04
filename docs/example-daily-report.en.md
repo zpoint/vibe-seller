@@ -74,8 +74,8 @@ list.
 ![The finished run: last month's revenue, orders, refunds, an anomaly, the CSVs, posted to the Ops group](images/example-report-result_en.png)
 
 At the same time the WeCom group gets the summary with those CSVs under it. You
-can also take them from the **Generated Files** panel at the bottom of the task,
-or click **Download All (ZIP)**.
+can also open the **N files the AI made while working** line at the bottom of
+the task and take them from there, or click **Download All (ZIP)**.
 
 ## Where the files live
 
