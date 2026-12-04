@@ -164,13 +164,14 @@ function FileCard({ file }: { file: TurnFile }) {
  *  it in the same box (a no-preview file is the row alone). */
 function SingleFile({ file, onPreview }: { file: TurnFile; onPreview: (f: TurnFile) => void }) {
   const { t } = useTranslation()
-  const { gone, preview, cut } = useFilePreview(file)
+  const { kind, gone, preview, cut } = useFilePreview(file)
   return (
     <div data-testid="turn-file" data-file-name={file.name} data-unavailable={gone ? 'true' : undefined}>
       <FileRow file={file} onPreview={onPreview} gone={gone} />
       {preview && (
         <div className="border-t border-gray-100 px-2.5 pt-3 pb-2">
-          {preview}
+          {/* An image keeps a thumbnail's size; full size is a click away. */}
+          {kind === 'image' ? <div className="max-w-sm">{preview}</div> : preview}
           {cut && <div className="mt-1 text-[11px] text-gray-400">{t('turnFiles.previewCut')}</div>}
         </div>
       )}
