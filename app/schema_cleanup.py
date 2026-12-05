@@ -11,11 +11,14 @@ the current schema. Idempotent: a missing table or column is skipped.
 The one piece of dropped data that is still worth something is carried
 over first: the per-link email watermark the first releases kept on
 ``store_email_links`` seeds the mailbox's own ``sync_state`` (see
-:func:`seed_email_sync_state`) before those columns go.
+:func:`seed_email_sync_state`) before those columns go. The retired
+``data/screenshots/`` folder goes too (:func:`remove_screenshots_dir`).
 """
 
 import json
 import logging
+from pathlib import Path
+import shutil
 
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.schema import CreateTable
@@ -94,19 +97,44 @@ def seed_email_sync_state(legacy: dict[str, dict]) -> int:
     """
     seeded = 0
     for account_id, entry in legacy.items():
-        init_email_db(account_id)
-        if get_sync_state(account_id, 'INBOX'):
+        # One broken mailbox DB (corrupt, locked) must not stop the boot:
+        # it could not be seeded anyway, and its sync starts fresh.
+        try:
+            init_email_db(account_id)
+            if get_sync_state(account_id, 'INBOX'):
+                continue
+            update_sync_state(
+                account_id,
+                'INBOX',
+                watermark_date=entry['watermark'],
+                seen_message_ids=entry['seen'],
+            )
+        except Exception:
+            logger.exception(
+                'Could not seed email sync state for mailbox %s', account_id
+            )
             continue
-        update_sync_state(
-            account_id,
-            'INBOX',
-            watermark_date=entry['watermark'],
-            seen_message_ids=entry['seen'],
-        )
         seeded += 1
     if seeded:
         logger.info('Seeded email sync state for %d mailbox(es)', seeded)
     return seeded
+
+
+def remove_screenshots_dir(home: Path) -> None:
+    """Delete the retired ``data/screenshots/`` folder, if it is there.
+
+    Nothing has written or served it since the screenshot table went.
+    Synchronous file I/O: call it off the event loop. A folder that
+    cannot be removed is logged and left; it never stops the boot.
+    """
+    folder = home / 'data' / 'screenshots'
+    if not folder.exists():
+        return
+    try:
+        shutil.rmtree(folder)
+        logger.info('Removed the retired screenshots folder')
+    except OSError:
+        logger.exception('Could not remove %s', folder)
 
 
 def drop_legacy_schema(conn) -> None:

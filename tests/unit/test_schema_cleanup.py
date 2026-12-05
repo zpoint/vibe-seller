@@ -266,3 +266,46 @@ async def test_a_fresh_database_boots_unchanged(tmp_path, email_dir):
     await _boot(path, tmp_path)
     assert _schema(path) == first
     assert not email_dir.exists() or not any(email_dir.iterdir())
+
+
+async def test_a_broken_mailbox_db_does_not_stop_the_boot(tmp_path, email_dir):
+    """One corrupt mailbox DB is logged and skipped; the others are
+    seeded and the retired columns still go."""
+    path = tmp_path / 'vibe_seller.db'
+    _old_db(path)
+    con = sqlite3.connect(path)
+    con.executescript("""
+        INSERT INTO email_accounts (id, email, encrypted_password,
+            imap_host, imap_port, use_ssl, smtp_use_tls, allow_send,
+            created_by, created_at, updated_at)
+          VALUES ('a2', 'two@example.com', 'x', 'imap.example.com', 993,
+            1, 1, 1, 'u1', 'x', 'x');
+        INSERT INTO store_email_links (id, store_id, email_account_id,
+            watermark_date, created_at)
+          VALUES ('l2', 's1', 'a2', '2026-01-07T00:00:00', 'x');
+    """)
+    con.commit()
+    con.close()
+    email_dir.mkdir(parents=True, exist_ok=True)
+    (email_dir / 'email_a1.db').write_bytes(b'this is not a database' * 64)
+
+    await _boot(path, tmp_path)
+
+    assert email_db.get_sync_state('a2', 'INBOX')['watermark_date'] == (
+        '2026-01-07T00:00:00'
+    )
+    for column in ('watermark_date', 'last_polled_at', 'seen_message_ids'):
+        assert column not in _schema(path)['store_email_links']
+
+
+async def test_the_retired_screenshots_folder_is_removed(tmp_path, email_dir):
+    path = tmp_path / 'vibe_seller.db'
+    shots = tmp_path / 'data' / 'screenshots'
+    shots.mkdir(parents=True)
+    (shots / 'step.png').write_bytes(b'png')
+
+    await _boot(path, tmp_path)
+    assert not shots.exists()
+    # Already gone: the next boot is a no-op.
+    await _boot(path, tmp_path)
+    assert not shots.exists()

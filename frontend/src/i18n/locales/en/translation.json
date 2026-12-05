@@ -788,7 +788,6 @@
     "pendingQuestions_other": "{{count}} questions",
     "planStatus": {
       "planning": "Planning",
-      "stale": "Plan stale",
       "failed": "Plan failed",
       "ready": "Ready",
       "none": "No plan",
@@ -805,7 +804,6 @@
       "explainer": {
         "ready": "Plan approved — every run follows it.",
         "planning": "The AI is writing the plan. You'll be asked to approve it here (and in the banner at the top).",
-        "stale": "The task description changed, so the old plan is no longer used. Re-plan before the next run.",
         "failed": "Writing the plan didn't work. Try again.",
         "none": "No plan has been authored yet. Start planning to create one.",
         "pending_approval": "The AI wrote this plan. Nothing runs until you approve it. Approval never expires."

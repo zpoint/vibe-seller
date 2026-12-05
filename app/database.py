@@ -216,6 +216,7 @@ async def upgrade_schema(db_engine, home: Path) -> list[SlugAssignment]:
         )
     async with db_engine.begin() as conn:
         await conn.run_sync(schema_cleanup.drop_legacy_schema)
+    await asyncio.to_thread(schema_cleanup.remove_screenshots_dir, home)
     return await migrate_store_slugs(db_engine, home)
 
 

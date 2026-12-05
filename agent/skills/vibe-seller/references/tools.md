@@ -15,7 +15,7 @@ A token has no scopes: it can do what that user can do.
 
 Tasks move through `pending` → `queued` → `designing` → `planned` →
 `running` → `waiting` → `completed` / `failed`. A schedule has its own
-plan lifecycle: `none` → `planning` → `ready` → `stale` / `failed`.
+plan lifecycle: `none` → `planning` → `pending_approval` → `ready`, or `failed`.
 
 **The server's table is the authority.** Every task and schedule result
 carries `status_meaning` / `plan_status_meaning` and `next_actions` — the
@@ -345,8 +345,8 @@ is longer than one field's budget (`plan_truncated`,
 **`fires` is the answer to "will this run?"** It is `false` when a
 review schedule has no approved plan or the schedule is paused. A
 review schedule with no approved plan never fires — not while its plan
-is being written, waits for approval, is `failed` or (legacy) `stale`;
-those last two need a re-plan. Never
+is being written, waits for approval, or is `failed` (which needs a
+re-plan). Never
 report a schedule as "scheduled" when `fires` is `false` — say what is
 missing instead.
 

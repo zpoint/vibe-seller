@@ -770,7 +770,7 @@ Cross-store scheduling via fan-out. Two recurring task patterns:
 
 - **Fan-out logic**: `app/scheduler/fanout.py` — one task per active store per trigger, each runs like any other task (auto mode by default)
 - **Task grouping**: `Task.batch_id` UUID groups tasks from same fan-out trigger
-- **Plan authoring** (plan-mode schedules): Plan is authored once at schedule creation via a dedicated `is_plan_only` Task (user reviews + approves via the review-plan UI). The approved plan is frozen on `Schedule.plan` with `plan_status='ready'`; every subsequent fire copies it into the child task and skips planning. Editing the schedule's prompt invalidates the plan (`stale`); `/replan` authors a new one. Full lifecycle: [docs/subsystems.md § Plan-at-creation lifecycle](docs/subsystems.md#plan-at-creation-lifecycle).
+- **Plan authoring** (plan-mode schedules): Plan is authored once at schedule creation via a dedicated `is_plan_only` Task (user reviews + approves via the review-plan UI). The approved plan is frozen on `Schedule.plan` with `plan_status='ready'`; every subsequent fire copies it into the child task and skips planning. Editing a review schedule's prompt drops the approved plan and starts a new planner; nothing fires until the new plan is approved (`/replan` re-plans by hand). Full lifecycle: [docs/subsystems.md § Plan-at-creation lifecycle](docs/subsystems.md#plan-at-creation-lifecycle).
 - **No new task status**: fan-out tasks use standard lifecycle (pending → queued → designing → planned → running → completed/failed)
 - **Session reuse**: existing per-store task queue serializes fan-out tasks; browser session persists between queued tasks
 - **Frontend**: all-stores schedules shown with "All Stores" badge; child tasks grouped by store

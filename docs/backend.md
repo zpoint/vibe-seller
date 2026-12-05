@@ -7,7 +7,7 @@ Python FastAPI backend serving the REST API, managing browser sessions, and exec
 - **`main.py`** — FastAPI app setup, CORS middleware, router registration, lifespan (DB init on startup)
 - **`config.py`** — Paths (`BASE_DIR`, `DATA_DIR`, `SCREENSHOTS_DIR`, `DB_PATH`), `DATABASE_URL`, default user constants, env vars
 - **`database.py`** — SQLAlchemy async engine, session factory, `init_db()` (creates tables + seeds default user), `get_db()` dependency
-- **`schema_cleanup.py`** — the boot step that removes what older versions stored and this one does not: it drops retired tables and columns (rebuilding a table from the model where SQLite refuses `DROP COLUMN`), first seeding each mailbox's `sync_state` from the old per-link email watermark, so a database from any earlier release ends up with exactly the current schema. Idempotent; run by `upgrade_schema` on every boot
+- **`schema_cleanup.py`** — the boot step that removes what older versions stored and this one does not: it drops retired tables and columns (rebuilding a table from the model where SQLite refuses `DROP COLUMN`), first seeding each mailbox's `sync_state` from the old per-link email watermark (a mailbox whose own DB is broken is logged and skipped), and removes the retired `data/screenshots/` folder, so a database from any earlier release ends up with exactly the current schema. Idempotent; run by `upgrade_schema` on every boot
 
 ## Modules
 
