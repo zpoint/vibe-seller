@@ -124,10 +124,10 @@ describe('live (SSE)', () => {
     const [items, setItems] = useState<ConversationItem[]>([])
     useSSE({
       selectedTaskId: 't1', appView: 'tasks', selectedStoreId: null, showAllTasks: true,
-      setTasks, setSelectedTask, setSteps: vi.fn(), setScreenshots: vi.fn(),
+      setTasks, setSelectedTask,
       setAgentMessages: vi.fn(), setTodoItems: vi.fn(), setConversationItems: setItems,
       setPendingQuestions: vi.fn(), setSelectedAnswers: vi.fn(), setOtherInputs: vi.fn(),
-      setShowOtherInput: vi.fn(), setLogs: vi.fn(), questionBannerRef: { current: null },
+      setShowOtherInput: vi.fn(), questionBannerRef: { current: null },
       setScheduleTasks: vi.fn(), loadScheduleTasks: vi.fn(), loadSchedules: vi.fn(), loadTasks: vi.fn(),
     })
     return { tasks, items }

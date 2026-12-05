@@ -24,7 +24,7 @@ const QUESTION = 'Which marketplace should I check first?'
 function otherTask(task: ReturnType<typeof makeTask>, pendingQuestion = false) {
   return (url: string) => {
     if (url === `/api/tasks/${task.id}`) return task
-    if (url === `/api/tasks/${task.id}/messages` || url === `/api/tasks/${task.id}/steps`) return []
+    if (url === `/api/tasks/${task.id}/messages`) return []
     if (url === `/api/tasks/${task.id}/image/pending`) return { pending: false }
     if (url === `/api/tasks/${task.id}/questions/pending`) {
       return pendingQuestion

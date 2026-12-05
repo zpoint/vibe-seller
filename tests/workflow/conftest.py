@@ -227,7 +227,7 @@ async def test_engine(tmp_path):
     sessions open BEGIN DEFERRED under SQLite's default
     isolation, so a read in session B can snapshot before
     session A's concurrent COMMIT lands. Observed: PUT commits
-    ``plan_status='stale'`` and returns 200, then an immediate
+    ``plan_status='planning'`` and returns 200, then an immediate
     GET on a new session reads ``plan_status='ready'``. Same
     class of bug hit ``plan_status='ready'`` reads after
     FakeAgent commits.

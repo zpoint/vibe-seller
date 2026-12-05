@@ -29,7 +29,6 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import get_current_user
@@ -49,30 +48,6 @@ class DeclareReportRunRequest(BaseModel):
     # ``2026-1`` or ``last month`` is told the exact form rather than
     # silently recorded under a value the manifest cannot derive from.
     month: str | None = None
-
-
-@router.get('/{task_id}/report-declarations')
-async def list_report_declarations(
-    task_id: str,
-    db: Annotated[AsyncSession, Depends(get_db)],
-    _user: Annotated[User, Depends(get_current_user)],
-):
-    """Every report run this task has declared, oldest first."""
-    rows = (
-        await db.scalars(
-            select(ReportRunDeclaration)
-            .where(ReportRunDeclaration.task_id == task_id)
-            .order_by(ReportRunDeclaration.seq.asc())
-        )
-    ).all()
-    return [
-        {
-            'seq': row.seq,
-            'month': row.month,
-            'created_at': row.created_at,
-        }
-        for row in rows
-    ]
 
 
 @router.post('/{task_id}/report-declaration')

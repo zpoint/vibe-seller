@@ -103,5 +103,10 @@ async def test_retry_drops_the_ad_declarations(admin_client):
         await db.commit()
     r = await admin_client.post(f'/api/tasks/{task_id}/retry', json={})
     assert r.status_code == 200, r.text
-    r = await admin_client.get(f'/api/tasks/{task_id}/ad-declarations')
-    assert r.json() == []
+    async with _db.async_session() as db:
+        left = await db.scalars(
+            select(AdTaskDeclaration).where(
+                AdTaskDeclaration.task_id == task_id
+            )
+        )
+        assert left.all() == []

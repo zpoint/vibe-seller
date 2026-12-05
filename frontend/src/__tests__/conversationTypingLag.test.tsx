@@ -32,8 +32,6 @@ function stream(items: ConversationItem[]) {
         items={items}
         todoItems={[]}
         task={makeTask({ status: 'completed' })}
-        steps={[]}
-        screenshots={{}}
         pendingQuestions={null}
         selectedAnswers={{}}
         otherInputs={{}}

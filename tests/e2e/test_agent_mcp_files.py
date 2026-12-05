@@ -167,23 +167,21 @@ class TestGetTaskLog:
         assert data['messages_total'] >= 3, data['messages_total']
         roles = [m['role'] for m in data['messages']]
         assert 'user' in roles and 'result' in roles
-        # The most recent messages ride along; the flag says whether
-        # there were more.
-        assert isinstance(data['messages_truncated'], bool)
+        # The first page carries every message of this short run, and
+        # the flag says so.
+        assert data['truncated'] is False
 
-        # steps_total is honest (nothing records browser steps in this
-        # lane) and an offset past the end is an EMPTY page, not an
-        # error and not a wrapped-around one.
-        assert data['steps_total'] >= 0
+        # An offset past the end is an EMPTY page, not an error and not
+        # a wrapped-around one.
         paged = mcp.call_tool(
             'get_task_log',
             task_id=task_id,
-            offset=data['steps_total'],
+            offset=data['messages_total'],
             limit=10,
         )
         assert paged['ok'], paged['text']
-        assert paged['data']['steps'] == []
-        assert paged['data']['steps_truncated'] is False
+        assert paged['data']['messages'] == []
+        assert paged['data']['truncated'] is False
 
     def test_log_for_a_missing_task_names_it(self, mcp):
         missing = mcp.call_tool('get_task_log', task_id='no-such-task')

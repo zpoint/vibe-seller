@@ -804,10 +804,7 @@ class TestSyncNow:
                 new_callable=AsyncMock,
                 return_value=3,
             ),
-            patch(
-                'app.scheduler.email_sync.maybe_seed_sync_state',
-                new_callable=AsyncMock,
-            ),
+            patch('app.scheduler.email_sync.init_email_db'),
             patch(
                 'app.scheduler.email_sync.get_sync_state',
                 return_value={
@@ -845,10 +842,7 @@ class TestSyncNow:
                 new_callable=AsyncMock,
                 side_effect=Exception('IMAP connection refused'),
             ),
-            patch(
-                'app.scheduler.email_sync.maybe_seed_sync_state',
-                new_callable=AsyncMock,
-            ),
+            patch('app.scheduler.email_sync.init_email_db'),
             patch(
                 'app.scheduler.email_sync.get_sync_state',
                 return_value={},

@@ -4,7 +4,7 @@ import { advanceAuthGeneration, AUTH_EXPIRED_EVENT } from '../api'
 import { registerUserHash, unregisterUserHash } from '../lib/telemetry'
 import type {
   AgentMessage, AuthUser, ConversationItem, EmailAccount, Profile,
-  Schedule, Store, StagedAttachment, Task, TaskStep, TodoItem, WsStructured,
+  Schedule, Store, StagedAttachment, Task, TodoItem, WsStructured,
 } from '../types'
 
 interface PendingQuestions {
@@ -24,9 +24,6 @@ interface SessionSetterValues {
   tasks: Task[]
   tasksLoading: boolean
   selectedTask: Task | null
-  steps: TaskStep[]
-  screenshots: Record<string, string>
-  logs: string[]
   newStoreName: string
   newStoreBackend: string
   showCreateStore: boolean
@@ -126,7 +123,6 @@ export function useSessionBoundary(d: SessionBoundaryDeps) {
     s.navOpen(false)
     s.stores([]); s.selectedStore(null); s.showAllTasks(true)
     s.tasks([]); s.tasksLoading(false); s.selectedTask(null)
-    s.steps([]); s.screenshots({}); s.logs([])
     s.newStoreName(''); s.newStoreBackend('chrome'); s.showCreateStore(false)
     s.creatingStore(false); s.createStoreError('')
     s.showCreateTask(false); s.agentMessages([]); s.todoItems([])

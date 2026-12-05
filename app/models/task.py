@@ -26,11 +26,9 @@ class Task(Base):
         nullable=True,
         index=True,
     )
-    template_id: Mapped[str | None] = mapped_column(String, nullable=True)
     created_by: Mapped[str] = mapped_column(
         String, ForeignKey('users.id'), nullable=False
     )
-    assigned_to: Mapped[str | None] = mapped_column(String, nullable=True)
     title: Mapped[str] = mapped_column(String, nullable=False)
     description: Mapped[str | None] = mapped_column(SafeText, nullable=True)
     platform: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -39,7 +37,6 @@ class Task(Base):
         String, nullable=False, default='pending'
     )
     priority: Mapped[int] = mapped_column(Integer, default=0)
-    input_data: Mapped[str | None] = mapped_column(SafeText, nullable=True)
     plan: Mapped[str | None] = mapped_column(SafeText, nullable=True)
     plan_history: Mapped[str | None] = mapped_column(SafeText, nullable=True)
     # DERIVED VIEW of the outcome — what the user sees. Written ONLY
@@ -91,11 +88,6 @@ class Task(Base):
     # Snapshot of Schedule.plan_version at fire time (audit only —
     # NOT used to cascade edits onto in-flight child tasks).
     plan_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    # Retired: the post-task reflection phase is gone. Still mapped so
-    # inserts satisfy the NOT NULL column existing databases carry.
-    skip_reflection: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False
-    )
     wait_condition: Mapped[str | None] = mapped_column(SafeText, nullable=True)
     batch_id: Mapped[str | None] = mapped_column(
         String, nullable=True, index=True

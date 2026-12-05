@@ -188,27 +188,6 @@ def _as_dict(row: AdTaskDeclaration) -> dict:
     }
 
 
-@router.get('/{task_id}/ad-declarations')
-async def list_ad_declarations(
-    task_id: str,
-    db: Annotated[AsyncSession, Depends(get_db)],
-    _user: Annotated[User, Depends(get_current_user)],
-):
-    """Every declaration this task has made, oldest first.
-
-    The sequence is the task's phase history: a task that created a
-    listing and then audited its ads has two declarations, one per phase.
-    """
-    rows = (
-        await db.scalars(
-            select(AdTaskDeclaration)
-            .where(AdTaskDeclaration.task_id == task_id)
-            .order_by(AdTaskDeclaration.seq.asc())
-        )
-    ).all()
-    return [_as_dict(r) for r in rows]
-
-
 @router.post('/{task_id}/ad-declaration')
 async def declare_ad_task(
     task_id: str,

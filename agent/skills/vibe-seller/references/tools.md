@@ -52,9 +52,9 @@ Call it before creating a task so you do not duplicate work.
 
 ## get_task
 
-**Purpose.** The full state of one task: status, plan, result, error, the
-pending question, and the most recent steps. This is the call that gives
-you the facts you report.
+**Purpose.** The full state of one task: status, plan, result, error and
+the pending question. This is the call that gives you the facts you
+report.
 
 **Arguments.** `task_id` (string, required).
 
@@ -67,8 +67,6 @@ you the facts you report.
   relay.
 - `error` — why it failed, when it failed.
 - `pending_question` — the question the agent is asking, when there is one.
-- `steps` — the last few steps: what the agent did, in order. Useful for
-  progress narration, not for building results.
 
 ## wait_task
 
@@ -251,7 +249,7 @@ with `wait_task`.)
 
 **Returns.** The outcome of the stop.
 
-Stopping does not delete the task: its steps and result stay readable, so
+Stopping does not delete the task: its conversation and result stay readable, so
 you can report what it got through.
 
 ## retry_task
@@ -278,8 +276,8 @@ you click Retry.
 
 ## delete_task
 
-**Purpose.** Delete a task and everything under it — its steps, its
-messages, the files it produced and its on-disk workspace. This is the
+**Purpose.** Delete a task and everything under it — its messages, the
+files it produced and its on-disk workspace. This is the
 same delete the web UI performs, so the same rules apply: a task that
 is still designing or running must be stopped first (`stop_task`), and
 the route refuses with 409 while it is active. The check covers the
@@ -297,7 +295,7 @@ running.
 **Returns.** `ok` (bool).
 
 Deleting is not reversible. Stop the task first if you only want it to
-end — `stop_task` keeps the steps and the result readable.
+end — `stop_task` keeps the conversation and the result readable.
 
 ## read_knowledge
 
@@ -511,24 +509,23 @@ reporting that nothing is pending.
 
 ## get_task_log
 
-**Purpose.** The debug log for one task: the FULL step log, paginated,
-plus the conversation. Reach for it when `get_task` is not enough — a
-run that failed mid-way, a result you cannot explain, "what did it
-actually do".
+**Purpose.** The debug log for one task: every conversation message the
+run recorded (user, assistant, tool calls and their results, notices),
+oldest first, paginated — what the web UI shows in debug mode. Reach for
+it when `get_task` is not enough — a run that failed mid-way, a result
+you cannot explain, "what did it actually do".
 
 **Arguments.**
 
 | Name | Type | Notes |
 | --- | --- | --- |
 | `task_id` | string | Required. |
-| `offset` | int | Optional. Skip this many steps (default 0). |
-| `limit` | int | Optional. How many steps (default 100, max 500). |
-| `messages_limit` | int | Optional. How many RECENT conversation messages (default 50, max 200). |
+| `offset` | int | Optional. Skip this many messages (default 0). |
+| `limit` | int | Optional. How many messages (default 100, max 500). |
 
-**Returns.** `steps` (each with `step_index`, `name`, `action_type`,
-`status`, trimmed `description` / `result` / `error`, timestamps),
-`steps_total` and `steps_truncated` for paging; `messages` (role +
-trimmed content), `messages_total`, `messages_truncated`.
+**Returns.** `messages` (each with `id`, `role`, trimmed `content`,
+`created_at`), `messages_total`, `offset` and `truncated` (more messages
+follow this page).
 
 ## task_files
 

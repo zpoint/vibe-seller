@@ -122,7 +122,7 @@ PLAINTEXT_FIELDS = frozenset({
     # StoreEmailLinkResponse
     'store_id',
     'email_account_id',
-    'watermark_date',
+    # sync_now's result: when the mailbox was last pulled.
     'last_polled_at',
     # ChatBotResponse / ChatBotSummary. ``security_mode`` names WHICH
     # of the platform's security settings a bot uses ('sign',

@@ -1,5 +1,4 @@
 export { StatusBadge } from './StatusBadge'
-export { StepIcon } from './StepIcon'
 export { CollapsibleSection } from './CollapsibleSection'
 export { LanguageSwitcher } from './LanguageSwitcher'
 export { WsFileItem } from './WsFileItem'

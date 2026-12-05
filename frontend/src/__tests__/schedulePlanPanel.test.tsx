@@ -238,28 +238,6 @@ describe('SchedulePlanPanel', () => {
     })
   })
 
-  describe('state: stale', () => {
-    beforeEach(() => {
-      mockGet.mockResolvedValue({
-        plan_status: 'stale',
-        plan_version: 1,
-        plan_text: '## prior plan',
-        plan_error: null,
-        current_planning_task_id: null,
-        planning_task_history: [],
-      })
-    })
-
-    it('shows Re-plan CTA; prior plan text available behind toggle', async () => {
-      renderPanel(sched({ plan_status: 'stale', plan: '## prior plan' }))
-      const btn = await screen.findByTestId('plan-replan')
-      expect(btn.textContent).toContain('Re-plan')
-      const toggle = await screen.findByTestId('plan-toggle')
-      fireEvent.click(toggle)
-      await screen.findByTestId('plan-markdown')
-    })
-  })
-
   describe('state: failed', () => {
     beforeEach(() => {
       mockGet.mockResolvedValue({

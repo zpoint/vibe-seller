@@ -18,11 +18,14 @@ import json
 import types
 
 import pytest
+from sqlalchemy import select
 
 from app.agent_mcp.registry import tool_definitions
 from app.config import VIBE_SELLER_DIR
+import app.database as _db
 from app.deliverables.manifest import derive_manifest, month_before
 from app.mcp_tool_schemas import TOOLS
+from app.models.report_declaration import ReportRunDeclaration
 from tests.workflow.conftest import wait_for_task
 from tests.workflow.fake_agent import FakeAgentScenario
 
@@ -144,6 +147,19 @@ async def _monthly_ledger(admin_client, task_id, month):
     return next(d.relpath for d in entries if 'MonthlyTransaction' in d.relpath)
 
 
+async def _declared(task_id) -> list[dict]:
+    """The task's report-run declarations as stored, oldest first."""
+    async with _db.async_session() as db:
+        rows = (
+            await db.scalars(
+                select(ReportRunDeclaration)
+                .where(ReportRunDeclaration.task_id == task_id)
+                .order_by(ReportRunDeclaration.seq)
+            )
+        ).all()
+    return [{'seq': r.seq, 'month': r.month} for r in rows]
+
+
 class TestDeclaringAMonthlyRun:
     async def test_a_declared_run_is_accepted_and_reads_back(
         self, admin_client, install_fake_agent
@@ -162,8 +178,9 @@ class TestDeclaringAMonthlyRun:
             'MonthlyTransaction.csv' in p for p in body['expected_files']
         ), body
 
-        r = await admin_client.get(f'/api/tasks/{task_id}/report-declarations')
-        assert [d['month'] for d in r.json()] == [_reporting_month()]
+        assert [d['month'] for d in await _declared(task_id)] == [
+            _reporting_month()
+        ]
         gate.set()
         await wait_for_task(admin_client, task_id)
 
@@ -215,8 +232,7 @@ class TestDeclaringAMonthlyRun:
         assert r.status_code == 200, r.text
         assert r.json()['seq'] == 2
 
-        r = await admin_client.get(f'/api/tasks/{task_id}/report-declarations')
-        rows = r.json()
+        rows = await _declared(task_id)
         assert [d['seq'] for d in rows] == [1, 2]
         assert [d['month'] for d in rows] == [_reporting_month(), '2025-06']
         gate.set()
@@ -281,8 +297,7 @@ class TestTheServerPicksTheAllowedMonths:
         assert r.status_code == 400, r.text
         assert 'store' in r.json()['detail']
         # Nothing was recorded, so nothing will be checked later.
-        r = await admin_client.get(f'/api/tasks/{task_id}/report-declarations')
-        assert r.json() == []
+        assert await _declared(task_id) == []
 
 
 class TestTheSubmitFollowsTheDeclaration:
@@ -441,8 +456,7 @@ class TestARetriedRunStartsUncommitted:
 
         # …and the DB side that makes it true: the old run's declarations
         # went with its messages and its files.
-        r = await admin_client.get(f'/api/tasks/{task_id}/report-declarations')
-        assert r.json() == [], r.text
+        assert await _declared(task_id) == []
 
         second_run.set()
         await wait_for_task(admin_client, task_id)

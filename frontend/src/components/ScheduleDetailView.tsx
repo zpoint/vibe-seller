@@ -55,9 +55,7 @@ export function ScheduleDetailView({
   // server's fire rule). A prompt edit clears the approved plan.
   const needsPlan = schedule.plan_mode && !schedule.is_system
   const hasApprovedPlan =
-    !!schedule.plan &&
-    schedule.plan_status !== 'stale' &&
-    schedule.plan_status !== 'none'
+    !!schedule.plan && schedule.plan_status !== 'none'
   const notReady = needsPlan && !hasApprovedPlan
   const triggerDisabled = hasProgressingScheduleTask || notReady
   const triggerTitle = notReady

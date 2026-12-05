@@ -241,8 +241,8 @@ def _patched(proc, insp):
 
 
 _CREDS = {
-    'yuehulian_team': 't',
-    'yuehulian_account': 'a',
+    'yuehulian_team_name': 't',
+    'yuehulian_subaccount': 'a',
     'yuehulian_password': 'p',
 }
 

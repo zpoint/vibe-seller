@@ -43,9 +43,12 @@ def _fake_client(*, logged_in=True, stores=None, raise_cnr=False):
 
 def _patch(fake, platform='windows'):
     return (
-        mock.patch('app.routers.yuehulian.get_platform', return_value=platform),
         mock.patch(
-            'app.routers.yuehulian.RealYuehulianClient', return_value=fake
+            'app.routers.browser_vendors.get_platform', return_value=platform
+        ),
+        mock.patch(
+            'app.browser.adapters.yuehulian.RealYuehulianClient',
+            return_value=fake,
         ),
     )
 
@@ -56,7 +59,7 @@ async def test_lists_stores_when_logged_in(admin_client):
     )
     p1, p2 = _patch(fake)
     with p1, p2:
-        r = await admin_client.get('/api/yuehulian/stores')
+        r = await admin_client.get('/api/browser-vendors/yuehulian/stores')
     assert r.status_code == 200
     body = r.json()
     assert [s['name'] for s in body] == ['store-a', 'store-b']
@@ -67,7 +70,7 @@ async def test_login_required_is_its_own_status(admin_client):
     fake = _fake_client(logged_in=False)
     p1, p2 = _patch(fake)
     with p1, p2:
-        r = await admin_client.get('/api/yuehulian/stores')
+        r = await admin_client.get('/api/browser-vendors/yuehulian/stores')
     assert r.status_code == 502
     assert json.loads(r.json()['detail'])['status'] == 'login_required'
 
@@ -76,7 +79,7 @@ async def test_client_not_running_is_its_own_status(admin_client):
     fake = _fake_client(raise_cnr=True)
     p1, p2 = _patch(fake)
     with p1, p2:
-        r = await admin_client.get('/api/yuehulian/stores')
+        r = await admin_client.get('/api/browser-vendors/yuehulian/stores')
     assert r.status_code == 502
     assert json.loads(r.json()['detail'])['status'] == 'client_not_running'
 
@@ -85,14 +88,14 @@ async def test_unsupported_platform_is_rejected(admin_client):
     fake = _fake_client()
     p1, p2 = _patch(fake, platform='linux')
     with p1, p2:
-        r = await admin_client.get('/api/yuehulian/stores')
+        r = await admin_client.get('/api/browser-vendors/yuehulian/stores')
     assert r.status_code == 400
     assert json.loads(r.json()['detail'])['status'] == 'unsupported_platform'
 
 
 async def test_save_and_get_credentials_roundtrip(admin_client):
     r = await admin_client.post(
-        '/api/yuehulian/credentials',
+        '/api/browser-vendors/yuehulian/credentials',
         json={
             'team_name': 'acme-team',
             'subaccount': 'sub-01',
@@ -100,7 +103,9 @@ async def test_save_and_get_credentials_roundtrip(admin_client):
         },
     )
     assert r.status_code == 200
-    d = (await admin_client.get('/api/yuehulian/credentials')).json()
+    d = (
+        await admin_client.get('/api/browser-vendors/yuehulian/credentials')
+    ).json()
     assert d['configured'] is True
     assert d['team_name'] == 'acme-team' and d['subaccount'] == 'sub-01'
     assert 'password' not in d  # the secret is never returned
@@ -108,7 +113,7 @@ async def test_save_and_get_credentials_roundtrip(admin_client):
 
 async def test_credentials_password_stored_encrypted(admin_client):
     await admin_client.post(
-        '/api/yuehulian/credentials',
+        '/api/browser-vendors/yuehulian/credentials',
         json={
             'team_name': 't',
             'subaccount': 'a',
@@ -123,7 +128,7 @@ async def test_credentials_password_stored_encrypted(admin_client):
 
 async def test_save_credentials_requires_all_fields(admin_client):
     r = await admin_client.post(
-        '/api/yuehulian/credentials',
+        '/api/browser-vendors/yuehulian/credentials',
         json={'team_name': 't', 'subaccount': '', 'password': 'p'},
     )
     assert r.status_code == 400
@@ -134,18 +139,20 @@ async def test_add_account_blocked_when_stores_exist(admin_client):
     status whenever a yuehulian store is bound — the store belongs to the
     current account, so the user must delete all yuehulian stores first."""
     await admin_client.post(
-        '/api/yuehulian/credentials',
+        '/api/browser-vendors/yuehulian/credentials',
         json={'team_name': 'acme', 'subaccount': 'sub-01', 'password': 'pw'},
     )
     await _add_yuehulian_store()
     r = await admin_client.post(
-        '/api/yuehulian/credentials',
+        '/api/browser-vendors/yuehulian/credentials',
         json={'team_name': 'other', 'subaccount': 'sub-02', 'password': 'pw'},
     )
     assert r.status_code == 400
     assert json.loads(r.json()['detail'])['status'] == 'one_account'
     # The stored login is unchanged — the overwrite did not take.
-    d = (await admin_client.get('/api/yuehulian/credentials')).json()
+    d = (
+        await admin_client.get('/api/browser-vendors/yuehulian/credentials')
+    ).json()
     assert d['team_name'] == 'acme' and d['subaccount'] == 'sub-01'
 
 
@@ -153,12 +160,12 @@ async def test_resave_same_account_also_blocked_with_stores(admin_client):
     """No edit path: even re-saving the SAME account is blocked while stores
     exist (one design — stores exist => no [+]), not just a different one."""
     await admin_client.post(
-        '/api/yuehulian/credentials',
+        '/api/browser-vendors/yuehulian/credentials',
         json={'team_name': 'acme', 'subaccount': 'sub-01', 'password': 'pw1'},
     )
     await _add_yuehulian_store()
     r = await admin_client.post(
-        '/api/yuehulian/credentials',
+        '/api/browser-vendors/yuehulian/credentials',
         json={'team_name': 'acme', 'subaccount': 'sub-01', 'password': 'pw2'},
     )
     assert r.status_code == 400
@@ -172,35 +179,38 @@ async def test_add_account_overwrites_when_no_stores(admin_client):
     """Negative control: with no yuehulian stores bound, [+] overwrites the
     single account (the "delete all stores, then add" path)."""
     await admin_client.post(
-        '/api/yuehulian/credentials',
+        '/api/browser-vendors/yuehulian/credentials',
         json={'team_name': 'acme', 'subaccount': 'sub-01', 'password': 'pw'},
     )
     r = await admin_client.post(
-        '/api/yuehulian/credentials',
+        '/api/browser-vendors/yuehulian/credentials',
         json={'team_name': 'other', 'subaccount': 'sub-02', 'password': 'pw'},
     )
     assert r.status_code == 200
-    d = (await admin_client.get('/api/yuehulian/credentials')).json()
+    d = (
+        await admin_client.get('/api/browser-vendors/yuehulian/credentials')
+    ).json()
     assert d['team_name'] == 'other' and d['subaccount'] == 'sub-02'
 
 
 async def test_enumerate_passes_decrypted_creds_to_client(admin_client):
     await admin_client.post(
-        '/api/yuehulian/credentials',
+        '/api/browser-vendors/yuehulian/credentials',
         json={'team_name': 'acme', 'subaccount': 'sub', 'password': 'pw'},
     )
     fake = _fake_client(stores=[StoreRef('store-a')])
     with (
         mock.patch(
-            'app.routers.yuehulian.get_platform', return_value='windows'
+            'app.routers.browser_vendors.get_platform', return_value='windows'
         ),
         mock.patch(
-            'app.routers.yuehulian.RealYuehulianClient', return_value=fake
+            'app.browser.adapters.yuehulian.RealYuehulianClient',
+            return_value=fake,
         ) as cls,
     ):
-        r = await admin_client.get('/api/yuehulian/stores')
+        r = await admin_client.get('/api/browser-vendors/yuehulian/stores')
     assert r.status_code == 200
     cfg = cls.call_args.args[0]
-    assert cfg['yuehulian_team'] == 'acme'
-    assert cfg['yuehulian_account'] == 'sub'
+    assert cfg['yuehulian_team_name'] == 'acme'
+    assert cfg['yuehulian_subaccount'] == 'sub'
     assert cfg['yuehulian_password'] == 'pw'  # decrypted for the login eval

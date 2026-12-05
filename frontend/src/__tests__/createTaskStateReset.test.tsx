@@ -81,7 +81,6 @@ describe('submitCreateTask state reset contract', () => {
   // submitCreateTask doesn't need them since a new task has no data.
   const loadOnlyCalls = new Set([
     'setSelectedTask',  // set with new task object, not cleared
-    'setSteps',         // loadTaskById loads from API; submitCreateTask clears
   ])
 
   const requiredResets = new Set(

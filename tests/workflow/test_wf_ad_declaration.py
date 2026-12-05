@@ -17,8 +17,11 @@ append-only, and a new declaration requires a new USER message.
 import json
 
 import pytest
+from sqlalchemy import select
 
 from app.ai import ad_declaration
+import app.database as _db
+from app.models.ad_declaration import AdTaskDeclaration
 from tests.workflow.conftest import wait_for_task
 
 pytestmark = pytest.mark.workflow
@@ -47,6 +50,22 @@ async def _declare(admin_client, task_id, kind, scope=None):
     )
 
 
+async def _declared(task_id) -> list[dict]:
+    """The task's declarations as stored, oldest first."""
+    async with _db.async_session() as db:
+        rows = (
+            await db.scalars(
+                select(AdTaskDeclaration)
+                .where(AdTaskDeclaration.task_id == task_id)
+                .order_by(AdTaskDeclaration.seq)
+            )
+        ).all()
+    return [
+        {'seq': r.seq, 'kind': r.kind, 'scope': json.loads(r.scope)}
+        for r in rows
+    ]
+
+
 _ONE_MARKET = {
     'combos': [{'platform': 'amazon', 'country': 'AE'}],
     'campaigns': ['A1234567'],
@@ -66,11 +85,8 @@ class TestDeclaringAPhase:
         assert body['kind'] == 'create'
         assert body['scope']['campaigns'] == ['A1234567']
 
-        # The declaration sequence is the task's phase history;
-        # it must stay readable.
-        r = await admin_client.get(f'/api/tasks/{task_id}/ad-declarations')
-        assert r.status_code == 200
-        assert [d['kind'] for d in r.json()] == ['create']
+        # The declaration sequence is the task's phase history.
+        assert [d['kind'] for d in await _declared(task_id)] == ['create']
 
     async def test_unknown_kind_is_rejected(
         self, admin_client, install_fake_agent
@@ -127,9 +143,11 @@ class TestOnlyTheUserOpensANewPhase:
         assert r.json()['seq'] == 2
         assert r.json()['kind'] == 'audit'
 
-        r = await admin_client.get(f'/api/tasks/{task_id}/ad-declarations')
         # Both phases survive as separate declarations, one per phase.
-        assert [d['kind'] for d in r.json()] == ['create', 'audit']
+        assert [d['kind'] for d in await _declared(task_id)] == [
+            'create',
+            'audit',
+        ]
 
     async def test_the_earlier_declaration_is_never_rewritten(
         self, admin_client, install_fake_agent
@@ -141,8 +159,7 @@ class TestOnlyTheUserOpensANewPhase:
         )
         await _declare(admin_client, task_id, 'audit', {})
 
-        r = await admin_client.get(f'/api/tasks/{task_id}/ad-declarations')
-        first = r.json()[0]
+        first = (await _declared(task_id))[0]
         assert first['kind'] == 'create'
         assert first['scope']['campaigns'] == ['A1234567']
 
@@ -174,8 +191,7 @@ class TestNarrowingWithinATurn:
         assert r.status_code == 200, r.text
         assert r.json()['scope']['campaigns'] == ['A1234567', 'A7654321']
         # Append-only holds: the first declaration is still on the record.
-        r = await admin_client.get(f'/api/tasks/{task_id}/ad-declarations')
-        assert [d['seq'] for d in r.json()] == [1, 2]
+        assert [d['seq'] for d in await _declared(task_id)] == [1, 2]
 
     async def test_narrowing_again_is_allowed(
         self, admin_client, install_fake_agent
@@ -336,8 +352,10 @@ class TestCorrectingAnUnderDeclaredPhase:
 
         # Append-only holds — the correction is a new row, not a rewrite,
         # so the record still shows what the phase originally claimed.
-        r = await admin_client.get(f'/api/tasks/{task_id}/ad-declarations')
-        assert [d['kind'] for d in r.json()] == ['investigate', 'audit']
+        assert [d['kind'] for d in await _declared(task_id)] == [
+            'investigate',
+            'audit',
+        ]
 
     async def test_the_correction_may_narrow_at_the_same_time(
         self, admin_client, install_fake_agent

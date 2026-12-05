@@ -91,8 +91,8 @@ export function CreateScheduleModal({
       if (allStores) body.phase_mode = fanout ? 'fanout' : 'single'
       if (allStores && fanout) body.fanout_serial = fanoutSerial
       const schedule = await api.post('/api/schedules', body)
-      // schedule_created is emitted server-side (routers/schedules.py)
-      // with the schedule_id join keys — no client copy here.
+      // schedule_created is emitted server-side, on commit of the new
+      // row (app/telemetry_actions.py) — no client copy here.
       onCreated(schedule)
       onClose()
     } catch {

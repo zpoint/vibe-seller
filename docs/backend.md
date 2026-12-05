@@ -7,6 +7,7 @@ Python FastAPI backend serving the REST API, managing browser sessions, and exec
 - **`main.py`** — FastAPI app setup, CORS middleware, router registration, lifespan (DB init on startup)
 - **`config.py`** — Paths (`BASE_DIR`, `DATA_DIR`, `SCREENSHOTS_DIR`, `DB_PATH`), `DATABASE_URL`, default user constants, env vars
 - **`database.py`** — SQLAlchemy async engine, session factory, `init_db()` (creates tables + seeds default user), `get_db()` dependency
+- **`schema_cleanup.py`** — the boot step that removes what older versions stored and this one does not: it drops retired tables and columns (rebuilding a table from the model where SQLite refuses `DROP COLUMN`), first seeding each mailbox's `sync_state` from the old per-link email watermark, so a database from any earlier release ends up with exactly the current schema. Idempotent; run by `upgrade_schema` on every boot
 
 ## Modules
 
@@ -104,16 +105,13 @@ SQLAlchemy 2.0 ORM models. All extend `Base` from `app/database.py`.
 | `Task` | `tasks` | Units of work created by users |
 | `AdTaskDeclaration` | `ad_task_declarations` | What an ad-task phase committed to before working: append-only rows (`seq`, `kind`, `scope`, `user_turn`) from the `vibe_seller_declare_ad_task` tool — see [api.md § tasks](api.md#taskspy--task-management) |
 | `ReportRunDeclaration` | `report_run_declarations` | What a task committed to delivering before downloading: append-only rows (`seq`, `month`) from the `vibe_seller_declare_report_run` tool. The only trigger the monthly deliverable check has — see [subsystems.md § Report-run declarations](subsystems.md#report-run-declarations) |
-| `TaskStep` | `task_steps` | Legacy step rows of the retired step executor — nothing writes them today |
-| `Screenshot` | `screenshots` | Browser screenshot references (file paths on disk) |
-| `TaskLog` | `task_logs` | Execution log entries |
 | `TaskAttachment` | `task_attachments` | File attachments for tasks |
 | `TaskMessage` | `task_messages` | Agent chat history per task |
 | `ZiniaoAccount` | `ziniao_accounts` | Ziniao anti-detect browser accounts |
 | `Schedule` | `schedules` | Recurring task schedules (daily/weekly/monthly, store-specific or all-stores) |
 | `ScheduleState` | `schedule_state` | Agent-managed cross-run cursor per schedule (`schedule_id`, `key`) → `value`. Lets one scheduled run persist a watermark (e.g. last processed email date) for the next run to resume from. |
 | `EmailAccount` | `email_accounts` | Email accounts with Fernet-encrypted IMAP passwords. `allow_send` defaults to true; the user can turn it off per mailbox. `sync_error` / `synced_at` hold the last sync's outcome: the error while syncing fails, and the time of the last success. Whether a mailbox can send or read is decided from these and `smtp_host` in `app/email/access.py` (`send_problem` / `read_problem`), and the send gate is enforced in `app/email/sender.py` |
-| `StoreEmailLink` | `store_email_links` | Many-to-many store↔email with watermark tracking |
+| `StoreEmailLink` | `store_email_links` | Many-to-many store↔email (a mailbox's sync state lives in its own SQLite DB, `app/email/db.py`) |
 | `AIProfile` | `ai_profiles` | AI agent configuration profiles |
 | `CustomMcpServer` | `custom_mcp_servers` | Admin-added external MCP servers for tasks: unique `name` (the `mcpServers` key → tools `mcp__<name>__*`), `label` (what people call it, e.g. 「西柚MCP」; NULL = the key), `config_enc` (Fernet-encrypted normalized server object), `enabled`. See [api.md § custom_mcp.py](api.md#custom_mcppy--custom-mcp-servers-external-tools-for-tasks) |
 

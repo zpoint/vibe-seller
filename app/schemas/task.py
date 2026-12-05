@@ -73,21 +73,6 @@ class TaskResponse(BaseModel):
     updated_at: str
 
 
-class TaskStepResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: str
-    task_id: str
-    step_index: int
-    name: str
-    action_type: str
-    status: str
-    screenshot_id: str | None
-    error: str | None
-    started_at: str | None
-    completed_at: str | None
-
-
 class WaitingTaskItem(BaseModel):
     """A task that moves on only when a person acts (the top banner).
 

@@ -432,8 +432,7 @@ class TestSyncing:
     @pytest.fixture(autouse=True)
     def _no_real_imap_state(self, monkeypatch):
         monkeypatch.setattr(
-            'app.scheduler.email_sync.maybe_seed_sync_state',
-            AsyncMock(return_value=None),
+            'app.scheduler.email_sync.init_email_db', lambda *a, **k: None
         )
         monkeypatch.setattr(
             'app.scheduler.email_sync.get_sync_state', lambda *a, **k: {}

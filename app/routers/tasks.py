@@ -4,7 +4,6 @@ import json
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,7 +24,6 @@ from app.events.bus import event_bus
 from app.models.schedule import Schedule
 from app.models.store import Store
 from app.models.task import Task
-from app.models.task_step import TaskStep
 from app.models.user import User
 from app.plan_states import plan_auto_accepted
 from app.routers.task_submission import (
@@ -38,7 +36,7 @@ from app.routers.task_submission import (
 )
 from app.routers.tasks_files import resolve_store_rules
 from app.scheduler.task_queue import task_queue_scheduler
-from app.schemas.task import TaskCreate, TaskResponse, TaskStepResponse
+from app.schemas.task import TaskCreate, TaskResponse
 from app.schemas.user import TaskModeToggle
 from app.subtask_rules import validate_parent_task
 from app.task_children import reopen_parent_if_child_active
@@ -50,7 +48,6 @@ from app.task_runner_exec import execute_planned_task
 from app.task_states import (
     STARTABLE,
     STOPPABLE,
-    WAKEABLE,
     TaskStatus,
     assert_transition,
 )
@@ -328,20 +325,6 @@ async def start_task(
     }
 
 
-@router.get('/{task_id}/steps', response_model=list[TaskStepResponse])
-async def get_task_steps(
-    task_id: str,
-    db: AsyncSession = Depends(get_db),
-    _user: User = Depends(get_current_user),
-):
-    result = await db.execute(
-        select(TaskStep)
-        .where(TaskStep.task_id == task_id)
-        .order_by(TaskStep.step_index)
-    )
-    return result.scalars().all()
-
-
 @router.patch('/{task_id}/review-plan')
 async def toggle_task_mode(
     task_id: str,
@@ -610,47 +593,3 @@ async def set_task_result(
         'files_attached': [f['path'] for f in attached.files],
         'files_skipped': attached.skipped,
     }
-
-
-class WakeRequest(BaseModel):
-    message: str | None = None
-
-
-@router.post('/{task_id}/wake')
-async def wake_task(
-    task_id: str,
-    body: WakeRequest | None = None,
-    db: AsyncSession = Depends(get_db),
-    _user: User = Depends(get_current_user),
-):
-    """Manually wake a waiting task."""
-    task = await db.get(Task, task_id)
-    if not task:
-        raise HTTPException(status_code=404, detail='Task not found')
-    if task.status not in WAKEABLE:
-        raise HTTPException(
-            status_code=400,
-            detail='Task is not in waiting status',
-        )
-
-    condition = json.loads(task.wait_condition or '{}')
-    condition['woken_at'] = datetime.now(UTC).isoformat()
-    condition['woken_by'] = 'user'
-    if body and body.message:
-        condition['trigger_data'] = body.message
-    task.wait_condition = json.dumps(condition)
-    task.status = TaskStatus.QUEUED
-    task.updated_at = datetime.now(UTC).isoformat()
-    await db.commit()
-
-    await event_bus.emit(
-        'task_update',
-        {'task_id': task_id, 'status': TaskStatus.QUEUED},
-    )
-
-    # Every woken task goes to the queue — store-less ones too, on the
-    # ``None`` lane (``_dispatch`` resumes it via execute_woken_task).
-    # Gating this on store_id wrote QUEUED with nothing to start it.
-    await task_queue_scheduler.submit(task_id, task.store_id)
-
-    return {'ok': True, 'task_id': task_id, 'status': 'queued'}
