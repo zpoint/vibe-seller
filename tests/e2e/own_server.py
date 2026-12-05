@@ -231,6 +231,11 @@ class OwnServer:
         return start_sh_log_path(self.port)
 
     @property
+    def pid(self) -> int:
+        """The running server's process id (its agents are descendants)."""
+        return int(self._pidfile.read_text().split()[0])
+
+    @property
     def _pidfile(self) -> Path:
         return Path(f'.pids_{self.port}')
 

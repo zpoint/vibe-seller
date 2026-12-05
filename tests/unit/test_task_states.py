@@ -52,6 +52,7 @@ class TestTaskStates:
         completed_targets = TRANSITIONS[TaskStatus.COMPLETED]
         assert completed_targets == {
             TaskStatus.PENDING,
+            TaskStatus.QUEUED,  # follow-up waiting for an agent slot
             TaskStatus.DESIGNING,  # follow-up (plan mode)
             TaskStatus.RUNNING,  # follow-up (auto mode)
             TaskStatus.WAITING,  # child resumed → parent reopened
@@ -192,6 +193,7 @@ _EXPECTED_TRANSITIONS: dict[TaskStatus, set[TaskStatus]] = {
     },
     TaskStatus.COMPLETED: {
         TaskStatus.PENDING,
+        TaskStatus.QUEUED,
         TaskStatus.DESIGNING,
         TaskStatus.RUNNING,
         TaskStatus.WAITING,
