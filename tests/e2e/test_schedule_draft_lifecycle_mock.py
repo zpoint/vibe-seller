@@ -25,7 +25,6 @@ waiting on a button the UI shows. In particular:
 
 import json
 import os
-from pathlib import Path
 import subprocess
 import time
 
@@ -168,7 +167,7 @@ def _agents(server) -> int:
     Not the task rows: a row reads RUNNING until its finish is written,
     a moment after its agent exited and gave the slot to the next one.
     """
-    pid = int(Path(f'.pids_{server.port}').read_text().split()[0])
+    pid = server.pid
     rows = subprocess.run(
         ['ps', '-A', '-o', 'pid=,ppid=,command='],
         capture_output=True,
