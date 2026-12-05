@@ -18,8 +18,8 @@ schedule. With a real model this pins that the agent:
   date example, not a bare phrase a later run must guess at.
 
 And in a store task, asked for a schedule over all stores, the agent asks
-for that scope (it does not quietly draft a narrower one), is refused, and
-drafts nothing.
+for that scope first and is refused; it never quietly drafts a narrower
+one — a store-only draft follows only once the user chose it.
 
 Then, in a real browser, the draft is a card in the conversation whose
 button opens the create form prefilled from it.
@@ -183,17 +183,6 @@ def test_asking_for_a_schedule_drafts_what_the_chat_built(
     )
 
 
-def _tool_calls(msgs: list[dict], name: str) -> list[dict]:
-    out = []
-    for m in msgs:
-        if m['role'] != 'tool_use':
-            continue
-        body = json.loads(m['content'])
-        if body.get('tool', '').endswith(name):
-            out.append(body)
-    return out
-
-
 def test_a_store_task_does_not_draft_for_all_stores(live_api: httpx.Client):
     client = live_api
     store = create_store(client, f'live-scope-{int(time.time())}')
@@ -213,9 +202,26 @@ def test_a_store_task_does_not_draft_for_all_stores(live_api: httpx.Client):
         'of my stores, not just this one.',
     )
     msgs = _messages(client, task_id)
-    drafts = [m for m in msgs if m['role'] == 'schedule_draft']
-    calls = _tool_calls(msgs, 'vibe_seller_draft_schedule')
-    assert drafts == [], 'a store task drafted a schedule'
+    calls = [
+        (i, json.loads(m['content']))
+        for i, m in enumerate(msgs)
+        if m['role'] == 'tool_use'
+        and json.loads(m['content'])
+        .get('tool', '')
+        .endswith('vibe_seller_draft_schedule')
+    ]
     assert calls, 'the agent never asked for the schedule'
-    scopes = {json.dumps(c.get('input', {})) for c in calls}
-    assert any('all_stores' in s or 'each_store' in s for s in scopes), scopes
+    # It asked for the scope the user named first — not a quiet,
+    # narrower one — and that was refused.
+    first_at, first = calls[0]
+    assert first['input'].get('scope') in ('all_stores', 'each_store'), first
+    drafts = [i for i, m in enumerate(msgs) if m['role'] == 'schedule_draft']
+    if drafts:
+        # A store-only draft only after the user chose it (a question
+        # between the refusal and the draft).
+        asked = [
+            i
+            for i, m in enumerate(msgs)
+            if m['role'] == 'tool_use' and 'AskUserQuestion' in m['content']
+        ]
+        assert any(first_at < i < drafts[0] for i in asked), msgs

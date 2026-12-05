@@ -411,6 +411,51 @@ class TestSaveFromDraft:
         assert r.status_code == 201, r.text
         assert r.json()['store_id'] == store_id
 
+    async def test_the_saved_card_shows_where_it_was_saved(
+        self, admin_client, admin_user
+    ):
+        store_id = await _store()
+        task_id = await _task(admin_user)
+        draft_id = await _draft(
+            admin_client, task_id, {**DRAFT, 'scope': 'each_store'}
+        )
+        r = await admin_client.post(
+            '/api/schedules',
+            json=_save_body(task_id, draft_id, store_id=store_id),
+        )
+        assert r.status_code == 201, r.text
+        [stored] = await _drafts(task_id)
+        assert (
+            stored['store_id'],
+            stored['store_name'],
+            stored['per_store'],
+        ) == (
+            store_id,
+            'acme',
+            False,
+        )
+
+    async def test_drafting_after_an_unheard_save_says_so(
+        self, admin_client, admin_user
+    ):
+        task_id = await _task(admin_user)
+        first = await _draft(admin_client, task_id)
+        await admin_client.post(
+            '/api/schedules', json=_save_body(task_id, first)
+        )
+        r = await admin_client.post(
+            f'/api/tasks/{task_id}/schedule-draft', json=DRAFT
+        )
+        assert r.status_code == 200, r.text
+        assert 'SECOND schedule' in r.json()['next']
+        saved, _ = await _drafts(task_id)
+        assert (saved['status'], saved['outcome_told']) == ('saved', True)
+        # Told once: the next draft says nothing more about it.
+        r = await admin_client.post(
+            f'/api/tasks/{task_id}/schedule-draft', json=DRAFT
+        )
+        assert 'SECOND schedule' not in r.json()['next']
+
     async def test_an_unknown_draft_creates_nothing(
         self, admin_client, admin_user
     ):
