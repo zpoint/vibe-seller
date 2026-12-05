@@ -61,10 +61,12 @@ SCHEDULE_DRAFT_TOOLS = [
             'in a task across all stores also pass its `store_id`), '
             '`all_stores` (one run that works across the stores) or '
             '`each_store` (the same steps once for every store). A '
-            "store task's schedule can only be for its own store: if "
+            "store task's schedule can only be for its own store. If "
             'the user asks such a task for all stores or another store, '
-            'call with the scope they asked for — the refusal tells you '
-            'what to say — and do not draft a narrower one instead.\n\n'
+            'call at once with the scope they asked for — before any '
+            'questions or design work, which are wasted on a schedule '
+            'this task cannot make — then tell them what the refusal '
+            'says; do not draft a narrower one instead.\n\n'
             'After the call, end your turn with one short line: the form '
             'is already in front of the user. What they then do with it '
             '(save it, close it) you are told at the start of your next '
