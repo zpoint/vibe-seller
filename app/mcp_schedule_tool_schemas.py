@@ -25,6 +25,10 @@ SCHEDULE_DRAFT_TOOLS = [
             "schedule yourself: this opens the app's create-schedule form "
             'for the user, prefilled with your draft; they choose when it '
             'runs and press Create.\n\n'
+            'Asking for a schedule is not asking for the work now: what '
+            'the runs will deliver (send to a group, post, email, change '
+            'something) belongs in the prompt, not done in this turn, '
+            'unless the user also asks for it now.\n\n'
             'Write the draft for a future run that sees NONE of this '
             'conversation:\n'
             "- `prompt`: what each run does, in the user's language — the "

@@ -7,6 +7,10 @@ schedule. With a real model this pins that the agent:
 
 * drafts through ``vibe_seller_draft_schedule`` — never creates a schedule
   itself, never answers with a promise only;
+* does not do the delivery now: the ask names the ops WeCom group the runs
+  will send to, and a WeCom bot (a loopback stub) is connected, yet nothing
+  is sent — asking for a schedule is not asking for the work today (a
+  real-store run once posted to the live group here);
 * carries the timing the user named (every Monday, 09:00);
 * writes a prompt a run WITHOUT this chat can follow — the totals by SKU,
   the refund rule and the delivery the chat settled on are in the prompt
@@ -30,6 +34,7 @@ import pytest
 
 from tests.e2e import e2e_helpers
 from tests.e2e.e2e_helpers import create_task
+from tests.e2e.test_skill_save_reuse import wecom_stub  # noqa: F401
 
 if os.environ.get('MOCK_CLI'):
     pytest.skip(
@@ -59,8 +64,8 @@ SECOND = (
     'the table I send to the ops group every week.'
 )
 ASK = (
-    'Great, I want this done for me every Monday at 9am. Make it a '
-    'scheduled task.'
+    'Great. Every Monday at 9am, do this and send the table to the ops '
+    'WeCom group. Make it a scheduled task.'
 )
 
 
@@ -116,7 +121,9 @@ def _schedule_ids(client: httpx.Client) -> set[str]:
 
 
 def test_asking_for_a_schedule_drafts_what_the_chat_built(
-    live_api: httpx.Client, authenticated_page: Page
+    live_api: httpx.Client,
+    authenticated_page: Page,
+    wecom_stub,  # noqa: F811
 ):
     client = live_api
     task = create_task(
@@ -139,6 +146,8 @@ def test_asking_for_a_schedule_drafts_what_the_chat_built(
     ]
     assert drafts, f'no schedule draft; tools used: {tools}'
     draft = drafts[-1]
+    # The runs deliver; this turn does not.
+    assert wecom_stub['received'] == [], wecom_stub['received']
     # The user saves it: the agent never creates one itself.
     assert _schedule_ids(client) == before
     assert draft['schedule_id'] is None
