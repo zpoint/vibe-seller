@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api'
-import type { Schedule } from '../types'
+import type { Schedule, ScheduleDraft } from '../types'
 import { ScheduleAdvanced } from './ScheduleAdvanced'
+import { ScheduleContextField } from './ScheduleContextField'
 import {
   ScheduleForm,
   type ScheduleFormState,
@@ -13,17 +14,24 @@ interface CreateScheduleModalProps {
   storeName?: string
   onClose: () => void
   onCreated: (schedule: Schedule) => void
+  /** Opened from a chat draft (app/routers/schedule_drafts.py): the form
+   *  starts from it, and saving links the draft to the new schedule. */
+  draft?: { taskId: string; draft: ScheduleDraft }
 }
 
-function initialState(defaultTimezone: string): ScheduleFormState {
+function initialState(
+  defaultTimezone: string,
+  draft?: ScheduleDraft,
+): ScheduleFormState {
+  const day = draft?.schedule_day ?? null
   return {
-    prompt: '',
-    scheduleType: 'days',
-    intervalValue: 1,
-    scheduleTime: '09:00',
-    dayOfWeek: 1,
-    dayOfMonth: 1,
-    timezone: defaultTimezone,
+    prompt: draft?.prompt ?? '',
+    scheduleType: draft?.schedule_type ?? 'days',
+    intervalValue: draft?.interval_value ?? 1,
+    scheduleTime: draft?.schedule_time ?? '09:00',
+    dayOfWeek: draft?.schedule_type === 'weekly' && day ? day : 1,
+    dayOfMonth: draft?.schedule_type === 'monthly' && day ? day : 1,
+    timezone: draft?.timezone || defaultTimezone,
     reviewPlan: false,
   }
 }
@@ -33,17 +41,19 @@ export function CreateScheduleModal({
   storeName,
   onClose,
   onCreated,
+  draft,
 }: CreateScheduleModalProps) {
   const { t } = useTranslation()
   // Start with the browser zone so the picker isn't empty while settings load.
   const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
   const [form, setForm] = useState<ScheduleFormState>(
-    initialState(browserZone),
+    initialState(browserZone, draft?.draft),
   )
+  const [context, setContext] = useState(draft?.draft.context ?? '')
   // An all-stores schedule is one task unless "one task for each
   // store" is ticked under Advanced. A store-bound schedule has no
   // such choice (the server makes it 'single').
-  const [fanout, setFanout] = useState(false)
+  const [fanout, setFanout] = useState(!!draft?.draft.per_store)
   const [fanoutSerial, setFanoutSerial] = useState(false)
   const [creating, setCreating] = useState(false)
 
@@ -52,6 +62,7 @@ export function CreateScheduleModal({
   // The workspace's default timezone, applied while the picker is still
   // on the browser-zone seed.
   useEffect(() => {
+    if (draft?.draft.timezone) return // the user named the zone
     api
       .get('/api/settings')
       .then((s: Record<string, string>) => {
@@ -88,6 +99,11 @@ export function CreateScheduleModal({
         timezone: form.timezone,
         plan_mode: form.reviewPlan,
       }
+      if (draft) {
+        body.title = draft.draft.title
+        body.draft = { task_id: draft.taskId, draft_id: draft.draft.draft_id }
+      }
+      if (context.trim()) body.context = context
       if (allStores) body.phase_mode = fanout ? 'fanout' : 'single'
       if (allStores && fanout) body.fanout_serial = fanoutSerial
       const schedule = await api.post('/api/schedules', body)
@@ -119,10 +135,15 @@ export function CreateScheduleModal({
               : t('schedules.newSchedule')}
           </h3>
           <p className="text-sm text-gray-500 mt-0.5">
-            {t('schedules.newScheduleSubtitle')}
+            {draft
+              ? t('schedules.draft.formSubtitle')
+              : t('schedules.newScheduleSubtitle')}
           </p>
         </div>
         <ScheduleForm value={form} onChange={setForm} />
+        {context && (
+          <ScheduleContextField value={context} onChange={setContext} />
+        )}
         {allStores && (
           <ScheduleAdvanced
             fanout={fanout}

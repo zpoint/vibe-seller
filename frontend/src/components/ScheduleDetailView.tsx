@@ -4,6 +4,7 @@ import type { Schedule, Store, Task } from '../types'
 import { StatusBadge } from './ui'
 import { AllStoresTaskList } from './AllStoresTaskList'
 import { SchedulePlanPanel } from './SchedulePlanPanel'
+import { ScheduleContextField } from './ScheduleContextField'
 
 interface Props {
   schedule: Schedule
@@ -92,6 +93,11 @@ export function ScheduleDetailView({
 
         {schedule.description && (
           <p className="text-sm text-gray-600 mb-4">{schedule.description}</p>
+        )}
+        {schedule.context && (
+          <div className="-mx-6 mb-2">
+            <ScheduleContextField value={schedule.context} />
+          </div>
         )}
 
         <SchedulePlanPanel

@@ -1,6 +1,16 @@
 from pydantic import BaseModel, ConfigDict
 
 
+class ScheduleDraftRef(BaseModel):
+    """The chat draft a schedule was created from (a task's
+    ``schedule_draft`` message, app/routers/schedule_drafts.py)."""
+
+    model_config = ConfigDict(extra='forbid')
+
+    task_id: str
+    draft_id: str
+
+
 class ScheduleCreate(BaseModel):
     # Optional: the create dialog is one prompt box. A blank title is
     # derived from the description and upgraded by the AI
@@ -30,6 +40,11 @@ class ScheduleCreate(BaseModel):
     finalize_description: str | None = None
     # Run the fanout's stores one at a time (see Schedule.fanout_serial).
     fanout_serial: bool = False
+    # Background every run reads beside the prompt (Schedule.context).
+    context: str | None = None
+    # Set when the form was opened from a chat draft: the draft's card
+    # then shows the schedule it became.
+    draft: ScheduleDraftRef | None = None
 
 
 class ScheduleUpdate(BaseModel):
@@ -54,6 +69,8 @@ class ScheduleUpdate(BaseModel):
     ai_profile_id: str | None = None
     finalize_description: str | None = None
     fanout_serial: bool | None = None
+    # Omitted keeps it; blank ('') removes it.
+    context: str | None = None
     # Optimistic lock: clients pass the plan_version they last saw.
     # Router returns 412 if the server's version is higher.
     plan_version: int | None = None
@@ -69,6 +86,7 @@ class ScheduleResponse(BaseModel):
     platform: str | None
     country: str | None
     plan: str | None
+    context: str | None = None
     schedule_type: str
     schedule_time: str
     schedule_day: int | None

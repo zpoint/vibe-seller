@@ -109,6 +109,8 @@ def _ensure_added_columns(conn) -> None:
         # apart from the ASCII key tool names are built from.
         ('custom_mcp_servers', 'label', 'TEXT'),
         ('tasks', 'source', 'TEXT'),
+        # A schedule's background README (Schedule.context).
+        ('schedules', 'context', 'TEXT'),
         ('tasks', 'cost_usd', 'REAL'),
         ('tasks', 'input_tokens', 'INTEGER'),
         ('tasks', 'output_tokens', 'INTEGER'),

@@ -1005,7 +1005,24 @@
     "fanoutSerial": "按顺序执行",
     "fanoutSerialDescription": "一个店铺做完再做下一个，而不是并行同时做",
     "modeLocked": "创建后不能更改",
-    "reviewTurnOnNote": "保存后会先暂停，等你同意方案后才会运行。"
+    "reviewTurnOnNote": "保存后会先暂停，等你同意方案后才会运行。",
+    "draft": {
+      "cardTitle": "定时任务草稿",
+      "eachStore": "每个店铺",
+      "contextLines_one": "{{count}} 行",
+      "contextLines_other": "{{count}} 行",
+      "suggested": "建议：{{timing}}",
+      "pickTime": "运行时间由你来定",
+      "open": "设置时间并创建",
+      "saved": "定时任务已创建",
+      "view": "查看定时任务",
+      "formSubtitle": "已根据对话预填好内容，选择运行时间后即可创建。"
+    },
+    "context": {
+      "label": "对话中的背景资料",
+      "hint": "每次运行都会和指令一起读取：对话里摸索出的页面、步骤、规则和接收人。",
+      "remove": "移除"
+    }
   },
   "waiting": {
     "reason": "等待原因",
@@ -1530,14 +1547,14 @@
         "live": "正在读写定时进度：{{target}}",
         "liveBare": "正在读写定时进度"
       },
-      "cron": {
-        "done_one": "管理定时任务",
-        "done_other": "管理定时任务 {{count}} 次",
-        "doneTarget": "添加定时任务「{{target}}」",
-        "row": "定时任务：{{target}}",
-        "rowBare": "查看定时任务",
-        "live": "正在添加定时任务：{{target}}",
-        "liveBare": "正在查看定时任务"
+      "scheduleDraft": {
+        "done_one": "起草了定时任务",
+        "done_other": "起草了 {{count}} 个定时任务",
+        "doneTarget": "起草定时任务「{{target}}」",
+        "row": "定时任务草稿：{{target}}",
+        "rowBare": "起草了定时任务",
+        "live": "正在起草定时任务：{{target}}",
+        "liveBare": "正在起草定时任务"
       },
       "skills": {
         "done_one": "管理技能",

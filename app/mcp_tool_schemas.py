@@ -9,6 +9,7 @@ from app import vision
 from app.mcp_ad_tool_schemas import _ALWAYS_LOADED, AD_TOOLS
 from app.mcp_email_tool_schemas import EMAIL_TOOLS
 from app.mcp_report_tool_schemas import REPORT_TOOLS
+from app.mcp_schedule_tool_schemas import SCHEDULE_DRAFT_TOOLS
 from app.mcp_workspace_tool_schemas import WORKSPACE_EDIT_TOOLS
 from app.turn_files import FILES_ARG_SCHEMA, FILES_TOOL_NOTE
 
@@ -152,34 +153,7 @@ TOOLS = [
             'required': ['title'],
         },
     },
-    {
-        'name': 'vibe_seller_list_cron_jobs',
-        'description': 'List all scheduled cron jobs',
-        'inputSchema': {'type': 'object', 'properties': {}, 'required': []},
-    },
-    {
-        'name': 'vibe_seller_add_cron_job',
-        'description': 'Add a new cron job that creates tasks on a schedule',
-        'inputSchema': {
-            'type': 'object',
-            'properties': {
-                'job_id': {'type': 'string', 'description': 'Unique job ID'},
-                'task_title': {
-                    'type': 'string',
-                    'description': 'Task title to create',
-                },
-                'cron_expression': {
-                    'type': 'string',
-                    'description': "Cron expression: 'minute hour day month day_of_week'",
-                },
-                'store_id': {
-                    'type': 'string',
-                    'description': 'Store ID for the task (optional)',
-                },
-            },
-            'required': ['job_id', 'task_title', 'cron_expression'],
-        },
-    },
+    *SCHEDULE_DRAFT_TOOLS,
     *EMAIL_TOOLS,
     {
         'name': 'vibe_seller_set_task_error',

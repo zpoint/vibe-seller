@@ -133,6 +133,11 @@ export function buildConversationItems(
     } else if (m.role === NOTICE_ROLE) {
       const notice = parseNotice(m.content)
       if (notice) convItems.push({ id: `hist-notice-${convItems.length}`, type: 'notice', timestamp: ts, notice })
+    } else if (m.role === 'schedule_draft') {
+      try {
+        const d = JSON.parse(m.content)
+        convItems.push({ id: `hist-draft-${d.draft_id}`, type: 'schedule_draft', timestamp: ts, scheduleDraft: d })
+      } catch { /* skip malformed */ }
     } else if (m.role === 'generated_image') {
       // A generated image is persisted (role='generated_image', JSON body)
       // so it re-renders inline on reload — image_generated is otherwise a
