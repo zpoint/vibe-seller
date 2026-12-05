@@ -24,6 +24,7 @@ from app.models.task_message import TaskMessage
 from app.routers.schedule_drafts import CONTEXT_MAX_CHARS, DRAFT_ROLE
 from app.task_runner import build_system_extra
 from app.task_states import TaskStatus
+from tests.workflow.conftest import wait_for_task
 
 pytestmark = pytest.mark.workflow
 
@@ -513,12 +514,23 @@ class TestDismiss:
         assert r.status_code == 404
 
 
-def _delivered(fake, task_id) -> list[str]:
-    """What reached the agent, per turn: a run's prompt or a message."""
-    out = []
-    for call in fake.get_calls(task_id=task_id):
-        out.append(call.prompt if call.action == 'run' else call.message)
-    return out
+def _turns(fake, task_id) -> list[str]:
+    return [
+        call.prompt if call.action == 'run' else call.message
+        for call in fake.get_calls(task_id=task_id)
+    ]
+
+
+async def _delivered(fake, task_id, count=1) -> list[str]:
+    """What reached the agent, per turn: a run's prompt or a message.
+
+    A follow-up starts off the request path; wait for ``count`` turns.
+    """
+    for _ in range(100):
+        if len(_turns(fake, task_id)) >= count:
+            break
+        await asyncio.sleep(0.05)
+    return _turns(fake, task_id)
 
 
 class TestTheAgentHearsWhatTheUserDid:
@@ -542,7 +554,7 @@ class TestTheAgentHearsWhatTheUserDid:
             json={'content': 'ok, just send me the table then'},
         )
         assert r.status_code == 200, r.text
-        [turn] = _delivered(install_fake_agent, task_id)
+        [turn] = await _delivered(install_fake_agent, task_id)
         assert 'without saving it' in turn
         assert turn.rstrip().endswith('ok, just send me the table then')
 
@@ -550,12 +562,13 @@ class TestTheAgentHearsWhatTheUserDid:
         self, admin_client, admin_user, install_fake_agent
     ):
         task_id = await self._closed(admin_client, admin_user)
-        for text in ('first', 'second'):
+        for n, text in enumerate(('first', 'second'), start=1):
             await admin_client.post(
                 f'/api/tasks/{task_id}/messages', json={'content': text}
             )
-            await asyncio.sleep(0.2)
-        first, second = _delivered(install_fake_agent, task_id)[-2:]
+            await _delivered(install_fake_agent, task_id, n)
+            await wait_for_task(admin_client, task_id, 'completed')
+        first, second = (await _delivered(install_fake_agent, task_id, 2))[-2:]
         assert 'without saving it' in first
         assert 'without saving it' not in second
         [stored] = await _drafts(task_id)
@@ -602,7 +615,7 @@ class TestTheAgentHearsWhatTheUserDid:
         await admin_client.post(
             f'/api/tasks/{task_id}/messages', json={'content': 'thanks'}
         )
-        [turn] = _delivered(install_fake_agent, task_id)
+        [turn] = await _delivered(install_fake_agent, task_id)
         assert 'saved your schedule draft' in turn
 
 

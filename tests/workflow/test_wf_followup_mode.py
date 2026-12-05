@@ -12,6 +12,7 @@ Fix: tasks in PENDING/QUEUED/DESIGNING keep ``plan_then_execute``
 on follow-up; only PLANNED/RUNNING use ``execute``.
 """
 
+import asyncio
 import uuid
 
 import pytest
@@ -25,6 +26,22 @@ from app.models.user import User
 from tests.workflow.fake_agent import FakeAgentScenario
 
 pytestmark = pytest.mark.workflow
+
+
+async def _started(fake, task_id):
+    """The run calls once the follow-up has started.
+
+    A follow-up on a finished task waits QUEUED for its agent slot and
+    starts off the request path; wait for the start, then read.
+    """
+    for _ in range(100):
+        calls = fake.get_calls(task_id=task_id, action='run')
+        async with _db.async_session() as db:
+            status = (await db.get(Task, task_id)).status
+        if calls and status != 'queued':
+            return calls
+        await asyncio.sleep(0.05)
+    return fake.get_calls(task_id=task_id, action='run')
 
 
 async def _seed_task(
@@ -99,7 +116,7 @@ class TestFirstTurnCarriesTheTask:
             json={'content': 'please start this task'},
         )
         assert r.status_code == 200
-        run_calls = install_fake_agent.get_calls(task_id=task_id, action='run')
+        run_calls = await _started(install_fake_agent, task_id)
         assert run_calls, 'FakeAgent.run was not invoked'
         delivered = run_calls[-1].prompt + run_calls[-1].system_extra
         assert 'design something' in delivered, (
@@ -129,7 +146,7 @@ class TestFirstTurnCarriesTheTask:
             f'/api/tasks/{task_id}/messages', json={'content': 'next turn'}
         )
         assert r.status_code == 200
-        run_calls = install_fake_agent.get_calls(task_id=task_id, action='run')
+        run_calls = await _started(install_fake_agent, task_id)
         assert run_calls, 'FakeAgent.run was not invoked'
         assert '## Task\n' not in run_calls[-1].system_extra
         assert '## Prior Conversation' in run_calls[-1].system_extra
@@ -153,7 +170,7 @@ class TestFollowUpMode:
             json={'content': 'add more detail to the plan'},
         )
         assert r.status_code == 200
-        run_calls = install_fake_agent.get_calls(task_id=task_id, action='run')
+        run_calls = await _started(install_fake_agent, task_id)
         assert run_calls, 'FakeAgent.run was not invoked'
         # The fix: mode must be plan_then_execute, NOT execute.
         assert run_calls[-1].mode == 'plan_then_execute', (
@@ -172,7 +189,7 @@ class TestFollowUpMode:
             json={'content': 'more context'},
         )
         assert r.status_code == 200
-        run_calls = install_fake_agent.get_calls(task_id=task_id, action='run')
+        run_calls = await _started(install_fake_agent, task_id)
         assert run_calls and run_calls[-1].mode == 'plan_then_execute'
 
     async def test_plan_mode_running_followup_is_execute(
@@ -187,7 +204,7 @@ class TestFollowUpMode:
             json={'content': 'keep going'},
         )
         assert r.status_code == 200
-        run_calls = install_fake_agent.get_calls(task_id=task_id, action='run')
+        run_calls = await _started(install_fake_agent, task_id)
         assert run_calls and run_calls[-1].mode == 'execute'
 
     async def test_failed_during_planning_followup_resumes_planning(
@@ -210,7 +227,7 @@ class TestFollowUpMode:
             json={'content': 'continue please'},
         )
         assert r.status_code == 200
-        run_calls = install_fake_agent.get_calls(task_id=task_id, action='run')
+        run_calls = await _started(install_fake_agent, task_id)
         assert run_calls, 'FakeAgent.run was not invoked'
         assert run_calls[-1].mode == 'plan_then_execute', (
             f'Follow-up mode was {run_calls[-1].mode!r}; a review-first '
@@ -237,7 +254,7 @@ class TestFollowUpMode:
             json={'content': 'continue please'},
         )
         assert r.status_code == 200
-        run_calls = install_fake_agent.get_calls(task_id=task_id, action='run')
+        run_calls = await _started(install_fake_agent, task_id)
         assert run_calls and run_calls[-1].mode == 'auto'
 
     async def test_auto_mode_followup_is_auto(
@@ -251,7 +268,7 @@ class TestFollowUpMode:
             json={'content': 'keep going'},
         )
         assert r.status_code == 200
-        run_calls = install_fake_agent.get_calls(task_id=task_id, action='run')
+        run_calls = await _started(install_fake_agent, task_id)
         assert run_calls and run_calls[-1].mode == 'auto'
 
     async def test_approved_plan_designing_followup_does_not_replan(
@@ -274,7 +291,7 @@ class TestFollowUpMode:
             json={'content': 'C:/Users/Administrator/Desktop/out.xlsx'},
         )
         assert r.status_code == 200
-        run_calls = install_fake_agent.get_calls(task_id=task_id, action='run')
+        run_calls = await _started(install_fake_agent, task_id)
         assert run_calls, 'FakeAgent.run was not invoked'
         assert run_calls[-1].mode == 'execute', (
             f'Approved plan task re-planned: mode={run_calls[-1].mode!r}; '
@@ -299,7 +316,7 @@ class TestFollowUpMode:
             json={'content': 'also compute the May totals'},
         )
         assert r.status_code == 200
-        run_calls = install_fake_agent.get_calls(task_id=task_id, action='run')
+        run_calls = await _started(install_fake_agent, task_id)
         assert run_calls, 'FakeAgent.run was not invoked'
         assert run_calls[-1].mode == 'auto', (
             f'Completed plan task re-planned: mode={run_calls[-1].mode!r}; '
@@ -379,7 +396,7 @@ class TestFollowUpKwargs:
         )
         assert r.status_code == 200
 
-        run_calls = install_fake_agent.get_calls(task_id=task_id, action='run')
+        run_calls = await _started(install_fake_agent, task_id)
         assert run_calls, 'FakeAgent.run was not invoked'
         last = run_calls[-1]
         # All three kwargs must align. Any one wrong = plan never
@@ -394,7 +411,7 @@ class TestFollowUpKwargs:
         )
 
         # And verify the mode + resume flag that flowed through.
-        run_calls = install_fake_agent.get_calls(task_id=task_id, action='run')
+        run_calls = await _started(install_fake_agent, task_id)
         assert run_calls and run_calls[-1].mode == 'plan_then_execute'
         assert (
             run_calls[-1].message_history is None

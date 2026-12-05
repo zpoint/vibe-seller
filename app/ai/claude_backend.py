@@ -173,6 +173,9 @@ class AgentSession(
         # failing silently.
         self._last_pending_questions: dict[str, dict] = {}
         self._question_park = None  # question_wait.QuestionPark, on timeout
+        # True once a plan waiting for review timed out and this session
+        # is stopping to free its slot (the task stays PLANNED).
+        self._plan_park = False
         # Whether the agent produced any tool_use block at all.
         # Used by task_runner to detect text-only exits (agent
         # wrote questions as prose instead of calling

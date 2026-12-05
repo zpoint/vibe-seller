@@ -149,6 +149,14 @@ class ClaudeCodeBackend(AIAgentBackend):
         on_start=None,
         persist_prompt: bool = True,
     ) -> bool:
+        parking = self._sessions.get(task_id)
+        if parking and parking.running and parking._plan_park and parking._task:
+            # A session stopping to park its plan is on its way out: the
+            # run that resumes it (Confirm, feedback) waits for the exit.
+            try:
+                await asyncio.shield(parking._task)
+            except (asyncio.CancelledError, Exception):
+                pass
         if task_id in self._sessions and self._sessions[task_id].running:
             return False
         # The launch is abortable from the SLOT WAIT on: a stop that
@@ -687,9 +695,13 @@ class ClaudeCodeBackend(AIAgentBackend):
         return await session.send_user_message(message)
 
     async def approve_plan(self, task_id: str) -> bool:
-        """Approve the pending plan in a running session."""
+        """Approve the pending plan in a running session.
+
+        False for a session parking its plan (it is stopping): the
+        caller starts a new session once it has ended.
+        """
         session = self._sessions.get(task_id)
-        if not session or not session.running:
+        if not session or not session.running or session._plan_park:
             return False
         await session.approve_plan()
         return True
@@ -697,7 +709,7 @@ class ClaudeCodeBackend(AIAgentBackend):
     async def reject_plan(self, task_id: str, feedback: str = '') -> bool:
         """Reject the pending plan in a running session."""
         session = self._sessions.get(task_id)
-        if not session or not session.running:
+        if not session or not session.running or session._plan_park:
             return False
         await session.reject_plan(feedback)
         return True

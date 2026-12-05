@@ -441,8 +441,11 @@ async def send_task_message(
         )
         return {**accepted, 'profile_switched': is_profile_switch}
     elif task.status in (TaskStatus.COMPLETED, TaskStatus.FAILED):
-        # Follow-up on a finished task: clear stale data and
-        # restart.  Auto mode → RUNNING; plan mode → DESIGNING.
+        # Follow-up on a finished task: clear stale data and restart.
+        # It is QUEUED until an agent slot is free, then RUNNING (auto)
+        # or DESIGNING (plan) — the UI shows what is true. Queued, the
+        # row carries the user's message as a wake: a restart that
+        # finds it still queued delivers it (the woken-task executor).
         prev_status = task.status
         prev_error = task.error
         prev_error_category = task.error_category
@@ -452,8 +455,7 @@ async def send_task_message(
         if plan_phase_active:
             # Plan-mode task whose plan was never approved/executed —
             # a follow-up on it is still plan feedback: keep planning.
-            assert_transition(task.status, TaskStatus.DESIGNING)
-            task.status = TaskStatus.DESIGNING
+            start_as = TaskStatus.DESIGNING
             follow_up_mode = 'plan_then_execute'
         else:
             # Non-plan task, OR a plan-mode task whose plan was already
@@ -462,11 +464,15 @@ async def send_task_message(
             # re-plan. Clear stale run-scoped state and resume.
             clear_run_state(task)
             task.todos = None
-            task.wait_condition = None
-            assert_transition(task.status, TaskStatus.RUNNING)
-            task.status = TaskStatus.RUNNING
-            task.started_at = datetime.now(UTC).isoformat()
+            start_as = TaskStatus.RUNNING
             follow_up_mode = 'auto'
+        assert_transition(task.status, TaskStatus.QUEUED)
+        task.status = TaskStatus.QUEUED
+        task.wait_condition = json.dumps({
+            'woken_by': 'user',
+            'woken_at': datetime.now(UTC).isoformat(),
+            'trigger_data': content,
+        })
         task.updated_at = datetime.now(UTC).isoformat()
         await db.commit()
         await event_bus.emit(
@@ -497,6 +503,7 @@ async def send_task_message(
                 revert_status=TaskStatus(prev_status),
                 revert_error=prev_error,
                 revert_error_category=prev_error_category,
+                start_as=start_as,
             )
         )
         return {**accepted, 'profile_switched': is_profile_switch}
