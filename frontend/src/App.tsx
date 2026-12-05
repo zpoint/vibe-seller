@@ -20,6 +20,7 @@ import { useIsMobile } from './hooks/useIsMobile'
 import { useMobileBackStack } from './hooks/useMobileBackStack'
 import { CreateTaskModal } from './components/CreateTaskModal'
 import { CreateScheduleModal } from './components/CreateScheduleModal'
+import { useScheduleDraftForm } from './hooks/useScheduleDraftForm'
 import { UpdateFlow } from './components/UpdateFlow'
 import { TasksView } from './views/TasksView'
 import { WorkspaceView } from './views/WorkspaceView'
@@ -357,6 +358,8 @@ export default function App() {
       setSelectedSchedule(prev => (prev && fresh.find(x => x.id === prev.id)) || prev)
     } catch { setSchedules([]) }
   }
+  // The create form opened from a chat draft (schedule_draft card / SSE).
+  const draftForm = useScheduleDraftForm(() => { loadSchedules() })
   // Loader (called by the route-param effect). The click handler
   // `selectSchedule` below only navigates; the URL change drives this.
   const loadSchedule = (schedule: Schedule) =>
@@ -564,6 +567,7 @@ export default function App() {
     setWsAssistantMessages,
     setWsAssistantRunning,
     loadWsStructured,
+    onScheduleDraft: (taskId, draft) => draftForm.open(taskId, draft),
   })
 
   const taskPanelActive = selectedStore || showAllScope
@@ -659,6 +663,8 @@ export default function App() {
       {appView === 'tasks' ? (
         <TasksView
           onOpenSettings={openSettings}
+          onOpenScheduleDraft={draftForm.open}
+          onViewSchedule={d => d.schedule_id && navigate(scheduleTarget(d.store_id, d.schedule_id))}
           isMobile={isMobile} onOpenNav={() => setNavOpen(true)}
           taskPanelActive={!!taskPanelActive} taskPanelTitle={taskPanelTitle}
           tasks={tasks} tasksLoading={tasksLoading} selectedTask={selectedTask}
@@ -766,6 +772,7 @@ export default function App() {
           onCreated={(schedule) => { setSchedules(prev => [schedule, ...prev]); setSelectedSchedule(schedule) }}
         />
       )}
+      {draftForm.element}
       {showProfileModal && (
         <ProfileModal
           isOpen={showProfileModal}

@@ -1945,6 +1945,57 @@ async def _call_mcp_tools(entry: dict, calls: list[tuple[str, str, dict]]):
     return out
 
 
+# The schedule-draft marker, ``[[MOCK_DRAFT_SCHEDULE]]``: the user asked
+# for this chat to become a schedule, so the agent drafts one through the
+# REAL in-task tool (``vibe_seller_draft_schedule``) — the stdio MCP
+# server, the API route, the task message and the SSE push the UI opens
+# its prefilled form from.
+DRAFT_SCHEDULE_MARKER = '[[MOCK_DRAFT_SCHEDULE]]'
+DRAFT_SCHEDULE_ARGS = {
+    'title': 'Weekly sales summary',
+    'prompt': (
+        'Export last week sales by SKU, total the units, and send the '
+        'table to the ops group.'
+    ),
+    'context': (
+        '## How to get the export\n'
+        'Reports > Business Reports > Detail Page Sales and Traffic by '
+        'Child Item; date range = last full week.\n\n'
+        '## Rules\n- Skip refunded orders.\n- Sort by units, highest first.'
+    ),
+    'schedule_type': 'weekly',
+    'schedule_day': 1,
+    'schedule_time': '08:30',
+}
+
+
+def run_draft_schedule():
+    emit_system()
+    time.sleep(DELAY)
+    try:
+        out = asyncio.run(
+            asyncio.wait_for(
+                _call_mcp_tools(
+                    mcp_server_entry(),
+                    [
+                        (
+                            'draft',
+                            'vibe_seller_draft_schedule',
+                            DRAFT_SCHEDULE_ARGS,
+                        )
+                    ],
+                ),
+                timeout=60,
+            )
+        )
+        note = out[0][1][:300]
+    except Exception as exc:  # noqa: BLE001 — report into the transcript
+        note = f'{type(exc).__name__}: {exc}'
+    closing = f'Drafted the schedule; pick its time in the form. ({note})'
+    emit_text(closing)
+    emit_result(closing)
+
+
 def run_workspace_file_ops():
     emit_system()
     time.sleep(DELAY)
@@ -2074,6 +2125,8 @@ if __name__ == '__main__':
         run_knowledge_read()
     elif WORKSPACE_FILE_OPS_MARKER in prompt:
         run_workspace_file_ops()
+    elif DRAFT_SCHEDULE_MARKER in prompt:
+        run_draft_schedule()
     elif mode == 'plan_then_execute':
         run_plan_then_execute()
     else:

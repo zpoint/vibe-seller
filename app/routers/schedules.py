@@ -27,6 +27,11 @@ from app.models.store import Store
 from app.models.task import Task
 from app.models.user import User
 from app.plan_states import PlanStatus, clear_plan_failure, schedule_fires
+from app.routers.schedule_drafts import (
+    find_draft,
+    mark_draft_saved,
+    normalize_context,
+)
 from app.routers.schedule_planning import (
     abort_current_planning_task,
     drop_review_state,
@@ -226,6 +231,8 @@ async def create_schedule(
         data.finalize_description, data.store_id, phase_mode
     )
     validate_fanout_serial(data.fanout_serial, data.store_id, phase_mode)
+    context = normalize_context(data.context)
+    draft_msg = await find_draft(db, data.draft) if data.draft else None
 
     title, description, auto_title = title_and_prompt(
         data.title, data.description
@@ -245,6 +252,7 @@ async def create_schedule(
         phase_mode=phase_mode,
         finalize_description=data.finalize_description,
         fanout_serial=data.fanout_serial,
+        context=context,
         finalize_enabled_at=(
             datetime.now(UTC).isoformat()
             if (data.finalize_description or '').strip()
@@ -285,6 +293,9 @@ async def create_schedule(
 
     if auto_title:
         await upgrade_title(schedule, db)
+
+    if draft_msg is not None:
+        await mark_draft_saved(db, draft_msg, schedule)
 
     # Review schedules: start the planner. The APScheduler job is
     # already registered, but the fire-gate refuses until a plan is
@@ -365,6 +376,8 @@ async def update_schedule(
     )
     if 'timezone' in update_data:
         _validate_timezone(update_data['timezone'])
+    if 'context' in update_data:
+        update_data['context'] = normalize_context(update_data['context'])
     validate_finalize_description(
         update_data.get('finalize_description'),
         schedule.store_id,

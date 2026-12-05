@@ -20,7 +20,7 @@ import { ModeSwitch } from '../components/ModeSwitch'
 import { SubtaskList } from '../components/SubtaskList'
 import { MobileMenuButton } from '../components/MobileMenuButton'
 import { getUI, hasProgressingTask } from '../taskStates'
-import type { Task, AgentMessage, TodoItem, AuthUser, Profile, Schedule, Store, ConversationItem, StagedAttachment } from '../types'
+import type { Task, AgentMessage, TodoItem, AuthUser, Profile, Schedule, Store, ConversationItem, StagedAttachment, ScheduleDraft } from '../types'
 import { TaskUsageMeter } from '../components/TaskUsageMeter'
 import { TaskOpenState, TranscriptLoading } from '../components/TaskOpenState'
 import { TaskErrorNote } from '../components/TaskErrorNote'
@@ -109,6 +109,8 @@ export interface TasksViewProps {
   selectedStore: Store | null
   stores: Store[]
   onOpenSettings?: (tab: SettingsTab, anchor?: string) => void
+  onOpenScheduleDraft?: (taskId: string, draft: ScheduleDraft) => void
+  onViewSchedule?: (draft: ScheduleDraft) => void
 }
 
 export function TasksView({
@@ -174,6 +176,8 @@ export function TasksView({
   selectedStore,
   stores,
   onOpenSettings,
+  onOpenScheduleDraft,
+  onViewSchedule,
 }: TasksViewProps) {
 
   const { t } = useTranslation()
@@ -635,6 +639,8 @@ export function TasksView({
                   questionBannerRef={questionBannerRef}
                   isActive={isActive} userNearBottom={userNearBottom}
                   onOpenSettings={onOpenSettings}
+                  onOpenScheduleDraft={d => onOpenScheduleDraft?.(selectedTask.id, d)}
+                  onViewSchedule={onViewSchedule}
                 />
               )}
 

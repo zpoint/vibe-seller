@@ -879,7 +879,24 @@
     "fanoutSerial": "Run in order",
     "fanoutSerialDescription": "Finish one store before starting the next, instead of running them all at once",
     "modeLocked": "Can't be changed after creation",
-    "reviewTurnOnNote": "After saving, it pauses and runs only once you approve a plan."
+    "reviewTurnOnNote": "After saving, it pauses and runs only once you approve a plan.",
+    "draft": {
+      "cardTitle": "Schedule draft",
+      "eachStore": "Each store",
+      "contextLines_one": "{{count}} line",
+      "contextLines_other": "{{count}} lines",
+      "suggested": "Suggested: {{timing}}",
+      "pickTime": "You choose when it runs",
+      "open": "Set time & create",
+      "saved": "Schedule created",
+      "view": "View schedule",
+      "formSubtitle": "Prefilled from your conversation. Choose when it runs, then create it."
+    },
+    "context": {
+      "label": "Background from the conversation",
+      "hint": "Every run reads this beside the prompt: pages, steps, rules and recipients worked out in the chat.",
+      "remove": "Remove"
+    }
   },
   "waiting": {
     "reason": "Waiting Reason",
@@ -1423,14 +1440,14 @@
         "live": "Reading schedule progress: {{target}}",
         "liveBare": "Reading schedule progress"
       },
-      "cron": {
-        "done_one": "managed scheduled jobs",
-        "done_other": "managed scheduled jobs {{count}} times",
-        "doneTarget": "added the scheduled job “{{target}}”",
-        "row": "Scheduled job: {{target}}",
-        "rowBare": "Listed scheduled jobs",
-        "live": "Adding scheduled job: {{target}}",
-        "liveBare": "Checking scheduled jobs"
+      "scheduleDraft": {
+        "done_one": "drafted a schedule",
+        "done_other": "drafted {{count}} schedules",
+        "doneTarget": "drafted the schedule “{{target}}”",
+        "row": "Schedule draft: {{target}}",
+        "rowBare": "Drafted a schedule",
+        "live": "Drafting schedule: {{target}}",
+        "liveBare": "Drafting a schedule"
       },
       "skills": {
         "done_one": "managed skills",

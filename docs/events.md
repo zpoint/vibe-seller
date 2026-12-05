@@ -47,6 +47,8 @@ Each subscriber gets its own `asyncio.Queue`. Events are JSON-serialized with `t
 | `image_request_expired` | `task_id`, `request_id` | `routers/vision.py` |
 | `image_request_interrupted` | `task_id`, `request_id` | `vision.py` |
 | `agent_done` | `task_id`, `return_code`, `mode?` | `claude_backend.py` |
+| `schedule_draft` | `task_id`, `draft_id`, `title`, `prompt`, `context`, `store_id`, `store_name`, `per_store`, `schedule_type`, `interval_value`, `schedule_time`, `schedule_day`, `timezone`, `schedule_id` | `routers/schedule_drafts.py` — the agent drafted a schedule from the chat; the open task shows the card and opens the prefilled form |
+| `schedule_draft_saved` | `task_id`, `draft_id`, `schedule_id` | `routers/schedule_drafts.py` — the user created the schedule from that draft |
 | `schedule_triggered` | `schedule_id`, `task_id`, `title` | `cron.py`, `fanout.py`, `schedules.py` |
 | `fanout_triggered` | `schedule_id`, `batch_id`, `store_count`, `title` | `fanout.py` |
 | `schedule_skipped` | `schedule_id`, `reason`, `plan_status` | `cron.py`, `fanout.py` |

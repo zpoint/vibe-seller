@@ -10,6 +10,7 @@ import {
   type ScheduleFormState,
   type ScheduleType,
 } from './ScheduleForm'
+import { ScheduleContextField } from './ScheduleContextField'
 
 interface EditScheduleModalProps {
   schedule: Schedule
@@ -56,6 +57,7 @@ export function EditScheduleModal({
   // refuses the flag on store-bound and single-phase schedules.
   const fansOut = !schedule.store_id && schedule.phase_mode === 'fanout'
   const [fanoutSerial, setFanoutSerial] = useState(!!schedule.fanout_serial)
+  const [context, setContext] = useState(schedule.context ?? '')
 
   const handleSubmit = async () => {
     if (!form.prompt.trim() || saving) return
@@ -81,6 +83,8 @@ export function EditScheduleModal({
         body.title = ''
       }
       if (fansOut) body.fanout_serial = fanoutSerial
+      // '' removes it (the server stores null).
+      if (context !== (schedule.context ?? '')) body.context = context
       // Only a changed review setting is sent: switching it is what
       // starts (on) or drops (off) the plan on the server.
       if (form.reviewPlan !== !!schedule.plan_mode) {
@@ -123,6 +127,9 @@ export function EditScheduleModal({
           onChange={setForm}
           savedReviewPlan={!!schedule.plan_mode}
         />
+        {context && (
+          <ScheduleContextField value={context} onChange={setContext} />
+        )}
         {/* The mode is fixed at creation; only a fanout has something
             left to set here. */}
         {fansOut && (
