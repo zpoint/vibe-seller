@@ -17,9 +17,11 @@ import { I18nextProvider, initReactI18next } from 'react-i18next'
 import i18n from 'i18next'
 import enTranslation from '../i18n/locales/en/translation.json'
 import zhTranslation from '../i18n/locales/zh/translation.json'
-import { ZiniaoSection, YuehulianSection } from '../components/StorePickers'
+import { ZiniaoSection } from '../components/StorePickers'
+import { VendorSection } from '../components/VendorSection'
 import { TaskErrorNote } from '../components/TaskErrorNote'
 import { DOCS_HELP, docsHelpUrl, taskErrorHelp, type DocsHelpTopic } from '../lib/docsHelp'
+import type { BrowserVendor } from '../types'
 
 vi.mock('../api', () => ({ api: { get: vi.fn(async () => ({ configured: true, team_name: 'acme', subaccount: 'ops' })), post: vi.fn() } }))
 
@@ -93,14 +95,48 @@ describe('Ziniao store setup', () => {
   })
 })
 
+// The yuehulian spec as GET /api/browser-vendors serves it
+// (app/browser/adapters/yuehulian.py).
+const YUEHULIAN_VENDOR: BrowserVendor = {
+  key: 'yuehulian',
+  display_name_en: 'Yuehulian',
+  display_name_zh: '悦互联',
+  kind: 'antidetect',
+  platforms: ['windows', 'wsl'],
+  selectable: true,
+  account_cardinality: 'single',
+  credential_fields: [
+    { key: 'team_name', label_i18n: 'settings.yuehulianTeamName', secret: false, required: true },
+    { key: 'subaccount', label_i18n: 'settings.yuehulianSubaccount', secret: false, required: true },
+    { key: 'password', label_i18n: 'settings.yuehulianPassword', secret: true, required: true },
+  ],
+  lists_profiles: true,
+  profiles_scope: 'login',
+  picker_kind: 'generic',
+  i18n_prefix: 'settings.yuehulian',
+  docs: {
+    errors: {
+      topic: 'yuehulianErrors',
+      zh: 'https://docs.vibe-sellers.com/yuehulian/#常见提示--报错',
+      en: 'https://docs.vibe-sellers.com/en/yuehulian/#common-statuses--errors',
+    },
+    one_account: {
+      topic: 'yuehulianOneAccount',
+      zh: 'https://docs.vibe-sellers.com/yuehulian/#一台机器只支持一个账号',
+      en: 'https://docs.vibe-sellers.com/en/yuehulian/#one-account-per-machine',
+    },
+  },
+}
+
 describe('Yuehulian store setup', () => {
   it('links the common errors section next to the status', () => {
     render(
       <I18nextProvider i18n={i18nFor('en')}>
-        <YuehulianSection
-          selectedBrowserOauth="" setSelectedBrowserOauth={vi.fn()}
-          yuehulianStores={[]} yuehulianError="yuehulian:client_not_running"
-          fetchingYuehulian={false} fetchYuehulianStores={vi.fn()} stores={[]}
+        <VendorSection
+          vendor={YUEHULIAN_VENDOR}
+          selectedRef="" setSelectedRef={vi.fn()}
+          stores={[]} error="yuehulian:client_not_running"
+          fetching={false} fetchStores={vi.fn()} allStores={[]}
         />
       </I18nextProvider>,
     )

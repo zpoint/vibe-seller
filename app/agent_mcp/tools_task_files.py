@@ -4,8 +4,8 @@ and the image-generation confirm gate.
 Split out of ``tools.py`` alongside the other tool families; the
 contract they follow is documented there. Three tools:
 
-* ``get_task_log`` — the full step log (paginated) plus the
-  conversation, for debugging a run the summaries cannot explain.
+* ``get_task_log`` — every conversation message of a run (paginated),
+  for debugging a run the summaries cannot explain.
 * ``task_files`` — the files a task produced: list them, read one
   (inline text, or a download URL / base64 blob), or get the ZIP URL.
 * ``image_request`` — see and resolve the confirm card a task agent's
@@ -49,70 +49,30 @@ from app.routers import (
 # log exists to be paged through, not dumped.
 DEFAULT_LOG_LIMIT = 100
 MAX_LOG_LIMIT = 500
-# How many conversation messages ride along with a log page. The most
-# recent ones are what explains the run's tail; the full transcript is
-# what get_task_log pages through with offset on the STEPS.
-DEFAULT_MESSAGE_LIMIT = 50
-MAX_MESSAGE_LIMIT = 200
-
-# Fields a step carries in the debug log. ``description`` and
-# ``result`` are the payload an operator actually debugs with, so they
-# are included (trimmed per step) — the summary in get_task omits them.
-_STEP_TEXT_FIELDS = {
-    'description': MAX_TEXT_CHARS,
-    'result': MAX_TEXT_CHARS,
-    'error': MAX_TEXT_CHARS,
-}
-
-
-def _step_entry(step) -> dict:
-    entry = {
-        'step_index': step.step_index,
-        'name': step.name,
-        'action_type': step.action_type,
-        'status': step.status,
-        'started_at': step.started_at,
-        'completed_at': step.completed_at,
-    }
-    for field, limit in _STEP_TEXT_FIELDS.items():
-        value, _ = trim(getattr(step, field, None), limit)
-        if value is not None:
-            entry[field] = value
-    return entry
 
 
 @tool(
     'get_task_log',
-    'The debug log for one task: the FULL step log (paginated with '
-    'offset/limit) plus the conversation messages. Use when get_task '
-    'is not enough — a run that failed mid-way, or a result you cannot '
-    'explain from the summary. Steps are ordered; the messages are the '
-    'most recent ones.',
+    'The debug log for one task: every conversation message the run '
+    'recorded (user, assistant, tool calls and their results, notices), '
+    'oldest first, paginated with offset/limit — what the UI shows in '
+    'debug mode. Use when get_task is not enough — a run that failed '
+    'mid-way, or a result you cannot explain from the summary.',
     schema(
         {
             'task_id': {'type': 'string', 'description': 'The task id.'},
             'offset': {
                 'type': 'integer',
                 'minimum': 0,
-                'description': ('Skip this many steps (default 0).'),
+                'description': 'Skip this many messages (default 0).',
             },
             'limit': {
                 'type': 'integer',
                 'minimum': 1,
                 'maximum': MAX_LOG_LIMIT,
                 'description': (
-                    'How many steps to return '
+                    'How many messages to return '
                     f'(default {DEFAULT_LOG_LIMIT}, max {MAX_LOG_LIMIT}).'
-                ),
-            },
-            'messages_limit': {
-                'type': 'integer',
-                'minimum': 1,
-                'maximum': MAX_MESSAGE_LIMIT,
-                'description': (
-                    'How many recent conversation messages to include '
-                    f'(default {DEFAULT_MESSAGE_LIMIT}, '
-                    f'max {MAX_MESSAGE_LIMIT}).'
                 ),
             },
         },
@@ -124,32 +84,22 @@ async def get_task_log(ctx: McpContext, args: dict) -> dict:
     offset = max(0, int(args.get('offset') or 0))
     limit = args.get('limit') or DEFAULT_LOG_LIMIT
     limit = max(1, min(int(limit), MAX_LOG_LIMIT))
-    messages_limit = args.get('messages_limit') or DEFAULT_MESSAGE_LIMIT
-    messages_limit = max(1, min(int(messages_limit), MAX_MESSAGE_LIMIT))
 
     # The task row itself is read through the same route get_task uses,
     # so a missing task answers the same way here.
     task = await call_route(
         tasks_route.get_task, task_id, db=ctx.db, _user=ctx.user
     )
-    steps = await call_route(
-        tasks_route.get_task_steps, task_id, db=ctx.db, _user=ctx.user
-    )
     messages = await call_route(
         conversation_route.get_task_messages, task_id, db=ctx.db, _user=ctx.user
     )
 
-    page = steps[offset : offset + limit]
-    trimmed_messages = messages[-messages_limit:]
+    page = messages[offset : offset + limit]
     return {
         'task_id': task.id,
         'title': task.title,
         'status': task.status,
         'error': task.error,
-        'steps': [_step_entry(step) for step in page],
-        'steps_total': len(steps),
-        'steps_offset': offset,
-        'steps_truncated': offset + len(page) < len(steps),
         'messages': [
             {
                 'id': m['id'],
@@ -157,10 +107,11 @@ async def get_task_log(ctx: McpContext, args: dict) -> dict:
                 'content': trim(m['content'], MAX_TEXT_CHARS)[0],
                 'created_at': m['created_at'],
             }
-            for m in trimmed_messages
+            for m in page
         ],
         'messages_total': len(messages),
-        'messages_truncated': len(messages) > len(trimmed_messages),
+        'offset': offset,
+        'truncated': offset + len(page) < len(messages),
     }
 
 

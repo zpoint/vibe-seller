@@ -205,10 +205,6 @@ PLAN_STATUS_MEANINGS: dict[PlanStatus, str] = {
         'cron (unless it is paused). review_schedule_plan with '
         'feedback revises it; the approved plan keeps firing meanwhile.'
     ),
-    PlanStatus.STALE: (
-        'Legacy: the prompt changed after the plan was written. '
-        'Re-plan (update_schedule replan=true); it cannot fire.'
-    ),
     PlanStatus.FAILED: (
         'The planning run failed or its agent died (plan_error says '
         'why); re-plan to try again (update_schedule replan=true). It '

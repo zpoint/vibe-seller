@@ -15,8 +15,7 @@ import { ThinkingBlock, WorkingIndicator } from './ThinkingBlock'
 import { QuestionBanner } from '../QuestionBanner'
 import { ImageRequestCard } from './ImageRequestCard'
 import { GeneratedImageCard } from './GeneratedImageCard'
-import { StepIcon } from '../ui'
-import type { ConversationItem, TodoItem, TaskStep, Task } from '../../types'
+import type { ConversationItem, TodoItem, Task } from '../../types'
 import { daysLeft, parseWaitCondition, waitBadgeKey, waitDeadline } from '../../lib/waitCondition'
 import type { SettingsTab } from '../../views/SettingsView'
 
@@ -173,8 +172,6 @@ interface ConversationStreamProps {
   items: ConversationItem[]
   todoItems: TodoItem[]
   task: Task
-  steps: TaskStep[]
-  screenshots: Record<string, string>
   pendingQuestions: { request_id: string; questions: { header?: string; question: string; options?: { label: string; description?: string }[] }[] } | null
   selectedAnswers: Record<string, string>
   otherInputs: Record<string, string>
@@ -204,8 +201,6 @@ export function ConversationStream({
   items,
   todoItems,
   task,
-  steps,
-  screenshots,
   pendingQuestions,
   selectedAnswers,
   otherInputs,
@@ -235,7 +230,6 @@ export function ConversationStream({
     }
   }, [items.length, streamingContent, userNearBottom])
 
-  const hasExecutionSep = items.some(i => i.type === 'execution_separator')
   // Memoized on `items`: the composer's draft lives at the app root, so
   // every keystroke re-renders this component. A long task (≈1000 items,
   // a 200 KB report) made typing lag when each key re-grouped and
@@ -579,31 +573,6 @@ export function ConversationStream({
           )
         } catch { return null }
       })()}
-
-      {/* Steps + screenshots (after execution separator) */}
-      {hasExecutionSep && steps.length > 0 && (
-        <div>
-          <h3 className="text-sm font-semibold text-gray-600 mb-3">Steps</h3>
-          <div className="space-y-4">
-            {steps.map(step => (
-              <div key={step.id} className="bg-white rounded-lg border border-gray-200 p-4">
-                <div className="flex items-center gap-2 mb-2">
-                  <StepIcon status={step.status} />
-                  <span className="font-medium text-sm">Step {step.step_index + 1}: {step.name}</span>
-                </div>
-                {step.error && <div className="text-xs text-red-600 mb-2">{step.error}</div>}
-                {screenshots[step.id] && (
-                  <img
-                    src={`data:image/png;base64,${screenshots[step.id]}`}
-                    alt={`Screenshot for step ${step.step_index + 1}`}
-                    className="w-full rounded border border-gray-200 mt-2"
-                  />
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* Working indicator when active and no active streaming */}
       {isActive && lastItem?.type !== 'streaming' &&

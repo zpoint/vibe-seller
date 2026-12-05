@@ -8,7 +8,6 @@
 - **Result** (`task.result`): the deliverable shown to the user. A **derived view** — see [Task outcome](#task-outcome) — written only by `apply_outcome`, never assigned directly
 - **Todos** (`task.todos`): JSON-serialized TodoWrite state, persisted on each update
 - **Messages** (`task_messages` table): Full agent chat history, reloaded on task select
-- **Steps** (`task_steps` table): legacy rows of the retired step executor — nothing writes them today; agent tasks use todos/messages
 - On **retry**: all steps, messages, logs, todos, plan, plan_history and every outcome input are cleared (`clear_run_state(task, reset_submissions=True)`); per-task workspace is wiped (`prepare_task_workspace(clean=True)`) for a fresh start
 - Plan/result language auto-detected from task title (Chinese → 中文, else English)
 
@@ -210,7 +209,7 @@ On re-dispatch, `auto_run_task` and `execute_planned_task` both call `maybe_inje
 - Waiting checker: APScheduler interval job (`VIBE_WAITING_CHECK_INTERVAL_S`, default 900 s) in `app/scheduler/waiting.py` checks email conditions, times out stale waits, and wakes a parent whose children have all ended (the backstop for any path that ended the last child without `check_parent_after_run`)
 - **Deadline**: `wait_deadline` = `waiting_since` + `max_wait_days` (7 for a parked question, 30 otherwise) is the one definition — the checker fails the task at it and the waiting card's "N days remaining" counts down to it (`frontend/src/lib/waitCondition.ts`). At the deadline the task goes WAITING → FAILED with `error_category: wait_timeout`, in ONE conditional write on the row as the checker read it (`transition_if(..., where=[wait_condition == read])`): an answer, a wake or a Stop that landed since wins, and a task that parked again is not ended by its old wait. The parent of a sub-task is then re-checked. A timed-out task continues with a chat message (it resumes the session); Retry starts over.
 - **Top banner — one bar, answers first**: `AttentionBanner` shows ONE full-width bar above every view, never a stack, picking the first kind that has anything: (1) tasks waiting for the user's reply — a question, or a manual wait (`GET /api/tasks/attention`, "N tasks are waiting for your reply"); (2) review-schedule planners with a question; (3) plans waiting for approval (`GET /api/schedules/attention`). A question holds work already started and stops for good at its deadline; a plan to approve only holds future runs. A click opens the oldest item of its kind, inside its store when it has one (`taskTarget`); when the last one is handled the next kind's bar takes its place. A plan-mode task waiting for review reads **待审批 / Needs your approval** on its status badge, the same words as a schedule plan (`lib/taskBadge.ts`); a scheduled fire sitting in PLANNED is waiting for its turn and reads **排队中 / Queued**. Refreshed on the same SSE nudges (`ATTENTION_EVENT`).
-- Wake endpoint: `POST /api/tasks/:id/wake` with optional `{message}` body resumes waiting tasks
+- Waking by hand: a message to a waiting task (`POST /api/tasks/:id/messages`) resumes it with that message
 
 ## Parent / Sub-Task Hierarchy
 
@@ -461,7 +460,7 @@ Concurrent per-store execution with session-aware scheduling in `app/scheduler/t
 
 Two paths share one helper, `app/task_delete.py`:
 
-- **Manual**: `DELETE /api/tasks/{id}` (Delete button in the task detail header). Cascade-deletes the entire subtree — children, grandchildren, dependent rows in `task_steps` / `task_messages` / `task_attachments` / `task_logs` / `screenshots`, and the on-disk workspace at `~/.vibe-seller/tasks/{id}/`. Best-effort stops any agent first. Returns 409 if any task in the subtree is `designing` / `running` (caller must Stop first). The frontend confirm warns when sub-tasks exist (`tasks.deleteConfirmCascade`). The Delete button is hidden for `is_plan_only` tasks (the frozen plan author of a Schedule — its plan lives on `Schedule.plan` and would orphan the schedule's history).
+- **Manual**: `DELETE /api/tasks/{id}` (Delete button in the task detail header). Cascade-deletes the entire subtree — children, grandchildren, dependent rows in `task_messages` / `task_attachments`, and the on-disk workspace at `~/.vibe-seller/tasks/{id}/`. Best-effort stops any agent first. Returns 409 if any task in the subtree is `designing` / `running` (caller must Stop first). The frontend confirm warns when sub-tasks exist (`tasks.deleteConfirmCascade`). The Delete button is hidden for `is_plan_only` tasks (the frozen plan author of a Schedule — its plan lives on `Schedule.plan` and would orphan the schedule's history).
 - **Automatic**: APScheduler cron job `task_cleanup` registered in `app/scheduler/cron.py`, fires daily at 03:30 server-local. Reads `AppSettings.task_retention_days` (default 30; 0 disables). Deletes tasks where:
   - status is `completed` or `failed`,
   - `updated_at` is older than the retention window,

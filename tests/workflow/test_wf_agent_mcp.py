@@ -418,7 +418,6 @@ class TestReadTools:
         )
         assert data['id'] == task_id
         assert data['title'] == 'Detail me'
-        assert 'steps' in data
         assert 'pending_question' in data
 
     async def test_get_task_missing_is_a_tool_error(

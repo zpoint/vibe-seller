@@ -960,8 +960,7 @@ class TestManageEmailAccount:
             lambda *a, **k: {},
         )
         monkeypatch.setattr(
-            'app.scheduler.email_sync.maybe_seed_sync_state',
-            mock.AsyncMock(return_value=None),
+            'app.scheduler.email_sync.init_email_db', lambda *a, **k: None
         )
         monkeypatch.setattr(
             'app.scheduler.email_sync.sync_account_emails',

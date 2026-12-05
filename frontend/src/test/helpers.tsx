@@ -8,7 +8,7 @@ import { initReactI18next } from 'react-i18next'
 import { createRef } from 'react'
 import enTranslation from '../i18n/locales/en/translation.json'
 import { ConversationStream } from '../components/conversation/ConversationStream'
-import type { Task, ConversationItem, TodoItem, TaskStep } from '../types'
+import type { Task, ConversationItem, TodoItem } from '../types'
 import { makeTask } from './factories'
 
 // ── i18n test instance ─────────────────────────────────
@@ -34,8 +34,6 @@ interface ConversationStreamOverrides {
   items?: ConversationItem[]
   todoItems?: TodoItem[]
   task?: Partial<Task>
-  steps?: TaskStep[]
-  screenshots?: Record<string, string>
   pendingQuestions?: { request_id: string; questions: { header?: string; question: string; options?: { label: string; description?: string }[] }[] } | null
   selectedAnswers?: Record<string, string>
   otherInputs?: Record<string, string>
@@ -65,8 +63,6 @@ export function conversationStreamElement(overrides: ConversationStreamOverrides
         items={overrides.items ?? []}
         todoItems={overrides.todoItems ?? []}
         task={task}
-        steps={overrides.steps ?? []}
-        screenshots={overrides.screenshots ?? {}}
         pendingQuestions={overrides.pendingQuestions ?? null}
         selectedAnswers={overrides.selectedAnswers ?? {}}
         otherInputs={overrides.otherInputs ?? {}}

@@ -73,11 +73,10 @@ Auto / Review switch — the same `ModeSwitch` as a task's footer —
 
 | Status | Meaning | Fires? |
 |---|---|---|
-| `none` | Auto schedule (no plan) — or a legacy review row with no plan | auto: yes |
+| `none` | Auto schedule (no plan) — or a review schedule with no approved plan (re-plan) | auto: yes; review: no |
 | `planning` | An `is_plan_only` Task is writing a plan | only an earlier approved plan |
 | `pending_approval` | `proposed_plan` waits for the owner; costs nothing, never expires | only an earlier approved plan |
 | `ready` | `plan` is the approved plan | yes |
-| `stale` | Legacy: prompt edited, no planner started | no |
 | `failed` | Planner failed or its agent died — `plan_error_code` says why (`planner_died`, `server_restart`, `stopped`, `no_plan`, `start_failed`, `other`; the UI translates it), `plan_error` keeps the detail | only an earlier approved plan |
 
 Columns: `plan` = the approved plan (the only text a fire copies);
@@ -96,7 +95,7 @@ the MCP lifecycle block:
 
 ```
 fires iff  is_system OR plan_mode == False
-           OR (plan is set AND plan_status not in {stale, none})
+           OR (plan is set AND plan_status != none)
 ```
 
 So an approved plan **keeps firing while a revision is planned, waits
@@ -485,9 +484,9 @@ If Ziniao is already running with the correct port, everything works automatical
 
 Yuehulian is a second supported anti-detect client, joining Ziniao — but **Windows-only** (incl. WSL-on-Windows, driving the Windows side over `127.0.0.1`); it is refused on macOS / pure Linux at runtime (`UnsupportedPlatform`) and hidden in the Store form off-Windows (via `serverPlatform`). Unlike Ziniao it ships **no local HTTP API**, so the `InjectCdpBackend` family drives its Electron client through a Node inspector + renderer DOM and injects `--remote-debugging-port` into the launched kernel (spawn hook → `DevToolsActivePort`), then reuses the same CDPMuxProxy path.
 
-**One login per machine, auto-signed-in.** There is no per-store account. The machine's single team-login is configured in the create-store form (the 悦互联团队登录 section, like ziniao's add-account; stored in `app_settings` with the password encrypted — `adapters/yuehulian_creds.py`), and the backend signs the GUI client in by driving its 团队登录 form (`ensure_logged_in` → `fill_team_login_js`) whenever it is logged out, so an expired session never strands a task. With no stored credentials a logged-out client surfaces `LOGIN_REQUIRED` instead of flailing. `ensure_logged_in` is called by `InjectCdpBackend.start()` (before a task opens a store) and by the enumerate endpoint; `InjectClient` gives it a default no-op, so Ziniao (whose login is injected per store) is unaffected.
+**One login per machine, auto-signed-in.** There is no per-store account. The machine's single team-login is configured in the create-store form (the 悦互联团队登录 section, like ziniao's add-account; stored in `app_settings` with the password encrypted by the generic machine-scope storage — `app/browser/vendor_creds.py`), and the backend signs the GUI client in by driving its 团队登录 form (`ensure_logged_in` → `fill_team_login_js`) whenever it is logged out, so an expired session never strands a task. With no stored credentials a logged-out client surfaces `LOGIN_REQUIRED` instead of flailing. `ensure_logged_in` is called by `InjectCdpBackend.start()` (before a task opens a store) and by the enumerate endpoint; `InjectClient` gives it a default no-op, so Ziniao (whose login is injected per store) is unaffected.
 
-**Enumerate / open.** The Store-form dropdown and a task's store-open list/select via `GET /api/yuehulian/stores`. The store list is a tags-view **tab**, not identified by the URL hash, so the backend shows it by **clicking its menu item** (not setting the hash) before scraping, and it is **paginated** — every page is collected for the dropdown, and a store on page 2/3 is still found and opened. A store the client still lists as **Opened** with nothing of ours running it (the client was closed or crashed with it open, or a person opened it) is closed through the client's own batch **close browser** and opened again — a task whose client went away mid-run recovers on its next browser use. Every drive of the client GUI is serialised (one lock), and rows are matched by exact store name. The **aux** browser is a login-less Chromium (its own `/browser/aux/start`), like Ziniao's — independent of the team login. Agent-facing prompts name the actual product (悦互联), never "Ziniao" (`antidetect_display_name`). A live smoke (`tests/e2e/yuehulian_live_smoke.py`, not in CI) exercises all of this against the real client. Full mechanism: [browser.md § Yuehulian Backend](browser.md).
+**Enumerate / open.** The Store-form dropdown and a task's store-open list/select via `GET /api/browser-vendors/yuehulian/stores`. The store list is a tags-view **tab**, not identified by the URL hash, so the backend shows it by **clicking its menu item** (not setting the hash) before scraping, and it is **paginated** — every page is collected for the dropdown, and a store on page 2/3 is still found and opened. A store the client still lists as **Opened** with nothing of ours running it (the client was closed or crashed with it open, or a person opened it) is closed through the client's own batch **close browser** and opened again — a task whose client went away mid-run recovers on its next browser use. Every drive of the client GUI is serialised (one lock), and rows are matched by exact store name. The **aux** browser is a login-less Chromium (its own `/browser/aux/start`), like Ziniao's — independent of the team login. Agent-facing prompts name the actual product (悦互联), never "Ziniao" (`antidetect_display_name`). A live smoke (`tests/e2e/yuehulian_live_smoke.py`, not in CI) exercises all of this against the real client. Full mechanism: [browser.md § Yuehulian Backend](browser.md).
 
 ## CDP Proxy Architecture
 

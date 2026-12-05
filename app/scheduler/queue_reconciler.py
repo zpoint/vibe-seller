@@ -13,8 +13,8 @@ re-queues every such row at boot.
 Observed: a daily scheduled task sat ``queued`` for hours while
 newer tasks took every slot that freed up, and started the instant
 the server was restarted. One entry path is proven: waking a WAITING
-task with no store (``POST /tasks/{id}/wake``, a message to a waiting
-task, the waiting checker) wrote QUEUED but only submitted store tasks
+task with no store (a message to a waiting task, the waiting
+checker) wrote QUEUED but only submitted store tasks
 to the queue. Fixing each entry path one at a time is how this class
 keeps coming back, so this job closes it at the other end: every
 minute it does for each orphan what a restart does for all of them,

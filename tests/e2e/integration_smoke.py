@@ -656,9 +656,9 @@ def _item_waiting_b(client: httpx.Client) -> dict:
         f'the WAITING task did not survive the restart: {task["status"]}'
     )
     r = client.post(
-        f'{h.BASE_URL}/api/tasks/{task_id}/wake',
+        f'{h.BASE_URL}/api/tasks/{task_id}/messages',
         json={
-            'message': 'The partner confirmed. Finish the task with a '
+            'content': 'The partner confirmed. Finish the task with a '
             'one-line summary.'
         },
     )

@@ -196,7 +196,7 @@ Event extraction routes through the agent backend instead of direct API calls, e
 | **Frontend** | React 19 + TS + Vite 7 | Modern SPA |
 | **Styling** | Tailwind CSS 4 | Utility-first CSS |
 | **i18n** | react-i18next | Bilingual support (EN/ZH) |
-| **Real-time** | SSE (sse-starlette) | Log streaming, step status, screenshots |
+| **Real-time** | SSE (sse-starlette) | Conversation streaming, task status |
 | **Browser** | Pluggable: Ziniao (default) / Chrome / custom | Configurable per store |
 | **Async** | asyncio + uvicorn | FastAPI native |
 | **Validation** | Pydantic v2 | API types + config validation |
@@ -272,11 +272,9 @@ CREATE TABLE browser_sessions (
     store_id        TEXT NOT NULL UNIQUE,
     cdp_port        INTEGER,               -- dynamic port from browser
     proxy_port      INTEGER,               -- fixed proxy port for this store
-    proxy_pid       INTEGER,               -- CDP proxy process ID
     status          TEXT NOT NULL DEFAULT 'idle',  -- idle | occupied | starting | stopping | error
     current_platform TEXT,                  -- amazon | noon | null
     current_country  TEXT,                  -- US | UK | MX | null
-    current_url      TEXT,                  -- last known browser URL
     active_tab_count INTEGER DEFAULT 0,    -- number of active tabs
     started_at      TEXT,
     updated_at      TEXT NOT NULL,
@@ -288,9 +286,7 @@ CREATE TABLE tasks (
     id              TEXT PRIMARY KEY,
     parent_task_id  TEXT,                  -- null = top-level task
     store_id        TEXT,                  -- which store (null for orchestrator/parent tasks)
-    template_id     TEXT,                  -- legacy (task templates removed; unused)
     created_by      TEXT NOT NULL,         -- user who created it
-    assigned_to     TEXT,                  -- user/agent assigned
     title           TEXT NOT NULL,
     description     TEXT,
     platform        TEXT,                  -- amazon | noon
@@ -298,7 +294,6 @@ CREATE TABLE tasks (
     status          TEXT NOT NULL DEFAULT 'pending',
         -- pending | queued | designing | planned | running | waiting | completed | failed
     priority        INTEGER DEFAULT 0,     -- higher = more urgent
-    input_data      TEXT,                  -- JSON: task-specific parameters
     plan            TEXT,                  -- JSON: generated execution plan
     result          TEXT,                  -- JSON: execution result
     error           TEXT,
@@ -309,47 +304,6 @@ CREATE TABLE tasks (
     FOREIGN KEY (parent_task_id) REFERENCES tasks(id),
     FOREIGN KEY (store_id) REFERENCES stores(id),
     FOREIGN KEY (created_by) REFERENCES users(id)
-);
-
--- Task steps (legacy — written only by the retired step executor)
-CREATE TABLE task_steps (
-    id              TEXT PRIMARY KEY,
-    task_id         TEXT NOT NULL,
-    step_index      INTEGER NOT NULL,      -- execution order
-    name            TEXT NOT NULL,          -- "Navigate to inventory"
-    description     TEXT,
-    action_type     TEXT NOT NULL,          -- navigate | click | type | wait | screenshot | verify | custom
-    action_data     TEXT,                  -- JSON: action parameters
-    status          TEXT NOT NULL DEFAULT 'pending',
-        -- pending | running | completed | failed | skipped
-    screenshot_id   TEXT,
-    result          TEXT,                  -- JSON: step result
-    error           TEXT,
-    started_at      TEXT,
-    completed_at    TEXT,
-    created_at      TEXT NOT NULL,
-    FOREIGN KEY (task_id) REFERENCES tasks(id)
-);
-
--- Screenshots (browser state captures)
-CREATE TABLE screenshots (
-    id              TEXT PRIMARY KEY,
-    task_id         TEXT NOT NULL,
-    step_id         TEXT,
-    file_path       TEXT NOT NULL,         -- path to PNG on disk (not blob in DB)
-    thumbnail_path  TEXT,
-    created_at      TEXT NOT NULL,
-    FOREIGN KEY (task_id) REFERENCES tasks(id)
-);
-
--- Task logs (execution output stream)
-CREATE TABLE task_logs (
-    id              TEXT PRIMARY KEY,
-    task_id         TEXT NOT NULL,
-    log_type        TEXT NOT NULL,          -- info | warn | error | agent | browser | system
-    content         TEXT NOT NULL,
-    timestamp_ms    INTEGER NOT NULL,
-    FOREIGN KEY (task_id) REFERENCES tasks(id)
 );
 
 -- Knowledge files (learned browser procedures)
@@ -415,19 +369,17 @@ CREATE TABLE email_accounts (
 -- IMAP auto-discovery: hardcoded table for top providers (163, Gmail, QQ, Outlook, Yahoo, etc.)
 -- with heuristic fallback (imap.{domain}:993).
 
--- Store-email links (many-to-many with per-link watermark tracking)
+-- Store-email links (many-to-many). Sync state (watermark, seen ids,
+-- last poll) lives in each mailbox's own SQLite DB (app/email/db.py).
 CREATE TABLE store_email_links (
     id                  TEXT PRIMARY KEY,
     store_id            TEXT NOT NULL,     -- FK → stores.id
     email_account_id    TEXT NOT NULL,     -- FK → email_accounts.id
-    watermark_date      TEXT,             -- ISO datetime, last successful poll boundary
-    last_polled_at      TEXT,             -- When poll() was last called
-    seen_message_ids    TEXT,             -- JSON array of Message-IDs for dedup
     created_at          TEXT NOT NULL,
     UNIQUE(store_id, email_account_id)
 );
--- Poll endpoint: POST /api/stores/{id}/emails/poll
--- 60s rate limit per link, per-link asyncio.Lock, watermark advances on success.
+-- Sync: a periodic job per mailbox, plus POST /api/email-accounts/sync-now
+-- (30 s cooldown per mailbox); the mailbox's watermark advances on success.
 -- Email context auto-injected into agent prompts for stores with linked emails.
 ```
 
@@ -717,7 +669,7 @@ the captured plan card on top, then the agent's streamed messages,
 todos with a progress bar, and a chat input that doubles as the plan
 feedback channel while a task sits at `planned`. Browser screenshots
 ride along in the message stream; there is no step-by-step executor
-timeline (the step executor is gone — `task_steps` rows are legacy).
+timeline.
 
 ---
 
@@ -752,7 +704,6 @@ GET    /api/tasks/:id               # Task detail
 DELETE /api/tasks/:id               # Cascade-delete task subtree + workspace dir
 POST   /api/tasks/:id/retry         # Retry failed task
 POST   /api/tasks/:id/agent/stop    # Stop running agent
-GET    /api/tasks/:id/steps         # Task steps
 GET    /api/tasks/:id/messages      # Agent chat history
 POST   /api/tasks/:id/messages      # Send chat message to agent
 POST   /api/tasks/:id/questions/answer  # Answer agent's AskUserQuestion
@@ -760,7 +711,6 @@ POST   /api/tasks/:id/design        # Manual: start design agent
 PATCH  /api/tasks/:id/review-plan   # Toggle plan_mode for a task
 POST   /api/tasks/:id/execute-plan  # Manual: execute plan
 POST   /api/tasks/:id/start         # Queue task via scheduler
-POST   /api/tasks/:id/wake          # Wake a waiting task
 
 # Events (business event tracking)
 GET    /api/events                  # List events
@@ -820,7 +770,7 @@ Cross-store scheduling via fan-out. Two recurring task patterns:
 
 - **Fan-out logic**: `app/scheduler/fanout.py` — one task per active store per trigger, each runs like any other task (auto mode by default)
 - **Task grouping**: `Task.batch_id` UUID groups tasks from same fan-out trigger
-- **Plan authoring** (plan-mode schedules): Plan is authored once at schedule creation via a dedicated `is_plan_only` Task (user reviews + approves via the review-plan UI). The approved plan is frozen on `Schedule.plan` with `plan_status='ready'`; every subsequent fire copies it into the child task and skips planning. Editing the schedule's prompt invalidates the plan (`stale`); `/replan` authors a new one. Full lifecycle: [docs/subsystems.md § Plan-at-creation lifecycle](docs/subsystems.md#plan-at-creation-lifecycle).
+- **Plan authoring** (plan-mode schedules): Plan is authored once at schedule creation via a dedicated `is_plan_only` Task (user reviews + approves via the review-plan UI). The approved plan is frozen on `Schedule.plan` with `plan_status='ready'`; every subsequent fire copies it into the child task and skips planning. Editing a review schedule's prompt drops the approved plan and starts a new planner; nothing fires until the new plan is approved (`/replan` re-plans by hand). Full lifecycle: [docs/subsystems.md § Plan-at-creation lifecycle](docs/subsystems.md#plan-at-creation-lifecycle).
 - **No new task status**: fan-out tasks use standard lifecycle (pending → queued → designing → planned → running → completed/failed)
 - **Session reuse**: existing per-store task queue serializes fan-out tasks; browser session persists between queued tasks
 - **Frontend**: all-stores schedules shown with "All Stores" badge; child tasks grouped by store
@@ -831,9 +781,9 @@ Cross-store scheduling via fan-out. Two recurring task patterns:
 Store-level email connections with IMAP auto-discovery and watermark tracking.
 
 - **EmailAccount model**: Stores IMAP credentials with Fernet-encrypted passwords (key from `JWT_SECRET` via SHA-256)
-- **StoreEmailLink**: Many-to-many junction with per-link `watermark_date`, `last_polled_at`, `seen_message_ids`
+- **StoreEmailLink**: Many-to-many junction (store ↔ mailbox); a mailbox's sync state lives in its own SQLite DB
 - **IMAP auto-discovery**: Hardcoded table in `app/channels/imap_discovery.py` for top providers (163, Gmail, QQ, Outlook, Yahoo), heuristic fallback `imap.{domain}:993`
-- **Poll endpoint**: `POST /api/stores/{id}/emails/poll` — 60s rate limit per link, per-link asyncio.Lock, watermark advances on success
+- **Sync now**: `POST /api/email-accounts/sync-now` — 30 s cooldown per mailbox; the watermark advances on success
 - **Agent context**: Email tool instructions auto-injected into agent prompts for stores with linked emails
 
 ### Chrome Persistent Profiles & Bookmarks

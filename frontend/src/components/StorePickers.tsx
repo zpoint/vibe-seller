@@ -1,73 +1,13 @@
 /**
- * Store backend pickers extracted from Sidebar (keeps files under the
- * line limit): the Ziniao account + profile picker, and the generic
- * vendor section. Rendered by StoreCreationForm in Sidebar.
+ * Store backend picker extracted from Sidebar (keeps files under the
+ * line limit): the Ziniao account + profile picker. Rendered by
+ * StoreCreationForm in Sidebar; every other vendor uses VendorSection.
  */
 import { useTranslation } from 'react-i18next'
 import { SecretReveal } from './SecretReveal'
 import { DocsHelpLink } from './ui/DocsHelpLink'
-import { VendorSection } from './VendorSection'
 import type { DocsHelpTopic } from '../lib/docsHelp'
-import type { BrowserVendor, ServerPlatform, Store, VendorStoreRef, ZiniaoAccount, ZiniaoBrowserProfile } from '../types'
-
-// ─── vendor-compat: yuehulian ────────────────────────────────────────────
-// The pre-registry YuehulianSection, kept as a thin shim over the generic
-// VendorSection because an existing test renders it with the old props
-// (docsHelpLinks.test.tsx). The live create-store flow uses VendorSection
-// with the spec from /api/browser-vendors. Remove this block — and the
-// test's import — when that test migrates; nothing else may copy it.
-const YUEHULIAN_COMPAT_VENDOR: BrowserVendor = {
-  key: 'yuehulian',
-  display_name_en: 'Yuehulian',
-  display_name_zh: '悦互联',
-  kind: 'antidetect',
-  platforms: ['windows', 'wsl'],
-  selectable: true,
-  account_cardinality: 'single',
-  credential_fields: [
-    { key: 'team_name', label_i18n: 'settings.yuehulianTeamName', secret: false, required: true },
-    { key: 'subaccount', label_i18n: 'settings.yuehulianSubaccount', secret: false, required: true },
-    { key: 'password', label_i18n: 'settings.yuehulianPassword', secret: true, required: true },
-  ],
-  lists_profiles: true,
-  profiles_scope: 'login',
-  picker_kind: 'generic',
-  i18n_prefix: 'settings.yuehulian',
-  docs: {
-    errors: {
-      topic: 'yuehulianErrors',
-      zh: 'https://docs.vibe-sellers.com/yuehulian/#常见提示--报错',
-      en: 'https://docs.vibe-sellers.com/en/yuehulian/#common-statuses--errors',
-    },
-    one_account: {
-      topic: 'yuehulianOneAccount',
-      zh: 'https://docs.vibe-sellers.com/yuehulian/#一台机器只支持一个账号',
-      en: 'https://docs.vibe-sellers.com/en/yuehulian/#one-account-per-machine',
-    },
-  },
-}
-
-/** vendor-compat: yuehulian — see the block above. */
-export function YuehulianSection(props: {
-  selectedBrowserOauth: string; setSelectedBrowserOauth: (v: string) => void
-  yuehulianStores: VendorStoreRef[]; yuehulianError: string
-  fetchingYuehulian: boolean; fetchYuehulianStores: () => void
-  stores: Store[]
-}) {
-  return (
-    <VendorSection
-      vendor={YUEHULIAN_COMPAT_VENDOR}
-      selectedRef={props.selectedBrowserOauth}
-      setSelectedRef={props.setSelectedBrowserOauth}
-      stores={props.yuehulianStores}
-      error={props.yuehulianError}
-      fetching={props.fetchingYuehulian}
-      fetchStores={props.fetchYuehulianStores}
-      allStores={props.stores}
-    />
-  )
-}
-// ─── end vendor-compat: yuehulian ────────────────────────────────────────
+import type { ServerPlatform, ZiniaoAccount, ZiniaoBrowserProfile } from '../types'
 
 // ─── Ziniao account + browser picker ─────────────────
 export function ZiniaoSection(props: {

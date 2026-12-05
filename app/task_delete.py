@@ -19,12 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.ai.claude_backend_manager import agent_manager
 from app.ai.stop_gates import clear_skill_bindings, reset_attempts
 from app.ai.stop_gates.ad_changes import remove_approvals
-from app.models.screenshot import Screenshot
 from app.models.task import Task
 from app.models.task_attachment import TaskAttachment
-from app.models.task_log import TaskLog
 from app.models.task_message import TaskMessage
-from app.models.task_step import TaskStep
 from app.task_states import ACTIVE, TaskStatus
 from app.telemetry_tasks import send_task_cancelled
 from app.workspace.manager import VIBE_SELLER_DIR
@@ -158,14 +155,8 @@ async def delete_task(
             logger.debug('agent_manager.stop failed for %s', tid, exc_info=True)
 
     # Bulk-delete dependent rows: one query per child table covers
-    # the whole subtree (5 queries total instead of 5 × len(subtree)).
-    for model in (
-        TaskStep,
-        TaskMessage,
-        TaskAttachment,
-        TaskLog,
-        Screenshot,
-    ):
+    # the whole subtree (not one per task).
+    for model in (TaskMessage, TaskAttachment):
         await db.execute(delete(model).where(model.task_id.in_(ids)))
 
     doomed = (

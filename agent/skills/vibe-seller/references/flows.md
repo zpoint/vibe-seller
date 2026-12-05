@@ -62,7 +62,6 @@ status.
 | `planning` | Plan review is on: a plan-only task is writing the plan (wait_task on plan_task_id follows it). It cannot fire until a human approves a plan; if an earlier plan was approved, that one keeps firing meanwhile. | no (plan gate) | `wait_task, get_task` |
 | `pending_approval` | The plan is written and WAITS FOR APPROVAL (proposed_plan); it cannot fire until approved. Show the plan to your user, then review_schedule_plan approves it or sends it back with their requested changes. The server never approves on its own and the wait never expires. | no (plan gate) | `review_schedule_plan` |
 | `ready` | Plan approved by a human — the schedule WILL fire it on its cron (unless it is paused). review_schedule_plan with feedback revises it; the approved plan keeps firing meanwhile. | yes | `run_schedule` |
-| `stale` | Legacy: the prompt changed after the plan was written. Re-plan (update_schedule replan=true); it cannot fire. | no (plan gate) | `update_schedule` |
 | `failed` | The planning run failed or its agent died (plan_error says why); re-plan to try again (update_schedule replan=true). It cannot fire unless an earlier plan was approved, which keeps firing. | no (plan gate) | `update_schedule` |
 
 Review rows assume no earlier approved plan; a schedule that

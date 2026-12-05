@@ -295,13 +295,10 @@ RESTORE_RULES: tuple[RestoreRule, ...] = (
         _stored_store_browser_config,
     ),
     # Browser vendors — the generic machine-login upsert (one rule for
-    # every vendor; the route reads the registry). Like the yuehulian
-    # compat route below, the GET never returns the secret, so a saved
-    # value is always freshly typed, never a mask; nothing to restore.
+    # every vendor; the route reads the registry). The GET never returns
+    # the secret, so a saved value is always freshly typed, never a
+    # mask; nothing to restore.
     _rule({'POST'}, '/api/browser-vendors/{key}/credentials', _nothing),
-    # Yuehulian team-login — the /api/yuehulian compat alias (see
-    # app/routers/yuehulian.py); goes away with that route.
-    _rule({'POST'}, '/api/yuehulian/credentials', _nothing),
     # User management — passwords are stored hashed only, so a mask
     # is never an echo of something we handed out; refusing it keeps
     # the write guard total without inventing a restore.

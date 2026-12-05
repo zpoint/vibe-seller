@@ -265,7 +265,7 @@ download URL — fetch it with the same credentials — and small
 binaries also ride along as base64), or `zip_url` for everything at
 once. Report file contents from what you read, never from what you
 expect them to say. When `get_task` is not enough to explain a run
-(`get_task_log` pages the full step log and the conversation) — use
+(`get_task_log` pages every message of the run's conversation) — use
 it before guessing at what happened.
 
 ## The image confirm card
@@ -395,7 +395,7 @@ its own.
 - **Do not re-create a task that already exists.** Check `list_tasks`
   first; if a task with the same goal is running, follow it instead.
 - **Tell the user the task id.** They can watch it in the web UI, which is
-  where the rich view (live steps, plan, question cards) lives.
+  where the rich view (the live conversation, plan, question cards) lives.
 - **Give the task a description a colleague could act on.** The task agent
   reads it and nothing else. Say what to do, for which store, over which
   period, and what "done" looks like. Mechanics do not belong here.

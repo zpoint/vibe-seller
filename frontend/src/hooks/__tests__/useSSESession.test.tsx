@@ -19,8 +19,6 @@ function params(enabled: boolean, appView = 'tasks'): Parameters<typeof useSSE>[
     showAllTasks: true,
     setTasks: vi.fn(),
     setSelectedTask: vi.fn(),
-    setSteps: vi.fn(),
-    setScreenshots: vi.fn(),
     setAgentMessages: vi.fn(),
     setTodoItems: vi.fn(),
     setConversationItems: vi.fn(),
@@ -28,7 +26,6 @@ function params(enabled: boolean, appView = 'tasks'): Parameters<typeof useSSE>[
     setSelectedAnswers: vi.fn(),
     setOtherInputs: vi.fn(),
     setShowOtherInput: vi.fn(),
-    setLogs: vi.fn(),
     questionBannerRef: { current: null },
   }
 }

@@ -39,7 +39,7 @@ import { selectSchedule as selectScheduleHandler } from './handlers/selectSchedu
 import { submitCreateTask as submitCreateTaskHandler } from './handlers/submitCreateTask'
 import { sendChatMessage as sendChatMessageHandler } from './handlers/sendChatMessage'
 import { useAiSetupGate } from './hooks/useAiSetupGate'
-import type { Store, Task, TaskStep, AgentMessage, TodoItem, AuthUser, Profile, WsStructured, AppView, PendingFile, Schedule, EmailAccount, ConversationItem, StagedAttachment } from './types'
+import type { Store, Task, AgentMessage, TodoItem, AuthUser, Profile, WsStructured, AppView, PendingFile, Schedule, EmailAccount, ConversationItem, StagedAttachment } from './types'
 
 export default function App() {
   const { t } = useTranslation()
@@ -76,9 +76,6 @@ export default function App() {
   // the newly-selected store's list (stale-response-wins race).
   const inFlightTasksKeyRef = useRef<string | null>(null)
   const [selectedTask, setSelectedTask] = useState<Task | null>(null)
-  const [steps, setSteps] = useState<TaskStep[]>([])
-  const [screenshots, setScreenshots] = useState<Record<string, string>>({})
-  const [logs, setLogs] = useState<string[]>([])
   const [newStoreName, setNewStoreName] = useState('')
   const [newStoreBackend, setNewStoreBackend] = useState('chrome')
   const [showCreateStore, setShowCreateStore] = useState(false)
@@ -129,9 +126,9 @@ export default function App() {
   const pendingQuestionsRef = useRef(pendingQuestions)
   pendingQuestionsRef.current = pendingQuestions
   const taskOpener = useTaskOpener({
-    setSelectedTask, setLogs, setScreenshots, setAgentMessages, setTodoItems,
+    setSelectedTask, setAgentMessages, setTodoItems,
     setSelectedAnswers, setOtherInputs, setShowOtherInput, setChatInput,
-    setChatAttachments, setPendingQuestions, setConversationItems, setSteps,
+    setChatAttachments, setPendingQuestions, setConversationItems,
     liveItems: () => conversationItemsRef.current,
     livePendingQuestions: () => pendingQuestionsRef.current,
   })
@@ -229,7 +226,6 @@ export default function App() {
     setters: {
       navOpen: setNavOpen, stores: setStores, selectedStore: setSelectedStore, showAllTasks: setShowAllTasks,
       tasks: setTasks, tasksLoading: setTasksLoading, selectedTask: setSelectedTask,
-      steps: setSteps, screenshots: setScreenshots, logs: setLogs,
       newStoreName: setNewStoreName, newStoreBackend: setNewStoreBackend, showCreateStore: setShowCreateStore,
       creatingStore: setCreatingStore, createStoreError: setCreateStoreError, showCreateTask: setShowCreateTask,
       agentMessages: setAgentMessages, todoItems: setTodoItems, pendingQuestions: setPendingQuestions,
@@ -323,7 +319,7 @@ export default function App() {
       else taskOpener.retire(routeTaskId)
     } else {
       taskOpener.retire()
-      if (selectedTask) { setSelectedTask(null); setSteps([]); setScreenshots({}); setLogs([]) }
+      if (selectedTask) setSelectedTask(null)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeTaskId, currentUserId])
@@ -474,7 +470,7 @@ export default function App() {
     selectedTask, profileId: selectedProfileId, tasks, scheduleTasks,
     setTasks, setSelectedTask, setScheduleTasks,
     clearQuestions: () => { setPendingQuestions(null); setSelectedAnswers({}); setOtherInputs({}); setShowOtherInput({}) },
-    clearDetail: () => { setSteps([]); setScreenshots({}); setAgentMessages([]); setTodoItems([]); setLogs([]); setConversationItems([]) },
+    clearDetail: () => { setAgentMessages([]); setTodoItems([]); setConversationItems([]) },
   })
   const selectAnswer = (questionText: string, answer: string) => { setSelectedAnswers(prev => ({ ...prev, [questionText]: answer })); setShowOtherInput(prev => ({ ...prev, [questionText]: false })); setOtherInputs(prev => ({ ...prev, [questionText]: '' })) }
   const setAnswer = (questionText: string, answer: string) => { setSelectedAnswers(prev => { const n = { ...prev }; if (answer) n[questionText] = answer; else delete n[questionText]; return n }) }
@@ -543,9 +539,9 @@ export default function App() {
     selectedTaskId: selectedTask?.id, appView,
     selectedStoreId: selectedStore?.id ?? null,
     showAllTasks: showAllScope,
-    setTasks, setSelectedTask, setSteps, setScreenshots, setAgentMessages, setTodoItems,
+    setTasks, setSelectedTask, setAgentMessages, setTodoItems,
     setConversationItems,
-    setPendingQuestions, setSelectedAnswers, setOtherInputs, setShowOtherInput, setLogs,
+    setPendingQuestions, setSelectedAnswers, setOtherInputs, setShowOtherInput,
     questionBannerRef, setScheduleTasks,
     loadScheduleTasks: () => {
       if (selectedSchedule) api.get(`/api/schedules/${selectedSchedule.id}/tasks`).then(setScheduleTasks).catch(() => {})
@@ -583,7 +579,7 @@ export default function App() {
         // tells the user their task is not going to run.
         onStartError: (err) => alert(`${t('tasks.startFailed')}\n\n${err instanceof Error ? err.message : String(err)}`),
         onCreated: () => {
-          setSteps([]); setScreenshots({}); setLogs([]); setConversationItems([]); setAgentMessages([]); setTodoItems([]); setPendingQuestions(null); setSelectedAnswers({}); setOtherInputs({}); setShowOtherInput({}); setChatInput(''); setChatAttachments([])
+          setConversationItems([]); setAgentMessages([]); setTodoItems([]); setPendingQuestions(null); setSelectedAnswers({}); setOtherInputs({}); setShowOtherInput({}); setChatInput(''); setChatAttachments([])
         },
       },
     )
@@ -654,9 +650,9 @@ export default function App() {
           onOpenSettings={openSettings}
           isMobile={isMobile} onOpenNav={() => setNavOpen(true)}
           taskPanelActive={!!taskPanelActive} taskPanelTitle={taskPanelTitle}
-          tasks={tasks} tasksLoading={tasksLoading} selectedTask={selectedTask} steps={steps}
+          tasks={tasks} tasksLoading={tasksLoading} selectedTask={selectedTask}
           taskLoad={taskOpener.taskLoad} onRetryTaskLoad={taskOpener.retry}
-          onLeaveTaskLoad={() => (routeStoreId ? navigate({ to: '/stores/$storeId', params: { storeId: routeStoreId } }) : navigate({ to: '/tasks' }))} screenshots={screenshots} logs={logs}
+          onLeaveTaskLoad={() => (routeStoreId ? navigate({ to: '/stores/$storeId', params: { storeId: routeStoreId } }) : navigate({ to: '/tasks' }))}
           agentMessages={agentMessages} todoItems={todoItems} pendingQuestions={pendingQuestions}
           conversationItems={conversationItems}
           selectedAnswers={selectedAnswers} otherInputs={otherInputs} showOtherInput={showOtherInput}

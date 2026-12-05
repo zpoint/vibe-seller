@@ -481,8 +481,6 @@ async def get_email_account_links(
             'link_id': link.id,
             'store_id': link.store_id,
             'store_name': store.name,
-            'watermark_date': link.watermark_date,
-            'last_polled_at': link.last_polled_at,
         }
         for link, store in rows
     ]
@@ -521,8 +519,6 @@ async def list_store_emails(
             store_id=link.store_id,
             email_account_id=link.email_account_id,
             email=acct.email,
-            watermark_date=link.watermark_date,
-            last_polled_at=link.last_polled_at,
         )
         for link, acct in rows
     ]
@@ -573,8 +569,6 @@ async def link_email_to_store(
         store_id=link.store_id,
         email_account_id=link.email_account_id,
         email=account.email,
-        watermark_date=link.watermark_date,
-        last_polled_at=link.last_polled_at,
     )
 
 

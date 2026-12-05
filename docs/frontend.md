@@ -29,7 +29,6 @@ src/
       MarkdownTable.tsx       # Every markdown table: its own sideways scroll box; on hover full screen / copy (TSV) / download Excel
     ui/
       StatusBadge.tsx         # Task status pill
-      StepIcon.tsx            # Step status icon
       CollapsibleSection.tsx  # Collapsible markdown section
       LanguageSwitcher.tsx    # EN/ZH toggle button
       Tooltip.tsx             # Hover/focus tooltip; role=tooltip + aria-describedby, no duplicate accessible name

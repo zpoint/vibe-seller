@@ -45,8 +45,6 @@ function makeParams(overrides: Record<string, unknown> = {}) {
     appView: 'tasks',
     setTasks: vi.fn(),
     setSelectedTask: vi.fn(),
-    setSteps: vi.fn(),
-    setScreenshots: vi.fn(),
     setAgentMessages: vi.fn(),
     setTodoItems: vi.fn(),
     setConversationItems: vi.fn(),
@@ -54,7 +52,6 @@ function makeParams(overrides: Record<string, unknown> = {}) {
     setSelectedAnswers: vi.fn(),
     setOtherInputs: vi.fn(),
     setShowOtherInput: vi.fn(),
-    setLogs: vi.fn(),
     questionBannerRef: { current: null },
     setScheduleTasks: vi.fn(),
     loadScheduleTasks: vi.fn(),
@@ -130,8 +127,6 @@ describe('SSE schedule plan-lifecycle events reload schedules', () => {
     'schedule_plan_ready',
     'schedule_plan_changed',
     'schedule_plan_failed',
-    'schedule_plan_timeout',
-    'schedule_plan_stale',
   ])('calls loadSchedules on %s', (eventType) => {
     const params = makeParams()
     renderHook(() => useSSE(params))
