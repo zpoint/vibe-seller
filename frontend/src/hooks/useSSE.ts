@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { api } from '../api'
-import type { Task, AgentMessage, TodoItem, ConversationItem, TaskUsage } from '../types'
+import type { Task, AgentMessage, TodoItem, ConversationItem, TaskUsage, ScheduleDraft } from '../types'
 import { TASK_USAGE_FIELDS } from '../types'
 import { uuid } from '../uuid'
 import { patchById } from '../lib/patchById'
@@ -50,6 +50,8 @@ interface UseSSEParams {
   setWsAssistantMessages?: React.Dispatch<React.SetStateAction<AgentMessage[]>>
   setWsAssistantRunning?: React.Dispatch<React.SetStateAction<boolean>>
   loadWsStructured?: () => void
+  /** The agent drafted a schedule in the open task: open its form. */
+  onScheduleDraft?: (taskId: string, draft: ScheduleDraft) => void
 }
 
 export function useSSE({
@@ -77,6 +79,7 @@ export function useSSE({
   setWsAssistantMessages,
   setWsAssistantRunning,
   loadWsStructured,
+  onScheduleDraft,
 }: UseSSEParams) {
   // Use refs so the EventSource connection stays stable across
   // task/schedule/store selections (no reconnect gap that drops
@@ -88,6 +91,8 @@ export function useSSE({
   const loadScheduleTasksRef = useRef(loadScheduleTasks)
   const loadSchedulesRef = useRef(loadSchedules)
   const loadTasksRef = useRef(loadTasks)
+  const onScheduleDraftRef = useRef(onScheduleDraft)
+  useEffect(() => { onScheduleDraftRef.current = onScheduleDraft }, [onScheduleDraft])
   useEffect(() => { selectedTaskIdRef.current = selectedTaskId }, [selectedTaskId])
   useEffect(() => { selectedStoreIdRef.current = selectedStoreId }, [selectedStoreId])
   useEffect(() => { showAllTasksRef.current = showAllTasks }, [showAllTasks])
@@ -581,6 +586,40 @@ export function useSSE({
               }]
             })
           }
+        }
+        // The agent drafted a schedule from this conversation: show its
+        // card and open the prefilled form (app/routers/schedule_drafts.py).
+        if (data.type === 'schedule_draft') {
+          if (selectedTaskIdRef.current === data.task_id) {
+            const fields: Record<string, unknown> = { ...data }
+            delete fields.type
+            delete fields.task_id
+            const draft = fields as unknown as ScheduleDraft
+            setConversationItems(items =>
+              items.some(it => it.scheduleDraft?.draft_id === draft.draft_id)
+                ? items
+                : [...items, {
+                    id: `draft-${draft.draft_id}`,
+                    type: 'schedule_draft' as const,
+                    timestamp: new Date().toISOString(),
+                    scheduleDraft: draft,
+                  }])
+            onScheduleDraftRef.current?.(data.task_id, draft)
+          }
+        }
+        // A draft changed state (saved / dismissed / superseded).
+        if (data.type === 'schedule_draft_updated') {
+          if (selectedTaskIdRef.current === data.task_id) {
+            const fields: Record<string, unknown> = { ...data }
+            delete fields.type
+            delete fields.task_id
+            const draft = fields as unknown as ScheduleDraft
+            setConversationItems(items => items.map(it =>
+              it.scheduleDraft?.draft_id === draft.draft_id
+                ? { ...it, scheduleDraft: draft }
+                : it))
+          }
+          if (data.status === 'saved') loadSchedulesRef.current?.()
         }
         // A schedule's AI title replacing its placeholder
         // (app/task_title.py); the reload refreshes list + detail.

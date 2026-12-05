@@ -157,6 +157,9 @@ def _is_resume_failure(session) -> bool:
     # orchestrator parks it; starting it over would lose its place.
     if getattr(session, '_question_park', None) is not None:
         return False
+    # Stopped on purpose to free its slot while a plan waits for review.
+    if getattr(session, '_plan_park', False):
+        return False
     proc = getattr(session, '_proc', None)
     if proc is None or proc.returncode is None or proc.returncode == 0:
         return False

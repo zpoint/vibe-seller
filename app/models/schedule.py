@@ -27,6 +27,16 @@ class Schedule(Base):
     platform: Mapped[str | None] = mapped_column(String, nullable=True)
     country: Mapped[str | None] = mapped_column(String, nullable=True)
     plan: Mapped[str | None] = mapped_column(SafeText, nullable=True)
+    # Background a run reads beside the prompt — a README of what the
+    # conversation that drafted this schedule learned (pages, filters,
+    # formulas, recipients). Every task this schedule fires gets it in
+    # its system prompt (``build_system_extra``), so the prompt stays a
+    # short instruction. See app/routers/schedule_drafts.py.
+    context: Mapped[str | None] = mapped_column(SafeText, nullable=True)
+    # The conversation this schedule was saved from (a chat draft), so
+    # each shows the other. No FK: deleting the task leaves the
+    # schedule, which then says its source is gone.
+    source_task_id: Mapped[str | None] = mapped_column(String, nullable=True)
     schedule_type: Mapped[str] = mapped_column(
         String, nullable=False
     )  # 'minutes' | 'hours' | 'days' | 'weekly' | 'monthly'

@@ -27,12 +27,14 @@ from app.ai.image_guards import (
     check_generated_image_write,
     check_image_read_without_vision,
 )
+from app.ai.plan_park import park_plan_for_review
 from app.ai.profiles import ProfileManager, model_sees_images
 from app.ai.question_policy import UNATTENDED_QUESTION_DENY, question_policy
 from app.ai.question_wait import (
     QuestionPark,
     Verdict,
     answer_timeout_s,
+    plan_review_timeout_s,
     verdict,
     wait_for_answer,
 )
@@ -496,11 +498,18 @@ class _HookMixin:
             # Auto-approve — transition straight to execution
             await self._approve_plan_request(request_id, tool_input)
         else:
-            # Wait for user approval/rejection
+            # Wait for the user's verdict — bounded, like a question: an
+            # agent waiting on a person holds a slot it cannot use
+            # (app/ai/question_wait.py). Past the bound it parks.
             self._plan_approval_event.clear()
-            await self._plan_approval_event.wait()
+            decided = await wait_for_answer(
+                self._plan_approval_event, plan_review_timeout_s()
+            )
 
             if not self.running or self._stopping:
+                return
+            if not decided:
+                await park_plan_for_review(self)
                 return
 
             if self._plan_approved:

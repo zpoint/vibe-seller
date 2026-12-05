@@ -1,5 +1,6 @@
 """Workflow tests for task chat messages, questions, and profile switching."""
 
+import asyncio
 import json
 
 import pytest
@@ -11,6 +12,20 @@ from app.task_states import TaskStatus
 from tests.workflow.conftest import wait_for_task
 
 pytestmark = pytest.mark.workflow
+
+
+async def _runs(fake, task_id, more_than: int) -> list:
+    """The run calls once a follow-up's run has started.
+
+    A follow-up on a finished task waits QUEUED for its agent slot and
+    starts off the request path.
+    """
+    for _ in range(100):
+        calls = fake.get_calls(task_id=task_id, action='run')
+        if len(calls) > more_than:
+            return calls
+        await asyncio.sleep(0.05)
+    return fake.get_calls(task_id=task_id, action='run')
 
 
 async def _create_store(client, name='Chat Test Store'):
@@ -81,7 +96,7 @@ class TestTaskMessages:
         assert r.status_code == 200
 
         # Agent should have been started
-        run_calls = install_fake_agent.get_calls(task_id=task_id, action='run')
+        run_calls = await _runs(install_fake_agent, task_id, 1)
         # Should have at least 2 run calls: plan_then_execute + chat
         assert len(run_calls) >= 2
 
@@ -255,7 +270,7 @@ class TestFollowUpMessages:
         assert r.json()['ok'] is True
 
         # Verify run call used auto mode (default, not execute)
-        all_runs = install_fake_agent.get_calls(task_id=task_id, action='run')
+        all_runs = await _runs(install_fake_agent, task_id, runs_before)
         followup_run = all_runs[runs_before]
         assert followup_run.mode == 'auto'
         assert followup_run.prompt == 'keep going, get all 807 pages'
@@ -324,7 +339,7 @@ class TestFollowUpMessages:
             json={'content': 'what did you find?'},
         )
 
-        all_runs = install_fake_agent.get_calls(task_id=task_id, action='run')
+        all_runs = await _runs(install_fake_agent, task_id, runs_before)
         followup_run = all_runs[runs_before]
         # Default tasks use auto mode (not execute) for follow-ups
         assert followup_run.mode == 'auto'

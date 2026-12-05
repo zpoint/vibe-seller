@@ -1941,6 +1941,99 @@ async def _call_mcp_tools(entry: dict, calls: list[tuple[str, str, dict]]):
     return out
 
 
+# The schedule-draft marker, ``[[MOCK_DRAFT_SCHEDULE]]``: the user asked
+# for this chat to become a schedule, so the agent drafts one through the
+# REAL in-task tool (``vibe_seller_draft_schedule``) — the stdio MCP
+# server, the API route, the task message and the SSE push the UI opens
+# its prefilled form from.
+DRAFT_SCHEDULE_MARKER = '[[MOCK_DRAFT_SCHEDULE'
+# ``[[MOCK_DRAFT_SCHEDULE]]`` drafts for all stores; a suffix states
+# another scope: ``:store`` (a store task's own store), ``:each_store``,
+# ``:store=<store id>`` (one store, from a task across all stores).
+DRAFT_SCHEDULE_RE = re.compile(r'\[\[MOCK_DRAFT_SCHEDULE(?::([^\]]+))?\]\]')
+DRAFT_SCHEDULE_ARGS = {
+    'title': 'Weekly sales summary',
+    'prompt': (
+        'Export last week sales by SKU, total the units, and send the '
+        'table to the ops group.'
+    ),
+    'context': (
+        '## How to get the export\n'
+        'Reports > Business Reports > Detail Page Sales and Traffic by '
+        'Child Item; date range = last full week.\n\n'
+        '## Rules\n- Skip refunded orders.\n- Sort by units, highest first.'
+    ),
+    'schedule_type': 'weekly',
+    'schedule_day': 1,
+    'schedule_time': '08:30',
+}
+
+
+def draft_schedule_args(prompt: str) -> dict:
+    found = DRAFT_SCHEDULE_RE.findall(prompt)
+    spec = found[-1] if found else ''
+    scope, _, store_id = (spec or 'all_stores').partition('=')
+    args = {**DRAFT_SCHEDULE_ARGS, 'scope': scope}
+    if store_id:
+        args['store_id'] = store_id
+    return args
+
+
+def run_draft_schedule(prompt: str):
+    emit_system()
+    time.sleep(DELAY)
+    try:
+        out = asyncio.run(
+            asyncio.wait_for(
+                _call_mcp_tools(
+                    mcp_server_entry(),
+                    [
+                        (
+                            'draft',
+                            'vibe_seller_draft_schedule',
+                            draft_schedule_args(prompt),
+                        )
+                    ],
+                ),
+                timeout=60,
+            )
+        )
+        note = out[0][1][:300]
+    except Exception as exc:  # noqa: BLE001 — report into the transcript
+        note = f'{type(exc).__name__}: {exc}'
+    closing = f'Drafted the schedule; pick its time in the form. ({note})'
+    emit_text(closing)
+    emit_result(closing)
+
+
+# ``[[MOCK_SLOW:<seconds>]]``: work that takes that long (holding its
+# agent slot), then finishes — for queueing, stop and restart tests.
+SLOW_RE = re.compile(r'\[\[MOCK_SLOW:(\d+)\]\]')
+
+
+def run_slow(seconds: int):
+    emit_system()
+    emit_tool_calls(TOOL_CALLS)
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        time.sleep(0.5)
+    emit_text('Slow work done.')
+    emit_result('Slow work done.')
+
+
+# ``[[MOCK_ECHO_TURN]]``: answer with the turn exactly as delivered — what
+# the app put in front of the user's words (an app note) is then visible.
+ECHO_TURN_MARKER = '[[MOCK_ECHO_TURN]]'
+
+
+def run_echo_turn(prompt: str):
+    emit_system()
+    time.sleep(DELAY)
+    text = f'Turn received:\n{prompt}'
+    emit_text(text)
+    emit_result(text)
+
+
 def run_workspace_file_ops():
     emit_system()
     time.sleep(DELAY)
@@ -2070,6 +2163,12 @@ if __name__ == '__main__':
         run_knowledge_read()
     elif WORKSPACE_FILE_OPS_MARKER in prompt:
         run_workspace_file_ops()
+    elif ECHO_TURN_MARKER in prompt:
+        run_echo_turn(prompt)
+    elif slow := SLOW_RE.findall(prompt):
+        run_slow(int(slow[-1]))
+    elif DRAFT_SCHEDULE_MARKER in prompt:
+        run_draft_schedule(prompt)
     elif mode == 'plan_then_execute':
         run_plan_then_execute()
     else:

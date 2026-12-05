@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api'
-import type { Schedule } from '../types'
+import type { Schedule, ScheduleDraft, Store } from '../types'
 import { ScheduleAdvanced } from './ScheduleAdvanced'
+import { ScheduleContextField } from './ScheduleContextField'
 import {
   ScheduleForm,
   type ScheduleFormState,
@@ -13,45 +14,85 @@ interface CreateScheduleModalProps {
   storeName?: string
   onClose: () => void
   onCreated: (schedule: Schedule) => void
+  /** Opened from a chat draft (app/routers/schedule_drafts.py): the form
+   *  starts from it, and saving links the draft to the new schedule. */
+  draft?: { taskId: string; draft: ScheduleDraft }
+  /** A draft from a task across all stores can be saved for all
+   *  stores or for any one store; these are the choices. */
+  stores?: Store[]
+  /** Open an existing schedule (a draft that was already saved). */
+  onOpenSchedule?: (scheduleId: string) => void
 }
 
-function initialState(defaultTimezone: string): ScheduleFormState {
+interface SaveError {
+  message: string
+  scheduleId?: string
+}
+
+function saveError(e: unknown, fallback: string): SaveError {
+  const detail = (e as { detail?: unknown } | null)?.detail
+  if (detail && typeof detail === 'object' && !Array.isArray(detail)) {
+    const d = detail as { message?: unknown; schedule_id?: unknown }
+    return {
+      message: typeof d.message === 'string' ? d.message : fallback,
+      scheduleId: typeof d.schedule_id === 'string' ? d.schedule_id : undefined,
+    }
+  }
+  return { message: e instanceof Error && e.message ? e.message : fallback }
+}
+
+function initialState(
+  defaultTimezone: string,
+  draft?: ScheduleDraft,
+): ScheduleFormState {
+  const day = draft?.schedule_day ?? null
   return {
-    prompt: '',
-    scheduleType: 'days',
-    intervalValue: 1,
-    scheduleTime: '09:00',
-    dayOfWeek: 1,
-    dayOfMonth: 1,
-    timezone: defaultTimezone,
+    prompt: draft?.prompt ?? '',
+    scheduleType: draft?.schedule_type ?? 'days',
+    intervalValue: draft?.interval_value ?? 1,
+    scheduleTime: draft?.schedule_time ?? '09:00',
+    dayOfWeek: draft?.schedule_type === 'weekly' && day ? day : 1,
+    dayOfMonth: draft?.schedule_type === 'monthly' && day ? day : 1,
+    timezone: draft?.timezone || defaultTimezone,
     reviewPlan: false,
   }
 }
 
 export function CreateScheduleModal({
-  storeId,
+  storeId: initialStoreId,
   storeName,
   onClose,
   onCreated,
+  draft,
+  stores,
+  onOpenSchedule,
 }: CreateScheduleModalProps) {
   const { t } = useTranslation()
   // Start with the browser zone so the picker isn't empty while settings load.
   const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
   const [form, setForm] = useState<ScheduleFormState>(
-    initialState(browserZone),
+    initialState(browserZone, draft?.draft),
   )
+  const [context, setContext] = useState(draft?.draft.context ?? '')
   // An all-stores schedule is one task unless "one task for each
   // store" is ticked under Advanced. A store-bound schedule has no
   // such choice (the server makes it 'single').
-  const [fanout, setFanout] = useState(false)
+  const [fanout, setFanout] = useState(!!draft?.draft.per_store)
   const [fanoutSerial, setFanoutSerial] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [error, setError] = useState<SaveError | null>(null)
+  // Where it runs. Fixed unless a draft from a task across all stores
+  // lets the user pick; saving keeps them where they are either way.
+  const [storeId, setStoreId] = useState<string | null>(initialStoreId)
+  const canPickStore = !!draft && !draft.draft.store_locked && !!stores?.length
+  const pickedName = stores?.find(s => s.id === storeId)?.name ?? storeName
 
   const allStores = storeId === null
 
   // The workspace's default timezone, applied while the picker is still
   // on the browser-zone seed.
   useEffect(() => {
+    if (draft?.draft.timezone) return // the user named the zone
     api
       .get('/api/settings')
       .then((s: Record<string, string>) => {
@@ -70,6 +111,7 @@ export function CreateScheduleModal({
   const handleSubmit = async () => {
     if (!form.prompt.trim() || creating) return
     setCreating(true)
+    setError(null)
     try {
       const body: Record<string, unknown> = {
         store_id: storeId,
@@ -88,6 +130,11 @@ export function CreateScheduleModal({
         timezone: form.timezone,
         plan_mode: form.reviewPlan,
       }
+      if (draft) {
+        body.title = draft.draft.title
+        body.draft = { task_id: draft.taskId, draft_id: draft.draft.draft_id }
+      }
+      if (context.trim()) body.context = context
       if (allStores) body.phase_mode = fanout ? 'fanout' : 'single'
       if (allStores && fanout) body.fanout_serial = fanoutSerial
       const schedule = await api.post('/api/schedules', body)
@@ -95,8 +142,8 @@ export function CreateScheduleModal({
       // with the schedule_id join keys — no client copy here.
       onCreated(schedule)
       onClose()
-    } catch {
-      /* ignore */
+    } catch (e) {
+      setError(saveError(e, t('schedules.draft.saveFailed')))
     }
     setCreating(false)
   }
@@ -114,15 +161,39 @@ export function CreateScheduleModal({
       >
         <div className="px-6 py-4 border-b border-gray-200">
           <h3 className="text-lg font-semibold">
-            {storeId && storeName
-              ? t('schedules.newScheduleFor', { storeName })
+            {storeId && pickedName && !canPickStore
+              ? t('schedules.newScheduleFor', { storeName: pickedName })
               : t('schedules.newSchedule')}
           </h3>
           <p className="text-sm text-gray-500 mt-0.5">
-            {t('schedules.newScheduleSubtitle')}
+            {draft
+              ? t('schedules.draft.formSubtitle')
+              : t('schedules.newScheduleSubtitle')}
           </p>
         </div>
+        {canPickStore && (
+          <div className="px-6 pt-4">
+            <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="schedule-draft-store">
+              {t('schedules.draft.runsOn')}
+            </label>
+            <select
+              id="schedule-draft-store"
+              data-testid="schedule-draft-store"
+              value={storeId ?? ''}
+              onChange={e => setStoreId(e.target.value || null)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
+            >
+              <option value="">{t('tasks.allStores')}</option>
+              {stores!.map(s => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
+          </div>
+        )}
         <ScheduleForm value={form} onChange={setForm} />
+        {context && (
+          <ScheduleContextField value={context} onChange={setContext} />
+        )}
         {allStores && (
           <ScheduleAdvanced
             fanout={fanout}
@@ -130,6 +201,20 @@ export function CreateScheduleModal({
             serial={fanoutSerial}
             onSerialChange={setFanoutSerial}
           />
+        )}
+        {error && (
+          <div role="alert" data-testid="schedule-save-error" className="mx-6 mt-3 px-3 py-2 rounded-lg bg-red-50 text-sm text-red-700">
+            {error.message}
+            {error.scheduleId && onOpenSchedule && (
+              <button
+                type="button"
+                onClick={() => onOpenSchedule(error.scheduleId!)}
+                className="ml-2 font-medium underline"
+              >
+                {t('schedules.draft.viewExisting')}
+              </button>
+            )}
+          </div>
         )}
         <div className="px-6 py-4 border-t border-gray-200 flex justify-end gap-3">
           <button

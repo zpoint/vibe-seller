@@ -115,6 +115,10 @@ class TestFixedPointToolsAlwaysLoaded:
             # move when the agent calls it, so it cannot be deferred
             # behind a search the model may fumble.
             'vibe_seller_sync_ad_tables',
+            # Drafting a schedule is reached at the user's word ("make
+            # this a scheduled task"); a model that must first search for
+            # it improvises a promise instead and no form ever appears.
+            'vibe_seller_draft_schedule',
         }
 
     def test_the_base_prompt_says_they_need_no_search(self):

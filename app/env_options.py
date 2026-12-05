@@ -56,6 +56,10 @@ class Options(enum.Enum):
     # holds a slot. Past it the agent is stopped and the task parks in
     # WAITING with the question; answering resumes it. 0 = wait forever.
     QUESTION_ANSWER_TIMEOUT_S = ('VIBE_QUESTION_ANSWER_TIMEOUT_S', '600')
+    # The same bound for a plan waiting for review: past it the agent
+    # stops and frees its slot, the task stays PLANNED with its plan, and
+    # Confirm resumes the session to execute. 0 = wait forever.
+    PLAN_REVIEW_TIMEOUT_S = ('VIBE_PLAN_REVIEW_TIMEOUT_S', '600')
     # How often WAITING tasks are checked (deadline, email match, a
     # parent whose children all ended). Tests lower it to watch a
     # deadline pass on a real server.

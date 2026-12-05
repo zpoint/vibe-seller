@@ -4,6 +4,7 @@ import type { Schedule, Store, Task } from '../types'
 import { StatusBadge } from './ui'
 import { AllStoresTaskList } from './AllStoresTaskList'
 import { SchedulePlanPanel } from './SchedulePlanPanel'
+import { ScheduleContextField } from './ScheduleContextField'
 
 interface Props {
   schedule: Schedule
@@ -90,8 +91,31 @@ export function ScheduleDetailView({
           </div>
         </div>
 
+        {schedule.source_task_id && (
+          <div className="mb-3 text-xs text-gray-500" data-testid="schedule-source-task">
+            {schedule.source_task_title ? (
+              <>
+                {t('schedules.draft.createdFrom')}{' '}
+                <button
+                  type="button"
+                  onClick={() => selectTask({ id: schedule.source_task_id } as Task)}
+                  className="font-medium text-indigo-600 hover:text-indigo-800"
+                >
+                  {schedule.source_task_title} →
+                </button>
+              </>
+            ) : (
+              t('schedules.draft.sourceGone')
+            )}
+          </div>
+        )}
         {schedule.description && (
           <p className="text-sm text-gray-600 mb-4">{schedule.description}</p>
+        )}
+        {schedule.context && (
+          <div className="-mx-6 mb-2">
+            <ScheduleContextField value={schedule.context} />
+          </div>
         )}
 
         <SchedulePlanPanel

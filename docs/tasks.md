@@ -427,6 +427,43 @@ Recurring tasks use the `Schedule` model + APScheduler with MemoryJobStore. The 
 - **Stuck-planning reaper**: `app/scheduler/plan_reaper.py` runs every 5 min, fails schedules stuck in `plan_status='planning'` whose planner task has been idle >30 min. Skips tasks in `waiting` (legitimate user-input wait — handled by `waiting.py` with its 30-day timeout).
 - **SSE**: `schedule_triggered`, `fanout_triggered`, `schedule_skipped`, `schedule_waiting_cancelled`, `schedule_plan_pending_approval`, `schedule_plan_ready`, `schedule_plan_changed`, `schedule_plan_failed` — see [docs/events.md](events.md#sse-event-types)
 
+### A chat becomes a schedule (drafts)
+
+A user who walked an agent through some work can ask for it to repeat
+("把这个创建成定时任务"). The agent never creates the schedule: it calls the
+in-task tool `vibe_seller_draft_schedule` (always loaded) →
+`POST /api/tasks/{id}/schedule-draft` (`app/routers/schedule_drafts.py`) with
+a self-contained `prompt` for a run that has none of the chat, a README-style
+`context` of what the chat learned (pages, filters, formulas, recipients), and
+only the timing the user stated. The draft is stored as the task's
+`schedule_draft` message and pushed as `schedule_draft`; the UI renders a card
+and opens the ordinary create form prefilled from it, where the USER picks the
+time and saves.
+
+- **A draft is in one state, the one its card shows**: `open` (waiting),
+  `saved` (`POST /api/schedules` with `draft: {task_id, draft_id}` claims it
+  in the same commit as the insert — one draft becomes at most one schedule,
+  a second save is `409 schedule_draft_saved`), `dismissed` (the user closed
+  the form: `POST /api/tasks/{id}/schedule-draft/{draft_id}/dismiss`; the card
+  reopens it and saving still works) or `superseded` (the agent drafted again
+  in this task; only the newest is savable, `409 schedule_draft_superseded`).
+  Every change is pushed as `schedule_draft_updated`.
+- **The agent is never blocked on the form.** What the user did with a draft
+  (saved / closed) is prefixed to the agent's next turn once, as an app note
+  (`take_draft_outcomes`, read by `POST /api/tasks/{id}/messages`).
+- **Scope is stated, never inferred** (`scope`: `store` / `all_stores` /
+  `each_store`). A store task drafts for its own store only: any wider scope
+  is `400 schedule_scope_outside_store`, whose message the agent relays. A
+  store-less task names the store for `store`; in the form the user can still
+  change where it runs. A sub-task or planner cannot draft.
+- **The two sides link**: `Schedule.source_task_id` is the task it was saved
+  from; the schedule page shows "created from task X" (or that the task is
+  gone) and the task header lists the schedules created from it.
+- `Schedule.context` (≤ 30 000 chars) is appended to EVERY run's system prompt
+  by `build_system_extra` (`app/prompts/schedule_context.md` header), planner
+  included, so the prompt stays a short instruction. Edit or remove it in the
+  edit dialog (`context: ''` clears).
+
 ### Cross-run state (watermark / cursor)
 
 Each run of a schedule is a fresh task — sibling runs share only `schedule_id`, not prompt history. To let cursor-style workflows ("read emails since last run", "process orders newer than last id") resume cleanly, scheduled tasks get two MCP tools backed by the `schedule_state` table:

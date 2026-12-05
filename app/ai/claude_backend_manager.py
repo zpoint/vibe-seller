@@ -12,6 +12,7 @@ from app.ai.base import AIAgentBackend
 from app.ai.claude_backend import AgentSession
 from app.ai.claude_backend_utils import get_next_seq
 from app.ai.concurrency import ResizableLimiter
+from app.ai.plan_park import wait_out_plan_park
 from app.ai.profiles import DEFAULT_PROFILE_ID
 from app.ai.stop_gates import ad_scope, recorded_skills
 from app.ai.unseen_images import NOTICE_ROLE
@@ -105,6 +106,9 @@ class ClaudeCodeBackend(AIAgentBackend):
         # machine whose package index hangs; each stopped attempt
         # leaked one of the two default slots until a restart).
         self._launch_aborts: dict[str, asyncio.Event] = {}
+        # One launch per task at a time (a stopped launch still unwinding
+        # crashed the next message's launch in the same workspace).
+        self._launch_locks: dict[str, asyncio.Lock] = {}
 
     @property
     def _in_flight(self) -> int:
@@ -134,7 +138,13 @@ class ClaudeCodeBackend(AIAgentBackend):
             self._slots.waiting,
         )
 
-    async def run(
+    async def run(self, task_id: str, *args, **kwargs) -> bool:
+        """``_launch``, one at a time per task (until spawned or given up)."""
+        lock = self._launch_locks.setdefault(task_id, asyncio.Lock())
+        async with lock:
+            return await self._launch(task_id, *args, **kwargs)
+
+    async def _launch(
         self,
         task_id: str,
         prompt: str,
@@ -149,6 +159,8 @@ class ClaudeCodeBackend(AIAgentBackend):
         on_start=None,
         persist_prompt: bool = True,
     ) -> bool:
+        # A session stopping to park its plan: resume after it exits.
+        await wait_out_plan_park(self._sessions.get(task_id))
         if task_id in self._sessions and self._sessions[task_id].running:
             return False
         # The launch is abortable from the SLOT WAIT on: a stop that
@@ -214,6 +226,9 @@ class ClaudeCodeBackend(AIAgentBackend):
             # Prepare isolated per-task workspace. All other skills
             # (including browser-use) are copied regardless of store —
             # no-store tasks now have the store-less web browser.
+            # A follow-up's workspace holds the earlier turns' files; only
+            # a workspace this launch created is removed if it is stopped.
+            created = not (workspace_manager.root / 'tasks' / task_id).exists()
             task_dir = await workspace_manager.prepare_task_workspace(
                 task_id,
                 exclude_skills=ads_exclusions,
@@ -275,7 +290,7 @@ class ClaudeCodeBackend(AIAgentBackend):
                     'Task %s was stopped before its agent started',
                     task_id[:8],
                 )
-                if task_dir is not None:
+                if task_dir is not None and created:
                     await asyncio.to_thread(
                         shutil.rmtree, task_dir, ignore_errors=True
                     )
@@ -687,9 +702,13 @@ class ClaudeCodeBackend(AIAgentBackend):
         return await session.send_user_message(message)
 
     async def approve_plan(self, task_id: str) -> bool:
-        """Approve the pending plan in a running session."""
+        """Approve the pending plan in a running session.
+
+        False for a session parking its plan (it is stopping): the
+        caller starts a new session once it has ended.
+        """
         session = self._sessions.get(task_id)
-        if not session or not session.running:
+        if not session or not session.running or session._plan_park:
             return False
         await session.approve_plan()
         return True
@@ -697,7 +716,7 @@ class ClaudeCodeBackend(AIAgentBackend):
     async def reject_plan(self, task_id: str, feedback: str = '') -> bool:
         """Reject the pending plan in a running session."""
         session = self._sessions.get(task_id)
-        if not session or not session.running:
+        if not session or not session.running or session._plan_park:
             return False
         await session.reject_plan(feedback)
         return True

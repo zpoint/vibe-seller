@@ -15,8 +15,9 @@ import { ThinkingBlock, WorkingIndicator } from './ThinkingBlock'
 import { QuestionBanner } from '../QuestionBanner'
 import { ImageRequestCard } from './ImageRequestCard'
 import { GeneratedImageCard } from './GeneratedImageCard'
+import { ScheduleDraftCard } from './ScheduleDraftCard'
 import { StepIcon } from '../ui'
-import type { ConversationItem, TodoItem, TaskStep, Task } from '../../types'
+import type { ConversationItem, TodoItem, TaskStep, Task, ScheduleDraft } from '../../types'
 import { daysLeft, parseWaitCondition, waitBadgeKey, waitDeadline } from '../../lib/waitCondition'
 import type { SettingsTab } from '../../views/SettingsView'
 
@@ -197,6 +198,10 @@ interface ConversationStreamProps {
   isActive: boolean
   userNearBottom?: React.RefObject<boolean>
   onOpenSettings?: (tab: SettingsTab, anchor?: string) => void
+  /** Open the create-schedule form prefilled from a draft card. */
+  onOpenScheduleDraft?: (draft: ScheduleDraft) => void
+  /** Go to the schedule a saved draft became. */
+  onViewSchedule?: (draft: ScheduleDraft) => void
 }
 
 
@@ -222,6 +227,8 @@ export function ConversationStream({
   isActive,
   userNearBottom,
   onOpenSettings,
+  onOpenScheduleDraft,
+  onViewSchedule,
 }: ConversationStreamProps) {
   const { t } = useTranslation()
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -399,6 +406,15 @@ export function ConversationStream({
                 interrupted={item.imageRequest!.interrupted}
                 generating={item.imageRequest!.generating}
                 onDecision={onImageDecision || (() => {})}
+              />
+            )
+          case 'schedule_draft':
+            return (
+              <ScheduleDraftCard
+                key={item.id}
+                draft={item.scheduleDraft!}
+                onOpen={onOpenScheduleDraft || (() => {})}
+                onView={onViewSchedule || (() => {})}
               />
             )
           case 'generated_image':

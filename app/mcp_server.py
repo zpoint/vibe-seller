@@ -8,8 +8,8 @@ Tools provided:
   - list_stores: List all stores
   - list_tasks: List tasks for a store
   - create_task: Create a new task
-  - list_cron_jobs: List scheduled cron jobs
-  - add_cron_job: Add a new cron job
+  - draft_schedule: Open the create-schedule form for the user,
+    prefilled from this conversation (the user saves it)
   - email_info: This task's mailboxes, what each can do, DB paths + schema
   - get_new_emails: Scheduled sweep — only emails since the cursor
   - send_email: Send from one of this task's mailboxes
@@ -282,18 +282,11 @@ async def handle_tool_call(name: str, arguments: dict) -> str:
             )
             if arguments.get('parent_task_id') and 'id' in result:
                 result = {**result, 'next': SUBTASK_NEXT}
-        elif name == 'vibe_seller_list_cron_jobs':
-            result = await call_api('GET', '/api/cron/jobs')
-        elif name == 'vibe_seller_add_cron_job':
+        elif name == 'vibe_seller_draft_schedule':
             result = await call_api(
                 'POST',
-                '/api/cron/jobs',
-                {
-                    'job_id': arguments['job_id'],
-                    'task_title': arguments['task_title'],
-                    'cron_expression': arguments['cron_expression'],
-                    'store_id': arguments.get('store_id'),
-                },
+                f'/api/tasks/{_config["task_id"]}/schedule-draft',
+                arguments,
             )
         elif name == 'vibe_seller_email_info':
             # The task's own mailboxes, scoped on the server; store_id

@@ -28,6 +28,27 @@ submit.
 
 ![The New Schedule form: frequency, at-time, timezone, execution mode, and — in the All Stores scope — the Advanced section opened](images/schedules-app-new-modal_en.png)
 
+### Creating one from a conversation
+
+Once you have walked the AI through some work in a task (export the sales
+report, total it by SKU, send it to the WeCom group), just say "make this a
+scheduled task". The AI writes the schedule's instruction from the
+conversation and gathers what it worked out — page paths, filters, how numbers
+are calculated, who receives the result — into a background README. Then the
+same **New Schedule** form opens with the title, instruction and background
+already filled in. Pick the frequency and time and click **Create**.
+
+- Said in a store's task, it is that store's schedule. Said under **All
+  Tasks**, the AI suggests binding one store, one task for each store, or one
+  cross-store task, following the conversation; you can change it in the form.
+- If you named a time in the chat ("every Monday at 9"), the form comes
+  preselected; otherwise you choose it.
+- Every run gets the background together with the instruction. Open it in the
+  form to read, edit or remove it, before or after creating.
+- Closing the form loses nothing: a **Schedule draft** card stays in the
+  conversation, and **Set time & create** reopens it. Once created, the card
+  says so and links to the schedule.
+
 ## Which scope to pick
 
 | | Store schedule | All Stores (default) | All Stores · **One task for each store** ticked |

@@ -29,6 +29,22 @@ from tests.workflow.fake_agent import FakeAgentScenario
 pytestmark = pytest.mark.workflow
 
 
+async def _started(fake, task_id):
+    """The run calls once the follow-up has started.
+
+    A follow-up on a finished task waits QUEUED for its agent slot and
+    starts off the request path; wait for the start, then read.
+    """
+    for _ in range(100):
+        calls = fake.get_calls(task_id=task_id, action='run')
+        async with _db.async_session() as db:
+            status = (await db.get(Task, task_id)).status
+        if calls and status != 'queued':
+            return calls
+        await asyncio.sleep(0.05)
+    return fake.get_calls(task_id=task_id, action='run')
+
+
 async def _seed_failed_task():
     """A FAILED, non-plan task carrying plan + plan_history + error +
     a prior conversation message."""
@@ -96,7 +112,7 @@ class TestContinueVsRetry:
         assert r.status_code == 200
 
         # Resumed via the follow-up path, not a fresh re-plan.
-        run_calls = install_fake_agent.get_calls(task_id=task_id, action='run')
+        run_calls = await _started(install_fake_agent, task_id)
         assert run_calls, 'agent was not resumed'
         assert run_calls[-1].mode == 'auto'
 

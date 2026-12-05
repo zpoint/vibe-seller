@@ -27,6 +27,12 @@ from app.models.store import Store
 from app.models.task import Task
 from app.models.user import User
 from app.plan_states import PlanStatus, clear_plan_failure, schedule_fires
+from app.routers.schedule_drafts import (
+    announce_draft,
+    claim_draft,
+    normalize_context,
+    open_draft_for_save,
+)
 from app.routers.schedule_planning import (
     abort_current_planning_task,
     drop_review_state,
@@ -169,6 +175,11 @@ async def _enrich_response(
         )
         resp.pending_questions_count = waiting_count.scalar() or 0
 
+        if schedule.source_task_id:
+            resp.source_task_title = await db.scalar(
+                select(Task.title).where(Task.id == schedule.source_task_id)
+            )
+
     return resp
 
 
@@ -225,6 +236,8 @@ async def create_schedule(
         data.finalize_description, data.store_id, phase_mode
     )
     validate_fanout_serial(data.fanout_serial, data.store_id, phase_mode)
+    context = normalize_context(data.context)
+    draft = await open_draft_for_save(db, data.draft, data.store_id)
 
     title, description, auto_title = title_and_prompt(
         data.title, data.description
@@ -244,6 +257,8 @@ async def create_schedule(
         phase_mode=phase_mode,
         finalize_description=data.finalize_description,
         fanout_serial=data.fanout_serial,
+        context=context,
+        source_task_id=data.draft.task_id if data.draft else None,
         finalize_enabled_at=(
             datetime.now(UTC).isoformat()
             if (data.finalize_description or '').strip()
@@ -266,6 +281,7 @@ async def create_schedule(
         created_by=current_user.id,
     )
     db.add(schedule)
+    await claim_draft(db, draft, schedule)
     await db.commit()
     await db.refresh(schedule)
 
@@ -284,6 +300,8 @@ async def create_schedule(
 
     if auto_title:
         await upgrade_title(schedule, db)
+
+    await announce_draft(draft)
 
     # Review schedules: start the planner. The APScheduler job is
     # already registered, but the fire-gate refuses until a plan is
@@ -364,6 +382,8 @@ async def update_schedule(
     )
     if 'timezone' in update_data:
         _validate_timezone(update_data['timezone'])
+    if 'context' in update_data:
+        update_data['context'] = normalize_context(update_data['context'])
     validate_finalize_description(
         update_data.get('finalize_description'),
         schedule.store_id,

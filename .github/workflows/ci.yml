@@ -352,6 +352,7 @@ jobs:
         run: >
           uv run pytest --e2e -v --log-cli-level=INFO
           -n 4 --dist loadfile
+          tests/e2e/test_schedule_draft_lifecycle_mock.py
           tests/e2e/test_turn_files_mock.py
           tests/e2e/test_question_park_mock.py
           tests/e2e/test_waiting_banner_mock.py
@@ -379,6 +380,7 @@ jobs:
           tests/e2e/test_custom_mcp_ui.py
           tests/e2e/test_create_task_dialog.py
           tests/e2e/test_task_mode_switch.py
+          tests/e2e/test_schedule_draft_mock.py
 
       - name: Stop mock CLI server
         if: always()
