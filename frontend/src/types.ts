@@ -410,8 +410,12 @@ export type SchedulePlanStatus =
 
 /** A schedule the agent drafted from a conversation (a task's
  *  `schedule_draft` message, app/routers/schedule_drafts.py). The user
- *  saves it through the create-schedule form; `schedule_id` is set once
- *  they have. Timing is null where the user did not say. */
+ *  saves it through the create-schedule form. `status` is what the card
+ *  shows: open, saved (`schedule_id` set), dismissed (form closed; it
+ *  can be reopened) or superseded (a newer draft replaced it). Timing is
+ *  null where the user did not say. */
+export type ScheduleDraftStatus = 'open' | 'saved' | 'dismissed' | 'superseded'
+
 export interface ScheduleDraft {
   draft_id: string
   title: string
@@ -419,12 +423,15 @@ export interface ScheduleDraft {
   context: string | null
   store_id: string | null
   store_name: string | null
+  /** From a store task: saved for that store only. */
+  store_locked: boolean
   per_store: boolean
   schedule_type: Schedule['schedule_type'] | null
   interval_value: number | null
   schedule_time: string | null
   schedule_day: number | null
   timezone: string | null
+  status: ScheduleDraftStatus
   schedule_id: string | null
 }
 
@@ -439,6 +446,10 @@ export interface Schedule {
   // Background every run reads beside the prompt (a README drafted from
   // the conversation the schedule came from).
   context?: string | null
+  /** The task this schedule was saved from (a chat draft); the title
+   *  is null once that task is deleted. */
+  source_task_id?: string | null
+  source_task_title?: string | null
   schedule_type: 'minutes' | 'hours' | 'days' | 'weekly' | 'monthly'
   schedule_time: string
   schedule_day: number | null

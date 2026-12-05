@@ -13,12 +13,16 @@ interface ScheduleDraftCardProps {
 }
 
 /** A schedule the agent drafted from this conversation. The user saves
- *  it through the ordinary create form; once saved, the card links the
- *  schedule instead. */
+ *  it through the ordinary create form. The card shows the draft's
+ *  state: open (button to the form), saved (link to the schedule),
+ *  dismissed (the form was closed; it can be reopened) or superseded (a
+ *  newer draft below replaced it). */
 export function ScheduleDraftCard({ draft, onOpen, onView }: ScheduleDraftCardProps) {
   const { t } = useTranslation()
   const [showContext, setShowContext] = useState(false)
-  const saved = !!draft.schedule_id
+  const status = draft.status ?? (draft.schedule_id ? 'saved' : 'open')
+  const saved = status === 'saved'
+  const superseded = status === 'superseded'
   const timing = draft.schedule_type
     ? formatScheduleBadge(
         {
@@ -40,7 +44,8 @@ export function ScheduleDraftCard({ draft, onOpen, onView }: ScheduleDraftCardPr
   return (
     <div
       data-testid="schedule-draft-card"
-      className="mb-4 bg-white rounded-2xl border border-indigo-200 shadow-sm p-4"
+      data-status={status}
+      className={`mb-4 bg-white rounded-2xl border shadow-sm p-4 ${superseded ? 'border-gray-200 opacity-60' : 'border-indigo-200'}`}
     >
       <div className="flex items-center gap-2 mb-2 flex-wrap">
         <span aria-hidden className="text-indigo-500">⏰</span>
@@ -79,12 +84,16 @@ export function ScheduleDraftCard({ draft, onOpen, onView }: ScheduleDraftCardPr
         </div>
       )}
       <div className="mt-3 flex items-center justify-between gap-3 flex-wrap">
-        <span className="text-xs text-gray-500">
-          {saved
-            ? null
-            : timing
+        <span className="text-xs text-gray-500" data-testid="schedule-draft-state">
+          {status === 'open'
+            ? timing
               ? t('schedules.draft.suggested', { timing })
-              : t('schedules.draft.pickTime')}
+              : t('schedules.draft.pickTime')
+            : status === 'dismissed'
+              ? t('schedules.draft.dismissed')
+              : status === 'superseded'
+                ? t('schedules.draft.superseded')
+                : null}
         </span>
         {saved ? (
           <div className="flex items-center gap-3">
@@ -93,20 +102,23 @@ export function ScheduleDraftCard({ draft, onOpen, onView }: ScheduleDraftCardPr
             </span>
             <button
               type="button"
+              data-testid="schedule-draft-view"
               onClick={() => onView(draft)}
               className="text-xs font-medium text-indigo-600 hover:text-indigo-800"
             >
               {t('schedules.draft.view')}
             </button>
           </div>
-        ) : (
+        ) : superseded ? null : (
           <button
             type="button"
             data-testid="schedule-draft-open"
             onClick={() => onOpen(draft)}
-            className="px-3 py-1.5 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg"
+            className={status === 'dismissed'
+              ? 'px-3 py-1.5 text-sm font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg'
+              : 'px-3 py-1.5 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg'}
           >
-            {t('schedules.draft.open')}
+            {status === 'dismissed' ? t('schedules.draft.reopen') : t('schedules.draft.open')}
           </button>
         )}
       </div>

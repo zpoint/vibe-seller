@@ -6,15 +6,19 @@ mock agent drafts it through the REAL in-task tool
 (``vibe_seller_draft_schedule``: stdio MCP → API → task message → SSE).
 In a real browser:
 
-* asked in an open All-Tasks conversation, the create-schedule form pops
-  up by itself, prefilled — prompt, the timing the user named, and the
-  conversation's README background — and saving it turns the draft card
-  into a link to the schedule, which carries the background;
-* asked in a store task whose page was not open, the draft waits as a
-  card in the conversation; its button opens the same form, for that
-  store.
+* All Stores: the form pops up by itself, prefilled; it can be saved for
+  all stores or for one store the user picks, and either way the user
+  stays in the conversation, whose header then lists the schedule; the
+  schedule's page links back to the task;
+* a store task's draft waits as a card and saves for that store only; a
+  store task asked for all stores is refused, and the turn still ends;
+* cancelling the form never holds the agent: the card says it was
+  cancelled and can reopen it, and the agent's next turn is told;
+* a newer draft replaces an older one; a draft saved twice (two tabs, or
+  two saves at once) makes one schedule, and the late form says so.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import time
@@ -25,7 +29,7 @@ import pytest
 
 from tests.e2e import e2e_helpers
 from tests.e2e.e2e_helpers import create_store, create_task, login_client
-from tests.e2e.mock_cli import DRAFT_SCHEDULE_ARGS, DRAFT_SCHEDULE_MARKER
+from tests.e2e.mock_cli import DRAFT_SCHEDULE_ARGS, ECHO_TURN_MARKER
 from tests.e2e.own_server import owned_agent_stack
 
 MOCK_CLI = os.environ.get('MOCK_CLI', '')
@@ -38,7 +42,16 @@ if not MOCK_CLI:
 pytestmark = [pytest.mark.e2e]
 
 TERMINAL_S = 120
-ASK = f'{DRAFT_SCHEDULE_MARKER} make this a weekly scheduled task'
+PROMPT_LABEL = 'What should run each time'
+
+
+def _ask(scope: str = '') -> str:
+    marker = (
+        f'[[MOCK_DRAFT_SCHEDULE:{scope}]]'
+        if scope
+        else ('[[MOCK_DRAFT_SCHEDULE]]')
+    )
+    return f'{marker} make this a weekly scheduled task'
 
 
 @pytest.fixture(scope='module')
@@ -61,7 +74,7 @@ def api(server):
     client.close()
 
 
-def _done(client: httpx.Client, task_id: str) -> None:
+def _done(client: httpx.Client, task_id: str) -> dict:
     task = e2e_helpers.poll_task_status(
         client,
         task_id,
@@ -70,6 +83,7 @@ def _done(client: httpx.Client, task_id: str) -> None:
         timeout=TERMINAL_S,
     )
     assert task['status'] == 'completed', task.get('error')
+    return task
 
 
 def _chatted_task(client: httpx.Client, store_id: str | None) -> str:
@@ -98,58 +112,88 @@ def _schedule(client: httpx.Client, base: str, schedule_id: str) -> dict:
     return r.json()
 
 
-def _wait_saved(client, base, task_id) -> dict:
-    deadline = time.time() + 20
+def _until(fn, what: str, timeout: float = 20):
+    deadline = time.time() + timeout
     while time.time() < deadline:
-        drafts = _drafts(client, base, task_id)
-        if drafts and drafts[-1]['schedule_id']:
-            return drafts[-1]
+        if value := fn():
+            return value
         time.sleep(0.5)
-    raise AssertionError(f'draft never saved: {_drafts(client, base, task_id)}')
+    raise AssertionError(f'timed out waiting for {what}')
 
 
-def test_asking_in_the_chat_pops_up_the_prefilled_form(
+def _say(client, base, task_id, text) -> None:
+    r = client.post(
+        f'{base}/api/tasks/{task_id}/messages', json={'content': text}
+    )
+    assert r.status_code == 200, r.text
+
+    def answered():
+        # Oldest first: an assistant message after the user's last one.
+        roles = [
+            m['role']
+            for m in client.get(f'{base}/api/tasks/{task_id}/messages').json()
+        ]
+        last_user = len(roles) - 1 - roles[::-1].index('user')
+        status = client.get(f'{base}/api/tasks/{task_id}').json()['status']
+        return status == 'completed' and 'assistant' in roles[last_user:]
+
+    _until(answered, 'the turn to finish', timeout=TERMINAL_S)
+
+
+def _send_in_ui(page: Page, text: str) -> None:
+    composer = page.get_by_test_id('chat-input')
+    expect(composer).to_be_visible(timeout=20_000)
+    composer.fill(text)
+    composer.press('Enter')
+
+
+def _form(page: Page):
+    prompt = page.get_by_label(PROMPT_LABEL)
+    return page.locator('div.fixed.inset-0').filter(has=prompt), prompt
+
+
+def test_all_stores_draft_saves_for_all_stores_and_stays_put(
     server, api, authenticated_page: Page
 ):
     base = server.base_url
+    # A store exists, so the form offers a choice; it starts on All Stores.
+    create_store(api, f'any-store-{int(time.time())}')
     task_id = _chatted_task(api, None)
     page = authenticated_page
     page.goto(f'{base}/tasks/{task_id}')
-    composer = page.get_by_test_id('chat-input')
-    expect(composer).to_be_visible(timeout=20_000)
-    composer.fill(ASK)
-    composer.press('Enter')
+    _send_in_ui(page, _ask())
 
     # The form opens on its own, from the SSE push, prefilled.
-    prompt = page.get_by_label('What should run each time')
+    form, prompt = _form(page)
     expect(prompt).to_have_value(DRAFT_SCHEDULE_ARGS['prompt'], timeout=60_000)
     expect(
         page.get_by_text('Prefilled from your conversation', exact=False)
     ).to_be_visible()
-    form = page.locator('div.fixed.inset-0').filter(has=prompt)
+    expect(form.get_by_test_id('schedule-draft-store')).to_have_value('')
     expect(form.get_by_test_id('schedule-context')).to_be_visible()
     form.get_by_test_id('schedule-context-toggle').click()
     expect(form.get_by_test_id('schedule-context-editor')).to_have_value(
         DRAFT_SCHEDULE_ARGS['context']
     )
-    # The draft card is in the conversation behind it.
     expect(page.get_by_test_id('schedule-draft-card')).to_have_count(1)
-    page.screenshot(path=_shot('schedule-draft-form'))
+    page.screenshot(path=_shot('draft-form-all-stores'))
 
+    url = page.url
     form.get_by_role('button', name='Create', exact=True).click()
     expect(prompt).to_have_count(0, timeout=15_000)
-
-    # The card now says it was created, and keeps saying so on reload.
+    # Saving keeps the user in the conversation.
+    assert page.url == url
     expect(page.get_by_test_id('schedule-draft-saved')).to_be_visible(
         timeout=15_000
     )
-    draft = _wait_saved(api, base, task_id)
-    page.reload()
-    expect(page.get_by_test_id('schedule-draft-saved')).to_be_visible(
-        timeout=20_000
+    draft = _until(
+        lambda: (
+            (d := _drafts(api, base, task_id))
+            and d[-1]['schedule_id']
+            and d[-1]
+        ),
+        'the draft to be saved',
     )
-    page.screenshot(path=_shot('schedule-draft-saved'))
-
     sched = _schedule(api, base, draft['schedule_id'])
     assert sched['store_id'] is None
     assert sched['title'] == DRAFT_SCHEDULE_ARGS['title']
@@ -157,30 +201,70 @@ def test_asking_in_the_chat_pops_up_the_prefilled_form(
     assert sched['context'] == DRAFT_SCHEDULE_ARGS['context']
     assert (sched['schedule_type'], sched['schedule_day']) == ('weekly', 1)
     assert sched['schedule_time'].startswith('08:30')
+    assert sched['source_task_id'] == task_id
 
-    # "View schedule" leads to it, background attached.
-    page.get_by_text('View schedule').click()
+    # The task header lists the schedule it made; it survives a reload.
+    header = page.get_by_test_id('created-schedules')
+    expect(header).to_contain_text(sched['title'], timeout=15_000)
+    page.reload()
+    expect(page.get_by_test_id('schedule-draft-saved')).to_be_visible(
+        timeout=20_000
+    )
+    expect(header).to_contain_text(sched['title'], timeout=15_000)
+    page.screenshot(path=_shot('draft-saved-header-link'))
+
+    # The schedule page links back to the task.
+    page.get_by_test_id('schedule-draft-view').click()
     expect(page).to_have_url(f'{base}/schedules/{sched["id"]}', timeout=15_000)
     expect(page.get_by_test_id('schedule-context')).to_be_visible(
         timeout=15_000
     )
+    source = page.get_by_test_id('schedule-source-task')
+    expect(source).to_contain_text('Sales by SKU')
+    page.screenshot(path=_shot('schedule-created-from-task'))
+    source.get_by_role('button').click()
+    expect(page).to_have_url(f'{base}/tasks/{task_id}', timeout=15_000)
 
 
-def test_a_store_task_draft_waits_as_a_card(
+def test_all_stores_draft_can_be_saved_for_one_store(
+    server, api, authenticated_page: Page
+):
+    base = server.base_url
+    store = create_store(api, f'pick-store-{int(time.time())}')
+    task_id = _chatted_task(api, None)
+    page = authenticated_page
+    page.goto(f'{base}/tasks/{task_id}')
+    _send_in_ui(page, _ask())
+    form, prompt = _form(page)
+    expect(prompt).to_be_visible(timeout=60_000)
+    form.get_by_test_id('schedule-draft-store').select_option(store['id'])
+    url = page.url
+    form.get_by_role('button', name='Create', exact=True).click()
+    expect(prompt).to_have_count(0, timeout=15_000)
+    assert page.url == url
+    draft = _until(
+        lambda: (
+            (d := _drafts(api, base, task_id))
+            and d[-1]['schedule_id']
+            and d[-1]
+        ),
+        'the draft to be saved',
+    )
+    assert _schedule(api, base, draft['schedule_id'])['store_id'] == store['id']
+    expect(page.get_by_test_id('created-schedules')).to_contain_text(
+        store['name'], timeout=15_000
+    )
+
+
+def test_a_store_task_draft_waits_as_a_card_for_its_store(
     server, api, authenticated_page: Page
 ):
     base = server.base_url
     store = create_store(api, f'draft-store-{int(time.time())}')
     task_id = _chatted_task(api, store['id'])
-    r = api.post(f'{base}/api/tasks/{task_id}/messages', json={'content': ASK})
-    assert r.status_code == 200, r.text
-    deadline = time.time() + TERMINAL_S
-    while not _drafts(api, base, task_id):
-        assert time.time() < deadline, 'the agent never drafted'
-        time.sleep(0.5)
-    _done(api, task_id)
+    _say(api, base, task_id, _ask('store'))
     [draft] = _drafts(api, base, task_id)
-    assert draft['store_id'] == store['id']
+    assert (draft['store_id'], draft['store_locked']) == (store['id'], True)
 
     page = authenticated_page
     page.goto(f'{base}/stores/{store["id"]}/tasks/{task_id}')
@@ -191,14 +275,169 @@ def test_a_store_task_draft_waits_as_a_card(
     expect(
         page.get_by_text(f'New Schedule for {store["name"]}')
     ).to_be_visible()
-    prompt = page.get_by_label('What should run each time')
+    form, prompt = _form(page)
     expect(prompt).to_have_value(DRAFT_SCHEDULE_ARGS['prompt'])
-    page.get_by_role('button', name='Create', exact=True).click()
+    # Where it runs is not the user's choice here.
+    expect(form.get_by_test_id('schedule-draft-store')).to_have_count(0)
+    page.screenshot(path=_shot('draft-form-store'))
+    form.get_by_role('button', name='Create', exact=True).click()
     expect(card.get_by_test_id('schedule-draft-saved')).to_be_visible(
         timeout=15_000
     )
-    saved = _wait_saved(api, base, task_id)
+    saved = _drafts(api, base, task_id)[-1]
     assert _schedule(api, base, saved['schedule_id'])['store_id'] == store['id']
+
+
+@pytest.mark.parametrize('scope', ['all_stores', 'each_store'])
+def test_a_store_task_refuses_a_schedule_for_all_stores(server, api, scope):
+    base = server.base_url
+    store = create_store(api, f'refuse-{scope}-{int(time.time())}')
+    task_id = _chatted_task(api, store['id'])
+    before = {s['id'] for s in api.get(f'{base}/api/schedules').json()}
+    _say(api, base, task_id, _ask(scope))
+    # Nothing drafted, nothing created, and the turn ended (not stuck).
+    assert _drafts(api, base, task_id) == []
+    assert {s['id'] for s in api.get(f'{base}/api/schedules').json()} == before
+    task = _done(api, task_id)
+    assert 'schedule_scope_outside_store' in (task['result'] or '')
+    assert store['name'] in (task['result'] or '')
+
+
+def test_cancel_never_holds_the_agent_and_it_hears_of_it(
+    server, api, authenticated_page: Page
+):
+    base = server.base_url
+    task_id = _chatted_task(api, None)
+    page = authenticated_page
+    page.goto(f'{base}/tasks/{task_id}')
+    _send_in_ui(page, _ask())
+    form, prompt = _form(page)
+    expect(prompt).to_be_visible(timeout=60_000)
+    # The agent ended its turn while the form is still open.
+    _done(api, task_id)
+    form.get_by_role('button', name='Cancel').click()
+    expect(prompt).to_have_count(0)
+
+    card = page.get_by_test_id('schedule-draft-card')
+    expect(card).to_have_attribute('data-status', 'dismissed', timeout=15_000)
+    expect(card.get_by_test_id('schedule-draft-state')).to_contain_text(
+        'Cancelled'
+    )
+    page.screenshot(path=_shot('draft-cancelled'))
+    assert _drafts(api, base, task_id)[-1]['status'] == 'dismissed'
+
+    # The next turn starts with what the user did, then their words.
+    _send_in_ui(page, f'{ECHO_TURN_MARKER} fine, leave it for now')
+    task = _until(
+        lambda: (
+            (t := api.get(f'{base}/api/tasks/{task_id}').json())['status']
+            == 'completed'
+            and ECHO_TURN_MARKER in (t['result'] or '')
+            and t
+        ),
+        'the follow-up turn',
+        timeout=TERMINAL_S,
+    )
+    assert 'without saving it' in task['result']
+    assert 'fine, leave it for now' in task['result']
+
+    # Reopening it from the card still saves it.
+    card.get_by_test_id('schedule-draft-open').click()
+    form, prompt = _form(page)
+    expect(prompt).to_be_visible()
+    form.get_by_role('button', name='Create', exact=True).click()
+    expect(card).to_have_attribute('data-status', 'saved', timeout=15_000)
+
+
+def test_a_newer_draft_replaces_the_older_card(
+    server, api, authenticated_page: Page
+):
+    base = server.base_url
+    task_id = _chatted_task(api, None)
+    _say(api, base, task_id, _ask())
+    _say(api, base, task_id, _ask('each_store'))
+    old, new = _drafts(api, base, task_id)
+    assert (old['status'], new['status']) == ('superseded', 'open')
+
+    page = authenticated_page
+    page.goto(f'{base}/tasks/{task_id}')
+    cards = page.get_by_test_id('schedule-draft-card')
+    expect(cards).to_have_count(2, timeout=20_000)
+    expect(cards.nth(0)).to_have_attribute('data-status', 'superseded')
+    expect(cards.nth(0).get_by_test_id('schedule-draft-open')).to_have_count(0)
+    expect(cards.nth(1).get_by_test_id('schedule-draft-open')).to_be_visible()
+    page.screenshot(path=_shot('draft-superseded'))
+
+
+def _save_body(task_id: str, draft: dict) -> dict:
+    return {
+        'title': draft['title'],
+        'description': draft['prompt'],
+        'schedule_type': 'days',
+        'draft': {'task_id': task_id, 'draft_id': draft['draft_id']},
+    }
+
+
+def test_two_saves_at_once_make_one_schedule(server, api):
+    base = server.base_url
+    task_id = _chatted_task(api, None)
+    _say(api, base, task_id, _ask())
+    [draft] = _drafts(api, base, task_id)
+    before = len(api.get(f'{base}/api/schedules').json())
+    with ThreadPoolExecutor(4) as pool:
+        codes = sorted(
+            pool.map(
+                lambda _: (
+                    api.post(
+                        f'{base}/api/schedules', json=_save_body(task_id, draft)
+                    ).status_code
+                ),
+                range(4),
+            )
+        )
+    assert codes == [201, 409, 409, 409], codes
+    assert len(api.get(f'{base}/api/schedules').json()) == before + 1
+
+
+def test_a_stale_form_says_the_draft_is_already_saved(
+    server, api, authenticated_page: Page
+):
+    base = server.base_url
+    task_id = _chatted_task(api, None)
+    page = authenticated_page
+    page.goto(f'{base}/tasks/{task_id}')
+    _send_in_ui(page, _ask())
+    form, prompt = _form(page)
+    expect(prompt).to_be_visible(timeout=60_000)
+    # Saved elsewhere (another tab) while this form is open.
+    draft = _drafts(api, base, task_id)[-1]
+    r = api.post(f'{base}/api/schedules', json=_save_body(task_id, draft))
+    assert r.status_code == 201, r.text
+    form.get_by_role('button', name='Create', exact=True).click()
+    error = form.get_by_test_id('schedule-save-error')
+    expect(error).to_contain_text('already saved', timeout=15_000)
+    page.screenshot(path=_shot('draft-already-saved'))
+    error.get_by_role('button').click()
+    expect(page).to_have_url(
+        f'{base}/schedules/{r.json()["id"]}', timeout=15_000
+    )
+
+
+def test_a_deleted_source_task_leaves_the_schedule(
+    server, api, authenticated_page: Page
+):
+    base = server.base_url
+    task_id = _chatted_task(api, None)
+    _say(api, base, task_id, _ask())
+    [draft] = _drafts(api, base, task_id)
+    r = api.post(f'{base}/api/schedules', json=_save_body(task_id, draft))
+    sid = r.json()['id']
+    assert api.delete(f'{base}/api/tasks/{task_id}').status_code in (200, 204)
+    page = authenticated_page
+    page.goto(f'{base}/schedules/{sid}')
+    expect(page.get_by_test_id('schedule-source-task')).to_contain_text(
+        'deleted', timeout=20_000
+    )
 
 
 def _shot(name: str) -> str:

@@ -57,7 +57,6 @@ from app.routers.browser import router as browser_router
 from app.routers.browser_vendors import router as browser_vendors_router
 from app.routers.chat_bots import router as chat_bots_router
 from app.routers.cli_integrations import router as cli_integrations_router
-from app.routers.cron import router as cron_router
 from app.routers.custom_mcp import router as custom_mcp_router
 from app.routers.dida365_oauth import (
     refresh_token_if_needed as _refresh_dida365_token,
@@ -492,7 +491,6 @@ app.include_router(attachments_router)
 app.include_router(workspace_router)
 app.include_router(skill_uploads_router)
 app.include_router(attachment_uploads_router)
-app.include_router(cron_router)
 # Before schedules_router: GET /api/schedules/attention must not be
 # captured by GET /api/schedules/{schedule_id}.
 app.include_router(schedule_review_router)

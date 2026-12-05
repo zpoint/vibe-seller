@@ -1,15 +1,19 @@
 """A chat becomes a schedule the user saves (app/routers/schedule_drafts.py).
 
 The agent drafts; the user saves through the ordinary create route. Pins:
-the draft is persisted on the task and pushed to the UI; the store is the
-task's, not the agent's pick; saving records which schedule the draft
-became; the schedule's context reaches every run's system prompt.
+the draft is persisted on the task and pushed to the UI; its scope is
+stated and a store task cannot reach past its store; a draft is in one
+state and becomes at most one schedule; closing the form dismisses it;
+what the user did reaches the agent's next turn once; the schedule and
+its task link both ways; the schedule's context reaches every run.
 """
 
+import asyncio
 import json
 import uuid
 
 import pytest
+from sqlalchemy import func, select
 
 from app import database as _db
 from app.events.bus import event_bus
@@ -27,10 +31,14 @@ DRAFT = {
     'title': 'Daily sales summary',
     'prompt': 'Export yesterday sales, total by SKU, send to the group.',
     'context': '## Path\nReports > Business Reports > By SKU',
+    'scope': 'all_stores',
 }
+STORE_DRAFT = {**DRAFT, 'scope': 'store'}
 
 
-async def _task(admin_user, *, store_id=None, parent_task_id=None) -> str:
+async def _task(
+    admin_user, *, store_id=None, parent_task_id=None, status=None
+) -> str:
     task_id = str(uuid.uuid4())
     async with _db.async_session() as db:
         db.add(
@@ -40,7 +48,7 @@ async def _task(admin_user, *, store_id=None, parent_task_id=None) -> str:
                 parent_task_id=parent_task_id,
                 created_by=admin_user.id,
                 title='chat',
-                status=TaskStatus.COMPLETED,
+                status=status or TaskStatus.COMPLETED,
             )
         )
         await db.commit()
@@ -55,17 +63,24 @@ async def _store(name='acme') -> str:
         return store.id
 
 
-async def _draft_messages(task_id: str) -> list[dict]:
+async def _drafts(task_id: str) -> list[dict]:
     async with _db.async_session() as db:
         rows = (
             await db.execute(
-                TaskMessage.__table__.select().where(
+                select(TaskMessage)
+                .where(
                     TaskMessage.task_id == task_id,
                     TaskMessage.role == DRAFT_ROLE,
                 )
+                .order_by(TaskMessage.seq)
             )
-        ).all()
-    return [json.loads(r.content) for r in rows]
+        ).scalars()
+        return [json.loads(r.content) for r in rows]
+
+
+async def _schedule_count() -> int:
+    async with _db.async_session() as db:
+        return await db.scalar(select(func.count()).select_from(Schedule))
 
 
 def _drain(queue) -> list[dict]:
@@ -73,6 +88,27 @@ def _drain(queue) -> list[dict]:
     while not queue.empty():
         out.append(json.loads(queue.get_nowait()))
     return out
+
+
+async def _draft(client, task_id, body=None) -> str:
+    r = await client.post(
+        f'/api/tasks/{task_id}/schedule-draft', json=body or DRAFT
+    )
+    assert r.status_code == 200, r.text
+    return r.json()['draft_id']
+
+
+def _save_body(task_id, draft_id, **extra) -> dict:
+    return {
+        'title': DRAFT['title'],
+        'description': DRAFT['prompt'],
+        'context': DRAFT['context'],
+        'schedule_type': 'weekly',
+        'schedule_day': 1,
+        'schedule_time': '09:00',
+        'draft': {'task_id': task_id, 'draft_id': draft_id},
+        **extra,
+    }
 
 
 class TestDraft:
@@ -96,54 +132,98 @@ class TestDraft:
         assert r.status_code == 200, r.text
         body = r.json()
         assert body['status'] == 'shown_to_user'
-        [stored] = await _draft_messages(task_id)
+        [stored] = await _drafts(task_id)
         assert stored['draft_id'] == body['draft_id']
         assert stored['prompt'] == DRAFT['prompt']
         assert stored['context'] == DRAFT['context']
         assert stored['schedule_time'] == '08:30'
-        assert stored['schedule_id'] is None
+        assert (stored['status'], stored['schedule_id']) == ('open', None)
         pushed = [e for e in events if e['type'] == 'schedule_draft']
         assert pushed and pushed[0]['task_id'] == task_id
         assert pushed[0]['draft_id'] == body['draft_id']
+
+    async def test_scope_must_be_stated(self, admin_client, admin_user):
+        task_id = await _task(admin_user)
+        body = {k: v for k, v in DRAFT.items() if k != 'scope'}
+        r = await admin_client.post(
+            f'/api/tasks/{task_id}/schedule-draft', json=body
+        )
+        assert r.status_code == 422
+        assert await _drafts(task_id) == []
 
     async def test_a_store_task_drafts_for_its_own_store(
         self, admin_client, admin_user
     ):
         store_id = await _store()
+        task_id = await _task(admin_user, store_id=store_id)
+        await _draft(admin_client, task_id, STORE_DRAFT)
+        await _draft(
+            admin_client, task_id, {**STORE_DRAFT, 'store_id': store_id}
+        )
+        stored = await _drafts(task_id)
+        assert [d['store_id'] for d in stored] == [store_id, store_id]
+        assert stored[-1]['store_name'] == 'acme'
+        assert stored[-1]['store_locked'] is True
+
+    @pytest.mark.parametrize(
+        'wider',
+        [
+            {'scope': 'all_stores'},
+            {'scope': 'each_store'},
+            {'scope': 'store', 'store_id': 'OTHER'},
+        ],
+    )
+    async def test_a_store_task_refuses_a_wider_scope_by_name(
+        self, admin_client, admin_user, wider
+    ):
+        store_id = await _store()
         other = await _store('other')
         task_id = await _task(admin_user, store_id=store_id)
+        if wider.get('store_id') == 'OTHER':
+            wider = {**wider, 'store_id': other}
         r = await admin_client.post(
-            f'/api/tasks/{task_id}/schedule-draft', json=DRAFT
+            f'/api/tasks/{task_id}/schedule-draft', json={**DRAFT, **wider}
         )
-        assert r.status_code == 200, r.text
-        [stored] = await _draft_messages(task_id)
-        assert stored['store_id'] == store_id
-        assert stored['store_name'] == 'acme'
-        for extra in ({'store_id': other}, {'per_store': True}):
-            r = await admin_client.post(
-                f'/api/tasks/{task_id}/schedule-draft',
-                json={**DRAFT, **extra},
-            )
-            assert r.status_code == 400, r.text
+        assert r.status_code == 400, r.text
+        detail = r.json()['detail']
+        assert detail['code'] == 'schedule_scope_outside_store'
+        assert 'acme' in detail['message']
+        assert 'All Stores' in detail['message']
+        assert await _drafts(task_id) == []
 
-    async def test_an_all_stores_task_may_target_one_store_or_each(
+    async def test_an_all_stores_task_states_its_target(
         self, admin_client, admin_user
     ):
         store_id = await _store()
         task_id = await _task(admin_user)
-        r = await admin_client.post(
-            f'/api/tasks/{task_id}/schedule-draft',
-            json={**DRAFT, 'store_id': store_id},
+        await _draft(
+            admin_client, task_id, {**STORE_DRAFT, 'store_id': store_id}
         )
-        assert r.status_code == 200, r.text
-        r = await admin_client.post(
-            f'/api/tasks/{task_id}/schedule-draft',
-            json={**DRAFT, 'per_store': True},
-        )
-        assert r.status_code == 200, r.text
-        one, each = await _draft_messages(task_id)
+        await _draft(admin_client, task_id, DRAFT)
+        await _draft(admin_client, task_id, {**DRAFT, 'scope': 'each_store'})
+        one, every, each = await _drafts(task_id)
         assert (one['store_id'], one['per_store']) == (store_id, False)
+        assert (every['store_id'], every['per_store']) == (None, False)
         assert (each['store_id'], each['per_store']) == (None, True)
+        assert not any(d['store_locked'] for d in (one, every, each))
+
+    @pytest.mark.parametrize(
+        'body,status',
+        [
+            ({'scope': 'store'}, 400),  # which store?
+            ({'scope': 'all_stores', 'store_id': 'x'}, 400),
+            ({'scope': 'store', 'store_id': 'no-such-store'}, 404),
+        ],
+    )
+    async def test_an_all_stores_task_target_must_be_coherent(
+        self, admin_client, admin_user, body, status
+    ):
+        task_id = await _task(admin_user)
+        r = await admin_client.post(
+            f'/api/tasks/{task_id}/schedule-draft', json={**DRAFT, **body}
+        )
+        assert r.status_code == status, r.text
+        assert await _drafts(task_id) == []
 
     async def test_a_sub_task_does_not_draft(self, admin_client, admin_user):
         parent = await _task(admin_user)
@@ -151,10 +231,10 @@ class TestDraft:
             admin_user, store_id=await _store(), parent_task_id=parent
         )
         r = await admin_client.post(
-            f'/api/tasks/{child}/schedule-draft', json=DRAFT
+            f'/api/tasks/{child}/schedule-draft', json=STORE_DRAFT
         )
         assert r.status_code == 400
-        assert await _draft_messages(child) == []
+        assert await _drafts(child) == []
 
     @pytest.mark.parametrize(
         'timing',
@@ -183,29 +263,52 @@ class TestDraft:
         assert r.status_code == 400
         assert 'limit' in r.json()['detail']
 
-
-class TestSaveFromDraft:
-    async def test_saving_links_the_draft_to_its_schedule(
+    async def test_a_new_draft_replaces_the_unsaved_ones(
         self, admin_client, admin_user
     ):
         task_id = await _task(admin_user)
+        saved = await _draft(admin_client, task_id)
         r = await admin_client.post(
-            f'/api/tasks/{task_id}/schedule-draft', json=DRAFT
+            '/api/schedules', json=_save_body(task_id, saved)
         )
-        draft_id = r.json()['draft_id']
+        assert r.status_code == 201, r.text
+        dismissed = await _draft(admin_client, task_id)
+        await admin_client.post(
+            f'/api/tasks/{task_id}/schedule-draft/{dismissed}/dismiss'
+        )
+        queue = event_bus.subscribe()
+        try:
+            waiting = await _draft(admin_client, task_id)
+            newest = await _draft(admin_client, task_id)
+            events = _drain(queue)
+        finally:
+            event_bus.unsubscribe(queue)
+        states = {d['draft_id']: d['status'] for d in await _drafts(task_id)}
+        assert states == {
+            saved: 'saved',
+            dismissed: 'superseded',
+            waiting: 'superseded',
+            newest: 'open',
+        }
+        updated = {
+            e['draft_id']
+            for e in events
+            if e['type'] == 'schedule_draft_updated'
+            and e['status'] == 'superseded'
+        }
+        assert updated == {dismissed, waiting}
+
+
+class TestSaveFromDraft:
+    async def test_saving_links_the_draft_and_the_task(
+        self, admin_client, admin_user
+    ):
+        task_id = await _task(admin_user)
+        draft_id = await _draft(admin_client, task_id)
         queue = event_bus.subscribe()
         try:
             r = await admin_client.post(
-                '/api/schedules',
-                json={
-                    'title': DRAFT['title'],
-                    'description': DRAFT['prompt'],
-                    'context': DRAFT['context'],
-                    'schedule_type': 'weekly',
-                    'schedule_day': 1,
-                    'schedule_time': '09:00',
-                    'draft': {'task_id': task_id, 'draft_id': draft_id},
-                },
+                '/api/schedules', json=_save_body(task_id, draft_id)
             )
             events = _drain(queue)
         finally:
@@ -213,10 +316,99 @@ class TestSaveFromDraft:
         assert r.status_code == 201, r.text
         schedule = r.json()
         assert schedule['context'] == DRAFT['context']
-        [stored] = await _draft_messages(task_id)
-        assert stored['schedule_id'] == schedule['id']
-        saved = [e for e in events if e['type'] == 'schedule_draft_saved']
-        assert saved and saved[0]['schedule_id'] == schedule['id']
+        assert schedule['source_task_id'] == task_id
+        assert schedule['source_task_title'] == 'chat'
+        [stored] = await _drafts(task_id)
+        assert (stored['status'], stored['schedule_id']) == (
+            'saved',
+            schedule['id'],
+        )
+        pushed = [
+            e
+            for e in events
+            if e['type'] == 'schedule_draft_updated' and e['status'] == 'saved'
+        ]
+        assert pushed and pushed[0]['schedule_id'] == schedule['id']
+        listed = await admin_client.get('/api/schedules')
+        [row] = [s for s in listed.json() if s['id'] == schedule['id']]
+        assert row['source_task_id'] == task_id
+
+    async def test_a_draft_becomes_one_schedule(self, admin_client, admin_user):
+        task_id = await _task(admin_user)
+        draft_id = await _draft(admin_client, task_id)
+        first = await admin_client.post(
+            '/api/schedules', json=_save_body(task_id, draft_id)
+        )
+        again = await admin_client.post(
+            '/api/schedules', json=_save_body(task_id, draft_id)
+        )
+        assert first.status_code == 201
+        assert again.status_code == 409, again.text
+        detail = again.json()['detail']
+        assert detail['code'] == 'schedule_draft_saved'
+        assert detail['schedule_id'] == first.json()['id']
+        assert await _schedule_count() == 1
+
+    async def test_a_replaced_draft_cannot_be_saved(
+        self, admin_client, admin_user
+    ):
+        task_id = await _task(admin_user)
+        old = await _draft(admin_client, task_id)
+        await _draft(admin_client, task_id)
+        r = await admin_client.post(
+            '/api/schedules', json=_save_body(task_id, old)
+        )
+        assert r.status_code == 409
+        assert r.json()['detail']['code'] == 'schedule_draft_superseded'
+        assert await _schedule_count() == 0
+
+    async def test_a_dismissed_draft_can_still_be_saved(
+        self, admin_client, admin_user
+    ):
+        task_id = await _task(admin_user)
+        draft_id = await _draft(admin_client, task_id)
+        await admin_client.post(
+            f'/api/tasks/{task_id}/schedule-draft/{draft_id}/dismiss'
+        )
+        r = await admin_client.post(
+            '/api/schedules', json=_save_body(task_id, draft_id)
+        )
+        assert r.status_code == 201, r.text
+        [stored] = await _drafts(task_id)
+        assert stored['status'] == 'saved'
+
+    @pytest.mark.parametrize('target', ['other', None])
+    async def test_a_store_draft_saves_for_its_store_only(
+        self, admin_client, admin_user, target
+    ):
+        store_id = await _store()
+        other = await _store('other')
+        task_id = await _task(admin_user, store_id=store_id)
+        draft_id = await _draft(admin_client, task_id, STORE_DRAFT)
+        r = await admin_client.post(
+            '/api/schedules',
+            json=_save_body(
+                task_id, draft_id, store_id=other if target else None
+            ),
+        )
+        assert r.status_code == 400, r.text
+        assert r.json()['detail']['code'] == 'schedule_scope_outside_store'
+        assert await _schedule_count() == 0
+        [stored] = await _drafts(task_id)
+        assert stored['status'] == 'open'
+
+    async def test_an_all_stores_draft_saves_where_the_user_picks(
+        self, admin_client, admin_user
+    ):
+        store_id = await _store()
+        task_id = await _task(admin_user)
+        draft_id = await _draft(admin_client, task_id)
+        r = await admin_client.post(
+            '/api/schedules',
+            json=_save_body(task_id, draft_id, store_id=store_id),
+        )
+        assert r.status_code == 201, r.text
+        assert r.json()['store_id'] == store_id
 
     async def test_an_unknown_draft_creates_nothing(
         self, admin_client, admin_user
@@ -231,8 +423,23 @@ class TestSaveFromDraft:
             },
         )
         assert r.status_code == 404
-        async with _db.async_session() as db:
-            assert (await db.execute(Schedule.__table__.select())).all() == []
+        assert await _schedule_count() == 0
+
+    async def test_deleting_the_task_keeps_the_schedule(
+        self, admin_client, admin_user
+    ):
+        task_id = await _task(admin_user)
+        draft_id = await _draft(admin_client, task_id)
+        r = await admin_client.post(
+            '/api/schedules', json=_save_body(task_id, draft_id)
+        )
+        sid = r.json()['id']
+        d = await admin_client.delete(f'/api/tasks/{task_id}')
+        assert d.status_code in (200, 204), d.text
+        r = await admin_client.get(f'/api/schedules/{sid}')
+        assert r.status_code == 200
+        assert r.json()['source_task_id'] == task_id
+        assert r.json()['source_task_title'] is None
 
     async def test_context_is_edited_and_removed(self, admin_client):
         r = await admin_client.post(
@@ -257,6 +464,146 @@ class TestSaveFromDraft:
             json={'context': 'x' * (CONTEXT_MAX_CHARS + 1)},
         )
         assert r.status_code == 400
+
+
+class TestDismiss:
+    async def test_closing_the_form_dismisses_the_draft(
+        self, admin_client, admin_user
+    ):
+        task_id = await _task(admin_user)
+        draft_id = await _draft(admin_client, task_id)
+        url = f'/api/tasks/{task_id}/schedule-draft/{draft_id}/dismiss'
+        queue = event_bus.subscribe()
+        try:
+            r = await admin_client.post(url)
+            events = _drain(queue)
+        finally:
+            event_bus.unsubscribe(queue)
+        assert r.status_code == 200
+        assert r.json()['status'] == 'dismissed'
+        assert any(
+            e['type'] == 'schedule_draft_updated' and e['status'] == 'dismissed'
+            for e in events
+        )
+        again = await admin_client.post(url)
+        assert again.status_code == 200
+        assert again.json()['status'] == 'dismissed'
+        assert await _schedule_count() == 0
+
+    async def test_a_saved_draft_is_not_dismissed(
+        self, admin_client, admin_user
+    ):
+        task_id = await _task(admin_user)
+        draft_id = await _draft(admin_client, task_id)
+        await admin_client.post(
+            '/api/schedules', json=_save_body(task_id, draft_id)
+        )
+        r = await admin_client.post(
+            f'/api/tasks/{task_id}/schedule-draft/{draft_id}/dismiss'
+        )
+        assert r.status_code == 409
+        [stored] = await _drafts(task_id)
+        assert stored['status'] == 'saved'
+
+    async def test_an_unknown_draft_is_404(self, admin_client, admin_user):
+        task_id = await _task(admin_user)
+        r = await admin_client.post(
+            f'/api/tasks/{task_id}/schedule-draft/nope/dismiss'
+        )
+        assert r.status_code == 404
+
+
+def _delivered(fake, task_id) -> list[str]:
+    """What reached the agent, per turn: a run's prompt or a message."""
+    out = []
+    for call in fake.get_calls(task_id=task_id):
+        out.append(call.prompt if call.action == 'run' else call.message)
+    return out
+
+
+class TestTheAgentHearsWhatTheUserDid:
+    """The agent is never held on the form; its next turn says what the
+    user did with the draft, once — on every route a turn can take."""
+
+    async def _closed(self, client, admin_user, **task_kw):
+        task_id = await _task(admin_user, **task_kw)
+        draft_id = await _draft(client, task_id)
+        await client.post(
+            f'/api/tasks/{task_id}/schedule-draft/{draft_id}/dismiss'
+        )
+        return task_id
+
+    async def test_a_finished_task_resumes_knowing_it_was_cancelled(
+        self, admin_client, admin_user, install_fake_agent
+    ):
+        task_id = await self._closed(admin_client, admin_user)
+        r = await admin_client.post(
+            f'/api/tasks/{task_id}/messages',
+            json={'content': 'ok, just send me the table then'},
+        )
+        assert r.status_code == 200, r.text
+        [turn] = _delivered(install_fake_agent, task_id)
+        assert 'without saving it' in turn
+        assert turn.rstrip().endswith('ok, just send me the table then')
+
+    async def test_told_once(
+        self, admin_client, admin_user, install_fake_agent
+    ):
+        task_id = await self._closed(admin_client, admin_user)
+        for text in ('first', 'second'):
+            await admin_client.post(
+                f'/api/tasks/{task_id}/messages', json={'content': text}
+            )
+            await asyncio.sleep(0.2)
+        first, second = _delivered(install_fake_agent, task_id)[-2:]
+        assert 'without saving it' in first
+        assert 'without saving it' not in second
+        [stored] = await _drafts(task_id)
+        assert stored['outcome_told'] is True
+
+    async def test_a_running_agent_hears_it_with_the_next_message(
+        self, admin_client, admin_user, install_fake_agent
+    ):
+        task_id = await self._closed(
+            admin_client, admin_user, status=TaskStatus.RUNNING
+        )
+        install_fake_agent._running[task_id] = True
+        await admin_client.post(
+            f'/api/tasks/{task_id}/messages', json={'content': 'go on'}
+        )
+        [msg] = install_fake_agent.get_calls(
+            task_id=task_id, action='send_message'
+        )
+        assert 'without saving it' in msg.message
+
+    async def test_a_waiting_task_is_woken_with_it(
+        self, admin_client, admin_user, install_fake_agent
+    ):
+        task_id = await self._closed(
+            admin_client, admin_user, status=TaskStatus.WAITING
+        )
+        await admin_client.post(
+            f'/api/tasks/{task_id}/messages', json={'content': 'carry on'}
+        )
+        async with _db.async_session() as db:
+            task = await db.get(Task, task_id)
+        trigger = json.loads(task.wait_condition)['trigger_data']
+        assert 'without saving it' in trigger
+        assert trigger.rstrip().endswith('carry on')
+
+    async def test_a_saved_draft_is_reported_too(
+        self, admin_client, admin_user, install_fake_agent
+    ):
+        task_id = await _task(admin_user)
+        draft_id = await _draft(admin_client, task_id)
+        await admin_client.post(
+            '/api/schedules', json=_save_body(task_id, draft_id)
+        )
+        await admin_client.post(
+            f'/api/tasks/{task_id}/messages', json={'content': 'thanks'}
+        )
+        [turn] = _delivered(install_fake_agent, task_id)
+        assert 'saved your schedule draft' in turn
 
 
 class TestRunsReadTheContext:

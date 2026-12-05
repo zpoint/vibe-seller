@@ -87,6 +87,10 @@ class ScheduleResponse(BaseModel):
     country: str | None
     plan: str | None
     context: str | None = None
+    # The task this schedule was saved from (a chat draft); its title is
+    # None once that task is deleted.
+    source_task_id: str | None = None
+    source_task_title: str | None = None
     schedule_type: str
     schedule_time: str
     schedule_day: int | None

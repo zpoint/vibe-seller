@@ -8,8 +8,8 @@ Tools provided:
   - list_stores: List all stores
   - list_tasks: List tasks for a store
   - create_task: Create a new task
-  - list_cron_jobs: List scheduled cron jobs
-  - add_cron_job: Add a new cron job
+  - draft_schedule: Open the create-schedule form for the user,
+    prefilled from this conversation (the user saves it)
   - email_info: This task's mailboxes, what each can do, DB paths + schema
   - get_new_emails: Scheduled sweep — only emails since the cursor
   - send_email: Send from one of this task's mailboxes

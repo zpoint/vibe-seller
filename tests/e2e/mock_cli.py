@@ -1155,7 +1155,8 @@ def run_ask_question():
     answers = {}
     if response:
         answers = (
-            response.get('response', {})
+            response
+            .get('response', {})
             .get('response', {})
             .get('updatedInput', {})
             .get('answers', {})
@@ -1242,7 +1243,8 @@ def run_ask_park(prompt: str):
     if response is None:
         sys.exit(130)  # interrupted while waiting, like a stopped CLI
     answers = (
-        response.get('response', {})
+        response
+        .get('response', {})
         .get('response', {})
         .get('updatedInput', {})
         .get('answers', {})
@@ -1950,7 +1952,11 @@ async def _call_mcp_tools(entry: dict, calls: list[tuple[str, str, dict]]):
 # REAL in-task tool (``vibe_seller_draft_schedule``) — the stdio MCP
 # server, the API route, the task message and the SSE push the UI opens
 # its prefilled form from.
-DRAFT_SCHEDULE_MARKER = '[[MOCK_DRAFT_SCHEDULE]]'
+DRAFT_SCHEDULE_MARKER = '[[MOCK_DRAFT_SCHEDULE'
+# ``[[MOCK_DRAFT_SCHEDULE]]`` drafts for all stores; a suffix states
+# another scope: ``:store`` (a store task's own store), ``:each_store``,
+# ``:store=<store id>`` (one store, from a task across all stores).
+DRAFT_SCHEDULE_RE = re.compile(r'\[\[MOCK_DRAFT_SCHEDULE(?::([^\]]+))?\]\]')
 DRAFT_SCHEDULE_ARGS = {
     'title': 'Weekly sales summary',
     'prompt': (
@@ -1969,7 +1975,17 @@ DRAFT_SCHEDULE_ARGS = {
 }
 
 
-def run_draft_schedule():
+def draft_schedule_args(prompt: str) -> dict:
+    found = DRAFT_SCHEDULE_RE.findall(prompt)
+    spec = found[-1] if found else ''
+    scope, _, store_id = (spec or 'all_stores').partition('=')
+    args = {**DRAFT_SCHEDULE_ARGS, 'scope': scope}
+    if store_id:
+        args['store_id'] = store_id
+    return args
+
+
+def run_draft_schedule(prompt: str):
     emit_system()
     time.sleep(DELAY)
     try:
@@ -1981,7 +1997,7 @@ def run_draft_schedule():
                         (
                             'draft',
                             'vibe_seller_draft_schedule',
-                            DRAFT_SCHEDULE_ARGS,
+                            draft_schedule_args(prompt),
                         )
                     ],
                 ),
@@ -1994,6 +2010,19 @@ def run_draft_schedule():
     closing = f'Drafted the schedule; pick its time in the form. ({note})'
     emit_text(closing)
     emit_result(closing)
+
+
+# ``[[MOCK_ECHO_TURN]]``: answer with the turn exactly as delivered — what
+# the app put in front of the user's words (an app note) is then visible.
+ECHO_TURN_MARKER = '[[MOCK_ECHO_TURN]]'
+
+
+def run_echo_turn(prompt: str):
+    emit_system()
+    time.sleep(DELAY)
+    text = f'Turn received:\n{prompt}'
+    emit_text(text)
+    emit_result(text)
 
 
 def run_workspace_file_ops():
@@ -2125,8 +2154,10 @@ if __name__ == '__main__':
         run_knowledge_read()
     elif WORKSPACE_FILE_OPS_MARKER in prompt:
         run_workspace_file_ops()
+    elif ECHO_TURN_MARKER in prompt:
+        run_echo_turn(prompt)
     elif DRAFT_SCHEDULE_MARKER in prompt:
-        run_draft_schedule()
+        run_draft_schedule(prompt)
     elif mode == 'plan_then_execute':
         run_plan_then_execute()
     else:
