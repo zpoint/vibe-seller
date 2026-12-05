@@ -353,6 +353,7 @@ jobs:
           uv run pytest --e2e -v --log-cli-level=INFO
           -n 4 --dist loadfile
           tests/e2e/test_ads_renewal_e2e.py
+          tests/e2e/test_schedule_draft_lifecycle_mock.py
           tests/e2e/test_turn_files_mock.py
           tests/e2e/test_question_park_mock.py
           tests/e2e/test_waiting_banner_mock.py
