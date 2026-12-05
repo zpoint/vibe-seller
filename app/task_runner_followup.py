@@ -19,6 +19,7 @@ from app.models.store import Store
 from app.models.task import Task
 from app.task_runner_auto import finalize_followup_session
 from app.task_states import TaskStatus
+from app.task_status_cas import transition_if
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,7 @@ async def spawn_followup_agent(
     revert_error: str | None = None,
     revert_error_category: str | None = None,
     resume: bool = True,
+    start_as: TaskStatus | None = None,
 ):
     """Run agent_manager.run() off the request path.
 
@@ -43,6 +45,11 @@ async def spawn_followup_agent(
     agent-concurrency semaphore can take seconds-to-minutes under
     load (catalog-sync fanout, parallel e2e workers). Awaiting it
     inline blocks the response past the client's read timeout.
+
+    With ``start_as``, the task waits QUEUED for its agent slot and
+    moves to ``start_as`` only once it has one (compare-and-set: a stop
+    that landed meanwhile wins), dropping the queued-message wake the
+    router left for a restart.
 
     On success, schedules ``finalize_followup_session`` so the
     session still transitions out of RUNNING/DESIGNING when it
@@ -54,6 +61,28 @@ async def spawn_followup_agent(
     # nowhere else. See reset_ledger.
     reset_ledger(task_id)
     started = False
+
+    async def _on_start() -> bool:
+        extra = (
+            {'started_at': datetime.now(UTC).isoformat()}
+            if start_as == TaskStatus.RUNNING
+            else {}
+        )
+        async with async_session() as db:
+            moved = await transition_if(
+                db,
+                task_id,
+                (TaskStatus.QUEUED,),
+                start_as,
+                wait_condition=None,
+                **extra,
+            )
+        if moved:
+            await event_bus.emit(
+                'task_update', {'task_id': task_id, 'status': start_as}
+            )
+        return moved
+
     try:
         started = await agent_manager.run(
             task_id,
@@ -70,6 +99,7 @@ async def spawn_followup_agent(
             # follow-up message (fresh-session and dead-session
             # resume paths both start with empty message_history).
             persist_prompt=False,
+            on_start=_on_start if start_as else None,
         )
     except Exception:
         logger.exception(
@@ -83,8 +113,16 @@ async def spawn_followup_agent(
     # to roll that back so the UI doesn't sit on a phantom phase.
     async with async_session() as db2:
         task_obj = await db2.get(Task, task_id)
-        if task_obj is None:
+        # Only what this launch wrote is undone: a stop that failed the
+        # row while it waited for a slot stands.
+        if task_obj is None or task_obj.status not in (
+            TaskStatus.QUEUED,
+            TaskStatus.RUNNING,
+            TaskStatus.DESIGNING,
+        ):
             return
+        if task_obj.status == TaskStatus.QUEUED:
+            task_obj.wait_condition = None
         task_obj.status = revert_status.value
         if revert_error is not None or revert_error_category is not None:
             task_obj.error = revert_error

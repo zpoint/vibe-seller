@@ -62,6 +62,7 @@ TRANSITIONS: dict[TaskStatus, set[TaskStatus]] = {
     },
     TaskStatus.COMPLETED: {
         TaskStatus.PENDING,
+        TaskStatus.QUEUED,  # follow-up message, waiting for an agent slot
         TaskStatus.DESIGNING,  # follow-up message (plan mode)
         TaskStatus.RUNNING,  # follow-up message (auto mode)
         TaskStatus.WAITING,  # child resumed → parent reopened

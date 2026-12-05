@@ -1152,8 +1152,7 @@ def run_ask_question():
     answers = {}
     if response:
         answers = (
-            response
-            .get('response', {})
+            response.get('response', {})
             .get('response', {})
             .get('updatedInput', {})
             .get('answers', {})
@@ -1240,8 +1239,7 @@ def run_ask_park(prompt: str):
     if response is None:
         sys.exit(130)  # interrupted while waiting, like a stopped CLI
     answers = (
-        response
-        .get('response', {})
+        response.get('response', {})
         .get('response', {})
         .get('updatedInput', {})
         .get('answers', {})
@@ -2008,6 +2006,21 @@ def run_draft_schedule(prompt: str):
     emit_result(closing)
 
 
+# ``[[MOCK_SLOW:<seconds>]]``: work that takes that long (holding its
+# agent slot), then finishes — for queueing, stop and restart tests.
+SLOW_RE = re.compile(r'\[\[MOCK_SLOW:(\d+)\]\]')
+
+
+def run_slow(seconds: int):
+    emit_system()
+    emit_tool_calls(TOOL_CALLS)
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        time.sleep(0.5)
+    emit_text('Slow work done.')
+    emit_result('Slow work done.')
+
+
 # ``[[MOCK_ECHO_TURN]]``: answer with the turn exactly as delivered — what
 # the app put in front of the user's words (an app note) is then visible.
 ECHO_TURN_MARKER = '[[MOCK_ECHO_TURN]]'
@@ -2152,6 +2165,8 @@ if __name__ == '__main__':
         run_workspace_file_ops()
     elif ECHO_TURN_MARKER in prompt:
         run_echo_turn(prompt)
+    elif slow := SLOW_RE.findall(prompt):
+        run_slow(int(slow[-1]))
     elif DRAFT_SCHEDULE_MARKER in prompt:
         run_draft_schedule(prompt)
     elif mode == 'plan_then_execute':

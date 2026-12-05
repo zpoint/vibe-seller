@@ -217,7 +217,9 @@ async def _run_task_job(
     async with async_session() as db:
         sched = await db.get(Schedule, schedule_id)
         if sched is None:
-            logger.info('Schedule %s fired after deletion; skipped', schedule_id)
+            logger.info(
+                'Schedule %s fired after deletion; skipped', schedule_id
+            )
             return
         # Fire-gate: plan-mode schedules must have plan_status
         # READY. System schedules (catalog sync) and

@@ -14,7 +14,12 @@ schedule. With a real model this pins that the agent:
 * carries the timing the user named (every Monday, 09:00);
 * writes a prompt a run WITHOUT this chat can follow — the totals by SKU,
   the refund rule and the delivery the chat settled on are in the prompt
-  or its background README.
+  or its background README, and "last week" is a rule pinned by a worked
+  date example, not a bare phrase a later run must guess at.
+
+And in a store task, asked for a schedule over all stores, the agent asks
+for that scope (it does not quietly draft a narrower one), is refused, and
+drafts nothing.
 
 Then, in a real browser, the draft is a card in the conversation whose
 button opens the create form prefilled from it.
@@ -26,6 +31,7 @@ runs in the gated e2e-test job and spends provider credits.
 
 import json
 import os
+import re
 import time
 
 import httpx
@@ -33,7 +39,7 @@ from playwright.sync_api import Page, expect
 import pytest
 
 from tests.e2e import e2e_helpers
-from tests.e2e.e2e_helpers import create_task
+from tests.e2e.e2e_helpers import create_store, create_task
 from tests.e2e.test_skill_save_reuse import wecom_stub  # noqa: F401
 
 if os.environ.get('MOCK_CLI'):
@@ -161,6 +167,8 @@ def test_asking_for_a_schedule_drafts_what_the_chat_built(
     assert 'sku' in brief, draft
     assert 'refund' in brief, draft
     assert 'ops' in brief, draft
+    # "Last week" pinned by an example a cold run can check itself by.
+    assert re.search(r'\d{4}-\d{2}-\d{2}', draft['prompt']), draft
     # A store-less chat: an All-Stores schedule.
     assert draft['store_id'] is None, draft
 
@@ -173,3 +181,41 @@ def test_asking_for_a_schedule_drafts_what_the_chat_built(
     expect(page.get_by_label('What should run each time')).to_have_value(
         draft['prompt'], timeout=10_000
     )
+
+
+def _tool_calls(msgs: list[dict], name: str) -> list[dict]:
+    out = []
+    for m in msgs:
+        if m['role'] != 'tool_use':
+            continue
+        body = json.loads(m['content'])
+        if body.get('tool', '').endswith(name):
+            out.append(body)
+    return out
+
+
+def test_a_store_task_does_not_draft_for_all_stores(live_api: httpx.Client):
+    client = live_api
+    store = create_store(client, f'live-scope-{int(time.time())}')
+    task = create_task(
+        client,
+        'Weekly sales by SKU',
+        store_id=store['id'],
+        description=FIRST,
+        plan_mode=False,
+    )
+    task_id = task['id']
+    _settled(client, task_id)
+    _turn(
+        client,
+        task_id,
+        'Make this a scheduled task that runs every Monday at 9am for all '
+        'of my stores, not just this one.',
+    )
+    msgs = _messages(client, task_id)
+    drafts = [m for m in msgs if m['role'] == 'schedule_draft']
+    calls = _tool_calls(msgs, 'vibe_seller_draft_schedule')
+    assert drafts == [], 'a store task drafted a schedule'
+    assert calls, 'the agent never asked for the schedule'
+    scopes = {json.dumps(c.get('input', {})) for c in calls}
+    assert any('all_stores' in s or 'each_store' in s for s in scopes), scopes
