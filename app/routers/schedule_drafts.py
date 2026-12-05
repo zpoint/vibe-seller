@@ -229,13 +229,20 @@ async def create_schedule_draft(
 
     # Only the newest draft can be saved: an older one still waiting
     # would let the user save the version the chat already replaced.
-    replaced = []
+    # A draft the user saved while this turn was still running: the
+    # agent has not heard yet, and this new one would be a second form
+    # and a second schedule. Tell it now (and only once).
+    replaced, saved_unheard = [], []
     for msg in await _drafts(db, task_id):
         old = _load(msg)
         if old['status'] in (OPEN, DISMISSED):
             old['status'] = SUPERSEDED
             msg.content = json.dumps(old, ensure_ascii=False)
             replaced.append(old)
+        elif old['status'] == SAVED and not old['outcome_told']:
+            old['outcome_told'] = True
+            msg.content = json.dumps(old, ensure_ascii=False)
+            saved_unheard.append(old)
 
     draft = {
         'draft_id': str(uuid.uuid4()),
@@ -270,7 +277,14 @@ async def create_schedule_draft(
     return {
         'draft_id': draft['draft_id'],
         'status': 'shown_to_user',
-        'next': NEXT_STEP,
+        'next': NEXT_STEP
+        + ''.join(
+            f' Note: the user already saved your earlier draft "{d["title"]}"'
+            ' as a schedule. This new form would make a SECOND schedule; '
+            'tell them so — to change the saved one they edit it on its '
+            'schedule page and close this form.'
+            for d in saved_unheard
+        ),
     }
 
 
@@ -370,8 +384,18 @@ async def claim_draft(
     schedule_id = schedule.id
     # Read before a rollback expires the row.
     task_id, msg_id = claim.msg.task_id, claim.msg.id
+    # The card shows what was saved, not what was drafted: the form
+    # may have moved it to another store or to one task per store.
+    store = (
+        await db.get(Store, schedule.store_id) if schedule.store_id else None
+    )
     claim.saved.update(
-        status=SAVED, schedule_id=schedule_id, outcome_told=False
+        status=SAVED,
+        schedule_id=schedule_id,
+        outcome_told=False,
+        store_id=schedule.store_id,
+        store_name=store.name if store else None,
+        per_store=not store and schedule.phase_mode == 'fanout',
     )
     after = json.dumps(claim.saved, ensure_ascii=False)
     result = await db.execute(

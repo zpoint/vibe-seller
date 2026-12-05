@@ -41,3 +41,16 @@ async def park_plan_for_review(session) -> None:
         json.dumps({'event': 'plan_parked', 'reason': 'review_timeout'}),
     )
     asyncio.create_task(session.stop())
+
+
+async def wait_out_plan_park(session) -> None:
+    """Wait for a session that is stopping to park its plan to exit.
+
+    The run that resumes it (Confirm, feedback) must not start while the
+    old process still holds the task.
+    """
+    if session and session.running and session._plan_park and session._task:
+        try:
+            await asyncio.shield(session._task)
+        except (asyncio.CancelledError, Exception):
+            pass
