@@ -1016,7 +1016,16 @@
       "open": "设置时间并创建",
       "saved": "定时任务已创建",
       "view": "查看定时任务",
-      "formSubtitle": "已根据对话预填好内容，选择运行时间后即可创建。"
+      "formSubtitle": "已根据对话预填好内容，选择运行时间后即可创建。",
+      "dismissed": "已取消，没有创建定时任务",
+      "superseded": "已被下面更新的草稿替代",
+      "reopen": "重新打开",
+      "runsOn": "在哪里运行",
+      "saveFailed": "创建失败，请重试。",
+      "viewExisting": "查看已创建的定时任务",
+      "createdFrom": "由任务创建",
+      "sourceGone": "创建它的任务已删除",
+      "createdHere": "由此创建的定时任务"
     },
     "context": {
       "label": "对话中的背景资料",

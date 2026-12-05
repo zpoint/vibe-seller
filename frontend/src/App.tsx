@@ -357,7 +357,8 @@ export default function App() {
     } catch { setSchedules([]) }
   }
   // The create form opened from a chat draft (schedule_draft card / SSE).
-  const draftForm = useScheduleDraftForm(() => { loadSchedules() })
+  const openScheduleById = (id: string) => { api.get(`/api/schedules/${id}`).then((sc: Schedule) => navigate(scheduleTarget(sc.store_id, sc.id))).catch(() => {}) }
+  const draftForm = useScheduleDraftForm(stores, () => { loadSchedules() }, openScheduleById)
   // Loader (called by the route-param effect). The click handler
   // `selectSchedule` below only navigates; the URL change drives this.
   const loadSchedule = (schedule: Schedule) =>
@@ -657,7 +658,8 @@ export default function App() {
         <TasksView
           onOpenSettings={openSettings}
           onOpenScheduleDraft={draftForm.open}
-          onViewSchedule={d => d.schedule_id && navigate(scheduleTarget(d.store_id, d.schedule_id))}
+          onViewSchedule={d => d.schedule_id && openScheduleById(d.schedule_id)}
+          onOpenSchedule={openScheduleById}
           isMobile={isMobile} onOpenNav={() => setNavOpen(true)}
           taskPanelActive={!!taskPanelActive} taskPanelTitle={taskPanelTitle}
           tasks={tasks} tasksLoading={tasksLoading} selectedTask={selectedTask} steps={steps}

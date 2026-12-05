@@ -1015,7 +1015,16 @@
       "open": "Set time & create",
       "saved": "Schedule created",
       "view": "View schedule",
-      "formSubtitle": "Prefilled from your conversation. Choose when it runs, then create it."
+      "formSubtitle": "Prefilled from your conversation. Choose when it runs, then create it.",
+      "dismissed": "Cancelled — no schedule was created",
+      "superseded": "Replaced by a newer draft below",
+      "reopen": "Reopen",
+      "runsOn": "Runs on",
+      "saveFailed": "Could not create the schedule. Try again.",
+      "viewExisting": "View the schedule",
+      "createdFrom": "Created from task",
+      "sourceGone": "The task it was created from was deleted",
+      "createdHere": "Schedules created from this task"
     },
     "context": {
       "label": "Background from the conversation",

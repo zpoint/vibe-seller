@@ -38,6 +38,7 @@ from app.question_park import (
     record_live_answer,
 )
 from app.routers.dida365_oauth import refresh_token_if_needed
+from app.routers.schedule_drafts import take_draft_outcomes
 from app.routers.schedule_planning import retry_schedule_plan
 from app.routers.tasks_files import promote_staged_attachments
 from app.scheduler.task_queue import task_queue_scheduler
@@ -192,6 +193,10 @@ async def send_task_message(
         profile_id=requested_profile_id if is_profile_switch else None,
     )
     db.add(user_message)
+    # What the user did with a schedule draft (saved / closed the form)
+    # since the agent's last turn: told once, ahead of their words.
+    if draft_note := await take_draft_outcomes(db, task_id):
+        agent_content = f'{draft_note}\n\n{agent_content}'
 
     # If profile changed, update task's attached profile
     # and clear session_id (new profile = fresh session)

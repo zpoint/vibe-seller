@@ -438,19 +438,31 @@ a self-contained `prompt` for a run that has none of the chat, a README-style
 only the timing the user stated. The draft is stored as the task's
 `schedule_draft` message and pushed as `schedule_draft`; the UI renders a card
 and opens the ordinary create form prefilled from it, where the USER picks the
-time and saves. `POST /api/schedules` with `draft: {task_id, draft_id}` records
-which schedule the draft became (`schedule_draft_saved`).
+time and saves.
 
-- The store is the task's: a store task drafts for its own store; a
-  store-less task may name one store (`store_id`) or ask for one task per store
-  (`per_store` → fanout). A sub-task or planner cannot draft.
+- **A draft is in one state, the one its card shows**: `open` (waiting),
+  `saved` (`POST /api/schedules` with `draft: {task_id, draft_id}` claims it
+  in the same commit as the insert — one draft becomes at most one schedule,
+  a second save is `409 schedule_draft_saved`), `dismissed` (the user closed
+  the form: `POST /api/tasks/{id}/schedule-draft/{draft_id}/dismiss`; the card
+  reopens it and saving still works) or `superseded` (the agent drafted again
+  in this task; only the newest is savable, `409 schedule_draft_superseded`).
+  Every change is pushed as `schedule_draft_updated`.
+- **The agent is never blocked on the form.** What the user did with a draft
+  (saved / closed) is prefixed to the agent's next turn once, as an app note
+  (`take_draft_outcomes`, read by `POST /api/tasks/{id}/messages`).
+- **Scope is stated, never inferred** (`scope`: `store` / `all_stores` /
+  `each_store`). A store task drafts for its own store only: any wider scope
+  is `400 schedule_scope_outside_store`, whose message the agent relays. A
+  store-less task names the store for `store`; in the form the user can still
+  change where it runs. A sub-task or planner cannot draft.
+- **The two sides link**: `Schedule.source_task_id` is the task it was saved
+  from; the schedule page shows "created from task X" (or that the task is
+  gone) and the task header lists the schedules created from it.
 - `Schedule.context` (≤ 30 000 chars) is appended to EVERY run's system prompt
   by `build_system_extra` (`app/prompts/schedule_context.md` header), planner
   included, so the prompt stays a short instruction. Edit or remove it in the
   edit dialog (`context: ''` clears).
-- This replaced the old in-task `vibe_seller_add_cron_job` /
-  `list_cron_jobs` tools, which made an in-memory APScheduler job with only a
-  title — invisible in the Schedules UI and lost on restart.
 
 ### Cross-run state (watermark / cursor)
 

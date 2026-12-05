@@ -607,14 +607,19 @@ export function useSSE({
             onScheduleDraftRef.current?.(data.task_id, draft)
           }
         }
-        if (data.type === 'schedule_draft_saved') {
+        // A draft changed state (saved / dismissed / superseded).
+        if (data.type === 'schedule_draft_updated') {
           if (selectedTaskIdRef.current === data.task_id) {
+            const fields: Record<string, unknown> = { ...data }
+            delete fields.type
+            delete fields.task_id
+            const draft = fields as unknown as ScheduleDraft
             setConversationItems(items => items.map(it =>
-              it.scheduleDraft?.draft_id === data.draft_id
-                ? { ...it, scheduleDraft: { ...it.scheduleDraft!, schedule_id: data.schedule_id } }
+              it.scheduleDraft?.draft_id === draft.draft_id
+                ? { ...it, scheduleDraft: draft }
                 : it))
           }
-          loadSchedulesRef.current?.()
+          if (data.status === 'saved') loadSchedulesRef.current?.()
         }
         // A schedule's AI title replacing its placeholder
         // (app/task_title.py); the reload refreshes list + detail.

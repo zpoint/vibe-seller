@@ -195,14 +195,14 @@ def _schedule_can_fire(sched: Schedule) -> bool:
 
 
 async def _run_task_job(
+    schedule_id: str,
     task_title: str,
-    store_id: str | None = None,
-    schedule_id: str | None = None,
+    store_id: str,
     description: str | None = None,
     plan_mode: bool = False,
     ai_profile_id: str | None = 'default',
 ):
-    """Job function: creates a task and submits it to the queue."""
+    """A store-bound schedule fires: one task for its store, queued."""
     logger.info('Cron job triggered: %s (schedule=%s)', task_title, schedule_id)
 
     # Pre-load saved plan from the schedule (if any)
@@ -214,49 +214,49 @@ async def _run_task_job(
     # Inherit the owner's current default unless the schedule
     # explicitly pins a provider (see resolve_schedule_profile).
     resolved_profile: str = ai_profile_id or 'default'
-    if schedule_id:
-        async with async_session() as db:
-            sched = await db.get(Schedule, schedule_id)
-            if sched:
-                # Fire-gate: plan-mode schedules must have plan_status
-                # READY. System schedules (catalog sync) and
-                # plan_mode=False schedules are exempt.
-                if not _schedule_can_fire(sched):
-                    logger.info(
-                        'Schedule %s fire skipped: plan_status=%s'
-                        ' plan_mode=%s is_system=%s',
-                        schedule_id,
-                        sched.plan_status,
-                        sched.plan_mode,
-                        sched.is_system,
-                    )
-                    await event_bus.emit(
-                        'schedule_skipped',
-                        {
-                            'schedule_id': schedule_id,
-                            'reason': 'plan_not_ready',
-                            'plan_status': sched.plan_status,
-                        },
-                    )
-                    send_fire_skipped(schedule_id, sched.plan_status)
-                    return
-                plan_mode, saved_plan, saved_plan_version = fire_plan(sched)
-                platform = sched.platform
-                country = sched.country
-                schedule_type = sched.schedule_type
-                resolved_profile = await resolve_schedule_profile(sched, db)
-                # The row, not the job kwargs snapshotted at registration:
-                # the AI title lands on the row after the job is added
-                # (app/task_title.py).
-                task_title = sched.title
-                description = sched.description
+    async with async_session() as db:
+        sched = await db.get(Schedule, schedule_id)
+        if sched is None:
+            logger.info('Schedule %s fired after deletion; skipped', schedule_id)
+            return
+        # Fire-gate: plan-mode schedules must have plan_status
+        # READY. System schedules (catalog sync) and
+        # plan_mode=False schedules are exempt.
+        if not _schedule_can_fire(sched):
+            logger.info(
+                'Schedule %s fire skipped: plan_status=%s'
+                ' plan_mode=%s is_system=%s',
+                schedule_id,
+                sched.plan_status,
+                sched.plan_mode,
+                sched.is_system,
+            )
+            await event_bus.emit(
+                'schedule_skipped',
+                {
+                    'schedule_id': schedule_id,
+                    'reason': 'plan_not_ready',
+                    'plan_status': sched.plan_status,
+                },
+            )
+            send_fire_skipped(schedule_id, sched.plan_status)
+            return
+        plan_mode, saved_plan, saved_plan_version = fire_plan(sched)
+        platform = sched.platform
+        country = sched.country
+        schedule_type = sched.schedule_type
+        resolved_profile = await resolve_schedule_profile(sched, db)
+        # The row, not the job kwargs snapshotted at registration:
+        # the AI title lands on the row after the job is added
+        # (app/task_title.py).
+        task_title = sched.title
+        description = sched.description
 
     async with async_session() as db:
-        if schedule_id:
-            # Cancel-forward any prior WAITING task for this
-            # (schedule, store) so a single forgotten question
-            # doesn't stall the whole schedule.
-            await _cancel_prior_waiting(db, schedule_id, store_id)
+        # Cancel-forward any prior WAITING task for this
+        # (schedule, store) so a single forgotten question
+        # doesn't stall the whole schedule.
+        await _cancel_prior_waiting(db, schedule_id, store_id)
         task = Task(
             store_id=store_id,
             schedule_id=schedule_id,
@@ -280,20 +280,19 @@ async def _run_task_job(
         await db.commit()
         await db.refresh(task)
         send_task_created(task)
-        if schedule_id:
-            send_schedule_fired(
-                schedule_id,
-                task_id=task.id,
-                schedule_type=schedule_type,
-                phase_mode='store_bound',
-                target_count=1,
-            )
+        send_schedule_fired(
+            schedule_id,
+            task_id=task.id,
+            schedule_type=schedule_type,
+            phase_mode='store_bound',
+            target_count=1,
+        )
 
         # Emit SSE event
         await event_bus.emit(
             'schedule_triggered',
             {
-                'schedule_id': schedule_id or '',
+                'schedule_id': schedule_id,
                 'task_id': task.id,
                 'title': task_title,
             },
@@ -506,53 +505,6 @@ def build_trigger(
     )
 
 
-def add_cron_job(
-    job_id: str,
-    task_title: str,
-    cron_expression: str,
-    store_id: str | None = None,
-) -> dict:
-    """Add a new cron job from a raw cron expression.
-
-    cron_expression format: "minute hour day month day_of_week"
-    e.g., "0 9 * * 1-5" = 9 AM weekdays
-    """
-    parts = cron_expression.strip().split()
-    if len(parts) != 5:
-        raise ValueError(
-            f'Invalid cron expression (need 5 fields): {cron_expression}'
-        )
-
-    trigger = CronTrigger(
-        minute=parts[0],
-        hour=parts[1],
-        day=parts[2],
-        month=parts[3],
-        day_of_week=parts[4],
-    )
-
-    scheduler.add_job(
-        unattributed(_run_task_job),
-        trigger=trigger,
-        id=job_id,
-        name=task_title,
-        kwargs={'task_title': task_title, 'store_id': store_id},
-        replace_existing=True,
-    )
-    logger.info(
-        "Cron job added: %s = '%s' @ %s",
-        job_id,
-        task_title,
-        cron_expression,
-    )
-
-    return {
-        'job_id': job_id,
-        'cron': cron_expression,
-        'task_title': task_title,
-    }
-
-
 def add_schedule_job(
     schedule_id: str,
     task_title: str,
@@ -730,45 +682,3 @@ async def rebuild_schedule_jobs():
             logger.exception('Failed to rebuild job for schedule %s', sched.id)
 
     logger.info('Rebuilt %d schedule jobs on startup', count)
-
-
-def remove_cron_job(job_id: str) -> bool:
-    """Remove a cron job by ID."""
-    try:
-        scheduler.remove_job(job_id)
-        return True
-    except Exception:
-        return False
-
-
-def pause_cron_job(job_id: str) -> bool:
-    """Pause a cron job."""
-    try:
-        scheduler.pause_job(job_id)
-        return True
-    except Exception:
-        return False
-
-
-def resume_cron_job(job_id: str) -> bool:
-    """Resume a paused cron job."""
-    try:
-        scheduler.resume_job(job_id)
-        return True
-    except Exception:
-        return False
-
-
-def list_cron_jobs() -> list[dict]:
-    """List all cron jobs with their status."""
-    jobs = scheduler.get_jobs()
-    result = []
-    for job in jobs:
-        result.append({
-            'job_id': job.id,
-            'name': job.name,
-            'next_run': (str(job.next_run_time) if job.next_run_time else None),
-            'paused': job.next_run_time is None,
-            'trigger': str(job.trigger),
-        })
-    return result

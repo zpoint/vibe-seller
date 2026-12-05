@@ -29,32 +29,46 @@ SCHEDULE_DRAFT_TOOLS = [
             'the runs will deliver (send to a group, post, email, change '
             'something) belongs in the prompt, not done in this turn, '
             'unless the user also asks for it now.\n\n'
-            'Write the draft for a future run that sees NONE of this '
-            'conversation:\n'
-            "- `prompt`: what each run does, in the user's language — the "
-            'outcome, the steps in order (export A, then compute B from '
-            'it, then send it to C), the rules the user settled on, and '
-            'where the result goes. Dates relative to the run ("yesterday", '
-            '"the last full week"), never this run\'s dates. Only the work '
-            "to repeat: not this chat's exploring, detours or one-off "
-            'questions.\n'
-            '- `context` (markdown, like a README): what this conversation '
-            'learned that lets the next run succeed on its first try — how '
-            'to reach the page and which controls to use, export settings, '
-            'column meanings, formulas, thresholds, recipients or chat '
-            'groups, problems hit and how they were solved. Facts, not '
-            "this run's data or results.\n"
+            'Write the draft for a future run that starts from nothing: '
+            'a new agent, none of this conversation, no memory of the '
+            'pages it visited or the choices made here. Anything the '
+            'prompt leaves to guess, that run will guess.\n'
+            "- `prompt`: what each run does, in the user's language, "
+            'complete enough to follow cold. Name everything concrete '
+            'this chat settled: the store and the marketplace/site (by '
+            'name and code, e.g. "the SA site"), the exact report or '
+            'page and every option picked on it (report type, filters, '
+            'granularity, columns), the steps in order (export A, then '
+            'compute B from it, then send it to C), the rules and '
+            'thresholds, the output format, and where the result goes. '
+            'Dates: state the range as a rule relative to the run and '
+            'pin it with one worked example, e.g. "the last full week, '
+            'Monday to Sunday — a run on Monday 2026-03-09 covers '
+            '2026-03-02 to 2026-03-08"; never only this chat\'s dates, '
+            'never a bare "last week". Only the work to repeat: not '
+            "this chat's exploring, detours or one-off questions.\n"
+            '- `context` (markdown, like a README): how to do it the '
+            'way this conversation found works — how to reach each page '
+            'and which controls to use, export settings, column '
+            'meanings, formulas, recipients or chat groups, problems '
+            "hit and how they were solved. Facts, not this run's data "
+            'or results.\n'
             '- Timing: only what the user said ("每周一早上9点" → '
             '`weekly`, `schedule_day` 1, `09:00`). If they said nothing, '
             'leave all timing out and do not ask — they pick it in the '
             'form.\n'
-            "- Store: a store task's schedule is for its own store. In a "
-            'task across all stores, pass `store_id` when all the work was '
-            'on one store, `per_store: true` when every store should '
-            'repeat the same steps on its own, and neither for one run '
-            'that works across stores.\n\n'
+            '- `scope`, always stated: `store` (runs on one store — '
+            'in a task across all stores also pass its `store_id`), '
+            '`all_stores` (one run that works across the stores) or '
+            '`each_store` (the same steps once for every store). A '
+            "store task's schedule can only be for its own store: if "
+            'the user asks such a task for all stores or another store, '
+            'call with the scope they asked for — the refusal tells you '
+            'what to say — and do not draft a narrower one instead.\n\n'
             'After the call, end your turn with one short line: the form '
-            'is already in front of the user.'
+            'is already in front of the user. What they then do with it '
+            '(save it, close it) you are told at the start of your next '
+            'turn.'
         ),
         'inputSchema': {
             'type': 'object',
@@ -100,22 +114,23 @@ SCHEDULE_DRAFT_TOOLS = [
                     'type': 'string',
                     'description': ('IANA zone, only when the user named one.'),
                 },
+                'scope': {
+                    'type': 'string',
+                    'enum': ['store', 'all_stores', 'each_store'],
+                    'description': (
+                        'Where the runs work: one store, one run across '
+                        'all stores, or once for every store.'
+                    ),
+                },
                 'store_id': {
                     'type': 'string',
                     'description': (
-                        'Task across all stores only: the one store all '
-                        'the work was on.'
-                    ),
-                },
-                'per_store': {
-                    'type': 'boolean',
-                    'description': (
-                        'Task across all stores only: run the steps '
-                        'once for every store.'
+                        'scope "store" in a task across all stores: '
+                        'the store the runs work on.'
                     ),
                 },
             },
-            'required': ['title', 'prompt'],
+            'required': ['title', 'prompt', 'scope'],
         },
     },
 ]

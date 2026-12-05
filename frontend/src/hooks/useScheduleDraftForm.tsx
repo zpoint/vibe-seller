@@ -1,22 +1,49 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { api } from '../api'
 import { CreateScheduleModal } from '../components/CreateScheduleModal'
-import type { ScheduleDraft } from '../types'
+import type { ScheduleDraft, Store } from '../types'
 
 /** The create-schedule form opened from a chat draft — by the
  *  `schedule_draft` SSE push or the draft card's button. Saving keeps
  *  the user in the conversation (the card then links the schedule), so
- *  only the schedule list is refreshed. */
-export function useScheduleDraftForm(onCreated: () => void) {
+ *  only the schedule list is refreshed. Closing it without saving
+ *  dismisses the draft: the card says so, and the agent hears it at its
+ *  next turn (app/routers/schedule_drafts.py). */
+export function useScheduleDraftForm(
+  stores: Store[],
+  onCreated: () => void,
+  onOpenSchedule: (scheduleId: string) => void,
+) {
   const [form, setForm] = useState<{ taskId: string; draft: ScheduleDraft } | null>(null)
-  const open = (taskId: string, draft: ScheduleDraft) => setForm({ taskId, draft })
+  const saved = useRef(false)
+  const open = (taskId: string, draft: ScheduleDraft) => {
+    saved.current = false
+    setForm({ taskId, draft })
+  }
+  const close = () => {
+    if (form && !saved.current) {
+      api
+        .post(`/api/tasks/${form.taskId}/schedule-draft/${form.draft.draft_id}/dismiss`)
+        .catch(() => {})
+    }
+    setForm(null)
+  }
   const element = form && (
     <CreateScheduleModal
       key={form.draft.draft_id}
       storeId={form.draft.store_id}
       storeName={form.draft.store_name ?? undefined}
+      stores={stores}
       draft={form}
-      onClose={() => setForm(null)}
-      onCreated={onCreated}
+      onClose={close}
+      onCreated={() => {
+        saved.current = true
+        onCreated()
+      }}
+      onOpenSchedule={id => {
+        setForm(null)
+        onOpenSchedule(id)
+      }}
     />
   )
   return { open, element }

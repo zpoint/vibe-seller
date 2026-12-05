@@ -111,6 +111,7 @@ def _ensure_added_columns(conn) -> None:
         ('tasks', 'source', 'TEXT'),
         # A schedule's background README (Schedule.context).
         ('schedules', 'context', 'TEXT'),
+        ('schedules', 'source_task_id', 'TEXT'),
         ('tasks', 'cost_usd', 'REAL'),
         ('tasks', 'input_tokens', 'INTEGER'),
         ('tasks', 'output_tokens', 'INTEGER'),

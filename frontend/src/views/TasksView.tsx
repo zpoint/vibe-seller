@@ -18,6 +18,7 @@ import { ScheduleDetailView } from '../components/ScheduleDetailView'
 import { EditScheduleModal } from '../components/EditScheduleModal'
 import { ModeSwitch } from '../components/ModeSwitch'
 import { SubtaskList } from '../components/SubtaskList'
+import { CreatedSchedules } from '../components/CreatedSchedules'
 import { MobileMenuButton } from '../components/MobileMenuButton'
 import { getUI, hasProgressingTask } from '../taskStates'
 import type { Task, TaskStep, AgentMessage, TodoItem, AuthUser, Profile, Schedule, Store, ConversationItem, StagedAttachment, ScheduleDraft } from '../types'
@@ -113,6 +114,8 @@ export interface TasksViewProps {
   onOpenSettings?: (tab: SettingsTab, anchor?: string) => void
   onOpenScheduleDraft?: (taskId: string, draft: ScheduleDraft) => void
   onViewSchedule?: (draft: ScheduleDraft) => void
+  /** Open a schedule in its own scope (store or All Stores). */
+  onOpenSchedule?: (scheduleId: string) => void
 }
 
 export function TasksView({
@@ -183,6 +186,7 @@ export function TasksView({
   onOpenSettings,
   onOpenScheduleDraft,
   onViewSchedule,
+  onOpenSchedule,
 }: TasksViewProps) {
 
   const { t } = useTranslation()
@@ -505,6 +509,7 @@ export function TasksView({
                   <TaskErrorNote error={selectedTask.error} category={selectedTask.error_category} vendor={taskVendor} onOpenSettings={onOpenSettings} />
                 )}
                 <SubtaskList parentTaskId={selectedTask.id} parentStatus={selectedTask.status} onSelect={selectTask} stores={stores} />
+                <CreatedSchedules taskId={selectedTask.id} schedules={schedules} stores={stores} getScheduleBadge={getScheduleBadge} onOpen={sc => onOpenSchedule ? onOpenSchedule(sc.id) : selectSchedule(sc)} />
                 <div className="mt-2 flex gap-2 flex-wrap">
                   {getUI(selectedTask.status).isActive && (
                     <span className="text-xs text-indigo-600 animate-pulse self-center">
