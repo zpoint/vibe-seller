@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import telemetry
 from app.ai import ai_readiness
+from app.ai.context_window import window_missing
 from app.ai.profile_validation import validate_profile_env
 from app.ai.profiles import (
     DEFAULT_PROFILE_ID,
@@ -27,8 +28,18 @@ router = APIRouter(prefix='/api/profiles', tags=['profiles'])
 
 @router.get('')
 async def list_profiles(_user: User = Depends(get_current_user)):
-    """List all available AI profiles."""
-    return {'profiles': ProfileManager.list_profiles()}
+    """List all available AI profiles.
+
+    ``context_window_missing`` flags a non-Claude profile the upgrade
+    could not fill (a model the catalog does not know): its long tasks
+    can outgrow the model, so the list asks the user to set it.
+    """
+    return {
+        'profiles': [
+            {**p, 'context_window_missing': window_missing(p.get('env') or {})}
+            for p in ProfileManager.list_profiles()
+        ]
+    }
 
 
 @router.post('')

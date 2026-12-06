@@ -60,8 +60,10 @@ PROVIDER_PRESETS = {
             'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'k3.1-pro[1m]',
             'CLAUDE_CODE_SUBAGENT_MODEL': 'k3.1-pro[1m]',
             'CLAUDE_CODE_EFFORT_LEVEL': 'high',
-            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1048576',
-            'CLAUDE_CODE_MAX_CONTEXT_TOKENS': '1048576',
+            # The 1,000,000 Kimi's docs promise, not 1,048,576: a window
+            # above the provider's real limit compacts too late.
+            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1000000',
+            'CLAUDE_CODE_MAX_CONTEXT_TOKENS': '1000000',
         },
     },
     # Kimi API open platform (pay-as-you-go), a different product from
@@ -146,7 +148,8 @@ PROVIDER_PRESETS = {
     },
     # MiniMax M3.1-Flash per MiniMax's Claude Code doc (all tier slots
     # use the 1M-context id; thinking is always on and tuned via
-    # ``effort``). MiniMax recommends a 512K auto-compact window and
+    # ``effort``). The auto-compact window is the model's full 1M — the
+    # window the profile is bought for — and MiniMax recommends
     # ``effort=max``. Keys are region-locked: China subscription keys
     # must use api.minimax.cn (live-verified 2026-10-29), international
     # keys api.minimax.io — the legacy api.minimaxi.com still serves
@@ -181,7 +184,7 @@ PROVIDER_PRESETS = {
             'ANTHROPIC_DEFAULT_SONNET_MODEL': 'MiniMax-M3.1-Flash[1m]',
             'ANTHROPIC_DEFAULT_OPUS_MODEL': 'MiniMax-M3.1-Flash[1m]',
             'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'MiniMax-M3.1-Flash[1m]',
-            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '524288',
+            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1000000',
             'CLAUDE_CODE_EFFORT_LEVEL': 'max',
         },
     },
@@ -216,7 +219,7 @@ PROVIDER_PRESETS = {
             'ANTHROPIC_DEFAULT_SONNET_MODEL': 'MiniMax-M3.1-Flash[1m]',
             'ANTHROPIC_DEFAULT_OPUS_MODEL': 'MiniMax-M3.1-Flash[1m]',
             'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'MiniMax-M3.1-Flash[1m]',
-            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '524288',
+            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1000000',
             'CLAUDE_CODE_EFFORT_LEVEL': 'max',
         },
     },
@@ -369,7 +372,11 @@ PROVIDER_PRESETS = {
             'CLAUDE_CODE_SUBAGENT_MODEL': 'qwen3.7-max',
             # Qwen 1M via the doc's token-count method; the [1m]
             # suffix 400s on the DashScope endpoint (live-verified).
-            'CLAUDE_CODE_MAX_CONTEXT_TOKENS': '1000000',
+            # 983,616 is the input limit every Qwen model reports
+            # ("Range of input length should be [1, 983616]",
+            # live-probed 2026-12-05) — the 1M window less output room.
+            'CLAUDE_CODE_MAX_CONTEXT_TOKENS': '983616',
+            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '983616',
         },
     },
     # International (Singapore) pay-as-you-go. The doc's quick start
@@ -412,17 +419,18 @@ PROVIDER_PRESETS = {
             'ANTHROPIC_DEFAULT_OPUS_MODEL': 'qwen3.7-max',
             'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'qwen3.6-flash',
             'CLAUDE_CODE_SUBAGENT_MODEL': 'qwen3.7-max',
-            # Qwen 1M via the doc's token-count method; the [1m]
-            # suffix 400s on the DashScope endpoint (live-verified).
-            'CLAUDE_CODE_MAX_CONTEXT_TOKENS': '1000000',
+            # Same input limit as the China endpoint (see ``qwen``).
+            'CLAUDE_CODE_MAX_CONTEXT_TOKENS': '983616',
+            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '983616',
         },
     },
     # Token Plan (个人版 and 团队版 share this config; they differ only by
     # which sk- key you use) on a distinct MaaS base URL. Alibaba's
     # current recommendation routes the main + subagent slots through
     # ``auto`` with explicit tier defaults (haiku qwen3.6-flash, sonnet
-    # qwen3.8-flash, opus qwen3.8-max — the preview id graduated to
-    # GA). The ~960K context budget is set explicitly per the doc.
+    # qwen3.8-flash, opus qwen4-max). The 983,616-token budget is the
+    # doc's value and the input limit every model here reports
+    # (live-probed 2026-12-05, ``auto`` included).
     # https://help.aliyun.com/zh/model-studio/claude-code
     'qwen_token': {
         'name': 'Qwen (Token Plan, China)',
@@ -455,9 +463,10 @@ PROVIDER_PRESETS = {
             'ANTHROPIC_MODEL': 'auto',
             'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'qwen3.6-flash',
             'ANTHROPIC_DEFAULT_SONNET_MODEL': 'qwen3.8-flash',
-            'ANTHROPIC_DEFAULT_OPUS_MODEL': 'qwen3.8-max',
+            'ANTHROPIC_DEFAULT_OPUS_MODEL': 'qwen4-max',
             'CLAUDE_CODE_SUBAGENT_MODEL': 'auto',
             'CLAUDE_CODE_MAX_CONTEXT_TOKENS': '983616',
+            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '983616',
         },
     },
     # International (Singapore) Token Plan: same model block as China on
@@ -495,9 +504,10 @@ PROVIDER_PRESETS = {
             'ANTHROPIC_MODEL': 'auto',
             'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'qwen3.6-flash',
             'ANTHROPIC_DEFAULT_SONNET_MODEL': 'qwen3.8-flash',
-            'ANTHROPIC_DEFAULT_OPUS_MODEL': 'qwen3.8-max',
+            'ANTHROPIC_DEFAULT_OPUS_MODEL': 'qwen4-max',
             'CLAUDE_CODE_SUBAGENT_MODEL': 'auto',
             'CLAUDE_CODE_MAX_CONTEXT_TOKENS': '983616',
+            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '983616',
         },
     },
     # Coding Plan is closed to new subscribers (Alibaba stopped selling
@@ -538,7 +548,8 @@ PROVIDER_PRESETS = {
             'ANTHROPIC_DEFAULT_OPUS_MODEL': 'qwen3.7-plus',
             'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'qwen3.7-plus',
             'CLAUDE_CODE_SUBAGENT_MODEL': 'qwen3.7-plus',
-            'CLAUDE_CODE_MAX_CONTEXT_TOKENS': '1000000',
+            'CLAUDE_CODE_MAX_CONTEXT_TOKENS': '983616',
+            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '983616',
         },
     },
     # International (Singapore) Coding Plan: its own host and its own
@@ -579,7 +590,8 @@ PROVIDER_PRESETS = {
             'ANTHROPIC_DEFAULT_OPUS_MODEL': 'qwen3.7-plus',
             'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'qwen3.7-plus',
             'CLAUDE_CODE_SUBAGENT_MODEL': 'qwen3.7-plus',
-            'CLAUDE_CODE_MAX_CONTEXT_TOKENS': '1000000',
+            'CLAUDE_CODE_MAX_CONTEXT_TOKENS': '983616',
+            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '983616',
         },
     },
     # Xiaomi MiMo — Anthropic-Messages-compatible endpoint, documented
@@ -593,10 +605,13 @@ PROVIDER_PRESETS = {
     # ``ANTHROPIC_AUTH_TOKEN`` — the row the config modal seeds first.
     #
     # MiMo's own Claude Code block maps EVERY tier slot to the flagship
-    # and sets no subagent model or window vars; the presets follow it.
-    # The ``[1m]`` suffix is the doc's own way to get the 1M window
-    # ("可以在模型 ID 后加上 [1m] 后缀以扩展上下文") and is all Claude Code
-    # needs to size the window — no compact/max-context override.
+    # and sets no subagent model; the presets follow it. The ``[1m]``
+    # suffix is the doc's way to get the 1M window ("可以在模型 ID 后加上
+    # [1m] 后缀以扩展上下文"), but it only sizes the window: without
+    # CLAUDE_CODE_AUTO_COMPACT_WINDOW Claude Code never compacts a
+    # ``[1m]`` model it does not know, and the task dies at the
+    # provider's limit (app/ai/context_window.py). 1,000,000 is the
+    # documented "上下文窗口：1M", the safe reading of it.
     # https://mimo.mi.com/docs/zh-CN/tokenplan/integration/claudecode
     # https://mimo.mi.com/docs/api/chat/anthropic-api
     'mimo': {
@@ -625,6 +640,7 @@ PROVIDER_PRESETS = {
             'ANTHROPIC_DEFAULT_SONNET_MODEL': 'mimo-v2.6-pro[1m]',
             'ANTHROPIC_DEFAULT_OPUS_MODEL': 'mimo-v2.6-pro[1m]',
             'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'mimo-v2.6-pro[1m]',
+            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1000000',
         },
     },
     # Token Plan (subscription), one preset per documented cluster: China
@@ -665,6 +681,7 @@ PROVIDER_PRESETS = {
             'ANTHROPIC_DEFAULT_SONNET_MODEL': 'mimo-v2.6-pro[1m]',
             'ANTHROPIC_DEFAULT_OPUS_MODEL': 'mimo-v2.6-pro[1m]',
             'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'mimo-v2.6-pro[1m]',
+            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1000000',
         },
     },
     'mimo_token_sgp': {
@@ -700,6 +717,7 @@ PROVIDER_PRESETS = {
             'ANTHROPIC_DEFAULT_SONNET_MODEL': 'mimo-v2.6-pro[1m]',
             'ANTHROPIC_DEFAULT_OPUS_MODEL': 'mimo-v2.6-pro[1m]',
             'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'mimo-v2.6-pro[1m]',
+            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1000000',
         },
     },
     'mimo_token_ams': {
@@ -735,6 +753,7 @@ PROVIDER_PRESETS = {
             'ANTHROPIC_DEFAULT_SONNET_MODEL': 'mimo-v2.6-pro[1m]',
             'ANTHROPIC_DEFAULT_OPUS_MODEL': 'mimo-v2.6-pro[1m]',
             'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'mimo-v2.6-pro[1m]',
+            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1000000',
         },
     },
 }
@@ -744,8 +763,16 @@ PROVIDER_PRESETS = {
 # config UI so a user can trade the flagship for a cheaper/older model
 # (e.g. GLM-5.2 instead of GLM-5.3) without hand-editing env vars.
 #
-# Each entry: ``id`` (exact API string), ``label`` (UI text), and
-# best-effort ``context`` / ``vision`` metadata shown as badges. The
+# Each entry: ``id`` (exact API string), ``label`` (UI text), ``window``
+# (the context window, in tokens, this option runs with — written to
+# CLAUDE_CODE_AUTO_COMPACT_WINDOW when it is picked and when an older
+# profile is upgraded; app/ai/context_window.py), and best-effort
+# ``context`` / ``vision`` metadata shown as badges. ``window`` is the
+# provider's real input limit where it is measured (Qwen: 983,616, the
+# number its API reports) and the option's own label otherwise: a bare
+# id labelled 200K is a 200K option, never stretched to the model's 1M.
+# A preset's window env equals its default model's ``window`` (pinned
+# by a test). The
 # preset's ``ANTHROPIC_MODEL`` MUST be one of the entries (pinned by a
 # test); the UI highlights it. Labels are the VENDOR's model names, never
 # our own tags ("flagship", "fast", ...) — only a window term ("1M
@@ -791,6 +818,7 @@ PROVIDER_MODELS = {
     'kimi': [
         {
             'id': 'k3.1-pro[1m]',
+            'window': 1000000,
             'label': 'K3.1 Pro (1M context)',
             'i18n': {'zh': {'label': 'K3.1 Pro（1M 上下文）'}},
             'context': '1M',
@@ -798,6 +826,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'k3.1-pro-highspeed',
+            'window': 1000000,
             'label': 'K3.1 Pro Highspeed',
             'i18n': {'zh': {'label': 'K3.1 Pro Highspeed'}},
             'context': '1M',
@@ -805,6 +834,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'k3[1m]',
+            'window': 1000000,
             'label': 'K3 (1M context)',
             'i18n': {'zh': {'label': 'K3（1M 上下文）'}},
             'context': '1M',
@@ -812,6 +842,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'kimi-for-coding',
+            'window': 1000000,
             'label': 'K2.8 Preview',
             'i18n': {'zh': {'label': 'K2.8 Preview'}},
             'context': '1M',
@@ -819,6 +850,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'k3.1-pro',
+            'window': 256000,
             'label': 'K3.1 Pro (256K context)',
             'i18n': {'zh': {'label': 'K3.1 Pro（256K 上下文）'}},
             'context': '256K',
@@ -826,6 +858,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'k3-256k',
+            'window': 256000,
             'label': 'K3 (256K context)',
             'i18n': {'zh': {'label': 'K3（256K 上下文）'}},
             'context': '256K',
@@ -833,6 +866,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'kimi-for-coding-highspeed',
+            'window': 256000,
             'label': 'K2.8 Preview Highspeed',
             'i18n': {'zh': {'label': 'K2.8 Preview Highspeed'}},
             'context': '256K',
@@ -849,6 +883,7 @@ PROVIDER_MODELS = {
     'minimax': [
         {
             'id': 'MiniMax-M3.1-Flash[1m]',
+            'window': 1000000,
             'label': 'M3.1 Flash (1M context)',
             'i18n': {'zh': {'label': 'M3.1 Flash（1M 上下文）'}},
             'context': '1M',
@@ -856,6 +891,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'MiniMax-M3[1m]',
+            'window': 1000000,
             'label': 'M3 (1M context)',
             'i18n': {'zh': {'label': 'M3（1M 上下文）'}},
             'context': '1M',
@@ -863,6 +899,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'MiniMax-M3.1-Flash',
+            'window': 200000,
             'label': 'M3.1 Flash (200K context)',
             'i18n': {'zh': {'label': 'M3.1 Flash（200K 上下文）'}},
             'context': '1M',
@@ -870,6 +907,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'MiniMax-M3',
+            'window': 200000,
             'label': 'M3 (200K context)',
             'i18n': {'zh': {'label': 'M3（200K 上下文）'}},
             'context': '1M',
@@ -889,6 +927,7 @@ PROVIDER_MODELS = {
     'glm': [
         {
             'id': 'glm-5.3[1m]',
+            'window': 1000000,
             'label': 'GLM-5.3',
             'i18n': {'zh': {'label': 'GLM-5.3'}},
             'context': '1M',
@@ -896,6 +935,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'glm-5.3-flash[1m]',
+            'window': 1000000,
             'label': 'GLM-5.3-Flash',
             'i18n': {'zh': {'label': 'GLM-5.3-Flash'}},
             'context': '1M',
@@ -903,6 +943,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'glm-5.2[1m]',
+            'window': 1000000,
             'label': 'GLM-5.2',
             'i18n': {'zh': {'label': 'GLM-5.2'}},
             'context': '1M',
@@ -910,6 +951,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'glm-5.1',
+            'window': 200000,
             'label': 'GLM-5.1',
             'i18n': {'zh': {'label': 'GLM-5.1'}},
             'context': '200K',
@@ -917,6 +959,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'glm-4.7',
+            'window': 200000,
             'label': 'GLM-4.7',
             'i18n': {'zh': {'label': 'GLM-4.7'}},
             'context': '200K',
@@ -924,6 +967,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'glm-4.6',
+            'window': 200000,
             'label': 'GLM-4.6',
             'i18n': {'zh': {'label': 'GLM-4.6'}},
             'context': '200K',
@@ -933,6 +977,7 @@ PROVIDER_MODELS = {
     'glm_intl': [
         {
             'id': 'glm-5.3[1m]',
+            'window': 1000000,
             'label': 'GLM-5.3',
             'i18n': {'zh': {'label': 'GLM-5.3'}},
             'context': '1M',
@@ -940,6 +985,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'glm-5.3-flash[1m]',
+            'window': 1000000,
             'label': 'GLM-5.3-Flash',
             'i18n': {'zh': {'label': 'GLM-5.3-Flash'}},
             'context': '1M',
@@ -947,6 +993,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'glm-5.2[1m]',
+            'window': 1000000,
             'label': 'GLM-5.2',
             'i18n': {'zh': {'label': 'GLM-5.2'}},
             'context': '1M',
@@ -954,6 +1001,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'glm-5.1',
+            'window': 200000,
             'label': 'GLM-5.1',
             'i18n': {'zh': {'label': 'GLM-5.1'}},
             'context': '200K',
@@ -961,6 +1009,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'glm-4.7',
+            'window': 200000,
             'label': 'GLM-4.7',
             'i18n': {'zh': {'label': 'GLM-4.7'}},
             'context': '200K',
@@ -968,6 +1017,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'glm-4.6',
+            'window': 200000,
             'label': 'GLM-4.6',
             'i18n': {'zh': {'label': 'GLM-4.6'}},
             'context': '200K',
@@ -982,6 +1032,7 @@ PROVIDER_MODELS = {
     'deepseek': [
         {
             'id': 'deepseek-flash[1m]',
+            'window': 786432,
             'label': 'Flash V4.1 (1M context)',
             'i18n': {'zh': {'label': 'Flash V4.1（1M 上下文）'}},
             'context': '1M',
@@ -989,6 +1040,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'deepseek-v4-pro[1m]',
+            'window': 786432,
             'label': 'V4 Pro (1M context)',
             'i18n': {'zh': {'label': 'V4 Pro（1M 上下文）'}},
             'context': '1M',
@@ -996,6 +1048,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'deepseek-flash',
+            'window': 200000,
             'label': 'Flash V4.1 (200K context)',
             'i18n': {'zh': {'label': 'Flash V4.1（200K 上下文）'}},
             'context': '1M',
@@ -1003,6 +1056,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'deepseek-v4-pro',
+            'window': 200000,
             'label': 'V4 Pro (200K context)',
             'i18n': {'zh': {'label': 'V4 Pro（200K 上下文）'}},
             'context': '1M',
@@ -1019,6 +1073,7 @@ PROVIDER_MODELS = {
     'qwen': [
         {
             'id': 'qwen3.8-max',
+            'window': 983616,
             'label': 'Qwen3.8-Max',
             'i18n': {'zh': {'label': 'Qwen3.8-Max'}},
             'context': '1M',
@@ -1026,6 +1081,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'qwen3.8-flash',
+            'window': 983616,
             'label': 'Qwen3.8-Flash',
             'i18n': {'zh': {'label': 'Qwen3.8-Flash'}},
             'context': '1M',
@@ -1033,6 +1089,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'qwen3.7-max',
+            'window': 983616,
             'label': 'Qwen3.7-Max',
             'i18n': {'zh': {'label': 'Qwen3.7-Max'}},
             'context': '1M',
@@ -1040,6 +1097,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'qwen3.7-plus',
+            'window': 983616,
             'label': 'Qwen3.7-Plus',
             'i18n': {'zh': {'label': 'Qwen3.7-Plus'}},
             'context': '1M',
@@ -1047,21 +1105,17 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'qwen3.6-flash',
+            'window': 983616,
             'label': 'Qwen3.6-Flash',
             'i18n': {'zh': {'label': 'Qwen3.6-Flash'}},
             'context': '1M',
-            'vision': True,
-        },
-        {
-            'id': 'qwen3-vl-plus',
-            'label': 'Qwen3-VL-Plus',
-            'i18n': {'zh': {'label': 'Qwen3-VL-Plus'}},
             'vision': True,
         },
     ],
     'qwen_intl': [
         {
             'id': 'qwen3.8-max',
+            'window': 983616,
             'label': 'Qwen3.8-Max',
             'i18n': {'zh': {'label': 'Qwen3.8-Max'}},
             'context': '1M',
@@ -1069,6 +1123,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'qwen3.8-flash',
+            'window': 983616,
             'label': 'Qwen3.8-Flash',
             'i18n': {'zh': {'label': 'Qwen3.8-Flash'}},
             'context': '1M',
@@ -1076,6 +1131,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'qwen3.7-max',
+            'window': 983616,
             'label': 'Qwen3.7-Max',
             'i18n': {'zh': {'label': 'Qwen3.7-Max'}},
             'context': '1M',
@@ -1083,6 +1139,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'qwen3.7-plus',
+            'window': 983616,
             'label': 'Qwen3.7-Plus',
             'i18n': {'zh': {'label': 'Qwen3.7-Plus'}},
             'context': '1M',
@@ -1090,15 +1147,10 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'qwen3.6-flash',
+            'window': 983616,
             'label': 'Qwen3.6-Flash',
             'i18n': {'zh': {'label': 'Qwen3.6-Flash'}},
             'context': '1M',
-            'vision': True,
-        },
-        {
-            'id': 'qwen3-vl-plus',
-            'label': 'Qwen3-VL-Plus',
-            'i18n': {'zh': {'label': 'Qwen3-VL-Plus'}},
             'vision': True,
         },
     ],
@@ -1107,6 +1159,7 @@ PROVIDER_MODELS = {
     'qwen_coding': [
         {
             'id': 'qwen3.7-plus',
+            'window': 983616,
             'label': 'Qwen3.7-Plus',
             'i18n': {'zh': {'label': 'Qwen3.7-Plus'}},
             'context': '1M',
@@ -1125,12 +1178,21 @@ PROVIDER_MODELS = {
     'qwen_token': [
         {
             'id': 'auto',
+            'window': 983616,
             'label': 'Auto',
             'i18n': {'zh': {'label': '自动'}},
             'vision': True,
         },
         {
+            'id': 'qwen4-max',
+            'window': 983616,
+            'label': 'Qwen4-Max',
+            'i18n': {'zh': {'label': 'Qwen4-Max'}},
+            'context': '1M',
+        },
+        {
             'id': 'qwen3.8-max',
+            'window': 983616,
             'label': 'Qwen3.8-Max',
             'i18n': {'zh': {'label': 'Qwen3.8-Max'}},
             'context': '1M',
@@ -1138,6 +1200,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'qwen3.8-flash',
+            'window': 983616,
             'label': 'Qwen3.8-Flash',
             'i18n': {'zh': {'label': 'Qwen3.8-Flash'}},
             'context': '1M',
@@ -1145,6 +1208,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'qwen3.7-max',
+            'window': 983616,
             'label': 'Qwen3.7-Max',
             'i18n': {'zh': {'label': 'Qwen3.7-Max'}},
             'context': '1M',
@@ -1152,6 +1216,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'qwen3.7-plus',
+            'window': 983616,
             'label': 'Qwen3.7-Plus',
             'i18n': {'zh': {'label': 'Qwen3.7-Plus'}},
             'context': '1M',
@@ -1159,6 +1224,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'qwen3.6-flash',
+            'window': 983616,
             'label': 'Qwen3.6-Flash',
             'i18n': {'zh': {'label': 'Qwen3.6-Flash'}},
             'context': '1M',
@@ -1177,6 +1243,7 @@ PROVIDER_MODELS = {
     'mimo': [
         {
             'id': 'mimo-v2.6-pro[1m]',
+            'window': 1000000,
             'label': 'V2.6 Pro',
             'i18n': {'zh': {'label': 'V2.6 Pro'}},
             'context': '1M',
@@ -1184,6 +1251,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'mimo-v2.6-flash[1m]',
+            'window': 1000000,
             'label': 'V2.6 Flash',
             'i18n': {'zh': {'label': 'V2.6 Flash'}},
             'context': '1M',
@@ -1191,6 +1259,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'mimo-v2.6-pro-ultraspeed[1m]',
+            'window': 1000000,
             'label': 'V2.6 Pro Ultraspeed',
             'i18n': {'zh': {'label': 'V2.6 Pro Ultraspeed'}},
             'context': '1M',
@@ -1201,6 +1270,7 @@ PROVIDER_MODELS = {
     'mimo_token': [
         {
             'id': 'mimo-v2.6-pro[1m]',
+            'window': 1000000,
             'label': 'V2.6 Pro',
             'i18n': {'zh': {'label': 'V2.6 Pro'}},
             'context': '1M',
@@ -1208,6 +1278,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'mimo-v2.6-flash[1m]',
+            'window': 1000000,
             'label': 'V2.6 Flash',
             'i18n': {'zh': {'label': 'V2.6 Flash'}},
             'context': '1M',
@@ -1215,6 +1286,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'mimo-v2.6-pro-ultraspeed[1m]',
+            'window': 1000000,
             'label': 'V2.6 Pro Ultraspeed',
             'i18n': {'zh': {'label': 'V2.6 Pro Ultraspeed'}},
             'context': '1M',
@@ -1239,6 +1311,7 @@ PROVIDER_MODELS = {
         # (normalizeModelStringForAPI), so the endpoint sees the bare id.
         {
             'id': 'kimi-k3.1-pro[1m]',
+            'window': 1000000,
             'label': 'K3.1 Pro (1M context)',
             'i18n': {'zh': {'label': 'K3.1 Pro（1M 上下文）'}},
             'context': '1M',
@@ -1246,6 +1319,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'kimi-k3.1-pro-highspeed[1m]',
+            'window': 1000000,
             'label': 'K3.1 Pro Highspeed (1M context)',
             'i18n': {'zh': {'label': 'K3.1 Pro Highspeed（1M 上下文）'}},
             'context': '1M',
@@ -1253,6 +1327,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'kimi-k3[1m]',
+            'window': 1000000,
             'label': 'K3',
             'i18n': {'zh': {'label': 'K3'}},
             'context': '1M',
@@ -1260,6 +1335,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'kimi-k3.1-pro',
+            'window': 200000,
             'label': 'K3.1 Pro (200K context)',
             'i18n': {'zh': {'label': 'K3.1 Pro（200K 上下文）'}},
             'context': '1M',
@@ -1267,6 +1343,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'kimi-k3.1-pro-highspeed',
+            'window': 200000,
             'label': 'K3.1 Pro Highspeed (200K context)',
             'i18n': {'zh': {'label': 'K3.1 Pro Highspeed（200K 上下文）'}},
             'context': '1M',
@@ -1280,6 +1357,7 @@ PROVIDER_MODELS = {
         # (normalizeModelStringForAPI), so the endpoint sees the bare id.
         {
             'id': 'kimi-k3.1-pro[1m]',
+            'window': 1000000,
             'label': 'K3.1 Pro (1M context)',
             'i18n': {'zh': {'label': 'K3.1 Pro（1M 上下文）'}},
             'context': '1M',
@@ -1287,6 +1365,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'kimi-k3.1-pro-highspeed[1m]',
+            'window': 1000000,
             'label': 'K3.1 Pro Highspeed (1M context)',
             'i18n': {'zh': {'label': 'K3.1 Pro Highspeed（1M 上下文）'}},
             'context': '1M',
@@ -1294,6 +1373,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'kimi-k3[1m]',
+            'window': 1000000,
             'label': 'K3',
             'i18n': {'zh': {'label': 'K3'}},
             'context': '1M',
@@ -1301,6 +1381,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'kimi-k3.1-pro',
+            'window': 200000,
             'label': 'K3.1 Pro (200K context)',
             'i18n': {'zh': {'label': 'K3.1 Pro（200K 上下文）'}},
             'context': '1M',
@@ -1308,6 +1389,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'kimi-k3.1-pro-highspeed',
+            'window': 200000,
             'label': 'K3.1 Pro Highspeed (200K context)',
             'i18n': {'zh': {'label': 'K3.1 Pro Highspeed（200K 上下文）'}},
             'context': '1M',
@@ -1318,6 +1400,7 @@ PROVIDER_MODELS = {
     'minimax_intl': [
         {
             'id': 'MiniMax-M3.1-Flash[1m]',
+            'window': 1000000,
             'label': 'M3.1 Flash (1M context)',
             'i18n': {'zh': {'label': 'M3.1 Flash（1M 上下文）'}},
             'context': '1M',
@@ -1325,6 +1408,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'MiniMax-M3[1m]',
+            'window': 1000000,
             'label': 'M3 (1M context)',
             'i18n': {'zh': {'label': 'M3（1M 上下文）'}},
             'context': '1M',
@@ -1332,6 +1416,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'MiniMax-M3.1-Flash',
+            'window': 200000,
             'label': 'M3.1 Flash (200K context)',
             'i18n': {'zh': {'label': 'M3.1 Flash（200K 上下文）'}},
             'context': '1M',
@@ -1339,6 +1424,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'MiniMax-M3',
+            'window': 200000,
             'label': 'M3 (200K context)',
             'i18n': {'zh': {'label': 'M3（200K 上下文）'}},
             'context': '1M',
@@ -1348,6 +1434,7 @@ PROVIDER_MODELS = {
     'qwen_coding_intl': [
         {
             'id': 'qwen3.7-plus',
+            'window': 983616,
             'label': 'Qwen3.7-Plus',
             'i18n': {'zh': {'label': 'Qwen3.7-Plus'}},
             'context': '1M',
@@ -1357,12 +1444,21 @@ PROVIDER_MODELS = {
     'qwen_token_intl': [
         {
             'id': 'auto',
+            'window': 983616,
             'label': 'Auto',
             'i18n': {'zh': {'label': '自动'}},
             'vision': True,
         },
         {
+            'id': 'qwen4-max',
+            'window': 983616,
+            'label': 'Qwen4-Max',
+            'i18n': {'zh': {'label': 'Qwen4-Max'}},
+            'context': '1M',
+        },
+        {
             'id': 'qwen3.8-max',
+            'window': 983616,
             'label': 'Qwen3.8-Max',
             'i18n': {'zh': {'label': 'Qwen3.8-Max'}},
             'context': '1M',
@@ -1370,6 +1466,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'qwen3.8-flash',
+            'window': 983616,
             'label': 'Qwen3.8-Flash',
             'i18n': {'zh': {'label': 'Qwen3.8-Flash'}},
             'context': '1M',
@@ -1377,6 +1474,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'qwen3.7-max',
+            'window': 983616,
             'label': 'Qwen3.7-Max',
             'i18n': {'zh': {'label': 'Qwen3.7-Max'}},
             'context': '1M',
@@ -1384,6 +1482,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'qwen3.7-plus',
+            'window': 983616,
             'label': 'Qwen3.7-Plus',
             'i18n': {'zh': {'label': 'Qwen3.7-Plus'}},
             'context': '1M',
@@ -1391,6 +1490,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'qwen3.6-flash',
+            'window': 983616,
             'label': 'Qwen3.6-Flash',
             'i18n': {'zh': {'label': 'Qwen3.6-Flash'}},
             'context': '1M',
@@ -1400,6 +1500,7 @@ PROVIDER_MODELS = {
     'mimo_token_sgp': [
         {
             'id': 'mimo-v2.6-pro[1m]',
+            'window': 1000000,
             'label': 'V2.6 Pro',
             'i18n': {'zh': {'label': 'V2.6 Pro'}},
             'context': '1M',
@@ -1407,6 +1508,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'mimo-v2.6-flash[1m]',
+            'window': 1000000,
             'label': 'V2.6 Flash',
             'i18n': {'zh': {'label': 'V2.6 Flash'}},
             'context': '1M',
@@ -1414,6 +1516,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'mimo-v2.6-pro-ultraspeed[1m]',
+            'window': 1000000,
             'label': 'V2.6 Pro Ultraspeed',
             'i18n': {'zh': {'label': 'V2.6 Pro Ultraspeed'}},
             'context': '1M',
@@ -1423,6 +1526,7 @@ PROVIDER_MODELS = {
     'mimo_token_ams': [
         {
             'id': 'mimo-v2.6-pro[1m]',
+            'window': 1000000,
             'label': 'V2.6 Pro',
             'i18n': {'zh': {'label': 'V2.6 Pro'}},
             'context': '1M',
@@ -1430,6 +1534,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'mimo-v2.6-flash[1m]',
+            'window': 1000000,
             'label': 'V2.6 Flash',
             'i18n': {'zh': {'label': 'V2.6 Flash'}},
             'context': '1M',
@@ -1437,6 +1542,7 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'mimo-v2.6-pro-ultraspeed[1m]',
+            'window': 1000000,
             'label': 'V2.6 Pro Ultraspeed',
             'i18n': {'zh': {'label': 'V2.6 Pro Ultraspeed'}},
             'context': '1M',

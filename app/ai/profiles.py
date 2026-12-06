@@ -6,6 +6,7 @@ import json
 import os
 from urllib.parse import urlsplit
 
+from app.ai.context_window import prepare_env, write_json_atomic
 from app.ai.provider_presets_sync import current_models, current_presets
 from app.config import AI_BOT_ROLE, DEFAULT_USER_ID
 from app.models.user import User
@@ -200,10 +201,8 @@ class ProfileManager:
 
     @staticmethod
     def save(profiles: dict) -> None:
-        """Save profiles to disk."""
-        PROFILES_PATH.parent.mkdir(parents=True, exist_ok=True)
-        with open(PROFILES_PATH, 'w') as f:
-            json.dump(profiles, f, indent=2)
+        """Save profiles to disk (atomically: old file or new, never half)."""
+        write_json_atomic(PROFILES_PATH, profiles)
 
     @staticmethod
     def get_profile(profile_id: str) -> dict | None:
@@ -225,12 +224,17 @@ class ProfileManager:
         description: str = '',
         load_global_mcp: bool = False,
     ) -> dict:
-        """Create a new profile and return it with its id."""
+        """Create a new profile and return it with its id.
+
+        A non-Claude model must carry its context window
+        (``context_window.prepare_env``): refused here, the one place
+        every create path (REST, MCP) goes through.
+        """
         profiles = ProfileManager.load()
         profile_data = {
             'name': name,
             'description': description,
-            'env': env,
+            'env': prepare_env(dict(env)),
             'load_global_mcp': load_global_mcp,
         }
         profiles['profiles'][profile_id] = profile_data
@@ -243,7 +247,9 @@ class ProfileManager:
         profiles = ProfileManager.load()
         if profile_id not in profiles['profiles']:
             raise ValueError(f'Profile {profile_id} not found')
-        profiles['profiles'][profile_id].update(updates)
+        merged = {**profiles['profiles'][profile_id], **updates}
+        merged['env'] = prepare_env(dict(merged.get('env') or {}))
+        profiles['profiles'][profile_id] = merged
         ProfileManager.save(profiles)
         return {
             'id': profile_id,

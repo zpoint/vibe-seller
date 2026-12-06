@@ -74,7 +74,14 @@ TASK_MESSAGE_KEYS = {
     'created_at',
 }
 
-PROFILE_KEYS = {'id', 'name', 'description', 'env', 'load_global_mcp'}
+PROFILE_KEYS = {
+    'id',
+    'name',
+    'description',
+    'env',
+    'load_global_mcp',
+    'context_window_missing',
+}
 READINESS_KEYS = {'ready'}
 
 AUTH_USER_KEYS = {
