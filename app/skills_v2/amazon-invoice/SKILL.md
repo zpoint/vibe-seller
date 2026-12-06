@@ -60,8 +60,11 @@ marketplace as `amazon-shared` describes). The per-country rules are in
 ### 1. Open the order
 
 Navigate by direct URL: `<seller-central-base>/orders-v3/order/<orderId>`
-(base from `knowledge/common/amazon-sites.md`). If that doesn't resolve,
-fall back to Manage Orders (`/orders-v3`) and search by order ID.
+(base from `knowledge/common/amazon-sites.md`). It covers FBA and
+seller-fulfilled orders; "we can't find this order" (`MYO0002`) means
+there is no such order on that marketplace — check you are on the right
+marketplace's domain rather than falling back to the Manage Orders
+search box, which does not search reliably.
 
 ### 2. Extract the order data
 

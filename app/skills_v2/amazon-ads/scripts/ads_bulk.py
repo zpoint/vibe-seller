@@ -114,7 +114,7 @@ def find_sp_sheet(wb):
 
 def validate_header(header):
     """Warn (do not fail) if the positional header looks unexpected."""
-    if len(header) < NUM_COLS:
+    if len(header) != NUM_COLS:
         print(
             f'warning: header has {len(header)} cols, expected '
             f'{NUM_COLS} -- positional mapping may be wrong',
@@ -125,7 +125,8 @@ def validate_header(header):
         if got not in accepted:
             print(
                 f'warning: col {idx} header {got!r} not in known set '
-                f'{accepted} (new locale? parsing still positional)',
+                f'{accepted} (new locale, or columns moved? parsing is '
+                f'positional, so moved columns give wrong values)',
                 file=sys.stderr,
             )
 

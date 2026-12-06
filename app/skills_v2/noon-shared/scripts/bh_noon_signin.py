@@ -63,17 +63,29 @@ def _otp_box():
 
 
 def _click_text(pattern):
-    """Click the SMALLEST visible element whose text matches -- the label
-    is a <p> inside a clickable div, and it wraps across lines."""
+    """Click the control around the SMALLEST visible element whose text
+    matches. The label is a <p> inside a clickable div and wraps across
+    lines; the div (cursor: pointer) carries the handler, so its centre
+    is the target, not the text line's."""
     box = js(
         f'var re=/{pattern}/i,best=null;'
         "document.querySelectorAll('button,a,div,p,span').forEach(function(e){"
         "var t=(e.innerText||'').replace(/\\s+/g,' ').trim();"
         'var r=e.getBoundingClientRect();'
         'if(!re.test(t)||r.width===0||r.height===0)return;'
-        'if(!best||r.width*r.height<best.a)best={a:r.width*r.height,'
-        'x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)};});'
-        'return best?JSON.stringify(best):null;'
+        'if(!best||r.width*r.height<best.a)best={a:r.width*r.height,el:e};});'
+        'if(!best)return null;'
+        # cursor is inherited: climb to the element that sets it.
+        'var ptr=function(e){return !!e&&e.nodeType===1&&'
+        "getComputedStyle(e).cursor==='pointer';};"
+        'var c=best.el;'
+        'for(var k=0,e=best.el;e&&k<5;k++,e=e.parentElement){'
+        'if(/^(BUTTON|A)$/.test(e.tagName)){c=e;break;}'
+        'if(ptr(e)){while(ptr(e.parentElement)&&k++<8)e=e.parentElement;'
+        'c=e;break;}}'
+        'var r=c.getBoundingClientRect();'
+        'return JSON.stringify({x:Math.round(r.x+r.width/2),'
+        'y:Math.round(r.y+r.height/2)});'
     )
     if not box:
         return False
@@ -91,22 +103,32 @@ def _wait(pred, budget):
     return False
 
 
+CONTINUE = 'continue with this user|log in with otp|send otp'
+
 if not OTP:
     new_tab(LOGIN)
+    # new_tab opens in the background, where click_at_xy is dropped.
+    activate_tab(current_tab())
     wait_for_load()
     _wait(lambda: len(_text()) > 40 or _signed_in(), 25)
     if _signed_in():
         out.update(ok=True, stage='signed_in')
         _finish()
     if not _otp_box():
-        if not _click_text('continue with this user|log in with otp|send otp'):
+        if not _click_text(CONTINUE):
             capture_screenshot()
             _finish(
                 'no "Continue with this user" control -- read the '
                 'screenshot; the account picker may need the user'
             )
-    out['sent_at'] = int(time.time()) - 5
-    if not _wait(_otp_box, 30):
+        out['sent_at'] = int(time.time()) - 5
+        # A click that missed shows nothing; re-measure and click once
+        # more rather than waiting out the whole budget. sent_at stays at
+        # the first click, so the newest email after it is the live code.
+        if not _wait(_otp_box, 10):
+            _click_text(CONTINUE)
+    out.setdefault('sent_at', int(time.time()) - 5)
+    if not _wait(_otp_box, 20):
         capture_screenshot()
         _finish('the OTP field never appeared -- read the screenshot')
     m = None

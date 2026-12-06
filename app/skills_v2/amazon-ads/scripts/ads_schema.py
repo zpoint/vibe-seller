@@ -153,6 +153,10 @@ HEADER_CHECK = {
     Col.SKU: ('SKU',),
     Col.BID: ('Bid', '竞价'),
     Col.MATCH_TYPE: ('Match Type', '匹配类型'),
+    # Metric anchors: an export with extra columns before the metrics
+    # block shifts these, and positional reads then return wrong numbers.
+    Col.IMPRESSIONS: ('Impressions', '展示量'),
+    Col.SPEND: ('Spend', '花费'),
 }
 
 ASIN_RE = re.compile(r'^B0[0-9A-Z]{8}$')

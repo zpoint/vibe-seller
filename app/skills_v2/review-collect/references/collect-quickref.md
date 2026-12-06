@@ -66,68 +66,164 @@ with no file.
    ASIN as a gap and say so in the result rather than collecting from a
    degraded page.
 
-2. **Read the rating summary from these selectors only** — they are the
-   product's own widget. A page-wide `i.a-icon-star` / `.a-icon-alt`
-   lookup returns a review row's star on an unrated product (typically
-   `5.0`).
+2. **Read the rating summary from the product's own widget only.** The
+   page also carries other products' star summaries (recommendation
+   carousels), and a page-wide `i.a-icon-star` / `.a-icon-alt` lookup
+   returns a review row's star on an unrated product (typically `5.0`).
+   Two layouts are live:
+
+   - **Classic:** `[data-hook=rating-out-of-text]` / `#acrPopover` and
+     `[data-hook=total-review-count]` / `#acrCustomerReviewText`, with
+     the histogram in `#histogramTable li`.
+   - **Customer-reviews portal** (seen on `.sa`, `.ae`, `.com`, `.ca`,
+     `.com.mx`): none of the ids above exist. Rating and count share one
+     `aria-label` ("4.2 out of 5 stars, 300 ratings", "4.5 de 5
+     estrellas, 200 calificaciones"), and the product's own block is the
+     one whose `data-csa-c-item-id` names the requested ASIN — a
+     carousel card is `data-csa-c-owner="p13n"` with another ASIN. Each
+     star's percentage is the **fill bar's inline `width:NN%`** in
+     `[data-csa-c-content-id="customerReviews-histogram-<N>Star"]`; every
+     star's container also prints all five percentages as text, so "the
+     last `NN%` in the container" reads a neighbour's.
 
    ```bash
    browser-use <<'PY'
+   import json
+   ASIN = "<asin>"
    print(js(r"""
-     var pick = function (s) { var e = document.querySelector(s); return e ? (e.getAttribute('title') || e.textContent).trim() : null; };
-     var pct = function (r) { var a = r.querySelector('[aria-label]'); var m = a && a.getAttribute('aria-label').match(/(\d+)\s*(%|percent)/); return m ? Number(m[1]) : null; };
+     var asin = %s;
+     var txt = function (e) { return e ? (e.getAttribute('title') || e.textContent).trim() : null; };
+     var pick = function (s) { return txt(document.querySelector(s)); };
+     var pct = function (r) { var a = r.querySelector('[aria-label]'); var m = a && a.getAttribute('aria-label').match(/(\d+)\s*(%%|percent)/); return m ? Number(m[1]) : null; };
      var rows = Array.from(document.querySelectorAll('#histogramTable li'));  // 5 rows, 5-star first
-     return {
+     var out = {
        title:  pick('#productTitle'),
        rating: pick('[data-hook=rating-out-of-text]') || pick('#acrPopover'),               // "4.1 out of 5"
        count:  pick('[data-hook=total-review-count]') || pick('#acrCustomerReviewText'),   // "200 global ratings"
        histogram: rows.length === 5 ? {5: pct(rows[0]), 4: pct(rows[1]), 3: pct(rows[2]), 2: pct(rows[3]), 1: pct(rows[4])} : null,
      };
-   """))
+     if (!out.rating) {   // portal layout: only a summary inside this ASIN's own block counts
+       var own = function (e) { var h = e.closest('[data-csa-c-owner]');
+         return !!h && h.getAttribute('data-csa-c-owner') !== 'p13n'
+           && (h.getAttribute('data-csa-c-item-id') || asin).indexOf(asin) >= 0; };
+       var q = function (s) { return Array.from(document.querySelectorAll(s)); };
+       var lab = q('[data-csa-c-content-id*="averageStarRating"] [aria-label]').concat(q('[aria-label]'))
+         .filter(own).map(function (e) { return e.getAttribute('aria-label'); })
+         .filter(function (s) { return s.indexOf('%%') < 0 && /^\s*[0-5]([.,]\d)?\D+5\D/.test(s); })[0];
+       if (lab) {   // numbers in order: rating, 5, count — no wording, so singular and accented forms parse too
+         var n = lab.match(/\d[\d.,]*/g);
+         out.rating = n[0]; out.count = n.length > 2 ? n[2].replace(/[.,](?=\d{3}\b)/g, '') : null;
+         var h = {};
+         [5, 4, 3, 2, 1].forEach(function (k) {
+           var c = document.querySelector('[data-csa-c-content-id="customerReviews-histogram-' + k + 'Star"]');
+           var w = c ? Array.from(c.querySelectorAll('[style*="width"]')).map(function (e) {
+             var m = (e.getAttribute('style') || '').match(/width:\s*(\d+(?:\.\d+)?)%%/); return m ? Number(m[1]) : null;
+           }).filter(function (v) { return v !== null; }) : [];
+           h[k] = w.length ? w[w.length - 1] : null;   // the fill sits inside its 100%% track
+         });
+         out.histogram = Object.values(h).some(function (v) { return v !== null; }) ? h : null;
+       }
+     }
+     return out;
+   """ % json.dumps(ASIN)))
    PY
    ```
 
    Parse the leading number of `rating` and `count`, and copy `histogram`
    exactly as `rating_histogram` (a 0% star on a small count is how a
-   consumer learns a stored review was removed).
+   consumer learns a stored review was removed). The five portal values
+   should sum to about 100; if they don't, the read picked the wrong
+   elements.
 
    - Rating and count must come together; one without the other means
      the read failed — re-open and retry.
-   - **All three absent is not yet a zero** — a half-loaded reviews page
-     reads the same. Open `https://www.amazon.<tld>/dp/<asin>` and require
-     both `#productTitle` present and
+   - The portal summary renders late: poll for it for up to ~30 s and
+     reload once before treating it as absent.
+   - **All three absent is not yet a zero** — a half-loaded or blocked
+     page reads the same (Step 3 lists what a block looks like). Open
+     `https://www.amazon.<tld>/dp/<asin>` and require `#productTitle`,
      `document.querySelector('input#ASIN').value` equal to the requested
-     ASIN (a dp link can land on a sibling variant). Re-read the widgets
-     there. Only if that page passes and still has no rating summary
-     write `rating: 0, rating_count: 0, no_ratings: true`. Anything else
-     (no title, another ASIN, block page, sign-in, timeout) is a gap.
+     ASIN (a dp link can land on a sibling variant), **and the dp page's
+     own review section** (`#averageCustomerReviews`, `#customerReviews`
+     or a `[data-csa-c-content-id*=customerReviews]` block, or text
+     saying the product has no reviews yet). Only then, with still no
+     rating, write `rating: 0, rating_count: 0, no_ratings: true`. A
+     rate-limited session serves a stripped dp page — title and ASIN
+     right, no review section at all — and reading that as a zero once
+     wiped real ratings for half a catalog. Anything else (no review
+     section, another ASIN, block page, sign-in, timeout) is a gap.
 
-3. **Extract the review blocks** and page to the end. The "Next page"
-   control is a link: read its href and `new_tab` it, rather than
-   clicking.
+3. **Extract the review blocks and load the whole list.** There is no
+   next-page link on either layout: `li.a-last a` is absent, and
+   `pageNumber=` / `page=` or the "show more" anchor's own href re-serve
+   the same first 10 rows. The list grows by 10 each time
+   `a[data-hook=show-more-button]` ("Show 10 more reviews", localized)
+   fires. Fire it with a synthetic click event (below; a plain JS
+   `.click()` works on some markups, a coordinate click often does
+   nothing), then poll the row count; a fire that adds nothing within a
+   few seconds is the end of the list.
 
    ```bash
    browser-use <<'PY'
-   rows = js("""
-     return Array.from(document.querySelectorAll('[data-hook=review]')).map(function(r){
-       var q = function(s){ var e = r.querySelector(s); return e ? e.textContent.trim() : null; };
-       return {id: r.id, stars: q('[data-hook=review-star-rating] .a-icon-alt'),
-               date: q('[data-hook=review-date]'), title: q('[data-hook=review-title]'),
-               body: q('[data-hook=review-body]')};
-     });
-   """)
-   nxt = js("var a=document.querySelector('li.a-last a'); return a ? a.href : null;")
-   print(len(rows), nxt)
+   import time
+   cdp('Emulation.setFocusEmulationEnabled', enabled=True)   # a hidden tab never runs the lazy fetch
+   cdp('Page.setWebLifecycleState', state='active')
+   count = lambda: js("return document.querySelectorAll('[data-hook=review]').length")
+   n, t0 = count(), time.time()
+   while time.time() - t0 < 80:          # stay well inside the 120 s wrapper budget
+       fired = js("""var a=document.querySelector('a[data-hook=show-more-button]');
+         if(!a) return false; a.scrollIntoView({block:'center'});
+         a.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window})); return true;""")
+       grown = False
+       for _ in range(5):
+           time.sleep(1); m = count()
+           if m > n: n, grown = m, True; break
+       if not (fired and grown): break
+   total = js("var e=document.querySelector('[data-hook=cr-filter-info-review-rating-count]'); return e ? e.textContent.trim() : null")
+   print(n, total)
    PY
    ```
 
-   Use the review's `id` attribute, or a stable hash of
-   `author|date|title` when there is none. One page per invocation keeps
-   each call well inside the wrapper's 120 s budget; count pages into
-   `review_pages_fetched`.
+   Keep each `js()` short — one evaluation gets about 5 s — so the loop
+   lives in Python, not in an async JS function. Then extract in chunks
+   of ~25 rows per `js()`:
 
-4. Also sweep `&filterByStar=one_star,two_star` so the low-star set is
-   complete even when the recent-sorted tail is long.
+   ```bash
+   browser-use <<'PY'
+   start = 0                             # then 25, 50, … until a chunk comes back short
+   rows = js("""
+     return Array.from(document.querySelectorAll('[data-hook=review]')).slice(%d, %d).map(function(r){
+       var q = function(s){ var e = r.querySelector(s); return e ? e.textContent.trim() : null; };
+       return {id: r.id, stars: q('[data-hook=review-star-rating] .a-icon-alt') || q('[data-hook=cmps-review-star-rating] .a-icon-alt'),
+               date: q('[data-hook=review-date]'), title: q('[data-hook=review-title] .cr-original-review-content') || q('[data-hook=review-title]'),
+               body: q('[data-hook=review-body] .cr-original-review-content') || q('[data-hook=review-body]')};
+     });
+   """ % (start, start + 25))
+   print(len(rows))
+   PY
+   ```
+
+   Reviews written in another language carry their stars under
+   `cmps-review-star-rating`. Use the review's `id` attribute, or a
+   stable hash of `author|date|title` when there is none. Count each
+   load of 10 into `review_pages_fetched`.
+
+   `[data-hook=cr-filter-info-review-rating-count]` ("80 customer
+   reviews") is the **written-review** total — the denominator for "did
+   I get every review", and a different number from the global ratings
+   count.
+
+4. **Beyond 100 reviews, sweep by star.** The unfiltered list stops at
+   100 rows. When the written-review total is above 100, open each star
+   on its own:
+   `/product-reviews/<asin>/?ie=UTF8&reviewerType=all_reviews&filterByStar=one_star`
+   (then `two_star` … `five_star`), each loaded to its end the same way.
+   A combined value such as `one_star,two_star` is silently ignored and
+   returns the unfiltered list. The five star lists are disjoint, each
+   has its own 100 cap, and their sizes sum to the written-review total —
+   that sum is the completeness check. At 100 or fewer the newest-first
+   list already holds everything; skip the sweep, since every extra page
+   spends the rate limit.
 
 5. Non-English storefronts (Arabic, Spanish, …) have the same structure;
    extract by element (star aria values, dated review nodes), not by
@@ -162,6 +258,29 @@ CAPTCHA, throttle page or run of empty extracts, lower the count and add
 a pause between products. If a worker's tab wedges (empty `js()` reads,
 a hanging page), re-open the product with a fresh `new_tab(...)` and
 retry rather than dropping it.
+
+**Amazon's limit rarely looks like a CAPTCHA.** After a few hundred
+review-page requests in a short window, the session's review pages
+start answering in one of these ways while `/dp/` pages still open:
+
+- "The Web address you've entered is not a functioning page on our
+  site" — a fake 404, on every `/product-reviews/` and portal URL;
+- an empty body;
+- a short "click the button below to continue shopping" interstitial
+  (`form[action*="validateCaptcha"]`; the text is localized, so detect
+  the form, not the words);
+- a dp page that renders the title but no review section.
+
+None of these is a product with no reviews (that page renders normally
+and says so). Before calling a fake 404 the limit, open the ASIN's
+`/dp/` page: if dp 404s too, the ASIN is simply not on that storefront —
+leave it out of `expected` and say so; if dp renders it, it is the
+limit. Then stop the whole sweep, not just the product: send **no**
+review-page requests for about an hour — each "is it back yet?" probe
+restarts the clock, so stop the workers instead of leaving them polling —
+and resume from the files on disk. Clearing cookies or signing in again
+does not help. Don't fill the gap from `/dp/` meanwhile: it shows the
+rating and a handful of reviews, not the history.
 
 ## Step 4 — set the result and fill gaps
 

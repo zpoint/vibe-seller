@@ -63,7 +63,11 @@ prompt and proofread the result character by character.
 
 - One `vibe_seller_generate_image` call per image (`kind`: "main",
   "infographic", …). Use `nano-banana-pro` for anything with on-image
-  text.
+  text. The model that runs can differ from the one you asked for — the
+  user can change it on the confirm card, and a model not selectable on
+  this install falls back to the default — so read `model` in the
+  response. If it is not the one the job needed (on-image text), say so
+  in the handoff.
 - **A listing image the user wants CREATED comes from
   `vibe_seller_generate_image`, including "just remove the
   background".** "Keep the product, only drop the background", "put it
@@ -97,6 +101,13 @@ prompt and proofread the result character by character.
   only the fix — "keep the product pixel-identical; background must be
   pure white RGB(255,255,255); leave a clear margin on all four sides
   so the product fills about 85% of the frame and touches no edge".
+  Framing is the exception: an edit pass largely keeps its reference
+  image's framing, so re-frame prompts (by percentage or by edge
+  margins) have moved the fill only a few points per pass. State the
+  framing in the **first** prompt as well, and when a result stays
+  around two-thirds fill after a re-frame, tell the user the fill is
+  what the model gives rather than looping on it. Don't promise an
+  exact fill ratio.
 - **Revising on user feedback** — for ANY change the user asks after
   seeing a generated image (lighter/darker, bigger/smaller, recolour,
   remove or add an element, change composition, …): call
