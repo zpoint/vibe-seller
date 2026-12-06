@@ -89,8 +89,6 @@ _SUPERSEDED = {
 class ContextWindowError(ValueError):
     """A non-Claude profile without a usable context window."""
 
-    code = 'context_window_required'
-
 
 def _name(model: str) -> str:
     return model.strip().lower()

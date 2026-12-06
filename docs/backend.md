@@ -19,7 +19,7 @@ Python FastAPI backend serving the REST API, managing browser sessions, and exec
 | `schemas/` | Pydantic request/response schemas |
 | `routers/` | FastAPI route handlers (API endpoints) |
 | `browser/` | Pluggable browser backends + session management |
-| `ai/` | AI agent abstraction (Claude Code CLI backend); provider-preset catalog (`provider_presets.py`) and its auto-sync from `main` (`provider_presets_sync.py`, cache `~/.vibe-seller/cache/provider_presets.json`, env `PROVIDER_PRESETS_URL`; see [Auto-synced preset catalog](#auto-synced-preset-catalog-aiprovider_presets_syncpy)); per-model token prices + context windows for the usage meter (`model_pricing.py`, generated `model_pricing_snapshot.py`, `model_pricing_sync.py`) and the per-call meter itself (`usage_meter.py`; see [Model pricing & usage meter](#model-pricing--usage-meter-aimodel_pricingpy)); the "is any AI set up?" check behind the set-up-AI prompt (`ai_readiness.py`; see [AI setup check](#ai-setup-check-aiai_readinesspy)) |
+| `ai/` | AI agent abstraction (Claude Code CLI backend); provider-preset catalog (`provider_presets.py`) and its auto-sync from `main` (`provider_presets_sync.py`, cache `~/.vibe-seller/cache/provider_presets.json`, env `PROVIDER_PRESETS_URL`; see [Auto-synced preset catalog](#auto-synced-preset-catalog-aiprovider_presets_syncpy)); per-model token prices + context windows for the usage meter (`model_pricing.py`, generated `model_pricing_snapshot.py`, `model_pricing_sync.py`) and the per-call meter itself (`usage_meter.py`; see [Model pricing & usage meter](#model-pricing--usage-meter-aimodel_pricingpy)); the "is any AI set up?" check behind the set-up-AI prompt (`ai_readiness.py`; see [AI setup check](#ai-setup-check-aiai_readinesspy)); the auto-compact window every non-Claude profile must carry, and its boot upgrade (`context_window.py`, `model_windows.py`; see [Context window of a non-Claude profile](#context-window-of-a-non-claude-profile-aicontext_windowpy)) |
 | `vision.py` / `vision_catalog.py` / `vision_catalog_sync.py` / `vision_models.py` | Image generation via kie.ai: config + client + confirm registry (`vision.py`); the curated model catalog as literal data (`vision_models.py`); the served catalog — validation + served state (`vision_catalog.py`) and the network steps of its `vision_catalog` sync job (`vision_catalog_sync.py`) — catalog from `main` (literal parse + schema validation), live per-tier prices from kie.ai's public pricing table, availability via `GET /api/v1/models` (deny-list), cache `~/.vibe-seller/cache/vision_catalog.json`, env `VISION_CATALOG_URL`; runs only with a kie.ai key. See [vision.md § Kept current](vision.md#kept-current-by-the-vision_catalog-sync-job) |
 | `executor/` | Legacy browser task runner (deprecated — browser automation now via browser-use CLI) |
 | `events/` | SSE event bus for real-time streaming |
@@ -317,13 +317,15 @@ until the provider refuses it and the task fails. The compact line is
   `CLAUDE_CODE_AUTO_COMPACT_WINDOW` equals its default model's window,
   and picking another model in the modal moves the value with it.
 - **Save**: a profile whose main model is not Claude must carry the
-  window (≥100K) or the save is refused (`context_window_required`); the
+  window (≥100K) or the save is refused (`ContextWindowError` → HTTP 400
+  naming the model); the
   modal asks for it under Advanced. `CLAUDE_CODE_MAX_CONTEXT_TOKENS` is
   filled to the same value only when every model the profile names is
   known to hold it — it sizes every tier at once, so a 200K haiku tier
   keeps Claude Code's own 200K.
-- **Upgrade** (once per boot, idempotent, `profiles.json` backed up
-  before the first write): a profile with no window gets its main
+- **Upgrade** (`upgrade_profiles_file`, once per boot, idempotent;
+  before its first write `profiles.json` is copied byte for byte to
+  `profiles.json.bak-context-window-<timestamp>`): a profile with no window gets its main
   model's — the catalog's, or 1M for an unknown `[1m]` name; a window an
   earlier preset shipped and the catalog has since replaced (MiniMax
   `524288`, Kimi `1048576`) moves to the current one. A window the user
@@ -386,7 +388,10 @@ and no userinfo (`{WorkspaceId}` placeholders stay legal),
 no placeholder (only `zh` / `en` guide languages are kept),
 `load_global_mcp` can never turn on, unknown fields are dropped, and the
 model dropdown must agree with the preset's `ANTHROPIC_MODEL` (first
-entry). A preset that fails falls back to the BUNDLED copy of the same
+entry). Each model entry is `{id, label, window, context?, vision?}`;
+`window` must be an int in 100K–10M (`model_windows.valid_window`), and
+an entry that omits it takes the bundled entry's (`with_bundled_windows`).
+A preset that fails falls back to the BUNDLED copy of the same
 id; the bundled catalog is also the FLOOR for ids the body omits, so a
 stale or partial `main` can never unpick a provider the release shipped
 (ids only `main` ever had do live and die with `main`). A body that
@@ -395,7 +400,9 @@ literal data is rejected whole — the install keeps what it was serving.
 The cache is re-validated on load for the same reason. Residual trust
 assumption (documented in the module docstring): the source is the
 project's own `main`, i.e. the same trust as a release — and presets
-only ever seed **newly created** profiles, never retargeting saved ones.
+only ever seed **newly created** profiles, never retargeting saved ones
+(the one exception is the boot upgrade filling a missing window, see
+[Context window of a non-Claude profile](#context-window-of-a-non-claude-profile-aicontext_windowpy)).
 
 ### Test surface
 

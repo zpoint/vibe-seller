@@ -547,8 +547,8 @@ accepts `allow_send` or any other handler assigns it.
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/profiles` | List AI profiles. Secret-classified env keys (`*_TOKEN`/`*_KEY`/…) arrive masked (`****` + last 4) for every caller; non-secret keys stay readable. See [Stored secrets are write-only](#secretspy--stored-secrets-are-write-only-for-every-caller) |
-| POST | `/api/profiles` | Create AI profile |
-| PUT | `/api/profiles/{id}` | Update AI profile |
+| POST | `/api/profiles` | Create AI profile. A profile whose main model is not Claude must carry `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (an integer ≥100000), else `400` with a `detail` that names the model and the key. See [backend.md § Context window of a non-Claude profile](backend.md#context-window-of-a-non-claude-profile-aicontext_windowpy) |
+| PUT | `/api/profiles/{id}` | Update AI profile (same window rule as create) |
 | DELETE | `/api/profiles/{id}` | Delete AI profile |
 | PATCH | `/api/profiles/{id}/set-default` | Set a profile as the user's default. Response: `{'ok', 'default_profile_id', 'schedules_synced'}` — `schedules_synced` counts the caller's pinned schedules re-pinned to the new default (only when the caller's `sync_profile_to_schedules` pref is on; see [subsystems.md § Schedule AI profile resolution](subsystems.md#schedule-ai-profile-resolution)) |
 | POST | `/api/profiles/validate` | Probe a profile's endpoint config (no persistence). Optional `profile_id` names the profile being edited: masked secret values in `env` are restored against that profile's stored env before the probe (a create probe sends the real key) |
