@@ -837,7 +837,11 @@ the first time the stores are synced. Registration carries `environment`
 (`test` in demo mode, otherwise `production`) and, in demo mode, an optional
 `VIBE_TEST_RUN_ID` (1–64 ASCII letters/digits/dots/underscores/hyphens,
 starting alphanumeric; an opaque run label, never a machine or user name).
-The returned key is stored encrypted and never returned. Amazon stores only.
+The returned key is stored encrypted and never returned. If the service
+answers a call with `401 Unknown or revoked API key.`, the client drops the
+key and every store's authorization (they were the old key's), registers
+again once and retries the call once with the new key; `Missing X-Api-Key.`
+never triggers this. Amazon stores only.
 
 | Method | Path | Description |
 |--------|------|-------------|

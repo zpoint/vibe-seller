@@ -775,7 +775,11 @@ the service holds the Amazon authorization and does the calls.
   itself (`POST /installations`) the first time Settings → Integrations
   syncs the stores — never at boot, so an installation that does not use
   ads never contacts the service. The key is stored encrypted in
-  `AppSettings` and never returned by any route. The key alone reaches no
+  `AppSettings` and never returned by any route. A key the service no
+  longer recognizes (401 `Unknown or revoked API key.`) is replaced
+  once, under the same lock as the first registration, and the call is
+  retried once; the stores' authorizations go with the old key, so they
+  are cleared and must be given again. The key alone reaches no
   store: each store is reached only after its owner consents on Amazon,
   and is revoked per store (`POST /api/ads/stores/{id}/unbind`, admin
   only).
