@@ -7,10 +7,10 @@ from app.ai.claude_backend_manager import agent_manager
 from app.ai.profiles import DEFAULT_PROFILE_ID
 from app.ai.turn_hold_budget import reset_ledger
 from app.browser.manager import browser_manager
-from app.config import VIBE_SELLER_DIR
 from app.database import async_session
 from app.email.access import MailboxAccess, mailboxes_for
 from app.env_options import Options
+from app.errors import launch_error_category
 from app.events.bus import event_bus
 from app.knowledge_contract import L2_SCOPE, cleanup_scope
 from app.models.schedule import Schedule
@@ -41,6 +41,7 @@ from app.task_states import (
 )
 from app.task_status_cas import transition_if
 from app.telemetry_harness import send_cleanup_finished
+from app.workspace import agent_files, catalog_index, corrections
 from app.workspace.actor import clear_request_actor
 from app.workspace.knowledge_sync import knowledge_sync
 from app.workspace.manager import workspace_manager
@@ -65,9 +66,9 @@ async def auto_run_task(task_id: str, store: Store | None):
     # nowhere else. See reset_ledger.
     reset_ledger(task_id)
     catalog_backups: dict = {}
+    # (store slug or None, l2, l3): rotated once the slot is taken.
+    catalog_rotation: tuple[str | None, bool, bool] | None = None
     cleanup_pending: str | None = None
-    cleanup_snapshot: dict = {}
-    cleanup_restored: list | None = None
     schedule: Schedule | None = None
     try:
         # Check task wasn't cancelled while queued.  Also load the
@@ -119,12 +120,6 @@ async def auto_run_task(task_id: str, store: Store | None):
                     db, cleanup_scope(task.store_id)
                 ):
                     cleanup_pending = cleanup_scope(task.store_id)
-            if cleanup_pending is not None:
-                tier_slug = None if task.store_id is None else store.slug
-                knowledge_contract.watch_writes(task_id)
-                cleanup_snapshot = await asyncio.to_thread(
-                    knowledge_contract.snapshot_tier, VIBE_SELLER_DIR, tier_slug
-                )
             if task.store_id is None:
                 # L2: global catalog only
                 l2_stale, _ = knowledge_sync.catalog_needs_update(None)
@@ -146,11 +141,7 @@ async def auto_run_task(task_id: str, store: Store | None):
                                 },
                             )
                     return
-                catalog_backups = knowledge_sync.rotate_catalogs(
-                    None,
-                    l2_stale=True,
-                    l3_stale=False,
-                )
+                catalog_rotation = (None, True, False)
             else:
                 # L3: per-store catalog only
                 store_slug = store.slug
@@ -175,11 +166,7 @@ async def auto_run_task(task_id: str, store: Store | None):
                                 },
                             )
                     return
-                catalog_backups = knowledge_sync.rotate_catalogs(
-                    store_slug,
-                    l2_stale=False,
-                    l3_stale=True,
-                )
+                catalog_rotation = (store_slug, False, True)
 
         # 2. Start session: auto mode or plan_then_execute
         # Re-read task to get current fields; status transition is
@@ -235,6 +222,19 @@ async def auto_run_task(task_id: str, store: Store | None):
                 )
             if not moved:
                 return False
+            if catalog_rotation is not None:
+                # Rotated only now that the slot is held: a catalog run
+                # can wait hours for one, and every task launched
+                # meanwhile still needs the catalog it reads first.
+                nonlocal catalog_backups
+                slug, l2, l3 = catalog_rotation
+                catalog_backups = await asyncio.to_thread(
+                    knowledge_sync.rotate_catalogs,
+                    slug,
+                    l2_stale=l2,
+                    l3_stale=l3,
+                    task_id=task_id,
+                )
             await event_bus.emit(
                 'task_update', {'task_id': task_id, 'status': to}
             )
@@ -315,18 +315,7 @@ async def auto_run_task(task_id: str, store: Store | None):
         if agent_manager.get_session(task_id) is not my_session:
             return
 
-        # 7a. Put back forbidden cleanup writes BEFORE the task becomes
-        # visibly terminal. A caller that sees COMPLETED must never still
-        # read the agent's invalid edit while the finally block restores it.
-        if cleanup_pending is not None:
-            others = knowledge_contract.end_watch(task_id)
-            cleanup_restored = await asyncio.to_thread(
-                knowledge_contract.undo_non_deletions,
-                cleanup_snapshot,
-                others,
-            )
-
-        # 7b. Terminal transition (shared with follow-up path).
+        # 7. Terminal transition (shared with follow-up path).
         await _finalize_terminal_state(task_id, my_session)
 
     except Exception as e:
@@ -335,12 +324,21 @@ async def auto_run_task(task_id: str, store: Store | None):
             async with async_session() as db:
                 task = await db.get(Task, task_id)
                 if task and can_transition(task.status, TaskStatus.FAILED):
+                    # Still pending/queued: the agent never ran, so the
+                    # cause is this machine (CLI or uv missing, the
+                    # workspace not preparable), and it gets a category
+                    # the frontend explains instead of the raw text.
+                    never_ran = task.status in (
+                        TaskStatus.PENDING,
+                        TaskStatus.QUEUED,
+                    )
                     task.status = TaskStatus.FAILED
                     task.error = str(e)
-                    # A typed launch-phase failure (LaunchError) carries
-                    # its own category, so the frontend renders the
-                    # localized sentence instead of the raw text.
-                    task.error_category = getattr(e, 'category', None)
+                    task.error_category = (
+                        launch_error_category(e)
+                        if never_ran
+                        else getattr(e, 'category', None)
+                    )
                     task.updated_at = datetime.now(UTC).isoformat()
                     await db.commit()
                     await event_bus.emit(
@@ -359,49 +357,25 @@ async def auto_run_task(task_id: str, store: Store | None):
             )
     finally:
         if cleanup_pending is not None:
-            # Held to the outcome: any tier file changed by more than
-            # deleting lines — by whatever means — is put back, and the
-            # scope stays owing. Recorded only on COMPLETED: a failed run
-            # (out of credits, a crash) also leaves it owing, so the next
-            # catalog sync runs the cleanup again.
+            # Recorded only on COMPLETED: a failed run (out of credits, a
+            # crash) leaves the scope owing, so the next catalog sync
+            # runs the reorganisation again.
             tier = 'l2' if cleanup_pending == L2_SCOPE else 'l3'
-            restored = cleanup_restored or []
             try:
-                if cleanup_restored is None:
-                    # Early return/error before the normal pre-terminal
-                    # restoration above still gets the same best-effort undo.
-                    others = knowledge_contract.end_watch(task_id)
-                    restored = await asyncio.to_thread(
-                        knowledge_contract.undo_non_deletions,
-                        cleanup_snapshot,
-                        others,
-                    )
-                if restored:
-                    logger.warning(
-                        'Knowledge cleanup %s changed more than lines; '
-                        'restored %s and left the scope owing',
-                        task_id,
-                        ', '.join(str(p) for p in restored),
-                    )
                 cleaned = False
                 async with async_session() as db_kc:
                     t = await db_kc.get(Task, task_id)
-                    if t and t.status == TaskStatus.COMPLETED and not restored:
+                    if t and t.status == TaskStatus.COMPLETED:
                         await knowledge_contract.mark_cleaned(
                             db_kc, cleanup_pending
                         )
                         await db_kc.commit()
                         cleaned = True
-                outcome = (
-                    'cleaned'
-                    if cleaned
-                    else 'restored'
-                    if restored
-                    else 'failed'
+                send_cleanup_finished(
+                    task_id, tier, 'cleaned' if cleaned else 'failed'
                 )
-                send_cleanup_finished(task_id, tier, outcome, len(restored))
             except Exception:
-                send_cleanup_finished(task_id, tier, 'failed', len(restored))
+                send_cleanup_finished(task_id, tier, 'failed')
                 logger.warning(
                     'Recording knowledge cleanup failed for %s',
                     task_id,
@@ -411,19 +385,85 @@ async def auto_run_task(task_id: str, store: Store | None):
             try:
                 async with async_session() as db_cat:
                     t = await db_cat.get(Task, task_id)
-                    if t and t.status == TaskStatus.COMPLETED:
-                        knowledge_sync.cleanup_catalog_backups(catalog_backups)
-                    else:
-                        knowledge_sync.restore_catalogs(catalog_backups)
+                    done = t is not None and t.status == TaskStatus.COMPLETED
+                await asyncio.to_thread(
+                    knowledge_sync.cleanup_catalog_backups
+                    if done
+                    else knowledge_sync.restore_catalogs,
+                    catalog_backups,
+                )
             except Exception:
                 logger.warning(
                     'Catalog backup cleanup failed for %s',
                     task_id,
                     exc_info=True,
                 )
+        # After the old catalog is back (a failed run) or the new one kept:
+        # either way the files may have moved, and the index must match.
+        if catalog_rotation is not None:
+            await _reconcile_catalog_index(task_id, catalog_rotation[0])
         # If this task has a parent waiting on children, check
         # whether all siblings are now terminal.
         await check_parent_after_run(task_id)
+
+
+async def _reconcile_catalog_index(task_id: str, slug: str | None) -> None:
+    """After a catalog run ends — completed or not — make its catalogs
+    index exactly the files on disk (app/workspace/catalog_index.py): a
+    tidy that moved or deleted a file after writing the catalog, a
+    catalog the model left incomplete, or a run that failed halfway
+    after moving files (its old catalog restored), must not hide
+    knowledge from every later task. A store's run reconciles the shared
+    catalog too — it may have appended files there — and then its own,
+    which carries the shared rows."""
+    root = workspace_manager.root
+    if slug is None:
+        async with async_session() as db:
+            t = await db.get(Task, task_id)
+            done = t is not None and t.status == TaskStatus.COMPLETED
+        if done:
+            # The global tidy re-read every correction it was asked to:
+            # record where their shipped targets stand now.
+            await asyncio.to_thread(corrections.record_checked, root)
+    tiers: list[str | None] = [None]
+    if slug is not None:
+        # Its own catalog first, then every other store's: what this run
+        # appended to knowledge/ is a row each of them carries. A store
+        # whose run is still going has its catalog moved aside and is
+        # skipped — its own run reconciles when it ends.
+        others = await asyncio.to_thread(
+            lambda: sorted(
+                p.name
+                for p in (root / 'stores').iterdir()
+                if p.is_dir() and p.name != slug and (p / 'CATALOG.md').exists()
+            )
+            if (root / 'stores').is_dir()
+            else []
+        )
+        tiers += [slug, *others]
+    for tier in tiers:
+        rel = (
+            'knowledge/CATALOG.md'
+            if tier is None
+            else f'stores/{tier}/CATALOG.md'
+        )
+        try:
+            async with agent_files.path_lock(rel):
+                added, dropped = await asyncio.to_thread(
+                    catalog_index.reconcile, root, tier
+                )
+        except Exception:
+            logger.warning('Catalog reconcile failed: %s', rel, exc_info=True)
+            continue
+        if added or dropped:
+            logger.info(
+                'Catalog %s reconciled after %s: +%s -%s',
+                rel,
+                task_id,
+                added,
+                dropped,
+            )
+            await workspace_manager._auto_commit(f'Reconcile {rel}')
 
 
 async def finalize_followup_session(task_id: str, store: Store | None):

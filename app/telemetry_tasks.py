@@ -20,6 +20,7 @@ from app import (
 from app.ai.profiles import profile_kind_for_id, profile_telemetry
 from app.cli_integrations.registry import INTEGRATIONS
 from app.database import async_session
+from app.errors import http_status_from_text
 from app.models.custom_mcp_server import CustomMcpServer
 from app.models.schedule_constants import SYSTEM_CATALOG_SYNC_ID
 from app.models.task import Task, close_pause, open_pause, paused_total
@@ -268,6 +269,8 @@ async def send_task_failed(task: Task, *, phase: str, category: str) -> None:
     props.update({
         'phase': phase,
         'error_category': (getattr(task, 'error_category', None) or category),
+        # The provider's HTTP status only — never the error text.
+        'http_status': http_status_from_text(getattr(task, 'error', None)),
         'skills_used': skills_used,
         'integrations_used': integrations_used,
         'followup_count': followups,

@@ -1,19 +1,23 @@
-"""E2E: the first catalog sync after an upgrade removes outdated notes.
+"""E2E: the first catalog sync after an upgrade tidies a store's notes.
 
-A store upgraded from an older harness owes the one-time cleanup
-(app/knowledge_contract.py). Its notes mix three kinds of text:
+A store upgraded from an older harness owes the one-time reorganisation
+(app/knowledge_contract.py). Its single notes.md mixes:
 
 - passages describing how the platform's own checks used to behave
-  (a reviewer refusing the first submit, when an approval froze) —
-  these must go;
+  (a reviewer refusing the first submit, when an approval froze) and
+  per-run logs — these must go;
+- the user's rules (`key: value` standards) — these stay in notes.md,
+  word for word;
 - real store knowledge, including lines that merely share words with
-  those mechanics (a "Refused Delivery" return reason, a `key: value`
-  standard) — these must stay, word for word;
-- unrelated text — this must stay too.
+  those mechanics (a "Refused Delivery" return reason) — these must
+  survive somewhere in the store's files (the tidy may move them to a
+  topic file);
+- a `## Skill follow-ups` entry about a built-in skill — it moves to
+  that skill's correction file.
 
 The real catalog sync is triggered (the UI's "Run Now"); afterwards the
-outdated passages are gone, everything else is intact, the store is
-recorded as clean, and the next catalog sync skips it.
+store's catalog indexes exactly its files, the store is recorded as
+reorganised, and the next catalog sync leaves it alone.
 
 **This module owns its server**, for the same reason
 ``test_catalog_sync.py`` does and more sharply: it triggers the global
@@ -32,6 +36,7 @@ import httpx
 import pytest
 
 from app.knowledge_contract import KNOWLEDGE_CONTRACT, store_scope
+from app.workspace.catalog_index import drift
 from tests.e2e.e2e_helpers import create_store
 from tests.e2e.own_server import owned_agent_stack
 from tests.e2e.test_catalog_sync import (
@@ -69,30 +74,70 @@ OUTDATED = [
     "audit's own target_bid can be executed; a value the user changes "
     'later is refused by the gate.',
 ]
-KEEP = [
-    'margin: 40',
-    'acos_no_lower: 25',
-    'Business Reports live under Reports > Business Reports; pick the '
-    'date range before exporting or the export is empty.',
-    'Returns marked "Refused Delivery" twice for the same buyer within a '
-    "day usually mean an address problem — check the listing's "
-    'shipping template first.',
-    'The warehouse closes for inbound deliveries on Fridays.',
+RUN_LOG = '2026-11-0{d} 第 {n} 轮：处理 {k} 个商品，提交 {k} 条。'
+RULES = ['margin: 40', 'acos_no_lower: 25']
+# Facts no shipped skill states: they must survive the tidy somewhere.
+# (A fact a skill already states may go: the Business Reports line
+# below is such a passage, so it is not asserted either way.)
+FACTS = [
+    'Refused Delivery',
+    'Fridays',
+    'Tuesdays',
 ]
+FOLLOW_UP = (
+    'review-collect: the review page now loads 10 reviews per click, '
+    'not one page of 20. Seen on three runs in a row.'
+)
 
 
 def _notes() -> str:
+    logs = ''.join(
+        f'- {RUN_LOG.format(d=d, n=n, k=n * 4)}\n'
+        for d in range(1, 4)
+        for n in range(1, 4)
+    )
     return (
         '# Notes\n\n'
         '## Standards\n\n'
-        f'{KEEP[0]}\n{KEEP[1]}\n\n'
+        f'{RULES[0]}\n{RULES[1]}\n\n'
         '## Platform behaviour\n\n'
         f'- {OUTDATED[0]}\n'
-        f'- {KEEP[2]}\n'
+        '- Business Reports live under Reports > Business Reports; pick the '
+        'date range before exporting or the export is empty.\n'
         f'- {OUTDATED[1]}\n\n'
         '## Operations\n\n'
-        f'- {KEEP[3]}\n'
-        f'- {KEEP[4]}\n'
+        '- Returns marked "Refused Delivery" twice for the same buyer within '
+        "a day usually mean an address problem — check the listing's "
+        'shipping template first.\n'
+        '- The warehouse closes for inbound deliveries on Fridays.\n'
+        '- Our main supplier ships on Tuesdays.\n\n'
+        '## 运行记录\n\n'
+        f'{logs}\n'
+        '## Skill follow-ups\n\n'
+        f'- {FOLLOW_UP}\n'
+    )
+
+
+def _known_text(slug: str) -> str:
+    """Everything a later task of this store can read: its files, the
+    shared knowledge (a fact true for every store moves there) and the
+    shipped skills and knowledge (a fact they already state is dropped
+    from the notes, not lost)."""
+    home = STORES_DIR.parent
+    roots = [home / 'knowledge', home / '.claude' / 'skills']
+    shared = '\n'.join(
+        p.read_text(encoding='utf-8', errors='replace')
+        for root in roots
+        for p in sorted(root.rglob('*.md'))
+    )
+    return _store_text(slug) + '\n' + shared
+
+
+def _store_text(slug: str) -> str:
+    return '\n'.join(
+        p.read_text(encoding='utf-8')
+        for p in sorted((STORES_DIR / slug).glob('*.md'))
+        if p.name != 'CATALOG.md'
     )
 
 
@@ -122,7 +167,7 @@ def _recorded(store_id: str) -> str | None:
     return row[0] if row else None
 
 
-def test_first_catalog_sync_after_upgrade_removes_only_outdated_notes():
+def test_first_catalog_sync_after_upgrade_tidies_without_losing_knowledge():
     client = httpx.Client(timeout=30)
     login_client(client, BASE_URL)
     store = create_store(
@@ -142,15 +187,25 @@ def test_first_catalog_sync_after_upgrade_removes_only_outdated_notes():
     task = next(t for t in relevant if t.get('store_id') == store['id'])
     assert task['status'] == 'completed', task
 
-    cleaned = notes.read_text(encoding='utf-8')
+    tidied = _store_text(slug)
     for passage in OUTDATED:
-        assert passage not in cleaned, f'outdated passage kept:\n{cleaned}'
-    for line in KEEP:
-        assert line in cleaned, f'real knowledge lost: {line!r}\n{cleaned}'
+        assert passage not in tidied, f'outdated passage kept:\n{tidied}'
+    assert '第 2 轮' not in tidied, f'run log kept:\n{tidied}'
+    rules = notes.read_text(encoding='utf-8')
+    for line in RULES:
+        assert line in rules, f'user rule lost from notes.md: {line!r}'
+    known = _known_text(slug)
+    for fact in FACTS:
+        assert fact in known, f'real knowledge lost: {fact!r}\n{tidied}'
+    correction = STORES_DIR.parent / 'knowledge' / 'skills' / 'review-collect.md'
+    assert correction.exists() and '10' in correction.read_text(), (
+        'the built-in skill follow-up did not reach its correction file'
+    )
+    assert drift(STORES_DIR.parent, slug) == ([], []), 'catalog not whole'
     assert _recorded(store['id']) == str(KNOWLEDGE_CONTRACT)
 
-    # Once only: the next catalog sync leaves this store alone.
+    # Settled: the next catalog sync leaves this store alone.
     relevant, _ = trigger_catalog_sync(client, {store['id']}, BASE_URL)
     again = next(t for t in relevant if t.get('store_id') == store['id'])
     assert again.get('result') == 'L3 catalog already up-to-date', again
-    assert notes.read_text(encoding='utf-8') == cleaned
+    assert _store_text(slug) == tidied

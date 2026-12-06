@@ -1,0 +1,370 @@
+"""Workflow: after a catalog run, the catalog indexes exactly the files.
+
+Every task finds knowledge through its tier's CATALOG.md. The tidy now
+moves and deletes files, and a weak model may do it in the wrong order
+or write an incomplete catalog twice (the write-time rules are told
+once). Played here as a bad model through the real file endpoints and
+the real ``auto_run_task``; whatever it does, the run must end with no
+file left out of the index and no row pointing at a missing file.
+"""
+
+import asyncio
+import uuid
+
+import pytest
+import pytest_asyncio
+
+from app.models.schedule import Schedule
+from app.models.schedule_constants import (
+    SYSTEM_CATALOG_SYNC_ID,
+    PhaseMode,
+    StalenessCheck,
+)
+from app.models.store import Store
+from app.models.task import Task
+from app.task_runner_auto import auto_run_task
+from app.task_states import TaskStatus
+from app.workspace.catalog_index import drift
+from tests.workflow.conftest import wait_for_task
+from tests.workflow.fake_agent import FakeAgentScenario
+
+pytestmark = pytest.mark.workflow
+
+HEADER = '| File | Relevance | Summary |\n|---|---|---|\n'
+
+
+@pytest_asyncio.fixture
+async def catalog_schedule(override_async_session, admin_user):
+    async with override_async_session() as db:
+        db.add(
+            Schedule(
+                id=SYSTEM_CATALOG_SYNC_ID,
+                title='Update Knowledge Catalogs',
+                schedule_type='days',
+                schedule_time='03:00',
+                interval_value=1,
+                is_active=True,
+                is_system=True,
+                phase_mode=PhaseMode.TWO_PHASE,
+                staleness_check=StalenessCheck.CATALOG,
+                created_by=admin_user.id,
+            )
+        )
+        await db.commit()
+
+
+@pytest_asyncio.fixture
+async def shop(admin_client, mock_workspace, mock_knowledge_sync):
+    r = await admin_client.post('/api/stores', json={'name': 'IndexShop'})
+    store = r.json()
+    slug = store['slug']
+    root = mock_workspace.root
+    (root / 'knowledge').mkdir(exist_ok=True)
+    (root / 'knowledge' / 'CATALOG.md').write_text(HEADER)
+    d = root / 'stores' / slug
+    d.mkdir(parents=True, exist_ok=True)
+    for name in ('notes.md', 'returns.md', 'ads.md'):
+        (d / name).write_text(
+            f'# {name[:-3]} facts\n\nEnough words to be real.\n'
+        )
+    mock_knowledge_sync.stale_overrides[slug] = (False, True)
+    return store
+
+
+def _row(slug, name):
+    return f'| stores/{slug}/{name} |  | {name} facts |\n'
+
+
+def _full_catalog(root, slug):
+    """A catalog a good model would write: every store file, one row."""
+    names = sorted(
+        p.name
+        for p in (root / 'stores' / slug).iterdir()
+        if p.suffix == '.md' and p.name != 'CATALOG.md'
+    )
+    return HEADER + ''.join(_row(slug, n) for n in names)
+
+
+async def _run(override_async_session, store, admin_user, during_run, fake):
+    fake.default_scenario = FakeAgentScenario(
+        result='Tidied and cataloged', skip_plan=True, during_run=during_run
+    )
+    tid = str(uuid.uuid4())
+    async with override_async_session() as db:
+        db.add(
+            Task(
+                id=tid,
+                store_id=store['id'],
+                schedule_id=SYSTEM_CATALOG_SYNC_ID,
+                created_by=admin_user.id,
+                title='Update Knowledge Catalogs',
+                status=TaskStatus.PENDING,
+            )
+        )
+        await db.commit()
+        row = await db.get(Store, store['id'])
+    asyncio.create_task(auto_run_task(tid, row))
+    return tid
+
+
+async def test_a_file_deleted_after_the_catalog_leaves_no_dangling_row(
+    admin_client,
+    install_fake_agent,
+    override_async_session,
+    mock_workspace,
+    catalog_schedule,
+    shop,
+    admin_user,
+):
+    slug = shop['slug']
+
+    async def bad_model(tid):
+        catalog = _full_catalog(mock_workspace.root, slug)
+        r = await admin_client.put(
+            f'/api/workspace/file?path=stores/{slug}/CATALOG.md&task_id={tid}',
+            json={'content': catalog},
+        )
+        assert r.status_code == 200, r.text
+        # ...then, out of order, cuts a file it had indexed.
+        r = await admin_client.delete(
+            f'/api/workspace/file?path=stores/{slug}/returns.md&task_id={tid}'
+        )
+        assert r.status_code == 200, r.text
+
+    tid = await _run(
+        override_async_session,
+        shop,
+        admin_user,
+        bad_model,
+        install_fake_agent,
+    )
+    data = await wait_for_task(admin_client, tid, timeout=15)
+    assert data['status'] == 'completed'
+    assert drift(mock_workspace.root, slug) == ([], [])
+
+
+async def test_a_file_created_after_the_catalog_is_indexed(
+    admin_client,
+    install_fake_agent,
+    override_async_session,
+    mock_workspace,
+    catalog_schedule,
+    shop,
+    admin_user,
+):
+    slug = shop['slug']
+
+    async def bad_model(tid):
+        catalog = _full_catalog(mock_workspace.root, slug)
+        r = await admin_client.put(
+            f'/api/workspace/file?path=stores/{slug}/CATALOG.md&task_id={tid}',
+            json={'content': catalog},
+        )
+        assert r.status_code == 200, r.text
+        r = await admin_client.post(
+            f'/api/workspace/file/append?path=stores/{slug}/fbn-booking.md'
+            f'&task_id={tid}',
+            json={'content': '# FBN booking\n\nThe calendar opens at noon.'},
+        )
+        assert r.status_code == 200, r.text
+
+    tid = await _run(
+        override_async_session,
+        shop,
+        admin_user,
+        bad_model,
+        install_fake_agent,
+    )
+    data = await wait_for_task(admin_client, tid, timeout=15)
+    assert data['status'] == 'completed'
+    assert drift(mock_workspace.root, slug) == ([], [])
+    catalog = (mock_workspace.root / 'stores' / slug / 'CATALOG.md').read_text()
+    assert f'| stores/{slug}/fbn-booking.md |  | FBN booking |' in catalog
+    # The model's own rows are kept as it wrote them.
+    assert _row(slug, 'ads.md') in catalog
+
+
+async def test_an_incomplete_catalog_written_twice_is_completed(
+    admin_client,
+    install_fake_agent,
+    override_async_session,
+    mock_workspace,
+    catalog_schedule,
+    shop,
+    admin_user,
+):
+    """The completeness rule is told once; a second identical write goes
+    through as written — the run must still end with every file indexed."""
+    slug = shop['slug']
+
+    async def bad_model(tid):
+        catalog = HEADER + _row(slug, 'notes.md')
+        url = f'/api/workspace/file?path=stores/{slug}/CATALOG.md&task_id={tid}'
+        first = await admin_client.put(url, json={'content': catalog})
+        assert first.status_code == 400
+        second = await admin_client.put(url, json={'content': catalog})
+        assert second.status_code == 200, second.text
+
+    tid = await _run(
+        override_async_session,
+        shop,
+        admin_user,
+        bad_model,
+        install_fake_agent,
+    )
+    data = await wait_for_task(admin_client, tid, timeout=15)
+    assert data['status'] == 'completed'
+    assert drift(mock_workspace.root, slug) == ([], [])
+
+
+async def test_the_agent_is_told_once_and_fixes_it(
+    admin_client,
+    install_fake_agent,
+    override_async_session,
+    mock_workspace,
+    catalog_schedule,
+    shop,
+    admin_user,
+):
+    """The runtime check: a catalog run that finishes with a broken index
+    is refused once, naming the rows; the agent rewrites the catalog and
+    its next submit goes through."""
+    slug = shop['slug']
+    seen = {}
+
+    async def model_that_listens(tid):
+        url = f'/api/workspace/file?path=stores/{slug}/CATALOG.md&task_id={tid}'
+        r = await admin_client.put(
+            url, json={'content': _full_catalog(mock_workspace.root, slug)}
+        )
+        assert r.status_code == 200, r.text
+        await admin_client.delete(
+            f'/api/workspace/file?path=stores/{slug}/returns.md&task_id={tid}'
+        )
+        first = await admin_client.post(
+            f'/api/tasks/{tid}/result', json={'result': 'Tidied.'}
+        )
+        seen['first'] = (first.status_code, first.text)
+        # Told what is wrong, it rewrites the catalog from the files.
+        await admin_client.put(
+            url, json={'content': _full_catalog(mock_workspace.root, slug)}
+        )
+        second = await admin_client.post(
+            f'/api/tasks/{tid}/result', json={'result': 'Tidied.'}
+        )
+        seen['second'] = second.status_code
+
+    tid = await _run(
+        override_async_session,
+        shop,
+        admin_user,
+        model_that_listens,
+        install_fake_agent,
+    )
+    data = await wait_for_task(admin_client, tid, timeout=15)
+    assert data['status'] == 'completed'
+    status, text = seen['first']
+    assert status == 400
+    assert f'stores/{slug}/returns.md' in text
+    assert 'no longer exists' in text
+    assert seen['second'] == 200
+    assert drift(mock_workspace.root, slug) == ([], [])
+
+
+async def test_a_run_that_fails_halfway_still_leaves_a_whole_index(
+    admin_client,
+    install_fake_agent,
+    override_async_session,
+    mock_workspace,
+    catalog_schedule,
+    shop,
+    admin_user,
+):
+    """Observed live: a store run moved notes into new files, then hit the
+    provider's quota. Its old catalog came back — without the new files."""
+    slug = shop['slug']
+
+    async def model_that_runs_out_of_credit(tid):
+        r = await admin_client.post(
+            f'/api/workspace/file/append?path=stores/{slug}/fbn-booking.md'
+            f'&task_id={tid}',
+            json={'content': '# FBN booking\n\nThe calendar opens at noon.'},
+        )
+        assert r.status_code == 200, r.text
+        await admin_client.delete(
+            f'/api/workspace/file?path=stores/{slug}/returns.md&task_id={tid}'
+        )
+
+    (mock_workspace.root / 'stores' / slug / 'CATALOG.md').write_text(
+        _full_catalog(mock_workspace.root, slug)
+    )
+    install_fake_agent.default_scenario = FakeAgentScenario(
+        skip_plan=True,
+        error_result='API Error: 429 quota exhausted',
+        during_run=model_that_runs_out_of_credit,
+    )
+    tid = str(uuid.uuid4())
+    async with override_async_session() as db:
+        db.add(
+            Task(
+                id=tid,
+                store_id=shop['id'],
+                schedule_id=SYSTEM_CATALOG_SYNC_ID,
+                created_by=admin_user.id,
+                title='Update Knowledge Catalogs',
+                status=TaskStatus.PENDING,
+            )
+        )
+        await db.commit()
+        row = await db.get(Store, shop['id'])
+    asyncio.create_task(auto_run_task(tid, row))
+    data = await wait_for_task(admin_client, tid, timeout=15)
+    assert data['status'] == 'failed'
+    assert drift(mock_workspace.root, slug) == ([], [])
+
+
+async def test_what_one_store_appends_shows_in_every_store_index(
+    admin_client,
+    install_fake_agent,
+    override_async_session,
+    mock_workspace,
+    catalog_schedule,
+    shop,
+    admin_user,
+):
+    """Observed live: eleven store runs in one night; what a later one
+    appended to knowledge/ was missing from the catalogs of the stores
+    that had already finished, until the next night."""
+    root = mock_workspace.root
+    other = root / 'stores' / 'other-shop'
+    other.mkdir(parents=True)
+    (other / 'notes.md').write_text('# Notes\n\nacos_target: 20 and words\n')
+    (other / 'CATALOG.md').write_text(
+        HEADER + '| stores/other-shop/notes.md |  | Rules |\n'
+    )
+    slug = shop['slug']
+
+    async def appends_shared(tid):
+        r = await admin_client.post(
+            '/api/workspace/file/append?path=knowledge/amazon-fees.md'
+            f'&task_id={tid}',
+            json={'content': '# Amazon fees\n\nFee invoices publish late.'},
+        )
+        assert r.status_code == 200, r.text
+        await admin_client.put(
+            f'/api/workspace/file?path=stores/{slug}/CATALOG.md&task_id={tid}',
+            json={'content': _full_catalog(root, slug)},
+        )
+
+    tid = await _run(
+        override_async_session,
+        shop,
+        admin_user,
+        appends_shared,
+        install_fake_agent,
+    )
+    data = await wait_for_task(admin_client, tid, timeout=15)
+    assert data['status'] == 'completed'
+    assert drift(root, None) == ([], [])
+    assert drift(root, slug) == ([], [])
+    assert drift(root, 'other-shop') == ([], [])

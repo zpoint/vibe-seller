@@ -53,6 +53,11 @@ import tempfile
 from app.text_utils import sanitize_text
 from app.utils.json_file import update_json_file
 from app.workspace import skills_tree
+from app.workspace.skill_edit import edit_skill_file_blocking
+from app.workspace.skill_paths import (
+    _check_skill_file_path,
+    _refuse_symlink_escape,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -109,50 +114,6 @@ def derive_skill_slug(skill_md: str) -> str:
     the frontmatter carries no name.
     """
     return skill_slug(parse_yaml_frontmatter(skill_md).get('name') or '')
-
-
-def _check_skill_file_path(rel: str) -> Path:
-    """Validate one relative skill-file path; return its ``Path``.
-
-    Safe-relative only: no absolute paths, no ``..``, no backslashes,
-    nothing empty, and never ``SKILL.md`` (case-insensitively).
-    """
-    if not isinstance(rel, str) or not rel.strip():
-        raise ValueError(f'Invalid skill file path: {rel!r}')
-    p = Path(rel)
-    if (
-        p.is_absolute()
-        or not p.parts
-        or rel.startswith('/')
-        or '\\' in rel
-        or any(part == '..' for part in p.parts)
-        or p.name.lower() == 'skill.md'
-    ):
-        raise ValueError(f'Invalid skill file path: {rel!r}')
-    return p
-
-
-def _refuse_symlink_escape(skill_dir: Path, dest: Path, rel: str) -> Path:
-    """Refuse a write that would follow a symlink out of the skill.
-
-    Custom skill directories may themselves be symlinks (a skill kept
-    in its own repo) — that is fine: ``skill_dir`` is resolved as the
-    base. What must NOT happen is a write through a symlinked
-    COMPONENT (a subdir link) or onto a symlinked FILE that points
-    outside the skill — ``write_bytes`` would follow it and clobber
-    an unrelated file. So: no existing symlink between the skill dir
-    and the destination, and the resolved destination must stay
-    inside the resolved skill dir.
-    """
-    base = skill_dir.resolve()
-    current = skill_dir
-    for part in dest.relative_to(skill_dir).parts[:-1]:
-        current = current / part
-        if current.is_symlink():
-            raise ValueError(f'Skill file path crosses a symlink: {rel!r}')
-    if not dest.resolve().is_relative_to(base):
-        raise ValueError(f'Skill file path escapes the skill: {rel!r}')
-    return dest
 
 
 class SkillsMixin:
@@ -557,6 +518,39 @@ description: {description}
             f'{"Update" if existed else "Create"} skill: {slug}'
         )
         return result
+
+    async def edit_skill_file(
+        self,
+        slug: str,
+        path: str,
+        old_text: str,
+        new_text: str,
+        task_id: str | None = None,
+    ) -> dict:
+        """Replace one passage in a file of a non-built-in skill.
+
+        The agent's way to fix a skill it found wrong (its own, an
+        imported one, or an integration's umbrella skill): the file is
+        changed where every later task reads it, and — when ``task_id``
+        is given — in that task's own copy too, so the agent can run
+        the fix at once. Built-in skills stay read-only: a correction to
+        one lives in ``knowledge/skills/`` (app/workspace/corrections.py).
+        Committed like every workspace change, so it can be undone.
+        """
+        await self.ensure_init()
+        async with skills_tree.hold():
+            rel = await asyncio.to_thread(
+                edit_skill_file_blocking,
+                self.root,
+                self._read_synced_skills(self.root / '.claude' / 'skills'),
+                slug,
+                path,
+                old_text,
+                new_text,
+                task_id,
+            )
+        await self._auto_commit(f'Update skill: {slug} ({rel})')
+        return {'slug': slug, 'path': rel, 'status': 'ok'}
 
     def save_skill_blocking(
         self,

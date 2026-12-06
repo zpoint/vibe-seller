@@ -20,9 +20,12 @@ from fastapi import HTTPException
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai.stop_gates import contradiction_banner, record_attempt
+from app.ai.stop_gates import GateDeny, contradiction_banner, record_attempt
 from app.config import VIBE_SELLER_DIR
 from app.deliverables.gate import check_deliverables
+from app.models.schedule import Schedule
+from app.models.schedule_constants import StalenessCheck
+from app.models.store import Store
 from app.models.task import Task
 from app.routers.tasks_files import (
     resolve_declared_result_path,
@@ -31,6 +34,8 @@ from app.routers.tasks_files import (
 from app.telemetry_events import GateOutcome
 from app.telemetry_harness import send_result_gated
 from app.text_utils import SafeStr
+from app.workspace import catalog_index
+from app.workspace.manager import workspace_manager
 
 
 class SetTaskResultRequest(BaseModel):
@@ -230,7 +235,44 @@ async def gate_denials(
         deny = await asyncio.to_thread(gate.check, final_result, task.id, rules)
         if deny:
             denies.append(deny)
+    deny = await _catalog_index_deny(db, task)
+    if deny:
+        denies.append(deny)
     return denies
+
+
+async def _catalog_index_deny(db: AsyncSession, task: Task) -> GateDeny | None:
+    """A catalog run must leave its catalog indexing exactly its tier's
+    files: a tidy that moved or deleted a file after writing the catalog
+    hides knowledge from every later task. Told once, naming the rows;
+    whatever is left after that the server reconciles when the run ends
+    (app/workspace/catalog_index.py)."""
+    if not task.schedule_id:
+        return None
+    schedule = await db.get(Schedule, task.schedule_id)
+    if not schedule or schedule.staleness_check != StalenessCheck.CATALOG:
+        return None
+    slug = None
+    if task.store_id is not None:
+        store = await db.get(Store, task.store_id)
+        if store is None or not store.slug:
+            return None
+        slug = store.slug
+    problems = await asyncio.to_thread(
+        catalog_index.index_problems, workspace_manager.root, slug
+    )
+    if not problems:
+        return None
+    return GateDeny(
+        gate=catalog_index.GATE,
+        reason=(
+            'The catalog no longer matches the files: every later task '
+            'finds knowledge only through it. Rewrite the catalog so it has '
+            'one row per file and none for a file that is gone:\n- '
+            + '\n- '.join(problems)
+        ),
+        gaps=tuple(problems),
+    )
 
 
 async def apply_round(

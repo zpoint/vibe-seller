@@ -37,7 +37,7 @@ from app.models.store import Store
 from app.models.store_email_link import StoreEmailLink
 from app.models.task import Task
 from app.prompts import (
-    CATALOG_RESTRICTION_PROMPT_L2,
+    CATALOG_TIDY_PROMPT_L2,
     DESIGN_SYSTEM_PROMPT,
     DESIGN_SYSTEM_PROMPT_AUTO,
     WAITING_INSTRUCTION_PROMPT,
@@ -49,7 +49,6 @@ from app.task_runner import (
     TaskHeader,
     build_system_extra,
 )
-from app.task_runner_context import detect_language_hint
 
 pytestmark = pytest.mark.unit
 
@@ -764,7 +763,7 @@ class TestDesignTask:
             header=TaskHeader.DESIGN,
             store_emails=TEST_EMAILS,
         )
-        assert 'Phase 5' in bundle.system_extra
+        assert 'Phase 3 — Plan Output' in bundle.system_extra
         assert 'ExitPlanMode' in bundle.system_extra
 
     @pytest.mark.asyncio
@@ -826,7 +825,7 @@ class TestExecuteWithPlan:
             store_emails=TEST_EMAILS,
         )
         assert 'ExitPlanMode' not in bundle.system_extra
-        assert '## Phase 5' not in bundle.system_extra
+        assert '## Phase 3 — Plan Output' not in bundle.system_extra
 
 
 class TestWokenTask:
@@ -870,7 +869,7 @@ class TestChatTask:
 
 class TestCatalogSync:
     @pytest.mark.asyncio
-    async def test_catalog_restriction(
+    async def test_store_run_tidies_its_store(
         self, _patch_async_session, catalog_task, store
     ):
         bundle = await build_system_extra(
@@ -879,21 +878,31 @@ class TestCatalogSync:
             header=TaskHeader.AUTO,
             store_emails=TEST_EMAILS,
         )
-        # L3 prompt contains <slug> which gets rendered, so
-        # check for a substring that survives render_prompt()
-        assert 'regenerating ONLY the L3 store catalog' in bundle.system_extra
+        sys = bundle.system_extra
+        assert "You keep this tier's knowledge useful" in sys
+        assert f'stores/{store.slug}/' in sys
+        assert 'stores/<slug>/' not in sys.split('## Phase 1')[0]
+        # The store run appends to shared knowledge, never edits it.
+        assert 'cannot edit or delete there' in sys
 
     @pytest.mark.asyncio
-    async def test_catalog_run_skips_knowledge_upkeep(
+    async def test_a_catalog_run_gets_no_browser_mail_or_language(
         self, _patch_async_session, catalog_task, store
     ):
+        """It only reads and writes knowledge files; the files keep the
+        language they are in."""
         bundle = await build_system_extra(
             catalog_task,
             store,
             header=TaskHeader.AUTO,
             store_emails=TEST_EMAILS,
         )
-        assert 'skip "Keeping knowledge correct"' in bundle.system_extra
+        sys = bundle.system_extra
+        assert WAITING_INSTRUCTION_PROMPT not in sys
+        assert BROWSER_FAILURE_RULES_PROMPT not in sys
+        assert '## BROWSER' not in sys
+        assert 'seller@example.com' not in sys
+        assert 'Respond in' not in sys
 
     @pytest.mark.asyncio
     async def test_no_skill_creation_instructions(
@@ -907,34 +916,38 @@ class TestCatalogSync:
             store_emails=TEST_EMAILS,
         )
         sys = bundle.system_extra.lower()
-        assert 'create a skill' not in sys
-        assert 'write to stores/' not in sys
+        assert 'do not launch subagents or create skills' in sys
 
 
 class TestCatalogSyncL2:
-    """L2 (no-store) catalog sync uses the L2 restriction prompt."""
+    """L2 (no-store) catalog sync tidies shared knowledge."""
 
     @pytest.mark.asyncio
-    async def test_l2_restriction(self, _patch_async_session, catalog_l2_task):
+    async def test_l2_tidy(self, _patch_async_session, catalog_l2_task):
         bundle = await build_system_extra(
             catalog_l2_task,
             None,
             header=TaskHeader.AUTO,
         )
-        assert CATALOG_RESTRICTION_PROMPT_L2 in bundle.system_extra
+        assert CATALOG_TIDY_PROMPT_L2 in bundle.system_extra
 
     @pytest.mark.asyncio
-    async def test_catalog_run_skips_knowledge_upkeep(
-        self,
-        _patch_async_session,
-        catalog_l2_task,
+    async def test_a_changed_skill_names_its_correction(
+        self, _patch_async_session, catalog_l2_task, monkeypatch
     ):
+        monkeypatch.setattr(
+            'app.task_runner.knowledge_sync.corrections_to_recheck',
+            lambda: ['knowledge/skills/review-collect.md'],
+        )
         bundle = await build_system_extra(
             catalog_l2_task,
             None,
             header=TaskHeader.AUTO,
         )
-        assert 'skip "Keeping knowledge correct"' in bundle.system_extra
+        assert (
+            'Corrections to re-check: `knowledge/skills/review-collect.md`'
+            in bundle.system_extra
+        )
 
 
 class TestPromptOrdering:
@@ -1083,13 +1096,9 @@ class TestPlanOnlyBlock:
             header=TaskHeader.DESIGN,
         )
         assert (
-            'Write the entire plan in the same language' in bundle.system_extra
+            'Write the plan in the language the user wrote the task in'
+            in bundle.system_extra
         )
-        assert 'this rule is hard' in bundle.system_extra
-        # No hardcoded language names in this bullet (intentionally).
-        # The generic detect_language_hint above provides the soft
-        # "respond in Chinese/English" nudge; this bullet is the hard
-        # lock and trusts the LLM to detect language from task text.
 
     @pytest.mark.asyncio
     async def test_requires_exit_plan_mode_bullet(
@@ -1234,25 +1243,39 @@ class TestSideDutiesNeverPrecedeTheDeliverable:
             assert 'write nothing and end the turn' in flat
 
 
-def test_language_hint_threatens_nothing_the_server_does_not_do():
-    """The language hint is an INSTRUCTION, not a check.
+class TestStoreTaskKnowledge:
+    @pytest.mark.asyncio
+    async def test_a_store_task_reads_rules_and_the_catalog_not_every_note(
+        self, _patch_async_session, task, store
+    ):
+        """Every store task used to read the whole notes.md (one grew to
+        166 KB); topic files are found through the catalog."""
+        bundle = await build_system_extra(
+            task, store, header=TaskHeader.AUTO, store_emails=TEST_EMAILS
+        )
+        sys = bundle.system_extra
+        assert 'notes.md, logistics.md' not in sys
+        assert (
+            'read STORE.md and notes.md (the rules the user set)'
+            in ' '.join(sys.split())
+        )
 
-    It used to claim the server "will reject results whose prose is
-    < 85% Chinese/English" at ``set_task_result``. No such check exists
-    anywhere in the codebase, and a prompt that invents enforcement
-    teaches the agent that the rest of the prompt is negotiable too.
-    The instruction (respond in the user's language, table cells
-    included) stays; the fabricated penalty goes.
-    """
-    zh = detect_language_hint('店铺广告周报', '分析上周所有 campaign')
-    en = detect_language_hint('Weekly ad audit', 'check spend')
-    for hint in (zh, en):
-        lowered = hint.lower()
-        assert '85%' not in hint
-        assert 'reject' not in lowered
-        assert 'enforce' not in lowered
-        assert 'set_task_result' not in hint
-    # The real instruction survives, with its real reason.
-    assert 'Chinese (中文)' in zh
-    assert 'Recommendation column' in zh
-    assert 'Respond in English' in en
+    @pytest.mark.asyncio
+    async def test_every_task_is_told_where_corrections_live(
+        self, _patch_async_session, task, store
+    ):
+        bundle = await build_system_extra(
+            task, store, header=TaskHeader.AUTO, store_emails=TEST_EMAILS
+        )
+        assert '## Corrections to shipped knowledge' in bundle.system_extra
+        assert 'knowledge/skills/<skill>.md' in bundle.system_extra
+
+    @pytest.mark.asyncio
+    async def test_no_language_hint(self, _patch_async_session, task, store):
+        """The agent answers in the user's language unprompted (verified
+        live across languages); a hint keyed on 'has Chinese' told an
+        Arabic or Russian user's agent to answer in English."""
+        bundle = await build_system_extra(
+            task, store, header=TaskHeader.AUTO, store_emails=TEST_EMAILS
+        )
+        assert 'Respond in' not in bundle.system_extra

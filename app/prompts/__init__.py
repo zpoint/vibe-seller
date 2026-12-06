@@ -64,63 +64,73 @@ DUAL_BROWSER_PROMPT: str = _load('dual_browser.md')
 TICKTICK_TOOLS_PROMPT: str = _load('ticktick_tools.md')
 WORKSPACE_ASSISTANT_PROMPT: str = _load('workspace_assistant.md')
 VISION_SETUP_BREADCRUMB: str = _load('vision_setup_breadcrumb.md')
-CATALOG_RESTRICTION_PROMPT_L2: str = (
-    'You are regenerating ONLY the L2 global catalog '
-    '(knowledge/CATALOG.md). Do not launch subagents, create '
-    'skills, or write any file other than the catalog, and skip '
-    '"Keeping knowledge correct" below: this run edits nothing '
-    'else.'
-)
-CATALOG_RESTRICTION_PROMPT_L3: str = (
-    'You are regenerating ONLY the L3 store catalog '
-    '(stores/<slug>/CATALOG.md). Do not modify '
-    'knowledge/CATALOG.md, launch subagents, create skills, or '
-    'write any file other than the catalog, and skip "Keeping '
-    'knowledge correct" below: this run edits nothing else.'
-)
 
 
-# Replaces the catalog restriction, once per scope, after an upgrade
-# that changes the harness (app/knowledge_contract.py) — one rule for
-# what this run may write, instead of a "write nothing else" followed
-# by an exception. The server refuses a write in this run that adds or
-# rewords a line, or touches a file outside the tier.
-def _catalog_cleanup_prompt(catalog: str, files: str, also: str) -> str:
+# The nightly tidy (app/knowledge_contract.py): each catalog run first
+# brings its tier in line with "Keeping knowledge correct" — the ONE
+# statement of where knowledge goes — then rebuilds the catalog. No
+# deletion-only rule and no restore: the agent decides, and the
+# workspace history undoes a wrong cut.
+def _tidy_prompt(tier: str, tier_rule: str) -> str:
     return (
-        f'You are regenerating the catalog {catalog}, after a one-time '
-        f'cleanup of the notes it lists. Do not launch subagents{also} '
-        'or create skills; skip "Keeping knowledge correct" below.\n\n'
-        'Cleanup first: this app was upgraded. Notes written before may '
-        'describe how the platform itself checked or reviewed work — a '
-        'review pass or reviewer subagent, what a gate refused, when an '
-        'approval froze, freshness or completeness checks, which file a '
-        'check reads. The skills now describe that behaviour, so these '
-        'descriptions are outdated and mislead later tasks. In this '
-        f"tier's own files — {files} — delete exactly those passages "
-        'and nothing else. Keep store facts, business rules, standards '
-        'the user stated (`key: value` lines), page paths, and UI and '
-        'data gotchas for the marketplaces.\n\n'
-        'Remove them with vibe_seller_delete_workspace_lines — the line '
-        'ranges as numbered when you read the file — rather than '
-        'rewriting it. Only lines in this tier can be removed, and after '
-        'the run the server puts back any file changed some other way. '
-        'Write no other file. Then build the catalog with '
-        'vibe_seller_write_workspace_file, and list in your result each '
-        'file you changed and what you removed.'
+        "You keep this tier's knowledge useful, then rebuild its "
+        f'catalog. This tier: {tier}. Do not launch subagents or create '
+        'skills.\n\n'
+        'Every later task reads these files before it works, so every '
+        'line is paid for by every task. Read each file and bring the '
+        'tier in line with "Keeping knowledge correct" below: each fact '
+        'stated once, in the file where it belongs, holding only what a '
+        'task needs on its first try. That means:\n'
+        '- Remove what that section keeps out, and anything a skill or '
+        '`knowledge/project/` file already says. Remove only what you can '
+        'name as one of those; a passage you are unsure about stays. Dated '
+        'per-run entries are run logs wherever they sit, even in a file '
+        'whose own heading asks for one per run.\n'
+        '- Move each passage to the file it belongs in, merge '
+        'duplicates, and shorten long passages without losing a fact. '
+        'A file left with nothing of its own is deleted with '
+        'vibe_seller_delete_workspace_file.\n'
+        "- In `notes.md`, keep the user's rules and standards word for "
+        'word, and move everything else out.\n'
+        '- A note that says a skill is wrong is a correction: it moves to '
+        "the built-in skill's correction file, or is fixed in a skill that "
+        'is not built-in (vibe_seller_edit_skill). It goes only when the '
+        'skill already says the same.\n'
+        f'{tier_rule}\n\n'
+        'You decide what goes. The workspace is versioned, so a wrong '
+        'cut can be undone. List in your result what you moved, merged '
+        'and removed. Then build the catalog as the task describes.'
     )
 
 
-CATALOG_CLEANUP_PROMPT_L2: str = _catalog_cleanup_prompt(
-    'knowledge/CATALOG.md (L2, global)',
-    'files under knowledge/, except knowledge/project/ (read-only)',
-    '',
+CATALOG_TIDY_PROMPT_L2: str = _tidy_prompt(
+    'knowledge/ (knowledge/project/ is shipped and read-only)',
+    '- A correction file named under "Corrections to re-check" below: '
+    'its skill or project file changed since this tier was last tidied. '
+    'Where the shipped file now addresses the same point, it is the '
+    'newer word, so delete that correction; keep the rest.',
 )
-CATALOG_CLEANUP_PROMPT_L3: str = _catalog_cleanup_prompt(
-    'stores/<slug>/CATALOG.md (L3, this store)',
-    'files under stores/<slug>/; shared knowledge/ files are cleaned '
-    'by the global run, not this one',
-    ', modify anything under knowledge/',
+CATALOG_TIDY_PROMPT_L3: str = _tidy_prompt(
+    'stores/<slug>/',
+    '- A fact that holds for every store goes to `knowledge/` with '
+    'vibe_seller_append_workspace_file: this run cannot edit or delete '
+    'there, and the global run tidies what you add. A correction to a '
+    'built-in skill goes to its correction file the same way.',
 )
+
+# Added once per scope after an upgrade that changed where knowledge
+# goes (KNOWLEDGE_CONTRACT).
+CATALOG_REORG_PROMPT: str = (
+    '\n\nThis is the first tidy since an upgrade changed where '
+    'knowledge goes. Notes used to collect in one `notes.md` per store; '
+    'split them into topic files now, and tidy as you go: a passage that '
+    'is a run log or a result, or that a skill already says, does not '
+    'move — it goes. A `## Skill follow-ups` entry about a built-in skill '
+    "moves to that skill's correction file (append); one about any other "
+    'skill is fixed in that skill (vibe_seller_edit_skill); an entry the '
+    'skill already covers is dropped.'
+)
+
 
 # The result format both catalog sync prompts point to. One source so
 # the L2/L3 prompts and the server-side gate (catalog_validation)

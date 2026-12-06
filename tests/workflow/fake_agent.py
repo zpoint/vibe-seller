@@ -6,6 +6,7 @@ by conftest to use the test DB).
 """
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import json
@@ -124,6 +125,10 @@ class FakeAgentScenario:
     park_exit_delay: float = 0.0
     # Or hold the "stopping" window open until the test sets this.
     park_exit_gate: asyncio.Event | None = None
+    # What the "agent" does to the workspace while it runs — an async
+    # callable given the task id (e.g. writes through the real file
+    # endpoints, as a model's tool calls would). Runs before the result.
+    during_run: Callable[[str], Awaitable[None]] | None = None
 
 
 ANSWERED_PREFIX = 'The operator answered your earlier AskUserQuestion:'
@@ -514,6 +519,9 @@ class FakeAgent(AIAgentBackend):
             # Signal that work has begun
             if my_session:
                 my_session.started.set()
+
+            if scenario.during_run is not None:
+                await scenario.during_run(task_id)
 
             if simulate_failure:
                 # Skip plan/execute work — exit fast, mimicking the

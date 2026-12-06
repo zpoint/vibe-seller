@@ -31,6 +31,7 @@ import { parseNav, settingsTabToSlug, listTarget, scheduleTarget, taskTarget } f
 import { resolveLanding } from './lib/landing'
 import { useTaskOpener } from './hooks/useTaskOpener'
 import { useTaskActions } from './hooks/useTaskActions'
+import { useSurveyMoment } from './hooks/useSurveyMoment'
 import { api, uploadTaskAttachment } from './api'
 import { createStore as createStoreHandler } from './handlers/createStore'
 import { triggerSchedule as triggerScheduleHandler } from './handlers/triggerSchedule'
@@ -255,6 +256,7 @@ export default function App() {
   // Roll the session forward on activity and bounce to login on idle
   // expiry — only meaningful when auth is on (otherwise never 401s).
   useSessionKeepalive(authChecked && !!currentUser && authRequired)
+  useSurveyMoment(authChecked && !!currentUser, appView, selectedTask?.id)
 
   // Mobile: device Back closes the nav drawer. Task/schedule detail are
   // routes now, so their Back is handled by the router.

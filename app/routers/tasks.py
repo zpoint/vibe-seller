@@ -4,7 +4,7 @@ import json
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.claude_backend_manager import agent_manager
@@ -91,6 +91,30 @@ def _tasks_with_creator(
         resp.created_by_name = names.get(t.created_by, 'admin')
         out.append(resp)
     return out
+
+
+@router.get('/mine/active')
+async def my_active_task_count(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """How many of the signed-in user's own tasks are still in progress.
+
+    The frontend asks before offering a survey: someone with a task
+    running is working, not browsing.
+    """
+    active = (
+        TaskStatus.PENDING,
+        TaskStatus.QUEUED,
+        TaskStatus.DESIGNING,
+        TaskStatus.RUNNING,
+    )
+    count = await db.scalar(
+        select(func.count())
+        .select_from(Task)
+        .where(Task.created_by == user.id, Task.status.in_(active))
+    )
+    return {'count': int(count or 0)}
 
 
 @router.get('', response_model=list[TaskResponse])

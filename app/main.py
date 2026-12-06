@@ -220,6 +220,11 @@ async def lifespan(app: FastAPI):
     # leave a staging dir behind for the next task workspace to pick up.
     skills_sync.sweep_staging()
     knowledge_sync.sweep_staging()
+    # A catalog run moves the old catalog aside while it rebuilds; a
+    # server stopped mid-run would leave every task without one.
+    restored = knowledge_sync.restore_orphaned_catalogs()
+    if restored:
+        logger.info('Restored catalogs after an interrupted run: %s', restored)
     # The earlier Google Workspace switch (a personal gws) is retired
     # before any task copies the skills tree.
     async with async_session() as db:

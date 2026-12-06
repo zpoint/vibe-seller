@@ -29,6 +29,7 @@ import httpx
 
 from app.config import KNOWLEDGE_REPO_URL
 from app.sync import github as github_probe
+from app.workspace import corrections
 from app.workspace.fs_walk import safe_stat, tolerant_rglob
 from app.workspace.manager import VIBE_SELLER_DIR
 
@@ -477,8 +478,13 @@ class KnowledgeSyncManager:
         knowledge_dir = VIBE_SELLER_DIR / 'knowledge'
         l2_cat = knowledge_dir / 'CATALOG.md'
         l2_stat = safe_stat(l2_cat)
+        # A shipped skill or project file that changed after the last
+        # tidy may now cover what its correction says: the global run
+        # re-reads that correction (app/workspace/corrections.py).
         l2_stale = (
-            l2_stat is None or self._max_mtime(knowledge_dir) > l2_stat.st_mtime
+            l2_stat is None
+            or self._max_mtime(knowledge_dir) > l2_stat.st_mtime
+            or bool(corrections.changed_targets(VIBE_SELLER_DIR))
         )
 
         l3_stale = False
@@ -495,52 +501,97 @@ class KnowledgeSyncManager:
         return l2_stale, l3_stale
 
     @staticmethod
+    def corrections_to_recheck() -> list[str]:
+        """Correction files whose shipped target changed since the global
+        tidy last checked them — what the global tidy re-reads."""
+        return corrections.changed_targets(VIBE_SELLER_DIR)
+
+    @staticmethod
     def rotate_catalogs(
         store_slug: str | None = None,
         *,
         l2_stale: bool = True,
         l3_stale: bool = True,
-    ) -> dict[str, tuple[Path, str]]:
-        """Delete stale catalogs, keep content in memory.
+        task_id: str = 'manual',
+    ) -> dict[str, tuple[Path, Path]]:
+        """Move stale catalogs aside while a catalog run rebuilds them.
 
-        Returns ``{'l2': (path, content), 'l3': ...}`` so
-        callers can restore on failure.  Files are fully
-        removed — the agent cannot discover them.
+        The old catalog is MOVED to ``data/catalog-backups/<task>/`` —
+        on disk, outside the agent's tree, so the agent cannot read it
+        and a server restart mid-run cannot lose it
+        (:func:`restore_orphaned_catalogs` puts it back at boot).
+        Returns ``{'l2': (catalog, backup), ...}``.
 
-        Only deletes catalogs that are actually stale to
-        avoid racing with concurrent per-store tasks.
+        Only stale catalogs move, to avoid racing with concurrent
+        per-store tasks.
         """
-        saved: dict[str, tuple[Path, str]] = {}
+        saved: dict[str, tuple[Path, Path]] = {}
+        wanted: list[tuple[str, Path]] = []
         if l2_stale:
-            knowledge_dir = VIBE_SELLER_DIR / 'knowledge'
-            l2 = knowledge_dir / 'CATALOG.md'
-            if l2.exists():
-                saved['l2'] = (l2, l2.read_text(encoding='utf-8'))
-                l2.unlink()
-
+            wanted.append(('l2', VIBE_SELLER_DIR / 'knowledge' / 'CATALOG.md'))
         if store_slug and l3_stale:
-            store_dir = VIBE_SELLER_DIR / 'stores' / store_slug
-            l3 = store_dir / 'CATALOG.md'
-            if l3.exists():
-                saved['l3'] = (l3, l3.read_text(encoding='utf-8'))
-                l3.unlink()
-
+            wanted.append((
+                'l3',
+                VIBE_SELLER_DIR / 'stores' / store_slug / 'CATALOG.md',
+            ))
+        for tier, catalog in wanted:
+            if not catalog.exists():
+                continue
+            backup = _backup_dir(task_id) / f'{tier}.md'
+            backup.parent.mkdir(parents=True, exist_ok=True)
+            (backup.parent / f'{tier}.path').write_text(
+                str(catalog), encoding='utf-8'
+            )
+            shutil.copy2(catalog, backup)
+            catalog.unlink()
+            saved[tier] = (catalog, backup)
         return saved
 
     @staticmethod
-    def restore_catalogs(
-        saved: dict[str, tuple[Path, str]],
-    ) -> None:
-        """Restore catalogs from memory on agent failure."""
-        for path, content in saved.values():
-            if not path.exists():
-                path.write_text(content, encoding='utf-8')
+    def restore_catalogs(saved: dict[str, tuple[Path, Path]]) -> None:
+        """Put the old catalogs back when the run did not complete."""
+        for catalog, backup in saved.values():
+            if not catalog.exists() and backup.exists():
+                catalog.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(backup, catalog)
+        _drop_backups(saved)
 
     @staticmethod
-    def cleanup_catalog_backups(
-        saved: dict[str, tuple[Path, str]],
-    ) -> None:
-        """No-op: content was in memory, nothing to clean."""
+    def cleanup_catalog_backups(saved: dict[str, tuple[Path, Path]]) -> None:
+        """Drop the backups of a run that completed."""
+        _drop_backups(saved)
+
+    @staticmethod
+    def restore_orphaned_catalogs() -> list[Path]:
+        """Boot: put back every catalog a run moved aside and never
+        finished with (the server stopped mid-run). Returns the restored
+        catalog paths; a catalog that exists again is left alone."""
+        root = VIBE_SELLER_DIR / 'data' / 'catalog-backups'
+        restored: list[Path] = []
+        if not root.is_dir():
+            return restored
+        for run in root.iterdir():
+            for marker in run.glob('*.path'):
+                backup = marker.with_suffix('.md')
+                try:
+                    catalog = Path(marker.read_text(encoding='utf-8').strip())
+                    if not catalog.exists() and backup.exists():
+                        catalog.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(backup, catalog)
+                        restored.append(catalog)
+                except OSError:
+                    logger.warning('Cannot restore catalog from %s', backup)
+            shutil.rmtree(run, ignore_errors=True)
+        return restored
+
+
+def _backup_dir(task_id: str) -> Path:
+    return VIBE_SELLER_DIR / 'data' / 'catalog-backups' / task_id
+
+
+def _drop_backups(saved: dict[str, tuple[Path, Path]]) -> None:
+    for _catalog, backup in saved.values():
+        shutil.rmtree(backup.parent, ignore_errors=True)
 
 
 # Singleton

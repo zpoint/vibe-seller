@@ -73,15 +73,8 @@ def send_ad_task_declared(
     _send(TelemetryEvent.AD_TASK_DECLARED, props)
 
 
-def send_cleanup_finished(
-    task_id: str, tier: str, outcome: str, restored_count: int
-) -> None:
+def send_cleanup_finished(task_id: str, tier: str, outcome: str) -> None:
     _send(
         TelemetryEvent.KNOWLEDGE_CLEANUP_FINISHED,
-        {
-            'task_id': task_id,
-            'tier': tier,
-            'outcome': outcome,
-            'restored_file_count': restored_count,
-        },
+        {'task_id': task_id, 'tier': tier, 'outcome': outcome},
     )

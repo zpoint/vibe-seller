@@ -36,6 +36,14 @@ class SkillCreateRequest(BaseModel):
     origin_url: str = ''
 
 
+class SkillFileEditRequest(BaseModel):
+    """Replace one passage in one file of a non-built-in skill."""
+
+    path: str
+    old_text: str
+    new_text: str
+
+
 class SkillSaveRequest(BaseModel):
     """Upsert a user-space skill: full SKILL.md + optional bundles.
 

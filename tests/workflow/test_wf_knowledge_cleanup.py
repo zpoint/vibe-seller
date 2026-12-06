@@ -1,16 +1,19 @@
-"""Workflow: the one-time knowledge cleanup rides the catalog sync.
+"""Workflow: the nightly tidy and the reorganisation after an upgrade.
 
-After an upgrade that leaves notes describing old platform mechanics
+After an upgrade that changes where knowledge goes
 (app/knowledge_contract.py), each catalog task whose scope owes the
-cleanup gets one extra instruction and runs even if its catalog is
-current. Pinned here, through the real ``auto_run_task``:
+reorganisation gets one extra instruction and runs even if its catalog
+is current. Pinned here, through the real ``auto_run_task``:
 
 - it runs ONCE: after a completed run the scope is recorded and the
   next catalog sync neither re-runs nor re-instructs it;
 - a failed run (e.g. the provider is out of credits) records nothing,
   so the next catalog sync runs it again — until one succeeds;
 - scopes are independent: one store failing does not re-run the others;
-- while a scope owes it, the task's note writes may only delete lines.
+- what a catalog run may write: its own tier freely (rewrites
+  included), shared knowledge only by appending from a store's run,
+  correction files only under a shipped target's name, and one
+  knowledge file deleted — never a system file.
 """
 
 import asyncio
@@ -20,7 +23,6 @@ import pytest
 import pytest_asyncio
 
 from app import knowledge_contract
-from app.config import VIBE_SELLER_DIR
 from app.models.app_settings import AppSettings
 from app.models.schedule import Schedule
 from app.models.schedule_constants import (
@@ -30,7 +32,7 @@ from app.models.schedule_constants import (
 )
 from app.models.store import Store
 from app.models.task import Task
-from app.prompts import CATALOG_DESC_L3, CATALOG_RESTRICTION_PROMPT_L3
+from app.prompts import CATALOG_DESC_L3, CATALOG_REORG_PROMPT
 from app.task_runner_auto import auto_run_task
 from app.task_states import TaskStatus
 from tests.workflow.conftest import real_sleep, wait_for_task
@@ -39,11 +41,8 @@ from tests.workflow.fake_agent import FakeAgentScenario
 pytestmark = pytest.mark.workflow
 
 UP_TO_DATE = 'L3 catalog already up-to-date'
-CLEANUP_LINE = 'after a one-time cleanup of the notes it lists'
-# The everyday restriction forbids writing notes; a cleanup run must
-# not carry it next to the cleanup's permission (no contradiction).
-FORBID_LINE = 'write any file other than the catalog'
-assert FORBID_LINE in CATALOG_RESTRICTION_PROMPT_L3
+CLEANUP_LINE = 'first tidy since an upgrade changed where'
+assert CLEANUP_LINE in CATALOG_REORG_PROMPT
 
 
 @pytest_asyncio.fixture
@@ -150,7 +149,6 @@ async def test_runs_once_then_never_again(
         prompt = install_fake_agent.get_calls(
             task_id=first[s['id']], action='run'
         )[0].system_extra
-        assert FORBID_LINE not in prompt
         assert f'stores/{s["slug"]}/' in prompt
         assert 'stores/<slug>/' not in prompt
 
@@ -248,7 +246,7 @@ async def test_no_floor_owes_nothing(
     assert install_fake_agent.get_calls(action='run') == []
 
 
-class TestCleanupWritesOnlyDelete:
+class TestCatalogRunWrites:
     NOTE = (
         '# Notes\n\n'
         'margin: 40\n'
@@ -256,7 +254,7 @@ class TestCleanupWritesOnlyDelete:
         'Seller Central reports live under Reports > Business Reports.\n'
     )
 
-    async def _cleanup_task(self, session_maker, admin_client, admin_user):
+    async def _catalog_task(self, session_maker, admin_client, admin_user):
         r = await admin_client.post('/api/stores', json={'name': 'WriteStore'})
         store = r.json()
         tid = str(uuid.uuid4())
@@ -279,7 +277,7 @@ class TestCleanupWritesOnlyDelete:
         assert r.status_code == 200, r.text
         return tid, path
 
-    async def test_deleting_the_outdated_passage_lands(
+    async def test_a_rewrite_of_its_own_tier_lands(
         self,
         admin_client,
         override_async_session,
@@ -288,52 +286,35 @@ class TestCleanupWritesOnlyDelete:
         upgraded,
         admin_user,
     ):
-        tid, path = await self._cleanup_task(
+        """The tidy moves, merges and rewords — the old deletion-only rule
+        refused exactly this."""
+        tid, path = await self._catalog_task(
             override_async_session, admin_client, admin_user
-        )
-        cleaned = self.NOTE.replace(
-            'The first submit is refused by the reviewer; that is normal.\n',
-            '',
         )
         r = await admin_client.put(
             f'/api/workspace/file?path={path}&task_id={tid}',
-            json={'content': cleaned},
+            json={'content': '# Notes\n\nmargin: 40\n'},
+        )
+        assert r.status_code == 200, r.text
+        topic = path.replace('notes.md', 'seller-central.md')
+        r = await admin_client.post(
+            f'/api/workspace/file/append?path={topic}&task_id={tid}',
+            json={'content': 'Reports live under Reports > Business Reports.'},
         )
         assert r.status_code == 200, r.text
 
-    async def test_adding_or_rewording_is_refused(
+    async def test_a_store_run_only_appends_to_shared_knowledge(
         self,
         admin_client,
         override_async_session,
         mock_workspace,
         catalog_schedule,
-        upgraded,
         admin_user,
     ):
-        tid, path = await self._cleanup_task(
+        tid, _path = await self._catalog_task(
             override_async_session, admin_client, admin_user
         )
-        reworded = self.NOTE.replace('margin: 40', 'margin: 30')
-        r = await admin_client.put(
-            f'/api/workspace/file?path={path}&task_id={tid}',
-            json={'content': reworded},
-        )
-        assert r.status_code == 400
-        assert 'margin: 30' in r.text
-
-    async def test_a_store_run_cannot_edit_shared_knowledge(
-        self,
-        admin_client,
-        override_async_session,
-        mock_workspace,
-        catalog_schedule,
-        upgraded,
-        admin_user,
-    ):
-        tid, _path = await self._cleanup_task(
-            override_async_session, admin_client, admin_user
-        )
-        shared = 'knowledge/notes.md'
+        shared = 'knowledge/amazon-reports.md'
         r = await admin_client.put(
             f'/api/workspace/file?path={shared}', json={'content': self.NOTE}
         )
@@ -343,7 +324,16 @@ class TestCleanupWritesOnlyDelete:
             json={'content': '# Notes\n'},
         )
         assert r.status_code == 400
-        assert 'another tier' in r.text
+        assert 'append' in r.text
+        r = await admin_client.post(
+            f'/api/workspace/file/append?path={shared}&task_id={tid}',
+            json={'content': 'Holds for every store.'},
+        )
+        assert r.status_code == 200, r.text
+        r = await admin_client.delete(
+            f'/api/workspace/file?path={shared}&task_id={tid}'
+        )
+        assert r.status_code == 400
 
     async def test_other_writers_are_unaffected(
         self,
@@ -354,7 +344,7 @@ class TestCleanupWritesOnlyDelete:
         upgraded,
         admin_user,
     ):
-        _tid, path = await self._cleanup_task(
+        _tid, path = await self._catalog_task(
             override_async_session, admin_client, admin_user
         )
         r = await admin_client.put(
@@ -364,38 +354,45 @@ class TestCleanupWritesOnlyDelete:
         assert r.status_code == 200, r.text
 
 
-async def test_an_edit_made_around_the_tool_is_put_back(
-    admin_client,
-    install_fake_agent,
-    override_async_session,
-    mock_knowledge_sync,
-    catalog_schedule,
-    upgraded,
-    admin_user,
-):
-    """Observed live: a run rewrote a note with a shell script instead of
-    the write tool, so the endpoint's check never saw it, and it left
-    half-sentences behind. The run's outcome is checked: the note is put
-    back and the store stays owing, so the next catalog sync retries."""
-    r = await admin_client.post('/api/stores', json={'name': 'AroundStore'})
-    store = r.json()
-    notes = VIBE_SELLER_DIR / 'stores' / store['slug'] / 'notes.md'
-    notes.parent.mkdir(parents=True, exist_ok=True)
-    original = TestCleanupWritesOnlyDelete.NOTE
-    notes.write_text(original, encoding='utf-8')
+class TestAgentDeletesAKnowledgeFile:
+    async def test_a_topic_file_goes_and_a_system_file_stays(
+        self, admin_client, mock_workspace
+    ):
+        tid = str(uuid.uuid4())
+        for path in (
+            'stores/del-shop/old-topic.md',
+            'stores/del-shop/notes.md',
+        ):
+            r = await admin_client.put(
+                f'/api/workspace/file?path={path}', json={'content': 'x\n'}
+            )
+            assert r.status_code == 200, r.text
+        r = await admin_client.delete(
+            '/api/workspace/file'
+            f'?path=stores/del-shop/old-topic.md&task_id={tid}'
+        )
+        assert r.status_code == 200, r.text
+        r = await admin_client.delete(
+            f'/api/workspace/file?path=stores/del-shop/notes.md&task_id={tid}'
+        )
+        assert r.status_code == 400
+        assert 'system files' in r.text
+        r = await admin_client.delete(
+            f'/api/workspace/file?path=stores/del-shop&task_id={tid}'
+        )
+        assert r.status_code == 400
 
-    install_fake_agent.default_scenario = FakeAgentScenario(
-        result='Cleaned and cataloged', skip_plan=True, complete_delay=1.0
-    )
-    t = await _fire(override_async_session, [store], admin_user.id)
-    await real_sleep(0.3)  # the run is in progress
-    notes.write_text(
-        original.replace('margin: 40', 'margin: 4'), encoding='utf-8'
-    )
-    data = await wait_for_task(admin_client, t[store['id']], timeout=10)
-    assert data['status'] == 'completed'
-    assert notes.read_text(encoding='utf-8') == original
-    assert await _owes(override_async_session, store['id'])
+    async def test_a_correction_must_name_a_shipped_target(
+        self, admin_client, mock_workspace
+    ):
+        tid = str(uuid.uuid4())
+        r = await admin_client.post(
+            '/api/workspace/file/append'
+            f'?path=knowledge/skills/no-such-skill.md&task_id={tid}',
+            json={'content': 'The skill says X; the page shows Y.'},
+        )
+        assert r.status_code == 400
+        assert 'built-in skill' in r.text
 
 
 class TestDeleteLines:
@@ -403,7 +400,7 @@ class TestDeleteLines:
     attempt and the cleanup looped. The delete tool names line ranges and
     the server removes them — nothing to retype."""
 
-    NOTE = TestCleanupWritesOnlyDelete.NOTE  # 5 lines
+    NOTE = TestCatalogRunWrites.NOTE  # 5 lines
 
     async def _note(self, admin_client, path):
         r = await admin_client.put(
@@ -445,7 +442,7 @@ class TestDeleteLines:
         )
         assert r.status_code == 400
 
-    async def test_a_store_cleanup_cannot_delete_shared_lines(
+    async def test_a_store_run_cannot_delete_shared_lines(
         self,
         admin_client,
         override_async_session,
@@ -454,7 +451,7 @@ class TestDeleteLines:
         upgraded,
         admin_user,
     ):
-        tid, _ = await TestCleanupWritesOnlyDelete()._cleanup_task(
+        tid, _ = await TestCatalogRunWrites()._catalog_task(
             override_async_session, admin_client, admin_user
         )
         shared = 'knowledge/notes.md'
@@ -464,55 +461,4 @@ class TestDeleteLines:
             json={'line_count': 5, 'ranges': [[4, 4]]},
         )
         assert r.status_code == 400
-        assert 'another tier' in r.text
-
-
-class TestTheEndpointNotesWhoWrote:
-    """The restore leaves alone what another writer touched, and that
-    list is only as good as the write endpoints' record of WHO wrote: a
-    write carrying the cleanup's own task id is its own, one carrying
-    another task's is somebody else's."""
-
-    NOTE = TestCleanupWritesOnlyDelete.NOTE  # 5 lines
-
-    async def test_write_and_delete_lines_record_the_writer(
-        self, admin_client, mock_workspace
-    ):
-        path = 'stores/wire-store/notes.md'
-        r = await admin_client.put(
-            f'/api/workspace/file?path={path}', json={'content': self.NOTE}
-        )
-        assert r.status_code == 200, r.text
-
-        mine = uuid.uuid4().hex
-        knowledge_contract.watch_writes(mine)
-        r = await admin_client.put(
-            f'/api/workspace/file?path={path}&task_id={mine}',
-            json={'content': self.NOTE},
-        )
-        assert r.status_code == 200, r.text
-        r = await admin_client.post(
-            f'/api/workspace/file/delete-lines?path={path}&task_id={mine}',
-            json={'line_count': 5, 'ranges': [[4, 4]]},
-        )
-        assert r.status_code == 200, r.text
-        assert knowledge_contract.end_watch(mine) == set()
-
-        knowledge_contract.watch_writes(mine)
-        other = uuid.uuid4().hex
-        for spelling in (
-            path,
-            f'./{path}',
-            'stores//wire-store/notes.md',
-            f'{mock_workspace.root}/{path}',
-        ):
-            r = await admin_client.put(
-                f'/api/workspace/file?path={spelling}&task_id={other}',
-                json={'content': self.NOTE},
-            )
-            assert r.status_code == 200, (spelling, r.text)
-        # One FILE, however it was spelled: the shield the restore reads
-        # has to name it, not the string the writer sent.
-        assert knowledge_contract.end_watch(mine) == {
-            (mock_workspace.root / path).resolve()
-        }
+        assert 'append' in r.text

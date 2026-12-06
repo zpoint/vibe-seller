@@ -19,11 +19,13 @@ time in :func:`app.scheduler.cron.add_schedule_job`:
 import asyncio
 from datetime import UTC, datetime
 import logging
+import time
 import uuid
 
 from sqlalchemy import select
 
 from app import knowledge_contract
+from app.ai import ai_readiness
 from app.ai.profiles import resolve_schedule_profile
 from app.config import DEFAULT_USER_ID
 from app.database import async_session
@@ -161,6 +163,12 @@ async def run_fanout_job(
         plan_mode, saved_plan, saved_plan_version = fire_plan(sched)
         two_phase = sched.phase_mode == PhaseMode.TWO_PHASE
         is_catalog = sched.staleness_check == StalenessCheck.CATALOG
+        if is_catalog and not await ai_readiness.ai_ready():
+            # No AI set up yet: every catalog run would fail on auth,
+            # every night. Skip until the user sets one up.
+            logger.info('Catalog sync %s skipped: no AI set up', schedule_id)
+            send_fire_skipped(schedule_id, None, reason='ai_not_ready')
+            return
         schedule_type = sched.schedule_type
         phase_mode_value = sched.phase_mode
         resolved_profile = await resolve_schedule_profile(sched, db)
@@ -463,25 +471,53 @@ async def _run_l2_phase(
     # execution, including catalog rotation/restore.
     await task_queue_scheduler.submit(l2_task_id, None)
 
-    # Poll until terminal state (max 10 min)
-    for _ in range(600):
-        await asyncio.sleep(1)
-        async with async_session() as db:
-            t = await db.get(Task, l2_task_id)
-            if t and t.status in (
-                TaskStatus.COMPLETED,
-                TaskStatus.FAILED,
-            ):
-                break
-
-    async with async_session() as db:
-        l2_task = await db.get(Task, l2_task_id)
-    if not l2_task or l2_task.status != TaskStatus.COMPLETED:
+    status, error = await _await_l2(l2_task_id)
+    if status != TaskStatus.COMPLETED:
+        send_fire_skipped(schedule_id, None, reason='l2_failed')
         raise RuntimeError(
-            f'L2 catalog sync failed: '
-            f'status={l2_task.status if l2_task else "missing"}, '
-            f'error={l2_task.error if l2_task else "task not found"}'
+            f'L2 catalog sync failed: status={status}, error={error}'
         )
+
+
+# How long the global run may take once it STARTS (a first tidy of a
+# large knowledge tier can run for an hour), and how long it may wait
+# for an agent slot before that: a long store task can hold every slot
+# for hours, and the wait is not the run failing. Both end before the
+# next night's fire, so the fanout job (max one instance) never blocks
+# tomorrow's.
+L2_RUN_LIMIT_S = 3 * 3600
+L2_QUEUE_LIMIT_S = 18 * 3600
+_L2_POLL_S = 5
+_now = time.monotonic
+
+
+async def _await_l2(task_id: str) -> tuple[str, str | None]:
+    """Wait for the global catalog run; its final (status, error).
+
+    The run's own limit counts from when it started, not from when it
+    was submitted: measured from submission, a run that waited for a
+    slot was declared failed while it still sat in the queue, and that
+    night's store runs never happened.
+    """
+    submitted = _now()
+    started: float | None = None
+    while True:
+        await asyncio.sleep(_L2_POLL_S)
+        async with async_session() as db:
+            t = await db.get(Task, task_id)
+        if t is None:
+            return 'missing', 'task not found'
+        if t.status in (TaskStatus.COMPLETED, TaskStatus.FAILED):
+            return t.status, t.error
+        now = _now()
+        if t.status in (TaskStatus.PENDING, TaskStatus.QUEUED):
+            if now - submitted > L2_QUEUE_LIMIT_S:
+                return t.status, 'never got an agent slot'
+            continue
+        if started is None:
+            started = now
+        if now - started > L2_RUN_LIMIT_S:
+            return t.status, 'still running past the run limit'
 
 
 async def create_manual_trigger_task(schedule: Schedule, created_by, db):

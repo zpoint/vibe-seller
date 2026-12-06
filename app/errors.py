@@ -41,7 +41,32 @@ FALLBACK_PATTERNS = [
         re.compile(r'overloaded|over.?capacity', re.IGNORECASE),
         'overloaded',
     ),
+    (
+        re.compile(
+            r'context.?window|context.?length|prompt is too long'
+            r'|maximum context|too many tokens',
+            re.IGNORECASE,
+        ),
+        'context_limit',
+    ),
 ]
+
+# What the CLI reports for an API error it does not recognise. The
+# first such event decides a run's category while it streams; when the
+# run ends, the final error text usually says more (observed: "unknown"
+# over "API Error: 400 … context window exceeds limit"), so
+# :func:`terminal_error_category` lets the text decide over these.
+_GENERIC_CATEGORIES = frozenset({'unknown', 'server_error'})
+
+_HTTP_STATUS_RE = re.compile(r'API Error:\s*(\d{3})\b')
+
+
+def http_status_from_text(text: str | None) -> int | None:
+    """The HTTP status in a CLI ``API Error: <code> …`` line, if any.
+
+    Telemetry sends this number, never the text around it."""
+    m = _HTTP_STATUS_RE.search(text or '')
+    return int(m.group(1)) if m else None
 
 
 def categorize_error_text(text: str) -> str | None:
@@ -124,9 +149,9 @@ def terminal_error_category(
         NOT_LOGGED_IN_MARKER
     ):
         return NOT_LOGGED_IN_CATEGORY
-    if current:
+    if current and current not in _GENERIC_CATEGORIES:
         return current
-    return categorize_error_text(result_text or '')
+    return categorize_error_text(result_text or '') or current
 
 
 class LaunchError(RuntimeError):
@@ -140,3 +165,22 @@ class LaunchError(RuntimeError):
     stream/agent failure: the model was never contacted."""
 
     category = 'env_prepare_failed'
+
+
+def launch_error_category(exc: BaseException) -> str:
+    """The category of a run that failed before its agent ever ran.
+
+    The model was never contacted, so the cause is this machine: the
+    agent CLI or ``uv`` missing, or the task workspace not preparable.
+    A typed :class:`LaunchError` keeps its own category.
+    """
+    category = getattr(exc, 'category', None)
+    if category:
+        return category
+    if isinstance(exc, FileNotFoundError):
+        missing = str(exc.filename or exc).lower()
+        if 'claude' in missing:
+            return 'launch_cli_missing'
+        if re.search(r'(^|[/\\])uv(\.exe)?$', missing) or "'uv'" in str(exc):
+            return 'launch_uv_missing'
+    return 'launch_failed'

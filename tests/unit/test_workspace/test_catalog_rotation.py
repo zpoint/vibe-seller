@@ -124,9 +124,9 @@ class TestRotateCatalogs:
         # Files removed — agent can't see them
         assert not (knowledge / 'CATALOG.md').exists()
         assert not (store / 'CATALOG.md').exists()
-        # Content preserved in memory
-        assert saved['l2'][1] == 'l2 content'
-        assert saved['l3'][1] == 'l3 content'
+        # Content kept on disk, outside the agent's tree
+        assert saved['l2'][1].read_text() == 'l2 content'
+        assert saved['l3'][1].read_text() == 'l3 content'
 
     def test_rotate_no_catalog_is_noop(self, workspace):
         saved = KnowledgeSyncManager.rotate_catalogs('no-store')
@@ -174,18 +174,23 @@ class TestRotateCatalogs:
 class TestRestoreCatalogs:
     def test_restore_writes_content_back(self, workspace):
         knowledge = workspace / 'knowledge'
-        cat = knowledge / 'CATALOG.md'
-
-        KnowledgeSyncManager.restore_catalogs({'l2': (cat, 'original content')})
-        assert cat.read_text() == 'original content'
+        (knowledge / 'CATALOG.md').write_text('original content')
+        saved = KnowledgeSyncManager.rotate_catalogs(
+            None, l2_stale=True, l3_stale=False
+        )
+        KnowledgeSyncManager.restore_catalogs(saved)
+        assert (knowledge / 'CATALOG.md').read_text() == 'original content'
 
     def test_restore_skips_if_new_exists(self, workspace):
         """Don't overwrite a catalog the agent wrote."""
         knowledge = workspace / 'knowledge'
         cat = knowledge / 'CATALOG.md'
+        cat.write_text('old content')
+        saved = KnowledgeSyncManager.rotate_catalogs(
+            None, l2_stale=True, l3_stale=False
+        )
         cat.write_text('agent wrote this')
-
-        KnowledgeSyncManager.restore_catalogs({'l2': (cat, 'old content')})
+        KnowledgeSyncManager.restore_catalogs(saved)
         assert cat.read_text() == 'agent wrote this'
 
 
@@ -271,9 +276,14 @@ class TestCatalogDescContracts:
 
 
 class TestCleanupBackups:
-    def test_cleanup_is_noop(self, workspace):
-        """In-memory approach has nothing to clean up."""
+    def test_cleanup_drops_the_backup(self, workspace):
+        """A completed run's backup is removed from disk."""
         knowledge = workspace / 'knowledge'
-        cat = knowledge / 'CATALOG.md'
-        # Should not raise
-        KnowledgeSyncManager.cleanup_catalog_backups({'l2': (cat, 'content')})
+        (knowledge / 'CATALOG.md').write_text('content')
+        saved = KnowledgeSyncManager.rotate_catalogs(
+            None, l2_stale=True, l3_stale=False
+        )
+        backup = saved['l2'][1]
+        assert backup.exists()
+        KnowledgeSyncManager.cleanup_catalog_backups(saved)
+        assert not backup.exists()
