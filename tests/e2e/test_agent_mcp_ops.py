@@ -64,6 +64,7 @@ PROFILE_ENV = {
     'ANTHROPIC_BASE_URL': 'https://api.acme.example/anthropic',
     'ANTHROPIC_MODEL': 'acme-large',
     'ANTHROPIC_AUTH_TOKEN': 'sk-mcp-e2e-secret-1234',
+    'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '200000',
 }
 
 

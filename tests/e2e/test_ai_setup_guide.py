@@ -199,7 +199,8 @@ def test_with_a_model_as_default_no_dialog(page: Page, new_user):
             body: JSON.stringify({id, name: 'Test model', env: {
                 ANTHROPIC_BASE_URL: 'http://127.0.0.1:9/anthropic',
                 ANTHROPIC_AUTH_TOKEN: 'sk-e2e',
-                ANTHROPIC_MODEL: 'test-model'}})});
+                ANTHROPIC_MODEL: 'test-model',
+                CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000'}})});
         if (!post.ok) throw new Error('create ' + post.status);
         const def = await fetch(`/api/profiles/${id}/set-default`, {
             method: 'PATCH', credentials: 'include'});
