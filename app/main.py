@@ -58,7 +58,6 @@ from app.routers.email_accounts import router as email_accounts_router
 from app.routers.profiles import router as profiles_router
 from app.routers.schedule_review import router as schedule_review_router
 from app.routers.schedules import router as schedules_router
-from app.routers.screenshots import router as screenshots_router
 from app.routers.secrets import router as secrets_router
 from app.routers.skill_uploads import router as skill_uploads_router
 from app.routers.sse import router as sse_router
@@ -468,7 +467,6 @@ app.include_router(task_mailboxes_router)
 app.include_router(telemetry_router)
 app.include_router(browser_router)
 app.include_router(sse_router)
-app.include_router(screenshots_router)
 app.include_router(secrets_router)
 app.include_router(attachments_router)
 app.include_router(workspace_router)

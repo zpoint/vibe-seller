@@ -174,12 +174,9 @@ See `CLAUDE.md` for Claude Code conventions and workflows. See `DESIGN.md` for t
 | GET | `/api/tasks/:id` | Get task detail |
 | POST | `/api/tasks/:id/retry` | Retry a failed task |
 | POST | `/api/tasks/:id/agent/stop` | Stop running agent |
-| POST | `/api/tasks/:id/wake` | Wake a waiting task (optional `{message}`) |
-| GET | `/api/tasks/:id/steps` | Get task steps |
 | GET | `/api/tasks/:id/messages` | Agent chat history |
 | POST | `/api/tasks/:id/messages` | Send message to agent |
 | POST | `/api/tasks/:id/questions/answer` | Answer agent question |
-| GET | `/api/screenshots/:id` | Serve screenshot image |
 | GET | `/api/schedules?store_id=` | List schedules (filter by store) |
 | POST | `/api/schedules` | Create a recurring schedule |
 | GET | `/api/schedules/:id` | Get schedule detail |
@@ -241,8 +238,8 @@ curl -X POST http://localhost:7777/api/tasks/<TASK_ID>/start
 # Check task status
 curl http://localhost:7777/api/tasks/<TASK_ID>
 
-# Get task steps with screenshots
-curl http://localhost:7777/api/tasks/<TASK_ID>/steps
+# Get the task's conversation
+curl http://localhost:7777/api/tasks/<TASK_ID>/messages
 
 # Listen to SSE events
 curl -N http://localhost:7777/api/sse
@@ -289,7 +286,7 @@ curl -N http://localhost:7777/api/sse
 - Schedule CRUD API with pause/resume/trigger, sub-tab UI (One-time / Scheduled)
 - Email account management with Fernet-encrypted passwords
 - IMAP auto-discovery for common providers (163, Gmail, QQ, Outlook, Yahoo, etc.)
-- Store-email linking with watermark-based incremental polling
+- Store-email linking; each mailbox syncs incrementally from its own watermark
 - Email context auto-injected into agent prompts for linked stores
 - Persistent Chrome profiles via `--user-data-dir` per store (`~/.vibe-seller/browser_profiles/`)
 - Dual browser for Ziniao stores: auxiliary Chrome session with persistent profile for non-seller-center URLs

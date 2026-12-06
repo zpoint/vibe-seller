@@ -23,27 +23,6 @@ def schedule_event_props(schedule: Schedule) -> dict:
     }
 
 
-def send_schedule_created(schedule: Schedule) -> None:
-    telemetry.send(
-        TelemetryEvent.SCHEDULE_CREATED,
-        schedule_event_props(schedule),
-    )
-
-
-def send_schedule_updated(schedule: Schedule) -> None:
-    telemetry.send(
-        TelemetryEvent.SCHEDULE_UPDATED,
-        schedule_event_props(schedule),
-    )
-
-
-def send_schedule_deleted(schedule: Schedule) -> None:
-    telemetry.send(
-        TelemetryEvent.SCHEDULE_DELETED,
-        schedule_event_props(schedule),
-    )
-
-
 def send_schedule_fired(
     schedule_id: str | None,
     *,

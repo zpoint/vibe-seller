@@ -44,7 +44,6 @@ const STATE_ACCENT: Record<SchedulePlanStatus, string> = {
   pending_approval: 'border-l-amber-500 bg-amber-50/60',
   ready: 'border-l-green-500 bg-green-50/40',
   planning: 'border-l-indigo-500 bg-indigo-50/40',
-  stale: 'border-l-orange-500 bg-orange-50/40',
   failed: 'border-l-red-500 bg-red-50/40',
   none: 'border-l-amber-500 bg-amber-50/40',
 }
@@ -53,7 +52,6 @@ const STATUS_PILL: Record<SchedulePlanStatus, string> = {
   pending_approval: 'bg-amber-200 text-amber-900',
   ready: 'bg-green-100 text-green-800',
   planning: 'bg-indigo-100 text-indigo-800',
-  stale: 'bg-orange-100 text-orange-800',
   failed: 'bg-red-100 text-red-800',
   none: 'bg-amber-100 text-amber-800',
 }
@@ -320,9 +318,9 @@ export function SchedulePlanPanel({
         </div>
       )}
 
-      {/* The approved plan (or the stale prior one), collapsed by
-      default — it can be long. User clicks to expand. */}
-      {planText && (status === 'ready' || status === 'stale' || revising) && (
+      {/* The approved plan, collapsed by default — it can be long.
+      User clicks to expand. */}
+      {planText && (status === 'ready' || revising) && (
         <div className="border-t border-gray-100">
           <button
             onClick={() => setPlanExpanded(v => !v)}
@@ -344,11 +342,6 @@ export function SchedulePlanPanel({
             {revising && (
               <span className="text-[10px] text-gray-500">
                 {t('schedules.plan.approvedHeading')}
-              </span>
-            )}
-            {status === 'stale' && (
-              <span className="text-[10px] text-orange-700">
-                {t('schedules.planStatus.stale')}
               </span>
             )}
           </button>
@@ -537,7 +530,7 @@ function renderCta({
       </button>
     )
   }
-  if (status === 'stale' || status === 'failed') {
+  if (status === 'failed') {
     return (
       <button
         onClick={onReplan}
@@ -545,9 +538,7 @@ function renderCta({
         className="px-3 py-1.5 text-xs rounded font-medium bg-orange-600 text-white hover:bg-orange-700 disabled:opacity-50"
         data-testid="plan-replan"
       >
-        {status === 'failed'
-          ? t('schedules.plan.tryAgain')
-          : t('schedules.plan.replan')}
+        {t('schedules.plan.tryAgain')}
       </button>
     )
   }

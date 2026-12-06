@@ -99,8 +99,6 @@ describe('in-app settings links in an agent message', () => {
           }]}
           todoItems={[]}
           task={makeTask({ status: 'failed' })}
-          steps={[]}
-          screenshots={{}}
           pendingQuestions={null}
           selectedAnswers={{}}
           otherInputs={{}}

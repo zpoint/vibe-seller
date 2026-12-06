@@ -20,7 +20,7 @@ import { ModeSwitch } from '../components/ModeSwitch'
 import { SubtaskList } from '../components/SubtaskList'
 import { MobileMenuButton } from '../components/MobileMenuButton'
 import { getUI, hasProgressingTask } from '../taskStates'
-import type { Task, TaskStep, AgentMessage, TodoItem, AuthUser, Profile, Schedule, Store, ConversationItem, StagedAttachment } from '../types'
+import type { Task, AgentMessage, TodoItem, AuthUser, Profile, Schedule, Store, ConversationItem, StagedAttachment } from '../types'
 import { TaskUsageMeter } from '../components/TaskUsageMeter'
 import { TaskOpenState, TranscriptLoading } from '../components/TaskOpenState'
 import { TaskErrorNote } from '../components/TaskErrorNote'
@@ -47,9 +47,6 @@ export interface TasksViewProps {
   onRetryTaskLoad?: () => void
   /** Leave a task that is opening or failed to open (back to its list). */
   onLeaveTaskLoad?: () => void
-  steps: TaskStep[]
-  screenshots: Record<string, string>
-  logs: string[]
   agentMessages: AgentMessage[]
   todoItems: TodoItem[]
   pendingQuestions: { request_id: string; questions: { header?: string; question: string; options?: { label: string; description?: string }[] }[] } | null
@@ -124,9 +121,6 @@ export function TasksView({
   taskLoad = null,
   onRetryTaskLoad,
   onLeaveTaskLoad,
-  steps,
-  screenshots,
-  logs,
   agentMessages,
   todoItems,
   pendingQuestions,
@@ -202,7 +196,6 @@ export function TasksView({
     () => hasProgressingTask(scheduleTasks),
     [scheduleTasks],
   )
-  const logsEndRef = useRef<HTMLDivElement>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const [debugCopied, setDebugCopied] = useState(false)
   const [descExpanded, setDescExpanded] = useState(false)
@@ -620,8 +613,6 @@ export function TasksView({
                   items={conversationItems}
                   todoItems={todoItems}
                   task={selectedTask}
-                  steps={steps}
-                  screenshots={screenshots}
                   pendingQuestions={pendingQuestions}
                   selectedAnswers={selectedAnswers}
                   otherInputs={otherInputs}
@@ -642,16 +633,6 @@ export function TasksView({
                 />
               )}
 
-              {/* Logs */}
-              {logs.length > 0 && (
-                <div className="mt-6">
-                  <h3 className="text-sm font-semibold text-gray-600 mb-2">Logs</h3>
-                  <div className="bg-gray-900 text-green-400 rounded-lg p-3 text-xs font-mono max-h-48 overflow-y-auto">
-                    {logs.map((log, i) => <div key={i}>{log}</div>)}
-                    <div ref={logsEndRef} />
-                  </div>
-                </div>
-              )}
               </div>
             </div>
 

@@ -9,7 +9,7 @@ caller keeps full access (the web UI is untouched).
 
 Also the endpoint-level pins that need the real HTTP + DB stack:
 M8 (a batch item that dies inside a transaction must not poison the
-session for the next item), M5 (the ``limit: {}`` INVALID_PARAMS) and
+session for the next item), M5 (the ``limit: {}`` refusal) and
 M3 (the batch cap).
 """
 
@@ -23,6 +23,7 @@ from app.agent_mcp.registry import ToolDef
 import app.agent_mcp.router  # noqa: F401 — loads the submodule
 from app.agent_mcp.router import MAX_BATCH_ITEMS
 from tests.workflow import test_wf_api_tokens
+from tests.workflow.test_wf_agent_mcp import schema_refusal
 
 _mint = test_wf_api_tokens._mint  # noqa: PLC2701 — shared mint helper
 
@@ -185,9 +186,7 @@ class TestEndpointLevelGuards:
                 },
             },
         )
-        body = r.json()
-        assert body['error']['code'] == -32602
-        assert 'limit' in body['error']['message']
+        assert 'limit' in schema_refusal(r)
 
     async def test_an_oversized_batch_is_one_clear_error(self, admin_client):
         batch = [

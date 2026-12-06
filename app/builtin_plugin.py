@@ -45,7 +45,6 @@ from app.browser.chrome import CHROME_VENDOR, ChromeBackend
 from app.browser.winchrome import WINCHROME_VENDOR, WinChromeBackend
 from app.browser.ziniao import ZINIAO_VENDOR, ZiniaoBackend
 from app.plugins import ExtensionContext, Plugin
-from app.routers.yuehulian import router as yuehulian_compat_router
 
 
 class BuiltinPlugin(Plugin):
@@ -120,7 +119,3 @@ class BuiltinPlugin(Plugin):
         ctx.register_browser_backend(
             'hubstudio', HubStudioBackend, HUBSTUDIO_VENDOR
         )
-        # The /api/yuehulian compat aliases (see app/routers/yuehulian.py)
-        # are a vendor contribution: mounting them here keeps main.py
-        # vendor-neutral. They go away with that compat route.
-        ctx.register_router(yuehulian_compat_router)

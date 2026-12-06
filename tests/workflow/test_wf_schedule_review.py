@@ -129,7 +129,7 @@ class TestWhatAFireRuns:
         assert task.status == 'planned'
 
     @pytest.mark.parametrize(
-        'plan_status', ['planning', 'pending_approval', 'failed', 'stale']
+        'plan_status', ['planning', 'pending_approval', 'failed', 'none']
     )
     async def test_no_approved_plan_never_fires(
         self, admin_client, install_fake_agent, plan_status

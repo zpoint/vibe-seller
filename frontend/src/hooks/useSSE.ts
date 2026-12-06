@@ -32,8 +32,6 @@ interface UseSSEParams {
   showAllTasks?: boolean
   setTasks: React.Dispatch<React.SetStateAction<Task[]>>
   setSelectedTask: React.Dispatch<React.SetStateAction<Task | null>>
-  setSteps: React.Dispatch<React.SetStateAction<import('../types').TaskStep[]>>
-  setScreenshots: React.Dispatch<React.SetStateAction<Record<string, string>>>
   setAgentMessages: React.Dispatch<React.SetStateAction<AgentMessage[]>>
   setTodoItems: React.Dispatch<React.SetStateAction<TodoItem[]>>
   setConversationItems: React.Dispatch<React.SetStateAction<ConversationItem[]>>
@@ -41,7 +39,6 @@ interface UseSSEParams {
   setSelectedAnswers: React.Dispatch<React.SetStateAction<Record<string, string>>>
   setOtherInputs: React.Dispatch<React.SetStateAction<Record<string, string>>>
   setShowOtherInput: React.Dispatch<React.SetStateAction<Record<string, boolean>>>
-  setLogs: React.Dispatch<React.SetStateAction<string[]>>
   questionBannerRef: React.RefObject<HTMLDivElement | null>
   setScheduleTasks?: React.Dispatch<React.SetStateAction<Task[]>>
   loadScheduleTasks?: () => void
@@ -59,8 +56,6 @@ export function useSSE({
   showAllTasks = false,
   setTasks,
   setSelectedTask,
-  setSteps,
-  setScreenshots,
   setAgentMessages,
   setTodoItems,
   setConversationItems,
@@ -68,7 +63,6 @@ export function useSSE({
   setSelectedAnswers,
   setOtherInputs,
   setShowOtherInput,
-  setLogs,
   questionBannerRef,
   setScheduleTasks,
   loadScheduleTasks,
@@ -222,21 +216,6 @@ export function useSSE({
           if (setScheduleTasks) setScheduleTasks(prev => patchById(prev, data.task_id, apply))
           setSelectedTask(prev => prev && prev.id === data.task_id ? { ...prev, ...patch } : prev)
           return
-        }
-        if (data.type === 'task_steps_created') {
-          setSelectedTask(prev => {
-            if (prev && prev.id === data.task_id) setSteps(data.steps.map((s: Record<string, unknown>) => ({ ...s, screenshot_id: null, error: null, started_at: null, completed_at: null, action_type: 'navigate' })))
-            return prev
-          })
-        }
-        if (data.type === 'step_update') {
-          setSteps(prev => prev.map(s => s.id === data.step_id ? { ...s, status: data.status, screenshot_id: data.screenshot_id || s.screenshot_id, error: data.error || s.error } : s))
-          if (data.screenshot_b64) {
-            setScreenshots(prev => ({ ...prev, [data.step_id]: data.screenshot_b64 }))
-          }
-        }
-        if (data.type === 'task_log') {
-          setLogs(prev => [...prev, `[${data.log_type}] ${data.content}`])
         }
         if (data.type === 'task_message') {
           // Invariant: a task emitting session messages is actively
@@ -600,15 +579,12 @@ export function useSSE({
         // approved, changed, failed, or invalidated. Without these the
         // left-panel badge (ScheduleList.PlanStatusBadge), the
         // SchedulePlanPanel and the top approval banner (which refetches
-        // when `schedules` reloads) remain stale. `schedule_plan_timeout`
-        // is the retired name of `schedule_plan_failed`.
+        // when `schedules` reloads) remain stale.
         if (
           data.type === 'schedule_plan_pending_approval' ||
           data.type === 'schedule_plan_ready' ||
           data.type === 'schedule_plan_changed' ||
-          data.type === 'schedule_plan_failed' ||
-          data.type === 'schedule_plan_timeout' ||
-          data.type === 'schedule_plan_stale'
+          data.type === 'schedule_plan_failed'
         ) {
           loadSchedulesRef.current?.()
           loadScheduleTasksRef.current?.()

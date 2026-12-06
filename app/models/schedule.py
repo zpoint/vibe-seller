@@ -63,11 +63,6 @@ class Schedule(Base):
     staleness_check: Mapped[str | None] = mapped_column(
         String(32), nullable=True, default=None
     )  # StalenessCheck enum or None
-    # Retired: the post-task reflection phase is gone. Still mapped so
-    # inserts satisfy the NOT NULL column existing databases carry.
-    skip_reflection: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False
-    )
     # Run a fanout batch's per-store children ONE AT A TIME, in store
     # order, instead of all at once. Every store on the machine shares
     # one anti-detect client, and two stores driving the same portal at

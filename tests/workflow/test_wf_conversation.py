@@ -568,8 +568,9 @@ class TestRetryConversation:
             ('pending_approval', None),
             ('failed', None),
             ('none', None),
-            # Legacy: a stale row's text belongs to an older prompt.
-            ('stale', '# Old prompt plan'),
+            # No approved plan: text left in `plan` belongs to an older
+            # prompt (what a pre-upgrade 'stale' row migrates to).
+            ('none', '# Old prompt plan'),
         ],
     )
     async def test_retry_without_an_approved_plan_is_refused(

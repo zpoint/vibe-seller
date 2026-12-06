@@ -4,8 +4,8 @@
 Real HTTP → the real route handlers; the agent is the FakeAgent. What
 these pin:
 
-* ``get_task_log`` pages the step log and carries the conversation —
-  the "debug log" an operator asked for;
+* ``get_task_log`` pages every conversation message of a run — the
+  "debug log" an operator asked for, the same messages the UI shows;
 * ``task_files`` lists, reads (inline text / URL+blob) and hands out
   the ZIP URL through the SAME routes the UI's file browser uses;
 * attachments round-trip: a file sent over MCP lands in the task
@@ -24,11 +24,12 @@ import pytest
 from sqlalchemy import select
 
 from app.models.task import Task
-from app.models.task_step import TaskStep
+from app.models.task_message import TaskMessage
 from app.models.user import User
 from app.workspace.manager import VIBE_SELLER_DIR
 from tests.workflow.conftest import wait_for_task
 from tests.workflow.fake_agent import FakeAgentScenario
+from tests.workflow.test_wf_agent_mcp import schema_refusal
 
 pytestmark = pytest.mark.workflow
 
@@ -75,7 +76,7 @@ async def make_store(client, name='Files Store'):
 
 
 class TestGetTaskLog:
-    async def test_log_pages_steps_and_carries_conversation(
+    async def test_log_pages_the_conversation(
         self, admin_client, install_fake_agent, override_async_session
     ):
         store_id = await make_store(admin_client)
@@ -89,57 +90,60 @@ class TestGetTaskLog:
         )
         task_id = created.json()['id']
         await wait_for_task(admin_client, task_id)
-        # The FakeAgent writes results, not browser steps; seed the
-        # step log the way the real backend records it.
+        # A longer transcript than the run wrote: tool calls and their
+        # results, the raw messages an operator debugs with.
         async with override_async_session() as db:
             for i in range(7):
                 db.add(
-                    TaskStep(
+                    TaskMessage(
                         task_id=task_id,
-                        step_index=i,
-                        name=f'Step {i}',
-                        action_type='browser',
-                        status='done',
-                        description=f'did thing {i}',
-                        result=f'outcome {i}',
-                        started_at=datetime.now(UTC).isoformat(),
+                        role='tool_use' if i % 2 else 'assistant',
+                        content=f'message {i}',
+                        seq=1000 + i,
+                        created_at=datetime.now(UTC).isoformat(),
                     )
                 )
             await db.commit()
+        # The log is the messages route's own view, oldest first.
+        messages = (
+            await admin_client.get(f'/api/tasks/{task_id}/messages')
+        ).json()
+        total = len(messages)
+        assert total >= 7
 
         data, envelope = await call_tool(
-            admin_client, 'get_task_log', {'task_id': task_id}
+            admin_client, 'get_task_log', {'task_id': task_id, 'limit': 3}
         )
         assert envelope['isError'] is False
         assert data['task_id'] == task_id
         assert data['status'] == 'completed'
-        assert data['steps_total'] == 7
-        assert data['steps'][0]['step_index'] == 0
-        assert data['steps'][0]['description'] == 'did thing 0'
-        assert data['steps'][0]['result'] == 'outcome 0'
-        # The conversation is the messages route's own view.
-        messages = (
-            await admin_client.get(f'/api/tasks/{task_id}/messages')
-        ).json()
-        assert data['messages_total'] == len(messages)
+        assert data['messages_total'] == total
+        assert [m['id'] for m in data['messages']] == [
+            m['id'] for m in messages[:3]
+        ]
+        assert data['truncated'] is True
 
-        # Pagination: the second page is the remaining steps, and an
+        # Pagination: the last page is the remaining messages, and an
         # offset past the end is an empty page, honestly reported.
         paged, _ = await call_tool(
             admin_client,
             'get_task_log',
-            {'task_id': task_id, 'offset': 5, 'limit': 10},
+            {'task_id': task_id, 'offset': total - 2, 'limit': 10},
         )
-        assert [s['step_index'] for s in paged['steps']] == [5, 6]
-        assert paged['steps_truncated'] is False
+        assert [m['content'] for m in paged['messages']] == [
+            'message 5',
+            'message 6',
+        ]
+        assert paged['offset'] == total - 2
+        assert paged['truncated'] is False
 
         past, _ = await call_tool(
             admin_client,
             'get_task_log',
-            {'task_id': task_id, 'offset': 7, 'limit': 10},
+            {'task_id': task_id, 'offset': total, 'limit': 10},
         )
-        assert past['steps'] == []
-        assert past['steps_truncated'] is False
+        assert past['messages'] == []
+        assert past['truncated'] is False
 
     async def test_log_for_a_missing_task_is_a_tool_error(
         self, admin_client, install_fake_agent
@@ -288,9 +292,7 @@ class TestTaskFiles:
     ):
         """The schema's enum is a promise to the CLIENT; the server
         enforces the action list itself, so a client that ignores the
-        enum gets an INVALID_PARAMS error naming the accepted actions."""
-        # Refused by the dispatcher's schema validation (INVALID_PARAMS),
-        # naming the bad value and the valid choices.
+        enum gets an ``isError`` result naming the accepted actions."""
         r = await rpc(
             admin_client,
             'tools/call',
@@ -299,10 +301,9 @@ class TestTaskFiles:
                 'arguments': {'task_id': 'x', 'action': 'rename'},
             },
         )
-        error = r.json()['error']
-        assert error['code'] == -32602
-        assert 'rename' in error['message']
-        assert 'list' in error['message']
+        reason = schema_refusal(r)
+        assert 'rename' in reason
+        assert 'list' in reason
 
     async def test_zip_url_for_a_missing_task_is_the_routes_404(
         self, admin_client, install_fake_agent
@@ -506,7 +507,7 @@ class TestMemberParity:
             member_client, 'get_task_log', {'task_id': 'log-parity-1'}
         )
         assert envelope['isError'] is False
-        assert log['steps_total'] == 0
+        assert log['messages_total'] == 0
 
 
 class TestUnauthenticated:

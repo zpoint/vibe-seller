@@ -15,7 +15,12 @@ from app.browser.adapters.adspower import AdsPowerClient
 from app.browser.manager import inject_vendor_store_config
 from app.models.store import Store
 from tests.unit.test_browser.fake_adspower_api import FakeAdsPowerApi
-from tests.workflow.test_wf_agent_mcp import call_tool, rpc, tool_definition
+from tests.workflow.test_wf_agent_mcp import (
+    call_tool,
+    rpc,
+    schema_refusal,
+    tool_definition,
+)
 
 pytestmark = pytest.mark.workflow
 
@@ -154,8 +159,7 @@ async def test_mcp_manage_store_still_rejects_an_unknown_vendor(admin_client):
             },
         },
     )
-    assert r.json()['error']['code'] == -32602
-    assert 'not-registered' in r.json()['error']['message']
+    assert 'not-registered' in schema_refusal(r)
     assert (await admin_client.get('/api/stores')).json() == []
 
 

@@ -12,15 +12,13 @@ A schedule runs in one of two modes, chosen by its owner:
 ``PlanStatus`` tracks the review lifecycle on the ``Schedule`` row:
 
 - ``NONE``             — auto schedule, or a review schedule with no
-  plan yet (legacy rows; re-plan).
+  approved plan to fire (re-plan).
 - ``PLANNING``         — a plan-only Task is writing a plan.
 - ``PENDING_APPROVAL`` — the planner finished; ``proposed_plan`` waits
   for the owner. Waiting costs nothing (no agent, no slot) and never
   expires.
 - ``READY``            — ``plan`` is the approved plan; the schedule
   fires it.
-- ``STALE``            — legacy: the prompt changed and no new planner
-  could be started. Re-plan.
 - ``FAILED``           — the planner failed or died; re-plan.
 
 The fire gate is :func:`schedule_fires`: system and auto schedules
@@ -38,7 +36,6 @@ class PlanStatus(enum.StrEnum):
     # 16 chars: the column is String(16).
     PENDING_APPROVAL = 'pending_approval'
     READY = 'ready'
-    STALE = 'stale'
     FAILED = 'failed'
 
 
@@ -82,15 +79,13 @@ def review_plan_fires(sched) -> bool:
     plan while a revision is planned, waits for approval, or fails —
     asking for changes must not silently stop a working schedule. A
     prompt edit clears the approved plan (it answered the old prompt),
-    so nothing fires until the new plan is approved. ``stale``/``none``
-    are legacy rows whose text may belong to an older prompt.
+    so nothing fires until the new plan is approved. ``none`` on a
+    review schedule means no plan was approved for its prompt: any
+    text in ``plan`` may belong to an older one.
     """
     if not (sched.plan or '').strip():
         return False
-    return sched.plan_status not in (
-        PlanStatus.STALE.value,
-        PlanStatus.NONE.value,
-    )
+    return sched.plan_status != PlanStatus.NONE.value
 
 
 def schedule_fires(sched) -> bool:

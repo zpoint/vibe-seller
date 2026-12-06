@@ -55,15 +55,6 @@ async def _mk_schedule(client, *, plan_mode, plan_status, description='desc'):
 
 
 class TestTriggerGate:
-    async def test_trigger_rejects_stale(
-        self, admin_client, install_fake_agent
-    ):
-        sched_id = await _mk_schedule(
-            admin_client, plan_mode=True, plan_status='stale'
-        )
-        r = await admin_client.post(f'/api/schedules/{sched_id}/trigger')
-        assert r.status_code == 409
-
     async def test_trigger_rejects_none(self, admin_client, install_fake_agent):
         sched_id = await _mk_schedule(
             admin_client, plan_mode=True, plan_status='none'
@@ -92,9 +83,9 @@ class TestTriggerGate:
 
 
 class TestResumeGate:
-    async def test_resume_rejects_stale(self, admin_client, install_fake_agent):
+    async def test_resume_rejects_none(self, admin_client, install_fake_agent):
         sched_id = await _mk_schedule(
-            admin_client, plan_mode=True, plan_status='stale'
+            admin_client, plan_mode=True, plan_status='none'
         )
         r = await admin_client.post(f'/api/schedules/{sched_id}/resume')
         assert r.status_code == 409
@@ -117,12 +108,12 @@ class TestResumeGate:
 
 
 class TestFanoutGate:
-    async def test_fanout_skips_stale_without_creating_tasks(
+    async def test_fanout_skips_none_without_creating_tasks(
         self, admin_client, install_fake_agent
     ):
-        """run_fanout_job with plan_status='stale' creates zero tasks."""
+        """run_fanout_job with plan_status='none' creates zero tasks."""
         sched_id = await _mk_schedule(
-            admin_client, plan_mode=True, plan_status='stale'
+            admin_client, plan_mode=True, plan_status='none'
         )
         # Seed at least one store so a ready-state fanout would work.
         await admin_client.post('/api/stores', json={'name': 'S1'})
@@ -170,11 +161,11 @@ class TestFanoutGate:
                 assert t.plan == 'canonical plan text'
                 assert t.plan_version == 1
 
-    async def test_single_job_skips_stale(
+    async def test_single_job_skips_none(
         self, admin_client, install_fake_agent
     ):
         sched_id = await _mk_schedule(
-            admin_client, plan_mode=True, plan_status='stale'
+            admin_client, plan_mode=True, plan_status='none'
         )
         await run_single_job(
             schedule_id=sched_id,
@@ -199,7 +190,7 @@ class TestFireGateTelemetry:
             lambda e, p=None: events.append((e, dict(p or {}))),
         )
         sched_id = await _mk_schedule(
-            admin_client, plan_mode=True, plan_status='stale'
+            admin_client, plan_mode=True, plan_status='none'
         )
         await run_single_job(
             schedule_id=sched_id,
@@ -212,7 +203,7 @@ class TestFireGateTelemetry:
             {
                 'schedule_id': sched_id,
                 'reason': 'plan_not_ready',
-                'plan_status': 'stale',
+                'plan_status': 'none',
             }
         ]
 
@@ -222,6 +213,6 @@ class TestFireGateTelemetry:
             await db.commit()
         changed = [p for e, p in events if e == 'schedule_plan_status_changed']
         assert changed == [
-            {'schedule_id': sched_id, 'from': 'stale', 'to': 'ready'}
+            {'schedule_id': sched_id, 'from': 'none', 'to': 'ready'}
         ]
         assert not [e for e, _ in events if e == 'schedule_updated']

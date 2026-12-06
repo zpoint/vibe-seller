@@ -16,7 +16,6 @@ interface ScheduleListProps {
 const PLAN_STATUS_STYLES: Record<string, string> = {
   pending_approval: 'bg-amber-200 text-amber-900',
   planning: 'bg-yellow-100 text-yellow-800',
-  stale: 'bg-orange-100 text-orange-800',
   failed: 'bg-red-100 text-red-700',
   none: 'bg-amber-100 text-amber-800',
 }

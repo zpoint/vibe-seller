@@ -140,7 +140,6 @@ class TestAgentTextColumnsUseTheGuard:
                 ),
             ),
             ('app.models.task_message.TaskMessage', ('content',)),
-            ('app.models.task_log.TaskLog', ('content',)),
             ('app.models.schedule_state.ScheduleState', ('value',)),
         ],
     )

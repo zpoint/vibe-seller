@@ -108,9 +108,9 @@ describe('turn files in the conversation', () => {
       selectedTaskId: 't1', appView: 'tasks', setTasks: vi.fn(),
       // The open task: message handling runs inside its updater.
       setSelectedTask: vi.fn(u => (typeof u === 'function' ? u(makeTask({ id: 't1', status: 'running' })) : u)),
-      setSteps: vi.fn(), setScreenshots: vi.fn(), setAgentMessages: vi.fn(), setTodoItems: vi.fn(),
+      setAgentMessages: vi.fn(), setTodoItems: vi.fn(),
       setConversationItems, setPendingQuestions: vi.fn(), setSelectedAnswers: vi.fn(),
-      setOtherInputs: vi.fn(), setShowOtherInput: vi.fn(), setLogs: vi.fn(),
+      setOtherInputs: vi.fn(), setShowOtherInput: vi.fn(),
       questionBannerRef: { current: null },
     } as unknown as Parameters<typeof useSSE>[0]
     renderHook(() => useSSE(p))

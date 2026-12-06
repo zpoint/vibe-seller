@@ -26,9 +26,7 @@ from app.models.report_declaration import ReportRunDeclaration
 from app.models.schedule import Schedule
 from app.models.store import Store
 from app.models.task import Task
-from app.models.task_log import TaskLog
 from app.models.task_message import TaskMessage
-from app.models.task_step import TaskStep
 from app.models.user import User
 from app.plan_states import plan_auto_accepted
 from app.question_park import (
@@ -245,7 +243,10 @@ async def send_task_message(
             {'task_id': task_id, 'status': TaskStatus.QUEUED},
         )
 
-        # Store-less tasks too (``None`` lane) — see wake_task.
+        # Every woken task goes to the queue — store-less ones too, on
+        # the ``None`` lane (``_dispatch`` resumes it via
+        # execute_woken_task); gating this on store_id would leave it
+        # QUEUED with nothing to start it.
         await task_queue_scheduler.submit(task_id, task.store_id)
 
         return {
@@ -643,13 +644,11 @@ async def retry_task(
     # it was.
     reseed = await retry_schedule_plan(task, db)
 
-    await db.execute(delete(TaskStep).where(TaskStep.task_id == task_id))
     await db.execute(
         delete(TaskMessage).where(
             TaskMessage.task_id == task_id,
         )
     )
-    await db.execute(delete(TaskLog).where(TaskLog.task_id == task_id))
     # The run's ad declarations go with its messages: left behind, the
     # fresh run (zero user turns) read as the same turn as the old
     # "execute", so it could execute without the user answering.
