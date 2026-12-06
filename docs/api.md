@@ -288,8 +288,10 @@ records only the platforms and countries it is given: leave them out
 and the store has none (there is no `amazon` / `US` default). Every mutating tool calls the
 REST route handlers, so the task state machine, the plan lifecycle and the
 launch path are the same code the web UI runs. A tool that fails answers
-`isError: true` with the reason; a protocol problem (unknown tool, bad
-arguments, non-object `params`) answers with a JSON-RPC error.
+`isError: true` with the reason, and so do arguments that miss the
+tool's schema (unknown, missing, wrong type or off-enum), so the
+calling model reads what to fix. Only a protocol problem (unknown tool,
+non-object `params` or `arguments`) answers with a JSON-RPC error.
 
 **Task detail, files and attachments.** `get_task_log` pages every
 conversation message of the run, oldest first (offset/limit) — the

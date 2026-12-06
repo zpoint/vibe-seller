@@ -254,14 +254,13 @@ class TestTaskFiles:
         assert 'path' in bare['text']
 
     def test_unknown_action_is_rejected(self, mcp):
-        # Refused by the dispatcher's schema validation (INVALID_PARAMS),
+        # Refused by the dispatcher's schema validation (isError),
         # naming the bad value and the valid choices.
-        error = mcp.call_tool_rejected(
+        reason = mcp.call_tool_rejected(
             'task_files', task_id='any', action='rename'
         )
-        assert error['code'] == -32602
-        assert 'rename' in error['message']
-        assert 'list' in error['message']
+        assert 'rename' in reason
+        assert 'list' in reason
 
 
 # ── attachments ──────────────────────────────────────

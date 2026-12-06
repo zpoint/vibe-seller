@@ -29,6 +29,7 @@ from app.models.user import User
 from app.workspace.manager import VIBE_SELLER_DIR
 from tests.workflow.conftest import wait_for_task
 from tests.workflow.fake_agent import FakeAgentScenario
+from tests.workflow.test_wf_agent_mcp import schema_refusal
 
 pytestmark = pytest.mark.workflow
 
@@ -291,9 +292,7 @@ class TestTaskFiles:
     ):
         """The schema's enum is a promise to the CLIENT; the server
         enforces the action list itself, so a client that ignores the
-        enum gets an INVALID_PARAMS error naming the accepted actions."""
-        # Refused by the dispatcher's schema validation (INVALID_PARAMS),
-        # naming the bad value and the valid choices.
+        enum gets an ``isError`` result naming the accepted actions."""
         r = await rpc(
             admin_client,
             'tools/call',
@@ -302,10 +301,9 @@ class TestTaskFiles:
                 'arguments': {'task_id': 'x', 'action': 'rename'},
             },
         )
-        error = r.json()['error']
-        assert error['code'] == -32602
-        assert 'rename' in error['message']
-        assert 'list' in error['message']
+        reason = schema_refusal(r)
+        assert 'rename' in reason
+        assert 'list' in reason
 
     async def test_zip_url_for_a_missing_task_is_the_routes_404(
         self, admin_client, install_fake_agent

@@ -263,8 +263,8 @@ you can report what it got through.
 | `task_id` | string | Required. |
 | `profile_id` | string | Optional. Which AI profile to use. Omitted → **your default profile**, as the web UI does; pass one to choose another. |
 
-**A retry is a fresh start.** It clears the plan, the step log, the
-messages, and the task's on-disk workspace and transcripts — anything the
+**A retry is a fresh start.** It clears the plan, the messages, and the
+task's on-disk workspace and transcripts — anything the
 previous run downloaded is gone. It is not a "resume where it broke".
 
 Only `failed` (and a couple of other) tasks can be retried; the server

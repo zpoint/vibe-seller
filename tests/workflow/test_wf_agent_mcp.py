@@ -81,6 +81,20 @@ async def rpc(client, method, params=None, request_id=1):
     return await client.post(MCP_PATH, json=payload)
 
 
+def schema_refusal(response) -> str:
+    """The reason a call whose arguments miss the schema was refused.
+
+    The dispatcher answers it as a tool result with ``isError`` (the
+    MCP spec's route for input validation, so the model sees it), not
+    as a JSON-RPC error.
+    """
+    body = response.json()
+    assert 'error' not in body, body
+    result = body['result']
+    assert result['isError'] is True, result
+    return result['content'][0]['text']
+
+
 async def tool_definition(client, name):
     """Return one tool's advertised definition from ``tools/list``."""
     r = await rpc(client, 'tools/list')
@@ -240,9 +254,7 @@ class TestHandshake:
             'tools/call',
             {'name': 'list_tasks', 'arguments': {'stort_id': 'typo'}},
         )
-        body = r.json()
-        assert body['error']['code'] == -32602
-        assert 'stort_id' in body['error']['message']
+        assert 'stort_id' in schema_refusal(r)
 
     async def test_missing_required_argument_is_rejected(
         self, admin_client, install_fake_agent
@@ -252,9 +264,7 @@ class TestHandshake:
             'tools/call',
             {'name': 'get_task', 'arguments': {}},
         )
-        body = r.json()
-        assert body['error']['code'] == -32602
-        assert 'task_id' in body['error']['message']
+        assert 'task_id' in schema_refusal(r)
 
     async def test_malformed_body_is_rejected(
         self, admin_client, install_fake_agent
