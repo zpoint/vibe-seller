@@ -8,7 +8,10 @@ import {
   claudeCodeWindow,
   effectiveWindowLabel,
   formatWindow,
+  mainModel,
+  modelWindow,
   parseWindow,
+  windowMissing,
 } from '../components/contextWindow'
 
 describe('effectiveWindowLabel', () => {
@@ -34,5 +37,34 @@ describe('effectiveWindowLabel', () => {
     expect(formatWindow(1_048_576)).toBe('1M')
     expect(formatWindow(200_000)).toBe('200K')
     expect(claudeCodeWindow('x', 'not-a-number')).toBe(200_000)
+  })
+})
+
+describe('the window a non-Claude profile must carry', () => {
+  it('is required for a non-Claude model, never for Claude', () => {
+    expect(windowMissing({ ANTHROPIC_MODEL: 'relay-x' })).toBe(true)
+    expect(windowMissing({ ANTHROPIC_MODEL: 'claude-sonnet-5-5' })).toBe(false)
+    expect(windowMissing({ ANTHROPIC_MODEL: 'us.anthropic.claude-x' })).toBe(false)
+    expect(windowMissing({})).toBe(false)
+  })
+
+  it('reads an alias through its tier var', () => {
+    const env = { ANTHROPIC_MODEL: 'sonnet', ANTHROPIC_DEFAULT_SONNET_MODEL: 'relay-x' }
+    expect(mainModel(env)).toBe('relay-x')
+    expect(windowMissing(env)).toBe(true)
+    expect(windowMissing({ ANTHROPIC_MODEL: 'opus' })).toBe(false)
+  })
+
+  it('takes Claude Code\'s floor: below 100K or not a number is missing', () => {
+    expect(windowMissing({ ANTHROPIC_MODEL: 'relay-x', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '99999' })).toBe(true)
+    expect(windowMissing({ ANTHROPIC_MODEL: 'relay-x', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '1M' })).toBe(true)
+    expect(windowMissing({ ANTHROPIC_MODEL: 'relay-x', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '100000' })).toBe(false)
+  })
+
+  it('a model\'s window: the catalog\'s, else 1M for [1m], else unknown', () => {
+    const catalogs = [[{ id: 'Qwen3.8-Max', window: 983616 }], undefined]
+    expect(modelWindow('qwen3.8-max', catalogs)).toBe(983616)
+    expect(modelWindow('relay-x[1m]', catalogs)).toBe(1_000_000)
+    expect(modelWindow('relay-x', catalogs)).toBeUndefined()
   })
 })

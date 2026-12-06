@@ -35,6 +35,8 @@ const makeI18n = () => {
   return inst
 }
 
+const WINDOW_PLACEHOLDER = enTranslation.profiles.windowPlaceholder
+
 const DEEPSEEK_PRESET = {
   name: 'DeepSeek',
   description: 'DeepSeek Flash',
@@ -44,10 +46,11 @@ const DEEPSEEK_PRESET = {
     ANTHROPIC_MODEL: 'deepseek-flash[1m]',
     ANTHROPIC_DEFAULT_OPUS_MODEL: 'deepseek-flash[1m]',
     ANTHROPIC_DEFAULT_HAIKU_MODEL: 'deepseek-flash',
+    CLAUDE_CODE_AUTO_COMPACT_WINDOW: '786432',
   },
   models: [
-    { id: 'deepseek-flash[1m]', label: 'Flash V4.1 (1M, vision)', context: '1M', vision: true },
-    { id: 'deepseek-v4-pro[1m]', label: 'V4 Pro (1M context)', context: '1M', vision: false },
+    { id: 'deepseek-flash[1m]', label: 'Flash V4.1 (1M, vision)', window: 786432, context: '1M', vision: true },
+    { id: 'deepseek-v4-pro[1m]', label: 'V4 Pro (1M context)', window: 786432, context: '1M', vision: false },
   ],
 }
 
@@ -110,8 +113,9 @@ const ACME_STANDARD = {
   env: {
     ANTHROPIC_BASE_URL: 'https://api.acme.example/anthropic',
     ANTHROPIC_MODEL: 'acme-1',
+    CLAUDE_CODE_AUTO_COMPACT_WINDOW: '1000000',
   },
-  models: [{ id: 'acme-1', label: 'Acme One', context: '1M', vision: true }],
+  models: [{ id: 'acme-1', label: 'Acme One', window: 1000000, context: '1M', vision: true }],
 }
 
 const ACME_PRO = {
@@ -121,8 +125,9 @@ const ACME_PRO = {
   env: {
     ANTHROPIC_BASE_URL: 'https://api.acme.example/pro/anthropic',
     ANTHROPIC_MODEL: 'acme-2',
+    CLAUDE_CODE_AUTO_COMPACT_WINDOW: '1000000',
   },
-  models: [{ id: 'acme-2', label: 'Acme Two', context: '1M', vision: true }],
+  models: [{ id: 'acme-2', label: 'Acme Two', window: 1000000, context: '1M', vision: true }],
 }
 
 function mockPresets(presets: Record<string, unknown>) {
@@ -199,6 +204,11 @@ describe('ProfileModal', () => {
       screen.getByPlaceholderText('e.g., deepseek-flash[1m]'),
       { target: { value: 'my-model' } }
     )
+    // A model the catalog does not know needs its window from the user.
+    fireEvent.click(screen.getByText('Advanced environment variables'))
+    fireEvent.change(screen.getByPlaceholderText(WINDOW_PLACEHOLDER), {
+      target: { value: '200000' },
+    })
 
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
 
@@ -608,6 +618,10 @@ describe('ProfileModal', () => {
     fireEvent.change(screen.getAllByPlaceholderText('value')[0], {
       target: { value: '3000000' },
     })
+    // The window an unknown model needs (its own row, not a template key).
+    fireEvent.change(screen.getByPlaceholderText(WINDOW_PLACEHOLDER), {
+      target: { value: '200000' },
+    })
 
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
     await waitFor(() => expect(onSave).toHaveBeenCalled())
@@ -640,6 +654,11 @@ describe('ProfileModal', () => {
       screen.getByPlaceholderText('Paste your provider API key'),
       { target: { value: 'sk-z' } }
     )
+    // An id the catalog does not list: the user supplies its window.
+    fireEvent.click(screen.getByText('Advanced environment variables'))
+    fireEvent.change(screen.getByPlaceholderText(WINDOW_PLACEHOLDER), {
+      target: { value: '200000' },
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     expect(onSave.mock.calls[0][0].env.ANTHROPIC_MODEL).toBe('deepseek-v4-custom')
@@ -681,6 +700,7 @@ describe('ProfileModal', () => {
     env: {
       ANTHROPIC_BASE_URL: 'https://api.minimax.chat/anthropic',
       ANTHROPIC_MODEL: 'minimax-m2',
+      CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000',
       // the server returns the MASK, never the stored key
       ANTHROPIC_AUTH_TOKEN: '****abcd',
     },
@@ -726,4 +746,5 @@ describe('ProfileModal', () => {
       screen.queryByTestId('secret-reveal-profile-ANTHROPIC_AUTH_TOKEN'),
     ).not.toBeInTheDocument()
   })
+
 })

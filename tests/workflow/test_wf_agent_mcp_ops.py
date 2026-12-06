@@ -396,6 +396,8 @@ PROFILE_ENV = {
     'ANTHROPIC_BASE_URL': 'https://api.acme.example/anthropic',
     'ANTHROPIC_MODEL': 'acme-large',
     'ANTHROPIC_AUTH_TOKEN': 'sk-profile-secret-1234',
+    # A non-Claude model must carry its context window to be saved.
+    'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '200000',
 }
 
 

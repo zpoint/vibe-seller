@@ -255,6 +255,7 @@ class TestHeartbeatNoLeaks:
                 'ANTHROPIC_BASE_URL': base_url,
                 'ANTHROPIC_MODEL': 'acme-model-9000',
                 'ANTHROPIC_AUTH_TOKEN': 'sk-realkey-9f8e7d6c',
+                'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '200000',
             },
         )
         await send_install_heartbeat()

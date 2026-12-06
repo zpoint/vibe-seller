@@ -12,7 +12,9 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import auto_update, telemetry, upgrade_restart
 from app.agent_mcp import router as agent_mcp_router
+from app.ai import profiles as ai_profiles
 from app.ai.claude_backend_manager import agent_manager
+from app.ai.context_window import upgrade_profiles_file
 from app.ai.skill_gate_loader import preload_skill_gates
 from app.api_token_scope import ApiTokenScopeMiddleware
 from app.browser import chromium_engine
@@ -184,6 +186,18 @@ async def lifespan(app: FastAPI):
     await _apply_persisted_telemetry_flag()
     await _apply_persisted_browser_headless()
     telemetry.init()
+    # Every non-Claude profile carries its context window before any
+    # task (or a task resumed after this restart) launches with it:
+    # without one Claude Code never compacts a [1m] model and the
+    # task dies at the provider's limit (app/ai/context_window.py).
+    # A failed upgrade leaves the file as it was and must not keep the
+    # server down: the profiles still load, unfilled.
+    try:
+        await asyncio.to_thread(
+            upgrade_profiles_file, ai_profiles.PROFILES_PATH
+        )
+    except Exception:
+        logger.exception('context window upgrade of profiles failed')
     # Mark any DB sessions left as 'running' from a prior
     # server instance as idle — in-memory state is fresh.
     await browser_manager.cleanup_stale_sessions()

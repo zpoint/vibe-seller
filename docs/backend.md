@@ -19,7 +19,7 @@ Python FastAPI backend serving the REST API, managing browser sessions, and exec
 | `schemas/` | Pydantic request/response schemas |
 | `routers/` | FastAPI route handlers (API endpoints) |
 | `browser/` | Pluggable browser backends + session management |
-| `ai/` | AI agent abstraction (Claude Code CLI backend); provider-preset catalog (`provider_presets.py`) and its auto-sync from `main` (`provider_presets_sync.py`, cache `~/.vibe-seller/cache/provider_presets.json`, env `PROVIDER_PRESETS_URL`; see [Auto-synced preset catalog](#auto-synced-preset-catalog-aiprovider_presets_syncpy)); per-model token prices + context windows for the usage meter (`model_pricing.py`, generated `model_pricing_snapshot.py`, `model_pricing_sync.py`) and the per-call meter itself (`usage_meter.py`; see [Model pricing & usage meter](#model-pricing--usage-meter-aimodel_pricingpy)); the "is any AI set up?" check behind the set-up-AI prompt (`ai_readiness.py`; see [AI setup check](#ai-setup-check-aiai_readinesspy)) |
+| `ai/` | AI agent abstraction (Claude Code CLI backend); provider-preset catalog (`provider_presets.py`) and its auto-sync from `main` (`provider_presets_sync.py`, cache `~/.vibe-seller/cache/provider_presets.json`, env `PROVIDER_PRESETS_URL`; see [Auto-synced preset catalog](#auto-synced-preset-catalog-aiprovider_presets_syncpy)); per-model token prices + context windows for the usage meter (`model_pricing.py`, generated `model_pricing_snapshot.py`, `model_pricing_sync.py`) and the per-call meter itself (`usage_meter.py`; see [Model pricing & usage meter](#model-pricing--usage-meter-aimodel_pricingpy)); the "is any AI set up?" check behind the set-up-AI prompt (`ai_readiness.py`; see [AI setup check](#ai-setup-check-aiai_readinesspy)); the auto-compact window every non-Claude profile must carry, and its boot upgrade (`context_window.py`, `model_windows.py`; see [Context window of a non-Claude profile](#context-window-of-a-non-claude-profile-aicontext_windowpy)) |
 | `vision.py` / `vision_catalog.py` / `vision_catalog_sync.py` / `vision_models.py` | Image generation via kie.ai: config + client + confirm registry (`vision.py`); the curated model catalog as literal data (`vision_models.py`); the served catalog — validation + served state (`vision_catalog.py`) and the network steps of its `vision_catalog` sync job (`vision_catalog_sync.py`) — catalog from `main` (literal parse + schema validation), live per-tier prices from kie.ai's public pricing table, availability via `GET /api/v1/models` (deny-list), cache `~/.vibe-seller/cache/vision_catalog.json`, env `VISION_CATALOG_URL`; runs only with a kie.ai key. See [vision.md § Kept current](vision.md#kept-current-by-the-vision_catalog-sync-job) |
 | `executor/` | Legacy browser task runner (deprecated — browser automation now via browser-use CLI) |
 | `events/` | SSE event bus for real-time streaming |
@@ -282,7 +282,7 @@ Design notes:
 
 ### Provider presets & model options (`ai/profiles.py`)
 
-`PROVIDER_PRESETS` holds the per-provider env template (base URL, timeouts, per-tier model aliases). `PROVIDER_MODELS` holds the config UI's model dropdown per provider — each option is `{id, label, context?, vision?}`; the first entry is the default and must equal the preset's `ANTHROPIC_MODEL` (pinned by a test). `get_provider_presets()` merges the two for the UI — reading the CURRENT catalog (auto-synced cache or bundled, see below), never the module dicts directly. Both are convenience shortlists (the UI also offers free-text "Custom"), and every choice is endpoint-validated on save, so a stale entry is caught rather than silently breaking a run.
+`PROVIDER_PRESETS` holds the per-provider env template (base URL, timeouts, per-tier model aliases). `PROVIDER_MODELS` holds the config UI's model dropdown per provider — each option is `{id, label, window, context?, vision?}`; the first entry is the default and must equal the preset's `ANTHROPIC_MODEL` (pinned by a test). `get_provider_presets()` merges the two for the UI — reading the CURRENT catalog (auto-synced cache or bundled, see below), never the module dicts directly. Both are convenience shortlists (the UI also offers free-text "Custom"), and every choice is endpoint-validated on save, so a stale entry is caught rather than silently breaking a run.
 
 A preset may also carry `group` + `variant`: presets sharing a `group` collapse into one top-level button in the picker that reveals a variant sub-row, instead of cluttering the flat list. The rule: **every official region / payment-path combination that needs a different host or model is its own variant**, so a user never hand-edits `ANTHROPIC_BASE_URL` or a model name. Current groups:
 
@@ -301,6 +301,39 @@ Each preset also carries `purchase_url` (the provider's own console page to buy,
 `vision` is **verified, not casually web-sourced**. Where an account key exists it is **live-probed**: each id was sent a 64×64 solid-red **and** solid-blue image and had to name both correctly, three times. Latest results (2026-10-29): `glm-5.3-flash` (Z.AI), `deepseek-flash`, `MiniMax-M3.1-Flash`, and `MiniMax-M3` (api.minimax.cn) read images → vision; `glm-5.3` and `glm-5.2` misname the colors and `qwen3.7-max` 400s on images → text-only, matching DeepSeek's pricing table (`deepseek-flash` 图像理解 supported, `deepseek-v4-pro` not). The earlier live-verified Qwen results (`qwen3.7-plus` / `qwen3.6-flash` / the Qwen-VL series → vision) still stand; `qwen3.8-max` / `qwen3.8-flash` (pay-as-you-go and China Token Plan) and the China Token Plan's `auto` router read images 6/6 (2026-11-10) → vision. The international Token Plan is the same router on another host, so it carries the same label. A model shows one capability across a provider's regions and plans, and `tests/unit/test_preset_model_order.py` enforces that. Where no key exists, the label is set only from **first-party evidence**: **Kimi** `k3.1-pro` / `k3` / `kimi-for-coding` → vision (Moonshot's official vision guide lists `kimi-k3.1-pro` / `kimi-k3` / `kimi-k2.7-code` — doc-verified, not live: the account's Kimi Code subscription lapsed), and **MiMo** `mimo-v2.6-pro` / `mimo-v2.6-flash` / `mimo-v2.6-pro-ultraspeed` → vision (MiMo's image-understanding guide lists all three v2.6 chat models as supporting image input, and its Anthropic endpoint takes base64/url image blocks — doc-verified, not live: no MiMo key on this machine). `context` is doc-sourced (a 1M window isn't practical to probe) and is the model's OWN window. The chip badge instead shows the window Claude Code will actually use under the profile (`frontend/src/components/contextWindow.ts`): `CLAUDE_CODE_MAX_CONTEXT_TOKENS` if set, else 1M for an id ending in `[1m]`, else the 200K default, capped at `context`. A bare id whose `[1m]` twin is also listed, such as `MiniMax-M3.1-Flash` or `deepseek-flash`, therefore reads 200K, and its label says so. Add a key for a doc-verified provider and re-run the probe to upgrade it to live-verified.
 
 A provider only gets a preset if its **own** docs ship an Anthropic-Messages-compatible endpoint for Claude Code — no third-party gateways. That bar is why **xAI/Grok is absent**: `POST https://api.x.ai/v1/messages` does answer Anthropic-shaped requests, but xAI's own REST reference marks it "Deprecated: The Anthropic SDK compatibility is fully deprecated. Please migrate to the Responses API or the gRPC API." and xAI publishes no Claude Code guide (its official Claude Code integration is the Grok Build CLI + `grok-build-plugin-cc`, which shells out to a local binary rather than re-formatting the API). Google Gemini and OpenAI are absent for a plainer reason: they ship no Anthropic-Messages endpoint for their own models at all — `POST https://api.openai.com/v1/messages` and `POST https://generativelanguage.googleapis.com/v1/messages` both 404. (Google's Anthropic-format endpoints on Google Cloud serve **Claude**, not Gemini.)
+
+### Context window of a non-Claude profile (`ai/context_window.py`)
+
+Claude Code sizes auto-compact only for models it knows. For any other
+name it assumes a window: a bare name (`qwen3.8-max`) is held to 200K,
+and a `[1m]` name (`MiniMax-M3.1-Flash[1m]`) is **never compacted**
+unless `CLAUDE_CODE_AUTO_COMPACT_WINDOW` is set — the session grows
+until the provider refuses it and the task fails. The compact line is
+`min(context, window) - 20K`; a window under 100K counts as 100K.
+
+- Every catalog model carries `window`: the tokens that dropdown option
+  runs with (measured where a key exists — an over-limit request is
+  refused with the real limit — else the provider's docs). Each preset's
+  `CLAUDE_CODE_AUTO_COMPACT_WINDOW` equals its default model's window,
+  and picking another model in the modal moves the value with it.
+- **Save**: a profile whose main model is not Claude must carry the
+  window (≥100K) or the save is refused (`ContextWindowError` → HTTP 400
+  naming the model); the
+  modal asks for it under Advanced. `CLAUDE_CODE_MAX_CONTEXT_TOKENS` is
+  filled to the same value only when every model the profile names is
+  known to hold it — it sizes every tier at once, so a 200K haiku tier
+  keeps Claude Code's own 200K.
+- **Upgrade** (`upgrade_profiles_file`, once per boot, idempotent;
+  before its first write `profiles.json` is copied byte for byte to
+  `profiles.json.bak-context-window-<timestamp>`): a profile with no window gets its main
+  model's — the catalog's, or 1M for an unknown `[1m]` name; a window an
+  earlier preset shipped and the catalog has since replaced (MiniMax
+  `524288`, Kimi `1048576`) moves to the current one. A window the user
+  set is never touched, and an unknown bare model is left alone: the
+  profile list flags it (`context_window_missing`) and links to the
+  modal.
+- A synced catalog entry without `window` takes the release's
+  (`resolve_catalog`), so the upgrade never fills from a guess.
 
 ### Auto-synced preset catalog (`ai/provider_presets_sync.py`)
 
@@ -355,7 +388,10 @@ and no userinfo (`{WorkspaceId}` placeholders stay legal),
 no placeholder (only `zh` / `en` guide languages are kept),
 `load_global_mcp` can never turn on, unknown fields are dropped, and the
 model dropdown must agree with the preset's `ANTHROPIC_MODEL` (first
-entry). A preset that fails falls back to the BUNDLED copy of the same
+entry). Each model entry is `{id, label, window, context?, vision?}`;
+`window` must be an int in 100K–10M (`model_windows.valid_window`), and
+an entry that omits it takes the bundled entry's (`with_bundled_windows`).
+A preset that fails falls back to the BUNDLED copy of the same
 id; the bundled catalog is also the FLOOR for ids the body omits, so a
 stale or partial `main` can never unpick a provider the release shipped
 (ids only `main` ever had do live and die with `main`). A body that
@@ -364,7 +400,9 @@ literal data is rejected whole — the install keeps what it was serving.
 The cache is re-validated on load for the same reason. Residual trust
 assumption (documented in the module docstring): the source is the
 project's own `main`, i.e. the same trust as a release — and presets
-only ever seed **newly created** profiles, never retargeting saved ones.
+only ever seed **newly created** profiles, never retargeting saved ones
+(the one exception is the boot upgrade filling a missing window, see
+[Context window of a non-Claude profile](#context-window-of-a-non-claude-profile-aicontext_windowpy)).
 
 ### Test surface
 

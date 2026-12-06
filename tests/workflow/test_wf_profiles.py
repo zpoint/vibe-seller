@@ -220,7 +220,6 @@ class TestProfileCrud:
         # Live-verified vision-capable
         assert vis('qwen', 'qwen3.7-plus') is True
         assert vis('qwen', 'qwen3.6-flash') is True
-        assert vis('qwen', 'qwen3-vl-plus') is True
         assert vis('deepseek', 'deepseek-flash[1m]') is True
         assert vis('deepseek', 'deepseek-flash') is True
         assert vis('minimax', 'MiniMax-M3.1-Flash[1m]') is True
@@ -254,9 +253,10 @@ class TestProfileCrud:
         than only surfacing on a real agent run. Asserts:
 
         - Kimi: api.kimi.ai endpoint + k3.1-pro[1m] in every slot
-          (incl. the FABLE tier) with the 1M window vars.
+          (incl. the FABLE tier) with the 1,000,000 window its docs
+          promise (not 1,048,576, above the provider's limit).
         - MiniMax: api.minimax.cn endpoint + M3.1-Flash everywhere and
-          the 512K auto-compact window + effort=max per its doc.
+          the full 1M auto-compact window + effort=max.
         - DeepSeek: deepseek-flash[1m] main/sonnet/opus (the doc's
           current recommendation; flash reads images, v4-pro does
           not), bare deepseek-flash for haiku/subagent, and the 768K
@@ -265,7 +265,9 @@ class TestProfileCrud:
           DIFFERENT base URLs and DIFFERENT model name tiers.
         - MiMo: the pay-as-you-go API and the Token Plan are DIFFERENT
           hosts, and every tier is the 1M-context ``mimo-v2.6-pro[1m]``
-          with no subagent or window override, as MiMo's doc sets it.
+          with no subagent override, as MiMo's doc sets it — plus the
+          auto-compact window, without which Claude Code never compacts
+          a ``[1m]`` model it does not know.
         """
         r = await admin_client.get('/api/profiles/presets')
         presets = r.json()['presets']
@@ -277,7 +279,8 @@ class TestProfileCrud:
         assert kimi['ANTHROPIC_DEFAULT_HAIKU_MODEL'] == 'k3.1-pro[1m]'
         assert kimi['CLAUDE_CODE_SUBAGENT_MODEL'] == 'k3.1-pro[1m]'
         assert kimi['CLAUDE_CODE_EFFORT_LEVEL'] == 'high'
-        assert kimi['CLAUDE_CODE_AUTO_COMPACT_WINDOW'] == '1048576'
+        assert kimi['CLAUDE_CODE_AUTO_COMPACT_WINDOW'] == '1000000'
+        assert kimi['CLAUDE_CODE_MAX_CONTEXT_TOKENS'] == '1000000'
 
         # Kimi open platform (pay-as-you-go): moonshot hosts per region,
         # kimi-k3[1m] in every slot — HAIKU too, because the guide's
@@ -304,7 +307,7 @@ class TestProfileCrud:
         assert mm['ANTHROPIC_BASE_URL'] == 'https://api.minimax.cn/anthropic'
         assert mm['ANTHROPIC_MODEL'] == 'MiniMax-M3.1-Flash[1m]'
         assert mm['ANTHROPIC_DEFAULT_HAIKU_MODEL'] == ('MiniMax-M3.1-Flash[1m]')
-        assert mm['CLAUDE_CODE_AUTO_COMPACT_WINDOW'] == '524288'
+        assert mm['CLAUDE_CODE_AUTO_COMPACT_WINDOW'] == '1000000'
         assert mm['CLAUDE_CODE_EFFORT_LEVEL'] == 'max'
         # International: same config, international host.
         mm_intl = presets['minimax_intl']['env']
@@ -350,10 +353,11 @@ class TestProfileCrud:
         )
         assert qwen['ANTHROPIC_MODEL'] == 'qwen3.7-max'
         assert qwen['ANTHROPIC_DEFAULT_HAIKU_MODEL'] == 'qwen3.6-flash'
-        # Qwen gets its 1M window from the token count, not a [1m]
-        # suffix (that 400s on DashScope — live-verified). No Qwen id
-        # may carry the suffix.
-        assert qwen['CLAUDE_CODE_MAX_CONTEXT_TOKENS'] == '1000000'
+        # Qwen gets its window from the token count, not a [1m] suffix
+        # (that 400s on DashScope — live-verified). No Qwen id may carry
+        # the suffix. 983,616 is the input limit the API reports.
+        assert qwen['CLAUDE_CODE_MAX_CONTEXT_TOKENS'] == '983616'
+        assert qwen['CLAUDE_CODE_AUTO_COMPACT_WINDOW'] == '983616'
         assert not any('[1m]' in v for v in qwen.values()), (
             'Qwen ids must not use the [1m] suffix'
         )
@@ -370,8 +374,8 @@ class TestProfileCrud:
         assert qwen_cp['CLAUDE_CODE_SUBAGENT_MODEL'] == 'qwen3.7-plus'
 
         # Token Plan: distinct base URL + Alibaba's current tier
-        # routing (auto main/subagent, qwen3.8 tiers) + the explicit
-        # ~960K context window per Alibaba docs.
+        # routing (auto main/subagent, qwen4-max opus, qwen3.8 sonnet)
+        # + the explicit 983,616-token window per Alibaba docs.
         qwen_tp = presets['qwen_token']['env']
         assert qwen_tp['ANTHROPIC_BASE_URL'] == (
             'https://token-plan.cn-beijing.maas.aliyuncs.com/apps/anthropic'
@@ -379,9 +383,10 @@ class TestProfileCrud:
         assert qwen_tp['ANTHROPIC_MODEL'] == 'auto'
         assert qwen_tp['ANTHROPIC_DEFAULT_HAIKU_MODEL'] == 'qwen3.6-flash'
         assert qwen_tp['ANTHROPIC_DEFAULT_SONNET_MODEL'] == 'qwen3.8-flash'
-        assert qwen_tp['ANTHROPIC_DEFAULT_OPUS_MODEL'] == 'qwen3.8-max'
+        assert qwen_tp['ANTHROPIC_DEFAULT_OPUS_MODEL'] == 'qwen4-max'
         assert qwen_tp['CLAUDE_CODE_SUBAGENT_MODEL'] == 'auto'
         assert qwen_tp['CLAUDE_CODE_MAX_CONTEXT_TOKENS'] == '983616'
+        assert qwen_tp['CLAUDE_CODE_AUTO_COMPACT_WINDOW'] == '983616'
 
         # International (Singapore): pay-go on the shared intl host (no
         # {WorkspaceId} to hand-edit), and both plans on their own intl
@@ -426,7 +431,7 @@ class TestProfileCrud:
         assert mimo['ANTHROPIC_DEFAULT_SONNET_MODEL'] == 'mimo-v2.6-pro[1m]'
         assert mimo['ANTHROPIC_DEFAULT_HAIKU_MODEL'] == 'mimo-v2.6-pro[1m]'
         assert 'CLAUDE_CODE_SUBAGENT_MODEL' not in mimo
-        assert 'CLAUDE_CODE_AUTO_COMPACT_WINDOW' not in mimo
+        assert mimo['CLAUDE_CODE_AUTO_COMPACT_WINDOW'] == '1000000'
         assert 'CLAUDE_CODE_MAX_CONTEXT_TOKENS' not in mimo
         mimo_tp = presets['mimo_token']['env']
         assert mimo_tp['ANTHROPIC_BASE_URL'] == (

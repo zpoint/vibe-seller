@@ -315,7 +315,10 @@ def _merged_env(incoming: dict, stored: dict) -> dict:
                 'description': (
                     'Env vars, e.g. {"ANTHROPIC_BASE_URL": …, '
                     '"ANTHROPIC_MODEL": …, "ANTHROPIC_AUTH_TOKEN": …}. '
-                    'Use presets first and override. On update the env '
+                    'Use presets first and override. A model that is '
+                    'not Claude needs CLAUDE_CODE_AUTO_COMPACT_WINDOW: '
+                    'its context window in tokens (at least 100000; '
+                    'presets carry it). On update the env '
                     'MERGES with the stored one: keys you omit stay '
                     'unchanged, a null value DELETES a key, and an '
                     'API-key value you only have as a mask (****…) '

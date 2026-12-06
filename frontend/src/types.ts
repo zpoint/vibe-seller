@@ -306,6 +306,9 @@ export interface Profile {
   description: string
   env: Record<string, string>
   load_global_mcp?: boolean
+  // A non-Claude profile with no context window the upgrade could fill
+  // (an unknown model): long tasks can outgrow it. From GET /api/profiles.
+  context_window_missing?: boolean
 }
 export interface AuthUser {
   id: string; username: string; email: string | null; role: string; is_active: boolean;
