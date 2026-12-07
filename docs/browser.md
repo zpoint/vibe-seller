@@ -512,6 +512,17 @@ thousand-tab windows. Two mechanisms bound this
   captures a HUMAN using the window). Termination uses the existing
   per-store-safe paths — `stop_session` / `stop_aux` — and never
   touches the shared Ziniao client (see docs/ziniao-concurrency.md).
+- **A restart keeps a live task's downloads**: every browser start
+  archives the store's download dir into `_prev/<timestamp>/` so a new
+  run never mistakes last month's same-named report for its own
+  (`app/browser/downloads.py`). Because the sweeper stops browsers under
+  WAITING tasks, a start can also be a *restart* under a task that is
+  still live — woken from WAITING, a follow-up on a finished task, crash
+  recovery. The start therefore moves only entries older than the
+  oldest live task (any status but COMPLETED/FAILED) of the browser's
+  owner — the store, or the store-less tasks for `web`; anything newer,
+  such as a report just downloaded or an ads bulk sheet built for an
+  upload awaiting approval, stays where the task left it.
 - **Ziniao envs really stop now**: `ZiniaoBackend.stop()` sends the
   per-store `stopBrowser` captured at start (previously it only tore
   down the mux proxy and the Chromium env lived forever).

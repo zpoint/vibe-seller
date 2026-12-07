@@ -24,6 +24,7 @@ from app.browser.bu_binary import (  # noqa: F401 — re-export
 )
 from app.browser.cdp_probe import OURS, cdp_proxy_alive, proxy_ownership
 from app.browser.daemon_reaper import reap_orphaned_daemons
+from app.browser.downloads import KEEP_SINCE_KEY, live_tasks_since
 from app.browser.launch_guards import (
     GlobalLaunchLock,
     RelaunchBudget,
@@ -437,6 +438,10 @@ class BrowserManager:
         # socket, so the allocation and the listener cannot diverge).
         browser_config['proxy_socket'] = self.ports.sockets.get(proxy_port)
         browser_config['store_slug'] = store.slug
+        # This start may be a restart under a live task (a WAITING task
+        # woken after an idle sweep, a follow-up, crash recovery): keep
+        # what such a task may still need. See app/browser/downloads.py.
+        browser_config[KEEP_SINCE_KEY] = await live_tasks_since(db, store.id)
 
         # System-wide headless preference from app_settings. The Chrome
         # backend (also used as the Ziniao "aux" session for non-Amazon
@@ -710,6 +715,7 @@ class BrowserManager:
                 'proxy_socket': self.ports.sockets.get(proxy_port),
                 'store_slug': WEB_BROWSER_SLUG,
                 'headless': headless,
+                KEEP_SINCE_KEY: await live_tasks_since(db, None),
             }
             backend = self._get_backend(WEB_BROWSER_SLUG, 'chrome')
             logger.info('Starting orchestrator web browser (chrome)')

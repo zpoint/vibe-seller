@@ -29,6 +29,7 @@ import socket
 
 from app.browser.cdp_probe import cdp_proxy_alive
 from app.browser.chrome import ChromeBackend, _free_port
+from app.browser.downloads import KEEP_SINCE_KEY
 from app.browser.proxy_ports import resolve_proxy_base
 from app.config import LOCALHOST
 from app.models.store import Store
@@ -81,8 +82,14 @@ async def _alive(port: int) -> bool:
     return await cdp_proxy_alive(port)
 
 
-async def start_aux(store: Store, headless: bool) -> dict:
-    """Start (or return the running) aux browser for a store."""
+async def start_aux(
+    store: Store, headless: bool, keep_since: float | None = None
+) -> dict:
+    """Start (or return the running) aux browser for a store.
+
+    *keep_since* is :func:`app.browser.downloads.live_tasks_since` for
+    the store: downloads that new are left in place by the start.
+    """
     async with _lock:
         port = _ports.get(store.id)
         if port and store.id in _backends and await _alive(port):
@@ -112,6 +119,7 @@ async def start_aux(store: Store, headless: bool) -> dict:
                     'proxy_port': port,
                     'store_slug': f'{slug}-aux',
                     'headless': headless,
+                    KEEP_SINCE_KEY: keep_since,
                 }),
                 timeout=_START_TIMEOUT,
             )
