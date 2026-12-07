@@ -94,19 +94,21 @@ kat-button`, and the real `<button>` is inside `kat-button.shadowRoot`.
 CSS selectors don't cross shadow boundaries, so
 `querySelector('kat-table-cell button')` and similar guesses return `null`.
 Reach the inner button through the host and `.click()` it. Match the target
-row by a substring of its date range:
+row by a substring of its date range **as the page renders it** — the
+format follows the session's language (`01/06/26` in English,
+`2026年1月6日` in Chinese), so read a row's text first and copy from it:
 
 ```bash
 browser-use <<'PY'
 print(js(r"""
-var rowMatch = '01/06/26';   // substring of the TARGET row's date range
+var rowMatch = '01/06/26';   // substring of the TARGET row's date range, copied from the page
 var rows = document.querySelectorAll('kat-table-row, tr');
 for (var r of rows) {
   if (!(r.textContent || '').includes(rowMatch)) continue;
   for (var h of r.querySelectorAll('kat-button, kat-link, a, button')) {
     var real = h.shadowRoot ? h.shadowRoot.querySelector('button, a') : h;
     var label = (h.textContent||'') + ' ' + ((h.getAttribute && h.getAttribute('label')) || '');
-    if (real && (h.tagName === 'KAT-BUTTON' || /download|\.csv/i.test(label))) {
+    if (real && (h.tagName === 'KAT-BUTTON' || /download|csv|下载/i.test(label))) {
       real.click();
       return 'clicked download for row ~ ' + rowMatch;
     }

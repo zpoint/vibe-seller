@@ -78,18 +78,27 @@ browser-use <<'PY'
 import time, json
 
 def centre(expr):
-    """Centre {x, y} of the element the JS body returns, or None."""
-    r = js("(function(){var e=(function(){%s})(); if(!e) return null;"
-           "var b=e.getBoundingClientRect();"
-           "return {x:Math.round(b.x+b.width/2), y:Math.round(b.y+b.height/2)};})()" % expr)
+    """Centre {x, y, onscreen} of the element the JS body returns, or None.
+    A zero-size match (the month picker's input) is measured on its first
+    ancestor that has a box."""
+    r = js("(function(){var e=(function(){%s})();"
+           "while(e && e.nodeType===1){var b=e.getBoundingClientRect();"
+           "  if(b.width && b.height) break; e=e.parentElement;}"
+           "if(!e || e.nodeType!==1) return null;"
+           "var x=Math.round(b.x+b.width/2), y=Math.round(b.y+b.height/2);"
+           "return {x:x, y:y, onscreen: x>0 && y>0 && x<innerWidth && y<innerHeight};})()" % expr)
     return r if isinstance(r, dict) else None
 
 def click(expr, what, tries=3):
-    """Click the located element; name the control if it never appears."""
+    """Click the located element; name the control if it never appears.
+    An element drawn outside the viewport is clicked from JS instead."""
     for _ in range(tries):
         c = centre(expr)
-        if c:
+        if c and c['onscreen']:
             click_at_xy(c['x'], c['y']); time.sleep(2); return True
+        if c:
+            js("(function(){var e=(function(){%s})(); if(e) e.click();})()" % expr)
+            time.sleep(2); return True
         time.sleep(2)
     print(f'NOT FOUND: {what} — {page_info()}')
     return False
@@ -101,13 +110,17 @@ def by_placeholder(ph):
                x=>x.children.length===0 && (x.textContent||'').trim()===ph);""" % json.dumps(ph)
 
 def option(text):
-    """A visible option in the open dropdown or month picker, by exact text."""
+    """An option in ANY open dropdown or month picker, by exact text. Older,
+    closed listboxes stay in the DOM, so taking the first popup misses."""
     return """var want=%s;
-      var pop=document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden),'
-        + '.ant-picker-dropdown:not(.ant-picker-dropdown-hidden),[role=listbox]') || document;
-      return Array.from(pop.querySelectorAll('div,li,span,td')).find(e=>
-        e.children.length===0 && (e.textContent||'').trim()===want
-        && e.getBoundingClientRect().height>5);""" % json.dumps(text)
+      var pops=Array.from(document.querySelectorAll('.ant-select-dropdown:not(.ant-select-dropdown-hidden),'
+        + '.ant-picker-dropdown:not(.ant-picker-dropdown-hidden)'));
+      for(var i=0;i<pops.length;i++){
+        var hit=Array.from(pops[i].querySelectorAll('.ant-select-item-option-content,div,li,span,td')).find(e=>
+          e.children.length===0 && (e.textContent||'').trim()===want);
+        if(hit) return hit;
+      }
+      return null;""" % json.dumps(text)
 
 def generate_button(in_modal):
     """The page's own Generate Report button, or the modal's submit."""
@@ -119,10 +132,15 @@ def generate_button(in_modal):
 # Reload first — a stale modal is the usual cause of "category not found".
 goto_url("https://fbn.noon.partners/en-{cc}/fbnreports?project=PRJ{project_id}")
 wait_for_load(); time.sleep(5)
+activate_tab(current_tab())   # a background tab drops clicks and never opens a dropdown
 
 click(generate_button(in_modal=False), 'page Generate Report button')
+if not js("return !!document.querySelector('.ant-modal,[role=dialog]')"):
+    js("(function(){var e=(function(){%s})(); if(e) e.click();})()" % generate_button(in_modal=False))
+    time.sleep(2)
 click(by_placeholder('Select a category'), 'category select'); click(option('Finance'), 'Finance')
-click(by_placeholder('Select a report'), 'report select');     click(option('<Report Name>'), 'report')
+click(by_placeholder('Select a report'), 'report select')
+click(option('<Report Name> Report'), 'report')   # labels end in "Report": 'Monthly Storage Charge Report'
 click(by_placeholder('Select month'), 'month picker')
 # The picker opens on the current year. For a month in an earlier year,
 # click the picker header's previous-year arrow (« ,
@@ -261,8 +279,10 @@ Why this is easy to miss:
   reaches `Complete` for a month with no data. Selectable ≠ published.
 - Retrying does not help: a second generation of an unpublished month
   returns a byte-identical empty file. Report it as pending. Fee months
-  are reliably published from about the 15th of the following month;
-  emptiness is about the service month, not the generator.
+  are reliably published from about the 15th of the following month, so
+  a close run in the first days of a month finds last month's service
+  month empty and the one before it published; emptiness is about the
+  service month, not the generator.
 
 RTV Removal has neither column — bucket it by `currency_code` instead.
 The Ad Manager xlsx has no country column at all, so for those the only
@@ -285,10 +305,14 @@ Transaction View  balance_transfer."Others including VAT"  for month M
   M's transaction export is service month **M − 1**'s storage. So
   per-SKU storage for analysis month M must be read from the **service
   month M** reports — never from month M's `balance_transfer`.
-- The identity holds to the cent. If your sum doesn't close, in order of
-  likelihood: (a) a report for that country/month
-  was never generated (§ 2); (b) you compared ex-VAT to incl-VAT;
-  (c) you used the wrong service month.
+- The identity usually closes to the cent. If your sum misses by a
+  report-sized amount, in order of likelihood: (a) a report for that
+  country/month was never generated (§ 2); (b) you compared ex-VAT to
+  incl-VAT; (c) you used the wrong service month. A small residual can
+  remain with all four reports present and checked (one country-month
+  closed exactly while others missed by a few percent at most) — report
+  it as a magnitude check that passed, with the residual, rather than as
+  a missing report.
 
 Illustrative shape (round numbers, not live figures):
 

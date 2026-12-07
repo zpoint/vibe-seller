@@ -53,7 +53,7 @@ wait_for_load(); time.sleep(6)
 r = js("""
   var rs = [].slice.call(document.querySelectorAll('kat-radiobutton'));
   for (var i=0;i<rs.length;i++){
-    if (/Month/.test(rs[i].getAttribute('label')||rs[i].innerText||'')){
+    if (/Month|月/.test(rs[i].getAttribute('label')||rs[i].innerText||'')){   // label follows the UI language
       var b = rs[i].getBoundingClientRect();
       return {x: Math.round(b.x + 9), y: Math.round(b.y + b.height/2)};
     }}
@@ -69,7 +69,10 @@ PY
 ```
 
 If `dd` still shows only the report dropdowns (pickers still present), the
-radio didn't take — re-read coordinates and click again. A request fired in
+radio didn't take — re-read coordinates and click again. On some sessions
+only a JS `.click()` on the circle inside the radio's own shadow root
+(the small square `div`, not the label) switches the mode; try it when
+the coordinate click keeps missing. A request fired in
 `Custom Date Range` mode with empty pickers silently uses today.
 
 **The month value is 0-indexed** (`Jan=0`, so `6` is July) and defaults to
@@ -121,7 +124,8 @@ the CSV to the store downloads dir. If nothing lands, that endpoint can be
 fetched from the page context.
 
 The monthly transaction file downloads as `<YYYY><Mon>MonthlyTransaction.csv`
-(e.g. `2026JulMonthlyTransaction.csv`) — the same name for every
+(e.g. `2026JulMonthlyTransaction.csv`; some sessions save a bare
+`<digits>.csv` instead) — the same name for every
 marketplace, so move it out before switching marketplace (SKILL.md,
 "Downloads").
 

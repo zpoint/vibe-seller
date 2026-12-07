@@ -23,7 +23,11 @@ before clicking so you can diff.
 ## Export campaigns (list level)
 
 The practical way to get **ad spend per SKU** and month-range figures.
-It honours the list's date-range filter, so set the range first.
+It honours the list's date-range filter, so set the range first — and
+the list's **status chip** too. The list opens on `Live`, which leaves
+out every campaign paused or out of budget since, even when it spent in
+the range; select `All N` before exporting a month, and check that the
+`Campaigns` sheet has N rows.
 
 Click the page's button. An internal endpoint
 (`/_svc/productads/v2/noon/reports` or similar) answers with a workbook

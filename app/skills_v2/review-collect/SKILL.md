@@ -53,7 +53,7 @@ narrows it. That file, not the DB `countries` column, is current.
 
 | Platform | product universe (`expected`) | reviews (newest first) |
 |---|---|---|
-| **amazon** | All Listings Report per country (load the `amazon-reports` skill) → every ASIN | `https://www.amazon.<tld>/product-reviews/<asin>/?sortBy=recent`, paged to the end, plus a `&filterByStar=one_star,two_star` sweep. `product_id` = ASIN. |
+| **amazon** | All Listings Report per country (load the `amazon-reports` skill) → every ASIN | `https://www.amazon.<tld>/product-reviews/<asin>/?sortBy=recent`, loaded to the end with its "show more" button; above 100 reviews, one sweep per star. `product_id` = ASIN. |
 | **noon** | Seller Center catalog per country (load the `noon-listing` skill), every page → product ids, and each product's `seller_sku` in the same pass | the product page's reviews section, sorted by date. `product_id` = noon product id. |
 
 Some marketplaces render in Arabic or Spanish; extract by structure

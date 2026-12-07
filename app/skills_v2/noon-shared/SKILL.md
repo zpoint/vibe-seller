@@ -163,6 +163,16 @@ read it from the post-login URL rather than asking the user — the welcome / st
 reuse for the rest of the task. A project's countries share the same
 numeric project ID; only the URL country suffix (`/en-<cc>/`) differs.
 
+Signing in does not prove the account sells on noon. If every data page
+comes back empty (no transactions, Ad Manager on its onboarding page, no
+FBN reports), check before calling it a failed download: the store page
+(`noon-store.noon.partners`) says "You don't have any noon store on this
+project" for an account with no seller store, and the Finance overview
+(`finance.noon.partners/en/?project=PRJ{project_id}`) says "No Valid
+Legal Entities Found" when no legal entity is registered — then the
+invoice exports offer no legal entity or year to pick. Report either as
+the account's state; there is nothing to download.
+
 Optionally persist what you learned back to the store profile. Read
 `stores/<slug>/metadata.json` first and keep every key it already has:
 merge in `platform_countries.noon` and `noon_project_id`, then write the
@@ -363,6 +373,12 @@ NPS survey at bottom-right. Dismiss with `aria-label="Hide survey"`.
 ### Passkey Prompt (After Login)
 
 Dismiss with "Maybe Later".
+
+### Complete Your Profile (After Login)
+
+An account missing a detail (e.g. a phone number) can land on
+"Complete your profile". Skip it with **Not now**; never fill in the
+user's details.
 
 ## 5. Button Clicking Patterns
 

@@ -27,10 +27,11 @@ exist). The advertising console follows `advertising.amazon.<tld>`.
 **Unified multi-marketplace accounts** hold several marketplaces under
 one seller id. Their inventories differ (often 10–20% of ASINs are listed
 on one marketplace only), and so do some listing-status enums — read the
-live dropdown rather than assuming. Custom Reports' All-Listings TSV is
-account-level (identical across subdomains), and Stranded Inventory is a
-single pool. When you talk about a listing, name its marketplace;
-"inventory for store X" is ambiguous.
+live dropdown rather than assuming. Custom Reports' All-Listings TSV
+follows the marketplace the domain is pinned to (§4a-bis), so keep each
+country's file apart; Stranded Inventory is a single pool. When you
+talk about a listing, name its marketplace; "inventory for store X" is
+ambiguous.
 
 **To reach another marketplace, switch the account — do not open that
 marketplace's domain and sign in.** Opening
@@ -44,6 +45,13 @@ report pages cache aggressively, so compare something content-bearing
 export. A store's notes may map one email per platform and so imply
 separate accounts where one unified account holds several — check the
 switcher before concluding a marketplace is unreachable.
+
+This rule is about Seller Central. On the advertising console each
+marketplace is its own ad account, and opening
+`advertising.amazon.<other-tld>` and signing in there (§2) lands on that
+country's ads account — no Seller Central switch needed. Confirm the
+country on the console's own `Sponsored ads, <Country>` chip
+(`amazon-ads` `mechanics.md` § 3).
 
 ## 2. Sign-in
 
