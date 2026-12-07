@@ -9,7 +9,12 @@ def _check_skill_file_path(rel: str) -> Path:
     """Validate one relative skill-file path; return its ``Path``.
 
     Safe-relative only: no absolute paths, no ``..``, no backslashes,
-    nothing empty, and never ``SKILL.md`` (case-insensitively).
+    nothing empty, and never the skill ROOT ``SKILL.md``
+    (case-insensitively — the save path takes that file as its own
+    ``skill_md`` argument). A NESTED ``SKILL.md`` (e.g.
+    ``wecom/message/SKILL.md``) is an ordinary file: integration
+    skills ship one per sub-tool, and ``vibe_seller_edit_skill`` must
+    be able to fix it.
     """
     if not isinstance(rel, str) or not rel.strip():
         raise ValueError(f'Invalid skill file path: {rel!r}')
@@ -20,7 +25,7 @@ def _check_skill_file_path(rel: str) -> Path:
         or rel.startswith('/')
         or '\\' in rel
         or any(part == '..' for part in p.parts)
-        or p.name.lower() == 'skill.md'
+        or (len(p.parts) == 1 and p.name.lower() == 'skill.md')
     ):
         raise ValueError(f'Invalid skill file path: {rel!r}')
     return p

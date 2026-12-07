@@ -413,9 +413,16 @@ async def _reconcile_catalog_index(task_id: str, slug: str | None) -> None:
     tidy that moved or deleted a file after writing the catalog, a
     catalog the model left incomplete, or a run that failed halfway
     after moving files (its old catalog restored), must not hide
-    knowledge from every later task. A store's run reconciles the shared
-    catalog too — it may have appended files there — and then its own,
-    which carries the shared rows."""
+    knowledge from every later task.
+
+    A run reconciles only its own tier's catalog. A store's run cannot
+    write ``knowledge/`` (``knowledge_contract.tier_error``), so it can
+    drift nothing shared and no other store's catalog — and each
+    store's own run is what carries a changed L2 catalog into that
+    store's rows: a newer L2 catalog makes every L3 stale
+    (``knowledge_sync.catalog_needs_update``), so the next sync runs
+    the store, whose catalog write assembles the current L2 rows
+    (``catalog_validation.assemble_store_catalog``)."""
     root = workspace_manager.root
     async with async_session() as db:
         t = await db.get(Task, task_id)
@@ -424,23 +431,7 @@ async def _reconcile_catalog_index(task_id: str, slug: str | None) -> None:
         # The global tidy re-read every correction it was asked to:
         # record where their shipped targets stand now.
         await asyncio.to_thread(corrections.record_checked, root)
-    tiers: list[str | None] = [None]
-    if slug is not None:
-        # Its own catalog first, then every other store's: what this run
-        # appended to knowledge/ is a row each of them carries. A store
-        # whose run is still going has its catalog moved aside and is
-        # skipped — its own run reconciles when it ends.
-        others = await asyncio.to_thread(
-            lambda: sorted(
-                p.name
-                for p in (root / 'stores').iterdir()
-                if p.is_dir() and p.name != slug and (p / 'CATALOG.md').exists()
-            )
-            if (root / 'stores').is_dir()
-            else []
-        )
-        tiers += [slug, *others]
-    for tier in tiers:
+    for tier in [slug] if slug is not None else [None]:
         rel = (
             'knowledge/CATALOG.md'
             if tier is None

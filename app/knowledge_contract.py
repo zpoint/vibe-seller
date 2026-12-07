@@ -82,16 +82,27 @@ async def mark_cleaned(db, scope: str) -> None:
 
 
 def tier_error(
-    path: str, store_slug: str | None, *, append: bool
+    path: str,
+    store_slug: str | None,
+    *,
+    append: bool,
+    reorg: bool = False,
 ) -> str | None:
     """Refuse a catalog run's write outside its own tier.
 
     The global run changes ``knowledge/`` (not the read-only
-    ``knowledge/project/``). A store's run changes ``stores/<slug>/``
-    and may only APPEND to ``knowledge/``: the store runs go in
-    parallel, and each sees one store, so a store run that edited or
-    cut shared notes could race another store's run or drop a fact
-    another store needs. What it appends, the next global run tidies.
+    ``knowledge/project/``) and is the only run that sees every store,
+    so it owns everything shared: it promotes a fact that holds for
+    every store out of ``stores/`` itself. A store's run changes only
+    ``stores/<slug>/`` — the store runs go in parallel and each sees
+    one store, so a store run that wrote shared notes could race
+    another store's run or drop a fact another store needs. One narrow
+    exception: while a scope still owes the one-time reorganisation
+    (*reorg*), a store run may APPEND to a correction file under
+    ``knowledge/skills/`` (its name already validated by
+    ``corrections.name_error``) — that is how a ``## Skill follow-ups``
+    entry reaches its correction file while the store's own notes are
+    being split.
     """
     # Normalised first: a prefix check on the raw string is escaped by
     # `stores/<slug>/../<other>/notes.md`. Compared case-insensitively:
@@ -112,24 +123,16 @@ def tier_error(
     own = f'stores/{store_slug}/'
     if rel.startswith(own.lower()):
         return None
-    if rel == 'knowledge/notes.md':
-        # The rules the user set for EVERY store. A store's run tidies one
-        # store and never learns such a rule; observed: a store run
-        # appended another store's rule here, making it every store's.
-        return (
-            'knowledge/notes.md holds the rules the user set for every '
-            "store; a store's run never adds to it. A rule the user set for "
-            f"a store stays in that store's notes.md ({own}notes.md here)."
-        )
     if shared:
-        if append:
+        if reorg and append and rel.startswith('knowledge/skills/'):
             return None
         return (
-            f"This store's run only appends to knowledge/; {path} is "
-            'shared by every store, and the global run tidies it. Append '
-            'what belongs there with vibe_seller_append_workspace_file.'
+            f"A store's run never writes knowledge/; {path} is shared by "
+            'every store and belongs to the global run, which is the only '
+            'one that sees every store. A fact that holds for every store '
+            'is promoted by the global run, not from here.'
         )
     return (
-        f'This run tidies {own} and appends to knowledge/; {path} belongs '
-        'to another tier and is tidied by its own run.'
+        f'This run tidies {own}; {path} belongs to another tier and is '
+        'tidied by its own run.'
     )

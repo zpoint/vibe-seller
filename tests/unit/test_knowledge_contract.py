@@ -1,9 +1,10 @@
 """Unit tests for where an install's knowledge stands and what a
 catalog run may write.
 
-- ``tier_error``: the global run changes ``knowledge/`` (not the shipped
-  ``knowledge/project/``); a store's run changes its own store and only
-  appends to ``knowledge/``.
+- ``tier_error``: the global run owns ``knowledge/`` (not the shipped
+  ``knowledge/project/``); a store's run changes its own store only and
+  never writes ``knowledge/`` — except appending to a correction file
+  while its scope owes the one-time reorganisation.
 - ``init_db`` records where an install's knowledge stands: a fresh
   install owes nothing; an install that existed before the floor owes
   one reorganisation; a later boot never moves an existing floor.
@@ -26,8 +27,8 @@ from app.models.base import Base
 pytestmark = pytest.mark.unit
 
 
-def _err(path, slug, append=False):
-    return kc.tier_error(path, slug, append=append)
+def _err(path, slug, append=False, reorg=False):
+    return kc.tier_error(path, slug, append=append, reorg=reorg)
 
 
 class TestTier:
@@ -53,26 +54,44 @@ class TestTier:
         assert _err('knowledge/../stores/acme-x/notes.md', None)
         assert _err('stores/acme-x/sub/../notes.md', 'acme-x') is None
 
-    def test_store_run_never_writes_the_every_store_rules(self):
-        """Observed live: a store run appended another store's rule to
-        knowledge/notes.md, making it a rule for every store."""
-        err = _err('knowledge/notes.md', 'acme-x', append=True)
-        assert err and 'every store' in err
+    def test_a_store_run_never_writes_shared_knowledge(self):
+        """Store runs go in parallel and each sees one store; the global
+        run is the only one that sees every store, so it owns
+        knowledge/ — including notes.md, whose rules the user set for
+        every store."""
+        for path in (
+            'knowledge/amazon-reports.md',
+            'knowledge/notes.md',
+            'knowledge/skills/review-collect.md',
+        ):
+            err = _err(path, 'acme-x', append=True)
+            assert err, path
+            assert 'never writes knowledge/' in err
+        # The shipped project tree is read-only for every run.
+        assert _err('knowledge/project/common/a.md', 'acme-x', append=True)
         assert _err('knowledge/notes.md', None) is None  # the global run
 
-    def test_store_run_only_appends_to_shared_knowledge(self):
-        """Store runs go in parallel and each sees one store: editing or
-        cutting a shared note could drop what another store needs."""
-        assert (
-            _err('knowledge/amazon-reports.md', 'acme-x', append=True) is None
+    def test_a_reorg_run_may_append_a_correction_file(self):
+        """The one exception: while the scope owes the reorganisation, a
+        store run appends `## Skill follow-ups` entries to the
+        correction file of the built-in skill they name."""
+        err = _err(
+            'knowledge/skills/review-collect.md',
+            'acme-x',
+            append=True,
+            reorg=True,
         )
-        assert (
-            _err('knowledge/skills/review-collect.md', 'acme-x', append=True)
-            is None
+        assert err is None
+        # Appending is the only shape the exception takes.
+        assert _err('knowledge/skills/review-collect.md', 'acme-x', reorg=True)
+        # And the corrections dir is the only place it reaches.
+        assert _err(
+            'knowledge/amazon-reports.md', 'acme-x', append=True, reorg=True
         )
-        err = _err('knowledge/amazon-reports.md', 'acme-x')
-        assert err and 'append' in err.lower()
-        assert _err('knowledge/project/common/a.md', 'acme-x', append=True)
+        # Once the reorganisation is recorded, the exception is gone.
+        assert _err('knowledge/skills/review-collect.md', 'acme-x', append=True)
+        # The global run needs no exception for its own tier.
+        assert _err('knowledge/skills/review-collect.md', None) is None
 
 
 async def _db(monkeypatch):

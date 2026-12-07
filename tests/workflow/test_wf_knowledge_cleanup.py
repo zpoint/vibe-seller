@@ -11,9 +11,10 @@ is current. Pinned here, through the real ``auto_run_task``:
   so the next catalog sync runs it again — until one succeeds;
 - scopes are independent: one store failing does not re-run the others;
 - what a catalog run may write: its own tier freely (rewrites
-  included), shared knowledge only by appending from a store's run,
-  correction files only under a shipped target's name, and one
-  knowledge file deleted — never a system file.
+  included), never ``knowledge/`` from a store's run — except appending
+  a correction file while the scope owes the reorganisation — and one
+  knowledge file deleted, never a system file; an orphan correction
+  file (its skill is gone) deletes fine: the name rule is for writes.
 """
 
 import asyncio
@@ -303,14 +304,18 @@ class TestCatalogRunWrites:
         )
         assert r.status_code == 200, r.text
 
-    async def test_a_store_run_only_appends_to_shared_knowledge(
+    async def test_a_store_run_never_writes_shared_knowledge(
         self,
         admin_client,
         override_async_session,
         mock_workspace,
         catalog_schedule,
+        upgraded,
         admin_user,
     ):
+        """The global run is the only one that sees every store, so it
+        owns knowledge/: a store run writes, appends to and deletes
+        nothing there — not even notes.md."""
         tid, _path = await self._catalog_task(
             override_async_session, admin_client, admin_user
         )
@@ -319,21 +324,88 @@ class TestCatalogRunWrites:
             f'/api/workspace/file?path={shared}', json={'content': self.NOTE}
         )
         assert r.status_code == 200, r.text
-        r = await admin_client.put(
-            f'/api/workspace/file?path={shared}&task_id={tid}',
-            json={'content': '# Notes\n'},
-        )
-        assert r.status_code == 400
-        assert 'append' in r.text
-        r = await admin_client.post(
-            f'/api/workspace/file/append?path={shared}&task_id={tid}',
-            json={'content': 'Holds for every store.'},
-        )
-        assert r.status_code == 200, r.text
+        for method, url, json in (
+            (
+                'put',
+                f'/api/workspace/file?path={shared}&task_id={tid}',
+                {'content': '# Notes\n'},
+            ),
+            (
+                'post',
+                f'/api/workspace/file/append?path={shared}&task_id={tid}',
+                {'content': 'Holds for every store.'},
+            ),
+            (
+                'post',
+                f'/api/workspace/file/delete-lines?path={shared}&task_id={tid}',
+                {'line_count': 5, 'ranges': [[1, 1]]},
+            ),
+        ):
+            r = await getattr(admin_client, method)(url, json=json)
+            assert r.status_code == 400, (method, r.text)
+            assert 'never writes knowledge/' in r.text
         r = await admin_client.delete(
             f'/api/workspace/file?path={shared}&task_id={tid}'
         )
         assert r.status_code == 400
+        assert 'never writes knowledge/' in r.text
+        # knowledge/notes.md is subsumed: same refusal, no special case.
+        r = await admin_client.post(
+            f'/api/workspace/file/append?path=knowledge/notes.md&task_id={tid}',
+            json={'content': 'A rule for every store.'},
+        )
+        assert r.status_code == 400
+        assert 'never writes knowledge/' in r.text
+
+    async def test_a_reorg_run_appends_only_correction_files(
+        self,
+        admin_client,
+        override_async_session,
+        mock_workspace,
+        catalog_schedule,
+        upgraded,
+        admin_user,
+    ):
+        """While the scope owes the reorganisation (the `upgraded`
+        install), a store run may APPEND to a correction file — how a
+        `## Skill follow-ups` entry reaches it — and nothing else in
+        knowledge/."""
+        root = mock_workspace.root
+        meta = root / '.claude' / 'skills' / '.sync_meta.json'
+        meta.parent.mkdir(parents=True, exist_ok=True)
+        meta.write_text('{"synced_skills": ["review-collect"]}')
+        (root / '.claude' / 'skills' / 'review-collect').mkdir(
+            parents=True, exist_ok=True
+        )
+        tid, _path = await self._catalog_task(
+            override_async_session, admin_client, admin_user
+        )
+        correction = 'knowledge/skills/review-collect.md'
+        r = await admin_client.post(
+            f'/api/workspace/file/append?path={correction}&task_id={tid}',
+            json={'content': 'The skill says X; the page shows Y.'},
+        )
+        assert r.status_code == 200, r.text
+        # Appending is the only shape: a whole-file rewrite is refused.
+        r = await admin_client.put(
+            f'/api/workspace/file?path={correction}&task_id={tid}',
+            json={'content': '# Correction\n'},
+        )
+        assert r.status_code == 400
+        assert 'never writes knowledge/' in r.text
+        # Once the reorganisation is recorded, the exception is gone.
+        async with override_async_session() as db:
+            task = await db.get(Task, tid)
+            await knowledge_contract.mark_cleaned(
+                db, knowledge_contract.cleanup_scope(task.store_id)
+            )
+            await db.commit()
+        r = await admin_client.post(
+            f'/api/workspace/file/append?path={correction}&task_id={tid}',
+            json={'content': 'One more line.'},
+        )
+        assert r.status_code == 400
+        assert 'never writes knowledge/' in r.text
 
     async def test_other_writers_are_unaffected(
         self,
@@ -393,6 +465,44 @@ class TestAgentDeletesAKnowledgeFile:
         )
         assert r.status_code == 400
         assert 'built-in skill' in r.text
+
+    async def test_an_orphan_correction_file_is_deletable(
+        self, admin_client, mock_workspace
+    ):
+        """The name rule is for writes: an orphan correction — its
+        skill was uninstalled — is exactly what the global tidy must
+        be able to remove. Observed live: the delete route applied the
+        write rule and refused it."""
+        orphan = 'knowledge/skills/uninstalled-skill.md'
+        r = await admin_client.put(
+            f'/api/workspace/file?path={orphan}',
+            json={'content': '# Correction\n\nThe skill said X.\n'},
+        )
+        assert r.status_code == 200, r.text
+        tid = str(uuid.uuid4())
+        r = await admin_client.delete(
+            f'/api/workspace/file?path={orphan}&task_id={tid}'
+        )
+        assert r.status_code == 200, r.text
+        # A correction that still names a shipped target is not
+        # protected by this either: deleting it is the tidy's call.
+        root = mock_workspace.root
+        meta = root / '.claude' / 'skills' / '.sync_meta.json'
+        meta.parent.mkdir(parents=True, exist_ok=True)
+        meta.write_text('{"synced_skills": ["review-collect"]}')
+        (root / '.claude' / 'skills' / 'review-collect').mkdir(
+            parents=True, exist_ok=True
+        )
+        live = 'knowledge/skills/review-collect.md'
+        r = await admin_client.put(
+            f'/api/workspace/file?path={live}',
+            json={'content': '# Correction\n\nThe page shows Y.\n'},
+        )
+        assert r.status_code == 200, r.text
+        r = await admin_client.delete(
+            f'/api/workspace/file?path={live}&task_id={tid}'
+        )
+        assert r.status_code == 200, r.text
 
 
 class TestDeleteLines:
@@ -461,4 +571,4 @@ class TestDeleteLines:
             json={'line_count': 5, 'ranges': [[4, 4]]},
         )
         assert r.status_code == 400
-        assert 'append' in r.text
+        assert 'never writes knowledge/' in r.text

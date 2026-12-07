@@ -27,9 +27,39 @@ def _root(tmp_path: Path) -> Path:
     return tmp_path
 
 
+def _nested_root(tmp_path: Path) -> Path:
+    """A skill that ships SKILL.md files of its own in subdirectories —
+    the shape every workplace-CLI umbrella skill has."""
+    skill = tmp_path / '.claude' / 'skills' / 'wecom'
+    sub = skill / 'message'
+    sub.mkdir(parents=True)
+    (skill / 'SKILL.md').write_text('# WeCom\n\nUmbrella skill.\n')
+    (sub / 'SKILL.md').write_text('# Messages\n\nWait 5 s before a send.\n')
+    return tmp_path
+
+
 def _edit(root, slug, path, old, new, task_id=None):
     return edit_skill_file_blocking(
         root, {'review-collect'}, slug, path, old, new, task_id
+    )
+
+
+def test_a_nested_skill_md_is_an_ordinary_file(tmp_path):
+    """Only the skill ROOT SKILL.md is special (the save path takes it
+    as its own argument); a nested one — wecom/message/SKILL.md, the
+    shape every workplace-CLI umbrella skill has — is a file the agent
+    must be able to fix."""
+    root = _nested_root(tmp_path)
+    assert (
+        _edit(root, 'wecom', 'message/SKILL.md', '5 s', '30 s')
+        == 'message/SKILL.md'
+    )
+    assert (
+        root / '.claude/skills/wecom/message/SKILL.md'
+    ).read_text() == '# Messages\n\nWait 30 s before a send.\n'
+    # The root SKILL.md keeps its special spelling.
+    assert _edit(root, 'wecom', 'skill.md', 'Umbrella', 'WeCom umbrella') == (
+        'SKILL.md'
     )
 
 

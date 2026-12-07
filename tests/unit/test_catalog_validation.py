@@ -25,6 +25,7 @@ import pytest
 
 from app.workspace.catalog_validation import (
     STUB_SUMMARY,
+    assemble_store_catalog,
     catalog_problems,
     catalog_rejection,
     find_wrongly_stubbed,
@@ -612,3 +613,82 @@ class TestGateDispatch:
     def test_nested_catalog_is_noop(self, ws):
         _root, gate = ws
         gate('stores/acme-x/sub/CATALOG.md', '| broken |')  # no raise
+
+
+class TestStoreCatalogAssembly:
+    """The L2 half of a store catalog is copied by the server, not the
+    writer (routers/workspace.py composes before the gate): the copy
+    cannot drift, and a write that omits the shared rows lands whole."""
+
+    HEADER = '| File | Relevance | Summary |\n|---|---|---|\n'
+
+    def test_own_rows_get_the_l2_rows_in_front(self, ws):
+        root, _gate = ws
+        (root / 'knowledge' / 'CATALOG.md').write_text(L2_CATALOG)
+        own = (
+            self.HEADER + '| stores/acme-x/STORE.md | | Store profile |\n'
+            '| stores/acme-x/notes.md | amazon | Store-specific notes |\n'
+        )
+        out = assemble_store_catalog(root, 'acme-x', own)
+        # Empty Relevance renders with two spaces — the composer's
+        # shape, the same one catalog_index.reconcile writes.
+        expected = L2_CATALOG.replace(
+            f'| knowledge/empty.md | | {STUB_SUMMARY} |',
+            f'| knowledge/empty.md |  | {STUB_SUMMARY} |',
+        )
+        assert out == (
+            expected + '| stores/acme-x/STORE.md |  | Store profile |\n'
+            '| stores/acme-x/notes.md | amazon | Store-specific notes |\n'
+        )
+
+    def test_a_writer_row_the_l2_catalog_has_is_dropped(self, ws):
+        """The shared row wins verbatim: a reworded copy or a changed
+        Relevance the writer sent for a shared path never lands."""
+        root, _gate = ws
+        (root / 'knowledge' / 'CATALOG.md').write_text(L2_CATALOG)
+        drifted = (
+            self.HEADER
+            + '| knowledge/notes.md | amazon, noon | My own words |\n'
+            '| stores/acme-x/notes.md | amazon | Store-specific notes |\n'
+        )
+        out = assemble_store_catalog(root, 'acme-x', drifted)
+        assert 'My own words' not in out
+        assert '| knowledge/notes.md | amazon | Shared pricing notes |' in out
+
+    def test_a_writer_row_the_l2_catalog_lacks_is_kept(self, ws):
+        """A knowledge row the L2 catalog does not have is the writer's
+        declaration, same as before the assembly existed."""
+        root, _gate = ws
+        (root / 'knowledge' / 'CATALOG.md').write_text(L2_CATALOG)
+        extra = (
+            self.HEADER
+            + '| knowledge/late-note.md | noon | Added since L2 ran |\n'
+            '| stores/acme-x/notes.md | amazon | Store-specific notes |\n'
+        )
+        out = assemble_store_catalog(root, 'acme-x', extra)
+        assert '| knowledge/late-note.md | noon | Added since L2 ran |' in out
+
+    def test_a_title_above_the_table_survives(self, ws):
+        root, _gate = ws
+        (root / 'knowledge' / 'CATALOG.md').write_text(L2_CATALOG)
+        titled = (
+            '# acme-x reading list\n\n'
+            + self.HEADER
+            + '| stores/acme-x/notes.md | amazon | Store-specific notes |\n'
+        )
+        out = assemble_store_catalog(root, 'acme-x', titled)
+        assert out.startswith('# acme-x reading list\n\n| File |')
+
+    def test_a_missing_l2_catalog_composes_nothing(self, ws):
+        """No L2 catalog to read: the write is judged on the writer's
+        rows alone, exactly as before the assembly existed."""
+        root, _gate = ws
+        own = self.HEADER + '| stores/acme-x/notes.md | | Notes |\n'
+        out = assemble_store_catalog(root, 'acme-x', own)
+        assert out == self.HEADER + '| stores/acme-x/notes.md |  | Notes |\n'
+
+    def test_content_with_no_table_is_refused(self, ws):
+        root, _gate = ws
+        (root / 'knowledge' / 'CATALOG.md').write_text(L2_CATALOG)
+        with pytest.raises(ValueError, match='header row'):
+            assemble_store_catalog(root, 'acme-x', '# No table here\n')

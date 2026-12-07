@@ -79,33 +79,14 @@ def _tidy_prompt(tier: str, tier_rule: str) -> str:
         'Every later task reads these files before it works, so every '
         'line is paid for by every task. Read each file and bring the '
         'tier in line with "Keeping knowledge correct" below: each fact '
-        'stated once, in the file where it belongs, holding only what a '
-        'task needs on its first try. That means:\n'
-        '- Remove what that section keeps out, and anything a skill or '
-        '`knowledge/project/` file already says. Remove only what you can '
-        'name as one of those; a passage you are unsure about stays. Dated '
-        'per-run entries are run logs wherever they sit, even in a file '
-        'whose own heading asks for one per run.\n'
-        '- When two passages disagree, the one added later is the current '
-        'fact: notes are appended, so further down a file means newer, and '
-        'what a store run appended under an existing passage replaces it. '
-        'When you cannot tell which came later, keep both and say they '
-        'disagree.\n'
-        '- Move each passage to the file it belongs in (write it there '
-        'first, then remove it here: a run cut short then leaves it twice, '
-        'which the next tidy merges, never nowhere), merge '
-        'duplicates, and shorten long passages without losing a fact. '
-        'A file left with nothing of its own is deleted with '
+        'once, in the file where it belongs, holding only what a task '
+        'needs on its first try. Remove what that section keeps out, and '
+        'anything a skill or `knowledge/project/` file already says — '
+        'only what you can name as one of those; a passage you are '
+        'unsure about stays. Move each passage to the file it belongs '
+        'in, merge duplicates, and shorten long passages without losing '
+        'a fact. A file left with nothing of its own is deleted with '
         'vibe_seller_delete_workspace_file.\n'
-        "- In `notes.md`, keep the user's rules and standards word for "
-        'word, and move everything else out. A rule the user set for a '
-        'store stays with that store, wherever it is written (`notes.md`, a '
-        "playbook's rules): it never moves to `knowledge/`, and it is never "
-        'removed because another store or `knowledge/` says the same.\n'
-        '- A note that says a skill is wrong is a correction: it moves to '
-        "the built-in skill's correction file, or is fixed in a skill that "
-        'is not built-in (vibe_seller_edit_skill). It goes only when the '
-        'skill already says the same.\n'
         f'{tier_rule}\n\n'
         'You decide what goes. The workspace is versioned, so a wrong '
         'cut can be undone. List in your result what you moved, merged '
@@ -118,16 +99,28 @@ CATALOG_TIDY_PROMPT_L2: str = _tidy_prompt(
     '- A correction file named under "Corrections to re-check" below: '
     'its skill or project file changed since this tier was last tidied. '
     'Where the shipped file now addresses the same point, it is the '
-    'newer word, so delete that correction; keep the rest.',
+    'newer word, so delete that correction; keep the rest.\n'
+    '- A file under `knowledge/skills/` that names no built-in skill or '
+    '`knowledge/project/` file is an orphan its uninstalled skill left '
+    'behind: delete it.\n'
+    '- You are the only run that sees every store. Search `stores/` and '
+    'read on demand — never every store file whole. Start from '
+    "`Bash(\"find -L stores -type f -name '*.md' ! -name CATALOG.md "
+    "! -name '.*'\")` (`-L` is required: stores/ is a symlink in the "
+    'task workspace), then `grep -rn` across stores for platform terms '
+    'that repeat. A fact that holds for every store — the same platform '
+    'fact several stores each learned, or one that every store on that '
+    'platform needs — moves to the file for its topic under '
+    '`knowledge/`. A rule the user set never moves: it stays with its '
+    "store. You never change a store's files; each store's own run "
+    'removes its copy once `knowledge/` states the fact.',
 )
 CATALOG_TIDY_PROMPT_L3: str = _tidy_prompt(
     'stores/<slug>/',
-    '- A fact (not a rule the user set) that holds for every store leaves '
-    "this store's files: "
-    'append it to `knowledge/` with vibe_seller_append_workspace_file '
-    'unless `knowledge/` already says it (this run cannot edit or delete '
-    'there; the global run tidies what you add). A correction to a '
-    'built-in skill goes to its correction file the same way.',
+    '- `knowledge/` is read-only for this run. A platform fact it '
+    "already states leaves this store's files — the global run "
+    'promoted it there. A rule the user set never leaves this store, '
+    'whatever `knowledge/` or another store says.',
 )
 
 # Added once per scope after an upgrade that changed where knowledge
@@ -150,8 +143,10 @@ CATALOG_REORG_PROMPT: str = (
 CATALOG_FORMAT_SPEC: str = (
     'Result format: a markdown table with the header row '
     '`| File | Relevance | Summary |` and exactly 3 cells per '
-    'row. Paths are workspace-relative. Convention: copied rows '
-    "first (L1/L2), then the tier's own files.\n"
+    'row. Paths are workspace-relative. In the L2 catalog, copied L1 '
+    "rows come first, then knowledge/'s own files; an L3 run writes "
+    "only its own store's rows — the server puts the L2 rows in "
+    'front when it saves.\n'
     '- Relevance: comma-separated platform tags (e.g. `amazon`, '
     '`noon`) when the file is clearly about those platforms, '
     'else empty. Task prompts treat every row tagged with their '
@@ -197,17 +192,14 @@ CATALOG_DESC_L3: str = (
     'stores/<slug>/ as the system prompt describes (this is the main '
     'work: every later task of this store reads these files). Then '
     'regenerate the L3 store catalog (stores/<slug>/CATALOG.md): this '
-    "store's complete reading list — every L2 row plus the store's own "
-    'files.\n'
+    "store's complete reading list. Write ONLY the rows for this "
+    "store's own files — the server copies every L2 row in front of "
+    'them when it saves, so any L2 rows you write yourself are '
+    'dropped.\n'
     '\n'
-    'Inputs:\n'
-    '1. knowledge/CATALOG.md (L2, just rebuilt by the global '
-    'phase). Copy every row verbatim — path, Relevance, Summary. '
-    'Do not re-derive or filter L2 rows, even ones that look '
-    'odd: L2 is the shared contract L3 must carry whole.\n'
-    '2. The store\'s files: `Bash("find -L stores/<slug> -type f '
-    "! -name CATALOG.md ! -name '.*'\")` (same `-L` symlink "
-    'rule).\n'
+    'The store\'s files: `Bash("find -L stores/<slug> -type f '
+    "! -name CATALOG.md ! -name '.*'\")` (`-L` is required: stores/ "
+    'is a symlink in the task workspace).\n'
     '\n'
     'Classify found files:\n'
     '- INCLUDE by default: lowercase topic names (notes.md, '

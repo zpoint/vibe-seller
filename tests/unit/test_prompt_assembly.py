@@ -882,8 +882,9 @@ class TestCatalogSync:
         assert "You keep this tier's knowledge useful" in sys
         assert f'stores/{store.slug}/' in sys
         assert 'stores/<slug>/' not in sys.split('## Phase 1')[0]
-        # The store run appends to shared knowledge, never edits it.
-        assert 'cannot edit or delete there' in sys
+        # The store run treats knowledge/ as read-only: the global run
+        # is the only one that sees every store.
+        assert 'read-only for this run' in sys
 
     @pytest.mark.asyncio
     async def test_a_catalog_run_gets_no_browser_mail_or_language(
@@ -930,6 +931,24 @@ class TestCatalogSyncL2:
             header=TaskHeader.AUTO,
         )
         assert CATALOG_TIDY_PROMPT_L2 in bundle.system_extra
+
+    @pytest.mark.asyncio
+    async def test_the_global_prompt_scans_stores(
+        self, _patch_async_session, catalog_l2_task
+    ):
+        """The global run is the only one that sees every store: it
+        searches stores/ (starting from find -L, because stores/ is a
+        symlink in the task workspace) and promotes a fact that holds
+        for every store — never a rule the user set."""
+        bundle = await build_system_extra(
+            catalog_l2_task,
+            None,
+            header=TaskHeader.AUTO,
+        )
+        sys = bundle.system_extra
+        assert 'the only run that sees every store' in sys
+        assert 'find -L stores' in sys
+        assert 'never moves: it stays with its' in sys
 
     @pytest.mark.asyncio
     async def test_a_changed_skill_names_its_correction(

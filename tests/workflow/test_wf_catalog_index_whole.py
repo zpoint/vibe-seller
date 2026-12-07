@@ -323,7 +323,7 @@ async def test_a_run_that_fails_halfway_still_leaves_a_whole_index(
     assert drift(mock_workspace.root, slug) == ([], [])
 
 
-async def test_what_one_store_appends_shows_in_every_store_index(
+async def test_a_store_run_writing_only_its_own_rows_carries_the_l2_rows(
     admin_client,
     install_fake_agent,
     override_async_session,
@@ -332,10 +332,20 @@ async def test_what_one_store_appends_shows_in_every_store_index(
     shop,
     admin_user,
 ):
-    """Observed live: eleven store runs in one night; what a later one
-    appended to knowledge/ was missing from the catalogs of the stores
-    that had already finished, until the next night."""
+    """A store run can no longer write knowledge/, so the shared rows
+    reach a store's catalog through its own write: the model sends only
+    its own store's rows and the server assembles the L2 rows in front
+    (catalog_validation.assemble_store_catalog). A store whose run has
+    not happened yet still shows the gap — a newer L2 catalog makes
+    every L3 stale, so the next sync runs it."""
     root = mock_workspace.root
+    # L2 gains a file and its row after other-shop cataloged itself.
+    (root / 'knowledge' / 'amazon-fees.md').write_text(
+        '# Amazon fees\n\nFee invoices publish late, with real words.\n'
+    )
+    (root / 'knowledge' / 'CATALOG.md').write_text(
+        HEADER + '| knowledge/amazon-fees.md | amazon | Fee notes |\n'
+    )
     other = root / 'stores' / 'other-shop'
     other.mkdir(parents=True)
     (other / 'notes.md').write_text('# Notes\n\nacos_target: 20 and words\n')
@@ -344,30 +354,39 @@ async def test_what_one_store_appends_shows_in_every_store_index(
     )
     slug = shop['slug']
 
-    async def appends_shared(tid):
-        r = await admin_client.post(
-            '/api/workspace/file/append?path=knowledge/amazon-fees.md'
-            f'&task_id={tid}',
-            json={'content': '# Amazon fees\n\nFee invoices publish late.'},
+    async def writes_own_rows_only(tid):
+        own = ''.join(
+            _row(slug, n)
+            for n in sorted(
+                p.name
+                for p in (root / 'stores' / slug).iterdir()
+                if p.suffix == '.md' and p.name != 'CATALOG.md'
+            )
+        )
+        r = await admin_client.put(
+            f'/api/workspace/file?path=stores/{slug}/CATALOG.md&task_id={tid}',
+            json={'content': HEADER + own},
         )
         assert r.status_code == 200, r.text
-        await admin_client.put(
-            f'/api/workspace/file?path=stores/{slug}/CATALOG.md&task_id={tid}',
-            json={'content': _full_catalog(root, slug)},
-        )
 
     tid = await _run(
         override_async_session,
         shop,
         admin_user,
-        appends_shared,
+        writes_own_rows_only,
         install_fake_agent,
     )
     data = await wait_for_task(admin_client, tid, timeout=15)
     assert data['status'] == 'completed'
     assert drift(root, None) == ([], [])
+    # The store's own write landed with the L2 rows in front.
     assert drift(root, slug) == ([], [])
-    assert drift(root, 'other-shop') == ([], [])
+    catalog = (root / 'stores' / slug / 'CATALOG.md').read_text()
+    assert '| knowledge/amazon-fees.md | amazon | Fee notes |' in catalog
+    # The store that did not run yet still owes its row: the gap is
+    # what makes its next sync run it.
+    missing, _ = drift(root, 'other-shop')
+    assert 'knowledge/amazon-fees.md' in missing
 
 
 async def test_a_run_that_edits_after_its_catalog_is_not_redone_next_night(

@@ -127,8 +127,10 @@ correction lives in ONE file per shipped target, at a path only that
 module computes. The same mapping drives everything that needs it: the
 "Corrections to shipped knowledge" block of every task prompt (the
 naming rule and the files that exist, so a task reads the one for a
-skill it loads), a write to `knowledge/skills/` that names no shipped
-target (refused once, naming the rule), and the catalog staleness probe
+skill it loads), a WRITE to `knowledge/skills/` that names no shipped
+target (refused once, naming the rule — deletes are not name-checked:
+an orphan correction whose skill was uninstalled is exactly what the
+global tidy removes), and the catalog staleness probe
 (a shipped target whose CONTENT changed since the last completed
 global tidy — fingerprints in `data/correction-targets.json`, not
 mtimes, which a sync can carry over — makes the global tier stale, and
@@ -184,11 +186,32 @@ is a git repo and every write is committed, so a wrong cut is undone
 from the file history; there is no deletion-only rule and no restore.
 
 **Tiers.** The global run (L2) changes `knowledge/` (not
-`knowledge/project/`). The store runs (L3) go in parallel and each sees
-one store, so a store run changes `stores/<slug>/` and may only APPEND
-to `knowledge/` — a fact that holds for every store, or a correction —
-and the next global run tidies what it added
-(`knowledge_contract.tier_error`, refused once at the write boundary).
+`knowledge/project/`) and is the only run that sees every store: after
+tidying `knowledge/` it SEARCHES `stores/*/` for a FACT that holds for
+every store and promotes it to `knowledge/<topic>.md`. It starts from
+`find -L stores …` (`stores/` is a symlink in the task workspace),
+then greps and reads on demand — never every store file whole;
+production holds hundreds of KB across stores. It never edits store
+files, and never promotes a rule the user set: a store's `notes.md`
+rules and a playbook's rules belong to their store. The store runs
+(L3) go in parallel, each sees one store and changes only
+`stores/<slug>/`, treating `knowledge/` as read-only
+(`knowledge_contract.tier_error`, refused once at the write boundary):
+a platform fact `knowledge/` already states leaves the store — the
+global run promoted it there — but never a user rule. The one narrow
+exception: while a scope owes the one-time reorganisation, a store run
+may APPEND to a correction file under `knowledge/skills/` (names
+validated by `corrections.name_error`) — how `## Skill follow-ups`
+entries reach their correction files.
+
+**Store catalogs are assembled by code**
+(`catalog_validation.assemble_store_catalog`). The L3 run's model
+writes only its own store's rows; on the write, the server puts every
+L2 row — copied verbatim from the just-rebuilt `knowledge/CATALOG.md`
+— in front of them, then runs the write gate on the COMPOSED catalog,
+so accumulation and completeness stay meaningful while the L2 copy can
+no longer drift. Rows the model sends for a path the L2 catalog has
+are dropped (the shared row wins verbatim).
 
 **The index stays whole** (`app/workspace/catalog_index.py`). Every
 task finds knowledge through its catalog, so whatever a model does, a
@@ -199,8 +222,11 @@ check as every other; `routers/task_submission._catalog_index_deny`).
 When the run ends — completed or failed, after the old catalog is put
 back — the server reconciles: dangling rows are dropped, a missing file
 gets its upper tier's row (L1 in L2, L2 in L3) or a row summarised by
-its first heading. A store's run reconciles the shared catalog and
-every store's catalog too, since it may have appended shared files.
+its first heading. A run reconciles only its own tier's catalog: a
+store run cannot write `knowledge/`, so it can drift nothing shared,
+and a changed L2 catalog reaches each store through that store's own
+run — a newer L2 catalog makes every L3 stale, so the next sync runs
+the store, whose catalog write assembles the current L2 rows.
 Only rows change; the model's summaries and tags stay.
 
 **Prompt.** A catalog run only reads and writes knowledge files: from

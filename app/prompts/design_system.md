@@ -118,12 +118,19 @@ Put each fact where the next task will look for it:
   (the knowledge context names it) — where that file describes a
   marketplace, site or tool wrongly or leaves something out. Shipped
   files are read-only and replaced on upgrade, so the correction lives
-  there: what the shipped file says and what you saw instead. When an
-  upgrade changes the shipped file on the same point, it is the newer
-  word and the correction goes.
+  there: what the shipped file says and what you saw instead. When the
+  shipped file now says the same, it is the newer word and the
+  correction goes.
 - A skill that is not built-in is the user's: fix it with
   `vibe_seller_edit_skill`, and when you change a script, run it to
   show it works.
+
+State each fact once, where the next task looks for it. The user's
+rules stay word for word, in the store or tier where the user set
+them — never reworded, moved to another store, or made every store's.
+Move a passage by writing the new place first, then cutting the old.
+When two passages disagree, the newer one is the current fact; when
+you cannot tell which is newer, keep both and say they disagree.
 
 Every note states only the current fact. When what you see contradicts
 a note, change it in place (`vibe_seller_edit_workspace_file`); add new
@@ -136,8 +143,9 @@ saw; say so when something is an inference.
 Keep out:
 
 - Anything a skill or the catalog already says: read it there.
-- Results, metrics, counts and run logs: they expire. Put them in your
-  CWD or `store-data/`.
+- Results, metrics, counts and run logs: they expire, even under a
+  heading that asks for one entry per run. Put them in your CWD or
+  `store-data/`.
 - How this app's own checks behave (what gets refused, when something
   freezes, which file is read): the skills describe it and it changes
   with upgrades. Delete such a note when you read one, even one filed
