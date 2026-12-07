@@ -208,9 +208,11 @@ target that matched it.
   come down named `<job-uuid>-UnifiedWorkbook.xlsx`, so take the window
   from the workbook (or from the name only when it has the `bulk-…`
   form). The same export carried two extra marketplace columns before
-  the metrics block, which moves every metric right; address metrics by
-  header name, and if `ads_bulk.py` warns that a metric header is not
-  where it expects, don't use its numbers for that file.
+  the metrics block, which moves every metric right. Address columns by
+  name, not position: the export's `SP_COLUMN_IDS` sheet names every
+  column of the SP sheet by a fixed id, and `ads_bulk.py` maps through
+  it. If `ads_bulk.py` still warns that a header is not where it
+  expects, don't use its numbers for that file.
 - **Sponsored Brands can appear twice.** An export has carried both an
   SB campaigns sheet and an SB multi-ad-group sheet listing the same
   campaign ids. Take each campaign's rows from the first sheet that
