@@ -368,3 +368,49 @@ async def test_what_one_store_appends_shows_in_every_store_index(
     assert drift(root, None) == ([], [])
     assert drift(root, slug) == ([], [])
     assert drift(root, 'other-shop') == ([], [])
+
+
+async def test_a_run_that_edits_after_its_catalog_is_not_redone_next_night(
+    admin_client,
+    install_fake_agent,
+    override_async_session,
+    mock_workspace,
+    catalog_schedule,
+    shop,
+    admin_user,
+):
+    """Observed live: a tidy wrote its catalog, then trimmed STORE.md; the
+    file was newer than the catalog, so the next night tidied the store
+    again for nothing. What a completed run leaves is what it reviewed."""
+    slug = shop['slug']
+    root = mock_workspace.root
+
+    async def edits_after_catalog(tid):
+        await admin_client.put(
+            f'/api/workspace/file?path=stores/{slug}/CATALOG.md&task_id={tid}',
+            json={'content': _full_catalog(root, slug)},
+        )
+        await asyncio.sleep(0.05)
+        r = await admin_client.post(
+            f'/api/workspace/file/edit?path=stores/{slug}/ads.md&task_id={tid}',
+            json={
+                'old_string': 'Enough words to be real.',
+                'new_string': 'Enough words, shortened.',
+            },
+        )
+        assert r.status_code == 200, r.text
+
+    tid = await _run(
+        override_async_session,
+        shop,
+        admin_user,
+        edits_after_catalog,
+        install_fake_agent,
+    )
+    data = await wait_for_task(admin_client, tid, timeout=15)
+    assert data['status'] == 'completed'
+    d = root / 'stores' / slug
+    newest = max(
+        p.stat().st_mtime for p in d.iterdir() if p.name != 'CATALOG.md'
+    )
+    assert (d / 'CATALOG.md').stat().st_mtime >= newest

@@ -17,6 +17,7 @@ change: the model's own summaries and tags stay as written.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from app.workspace.catalog_validation import (
@@ -143,3 +144,18 @@ def index_problems(root: Path, slug: str | None) -> list[str]:
         f'{rel} has a row for {p}, which no longer exists' for p in dangling
     ]
     return out
+
+
+def mark_reviewed(root: Path, slug: str | None) -> None:
+    """After a completed catalog run: the tier as it stands now is what
+    the run reviewed. A file the run itself edited after writing the
+    catalog must not make the next night's sync tidy the tier again
+    (observed: a run that touched a file after its catalog ran again,
+    for nothing, the next night)."""
+    catalog = (
+        root / 'knowledge' / 'CATALOG.md'
+        if slug is None
+        else root / 'stores' / slug / 'CATALOG.md'
+    )
+    if catalog.exists():
+        os.utime(catalog, None)

@@ -417,14 +417,13 @@ async def _reconcile_catalog_index(task_id: str, slug: str | None) -> None:
     catalog too — it may have appended files there — and then its own,
     which carries the shared rows."""
     root = workspace_manager.root
-    if slug is None:
-        async with async_session() as db:
-            t = await db.get(Task, task_id)
-            done = t is not None and t.status == TaskStatus.COMPLETED
-        if done:
-            # The global tidy re-read every correction it was asked to:
-            # record where their shipped targets stand now.
-            await asyncio.to_thread(corrections.record_checked, root)
+    async with async_session() as db:
+        t = await db.get(Task, task_id)
+        done = t is not None and t.status == TaskStatus.COMPLETED
+    if done and slug is None:
+        # The global tidy re-read every correction it was asked to:
+        # record where their shipped targets stand now.
+        await asyncio.to_thread(corrections.record_checked, root)
     tiers: list[str | None] = [None]
     if slug is not None:
         # Its own catalog first, then every other store's: what this run
@@ -464,6 +463,8 @@ async def _reconcile_catalog_index(task_id: str, slug: str | None) -> None:
                 dropped,
             )
             await workspace_manager._auto_commit(f'Reconcile {rel}')
+    if done:
+        await asyncio.to_thread(catalog_index.mark_reviewed, root, slug)
 
 
 async def finalize_followup_session(task_id: str, store: Store | None):
