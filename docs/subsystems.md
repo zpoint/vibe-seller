@@ -783,6 +783,19 @@ the service holds the Amazon authorization and does the calls.
   store: each store is reached only after its owner consents on Amazon,
   and is revoked per store (`POST /api/ads/stores/{id}/unbind`, admin
   only).
+- **Store-list check reads unless the list changed**
+  (`ads_client.sync_stores`): opening Settings → Integrations, or "I've
+  authorized it", asks the service which stores are authorized. It
+  uploads the store list (`POST /me/stores`) only when the fingerprint
+  of (key, sorted store ids and names) differs from the one recorded at
+  the last upload (`AppSettings` row `ads_stores_uploaded`); otherwise it
+  reads (`GET /me/stores`). Any failed read — a service older than the
+  read, a 5xx, a dropped connection — falls back to the upload, so the
+  panel is never worse off than before the read existed; a key the
+  service no longer knows is replaced as above and the list goes up to
+  the new registration. In the browser, panels mounted while a check is
+  under way join it (`AmazonAdsPanel.tsx`, one in-flight request)
+  instead of sending their own; a check that finished is never reused.
 - **One advertiser, several installations**: Amazon's profile id says two
   stores are the same advertiser (names and local ids are each machine's
   own). Each installation that the owner consented from reads the same
