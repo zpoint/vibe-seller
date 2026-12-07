@@ -8,12 +8,9 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.screenshot import Screenshot
 from app.models.task import Task
 from app.models.task_attachment import TaskAttachment
-from app.models.task_log import TaskLog
 from app.models.task_message import TaskMessage
-from app.models.task_step import TaskStep
 from app.task_delete import delete_task as delete_task_helper
 
 pytestmark = pytest.mark.unit
@@ -59,12 +56,11 @@ class TestDeleteTaskEndpoint:
 
         # Add a dependent row to verify cleanup.
         async_db_session.add(
-            TaskStep(
+            TaskMessage(
                 task_id=test_task.id,
-                step_index=0,
-                name='click button',
-                action_type='click',
-                status='completed',
+                role='user',
+                content='hi',
+                seq=0,
                 created_at=datetime.now(UTC).isoformat(),
             )
         )
@@ -82,7 +78,7 @@ class TestDeleteTaskEndpoint:
         ).first() is None
         assert (
             await async_db_session.execute(
-                select(TaskStep).where(TaskStep.task_id == test_task.id)
+                select(TaskMessage).where(TaskMessage.task_id == test_task.id)
             )
         ).first() is None
 
@@ -203,14 +199,6 @@ class TestDeleteHelper:
         isolated_tasks_dir,
     ):
         async_db_session.add_all([
-            TaskStep(
-                task_id=test_task.id,
-                step_index=0,
-                name='click button',
-                action_type='click',
-                status='completed',
-                created_at=datetime.now(UTC).isoformat(),
-            ),
             TaskMessage(
                 task_id=test_task.id,
                 role='user',
@@ -226,30 +214,13 @@ class TestDeleteHelper:
                 file_size=1,
                 created_at=datetime.now(UTC).isoformat(),
             ),
-            TaskLog(
-                task_id=test_task.id,
-                log_type='info',
-                content='hi',
-                timestamp_ms=0,
-            ),
-            Screenshot(
-                task_id=test_task.id,
-                file_path='/tmp/shot.png',
-                created_at=datetime.now(UTC).isoformat(),
-            ),
         ])
         await async_db_session.commit()
 
         ok = await delete_task_helper(async_db_session, test_task.id)
         assert ok is True
 
-        for model in (
-            TaskStep,
-            TaskMessage,
-            TaskAttachment,
-            TaskLog,
-            Screenshot,
-        ):
+        for model in (TaskMessage, TaskAttachment):
             rows = (
                 await async_db_session.execute(
                     select(model).where(model.task_id == test_task.id)

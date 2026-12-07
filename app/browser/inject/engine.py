@@ -16,7 +16,7 @@ import aiohttp
 
 from app.browser.base import BrowserBackend, BrowserSessionInfo
 from app.browser.cdp_mux_proxy import CDPMuxProxy
-from app.browser.downloads import prepare_download_dir
+from app.browser.downloads import KEEP_SINCE_KEY, prepare_download_dir
 from app.browser.inject.client import InjectClient, OpenedStore
 from app.browser.inject.errors import (
     CdpUnreachable,
@@ -206,7 +206,11 @@ class InjectCdpBackend(BrowserBackend):
             # exist first (the engine's keep_last_page keeps it).
             await client.after_open(opened)
 
-            dl_dir = await asyncio.to_thread(prepare_download_dir, slug)
+            dl_dir = await asyncio.to_thread(
+                prepare_download_dir,
+                slug,
+                browser_config.get(KEEP_SINCE_KEY),
+            )
             self._proxy = CDPMuxProxy(
                 listen_port=proxy_port,
                 target_port=opened.cdp_port,

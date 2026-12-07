@@ -40,8 +40,6 @@ function params() {
     appView: 'tasks',
     setTasks: vi.fn(),
     setSelectedTask: vi.fn(),
-    setSteps: vi.fn(),
-    setScreenshots: vi.fn(),
     setAgentMessages: vi.fn(),
     setTodoItems: vi.fn(),
     setConversationItems: vi.fn(),
@@ -49,7 +47,6 @@ function params() {
     setSelectedAnswers: vi.fn(),
     setOtherInputs: vi.fn(),
     setShowOtherInput: vi.fn(),
-    setLogs: vi.fn(),
     questionBannerRef: { current: null },
   } as unknown as Parameters<typeof useSSE>[0]
 }

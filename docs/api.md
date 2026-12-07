@@ -133,10 +133,9 @@ and the reveal endpoint below.
 | POST | `/api/tasks` | Create task (`plan_mode` resolves the same for every task: explicit wins, else the user's `plan_mode_default`). Optional `parent_task_id` creates a sub-task: it must carry a `store_id` (400 without) and its parent must be a top-level task (400 — depth is capped at 1, a sub-task cannot spawn). A sub-task created with no explicit `plan_mode` runs auto: the parent's mode already decided review. A parent that is a FANOUT-schedule fire is also refused (400). Task provenance (`source`) is derived server-side from the request context (`subtask` when `parent_task_id` is set, else `ui`) — it is not a request field and any body value is ignored. `title` is optional: when blank it is derived from `description` (first sentence, ≤50 chars) and, if that was lossy, replaced in the background by an AI-generated title on the task's own profile (`task_title` SSE event; skipped if the title changed meanwhile) — see `app/task_title.py`. |
 | GET | `/api/tasks/attention` | `{waiting_tasks: [{task_id, title, store_id, kind, since, deadline}]}`, oldest wait first: tasks that move on only when a person acts. `kind: question` = a question waiting for an answer (live or parked); `kind: reply` = any other wait only a person's message ends. Waits on an outside event, parents waiting on sub-tasks and review-schedule planners are left out. Drives the top "waiting for your reply" banner. Registered before `/api/tasks/{task_id}`. (`tasks_attention.py`) |
 | GET | `/api/tasks/{task_id}` | Get task by ID |
-| DELETE | `/api/tasks/{task_id}` | Cascade-delete a task and its full subtree (children, grandchildren, …). Removes dependent rows (`task_steps`, `task_messages`, `task_attachments`, `task_logs`, `screenshots`), drops the on-disk workspace at `~/.vibe-seller/tasks/{task_id}/`, and best-effort stops any running agent. Refuses with 409 if any task in the subtree is in `designing` / `running` — caller must Stop first. Idempotent: returns `{ok: true}` even when the task does not exist. Cleanup logic lives in `app/task_delete.py` and is shared with the auto-cleanup job. |
+| DELETE | `/api/tasks/{task_id}` | Cascade-delete a task and its full subtree (children, grandchildren, …). Removes dependent rows (`task_messages`, `task_attachments`), drops the on-disk workspace at `~/.vibe-seller/tasks/{task_id}/`, and best-effort stops any running agent. Refuses with 409 if any task in the subtree is in `designing` / `running` — caller must Stop first. Idempotent: returns `{ok: true}` even when the task does not exist. Cleanup logic lives in `app/task_delete.py` and is shared with the auto-cleanup job. |
 | POST | `/api/tasks/{task_id}/retry` | Retry failed/completed task (clears plan_history, wipes workspace, and deletes the prior run's `ad_task_declarations` + `report_run_declarations` with its messages — a declaration belongs to the run, and a retried run has no files from it). A fired task follows its schedule's CURRENT mode: auto → a plain auto run; review → the approved plan is re-seeded so the retry executes it directly, and with no approved plan the retry is refused (409). A plan-only task (`is_plan_only`) is never re-seeded: retrying it re-attaches it as the schedule's current planner and re-writes the plan (409 if the schedule went auto or a newer planner exists). |
 | POST | `/api/tasks/{task_id}/start` | Queue task via scheduler |
-| GET | `/api/tasks/{task_id}/steps` | Get task steps |
 | POST | `/api/tasks/{task_id}/agent/stop` | Stop agent |
 | POST | `/api/tasks/{task_id}/execute-plan` | Execute planned task (plan mode only) |
 | PATCH | `/api/tasks/{task_id}/review-plan` | Body `{plan_mode}`. Switch THIS task between auto and review-the-plan-first (the task-detail footer switch). Switching a task whose plan is parked for review (`planned`) to auto runs that plan, as `execute-plan` does. A switch while the agent runs reaches its live session too (`set_auto_approve_plan`), so the session's next plan follows the new mode, not the one it was launched in. A plan is reviewed once per task: after approval, re-plans run whatever the switch says. Never changes the user's default (`plan_mode_default`, set via `PATCH /api/auth/me/profile`). |
@@ -146,15 +145,12 @@ and the reveal endpoint below.
 | POST | `/api/tasks/{task_id}/error` | Record unrecoverable task error (agent-only via MCP `vibe_seller_set_task_error`). Does NOT transition status; `_auto_run_task` sees `task.error` during cleanup and transitions to FAILED. |
 | POST | `/api/tasks/{task_id}/ad-declaration` | Declare what THIS PHASE of an ad task is for, before any browser work (agent-only via MCP `vibe_seller_declare_ad_task`). Body: `{kind, scope}` where kind ∈ audit/change/create/execute/investigate — `change` is a change the USER named ("lower widget-006 to 1.00"): no coverage, no store-rule judgement on that row, still confirmed; a request to change bids you pick is a one-campaign `audit`. There is no `edit`. `scope` = `{combos[], campaigns[], products[]}`; **absent `combos` means every marketplace the store sells on**. Append-only, one row per declaration. Like every check, one round: within a turn, narrowing at the same kind or correcting `investigate` → `audit` is always accepted (`ad_declaration.supersedes`); any other re-declaration is answered 409 once, and the same call again is recorded as declared. `execute` normally follows a user reply to a declared `audit` or `change` (this task's or its parent's); without one it is 409 once, and on a second call the frozen changes are posted to the conversation marked as not confirmed by the user. On accept, mirrored to `AD_TASK.json` in the task workspace for the stop gates (the row stays authoritative). |
 | POST | `/api/tasks/{task_id}/ad-tables/sync` | Merge this task's ad tables into its store's three tables (agent-only via MCP `vibe_seller_sync_ad_tables`; `tasks_ad_tables.py` → `app/ads_store_tables.sync_task`, run off the event loop). No body. The agent calls it after writing this run's `TARGETS.tsv` / `SEARCH_TERMS.tsv` and after each `EXECUTION_LOG.tsv` row. Response `{task_id, store, campaigns_replaced, rows_written, rows_skipped, change_rows_appended, problems[]}`. It never fails on bad input: a file or row it cannot use is skipped and named in `problems`, so the agent can see it. A task without a store is a no-op (`store: null`). See [subsystems.md § Store ad tables](subsystems.md#store-ad-tables). |
-| GET | `/api/tasks/{task_id}/ad-declarations` | Every declaration this task has made, oldest first — one row per phase (`seq`), with `kind`, `scope`, `user_turn`, `created_at`. The sequence is the task's phase history: a task that created a listing and then audited its ads has two declarations, one per phase. |
 | POST | `/api/tasks/{task_id}/report-declaration` | Declare that this task IS a monthly report-download run, and for which month (agent-only via MCP `vibe_seller_declare_report_run`). Body: `{month: "YYYY-MM"}` — the only thing declared; the expected file list stays server-derived (`app/deliverables/manifest.py`, from the store's capabilities and the calendar), because a denominator the run authors is the one that once reported "9 of 9" against a set of 19. Store-scoped only (400 otherwise: an orchestrator has no store row to derive from). The month must be one that has ENDED — the derived reporting month, or an earlier one for a back-fill the user asked for; the current or a future month is 400, and the refusal names the expected month. Append-only like the ad declaration, and every declared month is owed, so re-declaring can shed nothing. Answer carries `expected_files`, the same list the check will grade against. |
-| GET | `/api/tasks/{task_id}/report-declarations` | Every report run this task declared, oldest first (`seq`, `month`, `created_at`). |
 | GET | `/api/tasks/{task_id}/schedule-state/{key}` | Read a cross-run cursor persisted by a prior run of the same schedule (agent-only via MCP `vibe_seller_get_schedule_state`). Scope resolved server-side from `task.schedule_id`; non-scheduled tasks → 400. Response omits `schedule_id` so the MCP tool output cannot leak it to the agent. Keys must match `[A-Za-z0-9_.-]{1,64}`. |
 | PUT | `/api/tasks/{task_id}/schedule-state/{key}` | Upsert a cross-run cursor (agent-only via MCP `vibe_seller_set_schedule_state`). Body: `{value: string}` (non-empty). Uses SQLite `INSERT ON CONFLICT DO UPDATE` so concurrent manual triggers can't race the PK insert. Same scoping / key rules as GET. Typed keys: `email_watermark` must be a unix epoch seconds integer string (regex `^[0-9]{1,15}$`) — ISO timestamps are rejected because lex compare with microseconds / timezone variants is unsafe. |
 | GET | `/api/tasks/{task_id}/mailboxes` | The task's mailboxes — what MCP `vibe_seller_email_info` returns (`app/routers/task_mailboxes.py`). Scope resolved server-side: a store task gets only its store's mailboxes (naming another store with `?store_id=` is a 403); a task with no store gets every mailbox, or one store's by `?store_id=` (id or slug). Same body as `info-by-store`: per account `can_read` / `read_problem`, `can_send` / `send_problem` (`app.email.access`), `stores`, DB path and attachments dir; with no mailbox, `{accounts: [], note}`. |
 | POST | `/api/tasks/{task_id}/mailboxes/send` | Send from one of the task's mailboxes (MCP `vibe_seller_send_email`). Body: `{account_email, to, subject, body, body_html?}`. **404** naming the task's mailboxes when the address is not one of them (another store's included); **403** with why when the mailbox cannot send. |
 | POST | `/api/tasks/{task_id}/mailboxes/sync` | Sync one of the task's mailboxes now (MCP `vibe_seller_sync_email_now`; 30 s cooldown). Same 404 scoping as send; **502** with the error when the sync fails, which is recorded on the mailbox (`sync_error`) until a sync succeeds. |
-| POST | `/api/tasks/{task_id}/wake` | Wake a waiting task (optional message) |
 | GET | `/api/tasks/{task_id}/messages` | Get agent chat history |
 | POST | `/api/tasks/{task_id}/messages` | Send chat message to agent; if task is in `waiting` status, also wakes the task (response includes `woken: true`). On a task at `planned`, the message is a plan REJECTION: the route flips it to `designing` and the text becomes the re-plan feedback — there is no neutral "comment" channel into a planned task. |
 | GET | `/api/tasks/{task_id}/files` | List agent-generated files in task workspace (non-symlink, non-dot files in task root) |
@@ -292,12 +288,14 @@ records only the platforms and countries it is given: leave them out
 and the store has none (there is no `amazon` / `US` default). Every mutating tool calls the
 REST route handlers, so the task state machine, the plan lifecycle and the
 launch path are the same code the web UI runs. A tool that fails answers
-`isError: true` with the reason; a protocol problem (unknown tool, bad
-arguments, non-object `params`) answers with a JSON-RPC error.
+`isError: true` with the reason, and so do arguments that miss the
+tool's schema (unknown, missing, wrong type or off-enum), so the
+calling model reads what to fix. Only a protocol problem (unknown tool,
+non-object `params` or `arguments`) answers with a JSON-RPC error.
 
-**Task detail, files and attachments.** `get_task_log` pages the full
-step log (offset/limit) and carries the conversation messages — the
-debug view behind the summaries. `task_files` wraps the task file
+**Task detail, files and attachments.** `get_task_log` pages every
+conversation message of the run, oldest first (offset/limit) — the
+same raw messages the UI's debug mode shows, behind the summaries. `task_files` wraps the task file
 browser (`list` / `read` / `zip_url`): text ≤ 256 KB inline, anything
 else an absolute download URL (a `vst_` bearer works there) plus a
 base64 blob for binaries ≤ 5 MB. `create_task` / `send_message`
@@ -480,7 +478,7 @@ All endpoints returning a schedule serialize these fields:
 | Field | Type | Notes |
 |---|---|---|
 | core CRUD fields | — | `id`, `store_id`, `title`, `description`, `plan` (the approved plan), `proposed_plan` (awaiting approval), `plan_feedback`, `schedule_type`, `schedule_time`, `schedule_day`, `interval_value`, `timezone`, `is_active`, `is_system`, `phase_mode`, `plan_mode`, `ai_profile_id`, `created_by`, `created_at`, `updated_at` |
-| `plan_status` | `'none' \| 'planning' \| 'pending_approval' \| 'ready' \| 'stale' \| 'failed'` | Plan review lifecycle — see [`PlanStatus`](subsystems.md#plan-at-creation-lifecycle). |
+| `plan_status` | `'none' \| 'planning' \| 'pending_approval' \| 'ready' \| 'failed'` | Plan review lifecycle — see [`PlanStatus`](subsystems.md#plan-at-creation-lifecycle). |
 | `plan_version` | int | Monotonic counter, bumped on every proposal and every approval. Use as `If-Match` when sending PUT, and on approve / request-changes. |
 | `plan_error` | string \| null | Last planner failure reason (shown in the UI banner on `failed`). Cleared on successful plan commit or on prompt-edit invalidation. |
 | `plan_error_code` | string \| null | Why the plan failed, as a code the UI translates: `planner_died`, `server_restart`, `stopped`, `no_plan`, `start_failed`, `other` (`app.plan_states.PlanFailure`). Cleared with `plan_error`. |
@@ -547,8 +545,8 @@ accepts `allow_send` or any other handler assigns it.
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/profiles` | List AI profiles. Secret-classified env keys (`*_TOKEN`/`*_KEY`/…) arrive masked (`****` + last 4) for every caller; non-secret keys stay readable. See [Stored secrets are write-only](#secretspy--stored-secrets-are-write-only-for-every-caller) |
-| POST | `/api/profiles` | Create AI profile |
-| PUT | `/api/profiles/{id}` | Update AI profile |
+| POST | `/api/profiles` | Create AI profile. A profile whose main model is not Claude must carry `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (an integer ≥100000), else `400` with a `detail` that names the model and the key. See [backend.md § Context window of a non-Claude profile](backend.md#context-window-of-a-non-claude-profile-aicontext_windowpy) |
+| PUT | `/api/profiles/{id}` | Update AI profile (same window rule as create) |
 | DELETE | `/api/profiles/{id}` | Delete AI profile |
 | PATCH | `/api/profiles/{id}/set-default` | Set a profile as the user's default. Response: `{'ok', 'default_profile_id', 'schedules_synced'}` — `schedules_synced` counts the caller's pinned schedules re-pinned to the new default (only when the caller's `sync_profile_to_schedules` pref is on; see [subsystems.md § Schedule AI profile resolution](subsystems.md#schedule-ai-profile-resolution)) |
 | POST | `/api/profiles/validate` | Probe a profile's endpoint config (no persistence). Optional `profile_id` names the profile being edited: masked secret values in `env` are restored against that profile's stored env before the probe (a create probe sends the real key) |
@@ -751,9 +749,8 @@ plugin can add one with zero core edits):
 | POST | `/api/browser-vendors/{key}/credentials` | Save the machine login (secrets Fernet-encrypted), serialized with store create/delete by the per-vendor account lock. A one-account-per-machine vendor refuses with `400 {"status":"one_account"}` while any of its stores is bound. |
 | GET | `/api/browser-vendors/{key}/stores` | Profiles the vendor's logged-in client can see. Structured statuses: `400 unsupported_platform`, `502 client_not_running` / `login_required`. |
 
-The old `/api/yuehulian/*` routes remain as thin aliases over the same
-logic (tests and docs still call them); new vendors never get a
-per-vendor router.
+No vendor gets a router of its own: every vendor is served by these
+routes.
 
 ## `system.py` — Server Runtime Metadata
 
@@ -763,12 +760,6 @@ per-vendor router.
 | GET | `/api/system/update-check` | Check PyPI for a release newer than the one running here. Dev/local checkouts (`app.update_check.is_dev_version` — setuptools_scm `.devN+g<sha>` builds or the `+dev` fallback) always get `{ dev: true }`, since there's no PyPI release an arbitrary in-between commit corresponds to. Otherwise returns `{ dev: false, update_available: bool, current_version, latest_version?, platform?, upgrade_command?: str \| null, download_url?: str \| null, releases_page_url?, releases?: [{ version, name, body, url, published_at }], in_app_update: bool, highlights: [{ version, zh, en }], notes: [{ version, text }] }` — `upgrade_command` (`vibe-seller upgrade`) on macOS/Linux/WSL vs. `download_url` (GitHub releases page) on native Windows, matching the two install paths in the README. `releases` lists GitHub release notes for every version newer than the installed one (capped at 10, never newer than the installable `latest`). `in_app_update` tells the UI whether this install updates itself (see `app/auto_update.py`); `highlights`/`notes` are the same bodies parsed and merged **by section** across all skipped versions, newest first — one entry per bullet, `zh`/`en` paired 1:1 from a release's `## Highlights` halves, `text` a markdown bullet from `## Notes`; a body that doesn't match the release format becomes one highlight item carrying the whole body (never dropped). Rendered by `useUpdateFlow` / `UpdateAvailableModal` / `ReleaseNotesSections`. |
 | GET | `/api/system/update-status` | Any logged-in user. The in-app auto-update state machine (`app/auto_update.py`): `{ supported, state: 'idle' \| 'downloading' \| 'ready' \| 'error' \| 'restarting', version, current_version, downloaded_bytes, total_bytes, error, running_tasks, platform, path, auto_apply, popup_due, ready_since, last_update, refusal, download_failure, manual_due, manual_update }`. Pure memory read — no network I/O, safe to poll every few seconds. `running_tasks` is the live-agent count a restart would interrupt. `download_failure` (`{ version, path, stage, error, attempts, at }` or null) is a release this server found and could not download, reported only while it is still newer than the running version (`app/update_manual.py`); `manual_due` says the manual guide should pop now (a failure stands and the state is `idle`/`error`); `manual_update` is the route by hand, `{ upgrade_command, download_url }` — the same values `/update-check` gives. |
 | POST | `/api/system/update/restart` | Admin only (`403` otherwise). `409` unless the state is `ready`. Applies the staged update: Windows launches the staged `VibeSeller-Setup.exe` detached with `/SILENT /SUPPRESSMSGBOXES /NORESTART` (the installer stops server/tray/browsers and relaunches the tray); macOS/Linux runs the real `vibe-seller upgrade` detached and re-execs the server onto the new install the moment it lands (`app/upgrade_restart.py`). Running tasks are interrupted — the modal warns first. Returns `{ state: 'restarting', version }`. |
-
-## `screenshots.py` — Screenshot Serving
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/screenshots/{screenshot_id}` | Serve screenshot PNG file |
 
 ## `attachments.py` — File Attachments
 
@@ -846,7 +837,11 @@ the first time the stores are synced. Registration carries `environment`
 (`test` in demo mode, otherwise `production`) and, in demo mode, an optional
 `VIBE_TEST_RUN_ID` (1–64 ASCII letters/digits/dots/underscores/hyphens,
 starting alphanumeric; an opaque run label, never a machine or user name).
-The returned key is stored encrypted and never returned. Amazon stores only.
+The returned key is stored encrypted and never returned. If the service
+answers a call with `401 Unknown or revoked API key.`, the client drops the
+key and every store's authorization (they were the old key's), registers
+again once and retries the call once with the new key; `Missing X-Api-Key.`
+never triggers this. Amazon stores only.
 
 | Method | Path | Description |
 |--------|------|-------------|

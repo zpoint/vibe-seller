@@ -36,7 +36,7 @@ from app.models.ziniao_account import ZiniaoAccount
 from app.utils.crypto import decrypt_password, encrypt_password
 from tests.workflow.conftest import wait_for_task
 from tests.workflow.fake_agent import FakeAgentScenario
-from tests.workflow.test_wf_agent_mcp import call_tool, rpc
+from tests.workflow.test_wf_agent_mcp import call_tool, rpc, schema_refusal
 
 pytestmark = pytest.mark.workflow
 
@@ -175,17 +175,16 @@ class TestManageStore:
         assert deleted['ok'] is True
 
     async def test_unknown_action_names_the_valid_ones(self, admin_client):
-        # Refused by the dispatcher's schema validation (INVALID_PARAMS),
-        # naming the bad value and the valid choices.
+        # Refused by the dispatcher's schema validation, naming the bad
+        # value and the valid choices.
         r = await rpc(
             admin_client,
             'tools/call',
             {'name': 'manage_store', 'arguments': {'action': 'remove'}},
         )
-        error = r.json()['error']
-        assert error['code'] == -32602
-        assert 'remove' in error['message']
-        assert 'delete' in error['message']
+        reason = schema_refusal(r)
+        assert 'remove' in reason
+        assert 'delete' in reason
 
 
 # ── browser ───────────────────────────────────────────
@@ -368,9 +367,7 @@ class TestManageZiniaoAccount:
                 'arguments': {'action': 'restart', 'account_id': 'a1'},
             },
         )
-        error = r.json()['error']
-        assert error['code'] == -32602
-        assert 'restart' in error['message']
+        assert 'restart' in schema_refusal(r)
 
         r = await rpc(
             admin_client,
@@ -384,9 +381,7 @@ class TestManageZiniaoAccount:
                 },
             },
         )
-        error = r.json()['error']
-        assert error['code'] == -32602
-        assert 'force' in error['message']
+        assert 'force' in schema_refusal(r)
 
 
 # ── manage_profile ────────────────────────────────────
@@ -396,6 +391,8 @@ PROFILE_ENV = {
     'ANTHROPIC_BASE_URL': 'https://api.acme.example/anthropic',
     'ANTHROPIC_MODEL': 'acme-large',
     'ANTHROPIC_AUTH_TOKEN': 'sk-profile-secret-1234',
+    # A non-Claude model must carry its context window to be saved.
+    'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '200000',
 }
 
 
@@ -938,7 +935,7 @@ class TestManageEmailAccount:
                 },
             },
         )
-        assert 'allow_send' in r.json()['error']['message']
+        assert 'allow_send' in schema_refusal(r)
         listed, _ = await call_tool(
             admin_client, 'manage_email_account', {'action': 'list'}
         )
@@ -960,8 +957,7 @@ class TestManageEmailAccount:
             lambda *a, **k: {},
         )
         monkeypatch.setattr(
-            'app.scheduler.email_sync.maybe_seed_sync_state',
-            mock.AsyncMock(return_value=None),
+            'app.scheduler.email_sync.init_email_db', lambda *a, **k: None
         )
         monkeypatch.setattr(
             'app.scheduler.email_sync.sync_account_emails',

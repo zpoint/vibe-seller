@@ -52,6 +52,20 @@ function consentAfter(rows: AdsStoreRow[], mintedAt: number): LastConsent | null
   return null
 }
 
+/** The store check under way, shared by every mounted panel. Opening
+ *  the settings, switching away and back, and the "I've authorized it"
+ *  recheck each asked for its own check; calls that overlap now join the
+ *  one already running instead of sending another. */
+let storeCheck: Promise<{ stores: AdsStoreRow[] }> | null = null
+
+function checkStores(): Promise<{ stores: AdsStoreRow[] }> {
+  if (!storeCheck) {
+    storeCheck = (api.post('/api/ads/stores/sync', {}, { timeoutMs: LONG_TIMEOUT_MS }) as Promise<{ stores: AdsStoreRow[] }>)
+      .finally(() => { storeCheck = null })
+  }
+  return storeCheck
+}
+
 export function AmazonAdsPanel() {
   const { t } = useTranslation()
   const [stores, setStores] = useState<AdsStoreRow[]>([])
@@ -87,7 +101,7 @@ export function AmazonAdsPanel() {
     try {
       // Nothing to configure: the first sync registers this installation
       // with the service, and a store's owner authorizes it from its row.
-      const body = (await api.post('/api/ads/stores/sync', {}, { timeoutMs: LONG_TIMEOUT_MS })) as { stores: AdsStoreRow[] }
+      const body = await checkStores()
       const rows = body.stores ?? []
       setStores(rows)
       return rows

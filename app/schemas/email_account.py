@@ -93,5 +93,3 @@ class StoreEmailLinkResponse(BaseModel):
     store_id: str
     email_account_id: str
     email: str
-    watermark_date: str | None
-    last_polled_at: str | None

@@ -30,7 +30,7 @@ from playwright.async_api import async_playwright
 from app.browser import chromium_engine
 from app.browser.base import BrowserBackend, BrowserSessionInfo
 from app.browser.cdp_mux_proxy import CDPMuxProxy
-from app.browser.downloads import prepare_download_dir
+from app.browser.downloads import KEEP_SINCE_KEY, prepare_download_dir
 from app.browser.vendors import (
     CARDINALITY_NONE,
     KIND_PLAIN,
@@ -330,7 +330,11 @@ class ChromeBackend(BrowserBackend):
         # Stable per-store download directory, emptied of the previous
         # session's files so "the newest match" and "the only match" are
         # the same file. See app/browser/downloads.py.
-        dl_dir = await asyncio.to_thread(prepare_download_dir, store_slug)
+        dl_dir = await asyncio.to_thread(
+            prepare_download_dir,
+            store_slug,
+            browser_config.get(KEEP_SINCE_KEY),
+        )
 
         # Start CDPMuxProxy: listens on proxy_port, connects
         # upstream to Chrome's debug_port.  Same as Ziniao flow.

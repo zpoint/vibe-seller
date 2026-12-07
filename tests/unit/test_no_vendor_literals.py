@@ -12,19 +12,14 @@ EXCEPT
 * ``app/builtin_plugin.py`` — the declaration site where core's vendors
   are registered (the one place allowed to name them, like a config);
 * vendor modules — files whose NAME carries the vendor key
-  (``app/routers/yuehulian.py``, ``app/browser/adapters/yuehulian*.py``,
-  the ``ziniao*`` family), which is exactly the "vendor knowledge lives
+  (``app/browser/adapters/yuehulian*.py``, the ``ziniao*`` family), which is exactly the "vendor knowledge lives
   in the vendor module" rule;
 * frontend i18n locale files and tests — translations are part of a
   vendor's declared contribution, and tests may pin any vendor.
 
-Grandfathered / compat exemptions (each with a reason):
+Grandfathered exemptions (each with a reason):
 
 * ``ziniao`` — R6: ziniao stays on its own path until its migration.
-* ``yuehulian`` in the documented compat files (``_COMPAT_FILES``): the
-  ``YuehulianSection`` shim an existing frontend test renders
-  (docsHelpLinks.test.tsx) and the restore rule for the /api/yuehulian
-  compat alias — both go away with that route.
 * Any vendor key in the in-flight contract PR's files
   (``_IN_FLIGHT_CONTRACT_FILES``) — the remaining file is not this
   refactor's to edit. Shrink the set as #326 cleans its files.
@@ -52,16 +47,6 @@ ROOT = Path(__file__).resolve().parents[2]
 # registry at collection time; 'wenmai' is pinned because its
 # registration lands in a different PR (its files do not exist here).
 _EXTRA_KEYS = ('wenmai',)
-
-# Shared files with a documented yuehulian COMPAT surface (see the
-# module docstring): each entry exists only while the /api/yuehulian
-# compat alias (and the test that renders the old section) does.
-_COMPAT_FILES = {
-    # The YuehulianSection compat shim docsHelpLinks.test.tsx renders.
-    'frontend/src/components/StorePickers.tsx',
-    # The restore rule for the /api/yuehulian compat alias route.
-    'app/rest_secret_guard.py',
-}
 
 # Files owned by the in-flight contract PR (#326) that still name
 # vendors in docstrings/comments. Its vendor-neutral update already
@@ -127,8 +112,6 @@ def find_violations(keys: list[str], files: list[Path]) -> list[str]:
                 continue
             if _is_vendor_module(f, key):
                 continue  # the vendor's own module
-            if key == 'yuehulian' and rel in _COMPAT_FILES:
-                continue  # documented compat shim
             if rel in _IN_FLIGHT_CONTRACT_FILES:
                 continue  # owned by #326 until its vendor-neutral update
             bad.append(f'{rel}: {key}')

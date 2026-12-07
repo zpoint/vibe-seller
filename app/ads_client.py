@@ -29,9 +29,9 @@ gives — see ``_note_skill_version``).
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Mapping
 from dataclasses import dataclass
+import hashlib
 import json
 import logging
 import os
@@ -45,6 +45,7 @@ from sqlalchemy import select
 
 from app import telemetry
 from app.config import DEMO_MODE
+from app.loop_lock import LoopLock
 from app.models.app_settings import AppSettings
 from app.models.store import Store
 from app.utils.crypto import decrypt_password, encrypt_password
@@ -109,9 +110,24 @@ RESERVED_PREFIXES = (
     '/installations',
 )
 
-#: Serialises the first registration, so two requests racing on a fresh
-#: install do not each mint a key and keep the second.
-_REGISTERING = asyncio.Lock()
+#: Serialises every registration — the first one, and the one that
+#: replaces a key the service stopped recognising — so two requests
+#: racing do not each mint a key and keep the second.
+_REGISTERING = LoopLock()
+
+#: The service's answer for a key it does not know or no longer honours
+#: (one answer for both, on purpose: a revoked key must not confirm it
+#: was ever real). Distinct from its ``Missing X-Api-Key.``, which means
+#: we sent no key at all and says nothing about the stored one.
+_DEAD_KEY_DETAIL = 'Unknown or revoked API key.'
+
+#: Appended to an error raised after the key was replaced: the stores'
+#: authorizations belonged to the old key and did not come along.
+_REREGISTERED_NOTE = (
+    'The ads service no longer recognized this installation, so it '
+    'registered again. Authorize the stores again in Settings → '
+    'Integrations.'
+)
 
 #: What FastAPI answers for a path it has no route for. A route that
 #: 404s on purpose carries its own words instead.
@@ -219,34 +235,88 @@ async def _register(session) -> str:
     until somebody actually opens the ads settings.
     """
     async with _REGISTERING:
-        key = await session.get(AppSettings, KEY_KEY)
-        if key and key.value:
-            return decrypt_password(key.value)
-        details = _registration_details(os.environ.get('VIBE_TEST_RUN_ID'))
-        async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
-            try:
-                response = await client.post(
-                    f'{SERVICE_URL}/installations',
-                    # The id shown under the version: what a person quotes
-                    # to support, and what the service files us under.
-                    json={
-                        'installation_id': telemetry.stable_install_id(),
-                        **details,
-                    },
-                )
-            except httpx.RequestError as exc:
-                raise AdsServiceError(
-                    f'Could not reach the ads service at {SERVICE_URL}: {exc}'
-                )
-        if response.status_code >= 400:
-            raise AdsServiceError(
-                f'Registering with the ads service failed '
-                f'({response.status_code}): {response.text[:400]}'
+        current = await _stored_key(session)
+        if current:
+            return current
+        return await _mint(session)
+
+
+async def _stored_key(session) -> str | None:
+    """The key as the database holds it now, not as this session last
+    saw it: another request may have replaced it since."""
+    row = await session.get(AppSettings, KEY_KEY, populate_existing=True)
+    return decrypt_password(row.value) if row and row.value else None
+
+
+async def _mint(session) -> str:
+    """Register with the service and store the key. Hold _REGISTERING."""
+    details = _registration_details(os.environ.get('VIBE_TEST_RUN_ID'))
+    async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
+        try:
+            response = await client.post(
+                f'{SERVICE_URL}/installations',
+                # The id shown under the version: what a person quotes
+                # to support, and what the service files us under.
+                json={
+                    'installation_id': telemetry.stable_install_id(),
+                    **details,
+                },
             )
-        api_key = response.json()['api_key']
-        await _put(session, KEY_KEY, encrypt_password(api_key))
+        except httpx.RequestError as exc:
+            raise AdsServiceError(
+                f'Could not reach the ads service at {SERVICE_URL}: {exc}'
+            )
+    if response.status_code >= 400:
+        raise AdsServiceError(
+            f'Registering with the ads service failed '
+            f'({response.status_code}): {response.text[:400]}'
+        )
+    api_key = response.json()['api_key']
+    await _put(session, KEY_KEY, encrypt_password(api_key))
+    await session.commit()
+    return api_key
+
+
+async def _replace_dead_key(session, dead_key: str) -> str:
+    """Drop a key the service no longer recognises and register again.
+
+    Only the key that actually failed is dropped: when several requests
+    fail on it at once, the first one through the lock registers and the
+    rest find the new key already stored and use it.
+
+    The stores' authorizations were the old key's (the service binds a
+    consent to the installation that obtained it), so they are cleared
+    with it, in the same commit — the new registration holds none, and a
+    store left marked authorized would only fail later in a task. The
+    next store sync uploads the stores to the new registration.
+    """
+    async with _REGISTERING:
+        current = await _stored_key(session)
+        if current and current != dead_key:
+            return current
+        logger.warning(
+            'ads service no longer recognizes the stored key; registering '
+            'this installation again'
+        )
+        row = await session.get(AppSettings, KEY_KEY)
+        if row is not None:
+            await session.delete(row)
+        for store in (await session.execute(select(Store))).scalars():
+            store.ads_store_keys = '{}'
+            store.ads_authorized = False
         await session.commit()
-        return api_key
+        return await _mint(session)
+
+
+def _is_dead_key(response: httpx.Response) -> bool:
+    """Whether the service refused the key we sent as unknown/revoked."""
+    if response.status_code != 401:
+        return False
+    try:
+        body = response.json()
+    except ValueError:
+        return False
+    return isinstance(body, dict) and body.get('detail') == _DEAD_KEY_DETAIL
 
 
 def _is_unknown_route(response: httpx.Response) -> bool:
@@ -313,33 +383,46 @@ async def call(
     json_body: dict | None = None,
     timeout: float = DEFAULT_TIMEOUT,
 ) -> Any:
-    """One request to the bound service, authenticated server-side."""
+    """One request to the bound service, authenticated server-side.
+
+    If the service says the stored key is unknown or revoked, the key is
+    replaced (:func:`_replace_dead_key`) and the request is sent once
+    more with the new one. Once: a second refusal is raised like any
+    other, so a service that refuses every key is not asked forever.
+    """
     host, api_key = await _credentials(session)
     if not path.startswith('/'):
         path = '/' + path
 
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        try:
-            response = await client.request(
-                method.upper(),
-                f'{host}{path}',
-                params=params,
-                json=json_body,
-                headers={'X-Api-Key': api_key},
-            )
-        except httpx.RequestError as exc:
-            raise AdsServiceError(
-                f'Could not reach the ads service at {host}: {exc}'
-            )
+    async def send(key: str) -> httpx.Response:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            try:
+                response = await client.request(
+                    method.upper(),
+                    f'{host}{path}',
+                    params=params,
+                    json=json_body,
+                    headers={'X-Api-Key': key},
+                )
+            except httpx.RequestError as exc:
+                raise AdsServiceError(
+                    f'Could not reach the ads service at {host}: {exc}'
+                )
+        # Before the status is acted on: an answer this module is about
+        # to turn into an exception is still an answer from the service.
+        _note_skill_version(path, response.headers)
+        return response
 
-    # Before the status is acted on: an answer this module is about to
-    # turn into an exception is still an answer from the service.
-    _note_skill_version(path, response.headers)
+    response = await send(api_key)
+    reregistered = _is_dead_key(response)
+    if reregistered:
+        response = await send(await _replace_dead_key(session, api_key))
 
     if response.status_code >= 400:
+        note = f' {_REREGISTERED_NOTE}' if reregistered else ''
         raise AdsServiceError(
             f'{method.upper()} {path} failed ({response.status_code}): '
-            f'{response.text[:400]}',
+            f'{response.text[:400]}{note}',
             status=response.status_code,
             unknown_route=_is_unknown_route(response),
         )
@@ -373,10 +456,63 @@ async def sync_stores(session) -> list[dict]:
     """
     stores = (await session.execute(select(Store))).scalars().all()
     payload = {'stores': [{'local_id': s.id, 'name': s.name} for s in stores]}
-    body = await call(session, '/me/stores', method='POST', json_body=payload)
+    body = await _read_stores(session, payload)
+    if body is None:
+        body = await call(
+            session, '/me/stores', method='POST', json_body=payload
+        )
+        await _put(
+            session, UPLOADED_KEY, await _stores_fingerprint(session, payload)
+        )
+        await session.commit()
     rows = _ours(stores, (body or {}).get('stores', []))
     await _apply(session, stores, rows)
     return rows
+
+
+#: The fingerprint of the store list last uploaded, under the key that
+#: uploaded it. Opening the ads settings used to upload the whole list
+#: every time — the only way it had to ask which stores were authorized
+#: — so reading a status wrote to the service on every visit and every
+#: "I've authorized it" click. Now the list is uploaded only when it
+#: changed, and otherwise read.
+UPLOADED_KEY = 'ads_stores_uploaded'
+
+
+async def _stores_fingerprint(session, payload: dict) -> str:
+    """The list and the key it belongs to: a new key is a new upload."""
+    _, api_key = await _credentials(session)
+    stores = sorted(
+        (s['local_id'], s['name']) for s in payload.get('stores', [])
+    )
+    raw = json.dumps({
+        'key': hashlib.sha256(api_key.encode()).hexdigest(),
+        'stores': stores,
+    })
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+async def _read_stores(session, payload: dict) -> dict | None:
+    """What the service has for our stores, when uploading is not needed.
+
+    None means upload: the list changed since the last upload, the key
+    was replaced while reading (a new registration holds no stores yet),
+    or the read itself failed. The read only saves an upload, so it may
+    never make the panel worse than uploading would: a service that
+    predates it (404 or 405, in whatever words), or one failing just now,
+    gets the upload — and if the service is down, the upload says so.
+    """
+    wanted = await _stores_fingerprint(session, payload)
+    row = await session.get(AppSettings, UPLOADED_KEY)
+    if row is None or row.value != wanted:
+        return None
+    try:
+        body = await call(session, '/me/stores')
+    except AdsServiceError:
+        return None
+    if await _stores_fingerprint(session, payload) != wanted:
+        return None
+    return body
 
 
 async def unbind(session, store_id: str, *, purge: bool = False) -> dict:

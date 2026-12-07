@@ -23,7 +23,7 @@ const second = makeTask({ id: 'task-2', store_id: null, status: 'completed', tit
 
 function serveSecond(url: string) {
   if (url === '/api/tasks/task-2') return second
-  if (url === '/api/tasks/task-2/messages' || url === '/api/tasks/task-2/steps') return []
+  if (url === '/api/tasks/task-2/messages') return []
   if (url.startsWith('/api/tasks/task-2/') && url.endsWith('/pending')) return { pending: false }
   return undefined
 }

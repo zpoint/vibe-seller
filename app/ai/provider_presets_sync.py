@@ -65,6 +65,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from app.ai.model_windows import valid_window, with_bundled_windows
 from app.ai.provider_presets import PROVIDER_MODELS, PROVIDER_PRESETS
 from app.env_options import Options
 from app.sync import state as sync_state
@@ -284,6 +285,10 @@ def _validate_models(entries: object, default_id: str) -> list | None:
         if not _text_ok(label, _MAX_LABEL):
             return None
         item = {'id': model_id, 'label': label}
+        if 'window' in entry:
+            if not valid_window(entry['window']):
+                return None
+            item['window'] = entry['window']
         context = entry.get('context')
         if context is not None:
             if not _text_ok(context, _MAX_LABEL):
@@ -481,6 +486,8 @@ def resolve_catalog(presets: object, models: object) -> tuple[dict, dict]:
     if result is None:
         raise PresetsSourceError('no valid preset in source')
     out_presets, out_models = result
+    for preset_id, entries in out_models.items():
+        out_models[preset_id] = with_bundled_windows(preset_id, entries)
     for preset_id in PROVIDER_PRESETS:
         if preset_id in out_presets:
             continue

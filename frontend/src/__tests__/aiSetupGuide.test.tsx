@@ -105,7 +105,7 @@ describe('"New Task" while no AI is set up', () => {
   it('"New Schedule" shows the dialog too', async () => {
     await boot()
     const taskType = document.querySelector('[data-tour="task-type"]') as HTMLElement
-    fireEvent.click(within(taskType).getByRole('button', { name: en.tasks.scheduled }))
+    fireEvent.click(within(taskType).getByRole('button', { name: en.schedules.scheduledTasks }))
     const buttons = screen.getAllByRole('button', { name: new RegExp(en.schedules.newSchedule) })
     expect(buttons.length).toBeGreaterThan(1)  // header + empty list
     for (const button of buttons) {

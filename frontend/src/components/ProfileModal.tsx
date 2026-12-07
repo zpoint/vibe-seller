@@ -2,9 +2,17 @@ import { useState, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api'
 import { ApiKeyEyeButton } from './ApiKeyEyeButton'
+import { ProfileModalAdvanced } from './ProfileModalAdvanced'
 import { ProfileModalLinks } from './ProfileModalLinks'
 import { ProfileModalPresets } from './ProfileModalPresets'
-import { effectiveWindowLabel } from './contextWindow'
+import {
+  MAX_CONTEXT_KEY,
+  WINDOW_KEY,
+  effectiveWindowLabel,
+  mainModel,
+  modelWindow,
+  windowMissing,
+} from './contextWindow'
 import { localizePresets } from './presetI18n'
 import { SecretReveal } from './SecretReveal'
 import { validationFailureMessage } from '../lib/validationSentence'
@@ -20,6 +28,8 @@ interface Profile {
 interface ModelOption {
   id: string
   label: string
+  // Tokens this option runs with (CLAUDE_CODE_AUTO_COMPACT_WINDOW).
+  window?: number
   context?: string
   vision?: boolean
   i18n?: Record<string, { label?: string }>
@@ -59,7 +69,6 @@ interface ProfileModalProps {
 // preset-filled noise the user rarely touches, so it lives collapsed.
 const BASE_URL_KEY = 'ANTHROPIC_BASE_URL'
 const MODEL_KEY = 'ANTHROPIC_MODEL'
-const MAX_CONTEXT_KEY = 'CLAUDE_CODE_MAX_CONTEXT_TOKENS'
 // Claude Code accepts either token env var; presets seed AUTH_TOKEN.
 const API_KEY_CANDIDATES = ['ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY']
 // The per-tier model aliases a preset points at the flagship. When the
@@ -90,12 +99,6 @@ const CUSTOM_ENV_TEMPLATE = [
 ]
 
 type EnvRow = { key: string; value: string }
-
-/** Client-side mirror of the server's env-key classifier (name-based):
- *  a row whose KEY names a credential holds a MASK on edit — that is
- *  the row an admin may want to reveal. */
-const looksSecretKey = (key: string) =>
-  /token|key|secret|password|credential/i.test(key)
 
 export function ProfileModal({
   isOpen,
@@ -141,11 +144,21 @@ function ProfileForm({
   // clobbers a name the user typed; editing an existing profile starts
   // "edited" so we never rename it out from under them.
   const [nameEdited, setNameEdited] = useState(!!editingProfile)
-  const [envVars, setEnvVars] = useState<EnvRow[]>(
-    editingProfile
-      ? Object.entries(editingProfile.env).map(([k, v]) => ({ key: k, value: v }))
-      : []
-  )
+  // A stored profile the upgrade could not fill opens with an empty
+  // window row in view, so the field the list warned about is there.
+  const editingWindowMissing =
+    !!editingProfile && windowMissing(editingProfile.env)
+  const [envVars, setEnvVars] = useState<EnvRow[]>(() => {
+    if (!editingProfile) return []
+    const rows = Object.entries(editingProfile.env).map(([k, v]) => ({
+      key: k,
+      value: v,
+    }))
+    if (editingWindowMissing && !rows.some((r) => r.key === WINDOW_KEY)) {
+      rows.push({ key: WINDOW_KEY, value: '' })
+    }
+    return rows
+  })
   const [loadGlobalMcp, setLoadGlobalMcp] = useState(
     editingProfile?.load_global_mcp ?? false
   )
@@ -164,7 +177,7 @@ function ProfileForm({
   const [error, setError] = useState('')
   // Default to on: the whole point is to save the extra click.
   const [setAsDefault, setSetAsDefault] = useState(true)
-  const [showAdvanced, setShowAdvanced] = useState(false)
+  const [showAdvanced, setShowAdvanced] = useState(editingWindowMissing)
   const [showApiKey, setShowApiKey] = useState(false)
   const [validating, setValidating] = useState(false)
 
@@ -234,12 +247,21 @@ function ProfileForm({
 
   // Switch the main model, dragging along any per-tier alias that
   // mirrored the previous main value (see MODEL_TIER_KEYS) so a
-  // provider whose slots are all-the-same stays coherent.
+  // provider whose slots are all-the-same stays coherent. Each model
+  // has its own context window, so the window follows the model: the
+  // catalog's value for a known id (1M for a `[1m]` id), else blank
+  // for the user to fill. The max-context row is cleared rather than
+  // copied — it sizes every tier, and the server sets it only when
+  // every tier holds the window.
   const syncModel = (newModel: string) => {
+    const window = modelWindow(
+      newModel,
+      Object.values(rawPresets).map((p) => p.models),
+    )
     setEnvVars((prev) => {
       const oldModel = prev.find((e) => e.key === MODEL_KEY)?.value ?? ''
       let found = false
-      const next = prev.map((row) => {
+      let next = prev.map((row) => {
         if (row.key === MODEL_KEY) {
           found = true
           return { ...row, value: newModel }
@@ -254,6 +276,17 @@ function ProfileForm({
         return row
       })
       if (!found) next.push({ key: MODEL_KEY, value: newModel })
+      if (newModel !== oldModel) {
+        next = next.filter((row) => row.key !== MAX_CONTEXT_KEY)
+        const value = window ? String(window) : ''
+        if (next.some((row) => row.key === WINDOW_KEY)) {
+          next = next.map((row) =>
+            row.key === WINDOW_KEY ? { ...row, value } : row,
+          )
+        } else {
+          next.push({ key: WINDOW_KEY, value })
+        }
+      }
       return next
     })
   }
@@ -341,6 +374,7 @@ function ProfileForm({
   }
 
   const apiKeyMissing = !getEnvValue(apiKeyName).trim()
+  const windowRowMissing = windowMissing(buildEnv())
   // A preset base URL can ship a {Placeholder} (e.g. Alibaba's
   // {WorkspaceId}); it must be replaced before the profile is usable.
   const basePlaceholder = getEnvValue(BASE_URL_KEY).match(/\{[^}]+\}/)?.[0] ?? ''
@@ -375,6 +409,17 @@ function ProfileForm({
     }
 
     const env = buildEnv()
+
+    // A non-Claude model needs its context window (the server refuses
+    // the same): reveal the row in Advanced, add it if absent.
+    if (windowMissing(env)) {
+      if (!envVars.some((e) => e.key === WINDOW_KEY)) {
+        setEnvValue(WINDOW_KEY, '')
+      }
+      setShowAdvanced(true)
+      setError(t('profiles.windowRequired', { model: mainModel(env) }))
+      return
+    }
 
     // Gate: probe the endpoint before persisting. An unreachable base
     // URL, a wrong key, or a retired model id fails here rather than on
@@ -647,80 +692,17 @@ function ProfileForm({
           </div>
 
           {/* Advanced env vars — collapsed by default */}
-          <div className="border rounded-lg">
-            <button
-              type="button"
-              onClick={() => setShowAdvanced((v) => !v)}
-              className="w-full flex items-center justify-between px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-lg"
-            >
-              <span>
-                {t('profiles.advancedEnv')}
-                {advancedRows.length > 0 && (
-                  <span className="ml-2 text-xs text-gray-400">
-                    {t('profiles.advancedCount', { count: advancedRows.length })}
-                  </span>
-                )}
-              </span>
-              <span className={`transition-transform ${showAdvanced ? 'rotate-90' : ''}`}>
-                &#8250;
-              </span>
-            </button>
-
-            {showAdvanced && (
-              <div className="px-3 pb-3 pt-1 border-t">
-                <p className="text-xs text-gray-500 mb-2">
-                  {t('profiles.advancedEnvHint')}
-                </p>
-                {advancedRows.length === 0 ? (
-                  <p className="text-sm text-gray-500 italic">
-                    {t('profiles.noVariables')}
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {advancedRows.map(({ row, idx }) => (
-                      <div key={idx} className="flex gap-2 items-center">
-                        <input
-                          type="text"
-                          placeholder="KEY"
-                          value={row.key}
-                          onChange={(e) => updateEnvKey(idx, e.target.value)}
-                          className="flex-1 px-3 py-2 border rounded-lg text-sm font-mono focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                        />
-                        <input
-                          type="text"
-                          placeholder="value"
-                          value={row.value}
-                          onChange={(e) => updateEnvValue(idx, e.target.value)}
-                          className="flex-[2] px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                        />
-                        {isAdmin && editingProfile && looksSecretKey(row.key) && (
-                          <SecretReveal
-                            resource="profile"
-                            id={editingProfile.id}
-                            field={row.key}
-                            compact
-                          />
-                        )}
-                        <button
-                          onClick={() => removeEnv(idx)}
-                          className="px-3 py-2 text-red-600 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
-                          title={t('common.remove')}
-                        >
-                          &times;
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                <button
-                  onClick={addEnvVar}
-                  className="mt-2 text-sm text-indigo-600 hover:text-indigo-700 font-medium"
-                >
-                  + {t('profiles.addVariable')}
-                </button>
-              </div>
-            )}
-          </div>
+          <ProfileModalAdvanced
+            rows={advancedRows}
+            open={showAdvanced}
+            onToggle={() => setShowAdvanced((v) => !v)}
+            onKeyChange={updateEnvKey}
+            onValueChange={updateEnvValue}
+            onRemove={removeEnv}
+            onAdd={addEnvVar}
+            windowMissing={windowRowMissing}
+            revealProfileId={isAdmin ? editingProfile?.id : undefined}
+          />
 
           {/* Load Global MCP toggle */}
           <div className="flex items-center gap-3">

@@ -27,6 +27,7 @@ from app.sync.scheduler import (
     SyncResult,
     sync_scheduler,
 )
+from tests.workflow.test_wf_agent_mcp import schema_refusal
 
 pytestmark = pytest.mark.workflow
 
@@ -95,7 +96,7 @@ class TestWorkspaceFile:
             'tools/call',
             {'name': 'workspace_file', 'arguments': {}},
         )
-        assert missing.json()['error']['code'] == -32602
+        assert 'action' in schema_refusal(missing)
 
         data, _ = await call_tool(
             admin_client, 'workspace_file', {'action': 'tree'}
@@ -291,7 +292,7 @@ class TestWorkspaceFile:
         self, admin_client, install_fake_agent
     ):
         """An off-enum action is refused by the DISPATCHER's schema
-        validation (``INVALID_PARAMS``, naming the argument and the
+        validation (an ``isError`` result naming the argument and the
         choices) — the tool's own "Unknown action" check stays as the
         second line."""
         r = await rpc(
@@ -299,11 +300,10 @@ class TestWorkspaceFile:
             'tools/call',
             {'name': 'workspace_file', 'arguments': {'action': 'chmod'}},
         )
-        body = r.json()
-        assert body['error']['code'] == -32602
-        assert 'action' in body['error']['message']
-        assert 'chmod' in body['error']['message']
-        assert 'read' in body['error']['message']  # the choices listed
+        reason = schema_refusal(r)
+        assert 'action' in reason
+        assert 'chmod' in reason
+        assert 'read' in reason  # the choices listed
 
     async def test_member_has_the_same_workspace_tools(
         self, member_client, install_fake_agent, mock_workspace

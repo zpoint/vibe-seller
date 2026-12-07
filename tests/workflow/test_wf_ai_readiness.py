@@ -75,6 +75,7 @@ async def test_adding_a_model_ends_the_prompt(admin_client, cli):
                 'ANTHROPIC_BASE_URL': 'http://127.0.0.1:9/anthropic',
                 'ANTHROPIC_AUTH_TOKEN': 'sk-test',
                 'ANTHROPIC_MODEL': 'deepseek-chat',
+                'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '200000',
             },
         },
     )

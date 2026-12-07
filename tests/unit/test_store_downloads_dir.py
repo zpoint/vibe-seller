@@ -9,6 +9,7 @@ too: a `grep -c` over that directory reported twelve noon files landed
 during a run that had produced none.
 """
 
+import os
 from pathlib import Path
 
 import pytest
@@ -103,3 +104,74 @@ class TestArchivingPreviousDownloads:
             assert archive_previous(dl) == dl
         finally:
             dl.chmod(0o700)
+
+
+class TestKeepingALiveTasksFiles:
+    """``keep_since``: entries modified at or after it stay put.
+
+    A browser also restarts under a task that is still live (woken from
+    WAITING after an idle sweep, a follow-up, crash recovery); what that
+    task downloaded or built for an upload must survive the restart.
+    The workflow tier drives this through real tasks; these pin the
+    file-level rule.
+    """
+
+    @staticmethod
+    def _aged(p: Path, mtime: float) -> Path:
+        os.utime(p, (mtime, mtime))
+        return p
+
+    def test_newer_stays_older_moves(self, tmp_path):
+        dl = tmp_path / 'acme'
+        self._aged(_touch(dl, 'october.csv', 'old'), 1_000)
+        self._aged(_touch(dl, 'november.csv', 'mine'), 2_000)
+
+        archive_previous(dl, keep_since=1_500)
+
+        assert [p.name for p in dl.iterdir() if p.name != ARCHIVE_NAME] == [
+            'november.csv'
+        ]
+        assert list((dl / ARCHIVE_NAME).glob('*/october.csv'))
+
+    def test_a_file_exactly_at_the_cutoff_stays(self, tmp_path):
+        dl = tmp_path / 'acme'
+        self._aged(_touch(dl, 'edge.csv'), 1_500)
+        archive_previous(dl, keep_since=1_500)
+        assert (dl / 'edge.csv').exists()
+
+    def test_a_dir_with_one_new_file_stays_whole(self, tmp_path):
+        # The agent sorted downloads into a subfolder; the folder's own
+        # mtime can be old while a file inside is this run's.
+        dl = tmp_path / 'acme'
+        self._aged(_touch(dl / 'reports', 'old.csv'), 1_000)
+        self._aged(_touch(dl / 'reports', 'new.csv'), 2_000)
+        self._aged(dl / 'reports', 1_000)
+
+        archive_previous(dl, keep_since=1_500)
+
+        assert (dl / 'reports' / 'old.csv').exists()
+        assert (dl / 'reports' / 'new.csv').exists()
+
+    def test_an_all_old_dir_moves(self, tmp_path):
+        dl = tmp_path / 'acme'
+        self._aged(_touch(dl / 'reports', 'old.csv'), 1_000)
+        self._aged(dl / 'reports', 1_000)
+
+        archive_previous(dl, keep_since=1_500)
+
+        assert not (dl / 'reports').exists()
+        assert list((dl / ARCHIVE_NAME).glob('*/reports/old.csv'))
+
+    def test_nothing_to_move_makes_no_archive(self, tmp_path):
+        dl = tmp_path / 'acme'
+        self._aged(_touch(dl, 'mine.csv'), 2_000)
+        archive_previous(dl, keep_since=1_500)
+        assert not (dl / ARCHIVE_NAME).exists()
+
+    def test_earlier_archives_are_never_reconsidered(self, tmp_path):
+        dl = tmp_path / 'acme'
+        self._aged(_touch(dl, 'old.csv'), 1_000)
+        archive_previous(dl)
+        archive_previous(dl, keep_since=0)  # everything "new" now
+        assert len(list((dl / ARCHIVE_NAME).glob('*/old.csv'))) == 1
+        assert not (dl / 'old.csv').exists()

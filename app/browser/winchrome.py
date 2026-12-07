@@ -42,7 +42,7 @@ import aiohttp
 
 from app.browser.base import BrowserBackend, BrowserSessionInfo
 from app.browser.cdp_mux_proxy import CDPMuxProxy
-from app.browser.downloads import archive_previous
+from app.browser.downloads import KEEP_SINCE_KEY, archive_previous
 from app.browser.vendors import (
     CARDINALITY_NONE,
     KIND_PLAIN,
@@ -218,13 +218,15 @@ def _ensure_download_link(
     std_dir.symlink_to(wsl_target)
 
 
-def _prepare_win_download_dir(store_slug: str, dl_win: str) -> None:
+def _prepare_win_download_dir(
+    store_slug: str, dl_win: str, keep_since: float | None = None
+) -> None:
     """Archive prior downloads and link the standard dir (blocking).
 
     ``_win_to_wsl`` shells out and ``archive_previous`` moves files, so
     the whole preparation runs as one thread hop from the caller.
     """
-    dl_wsl = archive_previous(pathlib.Path(_win_to_wsl(dl_win)))
+    dl_wsl = archive_previous(pathlib.Path(_win_to_wsl(dl_win)), keep_since)
     _ensure_download_link(DOWNLOADS_DIR / store_slug, dl_wsl)
 
 
@@ -315,7 +317,12 @@ class WinChromeBackend(BrowserBackend):
         # the agent reads via the standard ~/.vibe-seller/downloads/<slug>
         # path, symlinked to the Windows-backed dir.
         dl_win = rf'{_DOWNLOADS_BASE_WIN}\{store_slug}'
-        await asyncio.to_thread(_prepare_win_download_dir, store_slug, dl_win)
+        await asyncio.to_thread(
+            _prepare_win_download_dir,
+            store_slug,
+            dl_win,
+            browser_config.get(KEEP_SINCE_KEY),
+        )
 
         # Wrap with CDPMuxProxy so multiple tasks share one Chrome. The mux
         # hands `download_dir` straight to CDP, so it must be the Windows

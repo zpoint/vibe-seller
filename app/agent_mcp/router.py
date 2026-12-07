@@ -257,8 +257,8 @@ def _type_problem(name: str, spec: dict, value) -> str | None:
 
     Validates the keywords the tool schemas actually use — ``type``
     (single or list), ``enum``, ``minimum``/``maximum``,
-    ``maxItems`` — so a malformed argument is answered with
-    ``INVALID_PARAMS`` instead of dying inside the tool as "Tool
+    ``maxItems`` — so a malformed argument is answered with an
+    ``isError`` result naming it instead of dying inside the tool as "Tool
     failed unexpectedly" (``limit: {}`` used to crash at ``int()``
     with no clue about which argument was wrong).
     """
@@ -376,11 +376,15 @@ async def _call_tool(message: dict, ctx: McpContext) -> dict:
             return failure(
                 request_id, INVALID_PARAMS, 'arguments must be an object'
             )
+        # Arguments that miss the tool's schema are a TOOL error, not a
+        # protocol one: the MCP spec routes input validation through
+        # ``isError`` so the model reads the reason and fixes the call,
+        # while clients may hide JSON-RPC errors from the model.
         problem = _argument_problem(definition, arguments)
         if problem:
             outcome = McpToolOutcome.ERROR
             error_category = McpErrorCategory.INVALID_PARAMS
-            return failure(request_id, INVALID_PARAMS, problem)
+            return _tool_error(request_id, problem)
         try:
             result = await definition.handler(ctx, arguments)
         except ToolError as exc:

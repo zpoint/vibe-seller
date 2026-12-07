@@ -162,10 +162,6 @@ export const TASK_USAGE_FIELDS = [
   'cache_write_tokens', 'context_tokens', 'context_window', 'usage_model',
   'cost_basis', 'num_turns',
 ] as const satisfies readonly (keyof TaskUsage)[]
-export interface TaskStep {
-  id: string; task_id: string; step_index: number; name: string;
-  action_type: string; status: string; screenshot_id: string | null; error: string | null;
-}
 export interface PendingFile {
   id: string;
   file: File;
@@ -306,6 +302,9 @@ export interface Profile {
   description: string
   env: Record<string, string>
   load_global_mcp?: boolean
+  // A non-Claude profile with no context window the upgrade could fill
+  // (an unknown model): long tasks can outgrow it. From GET /api/profiles.
+  context_window_missing?: boolean
 }
 export interface AuthUser {
   id: string; username: string; email: string | null; role: string; is_active: boolean;
@@ -400,7 +399,7 @@ export type AppView = 'tasks' | 'workspace' | 'settings'
 export type SchedulePhaseMode = 'fanout' | 'single' | 'two_phase'
 
 export type SchedulePlanStatus =
-  | 'none' | 'planning' | 'pending_approval' | 'ready' | 'stale' | 'failed'
+  | 'none' | 'planning' | 'pending_approval' | 'ready' | 'failed'
 
 export interface Schedule {
   id: string
@@ -518,6 +517,4 @@ export interface StoreEmailLink {
   store_id: string
   email_account_id: string
   email: string
-  watermark_date: string | null
-  last_polled_at: string | null
 }

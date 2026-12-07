@@ -6,16 +6,14 @@ Concurrency is limited by a semaphore to avoid overload.
 
 import asyncio
 from datetime import UTC, datetime
-import json
 import logging
 
 from sqlalchemy import select, update
 
 from app.channels.email_poller import sync_account_emails
 from app.database import async_session
-from app.email.db import get_sync_state, init_email_db, update_sync_state
+from app.email.db import get_sync_state, init_email_db
 from app.models.email_account import EmailAccount
-from app.models.store_email_link import StoreEmailLink
 from app.utils.crypto import decrypt_password
 
 logger = logging.getLogger(__name__)
@@ -70,7 +68,7 @@ async def sync_and_record(account: EmailAccount) -> int:
     a stale copy as the inbox. Every sync goes through here: the
     scheduled job and the on-demand "sync now".
     """
-    await maybe_seed_sync_state(account.id)
+    await asyncio.to_thread(init_email_db, account.id)
     try:
         password = decrypt_password(account.encrypted_password)
         new_count = await sync_account_emails(account, password)
@@ -108,7 +106,7 @@ async def sync_now(account: EmailAccount) -> dict:
     # The per-account DB (and its sync_state table) must exist before
     # the cooldown read: a new account has never synced, and the first
     # "sync now" would die on `no such table: sync_state`.
-    await maybe_seed_sync_state(account.id)
+    await asyncio.to_thread(init_email_db, account.id)
     state = await asyncio.to_thread(get_sync_state, account.id, 'INBOX')
     if state.get('last_polled_at'):
         last = datetime.fromisoformat(state['last_polled_at'])
@@ -130,51 +128,3 @@ async def sync_now(account: EmailAccount) -> dict:
         'new_emails': new_count,
         'last_polled_at': state.get('last_polled_at'),
     }
-
-
-async def maybe_seed_sync_state(account_id: str) -> None:
-    """Seed per-account sync_state from StoreEmailLink watermarks.
-
-    Only runs if the per-account sync_state table is empty.
-    """
-    await asyncio.to_thread(init_email_db, account_id)
-    state = await asyncio.to_thread(get_sync_state, account_id, 'INBOX')
-    if state:
-        return  # Already has sync state
-
-    async with async_session() as db:
-        result = await db.execute(
-            select(StoreEmailLink).where(
-                StoreEmailLink.email_account_id == account_id
-            )
-        )
-        links = result.scalars().all()
-
-    if not links:
-        return
-
-    # Find the oldest watermark across all links
-    oldest_wm = None
-    all_seen: list[str] = []
-    for link in links:
-        if link.watermark_date:
-            if oldest_wm is None or link.watermark_date < oldest_wm:
-                oldest_wm = link.watermark_date
-        if link.seen_message_ids:
-            try:
-                all_seen.extend(json.loads(link.seen_message_ids))
-            except (json.JSONDecodeError, TypeError):
-                pass
-
-    if oldest_wm:
-        await asyncio.to_thread(
-            update_sync_state,
-            account_id,
-            'INBOX',
-            watermark_date=oldest_wm,
-            seen_message_ids=list(set(all_seen)),
-        )
-        logger.info(
-            'Seeded sync_state for account %s from StoreEmailLink watermark',
-            account_id,
-        )

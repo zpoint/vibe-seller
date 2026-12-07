@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import get_current_user
 from app.browser import aux_browser
+from app.browser.downloads import live_tasks_since
 from app.browser.launch_guards import BrowserBusyError
 from app.browser.manager import browser_manager
 from app.browser.vendors import vendor_spec
@@ -111,7 +112,9 @@ async def start_aux_browser(
         row = await db.get(AppSettings, 'browser_headless')
         headless = bool(row and row.value == 'true')
     try:
-        return await aux_browser.start_aux(store, headless)
+        return await aux_browser.start_aux(
+            store, headless, await live_tasks_since(db, store.id)
+        )
     except Exception as e:
         raise HTTPException(
             status_code=500,

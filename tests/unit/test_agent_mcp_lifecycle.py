@@ -371,7 +371,7 @@ def test_auto_schedule_fires_its_prompt():
 
 
 def test_not_ready_plan_status_names_replan():
-    for plan_status in (PlanStatus.STALE, PlanStatus.FAILED):
+    for plan_status in (PlanStatus.NONE, PlanStatus.FAILED):
         actions = plan_guidance(_sched(plan_status, active=False))[
             'next_actions'
         ]

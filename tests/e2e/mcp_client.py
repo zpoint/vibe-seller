@@ -85,13 +85,13 @@ class McpClient:
         images = [c for c in content if c.get('type') == 'image']
         return {'ok': ok, 'data': data, 'text': text, 'images': images}
 
-    def call_tool_rejected(self, tool_name: str, **arguments) -> dict:
+    def call_tool_rejected(self, tool_name: str, **arguments) -> str:
         """Call a tool whose arguments the dispatcher must refuse.
 
         Argument validation against the advertised schema (an off-enum
         ``action``, a wrong type) happens BEFORE the tool runs and answers
-        with a JSON-RPC ``INVALID_PARAMS`` error, not a tool-level
-        ``isError``. Returns that ``error`` object.
+        with an ``isError`` tool result — the MCP spec's route for input
+        validation, so the calling model reads it. Returns its reason.
         """
         self._id += 1
         resp = self.post({
@@ -102,5 +102,7 @@ class McpClient:
         })
         resp.raise_for_status()
         body = resp.json()
-        assert 'error' in body, f'expected a refusal, got {body}'
-        return body['error']
+        assert 'error' not in body, f'expected an isError result, got {body}'
+        result = body['result']
+        assert result.get('isError') is True, f'expected a refusal, got {body}'
+        return result['content'][0]['text']

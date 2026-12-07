@@ -40,6 +40,56 @@ export function claudeCodeWindow(
   return DEFAULT_WINDOW
 }
 
+/** The auto-compact window a non-Claude profile must carry: without it
+ *  Claude Code never compacts a `[1m]` model it does not know, and the
+ *  task dies at the provider's limit. Mirrors app/ai/context_window.py
+ *  (the server refuses the same profiles on save). */
+export const WINDOW_KEY = 'CLAUDE_CODE_AUTO_COMPACT_WINDOW'
+export const MAX_CONTEXT_KEY = 'CLAUDE_CODE_MAX_CONTEXT_TOKENS'
+export const MIN_WINDOW = 100_000
+
+const ALIAS_TIER: Record<string, string> = {
+  default: 'SONNET', best: 'OPUS', opusplan: 'OPUS',
+  fable: 'FABLE', opus: 'OPUS', sonnet: 'SONNET', haiku: 'HAIKU',
+}
+
+export function isClaudeModel(modelId: string): boolean {
+  const name = modelId.trim().toLowerCase().replace(/\[[^\]]*\]$/, '')
+  return name.includes('claude') || name in ALIAS_TIER
+}
+
+/** The model a session runs: an alias resolves through its tier var,
+ *  and no ANTHROPIC_MODEL at all means the sonnet tier. */
+export function mainModel(env: Record<string, string>): string {
+  const model = (env.ANTHROPIC_MODEL ?? '').trim()
+  const tier = model ? ALIAS_TIER[model.toLowerCase()] : 'SONNET'
+  if (tier) return (env[`ANTHROPIC_DEFAULT_${tier}_MODEL`] ?? '').trim() || model
+  return model
+}
+
+/** True when `env` runs a non-Claude model with no usable window. */
+export function windowMissing(env: Record<string, string>): boolean {
+  const model = mainModel(env)
+  if (!model || isClaudeModel(model)) return false
+  const value = Number((env[WINDOW_KEY] ?? '').trim())
+  return !(Number.isInteger(value) && value >= MIN_WINDOW)
+}
+
+/** The window a model id runs with: its catalog entry's (any preset),
+ *  else 1M for a `[1m]` id, else unknown — never guessed. */
+export function modelWindow(
+  modelId: string,
+  catalogs: Array<Array<{ id: string; window?: number }> | undefined>,
+): number | undefined {
+  const want = modelId.trim().toLowerCase()
+  if (!want) return undefined
+  for (const models of catalogs) {
+    const hit = models?.find((m) => m.id.toLowerCase() === want)
+    if (hit?.window) return hit.window
+  }
+  return /\[1m\]$/.test(want) ? ONE_M : undefined
+}
+
 /** Badge text for a chip, or undefined when nothing is known. */
 export function effectiveWindowLabel(
   modelId: string,

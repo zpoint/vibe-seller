@@ -56,13 +56,15 @@ Needs no advertiser account: the console is served from this process.
 """
 
 from datetime import datetime
+import json
 import logging
+import sqlite3
 import time
 
 import pytest
 
 from app.ai.stop_gates.ad_tables import CHANGE_COLUMNS, CHANGES_FILE, read_table
-from app.config import VIBE_SELLER_DIR
+from app.config import DB_PATH, VIBE_SELLER_DIR
 from tests.e2e.conftest import BASE_URL
 from tests.e2e.e2e_helpers import (
     PIPELINE_TIMEOUT,
@@ -100,10 +102,28 @@ def ads_console():
     console.server_close()
 
 
-def _declarations(client, task_id: str) -> list[dict]:
-    r = client.get(f'{BASE_URL}/api/tasks/{task_id}/ad-declarations')
-    r.raise_for_status()
-    return r.json()
+def _declarations(_client, task_id: str) -> list[dict]:
+    """The task's ad declarations, oldest first, read-only from the
+    server's own database (this process shares its home)."""
+    con = sqlite3.connect(f'file:{DB_PATH}?mode=ro', uri=True)
+    try:
+        rows = con.execute(
+            'SELECT seq, kind, scope, user_turn, created_at '
+            'FROM ad_task_declarations WHERE task_id = ? ORDER BY seq',
+            (task_id,),
+        ).fetchall()
+    finally:
+        con.close()
+    return [
+        {
+            'seq': seq,
+            'kind': kind,
+            'scope': json.loads(scope or '{}'),
+            'user_turn': user_turn,
+            'created_at': created_at,
+        }
+        for seq, kind, scope, user_turn, created_at in rows
+    ]
 
 
 def _messages(client, task_id: str) -> list[dict]:

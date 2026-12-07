@@ -111,7 +111,7 @@ class TestWakeStorelessTask:
     async def test_woken_storeless_task_runs(
         self, admin_client, install_fake_agent, queue
     ):
-        """POST /wake on a no-store WAITING task must start it — it
+        """A message to a no-store WAITING task must start it — it
         used to stay QUEUED until the server restarted."""
         task_id = await _new_task(admin_client)
         await _set_row(
@@ -123,9 +123,11 @@ class TestWakeStorelessTask:
             }),
         )
 
-        r = await admin_client.post(f'/api/tasks/{task_id}/wake', json={})
+        r = await admin_client.post(
+            f'/api/tasks/{task_id}/messages', json={'content': 'go on'}
+        )
         assert r.status_code == 200
-        assert r.json()['status'] == 'queued'
+        assert r.json()['woken'] is True
 
         await wait_for_task(admin_client, task_id, _STARTED)
         assert _runs(install_fake_agent, task_id) == 1

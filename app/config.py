@@ -41,7 +41,6 @@ else:
     # before mounting; pointing at the dev path keeps the existing
     # "build the frontend" failure mode unchanged.
     FRONTEND_DIST = _DEV_DIST
-SCREENSHOTS_DIR = DATA_DIR / 'screenshots'
 ATTACHMENTS_DIR = DATA_DIR / 'attachments'
 EMAIL_DBS_DIR = DATA_DIR / 'email_dbs'
 DB_PATH = DATA_DIR / 'vibe_seller.db'
@@ -50,7 +49,6 @@ DATABASE_URL = f'sqlite+aiosqlite:///{DB_PATH}'
 # Ensure dirs exist
 VIBE_SELLER_DIR.mkdir(parents=True, exist_ok=True)
 DATA_DIR.mkdir(parents=True, exist_ok=True)
-SCREENSHOTS_DIR.mkdir(exist_ok=True)
 ATTACHMENTS_DIR.mkdir(exist_ok=True)
 EMAIL_DBS_DIR.mkdir(exist_ok=True)
 

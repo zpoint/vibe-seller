@@ -106,8 +106,8 @@ async def list_tasks(ctx: McpContext, args: dict) -> dict:
 
 @tool(
     'get_task',
-    'Get one task: status, plan, result, error, any pending question, '
-    'and the last few steps. Long fields are truncated.',
+    'Get one task: status, plan, result, error and any pending '
+    'question. Long fields are truncated.',
     schema(
         {'task_id': {'type': 'string', 'description': 'The task id.'}},
         required=['task_id'],
@@ -117,9 +117,6 @@ async def get_task(ctx: McpContext, args: dict) -> dict:
     task_id = require(args, 'task_id')
     task = await call_route(
         tasks_route.get_task, task_id, db=ctx.db, _user=ctx.user
-    )
-    steps = await call_route(
-        tasks_route.get_task_steps, task_id, db=ctx.db, _user=ctx.user
     )
     pending = await pending_question_for(ctx, task)
     guidance = await guidance_for(ctx, task)
@@ -147,16 +144,6 @@ async def get_task(ctx: McpContext, args: dict) -> dict:
             if pending
             else None
         ),
-        'steps': [
-            {
-                'step_index': step.step_index,
-                'name': step.name,
-                'action_type': step.action_type,
-                'status': step.status,
-                'error': step.error,
-            }
-            for step in steps[-5:]
-        ],
         'truncated': {
             'description': desc_cut,
             'plan': plan_cut,
@@ -715,7 +702,7 @@ async def retry_task(ctx: McpContext, args: dict) -> dict:
 
 @tool(
     'delete_task',
-    'Delete a task and everything under it: its steps, messages, '
+    'Delete a task and everything under it: its messages, '
     'files and on-disk workspace. A running task must be stopped '
     'first (stop_task). This is the same delete the web UI performs, '
     'so the same rules apply.',

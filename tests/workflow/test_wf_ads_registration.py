@@ -10,8 +10,11 @@ from __future__ import annotations
 import asyncio
 import json
 
+import httpx
 import pytest
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import sessionmaker
 
 from app import ads_client, ads_skill
 from app.models.app_settings import AppSettings
@@ -550,3 +553,167 @@ class TestOnlyStoresThatExistAreListed:
         assert response.status_code == 200
         listed = response.json()['stores']
         assert {r['local_id'] for r in listed} == {test_store.id}
+
+
+class KeyCheckingService:
+    """The service's key check at the HTTP layer (``app/auth.py`` there).
+
+    Every minted key is honoured unless revoked; a request without a key,
+    or with one the service never minted, gets the service's own 401.
+    ``refuse_all`` stands for a service that refuses every key.
+    """
+
+    def __init__(self, *, missing_key=False, refuse_all=False):
+        self.missing_key = missing_key
+        self.refuse_all = refuse_all
+        self.minted: list[str] = []
+        self.sent_keys: list[str | None] = []
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith('/installations'):
+            self.minted.append(f'vas_minted_{len(self.minted) + 1}')
+            return httpx.Response(201, json={'api_key': self.minted[-1]})
+        key = request.headers.get('X-Api-Key')
+        self.sent_keys.append(key)
+        if self.missing_key or not key:
+            return httpx.Response(401, json={'detail': 'Missing X-Api-Key.'})
+        if self.refuse_all or key not in self.minted:
+            return httpx.Response(
+                401, json={'detail': 'Unknown or revoked API key.'}
+            )
+        if request.url.path.endswith('/me/stores'):
+            stores = json.loads(request.content)['stores']
+            # A fresh registration holds no consent: every store comes
+            # back unauthorized.
+            return httpx.Response(
+                200,
+                json={
+                    'stores': [
+                        {**s, 'marketplace': '', 'authorized': False}
+                        for s in stores
+                    ]
+                },
+            )
+        return httpx.Response(200, json={'ok': True})
+
+
+@pytest.fixture
+def key_service(monkeypatch):
+    real_client = httpx.AsyncClient
+
+    def install(**kw) -> KeyCheckingService:
+        fake = KeyCheckingService(**kw)
+        transport = httpx.MockTransport(fake.handler)
+        monkeypatch.setattr(
+            ads_client.httpx,
+            'AsyncClient',
+            lambda *a, **k: real_client(transport=transport),
+        )
+        return fake
+
+    return install
+
+
+@pytest.fixture
+async def dead_key(async_db_session, test_store):
+    """A stored key the service no longer knows, and a store that was
+    authorized under it."""
+    async_db_session.add(
+        AppSettings(key=ads_client.KEY_KEY, value=encrypt_password('vas_gone'))
+    )
+    test_store.ads_store_keys = json.dumps({'SA': 'sk_sa'})
+    test_store.ads_authorized = True
+    await async_db_session.commit()
+    return 'vas_gone'
+
+
+class TestKeyTheServiceNoLongerKnows:
+    async def test_an_unknown_key_registers_again_and_the_sync_goes_through(
+        self,
+        authenticated_client,
+        async_db_session,
+        test_store,
+        dead_key,
+        key_service,
+    ):
+        service = key_service()
+
+        response = await authenticated_client.post('/api/ads/stores/sync')
+
+        assert response.status_code == 200
+        assert service.minted == ['vas_minted_1']
+        assert service.sent_keys == [dead_key, 'vas_minted_1']
+        assert decrypt_password(await _stored_key(async_db_session)) == (
+            'vas_minted_1'
+        )
+        # The old key's authorization did not come along: the service's
+        # answer for the new registration is the truth.
+        store = await _reload(async_db_session, test_store.id)
+        assert store.ads_authorized is False
+        assert json.loads(store.ads_store_keys) == {}
+
+    async def test_any_call_clears_the_old_keys_authorizations(
+        self, async_db_session, test_store, dead_key, key_service
+    ):
+        service = key_service()
+
+        assert await ads_client.call(async_db_session, '/facts') == {'ok': True}
+
+        assert service.sent_keys == [dead_key, 'vas_minted_1']
+        store = await _reload(async_db_session, test_store.id)
+        assert store.ads_authorized is False
+        assert json.loads(store.ads_store_keys) == {}
+
+    async def test_a_missing_key_answer_does_not_register_again(
+        self, async_db_session, test_store, dead_key, key_service
+    ):
+        service = key_service(missing_key=True)
+
+        with pytest.raises(ads_client.AdsServiceError) as raised:
+            await ads_client.call(async_db_session, '/facts')
+
+        assert raised.value.status == 401
+        assert service.minted == []
+        assert service.sent_keys == [dead_key]
+        assert decrypt_password(await _stored_key(async_db_session)) == (
+            dead_key
+        )
+        assert (await _reload(async_db_session, test_store.id)).ads_authorized
+
+    async def test_a_second_refusal_is_raised_not_retried(
+        self, async_db_session, dead_key, key_service
+    ):
+        service = key_service(refuse_all=True)
+
+        with pytest.raises(ads_client.AdsServiceError) as raised:
+            await ads_client.call(async_db_session, '/facts')
+
+        assert raised.value.status == 401
+        assert 'registered again' in str(raised.value)
+        assert service.minted == ['vas_minted_1']
+        assert service.sent_keys == [dead_key, 'vas_minted_1']
+
+    async def test_concurrent_refusals_register_once(
+        self, async_engine, async_db_session, dead_key, key_service
+    ):
+        service = key_service()
+        factory = sessionmaker(
+            async_engine, class_=AsyncSession, expire_on_commit=False
+        )
+        async with factory() as first, factory() as second:
+            # Both read the old key before either hears it is dead.
+            await ads_client._credentials(first)
+            await ads_client._credentials(second)
+            results = await asyncio.gather(
+                ads_client.call(first, '/facts'),
+                ads_client.call(second, '/facts'),
+            )
+
+        assert results == [{'ok': True}, {'ok': True}]
+        assert service.minted == ['vas_minted_1']
+        assert sorted(service.sent_keys, key=str) == [
+            'vas_gone',
+            'vas_gone',
+            'vas_minted_1',
+            'vas_minted_1',
+        ]

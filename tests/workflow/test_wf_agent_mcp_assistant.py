@@ -19,6 +19,7 @@ import json
 import pytest
 
 from app.events.bus import event_bus
+from tests.workflow.test_wf_agent_mcp import schema_refusal
 
 pytestmark = pytest.mark.workflow
 
@@ -293,17 +294,16 @@ class TestValidationAndAuth:
     async def test_unknown_action_is_rejected(
         self, admin_client, mock_ws_assistant
     ):
-        # Refused by the dispatcher's schema validation (INVALID_PARAMS),
-        # naming the bad value and the valid choices.
+        # Refused by the dispatcher's schema validation, naming the bad
+        # value and the valid choices.
         r = await rpc(
             admin_client,
             'tools/call',
             {'name': 'workspace_assistant', 'arguments': {'action': 'restart'}},
         )
-        error = r.json()['error']
-        assert error['code'] == -32602
-        assert 'restart' in error['message']
-        assert 'send' in error['message']
+        reason = schema_refusal(r)
+        assert 'restart' in reason
+        assert 'send' in reason
 
     async def test_member_and_unauthenticated(
         self, member_client, unauthed_client, mock_ws_assistant, admin_user

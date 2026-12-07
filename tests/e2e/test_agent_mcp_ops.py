@@ -64,6 +64,7 @@ PROFILE_ENV = {
     'ANTHROPIC_BASE_URL': 'https://api.acme.example/anthropic',
     'ANTHROPIC_MODEL': 'acme-large',
     'ANTHROPIC_AUTH_TOKEN': 'sk-mcp-e2e-secret-1234',
+    'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '200000',
 }
 
 
@@ -175,12 +176,11 @@ class TestManageStore:
         assert deleted['ok'], deleted['text']
 
     def test_unknown_action_names_the_valid_ones(self, mcp):
-        # Refused by the dispatcher's schema validation (INVALID_PARAMS),
+        # Refused by the dispatcher's schema validation (isError),
         # naming the bad value and the valid choices.
-        error = mcp.call_tool_rejected('manage_store', action='remove')
-        assert error['code'] == -32602
-        assert 'remove' in error['message']
-        assert 'delete' in error['message']
+        reason = mcp.call_tool_rejected('manage_store', action='remove')
+        assert 'remove' in reason
+        assert 'delete' in reason
 
 
 # ── browser ──────────────────────────────────────────

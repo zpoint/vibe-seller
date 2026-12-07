@@ -7,7 +7,7 @@ per-call-site convention to property-of-the-layer:
   serialisation: a fake tool returning a raw secret field answers
   masked on the wire, with no ``redact()`` call of its own;
 * M5 — argument TYPES are validated against the advertised schema
-  (``limit: {}`` is ``INVALID_PARAMS`` naming the argument, not "Tool
+  (``limit: {}`` is an ``isError`` result naming the argument, not "Tool
   failed unexpectedly" from a crash inside ``int()``);
 * M3 — the body reader stops at the cap instead of buffering whatever
   arrives (declared Content-Length refused unread; a stream that

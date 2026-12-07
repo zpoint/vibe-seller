@@ -48,7 +48,7 @@ function makeProps(over: Record<string, unknown> = {}) {
   const noop = vi.fn()
   return {
     taskPanelActive: true, taskPanelTitle: 'Tasks', tasks: [],
-    selectedTask: runningTask(), steps: [], screenshots: [], logs: [],
+    selectedTask: runningTask(),
     agentMessages: [], todoItems: [], pendingQuestions: null,
     conversationItems: [], selectedAnswers: {}, otherInputs: {},
     showOtherInput: {}, chatDraft: createDraftStore(),

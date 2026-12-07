@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime
 import logging
 from pathlib import Path
@@ -8,7 +9,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from app import knowledge_contract
+from app import knowledge_contract, schema_cleanup
 from app.config import (
     AI_BOT_USER_ID,
     DATABASE_URL,
@@ -60,13 +61,12 @@ def _ensure_added_columns(conn) -> None:
         ('schedules', 'proposed_plan', 'TEXT'),
         ('schedules', 'plan_feedback', 'TEXT'),
         ('schedules', 'plan_error_code', 'VARCHAR(32)'),
-        # Backfill: these four shipped on the model but were never
+        # Backfill: these shipped on the model but were never
         # added here, so any DB created before each one landed is
         # still missing the column. Harmless to re-run; the PRAGMA
         # guard skips every DB that already has them.
         ('tasks', 'plan_mode', 'BOOLEAN NOT NULL DEFAULT 0'),
         ('tasks', 'is_plan_only', 'BOOLEAN NOT NULL DEFAULT 0'),
-        ('tasks', 'skip_reflection', 'BOOLEAN NOT NULL DEFAULT 0'),
         ('tasks', 'plan_version', 'INTEGER'),
         # Outcome model: submission is retained separately from the
         # accepted deliverable, and streamed prose no longer shares a
@@ -197,14 +197,26 @@ def _backfill_finalize_enabled_at(conn) -> None:
 async def upgrade_schema(db_engine, home: Path) -> list[SlugAssignment]:
     """Bring a database written by any earlier version up to this one.
 
-    Creates missing tables, adds missing columns, then gives every store
-    from an older version the folder name (slug) it always had — before
-    anything reads a store's folder (app/store_slugs.py). Idempotent;
-    returns the slugs it had to assign (none once migrated).
+    Creates missing tables, adds missing columns, drops the ones this
+    version no longer has (app/schema_cleanup.py — after carrying the
+    old email watermarks over), then gives every store from an older
+    version the folder name (slug) it always had — before anything
+    reads a store's folder (app/store_slugs.py). Idempotent; returns the
+    slugs it had to assign (none once migrated).
     """
     async with db_engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         await conn.run_sync(_ensure_added_columns)
+        legacy_email = await conn.run_sync(
+            schema_cleanup.read_legacy_email_watermarks
+        )
+    if legacy_email:
+        await asyncio.to_thread(
+            schema_cleanup.seed_email_sync_state, legacy_email
+        )
+    async with db_engine.begin() as conn:
+        await conn.run_sync(schema_cleanup.drop_legacy_schema)
+    await asyncio.to_thread(schema_cleanup.remove_screenshots_dir, home)
     return await migrate_store_slugs(db_engine, home)
 
 

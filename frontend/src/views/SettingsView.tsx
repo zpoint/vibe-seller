@@ -173,6 +173,16 @@ export function SettingsView({
                         {Object.keys(profile.env).length} {t('profiles.envVars')}
                       </p>
                     )}
+                    {profile.context_window_missing && (
+                      <button
+                        type="button"
+                        data-testid="profile-window-missing"
+                        onClick={() => { setEditingProfile(profile); setShowProfileModal(true) }}
+                        className="mt-1.5 inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs text-amber-800 hover:bg-amber-100"
+                      >
+                        ⚠ {t('profiles.windowMissing')}
+                      </button>
+                    )}
                   </div>
                   <div className="flex gap-2">
                     {currentUser?.default_profile_id !== profile.id && (
