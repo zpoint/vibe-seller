@@ -38,6 +38,27 @@ const DEEPSEEK_PRESET = {
   ],
 }
 
+// A provider whose models ALL share one window and whose preset ships
+// CLAUDE_CODE_MAX_CONTEXT_TOKENS for it (Qwen's real shape: the [1m]
+// suffix 400s on DashScope, so the window comes from the env instead).
+const QWEN_MAX_PRESET = {
+  name: 'Qwen (Pay-as-you-go, China)',
+  group: 'Alibaba Cloud',
+  variant: 'Pay-as-you-go (China)',
+  env: {
+    ANTHROPIC_BASE_URL: 'https://dashscope.aliyuncs.com/apps/anthropic',
+    ANTHROPIC_MODEL: 'qwen3.7-max',
+    ANTHROPIC_DEFAULT_SONNET_MODEL: 'qwen3.7-max',
+    ANTHROPIC_DEFAULT_HAIKU_MODEL: 'qwen3.6-flash',
+    CLAUDE_CODE_MAX_CONTEXT_TOKENS: '983616',
+    CLAUDE_CODE_AUTO_COMPACT_WINDOW: '983616',
+  },
+  models: [
+    { id: 'qwen3.8-max', label: 'Qwen3.8-Max', window: 983616, context: '1M', vision: true },
+    { id: 'qwen3.8-flash', label: 'Qwen3.8-Flash', window: 983616, context: '1M', vision: true },
+  ],
+}
+
 function mockPresets(presets: Record<string, unknown>) {
   ;(global.fetch as unknown) = vi.fn().mockResolvedValue({
     json: async () => ({ presets }),
@@ -139,6 +160,37 @@ describe('ProfileModal context window', () => {
     expect(onSave.mock.calls[0][0].env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe(
       '1000000',
     )
+  })
+
+  it('switching models keeps a max-context the picked model still holds', async () => {
+    // The preset ships MAX_CONTEXT = the window every model of this
+    // provider shares (Qwen's 983616). Picking another model of the
+    // SAME window must keep the row — and with it the context badge,
+    // which reads MAX_CONTEXT and would otherwise drop to the 200K
+    // default while the profile still runs the preset's window.
+    mockPresets({ qwen: QWEN_MAX_PRESET })
+    ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true })
+    const { onSave } = renderModal()
+
+    fireEvent.click(await screen.findByRole('button', { name: /Alibaba Cloud/ }))
+    expect(
+      await screen.findByTestId('context-badge-qwen3.8-max')
+    ).toHaveTextContent('984K')
+
+    fireEvent.click(screen.getByText('Qwen3.8-Flash'))
+    expect(screen.getByTestId('context-badge-qwen3.8-flash')).toHaveTextContent('984K')
+
+    fireEvent.change(
+      screen.getByPlaceholderText('Paste your provider API key'),
+      { target: { value: 'sk-q' } }
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() => expect(onSave).toHaveBeenCalled())
+    const env = onSave.mock.calls[0][0].env
+    expect(env.ANTHROPIC_MODEL).toBe('qwen3.8-flash')
+    expect(env.CLAUDE_CODE_MAX_CONTEXT_TOKENS).toBe('983616')
+    expect(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe('983616')
   })
 
   it('editing a profile without a window opens with the field in view', () => {
