@@ -14,13 +14,17 @@ edit rows, re-upload. This script is the "edit rows" step.
 
 Locale-generality (this is load-bearing)
 ----------------------------------------
-The Sponsored Products sheet has a FIXED 52-column order that is
-identical in every console language; only the sheet *name* and the
-*header text* are localised. So:
+The Sponsored Products sheet's column order is the same in every
+console language; only the sheet *name* and the *header text* are
+localised. The order is not fixed over time, though: exports have gained
+columns ahead of the metrics block. So:
 
-  * Columns are addressed by POSITION (see `Col`), never by header text.
-  * The header row is validated against a bilingual dictionary and a
-    warning is printed on mismatch, but parsing never depends on it.
+  * Columns are addressed by `Col`, never by header text. Each `Col` is
+    mapped to the export's own position through the locale-free ids in
+    its `SP_COLUMN_IDS` sheet; an export without one is read at the
+    classic 52 positions.
+  * The header row is validated against a bilingual dictionary at the
+    mapped positions and a warning is printed on mismatch.
   * When emitting an upload sheet we CLONE the downloaded workbook's
     header row and sheet name verbatim, then append data rows. Amazon's
     upload validator reads that header row, so reusing the exact one the
@@ -75,17 +79,8 @@ import json
 import math
 import sys
 
-try:
-    import openpyxl
-except ImportError:
-    sys.exit('error: openpyxl is required (pip install openpyxl)')
-
-
-from ads_schema import (  # noqa: E402  (sibling module, script dir)
+from ads_schema import (  # sibling modules, script dir
     ENTITY,
-    HEADER_CHECK,
-    NUM_COLS,
-    SHEET_NAMES,
     STATE_ENABLED,
     STATE_PAUSED,
     TARGETING_AUTO,
@@ -95,52 +90,7 @@ from ads_schema import (  # noqa: E402  (sibling module, script dir)
     match_type_api,
     state_api,
 )
-
-
-def find_sp_sheet(wb):
-    """Return the Sponsored Products Campaigns worksheet, locale-safe."""
-    for name in SHEET_NAMES:
-        if name in wb.sheetnames:
-            return wb[name]
-    # Fallback: the sheet whose header row is 52 wide.
-    for ws in wb.worksheets:
-        if ws.max_column == NUM_COLS and ws.max_row > 1:
-            return ws
-    sys.exit(
-        'error: could not locate the Sponsored Products sheet '
-        '(known names: {}, none 52-col wide)'.format(', '.join(SHEET_NAMES))
-    )
-
-
-def validate_header(header):
-    """Warn (do not fail) if the positional header looks unexpected."""
-    if len(header) != NUM_COLS:
-        print(
-            f'warning: header has {len(header)} cols, expected '
-            f'{NUM_COLS} -- positional mapping may be wrong',
-            file=sys.stderr,
-        )
-    for idx, accepted in HEADER_CHECK.items():
-        got = str(header[idx]).strip() if idx < len(header) else ''
-        if got not in accepted:
-            print(
-                f'warning: col {idx} header {got!r} not in known set '
-                f'{accepted} (new locale, or columns moved? parsing is '
-                f'positional, so moved columns give wrong values)',
-                file=sys.stderr,
-            )
-
-
-def load(path):
-    """Load workbook + SP sheet rows (header, data_rows)."""
-    wb = openpyxl.load_workbook(path, data_only=True)
-    ws = find_sp_sheet(wb)
-    rows = list(ws.iter_rows(values_only=True))
-    if not rows:
-        sys.exit(f'error: SP sheet {ws.title!r} is empty')
-    header, data = rows[0], [list(r) for r in rows[1:]]
-    validate_header(header)
-    return wb, ws, header, data
+from ads_sheet import blank_row, load, write_upload
 
 
 def is_entity(row, kind):
@@ -198,28 +148,6 @@ def cmd_inspect(args):
                 f'  camp={campaign_name_of(r, id_to_name)!s:<40} '
                 f'SKU={r[Col.SKU]!s:<24} ASIN={r[Col.ASIN_INFO]}'
             )
-
-
-# --- shared upload-sheet writer ----------------------------------------
-def blank_row():
-    return [None] * NUM_COLS
-
-
-def write_upload(ws_title, header, out_rows, out_path):
-    """Write an upload workbook: cloned header + Create/Update data rows.
-
-    Reusing the downloaded header row verbatim is what makes the upload
-    locale-robust -- it is the exact header this account's Amazon emits
-    and therefore the only one we know its validator accepts.
-    """
-    out = openpyxl.Workbook()
-    ws = out.active
-    ws.title = ws_title
-    ws.append(list(header))
-    for r in out_rows:
-        ws.append(r)
-    out.save(out_path)
-    print(f'wrote {len(out_rows)} data row(s) -> {out_path}')
 
 
 # --- clone-campaign -----------------------------------------------------

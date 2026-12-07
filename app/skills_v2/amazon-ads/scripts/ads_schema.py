@@ -73,6 +73,68 @@ class Col:
 
 NUM_COLS = 52
 
+# The export also carries a sheet naming every column of the SP sheet by
+# a locale-free id (its 2nd row; the 1st repeats names). Columns have
+# been inserted before the metrics block (site_restriction,
+# off_amazon_budget_control_strategy), so `load` maps each `Col` to the
+# export's own position through these ids. Order matches `Col`.
+COLUMN_IDS_SHEET = 'SP_COLUMN_IDS'
+COLUMN_IDS = (
+    'PRODUCT',
+    'ENTITY',
+    'OPERATION',
+    'SP_CAMPAIGN_ID',
+    'SP_AD_GROUP_ID',
+    'SP_PORTFOLIO_ID',
+    'SP_AD_ID',
+    'SP_KEYWORD_ID',
+    'SP_TARGET_ID',
+    'SP_CAMPAIGN_NAME',
+    'SP_AD_GROUP_NAME',
+    'SP_PARENT_CAMPAIGN_NAME',
+    'SP_PARENT_AD_GROUP_NAME',
+    'SP_PORTFOLIO_NAME',
+    'SP_START_DATE',
+    'SP_END_DATE',
+    'SP_TARGETING_TYPE',
+    'SP_STATE',
+    'SP_CAMPAIGN_STATE',
+    'SP_AD_GROUP_STATE',
+    'SP_DAILY_BUDGET',
+    'SP_SKU',
+    'SP_SELLER_ASIN',
+    'SP_ELIGIBILITY_STATUS',
+    'SP_REASON_FOR_INELIGIBILITY',
+    'SP_DEFAULT_BID',
+    'SP_DEFAULT_BID_INFO_ONLY',
+    'SP_BID',
+    'SP_KEYWORD_TEXT',
+    'SP_NATIVE_LANGUAGE_KEYWORD',
+    'SP_NATIVE_LANGUAGE_LOCALE',
+    'SP_MATCH_TYPE',
+    'SP_STRATEGY',
+    'SP_PLACEMENT',
+    'SP_PERCENTAGE',
+    'SP_EXPRESSION',
+    'SP_RESOLVED_EXPRESSION',
+    'SP_AUDIENCE_ID',
+    'SP_SHOPPER_COHORT_PERCENTAGE',
+    'SP_SHOPPER_COHORT_TYPE',
+    'SP_SEGMENT_NAME',
+    'IMPRESSIONS',
+    'CLICKS',
+    'CLICK_THROUGH_RATE',
+    'SPEND',
+    'SALES',
+    'ORDERS',
+    'UNITS',
+    'CONVERSION_RATE',
+    'ACOS',
+    'CPC',
+    'ROAS',
+)
+assert len(COLUMN_IDS) == NUM_COLS
+
 # Sheet names by locale (English first). Fallback: the 52-column sheet.
 SHEET_NAMES = ('Sponsored Products Campaigns', '商品推广活动')
 
@@ -144,8 +206,8 @@ def state_api(display):
     return STATE_API.get(str(display).strip(), str(display).strip().lower())
 
 
-# Header row validation dictionary (position -> accepted labels). Only a
-# few load-bearing columns; parsing never depends on this.
+# Header row validation dictionary (`Col` -> accepted labels), checked at
+# each column's mapped position. Only a few load-bearing columns.
 HEADER_CHECK = {
     Col.ENTITY: ('Entity', '实体层级'),
     Col.OPERATION: ('Operation', '操作'),
