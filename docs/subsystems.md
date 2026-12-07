@@ -30,7 +30,7 @@ Cross-store scheduling. Three recurring task patterns:
   - **Exempt:** a review schedule's planner (`is_plan_only`), whose owner reviews the plan. Its questions are asked and shown in the top attention banner, bounded by `VIBE_QUESTION_ANSWER_TIMEOUT_S` ([tasks.md § WAITING with a pending question](tasks.md#waiting-with-a-pending-question)).
 - **No new task status**: fan-out tasks use standard lifecycle (pending → queued → designing → planned → running → completed/failed)
 - **Session reuse**: existing per-store task queue serializes fan-out tasks; browser session persists between queued tasks
-- **Frontend**: all-stores schedules shown with "All Stores" badge; child tasks grouped by store (collapsed by default)
+- **Frontend**: the schedule list is scoped exactly like the onetime task list — a store scope shows only that store's schedules, the all-stores scope only its own (no-store) ones; child tasks grouped by store (collapsed by default)
 - **Task archiving**: terminal tasks (completed/failed) >7 days hidden by default, toggle to show
 - **Timezone resolution**: every schedule stores an IANA `timezone` column. When a client omits `timezone` on create, the router resolves it in order: (1) explicit `body.timezone`, (2) `AppSettings['default_schedule_timezone']`, (3) `get_server_timezone()` in `app/scheduler/cron.py` (wraps `tzlocal.get_localzone_name()`, UTC on failure). `build_trigger()` feeds the stored string into `ZoneInfo` so APScheduler fires in that zone. PUT `/api/schedules/:id` re-registers the APScheduler job so timezone edits take effect immediately.
 
