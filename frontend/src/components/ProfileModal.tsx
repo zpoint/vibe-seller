@@ -177,7 +177,12 @@ function ProfileForm({
   const [error, setError] = useState('')
   // Default to on: the whole point is to save the extra click.
   const [setAsDefault, setSetAsDefault] = useState(true)
-  const [showAdvanced, setShowAdvanced] = useState(editingWindowMissing)
+  const [showAdvanced, setShowAdvanced] = useState(
+    // Open when something inside is not the default, so a saved choice
+    // is never hidden: a missing context window, or a stored profile
+    // with global MCP on.
+    editingWindowMissing || !!editingProfile?.load_global_mcp
+  )
   const [showApiKey, setShowApiKey] = useState(false)
   const [validating, setValidating] = useState(false)
 
@@ -691,7 +696,32 @@ function ProfileForm({
             )}
           </div>
 
-          {/* Advanced env vars — collapsed by default */}
+          {/* Set-as-default — only when creating; saves the extra click.
+              On by default (the whole point), as a plain checkbox. */}
+          {!editingProfile && (
+            <label
+              className="flex items-start gap-2 p-2 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50"
+              data-testid="set-as-default-toggle"
+            >
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={setAsDefault}
+                onChange={(e) => setSetAsDefault(e.target.checked)}
+              />
+              <div className="flex-1">
+                <div className="text-sm font-medium text-gray-900">
+                  {t('profiles.setAsDefault')}
+                </div>
+                <div className="text-xs text-gray-500">
+                  {t('profiles.setAsDefaultHint')}
+                </div>
+              </div>
+            </label>
+          )}
+
+          {/* Advanced settings — collapsed by default; holds the global
+              MCP toggle and the non-primary env rows. */}
           <ProfileModalAdvanced
             rows={advancedRows}
             open={showAdvanced}
@@ -702,51 +732,9 @@ function ProfileForm({
             onAdd={addEnvVar}
             windowMissing={windowRowMissing}
             revealProfileId={isAdmin ? editingProfile?.id : undefined}
+            loadGlobalMcp={loadGlobalMcp}
+            onLoadGlobalMcpChange={setLoadGlobalMcp}
           />
-
-          {/* Load Global MCP toggle */}
-          <div className="flex items-center gap-3">
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                checked={loadGlobalMcp}
-                onChange={(e) => setLoadGlobalMcp(e.target.checked)}
-                className="sr-only peer"
-              />
-              <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600" />
-            </label>
-            <div>
-              <span className="text-sm font-medium text-gray-700">
-                {t('profiles.loadGlobalMcp')}
-              </span>
-              <p className="text-xs text-gray-500">
-                {t('profiles.loadGlobalMcpHint')}
-              </p>
-            </div>
-          </div>
-
-          {/* Set-as-default — only when creating; saves the extra click */}
-          {!editingProfile && (
-            <div className="flex items-center gap-3">
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={setAsDefault}
-                  onChange={(e) => setSetAsDefault(e.target.checked)}
-                  className="sr-only peer"
-                />
-                <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600" />
-              </label>
-              <div>
-                <span className="text-sm font-medium text-gray-700">
-                  {t('profiles.setAsDefault')}
-                </span>
-                <p className="text-xs text-gray-500">
-                  {t('profiles.setAsDefaultHint')}
-                </p>
-              </div>
-            </div>
-          )}
 
           {/* Actions */}
           <div className="flex justify-end gap-3 pt-4 border-t">
