@@ -277,7 +277,19 @@ function ProfileForm({
       })
       if (!found) next.push({ key: MODEL_KEY, value: newModel })
       if (newModel !== oldModel) {
-        next = next.filter((row) => row.key !== MAX_CONTEXT_KEY)
+        // The max-context row sizes every tier at once, so a value the
+        // picked model does not hold must go. But when the picked
+        // model's window EQUALS it — a provider whose models all share
+        // one window (e.g. Qwen's 983616) — the value is exactly right:
+        // keep it, and with it the context badge the preset showed
+        // (the badge reads MAX_CONTEXT, never AUTO_COMPACT).
+        const currentMax = parseInt(
+          (next.find((row) => row.key === MAX_CONTEXT_KEY)?.value ?? '').trim(),
+          10,
+        )
+        if (!Number.isInteger(currentMax) || currentMax !== window) {
+          next = next.filter((row) => row.key !== MAX_CONTEXT_KEY)
+        }
         const value = window ? String(window) : ''
         if (next.some((row) => row.key === WINDOW_KEY)) {
           next = next.map((row) =>
