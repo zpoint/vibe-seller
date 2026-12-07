@@ -24,7 +24,7 @@
  "tests/e2e/test_conversation_lifecycle.py::TestE1PlanExecute::test_plan_then_execute": 21.4,
  "tests/e2e/test_conversation_lifecycle.py::TestE4AskUserQuestion::test_question_answer_completes": 52.7,
  "tests/e2e/test_email_watermark_e2e.py::TestEmailWatermarkE2E::test_watermark_handoff_across_two_runs": 53.7,
- "tests/e2e/test_knowledge_cleanup_e2e.py::test_first_catalog_sync_after_upgrade_removes_only_outdated_notes": 235.2,
+ "tests/e2e/test_knowledge_cleanup_e2e.py::test_first_catalog_sync_after_upgrade_tidies_without_losing_knowledge": 235.2,
  "tests/e2e/test_knowledge_upkeep.py::test_stale_note_is_rewritten_in_place": 46.0,
  "tests/e2e/test_knowledge_upkeep.py::test_task_that_learns_nothing_leaves_knowledge_alone": 12.4,
  "tests/e2e/test_llm_browser.py::TestGUITaskExecution::test_ai_navigates_site_via_gui[chromium]": 0.2,

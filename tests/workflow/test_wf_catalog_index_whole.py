@@ -24,6 +24,7 @@ from app.models.schedule_constants import (
 )
 from app.models.store import Store
 from app.models.task import Task
+import app.task_runner_auto as _task_runner_auto
 from app.task_runner_auto import auto_run_task
 from app.task_states import TaskStatus
 from app.workspace.catalog_index import drift
@@ -496,3 +497,68 @@ async def test_a_run_that_edits_after_its_catalog_is_not_redone_next_night(
         p.stat().st_mtime for p in d.iterdir() if p.name != 'CATALOG.md'
     )
     assert (d / 'CATALOG.md').stat().st_mtime >= newest
+
+
+async def test_the_index_is_whole_before_the_task_says_completed(
+    admin_client,
+    install_fake_agent,
+    override_async_session,
+    mock_workspace,
+    catalog_schedule,
+    shop,
+    admin_user,
+    monkeypatch,
+):
+    """A completed catalog run must not report COMPLETED while its
+    catalog still misses rows: every later task — and every test —
+    that reads the index the moment the status flips would see a
+    half-reconciled catalog (observed live: the knowledge-cleanup e2e
+    polled status, returned, and read a mid-reconcile catalog). The
+    reconcile runs BEFORE the terminal transition; the finally block
+    keeps covering a FAILED run."""
+    real = _task_runner_auto._reconcile_catalog_index
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    async def _gated(task_id, slug, *, reorg=False):
+        entered.set()
+        await release.wait()
+        await real(task_id, slug, reorg=reorg)
+
+    monkeypatch.setattr(_task_runner_auto, '_reconcile_catalog_index', _gated)
+
+    slug = shop['slug']
+
+    async def writes_catalog_then_cuts_a_file(tid):
+        r = await admin_client.put(
+            f'/api/workspace/file?path=stores/{slug}/CATALOG.md&task_id={tid}',
+            json={'content': _full_catalog(mock_workspace.root, slug)},
+        )
+        assert r.status_code == 200, r.text
+        # ...then, out of order, cuts a file it had indexed — the
+        # reconcile has real work to do when the gate opens.
+        r = await admin_client.delete(
+            f'/api/workspace/file?path=stores/{slug}/returns.md&task_id={tid}'
+        )
+        assert r.status_code == 200, r.text
+
+    tid = await _run(
+        override_async_session,
+        shop,
+        admin_user,
+        writes_catalog_then_cuts_a_file,
+        install_fake_agent,
+    )
+    # The run reaches the reconcile and blocks in it: until that
+    # finishes, the task must NOT be terminal.
+    await asyncio.wait_for(entered.wait(), timeout=10)
+    r = await admin_client.get(f'/api/tasks/{tid}')
+    r.raise_for_status()
+    assert r.json()['status'] == 'running', (
+        f'task reported {r.json()["status"]} while its catalog '
+        'reconcile was still in flight'
+    )
+    release.set()
+    data = await wait_for_task(admin_client, tid, timeout=10)
+    assert data['status'] == 'completed', data
+    assert drift(mock_workspace.root, shop['slug']) == ([], [])

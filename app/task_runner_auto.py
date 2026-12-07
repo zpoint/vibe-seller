@@ -315,6 +315,22 @@ async def auto_run_task(task_id: str, store: Store | None):
         if agent_manager.get_session(task_id) is not my_session:
             return
 
+        # 6b. The index must be whole BEFORE the task says it is done
+        # (the finally block reconciles both paths, but it runs after
+        # the status flip): a completed catalog run whose catalog
+        # still misses rows hides knowledge from every later task
+        # that starts — or every test that polls — in the gap
+        # (observed: the knowledge-cleanup e2e polled status,
+        # returned, and read a mid-reconcile catalog). The finally's
+        # own call becomes a no-op here (reconcile is idempotent)
+        # and stays the coverage for a FAILED run.
+        if catalog_rotation is not None:
+            await _reconcile_catalog_index(
+                task_id,
+                catalog_rotation[0],
+                reorg=cleanup_pending is not None,
+            )
+
         # 7. Terminal transition (shared with follow-up path).
         await _finalize_terminal_state(task_id, my_session)
 
