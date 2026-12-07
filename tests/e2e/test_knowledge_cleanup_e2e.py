@@ -171,6 +171,7 @@ def _recorded(store_id: str) -> str | None:
     return row[0] if row else None
 
 
+@pytest.mark.long_budget(317)  # measured p50: DeepSeek 195s / MiniMax 440s
 def test_first_catalog_sync_after_upgrade_tidies_without_losing_knowledge():
     client = httpx.Client(timeout=30)
     login_client(client, BASE_URL)
