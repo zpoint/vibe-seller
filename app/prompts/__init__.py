@@ -119,9 +119,10 @@ CATALOG_TIDY_PROMPT_L2: str = _tidy_prompt(
 )
 CATALOG_TIDY_PROMPT_L3: str = _tidy_prompt(
     'stores/<slug>/',
-    '- A fact that holds for every store goes to `knowledge/` with '
-    'vibe_seller_append_workspace_file: this run cannot edit or delete '
-    'there, and the global run tidies what you add. A correction to a '
+    "- A fact that holds for every store leaves this store's files: "
+    'append it to `knowledge/` with vibe_seller_append_workspace_file '
+    'unless `knowledge/` already says it (this run cannot edit or delete '
+    'there; the global run tidies what you add). A correction to a '
     'built-in skill goes to its correction file the same way.',
 )
 
