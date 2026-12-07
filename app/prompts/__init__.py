@@ -98,7 +98,10 @@ def _tidy_prompt(tier: str, tier_rule: str) -> str:
         'A file left with nothing of its own is deleted with '
         'vibe_seller_delete_workspace_file.\n'
         "- In `notes.md`, keep the user's rules and standards word for "
-        'word, and move everything else out.\n'
+        'word, and move everything else out. A rule the user set for a '
+        'store stays with that store, wherever it is written (`notes.md`, a '
+        "playbook's rules): it never moves to `knowledge/`, and it is never "
+        'removed because another store or `knowledge/` says the same.\n'
         '- A note that says a skill is wrong is a correction: it moves to '
         "the built-in skill's correction file, or is fixed in a skill that "
         'is not built-in (vibe_seller_edit_skill). It goes only when the '
@@ -119,7 +122,8 @@ CATALOG_TIDY_PROMPT_L2: str = _tidy_prompt(
 )
 CATALOG_TIDY_PROMPT_L3: str = _tidy_prompt(
     'stores/<slug>/',
-    "- A fact that holds for every store leaves this store's files: "
+    '- A fact (not a rule the user set) that holds for every store leaves '
+    "this store's files: "
     'append it to `knowledge/` with vibe_seller_append_workspace_file '
     'unless `knowledge/` already says it (this run cannot edit or delete '
     'there; the global run tidies what you add). A correction to a '
