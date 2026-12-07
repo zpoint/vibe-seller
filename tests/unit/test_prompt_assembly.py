@@ -817,7 +817,7 @@ class TestExecuteWithPlan:
     async def test_no_plan_mode_sections(
         self, _patch_async_session, execute_task, store
     ):
-        """Execute mode must not include Phase 5 / ExitPlanMode."""
+        """Execute mode must not include the plan output / ExitPlanMode."""
         bundle = await build_system_extra(
             execute_task,
             store,

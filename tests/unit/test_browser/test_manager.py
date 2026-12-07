@@ -546,7 +546,7 @@ class TestBuildStoreContext:
         store.browser_backend = 'ziniao'
         store.platform_countries = '{}'
         ctx = build_store_context(store)
-        assert 'DUAL BROWSER SYSTEM' in ctx
+        assert '## Browser Routing Rules' in ctx
         assert 'browser-use' in ctx
         assert 'test-store-aux' in ctx
         # Should include routing rules
@@ -560,7 +560,7 @@ class TestBuildStoreContext:
         store.platform_countries = '{}'
         ctx = build_store_context(store)
         assert 'browser-use' in ctx
-        assert 'DUAL BROWSER' not in ctx
+        assert 'Browser Routing Rules' not in ctx
         assert 'aux' not in ctx.lower()
 
     def test_includes_browser_cli_info(self):

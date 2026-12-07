@@ -197,7 +197,9 @@ def test_first_catalog_sync_after_upgrade_tidies_without_losing_knowledge():
     known = _known_text(slug)
     for fact in FACTS:
         assert fact in known, f'real knowledge lost: {fact!r}\n{tidied}'
-    correction = STORES_DIR.parent / 'knowledge' / 'skills' / 'review-collect.md'
+    correction = (
+        STORES_DIR.parent / 'knowledge' / 'skills' / 'review-collect.md'
+    )
     assert correction.exists() and '10' in correction.read_text(), (
         'the built-in skill follow-up did not reach its correction file'
     )

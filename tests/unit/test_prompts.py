@@ -19,7 +19,7 @@ class TestPromptAutoDerivation:
         assert '## Phase 3 — Plan Output' not in DESIGN_SYSTEM_PROMPT_AUTO
 
     def test_auto_prompt_preserves_shared_sections(self):
-        """Knowledge Recall, Critical Thinking, etc. are preserved."""
+        """Knowledge Recall, the questions phase, etc. are preserved."""
         assert 'Knowledge Recall' in DESIGN_SYSTEM_PROMPT_AUTO
         assert 'Phase 2 — Questions' in DESIGN_SYSTEM_PROMPT_AUTO
         assert 'Keeping knowledge correct' in DESIGN_SYSTEM_PROMPT_AUTO
