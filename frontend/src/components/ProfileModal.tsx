@@ -4,6 +4,7 @@ import { api } from '../api'
 import { ApiKeyEyeButton } from './ApiKeyEyeButton'
 import { ProfileModalAdvanced } from './ProfileModalAdvanced'
 import { ProfileModalLinks } from './ProfileModalLinks'
+import { ProfileModalMcpAdvanced } from './ProfileModalMcpAdvanced'
 import { ProfileModalPresets } from './ProfileModalPresets'
 import {
   MAX_CONTEXT_KEY,
@@ -177,11 +178,11 @@ function ProfileForm({
   const [error, setError] = useState('')
   // Default to on: the whole point is to save the extra click.
   const [setAsDefault, setSetAsDefault] = useState(true)
-  const [showAdvanced, setShowAdvanced] = useState(
-    // Open when something inside is not the default, so a saved choice
-    // is never hidden: a missing context window, or a stored profile
-    // with global MCP on.
-    editingWindowMissing || !!editingProfile?.load_global_mcp
+  const [showAdvanced, setShowAdvanced] = useState(editingWindowMissing)
+  // The MCP "Advanced settings" block: open when a stored profile
+  // carries the choice, so a saved setting is never hidden.
+  const [showMcpAdvanced, setShowMcpAdvanced] = useState(
+    !!editingProfile?.load_global_mcp
   )
   const [showApiKey, setShowApiKey] = useState(false)
   const [validating, setValidating] = useState(false)
@@ -696,6 +697,20 @@ function ProfileForm({
             )}
           </div>
 
+          {/* Advanced env vars — collapsed by default, original place
+              and style. */}
+          <ProfileModalAdvanced
+            rows={advancedRows}
+            open={showAdvanced}
+            onToggle={() => setShowAdvanced((v) => !v)}
+            onKeyChange={updateEnvKey}
+            onValueChange={updateEnvValue}
+            onRemove={removeEnv}
+            onAdd={addEnvVar}
+            windowMissing={windowRowMissing}
+            revealProfileId={isAdmin ? editingProfile?.id : undefined}
+          />
+
           {/* Set-as-default — only when creating; saves the extra click.
               On by default (the whole point), as a plain checkbox. */}
           {!editingProfile && (
@@ -720,18 +735,12 @@ function ProfileForm({
             </label>
           )}
 
-          {/* Advanced settings — collapsed by default; holds the global
-              MCP toggle and the non-primary env rows. */}
-          <ProfileModalAdvanced
-            rows={advancedRows}
-            open={showAdvanced}
-            onToggle={() => setShowAdvanced((v) => !v)}
-            onKeyChange={updateEnvKey}
-            onValueChange={updateEnvValue}
-            onRemove={removeEnv}
-            onAdd={addEnvVar}
-            windowMissing={windowRowMissing}
-            revealProfileId={isAdmin ? editingProfile?.id : undefined}
+          {/* Advanced settings (schedule-style collapsible) — holds the
+              rarely-touched choices; currently the global MCP toggle,
+              off by default and hidden until expanded. */}
+          <ProfileModalMcpAdvanced
+            open={showMcpAdvanced}
+            onToggle={() => setShowMcpAdvanced((v) => !v)}
             loadGlobalMcp={loadGlobalMcp}
             onLoadGlobalMcpChange={setLoadGlobalMcp}
           />

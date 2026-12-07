@@ -205,7 +205,7 @@ describe('ProfileModal', () => {
       { target: { value: 'my-model' } }
     )
     // A model the catalog does not know needs its window from the user.
-    fireEvent.click(screen.getByText('Advanced settings'))
+    fireEvent.click(screen.getByText('Advanced environment variables'))
     fireEvent.change(screen.getByPlaceholderText(WINDOW_PLACEHOLDER), {
       target: { value: '200000' },
     })
@@ -433,9 +433,10 @@ describe('ProfileModal', () => {
   })
 
   it('hides the global-MCP choice inside Advanced and still submits it', async () => {
-    // The toggle is off by default and only appears once Advanced is
-    // expanded; ticking it must still reach the backend through the
-    // saved profile's load_global_mcp.
+    // The MCP toggle lives in its own schedule-style "Advanced settings"
+    // block (separate from the env-vars section): off by default and
+    // only rendered once expanded; ticking it must still reach the
+    // backend through the saved profile's load_global_mcp.
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true })
     const { onSave } = renderModal()
 
@@ -687,7 +688,7 @@ describe('ProfileModal', () => {
       { target: { value: 'sk-z' } }
     )
     // An id the catalog does not list: the user supplies its window.
-    fireEvent.click(screen.getByText('Advanced settings'))
+    fireEvent.click(screen.getByText('Advanced environment variables'))
     fireEvent.change(screen.getByPlaceholderText(WINDOW_PLACEHOLDER), {
       target: { value: '200000' },
     })

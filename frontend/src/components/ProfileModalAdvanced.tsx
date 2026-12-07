@@ -10,12 +10,10 @@ type EnvRow = { key: string; value: string }
 const looksSecretKey = (key: string) =>
   /token|key|secret|password|credential/i.test(key)
 
-/** The collapsible "Advanced settings" section of the config modal,
- *  styled like the schedule form's advanced block (chevron + label,
- *  checkbox cards inside). It holds the rarely-touched choices: the
- *  "use this computer's Claude Code MCP tools" toggle (off by default
- *  — most people never need it) and every env row not promoted to a
- *  primary field. The context-window row is marked invalid while a
+/** The collapsible "Advanced environment variables" section of the
+ *  config modal: every env row not promoted to a primary field.
+ *  Extracted from ProfileModal.tsx to keep that file under the
+ *  800-line limit. The context-window row is marked invalid while a
  *  non-Claude model has no usable window (`windowMissing`). */
 export function ProfileModalAdvanced({
   rows,
@@ -27,8 +25,6 @@ export function ProfileModalAdvanced({
   onAdd,
   windowMissing,
   revealProfileId,
-  loadGlobalMcp,
-  onLoadGlobalMcpChange,
 }: {
   rows: Array<{ row: EnvRow; idx: number }>
   open: boolean
@@ -40,60 +36,31 @@ export function ProfileModalAdvanced({
   windowMissing: boolean
   /** Set (admin, editing) to offer Show/Copy on masked secret rows. */
   revealProfileId?: string
-  /** "Use this computer's Claude Code MCP tools" — Profile.load_global_mcp. */
-  loadGlobalMcp: boolean
-  onLoadGlobalMcpChange: (v: boolean) => void
 }) {
   const { t } = useTranslation()
   return (
-    <div data-testid="profile-advanced">
+    <div className="border rounded-lg">
       <button
         type="button"
-        aria-expanded={open}
         onClick={onToggle}
-        className="flex items-center gap-1 text-sm font-medium text-gray-700 hover:text-gray-900"
+        className="w-full flex items-center justify-between px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-lg"
       >
-        <svg
-          className={`w-4 h-4 text-gray-400 transition-transform ${open ? 'rotate-90' : ''}`}
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-        </svg>
-        {t('profiles.advancedEnv')}
-        {rows.length > 0 && (
-          <span className="ml-1 text-xs text-gray-400">
-            {t('profiles.advancedCount', { count: rows.length })}
-          </span>
-        )}
+        <span>
+          {t('profiles.advancedEnv')}
+          {rows.length > 0 && (
+            <span className="ml-2 text-xs text-gray-400">
+              {t('profiles.advancedCount', { count: rows.length })}
+            </span>
+          )}
+        </span>
+        <span className={`transition-transform ${open ? 'rotate-90' : ''}`}>
+          &#8250;
+        </span>
       </button>
 
       {open && (
-        <div className="mt-2 space-y-2">
-          {/* Load global MCP — off by default; only people who know they
-              want their Claude Code MCP tools in tasks expand for it. */}
-          <label
-            className="flex items-start gap-2 p-2 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50"
-            data-testid="load-global-mcp-toggle"
-          >
-            <input
-              type="checkbox"
-              className="mt-1"
-              checked={loadGlobalMcp}
-              onChange={(e) => onLoadGlobalMcpChange(e.target.checked)}
-            />
-            <div className="flex-1">
-              <div className="text-sm font-medium text-gray-900">
-                {t('profiles.loadGlobalMcp')}
-              </div>
-              <div className="text-xs text-gray-500">
-                {t('profiles.loadGlobalMcpHint')}
-              </div>
-            </div>
-          </label>
-
-          <p className="text-xs text-gray-500">
+        <div className="px-3 pb-3 pt-1 border-t">
+          <p className="text-xs text-gray-500 mb-2">
             {t('profiles.advancedEnvHint')}
           </p>
           {rows.length === 0 ? (
@@ -149,7 +116,7 @@ export function ProfileModalAdvanced({
           )}
           <button
             onClick={onAdd}
-            className="text-sm text-indigo-600 hover:text-indigo-700 font-medium"
+            className="mt-2 text-sm text-indigo-600 hover:text-indigo-700 font-medium"
           >
             + {t('profiles.addVariable')}
           </button>
