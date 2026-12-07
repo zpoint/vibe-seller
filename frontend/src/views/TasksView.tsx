@@ -377,7 +377,6 @@ export function TasksView({
                   selectedSchedule={selectedSchedule}
                   showAllTasks={showAllTasks}
                   selectedStore={selectedStore}
-                  stores={stores}
                   selectSchedule={selectSchedule}
                   setShowCreateSchedule={setShowCreateSchedule}
                   getScheduleBadge={getScheduleBadge}

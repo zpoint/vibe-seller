@@ -1,5 +1,9 @@
 /**
- * F10-F12: ScheduleList component tests.
+ * ScheduleList component tests: scope filtering.
+ *
+ * The list mirrors the onetime task list exactly: a store scope shows
+ * only that store's schedules, the 全部店铺 scope only its own
+ * (no-store) ones. Nothing from any other scope is appended.
  */
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
@@ -13,7 +17,11 @@ function makeSchedule(overrides: Partial<Schedule> = {}): Schedule {
   return baseSchedule({ title: 'Test Schedule', ...overrides })
 }
 
-const defaultProps = {
+function makeStore(id: string, name: string): Store {
+  return { id, name, browser_backend: 'chrome', browser_config: {}, ziniao_account_id: null, browser_oauth: null, platforms: [], countries: [], platform_countries: {}, created_at: '', updated_at: '' }
+}
+
+const baseProps = {
   selectedSchedule: null,
   selectSchedule: vi.fn(),
   setShowCreateSchedule: vi.fn(),
@@ -21,28 +29,23 @@ const defaultProps = {
 }
 
 function renderScheduleList(overrides: Record<string, unknown> = {}) {
-  const stores: Store[] = (overrides.stores as Store[]) || [
-    { id: 'store1', name: 'Amazon US', browser_backend: 'chrome', browser_config: {}, ziniao_account_id: null, browser_oauth: null, platforms: [], countries: [], platform_countries: {}, created_at: '', updated_at: '' },
-  ]
-
   return render(
     <I18nextProvider i18n={i18nTestInstance}>
       <ScheduleList
         schedules={(overrides.schedules as Schedule[]) || []}
-        selectedSchedule={(overrides.selectedSchedule as Schedule | null) ?? defaultProps.selectedSchedule}
+        selectedSchedule={(overrides.selectedSchedule as Schedule | null) ?? baseProps.selectedSchedule}
         showAllTasks={(overrides.showAllTasks as boolean) ?? true}
         selectedStore={(overrides.selectedStore as Store | null) ?? null}
-        stores={stores}
-        selectSchedule={defaultProps.selectSchedule}
-        setShowCreateSchedule={defaultProps.setShowCreateSchedule}
-        getScheduleBadge={defaultProps.getScheduleBadge}
+        selectSchedule={baseProps.selectSchedule}
+        setShowCreateSchedule={baseProps.setShowCreateSchedule}
+        getScheduleBadge={baseProps.getScheduleBadge}
       />
     </I18nextProvider>,
   )
 }
 
-describe('F10: showAllTasks=true → all schedule types visible', () => {
-  it('renders all-stores and store-specific schedules', () => {
+describe('all-stores view (showAllTasks=true)', () => {
+  it('shows the 全部店铺 scope\'s own schedules only', () => {
     const schedules = [
       makeSchedule({ title: 'All Stores Sched', store_id: null }),
       makeSchedule({ title: 'Store Sched', store_id: 'store1' }),
@@ -51,49 +54,24 @@ describe('F10: showAllTasks=true → all schedule types visible', () => {
     renderScheduleList({ schedules, showAllTasks: true })
 
     expect(screen.getByText('All Stores Sched')).toBeInTheDocument()
-    expect(screen.getByText('Store Sched')).toBeInTheDocument()
+    // Store-specific schedules never appear in the 全部店铺 scope —
+    // same filtering as the onetime task list.
+    expect(screen.queryByText('Store Sched')).not.toBeInTheDocument()
   })
 
-  it('shows All Stores badge for schedules without store_id', () => {
+  it('renders cards without any store identity marker', () => {
     const schedules = [
       makeSchedule({ title: 'My All Stores', store_id: null }),
     ]
 
     const { container } = renderScheduleList({ schedules, showAllTasks: true })
 
-    // Badge with purple bg
-    const badge = container.querySelector('.bg-indigo-100')
-    expect(badge).toBeInTheDocument()
-    expect(badge?.textContent).toBe('All Stores')
+    expect(screen.getByText('My All Stores')).toBeInTheDocument()
+    // No 全部店铺 badge and no store-name footnote — the card carries
+    // only the schedule's own info, like an onetime task card.
+    expect(container.querySelector('.bg-indigo-100')).not.toBeInTheDocument()
   })
 
-  it('shows store name for store-specific schedules', () => {
-    const schedules = [
-      makeSchedule({ title: 'Store Task', store_id: 'store1' }),
-    ]
-
-    renderScheduleList({ schedules, showAllTasks: true })
-
-    expect(screen.getByText('Amazon US')).toBeInTheDocument()
-  })
-})
-
-describe('F11: showAllTasks=false → store-specific + all-stores', () => {
-  it('shows store-specific and all-stores schedules', () => {
-    const store: Store = { id: 'store1', name: 'Amazon US', browser_backend: 'chrome', browser_config: {}, ziniao_account_id: null, browser_oauth: null, platforms: [], countries: [], platform_countries: {}, created_at: '', updated_at: '' }
-    const schedules = [
-      makeSchedule({ title: 'All Stores Visible', store_id: null }),
-      makeSchedule({ title: 'Store Visible', store_id: 'store1' }),
-    ]
-
-    renderScheduleList({ schedules, showAllTasks: false, selectedStore: store })
-
-    expect(screen.getByText('Store Visible')).toBeInTheDocument()
-    expect(screen.getByText('All Stores Visible')).toBeInTheDocument()
-  })
-})
-
-describe('F12: All-stores grouping', () => {
   it('shows runs count for all-stores schedules', () => {
     const schedules = [
       makeSchedule({ title: 'Daily All Stores', store_id: null, child_task_count: 5 }),
@@ -105,5 +83,48 @@ describe('F12: All-stores grouping', () => {
     const runsDiv = Array.from(container.querySelectorAll('div'))
       .find(el => el.textContent?.includes('5') && el.textContent?.includes('Runs'))
     expect(runsDiv).toBeTruthy()
+  })
+})
+
+describe('store view (showAllTasks=false)', () => {
+  const store1 = makeStore('store1', 'Amazon US')
+
+  it('shows only the selected store\'s schedules', () => {
+    const schedules = [
+      makeSchedule({ title: 'Mine Sched', store_id: 'store1' }),
+      makeSchedule({ title: 'Other Sched', store_id: 'store2' }),
+      makeSchedule({ title: 'All Stores Sched', store_id: null }),
+    ]
+
+    renderScheduleList({ schedules, showAllTasks: false, selectedStore: store1 })
+
+    expect(screen.getByText('Mine Sched')).toBeInTheDocument()
+    // Other stores' AND the 全部店铺 scope's schedules are both gone —
+    // nothing unrelated to this store is appended.
+    expect(screen.queryByText('Other Sched')).not.toBeInTheDocument()
+    expect(screen.queryByText('All Stores Sched')).not.toBeInTheDocument()
+  })
+
+  it('a store with no schedules shows the empty CTA, not other scopes\' tasks', () => {
+    const schedules = [
+      makeSchedule({ title: 'Other Sched', store_id: 'store2' }),
+      makeSchedule({ title: 'All Stores Sched', store_id: null }),
+    ]
+
+    renderScheduleList({ schedules, showAllTasks: false, selectedStore: store1 })
+
+    expect(screen.getByText('No scheduled tasks yet')).toBeInTheDocument()
+    expect(screen.queryByText('Other Sched')).not.toBeInTheDocument()
+    expect(screen.queryByText('All Stores Sched')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /\+ New Schedule/ })).toBeInTheDocument()
+  })
+})
+
+describe('empty list', () => {
+  it('renders the create-first-schedule CTA when nothing exists', () => {
+    renderScheduleList({ schedules: [], showAllTasks: true })
+
+    expect(screen.getByText('No scheduled tasks yet')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /\+ New Schedule/ })).toBeInTheDocument()
   })
 })

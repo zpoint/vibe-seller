@@ -1,4 +1,3 @@
-import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Schedule, Store } from '../types'
 
@@ -7,7 +6,6 @@ interface ScheduleListProps {
   selectedSchedule: Schedule | null
   showAllTasks: boolean
   selectedStore: Store | null
-  stores: Store[]
   selectSchedule: (s: Schedule) => void
   setShowCreateSchedule: (v: boolean) => void
   getScheduleBadge: (s: Schedule) => string
@@ -38,8 +36,8 @@ function PlanStatusBadge({ schedule, t }: { schedule: Schedule; t: (k: string) =
   )
 }
 
-function ScheduleItem({ schedule, badge, storeName, isSelected, onClick, getScheduleBadge, t }: {
-  schedule: Schedule; badge?: string; storeName?: string; isSelected: boolean
+function ScheduleItem({ schedule, isSelected, onClick, getScheduleBadge, t }: {
+  schedule: Schedule; isSelected: boolean
   onClick: () => void; getScheduleBadge: (s: Schedule) => string; t: (key: string, opts?: Record<string, unknown>) => string
 }) {
   return (
@@ -47,12 +45,7 @@ function ScheduleItem({ schedule, badge, storeName, isSelected, onClick, getSche
       onClick={onClick}
       className={`w-full text-left px-4 py-3 hover:bg-gray-50 border-b border-gray-100 ${isSelected ? 'bg-indigo-50' : ''}`}
     >
-      <div className="flex items-center gap-2">
-        <span className="font-medium text-sm truncate flex-1">{schedule.title}</span>
-        {badge && (
-          <span className="px-1.5 py-0.5 text-[10px] rounded-full font-medium bg-indigo-100 text-indigo-700 shrink-0">{badge}</span>
-        )}
-      </div>
+      <div className="font-medium text-sm truncate">{schedule.title}</div>
       <div className="flex items-center gap-2 mt-1 flex-wrap">
         {schedule.is_system && (
           <span className="px-1.5 py-0.5 text-[10px] rounded-full font-medium bg-indigo-100 text-indigo-700">{t('schedules.system')}</span>
@@ -68,9 +61,6 @@ function ScheduleItem({ schedule, badge, storeName, isSelected, onClick, getSche
         )}
         <span className="text-xs text-gray-400">{getScheduleBadge(schedule)}</span>
       </div>
-      {storeName && (
-        <div className="text-[10px] text-gray-400 mt-0.5">{storeName}</div>
-      )}
       {schedule.child_task_count > 0 && (
         <div className="text-xs text-gray-400 mt-0.5">{schedule.child_task_count} {t('schedules.runs')}</div>
       )}
@@ -83,44 +73,33 @@ export function ScheduleList({
   selectedSchedule,
   showAllTasks,
   selectedStore,
-  stores,
   selectSchedule,
   setShowCreateSchedule,
   getScheduleBadge,
 }: ScheduleListProps) {
   const { t } = useTranslation()
 
-  const storeNameMap = useMemo(() => {
-    const map = new Map<string, string>()
-    for (const st of stores) {
-      map.set(st.id, st.name)
-    }
-    return map
-  }, [stores])
-
-  const allStoresScheds = schedules.filter(s => !s.store_id)
-  const storeScheds = showAllTasks
-    ? schedules.filter(s => s.store_id)
+  // Scope filtering mirrors the onetime task list exactly: a store
+  // scope shows only that store's schedules, the 全部店铺 scope only
+  // its own (no-store) ones. Nothing from any other scope is appended.
+  const visible = showAllTasks
+    ? schedules.filter(s => !s.store_id)
     : schedules.filter(s => s.store_id === selectedStore?.id)
-  const allVisible = showAllTasks
-    ? [...allStoresScheds, ...storeScheds]
-    : [...storeScheds, ...allStoresScheds]
 
   return (
     <>
-      {showAllTasks && allStoresScheds.map(s => <ScheduleItem key={s.id} schedule={s} badge={t('tasks.allStores')} isSelected={selectedSchedule?.id === s.id} onClick={() => selectSchedule(s)} getScheduleBadge={getScheduleBadge} t={t} />)}
-      {showAllTasks && allStoresScheds.length > 0 && storeScheds.length > 0 && (
-        <div className="border-b-2 border-gray-200 my-1" />
-      )}
-      {showAllTasks && storeScheds.map(s => <ScheduleItem key={s.id} schedule={s} storeName={(s.store_id && storeNameMap.get(s.store_id)) || s.store_id || undefined} isSelected={selectedSchedule?.id === s.id} onClick={() => selectSchedule(s)} getScheduleBadge={getScheduleBadge} t={t} />)}
+      {visible.map(s => (
+        <ScheduleItem
+          key={s.id}
+          schedule={s}
+          isSelected={selectedSchedule?.id === s.id}
+          onClick={() => selectSchedule(s)}
+          getScheduleBadge={getScheduleBadge}
+          t={t}
+        />
+      ))}
 
-      {!showAllTasks && storeScheds.map(s => <ScheduleItem key={s.id} schedule={s} isSelected={selectedSchedule?.id === s.id} onClick={() => selectSchedule(s)} getScheduleBadge={getScheduleBadge} t={t} />)}
-      {!showAllTasks && allStoresScheds.length > 0 && storeScheds.length > 0 && (
-        <div className="border-b-2 border-gray-200 my-1" />
-      )}
-      {!showAllTasks && allStoresScheds.map(s => <ScheduleItem key={s.id} schedule={s} badge={t('tasks.allStores')} isSelected={selectedSchedule?.id === s.id} onClick={() => selectSchedule(s)} getScheduleBadge={getScheduleBadge} t={t} />)}
-
-      {allVisible.length === 0 && (
+      {visible.length === 0 && (
         <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
           <p className="text-sm text-gray-500 mb-2">{t('schedules.noSchedules')}</p>
           <p className="text-xs text-gray-400 mb-3">{t('schedules.createFirstSchedule')}</p>
