@@ -430,10 +430,12 @@ async def _reconcile_catalog_index(
     correction files after the L2 catalog was written, leaving it
     without their rows). Outside that window nothing else reconciles
     the shared tier from a store run, and a changed L2 catalog reaches
-    each store through that store's own run: a newer L2 catalog makes
-    every L3 stale (``knowledge_sync.catalog_needs_update``), so the
-    next sync runs the store, whose catalog write assembles the
-    current L2 rows (``catalog_validation.assemble_store_catalog``)."""
+    each store through that store's own run: a change in the L2 rows
+    makes every L3 stale (``knowledge_sync.catalog_needs_update``
+    compares the rows the store catalog carries against the shared
+    catalog's), so the next sync runs the store, whose catalog write
+    assembles the current L2 rows
+    (``catalog_validation.assemble_store_catalog``)."""
     root = workspace_manager.root
     async with async_session() as db:
         t = await db.get(Task, task_id)
