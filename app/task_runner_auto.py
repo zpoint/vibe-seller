@@ -401,13 +401,19 @@ async def auto_run_task(task_id: str, store: Store | None):
         # After the old catalog is back (a failed run) or the new one kept:
         # either way the files may have moved, and the index must match.
         if catalog_rotation is not None:
-            await _reconcile_catalog_index(task_id, catalog_rotation[0])
+            await _reconcile_catalog_index(
+                task_id,
+                catalog_rotation[0],
+                reorg=cleanup_pending is not None,
+            )
         # If this task has a parent waiting on children, check
         # whether all siblings are now terminal.
         await check_parent_after_run(task_id)
 
 
-async def _reconcile_catalog_index(task_id: str, slug: str | None) -> None:
+async def _reconcile_catalog_index(
+    task_id: str, slug: str | None, *, reorg: bool = False
+) -> None:
     """After a catalog run ends — completed or not — make its catalogs
     index exactly the files on disk (app/workspace/catalog_index.py): a
     tidy that moved or deleted a file after writing the catalog, a
@@ -415,14 +421,19 @@ async def _reconcile_catalog_index(task_id: str, slug: str | None) -> None:
     after moving files (its old catalog restored), must not hide
     knowledge from every later task.
 
-    A run reconciles only its own tier's catalog. A store's run cannot
-    write ``knowledge/`` (``knowledge_contract.tier_error``), so it can
-    drift nothing shared and no other store's catalog — and each
-    store's own run is what carries a changed L2 catalog into that
-    store's rows: a newer L2 catalog makes every L3 stale
-    (``knowledge_sync.catalog_needs_update``), so the next sync runs
-    the store, whose catalog write assembles the current L2 rows
-    (``catalog_validation.assemble_store_catalog``)."""
+    A run reconciles its own tier's catalog. A store's run cannot
+    write ``knowledge/`` (``knowledge_contract.tier_error``) — except
+    the one-time reorganisation's correction appends, and that
+    exception is exactly what *reorg* says this run owed: then it may
+    have added shared files, so it reconciles the shared catalog and
+    every store's too (observed live: reorg appends created two
+    correction files after the L2 catalog was written, leaving it
+    without their rows). Outside that window nothing else reconciles
+    the shared tier from a store run, and a changed L2 catalog reaches
+    each store through that store's own run: a newer L2 catalog makes
+    every L3 stale (``knowledge_sync.catalog_needs_update``), so the
+    next sync runs the store, whose catalog write assembles the
+    current L2 rows (``catalog_validation.assemble_store_catalog``)."""
     root = workspace_manager.root
     async with async_session() as db:
         t = await db.get(Task, task_id)
@@ -431,7 +442,24 @@ async def _reconcile_catalog_index(task_id: str, slug: str | None) -> None:
         # The global tidy re-read every correction it was asked to:
         # record where their shipped targets stand now.
         await asyncio.to_thread(corrections.record_checked, root)
-    for tier in [slug] if slug is not None else [None]:
+    tiers: list[str | None] = [slug] if slug is not None else [None]
+    if reorg and slug is not None:
+        # The shared catalog first (the row a store copies comes from
+        # it), then its own, then every other store's: what this run
+        # appended to knowledge/ is a row each of them carries. A
+        # store whose run is still going has its catalog moved aside
+        # and is skipped — its own run reconciles when it ends.
+        others = await asyncio.to_thread(
+            lambda: sorted(
+                p.name
+                for p in (root / 'stores').iterdir()
+                if p.is_dir() and p.name != slug and (p / 'CATALOG.md').exists()
+            )
+            if (root / 'stores').is_dir()
+            else []
+        )
+        tiers = [None, slug, *others]
+    for tier in tiers:
         rel = (
             'knowledge/CATALOG.md'
             if tier is None

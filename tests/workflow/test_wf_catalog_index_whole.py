@@ -14,6 +14,8 @@ import uuid
 import pytest
 import pytest_asyncio
 
+from app import knowledge_contract
+from app.models.app_settings import AppSettings
 from app.models.schedule import Schedule
 from app.models.schedule_constants import (
     SYSTEM_CATALOG_SYNC_ID,
@@ -321,6 +323,67 @@ async def test_a_run_that_fails_halfway_still_leaves_a_whole_index(
     data = await wait_for_task(admin_client, tid, timeout=15)
     assert data['status'] == 'failed'
     assert drift(mock_workspace.root, slug) == ([], [])
+
+
+async def test_a_reorg_append_keeps_every_index_whole(
+    admin_client,
+    install_fake_agent,
+    override_async_session,
+    mock_workspace,
+    catalog_schedule,
+    shop,
+    admin_user,
+):
+    """Observed live: a reorg store run appends a NEW correction file
+    (the one knowledge/ write the exception allows) after the L2
+    catalog was written — the shared index and every store's must
+    still end whole, so the run's reconcile covers the shared tier and
+    the other stores exactly while the reorg exception is open."""
+    root = mock_workspace.root
+    meta = root / '.claude' / 'skills' / '.sync_meta.json'
+    meta.parent.mkdir(parents=True, exist_ok=True)
+    meta.write_text('{"synced_skills": ["review-collect"]}')
+    (root / '.claude' / 'skills' / 'review-collect').mkdir(
+        parents=True, exist_ok=True
+    )
+    other = root / 'stores' / 'other-shop'
+    other.mkdir(parents=True)
+    (other / 'notes.md').write_text('# Notes\n\nacos_target: 20 and words\n')
+    (other / 'CATALOG.md').write_text(
+        HEADER + '| stores/other-shop/notes.md |  | Rules |\n'
+    )
+    # The install owes the reorganisation (floor below the contract).
+    async with override_async_session() as db:
+        db.add(AppSettings(key=knowledge_contract.FLOOR_KEY, value='1'))
+        await db.commit()
+    slug = shop['slug']
+
+    async def appends_a_new_correction(tid):
+        r = await admin_client.post(
+            '/api/workspace/file/append'
+            '?path=knowledge/skills/review-collect.md'
+            f'&task_id={tid}',
+            json={'content': '# Correction\n\nThe page shows 10, not 20.\n'},
+        )
+        assert r.status_code == 200, r.text
+        r = await admin_client.put(
+            f'/api/workspace/file?path=stores/{slug}/CATALOG.md&task_id={tid}',
+            json={'content': _full_catalog(root, slug)},
+        )
+        assert r.status_code == 200, r.text
+
+    tid = await _run(
+        override_async_session,
+        shop,
+        admin_user,
+        appends_a_new_correction,
+        install_fake_agent,
+    )
+    data = await wait_for_task(admin_client, tid, timeout=15)
+    assert data['status'] == 'completed'
+    assert drift(root, None) == ([], [])
+    assert drift(root, slug) == ([], [])
+    assert drift(root, 'other-shop') == ([], [])
 
 
 async def test_a_store_run_writing_only_its_own_rows_carries_the_l2_rows(

@@ -230,11 +230,15 @@ check as every other; `routers/task_submission._catalog_index_deny`).
 When the run ends — completed or failed, after the old catalog is put
 back — the server reconciles: dangling rows are dropped, a missing file
 gets its upper tier's row (L1 in L2, L2 in L3) or a row summarised by
-its first heading. A run reconciles only its own tier's catalog: a
-store run cannot write `knowledge/`, so it can drift nothing shared,
-and a changed L2 catalog reaches each store through that store's own
-run — a newer L2 catalog makes every L3 stale, so the next sync runs
-the store, whose catalog write assembles the current L2 rows.
+its first heading. A run reconciles its own tier's catalog: a store
+run cannot write `knowledge/` — except the reorganisation's
+correction appends, and while that exception is open it reconciles the
+shared catalog and every store's too (its appends can add shared
+files; observed live: two correction files appended after the L2
+catalog was written left it without their rows). Outside that window
+a changed L2 catalog reaches each store through that store's own run —
+its rows are compared against the shared catalog's, so the next sync
+runs the store, whose catalog write assembles the current L2 rows.
 Only rows change; the model's summaries and tags stay.
 
 **Prompt.** A catalog run only reads and writes knowledge files: from
