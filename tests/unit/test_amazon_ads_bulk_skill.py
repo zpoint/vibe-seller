@@ -45,8 +45,10 @@ ads_bulk = importlib.util.module_from_spec(_spec)
 sys.modules['ads_bulk'] = ads_bulk
 _spec.loader.exec_module(ads_bulk)
 
+ads_schema = sys.modules['ads_schema']
+ads_sheet = sys.modules['ads_sheet']
 Col = ads_bulk.Col
-NUM_COLS = ads_bulk.NUM_COLS
+NUM_COLS = ads_schema.NUM_COLS
 
 # Localised (zh_CN) header row + sheet name — the stress case for the
 # positional parser. Only positions matter; labels are decorative.
@@ -208,7 +210,7 @@ class TestLocaleGeneralParsing:
         p = tmp_path / 'export.xlsx'
         _make_export(p)
         wb = openpyxl.load_workbook(p, data_only=True)
-        assert ads_bulk.find_sp_sheet(wb).title == ZH_SHEET
+        assert ads_sheet.find_sp_sheet(wb).title == ZH_SHEET
 
     def test_entity_detected_from_chinese_tokens(self, tmp_path):
         p = tmp_path / 'export.xlsx'
@@ -686,3 +688,90 @@ class TestNegate:
         _make_export(tmp_path / 'export.xlsx')
         with pytest.raises(SystemExit):
             ads_bulk.cmd_negate(self._args(tmp_path, keywords=None))
+
+
+def _make_shifted_export(path, insert_at, with_ids=True, drop_id=None):
+    """The synthetic export with two columns inserted at canonical
+    position ``insert_at`` and, like a real export, an SP_COLUMN_IDS
+    sheet naming every column (row 1 names, row 2 unique ids)."""
+    _make_export(path)
+    wb = openpyxl.load_workbook(path)
+    ws = wb[ZH_SHEET]
+    ws.insert_cols(insert_at + 1, 2)  # openpyxl is 1-based
+    ws.cell(row=1, column=insert_at + 1, value='站点')
+    ws.cell(row=1, column=insert_at + 2, value='亚马逊站外广告投放')
+    if with_ids:
+        ids = list(ads_schema.COLUMN_IDS)
+        ids[insert_at:insert_at] = [
+            'SP_SITE_RESTRICTION',
+            'SP_OFF_AMAZON_BUDGET_CONTROL_STRATEGY',
+        ]
+        if drop_id:
+            ids[ids.index(drop_id)] = 'SP_SOMETHING_ELSE'
+        idws = wb.create_sheet(ads_schema.COLUMN_IDS_SHEET)
+        idws.append([i.lower() for i in ids])
+        idws.append(ids)
+    wb.save(path)
+    return [c.value for c in ws[1]]
+
+
+@pytest.mark.unit
+class TestColumnsMappedByIds:
+    """Exports have gained columns ahead of the metrics block (seen live:
+    54 columns, `站点` and `亚马逊站外广告投放` before 展示量). Reading by
+    fixed position then returned every metric two columns off."""
+
+    def test_metrics_read_from_their_ids(self, tmp_path, capsys):
+        p = tmp_path / 'export.xlsx'
+        _make_shifted_export(p, insert_at=Col.IMPRESSIONS)
+        _wb, _ws, _hdr, data = ads_bulk.load(str(p))
+        campaign = data[0]
+        assert campaign[Col.SPEND] == 100.0
+        assert campaign[Col.SALES] == 250.0
+        assert campaign[Col.ACOS] == 0.4
+        assert 'warning' not in capsys.readouterr().err
+
+    def test_upload_lands_in_the_exports_own_columns(self, tmp_path):
+        # Inserted BEFORE the writable columns, so every written field
+        # has to be mapped back onto the export's layout.
+        p = tmp_path / 'export.xlsx'
+        header = _make_shifted_export(p, insert_at=Col.DAILY_BUDGET)
+        out = tmp_path / 'bid.xlsx'
+        ads_bulk.cmd_bid_update(
+            argparse.Namespace(
+                file=str(p),
+                campaign=SRC_CAMPAIGN,
+                scale=None,
+                set_bid=1.25,
+                out=str(out),
+            )
+        )
+        _title, out_header, rows = _read_rows(out)
+        assert list(out_header) == header  # verbatim, all 54 columns
+        bid_at = header.index('竞价')
+        assert [r[bid_at] for r in rows] == [1.25, 1.25]
+        assert all(r[Col.DAILY_BUDGET] is None for r in rows)
+        assert all(r[Col.DAILY_BUDGET + 1] is None for r in rows)
+
+    def test_without_ids_a_shifted_export_still_warns(self, tmp_path, capsys):
+        p = tmp_path / 'export.xlsx'
+        _make_shifted_export(p, insert_at=Col.IMPRESSIONS, with_ids=False)
+        ads_bulk.load(str(p))
+        err = capsys.readouterr().err
+        assert 'expected 52' in err
+        assert "'站点'" in err
+
+    def test_refuses_to_write_a_column_the_export_lacks(self, tmp_path):
+        p = tmp_path / 'export.xlsx'
+        _make_shifted_export(p, insert_at=Col.IMPRESSIONS, drop_id='OPERATION')
+        with pytest.raises(SystemExit) as exc:
+            ads_bulk.cmd_bid_update(
+                argparse.Namespace(
+                    file=str(p),
+                    campaign=SRC_CAMPAIGN,
+                    scale=None,
+                    set_bid=1.25,
+                    out=str(tmp_path / 'bid.xlsx'),
+                )
+            )
+        assert 'OPERATION' in str(exc.value)

@@ -59,7 +59,9 @@ Append these to any base URL above:
 | Function | Path |
 |----------|------|
 | Home/Dashboard | `/home` |
-| Manage Orders | `/orders-v3` |
+| Manage Orders (lands on FBA or seller-fulfilled — see below) | `/orders-v3` |
+| Manage Orders — FBA | `/orders-v3/fba/all` |
+| Manage Orders — seller-fulfilled | `/orders-v3/mfn/unshipped/easyship` |
 | Order Details | `/orders-v3/order/{orderId}` |
 | Inventory (Manage All Inventory) | `/myinventory/inventory` |
 | Inventory — FBA view | `/amazonsell/fba-inventory` |
@@ -112,15 +114,29 @@ helper script are in the `amazon-shared` skill (marketplace switcher
 section). After switching, pages load the new country's data; do not
 open the other marketplace's domain and sign in again.
 
-## Order Search URL Patterns
+## Reading orders
 
-Navigate to these URLs with the browser skill (see it for exact
-commands):
-
-```
-# Direct order detail page
-https://sellercentral.amazon.sa/orders-v3/order/{orderId}
-
-# Order list with search
-https://sellercentral.amazon.sa/orders-v3?searchTerm={orderId}
-```
+- **FBA and seller-fulfilled orders are two separate lists**, and plain
+  `/orders-v3` may open on either — an FBA-only store has shown
+  "0 orders" there. Open the list you mean by its path and confirm it by
+  each row's fulfilment channel; a day's full count is the two lists
+  added up.
+- **On a unified account the list is account-wide**: rows from every
+  marketplace, each with its own sales-channel value (`Amazon.ae`,
+  `Amazon.sa`, `Non-Amazon`). The channel filter checkboxes and a
+  `channel=` URL parameter have been seen to change nothing, so count
+  per marketplace from the rows.
+- **For a calendar day, put the window in the URL as epoch milliseconds**
+  computed in the marketplace's timezone:
+  `/orders-v3/fba/all?date-range=<startMs>-<endMs>`. The "last day"
+  preset is a rolling 24 hours that spans two dates, the custom-range
+  widget reads typed dates in the browser's timezone (and silently
+  returns nothing for a pair it can't parse), and `startDate=` /
+  `endDate=` parameters are ignored. The "N orders" header counts
+  whatever window is applied, so check the rows' dates.
+- **To check whether one order exists, open its detail page**,
+  `/orders-v3/order/{orderId}`, on that marketplace's domain. It covers
+  FBA and seller-fulfilled orders alike; "we can't find this order"
+  (error `MYO0002`) means the account has no such order on that
+  marketplace. The list's search box and a `searchTerm=` URL parameter
+  have both failed to search, so don't rely on them.

@@ -231,6 +231,8 @@ def _main():
         """Navigate the helper's one tab (open it on first use)."""
         if tab[0] is None:
             tab[0] = new_tab(url)
+            # new_tab opens in the background, where click_at_xy is dropped.
+            activate_tab(tab[0])
         else:
             goto_url(url)
         wait_for_load()

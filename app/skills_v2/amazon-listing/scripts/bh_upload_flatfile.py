@@ -334,6 +334,8 @@ def _pick_submit(before, after):
 
 
 new_tab(f'https://{HOST}/product-search/bulk')
+# new_tab opens in the background, where click_at_xy is dropped.
+activate_tab(current_tab())
 time.sleep(_LOAD_WAIT)
 
 # Marketplace check BEFORE anything is staged: ue_mid is the marketplace

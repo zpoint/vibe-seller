@@ -95,7 +95,9 @@ covers May 4 → June 3). For a calendar month, use `Exact dates`.
   visible field but the report still generates for today — the submit
   reads an internal model that only real clicks update.
 - Request the `.csv` (a `kat-button`), then confirm the new history row's
-  date range is your month, not today, before downloading.
+  date range is your month, not today, before downloading. A row whose
+  status reads "No data available" (无可用数据) has no download button —
+  that is the answer (no returns in the range), not a missed control.
 
 **UTC edge rows are normal.** The filter is marketplace-local but the CSV's
 `return-date` column is UTC, so a row dated the previous month's last day

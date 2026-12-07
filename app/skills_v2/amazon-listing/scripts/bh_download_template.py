@@ -558,6 +558,8 @@ def _open_wizard():
     """
     for url in (_WIZARD_URL, _ENTRY_URL):
         new_tab(url)
+        # new_tab opens in the background, where click_at_xy is dropped.
+        activate_tab(current_tab())
         _wait(11, f'loading {url.rsplit("/", 1)[-1] or "generate"}')
         base = _viewport()
         _set_viewport(

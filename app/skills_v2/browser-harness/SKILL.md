@@ -64,6 +64,14 @@ wedged browser, keep every call well under the limit:
   Drive loops from the shell and append results to a file in the task
   CWD so progress survives a timeout.
 - **Count your polls.** `range(15)` × `sleep(3)` is already 45 s.
+- **One `js()` / `cdp()` call gets about 5 s**, separate from the 120 s
+  budget: past that it raises `Runtime.evaluate timed out` (or
+  `… timed out after 5s waiting for the daemon`), which reads like a
+  wedged browser but isn't. Keep loops in Python with one short `js()`
+  per step, and extract long lists in chunks (a few dozen rows per
+  call). For in-page work that must run longer, start it without
+  awaiting — have the JS return a string and write its results to a
+  `window.` variable — then poll that variable with short `js()` calls.
 - **Poll long operations across separate invocations** (slow exports)
   rather than sleeping inside one.
 - The idle browser session is recycled after about 8 minutes, so between
