@@ -204,6 +204,23 @@ target that matched it.
 
 **Export gotchas:**
 
+- **The shape drifts — read it, don't assume it.** A download has also
+  come down named `<job-uuid>-UnifiedWorkbook.xlsx`, so take the window
+  from the workbook (or from the name only when it has the `bulk-…`
+  form). The same export carried two extra marketplace columns before
+  the metrics block, which moves every metric right. Address columns by
+  name, not position: the export's `SP_COLUMN_IDS` sheet names every
+  column of the SP sheet by a fixed id, and `ads_bulk.py` maps through
+  it. If `ads_bulk.py` still warns that a header is not where it
+  expects, don't use its numbers for that file.
+- **Sponsored Brands can appear twice.** An export has carried both an
+  SB campaigns sheet and an SB multi-ad-group sheet listing the same
+  campaign ids. Take each campaign's rows from the first sheet that
+  claims its id, or every keyword counts twice and the target layer no
+  longer reconciles with its campaign row.
+- **Open exports with `openpyxl.load_workbook(path, data_only=True)`,
+  not `read_only=True`.** An export with a wrong `<dimension>` tag reads
+  as a header and no data in read-only mode — silently.
 - The date range decides whether structure is emitted, not only
   metrics: a paused campaign with no recent activity can be dropped
   entirely even with "Paused campaigns" and "zero impressions" ticked.

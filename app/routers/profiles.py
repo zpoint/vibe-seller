@@ -190,5 +190,5 @@ async def get_readiness(_user: User = Depends(get_current_user)):
 async def get_provider_presets(
     _user: User = Depends(get_current_user),
 ):
-    """Get hardcoded provider presets (Kimi, MiniMax, GLM, etc.)."""
+    """Get hardcoded provider presets (DeepSeek, MiniMax, etc.)."""
     return {'presets': ProfileManager.get_provider_presets()}

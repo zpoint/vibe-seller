@@ -125,6 +125,8 @@ def _switch(cc):
 
 
 new_tab(CATALOG)
+# new_tab opens in the background, where click_at_xy is dropped.
+activate_tab(current_tab())
 wait_for_load()
 if not _painted():
     capture_screenshot()
@@ -138,6 +140,7 @@ out['country'] = _country()
 if WANT and out['country'] != WANT:
     _switch(WANT)
     new_tab(CATALOG)
+    activate_tab(current_tab())
     wait_for_load()
     _painted()
     out['country'] = _country()
@@ -171,6 +174,7 @@ rows, page = [], 0
 while time.time() < _DEADLINE:
     page += 1
     new_tab(f'{CATALOG}&page={page}')
+    activate_tab(current_tab())
     wait_for_load()
     if not _painted(budget=25):
         break  # past the last page: no rows to paint

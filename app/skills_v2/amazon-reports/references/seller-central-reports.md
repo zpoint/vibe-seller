@@ -37,7 +37,10 @@ language-stable — match by href, not the localized label:
 
 Data is pre-loaded. The **Download (.csv)** / 「下载 (.csv)」 button is
 `kat-button[data-testid=BR_TABLE_BAR_DOWNLOAD_BUTTON]` in the bar above
-the table; click the `<button>` inside its shadow root. It exports the
+the table; click the `<button>` inside its shadow root. It often renders
+below the fold, where a coordinate click at its first-read box does
+nothing: `scrollIntoView({block:'center'})`, re-read the box, then click.
+It exports the
 current view instantly as `BusinessReport-MM-DD-YY.csv`, named by the
 download date, not by the report's range. Values are display strings:
 `"1,234"`, `12.34%`, `"SAR 1,234.56"`.
@@ -112,6 +115,10 @@ The file downloads with a fixed date-based name (e.g.
 `All+Listings+Report_MM-DD-YYYY.txt`) that is identical across
 marketplaces, so move it to a country-suffixed name
 (`All_Listings_<CC>_<YYYY-MM-DD>.txt`) before requesting the next country.
-The All Listings TSV is account-level on a unified account (the same rows
-from every marketplace subdomain), so verify content rather than assuming
-each country's file differs.
+On a unified account the All Listings TSV follows the marketplace the
+domain is pinned to (`amazon-shared` § 4a-bis): files from two
+subdomains have been seen to share most rows yet each hold ASINs the
+other lacks, with `open-date` in each marketplace's own timezone. The
+file has no marketplace column, so read `ue_mid` on the domain before you
+request, and keep each country's file apart rather than treating one as
+the whole account. Its ASIN column is `asin1`.

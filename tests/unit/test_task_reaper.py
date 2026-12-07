@@ -74,13 +74,26 @@ def _wait_env_marked(pid: int, task_id: str, timeout: float = 5.0) -> bool:
     tests pin is an env-marked child, not a merely forked one, so both
     the positive test and the negative control wait for the mark before
     they reap: without it the positive test races its own child, and the
-    negative control passes vacuously on the same race."""
+    negative control passes vacuously on the same race.
+
+    The mark appears at the FIRST exec (``setsid``), but the child execs
+    twice more (``sh``, then ``sleep``), and inside each execve there is
+    a moment when ``/proc/<pid>/environ`` reads empty (the new mm is
+    installed before its env bounds are set). A reap landing there
+    misses the child: measured in a Linux container, that empty read
+    occurs in 197 of 200 spawns unloaded (each window <= 0.2 ms) and
+    stretches to ~99 ms under CPU load, where the child is preempted
+    mid-execve — the loaded-CI shape; the same race #387 fixed between
+    fork and exec, one exec later. So wait for the settled leftover the
+    tests mean — the final ``sleep`` image, carrying the mark."""
     mark = f'VIBE_TASK_ID={task_id}'.encode()
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
+            with open(f'/proc/{pid}/comm', 'rb') as fh:
+                settled = fh.read().strip() == b'sleep'
             with open(f'/proc/{pid}/environ', 'rb') as fh:
-                if mark in fh.read().split(b'\0'):
+                if settled and mark in fh.read().split(b'\0'):
                     return True
         except OSError:
             return False
