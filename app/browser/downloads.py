@@ -37,6 +37,18 @@ a retry that rmtree'd a task workspace once destroyed exactly this kind
 of collected output. Prior contents move to ``_prev/<timestamp>/``; the
 directory grows, which is the correct trade against silently discarding
 someone's downloads.
+
+**A live task's files stay.** A browser does not only start for a new
+run. The idle sweeper stops a store's browser when no task holds it, and
+a WAITING task deliberately does not (it can wait for hours); its next
+``browser-use`` call — after the user answers, or a follow-up on a
+finished task — starts the browser again. So does crash recovery in the
+middle of a run. Archiving everything at those starts moved files the
+task had just downloaded, or built in this directory for an upload (an
+ads bulk sheet awaiting the user's approval), out from under it. A start
+therefore archives only what predates every live task of the browser's
+owner (:func:`live_tasks_since`): anything newer may belong to one of
+them.
 """
 
 from __future__ import annotations
@@ -46,7 +58,11 @@ import logging
 from pathlib import Path
 import shutil
 
+from sqlalchemy import select
+
 from app.config import DOWNLOADS_DIR
+from app.models.task import Task
+from app.task_states import TaskStatus
 
 logger = logging.getLogger(__name__)
 
@@ -54,10 +70,63 @@ logger = logging.getLogger(__name__)
 # never nest inside each other.
 ARCHIVE_NAME = '_prev'
 
+# browser_config key carrying :func:`live_tasks_since`'s cutoff from the
+# code that starts a browser to the backend that prepares its directory.
+KEEP_SINCE_KEY = 'downloads_keep_since'
 
-def prepare_download_dir(slug: str) -> Path:
+# A task in any of these may still read or upload what it put in the
+# download dir. COMPLETED / FAILED are excluded: a follow-up or retry
+# moves the task back into one of these before its agent starts.
+LIVE_STATUSES = frozenset(TaskStatus) - {
+    TaskStatus.COMPLETED,
+    TaskStatus.FAILED,
+}
+
+
+def _epoch(iso: str) -> float | None:
+    try:
+        dt = datetime.fromisoformat(iso)
+    except (TypeError, ValueError):
+        return None
+    if dt.tzinfo is None:  # written as UTC
+        dt = dt.replace(tzinfo=UTC)
+    return dt.timestamp()
+
+
+async def live_tasks_since(db, store_id: str | None) -> float | None:
+    """Creation time (epoch) of the oldest live task of a browser's owner.
+
+    ``store_id`` is the store, or None for the store-less ``web``
+    browser, which serves tasks without a store. None means no task is
+    live: the start archives everything, as for a brand-new run.
+    """
+    owner = (
+        Task.store_id.is_(None)
+        if store_id is None
+        else Task.store_id == store_id
+    )
+    rows = await db.execute(
+        select(Task.created_at).where(owner, Task.status.in_(LIVE_STATUSES))
+    )
+    stamps = [t for t in (_epoch(r) for r in rows.scalars()) if t]
+    return min(stamps) if stamps else None
+
+
+def prepare_download_dir(slug: str, keep_since: float | None = None) -> Path:
     """Return the store's download dir, with prior contents archived."""
-    return archive_previous(DOWNLOADS_DIR / slug)
+    return archive_previous(DOWNLOADS_DIR / slug, keep_since)
+
+
+def _newest_mtime(p: Path) -> float:
+    """Latest modification under *p* (itself, or anything inside it)."""
+    newest = p.lstat().st_mtime
+    if p.is_dir() and not p.is_symlink():
+        for f in p.rglob('*'):
+            try:
+                newest = max(newest, f.lstat().st_mtime)
+            except OSError:
+                continue
+    return newest
 
 
 def store_downloads_dir(slug: str) -> str:
@@ -73,8 +142,11 @@ def store_downloads_dir(slug: str) -> str:
     return str(DOWNLOADS_DIR / slug)
 
 
-def archive_previous(dl_dir: Path) -> Path:
+def archive_previous(dl_dir: Path, keep_since: float | None = None) -> Path:
     """Empty *dl_dir* into ``_prev/<timestamp>/`` and return it.
+
+    With *keep_since* (epoch seconds), an entry modified at or after it
+    stays — it may belong to a task that is still live.
 
     Takes the directory rather than a slug because the winchrome backend
     keeps the real directory on the Windows side and only symlinks
@@ -87,7 +159,12 @@ def archive_previous(dl_dir: Path) -> Path:
     """
     dl_dir.mkdir(parents=True, exist_ok=True)
     try:
-        stale = [p for p in dl_dir.iterdir() if p.name != ARCHIVE_NAME]
+        stale = [
+            p
+            for p in dl_dir.iterdir()
+            if p.name != ARCHIVE_NAME
+            and (keep_since is None or _newest_mtime(p) < keep_since)
+        ]
         if not stale:
             return dl_dir
         stamp = datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')

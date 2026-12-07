@@ -17,7 +17,7 @@ import aiohttp
 
 from app.browser.base import BrowserBackend, BrowserSessionInfo
 from app.browser.cdp_mux_proxy import CDPMuxProxy
-from app.browser.downloads import prepare_download_dir
+from app.browser.downloads import KEEP_SINCE_KEY, prepare_download_dir
 from app.browser.vendors import (
     CARDINALITY_MULTI,
     CLIENT_LAUNCH_MODE,
@@ -323,7 +323,9 @@ class ZiniaoBackend(BrowserBackend):
         # CLI invocation saves files to the same place (instead of
         # each creating a random /tmp/browser-use-downloads-*/ dir).
         slug = browser_config.get('store_slug', 'default')
-        dl_dir = await asyncio.to_thread(prepare_download_dir, slug)
+        dl_dir = await asyncio.to_thread(
+            prepare_download_dir, slug, browser_config.get(KEEP_SINCE_KEY)
+        )
 
         # Start multi-client CDP proxy: listens on 127.0.0.1:proxy_port,
         # connects upstream (WebSocket) to target_host:cdp_port.
