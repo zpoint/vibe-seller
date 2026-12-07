@@ -112,6 +112,15 @@ def tier_error(
     own = f'stores/{store_slug}/'
     if rel.startswith(own.lower()):
         return None
+    if rel == 'knowledge/notes.md':
+        # The rules the user set for EVERY store. A store's run tidies one
+        # store and never learns such a rule; observed: a store run
+        # appended another store's rule here, making it every store's.
+        return (
+            'knowledge/notes.md holds the rules the user set for every '
+            "store; a store's run never adds to it. A rule the user set for "
+            f"a store stays in that store's notes.md ({own}notes.md here)."
+        )
     if shared:
         if append:
             return None

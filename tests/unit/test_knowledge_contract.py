@@ -53,6 +53,13 @@ class TestTier:
         assert _err('knowledge/../stores/acme-x/notes.md', None)
         assert _err('stores/acme-x/sub/../notes.md', 'acme-x') is None
 
+    def test_store_run_never_writes_the_every_store_rules(self):
+        """Observed live: a store run appended another store's rule to
+        knowledge/notes.md, making it a rule for every store."""
+        err = _err('knowledge/notes.md', 'acme-x', append=True)
+        assert err and 'every store' in err
+        assert _err('knowledge/notes.md', None) is None  # the global run
+
     def test_store_run_only_appends_to_shared_knowledge(self):
         """Store runs go in parallel and each sees one store: editing or
         cutting a shared note could drop what another store needs."""

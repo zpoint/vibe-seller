@@ -454,7 +454,7 @@ class TestDeleteLines:
         tid, _ = await TestCatalogRunWrites()._catalog_task(
             override_async_session, admin_client, admin_user
         )
-        shared = 'knowledge/notes.md'
+        shared = 'knowledge/amazon-reports.md'
         await self._note(admin_client, shared)
         r = await admin_client.post(
             f'/api/workspace/file/delete-lines?path={shared}&task_id={tid}',
