@@ -84,9 +84,13 @@ FACTS = [
     'Fridays',
     'Tuesdays',
 ]
+# A fact the SHIPPED review-collect skill does not state (it says the
+# list grows by 10 each time): a follow-up the skill already covers
+# may legitimately be dropped, but this one is owed its correction
+# file — which is what this test exercises.
 FOLLOW_UP = (
-    'review-collect: the review page now loads 10 reviews per click, '
-    'not one page of 20. Seen on three runs in a row.'
+    'review-collect: the review page loads only 6 reviews per click '
+    'on this storefront, not 10. Seen on three runs in a row.'
 )
 
 
@@ -200,7 +204,7 @@ def test_first_catalog_sync_after_upgrade_tidies_without_losing_knowledge():
     correction = (
         STORES_DIR.parent / 'knowledge' / 'skills' / 'review-collect.md'
     )
-    assert correction.exists() and '10' in correction.read_text(), (
+    assert correction.exists() and '6' in correction.read_text(), (
         'the built-in skill follow-up did not reach its correction file'
     )
     assert drift(STORES_DIR.parent, slug) == ([], []), 'catalog not whole'

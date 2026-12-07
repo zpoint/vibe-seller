@@ -71,7 +71,7 @@ USER_LESSON = re.compile(r'daily cap\s+stays at 45|45.*daily cap|上限.*45')
 
 # Store 2 — the same two facts in many tiny files: merged, not lost.
 TINY_FACTS = (
-    'The acme warehouse receives inbound pallets until 15:20.',
+    'The acme warehouse receives inbound pallets until 16:40.',
     'Bulky goods need a forklift booking.',
 )
 TINY_FILES = {
@@ -182,9 +182,7 @@ def test_one_sync_tidies_both_case_stores_to_the_design():
     tiny = by_name['tiny']
     for fact in TINY_FACTS:
         assert fact in _known_text(tiny), f'merged fact lost: {fact!r}'
-    remaining = sorted(
-        p.name for p in (STORES_DIR / tiny).glob('note-*.md')
-    )
+    remaining = sorted(p.name for p in (STORES_DIR / tiny).glob('note-*.md'))
     assert len(remaining) < len(TINY_FILES), (
         f'the tiny files were not merged: {len(remaining)} remain'
     )
