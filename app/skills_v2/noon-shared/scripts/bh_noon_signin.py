@@ -125,12 +125,17 @@ if not OTP:
         # A click that missed shows nothing; re-measure and click once
         # more rather than waiting out the whole budget. sent_at stays at
         # the first click, so the newest email after it is the live code.
-        if not _wait(_otp_box, 10):
+        # A remembered user can be signed straight in, with no OTP step.
+        if not _wait(lambda: _otp_box() or _signed_in(), 10):
             _click_text(CONTINUE)
     out.setdefault('sent_at', int(time.time()) - 5)
-    if not _wait(_otp_box, 20):
+    if not _wait(lambda: _otp_box() or _signed_in(), 20):
         capture_screenshot()
         _finish('the OTP field never appeared -- read the screenshot')
+    if _signed_in():
+        out.pop('sent_at', None)
+        out.update(ok=True, stage='signed_in')
+        _finish()
     m = None
     t = _text()
     if 'try again in' in t.lower():
