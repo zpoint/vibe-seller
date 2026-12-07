@@ -203,8 +203,13 @@ its first heading. A store's run reconciles the shared catalog and
 every store's catalog too, since it may have appended shared files.
 Only rows change; the model's summaries and tags stay.
 
-**Prompt.** A catalog run only reads and writes knowledge files: it
-gets no browser, mailbox, integration, waiting or language sections.
+**Prompt.** A catalog run only reads and writes knowledge files: from
+the `build_system_extra` order it gets the base prompt (with the tidy
+in `{workspace_guidance}`), a one-line store note, the corrections block
+and the system context — no browser, mailbox, integration, waiting or
+language sections. Its task description names the tidy as the first of
+its two steps (`CATALOG_DESC_L2/L3`): a model given a catalog-only
+description was observed rebuilding the catalog and skipping the tidy.
 
 **The catalog itself.** The old catalog is moved aside only once the
 run holds an agent slot (a run can wait hours for one), to

@@ -328,7 +328,7 @@ All LLM system prompts live in `app/prompts/*.md`, loaded once at import via `ap
 10. Caller extra context (conversation history, wake trigger)
 11. Store ads note (the last word — a fanout plan is shared), then plugin `system_extra` fragments
 
-There is no language hint: the agent answers in the language the user wrote in. A catalog-sync run gets only 1, its one-line store note, 5 and 7 — it reads and writes knowledge files, nothing else.
+There is no language hint; a catalog-sync run gets a lean subset ([docs/workspace.md § Nightly tidy](docs/workspace.md#nightly-tidy)).
 
 There is no post-task reflection turn: the agent keeps `knowledge/` and `stores/` correct in-task, after its result is recorded (`design_system.md` § Keeping knowledge correct). Claude Code's own auto-memory is off for every agent (`profiles.disable_auto_memory` env + `autoMemoryEnabled: false` in the launch `--settings`, `app/ai/claude_isolation.py`); `knowledge/` + `stores/` is the only memory.
 

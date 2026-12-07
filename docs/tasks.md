@@ -92,13 +92,25 @@ error becomes a caveat on the result. `apply_outcome` then persists the
 consumed caveats into `review_gaps` and clears the error pair, which is
 what makes re-resolution idempotent (finalizers run more than once).
 
-Two launch-phase categories name environment preparation, never the
-SSE-stream text (the model was never contacted): `env_prepare_failed` —
-the shared agent venv could not be created (typed `LaunchError`,
-`app/errors.py`) — and `agent_launch_stalled` — a launch that made no
-progress past the reaper's bound (see [subsystems.md § System Scheduler
-Jobs](subsystems.md#system-scheduler-jobs)). Both banners say it is
-usually a network problem and to retry. A Stop during the launch's
+Launch-phase categories name what failed before the model was ever
+contacted, never the SSE-stream text: `env_prepare_failed` — the shared
+agent venv could not be created (typed `LaunchError`, `app/errors.py`) —
+and `agent_launch_stalled` — a launch that made no progress past the
+reaper's bound (see [subsystems.md § System Scheduler
+Jobs](subsystems.md#system-scheduler-jobs)); both banners say it is
+usually a network problem and to retry. Any other exception while the
+task is still pending/queued is a launch failure too
+(`errors.launch_error_category`): `launch_cli_missing` (the agent CLI is
+not installed), `launch_uv_missing` (`uv` is missing), else
+`launch_failed` — never the uncategorised `unhandled_exception`.
+
+The CLI labels an API error it does not recognise `unknown` (and
+overloads arrive as `server_error`) while streaming; at the end
+`terminal_error_category` lets the final error text decide over those two
+generic labels, so a 400 "context window exceeds limit" ends as
+`context_limit`, not `unknown`. A specific label from the stream still
+stands. `task_failed` telemetry carries the provider's HTTP status as a
+number (`http_status`), never the error text. A Stop during the launch's
 pre-spawn waits unwinds it and releases its agent slot
 (`ai/claude_backend_manager.py`), so a stopped cold-start never wedges
 the concurrency slots. While the launch or the Skill hook waits on
