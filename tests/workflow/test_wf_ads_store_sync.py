@@ -44,7 +44,7 @@ class StoreService:
     FastAPI answers 405 for the path it only serves as POST.
     """
 
-    def __init__(self, *, reads: bool = True):
+    def __init__(self, *, reads: bool | str = True):
         self.reads = reads
         self.minted: list[str] = []
         self.revoked: set[str] = set()
@@ -68,6 +68,10 @@ class StoreService:
                 {**s, 'marketplace': 'SA', 'authorized': True}
                 for s in json.loads(request.content)['stores']
             ]
+        elif self.reads == 'other404':
+            return httpx.Response(404, json={'detail': 'no such path'})
+        elif self.reads == 'down':
+            return httpx.Response(503, json={'detail': 'busy'})
         elif not self.reads:
             return httpx.Response(405, json={'detail': 'Method Not Allowed'})
         return httpx.Response(200, json={'stores': self.held.get(key, [])})
@@ -159,3 +163,18 @@ async def test_a_key_from_before_this_release_uploads_once(
     await _check(authenticated_client)
     await _check(authenticated_client)
     assert service.calls == ['POST', 'GET']
+
+
+@pytest.mark.parametrize('answer', ['other404', 'down'])
+async def test_a_failed_read_never_makes_the_panel_worse_than_uploading(
+    authenticated_client, test_store, stores_service, answer
+):
+    """The read only saves an upload. A service that refuses it in words
+    we did not foresee, or fails it just now, still gets the upload, and
+    the panel shows the stores as it did before the read existed."""
+    service = stores_service()
+    await _check(authenticated_client)
+    service.reads = answer
+    rows = await _check(authenticated_client)
+    assert service.calls == ['POST', 'GET', 'POST']
+    assert [r['local_id'] for r in rows] == [test_store.id]

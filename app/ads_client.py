@@ -497,7 +497,10 @@ async def _read_stores(session, payload: dict) -> dict | None:
 
     None means upload: the list changed since the last upload, the key
     was replaced while reading (a new registration holds no stores yet),
-    or the service predates the read (it answers 404/405 for the path).
+    or the read itself failed. The read only saves an upload, so it may
+    never make the panel worse than uploading would: a service that
+    predates it (404 or 405, in whatever words), or one failing just now,
+    gets the upload — and if the service is down, the upload says so.
     """
     wanted = await _stores_fingerprint(session, payload)
     row = await session.get(AppSettings, UPLOADED_KEY)
@@ -505,10 +508,8 @@ async def _read_stores(session, payload: dict) -> dict | None:
         return None
     try:
         body = await call(session, '/me/stores')
-    except AdsServiceError as exc:
-        if exc.unknown_route or exc.status == 405:
-            return None
-        raise
+    except AdsServiceError:
+        return None
     if await _stores_fingerprint(session, payload) != wanted:
         return None
     return body

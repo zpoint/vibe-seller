@@ -106,6 +106,8 @@ class AdsService(http.server.ThreadingHTTPServer):
         # the shape of a service that predates the field, which the
         # client must keep passing through unchanged.
         self.consents: dict[str, dict] = {}
+        # The store list last uploaded (POST /me/stores); GET reads it.
+        self.uploaded: list[dict] = []
 
     def record(self, method: str, path: str, query: dict) -> None:
         with self._lock:
@@ -213,9 +215,13 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
         if (method, url.path) == ('POST', '/installations'):
             return self._reply(200, {'api_key': INSTALLATION_KEY})
-        if (method, url.path) == ('POST', '/me/stores'):
+        if url.path == '/me/stores' and method in ('GET', 'POST'):
+            # GET reads what the last POST uploaded, writing nothing — as
+            # the real service's read-only GET does.
+            if method == 'POST':
+                self.server.uploaded = body.get('stores', [])
             rows = []
-            for s in body.get('stores', []):
+            for s in self.server.uploaded:
                 ok = AUTHORIZED_MARK in s['name']
                 row = {
                     'local_id': s['local_id'],
