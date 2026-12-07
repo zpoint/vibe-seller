@@ -31,6 +31,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+import hashlib
 import json
 import logging
 import os
@@ -455,10 +456,62 @@ async def sync_stores(session) -> list[dict]:
     """
     stores = (await session.execute(select(Store))).scalars().all()
     payload = {'stores': [{'local_id': s.id, 'name': s.name} for s in stores]}
-    body = await call(session, '/me/stores', method='POST', json_body=payload)
+    body = await _read_stores(session, payload)
+    if body is None:
+        body = await call(
+            session, '/me/stores', method='POST', json_body=payload
+        )
+        await _put(
+            session, UPLOADED_KEY, await _stores_fingerprint(session, payload)
+        )
+        await session.commit()
     rows = _ours(stores, (body or {}).get('stores', []))
     await _apply(session, stores, rows)
     return rows
+
+
+#: The fingerprint of the store list last uploaded, under the key that
+#: uploaded it. Opening the ads settings used to upload the whole list
+#: every time — the only way it had to ask which stores were authorized
+#: — so reading a status wrote to the service on every visit and every
+#: "I've authorized it" click. Now the list is uploaded only when it
+#: changed, and otherwise read.
+UPLOADED_KEY = 'ads_stores_uploaded'
+
+
+async def _stores_fingerprint(session, payload: dict) -> str:
+    """The list and the key it belongs to: a new key is a new upload."""
+    _, api_key = await _credentials(session)
+    stores = sorted(
+        (s['local_id'], s['name']) for s in payload.get('stores', [])
+    )
+    raw = json.dumps({
+        'key': hashlib.sha256(api_key.encode()).hexdigest(),
+        'stores': stores,
+    })
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+async def _read_stores(session, payload: dict) -> dict | None:
+    """What the service has for our stores, when uploading is not needed.
+
+    None means upload: the list changed since the last upload, the key
+    was replaced while reading (a new registration holds no stores yet),
+    or the service predates the read (it answers 404/405 for the path).
+    """
+    wanted = await _stores_fingerprint(session, payload)
+    row = await session.get(AppSettings, UPLOADED_KEY)
+    if row is None or row.value != wanted:
+        return None
+    try:
+        body = await call(session, '/me/stores')
+    except AdsServiceError as exc:
+        if exc.unknown_route or exc.status == 405:
+            return None
+        raise
+    if await _stores_fingerprint(session, payload) != wanted:
+        return None
+    return body
 
 
 async def unbind(session, store_id: str, *, purge: bool = False) -> dict:
