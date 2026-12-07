@@ -616,3 +616,69 @@ class TestOnlyAnAdminBinds:
             f'/api/ads/stores/{test_store.id}/auth-url'
         )
         assert response.status_code == 403
+
+
+class TestABodyCannotNameAStoreKey:
+    """A store-bound task cannot name another store by the service's key.
+
+    The task's own key goes in the query; a key in the body would point
+    the call at another store of this installation, which the service
+    cannot tell apart (same installation, same tenant).
+    """
+
+    @pytest.fixture
+    async def scoped(self, async_db_session, test_store, monkeypatch):
+        test_store.ads_store_keys = json.dumps({'SA': 'sk_sa'})
+        test_store.ads_authorized = True
+        await async_db_session.commit()
+        sent: list = []
+
+        async def fake_call(_session, path, **kw):
+            sent.append((path, kw))
+            return {'rows': []}
+
+        monkeypatch.setattr(ads_client, 'call', fake_call)
+        return sent
+
+    @pytest.mark.parametrize(
+        'body',
+        [
+            {'store_key': 'sk_someone_else'},
+            {'store_keys': ['sk_someone_else']},
+            {'grain': 'campaign', 'store_key': 'sk_sa'},
+        ],
+    )
+    async def test_a_store_key_in_the_body_is_refused(
+        self, authenticated_client, test_store, test_task, scoped, body
+    ):
+        response = await authenticated_client.post(
+            '/api/ads/call',
+            json={
+                'path': '/facts/rollup/query',
+                'method': 'POST',
+                'body': body,
+                'store': test_store.name,
+                'task_id': test_task.id,
+            },
+        )
+        assert response.status_code == 400
+        assert 'marketplaces' in response.json()['detail']
+        assert scoped == []  # nothing reached the service
+
+    async def test_marketplaces_in_the_body_still_go_through(
+        self, authenticated_client, test_store, test_task, scoped
+    ):
+        response = await authenticated_client.post(
+            '/api/ads/call',
+            json={
+                'path': '/facts/rollup/query',
+                'method': 'POST',
+                'body': {'marketplaces': 'all'},
+                'store': test_store.name,
+                'task_id': test_task.id,
+            },
+        )
+        assert response.status_code == 200, response.text
+        ((path, kw),) = scoped
+        assert kw['params']['store_key'] == 'sk_sa'
+        assert kw['json_body'] == {'marketplaces': 'all'}

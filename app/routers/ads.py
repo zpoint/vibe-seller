@@ -213,6 +213,19 @@ async def agent_call(
 
     params = dict(payload.params or {})
     store = await _store_for_task(db, payload.task_id, payload.store)
+    if store is not None and _names_a_store_key(payload.body):
+        # The key in the query is the task's own store's, put there below.
+        # A key in the body would name a store by the service's id instead
+        # — one this task may not reach — so it is refused, not forwarded.
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                'Do not put store_key or store_keys in the body: the store '
+                "is the task's own, named by `store` and `marketplace`. For "
+                'several marketplaces of it, send "marketplaces" ("all" or a '
+                'list) in the body.'
+            ),
+        )
     if store is not None:
         try:
             params['store_key'] = ads_client.resolve_store_key(
@@ -272,6 +285,13 @@ async def agent_call(
             )
         }
     return {'result': result}
+
+
+def _names_a_store_key(body: dict | None) -> bool:
+    """Whether a call body names a store by the service's key."""
+    return isinstance(body, dict) and bool(
+        body.keys() & {'store_key', 'store_keys'}
+    )
 
 
 #: A task id as the scheduler mints it. Anything else is refused before it
