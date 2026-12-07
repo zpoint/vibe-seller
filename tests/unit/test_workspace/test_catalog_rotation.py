@@ -68,6 +68,123 @@ class TestCatalogNeedsUpdate:
         l2, _ = mgr.catalog_needs_update()
         assert l2 is True
 
+    def test_l2_stale_when_a_store_note_is_newer_than_its_own_catalog(
+        self, workspace, mgr
+    ):
+        """The global run's promotion duty reads stores/: a note a
+        store task learned may hold for every store. A note newer than
+        THAT STORE'S OWN catalog is a fact no tidy has seen yet, so
+        the global tier goes stale even when knowledge/ did not move."""
+        knowledge = workspace / 'knowledge'
+        store = workspace / 'stores' / 'my-store'
+        store.mkdir()
+        (knowledge / 'CATALOG.md').write_text('catalog')
+        (store / 'CATALOG.md').write_text('catalog')
+        time.sleep(0.05)
+        (store / 'browser-tips.md').write_text('a platform fact')
+        l2, _ = mgr.catalog_needs_update()
+        assert l2 is True
+
+    def test_l2_not_stale_when_the_note_was_already_tidied(
+        self, workspace, mgr
+    ):
+        """The L3 tidy writes its catalog AFTER its notes, so its own
+        edits never re-trigger the global run (an mtime-of-stores rule
+        would fire it nightly forever)."""
+        knowledge = workspace / 'knowledge'
+        store = workspace / 'stores' / 'my-store'
+        store.mkdir()
+        (knowledge / 'CATALOG.md').write_text('catalog')
+        (store / 'browser-tips.md').write_text('a platform fact')
+        time.sleep(0.05)
+        (store / 'CATALOG.md').write_text('catalog')
+        l2, _ = mgr.catalog_needs_update()
+        assert l2 is False
+
+    def test_l2_stale_when_a_store_was_never_tidied(self, workspace, mgr):
+        """A store with notes but no catalog has never been seen by
+        any tidy — the global run must look at it."""
+        knowledge = workspace / 'knowledge'
+        store = workspace / 'stores' / 'my-store'
+        store.mkdir()
+        (knowledge / 'CATALOG.md').write_text('catalog')
+        (store / 'notes.md').write_text('note')
+        l2, _ = mgr.catalog_needs_update()
+        assert l2 is True
+
+    def test_l2_not_stale_when_only_catalogs_and_machine_files_moved(
+        self, workspace, mgr
+    ):
+        """Every store run rewrites its own CATALOG.md and the server
+        rewrites metadata.json after every store task; neither is a
+        note, so neither may make the global tier stale."""
+        knowledge = workspace / 'knowledge'
+        store = workspace / 'stores' / 'my-store'
+        store.mkdir()
+        (store / 'notes.md').write_text('unchanged note')
+        (knowledge / 'CATALOG.md').write_text('catalog')
+        (store / 'CATALOG.md').write_text('catalog')
+        time.sleep(0.05)
+        (store / 'metadata.json').write_text('{}')
+        other = workspace / 'stores' / 'other'
+        other.mkdir()
+        (other / 'CATALOG.md').write_text('c')
+        l2, _ = mgr.catalog_needs_update()
+        assert l2 is False
+
+    def test_l3_not_stale_when_l2_was_rebuilt_with_identical_rows(
+        self, workspace, mgr
+    ):
+        """The L2 rows are carried by code, so a rebuilt shared catalog
+        with identical rows fires no store runs — content, not mtime
+        (the mtime rule fired every store every time the global run
+        touched knowledge/CATALOG.md)."""
+        knowledge = workspace / 'knowledge'
+        store = workspace / 'stores' / 'my-store'
+        store.mkdir()
+        rows = (
+            '| File | Relevance | Summary |\n|---|---|---|\n'
+            '| knowledge/notes.md | amazon | Shared |\n'
+        )
+        (store / 'CATALOG.md').write_text(
+            rows + '| stores/my-store/notes.md |  | Own |\n'
+        )
+        time.sleep(0.05)
+        (knowledge / 'CATALOG.md').write_text(rows)
+        _, l3 = mgr.catalog_needs_update('my-store')
+        assert l3 is False
+
+    def test_l3_stale_when_an_l2_row_changed(self, workspace, mgr):
+        """A changed Summary in the shared catalog is a changed row:
+        every store catalog must carry it verbatim."""
+        knowledge = workspace / 'knowledge'
+        store = workspace / 'stores' / 'my-store'
+        store.mkdir()
+        (store / 'CATALOG.md').write_text(
+            '| File | Relevance | Summary |\n|---|---|---|\n'
+            '| knowledge/notes.md | amazon | Shared |\n'
+            '| stores/my-store/notes.md |  | Own |\n'
+        )
+        time.sleep(0.05)
+        (knowledge / 'CATALOG.md').write_text(
+            '| File | Relevance | Summary |\n|---|---|---|\n'
+            '| knowledge/notes.md | amazon | Shared, reworded |\n'
+        )
+        _, l3 = mgr.catalog_needs_update('my-store')
+        assert l3 is True
+
+    def test_l3_stale_when_a_catalog_is_unparseable(self, workspace, mgr):
+        """Neither catalog readable as a table: the safe answer is to
+        run (the store rebuilds its catalog by code)."""
+        knowledge = workspace / 'knowledge'
+        store = workspace / 'stores' / 'my-store'
+        store.mkdir()
+        (store / 'CATALOG.md').write_text('not a table')
+        time.sleep(0.05)
+        (knowledge / 'CATALOG.md').write_text('also not a table')
+        _, l3 = mgr.catalog_needs_update('my-store')
+        assert l3 is True
+
     def test_missing_l3_catalog_is_stale(self, workspace, mgr):
         store = workspace / 'stores' / 'my-store'
         store.mkdir()
@@ -94,7 +211,9 @@ class TestCatalogNeedsUpdate:
         assert l3 is True
 
     def test_l3_stale_when_l2_newer(self, workspace, mgr):
-        """L3 copies L2 rows, so L2 regen makes L3 stale."""
+        """L3 carries the L2 rows, so a shared catalog whose rows
+        changed makes L3 stale (here: unparseable content — the safe
+        answer is to run)."""
         knowledge = workspace / 'knowledge'
         store = workspace / 'stores' / 'my-store'
         store.mkdir()

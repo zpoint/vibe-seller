@@ -174,7 +174,15 @@ The catalog sync (daily, `_catalog_sync`) keeps knowledge from only
 growing: each catalog run first tidies its tier, then rebuilds its
 catalog. It runs only for a tier that changed (`catalog_needs_update`:
 a file newer than the catalog, or for the global tier a shipped target
-of a correction file that changed). The prompt
+of a correction file that changed). The global tier's inputs include
+`stores/` — its promotion duty reads them — so a store NOTE newer than
+that store's own catalog (a fact no tidy has seen yet; the L3 tidy
+writes its catalog after its notes, so its own edits never re-trigger)
+makes it stale; store catalogs and `metadata.json` never count, or
+every run would fire it nightly. For the store tier, a rebuilt L2
+catalog counts only when its ROWS changed (the L2 rows are carried by
+code, compared path+Relevance+Summary; unparseable means run), so a
+no-op global run fires no store runs. The prompt
 (`CATALOG_TIDY_PROMPT_L2/L3`) points at "Keeping knowledge correct" in
 the base prompt — the one statement of where knowledge goes — and the
 agent decides: it removes run logs, results and notes on this app's own

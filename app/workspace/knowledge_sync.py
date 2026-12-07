@@ -30,6 +30,7 @@ import httpx
 from app.config import KNOWLEDGE_REPO_URL
 from app.sync import github as github_probe
 from app.workspace import corrections
+from app.workspace.catalog_validation import parse_catalog
 from app.workspace.fs_walk import safe_stat, tolerant_rglob
 from app.workspace.manager import VIBE_SELLER_DIR
 
@@ -466,6 +467,45 @@ class KnowledgeSyncManager:
                 result = max(result, stat.st_mtime)
         return result
 
+    @staticmethod
+    def _store_notes_unseen(stores_dir: Path) -> bool:
+        """True when any store holds a note its own tidy has not seen.
+
+        The global run's promotion duty reads ``stores/``: a note a
+        store task learned may hold for every store. The comparison is
+        against THAT STORE'S OWN catalog, not the global one — the L3
+        tidy writes its catalog after its notes, so a tidy's own edits
+        never re-trigger the global run (the mtime-of-stores version
+        did, nightly forever). Catalogs never count (every store run
+        rewrites its own) and neither does non-prose (``metadata.json``
+        is rewritten after every store task); a store with notes but no
+        catalog has never been tidied, so it counts as unseen.
+        """
+        if not stores_dir.is_dir():
+            return False
+        for store in tolerant_rglob(stores_dir):
+            # Only store directories, not nested files.
+            if store.parent != stores_dir or not store.is_dir():
+                continue
+            catalog = safe_stat(store / 'CATALOG.md')
+            newest_note = 0.0
+            for f in tolerant_rglob(store):
+                if (
+                    not f.is_file()
+                    or f.name.startswith('.')
+                    or f.suffix != '.md'
+                    or f.name == 'CATALOG.md'
+                ):
+                    continue
+                stat = safe_stat(f)
+                if stat is not None:
+                    newest_note = max(newest_note, stat.st_mtime)
+            if newest_note == 0.0:
+                continue
+            if catalog is None or newest_note > catalog.st_mtime:
+                return True
+        return False
+
     def catalog_needs_update(
         self, store_slug: str | None = None
     ) -> tuple[bool, bool]:
@@ -473,7 +513,13 @@ class KnowledgeSyncManager:
 
         Returns ``(l2_stale, l3_stale)``.  A catalog is stale
         when any source file in its directory is newer than
-        the catalog, or when the catalog does not exist.
+        the catalog, or when the catalog does not exist.  The
+        global tier also reads ``stores/`` (promotion): a store
+        note newer than that store's own catalog is a fact no
+        tidy has seen yet.  For the store tier, a rebuilt L2
+        catalog counts only when its ROWS changed — the L2 rows
+        are carried by code (``assemble_store_catalog``), so an
+        L2 run that changed nothing fires no store runs.
         """
         knowledge_dir = VIBE_SELLER_DIR / 'knowledge'
         l2_cat = knowledge_dir / 'CATALOG.md'
@@ -484,6 +530,7 @@ class KnowledgeSyncManager:
         l2_stale = (
             l2_stat is None
             or self._max_mtime(knowledge_dir) > l2_stat.st_mtime
+            or self._store_notes_unseen(VIBE_SELLER_DIR / 'stores')
             or bool(corrections.changed_targets(VIBE_SELLER_DIR))
         )
 
@@ -495,10 +542,41 @@ class KnowledgeSyncManager:
             l3_stale = (
                 l3_stat is None
                 or self._max_mtime(store_dir) > l3_stat.st_mtime
-                or (l2_stat is not None and l2_stat.st_mtime > l3_stat.st_mtime)
+                or self._l2_rows_differ(l2_cat, l3_cat, l2_stat, l3_stat)
             )
 
         return l2_stale, l3_stale
+
+    @staticmethod
+    def _l2_rows_differ(l2_cat: Path, l3_cat: Path, l2_stat, l3_stat) -> bool:
+        """True when the store catalog does not carry exactly the L2
+        catalog's rows (path, Relevance and Summary, verbatim is the
+        contract — ``assemble_store_catalog`` writes them).
+
+        Content, not mtime: an L2 run that rebuilds the shared catalog
+        with identical rows must not fire every store's run (observed
+        cost of the mtime rule). When either catalog cannot be read or
+        parsed, the answer is "differ" — the safe direction is to run.
+        """
+        if l3_stat is None:
+            return True
+        if l2_stat is None:
+            # No shared catalog to owe rows from — the global run is
+            # stale itself and rebuilds it first.
+            return False
+        try:
+            l2_rows = {
+                (r.path, r.relevance, r.summary)
+                for r in parse_catalog(l2_cat.read_text(encoding='utf-8'))
+            }
+            carried = {
+                (r.path, r.relevance, r.summary)
+                for r in parse_catalog(l3_cat.read_text(encoding='utf-8'))
+                if r.path.startswith('knowledge/')
+            }
+        except (OSError, ValueError, UnicodeDecodeError):
+            return True
+        return l2_rows != carried
 
     @staticmethod
     def corrections_to_recheck() -> list[str]:
