@@ -29,7 +29,12 @@ from app.events.bus import event_bus
 from app.models.task import Task
 from app.question_park import settle_question_park
 from app.task_children import check_parent_completion, maybe_wait_for_children
-from app.task_outcome import OutcomeKind, apply_outcome, resolve_outcome
+from app.task_outcome import (
+    OutcomeKind,
+    apply_outcome,
+    mark_cut_by_restart,
+    resolve_outcome,
+)
 from app.task_reaper import reap_task_processes
 from app.task_runner import (
     has_incomplete_todos,
@@ -503,3 +508,42 @@ async def check_parent_after_run(task_id: str) -> None:
                 await check_parent_completion(task, db)
     except Exception:
         logger.debug('Parent check after task %s: %s', task_id, exc_info=True)
+
+
+async def stop_agents_for_shutdown() -> None:
+    """Stop every live agent for a graceful server stop.
+
+    Their tasks are recorded as cut by the restart FIRST: a run that
+    ends because its agent was stopped looks like an agent error to its
+    own finalizer, which would record a failure with no reason.
+    """
+    try:
+        await record_shutdown_cut(agent_manager.live_task_ids())
+    except Exception:
+        logger.exception('Recording the tasks a shutdown cut failed')
+    await agent_manager.stop_all()
+
+
+async def record_shutdown_cut(task_ids: list[str]) -> None:
+    """THE writer for a graceful stop of the server, before the agents.
+
+    A shutdown stops every live agent; a run that ends that way looks
+    like an agent error to its own finalizer, which would record a
+    failure with no reason (and race the process exit, so whether it
+    did depended on timing). Committing the restart outcome FIRST, as
+    :func:`stop_as_failed` does for a user's Stop, makes every
+    finalizer see a settled task and stand back. Boot recovery decides
+    the same way for what a crash left RUNNING.
+    """
+    if not task_ids:
+        return
+    now_iso = datetime.now(UTC).isoformat()
+    async with async_session() as db:
+        for task_id in task_ids:
+            task = await db.get(Task, task_id)
+            if task and task.status in (
+                TaskStatus.RUNNING,
+                TaskStatus.DESIGNING,
+            ):
+                mark_cut_by_restart(task, now_iso)
+        await db.commit()

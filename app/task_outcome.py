@@ -235,3 +235,25 @@ def apply_outcome(task, outcome: TaskOutcome) -> None:
     )
     task.error = None
     task.error_category = None
+
+
+def mark_cut_by_restart(task, now_iso: str) -> None:
+    """Record that a server stop or restart cut *task* mid-run.
+
+    The one decision for both sides of a restart: the graceful shutdown
+    writes it before stopping the agents, and boot recovery writes it
+    for what a crash left RUNNING. An accepted deliverable means the
+    work passed every gate and was taken, so the restart cut the
+    transport, not the job: the task completes with that deliverable.
+    Anything else fails as ``server_restart``. Does NOT commit.
+    """
+    if task.accepted_result:
+        task.status = TaskStatus.COMPLETED
+        if not task.result:
+            task.result = task.accepted_result
+        task.completed_at = now_iso
+    else:
+        task.status = TaskStatus.FAILED
+        task.error = 'Server restarted while task was active'
+        task.error_category = 'server_restart'
+    task.updated_at = now_iso

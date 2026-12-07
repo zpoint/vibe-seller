@@ -504,6 +504,7 @@ Concurrent per-store execution with session-aware scheduling in `app/scheduler/t
 - Background `_tick()` loop checks queues every time a task completes or a new task is submitted
 - Thread-safe via `asyncio.Lock`
 - Recovers queued tasks on restart by scanning DB for pending/queued tasks
+- A task a restart cut fails as `server_restart`, or completes when its deliverable was already accepted (`mark_cut_by_restart`, `app/task_outcome.py`). A graceful stop records this before it stops the agents (`stop_agents_for_shutdown`), so no run's own finalizer reads the stop as an agent error. Boot recovery decides the same way for what a crash left running.
 
 ## Task deletion + auto-cleanup
 

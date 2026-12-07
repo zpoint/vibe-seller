@@ -12,11 +12,13 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.pool import StaticPool
 
+from app.ai.claude_backend_manager import ClaudeCodeBackend
 from app.models.base import Base
 from app.models.browser_session import BrowserSession
 from app.models.store import Store
 from app.models.task import Task
 from app.scheduler.task_queue import ScheduleDecision, TaskQueueScheduler
+from app.task_finalize import stop_agents_for_shutdown
 from app.task_states import TaskStatus
 
 pytestmark = pytest.mark.unit
@@ -522,3 +524,74 @@ class TestCanSchedule:
         with patch('app.scheduler.task_queue.async_session', db_session):
             decision = await scheduler.can_schedule('new-1', 'store-1')
         assert decision == ScheduleDecision.QUEUE
+
+
+class TestGracefulShutdown:
+    """A graceful stop records its cut before it stops the agents.
+
+    Stopping an agent ends its run, and the run's own finalizer reads
+    that as an agent error: without the restart recorded first, the
+    task failed with no reason, or not, depending on which won the race
+    with the process exit.
+    """
+
+    @staticmethod
+    def _agent(db_session, task_id):
+        async def stop():
+            # The run's own end-writer, as the finalizers are: it
+            # writes only over a task still RUNNING.
+            async with db_session() as db:
+                task = await db.get(Task, task_id)
+                if task.status == TaskStatus.RUNNING:
+                    task.status = TaskStatus.FAILED
+                    task.error = 'Agent exited with error'
+                    task.error_category = None
+                    await db.commit()
+
+        session = AsyncMock()
+        session.running = True
+        session.stop = stop
+        return session
+
+    async def _shutdown(self, db_session, task_ids):
+        mgr = ClaudeCodeBackend()
+        mgr._sessions = {t: self._agent(db_session, t) for t in task_ids}
+        with (
+            patch('app.task_finalize.async_session', db_session),
+            patch('app.task_finalize.agent_manager', mgr),
+        ):
+            await stop_agents_for_shutdown()
+
+    async def test_a_running_task_says_the_restart_cut_it(
+        self, db_session, store_and_task
+    ):
+        await store_and_task(status=TaskStatus.RUNNING)
+        await self._shutdown(db_session, ['task-1'])
+        async with db_session() as db:
+            task = await db.get(Task, 'task-1')
+            assert task.status == TaskStatus.FAILED
+            assert task.error_category == 'server_restart'
+
+    async def test_an_accepted_deliverable_completes(
+        self, db_session, store_and_task
+    ):
+        await store_and_task(status=TaskStatus.RUNNING)
+        async with db_session() as db:
+            task = await db.get(Task, 'task-1')
+            task.accepted_result = 'the accepted report'
+            await db.commit()
+        await self._shutdown(db_session, ['task-1'])
+        async with db_session() as db:
+            task = await db.get(Task, 'task-1')
+            assert task.status == TaskStatus.COMPLETED
+            assert task.result == 'the accepted report'
+
+    async def test_a_waiting_task_is_left_alone(
+        self, db_session, store_and_task
+    ):
+        await store_and_task(status=TaskStatus.WAITING)
+        await self._shutdown(db_session, ['task-1'])
+        async with db_session() as db:
+            task = await db.get(Task, 'task-1')
+            assert task.status == TaskStatus.WAITING
+            assert task.error_category is None

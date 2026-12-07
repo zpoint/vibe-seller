@@ -105,6 +105,7 @@ from app.sync import jobs as sync_jobs
 from app.sync.migrate import migrate_legacy_state
 from app.sync.scheduler import REASON_BOOT, sync_scheduler
 from app.sync.state import clear_restart_flags
+from app.task_finalize import stop_agents_for_shutdown
 from app.telemetry_events import TelemetryEvent
 from app.uploads import UploadBodyLimitMiddleware
 from app.url_redact import install_log_redaction
@@ -422,7 +423,7 @@ async def lifespan(app: FastAPI):
     # client. (stop.sh SIGTERMs first to reach this path; it also kills
     # any leftover agents as a -9 fallback.)
     try:
-        await agent_manager.stop_all()
+        await stop_agents_for_shutdown()
     except Exception as e:
         logger.warning('stop_all during shutdown failed: %s', e)
     telemetry.shutdown()

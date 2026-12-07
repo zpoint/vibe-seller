@@ -627,6 +627,9 @@ class ClaudeCodeBackend(AIAgentBackend):
             )
         ]
 
+    def live_task_ids(self) -> list[str]:
+        return [tid for tid, _s in self._live_sessions()]
+
     def live_agent_count(self) -> int:
         """How many agents a restart right now would kill.
 
