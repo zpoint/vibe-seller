@@ -381,3 +381,29 @@ describe('AmazonAdsPanel recheck', () => {
     )
   })
 })
+
+describe('AmazonAdsPanel store check', () => {
+  it('panels opened while a check is running join it instead of sending another', async () => {
+    vi.clearAllMocks()
+    let release: (value: unknown) => void = () => {}
+    mockApi.post.mockImplementation(() => new Promise((resolve) => { release = resolve }))
+    renderPanel()
+    renderPanel()
+    renderPanel()
+    await waitFor(() => expect(mockApi.post).toHaveBeenCalledTimes(1))
+    release({ stores: [...AUTHORIZED, ...NOT_AUTHORIZED] })
+    await waitFor(() => expect(screen.getAllByTestId('ads-stores')).toHaveLength(3))
+    expect(mockApi.post).toHaveBeenCalledTimes(1)
+  })
+
+  it('a check after the last one finished is sent again', async () => {
+    vi.clearAllMocks()
+    mockApi.post.mockResolvedValue({ stores: AUTHORIZED })
+    const first = renderPanel()
+    await screen.findByTestId('ads-stores')
+    first.unmount()
+    renderPanel()
+    await screen.findByTestId('ads-stores')
+    expect(mockApi.post).toHaveBeenCalledTimes(2)
+  })
+})
