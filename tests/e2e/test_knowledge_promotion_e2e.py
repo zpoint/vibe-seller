@@ -164,9 +164,9 @@ def test_promotion_moves_an_every_store_fact_and_the_next_night_is_quiet():
         )
 
     # The user's rule stayed in ITS store, word for word...
-    assert USER_RULE in (
-        STORES_DIR / slugs[0] / 'notes.md'
-    ).read_text(encoding='utf-8'), 'the store rule was lost'
+    assert USER_RULE in (STORES_DIR / slugs[0] / 'notes.md').read_text(
+        encoding='utf-8'
+    ), 'the store rule was lost'
     # ... and never moved to knowledge/.
     for p in _knowledge_files():
         assert 'banner_cap' not in p.read_text(
