@@ -163,9 +163,12 @@ CATALOG_FORMAT_SPEC: str = (
 
 # Task descriptions injected by fanout.py for each catalog phase.
 CATALOG_DESC_L2: str = (
-    'Regenerate the L2 global knowledge catalog '
-    '(knowledge/CATALOG.md): one row per shared knowledge file, '
-    'so tasks can navigate knowledge/ without searching.\n'
+    'Two steps, in this order. First tidy the shared knowledge under '
+    'knowledge/ as the system prompt describes (this is the main work: '
+    'every later task reads these files). Then regenerate the L2 global '
+    'knowledge catalog (knowledge/CATALOG.md): one row per shared '
+    'knowledge file, so tasks can navigate knowledge/ without '
+    'searching.\n'
     '\n'
     'Inputs:\n'
     '1. knowledge/project/CATALOG.md (L1, repo-maintained, '
@@ -186,9 +189,12 @@ CATALOG_DESC_L2: str = (
 )
 
 CATALOG_DESC_L3: str = (
-    'Regenerate the L3 store catalog (stores/<slug>/CATALOG.md): '
-    "this store's complete reading list — every L2 row plus the "
-    "store's own files.\n"
+    "Two steps, in this order. First tidy this store's knowledge under "
+    'stores/<slug>/ as the system prompt describes (this is the main '
+    'work: every later task of this store reads these files). Then '
+    'regenerate the L3 store catalog (stores/<slug>/CATALOG.md): this '
+    "store's complete reading list — every L2 row plus the store's own "
+    'files.\n'
     '\n'
     'Inputs:\n'
     '1. knowledge/CATALOG.md (L2, just rebuilt by the global '
