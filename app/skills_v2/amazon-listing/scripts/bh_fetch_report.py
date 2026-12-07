@@ -89,6 +89,8 @@ def _newest_xlsm(after_ts):
 # the DOM was never re-fetched. Same URL from a fresh tab showed the
 # real row immediately.
 new_tab(f'https://{HOST}/listing/status?_={int(time.time())}')
+# new_tab opens in the background, where click_at_xy is dropped.
+activate_tab(current_tab())
 time.sleep(6)
 try:
     cdp('Page.reload', ignoreCache=True)
@@ -209,6 +211,7 @@ else:
         if b.get('href'):
             # A real anchor: the href IS the report, no clicking needed.
             new_tab(b['href'])
+            activate_tab(current_tab())
         else:
             # Trusted click — a kat-button ignores untrusted JS .click().
             click_at_xy(b['x'], b['y'])
