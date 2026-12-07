@@ -412,7 +412,8 @@ describe('ProfileModal', () => {
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true })
     const { onSave } = renderModal()
 
-    // The setAsDefault toggle is the 2nd checkbox (after load-global-mcp).
+    // With Advanced collapsed the set-as-default checkbox is the only
+    // one in the form (the global-MCP one lives inside Advanced).
     const checkboxes = screen.getAllByRole('checkbox')
     const setDefault = checkboxes[checkboxes.length - 1]
     expect(setDefault).toBeChecked()
@@ -429,6 +430,38 @@ describe('ProfileModal', () => {
 
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     expect(onSave.mock.calls[0][1]).toEqual({ setAsDefault: false })
+  })
+
+  it('hides the global-MCP choice inside Advanced and still submits it', async () => {
+    // The MCP toggle lives in its own schedule-style "Advanced settings"
+    // block (separate from the env-vars section): off by default and
+    // only rendered once expanded; ticking it must still reach the
+    // backend through the saved profile's load_global_mcp.
+    ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true })
+    const { onSave } = renderModal()
+
+    // Collapsed: the choice is not rendered at all.
+    expect(screen.queryByTestId('load-global-mcp-toggle')).toBeNull()
+
+    fireEvent.click(screen.getByText('Advanced settings'))
+    const mcpBox = screen
+      .getByTestId('load-global-mcp-toggle')
+      .querySelector('input') as HTMLInputElement
+    expect(mcpBox).not.toBeChecked()
+    fireEvent.click(mcpBox)
+    expect(mcpBox).toBeChecked()
+
+    fireEvent.change(screen.getByPlaceholderText('e.g., MiniMax'), {
+      target: { value: 'MCP Co' },
+    })
+    fireEvent.change(
+      screen.getByPlaceholderText('Paste your provider API key'),
+      { target: { value: 'sk-m' } }
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() => expect(onSave).toHaveBeenCalled())
+    expect(onSave.mock.calls[0][0].load_global_mcp).toBe(true)
   })
 
   it('renders model chips with context + vision badges from a preset', async () => {

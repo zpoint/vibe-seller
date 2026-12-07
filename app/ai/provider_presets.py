@@ -11,139 +11,43 @@ the per-provider model dropdown. ``app.ai.profiles`` re-exports both.
 # as a leftover), so presets use the ``ANTHROPIC_DEFAULT_*_MODEL`` tier
 # names only — including the newer FABLE tier slot where documented.
 PROVIDER_PRESETS = {
-    # Kimi K3.1 Pro (rolled out 2026-10; 1M context, thinking-only —
-    # requests with thinking disabled are rejected). The ``[1m]``
-    # suffix selects the 1M-context variant and is a Claude-Code-env-
-    # var-only convention (bare ``k3.1-pro`` caps at 256K on the Plus
-    # tier, 1M on Pro+); Moonshot's docs state this explicitly. Kimi
-    # does not distinguish a small/fast tier, so every model slot uses
-    # the same id. Note the endpoint domain moved from api.kimi.com to
-    # api.kimi.ai.
-    #
-    # Host check (2026-11-09): the English Kimi Code doc names
-    # https://api.kimi.ai/coding/, the Chinese one still names
-    # https://api.kimi.com/coding/; the two regions' docs disagree and
-    # neither names the other host. Both hosts answer an unauthenticated
-    # /v1/messages with 401 (alive). It is one product, one console and
-    # one key, so this stays a single variant on the host the preset has
-    # always used — existing profiles and telemetry's base-URL match keep
-    # working unchanged.
-    # https://www.kimi.com/code/docs/en/third-party-tools/claude-code.html
-    # https://www.kimi.com/code/docs/third-party-tools/claude-code.html
-    'kimi': {
-        'name': 'Kimi',
-        'group': 'Kimi',
-        'variant': 'Kimi Code (membership)',
-        'description': 'Kimi K3.1 Pro (1M context) via Kimi Code membership',
-        'purchase_url': ('https://www.kimi.com/membership/pricing'),
+    # Entry order = the order of the provider buttons in Settings → AI
+    # → Add model. Most-used providers first, so the common picks lead;
+    # Kimi was first at launch but is rarely configured.
+    # Env keys per DeepSeek's official integration doc:
+    # https://api-docs.deepseek.com/zh-cn/quick_start/agent_integrations/claude_code
+    # The doc now recommends deepseek-flash (DeepSeek-V4.1-Flash) for
+    # the main/sonnet/opus slots — unlike deepseek-v4-pro it reads
+    # images — with the ``[1m]`` suffix picking the 1M-context variant.
+    # The old deepseek-v4-flash id is retired upstream (still accepted
+    # as an alias of V4.1-Flash-1017), and claude-opus-* model names
+    # map server-side to deepseek-v4-pro, so the flagship remains one
+    # dropdown pick away.
+    'deepseek': {
+        'name': 'DeepSeek',
+        'description': 'DeepSeek Flash (1M context) via DeepSeek API',
+        'purchase_url': ('https://platform.deepseek.com/top_up'),
         'guide_url': {
-            'zh': 'https://docs.vibe-sellers.com/llm-keys/#kimi',
-            'en': 'https://docs.vibe-sellers.com/en/llm-keys/#kimi',
+            'zh': 'https://docs.vibe-sellers.com/llm-keys/#deepseek',
+            'en': 'https://docs.vibe-sellers.com/en/llm-keys/#deepseek',
         },
         'i18n': {
             'zh': {
-                'name': 'Kimi',
-                'group': 'Kimi',
-                'variant': 'Kimi Code（会员）',
+                'name': 'DeepSeek',
             },
         },
         'load_global_mcp': False,
         'env': {
-            'ANTHROPIC_BASE_URL': 'https://api.kimi.ai/coding/',
+            'ANTHROPIC_BASE_URL': 'https://api.deepseek.com/anthropic',
             'API_TIMEOUT_MS': '3000000',
             'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1',
-            'ENABLE_TOOL_SEARCH': 'False',
-            'ANTHROPIC_MODEL': 'k3.1-pro[1m]',
-            'ANTHROPIC_DEFAULT_FABLE_MODEL': 'k3.1-pro[1m]',
-            'ANTHROPIC_DEFAULT_OPUS_MODEL': 'k3.1-pro[1m]',
-            'ANTHROPIC_DEFAULT_SONNET_MODEL': 'k3.1-pro[1m]',
-            'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'k3.1-pro[1m]',
-            'CLAUDE_CODE_SUBAGENT_MODEL': 'k3.1-pro[1m]',
-            'CLAUDE_CODE_EFFORT_LEVEL': 'high',
-            # The 1,000,000 Kimi's docs promise, not 1,048,576: a window
-            # above the provider's real limit compacts too late.
-            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1000000',
-            'CLAUDE_CODE_MAX_CONTEXT_TOKENS': '1000000',
-        },
-    },
-    # Kimi API open platform (pay-as-you-go), a different product from
-    # Kimi Code: keys from platform.kimi.com (China) / platform.kimi.ai
-    # (international), each bound to its own host — api.moonshot.cn and
-    # api.moonshot.ai respectively, as each region's Claude Code guide
-    # names. Model ids carry the ``kimi-`` prefix (kimi-k3), unlike the
-    # Kimi Code short ids above.
-    #
-    # The guides map HAIKU to kimi-k2.7-code, which is thinking-only
-    # (400 "only type=enabled is allowed" when thinking is off). Claude
-    # Code's haiku-tier calls (background summaries etc.) don't
-    # guarantee thinking, so HAIKU uses kimi-k3[1m] like every other
-    # slot — the guide's own default model, thinking optional.
-    # https://platform.kimi.com/docs/guide/claude-code-kimi
-    # https://platform.kimi.ai/docs/guide/claude-code-kimi
-    'kimi_paygo': {
-        'name': 'Kimi (Pay-as-you-go, China)',
-        'group': 'Kimi',
-        'variant': 'Pay-as-you-go (China)',
-        'description': 'Kimi K3 (1M context) via the Kimi API open platform',
-        'purchase_url': ('https://platform.kimi.com/'),
-        'guide_url': {
-            'zh': 'https://docs.vibe-sellers.com/llm-keys/#kimi',
-            'en': 'https://docs.vibe-sellers.com/en/llm-keys/#kimi',
-        },
-        'i18n': {
-            'zh': {
-                'name': 'Kimi（按量付费，国内）',
-                'group': 'Kimi',
-                'variant': '按量付费（国内）',
-            },
-        },
-        'load_global_mcp': False,
-        'env': {
-            'ANTHROPIC_BASE_URL': 'https://api.moonshot.cn/anthropic',
-            'API_TIMEOUT_MS': '3000000',
-            'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1',
-            'ANTHROPIC_MODEL': 'kimi-k3[1m]',
-            'ANTHROPIC_DEFAULT_FABLE_MODEL': 'kimi-k3[1m]',
-            'ANTHROPIC_DEFAULT_OPUS_MODEL': 'kimi-k3[1m]',
-            'ANTHROPIC_DEFAULT_SONNET_MODEL': 'kimi-k3[1m]',
-            'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'kimi-k3[1m]',
-            'CLAUDE_CODE_SUBAGENT_MODEL': 'kimi-k3[1m]',
+            'ANTHROPIC_MODEL': 'deepseek-flash[1m]',
+            'ANTHROPIC_DEFAULT_SONNET_MODEL': 'deepseek-flash[1m]',
+            'ANTHROPIC_DEFAULT_OPUS_MODEL': 'deepseek-flash[1m]',
+            'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'deepseek-flash',
+            'CLAUDE_CODE_SUBAGENT_MODEL': 'deepseek-flash',
             'CLAUDE_CODE_EFFORT_LEVEL': 'max',
-            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1000000',
-        },
-    },
-    'kimi_paygo_intl': {
-        'name': 'Kimi (Pay-as-you-go, International)',
-        'group': 'Kimi',
-        'variant': 'Pay-as-you-go (International)',
-        'description': (
-            'Kimi K3 (1M context) via the Kimi API platform (platform.kimi.ai)'
-        ),
-        'purchase_url': ('https://platform.kimi.ai/'),
-        'guide_url': {
-            'zh': 'https://docs.vibe-sellers.com/llm-keys/#kimi',
-            'en': 'https://docs.vibe-sellers.com/en/llm-keys/#kimi',
-        },
-        'i18n': {
-            'zh': {
-                'name': 'Kimi（按量付费，国际）',
-                'group': 'Kimi',
-                'variant': '按量付费（国际）',
-            },
-        },
-        'load_global_mcp': False,
-        'env': {
-            'ANTHROPIC_BASE_URL': 'https://api.moonshot.ai/anthropic',
-            'API_TIMEOUT_MS': '3000000',
-            'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1',
-            'ANTHROPIC_MODEL': 'kimi-k3[1m]',
-            'ANTHROPIC_DEFAULT_FABLE_MODEL': 'kimi-k3[1m]',
-            'ANTHROPIC_DEFAULT_OPUS_MODEL': 'kimi-k3[1m]',
-            'ANTHROPIC_DEFAULT_SONNET_MODEL': 'kimi-k3[1m]',
-            'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'kimi-k3[1m]',
-            'CLAUDE_CODE_SUBAGENT_MODEL': 'kimi-k3[1m]',
-            'CLAUDE_CODE_EFFORT_LEVEL': 'max',
-            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1000000',
+            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '786432',
         },
     },
     # MiniMax M3.1-Flash per MiniMax's Claude Code doc (all tier slots
@@ -223,6 +127,168 @@ PROVIDER_PRESETS = {
             'CLAUDE_CODE_EFFORT_LEVEL': 'max',
         },
     },
+    # Xiaomi MiMo — Anthropic-Messages-compatible endpoint, documented
+    # for Claude Code by name. Two products on two hosts: the metered
+    # pay-as-you-go API (``sk-`` keys) and the Token Plan subscription
+    # (``tp-``/``ttp-`` keys), whose hosts are region-locked (China /
+    # Singapore / Europe clusters).
+    #
+    # Auth is ``Authorization: Bearer`` (MiMo documents ``api-key`` and
+    # ``Bearer``, NOT ``x-api-key``), so the key must go in
+    # ``ANTHROPIC_AUTH_TOKEN`` — the row the config modal seeds first.
+    #
+    # MiMo's own Claude Code block maps EVERY tier slot to the flagship
+    # and sets no subagent model; the presets follow it. The ``[1m]``
+    # suffix is the doc's way to get the 1M window ("可以在模型 ID 后加上
+    # [1m] 后缀以扩展上下文"), but it only sizes the window: without
+    # CLAUDE_CODE_AUTO_COMPACT_WINDOW Claude Code never compacts a
+    # ``[1m]`` model it does not know, and the task dies at the
+    # provider's limit (app/ai/context_window.py). 1,000,000 is the
+    # documented "上下文窗口：1M", the safe reading of it.
+    # https://mimo.mi.com/docs/zh-CN/tokenplan/integration/claudecode
+    # https://mimo.mi.com/docs/api/chat/anthropic-api
+    'mimo': {
+        'name': 'MiMo (Pay-as-you-go)',
+        'group': 'MiMo',
+        'variant': 'Pay-as-you-go',
+        'description': 'MiMo V2.6 Pro (1M context) via Xiaomi MiMo',
+        'purchase_url': ('https://platform.xiaomimimo.com/#/console/balance'),
+        'guide_url': {
+            'zh': 'https://docs.vibe-sellers.com/llm-keys/#小米-mimo',
+            'en': 'https://docs.vibe-sellers.com/en/llm-keys/#xiaomi-mimo',
+        },
+        'i18n': {
+            'zh': {
+                'name': 'MiMo（按量付费）',
+                'group': 'MiMo',
+                'variant': '按量付费',
+            },
+        },
+        'load_global_mcp': False,
+        'env': {
+            'ANTHROPIC_BASE_URL': 'https://api.xiaomimimo.com/anthropic',
+            'API_TIMEOUT_MS': '3000000',
+            'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1',
+            'ANTHROPIC_MODEL': 'mimo-v2.6-pro[1m]',
+            'ANTHROPIC_DEFAULT_SONNET_MODEL': 'mimo-v2.6-pro[1m]',
+            'ANTHROPIC_DEFAULT_OPUS_MODEL': 'mimo-v2.6-pro[1m]',
+            'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'mimo-v2.6-pro[1m]',
+            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1000000',
+        },
+    },
+    # Token Plan (subscription), one preset per documented cluster: China
+    # ``token-plan-cn``, Singapore ``token-plan-sgp``, Europe
+    # ``token-plan-ams`` — same paths and models, different host. The
+    # Token Plan console page shows which cluster an account is on.
+    # https://mimo.mi.com/docs/tokenplan/Token%20Plan/quick-access
+    'mimo_token': {
+        'name': 'MiMo (Token Plan)',
+        'group': 'MiMo',
+        'variant': 'Token Plan (China cluster)',
+        'description': (
+            'MiMo V2.6 Pro (1M context) via Xiaomi MiMo Token Plan '
+            '(个人版 / 团队版)'
+        ),
+        'purchase_url': (
+            'https://platform.xiaomimimo.com/#/console/plan-manage'
+        ),
+        'guide_url': {
+            'zh': 'https://docs.vibe-sellers.com/llm-keys/#小米-mimo',
+            'en': 'https://docs.vibe-sellers.com/en/llm-keys/#xiaomi-mimo',
+        },
+        'i18n': {
+            'zh': {
+                'name': 'MiMo（Token Plan）',
+                'group': 'MiMo',
+                'variant': 'Token Plan（国内集群）',
+            },
+        },
+        'load_global_mcp': False,
+        'env': {
+            'ANTHROPIC_BASE_URL': (
+                'https://token-plan-cn.xiaomimimo.com/anthropic'
+            ),
+            'API_TIMEOUT_MS': '3000000',
+            'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1',
+            'ANTHROPIC_MODEL': 'mimo-v2.6-pro[1m]',
+            'ANTHROPIC_DEFAULT_SONNET_MODEL': 'mimo-v2.6-pro[1m]',
+            'ANTHROPIC_DEFAULT_OPUS_MODEL': 'mimo-v2.6-pro[1m]',
+            'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'mimo-v2.6-pro[1m]',
+            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1000000',
+        },
+    },
+    'mimo_token_sgp': {
+        'name': 'MiMo (Token Plan, Singapore)',
+        'group': 'MiMo',
+        'variant': 'Token Plan (Singapore cluster)',
+        'description': (
+            'MiMo V2.6 Pro (1M context) via Xiaomi MiMo Token Plan, '
+            'Singapore cluster'
+        ),
+        'purchase_url': (
+            'https://platform.xiaomimimo.com/#/console/plan-manage'
+        ),
+        'guide_url': {
+            'zh': 'https://docs.vibe-sellers.com/llm-keys/#小米-mimo',
+            'en': 'https://docs.vibe-sellers.com/en/llm-keys/#xiaomi-mimo',
+        },
+        'i18n': {
+            'zh': {
+                'name': 'MiMo（Token Plan，新加坡）',
+                'group': 'MiMo',
+                'variant': 'Token Plan（新加坡集群）',
+            },
+        },
+        'load_global_mcp': False,
+        'env': {
+            'ANTHROPIC_BASE_URL': (
+                'https://token-plan-sgp.xiaomimimo.com/anthropic'
+            ),
+            'API_TIMEOUT_MS': '3000000',
+            'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1',
+            'ANTHROPIC_MODEL': 'mimo-v2.6-pro[1m]',
+            'ANTHROPIC_DEFAULT_SONNET_MODEL': 'mimo-v2.6-pro[1m]',
+            'ANTHROPIC_DEFAULT_OPUS_MODEL': 'mimo-v2.6-pro[1m]',
+            'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'mimo-v2.6-pro[1m]',
+            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1000000',
+        },
+    },
+    'mimo_token_ams': {
+        'name': 'MiMo (Token Plan, Europe)',
+        'group': 'MiMo',
+        'variant': 'Token Plan (Europe cluster)',
+        'description': (
+            'MiMo V2.6 Pro (1M context) via Xiaomi MiMo Token Plan, '
+            'Europe cluster'
+        ),
+        'purchase_url': (
+            'https://platform.xiaomimimo.com/#/console/plan-manage'
+        ),
+        'guide_url': {
+            'zh': 'https://docs.vibe-sellers.com/llm-keys/#小米-mimo',
+            'en': 'https://docs.vibe-sellers.com/en/llm-keys/#xiaomi-mimo',
+        },
+        'i18n': {
+            'zh': {
+                'name': 'MiMo（Token Plan，欧洲）',
+                'group': 'MiMo',
+                'variant': 'Token Plan（欧洲集群）',
+            },
+        },
+        'load_global_mcp': False,
+        'env': {
+            'ANTHROPIC_BASE_URL': (
+                'https://token-plan-ams.xiaomimimo.com/anthropic'
+            ),
+            'API_TIMEOUT_MS': '3000000',
+            'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1',
+            'ANTHROPIC_MODEL': 'mimo-v2.6-pro[1m]',
+            'ANTHROPIC_DEFAULT_SONNET_MODEL': 'mimo-v2.6-pro[1m]',
+            'ANTHROPIC_DEFAULT_OPUS_MODEL': 'mimo-v2.6-pro[1m]',
+            'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'mimo-v2.6-pro[1m]',
+            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1000000',
+        },
+    },
     # GLM-5.3: the ``[1m]`` suffix selects the 1M-context variant (same
     # convention as DeepSeek's ``[1m]``). CLAUDE_CODE_AUTO_COMPACT_WINDOW
     # must be raised to 1M, else Claude Code auto-compacts long before
@@ -291,42 +357,6 @@ PROVIDER_PRESETS = {
             'ANTHROPIC_DEFAULT_OPUS_MODEL': 'glm-5.3[1m]',
             'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'glm-5.3-flash[1m]',
             'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1000000',
-        },
-    },
-    # Env keys per DeepSeek's official integration doc:
-    # https://api-docs.deepseek.com/zh-cn/quick_start/agent_integrations/claude_code
-    # The doc now recommends deepseek-flash (DeepSeek-V4.1-Flash) for
-    # the main/sonnet/opus slots — unlike deepseek-v4-pro it reads
-    # images — with the ``[1m]`` suffix picking the 1M-context variant.
-    # The old deepseek-v4-flash id is retired upstream (still accepted
-    # as an alias of V4.1-Flash-1017), and claude-opus-* model names
-    # map server-side to deepseek-v4-pro, so the flagship remains one
-    # dropdown pick away.
-    'deepseek': {
-        'name': 'DeepSeek',
-        'description': 'DeepSeek Flash (1M context) via DeepSeek API',
-        'purchase_url': ('https://platform.deepseek.com/top_up'),
-        'guide_url': {
-            'zh': 'https://docs.vibe-sellers.com/llm-keys/#deepseek',
-            'en': 'https://docs.vibe-sellers.com/en/llm-keys/#deepseek',
-        },
-        'i18n': {
-            'zh': {
-                'name': 'DeepSeek',
-            },
-        },
-        'load_global_mcp': False,
-        'env': {
-            'ANTHROPIC_BASE_URL': 'https://api.deepseek.com/anthropic',
-            'API_TIMEOUT_MS': '3000000',
-            'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1',
-            'ANTHROPIC_MODEL': 'deepseek-flash[1m]',
-            'ANTHROPIC_DEFAULT_SONNET_MODEL': 'deepseek-flash[1m]',
-            'ANTHROPIC_DEFAULT_OPUS_MODEL': 'deepseek-flash[1m]',
-            'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'deepseek-flash',
-            'CLAUDE_CODE_SUBAGENT_MODEL': 'deepseek-flash',
-            'CLAUDE_CODE_EFFORT_LEVEL': 'max',
-            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '786432',
         },
     },
     # Alibaba Cloud / Bailian has separate Anthropic endpoints —
@@ -594,165 +624,138 @@ PROVIDER_PRESETS = {
             'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '983616',
         },
     },
-    # Xiaomi MiMo — Anthropic-Messages-compatible endpoint, documented
-    # for Claude Code by name. Two products on two hosts: the metered
-    # pay-as-you-go API (``sk-`` keys) and the Token Plan subscription
-    # (``tp-``/``ttp-`` keys), whose hosts are region-locked (China /
-    # Singapore / Europe clusters).
+    # Kimi K3.1 Pro (rolled out 2026-10; 1M context, thinking-only —
+    # requests with thinking disabled are rejected). The ``[1m]``
+    # suffix selects the 1M-context variant and is a Claude-Code-env-
+    # var-only convention (bare ``k3.1-pro`` caps at 256K on the Plus
+    # tier, 1M on Pro+); Moonshot's docs state this explicitly. Kimi
+    # does not distinguish a small/fast tier, so every model slot uses
+    # the same id. Note the endpoint domain moved from api.kimi.com to
+    # api.kimi.ai.
     #
-    # Auth is ``Authorization: Bearer`` (MiMo documents ``api-key`` and
-    # ``Bearer``, NOT ``x-api-key``), so the key must go in
-    # ``ANTHROPIC_AUTH_TOKEN`` — the row the config modal seeds first.
+    # Host check (2026-11-09): the English Kimi Code doc names
+    # https://api.kimi.ai/coding/, the Chinese one still names
+    # https://api.kimi.com/coding/; the two regions' docs disagree and
+    # neither names the other host. Both hosts answer an unauthenticated
+    # /v1/messages with 401 (alive). It is one product, one console and
+    # one key, so this stays a single variant on the host the preset has
+    # always used — existing profiles and telemetry's base-URL match keep
+    # working unchanged.
+    # https://www.kimi.com/code/docs/en/third-party-tools/claude-code.html
+    # https://www.kimi.com/code/docs/third-party-tools/claude-code.html
+    'kimi': {
+        'name': 'Kimi',
+        'group': 'Kimi',
+        'variant': 'Kimi Code (membership)',
+        'description': 'Kimi K3.1 Pro (1M context) via Kimi Code membership',
+        'purchase_url': ('https://www.kimi.com/membership/pricing'),
+        'guide_url': {
+            'zh': 'https://docs.vibe-sellers.com/llm-keys/#kimi',
+            'en': 'https://docs.vibe-sellers.com/en/llm-keys/#kimi',
+        },
+        'i18n': {
+            'zh': {
+                'name': 'Kimi',
+                'group': 'Kimi',
+                'variant': 'Kimi Code（会员）',
+            },
+        },
+        'load_global_mcp': False,
+        'env': {
+            'ANTHROPIC_BASE_URL': 'https://api.kimi.ai/coding/',
+            'API_TIMEOUT_MS': '3000000',
+            'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1',
+            'ENABLE_TOOL_SEARCH': 'False',
+            'ANTHROPIC_MODEL': 'k3.1-pro[1m]',
+            'ANTHROPIC_DEFAULT_FABLE_MODEL': 'k3.1-pro[1m]',
+            'ANTHROPIC_DEFAULT_OPUS_MODEL': 'k3.1-pro[1m]',
+            'ANTHROPIC_DEFAULT_SONNET_MODEL': 'k3.1-pro[1m]',
+            'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'k3.1-pro[1m]',
+            'CLAUDE_CODE_SUBAGENT_MODEL': 'k3.1-pro[1m]',
+            'CLAUDE_CODE_EFFORT_LEVEL': 'high',
+            # The 1,000,000 Kimi's docs promise, not 1,048,576: a window
+            # above the provider's real limit compacts too late.
+            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1000000',
+            'CLAUDE_CODE_MAX_CONTEXT_TOKENS': '1000000',
+        },
+    },
+    # Kimi API open platform (pay-as-you-go), a different product from
+    # Kimi Code: keys from platform.kimi.com (China) / platform.kimi.ai
+    # (international), each bound to its own host — api.moonshot.cn and
+    # api.moonshot.ai respectively, as each region's Claude Code guide
+    # names. Model ids carry the ``kimi-`` prefix (kimi-k3), unlike the
+    # Kimi Code short ids above.
     #
-    # MiMo's own Claude Code block maps EVERY tier slot to the flagship
-    # and sets no subagent model; the presets follow it. The ``[1m]``
-    # suffix is the doc's way to get the 1M window ("可以在模型 ID 后加上
-    # [1m] 后缀以扩展上下文"), but it only sizes the window: without
-    # CLAUDE_CODE_AUTO_COMPACT_WINDOW Claude Code never compacts a
-    # ``[1m]`` model it does not know, and the task dies at the
-    # provider's limit (app/ai/context_window.py). 1,000,000 is the
-    # documented "上下文窗口：1M", the safe reading of it.
-    # https://mimo.mi.com/docs/zh-CN/tokenplan/integration/claudecode
-    # https://mimo.mi.com/docs/api/chat/anthropic-api
-    'mimo': {
-        'name': 'MiMo (Pay-as-you-go)',
-        'group': 'MiMo',
-        'variant': 'Pay-as-you-go',
-        'description': 'MiMo V2.6 Pro (1M context) via Xiaomi MiMo',
-        'purchase_url': ('https://platform.xiaomimimo.com/#/console/balance'),
+    # The guides map HAIKU to kimi-k2.7-code, which is thinking-only
+    # (400 "only type=enabled is allowed" when thinking is off). Claude
+    # Code's haiku-tier calls (background summaries etc.) don't
+    # guarantee thinking, so HAIKU uses kimi-k3[1m] like every other
+    # slot — the guide's own default model, thinking optional.
+    # https://platform.kimi.com/docs/guide/claude-code-kimi
+    # https://platform.kimi.ai/docs/guide/claude-code-kimi
+    'kimi_paygo': {
+        'name': 'Kimi (Pay-as-you-go, China)',
+        'group': 'Kimi',
+        'variant': 'Pay-as-you-go (China)',
+        'description': 'Kimi K3 (1M context) via the Kimi API open platform',
+        'purchase_url': ('https://platform.kimi.com/'),
         'guide_url': {
-            'zh': 'https://docs.vibe-sellers.com/llm-keys/#小米-mimo',
-            'en': 'https://docs.vibe-sellers.com/en/llm-keys/#xiaomi-mimo',
+            'zh': 'https://docs.vibe-sellers.com/llm-keys/#kimi',
+            'en': 'https://docs.vibe-sellers.com/en/llm-keys/#kimi',
         },
         'i18n': {
             'zh': {
-                'name': 'MiMo（按量付费）',
-                'group': 'MiMo',
-                'variant': '按量付费',
+                'name': 'Kimi（按量付费，国内）',
+                'group': 'Kimi',
+                'variant': '按量付费（国内）',
             },
         },
         'load_global_mcp': False,
         'env': {
-            'ANTHROPIC_BASE_URL': 'https://api.xiaomimimo.com/anthropic',
+            'ANTHROPIC_BASE_URL': 'https://api.moonshot.cn/anthropic',
             'API_TIMEOUT_MS': '3000000',
             'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1',
-            'ANTHROPIC_MODEL': 'mimo-v2.6-pro[1m]',
-            'ANTHROPIC_DEFAULT_SONNET_MODEL': 'mimo-v2.6-pro[1m]',
-            'ANTHROPIC_DEFAULT_OPUS_MODEL': 'mimo-v2.6-pro[1m]',
-            'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'mimo-v2.6-pro[1m]',
+            'ANTHROPIC_MODEL': 'kimi-k3[1m]',
+            'ANTHROPIC_DEFAULT_FABLE_MODEL': 'kimi-k3[1m]',
+            'ANTHROPIC_DEFAULT_OPUS_MODEL': 'kimi-k3[1m]',
+            'ANTHROPIC_DEFAULT_SONNET_MODEL': 'kimi-k3[1m]',
+            'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'kimi-k3[1m]',
+            'CLAUDE_CODE_SUBAGENT_MODEL': 'kimi-k3[1m]',
+            'CLAUDE_CODE_EFFORT_LEVEL': 'max',
             'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1000000',
         },
     },
-    # Token Plan (subscription), one preset per documented cluster: China
-    # ``token-plan-cn``, Singapore ``token-plan-sgp``, Europe
-    # ``token-plan-ams`` — same paths and models, different host. The
-    # Token Plan console page shows which cluster an account is on.
-    # https://mimo.mi.com/docs/tokenplan/Token%20Plan/quick-access
-    'mimo_token': {
-        'name': 'MiMo (Token Plan)',
-        'group': 'MiMo',
-        'variant': 'Token Plan (China cluster)',
+    'kimi_paygo_intl': {
+        'name': 'Kimi (Pay-as-you-go, International)',
+        'group': 'Kimi',
+        'variant': 'Pay-as-you-go (International)',
         'description': (
-            'MiMo V2.6 Pro (1M context) via Xiaomi MiMo Token Plan '
-            '(个人版 / 团队版)'
+            'Kimi K3 (1M context) via the Kimi API platform (platform.kimi.ai)'
         ),
-        'purchase_url': (
-            'https://platform.xiaomimimo.com/#/console/plan-manage'
-        ),
+        'purchase_url': ('https://platform.kimi.ai/'),
         'guide_url': {
-            'zh': 'https://docs.vibe-sellers.com/llm-keys/#小米-mimo',
-            'en': 'https://docs.vibe-sellers.com/en/llm-keys/#xiaomi-mimo',
+            'zh': 'https://docs.vibe-sellers.com/llm-keys/#kimi',
+            'en': 'https://docs.vibe-sellers.com/en/llm-keys/#kimi',
         },
         'i18n': {
             'zh': {
-                'name': 'MiMo（Token Plan）',
-                'group': 'MiMo',
-                'variant': 'Token Plan（国内集群）',
+                'name': 'Kimi（按量付费，国际）',
+                'group': 'Kimi',
+                'variant': '按量付费（国际）',
             },
         },
         'load_global_mcp': False,
         'env': {
-            'ANTHROPIC_BASE_URL': (
-                'https://token-plan-cn.xiaomimimo.com/anthropic'
-            ),
+            'ANTHROPIC_BASE_URL': 'https://api.moonshot.ai/anthropic',
             'API_TIMEOUT_MS': '3000000',
             'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1',
-            'ANTHROPIC_MODEL': 'mimo-v2.6-pro[1m]',
-            'ANTHROPIC_DEFAULT_SONNET_MODEL': 'mimo-v2.6-pro[1m]',
-            'ANTHROPIC_DEFAULT_OPUS_MODEL': 'mimo-v2.6-pro[1m]',
-            'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'mimo-v2.6-pro[1m]',
-            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1000000',
-        },
-    },
-    'mimo_token_sgp': {
-        'name': 'MiMo (Token Plan, Singapore)',
-        'group': 'MiMo',
-        'variant': 'Token Plan (Singapore cluster)',
-        'description': (
-            'MiMo V2.6 Pro (1M context) via Xiaomi MiMo Token Plan, '
-            'Singapore cluster'
-        ),
-        'purchase_url': (
-            'https://platform.xiaomimimo.com/#/console/plan-manage'
-        ),
-        'guide_url': {
-            'zh': 'https://docs.vibe-sellers.com/llm-keys/#小米-mimo',
-            'en': 'https://docs.vibe-sellers.com/en/llm-keys/#xiaomi-mimo',
-        },
-        'i18n': {
-            'zh': {
-                'name': 'MiMo（Token Plan，新加坡）',
-                'group': 'MiMo',
-                'variant': 'Token Plan（新加坡集群）',
-            },
-        },
-        'load_global_mcp': False,
-        'env': {
-            'ANTHROPIC_BASE_URL': (
-                'https://token-plan-sgp.xiaomimimo.com/anthropic'
-            ),
-            'API_TIMEOUT_MS': '3000000',
-            'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1',
-            'ANTHROPIC_MODEL': 'mimo-v2.6-pro[1m]',
-            'ANTHROPIC_DEFAULT_SONNET_MODEL': 'mimo-v2.6-pro[1m]',
-            'ANTHROPIC_DEFAULT_OPUS_MODEL': 'mimo-v2.6-pro[1m]',
-            'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'mimo-v2.6-pro[1m]',
-            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1000000',
-        },
-    },
-    'mimo_token_ams': {
-        'name': 'MiMo (Token Plan, Europe)',
-        'group': 'MiMo',
-        'variant': 'Token Plan (Europe cluster)',
-        'description': (
-            'MiMo V2.6 Pro (1M context) via Xiaomi MiMo Token Plan, '
-            'Europe cluster'
-        ),
-        'purchase_url': (
-            'https://platform.xiaomimimo.com/#/console/plan-manage'
-        ),
-        'guide_url': {
-            'zh': 'https://docs.vibe-sellers.com/llm-keys/#小米-mimo',
-            'en': 'https://docs.vibe-sellers.com/en/llm-keys/#xiaomi-mimo',
-        },
-        'i18n': {
-            'zh': {
-                'name': 'MiMo（Token Plan，欧洲）',
-                'group': 'MiMo',
-                'variant': 'Token Plan（欧洲集群）',
-            },
-        },
-        'load_global_mcp': False,
-        'env': {
-            'ANTHROPIC_BASE_URL': (
-                'https://token-plan-ams.xiaomimimo.com/anthropic'
-            ),
-            'API_TIMEOUT_MS': '3000000',
-            'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1',
-            'ANTHROPIC_MODEL': 'mimo-v2.6-pro[1m]',
-            'ANTHROPIC_DEFAULT_SONNET_MODEL': 'mimo-v2.6-pro[1m]',
-            'ANTHROPIC_DEFAULT_OPUS_MODEL': 'mimo-v2.6-pro[1m]',
-            'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'mimo-v2.6-pro[1m]',
+            'ANTHROPIC_MODEL': 'kimi-k3[1m]',
+            'ANTHROPIC_DEFAULT_FABLE_MODEL': 'kimi-k3[1m]',
+            'ANTHROPIC_DEFAULT_OPUS_MODEL': 'kimi-k3[1m]',
+            'ANTHROPIC_DEFAULT_SONNET_MODEL': 'kimi-k3[1m]',
+            'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'kimi-k3[1m]',
+            'CLAUDE_CODE_SUBAGENT_MODEL': 'kimi-k3[1m]',
+            'CLAUDE_CODE_EFFORT_LEVEL': 'max',
             'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1000000',
         },
     },
