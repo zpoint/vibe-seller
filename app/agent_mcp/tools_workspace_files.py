@@ -356,8 +356,8 @@ async def workspace_file(ctx: McpContext, args: dict) -> dict:
             workspace_route.write_file,
             path=path,
             body=FileWriteRequest(content=content),
-            # An external agent is no task: the cleanup-run write rule
-            # (app/knowledge_contract.py) never applies to it.
+            # An external agent is no task: the catalog-run write rules
+            # (app/knowledge_contract.py) never apply to it.
             task_id=None,
             db=ctx.db,
             _user=ctx.user,
@@ -365,8 +365,14 @@ async def workspace_file(ctx: McpContext, args: dict) -> dict:
         return result
 
     if action == 'delete':
+        # An external agent is no task: the agent delete rule
+        # (app/workspace/agent_files.delete_error) is for task agents.
         return await call_route(
-            workspace_route.delete_file, path=path, _user=ctx.user
+            workspace_route.delete_file,
+            path=path,
+            task_id=None,
+            db=ctx.db,
+            _user=ctx.user,
         )
 
     if action == 'history':

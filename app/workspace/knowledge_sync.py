@@ -29,6 +29,8 @@ import httpx
 
 from app.config import KNOWLEDGE_REPO_URL
 from app.sync import github as github_probe
+from app.workspace import corrections
+from app.workspace.catalog_validation import parse_catalog
 from app.workspace.fs_walk import safe_stat, tolerant_rglob
 from app.workspace.manager import VIBE_SELLER_DIR
 
@@ -465,6 +467,45 @@ class KnowledgeSyncManager:
                 result = max(result, stat.st_mtime)
         return result
 
+    @staticmethod
+    def _store_notes_unseen(stores_dir: Path) -> bool:
+        """True when any store holds a note its own tidy has not seen.
+
+        The global run's promotion duty reads ``stores/``: a note a
+        store task learned may hold for every store. The comparison is
+        against THAT STORE'S OWN catalog, not the global one — the L3
+        tidy writes its catalog after its notes, so a tidy's own edits
+        never re-trigger the global run (the mtime-of-stores version
+        did, nightly forever). Catalogs never count (every store run
+        rewrites its own) and neither does non-prose (``metadata.json``
+        is rewritten after every store task); a store with notes but no
+        catalog has never been tidied, so it counts as unseen.
+        """
+        if not stores_dir.is_dir():
+            return False
+        for store in tolerant_rglob(stores_dir):
+            # Only store directories, not nested files.
+            if store.parent != stores_dir or not store.is_dir():
+                continue
+            catalog = safe_stat(store / 'CATALOG.md')
+            newest_note = 0.0
+            for f in tolerant_rglob(store):
+                if (
+                    not f.is_file()
+                    or f.name.startswith('.')
+                    or f.suffix != '.md'
+                    or f.name == 'CATALOG.md'
+                ):
+                    continue
+                stat = safe_stat(f)
+                if stat is not None:
+                    newest_note = max(newest_note, stat.st_mtime)
+            if newest_note == 0.0:
+                continue
+            if catalog is None or newest_note > catalog.st_mtime:
+                return True
+        return False
+
     def catalog_needs_update(
         self, store_slug: str | None = None
     ) -> tuple[bool, bool]:
@@ -472,13 +513,25 @@ class KnowledgeSyncManager:
 
         Returns ``(l2_stale, l3_stale)``.  A catalog is stale
         when any source file in its directory is newer than
-        the catalog, or when the catalog does not exist.
+        the catalog, or when the catalog does not exist.  The
+        global tier also reads ``stores/`` (promotion): a store
+        note newer than that store's own catalog is a fact no
+        tidy has seen yet.  For the store tier, a rebuilt L2
+        catalog counts only when its ROWS changed — the L2 rows
+        are carried by code (``assemble_store_catalog``), so an
+        L2 run that changed nothing fires no store runs.
         """
         knowledge_dir = VIBE_SELLER_DIR / 'knowledge'
         l2_cat = knowledge_dir / 'CATALOG.md'
         l2_stat = safe_stat(l2_cat)
+        # A shipped skill or project file that changed after the last
+        # tidy may now cover what its correction says: the global run
+        # re-reads that correction (app/workspace/corrections.py).
         l2_stale = (
-            l2_stat is None or self._max_mtime(knowledge_dir) > l2_stat.st_mtime
+            l2_stat is None
+            or self._max_mtime(knowledge_dir) > l2_stat.st_mtime
+            or self._store_notes_unseen(VIBE_SELLER_DIR / 'stores')
+            or bool(corrections.changed_targets(VIBE_SELLER_DIR))
         )
 
         l3_stale = False
@@ -489,10 +542,47 @@ class KnowledgeSyncManager:
             l3_stale = (
                 l3_stat is None
                 or self._max_mtime(store_dir) > l3_stat.st_mtime
-                or (l2_stat is not None and l2_stat.st_mtime > l3_stat.st_mtime)
+                or self._l2_rows_differ(l2_cat, l3_cat, l2_stat, l3_stat)
             )
 
         return l2_stale, l3_stale
+
+    @staticmethod
+    def _l2_rows_differ(l2_cat: Path, l3_cat: Path, l2_stat, l3_stat) -> bool:
+        """True when the store catalog does not carry exactly the L2
+        catalog's rows (path, Relevance and Summary, verbatim is the
+        contract — ``assemble_store_catalog`` writes them).
+
+        Content, not mtime: an L2 run that rebuilds the shared catalog
+        with identical rows must not fire every store's run (observed
+        cost of the mtime rule). When either catalog cannot be read or
+        parsed, the answer is "differ" — the safe direction is to run.
+        """
+        if l3_stat is None:
+            return True
+        if l2_stat is None:
+            # No shared catalog to owe rows from — the global run is
+            # stale itself and rebuilds it first.
+            return False
+        try:
+            l2_rows = {
+                (r.path, r.relevance, r.summary)
+                for r in parse_catalog(l2_cat.read_text(encoding='utf-8'))
+            }
+            carried = {
+                (r.path, r.relevance, r.summary)
+                for r in parse_catalog(l3_cat.read_text(encoding='utf-8'))
+                if r.path.startswith('knowledge/')
+            }
+        except (OSError, ValueError, UnicodeDecodeError):
+            return True
+        return l2_rows != carried
+
+    @staticmethod
+    def corrections_to_recheck() -> list[str]:
+        """Correction files whose shipped target changed since the global
+        tidy last checked them — what the global tidy re-reads."""
+        return corrections.changed_targets(VIBE_SELLER_DIR)
 
     @staticmethod
     def rotate_catalogs(
@@ -500,47 +590,86 @@ class KnowledgeSyncManager:
         *,
         l2_stale: bool = True,
         l3_stale: bool = True,
-    ) -> dict[str, tuple[Path, str]]:
-        """Delete stale catalogs, keep content in memory.
+        task_id: str = 'manual',
+    ) -> dict[str, tuple[Path, Path]]:
+        """Move stale catalogs aside while a catalog run rebuilds them.
 
-        Returns ``{'l2': (path, content), 'l3': ...}`` so
-        callers can restore on failure.  Files are fully
-        removed — the agent cannot discover them.
+        The old catalog is MOVED to ``data/catalog-backups/<task>/`` —
+        on disk, outside the agent's tree, so the agent cannot read it
+        and a server restart mid-run cannot lose it
+        (:func:`restore_orphaned_catalogs` puts it back at boot).
+        Returns ``{'l2': (catalog, backup), ...}``.
 
-        Only deletes catalogs that are actually stale to
-        avoid racing with concurrent per-store tasks.
+        Only stale catalogs move, to avoid racing with concurrent
+        per-store tasks.
         """
-        saved: dict[str, tuple[Path, str]] = {}
+        saved: dict[str, tuple[Path, Path]] = {}
+        wanted: list[tuple[str, Path]] = []
         if l2_stale:
-            knowledge_dir = VIBE_SELLER_DIR / 'knowledge'
-            l2 = knowledge_dir / 'CATALOG.md'
-            if l2.exists():
-                saved['l2'] = (l2, l2.read_text(encoding='utf-8'))
-                l2.unlink()
-
+            wanted.append(('l2', VIBE_SELLER_DIR / 'knowledge' / 'CATALOG.md'))
         if store_slug and l3_stale:
-            store_dir = VIBE_SELLER_DIR / 'stores' / store_slug
-            l3 = store_dir / 'CATALOG.md'
-            if l3.exists():
-                saved['l3'] = (l3, l3.read_text(encoding='utf-8'))
-                l3.unlink()
-
+            wanted.append((
+                'l3',
+                VIBE_SELLER_DIR / 'stores' / store_slug / 'CATALOG.md',
+            ))
+        for tier, catalog in wanted:
+            if not catalog.exists():
+                continue
+            backup = _backup_dir(task_id) / f'{tier}.md'
+            backup.parent.mkdir(parents=True, exist_ok=True)
+            (backup.parent / f'{tier}.path').write_text(
+                str(catalog), encoding='utf-8'
+            )
+            shutil.copy2(catalog, backup)
+            catalog.unlink()
+            saved[tier] = (catalog, backup)
         return saved
 
     @staticmethod
-    def restore_catalogs(
-        saved: dict[str, tuple[Path, str]],
-    ) -> None:
-        """Restore catalogs from memory on agent failure."""
-        for path, content in saved.values():
-            if not path.exists():
-                path.write_text(content, encoding='utf-8')
+    def restore_catalogs(saved: dict[str, tuple[Path, Path]]) -> None:
+        """Put the old catalogs back when the run did not complete."""
+        for catalog, backup in saved.values():
+            if not catalog.exists() and backup.exists():
+                catalog.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(backup, catalog)
+        _drop_backups(saved)
 
     @staticmethod
-    def cleanup_catalog_backups(
-        saved: dict[str, tuple[Path, str]],
-    ) -> None:
-        """No-op: content was in memory, nothing to clean."""
+    def cleanup_catalog_backups(saved: dict[str, tuple[Path, Path]]) -> None:
+        """Drop the backups of a run that completed."""
+        _drop_backups(saved)
+
+    @staticmethod
+    def restore_orphaned_catalogs() -> list[Path]:
+        """Boot: put back every catalog a run moved aside and never
+        finished with (the server stopped mid-run). Returns the restored
+        catalog paths; a catalog that exists again is left alone."""
+        root = VIBE_SELLER_DIR / 'data' / 'catalog-backups'
+        restored: list[Path] = []
+        if not root.is_dir():
+            return restored
+        for run in root.iterdir():
+            for marker in run.glob('*.path'):
+                backup = marker.with_suffix('.md')
+                try:
+                    catalog = Path(marker.read_text(encoding='utf-8').strip())
+                    if not catalog.exists() and backup.exists():
+                        catalog.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(backup, catalog)
+                        restored.append(catalog)
+                except OSError:
+                    logger.warning('Cannot restore catalog from %s', backup)
+            shutil.rmtree(run, ignore_errors=True)
+        return restored
+
+
+def _backup_dir(task_id: str) -> Path:
+    return VIBE_SELLER_DIR / 'data' / 'catalog-backups' / task_id
+
+
+def _drop_backups(saved: dict[str, tuple[Path, Path]]) -> None:
+    for _catalog, backup in saved.values():
+        shutil.rmtree(backup.parent, ignore_errors=True)
 
 
 # Singleton

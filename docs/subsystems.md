@@ -691,15 +691,13 @@ posted to the conversation, and editing `CHANGES.tsv` afterwards does
 not move it.
 
 **What refuses outright.** Submission checks never do — they are one
-round each. Hard stops are only three, and none of them grades a report:
+round each. Hard stops are only two, and neither grades a report:
 a Bash command whose kill scope is broader than the calling task's own
 subprocess tree (`app/ai/bash_safety.py`, a PreToolUse deny); a catalog
 write whose table is unparseable or that carries rows outside its own
 tier (`app/workspace/catalog_validation.py` at the `PUT
 /api/workspace/file` boundary — the remaining catalog content rules are
-told once, like every check); and a knowledge-cleanup write that adds or
-rewords a line instead of deleting one
-([workspace.md § One-time knowledge cleanup](workspace.md#one-time-knowledge-cleanup-after-an-upgrade)).
+told once, like every check).
 
 ### Why at the MCP tool call, not the Stop hook
 

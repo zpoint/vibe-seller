@@ -114,11 +114,33 @@ Where knowledge goes:
 | What | Where | Level |
 |---|---|---|
 | Cross-platform rules | `knowledge/project/common/*.md` | L1 (READ-ONLY — synced from source, agents must NOT write) |
-| Cross-store relationships | `knowledge/notes.md` | L2 |
-| Platform/country selectors | `stores/<slug>/<platform>/<COUNTRY>/notes.md` | L3 |
-| Store data (SKU, shipment) | `stores/<slug>/<platform>/<COUNTRY>/<name>.md` | L3 |
-| General store notes | `stores/<slug>/notes.md` | L3 |
-| New L3 topic files (when an existing file doesn't fit) | `stores/<slug>/<topic>.md` (lowercase topic name) | L3 |
+| The user's rules for every store | `knowledge/notes.md` | L2 |
+| What holds for every store on a platform or tool | `knowledge/<topic>.md` | L2 |
+| Corrections to a built-in skill or `knowledge/project/` file | `knowledge/skills/<skill>.md`, `knowledge/skills/project-<path, / as ->.md` | L2 |
+| The rules and standards the user set for one store (`key: value` lines included) | `stores/<slug>/notes.md` | L3 |
+| What is true only for one store (accounts, pages, routines) | `stores/<slug>/<topic>.md` (lowercase topic name) | L3 |
+
+**Corrections to shipped content** (`app/workspace/corrections.py`).
+Built-in skills and `knowledge/project/` are read-only and replaced on
+upgrade, so where one describes a marketplace, site or tool wrongly the
+correction lives in ONE file per shipped target, at a path only that
+module computes. The same mapping drives everything that needs it: the
+"Corrections to shipped knowledge" block of every task prompt (the
+naming rule and the files that exist, so a task reads the one for a
+skill it loads), a WRITE to `knowledge/skills/` that names no shipped
+target (refused once, naming the rule — deletes are not name-checked:
+an orphan correction whose skill was uninstalled is exactly what the
+global tidy removes), and the catalog staleness probe
+(a shipped target whose CONTENT changed since the last completed
+global tidy — fingerprints in `data/correction-targets.json`, not
+mtimes, which a sync can carry over — makes the global tier stale, and
+its correction is named for re-checking: where
+the upgrade now covers the same point, the shipped file is the newer
+word and the correction goes). A correction wins over its skill until
+then. Skills that are not built-in — the user's own, imported, an
+integration's — are fixed in place with `vibe_seller_edit_skill`
+(`POST /api/workspace/skills/{slug}/edit`, one exact passage, committed;
+the calling task's own copy changes too so the agent can run the fix).
 
 **L3 naming convention — knowledge vs task output.** L3 holds knowledge:
 procedural, transferable across runs, organized by topic. It is NOT for
@@ -146,34 +168,105 @@ wrote them and no reader reads them. The location rule is the other
 defense: the in-task system prompt directs report writes to the task
 CWD / `store-data/`, so per-run output should not land at L3 at all.
 
-### One-time knowledge cleanup after an upgrade
+### Nightly tidy
 
-`app/knowledge_contract.py`. A harness change makes notes written before
-it misleading — a note describing how the platform's checks used to work
-is read before the skills are, and acted on as fact. The base prompt
-keeps such notes from being written and tells an agent to delete one it
-meets; the stock an upgrade leaves behind is cleared **once per scope**,
-inside the nightly catalog-sync task (scope `knowledge` for the global
-L2 run, `store:<id>` for a store's L3 run). The contract each scope was
-last cleaned to lives in server-owned `app_settings`; a scope whose
-record is older than `KNOWLEDGE_CONTRACT` gets one extra instruction in
-its catalog task and runs even when its catalog is current. The record
-is written only when that task COMPLETES — a failed run (out of credits,
-a crash) leaves the scope owing, so the next catalog sync runs it again.
+The catalog sync (daily, `_catalog_sync`) keeps knowledge from only
+growing: each catalog run first tidies its tier, then rebuilds its
+catalog. It runs only for a tier that changed (`catalog_needs_update`:
+a file newer than the catalog, or for the global tier a shipped target
+of a correction file that changed). The global tier's inputs include
+`stores/` — its promotion duty reads them — so a store NOTE newer than
+that store's own catalog (a fact no tidy has seen yet; the L3 tidy
+writes its catalog after its notes, so its own edits never re-trigger)
+makes it stale; store catalogs and `metadata.json` never count, or
+every run would fire it nightly. For the store tier, a rebuilt L2
+catalog counts only when its ROWS changed (the L2 rows are carried by
+code, compared path+Relevance+Summary; unparseable means run), so a
+no-op global run fires no store runs. The prompt
+(`CATALOG_TIDY_PROMPT_L2/L3`) points at "Keeping knowledge correct" in
+the base prompt — the one statement of where knowledge goes — and the
+agent decides: it removes run logs, results and notes on this app's own
+checks, moves passages to the file for their topic, merges duplicates,
+shortens, and deletes a file left with nothing of its own
+(`vibe_seller_delete_workspace_file`; never a directory or a system
+file). `notes.md` keeps the user's rules word for word. The workspace
+is a git repo and every write is committed, so a wrong cut is undone
+from the file history; there is no deletion-only rule and no restore.
 
-While a cleanup runs, its writes are held to two rules, enforced at the
-`vibe_seller_write_workspace_file` boundary and re-checked after the
-run: **deletion only** — every line kept must already exist, in order
-(nothing added or reworded; a store-rule line like `acos_no_lower: 20`
-is a user-set standard and is never deleted) — and **its own tier** —
-the global run edits `knowledge/` but not the read-only
-`knowledge/project/`, a store's run edits `stores/<slug>/` only. A file
-changed by more than deleting lines is restored from the pre-run
-snapshot, unless someone else wrote it through the endpoint meanwhile —
-their edit is not undone. Restoration finishes before a successful task's
-terminal status is written, so a caller that sees COMPLETED never still
-reads the invalid edit. A run that restored anything leaves the scope
-owing and is retried by the next catalog sync.
+**Tiers.** The global run (L2) changes `knowledge/` (not
+`knowledge/project/`) and is the only run that sees every store: after
+tidying `knowledge/` it SEARCHES `stores/*/` for a FACT that holds for
+every store and promotes it to `knowledge/<topic>.md`. It starts from
+`find -L stores …` (`stores/` is a symlink in the task workspace),
+then greps and reads on demand — never every store file whole;
+production holds hundreds of KB across stores. It never edits store
+files, and never promotes a rule the user set: a store's `notes.md`
+rules and a playbook's rules belong to their store. The store runs
+(L3) go in parallel, each sees one store and changes only
+`stores/<slug>/`, treating `knowledge/` as read-only
+(`knowledge_contract.tier_error`, refused once at the write boundary):
+a platform fact `knowledge/` already states leaves the store — the
+global run promoted it there — but never a user rule. The one narrow
+exception: while a scope owes the one-time reorganisation, a store run
+may APPEND to a correction file under `knowledge/skills/` (names
+validated by `corrections.name_error`) — how `## Skill follow-ups`
+entries reach their correction files.
+
+**Store catalogs are assembled by code**
+(`catalog_validation.assemble_store_catalog`). The L3 run's model
+writes only its own store's rows; on the write, the server puts every
+L2 row — copied verbatim from the just-rebuilt `knowledge/CATALOG.md`
+— in front of them, then runs the write gate on the COMPOSED catalog,
+so accumulation and completeness stay meaningful while the L2 copy can
+no longer drift. Rows the model sends for a path the L2 catalog has
+are dropped (the shared row wins verbatim).
+
+**The index stays whole** (`app/workspace/catalog_index.py`). Every
+task finds knowledge through its catalog, so whatever a model does, a
+catalog run must end with one row per tier file and none for a file
+that is gone. When the run submits its result, a catalog that does not
+match the files is refused once, naming the rows (the same one-round
+check as every other; `routers/task_submission._catalog_index_deny`).
+When the run ends — completed or failed, after the old catalog is put
+back — the server reconciles: dangling rows are dropped, a missing file
+gets its upper tier's row (L1 in L2, L2 in L3) or a row summarised by
+its first heading. A run reconciles its own tier's catalog: a store
+run cannot write `knowledge/` — except the reorganisation's
+correction appends, and while that exception is open it reconciles the
+shared catalog and every store's too (its appends can add shared
+files; observed live: two correction files appended after the L2
+catalog was written left it without their rows). Outside that window
+a changed L2 catalog reaches each store through that store's own run —
+its rows are compared against the shared catalog's, so the next sync
+runs the store, whose catalog write assembles the current L2 rows.
+Only rows change; the model's summaries and tags stay.
+
+**Prompt.** A catalog run only reads and writes knowledge files: from
+the `build_system_extra` order it gets the base prompt (with the tidy
+in `{workspace_guidance}`), a one-line store note, the corrections block
+and the system context — no browser, mailbox, integration, waiting or
+language sections. Its task description names the tidy as the first of
+its two steps (`CATALOG_DESC_L2/L3`): a model given a catalog-only
+description was observed rebuilding the catalog and skipping the tidy.
+
+**The catalog itself.** The old catalog is moved aside only once the
+run holds an agent slot (a run can wait hours for one), to
+`data/catalog-backups/<task>/` on disk; it is put back if the run does
+not complete, and at boot if the server stopped mid-run
+(`restore_orphaned_catalogs`). The global run's wait is measured from
+when it starts, not from when it was queued (`fanout._await_l2`); a
+global run that really fails skips that night's store runs. An install
+with no AI set up skips the sync (`schedule_fire_skipped`,
+`reason=ai_not_ready`).
+
+**Reorganisation after an upgrade** (`app/knowledge_contract.py`). When
+a harness change moves where knowledge goes, `KNOWLEDGE_CONTRACT` is
+bumped. A scope (`knowledge` for L2, `store:<id>` for L3) whose recorded
+contract is older gets one extra instruction (`CATALOG_REORG_PROMPT`)
+and runs even when nothing changed. The record is written only when
+that task COMPLETES — a failed run leaves the scope owing, so the next
+sync runs it again. Contract 3 split each store's `notes.md` into topic
+files and moved `## Skill follow-ups` to correction files.
 
 ## Skills System
 
@@ -316,6 +409,8 @@ The tools are CRUD, shaped after Claude Code's own Write/Edit, because a tool th
 | `vibe_seller_edit_workspace_file` | `POST /api/workspace/file/edit` | Replaces one exact passage (must match once, or `replace_all`). |
 | `vibe_seller_delete_workspace_lines` | `POST /api/workspace/file/delete-lines` | Drops numbered lines from the file as read (line-count guard). |
 | `vibe_seller_write_workspace_file` | `PUT /api/workspace/file` | Writes a whole file (creating it, or replacing what it says). |
+| `vibe_seller_delete_workspace_file` | `DELETE /api/workspace/file` | Deletes one knowledge file under `stores/` or `knowledge/` whose passages moved elsewhere — never a directory, a system file or `knowledge/project/` (`agent_files.delete_error`). |
+| `vibe_seller_edit_skill` | `POST /api/workspace/skills/{slug}/edit` | Replaces one exact passage in a file of a skill that is not built-in (SKILL.md, scripts, requirements.txt); the task's own copy changes too so the fix can run at once. Built-in skills are refused, naming their correction file. |
 
 **System files** — `knowledge/notes.md`, `knowledge/CATALOG.md`, and each store's `notes.md`, `STORE.md`, `CATALOG.md`, `logistics.md`, `metadata.json`, `browser-routing.md` — are never deleted or emptied by an agent (the one enforced rule; a whole-file write that replaces a note is not refused — every write is committed, so the history keeps the old version): the routes refuse a write, edit or line deletion that would leave one empty, and the PreToolUse guard (`app/ai/system_file_guard.py`) refuses a Bash `rm` / `mv` / `truncate` / `>` on one (or on a directory holding them). Read-modify-write operations take a per-file lock. None of this applies to a person editing in the UI (no `task_id`).
 
@@ -327,7 +422,8 @@ Defined in `app/mcp_server.py`; every tool proxies an HTTP call to the backend. 
 
 | Tool | Purpose |
 |---|---|
-| `vibe_seller_write_workspace_file` / `_append_` / `_edit_` / `vibe_seller_delete_workspace_lines` | Create / add to / change a passage of / drop lines from a shared workspace file (see Agent file operations above) |
+| `vibe_seller_write_workspace_file` / `_append_` / `_edit_` / `vibe_seller_delete_workspace_lines` / `vibe_seller_delete_workspace_file` | Create / add to / change a passage of / drop lines from / delete a shared workspace file (see Agent file operations above) |
+| `vibe_seller_edit_skill` | Fix a skill that is not built-in in place (see Agent file operations above) |
 | `vibe_seller_email_info` / `vibe_seller_send_email` / `vibe_seller_sync_email_now` | The task's own mailboxes (a store task: its store's only): what each can read and send and why not, DB paths; send; force-sync |
 | `vibe_seller_get_schedule_state` / `vibe_seller_set_schedule_state` | Cross-run cursor for scheduled tasks (e.g. email watermark) |
 | `vibe_seller_list_chat_bots` | List configured chat bots (WeCom 企业微信 / DingTalk 钉钉 / Feishu 飞书 / Slack) as `[{id, name, platform, can_send_file, max_message}]`. Webhook URLs and secrets are stripped so nothing secret reaches the LLM. Formerly `vibe_seller_list_wecom_bots` |

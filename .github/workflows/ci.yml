@@ -556,10 +556,12 @@ jobs:
 
       - name: Run E2E tests
         # The suite's own budget, from measured durations: the ordered
-        # suite's critical path is ~31.8 min at p50 and ~35.2 min at each
+        # suite's critical path is ~43.3 min at p50 and ~42.2 min at each
         # test's worst observed duration (tests/unit/test_schedule_sim.py
-        # computes both and pins them inside this number).
-        timeout-minutes: 40
+        # computes both and pins them inside this number). 50 min since
+        # the plan-B knowledge e2e (PR #419) took the p50 path past
+        # the old 40; the owner's decision, on the measured numbers.
+        timeout-minutes: 50
         env:
           API_TIMEOUT_MS: 3000000
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: 1

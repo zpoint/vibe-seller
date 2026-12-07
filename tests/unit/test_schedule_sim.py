@@ -42,6 +42,19 @@ MEASURED: dict[str, tuple[int, int]] = {
     'test_different_stores_fully_independent': (0, 2),
     'test_each_store_reads_its_ads_its_own_way': (608, 496),
     'test_full_pipeline_completes': (0, 4),
+    # The plan-B knowledge e2e (PR #419) — measured on the CI
+    # providers' gateways from LOCAL runs (DeepSeek, MiniMax), not CI
+    # observations; the budget they produced was raised to 50 min by
+    # the owner on that evidence.
+    'test_first_catalog_sync_after_upgrade_tidies_without_losing_knowledge': (
+        195,
+        440,
+    ),
+    'test_promotion_moves_an_every_store_fact_and_the_next_night_is_quiet': (
+        201,
+        204,
+    ),
+    'test_one_sync_tidies_both_case_stores_to_the_design': (271, 171),
     'test_llm_follows_instructions': (13, 0),
     'test_llm_responds': (0, 289),
     # Phase-1-only observations from the 2026-11-10 h5 run (lower
@@ -81,6 +94,7 @@ RECORDED_MARKERS = {
     'test_audit_then_apply_exactly_what_was_approved',
     'test_task_installs_directory',
     'test_url_install_lists_as_imported',
+    'test_first_catalog_sync_after_upgrade_tidies_without_losing_knowledge',
 }
 
 DEFAULT = 30
@@ -228,10 +242,12 @@ def test_the_scheduled_critical_path_matches_the_documented_numbers():
     """The scheduling claim, pinned.
 
     The docstring/report figures are produced by THIS calculation on
-    the recorded suite at the ci.yml width (6 workers): p50 path 1234s
-    (20.6 min) and max-duration path 1405s (23.4 min). Both must fit the CI e2e
-    step budget, read from ci.yml (40 min since the old 32 min was
-    shown too tight by the 4-worker figures 1907s/2112s). A collection
+    the recorded suite at the ci.yml width (6 workers): p50 path 2600s
+    (43.3 min) and max-duration path 2531s (42.2 min). Both must fit the CI e2e
+    step budget, read from ci.yml (50 min since the plan-B knowledge
+    e2e, PR #419, took the p50 path past 40 min on the owner's
+    decision; the 40 was set when 32 min was shown too tight by the
+    4-worker figures 1907s/2112s). A collection
     that differs in shape (platform filters) shifts the absolute
     loads, so what is pinned is the INVARIANT every collection must
     keep plus the marker set, and the exact recorded figures are
@@ -245,5 +261,5 @@ def test_the_scheduled_critical_path_matches_the_documented_numbers():
     assert max(worst) <= step, (
         f'the worst-case path no longer fits {step}s: {worst}'
     )
-    if _e2e_workers() == 6 and p50 == [1234, 976, 1060, 1126, 890, 924]:
-        assert worst == [1405, 934, 921, 947, 842, 768], worst
+    if _e2e_workers() == 6 and p50 == [2600, 1292, 1480, 1455, 1784, 1279]:
+        assert worst == [2531, 825, 967, 845, 1609, 1161], worst

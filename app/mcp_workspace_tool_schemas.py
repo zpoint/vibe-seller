@@ -149,4 +149,65 @@ WORKSPACE_EDIT_TOOLS = [
             'required': ['path', 'line_count', 'ranges'],
         },
     },
+    {
+        'name': 'vibe_seller_delete_workspace_file',
+        'description': (
+            'Delete one knowledge file under stores/ or knowledge/ once '
+            'its passages have moved to the files for their topics. Not a '
+            'directory, not knowledge/project/, and never a system file '
+            '(notes.md, STORE.md, CATALOG.md, logistics.md, '
+            'browser-routing.md, metadata.json). The workspace is '
+            'versioned, so a deleted file can be brought back.'
+        ),
+        'inputSchema': {
+            'type': 'object',
+            'properties': {
+                'path': {
+                    'type': 'string',
+                    'description': (
+                        'Relative path from workspace root '
+                        '(e.g. "stores/my-store/old-topic.md")'
+                    ),
+                },
+            },
+            'required': ['path'],
+        },
+    },
+    {
+        'name': 'vibe_seller_edit_skill',
+        'description': (
+            'Replace one passage in a file of a skill that is not '
+            'built-in (one the user wrote, imported, or got with an '
+            'integration). `old_text` must appear exactly once in the '
+            'file; include enough around it to be unique. Any file may be '
+            'changed, SKILL.md, scripts and requirements.txt included; '
+            "after changing code, run it to show it works (this task's "
+            'copy of the skill changes too). Built-in skills are '
+            'read-only: write what is wrong in the correction file '
+            'knowledge/skills/<skill>.md instead. Each change is '
+            'committed to the workspace history.'
+        ),
+        'inputSchema': {
+            'type': 'object',
+            'properties': {
+                'slug': {'type': 'string', 'description': 'Skill slug'},
+                'path': {
+                    'type': 'string',
+                    'description': (
+                        'File inside the skill, e.g. "SKILL.md" or '
+                        '"scripts/export.py"'
+                    ),
+                },
+                'old_text': {
+                    'type': 'string',
+                    'description': 'The exact text to replace',
+                },
+                'new_text': {
+                    'type': 'string',
+                    'description': 'The text to put in its place',
+                },
+            },
+            'required': ['slug', 'path', 'old_text', 'new_text'],
+        },
+    },
 ]

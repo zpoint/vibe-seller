@@ -456,6 +456,52 @@ def _validate_l3(
     return hard, errors
 
 
+_TABLE_HEADER = '| File | Relevance | Summary |\n|---|---|---|\n'
+
+
+def assemble_store_catalog(root: Path, slug: str, content: str) -> str:
+    """The store catalog a write saves: every L2 row copied verbatim
+    from ``knowledge/CATALOG.md``, then the writer's own rows.
+
+    The L2 half of a store catalog is a copy, and a model making the
+    copy drifts (a row dropped, a Relevance reworded) — while the L2
+    run that just rebuilt ``knowledge/CATALOG.md`` is the authority
+    standing right there. So the writer owes only its own store's
+    rows, and this function puts the shared half in front before
+    :func:`catalog_problems` judges the result: the write gate keeps
+    checking the COMPOSED catalog, so accumulation and completeness
+    stay meaningful. Rows the writer sent for a path the L2 catalog
+    already has are dropped — the shared row wins verbatim. A missing
+    or unparseable L2 catalog composes nothing: the write is judged
+    on the writer's rows alone, as before.
+
+    Pure filesystem/string work; callers on the event loop wrap this
+    in ``asyncio.to_thread``.
+    """
+    l2_rows: list[CatalogRow] = []
+    l2_text = _read_optional(lambda rel: root / rel, 'knowledge/CATALOG.md')
+    if l2_text is not None:
+        try:
+            l2_rows = parse_catalog(l2_text)
+        except ValueError:
+            l2_rows = []
+    rows = parse_catalog(content)
+    l2_paths = {r.path for r in l2_rows}
+    own = [r for r in rows if r.path not in l2_paths]
+    # Whatever the writer put above the table (a title) stays; the
+    # table itself is rebuilt, so nothing after it survives.
+    preamble = []
+    for line in content.splitlines(keepends=True):
+        if line.lstrip().startswith('|'):
+            break
+        preamble.append(line)
+    body = ''.join(
+        f'| {r.path} | {r.relevance} | {r.summary} |\n'
+        for r in [*l2_rows, *own]
+    )
+    return ''.join(preamble) + _TABLE_HEADER + body
+
+
 def canonical_rel(path: str) -> str | None:
     """The workspace-relative spelling of *path*, or None if it escapes.
 

@@ -29,6 +29,7 @@ from app.prompts import (
 )
 from app.task_states import TaskStatus
 from app.ticktick_config import load_dida365_config
+from app.workspace import corrections
 from app.workspace.manager import VIBE_SELLER_DIR
 from app.workspace.upload_tiles import tiles_for
 
@@ -65,40 +66,6 @@ PARALLEL_WORKER_PROMPT = (
 
 
 # ── Context builders ────────────────────────────────────────
-
-
-def detect_language_hint(title: str, description: str | None = None) -> str:
-    """Detect if task text contains Chinese and return a language hint.
-
-    Prose cells in tables (e.g. Recommendation columns) are named
-    explicitly because that is where agents most often drift back to
-    English under context pressure.
-
-    This is an INSTRUCTION, not a check: nothing inspects the language of
-    a submitted result, so no threat of rejection belongs here. A prompt
-    that claims enforcement the server does not perform teaches the agent
-    that the prompt's other claims are negotiable — and this one was
-    never true (no language gate exists in ``set_task_result``). The
-    reason given is the real one: the user wrote the task in that
-    language.
-    """
-    text = title + (description or '')
-    has_chinese = any('\u4e00' <= ch <= '\u9fff' for ch in text)
-    if has_chinese:
-        return (
-            '\n\nIMPORTANT: The user writes in Chinese. Respond in '
-            'Chinese (中文) for ALL prose you produce — plans, results,'
-            ' chat messages, AND prose cells inside tables (e.g. the '
-            'Recommendation column of every audit / analysis table). '
-            'Identifiers, IDs, SKUs, ASINs, verbatim search terms, '
-            'URLs, and metric names (ROAS, ACOS, CTR, CVR, CPC, etc.)'
-            ' stay in their original form. Mixed-language prose reads'
-            ' as a defect to the user who wrote to you in Chinese.\n'
-        )
-    return (
-        '\n\nIMPORTANT: Respond in English for plans, results, and '
-        'messages — the task was written in English.\n'
-    )
 
 
 # -- Platform seller-center URL lookup (parsed once) --
@@ -174,12 +141,12 @@ def build_store_context(
     if is_antidetect(backend):
         ctx = (
             f"You are working on store '{store.name}'.\n"
-            f'Store profile: stores/{slug}/ — read STORE.md, '
-            f'notes.md, logistics.md, browser-routing.md, '
-            f'metadata.json for context. Files you produce (audit '
-            f'reports, plans, captures, scripts, downloads) go to '
-            f'your CWD; stores/{slug}/ holds only knowledge, kept '
-            f'correct as the system prompt describes.\n'
+            f'Store profile: stores/{slug}/ — read STORE.md and '
+            f'notes.md (the rules the user set), then the catalog as '
+            f'Phase 1 describes. Files you produce (audit reports, '
+            f'plans, captures, scripts, downloads) go to your CWD; '
+            f'stores/{slug}/ holds only knowledge, kept correct as the '
+            f'system prompt describes.\n'
             f'\n## BROWSER\n'
             f'Drive the browser by piping Python to the '
             f'`browser-use` CLI via a heredoc (0.13 has no '
@@ -220,25 +187,19 @@ def build_store_context(
             f'browser-use. This bypasses IP isolation and will '
             f'trigger platform security alerts. ALL authenticated '
             f'page access MUST go through browser-use.\n'
-            f'\n## DUAL BROWSER SYSTEM\n'
-            f'- **{browser_name} browser** (default): '
-            f'For seller center URLs\n'
-            f'- **Chrome Auxiliary**: '
-            f'`browser-use --session {slug}-aux` '
-            f'(for everything else)\n'
         )
         ctx += '\n' + DUAL_BROWSER_PROMPT.replace(
             '__BROWSER_NAME__', browser_name
-        )
+        ).replace('{slug}', slug or '{slug}')
     else:
         ctx = (
             f"You are working on store '{store.name}'.\n"
-            f'Store profile: stores/{slug}/ — read STORE.md, '
-            f'notes.md, logistics.md, browser-routing.md, '
-            f'metadata.json for context. Files you produce (audit '
-            f'reports, plans, captures, scripts, downloads) go to '
-            f'your CWD; stores/{slug}/ holds only knowledge, kept '
-            f'correct as the system prompt describes.\n'
+            f'Store profile: stores/{slug}/ — read STORE.md and '
+            f'notes.md (the rules the user set), then the catalog as '
+            f'Phase 1 describes. Files you produce (audit reports, '
+            f'plans, captures, scripts, downloads) go to your CWD; '
+            f'stores/{slug}/ holds only knowledge, kept correct as the '
+            f'system prompt describes.\n'
             f'\n## BROWSER\n'
             f'Drive the browser by piping Python to the '
             f'`browser-use` CLI via a heredoc (0.13 has no '
@@ -319,29 +280,13 @@ def build_store_context(
         if task_country:
             ctx += f', country: {task_country}'
     if backend == 'ziniao':
+        # The auto-fill behaviour and the login flow are shipped
+        # knowledge (knowledge/project/common/ziniao-browser.md), read
+        # when a login page appears — not repeated in every prompt.
         ctx += (
-            '\n\nZINIAO AUTO-FILL: Ziniao auto-fills login '
-            'credentials and OTP codes.\n'
-            'IMPORTANT: a screenshot / page_info() may NOT show '
-            'auto-filled input VALUES — a field can look empty '
-            'even when filled.\n'
-            'Read a field value with '
-            '`js("return document.querySelector(SEL).value")` '
-            'to check whether it was filled (passwords may be '
-            'redacted).\n\n'
-            'Login flow (all inside a `browser-use` heredoc):\n'
-            '1. new_tab(login_url); wait_for_load(); sleep 3 '
-            'for auto-fill\n'
-            '2. capture_screenshot() to see the form\n'
-            '3. js(...) to read the password/OTP field value '
-            '— non-empty means filled\n'
-            '4. If filled, click Sign-in/Submit '
-            '(click_at_xy) — do NOT re-type credentials\n'
-            '5. For OTP/2FA: sleep 5 for Ziniao to fetch the '
-            'code, re-read the value via js(...), then click '
-            'Submit\n'
-            '6. Only ask the user if the value is still empty '
-            'after 10+ seconds'
+            '\n\nZiniao auto-fills saved logins and OTP codes, and a filled '
+            'field can look empty: before any login, read '
+            '`knowledge/project/common/ziniao-browser.md`.'
         )
 
     # Inject bookmarks as initial context.
@@ -360,13 +305,6 @@ def build_store_context(
         )
         for bm in bookmarks[:20]:  # Limit to 20
             ctx += f'- {bm["name"]}: {bm["url"]}\n'
-    elif backend == 'ziniao':
-        ctx += (
-            '\n\nNote: Ziniao bookmarks are encrypted and '
-            'not readable from disk. If you need the seller '
-            'center URL, check the store profile above or '
-            'ask the user.'
-        )
 
     ctx += store_prompt_section(list(mailboxes or []))
 
@@ -388,45 +326,6 @@ async def build_system_context(task: Task) -> str:
     at call sites.
     """
     lines = ['\n\n## System Context']
-
-    # Task control MCP tools (task_id is implicit — do not pass it)
-    lines.append(
-        'Available task control MCP tools '
-        '(operate on the current task automatically):\n'
-        '- `vibe_seller_set_task_error(error)` — '
-        'call when the task could not complete its primary '
-        "objective (e.g. browser won't start, service down, "
-        'page never loads, recovery exhausted). The error '
-        'shows in the UI red banner. Does NOT transition task '
-        'status; after calling, end your session and the '
-        'infrastructure will mark the task FAILED during '
-        'cleanup.\n'
-        '- `vibe_seller_set_task_result(result)` — '
-        'record a final result summary for the user. Use this '
-        'when the text you want to show as the result differs '
-        'from your last chat message (e.g. a structured summary, '
-        'JSON). `result` is the TEXT — when the deliverable is a '
-        'file you wrote, pass `result_file` (its path) instead. '
-        'Deliverable files the user will want to open or download '
-        'go in `files` (workspace paths; never scratch files). '
-        'A markdown report is the answer, not a download: pass it '
-        'as `result_file` and do not also list it in `files`. '
-        'Optional — if you never call this, '
-        'your last assistant message is saved as the result. '
-        'Does NOT mark the task completed; completion is '
-        'automatic when your session ends.\n'
-        '\n'
-        '**Picking the right tool:**\n'
-        '- Success → `vibe_seller_set_task_result(summary)` or '
-        'nothing. Do NOT also call `vibe_seller_set_task_error`.\n'
-        '- Hard failure → `vibe_seller_set_task_error(reason)` '
-        'only. The reason must describe what went wrong, never '
-        'positive phrasing like "completed successfully".\n'
-        '- Partial (collected useful output but the primary '
-        'objective was not achieved) → call BOTH, with '
-        '`vibe_seller_set_task_error` stating what was missing. '
-        'This is the ONLY case where both tools are called.'
-    )
 
     # Task type
     if task.schedule_id:
@@ -494,22 +393,13 @@ async def build_system_context(task: Task) -> str:
             indented = item.replace('\n', '\n  ')
             lines.append(f'- {indented}')
 
-    # Platform capabilities
-    lines.extend([
-        '',
-        'Platform capabilities: browser automation '
-        '(Playwright/Chrome/Ziniao), file operations, '
-        'MCP tools, sub-task creation.',
-        'NOT supported: webhooks, push notifications, '
-        'real-time listeners, cron expressions in agent code.',
-        'IMPORTANT: Authenticated web pages (seller center, '
-        'email providers, admin panels) require JavaScript '
-        'and login cookies. Do NOT use WebFetch or curl — '
-        'store tasks should use browser-use via Bash; '
-        'orchestrator tasks should use their "web" browser for '
-        'public pages and delegate seller-center work to store '
-        'sub-tasks.',
-    ])
+    if not is_store_task:
+        lines.append(
+            'Authenticated pages (seller center, email providers, admin '
+            'panels) need login cookies, so WebFetch and curl cannot read '
+            'them: use your "web" browser for public pages and delegate '
+            'seller-center work to store sub-tasks.'
+        )
 
     # Files the user uploaded to this task (create-time attachments or
     # chat uploads) — surfaced so the agent reads them instead of asking
@@ -711,3 +601,33 @@ def uploaded_files_note(task: Task) -> str:
         'directly (images are product photos; any other file: open it '
         'with the right tool). Do NOT ask for them again:\n' + '\n'.join(lines)
     ) + ('\n\n' + agent_note(model, blind) if blind else '')
+
+
+def knowledge_context() -> str:
+    """Name this install's correction files (app/workspace/corrections).
+
+    Built-in skills and ``knowledge/project/`` are read-only; where one
+    is wrong, the correction lives in a file only the server's mapping
+    names. Listing the files that exist lets a task read the one for a
+    skill it loads, and the naming rule lets it write a new one.
+    Filesystem walk: call off the event loop.
+    """
+    found = corrections.existing(VIBE_SELLER_DIR)
+    builtin = sorted(corrections.builtin_skills(VIBE_SELLER_DIR))
+    lines = [
+        '## Corrections to shipped knowledge',
+        'A built-in skill `<skill>` is corrected in '
+        '`knowledge/skills/<skill>.md`; a `knowledge/project/<path>.md` file '
+        'in `knowledge/skills/project-<path, with / as ->.md`. Any other '
+        'skill is fixed in place with `vibe_seller_edit_skill`.',
+        'Built-in skills: ' + (', '.join(builtin) or '(none)') + '.',
+    ]
+    if found:
+        lines.append('Correction files on this install:')
+        root = VIBE_SELLER_DIR
+        for path, target in sorted(found.items()):
+            what = target.relative_to(root).as_posix()
+            if what.startswith('.claude/skills/'):
+                what = 'skill ' + what.removeprefix('.claude/skills/')
+            lines.append(f'- `{path}` — corrects {what}')
+    return '\n'.join(lines)

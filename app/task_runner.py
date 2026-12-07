@@ -1,3 +1,4 @@
+import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import enum
@@ -19,10 +20,9 @@ from app.models.task import Task
 from app.plugins import registered_prompt_fragments
 from app.prompts import (
     BROWSER_FAILURE_RULES_PROMPT,
-    CATALOG_CLEANUP_PROMPT_L2,
-    CATALOG_CLEANUP_PROMPT_L3,
-    CATALOG_RESTRICTION_PROMPT_L2,
-    CATALOG_RESTRICTION_PROMPT_L3,
+    CATALOG_REORG_PROMPT,
+    CATALOG_TIDY_PROMPT_L2,
+    CATALOG_TIDY_PROMPT_L3,
     DESIGN_SYSTEM_PROMPT,
     DESIGN_SYSTEM_PROMPT_AUTO,
     SCHEDULED_PRETASK_PROMPT,
@@ -36,12 +36,13 @@ from app.task_runner_context import (
     build_all_stores_context,
     build_store_context,
     build_system_context,
-    detect_language_hint,
+    knowledge_context,
     ticktick_context,
 )
 from app.task_states import TaskStatus, assert_transition
 from app.task_title import is_derived_from
 from app.todos import parse_stored
+from app.workspace.knowledge_sync import knowledge_sync
 
 logger = logging.getLogger(__name__)
 
@@ -163,37 +164,45 @@ async def build_system_extra(
     )
     if is_catalog:
         async with async_session() as db:
-            cleanup = await knowledge_contract.needs_cleanup(
+            reorg = await knowledge_contract.needs_cleanup(
                 db, cleanup_scope(task.store_id)
             )
-        # A scope owing the one-time cleanup gets one prompt that says
-        # what this run may write (app/knowledge_contract.py), in place
-        # of the restriction that would forbid it.
         if task.store_id is None:
-            guidance = (
-                CATALOG_CLEANUP_PROMPT_L2
-                if cleanup
-                else CATALOG_RESTRICTION_PROMPT_L2
+            guidance = CATALOG_TIDY_PROMPT_L2
+            recheck = await asyncio.to_thread(
+                knowledge_sync.corrections_to_recheck
             )
+            if recheck:
+                guidance += '\n\nCorrections to re-check: ' + ', '.join(
+                    f'`{p}`' for p in recheck
+                )
         else:
-            guidance = (
-                CATALOG_CLEANUP_PROMPT_L3
-                if cleanup
-                else CATALOG_RESTRICTION_PROMPT_L3
-            )
+            guidance = CATALOG_TIDY_PROMPT_L3
             if store is not None:
                 guidance = guidance.replace('<slug>', store.slug)
+        # Once per scope after an upgrade that changed where knowledge
+        # goes (app/knowledge_contract.py).
+        if reorg:
+            guidance += CATALOG_REORG_PROMPT
     else:
         guidance = ''
     base = base.replace('{workspace_guidance}', guidance)
 
-    # Always same order, always all pieces
+    # Always same order. A catalog run only reads and writes knowledge
+    # files: it gets no browser, mailbox, integration or waiting
+    # sections, and no language hint — no user wrote it or waits on its
+    # reply, and the files it rewrites keep the language they are in.
     parts: list[str] = [base]
-    parts.append(detect_language_hint(task.title, task.description))
-    parts.append(WAITING_INSTRUCTION_PROMPT)
-    parts.append(BROWSER_FAILURE_RULES_PROMPT)
+    if not is_catalog:
+        parts.append(WAITING_INSTRUCTION_PROMPT)
+        parts.append(BROWSER_FAILURE_RULES_PROMPT)
 
-    if store:
+    if store and is_catalog:
+        parts.append(
+            f"You are tidying the knowledge of store '{store.name}' "
+            f'(folder `stores/{store.slug}/`).'
+        )
+    elif store:
         emails = store_emails
         if emails is None:
             async with async_session() as db:
@@ -206,19 +215,21 @@ async def build_system_extra(
                 task_country=task.country,
             )
         )
-    else:
+    elif not is_catalog:
         async with async_session() as db:
             ctx = await build_all_stores_context(db)
         if ctx:
             parts.append(ctx)
 
-    parts.append(ticktick_context())
-    parts.append(prompt_note(await load_prompt_servers()) or '')
+    parts.append(await asyncio.to_thread(knowledge_context))
+    if not is_catalog:
+        parts.append(ticktick_context())
+        parts.append(prompt_note(await load_prompt_servers()) or '')
     parts.append(await build_system_context(task))
 
     # Image-gen breadcrumb — same gate the MCP server uses to hide the
     # tool, so a configured task pays zero extra tokens.
-    if not vision.get_kie_api_key() and not vision.is_fake():
+    if not is_catalog and not vision.get_kie_api_key() and not vision.is_fake():
         parts.append(VISION_SETUP_BREADCRUMB)
 
     # Scheduled-task block: tell the agent it's scheduled and
@@ -290,15 +301,8 @@ async def build_system_extra(
             ' Planned-run fires do NOT prompt the user — if the plan'
             ' itself demands runtime input, fire-time agents must'
             ' park in WAITING.\n'
-            '- **Write the entire plan in the same language the user'
-            ' used in the task title and description.** Match the'
-            " user's language verbatim — headings, bullets, step"
-            ' descriptions, error messages, field names, all of it.'
-            ' The generic language hint earlier in this prompt is a'
-            ' soft nudge; this rule is hard. Do not translate the'
-            " plan into a different language because it's more"
-            ' convenient for you. Mixed-language plans are also'
-            ' wrong.'
+            '- Write the plan in the language the user wrote the'
+            ' task in: it is what they review and approve.'
         )
         # Store-bound schedule: the fire is ONE store-bound task that
         # runs the plan directly. Forbid orchestrator/sub-task spawning

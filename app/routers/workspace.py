@@ -1,5 +1,6 @@
 import asyncio
 import mimetypes
+import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
@@ -28,13 +29,15 @@ from app.schemas.workspace import (
     FileResetRequest,
     FileWriteRequest,
     SkillCreateRequest,
+    SkillFileEditRequest,
     SkillImportUrlRequest,
     SkillSaveRequest,
     StoreProfileCreateRequest,
 )
 from app.uploads import INLINE_SERVE_TYPES
-from app.workspace import agent_files
+from app.workspace import agent_files, corrections
 from app.workspace.catalog_validation import (
+    assemble_store_catalog,
     canonical_rel,
     catalog_problems,
     catalog_rejection,
@@ -183,41 +186,49 @@ async def read_file_raw(
     )
 
 
-async def _cleanup_write_error(
-    db: AsyncSession, task_id: str, path: str, content: str
+async def _agent_write_error(
+    db: AsyncSession,
+    task_id: str,
+    path: str,
+    *,
+    append: bool,
+    delete: bool = False,
 ) -> str | None:
-    """Hold a knowledge-cleanup run to deleting lines in its own tier.
+    """The rules a task's write to knowledge is held to, one round each.
 
-    A catalog-sync task whose scope still owes the one-time cleanup
-    (app/knowledge_contract.py) may rewrite notes — but only its own
-    tier's, and only to remove outdated passages, never to add or
-    reword. Any other writer is unaffected.
+    - A correction file (``knowledge/skills/``) a WRITE creates or
+      extends must name a shipped skill or ``knowledge/project/`` file
+      (app/workspace/corrections.py), so a later task can find it from
+      what it corrects. A DELETE is not name-checked: an orphan
+      correction — its skill was uninstalled — is exactly what the
+      global tidy must be able to remove.
+    - A catalog-sync run writes only its own tier
+      (:func:`app.knowledge_contract.tier_error`): the global run owns
+      ``knowledge/``; a store's run never writes it, except appending
+      to a correction file while its scope still owes the one-time
+      reorganisation.
     """
+    rel = await _rel(path)
+    if not delete:
+        err = await asyncio.to_thread(
+            corrections.name_error, workspace_manager.root, rel
+        )
+        if err:
+            return err
     task = await db.get(Task, task_id)
     if task is None or not task.schedule_id:
         return None
     schedule = await db.get(Schedule, task.schedule_id)
     if not schedule or schedule.staleness_check != StalenessCheck.CATALOG:
         return None
-    if not await knowledge_contract.needs_cleanup(
-        db, knowledge_contract.cleanup_scope(task.store_id)
-    ):
-        return None
     slug = None
     if task.store_id is not None:
         store = await db.get(Store, task.store_id)
         slug = store.slug if store else ''
-    err = knowledge_contract.tier_error(path, slug)
-    if err:
-        return err
-    try:
-        old = await workspace_manager.read_file(path)
-    except (FileNotFoundError, ValueError):
-        return (
-            'This one-time cleanup only removes passages from existing '
-            f'files; {path} does not exist.'
-        )
-    return knowledge_contract.deletion_only_error(old, content)
+    reorg = await knowledge_contract.needs_cleanup(
+        db, knowledge_contract.cleanup_scope(task.store_id)
+    )
+    return knowledge_contract.tier_error(rel, slug, append=append, reorg=reorg)
 
 
 @router.put('/file')
@@ -256,7 +267,7 @@ async def _write_file_locked(
 ):
     try:
         if task_id and not path.endswith('CATALOG.md'):
-            err = await _cleanup_write_error(db, task_id, path, body.content)
+            err = await _agent_write_error(db, task_id, path, append=False)
             if err:
                 raise ValueError(err)
         if task_id:
@@ -269,6 +280,7 @@ async def _write_file_locked(
         # CATALOG.md that drops a file, breaks the table format,
         # carries another store's rows, or stubs a substantive file is
         # rejected naming the rows to fix. See catalog_validation.
+        content = body.content
         if path.endswith('CATALOG.md'):
             # The tier is decided by the file the write lands on, not by
             # how the caller spelled it: `./stores/<s>/CATALOG.md` and
@@ -280,10 +292,21 @@ async def _write_file_locked(
                     f'{path} cannot be read as a tier catalog: write it as '
                     'knowledge/CATALOG.md or stores/<slug>/CATALOG.md.'
                 )
+            store_catalog = re.fullmatch(r'stores/([^/]+)/CATALOG\.md', rel)
+            if store_catalog:
+                # A store catalog is assembled: the L2 rows are copied
+                # by the server, not the writer, so the copy cannot
+                # drift (catalog_validation.assemble_store_catalog).
+                content = await asyncio.to_thread(
+                    assemble_store_catalog,
+                    workspace_manager.root,
+                    store_catalog.group(1),
+                    content,
+                )
             hard, content_errors = await asyncio.to_thread(
                 catalog_problems,
                 rel,
-                body.content,
+                content,
                 root=workspace_manager.root,
                 resolve_file=workspace_manager.resolve_file,
             )
@@ -298,14 +321,7 @@ async def _write_file_locked(
             # rules had nothing to say about starts a new episode.
             if not content_errors:
                 forget_attempt(writer, gate)
-        await workspace_manager.write_file(path, body.content)
-        # The FILE the write landed on, not the string that asked for it:
-        # a cleanup's shield is only as good as the file it names (see
-        # app/knowledge_contract.note_write).
-        knowledge_contract.note_write(
-            await asyncio.to_thread(workspace_manager.resolve_file, path),
-            task_id,
-        )
+        await workspace_manager.write_file(path, content)
         return {'path': path, 'status': 'ok'}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -325,23 +341,26 @@ def _not_a_catalog(path: str, tool: str) -> None:
 
 
 async def _save_agent_change(
-    db: AsyncSession, path: str, rel: str, new: str, task_id: str | None
+    db: AsyncSession,
+    path: str,
+    rel: str,
+    new: str,
+    task_id: str | None,
+    *,
+    append: bool = False,
 ) -> None:
     """Write a read-modify-write result through every agent rule."""
     if task_id:
         err = agent_files.empty_error(rel, new)
         if err:
             raise HTTPException(status_code=400, detail=err)
-        err = await _cleanup_write_error(db, task_id, path, new)
+        err = await _agent_write_error(db, task_id, path, append=append)
         if err:
             raise HTTPException(status_code=400, detail=err)
     try:
         await workspace_manager.write_file(path, new)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    knowledge_contract.note_write(
-        await asyncio.to_thread(workspace_manager.resolve_file, path), task_id
-    )
 
 
 @router.post('/file/append')
@@ -367,7 +386,7 @@ async def append_file(
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
         new = agent_files.appended(old, body.content)
-        await _save_agent_change(db, path, rel, new, task_id)
+        await _save_agent_change(db, path, rel, new, task_id, append=True)
     return {
         'path': path,
         'status': 'ok',
@@ -473,8 +492,33 @@ async def _delete_lines_locked(
 
 @router.delete('/file')
 async def delete_file(
-    path: str = Query(...), _user: User = Depends(get_current_user)
+    path: str = Query(...),
+    task_id: str | None = Query(None),
+    db: AsyncSession = Depends(get_db),
+    _user: User = Depends(get_current_user),
 ):
+    """Delete a file (the editor), or one knowledge file (an agent).
+
+    An agent (``task_id`` set) deletes one file under ``stores/`` or
+    ``knowledge/`` that it has emptied of meaning — after moving its
+    passages elsewhere — never a directory and never a system file
+    (app/workspace/agent_files.py).
+    """
+    if task_id:
+        rel = await _rel(path)
+        err = agent_files.delete_error(rel)
+        if err is None and await asyncio.to_thread(
+            lambda: (workspace_manager.root / rel).is_dir()
+        ):
+            err = f'`{path}` is a directory: delete files one at a time.'
+        if err is None:
+            # The tier rules still apply to a delete; the correction
+            # NAME rule does not (an orphan correction is deletable).
+            err = await _agent_write_error(
+                db, task_id, path, append=False, delete=True
+            )
+        if err:
+            raise HTTPException(status_code=400, detail=err)
     try:
         await workspace_manager.delete_file(path)
         return {'path': path, 'status': 'deleted'}
@@ -530,6 +574,30 @@ async def save_skill(
             body.replace,
             body.overwrite,
         )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post('/skills/{slug}/edit')
+async def edit_skill_file(
+    slug: str,
+    body: SkillFileEditRequest,
+    task_id: str | None = Query(None),
+    _user: User = Depends(get_current_user),
+):
+    """Replace one passage in a file of a non-built-in skill.
+
+    The agent's fix to a skill that is its user's (own, imported, or an
+    integration's): built-in skills are refused — their corrections
+    live in ``knowledge/skills/``. With ``task_id`` the task's own copy
+    of the skill changes too, so the agent can run the fix at once.
+    """
+    try:
+        return await workspace_manager.edit_skill_file(
+            slug, body.path, body.old_text, body.new_text, task_id
+        )
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 

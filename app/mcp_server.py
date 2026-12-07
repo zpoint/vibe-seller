@@ -334,9 +334,9 @@ async def handle_tool_call(name: str, arguments: dict) -> str:
             )
         elif name == 'vibe_seller_write_workspace_file':
             # The task id lets the server apply the agent rules: a
-            # knowledge-cleanup run's deletion-only edits
-            # (app/knowledge_contract.py) and the system-file rule
-            # (app/workspace/agent_files.py).
+            # catalog run's tier (app/knowledge_contract.py), the
+            # correction-file names (app/workspace/corrections.py) and
+            # the system-file rule (app/workspace/agent_files.py).
             tid = _config['task_id']
             result = await call_api(
                 'PUT',
@@ -364,6 +364,25 @@ async def handle_tool_call(name: str, arguments: dict) -> str:
                     'old_string': arguments['old_string'],
                     'new_string': arguments['new_string'],
                     'replace_all': bool(arguments.get('replace_all')),
+                },
+            )
+        elif name == 'vibe_seller_delete_workspace_file':
+            tid = _config['task_id']
+            result = await call_api(
+                'DELETE',
+                f'/api/workspace/file?path={quote(arguments["path"], safe="/")}'
+                + (f'&task_id={tid}' if tid else ''),
+            )
+        elif name == 'vibe_seller_edit_skill':
+            tid = _config['task_id']
+            result = await call_api(
+                'POST',
+                f'/api/workspace/skills/{quote(arguments["slug"], safe="")}'
+                '/edit' + (f'?task_id={tid}' if tid else ''),
+                {
+                    'path': arguments['path'],
+                    'old_text': arguments['old_text'],
+                    'new_text': arguments['new_text'],
                 },
             )
         elif name == 'vibe_seller_delete_workspace_lines':

@@ -1,4 +1,7 @@
 import posthog from 'posthog-js'
+// Surveys are configured in PostHog and shown on the `survey_eligible`
+// event; external loading is off, so the survey code is bundled.
+import 'posthog-js/dist/surveys'
 
 const POSTHOG_PROJECT_KEY = 'phc_NP0EO5Koq1dWqXEHwR14Po7bVqqtAdWINXiWypKU6H7'
 const POSTHOG_HOST = 'https://t.vibe-sellers.com'

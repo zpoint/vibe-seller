@@ -40,6 +40,22 @@ L3 = (
     '| stores/gate-store/notes.md | | Store-specific notes |\n'
 )
 
+# What the L3 run's model actually writes now: only its own store's
+# rows — the server assembles the L2 rows in front (see
+# catalog_validation.assemble_store_catalog).
+L3_OWN = (
+    HEADER + '| stores/gate-store/STORE.md | | Store profile |\n'
+    '| stores/gate-store/notes.md | | Store-specific notes |\n'
+)
+
+# What that write lands as: the L2 rows verbatim, then the writer's
+# own rows — rendered by the composer (an empty Relevance cell renders
+# with two spaces, the same shape catalog_index.reconcile writes).
+L3_ASSEMBLED = (
+    L2 + '| stores/gate-store/STORE.md |  | Store profile |\n'
+    '| stores/gate-store/notes.md |  | Store-specific notes |\n'
+)
+
 
 def _seed(root):
     """A workspace whose L1 ships one row and one store exists."""
@@ -102,20 +118,50 @@ class TestCatalogGateOnWritePath:
         )
         assert r.status_code == 200, r.text
 
-    async def test_l3_missing_l2_row_is_400_naming_it(
+    async def test_the_server_assembles_the_l2_rows(
         self, admin_client, mock_workspace
     ):
+        """A store catalog is assembled by code: the writer sends only
+        its own store's rows, and the server puts every L2 row — copied
+        verbatim from knowledge/CATALOG.md — in front of them before
+        the gate judges the write. Rows the writer sends for a path the
+        L2 catalog has are dropped: the shared row wins verbatim, so
+        the copy cannot drift."""
         _seed(mock_workspace.root)
         (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(L2)
-        broken = L3.replace(
-            '| knowledge/notes.md | amazon | Shared pricing notes |\n', ''
+        # A "helpful" model that reworded the L2 row and reworded its
+        # Relevance: both are replaced by the shared row verbatim.
+        drifted = (
+            HEADER
+            + '| knowledge/notes.md | amazon, noon | My own summary |\n'
+            + '| stores/gate-store/STORE.md | | Store profile |\n'
+            '| stores/gate-store/notes.md | | Store-specific notes |\n'
         )
         r = await admin_client.put(
             '/api/workspace/file?path=stores/gate-store/CATALOG.md',
-            json={'content': broken},
+            json={'content': drifted},
         )
-        assert r.status_code == 400, r.text
-        assert 'missing L2 row: knowledge/notes.md' in r.json()['detail']
+        assert r.status_code == 200, r.text
+        assert (
+            mock_workspace.root / 'stores' / 'gate-store' / 'CATALOG.md'
+        ).read_text() == L3_ASSEMBLED
+
+    async def test_a_write_without_l2_rows_lands_with_them(
+        self, admin_client, mock_workspace
+    ):
+        """The old contract made the model copy the L2 rows and refused
+        a write that dropped one; the assembly makes the same write
+        land whole — there is nothing left for the model to drop."""
+        _seed(mock_workspace.root)
+        (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(L2)
+        r = await admin_client.put(
+            '/api/workspace/file?path=stores/gate-store/CATALOG.md',
+            json={'content': L3_OWN},
+        )
+        assert r.status_code == 200, r.text
+        assert (
+            mock_workspace.root / 'stores' / 'gate-store' / 'CATALOG.md'
+        ).read_text() == L3_ASSEMBLED
 
     async def test_l3_with_other_store_row_is_400(
         self, admin_client, mock_workspace
@@ -133,16 +179,18 @@ class TestCatalogGateOnWritePath:
     async def test_a_content_rule_is_told_once(
         self, admin_client, mock_workspace
     ):
-        """A catalog missing a row is refused once, naming the row; the
-        same write a second time lands as written."""
+        """A catalog missing one of its OWN rows (the L2 rows are the
+        server's now) is refused once, naming the row; the same write a
+        second time lands as written."""
         _seed(mock_workspace.root)
         (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(L2)
-        partial = L3.replace(
-            '| knowledge/notes.md | amazon | Shared pricing notes |\n', ''
+        partial = L3_OWN.replace(
+            '| stores/gate-store/notes.md | | Store-specific notes |\n', ''
         )
         url = '/api/workspace/file?path=stores/gate-store/CATALOG.md'
         r = await admin_client.put(url, json={'content': partial})
         assert r.status_code == 400, r.text
+        assert 'stores/gate-store/notes.md' in r.json()['detail']
         r = await admin_client.put(url, json={'content': partial})
         assert r.status_code == 200, r.text
 
@@ -155,8 +203,8 @@ class TestCatalogGateOnWritePath:
         again."""
         _seed(mock_workspace.root)
         (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(L2)
-        partial = L3.replace(
-            '| knowledge/notes.md | amazon | Shared pricing notes |\n', ''
+        partial = L3_OWN.replace(
+            '| stores/gate-store/notes.md | | Store-specific notes |\n', ''
         )
         url = '/api/workspace/file?path=stores/gate-store/CATALOG.md'
         r = await admin_client.put(url, json={'content': partial})
@@ -164,7 +212,7 @@ class TestCatalogGateOnWritePath:
         for _ in range(2):
             r = await admin_client.put(url, json={'content': partial})
             assert r.status_code == 200, r.text
-        r = await admin_client.put(url, json={'content': L3})
+        r = await admin_client.put(url, json={'content': L3_OWN})
         assert r.status_code == 200, r.text
         r = await admin_client.put(url, json={'content': partial})
         assert r.status_code == 400, r.text
@@ -249,8 +297,8 @@ class TestSpellingDoesNotChooseTheGate:
         alternated spellings over and over."""
         _seed(mock_workspace.root)
         (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(L2)
-        partial = L3.replace(
-            '| knowledge/notes.md | amazon | Shared pricing notes |\n', ''
+        partial = L3_OWN.replace(
+            '| stores/gate-store/notes.md | | Store-specific notes |\n', ''
         )
         r = await admin_client.put(
             '/api/workspace/file?path=./stores/gate-store/CATALOG.md',

@@ -81,3 +81,50 @@ async def test_store_deleted_during_l2_gets_no_task(maker):
         stores = (await db.execute(select(Task.store_id))).scalars().all()
     assert stores == ['store-keep']
     assert [c.args[1] for c in submit.await_args_list] == ['store-keep']
+
+
+async def test_catalog_sync_waits_until_an_ai_is_set_up(maker):
+    """An install with no AI set up failed every catalog run on auth,
+    every night (31 failures across 7 trial installs in 30 days). Until
+    the user sets one up, the sync is skipped and says so."""
+    async with maker() as db:
+        db.add(
+            Schedule(
+                id='sched-cat',
+                title='Catalog sync',
+                schedule_type='daily',
+                schedule_time='03:00',
+                phase_mode='two_phase',
+                staleness_check='catalog',
+                is_system=True,
+                created_by='u',
+            )
+        )
+        db.add(Store(id='store-a', name='store-a', browser_backend='chrome'))
+        await db.commit()
+
+    l2_phase = AsyncMock()
+    skipped = []
+    with (
+        patch.object(fanout, 'async_session', maker),
+        patch.object(fanout, '_run_l2_phase', l2_phase),
+        patch.object(
+            fanout.ai_readiness, 'ai_ready', AsyncMock(return_value=False)
+        ),
+        patch.object(
+            fanout,
+            'send_fire_skipped',
+            lambda sid, status, reason='': skipped.append(reason),
+        ),
+        patch.object(
+            fanout, 'resolve_schedule_profile', AsyncMock(return_value='p')
+        ),
+        patch('app.telemetry.send'),
+        patch.object(fanout.event_bus, 'emit', AsyncMock()),
+    ):
+        await fanout.run_fanout_job('sched-cat', 'Catalog sync')
+
+    assert skipped == ['ai_not_ready']
+    l2_phase.assert_not_awaited()
+    async with maker() as db:
+        assert (await db.execute(select(Task))).scalars().all() == []

@@ -448,6 +448,7 @@ def mock_knowledge_sync(monkeypatch):
             *,
             l2_stale=True,
             l3_stale=True,
+            task_id='manual',
         ):
             # Track whether L2 was deleted so catalog_needs_update
             # can reflect the cascading staleness bug.
@@ -455,8 +456,12 @@ def mock_knowledge_sync(monkeypatch):
                 self._l2_rotated = True
             return {}
 
+        def corrections_to_recheck(self) -> list[str]:
+            return []
+
     mock = _Mock()
     monkeypatch.setattr('app.task_runner_auto.knowledge_sync', mock)
+    monkeypatch.setattr('app.task_runner.knowledge_sync', mock)
     monkeypatch.setattr('app.routers.workspace.knowledge_sync', mock)
     monkeypatch.setattr('app.sync.jobs.knowledge_sync', mock)
     return mock
@@ -770,6 +775,9 @@ def mock_workspace(monkeypatch, tmp_path):
     )
     monkeypatch.setattr('app.store_metadata.workspace_manager', mock)
     monkeypatch.setattr('app.task_runner_auto.workspace_manager', mock)
+    monkeypatch.setattr(
+        'app.routers.task_submission.workspace_manager', mock, raising=False
+    )
     monkeypatch.setattr('app.task_runner_exec.workspace_manager', mock)
     monkeypatch.setattr('app.scheduler.finalize_reaper.workspace_manager', mock)
     # The hosted MCP endpoint reads knowledge through the same manager.

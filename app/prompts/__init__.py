@@ -64,63 +64,78 @@ DUAL_BROWSER_PROMPT: str = _load('dual_browser.md')
 TICKTICK_TOOLS_PROMPT: str = _load('ticktick_tools.md')
 WORKSPACE_ASSISTANT_PROMPT: str = _load('workspace_assistant.md')
 VISION_SETUP_BREADCRUMB: str = _load('vision_setup_breadcrumb.md')
-CATALOG_RESTRICTION_PROMPT_L2: str = (
-    'You are regenerating ONLY the L2 global catalog '
-    '(knowledge/CATALOG.md). Do not launch subagents, create '
-    'skills, or write any file other than the catalog, and skip '
-    '"Keeping knowledge correct" below: this run edits nothing '
-    'else.'
-)
-CATALOG_RESTRICTION_PROMPT_L3: str = (
-    'You are regenerating ONLY the L3 store catalog '
-    '(stores/<slug>/CATALOG.md). Do not modify '
-    'knowledge/CATALOG.md, launch subagents, create skills, or '
-    'write any file other than the catalog, and skip "Keeping '
-    'knowledge correct" below: this run edits nothing else.'
-)
 
 
-# Replaces the catalog restriction, once per scope, after an upgrade
-# that changes the harness (app/knowledge_contract.py) — one rule for
-# what this run may write, instead of a "write nothing else" followed
-# by an exception. The server refuses a write in this run that adds or
-# rewords a line, or touches a file outside the tier.
-def _catalog_cleanup_prompt(catalog: str, files: str, also: str) -> str:
+# The nightly tidy (app/knowledge_contract.py): each catalog run first
+# brings its tier in line with "Keeping knowledge correct" — the ONE
+# statement of where knowledge goes — then rebuilds the catalog. No
+# deletion-only rule and no restore: the agent decides, and the
+# workspace history undoes a wrong cut.
+def _tidy_prompt(tier: str, tier_rule: str) -> str:
     return (
-        f'You are regenerating the catalog {catalog}, after a one-time '
-        f'cleanup of the notes it lists. Do not launch subagents{also} '
-        'or create skills; skip "Keeping knowledge correct" below.\n\n'
-        'Cleanup first: this app was upgraded. Notes written before may '
-        'describe how the platform itself checked or reviewed work — a '
-        'review pass or reviewer subagent, what a gate refused, when an '
-        'approval froze, freshness or completeness checks, which file a '
-        'check reads. The skills now describe that behaviour, so these '
-        'descriptions are outdated and mislead later tasks. In this '
-        f"tier's own files — {files} — delete exactly those passages "
-        'and nothing else. Keep store facts, business rules, standards '
-        'the user stated (`key: value` lines), page paths, and UI and '
-        'data gotchas for the marketplaces.\n\n'
-        'Remove them with vibe_seller_delete_workspace_lines — the line '
-        'ranges as numbered when you read the file — rather than '
-        'rewriting it. Only lines in this tier can be removed, and after '
-        'the run the server puts back any file changed some other way. '
-        'Write no other file. Then build the catalog with '
-        'vibe_seller_write_workspace_file, and list in your result each '
-        'file you changed and what you removed.'
+        "You keep this tier's knowledge useful, then rebuild its "
+        f'catalog. This tier: {tier}. Do not launch subagents or create '
+        'skills.\n\n'
+        'Every later task reads these files before it works, so every '
+        'line is paid for by every task. Read each file and bring the '
+        'tier in line with "Keeping knowledge correct" below: each fact '
+        'once, in the file where it belongs, holding only what a task '
+        'needs on its first try. Remove what that section keeps out, and '
+        'anything a skill or `knowledge/project/` file already says — '
+        'only what you can name as one of those; a passage you are '
+        'unsure about stays. Move each passage to the file it belongs '
+        'in, merge duplicates, and shorten long passages without losing '
+        'a fact. A file left with nothing of its own is deleted with '
+        'vibe_seller_delete_workspace_file.\n'
+        f'{tier_rule}\n\n'
+        'You decide what goes. The workspace is versioned, so a wrong '
+        'cut can be undone. List in your result what you moved, merged '
+        'and removed. Then build the catalog as the task describes.'
     )
 
 
-CATALOG_CLEANUP_PROMPT_L2: str = _catalog_cleanup_prompt(
-    'knowledge/CATALOG.md (L2, global)',
-    'files under knowledge/, except knowledge/project/ (read-only)',
-    '',
+CATALOG_TIDY_PROMPT_L2: str = _tidy_prompt(
+    'knowledge/ (knowledge/project/ is shipped and read-only)',
+    '- A correction file named under "Corrections to re-check" below: '
+    'its skill or project file changed since this tier was last tidied. '
+    'Where the shipped file now addresses the same point, it is the '
+    'newer word, so delete that correction; keep the rest.\n'
+    '- A file under `knowledge/skills/` that names no built-in skill or '
+    '`knowledge/project/` file is an orphan its uninstalled skill left '
+    'behind: delete it.\n'
+    '- You are the only run that sees every store. Search `stores/` and '
+    'read on demand — never every store file whole. Start from '
+    "`Bash(\"find -L stores -type f -name '*.md' ! -name CATALOG.md "
+    "! -name '.*'\")` (`-L` is required: stores/ is a symlink in the "
+    'task workspace), then `grep -rn` across stores for platform terms '
+    'that repeat. A fact that holds for every store — the same platform '
+    'fact several stores each learned, or one that every store on that '
+    'platform needs — moves to the file for its topic under '
+    '`knowledge/`. A rule the user set never moves: it stays with its '
+    "store. You never change a store's files; each store's own run "
+    'removes its copy once `knowledge/` states the fact.',
 )
-CATALOG_CLEANUP_PROMPT_L3: str = _catalog_cleanup_prompt(
-    'stores/<slug>/CATALOG.md (L3, this store)',
-    'files under stores/<slug>/; shared knowledge/ files are cleaned '
-    'by the global run, not this one',
-    ', modify anything under knowledge/',
+CATALOG_TIDY_PROMPT_L3: str = _tidy_prompt(
+    'stores/<slug>/',
+    '- `knowledge/` is read-only for this run. A platform fact it '
+    "already states leaves this store's files — the global run "
+    'promoted it there. A rule the user set never leaves this store, '
+    'whatever `knowledge/` or another store says.',
 )
+
+# Added once per scope after an upgrade that changed where knowledge
+# goes (KNOWLEDGE_CONTRACT).
+CATALOG_REORG_PROMPT: str = (
+    '\n\nThis is the first tidy since an upgrade changed where '
+    'knowledge goes. Notes used to collect in one `notes.md` per store; '
+    'split them into topic files now, and tidy as you go: a passage that '
+    'is a run log or a result, or that a skill already says, does not '
+    'move — it goes. A `## Skill follow-ups` entry about a built-in skill '
+    "moves to that skill's correction file (append); one about any other "
+    'skill is fixed in that skill (vibe_seller_edit_skill); an entry the '
+    'skill already covers is dropped.'
+)
+
 
 # The result format both catalog sync prompts point to. One source so
 # the L2/L3 prompts and the server-side gate (catalog_validation)
@@ -128,8 +143,10 @@ CATALOG_CLEANUP_PROMPT_L3: str = _catalog_cleanup_prompt(
 CATALOG_FORMAT_SPEC: str = (
     'Result format: a markdown table with the header row '
     '`| File | Relevance | Summary |` and exactly 3 cells per '
-    'row. Paths are workspace-relative. Convention: copied rows '
-    "first (L1/L2), then the tier's own files.\n"
+    'row. Paths are workspace-relative. In the L2 catalog, copied L1 '
+    "rows come first, then knowledge/'s own files; an L3 run writes "
+    "only its own store's rows — the server puts the L2 rows in "
+    'front when it saves.\n'
     '- Relevance: comma-separated platform tags (e.g. `amazon`, '
     '`noon`) when the file is clearly about those platforms, '
     'else empty. Task prompts treat every row tagged with their '
@@ -145,9 +162,12 @@ CATALOG_FORMAT_SPEC: str = (
 
 # Task descriptions injected by fanout.py for each catalog phase.
 CATALOG_DESC_L2: str = (
-    'Regenerate the L2 global knowledge catalog '
-    '(knowledge/CATALOG.md): one row per shared knowledge file, '
-    'so tasks can navigate knowledge/ without searching.\n'
+    'Two steps, in this order. First tidy the shared knowledge under '
+    'knowledge/ as the system prompt describes (this is the main work: '
+    'every later task reads these files). Then regenerate the L2 global '
+    'knowledge catalog (knowledge/CATALOG.md): one row per shared '
+    'knowledge file, so tasks can navigate knowledge/ without '
+    'searching.\n'
     '\n'
     'Inputs:\n'
     '1. knowledge/project/CATALOG.md (L1, repo-maintained, '
@@ -168,18 +188,18 @@ CATALOG_DESC_L2: str = (
 )
 
 CATALOG_DESC_L3: str = (
-    'Regenerate the L3 store catalog (stores/<slug>/CATALOG.md): '
-    "this store's complete reading list — every L2 row plus the "
-    "store's own files.\n"
+    "Two steps, in this order. First tidy this store's knowledge under "
+    'stores/<slug>/ as the system prompt describes (this is the main '
+    'work: every later task of this store reads these files). Then '
+    'regenerate the L3 store catalog (stores/<slug>/CATALOG.md): this '
+    "store's complete reading list. Write ONLY the rows for this "
+    "store's own files — the server copies every L2 row in front of "
+    'them when it saves, so any L2 rows you write yourself are '
+    'dropped.\n'
     '\n'
-    'Inputs:\n'
-    '1. knowledge/CATALOG.md (L2, just rebuilt by the global '
-    'phase). Copy every row verbatim — path, Relevance, Summary. '
-    'Do not re-derive or filter L2 rows, even ones that look '
-    'odd: L2 is the shared contract L3 must carry whole.\n'
-    '2. The store\'s files: `Bash("find -L stores/<slug> -type f '
-    "! -name CATALOG.md ! -name '.*'\")` (same `-L` symlink "
-    'rule).\n'
+    'The store\'s files: `Bash("find -L stores/<slug> -type f '
+    "! -name CATALOG.md ! -name '.*'\")` (`-L` is required: stores/ "
+    'is a symlink in the task workspace).\n'
     '\n'
     'Classify found files:\n'
     '- INCLUDE by default: lowercase topic names (notes.md, '

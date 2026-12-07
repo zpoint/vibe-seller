@@ -15,11 +15,14 @@ The tools are CRUD, so a change never has to retype the file:
   says how often it matched);
 - **delete-lines** drops numbered lines (the line count the caller read
   guards against a file that changed since);
-- **write** writes a whole file.
+- **write** writes a whole file;
+- **delete** removes one knowledge file whose passages were moved out.
 
 One rule is enforced (user decision 2026-12-02): the SYSTEM files
 (:data:`SYSTEM_FILE_RE` — the files vibe-seller creates and every task
-relies on) are never deleted by an agent nor left empty. A whole-file
+relies on) are never deleted by an agent nor left empty, and an agent
+deletes only files under ``stores/`` and ``knowledge/``, never a
+directory. A whole-file
 write that replaces a note with something short is NOT refused — an
 agent that insists may overwrite, and every write is committed, so the
 history has the old version. Nothing here applies to a person editing
@@ -86,6 +89,31 @@ def empty_error(path: str, new: str) -> str | None:
     """Refuse leaving a system file empty."""
     if is_system_file(path) and not new.strip():
         return EMPTY_DENY.format(path=normalize(path))
+    return None
+
+
+def delete_error(path: str) -> str | None:
+    """Refuse an agent deleting anything but one knowledge file.
+
+    Knowledge is reorganised by moving passages to the file for their
+    topic; the file left behind may then be deleted. A system file, a
+    path outside ``stores/`` and ``knowledge/`` (the run data under
+    ``store-data/``, the skills, the app's own files) and the shipped
+    ``knowledge/project/`` are never deleted by an agent.
+    """
+    rel = normalize(path)
+    if is_system_file(rel):
+        return (
+            f'`{rel}` is one of the workspace system files: it is never '
+            'deleted. Remove the outdated passages and keep the file.'
+        )
+    if rel.startswith('knowledge/project/') or not (
+        rel.startswith('stores/') or rel.startswith('knowledge/')
+    ):
+        return (
+            f'`{rel}` is not a knowledge file: an agent deletes only files '
+            'under stores/ and knowledge/ (not knowledge/project/).'
+        )
     return None
 
 
