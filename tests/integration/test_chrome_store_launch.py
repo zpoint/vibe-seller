@@ -33,12 +33,6 @@ PROXY_ONLY_HOST = 'vs-proxy-only.test'
 BYPASSED_HOST = 'vs-bypassed.test'
 
 
-def _free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(('127.0.0.1', 0))
-        return s.getsockname()[1]
-
-
 class _Cdp:
     """Minimal browser-level CDP client on the backend's debug port."""
 
@@ -102,17 +96,48 @@ class _Cdp:
         return ''
 
 
+def _held_cdp_socket() -> tuple[socket.socket, int]:
+    """A bound, not-yet-listening socket for the store's CDP mux.
+
+    Production allocates CDP proxy ports bind-before-use and hands the
+    mux the held socket (``proxy_socket`` — see ``proxy_ports``, PR C1).
+    This harness used to probe-then-release with ``_free_port()`` and
+    let the mux bind the number later — the same race ``proxy_ports``
+    was written to kill: ``ChromeBackend.start`` runs its own
+    ``_free_port()`` probe for Chrome's debug port in between, both
+    probes can be handed the SAME released port, Chrome binds it first
+    and the mux's listen then dies with EADDRINUSE (observed in CI).
+    Holding the socket closes the window — the kernel cannot hand a
+    bound port to any other probe — so the collision is impossible by
+    construction.
+    """
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.bind(('127.0.0.1', 0))
+    return s, s.getsockname()[1]
+
+
 @asynccontextmanager
 async def _store_browser(slug: str, **store_config):
     """A headless store browser, started the way the manager starts one
     (``store_config`` is the store's own browser_config)."""
     backend = ChromeBackend()
-    info = await backend.start({
-        **store_config,
-        'proxy_port': _free_port(),
-        'headless': True,
-        'store_slug': slug,
-    })
+    mux_sock, mux_port = _held_cdp_socket()
+    try:
+        info = await backend.start({
+            **store_config,
+            # The mux serves on the held socket; the number only feeds
+            # the backend's own log line and connectivity self-check.
+            'proxy_port': mux_port,
+            'proxy_socket': mux_sock,
+            'headless': True,
+            'store_slug': slug,
+        })
+    except BaseException:
+        # The mux never took the socket over — release our hold.
+        mux_sock.close()
+        raise
+    # From here the mux owns the socket (it serves on it); our
+    # reference must NOT be closed or it would take the listener down.
     try:
         yield info
     finally:
