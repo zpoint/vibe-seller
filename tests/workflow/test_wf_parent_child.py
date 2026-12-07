@@ -160,9 +160,14 @@ class TestParentReopensOnChildResume:
         child_id = r.json()['id']
         await wait_for_task(admin_client, child_id, timeout=10)
 
-        # Parent should be completed
-        resp = await admin_client.get(f'/api/tasks/{parent_id}')
-        assert resp.json()['status'] == 'completed'
+        # Parent should be completed. A finished child wakes the parent,
+        # which queues and runs its wrap-up before it completes — so this
+        # waits for it, as the second completion below does; reading the
+        # status at once raced the wrap-up and saw "queued" on a loaded CI
+        # runner.
+        await wait_for_task(
+            admin_client, parent_id, target='completed', timeout=10
+        )
 
         # Send follow-up to child → child goes RUNNING
         await admin_client.post(
@@ -206,9 +211,11 @@ class TestParentReopensOnChildResume:
         child_id = r.json()['id']
         await wait_for_task(admin_client, child_id, target='failed', timeout=10)
 
-        # Parent completed (all children terminal)
-        resp = await admin_client.get(f'/api/tasks/{parent_id}')
-        assert resp.json()['status'] == 'completed'
+        # Parent completed (all children terminal) — after its wrap-up
+        # runs, so waited for rather than read at once.
+        await wait_for_task(
+            admin_client, parent_id, target='completed', timeout=10
+        )
 
         # Retry the failed child — now succeeds
         install_fake_agent.default_scenario = FakeAgentScenario()
