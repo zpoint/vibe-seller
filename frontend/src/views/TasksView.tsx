@@ -21,7 +21,8 @@ import { SubtaskList } from '../components/SubtaskList'
 import { CreatedSchedules } from '../components/CreatedSchedules'
 import { MobileMenuButton } from '../components/MobileMenuButton'
 import { getUI, hasProgressingTask } from '../taskStates'
-import type { Task, AgentMessage, TodoItem, AuthUser, Profile, Schedule, Store, ConversationItem, StagedAttachment, ScheduleDraft } from '../types'
+import type { Task, AgentMessage, TodoItem, AuthUser, Profile, Schedule, Store, ConversationItem, StagedAttachment } from '../types'
+import type { ScheduleDraftForm } from '../hooks/useScheduleDraftForm'
 import { TaskUsageMeter } from '../components/TaskUsageMeter'
 import { TaskOpenState, TranscriptLoading } from '../components/TaskOpenState'
 import { TaskErrorNote } from '../components/TaskErrorNote'
@@ -110,10 +111,8 @@ export interface TasksViewProps {
   selectedStore: Store | null
   stores: Store[]
   onOpenSettings?: (tab: SettingsTab, anchor?: string) => void
-  onOpenScheduleDraft?: (taskId: string, draft: ScheduleDraft) => void
-  onViewSchedule?: (draft: ScheduleDraft) => void
-  /** Open a schedule in its own scope (store or All Stores). */
-  onOpenSchedule?: (scheduleId: string) => void
+  /** The create form a chat draft opens, and opening a schedule by id. */
+  scheduleDraftForm?: ScheduleDraftForm
 }
 
 export function TasksView({
@@ -179,9 +178,7 @@ export function TasksView({
   selectedStore,
   stores,
   onOpenSettings,
-  onOpenScheduleDraft,
-  onViewSchedule,
-  onOpenSchedule,
+  scheduleDraftForm,
 }: TasksViewProps) {
 
   const { t } = useTranslation()
@@ -507,7 +504,7 @@ export function TasksView({
                   <AdsAuthTaskNote storeId={adsNoteStore} onOpenSettings={onOpenSettings} />
                 )}
                 <SubtaskList parentTaskId={selectedTask.id} parentStatus={selectedTask.status} onSelect={selectTask} stores={stores} />
-                <CreatedSchedules taskId={selectedTask.id} schedules={schedules} stores={stores} getScheduleBadge={getScheduleBadge} onOpen={sc => onOpenSchedule ? onOpenSchedule(sc.id) : selectSchedule(sc)} />
+                <CreatedSchedules taskId={selectedTask.id} schedules={schedules} stores={stores} getScheduleBadge={getScheduleBadge} onOpen={sc => scheduleDraftForm ? scheduleDraftForm.openSchedule(sc.id) : selectSchedule(sc)} />
                 <div className="mt-2 flex gap-2 flex-wrap">
                   {getUI(selectedTask.status).isActive && (
                     <span className="text-xs text-indigo-600 animate-pulse self-center">
@@ -644,8 +641,8 @@ export function TasksView({
                   questionBannerRef={questionBannerRef}
                   isActive={isActive} userNearBottom={userNearBottom}
                   onOpenSettings={onOpenSettings}
-                  onOpenScheduleDraft={d => onOpenScheduleDraft?.(selectedTask.id, d)}
-                  onViewSchedule={onViewSchedule}
+                  onOpenScheduleDraft={d => scheduleDraftForm?.open(selectedTask.id, d)}
+                  onViewSchedule={d => { if (d.schedule_id) scheduleDraftForm?.openSchedule(d.schedule_id) }}
                 />
               )}
 
@@ -762,6 +759,7 @@ export function TasksView({
           }}
         />
       )}
+      {scheduleDraftForm?.element}
     </>
   )
 }
