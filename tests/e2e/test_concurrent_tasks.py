@@ -149,7 +149,7 @@ def assert_interleaved(id_a: str, id_b: str):
     log_path = server_log_path()
     prefix_a, prefix_b = id_a[:8], id_b[:8]
     entries: list[str] = []
-    for line in log_path.read_text().splitlines():
+    for line in log_path.read_text(encoding='utf-8').splitlines():
         if f'AGENT_DEBUG [{prefix_a}]' in line:
             entries.append('A')
         elif f'AGENT_DEBUG [{prefix_b}]' in line:

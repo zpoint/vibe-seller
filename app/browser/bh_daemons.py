@@ -76,7 +76,7 @@ def iter_pidfiles() -> Iterator[tuple[str, int | None, Path, Path]]:
             bu_name = pf.name[len('bu-') : -len('.pid')]
             sock = pf.with_suffix('.sock')
             try:
-                pid = parse_pid_record(pf.read_text())
+                pid = parse_pid_record(pf.read_text(encoding='utf-8'))
             except OSError:
                 pid = None
             yield bu_name, pid, pf, sock

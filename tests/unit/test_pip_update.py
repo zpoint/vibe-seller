@@ -91,7 +91,7 @@ class TestPrefetchInterpreter:
         prefix = tmp_path / 'toolvenv'
         prefix.mkdir()
         real = tmp_path / 'uv-python'
-        real.write_text('')
+        real.write_text('', encoding='utf-8')
         monkeypatch.setattr(pu.sys, 'platform', 'linux')
         monkeypatch.setattr(pu.sys, 'prefix', str(prefix))
         monkeypatch.setattr(pu.sys, '_base_executable', str(real))
@@ -104,7 +104,7 @@ class TestPrefetchInterpreter:
         prefix.mkdir()
         base = tmp_path / 'basepy' / 'bin'
         base.mkdir(parents=True)
-        (base / 'python3').write_text('')
+        (base / 'python3').write_text('', encoding='utf-8')
         monkeypatch.setattr(pu.sys, 'platform', 'linux')
         monkeypatch.setattr(pu.sys, 'prefix', str(prefix))
         monkeypatch.setattr(pu.sys, 'base_prefix', str(tmp_path / 'basepy'))
@@ -117,7 +117,7 @@ class TestPrefetchInterpreter:
         prefix = tmp_path / 'venv'
         bin_dir = prefix / 'bin'
         bin_dir.mkdir(parents=True)
-        (bin_dir / 'python3').write_text('')
+        (bin_dir / 'python3').write_text('', encoding='utf-8')
         monkeypatch.setattr(pu.sys, 'platform', 'linux')
         monkeypatch.setattr(pu.sys, 'prefix', str(prefix))
         monkeypatch.setattr(pu.sys, 'base_prefix', str(prefix))

@@ -23,19 +23,19 @@ class TestGetStructuredSkills:
         builtin = skills_dir / 'skill-a'
         builtin.mkdir(parents=True)
         (builtin / 'SKILL.md').write_text(
-            '---\ndescription: A built-in skill\n---\n# A'
+            '---\ndescription: A built-in skill\n---\n# A', encoding='utf-8'
         )
 
         # Create user skill
         user_skill = skills_dir / 'my-skill'
         user_skill.mkdir(parents=True)
         (user_skill / 'SKILL.md').write_text(
-            '---\ndescription: My custom skill\n---\n# B'
+            '---\ndescription: My custom skill\n---\n# B', encoding='utf-8'
         )
 
         # Write sync_meta marking skill-a as synced (builtin)
         (skills_dir / '.sync_meta.json').write_text(
-            json.dumps({'synced_skills': ['skill-a']})
+            json.dumps({'synced_skills': ['skill-a']}), encoding='utf-8'
         )
 
         # Ensure other dirs exist
@@ -65,13 +65,13 @@ class TestGetStructuredSkills:
 
         skill = skills_dir / 'test-skill'
         skill.mkdir(parents=True)
-        (skill / 'SKILL.md').write_text('# Test')
-        (skill / 'script.py').write_text('print("hi")')
+        (skill / 'SKILL.md').write_text('# Test', encoding='utf-8')
+        (skill / 'script.py').write_text('print("hi")', encoding='utf-8')
 
         # Create .venv dir with some files
         venv = skill / '.venv' / 'lib' / 'python3.11'
         venv.mkdir(parents=True)
-        (venv / 'site.py').write_text('# internal')
+        (venv / 'site.py').write_text('# internal', encoding='utf-8')
 
         (root / 'knowledge').mkdir(parents=True, exist_ok=True)
         (root / 'stores').mkdir(parents=True, exist_ok=True)
@@ -97,16 +97,20 @@ class TestSkillsSyncOverwritesAllFiles:
         # Create a fake package source
         src = tmp_path / 'src' / 'skills' / 'test-skill'
         src.mkdir(parents=True)
-        (src / 'SKILL.md').write_text('# Updated skill')
-        (src / 'config.md').write_text('# Package default config')
-        (src / 'script.py').write_text('print("new")')
+        (src / 'SKILL.md').write_text('# Updated skill', encoding='utf-8')
+        (src / 'config.md').write_text(
+            '# Package default config', encoding='utf-8'
+        )
+        (src / 'script.py').write_text('print("new")', encoding='utf-8')
 
         # Create dest with existing config.md
         dest = tmp_path / 'dest'
         skill_dest = dest / 'test-skill'
         skill_dest.mkdir(parents=True)
-        (skill_dest / 'config.md').write_text('# MY CUSTOM CONFIG')
-        (skill_dest / 'SKILL.md').write_text('# Old skill')
+        (skill_dest / 'config.md').write_text(
+            '# MY CUSTOM CONFIG', encoding='utf-8'
+        )
+        (skill_dest / 'SKILL.md').write_text('# Old skill', encoding='utf-8')
 
         mgr = SkillsSyncManager()
         mgr._dest_dir = dest
@@ -126,10 +130,14 @@ class TestSkillsSyncOverwritesAllFiles:
         # Skills no longer use config.md (seller info goes to stores/).
 
         # SKILL.md should be updated
-        assert (skill_dest / 'SKILL.md').read_text() == '# Updated skill'
+        assert (skill_dest / 'SKILL.md').read_text(
+            encoding='utf-8'
+        ) == '# Updated skill'
 
         # script.py should be copied
-        assert (skill_dest / 'script.py').read_text() == 'print("new")'
+        assert (skill_dest / 'script.py').read_text(
+            encoding='utf-8'
+        ) == 'print("new")'
 
 
 class TestSkillsSyncSourcePrecedence:
@@ -143,11 +151,11 @@ class TestSkillsSyncSourcePrecedence:
         # not silently shadow a core skill.
         core = tmp_path / 'core' / 'skills' / 'dup'
         core.mkdir(parents=True)
-        (core / 'SKILL.md').write_text('# CORE dup')
+        (core / 'SKILL.md').write_text('# CORE dup', encoding='utf-8')
 
         plugin = tmp_path / 'plugin-skills' / 'dup'
         plugin.mkdir(parents=True)
-        (plugin / 'SKILL.md').write_text('# PLUGIN dup')
+        (plugin / 'SKILL.md').write_text('# PLUGIN dup', encoding='utf-8')
 
         dest = tmp_path / 'dest'
         dest.mkdir(parents=True)
@@ -164,7 +172,9 @@ class TestSkillsSyncSourcePrecedence:
 
         await mgr.fetch()
 
-        assert (dest / 'dup' / 'SKILL.md').read_text() == '# CORE dup'
+        assert (dest / 'dup' / 'SKILL.md').read_text(
+            encoding='utf-8'
+        ) == '# CORE dup'
 
 
 class TestSkillsSyncNoConfigAutoInit:
@@ -177,8 +187,8 @@ class TestSkillsSyncNoConfigAutoInit:
         config.md is not auto-created (skills use stores/ for seller info)."""
         src = tmp_path / 'src' / 'skills' / 'test-skill'
         src.mkdir(parents=True)
-        (src / 'SKILL.md').write_text('# Skill')
-        (src / 'script.py').write_text('print("hi")')
+        (src / 'SKILL.md').write_text('# Skill', encoding='utf-8')
+        (src / 'script.py').write_text('print("hi")', encoding='utf-8')
 
         dest = tmp_path / 'dest'
         dest.mkdir(parents=True)
@@ -252,7 +262,9 @@ class TestLockfile:
         root.mkdir()
         skills_dir = root / '.claude' / 'skills'
         skills_dir.mkdir(parents=True)
-        (skills_dir / 'skills.lock.json').write_text('NOT JSON!')
+        (skills_dir / 'skills.lock.json').write_text(
+            'NOT JSON!', encoding='utf-8'
+        )
         (root / '.git').mkdir()
         mgr = WorkspaceManager(root)
         result = mgr._read_lockfile()
@@ -270,7 +282,9 @@ class TestGetStructuredImported:
         # Create user skill
         skill = skills_dir / 'remote-skill'
         skill.mkdir(parents=True)
-        (skill / 'SKILL.md').write_text('---\ndescription: Remote\n---\n# R')
+        (skill / 'SKILL.md').write_text(
+            '---\ndescription: Remote\n---\n# R', encoding='utf-8'
+        )
 
         # Write lockfile marking it as imported
         lockfile = {
@@ -283,7 +297,9 @@ class TestGetStructuredImported:
                 },
             },
         }
-        (skills_dir / 'skills.lock.json').write_text(json.dumps(lockfile))
+        (skills_dir / 'skills.lock.json').write_text(
+            json.dumps(lockfile), encoding='utf-8'
+        )
 
         (root / 'knowledge').mkdir(parents=True, exist_ok=True)
         (root / 'stores').mkdir(parents=True, exist_ok=True)
@@ -307,7 +323,7 @@ class TestDeleteSkill:
         skills_dir = root / '.claude' / 'skills'
         skill = skills_dir / 'to-delete'
         skill.mkdir(parents=True)
-        (skill / 'SKILL.md').write_text('# Delete me')
+        (skill / 'SKILL.md').write_text('# Delete me', encoding='utf-8')
         (root / '.git').mkdir()
 
         mgr = WorkspaceManager(root)

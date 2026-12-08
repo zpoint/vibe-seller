@@ -1,4 +1,5 @@
 import asyncio
+import base64
 from datetime import UTC, datetime, timedelta
 import json
 import logging
@@ -93,6 +94,45 @@ def _tasks_with_creator(
     return out
 
 
+# ── the listing cursor (one encoding, both halves of the contract) ──
+#
+# Opaque on the wire (base64 of the [created_at, id] pair) so callers
+# treat it as a token, not a query they can hand-edit. Decode failures
+# are the caller's to fix, so they raise a 400 that names the problem
+# instead of silently paging from the top.
+
+_CURSOR_ENCODING = 'utf-8'
+
+
+def encode_task_cursor(created_at: str, task_id: str) -> str:
+    """The continue-after token for one row of a newest-first list."""
+    payload = json.dumps([created_at, task_id])
+    return base64.b64encode(payload.encode(_CURSOR_ENCODING)).decode('ascii')
+
+
+def decode_task_cursor(cursor: str) -> tuple[str, str]:
+    """The ``(created_at, id)`` a cursor continues after.
+
+    Raises HTTP 400 with an actionable message on anything that is
+    not a cursor this server minted.
+    """
+    try:
+        payload = base64.b64decode(cursor, validate=True).decode(
+            _CURSOR_ENCODING
+        )
+        pair = json.loads(payload)
+        created_at, task_id = pair
+        if not isinstance(created_at, str) or not isinstance(task_id, str):
+            raise ValueError('not a pair of strings')
+    except (ValueError, TypeError, UnicodeDecodeError) as exc:
+        raise HTTPException(
+            status_code=400,
+            detail='Invalid cursor — pass back the next_cursor value '
+            'exactly as a previous page returned it',
+        ) from exc
+    return created_at, task_id
+
+
 @router.get('/mine/active')
 async def my_active_task_count(
     db: AsyncSession = Depends(get_db),
@@ -124,6 +164,7 @@ async def list_tasks(
     include_archived: bool = True,
     status: str | None = None,
     limit: int | None = None,
+    cursor: str | None = None,
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ):
@@ -134,8 +175,26 @@ async def list_tasks(
     layer so both callers run the same query — a filter that only the
     MCP path had would be a second definition of "which tasks are
     these".
+
+    ``cursor`` is the stable way to continue a listing: an opaque
+    encoding of the last row's ``(created_at, id)`` from a previous
+    page. OFFSET paging on a newest-first list is unstable — a task
+    created between two pages shifts every row (duplicates on one
+    page, skips on the next) — while a keyset cursor names the row to
+    continue AFTER, which new rows cannot move. The web UI does not
+    page (it loads the newest window), so only the MCP tool sends a
+    cursor; both callers share this one query either way.
     """
-    q = select(Task).order_by(Task.created_at.desc())
+    q = select(Task).order_by(Task.created_at.desc(), Task.id.desc())
+    if cursor:
+        after = decode_task_cursor(cursor)
+        # Keyset: strictly below the cursor's row in the sort order
+        # (created_at desc, then id desc as the tiebreaker — bulk
+        # creation can share a timestamp to the microsecond).
+        q = q.where(
+            (Task.created_at < after[0])
+            | ((Task.created_at == after[0]) & (Task.id < after[1]))
+        )
     if store_id == '__none__':
         q = q.where(Task.store_id.is_(None))
     elif store_id:

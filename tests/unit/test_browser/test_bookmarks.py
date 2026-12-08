@@ -43,7 +43,7 @@ def _write_bookmarks(profile_root: Path, slug: str, items: list[dict]) -> None:
             },
         },
     }
-    target.write_text(json.dumps(payload))
+    target.write_text(json.dumps(payload), encoding='utf-8')
 
 
 @pytest.fixture

@@ -33,7 +33,7 @@ def read_server_pid(path: Path, alive: Callable[[int], bool]) -> int | None:
     if not path.exists():
         return None
     try:
-        pid = int(path.read_text().strip())
+        pid = int(path.read_text(encoding='utf-8').strip())
         written_at = path.stat().st_mtime
     except (ValueError, OSError):
         return None

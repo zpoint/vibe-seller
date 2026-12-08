@@ -129,7 +129,7 @@ and the reveal endpoint below.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/tasks?store_id=&include_archived=&parent_task_id=&status=&limit=` | List tasks, newest first (filter by store, archived, parent task, or status; `limit` caps the count). `status`/`limit` are the filters the hosted MCP `list_tasks` tool uses — they live in the route so both callers run the same query. |
+| GET | `/api/tasks?store_id=&include_archived=&parent_task_id=&status=&limit=&cursor=` | List tasks, newest first (filter by store, archived, parent task, or status; `limit` caps the count; `cursor` continues after the row a previous page ended on — the opaque token the hosted MCP `list_tasks` tool hands out as `next_cursor`; one that this server did not mint is **400**). `status`/`limit`/`cursor` are what `list_tasks` uses — they live in the route so both callers run the same query. |
 | POST | `/api/tasks` | Create task (`plan_mode` resolves the same for every task: explicit wins, else the user's `plan_mode_default`). Optional `parent_task_id` creates a sub-task: it must carry a `store_id` (400 without) and its parent must be a top-level task (400 — depth is capped at 1, a sub-task cannot spawn). A sub-task created with no explicit `plan_mode` runs auto: the parent's mode already decided review. A parent that is a FANOUT-schedule fire is also refused (400). Task provenance (`source`) is derived server-side from the request context (`subtask` when `parent_task_id` is set, else `ui`) — it is not a request field and any body value is ignored. `title` is optional: when blank it is derived from `description` (first sentence, ≤50 chars) and, if that was lossy, replaced in the background by an AI-generated title on the task's own profile (`task_title` SSE event; skipped if the title changed meanwhile) — see `app/task_title.py`. |
 | GET | `/api/tasks/attention` | `{waiting_tasks: [{task_id, title, store_id, kind, since, deadline}]}`, oldest wait first: tasks that move on only when a person acts. `kind: question` = a question waiting for an answer (live or parked); `kind: reply` = any other wait only a person's message ends. Waits on an outside event, parents waiting on sub-tasks and review-schedule planners are left out. Drives the top "waiting for your reply" banner. Registered before `/api/tasks/{task_id}`. (`tasks_attention.py`) |
 | GET | `/api/tasks/mine/active` | `{count}` of the signed-in user's own tasks still in progress (pending/queued/designing/running). The frontend marks a survey moment (`survey_eligible`) only when it is 0 and the user is browsing, not looking at a task |
@@ -272,12 +272,13 @@ unaffected).
 
 Tools (`tools/call` → `params.name`, `params.arguments`): `list_stores`,
 `list_tasks`, `get_task`, `get_task_log`, `wait_task`, `create_task`,
-`get_pending_questions`, `answer_question`, `review_plan`,
-`image_request`, `send_message`, `stop_task`, `retry_task`,
-`delete_task`, `task_files`, `read_knowledge`, `workspace_file`,
-`manage_skill`, `workspace_assistant`, `list_schedules`,
-`create_schedule`, `update_schedule`, `delete_schedule`,
-`run_schedule`, plus the Settings-page tools (`manage_store`,
+`upload_file`, `get_pending_questions`, `answer_question`,
+`review_plan`, `image_request`, `send_message`, `stop_task`,
+`retry_task`, `delete_task`, `task_files`, `read_knowledge`,
+`workspace_file`, `manage_skill`, `workspace_assistant`,
+`list_schedules`, `create_schedule`, `update_schedule`,
+`delete_schedule`, `run_schedule`, `get_attention`,
+`review_schedule_plan`, plus the Settings-page tools (`manage_store`,
 `browser`, `manage_ziniao_account`, `manage_profile`, `app_settings`,
 `manage_email_account`, `manage_chat_bot`, `manage_ticktick`) — one
 tool per resource with an `action` enum, so the
@@ -289,21 +290,60 @@ records only the platforms and countries it is given: leave them out
 and the store has none (there is no `amazon` / `US` default). Every mutating tool calls the
 REST route handlers, so the task state machine, the plan lifecycle and the
 launch path are the same code the web UI runs. A tool that fails answers
-`isError: true` with the reason, and so do arguments that miss the
-tool's schema (unknown, missing, wrong type or off-enum), so the
-calling model reads what to fix. Only a protocol problem (unknown tool,
-non-object `params` or `arguments`) answers with a JSON-RPC error.
+`isError: true` with the reason. Arguments pass one schema-driven
+normaliser in the dispatcher (`app/agent_mcp/router.py`) before any
+tool runs: unambiguous spellings are coerced to the declared type (a
+number or boolean sent as a string, an integer-valued float, an array
+or object sent as JSON text), a value past a declared `maximum` is
+clamped and the result carries a `notes` entry, and what would change
+meaning (unknown or missing arguments, a type that cannot be coerced,
+an enum miss, a value below a `minimum`) answers `isError` naming the
+argument and the accepted values — see
+[agents.md § How arguments are treated](agents.md#how-arguments-are-treated).
+Only a protocol problem (unknown tool, non-object `params` or
+`arguments`) answers with a JSON-RPC error. Tools carry the MCP
+`readOnlyHint` / `destructiveHint` annotations.
+
+**Paths and paging.** A path argument accepts `\` as a spelling of
+`/` (normalised before the confinement checks, so `..` and absolute
+paths are still refused). Every result, transcript and error text
+leaves with host paths rewritten to workspace-relative / `~` forms
+(`app/agent_mcp/redact.py`; a file's own content and `db_path` values
+are served verbatim). Results are bounded by size as well as count
+(`app/agent_mcp/paging.py`): `list_tasks` pages by an opaque
+`cursor` (`next_cursor`, null on the last page — `GET /api/tasks`
+takes the same `cursor`), `get_task_log` by `offset` /
+`next_offset`, and a text file read (`task_files`, `read_knowledge`,
+`workspace_file`) pages by characters (`offset` plus a page size,
+answering `total_chars` and `next_offset`).
 
 **Task detail, files and attachments.** `get_task_log` pages every
 conversation message of the run, oldest first (offset/limit) — the
 same raw messages the UI's debug mode shows, behind the summaries. `task_files` wraps the task file
-browser (`list` / `read` / `zip_url`): text ≤ 256 KB inline, anything
-else an absolute download URL (a `vst_` bearer works there) plus a
-base64 blob for binaries ≤ 5 MB. `create_task` / `send_message`
-accept `attachments: [{filename, mime_type, content_base64}]` (≤ 10 MB
-each) handed to the same upload routes the UI uses — the deferred
-create → upload → start chain, and the chat staging →
-promote-on-delivery flow respectively.
+browser (`list` — the default action — / `read` / `zip_url`): a text
+file ≤ 2 MB is read in pages; anything else answers a **signed
+download URL** plus a base64 blob for binaries ≤ 5 MB (an image is
+also shown as an MCP image block). A signed URL
+(`app/signed_downloads.py`) carries `uid` / `exp` / `sig` — an HMAC
+over user, task, path and expiry, valid 15 minutes, re-checked
+against the user at download time — so the agent's own shell fetches
+it with no token (a `vst_` bearer still works); the access log masks
+`sig`. Documents are not parsed server-side: the agent downloads and
+reads them with its own tools. `create_task` / `send_message` take
+files two ways, handed to the same upload routes the UI uses (the
+deferred create → upload → start chain, and the chat staging →
+promote-on-delivery flow respectively):
+
+* `attachment_uploads: [upload_id, …]` — **preferred**. `upload_file`
+  (`filename`, `mime_type`, exact `size`) returns a signed single-use
+  `put_url` for `PUT /api/attachment-uploads/{upload_id}`
+  (`app/attachment_uploads.py`, valid 15 minutes, no token needed);
+  the agent's shell uploads the file, so its bytes never pass through
+  the model. At most 10 uploads are pending per user; expired and
+  consumed ones stop counting.
+* `attachments: [{filename, mime_type, content_base64, sha256?}]`
+  (≤ 10 MB each) — base64 inline; a `sha256` that does not match the
+  decoded bytes is refused.
 
 **Image confirm gate.** A task agent's image generation parks on a
 confirm card; `image_request` (get / confirm / cancel) resolves it
@@ -317,7 +357,8 @@ while one is showing.
 `structured`, `store_profile`, `knowledge_sync`, `knowledge_status`,
 `knowledge_meta`) wraps the workspace routes over the roots the UI
 edits (`knowledge/`, `stores/`, `.claude/skills/`) — path confinement
-is enforced up front (no `..`, no backslash, no absolute) with the
+is enforced up front (no `..`, no absolute path; `\` is read as
+`/`) with the
 route's own guard as the second line; writes land in the same
 workspace git history a UI write does. **Workspace commits are
 attributed** (`app/workspace/actor.py`): a commit made while a

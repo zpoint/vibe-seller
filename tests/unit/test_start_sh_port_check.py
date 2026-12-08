@@ -24,7 +24,9 @@ START_SH = Path(__file__).resolve().parents[2] / 'start.sh'
 
 
 def _check_line() -> str:
-    m = re.search(r'^if (lsof [^;]*); then', START_SH.read_text(), re.M)
+    m = re.search(
+        r'^if (lsof [^;]*); then', START_SH.read_text(encoding='utf-8'), re.M
+    )
     assert m, 'start.sh port check not found'
     return m.group(1)
 

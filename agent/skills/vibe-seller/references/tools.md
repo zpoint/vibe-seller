@@ -45,9 +45,10 @@ Call it before creating a task so you do not duplicate work.
 | --- | --- | --- |
 | `store_id` | string | Optional. Restrict to one store. |
 | `status` | string | Optional. One of the statuses above. |
-| `limit` | int | Optional. How many to return; newest first. |
+| `limit` | int | Optional. How many to return; newest first. A page also stops at a size budget — it may hold fewer; follow `next_cursor`. |
+| `cursor` | string | Optional. Continue a previous page: the `next_cursor` it returned. Omit for the newest tasks. Keep the same filters across one listing's pages. |
 
-**Returns.** Task summaries: `id`, `title`, `status`, `store_id`,
+**Returns.** Task summaries (`next_cursor` for paging; null on the last page): `id`, `title`, `status`, `store_id`,
 `created_at`, and a one-line preview of the request.
 
 ## get_task
@@ -79,7 +80,7 @@ loop.
 | Name | Type | Notes |
 | --- | --- | --- |
 | `task_id` | string | Required. |
-| `timeout_seconds` | int | Optional. Roughly 45 by default, capped near 120. |
+| `timeout_seconds` | int | Optional. Roughly 45 by default, capped at 50 (under the ~60 s tool timeout clients enforce); a larger ask is clamped to 50 and the result says so in `notes`. |
 
 **Returns.** `{"task_id", "status", "changed", "timed_out", "reason",
 "client_disconnected", "pending_question"}`. `reason` says **why** it
@@ -113,6 +114,27 @@ while the wait was running — the task is unaffected, it kept going.
 `tool_timeout_sec`). If the call fails on timeout, the task is still
 running; wait again.
 
+## upload_file
+
+**Purpose.** Stage a file for a task or a message WITHOUT passing its
+bytes through the model — the bytes stream from your shell to a
+short-lived signed URL, so nothing retypes them (a model hand-copying
+base64 truncates it; the server then silently stores a corrupt file).
+
+**Arguments.**
+
+| Name | Type | Notes |
+| --- | --- | --- |
+| `filename` | string | Required. The name the task will see. |
+| `mime_type` | string | Required. e.g. `application/pdf`. |
+| `size` | int | Required. The file's EXACT byte size — it is part of the signature; a PUT whose body does not match it is refused. Run `wc -c <file>` if unsure. |
+
+**Returns.** `upload_id`, a signed `put_url`, `expires_at` (~15 min),
+and a ready `curl` line. `PUT` the file to `put_url` from your shell
+(no token needed), then pass the `upload_id` in `attachment_uploads`
+on `create_task` or `send_message`. One PUT per URL; a fresh
+`upload_file` call mints another.
+
 ## create_task
 
 **Purpose.** Start a new task on a store (or, with no store, a general
@@ -129,7 +151,8 @@ one). The task starts on its own — you do not need to "run" it.
 | `profile_id` | string | Optional. Which AI profile runs the task. Omit to use the user's default profile. |
 | `platform` | string | Optional. Marketplace platform code, for the concurrency rules that keep one browser session per platform. |
 | `country` | string | Optional. Marketplace country code, likewise. |
-| `attachments` | array | Optional. Files for the agent to work on: `[{filename, mime_type, content_base64}]`, each up to 10 MB, types png / jpeg / gif / webp / pdf. They land in the task workspace BEFORE the agent starts — the same upload-then-start chain the web UI's create dialog runs. |
+| `attachments` | array | Optional. Files for the agent to work on: `[{filename, mime_type, content_base64, sha256?}]`, each up to 10 MB, types png / jpeg / gif / webp / pdf. They land in the task workspace BEFORE the agent starts — the same upload-then-start chain the web UI's create dialog runs. **When you have a shell, prefer `upload_file` + `attachment_uploads** below — hand-copied base64 corrupts files; if you do send base64, include the `sha256` so a truncated copy is refused instead of stored. |
+| `attachment_uploads` | string[] | Optional. `upload_id`s from `upload_file` (see below) — the shell-friendly, corruption-proof way to attach files. Same landing behavior as `attachments`; both can be combined. |
 
 **Defaults (identical to the web UI).**
 
@@ -216,7 +239,8 @@ work, change direction, or ask for more.
 | `task_id` | string | Required. |
 | `message` | string | Required (unless `attachments` carries the whole message). Plain instruction, as if to a colleague. |
 | `profile_id` | string | Optional. Which AI profile continues the work. Omitted → your default profile, as the web UI does. |
-| `attachments` | array | Optional. Files that reach the agent WITH this message (same `{filename, mime_type, content_base64}` shape and limits as `create_task`) — the chat-bar upload flow: staged until the message is delivered. |
+| `attachments` | array | Optional. Files that reach the agent WITH this message (same `{filename, mime_type, content_base64, sha256?}` shape and limits as `create_task`) — the chat-bar upload flow: staged until the message is delivered. |
+| `attachment_uploads` | string[] | Optional. `upload_id`s from `upload_file` — the preferred shell channel; same delivery behavior. |
 
 **Returns.** `ok`.
 
@@ -310,8 +334,12 @@ store's agents have learned, and what a previous task left behind.
 | `store_id` | string | Optional. Scope the listing to one store. |
 | `section` | string | Optional. Restrict the listing to `knowledge` or `stores`. |
 | `limit` | int | Optional. How many files to list (default 50, max 200). |
+| `offset` | int | Optional. Read: first character of the page (default 0). |
+| `read_limit` | int | Optional. Read: page size in characters (default 8000, max 32000). |
 
-**Returns.** A directory listing, or the contents of one file.
+**Returns.** A directory listing, or one page of a file: `content`,
+`offset`, `total_chars`, `next_offset`. When `next_offset` is not
+null, call again with that `offset` to keep reading.
 
 Read-only. This is not a channel for instructing the store's agent — its
 knowledge is maintained by its own work.
@@ -521,11 +549,12 @@ you cannot explain, "what did it actually do".
 | --- | --- | --- |
 | `task_id` | string | Required. |
 | `offset` | int | Optional. Skip this many messages (default 0). |
-| `limit` | int | Optional. How many messages (default 100, max 500). |
+| `limit` | int | Optional. How many messages (default 100, max 500). A page also stops at a character budget, so it may hold fewer. |
 
 **Returns.** `messages` (each with `id`, `role`, trimmed `content`,
-`created_at`), `messages_total`, `offset` and `truncated` (more messages
-follow this page).
+`created_at`), `messages_total`, `offset`, `next_offset` (how to get
+the next page; null when done — a page may be shorter than `limit`
+because of the size budget) and `truncated`.
 
 ## task_files
 
@@ -537,21 +566,34 @@ images. What the task's file browser shows in the web UI.
 | Name | Type | Notes |
 | --- | --- | --- |
 | `task_id` | string | Required. |
-| `action` | string | Required. `list`, `read` or `zip_url`. |
+| `action` | string | Optional, defaults to `list`. `list`, `read` or `zip_url`. |
 | `path` | string | Required for `read`. File inside the task workspace, relative. |
+| `offset` | int | Optional. `read`: first character of the page (default 0). |
+| `read_limit` | int | Optional. `read`: page size in characters (default 8000, max 32000). |
 
 **Returns.** For `list`: the files (`name`, `size`, `type`,
-`modified_at`). For `read`: a text file up to 256 KB comes back inline
-(`encoding: "text"`); anything else answers with an absolute `url`
-(plus a base64 `blob` for binaries up to 5 MB) — download it from
-there with the same credentials. An image is instead returned as an
+`modified_at`), each with a short-lived SIGNED `url` (plain GET, no
+token; see below). For `read`: one page of the file — `content`,
+`offset`, `total_chars`, `next_offset`; when `next_offset` is not
+null, call again with that `offset` to read the rest. Text files
+are paged as text; **anything else (PDF, docx, xlsx, images) answers
+with an absolute `url` plus a base64 `blob` for binaries up to 5
+MB** — the server does NOT parse documents: download the `url` and
+read it with your own tools. An image is instead returned as an
 **image content block** (`shown_as_image: true`, no `blob`) so you can
 look at it. Over ~3.5 MB it is a downscaled JPEG preview
 (`shown_as_preview: true`) and the original comes as the `blob` when
-under 5 MB; the `url` always serves the original. For `zip_url`: a `url` that serves everything as one ZIP.
+under 5 MB; the `url` always serves the original. For `zip_url`: a
+signed `url` that serves everything as one ZIP.
 
-Paths are relative to the task workspace; `..`, absolute paths and
-backslashes are refused.
+Every `url` this tool returns is SIGNED for a plain GET — your shell
+needs no token — and expires (~15 min; the result says
+`url_expires_at`). An expired URL is refused; call `task_files`
+again for a fresh one.
+
+Paths are relative to the task workspace; `..` and absolute paths are
+refused. A backslash is read as a separator spelling of `/` (Windows
+clients), then the same rules apply.
 
 ## image_request
 
@@ -609,6 +651,8 @@ under `stores/`, skills under `.claude/skills/`.
 | `max_count` | int | Optional for `history`. How many commits (max 200). |
 | `prefix` | string | Optional for `tree`. Only paths under this prefix. |
 | `limit` | int | Optional for `tree`. How many entries (max 500). |
+| `offset` | int | Optional for `read`. First character of the page (default 0). |
+| `read_limit` | int | Optional for `read`. Page size in characters (default 8000, max 32000). |
 | `slug` | string | Required for `store_profile`. The store slug. |
 | `name` | string | Required for `store_profile`. The store name. |
 | `platform` | string | Optional for `store_profile`. |
@@ -616,8 +660,9 @@ under `stores/`, skills under `.claude/skills/`.
 | `backend` | string | Optional for `store_profile`. `chrome` (default) or `ziniao`. |
 
 **Returns.** Per action: a listing (`tree`, with `total` /
-`truncated`), file content (`read`, trimmed past 8000 characters —
-binary files answer with a `url` + `blob` like `task_files`),
+`truncated`), file content (`read`: one page — `content`, `offset`,
+`total_chars`, `next_offset`, same paging as `task_files`; binaries
+answer with a `url` + `blob`),
 `{path, status}` (`write`/`delete`/`reset`), the git log (`history`:
 `sha`, `message`, `date`, `author`), a file at a commit (`version`),
 the grouped view (`structured`), a scaffolded store folder

@@ -16,14 +16,18 @@ TASK = '0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b'
 def _root(tmp_path: Path) -> Path:
     skill = tmp_path / '.claude' / 'skills' / 'my-export'
     (skill / 'scripts').mkdir(parents=True)
-    (skill / 'SKILL.md').write_text('# Export\n\nWait 5 s for the file.\n')
+    (skill / 'SKILL.md').write_text(
+        '# Export\n\nWait 5 s for the file.\n', encoding='utf-8'
+    )
     script = skill / 'scripts' / 'export.py'
-    script.write_text('TIMEOUT = 5\n')
+    script.write_text('TIMEOUT = 5\n', encoding='utf-8')
     script.chmod(0o755)
     (tmp_path / '.claude' / 'skills' / 'review-collect').mkdir()
     copy = tmp_path / 'tasks' / TASK / '.claude' / 'skills' / 'my-export'
     (copy / 'scripts').mkdir(parents=True)
-    (copy / 'scripts' / 'export.py').write_text('TIMEOUT = 5\n')
+    (copy / 'scripts' / 'export.py').write_text(
+        'TIMEOUT = 5\n', encoding='utf-8'
+    )
     return tmp_path
 
 
@@ -33,8 +37,12 @@ def _nested_root(tmp_path: Path) -> Path:
     skill = tmp_path / '.claude' / 'skills' / 'wecom'
     sub = skill / 'message'
     sub.mkdir(parents=True)
-    (skill / 'SKILL.md').write_text('# WeCom\n\nUmbrella skill.\n')
-    (sub / 'SKILL.md').write_text('# Messages\n\nWait 5 s before a send.\n')
+    (skill / 'SKILL.md').write_text(
+        '# WeCom\n\nUmbrella skill.\n', encoding='utf-8'
+    )
+    (sub / 'SKILL.md').write_text(
+        '# Messages\n\nWait 5 s before a send.\n', encoding='utf-8'
+    )
     return tmp_path
 
 
@@ -54,9 +62,9 @@ def test_a_nested_skill_md_is_an_ordinary_file(tmp_path):
         _edit(root, 'wecom', 'message/SKILL.md', '5 s', '30 s')
         == 'message/SKILL.md'
     )
-    assert (
-        root / '.claude/skills/wecom/message/SKILL.md'
-    ).read_text() == '# Messages\n\nWait 30 s before a send.\n'
+    assert (root / '.claude/skills/wecom/message/SKILL.md').read_text(
+        encoding='utf-8'
+    ) == '# Messages\n\nWait 30 s before a send.\n'
     # The root SKILL.md keeps its special spelling.
     assert _edit(root, 'wecom', 'skill.md', 'Umbrella', 'WeCom umbrella') == (
         'SKILL.md'
@@ -67,7 +75,10 @@ def test_a_passage_in_skill_md_is_replaced(tmp_path):
     root = _root(tmp_path)
     assert _edit(root, 'my-export', 'SKILL.md', '5 s', '20 s') == 'SKILL.md'
     md = root / '.claude/skills/my-export/SKILL.md'
-    assert md.read_text() == '# Export\n\nWait 20 s for the file.\n'
+    assert (
+        md.read_text(encoding='utf-8')
+        == '# Export\n\nWait 20 s for the file.\n'
+    )
 
 
 def test_a_script_changes_here_and_in_the_tasks_copy(tmp_path):
@@ -76,8 +87,8 @@ def test_a_script_changes_here_and_in_the_tasks_copy(tmp_path):
     _edit(root, 'my-export', 'scripts/export.py', '= 5', '= 20', TASK)
     shared = root / '.claude/skills/my-export/scripts/export.py'
     copy = root / 'tasks' / TASK / '.claude/skills/my-export/scripts/export.py'
-    assert shared.read_text() == 'TIMEOUT = 20\n'
-    assert copy.read_text() == 'TIMEOUT = 20\n'
+    assert shared.read_text(encoding='utf-8') == 'TIMEOUT = 20\n'
+    assert copy.read_text(encoding='utf-8') == 'TIMEOUT = 20\n'
     assert shared.stat().st_mode & 0o111  # still executable
     assert copy.stat().st_mode & 0o111
 

@@ -69,7 +69,7 @@ def _patch(monkeypatch, tmp_path, env: dict | None = None):
     monkeypatch.setattr(
         mcp_mod,
         'atomic_write_json',
-        lambda path, data: path.write_text(json.dumps(data)),
+        lambda path, data: path.write_text(json.dumps(data), encoding='utf-8'),
     )
     monkeypatch.setattr(mcp_mod, 'create_token', lambda *a: 'fake-token')
     return captured

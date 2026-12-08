@@ -332,10 +332,42 @@ async def _reload(db, store_id) -> Store:
     return store
 
 
+@pytest.fixture
+async def registered(async_db_session):
+    """The precondition every call-path test assumes and no fresh
+    database gives it: this installation already holds an ads key.
+
+    Each test's database is brand new (the engine fixture is
+    function-scoped), so without this row the first ``call`` in a
+    test "registers" — a REAL HTTP POST to the production service
+    whose network outcome silently decided assertions (reproduced:
+    the same test passed with a working proxy and failed with a
+    dead one, answering 400 before the store was written). Tests
+    that fake ``ads_client.call`` without this row were reaching
+    the network on every run, here and in CI.
+
+    ``TestRegistration`` deliberately does NOT use this: its tests
+    pin the registration flow from a clean database (with the
+    ``service`` fixture faking the HTTP).
+    """
+    async_db_session.add(
+        AppSettings(
+            key=ads_client.KEY_KEY,
+            value=encrypt_password('vas_registered_precondition'),
+        )
+    )
+    await async_db_session.commit()
+
+
 class TestUnbind:
     @pytest.fixture
     async def authorized(
-        self, authenticated_client, async_db_session, test_store, answers
+        self,
+        authenticated_client,
+        async_db_session,
+        test_store,
+        answers,
+        registered,
     ):
         _calls, table = answers
         table['/me/stores/'] = {
@@ -400,7 +432,7 @@ class TestUnbind:
         self, authenticated_client, authorized, skill_home
     ):
         skill_home.mkdir(parents=True, exist_ok=True)
-        (skill_home / 'SKILL.md').write_text('# skill')
+        (skill_home / 'SKILL.md').write_text('# skill', encoding='utf-8')
 
         await authenticated_client.post(
             f'/api/ads/stores/{authorized.id}/unbind', json={}
@@ -409,7 +441,13 @@ class TestUnbind:
         assert not skill_home.exists()
 
     async def test_a_member_cannot_revoke(
-        self, authenticated_client, async_db_session, admin, test_store, answers
+        self,
+        authenticated_client,
+        async_db_session,
+        admin,
+        test_store,
+        answers,
+        registered,
     ):
         admin.role = 'user'
         await async_db_session.commit()
@@ -422,7 +460,9 @@ class TestUnbind:
         assert response.status_code == 403
         assert calls == []
 
-    async def test_an_unknown_store_is_404(self, authenticated_client, answers):
+    async def test_an_unknown_store_is_404(
+        self, authenticated_client, answers, registered
+    ):
         calls, _ = answers
         response = await authenticated_client.post(
             '/api/ads/stores/nope/unbind', json={}
@@ -431,7 +471,7 @@ class TestUnbind:
         assert calls == []
 
     async def test_a_service_error_is_reported(
-        self, authenticated_client, test_store, answers
+        self, authenticated_client, test_store, answers, registered
     ):
         _, table = answers
         table['/me/stores/'] = ads_client.AdsServiceError('service is down')
@@ -446,7 +486,12 @@ class TestAuthorizationIsWrittenBack:
     """Amazon's profiles are its own word on where a store is."""
 
     async def test_marketplaces_land_on_platforms_and_countries(
-        self, authenticated_client, async_db_session, test_store, answers
+        self,
+        authenticated_client,
+        async_db_session,
+        test_store,
+        answers,
+        registered,
     ):
         _, table = answers
         table['/me/stores'] = {'stores': _rows(test_store.id, 'SA', 'AE')}
@@ -459,7 +504,12 @@ class TestAuthorizationIsWrittenBack:
         assert json.loads(store.platform_countries) == {'amazon': ['AE', 'SA']}
 
     async def test_an_unauthorized_store_is_left_alone(
-        self, authenticated_client, async_db_session, test_store, answers
+        self,
+        authenticated_client,
+        async_db_session,
+        test_store,
+        answers,
+        registered,
     ):
         _, table = answers
         table['/me/stores'] = {
@@ -473,7 +523,12 @@ class TestAuthorizationIsWrittenBack:
         assert json.loads(store.platform_countries or '{}') == {}
 
     async def test_syncing_again_adds_nothing_twice(
-        self, authenticated_client, async_db_session, test_store, answers
+        self,
+        authenticated_client,
+        async_db_session,
+        test_store,
+        answers,
+        registered,
     ):
         _, table = answers
         table['/me/stores'] = {'stores': _rows(test_store.id, 'SA')}
@@ -513,7 +568,7 @@ class TestOnlyStoresThatExistAreListed:
         ]
 
     async def test_the_sync_lists_local_stores_only(
-        self, authenticated_client, test_store, answers
+        self, authenticated_client, test_store, answers, registered
     ):
         _, table = answers
         table['/me/stores'] = {'stores': self._stale_rows(test_store.id)}
@@ -525,7 +580,7 @@ class TestOnlyStoresThatExistAreListed:
         assert {r['local_id'] for r in listed} == {test_store.id}
 
     async def test_a_row_carries_the_local_name(
-        self, authenticated_client, test_store, answers
+        self, authenticated_client, test_store, answers, registered
     ):
         """The service holds the name it was last sent; a rename here is
         the truth."""
@@ -539,7 +594,7 @@ class TestOnlyStoresThatExistAreListed:
         assert {r['name'] for r in listed} == {test_store.name}
 
     async def test_revoking_lists_local_stores_only(
-        self, authenticated_client, test_store, answers
+        self, authenticated_client, test_store, answers, registered
     ):
         _, table = answers
         table['/me/stores/'] = {'stores': self._stale_rows(test_store.id)}

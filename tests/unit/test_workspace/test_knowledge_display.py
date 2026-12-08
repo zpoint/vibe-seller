@@ -30,7 +30,9 @@ class TestPycacheFiltering:
         proj = root / 'knowledge' / 'project'
 
         # Real knowledge file
-        (proj / 'common' / 'amazon-sites.md').write_text('# Amazon')
+        (proj / 'common' / 'amazon-sites.md').write_text(
+            '# Amazon', encoding='utf-8'
+        )
 
         # __pycache__ junk
         pycache = proj / '__pycache__'
@@ -48,7 +50,7 @@ class TestPycacheFiltering:
         root = _make_workspace(tmp_path)
         knowledge = root / 'knowledge'
 
-        (knowledge / 'notes.md').write_text('# Notes')
+        (knowledge / 'notes.md').write_text('# Notes', encoding='utf-8')
 
         pycache = knowledge / '__pycache__'
         pycache.mkdir()
@@ -68,9 +70,13 @@ class TestMultiLevelPaths:
         root = _make_workspace(tmp_path)
         proj = root / 'knowledge' / 'project'
 
-        (proj / 'README.md').write_text('# README')
-        (proj / 'common' / 'amazon-sites.md').write_text('# Amazon')
-        (proj / 'common' / 'ziniao-browser.md').write_text('# Ziniao')
+        (proj / 'README.md').write_text('# README', encoding='utf-8')
+        (proj / 'common' / 'amazon-sites.md').write_text(
+            '# Amazon', encoding='utf-8'
+        )
+        (proj / 'common' / 'ziniao-browser.md').write_text(
+            '# Ziniao', encoding='utf-8'
+        )
 
         mgr = WorkspaceManager(root)
         result = await mgr.get_structured()
@@ -89,8 +95,10 @@ class TestMultiLevelPaths:
         """
         root = _make_workspace(tmp_path)
         proj = root / 'knowledge' / 'project'
-        (proj / 'common' / 'amazon-sites.md').write_text('# Amazon')
-        (proj / 'CATALOG.md').write_text('# Catalog')
+        (proj / 'common' / 'amazon-sites.md').write_text(
+            '# Amazon', encoding='utf-8'
+        )
+        (proj / 'CATALOG.md').write_text('# Catalog', encoding='utf-8')
 
         mgr = WorkspaceManager(root)
         result = await mgr.get_structured()
@@ -122,7 +130,7 @@ class TestSkillSymlinkReads:
         root = _make_workspace(tmp_path)
         external = tmp_path / 'external' / 'tax-filing'
         external.mkdir(parents=True)
-        (external / 'SKILL.md').write_text('body')
+        (external / 'SKILL.md').write_text('body', encoding='utf-8')
         (root / '.claude' / 'skills' / 'tax-filing').symlink_to(external)
 
         mgr = WorkspaceManager(root)
@@ -138,7 +146,7 @@ class TestSkillSymlinkReads:
         """
         root = _make_workspace(tmp_path)
         secret = tmp_path / 'secret.txt'
-        secret.write_text('should-not-be-readable')
+        secret.write_text('should-not-be-readable', encoding='utf-8')
         (root / 'knowledge' / 'escape').symlink_to(secret)
 
         mgr = WorkspaceManager(root)
@@ -165,8 +173,10 @@ class TestSkillListing:
         root = _make_workspace(tmp_path)
         skill = root / '.claude' / 'skills' / 'tax-filing'
         skill.mkdir(parents=True)
-        (skill / 'SKILL.md').write_text('---\nname: tax-filing\n---\n')
-        (skill / 'cli.py').write_text('print("hi")')
+        (skill / 'SKILL.md').write_text(
+            '---\nname: tax-filing\n---\n', encoding='utf-8'
+        )
+        (skill / 'cli.py').write_text('print("hi")', encoding='utf-8')
         cache = skill / '__pycache__'
         cache.mkdir()
         (cache / 'cli.cpython-313.pyc').write_bytes(b'\x00')
@@ -192,8 +202,12 @@ class TestKnowledgeSplit:
         others to local_knowledge."""
         root = _make_workspace(tmp_path)
 
-        (root / 'knowledge' / 'notes.md').write_text('# Local')
-        (root / 'knowledge' / 'project' / 'README.md').write_text('# Project')
+        (root / 'knowledge' / 'notes.md').write_text(
+            '# Local', encoding='utf-8'
+        )
+        (root / 'knowledge' / 'project' / 'README.md').write_text(
+            '# Project', encoding='utf-8'
+        )
 
         mgr = WorkspaceManager(root)
         result = await mgr.get_structured()

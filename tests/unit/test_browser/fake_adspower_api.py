@@ -25,7 +25,7 @@ _FIXTURES = Path(__file__).resolve().parents[2] / 'fixtures' / 'adspower'
 
 
 def _load(name: str) -> dict:
-    return json.loads((_FIXTURES / f'{name}.json').read_text())
+    return json.loads((_FIXTURES / f'{name}.json').read_text(encoding='utf-8'))
 
 
 def _store(

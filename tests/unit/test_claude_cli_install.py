@@ -39,9 +39,11 @@ def _package(home: Path, *, install_works: bool = True) -> Path:
         f'[ -f "{marker}" ] || {{ echo "claude native binary not installed" >&2;'
         ' exit 1; }\necho "9.9.9 (Claude Code)"\n',
     )
-    (package / 'install.cjs').write_text('// placed by the test\n')
+    (package / 'install.cjs').write_text(
+        '// placed by the test\n', encoding='utf-8'
+    )
     if install_works:
-        (package / 'install-effect').write_text(str(marker))
+        (package / 'install-effect').write_text(str(marker), encoding='utf-8')
     return package
 
 

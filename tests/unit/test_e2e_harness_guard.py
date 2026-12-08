@@ -428,12 +428,12 @@ def _start_sh_build_block() -> str:
 def _builds(tmp_path: Path, env: dict) -> bool:
     """Run the block against a fake checkout; did it call ``pnpm build``?"""
     (tmp_path / 'frontend' / 'node_modules').mkdir(parents=True)
-    (tmp_path / 'frontend' / 'package.json').write_text('{}')
+    (tmp_path / 'frontend' / 'package.json').write_text('{}', encoding='utf-8')
     calls = tmp_path / 'pnpm.calls'
     fake_bin = tmp_path / 'bin'
     fake_bin.mkdir()
     pnpm = fake_bin / 'pnpm'
-    pnpm.write_text(f'#!/bin/sh\necho "$@" >> {calls}\n')
+    pnpm.write_text(f'#!/bin/sh\necho "$@" >> {calls}\n', encoding='utf-8')
     pnpm.chmod(0o755)
     subprocess.run(
         ['bash', '-c', _start_sh_build_block()],
@@ -445,7 +445,7 @@ def _builds(tmp_path: Path, env: dict) -> bool:
         check=True,
         capture_output=True,
     )
-    return calls.exists() and 'build' in calls.read_text()
+    return calls.exists() and 'build' in calls.read_text(encoding='utf-8')
 
 
 def test_an_owned_server_never_rebuilds_the_shared_frontend(
@@ -591,6 +591,7 @@ def test_e2e_helpers_import_without_posix_only_modules():
         capture_output=True,
         text=True,
         check=False,
+        encoding='utf-8',
     )
     assert done.returncode == 0, done.stderr
 
@@ -625,7 +626,7 @@ def test_stopping_an_owned_server_frees_its_port(tmp_path, monkeypatch):
                 break
         time.sleep(0.1)
     monkeypatch.chdir(tmp_path)
-    (tmp_path / f'.pids_{port}').write_text(str(parent.pid))
+    (tmp_path / f'.pids_{port}').write_text(str(parent.pid), encoding='utf-8')
     server = OwnServer(port=port, home=tmp_path / 'home')
     try:
         server.stop()
@@ -668,7 +669,7 @@ def test_a_leaked_owned_server_fails_the_session_end_check(
 
     idle = pick_free_port()
     monkeypatch.chdir(tmp_path)
-    (tmp_path / f'.pids_{idle}').write_text('12345')
+    (tmp_path / f'.pids_{idle}').write_text('12345', encoding='utf-8')
     monkeypatch.setattr(
         own_server, '_STARTED', [OwnServer(port=idle, home=tmp_path)]
     )
@@ -715,7 +716,7 @@ def test_a_port_reused_after_stop_is_not_this_workers_leak(
         mine.stop()
         # Another worker's server now holds the port and its pid file.
         listener.listen()
-        (tmp_path / f'.pids_{port}').write_text('12345')
+        (tmp_path / f'.pids_{port}').write_text('12345', encoding='utf-8')
         own_server.assert_no_owned_server_leaked()
     finally:
         listener.close()
@@ -760,7 +761,7 @@ def test_an_owned_server_finds_the_agent_cli(tmp_path, monkeypatch):
     fails to spawn (observed in CI: "No such file or directory")."""
     cli = tmp_path / 'shared-home' / 'node_modules' / '.bin' / 'claude'
     cli.parent.mkdir(parents=True)
-    cli.write_text('#!/bin/sh\n')
+    cli.write_text('#!/bin/sh\n', encoding='utf-8')
     cli.chmod(0o755)
     monkeypatch.setattr(
         claude_backend_utils, 'resolve_claude_binary', lambda: str(cli)

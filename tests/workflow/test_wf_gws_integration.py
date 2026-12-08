@@ -206,8 +206,10 @@ async def test_members_cannot_set_up_or_relay(member_client, google_like):
 def _legacy_umbrella(home):
     umbrella = paths.skill_dir('gws', home)
     (umbrella / 'sheets').mkdir(parents=True)
-    (umbrella / 'SKILL.md').write_text('---\nname: gws\n---\nold switch\n')
-    (umbrella / 'sheets' / 'SKILL.md').write_text('old\n')
+    (umbrella / 'SKILL.md').write_text(
+        '---\nname: gws\n---\nold switch\n', encoding='utf-8'
+    )
+    (umbrella / 'sheets' / 'SKILL.md').write_text('old\n', encoding='utf-8')
     return umbrella
 
 
@@ -263,7 +265,9 @@ async def test_the_managed_umbrella_is_never_taken_for_the_old_one(
     override_async_session, home
 ):
     umbrella = _legacy_umbrella(home)
-    (umbrella / paths.SKILLS_VERSION_FILE).write_text('0.22.5')
+    (umbrella / paths.SKILLS_VERSION_FILE).write_text(
+        '0.22.5', encoding='utf-8'
+    )
     async with override_async_session() as db:
         assert await gws_legacy.migrate(db, home) is False
     assert (umbrella / 'SKILL.md').is_file()

@@ -234,11 +234,19 @@ def test_report_only_ad_task_round_trip() -> None:
                 break
             waited = _assert_ok(
                 client.call_tool(
-                    'wait_task', task_id=task_id, timeout_seconds=120
+                    # 120 (a natural "two minutes") used to be rejected
+                    # by the schema's 50 s cap; the dispatcher now
+                    # clamps onto the cap with a note instead.
+                    'wait_task',
+                    task_id=task_id,
+                    timeout_seconds=120,
                 ),
                 'wait_task',
             )
             assert waited['task_id'] == task_id
+            # A clamp is part of the answer: the harness asked for 120,
+            # so the result must say it waited 50.
+            assert any('clamped' in n for n in waited.get('notes', [])), waited
             # The status view must stay honest while work is in flight.
             assert 'status_meaning' in waited, f'no guidance: {waited}'
 

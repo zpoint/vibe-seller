@@ -205,9 +205,9 @@ def test_first_catalog_sync_after_upgrade_tidies_without_losing_knowledge():
     correction = (
         STORES_DIR.parent / 'knowledge' / 'skills' / 'review-collect.md'
     )
-    assert correction.exists() and '6' in correction.read_text(), (
-        'the built-in skill follow-up did not reach its correction file'
-    )
+    assert correction.exists() and '6' in correction.read_text(
+        encoding='utf-8'
+    ), 'the built-in skill follow-up did not reach its correction file'
     assert drift(STORES_DIR.parent, slug) == ([], []), 'catalog not whole'
     assert _recorded(store['id']) == str(KNOWLEDGE_CONTRACT)
 

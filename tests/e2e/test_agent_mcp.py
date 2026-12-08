@@ -87,6 +87,7 @@ EXPECTED_TOOLS = {
     'stop_task',
     'task_files',
     'update_schedule',
+    'upload_file',
     'wait_task',
     'workspace_assistant',
     'workspace_file',

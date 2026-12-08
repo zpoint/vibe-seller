@@ -177,7 +177,7 @@ def wait_for_runs(
 
 def test_boot_registers_every_job(fake):
     """The boot log lists what the scheduler owns."""
-    text = log_path().read_text(errors='replace')
+    text = log_path().read_text(errors='replace', encoding='utf-8')
     for name in (
         'skills',
         'knowledge',
@@ -235,7 +235,8 @@ def test_manual_run_and_toggle(fake, log_start):
         off_tick = [
             line
             for line in sync_lines(
-                log_path().read_text(errors='replace'), 'skills'
+                log_path().read_text(errors='replace', encoding='utf-8'),
+                'skills',
             )
             if 'skip=toggle off' in line
         ]

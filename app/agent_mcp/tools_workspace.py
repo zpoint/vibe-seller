@@ -6,14 +6,18 @@ limit; the contract they follow is documented there.
 
 import posixpath
 
+from app.agent_mcp.files import (
+    DEFAULT_PAGE_CHARS,
+    normalise_separators,
+    paged_text,
+)
+from app.agent_mcp.paging import budgeted_page
 from app.agent_mcp.registry import schema, tool
 from app.agent_mcp.support import (
-    MAX_FILE_CHARS,
     McpContext,
     ToolError,
     call_route,
     store_slug_for,
-    trim,
 )
 from app.routers import stores as stores_route
 from app.workspace.manager import workspace_manager
@@ -37,9 +41,12 @@ def _validated_path(raw: object) -> str:
     not just the knowledge base. The contract is enforced BEFORE any
     resolution:
 
-    * no backslash — the path is POSIX-style. On native Windows a
-      ``\\`` is a separator, so ``knowledge/..\\data\\jwt_secret``
-      would pass a ``/``-only ``..`` check and then climb out;
+    * backslashes are normalised to ``/`` first
+      (:func:`app.agent_mcp.files.normalise_separators`) — so a
+      Windows-spelled ``knowledge/..\\data\\jwt_secret`` becomes
+      ``knowledge/../data/jwt_secret`` and is REFUSED by the ``..``
+      rule below, while a plain ``stores\\acme\\notes.md`` reads as
+      the file its caller meant;
     * no absolute path, and
     * no ``..`` segment ANYWHERE — even one that would land back
       inside the allowed roots (``knowledge/a/../b``). From the
@@ -53,8 +60,8 @@ def _validated_path(raw: object) -> str:
     """
     if not isinstance(raw, str) or not raw.strip():
         raise ToolError('path must be a non-empty string')
-    candidate = raw.strip()
-    if '\\' in candidate or candidate.startswith('/'):
+    candidate = normalise_separators(raw)
+    if candidate.startswith('/'):
         raise ToolError(_PATH_RULE)
     if any(part == '..' for part in candidate.split('/')):
         raise ToolError(_PATH_RULE)
@@ -69,6 +76,7 @@ def _validated_path(raw: object) -> str:
     'List the stores configured on this server. Use the store id when '
     'creating a task that must act on a particular store.',
     schema(),
+    annotations={'readOnlyHint': True},
 )
 async def list_stores(ctx: McpContext, args: dict) -> dict:
     stores = await call_route(
@@ -118,7 +126,26 @@ async def list_stores(ctx: McpContext, args: dict) -> dict:
             'maximum': 200,
             'description': 'Maximum number of files to list.',
         },
+        'offset': {
+            'type': 'integer',
+            'minimum': 0,
+            'description': (
+                'read only: first character of the page (default 0).'
+            ),
+        },
+        'read_limit': {
+            'type': 'integer',
+            'minimum': 1,
+            'maximum': 32000,
+            'description': (
+                'read only: page size in characters (default 8000, '
+                'max 32000). The answer states total_chars and '
+                'next_offset — page through them to read a file to '
+                'its end.'
+            ),
+        },
     }),
+    annotations={'readOnlyHint': True},
 )
 async def read_knowledge(ctx: McpContext, args: dict) -> dict:
     path = args.get('path')
@@ -132,15 +159,16 @@ async def read_knowledge(ctx: McpContext, args: dict) -> dict:
             raise ToolError(f'File not found: {path}') from exc
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
-        text, truncated = trim(content, MAX_FILE_CHARS)
-        return {
-            'path': path,
-            'content': text,
-            'truncated': truncated,
-        }
+        # The same paging contract the file tools answer with.
+        return paged_text(
+            path,
+            content,
+            args.get('offset') or 0,
+            args.get('read_limit') or DEFAULT_PAGE_CHARS,
+        )
 
+    # The dispatcher clamps `limit` into the schema's declared range.
     limit = args.get('limit') or 50
-    limit = max(1, min(int(limit), 200))
     tree = await workspace_manager.list_tree()
     files = [
         item
@@ -168,7 +196,14 @@ async def read_knowledge(ctx: McpContext, args: dict) -> dict:
             for item in files
             if str(item.get('path', '')).startswith(prefix)
         ]
-    listed = files[:limit]
+    # The listing is bounded by count AND by the shared page-size
+    # budget (paging.py) — entries are tiny, so at the current limit
+    # cap (200 × ~100 chars) this never fires, but a listing can
+    # never outgrow a client's tool-output limit by construction.
+    listed, _next = budgeted_page(
+        files, 0, limit, lambda item: len(str(item.get('path') or ''))
+    )
+    budget_cut = len(listed) < min(limit, len(files))
     return {
         'files': [
             {
@@ -178,5 +213,15 @@ async def read_knowledge(ctx: McpContext, args: dict) -> dict:
             for item in listed
         ],
         'total': len(files),
-        'truncated': len(files) > limit,
+        'truncated': len(files) > len(listed),
+        **(
+            {
+                'note': (
+                    'page stopped at the size budget — narrow the '
+                    'listing with limit, store_id or section'
+                )
+            }
+            if budget_cut
+            else {}
+        ),
     }

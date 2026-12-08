@@ -31,16 +31,20 @@ pytestmark = pytest.mark.unit
 def _install(root: Path) -> None:
     skills = root / '.claude' / 'skills'
     (skills / 'review-collect').mkdir(parents=True)
-    (skills / 'review-collect' / 'SKILL.md').write_text('# Reviews\n')
+    (skills / 'review-collect' / 'SKILL.md').write_text(
+        '# Reviews\n', encoding='utf-8'
+    )
     (skills / 'my-own').mkdir()
-    (skills / 'my-own' / 'SKILL.md').write_text('# Mine\n')
+    (skills / 'my-own' / 'SKILL.md').write_text('# Mine\n', encoding='utf-8')
     (skills / '.sync_meta.json').write_text(
-        json.dumps({'synced_skills': ['review-collect']})
+        json.dumps({'synced_skills': ['review-collect']}), encoding='utf-8'
     )
     project = root / 'knowledge' / 'project' / 'common'
     project.mkdir(parents=True)
-    (project / 'ziniao-browser.md').write_text('# Ziniao\n')
-    (root / 'knowledge' / 'project' / 'CATALOG.md').write_text('|x|\n')
+    (project / 'ziniao-browser.md').write_text('# Ziniao\n', encoding='utf-8')
+    (root / 'knowledge' / 'project' / 'CATALOG.md').write_text(
+        '|x|\n', encoding='utf-8'
+    )
 
 
 class TestMapping:
@@ -77,7 +81,9 @@ class TestMapping:
         _install(tmp_path)
         fix = tmp_path / 'knowledge/skills/review-collect.md'
         fix.parent.mkdir(parents=True)
-        fix.write_text('- The skill says X; the page shows Y.\n')
+        fix.write_text(
+            '- The skill says X; the page shows Y.\n', encoding='utf-8'
+        )
         skill_md = tmp_path / '.claude/skills/review-collect/SKILL.md'
         # Never checked yet: a new correction is not "changed".
         assert corrections.changed_targets(tmp_path) == []
@@ -85,7 +91,9 @@ class TestMapping:
         assert corrections.changed_targets(tmp_path) == []
         os.utime(skill_md, (1000, 1000))  # same text, older mtime
         assert corrections.changed_targets(tmp_path) == []
-        skill_md.write_text('# Reviews\n\nLoads 10 reviews per click.\n')
+        skill_md.write_text(
+            '# Reviews\n\nLoads 10 reviews per click.\n', encoding='utf-8'
+        )
         os.utime(skill_md, (1000, 1000))  # new text, OLD mtime
         assert corrections.changed_targets(tmp_path) == [
             'knowledge/skills/review-collect.md'
@@ -127,7 +135,9 @@ class TestCatalogBackup:
     def root(self, tmp_path, monkeypatch):
         monkeypatch.setattr(knowledge_sync_module, 'VIBE_SELLER_DIR', tmp_path)
         (tmp_path / 'knowledge').mkdir()
-        (tmp_path / 'knowledge' / 'CATALOG.md').write_text('| old |\n')
+        (tmp_path / 'knowledge' / 'CATALOG.md').write_text(
+            '| old |\n', encoding='utf-8'
+        )
         return tmp_path
 
     def test_a_failed_run_puts_the_catalog_back(self, root):
@@ -137,16 +147,20 @@ class TestCatalogBackup:
         cat = root / 'knowledge' / 'CATALOG.md'
         assert not cat.exists()
         knowledge_sync.restore_catalogs(saved)
-        assert cat.read_text() == '| old |\n'
+        assert cat.read_text(encoding='utf-8') == '| old |\n'
         assert not (root / 'data' / 'catalog-backups' / 't1').exists()
 
     def test_a_completed_run_drops_the_backup(self, root):
         saved = knowledge_sync.rotate_catalogs(
             None, l2_stale=True, l3_stale=False, task_id='t1'
         )
-        (root / 'knowledge' / 'CATALOG.md').write_text('| new |\n')
+        (root / 'knowledge' / 'CATALOG.md').write_text(
+            '| new |\n', encoding='utf-8'
+        )
         knowledge_sync.cleanup_catalog_backups(saved)
-        assert (root / 'knowledge' / 'CATALOG.md').read_text() == '| new |\n'
+        assert (root / 'knowledge' / 'CATALOG.md').read_text(
+            encoding='utf-8'
+        ) == '| new |\n'
         assert not (root / 'data' / 'catalog-backups' / 't1').exists()
 
     def test_a_server_stopped_mid_run_gets_it_back_at_boot(self, root):
@@ -158,13 +172,19 @@ class TestCatalogBackup:
         # ...the process dies here; the next boot:
         restored = knowledge_sync.restore_orphaned_catalogs()
         assert restored == [root / 'knowledge' / 'CATALOG.md']
-        assert (root / 'knowledge' / 'CATALOG.md').read_text() == '| old |\n'
+        assert (root / 'knowledge' / 'CATALOG.md').read_text(
+            encoding='utf-8'
+        ) == '| old |\n'
         assert not list((root / 'data' / 'catalog-backups').iterdir())
 
     def test_a_rebuilt_catalog_is_not_overwritten_at_boot(self, root):
         knowledge_sync.rotate_catalogs(
             None, l2_stale=True, l3_stale=False, task_id='t1'
         )
-        (root / 'knowledge' / 'CATALOG.md').write_text('| new |\n')
+        (root / 'knowledge' / 'CATALOG.md').write_text(
+            '| new |\n', encoding='utf-8'
+        )
         assert knowledge_sync.restore_orphaned_catalogs() == []
-        assert (root / 'knowledge' / 'CATALOG.md').read_text() == '| new |\n'
+        assert (root / 'knowledge' / 'CATALOG.md').read_text(
+            encoding='utf-8'
+        ) == '| new |\n'

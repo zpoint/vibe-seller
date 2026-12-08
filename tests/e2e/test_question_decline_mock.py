@@ -85,5 +85,5 @@ def test_scheduled_run_does_not_wait_on_question(
         check_result=check,
     )
     child = out['ids']['child']
-    log = decline_server.log.read_text(errors='replace')
+    log = decline_server.log.read_text(errors='replace', encoding='utf-8')
     assert f'Task {child[:8]}: AskUserQuestion declined — scheduled run' in log

@@ -34,7 +34,7 @@ def _clear_module_cache():
 def _write_gate(root, skill, name, body):
     d = root / skill / 'gates'
     d.mkdir(parents=True, exist_ok=True)
-    (d / f'{name}.py').write_text(body)
+    (d / f'{name}.py').write_text(body, encoding='utf-8')
     return d / f'{name}.py'
 
 
@@ -94,7 +94,9 @@ def test_loaded_once_ignores_later_file_change(tmp_path):
     first = load_skill_gate('g', tmp_path)
     assert first.check('x') == 'v1:x'
 
-    path.write_text('def check(r, t=None, ru=None): return "v2:" + r\n')
+    path.write_text(
+        'def check(r, t=None, ru=None): return "v2:" + r\n', encoding='utf-8'
+    )
 
     again = load_skill_gate('g', tmp_path)
     assert again is first  # same cached module object, not re-executed

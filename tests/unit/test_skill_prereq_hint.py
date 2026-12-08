@@ -23,7 +23,8 @@ def _write_skill(root, name, requires=None):
     d.mkdir(parents=True)
     req = f'requires: [{", ".join(requires)}]\n' if requires else ''
     (d / 'SKILL.md').write_text(
-        f'---\nname: {name}\ndescription: x\n{req}---\n\n# {name}\n'
+        f'---\nname: {name}\ndescription: x\n{req}---\n\n# {name}\n',
+        encoding='utf-8',
     )
 
 

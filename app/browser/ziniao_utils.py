@@ -29,7 +29,7 @@ def is_wsl() -> bool:
     if not IS_LINUX:
         return False
     try:
-        with open('/proc/version', 'r') as f:
+        with open('/proc/version', 'r', encoding='utf-8') as f:
             version = f.read().lower()
             return 'microsoft' in version or 'wsl' in version
     except Exception:
@@ -50,6 +50,7 @@ def get_ziniao_host() -> str:
                 capture_output=True,
                 text=True,
                 timeout=5,
+                encoding='utf-8',
             )
             if result.returncode != 0:
                 logger.warning(
@@ -273,6 +274,7 @@ def is_ziniao_installed_mac() -> bool:
             capture_output=True,
             text=True,
             timeout=10,
+            encoding='utf-8',
         )
         if result.stdout.strip():
             return True
@@ -311,6 +313,7 @@ def launch_ziniao(client_path: str, socket_port: int) -> None:
             text=True,
             timeout=30,
             env=browser_launch_env(),
+            encoding='utf-8',
         )
         if result.returncode != 0:
             raise RuntimeError(

@@ -27,7 +27,7 @@ SKILL_MD = '---\nname: import-me\ndescription: d\n---\n# import-me\n'
 def _skill_dir(tmp_path):
     d = tmp_path / 'the-skill'
     d.mkdir()
-    (d / 'SKILL.md').write_text(SKILL_MD)
+    (d / 'SKILL.md').write_text(SKILL_MD, encoding='utf-8')
     (d / 'data.bin').write_bytes(b'\x00\x01\x02')
     return d
 

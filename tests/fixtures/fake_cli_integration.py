@@ -200,7 +200,7 @@ class FakeIntegration(CliIntegration):
         if payload != 'good-key':
             raise SetupError('fake_key_invalid', f'bad key {payload!r}')
         self.state.mkdir(parents=True, exist_ok=True)
-        (self.state / 'config').write_text(payload)
+        (self.state / 'config').write_text(payload, encoding='utf-8')
 
     def login_steps(self, status: AuthStatus) -> list[LoginStep]:
         if self.listen:
@@ -234,14 +234,14 @@ class FakeIntegration(CliIntegration):
 
     def approve(self) -> None:
         self.state.mkdir(parents=True, exist_ok=True)
-        (self.state / 'approve').write_text('y')
+        (self.state / 'approve').write_text('y', encoding='utf-8')
 
     def deny(self) -> None:
         self.state.mkdir(parents=True, exist_ok=True)
-        (self.state / 'deny').write_text('y')
+        (self.state / 'deny').write_text('y', encoding='utf-8')
 
     def sign_in(self, user: str = 'Alice') -> None:
         """Skip the login: configured and holding a token."""
         self.state.mkdir(parents=True, exist_ok=True)
-        (self.state / 'config').write_text('app')
-        (self.state / 'token').write_text(user)
+        (self.state / 'config').write_text('app', encoding='utf-8')
+        (self.state / 'token').write_text(user, encoding='utf-8')

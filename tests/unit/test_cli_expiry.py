@@ -142,7 +142,9 @@ def _enabled_umbrella(tmp_path, monkeypatch):
     integ = INTEGRATIONS['wecom']
     vdir = paths.version_dir('wecom', '1.3.4', home)
     vdir.mkdir(parents=True)
-    (vdir / paths.exe_name(integ.binary)).write_text('#!/bin/sh\n')
+    (vdir / paths.exe_name(integ.binary)).write_text(
+        '#!/bin/sh\n', encoding='utf-8'
+    )
     paths.write_manifest('wecom', {'version': '1.3.4'}, home)
     subs = {
         'shared': {'SKILL.md': b'---\nname: wecomcli-shared\n---\n# shared\n'},

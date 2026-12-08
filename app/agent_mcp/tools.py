@@ -34,7 +34,8 @@ limit — this file is the assembly point that makes the imports run):
 * ``support.py`` — the call context and the helpers every adapter
   reaches for.
 * ``tools_tasks.py`` — list/get/wait, questions, plan review,
-  messages, stop, retry.
+  stop, retry.
+* ``tools_task_messages.py`` — ``send_message`` (text and files).
 * ``tools_task_create.py`` — ``create_task`` (with the UI's
   defer-create → upload-attachments → start chain).
 * ``tools_task_files.py`` — ``get_task_log``, ``task_files`` and the
@@ -70,6 +71,7 @@ from app.agent_mcp import (
     tools_stores,  # noqa: F401
     tools_task_create,  # noqa: F401
     tools_task_files,  # noqa: F401
+    tools_task_messages,  # noqa: F401
     tools_tasks,  # noqa: F401
     tools_ticktick,  # noqa: F401
     tools_workspace,  # noqa: F401

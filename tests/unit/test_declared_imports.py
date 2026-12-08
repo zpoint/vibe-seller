@@ -41,7 +41,7 @@ def _imports():
     for path in (ROOT / 'app').rglob('*.py'):
         if SKIP_DIRS & set(path.relative_to(ROOT / 'app').parts):
             continue
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
             if isinstance(node, ast.Import):
                 names = [a.name for a in node.names]
             elif isinstance(node, ast.ImportFrom) and node.level == 0:

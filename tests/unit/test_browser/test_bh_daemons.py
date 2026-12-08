@@ -65,10 +65,10 @@ class TestIterPidfiles:
         self, tmp_path, monkeypatch
     ):
         monkeypatch.setattr('app.browser.bh_daemons.BH_RUNTIME_DIR', tmp_path)
-        (tmp_path / 'bu-store-a1b2c3d4.pid').write_text('111')
+        (tmp_path / 'bu-store-a1b2c3d4.pid').write_text('111', encoding='utf-8')
         (tmp_path / 'bu-store-a1b2c3d4.sock').touch()
         (tmp_path / 'bu-store-aux.pid').write_text(
-            json.dumps({'pid': 222, 'started': 'x'})
+            json.dumps({'pid': 222, 'started': 'x'}), encoding='utf-8'
         )
         got = {name: pid for name, pid, _pf, _sock in iter_pidfiles()}
         assert got == {'store-a1b2c3d4': 111, 'store-aux': 222}
@@ -80,8 +80,8 @@ class TestIterPidfiles:
         legacy = tmp_path / 'legacy'
         current.mkdir()
         legacy.mkdir()
-        (current / 'bu-store-a1b2c3d4.pid').write_text('111')
-        (legacy / 'bu-old-b2c3d4e5.pid').write_text('222')
+        (current / 'bu-store-a1b2c3d4.pid').write_text('111', encoding='utf-8')
+        (legacy / 'bu-old-b2c3d4e5.pid').write_text('222', encoding='utf-8')
         monkeypatch.setattr('app.browser.bh_daemons.BH_RUNTIME_DIR', current)
         monkeypatch.setattr(
             'app.browser.bh_daemons.BH_LEGACY_RUNTIME_DIR', legacy

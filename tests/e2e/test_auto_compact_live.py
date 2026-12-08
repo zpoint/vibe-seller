@@ -77,7 +77,9 @@ def _transcripts(task_id: str) -> list[Path]:
 def _auto_compactions(task_id: str) -> list[dict]:
     found = []
     for path in _transcripts(task_id):
-        for line in path.read_text(errors='replace').splitlines():
+        for line in path.read_text(
+            errors='replace', encoding='utf-8'
+        ).splitlines():
             try:
                 event = json.loads(line)
             except ValueError:

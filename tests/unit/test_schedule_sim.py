@@ -134,6 +134,7 @@ def _collect(extra=()):
         text=True,
         env=env,
         check=True,
+        encoding='utf-8',
     ).stdout
     items, mod, cls = [], None, None
     for ln in out.splitlines():

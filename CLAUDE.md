@@ -338,6 +338,8 @@ There is no post-task reflection turn: the agent keeps `knowledge/` and `stores/
 
 ## Testing
 
+pytest tiers never reach a real downstream service: tests/conftest.py pins or switches off every outbound service URL; a test that needs a service uses its fake.
+
 | Tier | Marker | Time | Scope |
 |------|--------|------|-------|
 | **Unit** | `@pytest.mark.unit` | <10s | Pure logic: models, utils, browser manager, git ops, profile CRUD |

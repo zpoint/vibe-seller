@@ -88,6 +88,7 @@ def _spawn_suspended_proof_child() -> subprocess.Popen:
         stderr=subprocess.PIPE,
         text=True,
         creationflags=task_reaper.win_spawn_creationflags(),
+        encoding='utf-8',
     )
 
 

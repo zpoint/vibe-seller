@@ -43,7 +43,7 @@ async def _seed(status: str) -> str:
 def _freeze(task_id: str):
     path = ad_changes.approved_path(task_id)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text('campaign_id\tfield\n')
+    path.write_text('campaign_id\tfield\n', encoding='utf-8')
     return path
 
 

@@ -19,6 +19,15 @@ class ToolDef:
 
     A schema factory is evaluated on every access so registry-backed
     choices cannot freeze at module import, before plugins are loaded.
+
+    ``annotations`` are the MCP tool annotations (``readOnlyHint``,
+    ``destructiveHint`` …). They are declared, not inferred: a client
+    keys real behavior off them (Codex's ``writes`` approval mode
+    prompts for any tool not marked read-only; Hermes only replays a
+    call after a session expiry when the tool carries
+    ``readOnlyHint``), so a hint is set ONLY where every action of the
+    tool is truly that — when in doubt, leave it off and let the
+    description say what the tool does.
     """
 
     def __init__(
@@ -27,11 +36,13 @@ class ToolDef:
         description: str,
         input_schema: dict | Callable[[], dict],
         handler: Callable[['McpContext', dict], Awaitable[Any]],
+        annotations: dict | None = None,
     ):
         self.name = name
         self.description = description
         self._input_schema = input_schema
         self.handler = handler
+        self.annotations = annotations or {}
 
     @property
     def input_schema(self) -> dict:
@@ -48,13 +59,15 @@ def tool(
     name: str,
     description: str,
     input_schema: dict | Callable[[], dict],
+    annotations: dict | None = None,
 ):
     """Register a tool: name, description and JSON Schema for its args.
 
     The decorator runs at import time, so importing a tool module is
     what makes its tools appear in ``tools/list`` — ``tools.py`` is the
     assembly point that imports them all. A callable schema stays lazy
-    until a schema is served or a call is validated.
+    until a schema is served or a call is validated. ``annotations``
+    (optional) carries the MCP tool hints; see :class:`ToolDef`.
     """
 
     def decorator(func):
@@ -63,6 +76,7 @@ def tool(
             description=description,
             input_schema=input_schema,
             handler=func,
+            annotations=annotations,
         )
         TOOLS.append(definition)
         _TOOLS_BY_NAME[name] = definition
@@ -79,7 +93,7 @@ def schema(
 
     ``additionalProperties: false`` is a promise the dispatcher keeps:
     an unknown argument is rejected with the accepted names listed, not
-    silently ignored (see ``router._argument_problem``).
+    silently ignored (see ``router._normalise_arguments``).
     """
     return {
         'type': 'object',
@@ -95,16 +109,21 @@ def tool_definitions() -> list[dict]:
     Registration order is import order, which moves whenever a tool
     moves between modules — not something a client should ever see.
     The serving order is alphabetical so it is stable regardless of
-    how the implementations are laid out.
+    how the implementations are laid out. Annotations are served only
+    when declared: the spec makes them optional, and an empty object
+    says nothing a client cannot already see.
     """
-    return [
-        {
+    definitions = []
+    for definition in sorted(TOOLS, key=lambda d: d.name):
+        entry = {
             'name': definition.name,
             'description': definition.description,
             'inputSchema': definition.input_schema,
         }
-        for definition in sorted(TOOLS, key=lambda d: d.name)
-    ]
+        if definition.annotations:
+            entry['annotations'] = definition.annotations
+        definitions.append(entry)
+    return definitions
 
 
 def find_tool(name: str) -> ToolDef | None:

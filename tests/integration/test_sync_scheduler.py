@@ -243,8 +243,8 @@ async def test_a_task_workspace_copy_never_sees_a_partial_skill(
 
     copied = snapshot / 'claude' / 'skills' / 'widget-006'
     assert (
-        (copied / 'SKILL.md').read_text(),
-        (copied / 'EXTRA.md').read_text(),
+        (copied / 'SKILL.md').read_text(encoding='utf-8'),
+        (copied / 'EXTRA.md').read_text(encoding='utf-8'),
     ) in (
         ('# widget\n', 'x\n'),  # caught the old tree
         ('# widget (new)\n', 'y\n'),  # caught the new one
@@ -262,7 +262,9 @@ async def test_a_leftover_staging_dir_never_reaches_a_task_workspace(
     """
     dest = skills_mgr._dest_dir
     (dest / 'widget-006').mkdir(parents=True)
-    (dest / 'widget-006' / 'SKILL.md').write_text('# widget\n')
+    (dest / 'widget-006' / 'SKILL.md').write_text(
+        '# widget\n', encoding='utf-8'
+    )
     staging = skills_mgr._staging_root
     (staging / 'widget-006_abc').mkdir(parents=True)
     (dest / '.tmp_widget-006_dead').mkdir()
@@ -325,12 +327,14 @@ async def test_legacy_meta_imports_into_the_real_table(clean_state, tmp_path):
             'skipped': 7,
             'synced_skills': ['widget-006'],
             'gws_installed': True,
-        })
+        }),
+        encoding='utf-8',
     )
     knowledge_meta = home / 'knowledge' / '.sync_meta.json'
     knowledge_meta.parent.mkdir(parents=True)
     knowledge_meta.write_text(
-        json.dumps({'last_sync_at': '2026-10-01T00:00:00+00:00'})
+        json.dumps({'last_sync_at': '2026-10-01T00:00:00+00:00'}),
+        encoding='utf-8',
     )
 
     original = migrate.VIBE_SELLER_DIR
@@ -347,7 +351,7 @@ async def test_legacy_meta_imports_into_the_real_table(clean_state, tmp_path):
     assert skills.last_ok_at == '2026-11-01T02:03:04+00:00'
     assert skills.version == 'a' * 40
     assert knowledge.last_ok_at == '2026-10-01T00:00:00+00:00'
-    assert json.loads(skills_meta.read_text()) == {
+    assert json.loads(skills_meta.read_text(encoding='utf-8')) == {
         'synced_skills': ['widget-006'],
         'gws_installed': True,
     }
@@ -393,7 +397,8 @@ async def test_a_failed_legacy_run_leaves_the_job_overdue_and_refetches(
             'last_commit': fake.commit,
             'status': 'failed',
             'error': 'Remote skills sync error: boom',
-        })
+        }),
+        encoding='utf-8',
     )
     original = migrate.VIBE_SELLER_DIR
     migrate.VIBE_SELLER_DIR = home

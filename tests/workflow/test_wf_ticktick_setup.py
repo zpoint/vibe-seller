@@ -47,7 +47,7 @@ def fake_tools(monkeypatch, tmp_path):
     bin_dir.mkdir()
     for name, body in (('git', _GIT), ('uv', _UV)):
         script = bin_dir / name
-        script.write_text(body)
+        script.write_text(body, encoding='utf-8')
         script.chmod(0o755)
     monkeypatch.setenv('PATH', f'{bin_dir}{os.pathsep}/bin{os.pathsep}/usr/bin')
     monkeypatch.setattr(inst, 'TICKTICK_MCP_DIR', tmp_path / 'ticktick-mcp')

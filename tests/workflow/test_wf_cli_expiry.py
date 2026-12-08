@@ -144,7 +144,7 @@ async def test_signing_in_again_rechecks_at_once(
     check.value = False
     cred = paths.state_dir('fake-a', home) / 'credentials'
     cred.parent.mkdir(parents=True, exist_ok=True)
-    cred.write_text('renewed')
+    cred.write_text('renewed', encoding='utf-8')
     later = time.time() + 5
     os.utime(cred, (later, later))
     assert 'fake-a' not in await _items(admin_client)

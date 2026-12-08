@@ -76,7 +76,7 @@ class AdTask:
 
     def declare(self, kind: str, scope: dict | None = None) -> None:
         (self.dir / 'AD_TASK.json').write_text(
-            json.dumps({'kind': kind, 'scope': scope or {}})
+            json.dumps({'kind': kind, 'scope': scope or {}}), encoding='utf-8'
         )
 
     def targets(self, combos: list[tuple[str, str]]) -> None:
@@ -84,7 +84,8 @@ class AdTask:
             json.dumps({
                 'combos': [{'platform': p, 'country': c} for p, c in combos],
                 'slug': self.slug,
-            })
+            }),
+            encoding='utf-8',
         )
 
     def changes(self, rows: list[dict]) -> Path:

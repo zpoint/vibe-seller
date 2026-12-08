@@ -160,7 +160,9 @@ def main(argv=None):
             '--no-pdf-header-footer',
             html_path.resolve().as_uri(),
         ]
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        proc = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=120, encoding='utf-8'
+        )
     if proc.returncode != 0 or not out.is_file():
         print(f'ERROR: chrome print failed rc={proc.returncode}')
         print(proc.stderr[-500:])

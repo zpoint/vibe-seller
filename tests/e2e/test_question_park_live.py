@@ -118,15 +118,19 @@ def test_unanswered_question_parks_then_resumes_on_answer(
     assert [p['body'] for p in picks] == ['option=express'], picks
     answered_at = next(
         json.loads(line)['at']
-        for line in (ev.dir / 'timeline.jsonl').read_text().splitlines()
+        for line in (ev.dir / 'timeline.jsonl')
+        .read_text(encoding='utf-8')
+        .splitlines()
         if json.loads(line).get('event') == 'answered'
     )
     assert picks[0]['at'] > answered_at
     a_id = out['ids']['A']
     row = ev.task_row(a_id, 'A-final')
-    parked_row = json.loads((ev.dir / 'task-A-03-parked.json').read_text())
+    parked_row = json.loads(
+        (ev.dir / 'task-A-03-parked.json').read_text(encoding='utf-8')
+    )
     # Resumed, not restarted: the same CLI session carried on.
     assert row['session_id'] and row['session_id'] == parked_row['session_id']
-    log = park_server.log.read_text(errors='replace')
+    log = park_server.log.read_text(errors='replace', encoding='utf-8')
     assert f'Task {a_id[:8]} parked in WAITING on question' in log
     assert f'Task {a_id[:8]} resuming after answer to' in log

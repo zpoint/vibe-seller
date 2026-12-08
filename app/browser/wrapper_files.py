@@ -114,7 +114,9 @@ def _cleanup_legacy_store_dirs(
     legacy_wrapper = legacy_bin / 'browser-use'
     if legacy_wrapper.is_file():
         try:
-            head = legacy_wrapper.read_text(errors='replace')[:512]
+            head = legacy_wrapper.read_text(errors='replace', encoding='utf-8')[
+                :512
+            ]
         except OSError:
             head = ''
         # The exact header line: a substring match took the wrapper of
@@ -202,7 +204,7 @@ def wipe_generated_wrappers(live_store_ids: set[str] | None = None) -> int:
         if not wrapper.is_file():
             continue
         try:
-            text = wrapper.read_text(errors='replace')
+            text = wrapper.read_text(errors='replace', encoding='utf-8')
         except OSError:
             continue
         head = text[:400]

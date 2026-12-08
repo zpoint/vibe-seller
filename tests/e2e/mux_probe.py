@@ -148,7 +148,7 @@ def parse(log_path: Path, since: datetime | None = None) -> MuxTrace:
             c.full_id = raw
         return c
 
-    with open(log_path, errors='replace') as fh:
+    with open(log_path, errors='replace', encoding='utf-8') as fh:
         for raw in fh:
             m = _LINE.match(raw)
             if not m:

@@ -23,7 +23,7 @@ def ws(tmp_path: Path) -> WorkspaceManager:
     repo = gitlib.Repo.init(str(tmp_path))
     repo.config_writer().set_value('user', 'name', 'Test').release()
     repo.config_writer().set_value('user', 'email', 'test@test').release()
-    (tmp_path / '.gitignore').write_text('*.pyc\n')
+    (tmp_path / '.gitignore').write_text('*.pyc\n', encoding='utf-8')
     repo.index.add(['.gitignore'])
     repo.index.commit('Initial commit')
     return mgr
@@ -41,7 +41,7 @@ async def test_creates_catalog_md_stub(ws: WorkspaceManager, tmp_path: Path):
         "Fresh store must seed an L3 CATALOG.md so the agent's "
         'catalog Read on turn 1 succeeds.'
     )
-    content = catalog.read_text()
+    content = catalog.read_text(encoding='utf-8')
     # Catalog-shaped Markdown so the hook's path predicate matches
     # AND the agent gets something useful when it Reads.
     assert '| File' in content
@@ -72,9 +72,9 @@ async def test_catalog_md_stub_not_overwritten_on_recreate(
     catalog = tmp_path / 'stores' / 'persistent' / 'CATALOG.md'
     catalog.parent.mkdir(parents=True)
     real_content = '# Real Catalog\n\n| File | Relevance | Summary |\n'
-    catalog.write_text(real_content)
+    catalog.write_text(real_content, encoding='utf-8')
 
     await ws.create_store_profile(
         slug='persistent', name='Persistent', backend='chrome'
     )
-    assert catalog.read_text() == real_content
+    assert catalog.read_text(encoding='utf-8') == real_content

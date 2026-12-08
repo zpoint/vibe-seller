@@ -33,7 +33,7 @@ _FIXTURE = Path(__file__).parent / 'fixtures' / 'yuehulian_store_list.json'
 
 
 def test_parse_store_list_from_real_structure():
-    rows = json.loads(_FIXTURE.read_text())
+    rows = json.loads(_FIXTURE.read_text(encoding='utf-8'))
     stores = parse_store_list(rows)
     assert [s.name for s in stores] == ['store-a', 'store-b']
     assert stores[0].platform == 'MarketplaceX'

@@ -444,7 +444,7 @@ class TestWecomFileSend:
         captured = []
         self._patch_client(monkeypatch, captured)
         f = tmp_path / 'report.txt'
-        f.write_text('hello file\n')
+        f.write_text('hello file\n', encoding='utf-8')
         url = 'http://localhost:17892/cgi-bin/webhook/send?key=okkey'
 
         ok, msg = await wecom.send_file_webhook(url, str(f))

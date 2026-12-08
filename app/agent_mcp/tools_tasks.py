@@ -1,9 +1,9 @@
-"""The task tools: list, follow, question, review, message, stop,
-retry. One module per tool family, split out of ``tools.py`` when
+"""The task tools: list, follow, question, review, stop, retry. One module per tool family, split out of ``tools.py`` when
 that module passed the repo's 800-line limit; the contract they
 follow is documented there. ``create_task`` lives in
 ``tools_task_create.py`` (this module passed the limit again when
-attachments landed).
+attachments landed), ``send_message`` in ``tools_task_messages.py``
+(again, when uploads did).
 """
 
 import asyncio
@@ -12,11 +12,8 @@ from typing import Any
 
 from app import database
 from app.agent_mcp.answers import UnknownQuestionKey, map_answers
-from app.agent_mcp.files import (
-    as_upload_file,
-    decode_upload,
-)
 from app.agent_mcp.lifecycle import schedule_fired
+from app.agent_mcp.paging import budgeted_page
 from app.agent_mcp.registry import schema, tool
 from app.agent_mcp.support import (
     DEFAULT_LIST_LIMIT,
@@ -43,7 +40,6 @@ from app.models.task import Task
 from app.routers import (
     tasks as tasks_route,
     tasks_conversation as conversation_route,
-    tasks_files as tasks_files_route,
 )
 from app.routers.tasks_conversation import RetryRequest
 from app.task_states import TaskStatus
@@ -51,7 +47,10 @@ from app.task_states import TaskStatus
 
 @tool(
     'list_tasks',
-    'List tasks, newest first. Filter by store and/or status.',
+    'List tasks, newest first. Filter by store and/or status. Page '
+    "with cursor: the answer's next_cursor continues the listing "
+    '(pass it back as cursor); it is null on the last page. Keep the '
+    'same filters across the pages of one listing.',
     schema({
         'store_id': {
             'type': ['string', 'null'],
@@ -80,38 +79,83 @@ from app.task_states import TaskStatus
             'maximum': MAX_LIST_LIMIT,
             'description': (
                 'Maximum number of tasks to return '
-                f'(default {DEFAULT_LIST_LIMIT}, max {MAX_LIST_LIMIT}).'
+                f'(default {DEFAULT_LIST_LIMIT}, max {MAX_LIST_LIMIT}). '
+                'A page also stops at a size budget, so it may hold '
+                'fewer — follow next_cursor either way.'
+            ),
+        },
+        'cursor': {
+            'type': ['string', 'null'],
+            'description': (
+                'Continue a previous page: the next_cursor value that '
+                'page returned. Omit for the newest tasks.'
             ),
         },
     }),
+    annotations={'readOnlyHint': True},
 )
 async def list_tasks(ctx: McpContext, args: dict) -> dict:
+    # The dispatcher clamps `limit` into the schema's declared range.
     limit = args.get('limit') or DEFAULT_LIST_LIMIT
-    limit = max(1, min(int(limit), MAX_LIST_LIMIT))
+    # KEYSET paging, not offset: the list is newest-first, so a task
+    # created between two pages would shift every offset (duplicates
+    # on one page, skips on the next). The cursor names the row to
+    # continue AFTER — a row new rows cannot move.
+    cursor = args.get('cursor') or None
     tasks = await call_route(
         tasks_route.list_tasks,
         store_id=args.get('store_id') or None,
         status=args.get('status') or None,
+        cursor=cursor,
         limit=limit,
         db=ctx.db,
         _user=ctx.user,
     )
+    # Bounded by count AND by payload characters — one page can never
+    # outgrow a client's tool-output limit (paging.py). The per-task
+    # cost is its summary plus its guidance block (the guidance is
+    # async, so its ~300 chars are a fixed allowance here).
+
+    def _size(task) -> int:
+        summary = task_summary(task)
+        return (
+            len(str(summary.get('result_summary') or ''))
+            + len(str(summary.get('error') or ''))
+            + 300
+        )
+
+    page, more_in_window = budgeted_page(tasks, 0, limit, _size)
     summaries = []
-    for task in tasks:
+    for task in page:
         summary = task_summary(task)
         summary.update(await guidance_for(ctx, task))
         summaries.append(summary)
-    return {'tasks': summaries}
+    # A full fetch may have rows past the window; a budget-cut page
+    # has rows past the page. Either way the LAST SERVED row is where
+    # the next page continues — encoded as the opaque cursor.
+    more = bool(page) and (more_in_window is not None or len(tasks) == limit)
+    next_cursor = (
+        tasks_route.encode_task_cursor(page[-1].created_at, page[-1].id)
+        if more
+        else None
+    )
+    return {
+        'tasks': summaries,
+        'next_cursor': next_cursor,
+    }
 
 
 @tool(
     'get_task',
     'Get one task: status, plan, result, error and any pending '
-    'question. Long fields are truncated.',
+    'question. Long fields are truncated. To FOLLOW a running task, '
+    'wait_task is the right call — it returns the moment something '
+    'needs you — rather than polling get_task.',
     schema(
         {'task_id': {'type': 'string', 'description': 'The task id.'}},
         required=['task_id'],
     ),
+    annotations={'readOnlyHint': True},
 )
 async def get_task(ctx: McpContext, args: dict) -> dict:
     task_id = require(args, 'task_id')
@@ -159,7 +203,10 @@ async def get_task(ctx: McpContext, args: dict) -> dict:
     'Wait for a task to need you. Returns as soon as the agent asks a '
     'question, a plan is ready for review, the task finishes '
     '(completed/failed), or it is left waiting — or when the timeout '
-    'expires, whichever comes first. Poll with it instead of sleeping.',
+    'expires, whichever comes first. Poll with it instead of sleeping: '
+    'a call that returns timed_out=true means the task is still '
+    'running and waiting is NOT done — call wait_task again with the '
+    'same task_id to keep waiting.',
     schema(
         {
             'task_id': {'type': 'string', 'description': 'The task id.'},
@@ -169,17 +216,21 @@ async def get_task(ctx: McpContext, args: dict) -> dict:
                 'maximum': MAX_WAIT_SECONDS,
                 'description': (
                     'How long to wait, in seconds (default '
-                    f'{DEFAULT_WAIT_SECONDS}, max {MAX_WAIT_SECONDS}).'
+                    f'{DEFAULT_WAIT_SECONDS}, max {MAX_WAIT_SECONDS}; a '
+                    'larger value is clamped to the max, staying under '
+                    'the ~60 s tool timeout common clients enforce).'
                 ),
             },
         },
         required=['task_id'],
     ),
+    annotations={'readOnlyHint': True},
 )
 async def wait_task(ctx: McpContext, args: dict) -> dict:
     task_id = require(args, 'task_id')
+    # The dispatcher clamps `timeout_seconds` into 1..MAX_WAIT_SECONDS
+    # (a larger ask lands on the max and the result says so).
     timeout = args.get('timeout_seconds') or DEFAULT_WAIT_SECONDS
-    timeout = max(1, min(int(timeout), MAX_WAIT_SECONDS))
 
     # End the request-scoped transaction before waiting. The auth check
     # left a read transaction open, and SQLite (this server's engine)
@@ -271,7 +322,7 @@ async def wait_task(ctx: McpContext, args: dict) -> dict:
         await asyncio.sleep(max(0.05, min(WAIT_POLL_SECONDS, remaining)))
 
     guidance = await guidance_for(ctx, final_task)
-    return {
+    result = {
         **guidance,
         'task_id': task_id,
         'status': status,
@@ -301,6 +352,16 @@ async def wait_task(ctx: McpContext, args: dict) -> dict:
             else None
         ),
     }
+    if reason == 'timeout' and not client_gone:
+        # Say it in words, not just flags: an agent that stops at the
+        # first timed_out wait abandons a task that only needed more
+        # calls. The wait ENDED; the task did not.
+        result['note'] = (
+            'The task is still running and does not need you yet — this '
+            'call only ran out of wait time. Call wait_task again with '
+            'the same task_id to keep waiting for it.'
+        )
+    return result
 
 
 # How long review_plan(approve) waits for the approval to take effect.
@@ -349,6 +410,7 @@ async def _status_after_approval(ctx: McpContext, task_id: str) -> str:
         {'task_id': {'type': 'string', 'description': 'The task id.'}},
         required=['task_id'],
     ),
+    annotations={'readOnlyHint': True},
 )
 async def get_pending_questions(ctx: McpContext, args: dict) -> dict:
     task_id = require(args, 'task_id')
@@ -532,113 +594,6 @@ async def review_plan(ctx: McpContext, args: dict) -> dict:
 
 
 @tool(
-    'send_message',
-    'Send a follow-up message to a task. It reaches the running agent '
-    'as its next turn; on a finished task it resumes the work, and on '
-    'a waiting task it wakes it. send_message CONTINUES the same task '
-    '— it keeps the plan, the transcript and the progress — so use it '
-    'for a mid-way or transient error and for follow-ups; use '
-    'retry_task when the approach or the inputs were wrong. '
-    'WARNING: on a task parked at `planned` the message is a plan '
-    'REJECTION — the text becomes the re-plan feedback (the route '
-    'treats any incoming message as the reject verdict). Use '
-    'review_plan there, never a clarification. '
-    'attachments: files the agent should work on next (same shape and '
-    'limits as create_task) — they reach the agent with this message, '
-    'as an upload in the chat bar does.',
-    schema(
-        {
-            'task_id': {'type': 'string', 'description': 'The task id.'},
-            'message': {
-                'type': 'string',
-                'description': 'The message.',
-            },
-            'profile_id': {
-                'type': ['string', 'null'],
-                'description': (
-                    'AI profile to use. Omitted → your default profile, '
-                    'as the web UI does; pass profile_id to choose '
-                    'another.'
-                ),
-            },
-            'attachments': {
-                'type': 'array',
-                'description': (
-                    'Files to attach to this message: {filename, '
-                    'mime_type, content_base64}, each up to 10 MB '
-                    '(png, jpeg, gif, webp, pdf). They become visible '
-                    'to the agent when the message is delivered.'
-                ),
-                'items': {
-                    'type': 'object',
-                    'properties': {
-                        'filename': {'type': 'string'},
-                        'mime_type': {'type': 'string'},
-                        'content_base64': {'type': 'string'},
-                    },
-                    'required': [
-                        'filename',
-                        'mime_type',
-                        'content_base64',
-                    ],
-                    'additionalProperties': False,
-                },
-            },
-        },
-        required=['task_id'],
-    ),
-)
-async def send_message(ctx: McpContext, args: dict) -> dict:
-    task_id = require(args, 'task_id')
-    # The send bar sends text only, attachments only, or both — the
-    # route accepts an empty content when attachment_ids is present.
-    content = args.get('message')
-    if not isinstance(content, str):
-        content = ''
-    content = content.strip()
-    raw_attachments = args.get('attachments') or []
-    if not isinstance(raw_attachments, list):
-        raise ToolError('attachments must be an array')
-    if not content and not raw_attachments:
-        raise ToolError('message is required')
-    uploads = [decode_upload(item) for item in raw_attachments]
-
-    # Mirror the UI's chat flow (useChatUploads + sendChatMessage):
-    # files are STAGED outside the agent's cwd first, and the message
-    # carries their staged ids — the server promotes them into the
-    # workspace at delivery, the one moment the agent sees them.
-    staged_ids = []
-    for filename, mime_type, payload in uploads:
-        staged = await call_route(
-            tasks_files_route.stage_task_file,
-            task_id,
-            as_upload_file(filename, mime_type, payload),
-            _user=ctx.user,
-        )
-        staged_ids.append(staged.id)
-
-    body: dict[str, Any] = {
-        'content': content,
-        'profile_id': (args.get('profile_id') or callers_default_profile(ctx)),
-    }
-    if staged_ids:
-        body['attachment_ids'] = staged_ids
-    result = await call_route(
-        conversation_route.send_task_message,
-        task_id,
-        body,
-        request=ctx.request,
-        db=ctx.db,
-        _user=ctx.user,
-    )
-    fresh = await ctx.db.get(Task, task_id)
-    return {
-        **(result or {'ok': True}),
-        **(await guidance_for(ctx, fresh) if fresh else {}),
-    }
-
-
-@tool(
     'stop_task',
     'Stop the agent working on a task. The task ends as failed. On a '
     'task that is not running this is a no-op — the route still '
@@ -710,6 +665,7 @@ async def retry_task(ctx: McpContext, args: dict) -> dict:
         {'task_id': {'type': 'string', 'description': 'The task id.'}},
         required=['task_id'],
     ),
+    annotations={'destructiveHint': True},
 )
 async def delete_task(ctx: McpContext, args: dict) -> dict:
     task_id = require(args, 'task_id')

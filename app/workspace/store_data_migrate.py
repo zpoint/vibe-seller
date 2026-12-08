@@ -95,7 +95,7 @@ def migrate_store_data(root: Path) -> dict:
     """Idempotent layout upgrade; marker-gated to O(1) per boot."""
     marker = root / _MARKER_NAME
     try:
-        if int(marker.read_text().strip()) >= LAYOUT_VERSION:
+        if int(marker.read_text(encoding='utf-8').strip()) >= LAYOUT_VERSION:
             return {'migrated': False, 'moved': []}
     except (FileNotFoundError, ValueError):
         pass
@@ -105,7 +105,7 @@ def migrate_store_data(root: Path) -> dict:
     store_data.mkdir(parents=True, exist_ok=True)
     _relocate_store_subdirs(root, moved)
     _bucket_dated_files(store_data, moved)
-    marker.write_text(f'{LAYOUT_VERSION}\n')
+    marker.write_text(f'{LAYOUT_VERSION}\n', encoding='utf-8')
     if moved:
         logger.info(
             'store-data layout v%d migration moved %d item(s): %s',

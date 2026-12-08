@@ -71,7 +71,7 @@ def own_stack(tmp_path_factory):
     home = tmp_path_factory.mktemp('ai-setup')
     cli = home / 'node_modules' / '.bin' / 'claude'
     cli.parent.mkdir(parents=True, exist_ok=True)
-    cli.write_text(STUB)
+    cli.write_text(STUB, encoding='utf-8')
     cli.chmod(cli.stat().st_mode | stat.S_IEXEC)
     server = OwnServer(
         port=pick_free_port(),

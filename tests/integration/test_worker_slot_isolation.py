@@ -165,9 +165,9 @@ def _drive_blocking(wrapper: Path, task_id: str, url: str, *flags: str) -> str:
     with tempfile.TemporaryDirectory() as tmp:
         out, err = Path(tmp) / 'o', Path(tmp) / 'e'
         with (
-            open(out, 'w+') as fo,
-            open(err, 'w+') as fe,
-            open(Path(tmp) / 'i', 'w+') as fi,
+            open(out, 'w+', encoding='utf-8') as fo,
+            open(err, 'w+', encoding='utf-8') as fe,
+            open(Path(tmp) / 'i', 'w+', encoding='utf-8') as fi,
         ):
             fi.write(code)
             fi.seek(0)
@@ -188,8 +188,8 @@ def _drive_blocking(wrapper: Path, task_id: str, url: str, *flags: str) -> str:
                     f'{flags or "(main)"} hung >180s'
                 ) from None
         so, se = (
-            out.read_text(errors='replace'),
-            err.read_text(errors='replace'),
+            out.read_text(errors='replace', encoding='utf-8'),
+            err.read_text(errors='replace', encoding='utf-8'),
         )
     assert rc == 0, f'{flags or "(main)"} rc={rc}\n{so[-600:]}\n{se[-600:]}'
     m = re.search(r'TOKEN=(\S+)', so)
@@ -212,6 +212,7 @@ def _run_wrapper_probe(
         text=True,
         timeout=60,
         env={**os.environ, 'VIBE_TASK_ID': task_id},
+        encoding='utf-8',
     )
 
 
@@ -226,6 +227,7 @@ def _run_wrapper_once(
         text=True,
         timeout=120,
         env={**os.environ, 'VIBE_TASK_ID': task_id},
+        encoding='utf-8',
     )
 
 

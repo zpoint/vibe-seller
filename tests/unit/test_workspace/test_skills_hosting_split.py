@@ -39,14 +39,16 @@ def test_legacy_skills_tree_is_frozen_012x():
     app = _app_dir()
     legacy = app / 'skills' / 'browser-use' / 'SKILL.md'
     assert legacy.is_file(), 'legacy browser-use skill must stay in place'
-    text = legacy.read_text()
+    text = legacy.read_text(encoding='utf-8')
     # Subcommand CLI = the 0.12.x contract old clients depend on.
     assert 'browser-use open' in text, 'legacy skill must stay 0.12.x'
     # Deprecation note is a top-level file → never synced (absent from
     # MANIFEST, not a skill subdir).
     dep = app / 'skills' / 'DEPRECATED.md'
     assert dep.is_file()
-    assert 'DEPRECATED.md' not in (app / 'skills' / 'MANIFEST.txt').read_text()
+    assert 'DEPRECATED.md' not in (app / 'skills' / 'MANIFEST.txt').read_text(
+        encoding='utf-8'
+    )
 
 
 def test_v2_tree_ships_the_0_13_heredoc_skill():
@@ -56,9 +58,9 @@ def test_v2_tree_ships_the_0_13_heredoc_skill():
     assert not (v2 / 'browser-use').exists()
     skill = v2 / 'browser-harness' / 'SKILL.md'
     assert skill.is_file()
-    text = skill.read_text()
+    text = skill.read_text(encoding='utf-8')
     assert "<<'PY'" in text and 'new_tab(' in text
     # Manifest points at the renamed skill, not the old one.
-    manifest = (v2 / 'MANIFEST.txt').read_text()
+    manifest = (v2 / 'MANIFEST.txt').read_text(encoding='utf-8')
     assert 'browser-harness/SKILL.md' in manifest
     assert 'browser-use/SKILL.md' not in manifest

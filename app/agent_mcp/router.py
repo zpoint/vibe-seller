@@ -17,6 +17,7 @@ Content-Type and cross-site rules.
 
 import json
 import logging
+import re
 import time
 from urllib.parse import urlsplit
 
@@ -39,7 +40,7 @@ from app.agent_mcp.protocol import (
     negotiate_version,
     success,
 )
-from app.agent_mcp.redact import redact
+from app.agent_mcp.redact import redact, rewrite_host_paths
 from app.agent_mcp.tools import (
     McpContext,
     ToolError,
@@ -226,9 +227,19 @@ def _initialize_result(params: dict) -> dict:
 
 def _tool_error(request_id, message: str) -> dict:
     """A tool that ran and failed: ``isError`` with the reason."""
+    # Error texts are outbound metadata: any host path one quotes is
+    # rewritten, like every other non-file content (redact.py).
     return success(
         request_id,
-        {'content': [{'type': 'text', 'text': message}], 'isError': True},
+        {
+            'content': [
+                {
+                    'type': 'text',
+                    'text': rewrite_host_paths(message),
+                }
+            ],
+            'isError': True,
+        },
     )
 
 
@@ -252,75 +263,130 @@ def _json_type_name(value) -> str:
     return 'unknown'
 
 
-def _type_problem(name: str, spec: dict, value) -> str | None:
-    """Why *value* does not fit one property's schema, if it does not.
+class ArgumentRejected(Exception):
+    """Arguments that miss a tool's schema, with why.
 
-    Validates the keywords the tool schemas actually use — ``type``
-    (single or list), ``enum``, ``minimum``/``maximum``,
-    ``maxItems`` — so a malformed argument is answered with an
-    ``isError`` result naming it instead of dying inside the tool as "Tool
-    failed unexpectedly" (``limit: {}`` used to crash at ``int()``
-    with no clue about which argument was wrong).
+    Raised by :func:`_normalise_arguments`. Carries the message the
+    calling model reads (an ``isError`` result naming the argument and
+    the accepted values) and the recorded detail
+    ``<class>:<argument name>`` — both fixed vocabularies: the classes
+    are the raise sites below, the names come from the schema, so no
+    caller-supplied text is ever reported.
+    """
+
+    def __init__(self, message: str, detail: str):
+        super().__init__(message)
+        self.detail = detail
+
+
+# Text that is EXACTLY a number or a boolean — the shapes a model
+# client emits when it serialises an argument as a JSON string
+# ("30", "true"). Regexes, not float()/int(), because those happily
+# parse "nan", "inf" and "1_000" — none of which is a JSON number.
+_INTEGER_TEXT = re.compile(r'[+-]?\d+')
+_NUMBER_TEXT = re.compile(r'[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?')
+
+
+def _coerced(name: str, spec: dict, value):
+    """*value* as the type its schema declares, when unambiguous.
+
+    A number or boolean that arrived as a JSON string, and an
+    integer-valued float (JSON Schema: 5.0 IS an integer), are the
+    value the schema means — coerced, not merely tolerated, so a
+    handler reads a real ``int``/``float``/``bool``. A whole ARRAY or
+    OBJECT sent as a JSON string (``attachments: "[{...}]"`` — the
+    shape a client that serialises twice produces) is parsed when the
+    parsed value has the declared type; anything else is returned
+    unchanged for the type check to judge.
     """
     declared = spec.get('type')
-    if declared is not None:
-        allowed = {declared} if isinstance(declared, str) else set(declared)
-        actual = _json_type_name(value)
-        if actual not in allowed:
-            # JSON Schema: 1.0 IS an integer (a number with zero
-            # fractional part). Accept it rather than making an
-            # agent rewrite 5.0 as 5.
-            if not (
-                'integer' in allowed
-                and actual == 'number'
-                and isinstance(value, float)
-                and value.is_integer()
+    allowed = {declared} if isinstance(declared, str) else set(declared or ())
+    if isinstance(value, str):
+        text = value.strip()
+        if 'integer' in allowed and _INTEGER_TEXT.fullmatch(text):
+            return int(text)
+        if 'number' in allowed and _NUMBER_TEXT.fullmatch(text):
+            return float(text)
+        if 'boolean' in allowed and text in ('true', 'false'):
+            return text == 'true'
+        if 'array' in allowed or 'object' in allowed:
+            parsed = _json_text_value(text)
+            if parsed is not _NOT_JSON and (
+                (isinstance(parsed, list) and 'array' in allowed)
+                or (isinstance(parsed, dict) and 'object' in allowed)
             ):
-                return (
-                    f'argument {name} must be '
-                    f'{" or ".join(sorted(allowed))} (got {actual})'
-                )
-    enum = spec.get('enum')
-    if enum is not None and value not in enum:
-        shown = repr(value)
-        if len(shown) > 40:
-            shown = shown[:37] + '...'
-        return f'argument {name} must be one of {enum} (got {shown})'
-    if isinstance(value, int | float) and not isinstance(value, bool):
-        if 'minimum' in spec and value < spec['minimum']:
-            return f'argument {name} must be >= {spec["minimum"]}'
-        if 'maximum' in spec and value > spec['maximum']:
-            return f'argument {name} must be <= {spec["maximum"]}'
-    if isinstance(value, list) and 'maxItems' in spec:
-        if len(value) > spec['maxItems']:
-            return f'argument {name} accepts at most {spec["maxItems"]} items'
-    return None
+                return parsed
+    if 'integer' in allowed and isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
 
 
-def _argument_problem(definition, arguments: dict) -> str | None:
-    """Why *arguments* do not fit the tool's schema, if they do not.
+# Sentinel distinguishing "not JSON text" from a parsed JSON null.
+_NOT_JSON = object()
 
-    The advertised schema is a promise the server keeps: unknown keys
-    are rejected (``additionalProperties: false``), required keys must
-    be present, and every present key's TYPE is checked against its
-    declared shape (``type``/``enum``/``minimum``/``maximum``/
-    ``maxItems``). A silently ignored or coerced argument is the worst
-    failure mode for an agent: it believes it filtered by store and
-    gets every task instead. Saying what is wrong costs one round trip
-    and lets it fix the call.
 
-    ``None`` counts as absent — the tools treat a null optional the
-    same way (``args.get('limit') or DEFAULT``), so a client that
-    sends explicit nulls is not punished.
+def _json_text_value(text: str):
+    """The JSON value *text* parses to, or :data:`_NOT_JSON`.
+
+    Strictly JSON — ``json.loads`` accepts ``NaN``/``Infinity`` and
+    bare ``true`` is fine, but a plain word like ``abc`` is not JSON,
+    and those must stay ``bad_type`` rejections, not surprises.
+    """
+    try:
+        return json.loads(text)
+    except (json.JSONDecodeError, ValueError):
+        return _NOT_JSON
+
+
+def _normalise_arguments(definition, arguments: dict) -> tuple[dict, list[str]]:
+    """Validate and normalise *arguments* against the tool's schema.
+
+    The advertised schema is the single source of the tool's contract,
+    and this is the one place it is enforced. One pass, three jobs:
+
+    * **Reject what would silently change meaning**: unknown keys
+      (``additionalProperties: false``), missing required keys (a
+      null or empty string counts as missing — the tools treat those
+      as absent), wrong types, off-enum values, attachment arrays
+      over the transport cap. Every rejection names the argument and
+      the accepted values, so one round trip fixes the call — a
+      silently ignored or coerced-away argument is the worst failure
+      mode for an agent (it believes it filtered by store and gets
+      every task instead).
+    * **Coerce what is unambiguous**: "30" is 30, "true" is true,
+      5.0 is 5, and a whole array or object sent as a JSON string
+      ("[{...}]") is its parsed value — see :func:`_coerced`.
+    * **Clamp past a declared ``maximum`` — those are transport
+      caps**: page sizes bound the response, wait lengths stay under
+      the ~60 s client tool timeout. A caller asking for a two-minute
+      wait or "everything" has stated intent, not an error; landing
+      ON the cap and saying so in ``notes`` teaches the real limit in
+      a successful answer. Handlers can therefore read the value
+      without re-clamping: what arrives is within the advertised
+      ceiling by construction.
+    * **Reject below a declared ``minimum``**: a minimum is business
+      logic (a schedule's interval, a page size's floor), and silently
+      raising a caller's value would change what the call means —
+      ``interval_value: 0`` must not quietly become a schedule that
+      fires every 1 unit.
+
+    Returns ``(normalised arguments, notes)``; raises
+    :class:`ArgumentRejected` when the call may not proceed.
     """
     schema = definition.input_schema
     properties = schema.get('properties', {})
     unknown = sorted(key for key in arguments if key not in properties)
     if unknown:
         accepted = ', '.join(sorted(properties)) or '(none)'
-        return (
+        raise ArgumentRejected(
             f'Unknown argument(s) for {definition.name}: '
-            f'{", ".join(unknown)}. Accepted: {accepted}'
+            f'{", ".join(unknown)}. Accepted: {accepted}',
+            # No key names in the detail: an unknown key is
+            # CALLER-supplied text, and the recorded detail is
+            # fixed vocabularies only (everything else reports
+            # schema-defined names). The message above names them
+            # where they help — to the caller, and nowhere else.
+            'unknown_arg',
         )
     missing = [
         key
@@ -328,27 +394,81 @@ def _argument_problem(definition, arguments: dict) -> str | None:
         if arguments.get(key) in (None, '')
     ]
     if missing:
-        return (
+        raise ArgumentRejected(
             f'Missing required argument(s) for {definition.name}: '
-            f'{", ".join(missing)}'
+            f'{", ".join(missing)}',
+            f'missing_required:{",".join(missing)}',
         )
+    normalised: dict = {}
+    notes: list[str] = []
     for name, value in arguments.items():
         if value is None:
+            # A null optional counts as absent — the tools treat it
+            # that way (``args.get('limit') or DEFAULT``), so a
+            # client that sends explicit nulls is not punished.
             continue
-        problem = _type_problem(name, properties[name], value)
-        if problem:
-            return f'{problem} (tool {definition.name})'
+        spec = properties[name]
+        value = _coerced(name, spec, value)
+        declared = spec.get('type')
+        allowed = (
+            {declared} if isinstance(declared, str) else set(declared or ())
+        )
+        actual = _json_type_name(value)
+        if allowed and actual not in allowed:
+            raise ArgumentRejected(
+                f'argument {name} must be '
+                f'{" or ".join(sorted(allowed))} (got {actual}) '
+                f'(tool {definition.name})',
+                f'bad_type:{name}',
+            )
+        enum = spec.get('enum')
+        if enum is not None and value not in enum:
+            shown = repr(value)
+            if len(shown) > 40:
+                shown = shown[:37] + '...'
+            raise ArgumentRejected(
+                f'argument {name} must be one of {enum} (got {shown}) '
+                f'(tool {definition.name})',
+                f'bad_enum:{name}',
+            )
+        if isinstance(value, int | float) and not isinstance(value, bool):
+            if 'minimum' in spec and value < spec['minimum']:
+                # A MINIMUM is business logic (see the docstring):
+                # below it is a rejection naming the bound, never a
+                # silent raise.
+                raise ArgumentRejected(
+                    f'argument {name} must be >= {spec["minimum"]} '
+                    f'(tool {definition.name})',
+                    f'out_of_range:{name}',
+                )
+            if 'maximum' in spec and value > spec['maximum']:
+                notes.append(
+                    f'{name} clamped to {spec["maximum"]} (the schema maximum)'
+                )
+                value = spec['maximum']
+        if isinstance(value, list) and 'maxItems' in spec:
+            if len(value) > spec['maxItems']:
+                raise ArgumentRejected(
+                    f'argument {name} accepts at most '
+                    f'{spec["maxItems"]} items (tool {definition.name})',
+                    f'max_items:{name}',
+                )
         if name == 'attachments':
             # The call-level attachment caps (count, total decoded
             # bytes) are a property of the TRANSPORT, not of each
             # tool: enforced here, every tool that accepts
             # attachments is bounded the same way — a tool that
-            # forgets to call decode_uploads cannot stage a
-            # hundred files.
+            # forgets to call decode_uploads cannot stage a hundred
+            # files. NOT clamped: dropping files a caller staged
+            # would silently change what the call does.
             problem = attachment_problem(value)
             if problem:
-                return f'{problem} (tool {definition.name})'
-    return None
+                raise ArgumentRejected(
+                    f'{problem} (tool {definition.name})',
+                    'attachment:attachments',
+                )
+        normalised[name] = value
+    return normalised, notes
 
 
 async def _call_tool(message: dict, ctx: McpContext) -> dict:
@@ -365,14 +485,18 @@ async def _call_tool(message: dict, ctx: McpContext) -> dict:
         return failure(request_id, METHOD_NOT_FOUND, f'Unknown tool: {name}')
     # One ``mcp_tool_called`` per call of a KNOWN tool: the tool's
     # name is a fixed enum; arguments, results and ids never leave.
+    # ``error_detail`` is the validation sub-bucket (class + argument
+    # name — both fixed vocabularies; see ArgumentRejected).
     outcome = McpToolOutcome.OK
     error_category = None
+    error_detail = None
     started = time.monotonic()
     try:
         arguments = params.get('arguments') or {}
         if not isinstance(arguments, dict):
             outcome = McpToolOutcome.ERROR
             error_category = McpErrorCategory.INVALID_PARAMS
+            error_detail = 'not_object'
             return failure(
                 request_id, INVALID_PARAMS, 'arguments must be an object'
             )
@@ -380,11 +504,13 @@ async def _call_tool(message: dict, ctx: McpContext) -> dict:
         # protocol one: the MCP spec routes input validation through
         # ``isError`` so the model reads the reason and fixes the call,
         # while clients may hide JSON-RPC errors from the model.
-        problem = _argument_problem(definition, arguments)
-        if problem:
+        try:
+            arguments, notes = _normalise_arguments(definition, arguments)
+        except ArgumentRejected as exc:
             outcome = McpToolOutcome.ERROR
             error_category = McpErrorCategory.INVALID_PARAMS
-            return _tool_error(request_id, problem)
+            error_detail = exc.detail
+            return _tool_error(request_id, str(exc))
         try:
             result = await definition.handler(ctx, arguments)
         except ToolError as exc:
@@ -413,11 +539,21 @@ async def _call_tool(message: dict, ctx: McpContext) -> dict:
                 tool=definition.name,
                 outcome=outcome,
                 error_category=error_category,
+                error_detail=error_detail,
                 duration_ms=int((time.monotonic() - started) * 1000),
                 user_id=ctx.user.id if ctx.user else None,
             )
         except Exception:
             pass
+    # What the normaliser changed about the call (a clamped cap) is
+    # part of the answer: the model learns the real limit from a
+    # successful result instead of re-sending the large value.
+    if notes and isinstance(result, dict):
+        existing = result.get('notes')
+        if isinstance(existing, list):
+            existing.extend(notes)
+        else:
+            result['notes'] = notes
     # Redact ONCE, HERE: every tool result is masked by construction,
     # at the layer — the guarantee ``redact``'s docstring always
     # claimed but only per-tool calls provided. A tool that forgets
@@ -440,7 +576,11 @@ async def _call_tool(message: dict, ctx: McpContext) -> dict:
                 {
                     'type': 'text',
                     'text': json.dumps(
-                        redact(result),
+                        # Host paths leave as workspace-relative — one
+                        # pass, here, for every tool result (a file
+                        # read's own content excepted; see
+                        # redact.RAW_FILE_KEYS).
+                        redact(rewrite_host_paths(result)),
                         ensure_ascii=False,
                         indent=2,
                         default=str,

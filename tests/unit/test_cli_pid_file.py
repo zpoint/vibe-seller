@@ -34,7 +34,7 @@ def pid_file(tmp_path, monkeypatch):
 
 
 def _write(path, pid: int, written_at: float) -> None:
-    path.write_text(str(pid))
+    path.write_text(str(pid), encoding='utf-8')
     os.utime(path, (written_at, written_at))
 
 

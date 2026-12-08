@@ -21,7 +21,7 @@ def test_isl_url_is_pinned_to_an_inno_6_tag():
     m = re.search(
         r"'https://raw\.githubusercontent\.com/jrsoftware/issrc/([^/]+)/"
         r"[^']*ChineseSimplified\.isl'",
-        BUILD_PS1.read_text(),
+        BUILD_PS1.read_text(encoding='utf-8'),
     )
     assert m, 'ChineseSimplified.isl URL not found in build.ps1'
     # The compiler is Inno Setup 6; a 7.x file may use messages it lacks.
@@ -32,7 +32,7 @@ ISS = BUILD_PS1.with_name('vibe-seller.iss')
 
 
 def test_failed_fetch_fails_the_build():
-    src = BUILD_PS1.read_text()
+    src = BUILD_PS1.read_text(encoding='utf-8')
     fn = src[src.index('function Get-ChineseLang {') :]
     fn = fn[: fn.index('\n}\n')]
     assert 'throw' in fn
@@ -41,6 +41,6 @@ def test_failed_fetch_fails_the_build():
 
 def test_iss_requires_the_chinese_wizard():
     """No FileExists guard: compiling without the file must fail."""
-    iss = ISS.read_text()
+    iss = ISS.read_text(encoding='utf-8')
     assert 'Name: "chinesesimp"; MessagesFile: "ChineseSimplified.isl"' in iss
     assert 'ChineseSimplified.isl")' not in iss  # no #if FileExists(...)

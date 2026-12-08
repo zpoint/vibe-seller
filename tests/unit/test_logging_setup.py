@@ -103,8 +103,10 @@ class TestTimeRotation:
             'backend.log',
             'backend.log.1',
         ]
-        assert log.read_text().strip() == 'after'
-        assert (tmp_path / 'backend.log.1').read_text().strip() == 'before'
+        assert log.read_text(encoding='utf-8').strip() == 'after'
+        assert (tmp_path / 'backend.log.1').read_text(
+            encoding='utf-8'
+        ).strip() == 'before'
         # Clock re-armed, so it does not roll on every subsequent record.
         assert handler.rollover_at > time.time()
 

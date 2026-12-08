@@ -489,7 +489,9 @@ class TestInstalledVersionIsMemory:
         result = await ads_skill.sync_bundle(session)
 
         assert result['updated'] is True
-        assert (ads_skill.skill_dir() / 'SKILL.md').read_text() == f'# {NEWER}'
+        assert (ads_skill.skill_dir() / 'SKILL.md').read_text(
+            encoding='utf-8'
+        ) == f'# {NEWER}'
         assert await ads_skill.installed_version() == NEWER
 
         reads_before = session.opens

@@ -26,6 +26,7 @@ def git(root: Path, *args: str) -> str:
         check=True,
         capture_output=True,
         text=True,
+        encoding='utf-8',
     ).stdout
 
 
@@ -34,14 +35,14 @@ def workspace(tmp_path: Path) -> Path:
     """A workspace committed before ``data/`` was ignored — the bad state."""
     git(tmp_path, 'init', '-q')
     (tmp_path / 'knowledge').mkdir()
-    (tmp_path / 'knowledge' / 'notes.md').write_text('v1\n')
+    (tmp_path / 'knowledge' / 'notes.md').write_text('v1\n', encoding='utf-8')
     (tmp_path / 'data').mkdir()
     (tmp_path / 'data' / 'app.db').write_bytes(b'db-1' * 1000)
     git(tmp_path, 'add', '-A')
     git(tmp_path, 'commit', '-q', '-m', 'Initial workspace setup')
     # data/ is ignored only now, and the next task commit still takes it.
-    (tmp_path / '.gitignore').write_text('data/\n')
-    (tmp_path / 'knowledge' / 'notes.md').write_text('v2\n')
+    (tmp_path / '.gitignore').write_text('data/\n', encoding='utf-8')
+    (tmp_path / 'knowledge' / 'notes.md').write_text('v2\n', encoding='utf-8')
     (tmp_path / 'data' / 'app.db').write_bytes(b'db-2' * 1000)
     git(tmp_path, 'add', '-A')
     git(tmp_path, 'commit', '-q', '-m', 'Knowledge update after task')
@@ -67,6 +68,7 @@ def db_blobs(root: Path) -> set[str]:
             cwd=root,
             capture_output=True,
             text=True,
+            encoding='utf-8',
         )
         if found.returncode == 0:
             blobs.add(found.stdout.strip())
@@ -122,7 +124,9 @@ def test_the_history_loses_the_ignored_paths_and_keeps_the_rest(workspace):
     )
     # And the live files were never touched.
     assert (workspace / 'data' / 'app.db').read_bytes() == b'db-2' * 1000
-    assert (workspace / 'knowledge' / 'notes.md').read_text() == 'v2\n'
+    assert (workspace / 'knowledge' / 'notes.md').read_text(
+        encoding='utf-8'
+    ) == 'v2\n'
     # The old database blobs are deleted, loose or packed, not just
     # unreferenced.
     for blob in old_blobs:
@@ -142,27 +146,31 @@ def test_the_purge_runs_once(workspace):
 
 def test_a_clean_history_is_not_rewritten(tmp_path):
     git(tmp_path, 'init', '-q')
-    (tmp_path / '.gitignore').write_text('data/\n')
-    (tmp_path / 'notes.md').write_text('x\n')
+    (tmp_path / '.gitignore').write_text('data/\n', encoding='utf-8')
+    (tmp_path / 'notes.md').write_text('x\n', encoding='utf-8')
     git(tmp_path, 'add', '-A')
     git(tmp_path, 'commit', '-q', '-m', 'init')
     head = git(tmp_path, 'rev-parse', 'HEAD')
 
     assert run(purge_ignored_history(tmp_path, asyncio.Lock())) is False
     assert git(tmp_path, 'rev-parse', 'HEAD') == head
-    assert (tmp_path / '.git' / PURGE_MARKER).read_text() == 'clean\n'
+    assert (tmp_path / '.git' / PURGE_MARKER).read_text(
+        encoding='utf-8'
+    ) == 'clean\n'
 
 
 def test_uncommitted_task_edits_survive_the_rewrite(workspace):
     lock = asyncio.Lock()
     run(untrack_ignored(workspace, lock))
-    (workspace / 'knowledge' / 'notes.md').write_text('v3, not committed\n')
+    (workspace / 'knowledge' / 'notes.md').write_text(
+        'v3, not committed\n', encoding='utf-8'
+    )
 
     assert run(purge_ignored_history(workspace, lock)) is True
 
-    assert (workspace / 'knowledge' / 'notes.md').read_text() == (
-        'v3, not committed\n'
-    )
+    assert (workspace / 'knowledge' / 'notes.md').read_text(
+        encoding='utf-8'
+    ) == ('v3, not committed\n')
     assert git(workspace, 'status', '--porcelain') == ''
 
 
@@ -199,7 +207,7 @@ def test_a_tag_on_the_old_history_moves_with_it(workspace):
 def test_a_fresh_install_never_commits_the_runtime_dirs(tmp_path):
     """A .gitignore written before data/ was a runtime dir used to get the
     first commit, database and all, before ensure_init appended data/."""
-    (tmp_path / '.gitignore').write_text('*.pyc\n.cursor/\n')
+    (tmp_path / '.gitignore').write_text('*.pyc\n.cursor/\n', encoding='utf-8')
     (tmp_path / 'data').mkdir()
     (tmp_path / 'data' / 'app.db').write_bytes(b'db')
     (tmp_path / 'browser_profiles').mkdir()
@@ -212,7 +220,7 @@ def test_a_fresh_install_never_commits_the_runtime_dirs(tmp_path):
         git(tmp_path, 'log', '--all', '--format=%H', '--', 'browser_profiles')
         == ''
     )
-    lines = (tmp_path / '.gitignore').read_text().splitlines()
+    lines = (tmp_path / '.gitignore').read_text(encoding='utf-8').splitlines()
     # Root-anchored; and '/r/' is added although 'r/' is inside '.cursor/'.
     assert '/r/' in lines and '.cursor/' in lines
     assert '/data/' in lines and '/browser_profiles/' in lines
@@ -223,7 +231,7 @@ def test_a_nested_folder_with_a_runtime_name_stays_tracked(workspace):
     untracking is scoped to the root runtime dirs, so that file stays."""
     nested = workspace / 'knowledge' / 'supplier' / 'data'
     nested.mkdir(parents=True)
-    (nested / 'prices.md').write_text('kept\n')
+    (nested / 'prices.md').write_text('kept\n', encoding='utf-8')
     git(workspace, 'add', '-f', 'knowledge/supplier/data/prices.md')
     git(workspace, 'commit', '-q', '-m', 'a knowledge file under a data/ dir')
 
@@ -236,7 +244,7 @@ def test_a_nested_folder_with_a_runtime_name_stays_tracked(workspace):
 
 def test_a_legacy_unanchored_line_is_left_alone(workspace):
     run(WorkspaceManager(root=workspace).ensure_init(create_venv=False))
-    lines = (workspace / '.gitignore').read_text().splitlines()
+    lines = (workspace / '.gitignore').read_text(encoding='utf-8').splitlines()
     assert 'data/' in lines and '/data/' not in lines
     assert '/browser_profiles/' in lines
 
@@ -293,7 +301,7 @@ def test_cancelling_a_git_call_kills_the_child(tmp_path):
     git(tmp_path, 'init', '-q')
     tag = 'vs-cancel-test-41.7'
     script = tmp_path / f'{tag}.sh'
-    script.write_text('#!/bin/sh\nsleep 30\n')
+    script.write_text('#!/bin/sh\nsleep 30\n', encoding='utf-8')
     script.chmod(0o755)
 
     async def go():

@@ -100,7 +100,7 @@ class WorkspaceManager(StructuredListingMixin, SkillsMixin):
                 gitignore.write_text,
                 '*.pyc\n__pycache__/\n.DS_Store\n.venv/\nconfig/\n*.db-wal\n*.db-shm\n',
             )
-        content = gitignore.read_text()
+        content = gitignore.read_text(encoding='utf-8')
         # Whole lines, not substrings: 'r/' is inside '.cursor/'.
         present = {line.strip() for line in content.splitlines()}
         # Anchored ('/bin/'), because an unanchored 'bin/' also ignores a

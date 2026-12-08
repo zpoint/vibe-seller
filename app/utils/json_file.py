@@ -109,5 +109,5 @@ def read_mcp_config():
     """Read vibe-seller's ``.mcp.json``, empty config if missing."""
     mcp_path = VIBE_SELLER_DIR / '.mcp.json'
     if mcp_path.exists():
-        return json.loads(mcp_path.read_text())
+        return json.loads(mcp_path.read_text(encoding='utf-8'))
     return {'mcpServers': {}}

@@ -26,7 +26,7 @@ def _prefs_path(tmp_path):
 class TestEnableSessionRestore:
     def test_creates_pref_for_fresh_profile(self, tmp_path):
         _enable_session_restore(tmp_path)
-        prefs = json.loads(_prefs_path(tmp_path).read_text())
+        prefs = json.loads(_prefs_path(tmp_path).read_text(encoding='utf-8'))
         assert prefs['session']['restore_on_startup'] == 1
 
     def test_preserves_existing_preferences(self, tmp_path):
@@ -38,10 +38,11 @@ class TestEnableSessionRestore:
             json.dumps({
                 'profile': {'exit_type': 'Normal'},
                 'session': {'startup_urls': ['https://x.test']},
-            })
+            }),
+            encoding='utf-8',
         )
         _enable_session_restore(tmp_path)
-        prefs = json.loads(p.read_text())
+        prefs = json.loads(p.read_text(encoding='utf-8'))
         assert prefs['session']['restore_on_startup'] == 1
         assert prefs['session']['startup_urls'] == ['https://x.test']
         assert prefs['profile']['exit_type'] == 'Normal'
@@ -61,7 +62,7 @@ class TestEnableSessionRestore:
         the launch — rewrite minimal prefs with the key set."""
         p = _prefs_path(tmp_path)
         p.parent.mkdir(parents=True)
-        p.write_text('{"session": {tru')
+        p.write_text('{"session": {tru', encoding='utf-8')
         _enable_session_restore(tmp_path)
-        prefs = json.loads(p.read_text())
+        prefs = json.loads(p.read_text(encoding='utf-8'))
         assert prefs['session']['restore_on_startup'] == 1

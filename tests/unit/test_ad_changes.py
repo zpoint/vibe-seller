@@ -142,7 +142,7 @@ def test_investigate_after_execution_does_not_count_what_was_done(task):
 
 
 def test_unreadable_changes_file_is_reported(task):
-    (task.dir / 'CHANGES.tsv').write_text('a|b|c\n1|2|3\n')
+    (task.dir / 'CHANGES.tsv').write_text('a|b|c\n1|2|3\n', encoding='utf-8')
     assert any('not tab-separated' in g for g in _gaps(task))
 
 

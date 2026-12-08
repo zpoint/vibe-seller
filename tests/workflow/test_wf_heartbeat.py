@@ -118,7 +118,9 @@ class TestHeartbeatShape:
             exe.parent.mkdir(parents=True, exist_ok=True)
             exe.write_bytes(b'')
             cli_paths.skill_dir(key, home).mkdir(parents=True, exist_ok=True)
-            (cli_paths.skill_dir(key, home) / 'SKILL.md').write_text('x')
+            (cli_paths.skill_dir(key, home) / 'SKILL.md').write_text(
+                'x', encoding='utf-8'
+            )
 
         await send_install_heartbeat()
         beats = [p for e, p in events if e == 'install_heartbeat']

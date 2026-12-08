@@ -64,7 +64,7 @@ async def test_skills_schedule_state_moves_and_inventory_stays(home, state):
     assert row['status'] == 'success'
     assert row['detail'] == {'copied': 3, 'skipped': 7}
 
-    remaining = json.loads(path.read_text())
+    remaining = json.loads(path.read_text(encoding='utf-8'))
     assert set(remaining) == {
         'synced_skills',
         'gws_installed',
@@ -83,7 +83,9 @@ async def test_the_trimmed_file_still_reads_for_a_downgraded_client(
     write(path, LEGACY_SKILLS_META)
     await migrate.migrate_legacy_state()
 
-    remaining = json.loads(path.read_text())  # old _read_sync_meta()
+    remaining = json.loads(
+        path.read_text(encoding='utf-8')
+    )  # old _read_sync_meta()
     assert remaining.get('last_sync_at') is None  # cooldown gone → syncs
     assert remaining.get('synced_skills') == ['widget-006', 'acme-ads']
 
@@ -193,7 +195,7 @@ async def test_presets_bookkeeping_moves_and_the_catalog_stays(home, state):
     }
 
     # The catalog is untouched and still readable.
-    blob = json.loads(path.read_text())
+    blob = json.loads(path.read_text(encoding='utf-8'))
     assert set(blob) == {'presets', 'models'}
     assert blob['presets']['acme_test']['name'] == 'Acme'
 

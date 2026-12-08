@@ -54,7 +54,7 @@ def wedged(tmp_path):
     # above it insist on a reachable CDP proxy and a valid API token, and
     # standing those up would test the auto-start arm instead of this one.
     # The text under test is copied verbatim from the shipped wrapper.
-    full = generated.read_text()
+    full = generated.read_text(encoding='utf-8')
     marker = '_vs_wedge_file='
     assert marker in full, 'recovery ladder not found in the wrapper'
     ladder = full[full.index(marker) :]
@@ -88,7 +88,8 @@ def wedged(tmp_path):
         f'export BH_RUNTIME_DIR="{runtime}"\n'
         'SESSION="acme-deadbeef"\n'
         'REAL_BU="/nonexistent"\n'
-        'PASSTHROUGH=()\n' + ladder
+        'PASSTHROUGH=()\n' + ladder,
+        encoding='utf-8',
     )
     script.chmod(0o755)
 
@@ -102,13 +103,14 @@ def wedged(tmp_path):
             text=True,
             env=env,
             timeout=60,
+            encoding='utf-8',
         )
         return proc
 
     def levers():
         if not log.exists():
             return []
-        return log.read_text().split()
+        return log.read_text(encoding='utf-8').split()
 
     return run, levers, log
 
@@ -193,7 +195,7 @@ def test_any_answer_resets_the_budget(wedged):
 
     # A non-timeout status — even a plain error — proves reachability.
     assert run(stub_rc=1).returncode == 1
-    log.write_text('')
+    log.write_text('', encoding='utf-8')
 
     proc = run()
     assert proc.returncode == TIMEOUT_RC

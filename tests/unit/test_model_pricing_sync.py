@@ -53,7 +53,7 @@ async def test_a_good_body_is_cached_and_served(_isolated):
     # Survives a restart: the cache, not the snapshot, is served.
     mp.reset()
     assert mp.price_for('anthropic', 'claude-test').rates['input'] == 7.0
-    cached = json.loads(_isolated.read_text())
+    cached = json.loads(_isolated.read_text(encoding='utf-8'))
     assert cached['anthropic']['models']['claude-test'] == {
         'limit': {'context': 200_000},
         'cost': {'input': 7.0, 'output': 15},

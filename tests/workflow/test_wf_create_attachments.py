@@ -200,7 +200,7 @@ async def test_retry_keeps_uploaded_attachments(admin_client):
         )
         # Run residue that a retry MUST clear, alongside the upload.
         (task_dir / 'reviews').mkdir(parents=True, exist_ok=True)
-        (task_dir / 'reviews' / 'stale.json').write_text('{}')
+        (task_dir / 'reviews' / 'stale.json').write_text('{}', encoding='utf-8')
 
         retried = await admin_client.post(f'/api/tasks/{tid}/retry')
         assert retried.status_code == 200, retried.text[:200]

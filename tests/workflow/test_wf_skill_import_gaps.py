@@ -92,13 +92,14 @@ def _builtin_dir(real_workspace, slug: str) -> Path:
     """Put a maintainer-synced built-in on disk, honestly marked."""
     skills_dir = real_workspace.root / '.claude' / 'skills'
     (skills_dir / '.sync_meta.json').write_text(
-        json.dumps({'synced_skills': [slug]})
+        json.dumps({'synced_skills': [slug]}), encoding='utf-8'
     )
     d = skills_dir / slug
     d.mkdir()
     (d / 'SKILL.md').write_text(
         f'---\nname: {slug}\ndescription: builtin\n---\n'
-        'REAL CLI REFERENCE — do not clobber\n'
+        'REAL CLI REFERENCE — do not clobber\n',
+        encoding='utf-8',
     )
     return d
 
@@ -258,5 +259,5 @@ class TestMcpManageSkillSurfaced:
         )
         skill_md = (
             real_workspace.root / '.claude' / 'skills' / 'gate-gap' / 'SKILL.md'
-        ).read_text()
+        ).read_text(encoding='utf-8')
         assert 'The user wrote this.' in skill_md

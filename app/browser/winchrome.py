@@ -123,6 +123,7 @@ def _powershell(cmd: str, timeout: int = 30) -> str:
         text=True,
         timeout=timeout,
         cwd='/mnt/c/',
+        encoding='utf-8',
     )
     return result.stdout.strip()
 
@@ -181,6 +182,7 @@ def _win_to_wsl(win_path: str) -> str:
         capture_output=True,
         text=True,
         timeout=10,
+        encoding='utf-8',
     )
     return out.stdout.strip()
 

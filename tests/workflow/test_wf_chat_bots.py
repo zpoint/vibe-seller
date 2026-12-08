@@ -1370,7 +1370,7 @@ class TestWecomFileNotifierGuards:
 
     async def test_missing_key_fails_clean(self, tmp_path):
         f = tmp_path / 'a.txt'
-        f.write_text('content here')
+        f.write_text('content here', encoding='utf-8')
         ok, msg = await wecom.send_file_webhook('https://x.test/send', str(f))
         assert ok is False
         assert 'key' in msg
@@ -1384,7 +1384,7 @@ class TestWecomFileNotifierGuards:
 
     async def test_too_small_file_fails(self, tmp_path):
         f = tmp_path / 'tiny.txt'
-        f.write_text('x')  # 1 byte < 6
+        f.write_text('x', encoding='utf-8')  # 1 byte < 6
         ok, msg = await wecom.send_file_webhook(WECOM_URL, str(f))
         assert ok is False
         assert 'too small' in msg.lower()

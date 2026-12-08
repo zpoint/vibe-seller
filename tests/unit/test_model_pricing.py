@@ -96,7 +96,7 @@ def test_bad_rates_leave_the_model_unpriced(cost):
 
 
 def test_corrupt_cache_falls_back_to_the_bundled_snapshot(tmp_path):
-    (tmp_path / 'mp.json').write_text('{"not": "a catalog"')
+    (tmp_path / 'mp.json').write_text('{"not": "a catalog"', encoding='utf-8')
     assert mp.current() == mp.normalize_catalog(mp.SNAPSHOT)
 
 
@@ -106,7 +106,9 @@ def test_a_valid_cache_wins_over_the_snapshot(tmp_path):
             'models': {'only-in-cache': {'cost': {'input': 1, 'output': 1}}}
         }
     )
-    (tmp_path / 'mp.json').write_text(json.dumps(mp.slice_catalog(body)))
+    (tmp_path / 'mp.json').write_text(
+        json.dumps(mp.slice_catalog(body)), encoding='utf-8'
+    )
     assert 'only-in-cache' in mp.current()['anthropic']
 
 

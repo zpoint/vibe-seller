@@ -47,7 +47,9 @@ class TestCreate:
         assert b['slug'] != a['slug']
         for store in (a, b):
             profile = mock_workspace.root / 'stores' / store['slug']
-            assert store['name'] in (profile / 'STORE.md').read_text()
+            assert store['name'] in (profile / 'STORE.md').read_text(
+                encoding='utf-8'
+            )
 
     async def test_both_at_once(self, admin_client):
         r1, r2 = await asyncio.gather(
@@ -123,7 +125,7 @@ class TestRename:
         )
         data = root / 'store-data' / old / 'reports' / 'oct.csv'
         data.parent.mkdir(parents=True)
-        data.write_text('a,b\n1,2\n')
+        data.write_text('a,b\n1,2\n', encoding='utf-8')
         t = await admin_client.post(
             '/api/tasks', json={'title': 'before rename', 'store_id': sid}
         )

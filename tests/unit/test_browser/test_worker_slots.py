@@ -46,7 +46,8 @@ def _stub_bu(tmp_path: Path) -> Path:
     """A browser-use stand-in that prints the BU_* env the wrapper set."""
     stub = tmp_path / 'fake_bu.sh'
     stub.write_text(
-        '#!/usr/bin/env bash\ncat >/dev/null\nenv | grep -E "^BU_" | sort\n'
+        '#!/usr/bin/env bash\ncat >/dev/null\nenv | grep -E "^BU_" | sort\n',
+        encoding='utf-8',
     )
     stub.chmod(0o755)
     return stub
@@ -67,7 +68,8 @@ def _stub_curl(tmp_path: Path) -> Path:
             '    echo \'{"instance": "test-instance"}\'; exit 0;;\n'
             '  esac\n'
             'done\n'
-            'exit 0\n'
+            'exit 0\n',
+            encoding='utf-8',
         )
         stub.chmod(0o755)
     return stub
@@ -95,10 +97,10 @@ def _wrapper(tmp_path: Path, slots: int | None = None) -> Path:
             instance_id='test-instance',
         )
     path = bin_dir / 'test-store' / 'browser-use'
-    text = path.read_text()
+    text = path.read_text(encoding='utf-8')
     text = re.sub(r'REAL_BU="[^"]*"', f'REAL_BU="{_stub_bu(tmp_path)}"', text)
     text = text.replace('curl ', f'"{_stub_curl(tmp_path)}" ')
-    path.write_text(text)
+    path.write_text(text, encoding='utf-8')
     return path
 
 
@@ -115,6 +117,7 @@ def _run(wrapper: Path, *args: str, task: bool = True):
         timeout=30,
         input='',
         env=env,
+        encoding='utf-8',
     )
 
 
@@ -244,7 +247,12 @@ class TestWorkerSlotValidation:
         result = _run(wrapper, '--worker', '1')
         assert result.returncode == 1
         assert 'disabled' in result.stderr
-        assert '-w' not in wrapper.read_text().split('=~')[1].split(']]')[0]
+        assert (
+            '-w'
+            not in wrapper.read_text(encoding='utf-8')
+            .split('=~')[1]
+            .split(']]')[0]
+        )
 
 
 @pytest.mark.unit

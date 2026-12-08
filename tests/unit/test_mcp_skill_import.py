@@ -47,7 +47,7 @@ def _mgr(tmp_path, synced=None):
     (root / '.git').mkdir()
     if synced:
         (skills_dir / '.sync_meta.json').write_text(
-            json.dumps({'synced_skills': synced})
+            json.dumps({'synced_skills': synced}), encoding='utf-8'
         )
     return WorkspaceManager(root), skills_dir
 
@@ -64,8 +64,10 @@ class TestImportRoundTrip:
         assert result['action'] == 'created'
 
         skill_dir = skills_dir / 'amazon-listing-add'
-        assert (skill_dir / 'SKILL.md').read_text() == SKILL_MD
-        assert (skill_dir / 'references' / 'notes.md').read_text() == '# notes'
+        assert (skill_dir / 'SKILL.md').read_text(encoding='utf-8') == SKILL_MD
+        assert (skill_dir / 'references' / 'notes.md').read_text(
+            encoding='utf-8'
+        ) == '# notes'
         assert (skill_dir / 'assets' / 'template.png').read_bytes() == PNG
 
     async def test_nested_dirs_are_created(self, tmp_path):
@@ -183,16 +185,18 @@ class TestImportValidationIsAtomic:
         """HARD INVARIANT, binary path: built-ins stay read-only."""
         mgr, skills_dir = _mgr(tmp_path, synced=['amazon-listing'])
         (skills_dir / 'amazon-listing').mkdir()
-        (skills_dir / 'amazon-listing' / 'SKILL.md').write_text('# builtin')
+        (skills_dir / 'amazon-listing' / 'SKILL.md').write_text(
+            '# builtin', encoding='utf-8'
+        )
         with pytest.raises(ValueError, match='built-in'):
             await mgr.save_skill(
                 'amazon-listing',
                 SKILL_MD,
                 files_bin={'x.png': base64.b64encode(PNG).decode()},
             )
-        assert (
-            skills_dir / 'amazon-listing' / 'SKILL.md'
-        ).read_text() == '# builtin'
+        assert (skills_dir / 'amazon-listing' / 'SKILL.md').read_text(
+            encoding='utf-8'
+        ) == '# builtin'
         assert not (skills_dir / 'amazon-listing' / 'x.png').exists()
 
 
@@ -232,7 +236,7 @@ class TestReplaceVsMerge:
         assert not (skill_dir / 'old.md').exists(), (
             'replace must delete files the new tree does not carry'
         )
-        assert (skill_dir / 'new.md').read_text() == 'y'
+        assert (skill_dir / 'new.md').read_text(encoding='utf-8') == 'y'
         assert os.stat(skill_dir).st_mode & 0o777 == 0o755, (
             'the skill dir must be readable like every other skill dir'
         )
@@ -242,8 +246,8 @@ class TestReplaceVsMerge:
         await mgr.save_skill('mg', SKILL_MD, files={'old.md': 'x'})
         await mgr.save_skill('mg', SKILL_MD, files={'new.md': 'y'})
         skill_dir = skills_dir / 'mg'
-        assert (skill_dir / 'old.md').read_text() == 'x'
-        assert (skill_dir / 'new.md').read_text() == 'y'
+        assert (skill_dir / 'old.md').read_text(encoding='utf-8') == 'x'
+        assert (skill_dir / 'new.md').read_text(encoding='utf-8') == 'y'
 
     async def test_refused_replace_leaves_the_old_skill_untouched(
         self, tmp_path
@@ -258,7 +262,7 @@ class TestReplaceVsMerge:
                 replace=True,
                 overwrite=True,
             )
-        assert (skills_dir / 're' / 'old.md').read_text() == 'x'
+        assert (skills_dir / 're' / 'old.md').read_text(encoding='utf-8') == 'x'
         leftovers = [
             p.name for p in skills_dir.iterdir() if p.name.startswith('.re-')
         ]
@@ -272,8 +276,8 @@ class TestReplaceVsMerge:
         mgr, skills_dir = _mgr(tmp_path)
         real = tmp_path / 'external-skill'
         real.mkdir()
-        (real / 'SKILL.md').write_text('# external')
-        (real / 'keep-me.md').write_text('target file')
+        (real / 'SKILL.md').write_text('# external', encoding='utf-8')
+        (real / 'keep-me.md').write_text('target file', encoding='utf-8')
         (skills_dir / 'linked').symlink_to(real)
 
         await mgr.save_skill(
@@ -284,9 +288,13 @@ class TestReplaceVsMerge:
             overwrite=True,
         )
         assert not (skills_dir / 'linked').is_symlink()
-        assert (skills_dir / 'linked' / 'new.md').read_text() == 'y'
-        assert (real / 'keep-me.md').read_text() == 'target file'
-        assert (real / 'SKILL.md').read_text() == '# external'
+        assert (skills_dir / 'linked' / 'new.md').read_text(
+            encoding='utf-8'
+        ) == 'y'
+        assert (real / 'keep-me.md').read_text(
+            encoding='utf-8'
+        ) == 'target file'
+        assert (real / 'SKILL.md').read_text(encoding='utf-8') == '# external'
 
 
 class TestSymlinkEscape:
@@ -305,24 +313,24 @@ class TestSymlinkEscape:
         mgr, skills_dir = _mgr(tmp_path)
         await mgr.save_skill('sym2', SKILL_MD)
         victim = tmp_path / 'victim.md'
-        victim.write_text('original')
+        victim.write_text('original', encoding='utf-8')
         (skills_dir / 'sym2' / 'note.md').symlink_to(victim)
 
         with pytest.raises(ValueError, match='escape'):
             await mgr.save_skill('sym2', SKILL_MD, files={'note.md': 'pwn'})
-        assert victim.read_text() == 'original'
+        assert victim.read_text(encoding='utf-8') == 'original'
 
     async def test_skill_md_symlink_out_of_the_skill_refused(self, tmp_path):
         mgr, skills_dir = _mgr(tmp_path)
         await mgr.save_skill('sym3', SKILL_MD)
         victim = tmp_path / 'victim-md.md'
-        victim.write_text('original')
+        victim.write_text('original', encoding='utf-8')
         (skills_dir / 'sym3' / 'SKILL.md').unlink()
         (skills_dir / 'sym3' / 'SKILL.md').symlink_to(victim)
 
         with pytest.raises(ValueError, match='escape'):
             await mgr.save_skill('sym3', 'pwned')
-        assert victim.read_text() == 'original'
+        assert victim.read_text(encoding='utf-8') == 'original'
 
 
 class TestProvenance:
@@ -365,8 +373,12 @@ class TestOverwriteGate:
         assert 'choose another slug' in message
 
         skill_dir = skills_dir / 'mine'
-        assert (skill_dir / 'hand-made.md').read_text() == 'work'
-        assert 'New.' not in (skill_dir / 'SKILL.md').read_text()
+        assert (skill_dir / 'hand-made.md').read_text(
+            encoding='utf-8'
+        ) == 'work'
+        assert 'New.' not in (skill_dir / 'SKILL.md').read_text(
+            encoding='utf-8'
+        )
 
     async def test_error_names_an_imported_skills_source(self, tmp_path):
         mgr, _ = _mgr(tmp_path)
@@ -391,7 +403,7 @@ class TestOverwriteGate:
         assert result['action'] == 'updated'
         skill_dir = skills_dir / 'mine'
         assert not (skill_dir / 'old.md').exists()
-        assert (skill_dir / 'new.md').read_text() == 'y'
+        assert (skill_dir / 'new.md').read_text(encoding='utf-8') == 'y'
 
     async def test_fresh_import_needs_no_overwrite(self, tmp_path):
         mgr, skills_dir = _mgr(tmp_path)

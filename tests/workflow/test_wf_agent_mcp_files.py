@@ -238,7 +238,15 @@ class TestTaskFiles:
                 'task_files',
                 {'task_id': task_id, 'action': 'zip_url'},
             )
-            assert zipped['url'].endswith(f'/api/tasks/{task_id}/files-zip')
+            # The ZIP URL is signed (M7): the route path is the prefix,
+            # the short-lived signature rides in the query — the
+            # cookie-less GET below proves it works either way.
+            assert (
+                zipped['url']
+                .split('?')[0]
+                .endswith(f'/api/tasks/{task_id}/files-zip')
+            )
+            assert 'sig=' in zipped['url']
             zip_rel = zipped['url'].split('/api/', 1)[1]
             zip_resp = await admin_client.get(f'/api/{zip_rel}')
             assert zip_resp.status_code == 200
@@ -501,7 +509,11 @@ class TestMemberParity:
             'task_files',
             {'task_id': 'log-parity-1', 'action': 'list'},
         )
-        assert listed == {'task_id': 'log-parity-1', 'files': []}
+        # The empty list plus the signed-URL contract fields (M7);
+        # a member gets exactly the same shape an admin does.
+        assert listed['task_id'] == 'log-parity-1'
+        assert listed['files'] == []
+        assert listed['url_expires_at']
 
         log, envelope = await call_tool(
             member_client, 'get_task_log', {'task_id': 'log-parity-1'}

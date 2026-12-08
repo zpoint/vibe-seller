@@ -30,7 +30,7 @@ def _mgr(tmp_path, synced=None):
     (root / '.git').mkdir()
     if synced:
         (skills_dir / '.sync_meta.json').write_text(
-            json.dumps({'synced_skills': synced})
+            json.dumps({'synced_skills': synced}), encoding='utf-8'
         )
     return WorkspaceManager(root), skills_dir
 
@@ -50,7 +50,7 @@ class TestSaveSkillCreate:
         assert result['action'] == 'created'
         assert result['slug'] == 'revenue-report'
         skill_md = skills_dir / 'revenue-report' / 'SKILL.md'
-        assert skill_md.read_text() == SKILL_MD
+        assert skill_md.read_text(encoding='utf-8') == SKILL_MD
 
         lock = mgr._read_lockfile()['skills']['revenue-report']
         assert lock['source'] == 'local'  # user-space, editable
@@ -65,7 +65,7 @@ class TestSaveSkillCreate:
             files={'references/notes.md': '# notes'},
         )
         notes = skills_dir / 'revenue-report' / 'references' / 'notes.md'
-        assert notes.read_text() == '# notes'
+        assert notes.read_text(encoding='utf-8') == '# notes'
 
 
 class TestSaveSkillExtend:
@@ -79,9 +79,9 @@ class TestSaveSkillExtend:
         second = await mgr.save_skill('revenue-report', extended)
 
         assert second['action'] == 'updated'
-        assert (skills_dir / 'revenue-report' / 'SKILL.md').read_text() == (
-            extended
-        )
+        assert (skills_dir / 'revenue-report' / 'SKILL.md').read_text(
+            encoding='utf-8'
+        ) == (extended)
         # created_at is preserved; only one directory exists (no dupe).
         lock = mgr._read_lockfile()['skills']['revenue-report']
         assert lock['created_at'] == created
@@ -112,15 +112,17 @@ class TestSaveSkillRejectsBuiltin:
         mgr, skills_dir = _mgr(tmp_path, synced=['amazon-listing'])
         # A physical builtin dir exists (as after a sync).
         (skills_dir / 'amazon-listing').mkdir()
-        (skills_dir / 'amazon-listing' / 'SKILL.md').write_text('# builtin')
+        (skills_dir / 'amazon-listing' / 'SKILL.md').write_text(
+            '# builtin', encoding='utf-8'
+        )
 
         with pytest.raises(ValueError, match='built-in'):
             await mgr.save_skill('amazon-listing', SKILL_MD)
 
         # The builtin content is untouched.
-        assert (skills_dir / 'amazon-listing' / 'SKILL.md').read_text() == (
-            '# builtin'
-        )
+        assert (skills_dir / 'amazon-listing' / 'SKILL.md').read_text(
+            encoding='utf-8'
+        ) == ('# builtin')
 
 
 class TestSaveSkillValidation:
@@ -165,7 +167,9 @@ class TestFrontmatterBom:
         lists under its real name, not ''."""
         mgr, skills_dir = _mgr(tmp_path)
         await mgr.save_skill('revenue-report', self.BOM + SKILL_MD)
-        stored = (skills_dir / 'revenue-report' / 'SKILL.md').read_text()
+        stored = (skills_dir / 'revenue-report' / 'SKILL.md').read_text(
+            encoding='utf-8'
+        )
         assert stored.startswith(self.BOM)  # bytes verbatim (parse skips)
         names = {s['slug'] for s in await mgr.list_skills()}
         assert names == {'revenue-report'}
@@ -177,7 +181,7 @@ class TestListSkills:
         # builtin (synced), custom (saved), imported (lockfile url)
         (skills_dir / 'builtin-one').mkdir()
         (skills_dir / 'builtin-one' / 'SKILL.md').write_text(
-            '---\nname: B\ndescription: builtin\n---\n'
+            '---\nname: B\ndescription: builtin\n---\n', encoding='utf-8'
         )
         await mgr.save_skill('my-custom', SKILL_MD)
         lock = mgr._read_lockfile()
@@ -189,7 +193,7 @@ class TestListSkills:
         mgr._write_lockfile(lock)
         (skills_dir / 'imp').mkdir()
         (skills_dir / 'imp' / 'SKILL.md').write_text(
-            '---\nname: Imp\ndescription: imported\n---\n'
+            '---\nname: Imp\ndescription: imported\n---\n', encoding='utf-8'
         )
 
         skills = {s['slug']: s for s in await mgr.list_skills()}

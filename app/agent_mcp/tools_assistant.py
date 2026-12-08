@@ -187,8 +187,9 @@ async def workspace_assistant(ctx: McpContext, args: dict) -> dict:
     message = args.get('message')
     if not isinstance(message, str) or not message.strip():
         raise ToolError('message is required for action=send')
+    # The dispatcher clamps `wait_seconds` into the schema's declared
+    # range, staying under the ~60 s client tool timeout.
     timeout = args.get('wait_seconds') or DEFAULT_WAIT_SECONDS
-    timeout = max(1, min(int(timeout), MAX_WAIT_SECONDS))
 
     # ONE in-flight send per user. The reply arrives on a live-only
     # stream keyed by the USER, not the turn — a second concurrent

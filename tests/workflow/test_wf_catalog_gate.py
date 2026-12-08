@@ -61,20 +61,29 @@ def _seed(root):
     """A workspace whose L1 ships one row and one store exists."""
     project = root / 'knowledge' / 'project' / 'common'
     project.mkdir(parents=True)
-    (root / 'knowledge' / 'project' / 'CATALOG.md').write_text(L1)
+    (root / 'knowledge' / 'project' / 'CATALOG.md').write_text(
+        L1, encoding='utf-8'
+    )
     (root / 'knowledge' / 'notes.md').write_text(
-        '# Notes\n\nShared pricing notes for widgets across stores.\n'
+        '# Notes\n\nShared pricing notes for widgets across stores.\n',
+        encoding='utf-8',
     )
     store = root / 'stores' / 'gate-store'
     store.mkdir(parents=True)
-    (store / 'STORE.md').write_text('# Store\n\nThe gate-store profile.\n')
-    (store / 'notes.md').write_text(
-        '# Notes\n\nGate-store specific pricing behaviour.\n'
+    (store / 'STORE.md').write_text(
+        '# Store\n\nThe gate-store profile.\n', encoding='utf-8'
     )
-    (store / 'metadata.json').write_text('{"platforms": {"amazon": ["US"]}}')
+    (store / 'notes.md').write_text(
+        '# Notes\n\nGate-store specific pricing behaviour.\n', encoding='utf-8'
+    )
+    (store / 'metadata.json').write_text(
+        '{"platforms": {"amazon": ["US"]}}', encoding='utf-8'
+    )
     other = root / 'stores' / 'other-store'
     other.mkdir(parents=True)
-    (other / 'notes.md').write_text('# Notes\n\nOther store.\n')
+    (other / 'notes.md').write_text(
+        '# Notes\n\nOther store.\n', encoding='utf-8'
+    )
 
 
 class TestCatalogGateOnWritePath:
@@ -85,9 +94,9 @@ class TestCatalogGateOnWritePath:
             json={'content': L2},
         )
         assert r.status_code == 200, r.text
-        assert (
-            mock_workspace.root / 'knowledge' / 'CATALOG.md'
-        ).read_text() == L2
+        assert (mock_workspace.root / 'knowledge' / 'CATALOG.md').read_text(
+            encoding='utf-8'
+        ) == L2
 
     async def test_l2_dropping_l1_row_is_400_naming_it(
         self, admin_client, mock_workspace
@@ -111,7 +120,9 @@ class TestCatalogGateOnWritePath:
         self, admin_client, mock_workspace
     ):
         _seed(mock_workspace.root)
-        (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(L2)
+        (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(
+            L2, encoding='utf-8'
+        )
         r = await admin_client.put(
             '/api/workspace/file?path=stores/gate-store/CATALOG.md',
             json={'content': L3},
@@ -128,7 +139,9 @@ class TestCatalogGateOnWritePath:
         L2 catalog has are dropped: the shared row wins verbatim, so
         the copy cannot drift."""
         _seed(mock_workspace.root)
-        (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(L2)
+        (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(
+            L2, encoding='utf-8'
+        )
         # A "helpful" model that reworded the L2 row and reworded its
         # Relevance: both are replaced by the shared row verbatim.
         drifted = (
@@ -144,7 +157,7 @@ class TestCatalogGateOnWritePath:
         assert r.status_code == 200, r.text
         assert (
             mock_workspace.root / 'stores' / 'gate-store' / 'CATALOG.md'
-        ).read_text() == L3_ASSEMBLED
+        ).read_text(encoding='utf-8') == L3_ASSEMBLED
 
     async def test_a_write_without_l2_rows_lands_with_them(
         self, admin_client, mock_workspace
@@ -153,7 +166,9 @@ class TestCatalogGateOnWritePath:
         a write that dropped one; the assembly makes the same write
         land whole — there is nothing left for the model to drop."""
         _seed(mock_workspace.root)
-        (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(L2)
+        (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(
+            L2, encoding='utf-8'
+        )
         r = await admin_client.put(
             '/api/workspace/file?path=stores/gate-store/CATALOG.md',
             json={'content': L3_OWN},
@@ -161,13 +176,15 @@ class TestCatalogGateOnWritePath:
         assert r.status_code == 200, r.text
         assert (
             mock_workspace.root / 'stores' / 'gate-store' / 'CATALOG.md'
-        ).read_text() == L3_ASSEMBLED
+        ).read_text(encoding='utf-8') == L3_ASSEMBLED
 
     async def test_l3_with_other_store_row_is_400(
         self, admin_client, mock_workspace
     ):
         _seed(mock_workspace.root)
-        (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(L2)
+        (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(
+            L2, encoding='utf-8'
+        )
         leak = L3 + '| stores/other-store/notes.md | | leaked |\n'
         r = await admin_client.put(
             '/api/workspace/file?path=stores/gate-store/CATALOG.md',
@@ -183,7 +200,9 @@ class TestCatalogGateOnWritePath:
         server's now) is refused once, naming the row; the same write a
         second time lands as written."""
         _seed(mock_workspace.root)
-        (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(L2)
+        (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(
+            L2, encoding='utf-8'
+        )
         partial = L3_OWN.replace(
             '| stores/gate-store/notes.md | | Store-specific notes |\n', ''
         )
@@ -202,7 +221,9 @@ class TestCatalogGateOnWritePath:
         about closes that episode, so the next broken one is refused
         again."""
         _seed(mock_workspace.root)
-        (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(L2)
+        (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(
+            L2, encoding='utf-8'
+        )
         partial = L3_OWN.replace(
             '| stores/gate-store/notes.md | | Store-specific notes |\n', ''
         )
@@ -221,7 +242,9 @@ class TestCatalogGateOnWritePath:
         self, admin_client, mock_workspace
     ):
         _seed(mock_workspace.root)
-        (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(L2)
+        (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(
+            L2, encoding='utf-8'
+        )
         leak = L3 + '| stores/other-store/notes.md | | leaked |\n'
         url = '/api/workspace/file?path=stores/gate-store/CATALOG.md'
         for _ in range(2):
@@ -263,7 +286,9 @@ class TestSpellingDoesNotChooseTheGate:
         self, admin_client, mock_workspace, spelling
     ):
         _seed(mock_workspace.root)
-        (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(L2)
+        (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(
+            L2, encoding='utf-8'
+        )
         leak = L3 + '| stores/other-store/notes.md | | leaked |\n'
         url = f'/api/workspace/file?path={spelling}'
         for _ in range(2):
@@ -296,7 +321,9 @@ class TestSpellingDoesNotChooseTheGate:
         Two episodes — one per spelling — would refuse an agent that
         alternated spellings over and over."""
         _seed(mock_workspace.root)
-        (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(L2)
+        (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(
+            L2, encoding='utf-8'
+        )
         partial = L3_OWN.replace(
             '| stores/gate-store/notes.md | | Store-specific notes |\n', ''
         )
@@ -318,7 +345,9 @@ class TestSpellingDoesNotChooseTheGate:
         used to reach the same file with no check at all — and no tier
         can be read off the string, so it is refused, not waved through."""
         _seed(mock_workspace.root)
-        (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(L2)
+        (mock_workspace.root / 'knowledge' / 'CATALOG.md').write_text(
+            L2, encoding='utf-8'
+        )
         leak = L3 + '| stores/other-store/notes.md | | leaked |\n'
         root = mock_workspace.root
         for spelling in (

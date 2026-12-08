@@ -113,7 +113,7 @@ def github(tmp_path_factory):
     git = ['git', '-c', 'user.email=t@example.com', '-c', 'user.name=t']
     work = base / 'work'
     (work / 'ticktick_mcp').mkdir(parents=True)
-    (work / 'ticktick_mcp' / '__init__.py').write_text('')
+    (work / 'ticktick_mcp' / '__init__.py').write_text('', encoding='utf-8')
     isolated = {**os.environ, 'GIT_CONFIG_GLOBAL': os.devnull}
     for cmd in (
         ['init', '-q', '-b', 'main'],
@@ -159,7 +159,7 @@ def net(github, monkeypatch, tmp_path):
     bin_dir = tmp_path / 'bin'
     bin_dir.mkdir()
     uv = bin_dir / 'uv'
-    uv.write_text(_UV)
+    uv.write_text(_UV, encoding='utf-8')
     uv.chmod(0o755)
     monkeypatch.setenv('PATH', f'{bin_dir}{os.pathsep}{os.environ["PATH"]}')
     monkeypatch.setattr(inst, 'TICKTICK_MCP_REPO', f'{url}/ticktick-mcp.git')
@@ -191,7 +191,9 @@ def net(github, monkeypatch, tmp_path):
         {
             'proxy': proxy,
             'dir': tmp_path / 'ticktick-mcp',
-            'uv_proxy': lambda self: (log / 'uv-proxy').read_text().strip(),
+            'uv_proxy': lambda self: (
+                (log / 'uv-proxy').read_text(encoding='utf-8').strip()
+            ),
             'use_system_proxy': use_system_proxy,
             'export_proxy': lambda self, url: monkeypatch.setenv(
                 'HTTPS_PROXY', url

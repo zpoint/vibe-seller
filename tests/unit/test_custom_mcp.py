@@ -411,7 +411,7 @@ def test_extra_configs_ride_along_strict_and_global():
 
 
 def test_task_flags_without_custom_servers_are_unchanged(tmp_path):
-    (tmp_path / '.mcp.json').write_text('{}')
+    (tmp_path / '.mcp.json').write_text('{}', encoding='utf-8')
     artifacts = {'user_mcp_config': None, 'custom_mcp_config': None}
     assert task_mcp_flags(tmp_path, False, artifacts) == [
         '--mcp-config',
@@ -430,7 +430,9 @@ def test_the_launch_file_is_owner_only_and_deleted_after_init(
     )
     path = artifacts['custom_mcp_config']
     assert path == cbu.custom_mcp_config_file('task-1', tmp_path)
-    assert json.loads(path.read_text()) == {'mcpServers': servers}
+    assert json.loads(path.read_text(encoding='utf-8')) == {
+        'mcpServers': servers
+    }
     assert path.stat().st_mode & 0o077 == 0
     flags = task_mcp_flags(tmp_path, False, artifacts)
     assert str(path) in flags and flags[-1] == '--strict-mcp-config'
@@ -454,7 +456,7 @@ async def test_the_agents_init_event_deletes_the_launch_file(tmp_path):
     third-party credentials as soon as that event arrives — a follow-up
     launch writes a fresh copy from the DB."""
     path = cbu.custom_mcp_config_file('init-task', tmp_path)
-    path.write_text('{"mcpServers": {}}')
+    path.write_text('{"mcpServers": {}}', encoding='utf-8')
     session = AgentSession(
         task_id='init-task', prompt='p', mode='auto', task_dir=tmp_path
     )

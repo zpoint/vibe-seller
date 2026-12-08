@@ -507,7 +507,7 @@ async def test_fetch_applies_and_caches_a_new_preset(book):
     result = await fetch_with(ok_handler)
     assert result['status'] == 'updated'
     assert 'acme_test' in sync.current_presets()
-    blob = json.loads(cache_path().read_text())
+    blob = json.loads(cache_path().read_text(encoding='utf-8'))
     assert 'acme_test' in blob['presets']
     # The cache file is catalog only — bookkeeping is in sync_state.
     assert set(blob) == {'presets', 'models'}
@@ -535,7 +535,9 @@ async def test_changed_body_updates_cache_and_served_presets():
     assert result['status'] == 'updated'
     assert sync.current_presets()['acme_test']['name'] == 'Acme Two'
     assert (
-        json.loads(cache_path().read_text())['presets']['acme_test']['name']
+        json.loads(cache_path().read_text(encoding='utf-8'))['presets'][
+            'acme_test'
+        ]['name']
         == 'Acme Two'
     )
 

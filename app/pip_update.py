@@ -333,7 +333,12 @@ def _run(argv: list[str], timeout: float) -> subprocess.CompletedProcess:
         None if '--offline' in argv else checked_download_env((pypi_target(),))
     )
     return subprocess.run(  # noqa: S603
-        argv, capture_output=True, text=True, timeout=timeout, env=env
+        argv,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        env=env,
+        encoding='utf-8',
     )
 
 

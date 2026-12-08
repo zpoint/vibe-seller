@@ -398,7 +398,9 @@ async def test_a_fresh_proposal_never_names_a_hidden_model(
 
 async def test_a_non_image_reference_says_so_not_budget(admin_client, card):
     tid, task_dir, gen = await card(reference_images=['refs/notes.txt'])
-    (task_dir / 'refs' / 'notes.txt').write_text('not a picture')
+    (task_dir / 'refs' / 'notes.txt').write_text(
+        'not a picture', encoding='utf-8'
+    )
     got, env = await call_tool(
         admin_client, 'image_request', {'task_id': tid, 'action': 'get'}
     )

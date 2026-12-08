@@ -5,7 +5,9 @@ prove the version comparison + flow without touching the network.
 """
 
 import json
+import os
 from pathlib import Path
+import time
 from unittest.mock import patch
 
 import pytest
@@ -107,6 +109,15 @@ class TestUpgrade:
                 wu, 'download_installer', return_value=tmp_path / 's.exe'
             ),
             patch.object(wu, 'run_installer') as run,
+            # mkdtemp under pytest's tmp_path: the mocked download
+            # never fills the dir, and nothing else would remove it —
+            # the real %TEMP% must not gain a vibe-seller-upd-* dir
+            # per test run.
+            patch.object(
+                wu.tempfile,
+                'mkdtemp',
+                side_effect=lambda prefix='': tmp_path / f'mkdtemp-{prefix}',
+            ),
         ):
             res = wu.upgrade()
         assert res == {
@@ -128,12 +139,22 @@ class TestUpgrade:
     def test_downloads_to_a_unique_dir_not_fixed_temp(self, tmp_path):
         # A fixed %TEMP%\VibeSeller-Setup.exe collides when two upgrades
         # race → WinError 32 on launch (the field bug). Each run must get
-        # its own dir.
+        # its own dir. mkdtemp is redirected under pytest's tmp_path so
+        # the mocked-download runs leave nothing in the real %TEMP%.
         upd = {'version': '0.2.0', 'url': _ASSET['browser_download_url']}
         seen: list[Path] = []
+        counter = {'n': 0}
+
+        def _mkdtemp(prefix=''):
+            counter['n'] += 1
+            d = tmp_path / f'upd-{counter["n"]}'
+            d.mkdir()
+            return str(d)
+
         with (
             patch.object(wu, 'check_for_update', return_value=upd),
             patch.object(wu, 'run_installer'),
+            patch.object(wu.tempfile, 'mkdtemp', side_effect=_mkdtemp),
             patch.object(
                 wu,
                 'download_installer',
@@ -234,3 +255,31 @@ class TestRunInstaller:
             pytest.raises(PermissionError),
         ):
             wu.run_installer(tmp_path / 's.exe')
+
+
+class TestSweepOldUpdateDirs:
+    """An update's temp dir outlives its run (the detached installer
+    is running from it), so runs leak one ``vibe-seller-upd-*`` dir
+    each; the next upgrade sweeps the old ones. Windows round 1
+    watched them accumulate in %TEMP%."""
+
+    def test_old_prefixed_dirs_go_fresh_and_foreign_stay(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setattr(wu.tempfile, 'gettempdir', lambda: str(tmp_path))
+        old = tmp_path / 'vibe-seller-upd-stale'
+        old.mkdir()
+        stale = time.time() - 8 * 24 * 3600
+        os.utime(old, (stale, stale))
+        fresh = tmp_path / 'vibe-seller-upd-today'
+        fresh.mkdir()
+        foreign = tmp_path / 'vibe-seller-test-home-older'
+        foreign.mkdir()
+        os.utime(foreign, (stale, stale))
+
+        removed = wu._sweep_old_update_dirs()
+
+        assert removed == 1
+        assert not old.exists()
+        assert fresh.exists()
+        assert foreign.exists()

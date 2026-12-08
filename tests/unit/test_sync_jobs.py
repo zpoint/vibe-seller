@@ -161,9 +161,9 @@ async def test_a_moved_commit_is_downloaded(wired, fake, state, skills_mgr):
         'skipped': 0,
         'deleted': 0,
     }
-    assert (skills_mgr._dest_dir / 'widget-006' / 'SKILL.md').read_text() == (
-        '# widget\n'
-    )
+    assert (skills_mgr._dest_dir / 'widget-006' / 'SKILL.md').read_text(
+        encoding='utf-8'
+    ) == ('# widget\n')
 
 
 async def test_force_syncs_even_when_nothing_moved(

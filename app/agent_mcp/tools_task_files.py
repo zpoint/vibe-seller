@@ -17,10 +17,12 @@ import mimetypes
 import os
 from urllib.parse import quote
 
-from app import vision_catalog
+from app import signed_downloads, vision_catalog
 from app.agent_mcp.files import (
+    DEFAULT_PAGE_CHARS,
     IMAGES_KEY,
     MAX_IMAGE_BLOCK_BYTES,
+    MAX_PAGE_CHARS,
     MAX_REPLY_IMAGE_BYTES,
     absolute_url,
     as_upload_file,
@@ -29,6 +31,7 @@ from app.agent_mcp.files import (
     image_block,
     validated_task_path,
 )
+from app.agent_mcp.paging import budgeted_page
 from app.agent_mcp.registry import schema, tool
 from app.agent_mcp.support import (
     MAX_TEXT_CHARS,
@@ -72,18 +75,23 @@ MAX_LOG_LIMIT = 500
                 'maximum': MAX_LOG_LIMIT,
                 'description': (
                     'How many messages to return '
-                    f'(default {DEFAULT_LOG_LIMIT}, max {MAX_LOG_LIMIT}).'
+                    f'(default {DEFAULT_LOG_LIMIT}, max {MAX_LOG_LIMIT}). '
+                    'A page also stops at a size budget, so it may hold '
+                    'fewer — follow next_offset either way.'
                 ),
             },
         },
         required=['task_id'],
     ),
+    annotations={'readOnlyHint': True},
 )
 async def get_task_log(ctx: McpContext, args: dict) -> dict:
     task_id = require(args, 'task_id')
-    offset = max(0, int(args.get('offset') or 0))
+    # The dispatcher clamps offset/limit into the schema's declared
+    # range, so what arrives is already offset >= 0 and limit in
+    # 1..MAX_LOG_LIMIT.
+    offset = args.get('offset') or 0
     limit = args.get('limit') or DEFAULT_LOG_LIMIT
-    limit = max(1, min(int(limit), MAX_LOG_LIMIT))
 
     # The task row itself is read through the same route get_task uses,
     # so a missing task answers the same way here.
@@ -94,43 +102,70 @@ async def get_task_log(ctx: McpContext, args: dict) -> dict:
         conversation_route.get_task_messages, task_id, db=ctx.db, _user=ctx.user
     )
 
-    page = messages[offset : offset + limit]
-    return {
+    # A page is bounded by MESSAGE COUNT (limit) and by SIZE: a page
+    # stops before crossing the character budget, so one page can
+    # never outgrow a client's tool-output limit and get spilled to a
+    # file the model has to grep (M6b's observed workaround). A page
+    # always carries at least one message; a single message larger
+    # than the whole budget is served trimmed, and says so.
+    page, next_offset = budgeted_page(
+        messages, offset, limit, lambda m: len(m.get('content') or '')
+    )
+    trimmed_single = False
+    rendered = []
+    for m in page:
+        content, cut = trim(m['content'], MAX_TEXT_CHARS)
+        if cut:
+            trimmed_single = True
+        rendered.append({
+            'id': m['id'],
+            'role': m['role'],
+            'content': content,
+            'created_at': m['created_at'],
+        })
+    result = {
         'task_id': task.id,
         'title': task.title,
         'status': task.status,
         'error': task.error,
-        'messages': [
-            {
-                'id': m['id'],
-                'role': m['role'],
-                'content': trim(m['content'], MAX_TEXT_CHARS)[0],
-                'created_at': m['created_at'],
-            }
-            for m in page
-        ],
+        'messages': rendered,
         'messages_total': len(messages),
         'offset': offset,
-        'truncated': offset + len(page) < len(messages),
+        # How to get the next page (None: this was the last). A page
+        # may hold FEWER messages than `limit` asked for — the size
+        # budget decided; keep calling with next_offset.
+        'next_offset': next_offset,
+        'truncated': next_offset is not None,
     }
+    if trimmed_single:
+        result['note'] = (
+            'One or more messages exceed the per-message trim and were '
+            'cut — read the task transcript in the UI for the full text.'
+        )
+    return result
 
 
 @tool(
     'task_files',
     'The files a task produced in its workspace. action=list names '
-    'them; action=read returns one (text inline; an image is SHOWN as '
-    'an image content block — a large one as a downscaled preview, '
-    'with the original as base64 when it fits; other binaries as a '
-    'download URL plus base64 when small); '
-    'action=zip_url returns a URL that downloads everything as one '
-    'ZIP (a vst_ bearer works on it).',
+    'them, each with a short-lived SIGNED download URL; action=read '
+    'returns one (text paged inline; an image is SHOWN as an image '
+    'content block — a large one as a downscaled preview, with the '
+    'original as base64 when it fits; other binaries as a signed '
+    'download URL plus base64 when small); action=zip_url returns a '
+    'signed URL that downloads everything as one ZIP. The signed '
+    'URLs work with a plain GET — no token needed — and expire '
+    '(~15 min); call task_files again for a fresh one. Download a '
+    'document (PDF, docx, xlsx) and read it with your own tools; the '
+    'server does not parse them. Omit action to list.',
     schema(
         {
             'task_id': {'type': 'string', 'description': 'The task id.'},
             'action': {
                 'type': 'string',
                 'enum': ['list', 'read', 'zip_url'],
-                'description': 'What to do.',
+                'default': 'list',
+                'description': 'What to do (default list).',
             },
             'path': {
                 'type': ['string', 'null'],
@@ -139,19 +174,61 @@ async def get_task_log(ctx: McpContext, args: dict) -> dict:
                     '(required for action=read).'
                 ),
             },
+            'offset': {
+                'type': 'integer',
+                'minimum': 0,
+                'description': (
+                    'read only: first character of the page (default 0).'
+                ),
+            },
+            'read_limit': {
+                'type': 'integer',
+                'minimum': 1,
+                'maximum': MAX_PAGE_CHARS,
+                'description': (
+                    'read only: page size in characters (default '
+                    f'{DEFAULT_PAGE_CHARS}, max {MAX_PAGE_CHARS}). The '
+                    'answer states total_chars and next_offset — page '
+                    'through them to read a text file to its end.'
+                ),
+            },
         },
-        required=['task_id', 'action'],
+        required=['task_id'],
     ),
+    annotations={'readOnlyHint': True},
 )
 async def task_files(ctx: McpContext, args: dict) -> dict:
     task_id = require(args, 'task_id')
-    action = require(args, 'action')
+    # A bare "what did it produce?" call means list — the same
+    # default read_knowledge gives a bare path-less call.
+    action = args.get('action') or 'list'
 
     if action == 'list':
         files = await call_route(
             tasks_files_route.list_task_files, task_id, _user=ctx.user
         )
-        return {'task_id': task_id, 'files': files}
+        entries = []
+        expires_at = 0
+        for entry in files:
+            name = entry['name']
+            query, expires_at = signed_downloads.signed_download_path(
+                ctx.user.id, task_id, name
+            )
+            entries.append({
+                **entry,
+                'url': absolute_url(
+                    ctx, f'/api/tasks/{task_id}/files/{quote(name)}{query}'
+                ),
+            })
+        return {
+            'task_id': task_id,
+            'files': entries,
+            'url_expires_at': signed_downloads.expires_at_iso(expires_at),
+            'note': (
+                'Each url is signed for a plain GET (no token) until '
+                'url_expires_at; call task_files again for fresh ones.'
+            ),
+        }
 
     if action == 'read':
         path = validated_task_path(args.get('path'))
@@ -161,9 +238,15 @@ async def task_files(ctx: McpContext, args: dict) -> dict:
             path,
             _user=ctx.user,
         )
+        # The signature covers the path AS VALIDATED (the raw form the
+        # route decodes back out of the URL), so it is minted from
+        # `path`, not its quoted spelling.
+        query, expires_at = signed_downloads.signed_download_path(
+            ctx.user.id, task_id, path
+        )
         # File reads and an image preview's Pillow decode block: keep
         # them off the event loop (SSE streams share it).
-        return await asyncio.to_thread(
+        result = await asyncio.to_thread(
             file_result,
             ctx,
             path=path,
@@ -175,12 +258,27 @@ async def task_files(ctx: McpContext, args: dict) -> dict:
             mime_type=(
                 mimetypes.guess_type(path)[0] or 'application/octet-stream'
             ),
+            # The dispatcher clamps offset/limit into the declared
+            # range; the defaults page the first window.
+            offset=args.get('offset') or 0,
+            limit=args.get('read_limit') or DEFAULT_PAGE_CHARS,
             # Percent-encoded like the workspace branch: a filename
             # with '?' or '#' would otherwise truncate the URL at the
             # first delimiter. '/' stays a separator (quote's default
             # safe set).
-            download_path=f'/api/tasks/{task_id}/files/{quote(path)}',
+            download_path=f'/api/tasks/{task_id}/files/{quote(path)}{query}',
         )
+        if isinstance(result, dict) and result.get('encoding') == 'url':
+            result['url_expires_at'] = signed_downloads.expires_at_iso(
+                expires_at
+            )
+            result['download_note'] = (
+                'The url is signed for a plain GET (no token) until '
+                'url_expires_at — download it and read it with your own '
+                'tools; call task_files(action=read) again for a fresh '
+                'one.'
+            )
+        return result
 
     if action == 'zip_url':
         # The route builds (and validates the task dir for) the exact
@@ -199,9 +297,18 @@ async def task_files(ctx: McpContext, args: dict) -> dict:
                 os.unlink(tmp)
             except OSError:
                 pass
+        query, expires_at = signed_downloads.signed_download_path(
+            ctx.user.id, task_id, signed_downloads.ZIP_MARKER
+        )
         return {
             'task_id': task_id,
-            'url': absolute_url(ctx, f'/api/tasks/{task_id}/files-zip'),
+            'url': absolute_url(ctx, f'/api/tasks/{task_id}/files-zip{query}'),
+            'url_expires_at': signed_downloads.expires_at_iso(expires_at),
+            'note': (
+                'The url is signed for a plain GET (no token) until '
+                'url_expires_at; call task_files(action=zip_url) again '
+                'for a fresh one.'
+            ),
         }
 
     raise ToolError(

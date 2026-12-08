@@ -295,7 +295,9 @@ class TestFanoutFinalize:
         assert four_stores[3]['slug'] in summary
 
         # Gathered destination holds BOTH successes' output, neither failure.
-        gathered = (root / 'tasks' / finalize_id / 'gathered.txt').read_text()
+        gathered = (root / 'tasks' / finalize_id / 'gathered.txt').read_text(
+            encoding='utf-8'
+        )
         assert f'OUTPUT::{task_map[four_stores[0]["id"]]}' in gathered
         assert f'OUTPUT::{task_map[four_stores[1]["id"]]}' in gathered
         assert task_map[four_stores[2]['id']] not in gathered

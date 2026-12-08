@@ -77,6 +77,7 @@ def _install_windows_exe(dest: Path) -> None:
         ],
         capture_output=True,
         text=True,
+        encoding='utf-8',
     )
     if built.returncode != 0:
         raise RuntimeError(
@@ -127,4 +128,8 @@ def calls(home: Path) -> list[list[str]]:
     log = paths.state_dir('wecom', home) / 'calls.log'
     if not log.is_file():
         return []
-    return [json.loads(line) for line in log.read_text().splitlines() if line]
+    return [
+        json.loads(line)
+        for line in log.read_text(encoding='utf-8').splitlines()
+        if line
+    ]

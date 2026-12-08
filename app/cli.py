@@ -341,14 +341,14 @@ def _cmd_start(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         try:
-            tail = log_path.read_text(errors='replace').splitlines()[-15:]
-            for line in tail:
+            text = log_path.read_text(errors='replace', encoding='utf-8')
+            for line in text.splitlines()[-15:]:
                 print(f'  {line}', file=sys.stderr)
         except OSError:
             pass
         return proc.returncode or 1
 
-    pid_path.write_text(str(proc.pid))
+    pid_path.write_text(str(proc.pid), encoding='utf-8')
     print(f'vibe-seller running on http://{host}:{port}  (PID {proc.pid})')
     print(f'  logs: {log_path}')
     print(f'  stop: vibe-seller stop --port {port}')
@@ -685,6 +685,7 @@ def _new_cli_version() -> str | None:
             capture_output=True,
             text=True,
             timeout=60,
+            encoding='utf-8',
         )
     except (OSError, subprocess.SubprocessError):
         return None

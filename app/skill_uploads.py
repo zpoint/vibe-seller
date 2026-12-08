@@ -60,7 +60,8 @@ import unicodedata
 import uuid
 import zipfile
 
-from app.config import DATA_DIR, JWT_SECRET
+from app.config import DATA_DIR
+from app.presigned import derived_key
 from app.workspace.skills_manager import (
     MAX_SKILL_FILE_BYTES,
     MAX_SKILL_FILES,
@@ -106,13 +107,13 @@ def _signing_key() -> bytes:
     """The HMAC key, derived from the JWT secret.
 
     Derived (domain-separated) so a leaked signing key cannot forge
-    a session cookie and vice versa.
+    a session cookie and vice versa. The derivation itself lives in
+    :func:`app.presigned.derived_key` — ONE implementation for every
+    presigned surface; the domain string here is unchanged from the
+    original inline derivation, so already-minted upload URLs keep
+    verifying (pinned by a unit test).
     """
-    return hmac.new(
-        JWT_SECRET.encode('utf-8'),
-        b'vibe-seller.skill-upload.v1',
-        hashlib.sha256,
-    ).digest()
+    return derived_key(b'vibe-seller.skill-upload.v1')
 
 
 def _signature(upload_id: str, user_id: str, expires_at: int) -> str:

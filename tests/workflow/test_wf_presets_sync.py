@@ -106,7 +106,7 @@ class TestPresetsSync:
 
     async def test_cache_file_holds_the_validated_catalog(self, admin_client):
         await fetch(acme_body())
-        blob = json.loads(sync._cache_path().read_text())
+        blob = json.loads(sync._cache_path().read_text(encoding='utf-8'))
         assert blob['presets']['acme_test']['env']['ANTHROPIC_MODEL'] == (
             'acme-1'
         )

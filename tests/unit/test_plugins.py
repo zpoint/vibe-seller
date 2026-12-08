@@ -267,7 +267,7 @@ def test_resolve_skill_gates_honors_registered_plugin_gate(
     skill_dir = tmp_path / '.claude' / 'skills' / 's'
     skill_dir.mkdir(parents=True)
     (skill_dir / 'SKILL.md').write_text(
-        '---\nname: s\ngates: [fake_gate]\n---\n\n# s\n'
+        '---\nname: s\ngates: [fake_gate]\n---\n\n# s\n', encoding='utf-8'
     )
     resolved = resolve_skill_gates({'s'}, tmp_path)
     assert [name for name, _ in resolved] == ['fake_gate']

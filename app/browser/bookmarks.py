@@ -73,7 +73,7 @@ def _parse_bookmarks_file(bookmarks_file: Path, label: str) -> list[dict]:
         return []
 
     try:
-        data = json.loads(bookmarks_file.read_text())
+        data = json.loads(bookmarks_file.read_text(encoding='utf-8'))
     except (json.JSONDecodeError, OSError) as e:
         logger.warning('Failed to read bookmarks for %s: %s', label, e)
         return []

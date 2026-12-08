@@ -82,7 +82,9 @@ sys.exit(0)
 
 def _stub_real_bu(tmp_path: Path) -> str:
     stub = tmp_path / 'fake_bu.sh'
-    stub.write_text('#!/usr/bin/env bash\necho WRAP_EXEC_OK\n')
+    stub.write_text(
+        '#!/usr/bin/env bash\necho WRAP_EXEC_OK\n', encoding='utf-8'
+    )
     stub.chmod(0o755)
     return str(stub)
 
@@ -113,18 +115,19 @@ def _generate(
             instance_id='test-instance',
         )
     wrapper = bin_dir / 'test-store' / 'browser-use'
-    content = wrapper.read_text()
+    content = wrapper.read_text(encoding='utf-8')
     content = re.sub(
         r'REAL_BU="[^"]*"', f'REAL_BU="{_stub_real_bu(tmp_path)}"', content
     )
     stub = tmp_path / 'curl-stub'
-    stub.write_text(_CURL_STUB)
+    stub.write_text(_CURL_STUB, encoding='utf-8')
     stub.chmod(0o755)
     content = content.replace('curl ', f'"{stub}" ')
-    wrapper.write_text(content)
+    wrapper.write_text(content, encoding='utf-8')
     state = tmp_path / 'curl-state.json'
     state.write_text(
-        json.dumps({'i': 0, 'responses': responses, 'healthy': False})
+        json.dumps({'i': 0, 'responses': responses, 'healthy': False}),
+        encoding='utf-8',
     )
     log = tmp_path / 'curl-calls.log'
     env = {k: v for k, v in os.environ.items() if k != 'VIBE_TASK_ID'}
@@ -142,6 +145,7 @@ def _run(wrapper: Path, env: dict) -> subprocess.CompletedProcess:
         timeout=30,
         env=env,
         input='',
+        encoding='utf-8',
     )
 
 
@@ -159,7 +163,11 @@ def _typed_500(code: str, hint: str = 'Switch the kernel to Chrome.') -> str:
 def _start_calls(log: Path) -> list[str]:
     if not log.exists():
         return []
-    return [line for line in log.read_text().splitlines() if '/start' in line]
+    return [
+        line
+        for line in log.read_text(encoding='utf-8').splitlines()
+        if '/start' in line
+    ]
 
 
 class TestTerminalStartFailure:

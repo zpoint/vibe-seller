@@ -36,6 +36,7 @@ def _configured_runtime_dir(repo: Path, home: Path) -> Path:
         check=True,
         capture_output=True,
         text=True,
+        encoding='utf-8',
     )
     return Path(done.stdout.strip())
 

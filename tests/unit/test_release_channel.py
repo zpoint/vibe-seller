@@ -173,7 +173,7 @@ _EXE = 'VibeSeller-Setup.exe'
 
 def _release(tmp_path, name, payload):
     path = tmp_path / f'{name}.json'
-    path.write_text(json.dumps(payload))
+    path.write_text(json.dumps(payload), encoding='utf-8')
     return str(path)
 
 

@@ -72,7 +72,7 @@ async def test_prepare_creates_shared_links(ws):
 async def test_prepare_clean_recreates(ws):
     await ws.ensure_init()
     task_dir = await ws.prepare_task_workspace('tid-2')
-    (task_dir / 'junk.txt').write_text('data')
+    (task_dir / 'junk.txt').write_text('data', encoding='utf-8')
     assert (task_dir / 'junk.txt').exists()
 
     task_dir2 = await ws.prepare_task_workspace('tid-2', clean=True)
@@ -89,9 +89,11 @@ async def test_prepare_clean_recreates(ws):
 async def test_write_through_link(ws):
     await ws.ensure_init()
     task_dir = await ws.prepare_task_workspace('tid-3')
-    (task_dir / 'knowledge' / 'test.md').write_text('hello')
+    (task_dir / 'knowledge' / 'test.md').write_text('hello', encoding='utf-8')
     # Written through the link → lands in the real shared dir
-    assert (ws.root / 'knowledge' / 'test.md').read_text() == 'hello'
+    assert (ws.root / 'knowledge' / 'test.md').read_text(
+        encoding='utf-8'
+    ) == 'hello'
 
 
 @pytest.mark.unit
@@ -99,7 +101,7 @@ async def test_write_through_link(ws):
 async def test_task_dir_gitignored(ws):
     await ws.ensure_init()
     task_dir = await ws.prepare_task_workspace('tid-4')
-    (task_dir / 'data.json').write_text('{}')
+    (task_dir / 'data.json').write_text('{}', encoding='utf-8')
 
     proc = await asyncio.create_subprocess_exec(
         'git',
@@ -135,17 +137,21 @@ async def test_clean_and_remove_preserve_shared_data(ws):
     must clear the links first so shared knowledge/stores survive.
     """
     await ws.ensure_init()
-    (ws.root / 'knowledge' / 'keep.md').write_text('precious')
+    (ws.root / 'knowledge' / 'keep.md').write_text('precious', encoding='utf-8')
     task_dir = await ws.prepare_task_workspace('tid-del')
 
     # clean=True rebuilds the workspace but must leave shared data intact
     await ws.prepare_task_workspace('tid-del', clean=True)
-    assert (ws.root / 'knowledge' / 'keep.md').read_text() == 'precious'
+    assert (ws.root / 'knowledge' / 'keep.md').read_text(
+        encoding='utf-8'
+    ) == 'precious'
 
     # explicit teardown must also leave shared data intact
     task_links.remove_task_workspace(task_dir)
     assert not task_dir.exists()
-    assert (ws.root / 'knowledge' / 'keep.md').read_text() == 'precious'
+    assert (ws.root / 'knowledge' / 'keep.md').read_text(
+        encoding='utf-8'
+    ) == 'precious'
 
 
 @pytest.mark.unit
@@ -194,8 +200,8 @@ async def test_windows_strategy_avoids_privileged_symlink(ws, monkeypatch):
     claude_md = task_dir / 'CLAUDE.md'
     assert claude_md.is_file() and not claude_md.is_symlink()
     # write-through still reaches the shared dir:
-    (task_dir / 'knowledge' / 'wt.md').write_text('ok')
-    assert (ws.root / 'knowledge' / 'wt.md').read_text() == 'ok'
+    (task_dir / 'knowledge' / 'wt.md').write_text('ok', encoding='utf-8')
+    assert (ws.root / 'knowledge' / 'wt.md').read_text(encoding='utf-8') == 'ok'
 
 
 @pytest.mark.unit
@@ -207,16 +213,18 @@ async def test_venv_not_copied_to_task(ws):
     # Create a skill with a stale .venv
     skill_dir = ws.root / '.claude' / 'skills' / 'test-skill'
     skill_dir.mkdir(parents=True, exist_ok=True)
-    (skill_dir / 'SKILL.md').write_text('---\nname: test\n---\n')
+    (skill_dir / 'SKILL.md').write_text(
+        '---\nname: test\n---\n', encoding='utf-8'
+    )
     venv_dir = skill_dir / '.venv'
     venv_dir.mkdir()
     (venv_dir / 'bin').mkdir()
-    (venv_dir / 'bin' / 'python').write_text('fake')
+    (venv_dir / 'bin' / 'python').write_text('fake', encoding='utf-8')
 
     # Also create a __pycache__ to verify it's excluded
     cache_dir = skill_dir / '__pycache__'
     cache_dir.mkdir()
-    (cache_dir / 'module.pyc').write_text('bytecode')
+    (cache_dir / 'module.pyc').write_text('bytecode', encoding='utf-8')
 
     task_dir = await ws.prepare_task_workspace('tid-venv')
 
@@ -283,7 +291,9 @@ async def test_a_task_folder_is_its_own_skill_root(ws):
     shared = ws.root / '.claude' / 'skills'
     for name in ('amazon-ads', 'amazon-ads-api'):
         (shared / name).mkdir(parents=True, exist_ok=True)
-        (shared / name / 'SKILL.md').write_text(f'---\nname: {name}\n---\n')
+        (shared / name / 'SKILL.md').write_text(
+            f'---\nname: {name}\n---\n', encoding='utf-8'
+        )
 
     task_dir = await ws.prepare_task_workspace(
         'tid-root', exclude_skills={'amazon-ads-api'}

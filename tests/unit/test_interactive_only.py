@@ -125,7 +125,9 @@ class TestDriftGuard:
         }
         assert 'set_send_permission' in handlers
         mcp_dir = Path(__file__).resolve().parents[2] / 'app' / 'agent_mcp'
-        sources = '\n'.join(p.read_text() for p in mcp_dir.glob('*.py'))
+        sources = '\n'.join(
+            p.read_text(encoding='utf-8') for p in mcp_dir.glob('*.py')
+        )
         assert 'update_email_account' in sources  # the scan reads real code
         used = {name for name in handlers if re.search(rf'\b{name}\b', sources)}
         assert not used, sorted(used)

@@ -19,7 +19,7 @@ WORKFLOWS = Path(__file__).resolve().parents[2] / '.github' / 'workflows'
 
 def _jobs():
     for wf in sorted(WORKFLOWS.glob('*.yml')):
-        doc = yaml.safe_load(wf.read_text())
+        doc = yaml.safe_load(wf.read_text(encoding='utf-8'))
         for name, job in (doc.get('jobs') or {}).items():
             yield f'{wf.name}:{name}', job.get('steps') or []
 

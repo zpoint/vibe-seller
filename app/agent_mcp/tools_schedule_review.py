@@ -72,6 +72,7 @@ def _has_question(task: Task) -> bool:
     'a schedule with review_plan=true, or before reporting that '
     'nothing is pending.',
     schema({}),
+    annotations={'readOnlyHint': True},
 )
 async def get_attention(ctx: McpContext, args: dict) -> dict:
     approvals = []

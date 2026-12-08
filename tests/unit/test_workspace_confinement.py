@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 from starlette.requests import Request
 
-from app.agent_mcp.support import MAX_FILE_CHARS, McpContext
+from app.agent_mcp.support import McpContext
 from app.agent_mcp.tools_workspace_files import workspace_file
 from app.browser.wrapper import validate_store_slug
 from app.models.user import User
@@ -58,7 +58,7 @@ class TestSafePathContainment:
         accepted ``<root>-evil`` because it shares the prefix."""
         evil = tmp_path / 'home' / '.vibe-seller-evil'
         evil.mkdir()
-        (evil / 'loot.md').write_text('stolen')
+        (evil / 'loot.md').write_text('stolen', encoding='utf-8')
         link = manager.root / 'knowledge' / 'esc'
         link.symlink_to(evil, target_is_directory=True)
         with pytest.raises(ValueError, match='traversal'):
@@ -67,7 +67,7 @@ class TestSafePathContainment:
     def test_a_symlink_to_anywhere_outside_is_refused(self, manager, tmp_path):
         outside = tmp_path / 'outside'
         outside.mkdir()
-        (outside / 'x.md').write_text('x')
+        (outside / 'x.md').write_text('x', encoding='utf-8')
         (manager.root / 'knowledge' / 'esc').symlink_to(
             outside, target_is_directory=True
         )
@@ -76,7 +76,7 @@ class TestSafePathContainment:
 
     def test_a_real_file_under_the_root_passes(self, manager):
         target = manager.root / 'knowledge' / 'note.md'
-        target.write_text('hello')
+        target.write_text('hello', encoding='utf-8')
         assert manager._safe_path('knowledge/note.md') == target.resolve()
 
 
@@ -88,7 +88,7 @@ class TestSkillsSymlinkPolicy:
         Returns the workspace-relative path an agent would ask for."""
         external = tmp_path / 'external-skills' / 'my-skill'
         external.mkdir(parents=True)
-        (external / 'SKILL.md').write_text('# external skill')
+        (external / 'SKILL.md').write_text('# external skill', encoding='utf-8')
         link = manager.root / '.claude' / 'skills' / 'my-skill'
         link.symlink_to(external, target_is_directory=True)
         return '.claude/skills/my-skill/SKILL.md'
@@ -124,7 +124,7 @@ class TestSkillsSymlinkPolicy:
     ):
         real = manager.root / '.claude' / 'skills' / 'builtin-skill'
         real.mkdir()
-        (real / 'SKILL.md').write_text('# inside')
+        (real / 'SKILL.md').write_text('# inside', encoding='utf-8')
         path = manager.resolve_file('.claude/skills/builtin-skill/SKILL.md')
         assert path.read_text(encoding='utf-8') == '# inside'
 
@@ -208,25 +208,28 @@ def ws_root():
 class TestReadStatsFirst:
     async def test_a_small_text_file_is_returned_inline(self, ws_root):
         target = ws_root / 'knowledge' / 'small.md'
-        target.write_text('# small note')
+        target.write_text('# small note', encoding='utf-8')
         result = await _read('knowledge/small.md')
         assert result['content'] == '# small note'
-        assert result['truncated'] is False
+        # The paged-read contract (M6): a whole file is one page with
+        # no continuation.
+        assert result['total_chars'] == len('# small note')
+        assert result['next_offset'] is None
 
-    async def test_an_oversize_text_file_is_previewed_not_materialised(
-        self, ws_root
-    ):
-        """Above the inline cap the tool must NOT read the whole file:
-        the preview comes from a bounded prefix and is IDENTICAL to
-        what read-then-trim produced for the same file."""
+    async def test_an_oversize_text_file_is_paged_not_dumped(self, ws_root):
+        """A large text file answers ONE bounded page, never the
+        whole file: the answer carries the page, ``total_chars`` and
+        ``next_offset`` — the caller pages for the rest (M6 replaced
+        the read-then-trim preview with explicit paging)."""
         text = ('line of notes\n' * 40_000)[:400_000]
         assert len(text) > 256 * 1024
         target = ws_root / 'knowledge' / 'big.md'
-        target.write_text(text)
+        # Bytes: Windows text mode would add a CR per line.
+        target.write_bytes(text.encode('utf-8'))
         result = await _read('knowledge/big.md')
-        assert result['content'].startswith(text[:MAX_FILE_CHARS])
-        assert result['truncated'] is True
-        assert f'{len(text):,} bytes' in result['content']
+        assert result['content'] == text[:8_000]
+        assert result['total_chars'] == len(text)
+        assert result['next_offset'] == 8_000
 
     async def test_an_oversize_binary_file_answers_the_url_shape(self, ws_root):
         blob = b'\x89PNG\r\n\x1a\n' + bytes(range(256)) * 2_048

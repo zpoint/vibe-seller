@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from urllib.parse import urlsplit
+
 import pytest
 
 from app import ads_client
@@ -65,4 +67,23 @@ def test_demo_allows_a_non_production_test_host():
             'VIBE_ADS_SERVICE_URL': override,
         })
         == override
+    )
+
+
+def test_the_test_process_never_points_at_the_production_service():
+    """The suite-level pin: tests/conftest.py sets VIBE_ADS_SERVICE_URL
+    to a dead local address before any app import, so the latched
+    ``SERVICE_URL`` can never be the production host — an accidental
+    registration fails with a local connection error instead of a live
+    HTTP POST. Tests that need the service fake the HTTP client or
+    point the variable at their own stand-in; this is the floor under
+    everything else."""
+    host = (urlsplit(ads_client.SERVICE_URL).hostname or '').lower()
+    production = (
+        urlsplit(ads_client.PRODUCTION_SERVICE_URL).hostname or ''
+    ).lower()
+    assert host != production and not host.endswith(f'.{production}'), (
+        f'the test process resolves the production ads service '
+        f"({ads_client.SERVICE_URL}) — is tests/conftest.py's "
+        'VIBE_ADS_SERVICE_URL pin missing?'
     )

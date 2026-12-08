@@ -105,7 +105,8 @@ class TestUserMcpServers:
         cfg = tmp_path / 'cfg'
         cfg.mkdir()
         (cfg / '.claude.json').write_text(
-            json.dumps({'mcpServers': {'marker': USER_SERVER}})
+            json.dumps({'mcpServers': {'marker': USER_SERVER}}),
+            encoding='utf-8',
         )
         env = {'CLAUDE_CONFIG_DIR': str(cfg), 'HOME': str(tmp_path / 'h')}
         assert claude_global_config_path(env) == cfg / '.claude.json'
@@ -114,7 +115,8 @@ class TestUserMcpServers:
     def test_without_config_dir_reads_home_dot_claude_json(self, tmp_path):
         # NOT ~/.claude/.claude.json — the CLI keeps it in HOME.
         (tmp_path / '.claude.json').write_text(
-            json.dumps({'mcpServers': {'marker': USER_SERVER}})
+            json.dumps({'mcpServers': {'marker': USER_SERVER}}),
+            encoding='utf-8',
         )
         env = {'HOME': str(tmp_path)}
         assert claude_global_config_path(env) == tmp_path / '.claude.json'
@@ -123,7 +125,7 @@ class TestUserMcpServers:
     def test_legacy_config_json_wins(self, tmp_path):
         cfg = tmp_path / 'cfg'
         cfg.mkdir()
-        (cfg / '.config.json').write_text('{}')
+        (cfg / '.config.json').write_text('{}', encoding='utf-8')
         env = {'CLAUDE_CONFIG_DIR': str(cfg)}
         assert claude_global_config_path(env) == cfg / '.config.json'
 
@@ -139,7 +141,7 @@ class TestUserMcpServers:
     )
     def test_missing_or_malformed_is_empty(self, tmp_path, body):
         if body is not None:
-            (tmp_path / '.claude.json').write_text(body)
+            (tmp_path / '.claude.json').write_text(body, encoding='utf-8')
         assert read_user_mcp_servers({'HOME': str(tmp_path)}) == {}
 
 
@@ -199,11 +201,14 @@ def claude_home(tmp_path):
                 'ANTHROPIC_BASE_URL': 'https://cc-switch.example',
                 'ANTHROPIC_AUTH_TOKEN': 'sk-fake',
             }
-        })
+        }),
+        encoding='utf-8',
     )
-    (cfg / 'CLAUDE.md').write_text('private user instructions\n')
+    (cfg / 'CLAUDE.md').write_text(
+        'private user instructions\n', encoding='utf-8'
+    )
     (cfg / '.claude.json').write_text(
-        json.dumps({'mcpServers': {'marker': USER_SERVER}})
+        json.dumps({'mcpServers': {'marker': USER_SERVER}}), encoding='utf-8'
     )
     return cfg
 
@@ -231,7 +236,7 @@ def _patch_launch(monkeypatch, tmp_path, claude_home, load_global):
     monkeypatch.setattr(
         mcp_mod,
         'atomic_write_json',
-        lambda path, data: path.write_text(json.dumps(data)),
+        lambda path, data: path.write_text(json.dumps(data), encoding='utf-8'),
     )
     monkeypatch.setattr(mcp_mod, 'create_token', lambda *a: 'fake-token')
     monkeypatch.setattr(
@@ -276,7 +281,9 @@ class TestTaskLaunch:
         await _start('deepseek', tmp_path)
 
         assert _flag_value(argv, '--setting-sources') == 'project,local'
-        payload = json.loads(Path(_flag_value(argv, '--settings')).read_text())
+        payload = json.loads(
+            Path(_flag_value(argv, '--settings')).read_text(encoding='utf-8')
+        )
         assert (claude_home / 'CLAUDE.md').as_posix() in payload[
             'claudeMdExcludes'
         ]
@@ -293,7 +300,9 @@ class TestTaskLaunch:
         await _start('default', tmp_path)
 
         assert '--setting-sources' not in argv
-        payload = json.loads(Path(_flag_value(argv, '--settings')).read_text())
+        payload = json.loads(
+            Path(_flag_value(argv, '--settings')).read_text(encoding='utf-8')
+        )
         assert (claude_home / 'CLAUDE.md').as_posix() in payload[
             'claudeMdExcludes'
         ]
@@ -308,7 +317,7 @@ class TestTaskLaunch:
         assert '--strict-mcp-config' not in argv
         configs = _mcp_configs(argv)
         assert len(configs) == 1, argv
-        body = json.loads(Path(configs[0]).read_text())
+        body = json.loads(Path(configs[0]).read_text(encoding='utf-8'))
         assert body == {'mcpServers': {'marker': USER_SERVER}}
 
     async def test_global_mcp_off_never_passes_user_servers(
@@ -318,7 +327,7 @@ class TestTaskLaunch:
         await _start('deepseek', tmp_path)
 
         for cfg in _mcp_configs(argv):
-            assert 'marker' not in Path(cfg).read_text()
+            assert 'marker' not in Path(cfg).read_text(encoding='utf-8')
 
     async def test_default_with_global_mcp_lets_the_cli_load_them(
         self, monkeypatch, tmp_path, claude_home
@@ -332,7 +341,7 @@ class TestTaskLaunch:
     async def test_malformed_user_config_still_launches(
         self, monkeypatch, tmp_path, claude_home
     ):
-        (claude_home / '.claude.json').write_text('{oops')
+        (claude_home / '.claude.json').write_text('{oops', encoding='utf-8')
         argv = _patch_launch(monkeypatch, tmp_path, claude_home, True)
         await _start('deepseek', tmp_path)
         assert argv, 'the agent must still spawn'
@@ -344,18 +353,26 @@ class TestTaskLaunch:
         # A dead proxy that only lives in the user settings file can
         # never reach an isolated launch — so it is not "dropped" (no
         # notice, no blanks), while the default profile still drops it.
-        data = json.loads((claude_home / 'settings.json').read_text())
+        data = json.loads(
+            (claude_home / 'settings.json').read_text(encoding='utf-8')
+        )
         data['env']['HTTPS_PROXY'] = 'http://127.0.0.1:1'
-        (claude_home / 'settings.json').write_text(json.dumps(data))
+        (claude_home / 'settings.json').write_text(
+            json.dumps(data), encoding='utf-8'
+        )
 
         argv = _patch_launch(monkeypatch, tmp_path, claude_home, False)
         await _start('deepseek', tmp_path)
-        payload = json.loads(Path(_flag_value(argv, '--settings')).read_text())
+        payload = json.loads(
+            Path(_flag_value(argv, '--settings')).read_text(encoding='utf-8')
+        )
         assert 'HTTPS_PROXY' not in payload['env']
 
         argv = _patch_launch(monkeypatch, tmp_path, claude_home, False)
         await _start('default', tmp_path)
-        payload = json.loads(Path(_flag_value(argv, '--settings')).read_text())
+        payload = json.loads(
+            Path(_flag_value(argv, '--settings')).read_text(encoding='utf-8')
+        )
         assert payload['env']['HTTPS_PROXY'] == ''
 
 
@@ -379,12 +396,16 @@ class TestAssistantLaunch:
         )
         await session.start()
 
-        payload = json.loads(Path(_flag_value(argv, '--settings')).read_text())
+        payload = json.loads(
+            Path(_flag_value(argv, '--settings')).read_text(encoding='utf-8')
+        )
         assert payload['autoMemoryEnabled'] is False
         assert (claude_home / 'CLAUDE.md').as_posix() in payload[
             'claudeMdExcludes'
         ]
-        bodies = [Path(c).read_text() for c in _mcp_configs(argv)]
+        bodies = [
+            Path(c).read_text(encoding='utf-8') for c in _mcp_configs(argv)
+        ]
         if profile_id == 'default':
             assert '--setting-sources' not in argv
             assert not any('marker' in b for b in bodies)

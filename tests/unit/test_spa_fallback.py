@@ -21,10 +21,12 @@ pytestmark = pytest.mark.unit
 
 def _app(tmp_path):
     (tmp_path / 'index.html').write_text(
-        '<!doctype html><title>SPA-SHELL</title>'
+        '<!doctype html><title>SPA-SHELL</title>', encoding='utf-8'
     )
     (tmp_path / 'assets').mkdir(exist_ok=True)
-    (tmp_path / 'assets' / 'app.js').write_text('console.log("app")')
+    (tmp_path / 'assets' / 'app.js').write_text(
+        'console.log("app")', encoding='utf-8'
+    )
     app = Starlette()
     app.mount('/', SPAStaticFiles(directory=str(tmp_path), html=True), name='s')
     return app
@@ -82,7 +84,9 @@ async def test_html_shell_is_always_revalidated(tmp_path, path):
 async def test_hashed_asset_is_cached_for_good(tmp_path):
     # A new release ships new names, so the name IS the invalidation.
     (tmp_path / 'assets').mkdir(exist_ok=True)
-    (tmp_path / 'assets' / 'index-CAD1mfOD.js').write_text('x')
+    (tmp_path / 'assets' / 'index-CAD1mfOD.js').write_text(
+        'x', encoding='utf-8'
+    )
     r = await _get(tmp_path, '/assets/index-CAD1mfOD.js')
     assert 'immutable' in r.headers['cache-control']
 
@@ -93,7 +97,7 @@ async def test_unhashed_file_is_revalidated(tmp_path, name):
     # Same name across releases (icons, an unhashed script): cached,
     # but checked by ETag so a changed file is never hidden.
     (tmp_path / 'assets').mkdir(exist_ok=True)
-    (tmp_path / 'assets' / 'logo.svg').write_text('<svg/>')
+    (tmp_path / 'assets' / 'logo.svg').write_text('<svg/>', encoding='utf-8')
     r = await _get(tmp_path, f'/assets/{name}')
     assert r.headers['cache-control'] == 'no-cache'
     assert r.headers.get('etag')

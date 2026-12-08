@@ -20,7 +20,7 @@ WORKFLOWS = Path(__file__).resolve().parents[2] / '.github' / 'workflows'
 
 def _reusable():
     for wf in sorted(WORKFLOWS.glob('*.yml')):
-        doc = yaml.safe_load(wf.read_text())
+        doc = yaml.safe_load(wf.read_text(encoding='utf-8'))
         # PyYAML reads the bare key ``on`` as True.
         triggers = doc.get('on', doc.get(True)) or {}
         if isinstance(triggers, dict) and 'workflow_call' in triggers:

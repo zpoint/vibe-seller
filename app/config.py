@@ -67,11 +67,11 @@ def _resolve_jwt_secret() -> str:
         return env_val
     secret_file = DATA_DIR / 'jwt_secret'
     if secret_file.exists():
-        value = secret_file.read_text().strip()
+        value = secret_file.read_text(encoding='utf-8').strip()
         if value:
             return value
     value = secrets.token_urlsafe(48)
-    secret_file.write_text(value)
+    secret_file.write_text(value, encoding='utf-8')
     try:
         secret_file.chmod(0o600)
     except OSError:

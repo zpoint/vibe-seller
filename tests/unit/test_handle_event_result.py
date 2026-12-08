@@ -410,7 +410,9 @@ class TestAQuestionAboutAnAdTaskEndsTheTurn:
     async def test_answer_is_the_result_and_nothing_is_redriven(self, tmp_path):
         task_dir = tmp_path / 'ad-task'
         task_dir.mkdir()
-        (task_dir / 'AD_AUDIT_2026-01-01.md').write_text('## amazon AE\n')
+        (task_dir / 'AD_AUDIT_2026-01-01.md').write_text(
+            '## amazon AE\n', encoding='utf-8'
+        )
         session = _make_session('auto')
         session.task_dir = task_dir
         record_skill_load(session.task_id, 'amazon-ads')

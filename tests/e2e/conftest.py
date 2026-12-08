@@ -203,7 +203,7 @@ def screenshot_on_failure(request):
             path=str(ARTIFACTS_DIR / f'{name}.png'),
         )
         dom = page.content()
-        (ARTIFACTS_DIR / f'{name}.html').write_text(dom)
+        (ARTIFACTS_DIR / f'{name}.html').write_text(dom, encoding='utf-8')
         logger.info('Saved artifacts for failed test: %s', name)
 
 

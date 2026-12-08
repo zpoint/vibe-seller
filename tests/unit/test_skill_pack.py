@@ -33,10 +33,12 @@ def _make_dir(root: Path) -> Path:
     (d / 'references').mkdir()
     (d / 'scripts').mkdir()
     (d / 'SKILL.md').write_bytes(SKILL_MD)
-    (d / 'references' / 'notes.md').write_text('nested text\n')
+    (d / 'references' / 'notes.md').write_text(
+        'nested text\n', encoding='utf-8'
+    )
     (d / 'assets' / 'icon.png').write_bytes(PNG)
     run = d / 'scripts' / 'run.sh'
-    run.write_text('#!/bin/sh\necho hi\n')
+    run.write_text('#!/bin/sh\necho hi\n', encoding='utf-8')
     run.chmod(0o755)
     return d
 
@@ -70,7 +72,9 @@ class TestRoundTrip:
 class TestWalkRefusals:
     def test_no_skill_md_at_root(self, tmp_path):
         (tmp_path / 'empty-skill').mkdir()
-        (tmp_path / 'empty-skill' / 'readme.md').write_text('x')
+        (tmp_path / 'empty-skill' / 'readme.md').write_text(
+            'x', encoding='utf-8'
+        )
         with pytest.raises(PackError, match='SKILL.md at its root'):
             pack_skill_dir(tmp_path / 'empty-skill')
 
@@ -81,7 +85,7 @@ class TestWalkRefusals:
     def test_symlink_escaping_the_dir_is_refused(self, tmp_path):
         d = _make_dir(tmp_path)
         secret = tmp_path / 'secret.txt'
-        secret.write_text('leaky')
+        secret.write_text('leaky', encoding='utf-8')
         (d / 'link.txt').symlink_to(secret)
         with pytest.raises(PackError, match='escapes the skill directory'):
             pack_skill_dir(d)
@@ -96,7 +100,7 @@ class TestWalkRefusals:
         d = _make_dir(tmp_path)
         outside = tmp_path / 'elsewhere'
         outside.mkdir()
-        (outside / 'x.md').write_text('x')
+        (outside / 'x.md').write_text('x', encoding='utf-8')
         (d / 'sub').symlink_to(outside)
         with pytest.raises(PackError, match='symlinked subdirectory'):
             pack_skill_dir(d)

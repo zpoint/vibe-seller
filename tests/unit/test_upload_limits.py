@@ -183,7 +183,7 @@ def test_no_upload_route_keeps_its_own_cap_or_unbounded_read():
     routers_dir = Path(attachments_router.__file__).parent
     checked = []
     for path in sorted(routers_dir.glob('*.py')):
-        src = path.read_text()
+        src = path.read_text(encoding='utf-8')
         if 'UploadFile' not in src:
             continue
         checked.append(path.name)

@@ -166,7 +166,12 @@ def run(argv, timeout: float = 120.0, env: dict | None = None):
     argv = [str(a) for a in argv]
     try:
         return subprocess.run(  # noqa: S603
-            argv, capture_output=True, text=True, timeout=timeout, env=env
+            argv,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=env,
+            encoding='utf-8',
         )
     except OSError as exc:
         return subprocess.CompletedProcess(argv, 127, '', str(exc))

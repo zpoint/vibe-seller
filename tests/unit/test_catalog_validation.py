@@ -161,21 +161,32 @@ def _ws(tmp_path):
     note, one real note, two stores (acme-x cataloged, beta-y not)."""
     l1 = tmp_path / 'knowledge' / 'project' / 'common'
     l1.mkdir(parents=True)
-    (tmp_path / 'knowledge' / 'project' / 'CATALOG.md').write_text(L1_CATALOG)
-    (tmp_path / 'knowledge' / 'notes.md').write_text(
-        '# Notes\n\nShared pricing notes for widgets across stores.\n'
+    (tmp_path / 'knowledge' / 'project' / 'CATALOG.md').write_text(
+        L1_CATALOG, encoding='utf-8'
     )
-    (tmp_path / 'knowledge' / 'empty.md').write_text('# Empty\n\n')
+    (tmp_path / 'knowledge' / 'notes.md').write_text(
+        '# Notes\n\nShared pricing notes for widgets across stores.\n',
+        encoding='utf-8',
+    )
+    (tmp_path / 'knowledge' / 'empty.md').write_text(
+        '# Empty\n\n', encoding='utf-8'
+    )
     acme = tmp_path / 'stores' / 'acme-x'
     acme.mkdir(parents=True)
-    (acme / 'STORE.md').write_text('# Store\n\nThe acme profile.\n')
-    (acme / 'notes.md').write_text(
-        '# Notes\n\nAcme-specific pricing behaviour.\n'
+    (acme / 'STORE.md').write_text(
+        '# Store\n\nThe acme profile.\n', encoding='utf-8'
     )
-    (acme / 'metadata.json').write_text('{"platforms": {"amazon": ["US"]}}')
+    (acme / 'notes.md').write_text(
+        '# Notes\n\nAcme-specific pricing behaviour.\n', encoding='utf-8'
+    )
+    (acme / 'metadata.json').write_text(
+        '{"platforms": {"amazon": ["US"]}}', encoding='utf-8'
+    )
     beta = tmp_path / 'stores' / 'beta-y'
     beta.mkdir(parents=True)
-    (beta / 'notes.md').write_text('# Notes\n\nBeta-only knowledge.\n')
+    (beta / 'notes.md').write_text(
+        '# Notes\n\nBeta-only knowledge.\n', encoding='utf-8'
+    )
     return tmp_path
 
 
@@ -287,7 +298,7 @@ class TestRelevanceTokens:
             '| knowledge/notes.md | widgetmart |',
         )
         (root / 'knowledge' / 'CATALOG.md').write_text(
-            L2_CATALOG.replace(*swap)
+            L2_CATALOG.replace(*swap), encoding='utf-8'
         )
         l3 = L3_CATALOG.replace(*swap)
         gate('stores/acme-x/CATALOG.md', l3)  # verbatim copy passes
@@ -345,7 +356,9 @@ class TestL3Accumulation:
     def test_dropped_l2_row_rejected(self, ws):
         _root, gate = ws
         # L2 must stand on disk for accumulation to be demanded.
-        (ws[0] / 'knowledge' / 'CATALOG.md').write_text(L2_CATALOG)
+        (ws[0] / 'knowledge' / 'CATALOG.md').write_text(
+            L2_CATALOG, encoding='utf-8'
+        )
         content = L3_CATALOG.replace(
             '| knowledge/notes.md | amazon | Shared pricing notes |\n', ''
         )
@@ -358,7 +371,9 @@ class TestL3Accumulation:
 
     def test_changed_l2_relevance_rejected(self, ws):
         _root, gate = ws
-        (ws[0] / 'knowledge' / 'CATALOG.md').write_text(L2_CATALOG)
+        (ws[0] / 'knowledge' / 'CATALOG.md').write_text(
+            L2_CATALOG, encoding='utf-8'
+        )
         content = L3_CATALOG.replace(
             '| knowledge/notes.md | amazon | Shared pricing notes |',
             '| knowledge/notes.md | | Shared pricing notes |',
@@ -385,7 +400,8 @@ class TestL3Accumulation:
         one — the write is judged on what it does owe."""
         _root, gate = ws
         (ws[0] / 'knowledge' / 'CATALOG.md').write_text(
-            L2_CATALOG + '| knowledge/a.md | amazon | extra | cell |\n'
+            L2_CATALOG + '| knowledge/a.md | amazon | extra | cell |\n',
+            encoding='utf-8',
         )
         gate('stores/acme-x/CATALOG.md', L3_CATALOG)  # no raise
         # Only the copy-from-L2 rule goes: what the store owes its own
@@ -402,7 +418,9 @@ class TestL3Accumulation:
 
     def test_full_l2_copy_passes(self, ws):
         _root, gate = ws
-        (ws[0] / 'knowledge' / 'CATALOG.md').write_text(L2_CATALOG)
+        (ws[0] / 'knowledge' / 'CATALOG.md').write_text(
+            L2_CATALOG, encoding='utf-8'
+        )
         gate('stores/acme-x/CATALOG.md', L3_CATALOG)  # no raise
 
 
@@ -454,7 +472,8 @@ class TestL3Completeness:
         root, gate = ws
         gate('stores/acme-x/CATALOG.md', L3_CATALOG)  # valid before
         (root / 'stores' / 'acme-x' / 'browser-tips.md').write_text(
-            '# Tips\n\nThe kat sidebar needs coordinate clicks.\n'
+            '# Tips\n\nThe kat sidebar needs coordinate clicks.\n',
+            encoding='utf-8',
         )
         _rejects(
             gate,
@@ -470,7 +489,7 @@ class TestL3Completeness:
         same file's row being honoured."""
         root, gate = ws
         (root / 'stores' / 'acme-x' / 'WIDGET_PLAN_2026-01-02.md').write_text(
-            '# plan\n\noutput of some task\n'
+            '# plan\n\noutput of some task\n', encoding='utf-8'
         )
         gate('stores/acme-x/CATALOG.md', L3_CATALOG)  # no raise
 
@@ -485,7 +504,9 @@ class TestL3Completeness:
         """
         root, gate = ws
         f = root / 'stores' / 'acme-x' / 'PROMO_RULES.md'
-        f.write_text('# Promo rules\n\nBlack Friday cap is 15%.\n')
+        f.write_text(
+            '# Promo rules\n\nBlack Friday cap is 15%.\n', encoding='utf-8'
+        )
         content = L3_CATALOG + (
             '| stores/acme-x/PROMO_RULES.md | | User promo rules |\n'
         )
@@ -512,7 +533,9 @@ class TestL3Isolation:
         run-output NAMED file is now honoured — see
         test_row_for_output_named_file_is_the_writers_call.)"""
         root, gate = ws
-        (root / 'stores' / 'acme-x' / 'metadata.json').write_text('{}')
+        (root / 'stores' / 'acme-x' / 'metadata.json').write_text(
+            '{}', encoding='utf-8'
+        )
         content = L3_CATALOG + (
             '| stores/acme-x/metadata.json | | server state |\n'
         )
@@ -543,7 +566,8 @@ class TestL3Isolation:
         root, gate = ws
         (root / 'stores' / 'acme-x' / 'notes.md').write_text(
             '# Notes\n\nAcme needs coordinate clicks on the sidebar '
-            'and a VAT ID on every invoice.\n'
+            'and a VAT ID on every invoice.\n',
+            encoding='utf-8',
         )
         content = L3_CATALOG.replace(
             '| stores/acme-x/notes.md | amazon | Store-specific notes |',
@@ -624,7 +648,9 @@ class TestStoreCatalogAssembly:
 
     def test_own_rows_get_the_l2_rows_in_front(self, ws):
         root, _gate = ws
-        (root / 'knowledge' / 'CATALOG.md').write_text(L2_CATALOG)
+        (root / 'knowledge' / 'CATALOG.md').write_text(
+            L2_CATALOG, encoding='utf-8'
+        )
         own = (
             self.HEADER + '| stores/acme-x/STORE.md | | Store profile |\n'
             '| stores/acme-x/notes.md | amazon | Store-specific notes |\n'
@@ -645,7 +671,9 @@ class TestStoreCatalogAssembly:
         """The shared row wins verbatim: a reworded copy or a changed
         Relevance the writer sent for a shared path never lands."""
         root, _gate = ws
-        (root / 'knowledge' / 'CATALOG.md').write_text(L2_CATALOG)
+        (root / 'knowledge' / 'CATALOG.md').write_text(
+            L2_CATALOG, encoding='utf-8'
+        )
         drifted = (
             self.HEADER
             + '| knowledge/notes.md | amazon, noon | My own words |\n'
@@ -659,7 +687,9 @@ class TestStoreCatalogAssembly:
         """A knowledge row the L2 catalog does not have is the writer's
         declaration, same as before the assembly existed."""
         root, _gate = ws
-        (root / 'knowledge' / 'CATALOG.md').write_text(L2_CATALOG)
+        (root / 'knowledge' / 'CATALOG.md').write_text(
+            L2_CATALOG, encoding='utf-8'
+        )
         extra = (
             self.HEADER
             + '| knowledge/late-note.md | noon | Added since L2 ran |\n'
@@ -670,7 +700,9 @@ class TestStoreCatalogAssembly:
 
     def test_a_title_above_the_table_survives(self, ws):
         root, _gate = ws
-        (root / 'knowledge' / 'CATALOG.md').write_text(L2_CATALOG)
+        (root / 'knowledge' / 'CATALOG.md').write_text(
+            L2_CATALOG, encoding='utf-8'
+        )
         titled = (
             '# acme-x reading list\n\n'
             + self.HEADER
@@ -689,6 +721,8 @@ class TestStoreCatalogAssembly:
 
     def test_content_with_no_table_is_refused(self, ws):
         root, _gate = ws
-        (root / 'knowledge' / 'CATALOG.md').write_text(L2_CATALOG)
+        (root / 'knowledge' / 'CATALOG.md').write_text(
+            L2_CATALOG, encoding='utf-8'
+        )
         with pytest.raises(ValueError, match='header row'):
             assemble_store_catalog(root, 'acme-x', '# No table here\n')

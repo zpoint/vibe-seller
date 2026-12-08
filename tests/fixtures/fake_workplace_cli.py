@@ -78,7 +78,9 @@ if args[:2] == ['auth', 'status']:
         json.dumps({
             'configured': (state / 'config').exists(),
             'logged_in': token.exists(),
-            'user': token.read_text() if token.exists() else None,
+            'user': token.read_text(encoding='utf-8')
+            if token.exists()
+            else None,
         })
     )
     sys.exit(0)
@@ -86,7 +88,7 @@ if args[:2] == ['auth', 'status']:
 if args[:2] == ['config', 'init']:
     say('Open https://fake.example/setup?app=APP1 to create the app')
     wait_for_approval()
-    (state / 'config').write_text('app')
+    (state / 'config').write_text('app', encoding='utf-8')
     say('configured')
     sys.exit(0)
 
@@ -98,7 +100,7 @@ if args[:3] == ['auth', 'login', '--listen']:
     srv.listen(1)
     srv.settimeout(float(os.environ.get('FAKE_CLI_WAIT_S', '30')))
     port = srv.getsockname()[1]
-    (state / 'login-pid').write_text(str(os.getpid()))
+    (state / 'login-pid').write_text(str(os.getpid()), encoding='utf-8')
     say('Open this URL in your browser to authenticate:')
     say(
         '  https://accounts.fake.example/o/auth?scope=a%20b&'
@@ -111,7 +113,7 @@ if args[:3] == ['auth', 'login', '--listen']:
             say('authorization expired')
             sys.exit(4)
         request = conn.makefile('rb').readline().decode()
-        (state / 'callback').write_text(request.split(' ')[1])
+        (state / 'callback').write_text(request.split(' ')[1], encoding='utf-8')
         if 'code=' in request:
             break
         if os.environ.get('FAKE_CLI_REFUSAL') == 'wait':
@@ -126,7 +128,9 @@ if args[:3] == ['auth', 'login', '--listen']:
         sys.exit(2)
     conn.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok')
     conn.close()
-    (state / 'token').write_text(os.environ.get('FAKE_CLI_USER', 'Alice'))
+    (state / 'token').write_text(
+        os.environ.get('FAKE_CLI_USER', 'Alice'), encoding='utf-8'
+    )
     say('logged in')
     sys.exit(0)
 
@@ -136,9 +140,11 @@ if args[:2] == ['auth', 'login']:
         say('scan the QR code with the app')
     else:
         say('Visit https://fake.example/device and enter code WXYZ-1234')
-    (state / 'login-pid').write_text(str(os.getpid()))
+    (state / 'login-pid').write_text(str(os.getpid()), encoding='utf-8')
     wait_for_approval()
-    (state / 'token').write_text(os.environ.get('FAKE_CLI_USER', 'Alice'))
+    (state / 'token').write_text(
+        os.environ.get('FAKE_CLI_USER', 'Alice'), encoding='utf-8'
+    )
     # Like lark-cli when the org admin withheld scopes: signed in, one
     # long JSON line listing every scope, and a non-zero exit.
     if os.environ.get('FAKE_CLI_LONG_LINE'):

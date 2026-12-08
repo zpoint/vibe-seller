@@ -43,6 +43,7 @@ def _cli(env: dict, *args: str) -> subprocess.CompletedProcess:
         capture_output=True,
         text=True,
         timeout=120,
+        encoding='utf-8',
     )
 
 
@@ -89,6 +90,7 @@ def _mcp_call(entry: dict, tool: str) -> dict:
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        encoding='utf-8',
     )
     msgs = [
         {'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {}},
@@ -125,7 +127,9 @@ def test_cli_started_server_gives_its_agents_its_own_port(cli_server):
     while not mcp_json.exists() and time.monotonic() < deadline:
         time.sleep(0.5)
     assert mcp_json.exists(), f'no .mcp.json for task {task["id"]}'
-    entry = json.loads(mcp_json.read_text())['mcpServers']['vibe-seller']
+    entry = json.loads(mcp_json.read_text(encoding='utf-8'))['mcpServers'][
+        'vibe-seller'
+    ]
 
     args = entry['args']
     assert args[args.index('--port') + 1] == str(port)
@@ -191,7 +195,7 @@ def test_a_bare_uvicorn_start_logs_the_port_mismatch(tmp_path):
         found = False
         while time.monotonic() < deadline and not found:
             found = any(
-                expected in f.read_text(errors='replace')
+                expected in f.read_text(errors='replace', encoding='utf-8')
                 for f in logs.glob('*.log')
             )
             time.sleep(0.5)

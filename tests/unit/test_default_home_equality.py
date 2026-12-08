@@ -102,6 +102,7 @@ def _run_probe(home: Path, extra_pythonpath: Path | None = None) -> dict:
         capture_output=True,
         text=True,
         timeout=120,
+        encoding='utf-8',
     )
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout.strip().splitlines()[-1])
@@ -133,6 +134,7 @@ def test_parent_code_agrees_with_the_formula(tmp_path: Path):
         capture_output=True,
         text=True,
         timeout=60,
+        encoding='utf-8',
     )
     if r.returncode != 0:
         pytest.skip('origin/main not available (shallow checkout)')
@@ -141,8 +143,8 @@ def test_parent_code_agrees_with_the_formula(tmp_path: Path):
     # A minimal package context so `import app.config` works from the
     # extracted parent tree.
     (parent_dir / 'app').mkdir()
-    (parent_dir / 'app' / '__init__.py').write_text('')
-    (parent_dir / 'app' / 'config.py').write_text(r.stdout)
+    (parent_dir / 'app' / '__init__.py').write_text('', encoding='utf-8')
+    (parent_dir / 'app' / 'config.py').write_text(r.stdout, encoding='utf-8')
     probe = 'from app.config import DOWNLOADS_DIR; print(DOWNLOADS_DIR)'
     env = _sandbox_env(tmp_path / 'home2')
     (env and Path(env['HOME'])).mkdir(parents=True, exist_ok=True)
@@ -153,6 +155,7 @@ def test_parent_code_agrees_with_the_formula(tmp_path: Path):
         capture_output=True,
         text=True,
         timeout=60,
+        encoding='utf-8',
     )
     assert r2.returncode == 0, r2.stderr
     parent_downloads = Path(r2.stdout.strip())

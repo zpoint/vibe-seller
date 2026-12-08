@@ -236,7 +236,15 @@ class TestTaskFiles:
 
         zipped = mcp.call_tool('task_files', task_id=task_id, action='zip_url')
         assert zipped['ok'], zipped['text']
-        assert zipped['data']['url'].endswith(f'/api/tasks/{task_id}/files-zip')
+        # M7: the zip URL is signed — the route path is the prefix and
+        # the short-lived signature rides in the query (the bearer
+        # fetch below proves either credential works).
+        assert (
+            zipped['data']['url']
+            .split('?')[0]
+            .endswith(f'/api/tasks/{task_id}/files-zip')
+        )
+        assert 'sig=' in zipped['data']['url']
         zip_resp = bearer.get(zipped['data']['url'])
         assert zip_resp.status_code == 200
         assert zip_resp.headers['content-type'] == 'application/zip'

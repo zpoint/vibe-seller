@@ -647,6 +647,39 @@ def run_installer(path: Path, *, mode: str = 'interactive') -> None:
         raise last_exc
 
 
+def _sweep_old_update_dirs(max_age_s: float = 7 * 24 * 3600) -> int:
+    """Remove ``%TEMP%\\vibe-seller-upd-*`` dirs from PREVIOUS runs
+    (>= *max_age_s* old), returning how many.
+
+    An update's dir holds the DETACHED installer and its log — nothing
+    can remove it at launch time, the installer is running from it —
+    so every unstaged update run leaves one behind forever. Swept
+    lazily at the start of the next upgrade (the same pattern the
+    attachment uploads use), age-gated to a week: a genuinely long
+    install is minutes, not days, and this run's own dir is brand
+    new. Prefixed, system-temp-scoped, directory-only — never a broad
+    rmtree.
+    """
+    root = Path(tempfile.gettempdir())
+    cutoff = time.time() - max_age_s
+    removed = 0
+    try:
+        entries = list(root.iterdir())
+    except OSError:
+        return 0
+    for entry in entries:
+        if not entry.name.startswith('vibe-seller-upd-'):
+            continue
+        try:
+            if not entry.is_dir() or entry.stat().st_mtime >= cutoff:
+                continue
+        except OSError:
+            continue
+        shutil.rmtree(entry, ignore_errors=True)
+        removed += 1
+    return removed
+
+
 def upgrade(*, silent: bool = False) -> dict:
     """Full check → (reused stage OR download) → launch flow.
 
@@ -660,6 +693,7 @@ def upgrade(*, silent: bool = False) -> dict:
     if not _upgrade_lock.acquire(blocking=False):
         return {'status': 'in-progress', 'version': get_version()}
     try:
+        _sweep_old_update_dirs()
         upd = check_for_update()
         if not upd:
             return {'status': 'up-to-date', 'version': get_version()}

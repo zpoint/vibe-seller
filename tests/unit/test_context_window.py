@@ -203,7 +203,9 @@ def test_upgrade_is_idempotent():
 
 
 def _write(path, profiles):
-    path.write_text(json.dumps({'profiles': profiles}, indent=2))
+    path.write_text(
+        json.dumps({'profiles': profiles}, indent=2), encoding='utf-8'
+    )
 
 
 def test_file_upgrade_backs_up_once_and_is_idempotent(tmp_path):
@@ -220,7 +222,7 @@ def test_file_upgrade_backs_up_once_and_is_idempotent(tmp_path):
     original = path.read_bytes()
 
     assert cw.upgrade_profiles_file(path) == ['mm']
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding='utf-8'))
     assert data['profiles']['mm']['env'][W] == '1000000'
     assert data['profiles']['relay']['env'] == {'ANTHROPIC_MODEL': 'relay-x'}
     assert data['profiles']['default']['env'] == {}
@@ -258,7 +260,10 @@ def test_upgrade_reads_the_releases_windows_over_a_stale_cache():
     }
     path = sync._cache_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({'presets': PROVIDER_PRESETS, 'models': stale}))
+    path.write_text(
+        json.dumps({'presets': PROVIDER_PRESETS, 'models': stale}),
+        encoding='utf-8',
+    )
     sync.reset()
 
     deepseek = _deepseek_without_window()

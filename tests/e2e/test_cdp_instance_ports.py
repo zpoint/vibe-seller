@@ -104,7 +104,7 @@ class TestTwoServersOwnProxyPorts:
             # agents can only ever attach to server 2's proxy.
             wrapper = tmp_path / 'home2' / 'bin' / 'c1-e2e-two' / 'browser-use'
             assert wrapper.is_file()
-            text = wrapper.read_text()
+            text = wrapper.read_text(encoding='utf-8')
             assert f'PROXY_PORT={s2["proxy_port"]}' in text
             assert f'VIBE_PROXY_ID="{s2["instance_id"]}"' in text
         finally:

@@ -114,8 +114,13 @@ class TestAdsServiceBypass:
         )
 
     def test_other_commands_pass(self):
+        # The stand-in URL must be one that is NEVER the ads service:
+        # tests/conftest.py pins VIBE_ADS_SERVICE_URL to 127.0.0.1:9,
+        # so a command touching THAT host is (correctly) denied here.
         assert (
-            ads_service_deny('Bash', {'command': 'curl -s http://127.0.0.1:9/'})
+            ads_service_deny(
+                'Bash', {'command': 'curl -s http://127.0.0.1:10/'}
+            )
             is None
         )
         assert ads_service_deny('Read', {'file_path': self._host()}) is None

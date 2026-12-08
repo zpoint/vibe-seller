@@ -202,7 +202,7 @@ def test_the_upload_helper_arms_at_the_upload():
     # keep in step, and an alias would be dead weight that re-arms nothing.
     assert 'LEGACY_ARM_NAME' not in src
     assert 'UPLOAD_PENDING' not in src
-    arm = src.index("open(os.path.join(d, ARM_MARKER_NAME), 'w')")
+    arm = src.index('open(os.path.join(d, ARM_MARKER_NAME)')
     stage = src.index('DOM.setFileInputFiles')
     # Nothing is owed when the helper refused before it could upload: no
     # disabled-row pass, no signed-out page, no marketplace disagreement.

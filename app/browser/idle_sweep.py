@@ -92,7 +92,7 @@ def _proxy_busy(backend, idle_s: float) -> bool:
 async def _stop_web() -> None:
     """Stop the store-less ``web`` browser (manager lock held); the
     wrapper lazily restarts it via ``browser/web/start`` on next use."""
-    async with browser_manager._lock:
+    async with browser_manager._lock.hold('_stop_web'):
         info = browser_manager._active_sessions.pop(WEB_BROWSER_SLUG, None)
         backend = browser_manager._backends.pop(WEB_BROWSER_SLUG, None)
         if backend is not None:

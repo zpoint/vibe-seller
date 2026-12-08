@@ -123,6 +123,7 @@ def _default_mdfind(bundle_id: str) -> list[str]:
             text=True,
             timeout=10,
             check=False,
+            encoding='utf-8',
         )
     except (OSError, subprocess.TimeoutExpired) as e:
         logger.debug('mdfind failed: %s', e)
@@ -167,7 +168,12 @@ def _default_open_app(app_path: str, args: tuple[str, ...]) -> tuple[int, str]:
         cmd += ['--args', *args]
     try:
         proc = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=30, check=False
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+            encoding='utf-8',
         )
     except subprocess.TimeoutExpired:
         return 1, 'open timed out after 30s'

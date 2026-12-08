@@ -196,7 +196,7 @@ def test_a_desktop_key_file_is_stored_where_gws_reads_it(tmp_path):
     payload = json.dumps({**CLIENT, 'extra': 'dropped'})
     gws.apply_setup(payload, tmp_path)
     stored = _client_file(tmp_path)
-    assert json.loads(stored.read_text()) == CLIENT
+    assert json.loads(stored.read_text(encoding='utf-8')) == CLIENT
     assert gws.env(tmp_path)['GOOGLE_WORKSPACE_CLI_CONFIG_DIR'] == str(
         stored.parent
     )
@@ -397,7 +397,7 @@ def test_the_agents_env_never_sees_a_personal_gws_setup(tmp_path):
     exe.write_bytes(b'')
     umbrella = paths.skill_dir('gws', home)
     umbrella.mkdir(parents=True)
-    (umbrella / 'SKILL.md').write_text('x')
+    (umbrella / 'SKILL.md').write_text('x', encoding='utf-8')
 
     env = dict(PERSONAL)
     apply_enabled_env(env, home)

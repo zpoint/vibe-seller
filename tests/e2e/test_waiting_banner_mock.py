@@ -346,5 +346,5 @@ def test_parked_question_stops_at_its_deadline(server, api, authenticated_page):
         'Which shipping option?'
     )
     ev.shot(page, '02-stopped-at-the-deadline')
-    log = server.log.read_text(errors='replace')
+    log = server.log.read_text(errors='replace', encoding='utf-8')
     assert f'Timed out waiting task {d}' in log

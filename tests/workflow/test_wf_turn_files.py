@@ -79,7 +79,9 @@ async def _files_rows(client, task_id: str) -> list[tuple[str, list]]:
 
 async def test_each_turn_keeps_its_own_files(admin_client, install_fake_agent):
     def turn1(ws):
-        (ws / 'sales.csv').write_text('sku,qty\nwidget-006,1\n')
+        (ws / 'sales.csv').write_text(
+            'sku,qty\nwidget-006,1\n', encoding='utf-8'
+        )
         return ['sales.csv']
 
     task_id, reply = await _turn(
@@ -89,8 +91,10 @@ async def test_each_turn_keeps_its_own_files(admin_client, install_fake_agent):
     assert reply['files_skipped'] == []
 
     def turn2(ws):
-        (ws / 'sales.csv').write_text('sku,qty\nwidget-006,2\n')
-        (ws / 'summary.md').write_text('# Summary')
+        (ws / 'sales.csv').write_text(
+            'sku,qty\nwidget-006,2\n', encoding='utf-8'
+        )
+        (ws / 'summary.md').write_text('# Summary', encoding='utf-8')
         return ['./sales.csv', 'summary.md', 'nope.csv']
 
     _, reply = await _turn(
@@ -134,7 +138,7 @@ async def test_a_declared_result_file_is_attached(
     )
     task_id = r.json()['id']
     await _until_running(admin_client, task_id)
-    (_ws(task_id) / 'AUDIT.md').write_text('# Audit')
+    (_ws(task_id) / 'AUDIT.md').write_text('# Audit', encoding='utf-8')
     r = await admin_client.post(
         f'/api/tasks/{task_id}/result', json={'result_file': './AUDIT.md'}
     )
@@ -160,8 +164,8 @@ async def test_the_store_is_reached_only_through_its_route(
     admin_client, install_fake_agent, path
 ):
     def body(ws):
-        (ws / 'b.txt').write_text('b')
-        (ws / 'a.txt').write_text('secret')
+        (ws / 'b.txt').write_text('b', encoding='utf-8')
+        (ws / 'a.txt').write_text('secret', encoding='utf-8')
         return ['b.txt']
 
     task_id, _ = await _turn(admin_client, install_fake_agent, '', None, body)

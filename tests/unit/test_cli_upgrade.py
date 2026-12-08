@@ -250,7 +250,9 @@ class TestUpgradeWaitsForTheServer:
     def _home(self, tmp_path, monkeypatch):
         monkeypatch.setenv('VIBE_HOME', str(tmp_path))
         (tmp_path / 'pids').mkdir()
-        (tmp_path / 'pids' / f'backend_{self.PORT}.pid').write_text('4242')
+        (tmp_path / 'pids' / f'backend_{self.PORT}.pid').write_text(
+            '4242', encoding='utf-8'
+        )
         monkeypatch.setattr(cli, '_pid_alive', lambda p: p == 4242)
         monkeypatch.setattr(cli, '_new_cli_version', lambda: '2.0.0')
         monkeypatch.setattr(cli.time, 'sleep', lambda _s: None)

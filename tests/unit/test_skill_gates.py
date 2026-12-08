@@ -34,7 +34,7 @@ def _mk_skill(root: Path, name: str, frontmatter: str) -> Path:
     d = root / '.claude' / 'skills' / name
     d.mkdir(parents=True)
     p = d / 'SKILL.md'
-    p.write_text(f'---\n{frontmatter}\n---\n\n# {name}\n')
+    p.write_text(f'---\n{frontmatter}\n---\n\n# {name}\n', encoding='utf-8')
     return p
 
 
@@ -241,7 +241,9 @@ class TestOnlyTheSkillToolBindsGates:
     def _hook(tmp_path, tool, tool_input):
         skill_dir = tmp_path / '.claude' / 'skills' / 'review-collect'
         skill_dir.mkdir(parents=True, exist_ok=True)
-        (skill_dir / 'SKILL.md').write_text('---\nname: review-collect\n---\n')
+        (skill_dir / 'SKILL.md').write_text(
+            '---\nname: review-collect\n---\n', encoding='utf-8'
+        )
         s = AgentSession(task_id='t-bind', prompt='p', mode='auto')
         s.task_dir = tmp_path
         sent = []

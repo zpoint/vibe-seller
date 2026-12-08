@@ -8,10 +8,14 @@ failed session. Its logic is a pure function so it can be pinned
 here.
 """
 
+import os
 from pathlib import Path
+import tempfile
+import time
 
 import pytest
 
+from tests import conftest as tc
 from tests.conftest import (
     assert_test_home_isolated,
     e2e_requested,
@@ -135,3 +139,32 @@ class TestE2eDetection:
         monkeypatch.delenv('PYTEST_ADDOPTS', raising=False)
         monkeypatch.setenv('VIBE_TEST_E2E', '0')
         assert e2e_requested() is False
+
+
+class TestStaleHomeSweep:
+    """The throwaway homes of runs whose atexit rmtree was skipped (a
+    SIGKILLed worker, a Windows file lock, a crash) accumulate in the
+    system temp dir; the next run sweeps those older than a day. A
+    concurrent suite's live home — whatever its age — is never
+    touched, and neither is anything not carrying the prefix."""
+
+    def test_old_prefixed_homes_go_new_and_foreign_stay(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setattr(tempfile, 'gettempdir', lambda: str(tmp_path))
+        old = tmp_path / 'vibe-seller-test-home-stale'
+        old.mkdir()
+        stale = time.time() - 25 * 3600
+        os.utime(old, (stale, stale))
+        fresh = tmp_path / 'vibe-seller-test-home-today'
+        fresh.mkdir()
+        foreign = tmp_path / 'vibe-seller-upd-old'
+        foreign.mkdir()
+        os.utime(foreign, (stale, stale))
+
+        removed = tc._sweep_stale_test_homes()
+
+        assert removed == 1
+        assert not old.exists()
+        assert fresh.exists()
+        assert foreign.exists()

@@ -12,12 +12,13 @@ import tempfile
 import uuid
 import zipfile
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
 
+from app import signed_downloads
 from app.ai.stop_gates.ad_rules import resolve_rules
 from app.auth import get_current_user
 from app.database import get_db
@@ -219,6 +220,52 @@ def _walk_task_files(task_dir: Path):
             yield fpath, fpath.relative_to(task_dir).as_posix()
 
 
+async def _resolve_download_user(
+    request: Request, db: AsyncSession, task_id: str, path: str
+) -> User:
+    """The user a task-file download acts for.
+
+    A signature in the query is judged on its own merits FIRST: when
+    a request carries one, that is the credential it presents, and a
+    bad or expired signature is a refusal — never a silent fallback
+    to whatever else the request might carry. Without one, the
+    cookie/bearer flow the UI uses runs unchanged (an external
+    agent's shell holds no token — ``app.signed_downloads`` explains
+    why the tools mint the signatures). On the signed path the task
+    ROW is re-checked too (a deleted task's lingering directory is
+    not a download); the cookie path keeps its exact prior behavior.
+    """
+    if signed_downloads.has_signature(request):
+        user = await signed_downloads.check_signed_request(
+            request, db, task_id, path
+        )
+        if not await db.get(Task, task_id):
+            raise HTTPException(status_code=404, detail='Task not found')
+        return user
+    return await get_current_user(request, db)
+
+
+async def _file_download_user(
+    task_id: str,
+    filename: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> User:
+    """Signed-URL-aware auth for the single-file download route."""
+    return await _resolve_download_user(request, db, task_id, filename)
+
+
+async def _zip_download_user(
+    task_id: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> User:
+    """Signed-URL-aware auth for the whole-workspace ZIP route."""
+    return await _resolve_download_user(
+        request, db, task_id, signed_downloads.ZIP_MARKER
+    )
+
+
 @router.get('/{task_id}/files')
 def list_task_files(
     task_id: str,
@@ -255,13 +302,16 @@ def list_task_files(
 @router.get('/{task_id}/files-zip')
 def download_task_files_zip(
     task_id: str,
-    _user: User = Depends(get_current_user),
+    _user: User = Depends(_zip_download_user),
 ):
     """Download all task files as a single ZIP archive.
 
-    A plain ``def`` route: zipping the workspace is blocking I/O, run
-    in the threadpool so the event loop keeps serving while a large
-    task workspace is packed.
+    Auth is the cookie/bearer the UI sends, or a short-lived signed
+    URL (``app.signed_downloads``) — the MCP ``task_files`` tool mints
+    those so an external agent's shell, which holds no token, can run
+    the download with a plain GET. A plain ``def`` route: zipping the
+    workspace is blocking I/O, run in the threadpool so the event loop
+    keeps serving while a large task workspace is packed.
     """
     task_dir = _validate_task_id(task_id)
     if not task_dir.is_dir():
@@ -340,9 +390,15 @@ def download_turn_file(
 async def download_task_file(
     task_id: str,
     filename: str,
-    _user: User = Depends(get_current_user),
+    _user: User = Depends(_file_download_user),
 ):
-    """Download a file from the task workspace."""
+    """Download a file from the task workspace.
+
+    Auth is the cookie/bearer the UI sends, or a short-lived signed
+    URL (``app.signed_downloads``) scoped to user + task + this exact
+    path — the MCP ``task_files`` tool mints those so an external
+    agent's shell can GET the file without any token.
+    """
     resolved = _safe_task_file(task_id, filename)
     mime, _ = mimetypes.guess_type(resolved.name)
     return serve_file(resolved, resolved.name, mime)

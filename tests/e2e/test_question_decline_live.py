@@ -102,7 +102,9 @@ def test_scheduled_run_does_not_wait_on_question(
     ev.write_json('access_log.json', shop.access_log)
     assert len(shop.selections()) <= 1, shop.selections()
     child = out['ids']['child']
-    msgs = json.loads((ev.dir / 'messages-child.json').read_text())
+    msgs = json.loads(
+        (ev.dir / 'messages-child.json').read_text(encoding='utf-8')
+    )
     declined = [
         m
         for m in msgs
@@ -110,7 +112,7 @@ def test_scheduled_run_does_not_wait_on_question(
     ]
     ev.mark('declined_events', count=len(declined))
     if declined:
-        log = decline_server.log.read_text(errors='replace')
+        log = decline_server.log.read_text(errors='replace', encoding='utf-8')
         assert (
             f'Task {child[:8]}: AskUserQuestion declined — scheduled run' in log
         )

@@ -59,6 +59,7 @@ def test_module_imports_alone_in_a_fresh_interpreter(module, tmp_path):
         capture_output=True,
         text=True,
         timeout=120,
+        encoding='utf-8',
     )
     assert result.returncode == 0, (
         f'{module} cannot be imported on its own:\n{result.stderr[-2000:]}'
@@ -72,6 +73,7 @@ def test_the_whole_app_package_still_starts_from_its_entry_point():
         capture_output=True,
         text=True,
         timeout=180,
+        encoding='utf-8',
     )
     assert result.returncode == 0, result.stderr[-2000:]
 
@@ -102,6 +104,7 @@ def test_a_top_level_database_import_is_the_thing_being_guarded(tmp_path):
         capture_output=True,
         text=True,
         timeout=60,
+        encoding='utf-8',
     )
     assert result.returncode != 0, result.stderr
     assert 'partially initialized' in result.stderr, result.stderr

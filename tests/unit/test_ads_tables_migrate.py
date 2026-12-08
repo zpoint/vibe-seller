@@ -287,7 +287,9 @@ def test_the_migration_builds_tables_and_frees_the_files(home, caplog):
     assert not (home.ads(slug_a) / 'ads-audit').exists()
 
     # reviews/ and reports/ are byte-identical.
-    assert (reviews / 'B0EXAMPLE1.json').read_text() == '{"stars": 5}'
+    assert (reviews / 'B0EXAMPLE1.json').read_text(
+        encoding='utf-8'
+    ) == '{"stars": 5}'
     assert (reports / 'run.xlsx').read_bytes() == b'xlsx-bytes'
 
     # The file count and bytes under store-data/ actually dropped.
@@ -300,7 +302,9 @@ def test_the_migration_builds_tables_and_frees_the_files(home, caplog):
         len([r for r in caplog.records if 'ads tables migration' in r.message])
         == 2
     )
-    assert (home.root / mig.MARKER_NAME).read_text().strip() == '1'
+    assert (home.root / mig.MARKER_NAME).read_text(
+        encoding='utf-8'
+    ).strip() == '1'
 
 
 def read_store_targets_for(home, slug):
@@ -355,7 +359,9 @@ def test_verification_failure_deletes_nothing_and_writes_no_marker(
     assert not (home.root / mig.MARKER_NAME).exists()
     monkeypatch.undo()
     mig.run_if_needed(home.root)
-    assert (home.root / mig.MARKER_NAME).read_text().strip() == '1'
+    assert (home.root / mig.MARKER_NAME).read_text(
+        encoding='utf-8'
+    ).strip() == '1'
 
 
 def test_pre_existing_new_format_tables_win(home):

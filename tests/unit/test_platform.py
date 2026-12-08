@@ -80,7 +80,7 @@ class TestAgentVenvPython:
     def test_reuses_bundled_python_when_set(self, monkeypatch, tmp_path):
         bundled = tmp_path / 'python' / 'python.exe'
         bundled.parent.mkdir(parents=True)
-        bundled.write_text('')  # must exist on disk
+        bundled.write_text('', encoding='utf-8')  # must exist on disk
         monkeypatch.setenv('VIBE_SELLER_BUNDLED_PYTHON', str(bundled))
         assert plat.agent_venv_python() == str(bundled)
 

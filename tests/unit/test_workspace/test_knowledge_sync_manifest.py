@@ -26,16 +26,20 @@ class TestManifestSync:
         src = _make_source(tmp_path)
 
         # Files listed in MANIFEST
-        (src / 'README.md').write_text('# README')
-        (src / 'CATALOG.md').write_text('# Catalog')
-        (src / 'common' / 'amazon-sites.md').write_text('# Amazon')
+        (src / 'README.md').write_text('# README', encoding='utf-8')
+        (src / 'CATALOG.md').write_text('# Catalog', encoding='utf-8')
+        (src / 'common' / 'amazon-sites.md').write_text(
+            '# Amazon', encoding='utf-8'
+        )
 
         # File NOT in MANIFEST
-        (src / 'generate_catalog.sh').write_text('#!/bin/bash')
+        (src / 'generate_catalog.sh').write_text(
+            '#!/bin/bash', encoding='utf-8'
+        )
 
         # MANIFEST.txt
         (src / 'MANIFEST.txt').write_text(
-            'README.md\nCATALOG.md\ncommon/amazon-sites.md\n'
+            'README.md\nCATALOG.md\ncommon/amazon-sites.md\n', encoding='utf-8'
         )
 
         dest = tmp_path / 'dest'
@@ -56,7 +60,7 @@ class TestManifestSync:
         """__pycache__ is excluded even without MANIFEST."""
         src = _make_source(tmp_path)
 
-        (src / 'README.md').write_text('# README')
+        (src / 'README.md').write_text('# README', encoding='utf-8')
         pycache = src / '__pycache__'
         pycache.mkdir()
         (pycache / 'gen.cpython-313.pyc').write_bytes(b'\x00')
@@ -77,8 +81,10 @@ class TestManifestSync:
         self, tmp_path, monkeypatch
     ):
         src = _make_source(tmp_path)
-        (src / 'README.md').write_text('# README')
-        (src / 'MANIFEST.txt').write_text('# Knowledge files\n\nREADME.md\n\n')
+        (src / 'README.md').write_text('# README', encoding='utf-8')
+        (src / 'MANIFEST.txt').write_text(
+            '# Knowledge files\n\nREADME.md\n\n', encoding='utf-8'
+        )
 
         dest = tmp_path / 'dest'
         mgr = KnowledgeSyncManager()
@@ -92,8 +98,10 @@ class TestManifestSync:
     async def test_manifest_missing_file_skipped(self, tmp_path, monkeypatch):
         """MANIFEST lists a file that doesn't exist — skip it."""
         src = _make_source(tmp_path)
-        (src / 'README.md').write_text('# README')
-        (src / 'MANIFEST.txt').write_text('README.md\nno-such-file.md\n')
+        (src / 'README.md').write_text('# README', encoding='utf-8')
+        (src / 'MANIFEST.txt').write_text(
+            'README.md\nno-such-file.md\n', encoding='utf-8'
+        )
 
         dest = tmp_path / 'dest'
         mgr = KnowledgeSyncManager()
@@ -105,12 +113,14 @@ class TestManifestSync:
 
     async def test_unchanged_files_skipped(self, tmp_path, monkeypatch):
         src = _make_source(tmp_path)
-        (src / 'README.md').write_text('# README')
-        (src / 'MANIFEST.txt').write_text('README.md\n')
+        (src / 'README.md').write_text('# README', encoding='utf-8')
+        (src / 'MANIFEST.txt').write_text('README.md\n', encoding='utf-8')
 
         dest = tmp_path / 'dest'
         dest.mkdir()
-        (dest / 'README.md').write_text('# README')  # same content
+        (dest / 'README.md').write_text(
+            '# README', encoding='utf-8'
+        )  # same content
 
         mgr = KnowledgeSyncManager()
         mgr._dest_dir = dest

@@ -151,6 +151,7 @@ def _pytest(
         capture_output=True,
         text=True,
         check=False,
+        encoding='utf-8',
     )
 
 

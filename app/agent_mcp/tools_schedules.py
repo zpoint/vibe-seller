@@ -227,6 +227,7 @@ async def _create_paused_or_delete(ctx: McpContext, schedule):
             'description': 'Only schedules for this store.',
         },
     }),
+    annotations={'readOnlyHint': True},
 )
 async def list_schedules(ctx: McpContext, args: dict) -> dict:
     schedules = await call_route(
@@ -535,6 +536,7 @@ async def update_schedule(ctx: McpContext, args: dict) -> dict:
         {'schedule_id': {'type': 'string', 'description': 'The schedule id.'}},
         required=['schedule_id'],
     ),
+    annotations={'destructiveHint': True},
 )
 async def delete_schedule(ctx: McpContext, args: dict) -> dict:
     schedule_id = require(args, 'schedule_id')

@@ -86,7 +86,7 @@ class TestWriteBrowserUseWrapper:
         wrapper = tmp_path / 'bin' / 'test-store' / 'browser-use'
         assert wrapper.exists()
         assert wrapper.stat().st_mode & 0o700 == 0o700
-        content = wrapper.read_text()
+        content = wrapper.read_text(encoding='utf-8')
         assert 'REAL_BU="/usr/local/bin/browser-use"' in content
         # Per-task session assignment from VIBE_TASK_ID
         assert 'VIBE_TASK_ID' in content
@@ -110,7 +110,7 @@ class TestWriteBrowserUseWrapper:
 
         wrapper = tmp_path / 'bin' / 'storec' / 'browser-use'
         assert wrapper.exists()
-        content = wrapper.read_text()
+        content = wrapper.read_text(encoding='utf-8')
         # 0.13 env injection present (both backends use CDPMuxProxy)
         assert 'export BU_NAME="$SESSION"' in content
         assert 'export BU_CDP_WS="ws://' in content
@@ -132,7 +132,9 @@ class TestWriteBrowserUseWrapper:
             'test-store', 'ziniao', 9222, store_id='store-1', slug='test-store'
         )
 
-        content = (tmp_path / 'bin' / 'test-store' / 'browser-use').read_text()
+        content = (tmp_path / 'bin' / 'test-store' / 'browser-use').read_text(
+            encoding='utf-8'
+        )
         assert '--cdp-url|--cdp-url=*|--cdp-ws|--cdp-ws=*)' in content
         assert 'the CDP endpoint is managed by the wrapper' in content
 
@@ -147,7 +149,9 @@ class TestWriteBrowserUseWrapper:
             'test-store', 'ziniao', 9222, store_id='store-1', slug='test-store'
         )
 
-        content = (tmp_path / 'bin' / 'test-store' / 'browser-use').read_text()
+        content = (tmp_path / 'bin' / 'test-store' / 'browser-use').read_text(
+            encoding='utf-8'
+        )
         assert '--mcp is not allowed' in content
 
     def test_updates_existing_wrapper(self, tmp_path: Path, monkeypatch):
@@ -164,7 +168,9 @@ class TestWriteBrowserUseWrapper:
             'test-store', 'ziniao', 9305, store_id='s1', slug='test-store'
         )
 
-        content = (tmp_path / 'bin' / 'test-store' / 'browser-use').read_text()
+        content = (tmp_path / 'bin' / 'test-store' / 'browser-use').read_text(
+            encoding='utf-8'
+        )
         assert '9305' in content
 
     def test_multi_store_wrappers(self, tmp_path: Path, monkeypatch):
@@ -208,7 +214,8 @@ class TestWriteBrowserUseWrapper:
         stale_bin.mkdir(parents=True)
         (stale_bin / 'browser-use').write_text(
             f'#!/usr/bin/env bash\n'
-            f'# Auto-generated browser-use wrapper for store: {name}\n'
+            f'# Auto-generated browser-use wrapper for store: {name}\n',
+            encoding='utf-8',
         )
         stale_dl_empty = tmp_path / 'downloads' / name
         stale_dl_empty.mkdir(parents=True)
@@ -241,11 +248,13 @@ class TestWriteBrowserUseWrapper:
         # bin dir without our auto-generation header → not ours, keep
         foreign_bin = tmp_path / 'bin' / name
         foreign_bin.mkdir(parents=True)
-        (foreign_bin / 'browser-use').write_text('#!/bin/sh\necho hi\n')
+        (foreign_bin / 'browser-use').write_text(
+            '#!/bin/sh\necho hi\n', encoding='utf-8'
+        )
         # downloads dir with a user file → keep
         stale_dl = tmp_path / 'downloads' / name
         stale_dl.mkdir(parents=True)
-        (stale_dl / 'report.csv').write_text('data')
+        (stale_dl / 'report.csv').write_text('data', encoding='utf-8')
 
         write_browser_use_wrapper(
             name,
@@ -280,7 +289,8 @@ class TestWriteBrowserUseWrapper:
         # Bait: a header-matching script in the bin dir's PARENT —
         # exactly what a '..' store name would resolve to and rmtree.
         (tmp_path / 'browser-use').write_text(
-            '# Auto-generated browser-use wrapper for store: ..\n'
+            '# Auto-generated browser-use wrapper for store: ..\n',
+            encoding='utf-8',
         )
 
         for name in ('.', '..', 'a/b', '../store-abcd1234'):
@@ -332,7 +342,9 @@ class TestWriteBrowserUseWrapper:
             'test-store', 'ziniao', 9222, store_id='store-1', slug='test-store'
         )
 
-        content = (tmp_path / 'bin' / 'test-store' / 'browser-use').read_text()
+        content = (tmp_path / 'bin' / 'test-store' / 'browser-use').read_text(
+            encoding='utf-8'
+        )
         assert 'Auto-start' in content
         assert 'curl' in content
         # v9: the liveness probe is an OWNERSHIP probe — it asks
@@ -351,7 +363,9 @@ class TestWriteBrowserUseWrapper:
             'storec', 'chrome', 9222, store_id='s2', slug='storec'
         )
 
-        content = (tmp_path / 'bin' / 'storec' / 'browser-use').read_text()
+        content = (tmp_path / 'bin' / 'storec' / 'browser-use').read_text(
+            encoding='utf-8'
+        )
         assert 'Auto-start' in content
         assert 'curl' in content
         assert '/vibe/instance' in content
@@ -373,7 +387,9 @@ class TestWriteBrowserUseWrapper:
             'test-store', 'ziniao', 9222, store_id='s1', slug='test-store'
         )
 
-        content = (tmp_path / 'bin' / 'test-store' / 'browser-use').read_text()
+        content = (tmp_path / 'bin' / 'test-store' / 'browser-use').read_text(
+            encoding='utf-8'
+        )
         # v4: ziniao aux lazily starts its DEDICATED login-less browser
         # via the API and attaches to the ws it returns.
         assert 'test-store-aux)' in content
@@ -395,7 +411,9 @@ class TestWriteBrowserUseWrapper:
             'storec', 'chrome', 9222, store_id='s2', slug='storec'
         )
 
-        content = (tmp_path / 'bin' / 'storec' / 'browser-use').read_text()
+        content = (tmp_path / 'bin' / 'storec' / 'browser-use').read_text(
+            encoding='utf-8'
+        )
         assert 'client-aux' in content
 
 

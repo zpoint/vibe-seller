@@ -343,7 +343,7 @@ class TestLiveSchedulerActuallyFires:
         fired = asyncio.Event()
 
         def job():
-            marker.write_text('fired')
+            marker.write_text('fired', encoding='utf-8')
             fired.set()
 
         sched = AsyncIOScheduler()
@@ -358,4 +358,4 @@ class TestLiveSchedulerActuallyFires:
         finally:
             sched.shutdown(wait=False)
 
-        assert marker.read_text() == 'fired'
+        assert marker.read_text(encoding='utf-8') == 'fired'

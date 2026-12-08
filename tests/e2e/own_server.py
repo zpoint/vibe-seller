@@ -239,10 +239,13 @@ class OwnServer:
         pidfile = self._pidfile
         if not pidfile.exists():
             return
-        pid = int(pidfile.read_text().strip() or 0)
+        pid = int(pidfile.read_text(encoding='utf-8').strip() or 0)
         if pid:
             kids = subprocess.run(
-                ['pgrep', '-P', str(pid)], capture_output=True, text=True
+                ['pgrep', '-P', str(pid)],
+                capture_output=True,
+                text=True,
+                encoding='utf-8',
             ).stdout.split()
             os.kill(pid, 15)
             for kid in kids:
@@ -296,6 +299,7 @@ class OwnServer:
             check=False,
             capture_output=True,
             text=True,
+            encoding='utf-8',
         )
         if done.returncode != 0:
             raise AssertionError(

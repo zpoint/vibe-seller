@@ -450,6 +450,7 @@ def _mac_main_pid() -> int | None:
         text=True,
         timeout=15,
         check=False,
+        encoding='utf-8',
     ).stdout
     # The official client has both an English and a Chinese bundle name;
     # keep matching by bundle path (never by a process's display name).

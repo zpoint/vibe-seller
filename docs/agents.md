@@ -191,16 +191,51 @@ curl -sS http://127.0.0.1:7777/api/mcp \
        "params":{"name":"list_tasks","arguments":{}}}'
 ```
 
+### How arguments are treated
+
+The endpoint enforces each tool's advertised `inputSchema` in one place,
+before the tool runs, with three rules an agent can rely on:
+
+* **Unambiguous spellings are accepted.** A number sent as a JSON string
+  (`"30"`), a boolean spelled out (`"true"`), or an integer-valued float
+  (`5.0`) is the value it obviously means — coerced, not rejected.
+* **Caps clamp, with a note.** A number past a declared `maximum`
+  (a wait length, a page size — limits that protect the response and
+  the ~60 s client call timeout) lands ON the bound, and the result
+  carries `notes: ["… clamped to …"]` saying so. `wait_task` with
+  `timeout_seconds: 120` waits 50 s, successfully. A number BELOW a
+  declared `minimum` is refused naming the bound — a minimum is
+  business logic (a schedule's interval), not a cap.
+* **What would change meaning is still rejected** — unknown argument
+  names, missing required ones, wrong types, values outside an `enum` —
+  as an `isError` result naming the argument and the accepted values,
+  so one retry fixes the call. `task_files` called without `action`
+  defaults to `list`; path arguments accept `\` as a separator spelling
+  of `/` (the workspace itself is a POSIX tree, and `..`/absolute paths
+  are refused after that normalisation).
+
+Results, transcripts, notices and error texts leave with absolute host
+paths rewritten to workspace-relative / `~` forms — an external agent
+is never told where this machine keeps its files. (The CONTENT of a
+file you asked to read is data, not metadata: it comes back
+byte-identical.)
+
+Read-only tools carry the MCP `readOnlyHint` annotation and destructive
+ones `destructiveHint`, so clients that key approval or retry behavior
+off annotations (Codex's `writes` approval mode, Hermes' replay-after-
+reconnect) see the truth.
+
 ## 3. What the agent can do
 
 | Tool | What it is for |
 | --- | --- |
 | `list_stores` | The stores the token can act on (you need the id before creating a task). |
 | `list_tasks` | What is already running, and what has been done. Filters: store, status, limit. |
-| `get_task` | One task in full: status, plan, result, error, pending question. |
+| `get_task` | One task in full: status, plan, result, error, pending question. To follow a running task, `wait_task` is the right call. |
 | `get_task_log` | The debug log: every conversation message of the run, oldest first, paged with `offset`/`limit`. |
-| `wait_task` | Block until the task moves, asks something, offers a plan, or finishes (~45 s, capped at 50 s so it returns before the client's 60 s call timeout). |
-| `create_task` | Start a task: description or title, optional store, optional plan mode, optional AI profile, optional attachments (base64, ≤ 10 MB each). |
+| `wait_task` | Block until the task moves, asks something, offers a plan, or finishes (~45 s, capped at 50 s so it returns before the client's 60 s call timeout; a longer ask clamps to 50 s). `timed_out: true` means the task is still running — call it again. |
+| `create_task` | Start a task: description or title, optional store, optional plan mode, optional AI profile, optional attachments (base64 + optional sha256, or upload ids, ≤ 10 MB each). |
+| `upload_file` | Stage a file via a signed PUT URL (no token in the shell) — the reliable attachment channel; pass the upload_id to create_task/send_message. |
 | `get_pending_questions` | The question the task agent is asking, if any. |
 | `answer_question` | Your answer to that question, keyed by the full question text. |
 | `review_plan` | Approve a plan, or reject it with feedback so the agent re-plans. |
@@ -292,13 +327,13 @@ pass the text through unchanged.
 ### Attachments
 
 `create_task` and `send_message` accept `attachments`:
-`[{filename, mime_type, content_base64}]`, up to 10 MB each, at most
-10 per call, types png / jpeg / gif / webp / pdf. They are handed to
-the SAME upload routes the web UI uses — create-time files land in
-the task workspace before the agent starts (its prompt names them),
-chat files ride along with the message and reach the agent when it is
-delivered. The round trip is real: the task agent reads the files
-from its own workspace.
+`[{filename, mime_type, content_base64, sha256?}]`, up to 10 MB each,
+at most 10 per call, types png / jpeg / gif / webp / pdf. They are
+handed to the SAME upload routes the web UI uses — create-time files
+land in the task workspace before the agent starts (its prompt names
+them), chat files ride along with the message and reach the agent
+when it is delivered. The round trip is real: the task agent reads
+the files from its own workspace.
 
 The 10 MB per-file ceiling is deliberately tighter than the web UI's
 100 MB: the UI's multipart upload streams to disk, while an MCP
@@ -306,12 +341,33 @@ attachment is base64 inside the JSON body the endpoint parses in
 memory (one request is capped at 64 MB total). A larger file goes
 through the UI, or any HTTP file path the agent can reach.
 
+**The reliable channel for a client with a shell is `upload_file`**
+(measured: models hand-copying base64 truncated it twice in live
+runs). It mints a short-lived SIGNED `put_url`; the agent's shell
+runs `curl -fsS -X PUT --data-binary @file '<url>'` with no token,
+and the returned `upload_id` is passed as `attachment_uploads` on
+`create_task`/`send_message`. The bytes never cross the LLM, the
+declared size is part of the signature (a lying body is cut
+mid-stream), and the URL is single-use. When a client does send
+base64, an optional per-file `sha256` turns a truncated copy into an
+actionable refusal instead of a silently stored corrupt file.
+
 ### Files a task produced
 
-`task_files(action=list)` names the outputs of a run; `action=read`
-returns a text file (≤ 256 KB) inline, and anything else as an
-**absolute download URL** on the server — a `vst_` bearer works on it
-— plus a base64 `blob` for binaries up to 5 MB. An **image** is instead
+`task_files(action=list)` names the outputs of a run (`action` defaults
+to `list` when omitted), each with a short-lived SIGNED download
+`url`; `action=read` returns one PAGE of a file —
+`content`, `offset`, `total_chars` and `next_offset` — and the
+caller pages through with `offset`/`read_limit` to read a file to
+its end (no silent trims). **The server does not parse documents**
+(M7): a PDF, docx or xlsx deliverable answers with a
+**signed absolute download URL** — a plain `GET` works on it with no
+token, which is the point: an external agent's shell never holds the
+`vst_` credential — plus a base64 `blob` for binaries up to 5 MB.
+Download the URL and read it with your own tools. Signed URLs
+expire (~15 min; the result states `url_expires_at`) — an expired one
+is refused and a fresh `task_files` call mints another. An **image**
+is instead
 returned as an MCP `image` content block (no blob — the block carries
 the bytes), so the client (and the model driving it) can look at a
 generated picture, not only fetch it; one over ~3.5 MB is shown as a

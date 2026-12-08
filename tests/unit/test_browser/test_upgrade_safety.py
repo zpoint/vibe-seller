@@ -35,7 +35,8 @@ def _write_legacy_wrapper(bin_dir: Path, slug: str) -> Path:
     w.write_text(
         '#!/usr/bin/env bash\n'
         f'# Auto-generated browser-use wrapper for store: {slug}\n'
-        'exec "$REAL_BU" --session "$SESSION" --cdp-url "$WS" "$@"\n'
+        'exec "$REAL_BU" --session "$SESSION" --cdp-url "$WS" "$@"\n',
+        encoding='utf-8',
     )
     return w
 
@@ -48,7 +49,9 @@ class TestWipeStaleWrappers:
         user_dir = bin_dir / 'my-custom'
         user_dir.mkdir(parents=True)
         user_wrapper = user_dir / 'browser-use'
-        user_wrapper.write_text('#!/usr/bin/env bash\necho custom\n')
+        user_wrapper.write_text(
+            '#!/usr/bin/env bash\necho custom\n', encoding='utf-8'
+        )
 
         with mock.patch('app.browser.wrapper_files._BIN_DIR', bin_dir):
             removed = _wipe_generated_wrappers()
@@ -62,7 +65,9 @@ class TestWipeStaleWrappers:
         wrapper (env injection, not --cdp-url/--session flags)."""
         bin_dir = tmp_path / 'bin'
         legacy = _write_legacy_wrapper(bin_dir, 'acme-store')
-        assert '--cdp-url "$WS"' in legacy.read_text()  # old shape
+        assert '--cdp-url "$WS"' in legacy.read_text(
+            encoding='utf-8'
+        )  # old shape
 
         with mock.patch('app.browser.wrapper_files._BIN_DIR', bin_dir):
             _wipe_generated_wrappers()
@@ -74,7 +79,7 @@ class TestWipeStaleWrappers:
                 'acme-store', 'ziniao', 9222, store_id='s1', slug='acme-store'
             )
 
-        content = legacy.read_text()
+        content = legacy.read_text(encoding='utf-8')
         assert 'export BU_NAME="$SESSION"' in content
         assert 'export BU_CDP_WS="ws://' in content
         assert '--cdp-url "$WS"' not in content  # old injection gone
@@ -111,7 +116,7 @@ class TestWipeOrphanedWrappers:
         live = self._write_current(bin_dir, 'live-store', 'store-live')
         orphan = self._write_current(bin_dir, 'dead-store', 'store-dead')
         assert f'{WRAPPER_FORMAT_MARKER} {WRAPPER_FORMAT_VERSION}' in (
-            orphan.read_text()
+            orphan.read_text(encoding='utf-8')
         )  # current format — version alone would never reap it
 
         with mock.patch('app.browser.wrapper_files._BIN_DIR', bin_dir):
@@ -152,7 +157,8 @@ class TestWipeOrphanedWrappers:
             '#!/usr/bin/env bash\n'
             '# Auto-generated browser-use wrapper for store: _web\n'
             f'# {WRAPPER_FORMAT_MARKER} {WRAPPER_FORMAT_VERSION}\n'
-            'curl http://127.0.0.1:7777/api/browser/web/start\n'
+            'curl http://127.0.0.1:7777/api/browser/web/start\n',
+            encoding='utf-8',
         )
         with mock.patch('app.browser.wrapper_files._BIN_DIR', bin_dir):
             assert _wipe_generated_wrappers(set()) == 0
@@ -195,7 +201,8 @@ def _write_versioned_wrapper(bin_dir: Path, slug: str, version) -> Path:
     w.write_text(
         '#!/usr/bin/env bash\n'
         f'# Auto-generated browser-use wrapper for store: {slug}\n'
-        f'{tag}exec "$REAL_BU" "$@"\n'
+        f'{tag}exec "$REAL_BU" "$@"\n',
+        encoding='utf-8',
     )
     return w
 
@@ -220,7 +227,7 @@ class TestVersionAwareWipe:
         ud = bin_dir / 's-user'
         ud.mkdir(parents=True)
         user = ud / 'browser-use'
-        user.write_text('#!/usr/bin/env bash\necho hi\n')
+        user.write_text('#!/usr/bin/env bash\necho hi\n', encoding='utf-8')
 
         with mock.patch('app.browser.wrapper_files._BIN_DIR', bin_dir):
             removed = _wipe_generated_wrappers()
@@ -242,7 +249,8 @@ class TestVersionAwareWipe:
             )
         w = bin_dir / 'acme' / 'browser-use'
         assert (
-            f'{WRAPPER_FORMAT_MARKER} {WRAPPER_FORMAT_VERSION}' in w.read_text()
+            f'{WRAPPER_FORMAT_MARKER} {WRAPPER_FORMAT_VERSION}'
+            in w.read_text(encoding='utf-8')
         )
         with mock.patch('app.browser.wrapper_files._BIN_DIR', bin_dir):
             removed = _wipe_generated_wrappers()
@@ -269,7 +277,8 @@ class TestV10DownloadsExportReap:
             f'# {WRAPPER_FORMAT_MARKER} 9\n'
             '# Do not edit — regenerated on session start.\n'
             '# (C1 v9 shape: ownership-checked liveness, no downloads env)\n'
-            'exec "$REAL_BU" "$@"\n'
+            'exec "$REAL_BU" "$@"\n',
+            encoding='utf-8',
         )
         return w
 
@@ -287,7 +296,9 @@ class TestV10DownloadsExportReap:
             write_browser_use_wrapper(
                 'store-a', 'chrome', 9222, store_id='s1', slug='store-a'
             )
-        content = (bin_dir / 'store-a' / 'browser-use').read_text()
+        content = (bin_dir / 'store-a' / 'browser-use').read_text(
+            encoding='utf-8'
+        )
         assert f'{WRAPPER_FORMAT_MARKER} 10' in content
         assert 'export VIBE_STORE_DOWNLOADS=' in content
 
