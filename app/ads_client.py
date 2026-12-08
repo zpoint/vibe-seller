@@ -43,7 +43,7 @@ from urllib.parse import urlsplit
 import httpx
 from sqlalchemy import select
 
-from app import telemetry
+from app import ads_auth_state, telemetry
 from app.config import DEMO_MODE
 from app.loop_lock import LoopLock
 from app.models.app_settings import AppSettings
@@ -566,6 +566,9 @@ async def _apply(session, stores, rows: list[dict]) -> None:
         keys = by_local.get(store.id, {})
         store.ads_store_keys = json.dumps(keys, sort_keys=True)
         store.ads_authorized = bool(keys)
+        ads_auth_state.record(
+            store, [r for r in rows if r.get('local_id') == store.id]
+        )
         record_marketplaces(store, [m for m in keys if m])
     await session.commit()
 

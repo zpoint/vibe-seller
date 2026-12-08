@@ -8,6 +8,7 @@ import { NOTICE_ROLE, parseNotice } from '../lib/notice'
 import { ATTENTION_EVENT } from './useScheduleAttention'
 import { addLiveResult, appendTurnFiles, refreshLatestResult } from '../lib/conversation'
 import { FILES_ROLE } from '../lib/turnFiles'
+import { ADS_AUTH_EVENT, ADS_CONSENT_EVENT } from '../lib/adsAuth'
 
 /** Finalize any streaming thinking block — set isStreaming to false. */
 function _finalizeThinking(items: ConversationItem[]): ConversationItem[] {
@@ -203,6 +204,15 @@ export function useSSE({
 
             return { ...prev, ...patch }
           })
+        }
+        if (data.type === 'ads_auth' || data.type === 'ads_consent') {
+          // A store's Amazon Ads authorization changed, or its consent
+          // tab moved: every view showing it re-reads (lib/adsAuth.ts).
+          window.dispatchEvent(new CustomEvent(
+            data.type === 'ads_auth' ? ADS_AUTH_EVENT : ADS_CONSENT_EVENT,
+            { detail: data },
+          ))
+          return
         }
         if (data.type === 'task_usage') {
           // Live usage meter: one event per API call update. Patch only

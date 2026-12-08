@@ -1,0 +1,299 @@
+/**
+ * The Amazon Ads panel through an authorization's whole life: what each
+ * state says, opening the consent in the store's own browser (and what
+ * happens when it cannot be opened), finding the outcome without a click,
+ * and what follows a success.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { I18nextProvider, initReactI18next } from 'react-i18next'
+import i18n from 'i18next'
+import enTranslation from '../i18n/locales/en/translation.json'
+
+const mockApi = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  put: vi.fn(),
+  del: vi.fn(),
+  patch: vi.fn(),
+}))
+vi.mock('../api', () => ({ api: mockApi }))
+vi.mock('../lib/telemetry', async (orig) => ({
+  ...(await orig<typeof import('../lib/telemetry')>()),
+  sendEvent: vi.fn(),
+}))
+
+import { AmazonAdsPanel } from '../components/settings/AmazonAdsPanel'
+import { ADS_AUTH_EVENT, ADS_CONSENT_EVENT, NEW_TASK_EVENT, type AdsAuthInfo } from '../lib/adsAuth'
+
+const tr = i18n.createInstance()
+tr.use(initReactI18next).init({
+  resources: { en: { translation: enTranslation } },
+  lng: 'en',
+  fallbackLng: 'en',
+  interpolation: { escapeValue: false },
+})
+
+const NOW = Date.now()
+const iso = (days: number) => new Date(NOW + days * 86400_000).toISOString()
+const info = (state: AdsAuthInfo['state'], extra: Partial<AdsAuthInfo> = {}): AdsAuthInfo => ({
+  state, authorized_at: iso(-300), expires_at: iso(65), days_left: 65, lapsed_at: null, ...extra,
+})
+
+const row = (id: string, name: string, extra: Record<string, unknown> = {}) => ({
+  local_id: id, name, marketplace: 'SA', store_key: `sk_${id}`, authorized: true,
+  last_consent: null, authorized_at: iso(-300), expires_at: iso(65), lapsed: null, ...extra,
+})
+const unauthorized = (id: string, name: string) => ({
+  local_id: id, name, marketplace: null, store_key: null, authorized: false,
+  last_consent: null, authorized_at: null, expires_at: null, lapsed: null,
+})
+
+let answer: { stores: unknown[]; auth: Record<string, AdsAuthInfo> }
+
+function renderPanel() {
+  return render(
+    <I18nextProvider i18n={tr}>
+      <AmazonAdsPanel />
+    </I18nextProvider>,
+  )
+}
+
+async function mint(storeId: string) {
+  fireEvent.click(await screen.findByTestId(`ads-authorize-${storeId}`))
+  await screen.findByTestId('ads-auth-link')
+  await waitFor(() => expect(screen.getByTestId('ads-recheck')).not.toBeDisabled())
+}
+
+const look = async () => {
+  await act(async () => {
+    window.dispatchEvent(new CustomEvent(ADS_AUTH_EVENT, { detail: {} }))
+    await new Promise(r => setTimeout(r, 0))
+  })
+}
+
+describe('AmazonAdsPanel renewal', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    window.location.hash = ''
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    })
+    answer = {
+      stores: [row('s1', 'Shop A'), unauthorized('s2', 'Shop B')],
+      auth: { s1: info('ok'), s2: info(null, { authorized_at: null, expires_at: null, days_left: null }) },
+    }
+    mockApi.post.mockImplementation((url: string) => {
+      if (url === '/api/ads/stores/sync') return Promise.resolve(answer)
+      if (url.endsWith('/open-consent')) return Promise.resolve({ status: 'opened' })
+      return Promise.resolve({})
+    })
+    mockApi.get.mockImplementation((url: string) => {
+      if (url.endsWith('/auth-url'))
+        return Promise.resolve({ url: 'https://amazon.example/ap/oa?state=x', expires_in: 1800, open_in: 'ziniao' })
+      return Promise.resolve({})
+    })
+  })
+  afterEach(() => { window.location.hash = '' })
+
+  describe('says where each store stands', () => {
+    it('active, with when it was given and when it ends', async () => {
+      renderPanel()
+      const cell = await screen.findByTestId('ads-status-s1')
+      expect(cell.dataset.state).toBe('ok')
+      expect(cell.textContent).toContain('Active')
+      expect(cell.textContent).toMatch(/Authorized \d{4}-\d{2}-\d{2}, expires \d{4}-\d{2}-\d{2}/)
+    })
+
+    it('ending soon, with the days left, and the button stands out', async () => {
+      answer.auth.s1 = info('expiring', { days_left: 45 })
+      renderPanel()
+      const cell = await screen.findByTestId('ads-status-s1')
+      expect(cell.textContent).toContain('Expiring soon, please re-authorize')
+      expect(cell.textContent).toContain('(45 days left)')
+      expect(screen.getByTestId('ads-authorize-s1').className).toContain('bg-indigo-600')
+    })
+
+    it('expired, with its markets struck through and a re-authorize button', async () => {
+      answer.stores = [row('s1', 'Shop A', { authorized: false, lapsed: { reason: 'expired', at: iso(-1) } })]
+      answer.auth = { s1: info('expired', { expires_at: iso(-1), days_left: 0 }) }
+      renderPanel()
+      const cell = await screen.findByTestId('ads-status-s1')
+      expect(cell.textContent).toContain('Authorization expired')
+      expect(cell.textContent).toContain('ad tasks use the browser')
+      expect(screen.getByTestId('ads-markets-s1').className).toContain('line-through')
+      expect(screen.getByTestId('ads-authorize-s1').textContent).toBe('Re-authorize')
+      expect(screen.queryByTestId('ads-unbind-s1')).toBeNull()
+    })
+
+    it('revoked, saying it is no longer valid', async () => {
+      answer.stores = [row('s1', 'Shop A', { authorized: false, lapsed: { reason: 'revoked', at: iso(-1) } })]
+      answer.auth = { s1: info('revoked') }
+      renderPanel()
+      expect((await screen.findByTestId('ads-status-s1')).textContent).toContain(
+        'Authorization no longer valid',
+      )
+    })
+
+    it('never authorized', async () => {
+      renderPanel()
+      expect((await screen.findByTestId('ads-status-s2')).textContent).toContain('Not authorized')
+    })
+  })
+
+  describe('opening the consent in the store\'s browser', () => {
+    it('opens it there and says so', async () => {
+      renderPanel()
+      await mint('s2')
+      fireEvent.click(screen.getByTestId('ads-open-browser'))
+      await waitFor(() =>
+        expect(screen.getByTestId('ads-tab-status').textContent).toBe(
+          'The authorization page is open in the browser.',
+        ),
+      )
+      expect(mockApi.post).toHaveBeenCalledWith('/api/ads/stores/s2/open-consent', {}, expect.anything())
+      expect(screen.getByTestId('ads-open-browser').textContent).toBe('Open again')
+    })
+
+    it('says only that it could not, and the copied link stays', async () => {
+      mockApi.post.mockImplementation((url: string) => {
+        if (url === '/api/ads/stores/sync') return Promise.resolve(answer)
+        if (url.endsWith('/open-consent')) return Promise.reject(new Error('409'))
+        return Promise.resolve({})
+      })
+      renderPanel()
+      await mint('s2')
+      fireEvent.click(screen.getByTestId('ads-open-browser'))
+      await waitFor(() =>
+        expect(screen.getByTestId('ads-tab-status').textContent).toBe('Could not open the browser'),
+      )
+      expect(screen.getByTestId('ads-open-browser').textContent).toBe('Try again')
+      expect(screen.getByTestId('ads-copied-note')).toBeTruthy()
+      expect(screen.getByTestId('ads-auth-url')).toBeTruthy()
+    })
+
+    it('follows the tab: closed before consenting', async () => {
+      renderPanel()
+      await mint('s2')
+      fireEvent.click(screen.getByTestId('ads-open-browser'))
+      await screen.findByTestId('ads-tab-status')
+      await act(async () => {
+        window.dispatchEvent(new CustomEvent(ADS_CONSENT_EVENT, { detail: { store_id: 's2', status: 'closed' } }))
+      })
+      expect(screen.getByTestId('ads-tab-status').textContent).toBe(
+        'The browser window was closed before authorizing.',
+      )
+    })
+
+    it('does not repeat the copy instruction once the link is copied', async () => {
+      renderPanel()
+      await mint('s2')
+      expect(screen.getByTestId('ads-copied-note')).toBeTruthy()
+      expect(screen.queryByText(enTranslation.ads.openInZiniao)).toBeNull()
+    })
+
+    it('still says how to use the link when it could not be copied', async () => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: vi.fn().mockRejectedValue(new Error('no')) },
+      })
+      document.execCommand = vi.fn().mockReturnValue(false)
+      renderPanel()
+      await mint('s2')
+      expect(screen.queryByTestId('ads-copied-note')).toBeNull()
+      expect(screen.getByText(enTranslation.ads.openInZiniao)).toBeTruthy()
+    })
+  })
+
+  describe('finding the outcome without a click', () => {
+    it('a first authorization shows done, then the next step', async () => {
+      renderPanel()
+      await mint('s2')
+      answer.stores = [row('s1', 'Shop A'), row('s2', 'Shop B', { last_consent: { result: 'bound', at: iso(0.001) } })]
+      answer.auth.s2 = info('ok')
+      await look()
+      await screen.findByTestId('ads-authorized-dialog')
+      expect(screen.queryByTestId('ads-auth-link')).toBeNull()
+      expect(screen.getByTestId('ads-message').textContent).toContain('Shop B')
+    })
+
+    it('a renewal is not done until a consent after the link says so', async () => {
+      renderPanel()
+      await mint('s1')
+      // Still authorized, as it was all along: that proves nothing.
+      await look()
+      expect(screen.getByTestId('ads-auth-link')).toBeTruthy()
+      expect(screen.queryByTestId('ads-authorized-dialog')).toBeNull()
+      answer.stores = [row('s1', 'Shop A', { last_consent: { result: 'bound', at: iso(0.001) }, authorized_at: iso(0) })]
+      await look()
+      await screen.findByTestId('ads-authorized-dialog')
+    })
+
+    it('a consent with no ad access says so and closes the link', async () => {
+      renderPanel()
+      await mint('s2')
+      answer.stores = [row('s1', 'Shop A'), { ...unauthorized('s2', 'Shop B'), last_consent: { result: 'no_profiles', at: iso(0.001) } }]
+      await look()
+      const failed = await screen.findByTestId('ads-check-note')
+      expect(failed.textContent).toBe(enTranslation.ads.noAdPermission)
+      expect(screen.queryByTestId('ads-auth-link')).toBeNull()
+      expect(screen.queryByTestId('ads-authorized-dialog')).toBeNull()
+    })
+
+    it('looks again when the page gets focus back', async () => {
+      renderPanel()
+      await mint('s2')
+      answer.stores = [row('s1', 'Shop A'), row('s2', 'Shop B', { last_consent: { result: 'bound', at: iso(0.001) } })]
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'))
+        await new Promise(r => setTimeout(r, 0))
+      })
+      await screen.findByTestId('ads-authorized-dialog')
+    })
+  })
+
+  describe('after a success', () => {
+    it('offers a first task for the store, prefilled', async () => {
+      const asked = vi.fn()
+      window.addEventListener(NEW_TASK_EVENT, asked)
+      renderPanel()
+      await mint('s2')
+      answer.stores = [row('s1', 'Shop A'), row('s2', 'Shop B', { last_consent: { result: 'bound', at: iso(0.001) } })]
+      await look()
+      fireEvent.click(await screen.findByTestId('ads-authorized-create-task'))
+      const detail = (asked.mock.calls[0][0] as CustomEvent).detail
+      expect(detail.storeId).toBe('s2')
+      expect(detail.prompt).toContain('Shop B')
+      expect(screen.queryByTestId('ads-authorized-dialog')).toBeNull()
+      window.removeEventListener(NEW_TASK_EVENT, asked)
+    })
+
+    it('links the guide and closes to go on with other stores', async () => {
+      renderPanel()
+      await mint('s2')
+      answer.stores = [row('s1', 'Shop A'), row('s2', 'Shop B', { last_consent: { result: 'bound', at: iso(0.001) } })]
+      await look()
+      const guide = (await screen.findByTestId('ads-authorized-guide')) as HTMLAnchorElement
+      expect(guide.href).toContain('docs.vibe-sellers.com')
+      fireEvent.click(screen.getByTestId('ads-authorized-close'))
+      expect(screen.queryByTestId('ads-authorized-dialog')).toBeNull()
+      expect(screen.getByTestId('ads-authorize-s1')).toBeTruthy()
+    })
+
+    it('follows a renewal too', async () => {
+      renderPanel()
+      await mint('s1')
+      answer.stores = [row('s1', 'Shop A', { last_consent: { result: 'bound', at: iso(0.001) } })]
+      await look()
+      await screen.findByTestId('ads-authorized-dialog')
+    })
+  })
+
+  it('starts the store\'s authorization when Settings opens at its row', async () => {
+    window.location.hash = '#ads-store-s1'
+    renderPanel()
+    await screen.findByTestId('ads-auth-link')
+    expect(mockApi.get).toHaveBeenCalledWith('/api/ads/stores/s1/auth-url')
+  })
+})

@@ -1,0 +1,87 @@
+"""Reading the ads service's word on our stores, with what follows from it.
+
+Every path that refreshes the stores — the settings panel, the watcher
+that waits for a consent to finish (app/ads_consent.py), the daily job —
+goes through :func:`refresh`, so each one also records a newly bound
+store, brings the ads skill along when a store became authorized, and
+tells open pages that something changed. A path that skipped any of that
+would leave the top bar or a task's routing behind the truth.
+"""
+
+from __future__ import annotations
+
+import logging
+
+from sqlalchemy import select
+
+from app import ads_auth_state, ads_client, ads_skill, telemetry
+from app.events.bus import event_bus
+from app.models.store import Store
+from app.sync.scheduler import REASON_EVENT, sync_scheduler
+from app.telemetry_events import TelemetryEvent
+
+logger = logging.getLogger(__name__)
+
+#: The SSE event an open page re-reads the stores on.
+CHANGED_EVENT = 'ads_auth'
+
+
+def _snapshot(stores) -> dict[str, tuple]:
+    return {
+        s.id: (
+            bool(s.ads_authorized),
+            s.ads_expires_at,
+            s.ads_lapse_reason,
+        )
+        for s in stores
+    }
+
+
+async def refresh(db, *, skill_on_any_authorized: bool = False) -> list[dict]:
+    """Upload/read the stores and record what the service said.
+
+    The ads skill is brought along when a store became authorized. The
+    settings panel's own sync keeps its long-standing rule — any
+    authorized store answers with a refresh (*skill_on_any_authorized*)
+    — while the watcher and the daily job, which look far more often,
+    ask only when one newly did.
+
+    Raises:
+        ads_client.AdsServiceError: the service could not be reached or
+            refused the call.
+    """
+    stores = (await db.execute(select(Store))).scalars().all()
+    before = _snapshot(stores)
+    rows = await ads_client.sync_stores(db)
+    stores = (await db.execute(select(Store))).scalars().all()
+    after = _snapshot(stores)
+    newly_bound = [
+        s.id
+        for s in stores
+        if s.ads_authorized and not before.get(s.id, (False,))[0]
+    ]
+    for store_id in newly_bound:
+        telemetry.send(TelemetryEvent.ADS_STORE_BOUND, {'store_id': store_id})
+    if newly_bound or (
+        skill_on_any_authorized and any(r.get('authorized') for r in rows)
+    ):
+        # An authorized store wants the current skill now, not at the
+        # next scheduled run. The refresh itself is the ads_skill sync
+        # job; this is just its event trigger.
+        try:
+            await sync_scheduler.trigger(
+                ads_skill.JOB_NAME, reason=REASON_EVENT, force=True
+            )
+        except Exception:
+            logger.warning(
+                'ads skill refresh after authorization failed',
+                exc_info=True,
+            )
+    if after != before:
+        await event_bus.emit(CHANGED_EVENT, {'result': 'changed'})
+    return rows
+
+
+def auth_summary(stores) -> dict[str, dict]:
+    """Each store's authorization state, keyed by its id."""
+    return {s.id: ads_auth_state.of(s) for s in stores}

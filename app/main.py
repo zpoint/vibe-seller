@@ -10,7 +10,13 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import auto_update, telemetry, upgrade_restart
+from app import (
+    ads_consent,
+    ads_consent_tab,
+    auto_update,
+    telemetry,
+    upgrade_restart,
+)
 from app.agent_mcp import router as agent_mcp_router
 from app.ai import profiles as ai_profiles
 from app.ai.claude_backend_manager import agent_manager
@@ -284,6 +290,9 @@ async def lifespan(app: FastAPI):
     # boot, in the background, one run is made up if the last one is
     # over 24 h ago (app/scheduler/task_cleanup.py).
     task_cleanup_task = asyncio.create_task(_task_cleanup_boot())
+    # Consents a person started before a restart are still waited for
+    # (app/ads_consent.py): the page shows the outcome without a click.
+    await ads_consent.resume_all()
     # Enrich app_started with rough install scale.
     try:
         async with async_session() as db_counts:
@@ -390,6 +399,8 @@ async def lifespan(app: FastAPI):
                 await t
             except asyncio.CancelledError:
                 pass
+    await ads_consent.stop_all()
+    await ads_consent_tab.close_all()
     # Kills an in-flight `playwright install` child.
     await chromium_engine.stop()
     # A workplace-CLI login waiting for a scan must not outlive us.

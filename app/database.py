@@ -84,6 +84,12 @@ def _ensure_added_columns(conn) -> None:
         # Binding to an external Amazon Ads service. See app/ads_client.py.
         ('stores', 'ads_store_keys', "TEXT NOT NULL DEFAULT '{}'"),
         ('stores', 'ads_authorized', 'BOOLEAN NOT NULL DEFAULT 0'),
+        # The authorization's life, as the ads service reports it. See
+        # app/ads_auth_state.py.
+        ('stores', 'ads_authorized_at', 'TEXT'),
+        ('stores', 'ads_expires_at', 'TEXT'),
+        ('stores', 'ads_lapse_reason', 'TEXT'),
+        ('stores', 'ads_lapsed_at', 'TEXT'),
         # The stored folder name. Filled — and made unique — right after
         # this by app/store_slugs.migrate_store_slugs.
         ('stores', 'slug', 'TEXT'),

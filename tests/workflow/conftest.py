@@ -28,7 +28,11 @@ from sqlalchemy.pool import StaticPool
 # and the tests blow up later with "no such table: <name>". The
 # `# noqa: F401` is because we don't use `models` as a symbol — the
 # import is only for its side effect on Base.metadata.
-from app import models  # noqa: F401
+from app import (
+    ads_consent,
+    ads_consent_tab,
+    models,  # noqa: F401
+)
 from app.auth import create_token
 from app.config import AI_BOT_ROLE, AI_BOT_USER_ID
 from app.database import get_db
@@ -99,6 +103,9 @@ ASYNC_SESSION_MODULES = [
     # AppSettings/Store reads must land in the test DB too.
     'app.sync.state',
     'app.ads_skill',
+    # The consent watcher (background) and the daily ads job.
+    'app.ads_consent',
+    'app.sync.jobs',
 ]
 
 
@@ -267,6 +274,19 @@ async def test_engine(tmp_path):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
     await engine.dispose()
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _stop_ads_consent_watchers():
+    """No consent watcher or held consent tab outlives its test.
+
+    Minting a consent link starts a background watcher
+    (app/ads_consent.py); left running it would poll a torn-down
+    database in the next test.
+    """
+    yield
+    await ads_consent.stop_all()
+    await ads_consent_tab.close_all()
 
 
 @pytest_asyncio.fixture

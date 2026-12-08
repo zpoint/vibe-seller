@@ -65,6 +65,15 @@ class Store(Base):
     ads_authorized: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False
     )
+    # The ads service's word on the store's authorization, written only
+    # by ``ads_client.sync_stores`` (app/ads_auth_state.py): when it was
+    # given, when Amazon ends it (365 days after consent), and — once
+    # Amazon refused it — when and why (``expired`` / ``revoked``). ISO
+    # timestamps; NULL when unknown or never.
+    ads_authorized_at: Mapped[str | None] = mapped_column(String, nullable=True)
+    ads_expires_at: Mapped[str | None] = mapped_column(String, nullable=True)
+    ads_lapse_reason: Mapped[str | None] = mapped_column(String, nullable=True)
+    ads_lapsed_at: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[str] = mapped_column(
         String, default=lambda: datetime.now(UTC).isoformat()
     )

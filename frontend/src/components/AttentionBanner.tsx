@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { useScheduleAttention } from '../hooks/useScheduleAttention'
 import { useTaskAttention } from '../hooks/useTaskAttention'
 import { useIntegrationAttention } from '../hooks/useIntegrationAttention'
+import { useAdsAttention } from '../hooks/useAdsAttention'
 import type { PlanApprovalItem, PlannerQuestionItem, Schedule, WaitingTaskItem } from '../types'
 
 interface Props {
@@ -15,6 +16,8 @@ interface Props {
   onOpenApproval: (item: PlanApprovalItem) => void
   /** Open Settings → Integrations at *key*'s row (to sign in again). */
   onOpenIntegrations: (key: string) => void
+  /** Open the Amazon Ads panel with *storeId*'s authorization started. */
+  onOpenAdsRenewal: (storeId: string) => void
 }
 
 const BAR =
@@ -22,11 +25,17 @@ const BAR =
 
 /**
  * ONE full-width bar at the very top of the app for what waits on the
- * user — never a stack of them. Answering comes before approving: a
- * question holds work that has already started and stops for good at
- * its deadline, while a plan to approve only holds future runs. So the
- * bar shows, in this order, the first kind that has anything:
+ * user — never a stack of them. A store's Amazon Ads authorization comes
+ * first (the owner's call): once it lapses the store's ad work falls back
+ * to the browser, and only an admin can renew it. Then answering comes
+ * before approving: a question holds work that has already started and
+ * stops for good at its deadline, while a plan to approve only holds
+ * future runs. So the bar shows, in this order, the first kind that has
+ * anything:
  *
+ *   0. stores whose Amazon Ads authorization lapsed (expired or
+ *      revoked), then stores whose authorization ends within two months
+ *      — admins only (GET /api/ads/attention);
  *   1. tasks waiting for the user's reply — a question or any other
  *      wait only a reply ends (GET /api/tasks/attention);
  *   2. review schedules whose planner asked a question;
@@ -39,13 +48,34 @@ const BAR =
  * It opens the oldest item of its kind; once the last one is handled,
  * the next kind takes its place. Hidden when nothing waits.
  */
-export function AttentionBanner({ schedules, onOpenTask, onOpenQuestion, onOpenApproval, onOpenIntegrations }: Props) {
+export function AttentionBanner({ schedules, onOpenTask, onOpenQuestion, onOpenApproval, onOpenIntegrations, onOpenAdsRenewal }: Props) {
   const { t } = useTranslation()
+  const ads = useAdsAttention()
   const { approvals, questions } = useScheduleAttention(schedules)
   const tasks = useTaskAttention()
   const platforms = useIntegrationAttention()
   const waiting = tasks.filter(item => item.kind !== 'plan')
   const plans = tasks.filter(item => item.kind === 'plan')
+  const renewals = ads.admin ? ads.items : []
+  const lapsed = renewals.filter(item => item.state !== 'expiring')
+  const expiring = renewals.filter(item => item.state === 'expiring')
+  if (lapsed.length > 0 || expiring.length > 0) {
+    const first = lapsed[0] ?? expiring[0]
+    const text = lapsed.length > 1
+      ? t('adsBanner.lapsedMany', { count: lapsed.length })
+      : lapsed.length === 1
+        ? t(`adsBanner.${lapsed[0].state}`, { name: lapsed[0].name })
+        : expiring.length > 1
+          ? t('adsBanner.expiringMany', { count: expiring.length })
+          : t('adsBanner.expiring', { name: first.name, count: first.days_left ?? 0 })
+    return (
+      <button type="button" onClick={() => onOpenAdsRenewal(first.store_id)} className={BAR} data-testid="ads-renewal-banner">
+        <span>{text}</span>
+        <span aria-hidden="true">→</span>
+        <span className="underline underline-offset-2">{t('adsBanner.action')}</span>
+      </button>
+    )
+  }
   if (waiting.length > 0) {
     return (
       <button type="button" onClick={() => onOpenTask(waiting[0])} className={BAR} data-testid="waiting-task-banner">

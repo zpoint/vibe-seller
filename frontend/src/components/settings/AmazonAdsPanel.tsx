@@ -1,10 +1,18 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../api'
 import { LONG_TIMEOUT_MS } from '../../lib/requestDeadline'
 import { DocsHelpLink, DocsIconButton } from '../ui/DocsHelpLink'
 import { sendEvent } from '../../lib/telemetry'
 import { FrontendEvent } from '../../lib/telemetryEvents'
+import {
+  ADS_AUTH_EVENT,
+  ADS_CONSENT_EVENT,
+  adsStoreAnchor,
+  type AdsAuthInfo,
+} from '../../lib/adsAuth'
+import { AdsAuthStatus } from './AdsAuthStatus'
+import { AdsAuthorizedDialog } from './AdsAuthorizedDialog'
 
 /** How the service says the store's last Amazon consent ended. Amazon
  *  accepts a consent from a login with no Ads access and hands back zero
@@ -23,6 +31,17 @@ interface AdsStoreRow {
   store_key: string | null
   authorized: boolean
   last_consent?: LastConsent | null
+  /** The grant's life (services that report it): when it was given,
+   *  when Amazon ends it, and whether Amazon already refused it. */
+  authorized_at?: string | null
+  expires_at?: string | null
+  lapsed?: { reason: string; at: string } | null
+}
+
+interface StoresAnswer {
+  stores: AdsStoreRow[]
+  /** Each store's state, derived by the server (app/ads_auth_state.py). */
+  auth?: Record<string, AdsAuthInfo>
 }
 
 interface AuthUrlResponse {
@@ -38,6 +57,25 @@ interface AuthUrlResponse {
   open_in: 'ziniao' | 'browser'
 }
 
+/** Where the store's consent tab is, as the server reads it (or why it
+ *  could not open one). `returned` says nothing: the outcome is the
+ *  service's to report, and the panel shows it when it does. */
+type TabStatus = 'idle' | 'opening' | 'opened' | 'login' | 'consent' | 'returned' | 'closed' | 'failed'
+
+interface Link extends AuthUrlResponse {
+  store: string
+  storeId: string
+  mintedAt: number
+  /** The store was authorized before this link: its consent is a
+   *  renewal, which only a consent stamped after the link proves. */
+  wasAuthorized: boolean
+}
+
+type Outcome =
+  | { kind: 'bound'; markets: string[] }
+  | { kind: 'failed'; note: 'noAdPermission' | 'consentFailed' }
+  | null
+
 /** The consent outcome the service reported for a store, when it can be
  *  about the link in hand: one stamped before that link was minted
  *  describes an earlier attempt, not the consent just made, and must not
@@ -52,15 +90,41 @@ function consentAfter(rows: AdsStoreRow[], mintedAt: number): LastConsent | null
   return null
 }
 
+/** How the consent of *link* ended, from the service's rows, or null
+ *  while nothing says it did.
+ *
+ *  A consent stamped after the link decides. Without one, authorized
+ *  marketplaces count only for a store that was not authorized before
+ *  the link — a renewal's store is authorized all along — except on a
+ *  service that does not report the grant's dates, where the old rule
+ *  (and a person's click) is all there is (`trustAuthorized`). */
+function outcomeOf(rows: AdsStoreRow[], link: Link, trustAuthorized: boolean): Outcome {
+  const storeRows = rows.filter(r => r.local_id === link.storeId)
+  const markets = storeRows
+    .filter(r => r.authorized)
+    .map(r => r.marketplace)
+    .filter((m): m is string => Boolean(m))
+    .sort()
+  const consent = consentAfter(storeRows, link.mintedAt)
+  if (consent?.result === 'bound' && markets.length) return { kind: 'bound', markets }
+  if (consent?.result === 'no_profiles') return { kind: 'failed', note: 'noAdPermission' }
+  if (consent?.result === 'failed') return { kind: 'failed', note: 'consentFailed' }
+  const reportsDates = storeRows.some(r => 'authorized_at' in r)
+  if (markets.length && (!link.wasAuthorized || (trustAuthorized && !reportsDates))) {
+    return { kind: 'bound', markets }
+  }
+  return null
+}
+
 /** The store check under way, shared by every mounted panel. Opening
  *  the settings, switching away and back, and the "I've authorized it"
  *  recheck each asked for its own check; calls that overlap now join the
  *  one already running instead of sending another. */
-let storeCheck: Promise<{ stores: AdsStoreRow[] }> | null = null
+let storeCheck: Promise<StoresAnswer> | null = null
 
-function checkStores(): Promise<{ stores: AdsStoreRow[] }> {
+function checkStores(): Promise<StoresAnswer> {
   if (!storeCheck) {
-    storeCheck = (api.post('/api/ads/stores/sync', {}, { timeoutMs: LONG_TIMEOUT_MS }) as Promise<{ stores: AdsStoreRow[] }>)
+    storeCheck = (api.post('/api/ads/stores/sync', {}, { timeoutMs: LONG_TIMEOUT_MS }) as Promise<StoresAnswer>)
       .finally(() => { storeCheck = null })
   }
   return storeCheck
@@ -69,6 +133,7 @@ function checkStores(): Promise<{ stores: AdsStoreRow[] }> {
 export function AmazonAdsPanel() {
   const { t } = useTranslation()
   const [stores, setStores] = useState<AdsStoreRow[]>([])
+  const [auth, setAuth] = useState<Record<string, AdsAuthInfo>>({})
   const [loaded, setLoaded] = useState(false)
   /** The store whose authorization is about to be withdrawn, and whether
    *  its history goes too. Asked in place: withdrawing is a click away
@@ -77,8 +142,15 @@ export function AmazonAdsPanel() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
-  const [link, setLink] = useState<(AuthUrlResponse & { store: string; storeId: string; mintedAt: number }) | null>(null)
+  const [link, setLink] = useState<Link | null>(null)
+  const linkRef = useRef<Link | null>(null)
+  useEffect(() => { linkRef.current = link }, [link])
   const [copied, setCopied] = useState(false)
+  const [tab, setTab] = useState<TabStatus>('idle')
+  /** A consent that ended without binding: said under the table, and the
+   *  store's own button starts again. */
+  const [failed, setFailed] = useState<'noAdPermission' | 'consentFailed' | null>(null)
+  const [done, setDone] = useState<{ storeId: string; store: string; markets: string } | null>(null)
 
   /** Copy to the clipboard, falling back to a selected-text copy when the
    *  async Clipboard API is refused (some embedded browsers do). Returns
@@ -96,7 +168,7 @@ export function AmazonAdsPanel() {
     }
   }
 
-  const refresh = async (): Promise<AdsStoreRow[] | null> => {
+  const refresh = useCallback(async (): Promise<AdsStoreRow[] | null> => {
     setError(null)
     try {
       // Nothing to configure: the first sync registers this installation
@@ -104,6 +176,7 @@ export function AmazonAdsPanel() {
       const body = await checkStores()
       const rows = body.stores ?? []
       setStores(rows)
+      setAuth(body.auth ?? {})
       return rows
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -111,20 +184,33 @@ export function AmazonAdsPanel() {
       setLoaded(true)
     }
     return null
-  }
+  }, [])
 
-  /** "I've authorized it": look now, and say what we found. The consent
-   *  finishes on the service's own domain and nothing calls back here, so
-   *  this click is the only moment the page can learn the outcome — it
-   *  must report it, not silently redraw a list. When the service says
-   *  why a finished consent did not bind, that reason is the report:
-   *  "go finish the consent" sends a user who did finish it into a
-   *  loop. Whatever the recheck has to say — not completed, or why it
-   *  failed — is said in the panel's own failure red, like the
+  /** The consent ended: close the link and say how. Success opens the
+   *  dialog that offers a first task — after every authorization. */
+  const settle = useCallback((outcome: NonNullable<Outcome>, current: Link) => {
+    setLink(null)
+    setTab('idle')
+    if (outcome.kind === 'bound') {
+      const markets = outcome.markets.join(' · ')
+      setFailed(null)
+      setMessage(t('ads.authorizedDone', { store: current.store, markets }))
+      setDone({ storeId: current.storeId, store: current.store, markets })
+    } else {
+      setFailed(outcome.note)
+    }
+  }, [t])
+
+  /** "I've authorized it": look now, and say what we found. When the
+   *  service says why a finished consent did not bind, that reason is
+   *  the report: "go finish the consent" sends a user who did finish it
+   *  into a loop. Whatever the recheck has to say — not completed, or
+   *  why it failed — is said in the panel's own failure red, like the
    *  wrong-account warning above. */
-  const [checkNote, setCheckNote] = useState<'noAdPermission' | 'consentFailed' | 'notYetAuthorized' | null>(null)
+  const [checkNote, setCheckNote] = useState<'notYetAuthorized' | null>(null)
   const confirmAuthorized = async () => {
-    if (!link) return
+    const current = link
+    if (!current) return
     setBusy(true); setCheckNote(null)
     try {
       const rows = await refresh()
@@ -135,37 +221,54 @@ export function AmazonAdsPanel() {
         setCheckNote('notYetAuthorized')
         return
       }
-      const storeRows = rows.filter(r => r.local_id === link.storeId)
-      const markets = storeRows
-        .filter(r => r.authorized)
-        .map(r => r.marketplace)
-        .filter(Boolean)
-        .sort()
-      let result: LastConsent['result'] | 'not_yet_authorized'
-      if (markets.length) {
-        result = 'bound'
-        setLink(null)
-        setMessage(t('ads.authorizedDone', { store: link.store, markets: markets.join(' · ') }))
-      } else {
-        const consent = consentAfter(storeRows, link.mintedAt)
-        result = consent?.result ?? 'not_yet_authorized'
-        setCheckNote(
-          consent?.result === 'no_profiles' ? 'noAdPermission'
-          : consent?.result === 'failed' ? 'consentFailed'
-          : 'notYetAuthorized',
-        )
-      }
+      const outcome = outcomeOf(rows, current, true)
+      const result: LastConsent['result'] | 'not_yet_authorized' =
+        outcome?.kind === 'bound' ? 'bound'
+        : outcome?.note === 'noAdPermission' ? 'no_profiles'
+        : outcome?.note === 'consentFailed' ? 'failed'
+        : 'not_yet_authorized'
+      if (outcome) settle(outcome, current)
+      else setCheckNote('notYetAuthorized')
       sendEvent(FrontendEvent.ADS_STORE_BIND_RECHECKED, {
-        ...(link.attempt_id ? { attempt_id: link.attempt_id } : {}),
+        ...(current.attempt_id ? { attempt_id: current.attempt_id } : {}),
         result,
-        open_in: link.open_in,
+        open_in: current.open_in,
       })
     } finally {
       setBusy(false)
     }
   }
 
-  useEffect(() => { refresh() }, [])
+  /** The silent look: the server watches every open consent and tells
+   *  the page when something changed; the page also looks again when it
+   *  gets focus back (its owner returning from the store's browser). A
+   *  look that finds nothing changes nothing on screen. */
+  useEffect(() => {
+    const look = async () => {
+      const rows = await refresh()
+      const current = linkRef.current
+      if (!rows || !current) return
+      const outcome = outcomeOf(rows, current, false)
+      if (outcome) settle(outcome, current)
+    }
+    const onConsent = (e: Event) => {
+      const detail = (e as CustomEvent<{ store_id?: string; status?: TabStatus }>).detail
+      if (detail?.store_id && detail.store_id === linkRef.current?.storeId && detail.status) {
+        setTab(detail.status)
+      }
+    }
+    const onFocus = () => { if (linkRef.current) look() }
+    window.addEventListener(ADS_AUTH_EVENT, look)
+    window.addEventListener(ADS_CONSENT_EVENT, onConsent)
+    window.addEventListener('focus', onFocus)
+    return () => {
+      window.removeEventListener(ADS_AUTH_EVENT, look)
+      window.removeEventListener(ADS_CONSENT_EVENT, onConsent)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [refresh, settle])
+
+  useEffect(() => { refresh() }, [refresh])
 
   const unbind = async () => {
     if (!unbinding) return
@@ -189,8 +292,10 @@ export function AmazonAdsPanel() {
     }
   }
 
-  const authorize = async (storeId: string, storeName: string) => {
+  const authorize = useCallback(async (storeId: string, storeName: string) => {
     setBusy(true); setError(null); setLink(null); setCopied(false); setCheckNote(null); setMessage(null)
+    setFailed(null); setTab('idle')
+    const wasAuthorized = stores.some(r => r.local_id === storeId && r.authorized)
     try {
       const body = (await api.get(
         `/api/ads/stores/${storeId}/auth-url`
@@ -198,7 +303,7 @@ export function AmazonAdsPanel() {
       // When this link was minted, on this clock. A consent outcome the
       // service stamps earlier than this belongs to a previous attempt
       // and must not be read as the verdict on this one.
-      setLink({ ...body, store: storeName, storeId, mintedAt: Date.now() })
+      setLink({ ...body, store: storeName, storeId, mintedAt: Date.now(), wasAuthorized })
       // The next thing anyone does with this link is paste it into the
       // store's browser window, so copy it now rather than make them
       // select a 300-character URL by hand. Deferred one frame so the
@@ -210,7 +315,45 @@ export function AmazonAdsPanel() {
     } finally {
       setBusy(false)
     }
+  }, [stores])
+
+  /** Open the waiting link in the store's own browser. A convenience:
+   *  whatever happens, the copied link below stays the way in, and the
+   *  outcome is still the service's to report. */
+  const openBrowser = async () => {
+    const current = link
+    if (!current || tab === 'opening') return
+    setTab('opening')
+    try {
+      await api.post(`/api/ads/stores/${current.storeId}/open-consent`, {}, { timeoutMs: LONG_TIMEOUT_MS })
+      setTab(prev => (prev === 'opening' ? 'opened' : prev))
+      sendEvent(FrontendEvent.ADS_CONSENT_BROWSER_CLICKED, { ok: true, open_in: current.open_in })
+    } catch {
+      setTab('failed')
+      sendEvent(FrontendEvent.ADS_CONSENT_BROWSER_CLICKED, { ok: false, open_in: current.open_in })
+    }
   }
+
+  /** Settings opened at a store's row (the bar at the top of the app,
+   *  an ad task's note) starts that store's authorization. */
+  const started = useRef<string | null>(null)
+  useEffect(() => {
+    if (!loaded) return
+    const startFromHash = () => {
+      const prefix = '#ads-store-'
+      const hash = window.location.hash
+      if (!hash.startsWith(prefix)) return
+      const storeId = decodeURIComponent(hash.slice(prefix.length))
+      if (started.current === storeId) return
+      const row = stores.find(r => r.local_id === storeId)
+      if (!row) return
+      started.current = storeId
+      authorize(storeId, row.name)
+    }
+    startFromHash()
+    window.addEventListener('hashchange', startFromHash)
+    return () => window.removeEventListener('hashchange', startFromHash)
+  }, [loaded, stores, authorize])
 
   /** One row per (store, marketplace). A store advertising on two
    *  marketplaces is two rows — an Ads profile is per marketplace. */
@@ -218,6 +361,18 @@ export function AmazonAdsPanel() {
     (acc[row.local_id] ??= []).push(row)
     return acc
   }, {})
+
+  const tabLine =
+    tab === 'opening' ? t('ads.tab.opening')
+    : tab === 'opened' || tab === 'login' || tab === 'consent' ? t('ads.tab.opened')
+    : tab === 'closed' ? t('ads.tab.closed')
+    : tab === 'failed' ? t('ads.tab.failed')
+    : ''
+  const openLabel =
+    tab === 'opening' ? t('ads.openingBrowser')
+    : tab === 'failed' ? t('ads.retryOpen')
+    : tab === 'idle' ? t('ads.openBrowser')
+    : t('ads.reopenBrowser')
 
   return (
     /* A card like every other integration, so the panel reads as one
@@ -254,17 +409,26 @@ export function AmazonAdsPanel() {
               <tbody>
                 {Object.entries(byStore).map(([localId, rows]) => {
                   const authorized = rows.filter(r => r.authorized)
-                  // The cell states a fact — where the store advertises,
-                  // or that it is not authorized — and nothing else; the
-                  // recheck note below is where a failed authorization is
-                  // explained.
+                  const info = auth[localId]
+                  const lapsed = info?.state === 'expired' || info?.state === 'revoked'
+                  // Where the store advertises: its authorized
+                  // marketplaces, or — once Amazon refused the grant —
+                  // the ones it had, struck through.
+                  const markets = (authorized.length ? authorized : lapsed ? rows : [])
+                    .map(r => r.marketplace)
+                    .filter(Boolean)
+                  const urgent = info?.state === 'expiring' || lapsed
                   return (
-                    <tr key={localId} className="border-t">
+                    <tr key={localId} id={adsStoreAnchor(localId)} className="border-t align-top">
                       <td className="py-2">{rows[0].name}</td>
-                      <td className="py-2 text-xs text-muted-foreground">
-                        {authorized.length
-                          ? authorized.map(r => r.marketplace).join(' · ')
-                          : t('ads.notAuthorized')}
+                      <td
+                        data-testid={`ads-markets-${localId}`}
+                        className={`py-2 text-xs ${lapsed ? 'text-gray-400 line-through' : 'text-muted-foreground'}`}
+                      >
+                        {markets.length ? markets.join(' · ') : authorized.length ? '' : '—'}
+                      </td>
+                      <td className="py-2">
+                        <AdsAuthStatus storeId={localId} info={info ?? (authorized.length ? { state: 'ok', authorized_at: null, expires_at: null, days_left: null, lapsed_at: null } : undefined)} />
                       </td>
                       <td className="space-x-2 whitespace-nowrap py-2 text-right">
                         {authorized.length > 0 && (
@@ -281,9 +445,13 @@ export function AmazonAdsPanel() {
                           data-testid={`ads-authorize-${localId}`}
                           disabled={busy}
                           onClick={() => authorize(localId, rows[0].name)}
-                          className="rounded border px-2 py-1 text-xs hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                          className={
+                            urgent
+                              ? 'rounded border border-indigo-600 bg-indigo-600 px-2 py-1 text-xs text-white hover:bg-indigo-700 cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50'
+                              : 'rounded border px-2 py-1 text-xs hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50'
+                          }
                         >
-                          {authorized.length ? t('ads.reauthorize') : t('ads.authorize')}
+                          {authorized.length || lapsed ? t('ads.reauthorize') : t('ads.authorize')}
                         </button>
                       </td>
                     </tr>
@@ -292,6 +460,11 @@ export function AmazonAdsPanel() {
               </tbody>
             </table>
           </div>
+          {failed && (
+            <p data-testid="ads-check-note" className="text-xs font-medium text-red-600">
+              {t(`ads.${failed}`)}
+            </p>
+          )}
         </section>
       )}
 
@@ -337,11 +510,42 @@ export function AmazonAdsPanel() {
           <h4 className="text-sm font-semibold">
             {t('ads.authorizeStore', { store: link.store })}
           </h4>
-          <p className="text-xs">
-            {link.open_in === 'ziniao'
-              ? t('ads.openInZiniao')
-              : t('ads.openHere')}
-          </p>
+          {/* The one new step: open the link in the store's own browser.
+              Everything below it is the copied-link path, unchanged. */}
+          <div>
+            <button
+              data-testid="ads-open-browser"
+              disabled={tab === 'opening'}
+              onClick={openBrowser}
+              className={
+                tab === 'idle'
+                  ? 'rounded bg-indigo-600 px-3 py-1.5 text-xs text-white hover:bg-indigo-700 cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50'
+                  : 'rounded border border-indigo-600 bg-white px-3 py-1.5 text-xs text-indigo-600 hover:bg-indigo-50 cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50'
+              }
+            >
+              {openLabel}
+            </button>
+          </div>
+          {tabLine && (
+            <p
+              data-testid="ads-tab-status"
+              data-status={tab}
+              className={
+                tab === 'failed'
+                  ? 'rounded border border-amber-200 bg-amber-50 px-2 py-1 text-xs text-amber-900'
+                  : 'rounded border border-sky-200 bg-sky-50 px-2 py-1 text-xs text-sky-900'
+              }
+            >
+              {tabLine}
+            </p>
+          )}
+          {!copied && (
+            <p className="text-xs">
+              {link.open_in === 'ziniao'
+                ? t('ads.openInZiniao')
+                : t('ads.openHere')}
+            </p>
+          )}
           {/* Its own line, in red: a wrong-account authorization looks like
               a success and files another seller's spend under this store,
               so it must not read as a footnote. */}
@@ -395,7 +599,7 @@ export function AmazonAdsPanel() {
               <p data-testid="ads-check-note" className="text-xs font-medium text-red-600">
                 {t(`ads.${checkNote}`)}
               </p>
-              {checkNote === 'notYetAuthorized' && <DocsHelpLink topic="adsNotYetAuthorized" />}
+              <DocsHelpLink topic="adsNotYetAuthorized" />
             </div>
           )}
         </section>
@@ -409,6 +613,14 @@ export function AmazonAdsPanel() {
         </div>
       )}
       {message && <p data-testid="ads-message" className="text-xs font-medium text-green-700">{message}</p>}
+      {done && (
+        <AdsAuthorizedDialog
+          storeId={done.storeId}
+          store={done.store}
+          markets={done.markets}
+          onClose={() => setDone(null)}
+        />
+      )}
     </div>
   )
 }

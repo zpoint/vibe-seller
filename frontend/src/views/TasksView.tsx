@@ -24,6 +24,7 @@ import type { Task, AgentMessage, TodoItem, AuthUser, Profile, Schedule, Store, 
 import { TaskUsageMeter } from '../components/TaskUsageMeter'
 import { TaskOpenState, TranscriptLoading } from '../components/TaskOpenState'
 import { TaskErrorNote } from '../components/TaskErrorNote'
+import { AdsAuthTaskNote } from '../components/AdsAuthTaskNote'
 import { parseWaitCondition, waitBadgeKey } from '../lib/waitCondition'
 import type { SettingsTab } from './SettingsView'
 
@@ -231,6 +232,8 @@ export function TasksView({
   // as a bubble), NOT a formal answer to the question card. Answering the
   // card is still done via the card itself (options / "type freely").
   const awaitingUser = isAwaitingUser(conversationItems, !!pendingQuestions)
+  // The store an ad task was noted about (app/ads_auth_notice.py).
+  const adsNoteStore = conversationItems.find(i => i.notice?.kind === 'ads_auth')?.notice?.store_id
 
   // Placeholder changes by state
   const getPlaceholder = () => {
@@ -491,6 +494,9 @@ export function TasksView({
                 )}
                 {selectedTask.error && (
                   <TaskErrorNote error={selectedTask.error} category={selectedTask.error_category} vendor={taskVendor} onOpenSettings={onOpenSettings} />
+                )}
+                {adsNoteStore && (
+                  <AdsAuthTaskNote storeId={adsNoteStore} onOpenSettings={onOpenSettings} />
                 )}
                 <SubtaskList parentTaskId={selectedTask.id} parentStatus={selectedTask.status} onSelect={selectTask} stores={stores} />
                 <div className="mt-2 flex gap-2 flex-wrap">
