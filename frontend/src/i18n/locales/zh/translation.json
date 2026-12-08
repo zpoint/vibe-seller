@@ -991,9 +991,9 @@
       "okNoEnd": "{{from}} 授权",
       "expiring_one": "{{to}} 到期（还有 {{count}} 天）",
       "expiring_other": "{{to}} 到期（还有 {{count}} 天）",
-      "expired": "已于 {{to}} 过期，广告任务改用浏览器操作",
-      "revoked": "已于 {{at}} 失效，广告任务改用浏览器操作",
-      "revokedNoDate": "授权已失效，广告任务改用浏览器操作"
+      "expired": "已于 {{to}} 过期，广告任务无法用 API 操作",
+      "revoked": "已于 {{at}} 失效，广告任务无法用 API 操作",
+      "revokedNoDate": "授权已失效，广告任务无法用 API 操作"
     },
     "openBrowser": "打开浏览器授权",
     "openingBrowser": "正在打开浏览器…",

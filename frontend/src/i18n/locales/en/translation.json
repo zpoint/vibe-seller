@@ -990,9 +990,9 @@
       "okNoEnd": "Authorized {{from}}",
       "expiring_one": "Expires {{to}} ({{count}} day left)",
       "expiring_other": "Expires {{to}} ({{count}} days left)",
-      "expired": "Expired on {{to}}; ad tasks use the browser",
-      "revoked": "No longer valid since {{at}}; ad tasks use the browser",
-      "revokedNoDate": "No longer valid; ad tasks use the browser"
+      "expired": "Expired on {{to}}; ad tasks can't use the API",
+      "revoked": "No longer valid since {{at}}; ad tasks can't use the API",
+      "revokedNoDate": "No longer valid; ad tasks can't use the API"
     },
     "openBrowser": "Open the browser to authorize",
     "openingBrowser": "Opening the browser…",

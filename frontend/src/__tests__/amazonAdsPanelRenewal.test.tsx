@@ -121,7 +121,7 @@ describe('AmazonAdsPanel renewal', () => {
       renderPanel()
       const cell = await screen.findByTestId('ads-status-s1')
       expect(cell.textContent).toContain('Authorization expired')
-      expect(cell.textContent).toContain('ad tasks use the browser')
+      expect(cell.textContent).toContain("ad tasks can't use the API")
       expect(screen.getByTestId('ads-markets-s1').className).toContain('line-through')
       expect(screen.getByTestId('ads-authorize-s1').textContent).toBe('Re-authorize')
       expect(screen.queryByTestId('ads-unbind-s1')).toBeNull()
@@ -133,7 +133,7 @@ describe('AmazonAdsPanel renewal', () => {
       renderPanel()
       const cell = await screen.findByTestId('ads-status-s1')
       expect(cell.textContent).toContain('Authorization no longer valid')
-      expect(cell.textContent).toMatch(/No longer valid since \d{4}-\d{2}-\d{2}; ad tasks use the browser/)
+      expect(cell.textContent).toMatch(/No longer valid since \d{4}-\d{2}-\d{2}; ad tasks can't use the API/)
     })
 
     it('never authorized', async () => {
