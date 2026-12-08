@@ -32,6 +32,7 @@ from app.routers.schedule_drafts import (
     announce_draft,
     claim_draft,
     open_draft_for_save,
+    source_task_title,
 )
 from app.routers.schedule_planning import (
     abort_current_planning_task,
@@ -177,11 +178,7 @@ async def _enrich_response(
         resp.pending_questions_count = waiting_count.scalar() or 0
 
         resp.attachments = await att.attachment_list(db, schedule.id)
-
-        if schedule.source_task_id:
-            resp.source_task_title = await db.scalar(
-                select(Task.title).where(Task.id == schedule.source_task_id)
-            )
+        resp.source_task_title = await source_task_title(db, schedule)
 
     return resp
 

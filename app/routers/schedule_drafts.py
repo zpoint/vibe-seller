@@ -418,6 +418,16 @@ async def claim_draft(
         raise _already_saved(current)
 
 
+async def source_task_title(db: AsyncSession, schedule: Schedule) -> str | None:
+    """The title of the task a schedule was saved from; None when it
+    has none or that task is deleted."""
+    if not schedule.source_task_id:
+        return None
+    return await db.scalar(
+        select(Task.title).where(Task.id == schedule.source_task_id)
+    )
+
+
 async def announce_draft(claim: DraftClaim | None) -> None:
     """Push a saved draft's state to the UI (after its commit)."""
     if claim is not None:
