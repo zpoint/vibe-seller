@@ -44,6 +44,7 @@ from app.browser.wrapper_files import (  # noqa: F401 — re-export
     WRAPPER_FORMAT_MARKER,
     WRAPPER_FORMAT_VERSION,
     _cleanup_legacy_store_dirs,
+    ensure_agent_helpers,
     remove_browser_use_wrapper,
     wipe_generated_wrappers,
 )
@@ -53,6 +54,7 @@ from app.browser.wrapper_start import (
 )
 from app.config import (
     BACKEND_PORT,
+    BH_AGENT_WORKSPACE,
     BH_RUNTIME_DIR,
     BH_TMP_DIR,
     BROWSER_USE_BIN_DIR,
@@ -503,6 +505,9 @@ def write_browser_use_wrapper(
         export BH_RUNTIME_DIR_SHARED=1
         export BH_TMP_DIR="{BH_TMP_DIR}"
         export BH_TMP_DIR_SHARED=1
+        # Vibe Seller's helpers (wait_for_load waits for the page a click
+        # opened) — see app/browser/bh_agent_helpers.py.
+        export BH_AGENT_WORKSPACE="{BH_AGENT_WORKSPACE}"
         # browser_harness prefixes the title of every tab it drives with
         # a horse emoji — a change the page itself can observe, and no
         # person's browser does that. Keep store pages untouched.
@@ -592,6 +597,7 @@ def write_browser_use_wrapper(
     # atomic_write_script. encoding='utf-8' inside it because the
     # script contains non-ASCII (e.g. '→'); Windows' default cp1252
     # can't encode it.
+    ensure_agent_helpers()
     atomic_write_script(wrapper_path, script)
     safe_chmod(wrapper_path, stat.S_IRWXU)  # 700 — owner-only (contains token)
     logger.info(

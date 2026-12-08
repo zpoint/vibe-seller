@@ -313,6 +313,8 @@ Launches the store's Chromium with Playwright's `launch_persistent_context` (pro
 
 `tests/integration/test_chrome_store_launch.py` pins all four on a real Chromium. The wrappers also export `BH_TAB_MARKER=0`: browser_harness would otherwise prefix every driven tab's `document.title` with a horse emoji, which the page can observe.
 
+The wrappers also export `BH_AGENT_WORKSPACE`, where browser_harness loads `agent_helpers.py` over its own helpers: Vibe Seller's (`app/browser/bh_agent_helpers.py`, installed by every wrapper write). Its `wait_for_load()` waits for the page a click or Enter opened before checking `readyState`. The harness's own returned at once while a submitted form's response was in flight (the old page is still `complete`), so the agent read the form again, decided the click was lost, and submitted twice. A click that stays on the page waits a short settle window; one whose response is a download returns when the main frame stops loading. `tests/e2e/test_submit_read_once_mock.py` pins all of it on a real Chromium.
+
 ### `ziniao.py` — Ziniao Backend
 
 Anti-detect browser with HTTP API (getBrowserList, startBrowser, stopBrowser). Each profile has unique fingerprint/cookies/proxy.

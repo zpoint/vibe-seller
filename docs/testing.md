@@ -513,6 +513,24 @@ fake console's write log, the TSVs and the frozen approval
 stale store note is rewritten in place and that a task which learned
 nothing leaves knowledge untouched.
 
+### The hosted MCP endpoint
+
+Two layers, for two kinds of break:
+
+- **The contract** — `test_agent_mcp*.py` (mock-CLI job): a Python
+  JSON-RPC client calls every tool against a real server whose task
+  agent is the mock CLI. Exact, fast, no model.
+- **A real client** — `test_mcp_real_client.py` (gated `e2e-test` job):
+  the Claude Code CLI, connected through an MCP config with a `vst_`
+  token on a server the module owns (auth on), is asked in plain words
+  to attach a file to a new task, follow it, and download the file the
+  task wrote. Both it and the server's agent run on the worker's
+  provider. It checks the task directory (the attachment byte for
+  byte, a code word that exists only in it), the client's downloaded
+  copy, and that no command of the client went into the server's home.
+  This is what catches a client rejecting a schema, a config shape
+  drifting, or a real model's argument spelling.
+
 ### `api_client` Fixture (conftest.py)
 
 Module-scoped fixture providing an authenticated httpx client with a **background SSE listener** that auto-answers any `AskUserQuestion` from any task. Prevents tests from hanging when LLM agents ask unexpected questions during planning or execution.
