@@ -55,10 +55,9 @@ The browser path loses time in two places: **28 minutes opening and waiting for 
 
 ### Prerequisites
 
-- A vibe-seller **admin** account (authorize / unbind are admin-only).
-- An Amazon store (only Amazon is supported so far).
-- **That store's Amazon Seller Central login** — the consent has to be completed inside the store's own browser environment (the Ziniao window, or whatever browser the store uses).
-- **Nothing to type or configure**: no API key, client id or secret. The first time the Integrations page opens, this machine registers itself with the ads service and keeps the returned key encrypted locally; the whole Amazon consent round trip happens on the service's own domain.
+- **A Vibe Seller admin account**: only an admin can authorize or revoke.
+- **That store's Amazon seller account**: you sign in to it in the store's own browser (its Ziniao window, or the browser this store uses) to authorize.
+- **No API key to fill in**: this machine registers with the ads service by itself.
 
 ### 1. Open the panel
 
@@ -97,10 +96,11 @@ Once Amazon has the consent, the page **notices by itself** and turns the store 
 
 Create ad tasks on that store as usual. A store bound to the Ads API has its ads queried and changed through the API, with results in seconds. For example:
 
-1. Look up ad data
-2. Optimise the ads and apply the changes
+**1. Look up ad data**
 
-![Demo: create an ad task; expand it to see the Ads API calls it made (sped up)](images/ads_task_en.gif)
+![Demo: look up ad data; expand it to see the Ads API calls it made (sped up)](images/ads_task_en.gif)
+
+**2. Optimise the ads and apply the changes**
 
 A freshly bound store needs about 30 minutes to sync its history.
 
