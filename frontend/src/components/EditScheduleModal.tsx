@@ -149,26 +149,28 @@ export function EditScheduleModal({
           value={form}
           onChange={setForm}
           savedReviewPlan={!!schedule.plan_mode}
-        />
-        <div className="px-6 pb-4" data-testid="schedule-attachments-field">
-          <AttachmentPicker
-            picker={picker}
-            before={kept.length ? kept.map(a => (
-              <AttachmentChip
-                key={a.id}
-                testId="schedule-attachment-saved"
-                name={a.file_name}
-                href={scheduleAttachmentUrl(a.id)}
-                onRemove={() => setRemoved(r => [...r, a.id])}
+          beforeMode={
+            <div data-testid="schedule-attachments-field">
+              <AttachmentPicker
+                picker={picker}
+                before={kept.length ? kept.map(a => (
+                  <AttachmentChip
+                    key={a.id}
+                    testId="schedule-attachment-saved"
+                    name={a.file_name}
+                    href={scheduleAttachmentUrl(a.id)}
+                    onRemove={() => setRemoved(r => [...r, a.id])}
+                  />
+                )) : undefined}
               />
-            )) : undefined}
-          />
-          {uploadError && (
-            <p role="alert" data-testid="schedule-attachment-error" className="mt-2 text-xs text-red-600">
-              {t('schedules.attachmentUploadFailed')}
-            </p>
-          )}
-        </div>
+              {uploadError && (
+                <p role="alert" data-testid="schedule-attachment-error" className="mt-2 text-xs text-red-600">
+                  {t('schedules.attachmentUploadFailed')}
+                </p>
+              )}
+            </div>
+          }
+        />
         {/* The mode is fixed at creation; only a fanout has something
             left to set here. */}
         {fansOut && (

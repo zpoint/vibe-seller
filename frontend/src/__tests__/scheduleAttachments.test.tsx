@@ -207,4 +207,17 @@ describe('detail', () => {
     expect(screen.queryByText('Update Knowledge Catalogs')).toBeNull()
     expect(screen.getByText('Daily stock check')).toBeTruthy()
   })
+
+  it('the execution mode comes last, below the attachments, in both forms', () => {
+    const below = () => {
+      const files = screen.getByTestId('schedule-attachments-field')
+      const mode = screen.getByTestId('schedule-review-plan')
+      return !!(files.compareDocumentPosition(mode) & Node.DOCUMENT_POSITION_FOLLOWING)
+    }
+    const { unmount } = createForm()
+    expect(below()).toBe(true)
+    unmount()
+    wrap(<EditScheduleModal schedule={makeSchedule()} onClose={() => {}} onUpdated={() => {}} />)
+    expect(below()).toBe(true)
+  })
 })

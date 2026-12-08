@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ModeSwitch } from './ModeSwitch'
 import { TimezoneSelect } from './TimezoneSelect'
@@ -29,12 +30,16 @@ interface ScheduleFormProps {
   // Edit only: the schedule's saved review setting. Turning review on
   // over a saved `false` stops runs until a plan is approved — say so.
   savedReviewPlan?: boolean
+  /** Shown above the Auto / Review switch, which stays last (the
+   *  dialog's attachments). */
+  beforeMode?: ReactNode
 }
 
 export function ScheduleForm({
   value,
   onChange,
   savedReviewPlan,
+  beforeMode,
 }: ScheduleFormProps) {
   const { t } = useTranslation()
   const set = <K extends keyof ScheduleFormState>(
@@ -218,6 +223,8 @@ export function ScheduleForm({
           {t('schedules.timezoneHint')}
         </p>
       </div>
+
+      {beforeMode}
 
       {/* Auto / Review — the same switch and words as a task's footer
           and Settings → task defaults. Auto by default. */}

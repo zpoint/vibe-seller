@@ -214,21 +214,26 @@ export function CreateScheduleModal({
             </select>
           </div>
         )}
-        <ScheduleForm value={form} onChange={setForm} />
-        <div className="px-6 pb-4" data-testid="schedule-attachments-field">
-          <AttachmentPicker
-            picker={picker}
-            before={draftFiles.length ? draftFiles.map(f => (
-              <AttachmentChip
-                key={f.id}
-                testId="schedule-draft-file"
-                name={f.file_name}
-                href={stagedScheduleFileUrl(f.id)}
-                onRemove={() => setDraftFiles(prev => prev.filter(p => p.id !== f.id))}
+        <ScheduleForm
+          value={form}
+          onChange={setForm}
+          beforeMode={
+            <div data-testid="schedule-attachments-field">
+              <AttachmentPicker
+                picker={picker}
+                before={draftFiles.length ? draftFiles.map(f => (
+                  <AttachmentChip
+                    key={f.id}
+                    testId="schedule-draft-file"
+                    name={f.file_name}
+                    href={stagedScheduleFileUrl(f.id)}
+                    onRemove={() => setDraftFiles(prev => prev.filter(p => p.id !== f.id))}
+                  />
+                )) : undefined}
               />
-            )) : undefined}
-          />
-        </div>
+            </div>
+          }
+        />
         {allStores && (
           <ScheduleAdvanced
             fanout={fanout}
