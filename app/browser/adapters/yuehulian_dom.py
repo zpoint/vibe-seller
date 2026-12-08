@@ -68,14 +68,55 @@ _ROW_IDX_JS = (
     "return (td.innerText||'').trim()===name;});});"
 )
 
-# The store row's primary action button (first one with text): 'Open'
-# when the env is closed, 'Opened' when the client thinks it is open.
+# The store row's primary action button (first one with text): the open
+# action when the env is closed, the switch action when the client thinks
+# it is open ('Open' / 'Opened' in the English UI, '打开' / '切换' in the
+# Chinese one).
 _ACTION_BTN_JS = (
     'var actionRows=Array.from(document.querySelectorAll('
     "'.el-table__fixed-right .el-table__row'));"
     'var cell=idx<0?null:actionRows[idx];'
     "var btn=cell?Array.from(cell.querySelectorAll('button')).find("
     "function(b){return (b.innerText||'').trim().length>0;}):null;"
+)
+
+
+# Decide whether ``btn`` is the OPEN action (the env is closed) without
+# assuming the UI language. Verified live (client 1.11.22, en and zh):
+# the button's text is the client's own i18n label for the CURRENT
+# locale, so the first check compares it against the live dictionary
+# (``brower.open`` / ``brower.opened``) read off the mounted Vue
+# instance; if that cannot be read (or a future client renames the
+# keys), the second falls back to the button's Element-UI type class —
+# the open action is ``el-button--primary``, the switch action
+# ``el-button--default`` in both locales; the last keeps the original
+# English-only comparison so a client with neither signal behaves
+# exactly as before. Requires ``btn`` in scope; leaves ``label`` (the
+# raw button text) and ``closed`` (true/false).
+_CLOSED_STATE_JS = (
+    "var label=(btn.innerText||'').trim();"
+    'var closed=null;'
+    'try{'
+    'var root=document.querySelector("#app");'
+    'var vue=root&&root.__vue__;'
+    'var i18n=vue&&(vue.$i18n||(vue.$root&&vue.$root.$i18n));'
+    'if(!i18n&&root&&root.__vue_app__){'
+    'var gp=root.__vue_app__.config.globalProperties;i18n=gp&&gp.$i18n;}'
+    'var msgs=i18n&&i18n.messages;'
+    'if(msgs&&typeof msgs==="object"&&"value" in msgs)msgs=msgs.value;'
+    'var loc=i18n&&i18n.locale;'
+    'if(loc&&typeof loc==="object"&&"value" in loc)loc=loc.value;'
+    'var dict=(msgs&&loc&&msgs[loc]&&msgs[loc].brower)||null;'
+    'if(dict&&label===dict.open)closed=true;'
+    'else if(dict&&label===dict.opened)closed=false;'
+    '}catch(e){}'
+    'if(closed===null){'
+    'var cls=String(btn.className||"");'
+    'if(/(^|\\s)el-button--primary(\\s|$)/.test(cls)'
+    '&& !/(^|\\s)el-button--default(\\s|$)/.test(cls))closed=true;'
+    'else if(/(^|\\s)el-button--default(\\s|$)/.test(cls))closed=false;'
+    '}'
+    'if(closed===null)closed=(label==="Open");'
 )
 
 
@@ -90,15 +131,16 @@ def click_open_js(store_name: str) -> str:
     ``.el-table__fixed-right`` table — one row per data row, in the same
     order. We scope to the matched store's OWN action row and click its
     primary button (the first with non-empty text; the others are empty
-    icon buttons). That button reads ``'Open'`` when the store is closed
-    and ``'Opened'`` when it is already open.
+    icon buttons). Whether that button is the OPEN action is decided by
+    :data:`_CLOSED_STATE_JS` — language-independently, so a Chinese (or
+    any other) UI reads the same as an English one.
 
-    Matching per row — not a global ``=== 'Open'`` list indexed by
+    Matching per row — not a global open-button list indexed by
     position — stays correct when stores are in mixed states (one open,
     one closed). The global list drops the already-open store's button, so
     the Nth entry no longer lines up with the Nth data row and the click
     lands on the wrong store. That case is real: two concurrent tasks
-    open two stores, so the second one always sees the first as 'Opened'.
+    open two stores, so the second one always sees the first as open.
     The row is the one with a cell reading exactly the name.
 
     Returns ``'OK:<idx>'`` (clicked), ``'ALREADYOPEN:<label>'`` (the store
@@ -112,21 +154,25 @@ def click_open_js(store_name: str) -> str:
         + "if(idx<0)return 'NOTFOUND';"
         + _ACTION_BTN_JS
         + "if(!btn)return 'NOTFOUND';"
-        "var label=(btn.innerText||'').trim();"
-        "if(label!=='Open')return 'ALREADYOPEN:'+label;"
+        + _CLOSED_STATE_JS
+        + "if(!closed)return 'ALREADYOPEN:'+label;"
         "btn.click();return 'OK:'+idx;"
         '})(' + name + ')'
     )
 
 
-def row_label_js(store_name: str) -> str:
-    """JS returning the store row's action label ('Open' / 'Opened' / …),
-    or ``'NOTFOUND'``."""
+def row_state_js(store_name: str) -> str:
+    """JS returning the store row's open state — ``'CLOSED'``,
+    ``'OPEN:<label>'`` (the raw button text, so logs name what the client
+    shows) or ``'NOTFOUND'`` — decided by the same language-independent
+    :data:`_CLOSED_STATE_JS` as :func:`click_open_js`."""
     return (
         '(function(name){'
         + _ROW_IDX_JS
         + _ACTION_BTN_JS
-        + "return btn?(btn.innerText||'').trim():'NOTFOUND';"
+        + "if(!btn)return 'NOTFOUND';"
+        + _CLOSED_STATE_JS
+        + "return closed?'CLOSED':'OPEN:'+label;"
         '})(' + json.dumps(store_name) + ')'
     )
 
@@ -205,14 +251,19 @@ CLICK_CLOSE_BROWSER_JS = (
 )
 
 # Confirm the client's "close the browser window?" dialog.
-# 'CONFIRMED' / 'NODIALOG' / 'NOBTN'.
+# 'CONFIRMED' / 'NODIALOG' / 'NOBTN'. The button text is matched with
+# ALL whitespace stripped: Element-UI pads two-CJK-character labels with
+# an inner space, and the live zh client renders the confirm button as
+# 「确 定」 — a plain '确定' comparison never matches it (verified live;
+# the close then never happens and the row stays open).
 CONFIRM_DIALOG_JS = (
     '(function(){'
     "var box=Array.from(document.querySelectorAll('.el-message-box'))"
     '.find(function(b){return b.offsetParent;});'
     "if(!box)return 'NODIALOG';"
     "var b=Array.from(box.querySelectorAll('button')).find(function(x){"
-    "return /^(Confirm|确定|确认|OK)$/.test((x.innerText||'').trim());});"
+    'return /^(Confirm|确定|确认|OK)$/.test('
+    "(x.innerText||'').replace(/\\s+/g,''));});"
     "if(!b)return 'NOBTN';b.click();return 'CONFIRMED';})()"
 )
 
