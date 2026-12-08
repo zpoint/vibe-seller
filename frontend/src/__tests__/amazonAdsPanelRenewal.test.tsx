@@ -275,7 +275,7 @@ describe('AmazonAdsPanel renewal', () => {
       answer.stores = [row('s1', 'Shop A'), row('s2', 'Shop B', { last_consent: { result: 'bound', at: iso(0.001) } })]
       await look()
       const guide = (await screen.findByTestId('ads-authorized-guide')) as HTMLAnchorElement
-      expect(guide.href).toContain('docs.vibe-sellers.com')
+      expect(guide.href).toBe('https://docs.vibe-sellers.com/en/ads-api/#4-come-back-and-click-done-authorizing')
       fireEvent.click(screen.getByTestId('ads-authorized-close'))
       expect(screen.queryByTestId('ads-authorized-dialog')).toBeNull()
       expect(screen.getByTestId('ads-authorize-s1')).toBeTruthy()

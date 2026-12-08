@@ -21,7 +21,7 @@ export function AdsAuthorizedDialog({
   onClose: () => void
 }) {
   const { t, i18n } = useTranslation()
-  const guide = docsHelpUrl('adsApiPage', i18n.language)
+  const guide = docsHelpUrl('adsAfterAuthorizing', i18n.language)
   const choose = (choice: 'create_task' | 'guide' | 'close') =>
     sendEvent(FrontendEvent.ADS_AUTHORIZED_DIALOG_CHOICE, { choice })
   return (
