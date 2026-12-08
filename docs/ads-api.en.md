@@ -102,6 +102,8 @@ Create ad tasks on that store as usual. A store bound to the Ads API has its ads
 
 **2. Optimise the ads and apply the changes**
 
+![Demo: bid suggestions first, then applied through the Ads API once you confirm (sped up)](images/ads_change_en.gif)
+
 A freshly bound store needs about 30 minutes to sync its history.
 
 ### When an authorization ends, and renewing it
