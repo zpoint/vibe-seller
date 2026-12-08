@@ -86,7 +86,7 @@ Click **Open the browser to authorize**. The consent page opens **in this store'
 
 </details>
 
-### 4. Come back and click Done authorizing
+### 4. The page confirms the authorization { #4-come-back-and-click-done-authorizing }
 
 Once Amazon has the consent, the page **notices by itself** and turns the store to authorized:
 
