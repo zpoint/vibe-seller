@@ -33,7 +33,7 @@ from app.browser.adapters.yuehulian_dom import (
     fill_team_login_js,
     is_logged_in_hash,
     parse_store_list_json,
-    row_label_js,
+    row_state_js,
     select_only_row_js,
     selected_only_js,
 )
@@ -347,7 +347,7 @@ class RealYuehulianClient(InjectClient):
                 # (ours would have answered on its CDP port and never
                 # got here): a leftover of a client that was closed or
                 # crashed with the env open — the client keeps calling
-                # it 'Opened' after a restart — or one a person opened
+                # it open after a restart — or one a person opened
                 # by hand. Neither has a debug port. Close it through
                 # the client's own action and open it again, so a task
                 # recovers by itself instead of waiting for a human.
@@ -375,7 +375,8 @@ class RealYuehulianClient(InjectClient):
     async def _close_env(self, insp: InspectorSession, ref: str) -> None:
         """Close ``ref``'s env with the client's own "close browser" batch
         action: tick ONLY its row, More Batch Operations → close browser →
-        Confirm, then wait for the row to read 'Open'. Raises
+        Confirm, then wait for the row's action to read as closed
+        (language-independently — see ``row_state_js``). Raises
         ``CdpUnreachable`` (the old guidance) when any step is missing, so a
         client UI change fails loudly instead of acting on the wrong row.
         """
@@ -420,14 +421,16 @@ class RealYuehulianClient(InjectClient):
                     'CONFIRMED'
                 ):
                     break
+            state = 'OPEN:?'
             for _ in range(30):
                 await asyncio.sleep(1.0)
-                if await insp.eval_in_renderer(row_label_js(ref)) == 'Open':
+                state = str(await insp.eval_in_renderer(row_state_js(ref)))
+                if state == 'CLOSED':
                     logger.info('Closed leftover 悦互联 env %r', ref)
                     return
             raise CdpUnreachable(
                 f'store {ref!r} still reads as open after closing it in the '
-                '悦互联 client; close it there and retry'
+                f'悦互联 client ({state}); close it there and retry'
             )
         finally:
             try:

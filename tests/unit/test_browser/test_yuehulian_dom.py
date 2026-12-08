@@ -22,7 +22,7 @@ from app.browser.adapters.yuehulian_dom import (
     is_logged_in_hash,
     parse_store_list,
     parse_store_list_json,
-    row_label_js,
+    row_state_js,
     select_only_row_js,
     selected_only_js,
 )
@@ -87,8 +87,36 @@ def test_click_open_js_signals_open_already_open_and_not_found():
     assert "'OK:'" in js
     assert "'ALREADYOPEN:'" in js
     assert "'NOTFOUND'" in js
-    # Only the exact 'Open' label clicks; any other label is already-open.
-    assert "label!=='Open'" in js
+    # The click decision is the closed-state predicate, not a raw label
+    # comparison.
+    assert "if(!closed)return 'ALREADYOPEN:'+label;" in js
+    assert "label!=='Open'" not in js
+
+
+def test_open_detection_is_language_independent():
+    """A Chinese (or any) UI must read the same as an English one: the
+    closed/open decision compares the button text against the client's
+    OWN i18n dictionary for the current locale, falls back to the
+    button's Element-UI type class, and only then to the old
+    English-only comparison. Verified against the live client 1.11.22
+    where a closed store reads '打开' and an open one '切换' — the old
+    code read every store as open on a Chinese system."""
+    for js in (click_open_js('store-a'), row_state_js('store-a')):
+        # 1. the client's own dictionary (brower.open / brower.opened)
+        assert 'msgs[loc]' in js and 'dict.open' in js and 'dict.opened' in js
+        # 2. the button type class (primary = open action, default =
+        #    switch action — identical in the en and zh UIs)
+        assert 'el-button--primary' in js and 'el-button--default' in js
+        # 3. the legacy English comparison, kept as the last resort
+        assert 'closed=(label==="Open")' in js
+
+
+def test_row_state_js_reports_state_not_the_raw_label():
+    """The close wait needs a state, not a locale-dependent label — and
+    the raw label still travels inside 'OPEN:<label>' for the logs."""
+    js = row_state_js('store-a')
+    assert "return closed?'CLOSED':'OPEN:'+label;" in js
+    assert "'NOTFOUND'" in js
 
 
 def test_click_open_js_twist_injection_is_escaped():
@@ -143,7 +171,7 @@ def test_rows_are_matched_by_the_exact_store_name():
     store."""
     for js in (
         click_open_js('test'),
-        row_label_js('test'),
+        row_state_js('test'),
         select_only_row_js('test'),
         selected_only_js('test'),
     ):
@@ -167,3 +195,14 @@ def test_the_close_click_can_only_hit_the_close_browser_item():
         assert dangerous not in CLICK_CLOSE_BROWSER_JS
     assert 'More Batch Operations' in OPEN_BATCH_MENU_JS
     assert "'CONFIRMED'" in CONFIRM_DIALOG_JS
+
+
+def test_confirm_dialog_matches_the_spaced_zh_button():
+    """Element-UI pads two-CJK-character labels with an inner space: the
+    live zh client renders the confirm button as 「确 定」, which a plain
+    '确定' comparison never matched — the close never happened and the
+    row stayed open. The match must strip whitespace first."""
+    assert ".replace(/\\s+/g,'')" in CONFIRM_DIALOG_JS
+    # sanity: the button label set is unchanged
+    for label in ('Confirm', '确定', '确认', 'OK'):
+        assert label in CONFIRM_DIALOG_JS

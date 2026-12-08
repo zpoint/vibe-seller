@@ -24,7 +24,7 @@ from app.browser.adapters.yuehulian_dom import (
     OPEN_BATCH_MENU_JS,
     SCRAPE_STORES_JS,
     click_open_js,
-    row_label_js,
+    row_state_js,
     select_only_row_js,
     selected_only_js,
 )
@@ -334,8 +334,8 @@ class _StaleEnvInspector(_FakeInspector):
             self.calls.append('confirm')
             self.stale = False
             return 'CONFIRMED'
-        if js == row_label_js('store-a'):
-            return 'Opened' if self.stale else 'Open'
+        if js == row_state_js('store-a'):
+            return 'OPEN:Opened' if self.stale else 'CLOSED'
         if js == CLEAR_SELECTION_JS:
             self.calls.append('clear-selection')
             return 'OK'
