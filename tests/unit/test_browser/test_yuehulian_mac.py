@@ -148,13 +148,15 @@ class TestLaunch:
 
 class TestDevtoolsPort:
     def test_reads_the_port_from_the_user_data_dir(self, tmp_path):
-        (tmp_path / 'DevToolsActivePort').write_text('64927\npath')
+        (tmp_path / 'DevToolsActivePort').write_text(
+            '64927\npath', encoding='utf-8'
+        )
         layer = ym.MacProcessLayer()
         assert layer.read_devtools_port(str(tmp_path)) == 64927
 
     def test_a_stale_file_is_rejected_by_newer_than(self, tmp_path):
         f = tmp_path / 'DevToolsActivePort'
-        f.write_text('64927\n')
+        f.write_text('64927\n', encoding='utf-8')
         old = os.path.getmtime(f) - 10
         layer = ym.MacProcessLayer()
         assert (
@@ -163,7 +165,7 @@ class TestDevtoolsPort:
 
     def test_a_fresh_file_passes_newer_than(self, tmp_path):
         f = tmp_path / 'DevToolsActivePort'
-        f.write_text('64927\n')
+        f.write_text('64927\n', encoding='utf-8')
         ts = os.path.getmtime(f)
         layer = ym.MacProcessLayer()
         assert layer.read_devtools_port(str(tmp_path), newer_than=ts - 1) == (
@@ -218,8 +220,9 @@ class TestKernels:
             mock.patch.object(
                 ym.psutil,
                 'Process',
-                lambda pid: terminated.append(pid)
-                or mock.Mock(terminate=lambda: None),
+                lambda pid: (
+                    terminated.append(pid) or mock.Mock(terminate=lambda: None)
+                ),
             ),
         ):
             killed = ym.MacProcessLayer().terminate_kernels(UDD)

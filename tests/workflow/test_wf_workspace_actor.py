@@ -156,7 +156,7 @@ class TestAttribution:
         # pick up, written after the store so no other commit can
         # claim it.
         (real_workspace.root / 'knowledge' / 'swept.md').write_text(
-            'agent knowledge'
+            'agent knowledge', encoding='utf-8'
         )
         created = await admin_client.post(
             '/api/tasks',

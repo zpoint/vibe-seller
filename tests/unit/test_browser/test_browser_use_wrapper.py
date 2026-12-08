@@ -32,7 +32,8 @@ def _stub_real_bu(tmp_path: Path) -> str:
     stub.write_text(
         '#!/usr/bin/env bash\n'
         'echo "ARGS: $*"\n'
-        'env | grep -E "^(BU_|BH_|VIBE_STORE)" | sort\n'
+        'env | grep -E "^(BU_|BH_|VIBE_STORE)" | sort\n',
+        encoding='utf-8',
     )
     stub.chmod(0o755)
     return str(stub)
@@ -60,12 +61,12 @@ def _generate_wrapper(
             instance_id='test-instance',
         )
     wrapper = bin_dir / (slug or store_name) / 'browser-use'
-    content = wrapper.read_text()
+    content = wrapper.read_text(encoding='utf-8')
     content = re.sub(
         r'REAL_BU="[^"]*"', f'REAL_BU="{_stub_real_bu(tmp_path)}"', content
     )
     content = content.replace('curl ', f'"{_stub_curl(tmp_path)}" ')
-    wrapper.write_text(content)
+    wrapper.write_text(content, encoding='utf-8')
     return wrapper
 
 
@@ -89,7 +90,8 @@ def _stub_curl(tmp_path: Path) -> Path:
             '"ws":"ws://127.0.0.1:9450/client-aux"}\'; exit 0;;\n'
             '  esac\n'
             'done\n'
-            'exit 0\n'
+            'exit 0\n',
+            encoding='utf-8',
         )
         stub.chmod(0o755)
     return stub
@@ -105,6 +107,7 @@ def _run_wrapper(
         text=True,
         timeout=15,
         env=env,
+        encoding='utf-8',
     )
 
 
@@ -285,7 +288,9 @@ class TestWrapperEnvInjection:
             write_browser_use_wrapper(
                 'test-store', 'ziniao', 9222, store_id='s1', slug='test-store'
             )
-        content = (bin_dir / 'test-store' / 'browser-use').read_text()
+        content = (bin_dir / 'test-store' / 'browser-use').read_text(
+            encoding='utf-8'
+        )
         assert 'export BU_NAME="$SESSION"' in content
         assert 'export BU_CDP_WS="ws://' in content
         assert 'export BH_RUNTIME_DIR=' in content
@@ -301,7 +306,9 @@ class TestWrapperEnvInjection:
             write_browser_use_wrapper(
                 'storec', 'chrome', 9222, store_id='s2', slug='storec'
             )
-        content = (bin_dir / 'storec' / 'browser-use').read_text()
+        content = (bin_dir / 'storec' / 'browser-use').read_text(
+            encoding='utf-8'
+        )
         assert 'export BU_NAME="$SESSION"' in content
         assert 'export BU_CDP_WS="ws://' in content
 
@@ -311,7 +318,7 @@ class TestWrapperEnvInjection:
         default-home path sent a live agent into another server's home
         on a multi-home machine."""
         wrapper = _generate_wrapper(tmp_path, store_name='test-store')
-        content = wrapper.read_text()
+        content = wrapper.read_text(encoding='utf-8')
         expected = str(DOWNLOADS_DIR / 'test-store')
         assert f'export VIBE_STORE_DOWNLOADS="{expected}"' in content
         # And it actually reaches the exec'd browser-use process:
@@ -362,7 +369,9 @@ class TestWrapperEnvInjection:
             write_browser_use_wrapper(
                 'test-store', 'ziniao', 9222, store_id='s1', slug='test-store'
             )
-        content = (bin_dir / 'test-store' / 'browser-use').read_text()
+        content = (bin_dir / 'test-store' / 'browser-use').read_text(
+            encoding='utf-8'
+        )
         assert '--max-time 90' in content
         assert 'while [' in content
         assert 'sleep 1' in content
@@ -378,7 +387,9 @@ class TestWrapperWedgeRecovery:
             write_browser_use_wrapper(
                 'test-store', 'ziniao', 9222, store_id='s1', slug='test-store'
             )
-        content = (bin_dir / 'test-store' / 'browser-use').read_text()
+        content = (bin_dir / 'test-store' / 'browser-use').read_text(
+            encoding='utf-8'
+        )
         # Hard timeout via perl alarm (macOS has no GNU timeout).
         # MUST use the explicit-program form `exec {$ARGV[0]} @ARGV`:
         # a bare `exec @ARGV` with an empty PASSTHROUGH (the primary
@@ -409,7 +420,9 @@ class TestWrapperWedgeRecovery:
             write_browser_use_wrapper(
                 'test-store', 'ziniao', 9222, store_id='s1', slug='test-store'
             )
-        content = (bin_dir / 'test-store' / 'browser-use').read_text()
+        content = (bin_dir / 'test-store' / 'browser-use').read_text(
+            encoding='utf-8'
+        )
         assert '[ "$SESSION" != "test-store-aux" ]' not in content
         assert 'BU_NAME="$SESSION" "$REAL_BU" --reload' in content
 
@@ -435,7 +448,8 @@ class TestWrapperWedgeRecovery:
         stub_dir.mkdir(parents=True)
         stub = stub_dir / 'browser-use'
         stub.write_text(
-            '#!/usr/bin/env bash\ncat >/dev/null\necho WRAP_EXEC_OK\n'
+            '#!/usr/bin/env bash\ncat >/dev/null\necho WRAP_EXEC_OK\n',
+            encoding='utf-8',
         )
         stub.chmod(0o755)
 
@@ -453,12 +467,12 @@ class TestWrapperWedgeRecovery:
                 instance_id='test-instance',
             )
         wrapper = bin_dir / 'test-store' / 'browser-use'
-        content = wrapper.read_text()
+        content = wrapper.read_text(encoding='utf-8')
         content = re.sub(r'REAL_BU="[^"]*"', f'REAL_BU="{stub}"', content)
         # The stubbed curl must answer the ownership probe, or the
         # wrapper takes the auto-start path and never reaches the exec.
         content = content.replace('curl ', f'"{_stub_curl(tmp_path)}" ')
-        wrapper.write_text(content)
+        wrapper.write_text(content, encoding='utf-8')
 
         # No CLI args → empty PASSTHROUGH (the trigger); code on stdin.
         result = subprocess.run(
@@ -468,6 +482,7 @@ class TestWrapperWedgeRecovery:
             text=True,
             timeout=30,
             env=_env_without_task(),
+            encoding='utf-8',
         )
         assert 'WRAP_EXEC_OK' in result.stdout, (
             'perl exec never reached $REAL_BU with a metachar path + empty '
@@ -517,7 +532,8 @@ class TestWrapperOwnershipProbe:
             'for a in "$@"; do\n'
             '  if [ "$a" = "-w" ]; then printf \'\\n200\'; fi\n'
             'done\n'
-            'exit 0\n'
+            'exit 0\n',
+            encoding='utf-8',
         )
         stub.chmod(0o755)
         return stub
@@ -535,7 +551,7 @@ class TestWrapperOwnershipProbe:
                 instance_id='test-instance',
             )
         wrapper = bin_dir / 'test-store' / 'browser-use'
-        content = wrapper.read_text()
+        content = wrapper.read_text(encoding='utf-8')
         content = re.sub(
             r'REAL_BU="[^"]*"',
             f'REAL_BU="{_stub_real_bu(tmp_path)}"',
@@ -544,7 +560,7 @@ class TestWrapperOwnershipProbe:
         content = content.replace(
             'curl ', f'"{self._dispatching_curl(tmp_path)}" '
         )
-        wrapper.write_text(content)
+        wrapper.write_text(content, encoding='utf-8')
         return wrapper
 
     def test_foreign_listener_is_never_attached(self, tmp_path: Path):
@@ -597,7 +613,8 @@ class TestWrapperOwnershipProbe:
             'for a in "$@"; do\n'
             '  if [ "$a" = "-w" ]; then printf \'\\n200\'; fi\n'
             'done\n'
-            'exit $_rc\n'
+            'exit $_rc\n',
+            encoding='utf-8',
         )
         stub.chmod(0o755)
 
@@ -612,14 +629,14 @@ class TestWrapperOwnershipProbe:
                 instance_id='test-instance',
             )
         wrapper = bin_dir / 'test-store' / 'browser-use'
-        content = wrapper.read_text()
+        content = wrapper.read_text(encoding='utf-8')
         content = re.sub(
             r'REAL_BU="[^"]*"',
             f'REAL_BU="{_stub_real_bu(tmp_path)}"',
             content,
         )
         content = content.replace('curl ', f'"{stub}" ')
-        wrapper.write_text(content)
+        wrapper.write_text(content, encoding='utf-8')
 
         result = _run_wrapper(wrapper, env=_env_without_task())
         assert result.returncode == 0, result.stderr
@@ -644,10 +661,11 @@ class TestWrapperOwnershipProbe:
         # dispatching stub, which is what answers the probe.
         stub = tmp_path / 'curl-foreign'
         stub.write_text(
-            stub.read_text().replace(
+            stub.read_text(encoding='utf-8').replace(
                 '{"instance": "another-server"}',
                 '{"instance": "test-instance"}',
-            )
+            ),
+            encoding='utf-8',
         )
         result = _run_wrapper(wrapper, env=_env_without_task())
         assert result.returncode == 0, result.stderr
@@ -668,11 +686,11 @@ class TestWrapperAutoStartFailure:
 
     def test_api_failure_exits_with_error(self, tmp_path: Path):
         wrapper = _generate_wrapper(tmp_path, store_name='test-store')
-        content = wrapper.read_text()
+        content = wrapper.read_text(encoding='utf-8')
         # Break the (stubbed) curl so both the health check and the
         # start API fail — the wrapper must error out, not fall through.
         content = content.replace(str(_stub_curl(tmp_path)), '/usr/bin/false')
-        wrapper.write_text(content)
+        wrapper.write_text(content, encoding='utf-8')
         result = _run_wrapper(wrapper, env=_env_without_task())
         assert result.returncode == 1
         assert 'ERROR' in result.stderr
@@ -746,12 +764,12 @@ def _generate_web_wrapper(tmp_path: Path) -> Path:
             9222, api_token='t0ken', instance_id='test-instance'
         )
     wrapper = bin_dir / WEB_BROWSER_SLUG / 'browser-use'
-    content = wrapper.read_text()
+    content = wrapper.read_text(encoding='utf-8')
     content = re.sub(
         r'REAL_BU="[^"]*"', f'REAL_BU="{_stub_real_bu(tmp_path)}"', content
     )
     content = content.replace('curl ', f'"{_stub_curl(tmp_path)}" ')
-    wrapper.write_text(content)
+    wrapper.write_text(content, encoding='utf-8')
     return wrapper
 
 
@@ -785,7 +803,9 @@ class TestWebWrapper:
         bin_dir = tmp_path / 'bin'
         with mock.patch('app.browser.web_wrapper._BIN_DIR', bin_dir):
             write_web_browser_use_wrapper(9222, api_token='t0ken')
-        content = (bin_dir / WEB_BROWSER_SLUG / 'browser-use').read_text()
+        content = (bin_dir / WEB_BROWSER_SLUG / 'browser-use').read_text(
+            encoding='utf-8'
+        )
         assert 'export BU_NAME="$SESSION"' in content
         assert 'export BU_CDP_WS="ws://' in content
         # Auto-start hits the store-less web route, never /api/stores/.
@@ -848,18 +868,18 @@ class TestAntidetectAuxWrapper:
         self, tmp_path: Path
     ):
         wrapper = _generate_wrapper(tmp_path, backend='yuehulian')
-        content = wrapper.read_text()
+        content = wrapper.read_text(encoding='utf-8')
         assert 'browser/aux/start' in content
 
     def test_ziniao_aux_uses_dedicated_login_less_start(self, tmp_path: Path):
         wrapper = _generate_wrapper(tmp_path, backend='ziniao')
-        assert 'browser/aux/start' in wrapper.read_text()
+        assert 'browser/aux/start' in wrapper.read_text(encoding='utf-8')
 
     def test_chrome_aux_rides_main_proxy_not_aux_start(self, tmp_path: Path):
         # Twist / negative control: a chrome store's aux is a client on the
         # main proxy, so it must NOT call the dedicated aux-start API.
         wrapper = _generate_wrapper(tmp_path, backend='chrome')
-        assert 'browser/aux/start' not in wrapper.read_text()
+        assert 'browser/aux/start' not in wrapper.read_text(encoding='utf-8')
 
     def test_wrapper_has_no_dead_interpreter_dependency(self, tmp_path: Path):
         """Regression: the wrapper must never call python3. On native
@@ -869,7 +889,9 @@ class TestAntidetectAuxWrapper:
         (ziniao AND yuehulian). Covers the aux parse (anti-detect) and the
         CLIENT_ID uuid fallback (all backends)."""
         for backend in ('chrome', 'ziniao', 'yuehulian'):
-            content = _generate_wrapper(tmp_path, backend=backend).read_text()
+            content = _generate_wrapper(tmp_path, backend=backend).read_text(
+                encoding='utf-8'
+            )
             assert 'python3' not in content, (
                 f'{backend} wrapper still depends on python3 '
                 '(a dead stub on native Windows)'
@@ -879,7 +901,9 @@ class TestAntidetectAuxWrapper:
         """The anti-detect aux arm extracts the ws endpoint with sed
         (bundled in git-bash, present on Linux/Mac), not python3."""
         for backend in ('ziniao', 'yuehulian'):
-            content = _generate_wrapper(tmp_path, backend=backend).read_text()
+            content = _generate_wrapper(tmp_path, backend=backend).read_text(
+                encoding='utf-8'
+            )
             assert 'sed -n' in content
             assert 'aux browser start failed' in content
 
@@ -895,14 +919,14 @@ class TestAtomicWriteScript:
         atomic_write_script(target, 'CONTENT-1\n')
         first_mtime = target.stat().st_mtime_ns
         atomic_write_script(target, 'CONTENT-1\n')
-        assert target.read_text() == 'CONTENT-1\n'
+        assert target.read_text(encoding='utf-8') == 'CONTENT-1\n'
         assert target.stat().st_mtime_ns == first_mtime
 
     def test_changed_content_is_swapped(self, tmp_path: Path):
         target = tmp_path / 'browser-use'
         atomic_write_script(target, 'CONTENT-1\n')
         atomic_write_script(target, 'CONTENT-2\n')
-        assert target.read_text() == 'CONTENT-2\n'
+        assert target.read_text(encoding='utf-8') == 'CONTENT-2\n'
 
     def test_a_locked_target_keeps_the_old_file_instead_of_raising(
         self, tmp_path: Path, monkeypatch
@@ -920,5 +944,5 @@ class TestAtomicWriteScript:
         monkeypatch.setattr('app.browser.wrapper.os.replace', _locked_replace)
         atomic_write_script(target, 'NEW\n')  # must not raise
         # The OLD copy stays; no temp litter.
-        assert target.read_text() == 'OLD\n'
+        assert target.read_text(encoding='utf-8') == 'OLD\n'
         assert list(tmp_path.glob('*.tmp')) == []

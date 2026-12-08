@@ -146,7 +146,9 @@ class TestContinueVsRetry:
             / 'B0STALE.json'
         )
         stale.parent.mkdir(parents=True, exist_ok=True)
-        stale.write_text('{"schema":"reviews/v1","rating":4.1}')
+        stale.write_text(
+            '{"schema":"reviews/v1","rating":4.1}', encoding='utf-8'
+        )
 
         r = await admin_client.post(f'/api/tasks/{task_id}/retry', json={})
         assert r.status_code == 200
@@ -172,7 +174,9 @@ class TestContinueVsRetry:
             / 'B0BANKED.json'
         )
         banked.parent.mkdir(parents=True, exist_ok=True)
-        banked.write_text('{"schema":"reviews/v1","rating":4.1}')
+        banked.write_text(
+            '{"schema":"reviews/v1","rating":4.1}', encoding='utf-8'
+        )
 
         r = await admin_client.post(
             f'/api/tasks/{task_id}/messages',

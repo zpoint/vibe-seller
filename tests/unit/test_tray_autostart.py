@@ -280,6 +280,7 @@ def test_startup_folder_id_is_the_real_known_folder():
         text=True,
         timeout=60,
         check=False,
+        encoding='utf-8',
     )
     assert proc.returncode == 0, proc.stderr
     expected = proc.stdout.strip().rstrip('\r\n')
@@ -356,6 +357,7 @@ def test_missing_shortcut_reads_disabled_and_true_recreates_it(
             subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0
         ),
         check=False,
+        encoding='utf-8',
     )
     assert proc.returncode == 0, proc.stderr
     props = {}

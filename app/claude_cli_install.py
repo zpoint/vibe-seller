@@ -46,6 +46,7 @@ def runs(cli: Path) -> bool:
             capture_output=True,
             text=True,
             timeout=60,
+            encoding='utf-8',
         )
     except (OSError, subprocess.SubprocessError):
         return False

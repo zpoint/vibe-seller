@@ -158,7 +158,7 @@ def _no_gws_left(running: list[psutil.Process], timeout: float = 15) -> None:
 
 def _key_file(tmp_dir: Path) -> Path:
     f = tmp_dir / 'client_secret_000000000000-placeholder.json'
-    f.write_text(json.dumps(PLACEHOLDER_KEY))
+    f.write_text(json.dumps(PLACEHOLDER_KEY), encoding='utf-8')
     return f
 
 

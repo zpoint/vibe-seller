@@ -46,7 +46,11 @@ def _client(handler) -> httpx.AsyncClient:
 
 class TestFetchLatestPypiVersion:
     @pytest.mark.asyncio
-    async def test_parses_version_from_pypi_json(self):
+    async def test_parses_version_from_pypi_json(self, monkeypatch):
+        # The default source — tests/conftest.py points the override
+        # at a dead address for the rest of the suite.
+        monkeypatch.delenv('VIBE_SELLER_PYPI_JSON_URL', raising=False)
+
         async def handler(request):
             assert request.url.path == '/pypi/vibe-seller/json'
             return httpx.Response(200, json={'info': {'version': '0.7.0'}})

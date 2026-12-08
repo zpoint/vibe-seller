@@ -76,8 +76,10 @@ def sync_mgr(tmp_path):
 def _make_skill(mgr, name, req='# requirements\n'):
     skill = mgr._dest_dir / name
     skill.mkdir()
-    (skill / 'requirements.txt').write_text(req)
-    (skill / 'SKILL.md').write_text(f'---\nname: {name}\n---\n')
+    (skill / 'requirements.txt').write_text(req, encoding='utf-8')
+    (skill / 'SKILL.md').write_text(
+        f'---\nname: {name}\n---\n', encoding='utf-8'
+    )
     return skill / 'requirements.txt'
 
 
@@ -399,7 +401,7 @@ async def test_recorded_hash_skips_and_changed_hash_reinstalls(env, sync_mgr):
     assert second['installed'] == []
 
     # A changed requirements.txt re-triggers the install.
-    req.write_text('# different content\n')
+    req.write_text('# different content\n', encoding='utf-8')
     with patch('asyncio.create_subprocess_exec', side_effect=_ok):
         third = await env.run_once()
     assert third['installed'] == ['changing']
@@ -417,7 +419,8 @@ async def test_dep_hash_write_never_clobbers_concurrent_meta_writes(
     content_hash = hashlib.md5(req.read_bytes()).hexdigest()
     meta_path = sync_mgr._dest_dir / '.sync_meta.json'
     meta_path.write_text(
-        json.dumps({'last_sync_at': '2026-11-01T00:00:00+00:00'})
+        json.dumps({'last_sync_at': '2026-11-01T00:00:00+00:00'}),
+        encoding='utf-8',
     )
     started, gate = asyncio.Event(), asyncio.Event()
 
@@ -447,9 +450,9 @@ async def test_dep_hash_write_never_clobbers_concurrent_meta_writes(
         # newly synced skill, and the legacy trim drops the schedule
         # key from the file.
         sync_mgr._update_synced_skills(['concurrent-skill'])
-        blob = json.loads(meta_path.read_text())
+        blob = json.loads(meta_path.read_text(encoding='utf-8'))
         blob.pop('last_sync_at', None)
-        meta_path.write_text(json.dumps(blob))
+        meta_path.write_text(json.dumps(blob), encoding='utf-8')
 
         # A sibling skill's dep hash recorded while ours 'ran'.
         sync_mgr._update_sync_meta(
@@ -461,7 +464,7 @@ async def test_dep_hash_write_never_clobbers_concurrent_meta_writes(
         gate.set()
         await asyncio.wait_for(chain, timeout=5)
 
-    meta = json.loads(meta_path.read_text())
+    meta = json.loads(meta_path.read_text(encoding='utf-8'))
     assert 'last_sync_at' not in meta, 'trim was clobbered by the recording'
     assert 'concurrent-skill' in meta['synced_skills'], (
         'concurrent inventory write was clobbered'

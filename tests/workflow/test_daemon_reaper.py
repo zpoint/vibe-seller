@@ -235,7 +235,7 @@ class TestDaemonReaperPidFile:
         bu_name = f'acme-store-{fake_task_id[:8]}'
         pf = tmp_path / f'bu-{bu_name}.pid'
         sock = tmp_path / f'bu-{bu_name}.sock'
-        pf.write_text(str(proc.pid))
+        pf.write_text(str(proc.pid), encoding='utf-8')
         sock.touch()
         try:
             killed = await reap_orphaned_daemons()
@@ -260,7 +260,10 @@ class TestDaemonReaperPidFile:
         bu_name = f'acme-store-{fake_task_id[:8]}'
         pf = tmp_path / f'bu-{bu_name}.pid'
         sock = tmp_path / f'bu-{bu_name}.sock'
-        pf.write_text(json.dumps({'pid': proc.pid, 'started': 'Mon Jan 1'}))
+        pf.write_text(
+            json.dumps({'pid': proc.pid, 'started': 'Mon Jan 1'}),
+            encoding='utf-8',
+        )
         sock.touch()
         try:
             killed = await reap_orphaned_daemons()
@@ -278,7 +281,7 @@ class TestDaemonReaperPidFile:
         proc = _spawn_bh_daemon()
         bu_name = f'acme-store-{active_task_id[:8]}'
         pf = tmp_path / f'bu-{bu_name}.pid'
-        pf.write_text(str(proc.pid))
+        pf.write_text(str(proc.pid), encoding='utf-8')
         try:
             await reap_orphaned_daemons()
             await asyncio.sleep(0.5)
@@ -297,7 +300,7 @@ class TestDaemonReaperPidFile:
         pf = tmp_path / f'bu-{bu_name}.pid'
         sock = tmp_path / f'bu-{bu_name}.sock'
         # A PID that is (almost certainly) not a live bh daemon.
-        pf.write_text('999999')
+        pf.write_text('999999', encoding='utf-8')
         sock.touch()
         await reap_orphaned_daemons()
         assert not pf.exists(), 'stale pid file must be cleaned up'
@@ -311,7 +314,7 @@ class TestDaemonReaperPidFile:
         monkeypatch.setattr('app.browser.bh_daemons.BH_RUNTIME_DIR', tmp_path)
         proc = _spawn_bh_daemon()
         pf = tmp_path / 'bu-acme-store-aux.pid'
-        pf.write_text(str(proc.pid))
+        pf.write_text(str(proc.pid), encoding='utf-8')
         try:
             await reap_orphaned_daemons()
             await asyncio.sleep(0.5)

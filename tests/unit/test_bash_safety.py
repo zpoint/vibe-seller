@@ -157,7 +157,7 @@ class TestShouldMarkCatalogRead:
         store_dir = tmp_path / 'stores' / 'real-store'
         store_dir.mkdir(parents=True)
         catalog = store_dir / 'CATALOG.md'
-        catalog.write_text('# real catalog\n')
+        catalog.write_text('# real catalog\n', encoding='utf-8')
         assert should_mark_catalog_read('Read', {'file_path': str(catalog)})
 
     def test_read_missing_l3_catalog_still_flips_guard(self, tmp_path):

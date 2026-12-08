@@ -158,7 +158,7 @@ class _Server:
                 ):
                     html = (
                         (FIXTURES / outer.fixture)
-                        .read_text()
+                        .read_text(encoding='utf-8')
                         .replace(
                             '</body>',
                             FAKE_JS.replace('@MODE@', json.dumps(outer.mode))
@@ -228,17 +228,21 @@ def _run_helper(browser_port: int, srv_port: int, cc: str, run_id: str) -> dict:
     try:
         proc = subprocess.run(
             [str(bu)],
-            input=HELPER.read_text(),
+            input=HELPER.read_text(encoding='utf-8'),
             env=env,
             capture_output=True,
             text=True,
             timeout=150,
+            encoding='utf-8',
         )
     finally:
         pidfile = runtime / 'bh' / 'bu.pid'
         if pidfile.exists():
             try:
-                os.kill(int(pidfile.read_text().strip()), signal.SIGTERM)
+                os.kill(
+                    int(pidfile.read_text(encoding='utf-8').strip()),
+                    signal.SIGTERM,
+                )
             except (ProcessLookupError, ValueError):
                 pass
         shutil.rmtree(runtime, ignore_errors=True)

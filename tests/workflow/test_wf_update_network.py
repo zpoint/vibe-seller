@@ -179,7 +179,7 @@ def net(request, origin, monkeypatch, tmp_path):
     bin_dir = tmp_path / 'bin'
     bin_dir.mkdir()
     uv = bin_dir / 'uv'
-    uv.write_text(_UV)
+    uv.write_text(_UV, encoding='utf-8')
     uv.chmod(0o755)
     monkeypatch.setenv('PATH', f'{bin_dir}{os.pathsep}{os.environ["PATH"]}')
     # The loopback origin must not be exempted by the OS's bypass list.
@@ -219,7 +219,7 @@ def net(request, origin, monkeypatch, tmp_path):
     monkeypatch.setattr(system_proxy, '_platform_proxies', lambda: system)
 
     def uv_proxies() -> list[str]:
-        return (log / 'uv-proxy').read_text().split('\n')[:-1]
+        return (log / 'uv-proxy').read_text(encoding='utf-8').split('\n')[:-1]
 
     yield type(
         'Net',

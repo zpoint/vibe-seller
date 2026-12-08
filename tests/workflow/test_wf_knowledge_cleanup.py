@@ -373,7 +373,9 @@ class TestCatalogRunWrites:
         root = mock_workspace.root
         meta = root / '.claude' / 'skills' / '.sync_meta.json'
         meta.parent.mkdir(parents=True, exist_ok=True)
-        meta.write_text('{"synced_skills": ["review-collect"]}')
+        meta.write_text(
+            '{"synced_skills": ["review-collect"]}', encoding='utf-8'
+        )
         (root / '.claude' / 'skills' / 'review-collect').mkdir(
             parents=True, exist_ok=True
         )
@@ -489,7 +491,9 @@ class TestAgentDeletesAKnowledgeFile:
         root = mock_workspace.root
         meta = root / '.claude' / 'skills' / '.sync_meta.json'
         meta.parent.mkdir(parents=True, exist_ok=True)
-        meta.write_text('{"synced_skills": ["review-collect"]}')
+        meta.write_text(
+            '{"synced_skills": ["review-collect"]}', encoding='utf-8'
+        )
         (root / '.claude' / 'skills' / 'review-collect').mkdir(
             parents=True, exist_ok=True
         )

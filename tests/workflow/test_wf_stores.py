@@ -130,7 +130,9 @@ class TestStoreCrud:
         store_dir = mock_workspace.root / 'stores' / 'fresh-start'
         store_dir.mkdir(parents=True, exist_ok=True)
         sentinel = store_dir / 'stale-sentinel.txt'
-        sentinel.write_text('leaked data from the deleted store')
+        sentinel.write_text(
+            'leaked data from the deleted store', encoding='utf-8'
+        )
 
         # Default delete keeps files on disk (delete_files defaults False),
         # so the folder lingers — exactly the leak scenario.
@@ -694,7 +696,7 @@ class TestStoreMetadata:
         meta = json.loads(
             (
                 mock_workspace.root / 'stores' / 'meta-two' / 'metadata.json'
-            ).read_text()
+            ).read_text(encoding='utf-8')
         )
         assert meta['platforms']['noon'] == ['SA']
         r = await admin_client.get(f'/api/stores/{sid}')
@@ -717,7 +719,9 @@ class TestStoreMetadata:
         store_dir = mock_workspace.root / 'stores' / 'meta-store'
         store_dir.mkdir(parents=True, exist_ok=True)
         meta = {'platforms': {'amazon': ['US', 'UK'], 'noon': ['EG']}}
-        (store_dir / 'metadata.json').write_text(json.dumps(meta))
+        (store_dir / 'metadata.json').write_text(
+            json.dumps(meta), encoding='utf-8'
+        )
 
         async_session_maker = db_mod.async_session
         async with async_session_maker() as db:
@@ -742,7 +746,7 @@ class TestStoreMetadata:
 
         store_dir = mock_workspace.root / 'stores' / 'bad-meta-store'
         store_dir.mkdir(parents=True, exist_ok=True)
-        (store_dir / 'metadata.json').write_text('not json')
+        (store_dir / 'metadata.json').write_text('not json', encoding='utf-8')
 
         async with db_mod.async_session() as db:
             await sync_store_metadata(sid, db)
@@ -763,7 +767,9 @@ class TestStoreMetadata:
         store_dir = mock_workspace.root / 'stores' / 'sanitize-store'
         store_dir.mkdir(parents=True, exist_ok=True)
         meta = {'platforms': {'Amazon': ['us', 'uk'], ' NOON ': ['Eg']}}
-        (store_dir / 'metadata.json').write_text(json.dumps(meta))
+        (store_dir / 'metadata.json').write_text(
+            json.dumps(meta), encoding='utf-8'
+        )
 
         async with db_mod.async_session() as db:
             await sync_store_metadata(sid, db)

@@ -398,7 +398,7 @@ class TestExtraction:
 
     def test_duplicate_entries_refused(self, tmp_path):
         path = tmp_path / 'dup.tar'
-        with tarfile.open(path, 'w') as tar:
+        with tarfile.open(path, 'w', encoding='utf-8') as tar:
             for _ in range(2):
                 info = tarfile.TarInfo('skill/SKILL.md')
                 payload = SKILL_MD.encode()

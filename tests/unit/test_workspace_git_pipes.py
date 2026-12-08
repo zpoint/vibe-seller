@@ -27,13 +27,14 @@ BIG = 512 * 1024
 def _repo_with_big_blob(root):
     root.mkdir()
     subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
-    (root / 'big.txt').write_text('x' * BIG)
+    (root / 'big.txt').write_text('x' * BIG, encoding='utf-8')
     return subprocess.run(
         ['git', 'hash-object', '-w', 'big.txt'],
         cwd=root,
         check=True,
         capture_output=True,
         text=True,
+        encoding='utf-8',
     ).stdout.strip()
 
 

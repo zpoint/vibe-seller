@@ -27,7 +27,7 @@ def _make_wrapper(home: Path, name: str, mtime: float) -> Path:
     d = home / 'bin' / name
     d.mkdir(parents=True)
     w = d / 'browser-use'
-    w.write_text('#!/bin/sh\ntrue\n')
+    w.write_text('#!/bin/sh\ntrue\n', encoding='utf-8')
     w.chmod(stat.S_IRWXU)
     os.utime(w, (mtime, mtime))
     return w
@@ -43,7 +43,7 @@ class TestResolveBrowserUse:
         wrapper = _make_wrapper(home, 'store-a', 2000.0)
         real = tmp_path / 'bin' / 'browser-use'
         real.parent.mkdir()
-        real.write_text('#!/bin/sh\ntrue\n')
+        real.write_text('#!/bin/sh\ntrue\n', encoding='utf-8')
         real.chmod(stat.S_IRWXU)
         with (
             mock.patch.dict(
@@ -67,7 +67,7 @@ class TestResolveBrowserUse:
     def test_path_fallback_when_no_wrapper(self, tmp_path):
         real = tmp_path / 'bin' / 'browser-use'
         real.parent.mkdir()
-        real.write_text('#!/bin/sh\ntrue\n')
+        real.write_text('#!/bin/sh\ntrue\n', encoding='utf-8')
         real.chmod(stat.S_IRWXU)
         with (
             mock.patch.dict(
@@ -93,7 +93,7 @@ class TestResolveBrowserUse:
         wrapper = _make_wrapper(home / '.vibe-seller', 'store-a', 2000.0)
         real = tmp_path / 'bin' / 'browser-use'
         real.parent.mkdir()
-        real.write_text('#!/bin/sh\ntrue\n')
+        real.write_text('#!/bin/sh\ntrue\n', encoding='utf-8')
         real.chmod(stat.S_IRWXU)
         env = {
             'VIBE_HOME': '',

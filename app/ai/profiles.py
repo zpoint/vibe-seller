@@ -195,7 +195,7 @@ class ProfileManager:
         becomes a phantom profile on every later load.
         """
         if PROFILES_PATH.exists():
-            with open(PROFILES_PATH, 'r') as f:
+            with open(PROFILES_PATH, 'r', encoding='utf-8') as f:
                 return json.load(f)
         return copy.deepcopy(DEFAULT_PROFILES)
 

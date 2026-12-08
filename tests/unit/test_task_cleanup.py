@@ -299,7 +299,7 @@ async def test_workspace_dir_cleaned(cleanup_env):
     )
     task_dir = tmp_path / 'tasks' / tid
     task_dir.mkdir(parents=True)
-    (task_dir / 'note.md').write_text('keep-or-not')
+    (task_dir / 'note.md').write_text('keep-or-not', encoding='utf-8')
     assert task_dir.exists()
 
     deleted = await _cleanup.cleanup_old_tasks()
@@ -334,7 +334,7 @@ def _age_tree(path, days: float) -> None:
 async def _orphan(tmp_path, name='orphan', days_old=45.0) -> Path:
     d = tmp_path / 'tasks' / name
     d.mkdir(parents=True)
-    (d / 'note.md').write_text('left behind')
+    (d / 'note.md').write_text('left behind', encoding='utf-8')
     _age(d, days_old)
     _age(d / 'note.md', days_old)
     return d
@@ -370,7 +370,7 @@ async def test_an_old_folder_with_one_recent_file_is_kept(cleanup_env):
     orphan = await _orphan(tmp_path, days_old=45)
     deep = orphan / 'scratch'
     deep.mkdir()
-    (deep / 'fresh.log').write_text('written later')
+    (deep / 'fresh.log').write_text('written later', encoding='utf-8')
     _age(orphan, 45)  # the folder itself looks old again
     await _cleanup.cleanup_old_tasks()
     assert orphan.exists()
@@ -393,7 +393,7 @@ async def test_a_folder_with_a_task_row_is_untouched(cleanup_env):
     )
     task_dir = tmp_path / 'tasks' / tid
     task_dir.mkdir(parents=True)
-    (task_dir / 'note.md').write_text('live')
+    (task_dir / 'note.md').write_text('live', encoding='utf-8')
     _age_tree(task_dir, 120)
     await _cleanup.cleanup_old_tasks()
     assert task_dir.exists()
@@ -421,18 +421,20 @@ async def test_a_folder_with_shared_links_is_removed_targets_survive(
     stores = tmp_path / 'stores'
     knowledge.mkdir()
     stores.mkdir()
-    (knowledge / 'K.md').write_text('shared knowledge')
-    (stores / 'S.md').write_text('shared store notes')
+    (knowledge / 'K.md').write_text('shared knowledge', encoding='utf-8')
+    (stores / 'S.md').write_text('shared store notes', encoding='utf-8')
     orphan = tmp_path / 'tasks' / 'orphan'
     orphan.mkdir(parents=True)
-    (orphan / 'note.md').write_text('left behind')
+    (orphan / 'note.md').write_text('left behind', encoding='utf-8')
     (orphan / 'knowledge').symlink_to(knowledge)
     (orphan / 'stores').symlink_to(stores)
     _age_tree(orphan, 45)
     await _cleanup.cleanup_old_tasks()
     assert not orphan.exists()
-    assert (knowledge / 'K.md').read_text() == 'shared knowledge'
-    assert (stores / 'S.md').read_text() == 'shared store notes'
+    assert (knowledge / 'K.md').read_text(
+        encoding='utf-8'
+    ) == 'shared knowledge'
+    assert (stores / 'S.md').read_text(encoding='utf-8') == 'shared store notes'
 
 
 # ── the boot catch-up ───────────────────────────────────────────────

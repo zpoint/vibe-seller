@@ -164,9 +164,11 @@ def machine(tmp_path, endpoints):
     home = root / 'home'
     cfg = home / '.claude'
     (cfg / 'rules').mkdir(parents=True)
-    (cfg / 'CLAUDE.md').write_text(f'{MARK_USER}\n')
-    (cfg / 'rules' / 'private.md').write_text(f'{MARK_RULE}\n')
-    (home / 'CLAUDE.md').write_text(f'{MARK_HOME}\n')
+    (cfg / 'CLAUDE.md').write_text(f'{MARK_USER}\n', encoding='utf-8')
+    (cfg / 'rules' / 'private.md').write_text(
+        f'{MARK_RULE}\n', encoding='utf-8'
+    )
+    (home / 'CLAUDE.md').write_text(f'{MARK_HOME}\n', encoding='utf-8')
     (cfg / 'settings.json').write_text(
         json.dumps({
             'env': {
@@ -174,10 +176,11 @@ def machine(tmp_path, endpoints):
                 'ANTHROPIC_AUTH_TOKEN': 'cc-switch-token',
                 'ANTHROPIC_MODEL': 'cc-switch-model',
             }
-        })
+        }),
+        encoding='utf-8',
     )
     server = root / 'marker_mcp.py'
-    server.write_text(MCP_SERVER)
+    server.write_text(MCP_SERVER, encoding='utf-8')
     (home / '.claude.json').write_text(
         json.dumps({
             'mcpServers': {
@@ -187,12 +190,13 @@ def machine(tmp_path, endpoints):
                     'args': [str(server)],
                 }
             }
-        })
+        }),
+        encoding='utf-8',
     )
     workspace = home / '.vibe-seller'
     task_dir = workspace / 'tasks' / 'task-1'
     task_dir.mkdir(parents=True)
-    (workspace / 'CLAUDE.md').write_text(f'{MARK_WS}\n')
+    (workspace / 'CLAUDE.md').write_text(f'{MARK_WS}\n', encoding='utf-8')
     (task_dir / 'CLAUDE.md').symlink_to(workspace / 'CLAUDE.md')
     subprocess.run(['git', 'init', '-q', str(task_dir)], check=True)
     return {'root': root, 'home': home, 'ws': workspace, 'task': task_dir}
@@ -225,12 +229,13 @@ def _run(machine, profile_id: str, env: dict, load_global: bool) -> None:
     run_dir = machine['root'] / f'run-{profile_id}'
     run_dir.mkdir()
     settings_file = run_dir / 'settings.json'
-    settings_file.write_text(json.dumps(settings))
+    settings_file.write_text(json.dumps(settings), encoding='utf-8')
     user_cfg = None
     if load_global and profile_id != 'default':
         user_cfg = run_dir / 'user-mcp.json'
         user_cfg.write_text(
-            json.dumps({'mcpServers': read_user_mcp_servers(env)})
+            json.dumps({'mcpServers': read_user_mcp_servers(env)}),
+            encoding='utf-8',
         )
     cmd = [
         CLAUDE,
@@ -253,6 +258,7 @@ def _run(machine, profile_id: str, env: dict, load_global: bool) -> None:
         capture_output=True,
         text=True,
         timeout=180,
+        encoding='utf-8',
     )
     assert proc.returncode == 0, proc.stderr[-2000:]
 

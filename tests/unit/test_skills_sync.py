@@ -41,7 +41,7 @@ def _make_source_skill(src_dir: Path, name: str, files: dict):
     skill = src_dir / name
     skill.mkdir(parents=True, exist_ok=True)
     for fname, content in files.items():
-        (skill / fname).write_text(content)
+        (skill / fname).write_text(content, encoding='utf-8')
     return skill
 
 
@@ -65,9 +65,9 @@ async def test_fetch_replaces_builtin_skill_atomically(sync_mgr, tmp_path):
     # Pre-existing dest with a stale file
     dest_skill = sync_mgr._dest_dir / 'my-skill'
     dest_skill.mkdir()
-    (dest_skill / 'SKILL.md').write_text('# v1')
-    (dest_skill / 'script.py').write_text('print("v1")')
-    (dest_skill / 'config.md').write_text('stale')
+    (dest_skill / 'SKILL.md').write_text('# v1', encoding='utf-8')
+    (dest_skill / 'script.py').write_text('print("v1")', encoding='utf-8')
+    (dest_skill / 'config.md').write_text('stale', encoding='utf-8')
     stale_venv = dest_skill / '.venv'
     stale_venv.mkdir()
     (stale_venv / 'bin').mkdir()
@@ -77,7 +77,7 @@ async def test_fetch_replaces_builtin_skill_atomically(sync_mgr, tmp_path):
     venv = tmp_path / '.venv'
     venv.mkdir()
     venv_bin_dir(venv).mkdir()
-    venv_python(venv).write_text('fake')
+    venv_python(venv).write_text('fake', encoding='utf-8')
 
     with (
         patch.object(sync_mgr, '_get_local_source', return_value=src),
@@ -89,8 +89,10 @@ async def test_fetch_replaces_builtin_skill_atomically(sync_mgr, tmp_path):
     assert result['replaced'] == 1
 
     # New files present
-    assert (dest_skill / 'SKILL.md').read_text() == '# v2'
-    assert (dest_skill / 'script.py').read_text() == 'print("v2")'
+    assert (dest_skill / 'SKILL.md').read_text(encoding='utf-8') == '# v2'
+    assert (dest_skill / 'script.py').read_text(
+        encoding='utf-8'
+    ) == 'print("v2")'
     # Stale files gone
     assert not (dest_skill / 'config.md').exists()
     assert not (dest_skill / '.venv').exists()
@@ -113,13 +115,13 @@ async def test_fetch_skips_unchanged_skill(sync_mgr, tmp_path):
 
     dest_skill = sync_mgr._dest_dir / 'my-skill'
     dest_skill.mkdir()
-    (dest_skill / 'SKILL.md').write_text('# same')
-    (dest_skill / 'script.py').write_text('print("same")')
+    (dest_skill / 'SKILL.md').write_text('# same', encoding='utf-8')
+    (dest_skill / 'script.py').write_text('print("same")', encoding='utf-8')
 
     venv = tmp_path / '.venv'
     venv.mkdir()
     venv_bin_dir(venv).mkdir()
-    venv_python(venv).write_text('fake')
+    venv_python(venv).write_text('fake', encoding='utf-8')
 
     with (
         patch.object(sync_mgr, '_get_local_source', return_value=src),
@@ -147,13 +149,13 @@ async def test_fetch_preserves_user_created_skills(sync_mgr, tmp_path):
     # User-created skill in dest
     user_skill = sync_mgr._dest_dir / 'user-skill'
     user_skill.mkdir()
-    (user_skill / 'SKILL.md').write_text('# user created')
-    (user_skill / 'custom.py').write_text('user code')
+    (user_skill / 'SKILL.md').write_text('# user created', encoding='utf-8')
+    (user_skill / 'custom.py').write_text('user code', encoding='utf-8')
 
     venv = tmp_path / '.venv'
     venv.mkdir()
     venv_bin_dir(venv).mkdir()
-    venv_python(venv).write_text('fake')
+    venv_python(venv).write_text('fake', encoding='utf-8')
 
     with (
         patch.object(sync_mgr, '_get_local_source', return_value=src),
@@ -162,8 +164,10 @@ async def test_fetch_preserves_user_created_skills(sync_mgr, tmp_path):
         await sync_mgr.fetch()
 
     # User skill untouched
-    assert (user_skill / 'SKILL.md').read_text() == '# user created'
-    assert (user_skill / 'custom.py').read_text() == 'user code'
+    assert (user_skill / 'SKILL.md').read_text(
+        encoding='utf-8'
+    ) == '# user created'
+    assert (user_skill / 'custom.py').read_text(encoding='utf-8') == 'user code'
 
 
 @pytest.mark.unit
@@ -179,16 +183,16 @@ async def test_fetch_removes_superseded_browser_use_skill(sync_mgr, tmp_path):
     # Stale 0.12 skill + a user skill already in dest.
     stale = sync_mgr._dest_dir / 'browser-use'
     stale.mkdir()
-    (stale / 'SKILL.md').write_text('# 0.12 subcommands')
+    (stale / 'SKILL.md').write_text('# 0.12 subcommands', encoding='utf-8')
     sync_mgr._update_synced_skills(['browser-use'])  # we synced it before
     user_skill = sync_mgr._dest_dir / 'user-skill'
     user_skill.mkdir()
-    (user_skill / 'SKILL.md').write_text('# user')
+    (user_skill / 'SKILL.md').write_text('# user', encoding='utf-8')
 
     venv = tmp_path / '.venv'
     venv.mkdir()
     venv_bin_dir(venv).mkdir()
-    venv_python(venv).write_text('fake')
+    venv_python(venv).write_text('fake', encoding='utf-8')
 
     with (
         patch.object(sync_mgr, '_get_local_source', return_value=src),
@@ -198,7 +202,7 @@ async def test_fetch_removes_superseded_browser_use_skill(sync_mgr, tmp_path):
 
     assert not stale.exists(), 'stale browser-use skill must be removed'
     assert (sync_mgr._dest_dir / 'browser-harness' / 'SKILL.md').exists()
-    assert (user_skill / 'SKILL.md').read_text() == '# user'
+    assert (user_skill / 'SKILL.md').read_text(encoding='utf-8') == '# user'
 
 
 @pytest.mark.unit
@@ -212,7 +216,7 @@ async def test_fetch_keeps_browser_use_when_still_in_source(sync_mgr, tmp_path):
     venv = tmp_path / '.venv'
     venv.mkdir()
     venv_bin_dir(venv).mkdir()
-    venv_python(venv).write_text('fake')
+    venv_python(venv).write_text('fake', encoding='utf-8')
 
     with (
         patch.object(sync_mgr, '_get_local_source', return_value=src),
@@ -239,13 +243,13 @@ async def test_fetch_detects_stale_files_as_changed(sync_mgr, tmp_path):
     # Dest has same SKILL.md but also a stale config.md
     dest_skill = sync_mgr._dest_dir / 'my-skill'
     dest_skill.mkdir()
-    (dest_skill / 'SKILL.md').write_text('# same')
-    (dest_skill / 'config.md').write_text('stale')
+    (dest_skill / 'SKILL.md').write_text('# same', encoding='utf-8')
+    (dest_skill / 'config.md').write_text('stale', encoding='utf-8')
 
     venv = tmp_path / '.venv'
     venv.mkdir()
     venv_bin_dir(venv).mkdir()
-    venv_python(venv).write_text('fake')
+    venv_python(venv).write_text('fake', encoding='utf-8')
 
     with (
         patch.object(sync_mgr, '_get_local_source', return_value=src),
@@ -267,8 +271,8 @@ def test_skill_unchanged_true(tmp_path):
     dest = tmp_path / 'dest'
     src.mkdir()
     dest.mkdir()
-    (src / 'SKILL.md').write_text('same')
-    (dest / 'SKILL.md').write_text('same')
+    (src / 'SKILL.md').write_text('same', encoding='utf-8')
+    (dest / 'SKILL.md').write_text('same', encoding='utf-8')
 
     assert SkillsSyncManager._skill_unchanged(src, dest) is True
 
@@ -280,8 +284,8 @@ def test_skill_unchanged_false_content_differs(tmp_path):
     dest = tmp_path / 'dest'
     src.mkdir()
     dest.mkdir()
-    (src / 'SKILL.md').write_text('v2')
-    (dest / 'SKILL.md').write_text('v1')
+    (src / 'SKILL.md').write_text('v2', encoding='utf-8')
+    (dest / 'SKILL.md').write_text('v1', encoding='utf-8')
 
     assert SkillsSyncManager._skill_unchanged(src, dest) is False
 
@@ -293,9 +297,9 @@ def test_skill_unchanged_false_extra_dest_file(tmp_path):
     dest = tmp_path / 'dest'
     src.mkdir()
     dest.mkdir()
-    (src / 'SKILL.md').write_text('same')
-    (dest / 'SKILL.md').write_text('same')
-    (dest / 'config.md').write_text('stale')
+    (src / 'SKILL.md').write_text('same', encoding='utf-8')
+    (dest / 'SKILL.md').write_text('same', encoding='utf-8')
+    (dest / 'config.md').write_text('stale', encoding='utf-8')
 
     assert SkillsSyncManager._skill_unchanged(src, dest) is False
 
@@ -307,11 +311,11 @@ def test_skill_unchanged_false_stale_venv(tmp_path):
     dest = tmp_path / 'dest'
     src.mkdir()
     dest.mkdir()
-    (src / 'SKILL.md').write_text('same')
-    (dest / 'SKILL.md').write_text('same')
+    (src / 'SKILL.md').write_text('same', encoding='utf-8')
+    (dest / 'SKILL.md').write_text('same', encoding='utf-8')
     venv = dest / '.venv'
     venv.mkdir()
-    (venv / 'pyvenv.cfg').write_text('fake')
+    (venv / 'pyvenv.cfg').write_text('fake', encoding='utf-8')
 
     assert SkillsSyncManager._skill_unchanged(src, dest) is False
 
@@ -323,8 +327,8 @@ def test_skill_unchanged_false_empty_stale_dir(tmp_path):
     dest = tmp_path / 'dest'
     src.mkdir()
     dest.mkdir()
-    (src / 'SKILL.md').write_text('same')
-    (dest / 'SKILL.md').write_text('same')
+    (src / 'SKILL.md').write_text('same', encoding='utf-8')
+    (dest / 'SKILL.md').write_text('same', encoding='utf-8')
     (dest / '__pycache__').mkdir()  # empty stale dir
 
     assert SkillsSyncManager._skill_unchanged(src, dest) is False
@@ -343,7 +347,7 @@ async def test_fetch_uses_unique_temp_dirs(sync_mgr, tmp_path):
     venv = tmp_path / '.venv'
     venv.mkdir()
     venv_bin_dir(venv).mkdir()
-    venv_python(venv).write_text('fake')
+    venv_python(venv).write_text('fake', encoding='utf-8')
 
     with (
         patch.object(sync_mgr, '_get_local_source', return_value=src),
@@ -374,14 +378,14 @@ async def test_fetch_handles_symlink_dest(sync_mgr, tmp_path):
     # Create a real directory and symlink to it
     real_dir = tmp_path / 'real_target'
     real_dir.mkdir()
-    (real_dir / 'important.txt').write_text('keep me')
+    (real_dir / 'important.txt').write_text('keep me', encoding='utf-8')
     link = sync_mgr._dest_dir / 'my-skill'
     link.symlink_to(real_dir)
 
     venv = tmp_path / '.venv'
     venv.mkdir()
     venv_bin_dir(venv).mkdir()
-    venv_python(venv).write_text('fake')
+    venv_python(venv).write_text('fake', encoding='utf-8')
 
     with (
         patch.object(sync_mgr, '_get_local_source', return_value=src),
@@ -392,7 +396,9 @@ async def test_fetch_handles_symlink_dest(sync_mgr, tmp_path):
     # Symlink removed, real dir untouched
     assert not link.is_symlink()
     assert (real_dir / 'important.txt').exists()
-    assert (sync_mgr._dest_dir / 'my-skill' / 'SKILL.md').read_text() == '# new'
+    assert (sync_mgr._dest_dir / 'my-skill' / 'SKILL.md').read_text(
+        encoding='utf-8'
+    ) == '# new'
 
 
 # ── synced_skills from source ───────────────────────────
@@ -407,12 +413,12 @@ async def test_synced_skills_derived_from_source(sync_mgr, tmp_path):
 
     user_skill = sync_mgr._dest_dir / 'user-skill'
     user_skill.mkdir()
-    (user_skill / 'SKILL.md').write_text('# user')
+    (user_skill / 'SKILL.md').write_text('# user', encoding='utf-8')
 
     venv = tmp_path / '.venv'
     venv.mkdir()
     venv_bin_dir(venv).mkdir()
-    venv_python(venv).write_text('fake')
+    venv_python(venv).write_text('fake', encoding='utf-8')
 
     meta_path = sync_mgr._dest_dir / '.sync_meta.json'
     with (
@@ -421,7 +427,7 @@ async def test_synced_skills_derived_from_source(sync_mgr, tmp_path):
     ):
         await sync_mgr.fetch()
 
-    meta = json.loads(meta_path.read_text())
+    meta = json.loads(meta_path.read_text(encoding='utf-8'))
     assert 'builtin-skill' in meta['synced_skills']
     # user-skill may or may not be there from prior writes,
     # but the key point: it's not erroneously added
@@ -446,12 +452,12 @@ async def test_boot_sync_drops_a_skill_the_package_no_longer_ships(
     """
     src = tmp_path / 'source_skills'
     (src / 'still-shipped').mkdir(parents=True)
-    (src / 'still-shipped' / 'SKILL.md').write_text('v2')
+    (src / 'still-shipped' / 'SKILL.md').write_text('v2', encoding='utf-8')
     monkeypatch.setattr(type(sync_mgr), '_get_source_dirs', lambda self: [src])
     dest = sync_mgr._dest_dir
     for name in ('still-shipped', 'dropped-001'):
         (dest / name).mkdir(parents=True)
-        (dest / name / 'SKILL.md').write_text('v1')
+        (dest / name / 'SKILL.md').write_text('v1', encoding='utf-8')
     sync_mgr._update_sync_meta(
         lambda m: m.update({
             'synced_skills': ['still-shipped', 'dropped-001'],
@@ -478,7 +484,7 @@ async def test_boot_sync_refuses_to_drop_most_of_the_tree(
     dest = sync_mgr._dest_dir
     for i in range(4):
         (dest / f'dropped-{i}').mkdir(parents=True)
-        (dest / f'dropped-{i}' / 'SKILL.md').write_text('v1')
+        (dest / f'dropped-{i}' / 'SKILL.md').write_text('v1', encoding='utf-8')
     sync_mgr._update_sync_meta(
         lambda m: m.update({
             'synced_skills': [f'dropped-{i}' for i in range(4)],

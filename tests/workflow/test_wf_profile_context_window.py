@@ -46,7 +46,7 @@ async def test_create_without_window_is_refused(
     assert W in r.json()['detail']
     assert 'relay-model-x' in r.json()['detail']
     assert not isolated_profiles.exists() or 'relay' not in json.loads(
-        isolated_profiles.read_text()
+        isolated_profiles.read_text(encoding='utf-8')
     ).get('profiles', {})
 
 
@@ -78,7 +78,9 @@ async def test_update_cannot_drop_the_window(admin_client, isolated_profiles):
 
     r = await admin_client.put('/api/profiles/relay', json={'env': RELAY})
     assert r.status_code == 400
-    stored = json.loads(isolated_profiles.read_text())['profiles']['relay']
+    stored = json.loads(isolated_profiles.read_text(encoding='utf-8'))[
+        'profiles'
+    ]['relay']
     assert stored['env'][W] == '200000'
 
 
@@ -93,7 +95,8 @@ async def test_list_flags_a_stored_profile_without_window(
                 'relay': {'name': 'Relay', 'env': RELAY},
                 'mm': {'name': 'MiniMax', 'env': {**MINIMAX, W: '1000000'}},
             }
-        })
+        }),
+        encoding='utf-8',
     )
     r = await admin_client.get('/api/profiles')
     flags = {p['id']: p['context_window_missing'] for p in r.json()['profiles']}

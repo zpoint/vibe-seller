@@ -21,7 +21,7 @@ pytestmark = pytest.mark.unit
 def _make_skill(root, slug: str) -> None:
     skill_dir = root / '.claude' / 'skills' / slug
     skill_dir.mkdir(parents=True)
-    (skill_dir / 'SKILL.md').write_text(f'# {slug}')
+    (skill_dir / 'SKILL.md').write_text(f'# {slug}', encoding='utf-8')
 
 
 async def test_skill_delete_waits_for_the_tree_lock(tmp_path):

@@ -56,7 +56,9 @@ def env(monkeypatch, tmp_path):
 
 def _use_cli(env, tmp_path: Path, body: str) -> None:
     script = tmp_path / 'claude'
-    script.write_text(f'#!{sys.executable}\nimport sys, time\n{body}\n')
+    script.write_text(
+        f'#!{sys.executable}\nimport sys, time\n{body}\n', encoding='utf-8'
+    )
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
     env.setattr(ai_readiness, 'resolve_claude_binary', lambda: str(script))
 
@@ -227,12 +229,14 @@ async def test_hung_cli_is_killed(env, tmp_path):
     # pid). The timeout leaves room for the spawn under a loaded run.
     pidfile = tmp_path / 'pid'
     binary = tmp_path / 'claude'
-    binary.write_text(f'#!/bin/sh\necho $$ > {pidfile}\nexec sleep 60\n')
+    binary.write_text(
+        f'#!/bin/sh\necho $$ > {pidfile}\nexec sleep 60\n', encoding='utf-8'
+    )
     binary.chmod(binary.stat().st_mode | stat.S_IEXEC)
     env.setattr(ai_readiness, 'resolve_claude_binary', lambda: str(binary))
     env.setattr(ai_readiness, 'PROBE_TIMEOUT_S', 3.0)
     assert await _after_startup_check() is False
-    pid = int(pidfile.read_text())
+    pid = int(pidfile.read_text(encoding='utf-8'))
     with pytest.raises(ProcessLookupError):
         os.kill(pid, 0)
 

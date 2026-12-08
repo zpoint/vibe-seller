@@ -49,13 +49,15 @@ def _mgr(tmp_path, synced=None):
     (root / '.git').mkdir()
     if synced:
         (skills_dir / '.sync_meta.json').write_text(
-            json.dumps({'synced_skills': synced})
+            json.dumps({'synced_skills': synced}), encoding='utf-8'
         )
     return WorkspaceManager(root), skills_dir
 
 
 def _read_lock(skills_dir):
-    return json.loads((skills_dir / 'skills.lock.json').read_text())
+    return json.loads(
+        (skills_dir / 'skills.lock.json').read_text(encoding='utf-8')
+    )
 
 
 class TestCreateSkillHasNoCollisionRules:
@@ -71,11 +73,14 @@ class TestCreateSkillHasNoCollisionRules:
         builtin.mkdir()
         (builtin / 'SKILL.md').write_text(
             '---\nname: browser-harness\ndescription: real\n---\n'
-            'REAL CLI REFERENCE\n'
+            'REAL CLI REFERENCE\n',
+            encoding='utf-8',
         )
         with pytest.raises(ValueError, match='built-in'):
             await mgr.create_skill('Browser Harness')
-        assert 'REAL CLI REFERENCE' in (builtin / 'SKILL.md').read_text()
+        assert 'REAL CLI REFERENCE' in (builtin / 'SKILL.md').read_text(
+            encoding='utf-8'
+        )
 
     async def test_create_refuses_an_existing_user_skill(self, tmp_path):
         """The import flow made wholesale replacement of an existing
@@ -85,12 +90,14 @@ class TestCreateSkillHasNoCollisionRules:
         bypassed through another door."""
         mgr, skills_dir = _mgr(tmp_path)
         await mgr.create_skill('revenue-report', description='first')
-        hand_written = (skills_dir / 'revenue-report' / 'SKILL.md').read_text()
+        hand_written = (skills_dir / 'revenue-report' / 'SKILL.md').read_text(
+            encoding='utf-8'
+        )
         with pytest.raises(ValueError, match='exists'):
             await mgr.create_skill('Revenue Report')  # same slug!
-        assert (
-            skills_dir / 'revenue-report' / 'SKILL.md'
-        ).read_text() == hand_written
+        assert (skills_dir / 'revenue-report' / 'SKILL.md').read_text(
+            encoding='utf-8'
+        ) == hand_written
 
     async def test_create_rejects_a_name_that_slugifies_to_empty(
         self, tmp_path
@@ -117,7 +124,9 @@ class TestDeleteSkillRefusesOnlyUnderscores:
         mgr, skills_dir = _mgr(tmp_path, synced=['browser-harness'])
         builtin = skills_dir / 'browser-harness'
         builtin.mkdir()
-        (builtin / 'SKILL.md').write_text('REAL CLI REFERENCE')
+        (builtin / 'SKILL.md').write_text(
+            'REAL CLI REFERENCE', encoding='utf-8'
+        )
         with pytest.raises(ValueError, match='built-in'):
             await mgr.delete_skill('browser-harness')
         assert builtin.is_dir()
@@ -145,7 +154,8 @@ class TestSyncTakeoverKeepsLyingLockfile:
         pkg.mkdir(parents=True)
         (pkg / 'SKILL.md').write_text(
             '---\nname: gap-skill\ndescription: maintainer now\n---\n'
-            'MAINTAINER TREE\n'
+            'MAINTAINER TREE\n',
+            encoding='utf-8',
         )
         sync_mgr = SkillsSyncManager()
         sync_mgr._dest_dir = skills_dir
@@ -153,7 +163,9 @@ class TestSyncTakeoverKeepsLyingLockfile:
 
         await sync_mgr.fetch()
 
-        assert (skills_dir / 'gap-skill' / 'SKILL.md').read_text() == (
+        assert (skills_dir / 'gap-skill' / 'SKILL.md').read_text(
+            encoding='utf-8'
+        ) == (
             '---\nname: gap-skill\ndescription: maintainer now\n---\n'
             'MAINTAINER TREE\n'
         ), 'the swap itself'

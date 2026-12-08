@@ -86,7 +86,7 @@ class TestBuildHistoryPrompt:
     def test_includes_mandatory_file_reference(self, tmp_path):
         msgs = _make_messages(3)
         f = tmp_path / 'history.json'
-        f.write_text('[]')
+        f.write_text('[]', encoding='utf-8')
 
         result = build_history_prompt(msgs, f)
         assert 'MUST read this file' in result
@@ -96,7 +96,7 @@ class TestBuildHistoryPrompt:
     def test_includes_only_last_n_messages(self, tmp_path):
         msgs = _make_messages(10)
         f = tmp_path / 'history.json'
-        f.write_text('[]')
+        f.write_text('[]', encoding='utf-8')
 
         result = build_history_prompt(msgs, f, recent_count=5)
 
@@ -125,7 +125,7 @@ class TestBuildHistoryPrompt:
     def test_shows_count_when_truncated(self, tmp_path):
         msgs = _make_messages(10)
         f = tmp_path / 'history.json'
-        f.write_text('[]')
+        f.write_text('[]', encoding='utf-8')
 
         result = build_history_prompt(msgs, f, recent_count=3)
         assert 'last 3 of 10' in result

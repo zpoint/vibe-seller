@@ -169,12 +169,12 @@ def test_windows_install_dir_needs_the_tray(tmp_path, monkeypatch):
     venv = tmp_path / '.venv'
     monkeypatch.setattr(sys, 'prefix', str(venv))
     assert login_autostart.windows_install_dir() is None
-    (tmp_path / 'tray.py').write_text('')
+    (tmp_path / 'tray.py').write_text('', encoding='utf-8')
     assert login_autostart.windows_install_dir() == tmp_path
 
 
 def test_windows_install_dir_env_override(tmp_path, monkeypatch):
-    (tmp_path / 'tray.py').write_text('')
+    (tmp_path / 'tray.py').write_text('', encoding='utf-8')
     monkeypatch.setenv('VIBE_SELLER_HOME', str(tmp_path))
     monkeypatch.setattr(sys, 'prefix', '/nowhere/.venv')
     assert login_autostart.windows_install_dir() == tmp_path
@@ -201,7 +201,7 @@ class FakeSwitch:
 
 @pytest.fixture
 def windows(tmp_path, monkeypatch):
-    (tmp_path / 'tray.py').write_text('')
+    (tmp_path / 'tray.py').write_text('', encoding='utf-8')
     monkeypatch.setenv('VIBE_SELLER_HOME', str(tmp_path))
     monkeypatch.setattr(sys, 'platform', 'win32')
     monkeypatch.setattr(windows_autostart, 'AutoStart', FakeSwitch)

@@ -154,13 +154,15 @@ async def kill_tree(proc) -> None:
     """Kill the child AND its descendants — an install child can spawn
     helpers (a fake uv spawning a grandchild in tests; real helpers on
     Windows), and killing only the leader orphans them holding the
-    venv's file lock. Uses the codebase's Windows tree-kill
-    (``taskkill /F /T``); psutil-kill children-then-leader elsewhere.
-    Never raises."""
+    venv's file lock. On Windows the tree-kill goes through
+    ``taskkill /F /T`` (the codebase's Windows path), then the psutil
+    sweep runs EVERYWHERE as the backstop: taskkill is best-effort, a
+    failed or partial taskkill must not leave the leader alive, and
+    the leader kill is what a caller's own wait (``communicate()``)
+    observes. Never raises."""
     try:
         if IS_WINDOWS:
             await taskkill_tree(proc.pid)
-            return
         kids: list[psutil.Process] = []
         with contextlib.suppress(
             psutil.NoSuchProcess, psutil.AccessDenied, ValueError

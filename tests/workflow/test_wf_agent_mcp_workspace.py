@@ -86,9 +86,13 @@ class TestWorkspaceFile:
         self, admin_client, install_fake_agent, mock_workspace
     ):
         (mock_workspace.root / 'knowledge').mkdir(exist_ok=True)
-        (mock_workspace.root / 'knowledge' / 'catalog.md').write_text('notes')
+        (mock_workspace.root / 'knowledge' / 'catalog.md').write_text(
+            'notes', encoding='utf-8'
+        )
         (mock_workspace.root / 'tasks').mkdir(exist_ok=True)
-        (mock_workspace.root / 'tasks' / 't1.md').write_text('task file')
+        (mock_workspace.root / 'tasks' / 't1.md').write_text(
+            'task file', encoding='utf-8'
+        )
 
         # No action: the dispatcher rejects it before the tool runs.
         missing = await rpc(
@@ -121,7 +125,7 @@ class TestWorkspaceFile:
     ):
         (mock_workspace.root / 'stores' / 'acme').mkdir(parents=True)
         (mock_workspace.root / 'stores' / 'acme' / 'notes.md').write_text(
-            'old notes'
+            'old notes', encoding='utf-8'
         )
 
         written, envelope = await call_tool(
@@ -137,9 +141,9 @@ class TestWorkspaceFile:
         assert written['status'] == 'ok'
         # The write went through the manager (the route's own guard
         # and commit), not around it.
-        assert (
-            mock_workspace.root / 'stores' / 'acme' / 'notes.md'
-        ).read_text() == 'new notes'
+        assert (mock_workspace.root / 'stores' / 'acme' / 'notes.md').read_text(
+            encoding='utf-8'
+        ) == 'new notes'
 
         read, _ = await call_tool(
             admin_client,
@@ -147,13 +151,18 @@ class TestWorkspaceFile:
             {'action': 'read', 'path': 'stores/acme/notes.md'},
         )
         assert read['content'] == 'new notes'
-        assert read['truncated'] is False
+        # The M6 paging contract: a whole file in one page says so
+        # (no next_offset), instead of the old `truncated` flag.
+        assert read['next_offset'] is None
+        assert read['total_chars'] == len('new notes')
 
     async def test_delete_removes_the_file(
         self, admin_client, install_fake_agent, mock_workspace
     ):
         (mock_workspace.root / 'knowledge').mkdir(exist_ok=True)
-        (mock_workspace.root / 'knowledge' / 'scratch.md').write_text('x')
+        (mock_workspace.root / 'knowledge' / 'scratch.md').write_text(
+            'x', encoding='utf-8'
+        )
         deleted, envelope = await call_tool(
             admin_client,
             'workspace_file',
@@ -168,7 +177,7 @@ class TestWorkspaceFile:
     ):
         (mock_workspace.root / 'knowledge').mkdir(exist_ok=True)
         target = mock_workspace.root / 'knowledge' / 'catalog.md'
-        target.write_text('v1')
+        target.write_text('v1', encoding='utf-8')
 
         history, _ = await call_tool(
             admin_client,
@@ -256,9 +265,13 @@ class TestWorkspaceFile:
         # Real files outside the editable roots — the tool must refuse
         # them even though the manager's own guard would allow them
         # (the workspace ROOT is its boundary, not the edit roots).
-        (mock_workspace.root / 'CLAUDE.md').write_text('instructions')
+        (mock_workspace.root / 'CLAUDE.md').write_text(
+            'instructions', encoding='utf-8'
+        )
         (mock_workspace.root / 'tasks').mkdir(exist_ok=True)
-        (mock_workspace.root / 'tasks' / 't.md').write_text('task')
+        (mock_workspace.root / 'tasks' / 't.md').write_text(
+            'task', encoding='utf-8'
+        )
 
         for bad in (
             'CLAUDE.md',
@@ -310,7 +323,9 @@ class TestWorkspaceFile:
     ):
         """No workspace route restricts by role — parity for members."""
         (mock_workspace.root / 'knowledge').mkdir(exist_ok=True)
-        (mock_workspace.root / 'knowledge' / 'shared.md').write_text('shared')
+        (mock_workspace.root / 'knowledge' / 'shared.md').write_text(
+            'shared', encoding='utf-8'
+        )
         read, envelope = await call_tool(
             member_client,
             'workspace_file',
@@ -484,7 +499,9 @@ class TestManageSkill:
             'action': 'created',
         }
         skill_dir = mock_workspace.root / '.claude' / 'skills' / 'listing-add'
-        assert (skill_dir / 'references' / 'n.md').read_text() == '# n'
+        assert (skill_dir / 'references' / 'n.md').read_text(
+            encoding='utf-8'
+        ) == '# n'
         assert (skill_dir / 'assets' / 'template.png').read_bytes() == png
         assert os.stat(skill_dir / 'scripts' / 'run.sh').st_mode & 0o111, (
             'executables must land with the executable bit'
@@ -538,8 +555,14 @@ class TestManageSkill:
         assert 'already exists' in message
         assert 'overwrite=true' in message
         skill_dir = mock_workspace.root / '.claude' / 'skills' / 'mine'
-        assert (skill_dir / 'hand-made.md').read_text() == 'work'
-        assert (skill_dir / 'SKILL.md').read_text().endswith('# v1\n')
+        assert (skill_dir / 'hand-made.md').read_text(
+            encoding='utf-8'
+        ) == 'work'
+        assert (
+            (skill_dir / 'SKILL.md')
+            .read_text(encoding='utf-8')
+            .endswith('# v1\n')
+        )
 
         allowed, ok_env = await call_tool(
             admin_client,
@@ -553,4 +576,4 @@ class TestManageSkill:
         )
         assert ok_env['isError'] is False, allowed
         assert not (skill_dir / 'hand-made.md').exists()
-        assert (skill_dir / 'new.md').read_text() == 'y'
+        assert (skill_dir / 'new.md').read_text(encoding='utf-8') == 'y'

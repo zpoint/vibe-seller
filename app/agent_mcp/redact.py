@@ -60,11 +60,14 @@ The write path is untouched: an action that ACCEPTS a secret
 route; only results going back out are masked.
 """
 
+from pathlib import Path
 import re
+from typing import NamedTuple
 
 from pydantic import BaseModel
 
 from app.agent_mcp.support import ToolError
+from app.config import VIBE_SELLER_DIR
 
 # Substring pattern on the lowercased field name. Substring, not
 # word-boundary: ``encrypted_password`` and ``client_secret_enc``
@@ -181,6 +184,289 @@ def is_secret_env_key(name: str) -> bool:
 # The dict-valued argument/result whose KEYS are env-var names and so
 # are classified with :func:`is_secret_env_key` instead.
 _ENV_KEY = 'env'
+
+
+# ── host-path rewriting — the OTHER outbound guarantee ─────────
+#
+# A transcript, task result, notice or error text that quotes an
+# absolute server path teaches an external agent where this machine
+# keeps its files (M5: agents read their task's workspace straight
+# off disk once ``get_task_log`` showed them
+# ``~/.vibe-seller-…/tasks/<id>/``). One pass, at the same dispatcher
+# chokepoint as the secret mask, rewrites those prefixes to
+# workspace-relative / ``~``-relative forms.
+#
+# NOT rewritten: the top-level ``content``/``blob`` of a FILE READ —
+# the bytes the caller asked for are data, not metadata, and silently
+# editing them would change what the user asked to read (pinned by a
+# byte-identical unit test). Nested ``content`` keys (transcript
+# messages, chat messages) are metadata and ARE rewritten.
+
+#: Top-level result keys that carry a file's raw text/bytes.
+RAW_FILE_KEYS = ('content', 'blob')
+
+#: Field names whose values are machine-readable PATHS the tool's
+#: contract tells the caller to use (``db_path`` in
+#: ``manage_email_account``'s ``info_by_store``: the mail-DB location
+#: the query notes reference, and the value tests verify against the
+#: real location). The rewriter targets PROSE — paths quoted
+#: incidentally in transcripts, results and error texts — not a path
+#: a tool deliberately serves as data; rewriting that would corrupt
+#: the tool's own output. Classified by name, like the secret sets.
+PATH_VALUE_KEYS = frozenset({'db_path'})
+
+
+def _is_windows_shaped(path: str) -> bool:
+    """A drive-letter or backslash path — judged from the string, not
+    the host OS, so tests can inject Windows-shaped pairs anywhere."""
+    return '\\' in path or bool(re.match(r'[A-Za-z]:[\\/]', path))
+
+
+def _segments(path: str) -> list[str]:
+    return [part for part in re.split(r'[\\/]+', path) if part]
+
+
+def _workspace_label(workspace: str, home: str) -> str:
+    """The bare-workspace replacement: THIS install's home, as a
+    ``~``-relative label.
+
+    Never a hardcoded ``'~/.vibe-seller'``: that named whatever
+    directory happened to sit at the default location — on a machine
+    with several installs it pointed an agent at the wrong, REAL one.
+    Separator-agnostic string math (not ``Path.relative_to``, which
+    judges separators by the HOST OS and so cannot compare a
+    Windows-shaped pair on macOS — tests inject exactly those).
+    """
+    ws = _segments(workspace)
+    hm = _segments(home)
+    if _is_windows_shaped(workspace):
+        # A Windows path is case-insensitive: ``c:\users\u`` is home.
+        under_home = [s.lower() for s in ws[: len(hm)]] == [
+            s.lower() for s in hm
+        ]
+    else:
+        under_home = ws[: len(hm)] == hm
+    if under_home and len(ws) > len(hm):
+        return '~/' + '/'.join(ws[len(hm) :])
+    # Not under the user's home (a CI temp dir, a dedicated volume):
+    # a label from the directory's own name. It matches no real
+    # directory under ``~`` — test homes carry unique suffixes — it
+    # only says "the server's workspace home".
+    return '~/' + (ws[-1] if ws else '')
+
+
+# One separator in Windows-shaped text: a forward slash, or a RUN of
+# backslashes — one in prose (``C:\Users\u``), two inside a
+# JSON-escaped tool-call record (``C:\\Users\\u``), four when that
+# record is escaped again.
+_WINDOWS_SEP = r'(?:\\+|/)'
+
+# A bare prefix matches only where a path could actually end: not
+# followed by a name character. Word chars, dots and hyphens continue
+# a path segment (``xavier``, ``-e2e``); everything else — end of
+# string, a separator, whitespace, quotes, punctuation — is a
+# boundary. Applies to every spelling: the M6 boundary rule.
+_BARE_BOUNDARY = re.compile(r'(?![\w.\-])')
+
+# What continues a path after a matched prefix: any run without
+# whitespace or quotes. (A path with SPACES ends the run early and its
+# tail keeps its original separators — cosmetic only; the host
+# prefix, the leak, is already gone.)
+_TAIL_RUN = re.compile(r'[^\s"\'`]*')
+
+
+class _Base(NamedTuple):
+    """One directory to rewrite, in every spelling it can take."""
+
+    pattern: re.Pattern
+    #: Cheap pre-check — the last segment, lowercased when Windows.
+    needle: str
+    windows: bool
+    #: What replaces ``<base><sep>`` (the tail follows it).
+    terminated_repl: str
+    #: What replaces a bare ``<base>`` at a path boundary.
+    bare_repl: str
+
+
+def _base(path: str, terminated_repl: str, bare_repl: str) -> _Base | None:
+    """The matcher for *path* in every spelling it can take in text.
+
+    A POSIX path has one spelling. A Windows path has many, and one
+    transcript carries several: separators may be ``\\``, a JSON-escaped
+    ``\\\\`` or ``/``, in any mix (``str(Path)`` joined with a ``/``
+    tail); the drive may read ``C:``, ``c:`` or a POSIX view of it —
+    ``/c`` (Git Bash, which the Bash tool runs on Windows), ``/mnt/c``
+    (WSL), ``/cygdrive/c``; and the file system ignores case. So the
+    matcher is built from the path's SEGMENTS, not from a list of
+    literal spellings that a new shape slips past.
+    """
+    segments = _segments(path)
+    windows = _is_windows_shaped(path)
+    if windows:
+        head = ''
+        drive = re.fullmatch(r'([A-Za-z]):', segments[0]) if segments else None
+        if drive:
+            letter = drive.group(1)
+            # The POSIX views must start a path — ``/c`` inside
+            # ``/abc/c/Users`` is not the C: drive.
+            head = rf'(?:{letter}:|(?<![\w.\-])(?:/mnt|/cygdrive)?/{letter})'
+            segments = segments[1:]
+        sep, flags = _WINDOWS_SEP, re.IGNORECASE
+    else:
+        head, sep, flags = '', '/', 0
+    if not segments:
+        return None  # a bare root names no directory worth hiding
+    body = head + ''.join(sep + re.escape(part) for part in segments)
+    needle = segments[-1].lower() if windows else segments[-1]
+    return _Base(
+        re.compile(body, flags), needle, windows, terminated_repl, bare_repl
+    )
+
+
+def _separator_width(prefix: str) -> int:
+    """The backslash run this spelling separates with (0 = ``/``)."""
+    return max((len(run) for run in re.findall(r'\\+', prefix)), default=0)
+
+
+def _terminator(text: str, end: int, width: int) -> int:
+    """Length of the separator that continues the path at *end*.
+
+    A ``/`` always continues it (``str(Path)`` + ``'/tasks/x'``). A
+    backslash run continues it only at the prefix's own width: inside
+    a JSON-escaped record (width 2) a SINGLE backslash is an escape
+    (``\\n``, ``\\"``), not a separator.
+    """
+    if text.startswith('/', end):
+        return 1
+    if width and re.match(rf'\\{{{width}}}(?!\\)', text[end : end + width + 1]):
+        return width
+    return 0
+
+
+def _normalise_tail(tail: str, width: int) -> str:
+    """One separator convention (``/``) inside a rewritten tail: the
+    backslash runs of the prefix's own width; an escape stays."""
+    if not width:
+        return tail
+    return re.sub(rf'(?<!\\)\\{{{width}}}(?!\\)', '/', tail)
+
+
+# Compiled bases, keyed by the (workspace, home) pair they were built
+# for. The pair is read per call (a cached TABLE would freeze whatever
+# install imported the module first); only the compilation is
+# memoised.
+_RULE_CACHE: dict[tuple[str, str], tuple[_Base, ...]] = {}
+
+
+def _rewrite_rules(workspace: str, home: str) -> tuple[_Base, ...]:
+    """The bases for one (workspace, home) pair — the workspace FIRST:
+    its path starts with the home path, so a home rewrite run first
+    would eat the workspace prefix and leave a hybrid of both labels."""
+    key = (workspace, home)
+    cached = _RULE_CACHE.get(key)
+    if cached is None:
+        bases = (
+            _base(workspace, '', _workspace_label(workspace, home)),
+            _base(home, '~/', '~'),
+        )
+        cached = tuple(base for base in bases if base is not None)
+        _RULE_CACHE[key] = cached
+    return cached
+
+
+def _rewrite_base(text: str, base: _Base) -> str:
+    """*text* with every spelling of one base rewritten."""
+    if base.needle not in (text.lower() if base.windows else text):
+        return text
+    out = []
+    position = 0
+    for match in base.pattern.finditer(text):
+        if match.start() < position:
+            continue  # inside a tail already consumed
+        end = match.end()
+        width = _separator_width(match.group(0))
+        out.append(text[position : match.start()])
+        step = _terminator(text, end, width)
+        if step:
+            tail = _TAIL_RUN.match(text, end + step).group(0)
+            out.append(base.terminated_repl + _normalise_tail(tail, width))
+            position = end + step + len(tail)
+        elif _BARE_BOUNDARY.match(text, end):
+            out.append(base.bare_repl)
+            position = end
+        else:
+            # A longer name sharing the prefix — another directory.
+            out.append(match.group(0))
+            position = end
+    out.append(text[position:])
+    return ''.join(out)
+
+
+def _rewritten_text(text: str, rules: tuple[_Base, ...]) -> str:
+    for base in rules:
+        text = _rewrite_base(text, base)
+    return text
+
+
+def _default_rules() -> tuple:
+    """The rules for THIS process's workspace and home (per call:
+    tests set VIBE_HOME per process and a module-level table would
+    freeze whatever install imported the module first; only the regex
+    compilation is cached, by pair)."""
+    return _rewrite_rules(str(VIBE_SELLER_DIR), str(Path.home()))
+
+
+def _rewrite_with(value, rules: tuple, *, _depth: int = 0):
+    """The rewrite walk for one rule set (see rewrite_host_paths)."""
+    if isinstance(value, dict):
+        out = {}
+        for key, item in value.items():
+            if _depth == 0 and key in RAW_FILE_KEYS:
+                out[key] = item
+            elif isinstance(key, str) and key in PATH_VALUE_KEYS:
+                # A machine-readable path the tool serves as data —
+                # see PATH_VALUE_KEYS.
+                out[key] = item
+            else:
+                out[key] = _rewrite_with(item, rules, _depth=_depth + 1)
+        return out
+    if isinstance(value, list | tuple):
+        return [_rewrite_with(item, rules, _depth=_depth + 1) for item in value]
+    if isinstance(value, str):
+        return _rewritten_text(value, rules)
+    return value
+
+
+def host_path_rewriter(workspace: str, home: str):
+    """A :func:`rewrite_host_paths` for ONE (workspace, home) pair.
+
+    The served path rewrites with the process's own directories; this
+    builder exists so tests can inject Windows-shaped pairs
+    (``C:\\Users\\u\\.vibe-seller`` and friends) and pin the
+    separator/escape variants on any host OS.
+    """
+    rules = _rewrite_rules(workspace, home)
+    return lambda value: _rewrite_with(value, rules)
+
+
+def rewrite_host_paths(value, *, _depth: int = 0):
+    """A copy of *value* with absolute host paths made relative.
+
+    Walks dicts, lists and strings recursively; the input is never
+    mutated. The workspace root (``<VIBE_HOME>/``) is stripped to a
+    workspace-relative path, the user's home to ``~/`` — so
+    ``/Users/who/.vibe-seller/tasks/<id>/x.md`` reads back as
+    ``tasks/<id>/x.md`` and nothing an external agent could turn
+    into local disk access survives. Every spelling of those
+    prefixes is matched (see :func:`_base`: any separator mix, the
+    drive's POSIX views, any case on Windows), rewritten tails are
+    normalised to ``/``, and the bare forms keep the boundary rule
+    (a longer name sharing the prefix is a different directory, left
+    alone). At the TOP level of a result, :data:`RAW_FILE_KEYS` are
+    passed through untouched (see above); anywhere in the tree,
+    :data:`PATH_VALUE_KEYS` are (a path a tool serves as data).
+    """
+    return _rewrite_with(value, _default_rules())
 
 
 def mask_secret(value):

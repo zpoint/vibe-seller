@@ -1,20 +1,93 @@
-"""The ``create_task`` tool, split out of ``tools_tasks.py`` when
-attachments pushed that module past the repo's 800-line limit. The
-contract is documented in ``tools.py``; what is special to this tool
-— the attachment flow — is documented inline below.
+"""The ``create_task`` tool and the ``upload_file`` staging tool,
+split out of ``tools_tasks.py`` when attachments pushed that module
+past the repo's 800-line limit. The contract is documented in
+``tools.py``; what is special to these tools — the attachment flow,
+base64 or presigned — is documented inline below.
 """
 
-from app.agent_mcp.files import as_upload_file, decode_upload
+from app import attachment_uploads
+from app.agent_mcp.files import (
+    as_upload_file,
+    consume_upload_files,
+    decode_upload,
+)
 from app.agent_mcp.registry import schema, tool
 from app.agent_mcp.support import (
     McpContext,
     ToolError,
     call_route,
     guidance_for,
+    require,
 )
 from app.models.task import Task
 from app.routers import attachments as attachments_route, tasks as tasks_route
 from app.schemas.task import TaskCreate
+
+
+@tool(
+    'upload_file',
+    'Stage a file for a task or a message WITHOUT passing its bytes '
+    'through the model. Returns a short-lived SIGNED put_url your '
+    'shell can upload to with no token, plus an upload_id you then '
+    'pass in create_task or send_message as attachment_uploads. '
+    'PREFERRED over base64 attachments whenever you have a shell: a '
+    'model hand-copying base64 corrupts files. size must be the '
+    "file's exact byte size — it is part of the signature, and a PUT "
+    'whose body does not match it is refused. One PUT per URL; it '
+    'expires (~15 min) and a fresh upload_file call mints another.',
+    schema(
+        {
+            'filename': {
+                'type': 'string',
+                'description': 'The name the task will see.',
+            },
+            'mime_type': {
+                'type': 'string',
+                'description': "The file's type, e.g. application/pdf.",
+            },
+            'size': {
+                'type': 'integer',
+                'minimum': 1,
+                'description': (
+                    'The exact file size in bytes (part of the '
+                    'signature). Run `wc -c <file>` if unsure.'
+                ),
+            },
+        },
+        required=['filename', 'mime_type', 'size'],
+    ),
+)
+async def upload_file(ctx: McpContext, args: dict) -> dict:
+    filename = require(args, 'filename')
+    mime_type = require(args, 'mime_type')
+    try:
+        record = attachment_uploads.create_upload(
+            ctx.user.id,
+            filename,
+            mime_type,
+            args.get('size'),
+            str(ctx.request.base_url),
+        )
+    except attachment_uploads.UploadError as exc:
+        raise ToolError(exc.message) from exc
+    return {
+        'upload_id': record['upload_id'],
+        'put_url': record['put_url'],
+        'filename': record['filename'],
+        'mime_type': record['mime_type'],
+        'size': record['size'],
+        'expires_at': record['expires_at'],
+        'curl': (
+            f"curl -fsS -X PUT --data-binary @<file> '{record['put_url']}'"
+        ),
+        'note': (
+            'PUT the file to put_url from your shell (no token '
+            'needed), then pass the upload_id in attachment_uploads '
+            'on create_task or send_message. The URL expires at '
+            'expires_at and takes exactly one PUT of exactly size '
+            'bytes; call upload_file again for a fresh one.'
+        ),
+    }
 
 
 @tool(
@@ -80,11 +153,15 @@ from app.schemas.task import TaskCreate
                 'type': 'array',
                 'description': (
                     'Files for the agent to work on (a product image, '
-                    'a PDF): {filename, mime_type, content_base64}, '
-                    'each up to 10 MB. They land in the task workspace '
-                    'BEFORE the agent starts, exactly like an upload '
-                    'in the web UI create dialog. Allowed types: png, '
-                    'jpeg, gif, webp, pdf.'
+                    'a PDF): {filename, mime_type, content_base64, '
+                    'sha256?}, each up to 10 MB. They land in the task '
+                    'workspace BEFORE the agent starts, exactly like '
+                    'an upload in the web UI create dialog. Allowed '
+                    'types: png, jpeg, gif, webp, pdf. PREFER '
+                    'upload_file + attachment_uploads when you have a '
+                    'shell — hand-copied base64 corrupts files; when '
+                    'you do send base64, include the sha256 so a '
+                    'truncated copy is refused instead of stored.'
                 ),
                 'items': {
                     'type': 'object',
@@ -92,6 +169,13 @@ from app.schemas.task import TaskCreate
                         'filename': {'type': 'string'},
                         'mime_type': {'type': 'string'},
                         'content_base64': {'type': 'string'},
+                        'sha256': {
+                            'type': 'string',
+                            'description': (
+                                "Optional: the file's SHA-256 hex — "
+                                'a mismatch is refused.'
+                            ),
+                        },
                     },
                     'required': [
                         'filename',
@@ -100,6 +184,17 @@ from app.schemas.task import TaskCreate
                     ],
                     'additionalProperties': False,
                 },
+            },
+            'attachment_uploads': {
+                'type': 'array',
+                'items': {'type': 'string'},
+                'description': (
+                    'Files staged with upload_file, by upload_id — '
+                    'the shell-friendly, corruption-proof alternative '
+                    'to attachments (preferred whenever you have a '
+                    'shell). They land in the task workspace the same '
+                    'way base64 attachments do.'
+                ),
             },
         },
     ),
@@ -128,8 +223,13 @@ async def create_task(ctx: McpContext, args: dict) -> dict:
     # Mirror the UI's create-with-files flow (frontend
     # submitCreateTask.ts): the task is created DEFERRED, the files
     # land in its workspace, and only then does it start — so the
-    # agent's first prompt already sees them.
+    # agent's first prompt already sees them. Both channels produce
+    # the same (filename, mime_type, bytes) tuples: base64 decoded
+    # here, presigned uploads consumed from staging.
     uploads = [decode_upload(item) for item in raw_attachments]
+    uploads.extend(
+        consume_upload_files(ctx, args.get('attachment_uploads') or [])
+    )
     data = TaskCreate(
         # Blank → derived from the description, then AI-upgraded
         # (app/task_title.py), the same as the UI's create dialog.

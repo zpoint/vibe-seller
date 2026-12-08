@@ -158,7 +158,7 @@ def test_a_line_break_in_a_name_never_runs_as_a_command(tmp_path, monkeypatch):
         name, 'chrome', 9222, store_id=ID_A, slug='shop-touch-tmp-pwned'
     )
     script = tmp_path / 'bin' / 'shop-touch-tmp-pwned' / 'browser-use'
-    lines = script.read_text().splitlines()
+    lines = script.read_text(encoding='utf-8').splitlines()
     assert not any(line.startswith(('touch', 'rm -rf')) for line in lines), (
         lines[:4]
     )
@@ -349,7 +349,7 @@ def _shared_folders(root: Path) -> None:
     notes.write_text('# Notes for 示例甲1店\nshared notes\n', 'utf-8')
     report = root / 'store-data' / '1' / 'reports' / 'oct.csv'
     report.parent.mkdir(parents=True)
-    report.write_text('a,b\n1,2\n')
+    report.write_text('a,b\n1,2\n', encoding='utf-8')
     profile = root / 'browser_profiles' / '1'
     (profile / 'Default' / 'Cache').mkdir(parents=True)
     (profile / 'Default' / 'Cookies').write_bytes(b'logged-in')
@@ -358,7 +358,9 @@ def _shared_folders(root: Path) -> None:
         (profile / 'SingletonLock').symlink_to('example-host-12345')
     wrapper = root / 'bin' / '1' / 'browser-use'
     wrapper.parent.mkdir(parents=True)
-    wrapper.write_text('# Auto-generated browser-use wrapper for store: x\n')
+    wrapper.write_text(
+        '# Auto-generated browser-use wrapper for store: x\n', encoding='utf-8'
+    )
 
 
 async def test_stores_that_shared_a_folder_each_get_their_own(tmp_path):

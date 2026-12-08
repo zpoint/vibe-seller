@@ -125,9 +125,31 @@ class TestAuthUrl:
         assert response.status_code == 404
 
 
+@pytest.fixture
+def registered(monkeypatch):
+    """The stored installation key the call-path tests always assumed.
+
+    A fresh test database has none, and the first ads call would
+    REGISTER — before the suite pinned the ads service to a dead
+    local address, that was a live HTTP POST to production whose
+    network outcome silently decided these assertions (the M9-A0
+    class; the M10 pin is what caught these four).
+    """
+
+    async def fake_credentials(_session):
+        return 'https://ads.example', 'vas_secret'
+
+    monkeypatch.setattr(ads_client, '_credentials', fake_credentials)
+
+
 class TestStoreSync:
     async def test_authorized_marketplaces_land_on_the_store_row(
-        self, authenticated_client, async_db_session, test_store, monkeypatch
+        self,
+        authenticated_client,
+        async_db_session,
+        test_store,
+        monkeypatch,
+        registered,
     ):
         """One store, two marketplaces — the normal case, not an edge."""
 
@@ -186,7 +208,7 @@ class TestLastConsent:
     """
 
     async def test_the_field_reaches_the_frontend_unchanged(
-        self, authenticated_client, test_store, monkeypatch
+        self, authenticated_client, test_store, monkeypatch, registered
     ):
         consent = {'result': 'no_profiles', 'at': '2026-11-22T08:00:00Z'}
 
@@ -223,7 +245,12 @@ class TestLastConsent:
         ]
 
     async def test_a_no_permission_consent_keeps_the_store_off_the_ads_path(
-        self, authenticated_client, async_db_session, test_store, monkeypatch
+        self,
+        authenticated_client,
+        async_db_session,
+        test_store,
+        monkeypatch,
+        registered,
     ):
         """A consent that bound nothing is a failure, not a success.
 
@@ -269,7 +296,12 @@ class TestLastConsent:
         assert store.ads_store_keys == '{}'
 
     async def test_the_whole_binding_flow_with_a_service_sending_nothing(
-        self, authenticated_client, async_db_session, test_store, monkeypatch
+        self,
+        authenticated_client,
+        async_db_session,
+        test_store,
+        monkeypatch,
+        registered,
     ):
         """Register is faked elsewhere; here the panel's own journey —
         sync (unauthorized), consent link, recheck that finds the store

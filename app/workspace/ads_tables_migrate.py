@@ -102,7 +102,10 @@ def run_if_needed(root: Path | None = None) -> None:
     root = root or VIBE_SELLER_DIR
     marker = root / MARKER_NAME
     try:
-        if marker.exists() and marker.read_text().strip() == MARKER_VERSION:
+        if (
+            marker.exists()
+            and marker.read_text(encoding='utf-8').strip() == MARKER_VERSION
+        ):
             return
     except OSError:
         pass  # unreadable marker: run, and let the write retry

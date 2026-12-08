@@ -338,9 +338,9 @@ def _ensure_browser_use_guard(vibe_home: Path) -> Path | None:
         for name, text in scripts.items():
             path = guard_dir / name
             if not path.is_file() or _GUARD_HEADER not in path.read_text(
-                errors='replace'
+                errors='replace', encoding='utf-8'
             ):
-                path.write_text(text)
+                path.write_text(text, encoding='utf-8')
                 os.chmod(path, 0o755)
         return guard_dir
     except OSError as e:

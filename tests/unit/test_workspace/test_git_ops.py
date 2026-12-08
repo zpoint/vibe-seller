@@ -18,7 +18,7 @@ def ws(tmp_path: Path) -> WorkspaceManager:
     repo.config_writer().set_value('user', 'name', 'Test').release()
     repo.config_writer().set_value('user', 'email', 'test@test').release()
     # Create .gitignore so there's an initial commit
-    (tmp_path / '.gitignore').write_text('*.pyc\n')
+    (tmp_path / '.gitignore').write_text('*.pyc\n', encoding='utf-8')
     repo.index.add(['.gitignore'])
     repo.index.commit('Initial commit')
     # Create knowledge dir
@@ -37,14 +37,14 @@ class TestFileHistory:
     async def test_empty_history_for_new_file(self, ws: WorkspaceManager):
         """A file with no commits returns empty history."""
         f = ws.root / 'knowledge' / 'test.md'
-        f.write_text('hello')
+        f.write_text('hello', encoding='utf-8')
         history = await ws.file_history('knowledge/test.md')
         assert history == []
 
     async def test_single_commit(self, ws: WorkspaceManager, repo: gitlib.Repo):
         """File with one commit shows that commit."""
         f = ws.root / 'knowledge' / 'test.md'
-        f.write_text('v1')
+        f.write_text('v1', encoding='utf-8')
         repo.index.add(['knowledge/test.md'])
         repo.index.commit('Add test file')
 
@@ -58,15 +58,15 @@ class TestFileHistory:
     ):
         """File with multiple commits returns them newest-first."""
         f = ws.root / 'knowledge' / 'test.md'
-        f.write_text('v1')
+        f.write_text('v1', encoding='utf-8')
         repo.index.add(['knowledge/test.md'])
         repo.index.commit('First version')
 
-        f.write_text('v2')
+        f.write_text('v2', encoding='utf-8')
         repo.index.add(['knowledge/test.md'])
         repo.index.commit('Second version')
 
-        f.write_text('v3')
+        f.write_text('v3', encoding='utf-8')
         repo.index.add(['knowledge/test.md'])
         repo.index.commit('Third version')
 
@@ -79,7 +79,7 @@ class TestFileHistory:
         """max_count limits returned commits."""
         f = ws.root / 'knowledge' / 'test.md'
         for i in range(5):
-            f.write_text(f'v{i}')
+            f.write_text(f'v{i}', encoding='utf-8')
             repo.index.add(['knowledge/test.md'])
             repo.index.commit(f'Version {i}')
 
@@ -91,7 +91,7 @@ class TestFileHistory:
     ):
         """Each commit entry has sha, message, date, author."""
         f = ws.root / 'knowledge' / 'test.md'
-        f.write_text('content')
+        f.write_text('content', encoding='utf-8')
         repo.index.add(['knowledge/test.md'])
         repo.index.commit('Test commit')
 
@@ -110,11 +110,11 @@ class TestFileAtCommit:
     ):
         """Can read file content at an older commit."""
         f = ws.root / 'knowledge' / 'test.md'
-        f.write_text('original content')
+        f.write_text('original content', encoding='utf-8')
         repo.index.add(['knowledge/test.md'])
         c1 = repo.index.commit('v1')
 
-        f.write_text('updated content')
+        f.write_text('updated content', encoding='utf-8')
         repo.index.add(['knowledge/test.md'])
         repo.index.commit('v2')
 
@@ -126,7 +126,7 @@ class TestFileAtCommit:
     ):
         """Can read file content at the latest commit."""
         f = ws.root / 'knowledge' / 'test.md'
-        f.write_text('latest')
+        f.write_text('latest', encoding='utf-8')
         repo.index.add(['knowledge/test.md'])
         c = repo.index.commit('latest')
 
@@ -136,7 +136,7 @@ class TestFileAtCommit:
     async def test_short_sha(self, ws: WorkspaceManager, repo: gitlib.Repo):
         """Short SHA (prefix) works for file_at_commit."""
         f = ws.root / 'knowledge' / 'test.md'
-        f.write_text('hello')
+        f.write_text('hello', encoding='utf-8')
         repo.index.add(['knowledge/test.md'])
         c = repo.index.commit('short sha test')
 
@@ -146,7 +146,7 @@ class TestFileAtCommit:
     async def test_invalid_commit_raises(self, ws: WorkspaceManager):
         """Invalid commit SHA raises an error."""
         f = ws.root / 'knowledge' / 'test.md'
-        f.write_text('hello')
+        f.write_text('hello', encoding='utf-8')
         with pytest.raises(Exception):
             await ws.file_at_commit('knowledge/test.md', 'deadbeef1234')
 
@@ -158,27 +158,27 @@ class TestResetFileToCommit:
     ):
         """Reset restores file to the content of a previous commit."""
         f = ws.root / 'knowledge' / 'test.md'
-        f.write_text('v1')
+        f.write_text('v1', encoding='utf-8')
         repo.index.add(['knowledge/test.md'])
         c1 = repo.index.commit('First')
 
-        f.write_text('v2')
+        f.write_text('v2', encoding='utf-8')
         repo.index.add(['knowledge/test.md'])
         repo.index.commit('Second')
 
         await ws.reset_file_to_commit('knowledge/test.md', c1.hexsha)
-        assert f.read_text() == 'v1'
+        assert f.read_text(encoding='utf-8') == 'v1'
 
     async def test_reset_creates_commit(
         self, ws: WorkspaceManager, repo: gitlib.Repo
     ):
         """Reset creates a new revert commit."""
         f = ws.root / 'knowledge' / 'test.md'
-        f.write_text('v1')
+        f.write_text('v1', encoding='utf-8')
         repo.index.add(['knowledge/test.md'])
         c1 = repo.index.commit('First')
 
-        f.write_text('v2')
+        f.write_text('v2', encoding='utf-8')
         repo.index.add(['knowledge/test.md'])
         repo.index.commit('Second')
 
@@ -195,11 +195,11 @@ class TestResetFileToCommit:
     ):
         """After reset, file history includes the revert commit."""
         f = ws.root / 'knowledge' / 'test.md'
-        f.write_text('v1')
+        f.write_text('v1', encoding='utf-8')
         repo.index.add(['knowledge/test.md'])
         c1 = repo.index.commit('First')
 
-        f.write_text('v2')
+        f.write_text('v2', encoding='utf-8')
         repo.index.add(['knowledge/test.md'])
         repo.index.commit('Second')
 
@@ -234,7 +234,7 @@ class TestAutoCommitOnSave:
 
         # Check file on disk
         f = ws.root / 'knowledge' / 'test.md'
-        assert f.read_text() == 'saved content'
+        assert f.read_text(encoding='utf-8') == 'saved content'
 
         # Check git log
         history = await ws.file_history('knowledge/test.md')
@@ -256,7 +256,7 @@ class TestAutoCommitOnSave:
         await ws.ensure_init()
         p = ws.root / 'knowledge' / 'project' / 'test.md'
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text('test')
+        p.write_text('test', encoding='utf-8')
         with pytest.raises(ValueError, match='read-only L1 path'):
             await ws.delete_file('knowledge/project/test.md')
 
@@ -275,4 +275,4 @@ class TestAutoCommitOnSave:
         await ws.ensure_init()
         await ws.write_file('knowledge/notes.md', 'L2 content')
         f = ws.root / 'knowledge' / 'notes.md'
-        assert f.read_text() == 'L2 content'
+        assert f.read_text(encoding='utf-8') == 'L2 content'

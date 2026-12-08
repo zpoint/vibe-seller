@@ -128,7 +128,9 @@ def skill_file(server) -> Path:
 def run_lines(server, name: str) -> list[str]:
     lines = [
         ln
-        for ln in server.log.read_text(errors='replace').splitlines()
+        for ln in server.log.read_text(
+            errors='replace', encoding='utf-8'
+        ).splitlines()
         if RUN_RE.search(ln)
     ]
     return [ln for ln in lines if f'sync:{name} ' in ln]
@@ -151,7 +153,7 @@ def wait_until(what: str, predicate, timeout: float = 120) -> None:
 
 def read(path: Path) -> str:
     """The bytes of a file that may not be there yet."""
-    return path.read_text() if path.is_file() else ''
+    return path.read_text(encoding='utf-8') if path.is_file() else ''
 
 
 def ads_call(client, path: str, store_name: str, task_id: str) -> Any:

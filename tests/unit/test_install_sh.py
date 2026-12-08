@@ -56,6 +56,7 @@ def test_check_only_survives_missing_npm(tmp_path):
         capture_output=True,
         text=True,
         timeout=60,
+        encoding='utf-8',
     )
     combined = result.stdout + result.stderr
 
@@ -90,7 +91,7 @@ def _run_print_path(tmp_path, extra_bin_files=()):
     for rel, contents in extra_bin_files:
         dest = fake_home / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(contents or '#!/bin/sh\n')
+        dest.write_text(contents or '#!/bin/sh\n', encoding='utf-8')
         dest.chmod(0o755)
 
     bash = shutil.which('bash')
@@ -105,6 +106,7 @@ def _run_print_path(tmp_path, extra_bin_files=()):
         capture_output=True,
         text=True,
         timeout=60,
+        encoding='utf-8',
     )
     return result, fake_home, result.stdout
 
@@ -178,7 +180,7 @@ def test_start_sh_derives_path_from_install_print_path():
     Static guard: the wiring that closes the check-vs-run PATH gap must
     run before start.sh invokes uv, and must not be silently dropped.
     """
-    start_sh = (REPO_ROOT / 'start.sh').read_text()
+    start_sh = (REPO_ROOT / 'start.sh').read_text(encoding='utf-8')
     assert '--print-path' in start_sh, (
         'start.sh no longer asks install.sh for its canonical PATH'
     )
@@ -248,10 +250,10 @@ def _run_pw_source(tmp_path, call, **env):
     fake_bin.mkdir(exist_ok=True)
     for name, body in (('playwright', _FAKE_PLAYWRIGHT), ('curl', _FAKE_CURL)):
         p = fake_bin / name
-        p.write_text(body)
+        p.write_text(body, encoding='utf-8')
         p.chmod(0o755)
     log = tmp_path / 'calls.log'
-    log.write_text('')
+    log.write_text('', encoding='utf-8')
     full_env = {
         'PATH': f'{fake_bin}:/usr/bin:/bin',
         'HOME': str(tmp_path),
@@ -272,8 +274,9 @@ def _run_pw_source(tmp_path, call, **env):
         capture_output=True,
         text=True,
         timeout=60,
+        encoding='utf-8',
     )
-    return result, log.read_text().splitlines()
+    return result, log.read_text(encoding='utf-8').splitlines()
 
 
 def _picked(tmp_path, **env):
@@ -377,7 +380,7 @@ def test_every_chromium_install_goes_through_the_source_picker():
     """Both install paths (end-user and --dev) must call the helper; a
     bare `playwright install` would skip the faster-source choice
     silently, and every test above would still pass."""
-    text = INSTALL_SH.read_text()
+    text = INSTALL_SH.read_text(encoding='utf-8')
     helper_start = text.index('_install_playwright_chromium() {')
     helper_end = text.index('\n}\n', helper_start)
     outside = text[:helper_start] + text[helper_end:]
@@ -433,7 +436,7 @@ def _run_install_claude(tmp_path, **env):
     fake_bin.mkdir(exist_ok=True)
     for name, body in (('npm', _FAKE_NPM), ('node', _FAKE_NODE)):
         p = fake_bin / name
-        p.write_text(body)
+        p.write_text(body, encoding='utf-8')
         p.chmod(0o755)
     home = tmp_path / 'vs-home'
     return subprocess.run(
@@ -454,6 +457,7 @@ def _run_install_claude(tmp_path, **env):
         capture_output=True,
         text=True,
         timeout=60,
+        encoding='utf-8',
     )
 
 
@@ -490,7 +494,7 @@ def _run_sourced(tmp_path, call, fakes=(), env=None, os_type=None):
     fake_bin.mkdir(exist_ok=True)
     for name, body in fakes:
         p = fake_bin / name
-        p.write_text(body)
+        p.write_text(body, encoding='utf-8')
         p.chmod(0o755)
     home = tmp_path / 'home'
     home.mkdir(exist_ok=True)
@@ -506,6 +510,7 @@ def _run_sourced(tmp_path, call, fakes=(), env=None, os_type=None):
         capture_output=True,
         text=True,
         timeout=60,
+        encoding='utf-8',
     )
 
 
@@ -568,7 +573,7 @@ _PRINT_PROXY_ENV = (
 
 def _proxy_run(tmp_path, scutil, alive, **env):
     log = tmp_path / 'calls.log'
-    log.write_text('')
+    log.write_text('', encoding='utf-8')
     result = _run_sourced(
         tmp_path,
         f'setup_proxy; {_PRINT_PROXY_ENV}',
@@ -580,7 +585,7 @@ def _proxy_run(tmp_path, scutil, alive, **env):
         },
     )
     assert result.returncode == 0, result.stderr
-    return result, log.read_text()
+    return result, log.read_text(encoding='utf-8')
 
 
 @pytest.mark.unit
@@ -668,14 +673,14 @@ def test_print_path_never_probes_a_proxy(tmp_path):
     """--print-path is captured by start.sh; a probe would slow every
     start and its chatter would corrupt the captured PATH."""
     log = tmp_path / 'calls.log'
-    log.write_text('')
+    log.write_text('', encoding='utf-8')
     fake_bin = tmp_path / 'fakebin'
     fake_bin.mkdir()
     for name, body in (
         ('scutil', _SCUTIL_HTTP_AND_SOCKS),
         ('curl', _FAKE_PROXY_CURL),
     ):
-        (fake_bin / name).write_text(body)
+        (fake_bin / name).write_text(body, encoding='utf-8')
         (fake_bin / name).chmod(0o755)
     home = tmp_path / 'home'
     home.mkdir()
@@ -690,9 +695,10 @@ def test_print_path_never_probes_a_proxy(tmp_path):
         capture_output=True,
         text=True,
         timeout=60,
+        encoding='utf-8',
     )
     assert result.returncode == 0, result.stderr
-    assert log.read_text() == ''
+    assert log.read_text(encoding='utf-8') == ''
     assert 'proxy' not in result.stdout + result.stderr
 
 
@@ -742,7 +748,7 @@ def test_os_check_runs_before_any_download():
     """The check must sit ahead of the proxy probe, the --dev clone and
     every installer — the point is to stop before ~400 MB of downloads.
     """
-    text = INSTALL_SH.read_text()
+    text = INSTALL_SH.read_text(encoding='utf-8')
     call = text.index('\n    check_os_version\n')
     for later in (
         '\n    setup_proxy\n',
@@ -782,9 +788,9 @@ esac
 def _node_tarball(tmp_path):
     root = tmp_path / 'tarsrc' / 'node-v22.9.9-darwin-x64' / 'bin'
     root.mkdir(parents=True)
-    (root / 'node').write_text('#!/bin/sh\necho v22.9.9\n')
+    (root / 'node').write_text('#!/bin/sh\necho v22.9.9\n', encoding='utf-8')
     (root / 'node').chmod(0o755)
-    (root / 'npm').write_text('#!/bin/sh\necho 10.0.0\n')
+    (root / 'npm').write_text('#!/bin/sh\necho 10.0.0\n', encoding='utf-8')
     (root / 'npm').chmod(0o755)
     tarball = tmp_path / 'node.tar.gz'
     subprocess.run(
@@ -796,7 +802,7 @@ def _node_tarball(tmp_path):
 
 def _install_node_no_brew(tmp_path, **env):
     log = tmp_path / 'calls.log'
-    log.write_text('')
+    log.write_text('', encoding='utf-8')
     result = _run_sourced(
         tmp_path,
         'OS=macos; ARCH=x86_64; install_node; echo "NODE=$(node -v)"',
@@ -807,7 +813,7 @@ def _install_node_no_brew(tmp_path, **env):
             **env,
         },
     )
-    return result, log.read_text()
+    return result, log.read_text(encoding='utf-8')
 
 
 @pytest.mark.unit
@@ -843,7 +849,8 @@ def test_check_claude_rejects_a_cli_that_does_not_run(tmp_path):
     bin_dir.mkdir(parents=True)
     claude = bin_dir / 'claude'
     claude.write_text(
-        '#!/bin/sh\necho "dyld: Symbol not found" >&2\nexit 134\n'
+        '#!/bin/sh\necho "dyld: Symbol not found" >&2\nexit 134\n',
+        encoding='utf-8',
     )
     claude.chmod(0o755)
     result = _run_sourced(
@@ -861,7 +868,9 @@ def test_check_claude_accepts_a_cli_that_runs(tmp_path):
     bin_dir = vs_home / 'node_modules' / '.bin'
     bin_dir.mkdir(parents=True)
     claude = bin_dir / 'claude'
-    claude.write_text('#!/bin/sh\necho "2.1.0 (Claude Code)"\n')
+    claude.write_text(
+        '#!/bin/sh\necho "2.1.0 (Claude Code)"\n', encoding='utf-8'
+    )
     claude.chmod(0o755)
     result = _run_sourced(
         tmp_path,
@@ -909,7 +918,7 @@ def test_no_bare_sudo_package_installs():
     """Every root command goes through _sudo, or it loses the proxy."""
     code = [
         line.strip()
-        for line in INSTALL_SH.read_text().splitlines()
+        for line in INSTALL_SH.read_text(encoding='utf-8').splitlines()
         if not line.lstrip().startswith('#')
     ]
     # Allowed: the credential check (sudo -n / -v) and _sudo itself.

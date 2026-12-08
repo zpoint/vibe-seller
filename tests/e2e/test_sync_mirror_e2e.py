@@ -72,7 +72,9 @@ def server_log() -> Path:
 def run_lines(name: str | None = None) -> list[str]:
     lines = [
         ln
-        for ln in server_log().read_text(errors='replace').splitlines()
+        for ln in server_log()
+        .read_text(errors='replace', encoding='utf-8')
+        .splitlines()
         if RUN_RE.search(ln)
     ]
     return [ln for ln in lines if f'sync:{name} ' in ln] if name else lines
@@ -138,11 +140,13 @@ def set_sync_state(job: str, *, last_ok_at: str) -> None:
 
 
 def install_id() -> str:
-    return (VIBE_HOME / 'data' / 'install_id').read_text().strip()
+    return (
+        (VIBE_HOME / 'data' / 'install_id').read_text(encoding='utf-8').strip()
+    )
 
 
 def set_install_id(value: str) -> None:
-    (VIBE_HOME / 'data' / 'install_id').write_text(value)
+    (VIBE_HOME / 'data' / 'install_id').write_text(value, encoding='utf-8')
 
 
 def utcnow() -> str:
@@ -228,7 +232,9 @@ def ensure_widget_landed(content: str) -> Path:
     body = sync_job('skills')
     assert body['status'] in ('updated', 'unchanged'), body
     target = SKILLS / 'widget-006' / 'SKILL.md'
-    assert target.read_text() == content, 'precondition did not land'
+    assert target.read_text(encoding='utf-8') == content, (
+        'precondition did not land'
+    )
     return target
 
 
@@ -246,7 +252,7 @@ def test_upstream_change_lands_on_disk():
     body = sync_job('skills')
 
     assert body['status'] == 'updated', body
-    assert (SKILLS / 'widget-006' / 'SKILL.md').read_text() == (
+    assert (SKILLS / 'widget-006' / 'SKILL.md').read_text(encoding='utf-8') == (
         'brand new bytes'
     )
     row = job_row('skills')
@@ -258,19 +264,25 @@ def test_upstream_change_lands_on_disk():
 
 def test_upstream_delete_removes_what_it_dropped():
     (SKILLS / 'doomed-skill').mkdir(parents=True, exist_ok=True)
-    (SKILLS / 'doomed-skill' / 'SKILL.md').write_text('gone soon')
+    (SKILLS / 'doomed-skill' / 'SKILL.md').write_text(
+        'gone soon', encoding='utf-8'
+    )
     meta = SKILLS / '.sync_meta.json'
-    payload = json.loads(meta.read_text()) if meta.exists() else {}
+    payload = (
+        json.loads(meta.read_text(encoding='utf-8')) if meta.exists() else {}
+    )
     payload.setdefault('synced_skills', []).extend([
         'doomed-skill',
         'widget-006',
     ])
     payload['synced_skills'] = sorted(set(payload['synced_skills']))
-    meta.write_text(json.dumps(payload))
+    meta.write_text(json.dumps(payload), encoding='utf-8')
     (SKILLS / 'widget-006').mkdir(parents=True, exist_ok=True)
-    (SKILLS / 'widget-006' / 'EXTRA.md').write_text('gone soon too')
+    (SKILLS / 'widget-006' / 'EXTRA.md').write_text(
+        'gone soon too', encoding='utf-8'
+    )
     (SKILLS / 'user-made').mkdir(parents=True, exist_ok=True)
-    (SKILLS / 'user-made' / 'SKILL.md').write_text('mine')
+    (SKILLS / 'user-made' / 'SKILL.md').write_text('mine', encoding='utf-8')
     control(
         action='set_manifest',
         files=['widget-006/SKILL.md'],
@@ -284,8 +296,12 @@ def test_upstream_delete_removes_what_it_dropped():
     assert not (SKILLS / 'doomed-skill').exists()
     assert not (SKILLS / 'widget-006' / 'EXTRA.md').exists()
     # what sync does not own is untouched
-    assert (SKILLS / 'user-made' / 'SKILL.md').read_text() == 'mine'
-    assert (SKILLS / 'widget-006' / 'SKILL.md').read_text() == ('just this one')
+    assert (SKILLS / 'user-made' / 'SKILL.md').read_text(
+        encoding='utf-8'
+    ) == 'mine'
+    assert (SKILLS / 'widget-006' / 'SKILL.md').read_text(encoding='utf-8') == (
+        'just this one'
+    )
     assert any('deleted=' in ln for ln in run_lines('skills'))
 
 
@@ -295,14 +311,14 @@ def test_upstream_delete_removes_what_it_dropped():
 def test_a_local_edit_survives_an_unchanged_upstream():
     """A TICK whose probe says "unchanged" must not touch the disk."""
     target = ensure_widget_landed('brand new bytes')
-    target.write_text('locally edited')
+    target.write_text('locally edited', encoding='utf-8')
     restart_server(
         env={'VIBE_SYNC_CADENCE_OVERRIDE': 'skills=5', 'VIBE_SYNC_JITTER': '0'}
     )
     try:
         before = len(run_lines('skills'))
         wait_for('skills', before + 1, timeout=90)
-        assert target.read_text() == 'locally edited'
+        assert target.read_text(encoding='utf-8') == 'locally edited'
     finally:
         restart_server(
             env={'VIBE_SYNC_CADENCE_OVERRIDE': LONG, 'VIBE_SYNC_JITTER': '0'}
@@ -319,7 +335,9 @@ def test_a_local_edit_is_reverted_when_upstream_moves():
     body = sync_job('skills')
 
     assert body['status'] == 'updated', body
-    assert (SKILLS / 'widget-006' / 'SKILL.md').read_text() == ('upstream wins')
+    assert (SKILLS / 'widget-006' / 'SKILL.md').read_text(encoding='utf-8') == (
+        'upstream wins'
+    )
 
 
 # ── 4. the mass-delete guard ──────────────────────────────────────
@@ -346,7 +364,7 @@ def test_an_empty_manifest_deletes_nothing():
 def test_a_failed_download_keeps_the_local_file():
     ensure_widget_landed('upstream bytes')  # precondition only
     target = SKILLS / 'widget-006' / 'SKILL.md'
-    target.write_text('keep these bytes')
+    target.write_text('keep these bytes', encoding='utf-8')
     control(
         action='set_manifest',
         files=['widget-006/SKILL.md', 'widget-006/EXTRA.md'],
@@ -357,7 +375,7 @@ def test_a_failed_download_keeps_the_local_file():
     try:
         body = sync_job('skills')
         assert body['status'] == 'failed', body
-        assert target.read_text() == 'keep these bytes'
+        assert target.read_text(encoding='utf-8') == 'keep these bytes'
         assert any('status=failed' in ln for ln in run_lines('skills'))
     finally:
         control(action='clear_failures')
@@ -564,7 +582,7 @@ def test_ads_authorization_runs_the_ads_skill_at_once():
     served = httpx.get(f'{ads_url}/skill/bundle', timeout=10).json()['files'][
         'SKILL.md'
     ]
-    assert bundle.read_text() == served
+    assert bundle.read_text(encoding='utf-8') == served
 
     # and the status row knows which version landed
     row = job_row('ads_skill')

@@ -252,7 +252,7 @@ def test_install_swaps_atomically_and_leaves_nothing_in_skills_dir(
     home = tmp_path / 'home'
     skills.install(fake, '1.2.3', _subs(fake), home)
     stale = paths.skill_dir('fakecli', home) / 'stale.txt'
-    stale.write_text('old')
+    stale.write_text('old', encoding='utf-8')
     fake.publish('1.3.0')
     skills.install(fake, '1.3.0', _subs(fake), home)
     root = paths.skill_dir('fakecli', home)
@@ -303,7 +303,7 @@ def _plant(home: Path, key: str, binary: str, *, skill: bool) -> None:
     if skill:
         d = paths.skill_dir(key, home)
         d.mkdir(parents=True, exist_ok=True)
-        (d / 'SKILL.md').write_text('---\nname: x\n---\n')
+        (d / 'SKILL.md').write_text('---\nname: x\n---\n', encoding='utf-8')
 
 
 @pytest.mark.parametrize(
@@ -334,7 +334,7 @@ def test_agent_path_carries_exactly_the_enabled_clis(tmp_path, enabled_keys):
     personal = tmp_path / 'inherited'
     personal.mkdir()
     for integ in INTEGRATIONS.values():
-        (personal / integ.binary).write_text('personal')
+        (personal / integ.binary).write_text('personal', encoding='utf-8')
     inherited = str(personal)
     env = {'PATH': inherited}
     apply_agent_venv_path(env, None, vibe_home=home, server_bin=tmp_path)

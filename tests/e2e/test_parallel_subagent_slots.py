@@ -102,7 +102,9 @@ def _subagent_runs(task_id: str) -> list[SubagentRun]:
         for sub in tdir.glob('*/subagents/*.jsonl'):
             slots: set[int] = set()
             stamps: list[datetime] = []
-            for line in sub.read_text(errors='replace').splitlines():
+            for line in sub.read_text(
+                errors='replace', encoding='utf-8'
+            ).splitlines():
                 try:
                     d = json.loads(line)
                 except Exception:

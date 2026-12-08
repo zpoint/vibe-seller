@@ -1029,7 +1029,9 @@ class TestRetryClearsWorkspaceFiles:
         task_dir.mkdir(parents=True, exist_ok=True)
         stale = task_dir / 'reviews' / 'amazon' / 'ae' / 'B0STALE.json'
         stale.parent.mkdir(parents=True, exist_ok=True)
-        stale.write_text('{"schema":"reviews/v1","rating":4.1}')
+        stale.write_text(
+            '{"schema":"reviews/v1","rating":4.1}', encoding='utf-8'
+        )
 
         install_fake_agent.default_scenario = FakeAgentScenario(
             result='Second run result',

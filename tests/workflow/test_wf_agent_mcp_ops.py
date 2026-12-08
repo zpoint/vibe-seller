@@ -416,7 +416,7 @@ class TestManageProfile:
         assert created['created']['env']['ANTHROPIC_AUTH_TOKEN'] != (
             'sk-profile-secret-1234'
         )
-        stored = json.loads(isolated_profiles.read_text())
+        stored = json.loads(isolated_profiles.read_text(encoding='utf-8'))
         assert (
             stored['profiles']['acme']['env']['ANTHROPIC_AUTH_TOKEN']
             == 'sk-profile-secret-1234'
@@ -1488,7 +1488,7 @@ class TestMaskedRoundTripProfile:
             },
         )
         assert updated['updated']['env']['ANTHROPIC_MODEL'] == ('acme-small')
-        stored = json.loads(isolated_profiles.read_text())
+        stored = json.loads(isolated_profiles.read_text(encoding='utf-8'))
         assert (
             stored['profiles']['acme']['env']['ANTHROPIC_AUTH_TOKEN']
             == 'sk-profile-secret-1234'
@@ -1527,9 +1527,9 @@ class TestMaskedRoundTripProfile:
             'https://api.acme.example/anthropic'
         )
         assert env['ANTHROPIC_AUTH_TOKEN'].startswith('****')
-        stored = json.loads(isolated_profiles.read_text())['profiles']['acme'][
-            'env'
-        ]
+        stored = json.loads(isolated_profiles.read_text(encoding='utf-8'))[
+            'profiles'
+        ]['acme']['env']
         assert stored['ANTHROPIC_AUTH_TOKEN'] == 'sk-profile-secret-1234'
         assert 'API_TIMEOUT_MS' not in stored  # null deleted it
 
@@ -1572,7 +1572,7 @@ class TestMaskedRoundTripProfile:
                 'env': {'ANTHROPIC_AUTH_TOKEN': 'sk-rotated-9999'},
             },
         )
-        stored = json.loads(isolated_profiles.read_text())
+        stored = json.loads(isolated_profiles.read_text(encoding='utf-8'))
         assert (
             stored['profiles']['acme']['env']['ANTHROPIC_AUTH_TOKEN']
             == 'sk-rotated-9999'

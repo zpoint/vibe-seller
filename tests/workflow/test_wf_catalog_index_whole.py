@@ -63,12 +63,13 @@ async def shop(admin_client, mock_workspace, mock_knowledge_sync):
     slug = store['slug']
     root = mock_workspace.root
     (root / 'knowledge').mkdir(exist_ok=True)
-    (root / 'knowledge' / 'CATALOG.md').write_text(HEADER)
+    (root / 'knowledge' / 'CATALOG.md').write_text(HEADER, encoding='utf-8')
     d = root / 'stores' / slug
     d.mkdir(parents=True, exist_ok=True)
     for name in ('notes.md', 'returns.md', 'ads.md'):
         (d / name).write_text(
-            f'# {name[:-3]} facts\n\nEnough words to be real.\n'
+            f'# {name[:-3]} facts\n\nEnough words to be real.\n',
+            encoding='utf-8',
         )
     mock_knowledge_sync.stale_overrides[slug] = (False, True)
     return store
@@ -181,7 +182,9 @@ async def test_a_file_created_after_the_catalog_is_indexed(
     data = await wait_for_task(admin_client, tid, timeout=15)
     assert data['status'] == 'completed'
     assert drift(mock_workspace.root, slug) == ([], [])
-    catalog = (mock_workspace.root / 'stores' / slug / 'CATALOG.md').read_text()
+    catalog = (mock_workspace.root / 'stores' / slug / 'CATALOG.md').read_text(
+        encoding='utf-8'
+    )
     assert f'| stores/{slug}/fbn-booking.md |  | FBN booking |' in catalog
     # The model's own rows are kept as it wrote them.
     assert _row(slug, 'ads.md') in catalog
@@ -299,7 +302,7 @@ async def test_a_run_that_fails_halfway_still_leaves_a_whole_index(
         )
 
     (mock_workspace.root / 'stores' / slug / 'CATALOG.md').write_text(
-        _full_catalog(mock_workspace.root, slug)
+        _full_catalog(mock_workspace.root, slug), encoding='utf-8'
     )
     install_fake_agent.default_scenario = FakeAgentScenario(
         skip_plan=True,
@@ -343,15 +346,17 @@ async def test_a_reorg_append_keeps_every_index_whole(
     root = mock_workspace.root
     meta = root / '.claude' / 'skills' / '.sync_meta.json'
     meta.parent.mkdir(parents=True, exist_ok=True)
-    meta.write_text('{"synced_skills": ["review-collect"]}')
+    meta.write_text('{"synced_skills": ["review-collect"]}', encoding='utf-8')
     (root / '.claude' / 'skills' / 'review-collect').mkdir(
         parents=True, exist_ok=True
     )
     other = root / 'stores' / 'other-shop'
     other.mkdir(parents=True)
-    (other / 'notes.md').write_text('# Notes\n\nacos_target: 20 and words\n')
+    (other / 'notes.md').write_text(
+        '# Notes\n\nacos_target: 20 and words\n', encoding='utf-8'
+    )
     (other / 'CATALOG.md').write_text(
-        HEADER + '| stores/other-shop/notes.md |  | Rules |\n'
+        HEADER + '| stores/other-shop/notes.md |  | Rules |\n', encoding='utf-8'
     )
     # The install owes the reorganisation (floor below the contract).
     async with override_async_session() as db:
@@ -405,16 +410,20 @@ async def test_a_store_run_writing_only_its_own_rows_carries_the_l2_rows(
     root = mock_workspace.root
     # L2 gains a file and its row after other-shop cataloged itself.
     (root / 'knowledge' / 'amazon-fees.md').write_text(
-        '# Amazon fees\n\nFee invoices publish late, with real words.\n'
+        '# Amazon fees\n\nFee invoices publish late, with real words.\n',
+        encoding='utf-8',
     )
     (root / 'knowledge' / 'CATALOG.md').write_text(
-        HEADER + '| knowledge/amazon-fees.md | amazon | Fee notes |\n'
+        HEADER + '| knowledge/amazon-fees.md | amazon | Fee notes |\n',
+        encoding='utf-8',
     )
     other = root / 'stores' / 'other-shop'
     other.mkdir(parents=True)
-    (other / 'notes.md').write_text('# Notes\n\nacos_target: 20 and words\n')
+    (other / 'notes.md').write_text(
+        '# Notes\n\nacos_target: 20 and words\n', encoding='utf-8'
+    )
     (other / 'CATALOG.md').write_text(
-        HEADER + '| stores/other-shop/notes.md |  | Rules |\n'
+        HEADER + '| stores/other-shop/notes.md |  | Rules |\n', encoding='utf-8'
     )
     slug = shop['slug']
 
@@ -445,7 +454,9 @@ async def test_a_store_run_writing_only_its_own_rows_carries_the_l2_rows(
     assert drift(root, None) == ([], [])
     # The store's own write landed with the L2 rows in front.
     assert drift(root, slug) == ([], [])
-    catalog = (root / 'stores' / slug / 'CATALOG.md').read_text()
+    catalog = (root / 'stores' / slug / 'CATALOG.md').read_text(
+        encoding='utf-8'
+    )
     assert '| knowledge/amazon-fees.md | amazon | Fee notes |' in catalog
     # The store that did not run yet still owes its row: the gap is
     # what makes its next sync run it.

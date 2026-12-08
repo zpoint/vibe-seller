@@ -21,7 +21,9 @@ _SIGNIN = _ROOT / 'app/skills_v2/noon-shared/scripts/bh_noon_signin.py'
 
 
 def _login_host() -> str:
-    m = re.search(r"^LOGIN = '([^']+)'", _SIGNIN.read_text(), re.M)
+    m = re.search(
+        r"^LOGIN = '([^']+)'", _SIGNIN.read_text(encoding='utf-8'), re.M
+    )
     assert m, f'no LOGIN constant in {_SIGNIN}'
     return urllib.parse.urlsplit(m.group(1)).hostname
 
@@ -31,7 +33,9 @@ def test_knowledge_never_states_the_noon_login_address():
     hits = [
         f'{path.relative_to(_ROOT)}:{n}'
         for path in sorted((_ROOT / 'app/knowledge').rglob('*.md'))
-        for n, line in enumerate(path.read_text().splitlines(), 1)
+        for n, line in enumerate(
+            path.read_text(encoding='utf-8').splitlines(), 1
+        )
         if host in line
     ]
     assert not hits, (

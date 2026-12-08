@@ -30,10 +30,12 @@ def _npm_layout(root, *, exe=True, cmd=True, posix_shim=True):
     if exe:
         (pkg_bin / 'claude.exe').write_bytes(b'MZ fake native binary')
     if cmd:
-        (dot_bin / 'claude.cmd').write_text('@echo off\r\n')
+        (dot_bin / 'claude.cmd').write_text('@echo off\r\n', encoding='utf-8')
     if posix_shim:
         shim = dot_bin / 'claude'
-        shim.write_text('#!/bin/sh\nexec node "$basedir/cli.js" "$@"\n')
+        shim.write_text(
+            '#!/bin/sh\nexec node "$basedir/cli.js" "$@"\n', encoding='utf-8'
+        )
         shim.chmod(0o755)
     return pkg_bin, dot_bin
 
@@ -163,7 +165,7 @@ class TestSystemPromptDelivery:
     def test_unwritable_location_fails_loudly(self, tmp_path):
         """No inline fallback — that is the unbounded path this removes."""
         blocker = tmp_path / 'file'
-        blocker.write_text('')
+        blocker.write_text('', encoding='utf-8')
         cmd = ['claude']
         with pytest.raises(OSError):
             cbu.append_system_prompt(cmd, self.PROMPT, 'task1234', blocker)

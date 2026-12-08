@@ -352,7 +352,9 @@ class TestADeclaredTaskAlwaysHasAMenu:
         tdir = _setup(monkeypatch, tmp_path, 't-empty')
         assert not (tdir / 'AUDIT_TARGETS.json').exists()
         ad.write_declaration_file('t-empty', 'audit', {})
-        data = json.loads((tdir / 'AUDIT_TARGETS.json').read_text())
+        data = json.loads(
+            (tdir / 'AUDIT_TARGETS.json').read_text(encoding='utf-8')
+        )
         assert data == {'combos': []}
         # An empty menu owes exactly what an absent one did.
         assert ad_scope.load_declared_targets('t-empty') == []
@@ -363,7 +365,9 @@ class TestADeclaredTaskAlwaysHasAMenu:
         assert ad_scope.load_declared_targets('t-menu') == [
             {'platform': 'noon', 'country': 'AE'}
         ]
-        data = json.loads((tdir / 'AUDIT_TARGETS.json').read_text())
+        data = json.loads(
+            (tdir / 'AUDIT_TARGETS.json').read_text(encoding='utf-8')
+        )
         assert data['slug'] == 'acme'
 
     def test_task_start_hands_no_menu_to_an_unconfigured_store(self, tmp_path):

@@ -92,7 +92,8 @@ def _fake_server_script(dir_: Path) -> Path:
         "child = subprocess.Popen([python, '-c',\n"
         "                          'import time; time.sleep(300)'])\n"
         "open(child_file, 'w').write(str(child.pid))\n"
-        'time.sleep(300)\n'
+        'time.sleep(300)\n',
+        encoding='utf-8',
     )
     return script
 
@@ -221,6 +222,7 @@ def _run_stop(*args, env=None, timeout=90):
         capture_output=True,
         text=True,
         timeout=timeout,
+        encoding='utf-8',
     )
 
 
@@ -241,7 +243,7 @@ def test_scoped_stops_server_and_its_children_only(tmp_path):
         result = _run_stop(port, '--scoped')
         assert result.returncode == 0, result.stderr
 
-        child_pid = int(child_file.read_text())
+        child_pid = int(child_file.read_text(encoding='utf-8'))
         _wait_dead([server])
         deadline = time.time() + 8
         while _pid_alive(child_pid) and time.time() < deadline:
@@ -296,12 +298,12 @@ def test_scoped_selection_picks_only_project_uvicorn(tmp_path):
         # A .pids file entry counts only when the command line still
         # matches (a reused PID must never be signalled)...
         plain = scene.add(_spawn_agent_decoy())
-        pid_file.write_text(f'{plain.pid}\n')
+        pid_file.write_text(f'{plain.pid}\n', encoding='utf-8')
         assert _select(port_file) == ''
 
         # ...and a sleeping server-shaped PID from the file is picked.
         sleeping = scene.add(_spawn_sleeping_uvicorn())
-        pid_file.write_text(f'{sleeping.pid}\n')
+        pid_file.write_text(f'{sleeping.pid}\n', encoding='utf-8')
         assert _select(port_file) == str(sleeping.pid)
     finally:
         pid_file.unlink(missing_ok=True)
@@ -319,7 +321,8 @@ def test_default_path_is_unchanged(tmp_path):
     for name in ('pgrep', 'pkill'):
         stub = stub_dir / name
         stub.write_text(
-            f'#!/bin/bash\necho "{name} $*" >> "{stub_log}"\nexit 1\n'
+            f'#!/bin/bash\necho "{name} $*" >> "{stub_log}"\nexit 1\n',
+            encoding='utf-8',
         )
         stub.chmod(0o755)
 
@@ -340,7 +343,7 @@ def test_default_path_is_unchanged(tmp_path):
         _wait_dead([listener, client])
         # The machine-wide agent reap still RUNS unchanged (its scan
         # pattern reaches pgrep); it is inert only because the stub is.
-        scan = stub_log.read_text()
+        scan = stub_log.read_text(encoding='utf-8')
         assert 'pgrep -f' in scan and AGENT_PATTERN in scan
         # Unstubbed, that scan would kill this decoy — the stub is the
         # only reason it survives, which is the point of --scoped.
@@ -360,6 +363,7 @@ def _select(port: int) -> str:
         capture_output=True,
         text=True,
         timeout=30,
+        encoding='utf-8',
     )
     return out.stdout.strip()
 
@@ -373,6 +377,7 @@ def _pid_alive(pid: int) -> bool:
         capture_output=True,
         text=True,
         timeout=10,
+        encoding='utf-8',
     ).stdout.strip()
     return bool(out) and not out.startswith('Z')
 
@@ -392,7 +397,7 @@ def _spawn_home_leftover(home: str, task_id: str):
 def _proc_alive(pid: int) -> bool:
     try:
         os.kill(pid, 0)
-        with open(f'/proc/{pid}/stat') as fh:
+        with open(f'/proc/{pid}/stat', encoding='utf-8') as fh:
             return fh.read().rsplit(')', 1)[1].split()[0] != 'Z'
     except (ProcessLookupError, OSError):
         return False

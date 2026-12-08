@@ -123,6 +123,7 @@ def _main_process_mac() -> str | None:
             text=True,
             timeout=30,
             check=False,
+            encoding='utf-8',
         )
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -297,6 +298,7 @@ def _kill_api_child_mac(port: int) -> bool:
             text=True,
             timeout=30,
             check=False,
+            encoding='utf-8',
         )
     except (OSError, subprocess.TimeoutExpired):
         return False

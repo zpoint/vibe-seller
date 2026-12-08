@@ -274,6 +274,7 @@ class AutoStart:
                 timeout=30,
                 creationflags=creationflags,
                 check=False,
+                encoding='utf-8',
             )
         except (OSError, subprocess.SubprocessError) as exc:
             raise AutoStartError(

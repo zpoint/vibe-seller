@@ -75,18 +75,20 @@ def service(tmp_path, monkeypatch):
 class TestRefreshIfBound:
     async def test_a_newer_version_on_the_service_is_installed(self, service):
         service['root'].mkdir(parents=True)
-        (service['root'] / 'SKILL.md').write_text('# v1')
+        (service['root'] / 'SKILL.md').write_text('# v1', encoding='utf-8')
         service['session'] = FakeSession('v1')
 
         result = await ads_skill.refresh_if_bound()
 
         assert result['updated'] is True
-        assert (service['root'] / 'SKILL.md').read_text() == '# v2'
+        assert (service['root'] / 'SKILL.md').read_text(
+            encoding='utf-8'
+        ) == '# v2'
         assert service['session'].rows[ads_skill.VERSION_KEY].value == 'v2'
 
     async def test_the_same_version_downloads_nothing(self, service):
         service['root'].mkdir(parents=True)
-        (service['root'] / 'SKILL.md').write_text('# v2')
+        (service['root'] / 'SKILL.md').write_text('# v2', encoding='utf-8')
         service['session'] = FakeSession('v2')
 
         result = await ads_skill.refresh_if_bound()

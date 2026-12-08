@@ -175,6 +175,7 @@ def _listener_pids(port: int) -> set[int]:
             capture_output=True,
             text=True,
             timeout=30,
+            encoding='utf-8',
         )
         return {int(x) for x in out.stdout.split() if x.isdigit()}
 

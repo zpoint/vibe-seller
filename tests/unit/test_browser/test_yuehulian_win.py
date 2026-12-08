@@ -251,6 +251,7 @@ def _run_spawn_hook(options):
         env=env,
         check=True,
         timeout=30,
+        encoding='utf-8',
     )
     return json.loads(proc.stdout.strip().splitlines()[-1])
 

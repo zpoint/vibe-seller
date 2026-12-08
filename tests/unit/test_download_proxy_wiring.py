@@ -116,11 +116,13 @@ async def test_skill_requirements_install(network, monkeypatch, tmp_path):
     skill = mgr._dest_dir / 'a-skill'
     skill.mkdir(parents=True)
     req = skill / 'requirements.txt'
-    req.write_text('reportlab==4.2.5\n')
+    req.write_text('reportlab==4.2.5\n', encoding='utf-8')
     venv = tmp_path / '.venv'
     venv_bin_dir(venv).mkdir(parents=True)
-    venv_python(venv).write_text('fake')
-    (mgr._dest_dir / '.sync_meta.json').write_text(json.dumps({}))
+    venv_python(venv).write_text('fake', encoding='utf-8')
+    (mgr._dest_dir / '.sync_meta.json').write_text(
+        json.dumps({}), encoding='utf-8'
+    )
     seen = _capture_async(monkeypatch)
     monkeypatch.setattr(ep, 'skills_sync', mgr)
     monkeypatch.setattr(
@@ -148,7 +150,7 @@ def test_claude_cli_install_step_asks_no_network(monkeypatch, tmp_path):
     probe (it would cost up to a probe timeout for nothing)."""
     package = tmp_path.joinpath('node_modules', *claude_cli_install.PACKAGE)
     package.mkdir(parents=True)
-    (package / 'install.cjs').write_text('//\n')
+    (package / 'install.cjs').write_text('//\n', encoding='utf-8')
     monkeypatch.setattr(claude_cli_install, 'runs', lambda cli_path: False)
     monkeypatch.setattr(
         claude_cli_install.shutil, 'which', lambda name: '/usr/bin/node'

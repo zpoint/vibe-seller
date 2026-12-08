@@ -44,6 +44,18 @@ INLINE_SERVE_TYPES = frozenset({
 # bytes, so a large upload does not enter the model context.
 MAX_UPLOAD_SIZE = 100 * 1024 * 1024
 
+# The MCP attachment cap — ONE number for every way an external agent
+# hands the server a file: the base64 ``attachments`` argument
+# (app/agent_mcp/files.py) and the presigned upload URL
+# (app/attachment_uploads.py). Deliberately NOT MAX_UPLOAD_SIZE: a UI
+# multipart upload STREAMS to disk, while an MCP attachment is base64
+# inside a JSON document the endpoint parses in memory — a 100 MB file
+# would mean a ~137 MB JSON string and a multi-hundred-MB parse. 10 MB
+# keeps one attachment at roughly 14 MB of JSON; the 64 MB endpoint
+# body cap (router.MAX_BODY_BYTES) bounds a whole call. An agent with
+# a larger file uses the presigned upload URL, which streams.
+ATTACHMENT_MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+
 # Read granularity, and therefore the memory ceiling per upload.
 _CHUNK_SIZE = 1024 * 1024
 

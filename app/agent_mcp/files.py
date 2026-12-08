@@ -5,8 +5,10 @@ SAME shape and the SAME limits (ops-expansion rule 4):
 
 * **Inline vs download.** A decodable text file up to
   :data:`MAX_INLINE_BYTES` is returned inline; anything else answers
-  with metadata plus an absolute download URL on this server (a
-  ``vst_`` bearer works there), and a binary up to
+  with metadata plus an absolute download URL on this server (the
+  task-file tools hand out a SHORT-LIVED SIGNED version of it, so an
+  agent's shell — which holds no token — can run the GET; see
+  ``app/signed_downloads.py``), and a binary up to
   :data:`MAX_BLOB_BYTES` additionally rides along as an MCP
   ``resource`` content item (base64 ``blob`` + mimeType).
 * **Uploads.** Tools accept ``attachments`` as
@@ -25,6 +27,7 @@ home shared by ``tools_task_files.py`` and ``tools_workspace_files.py``.
 
 import base64
 import binascii
+import hashlib
 import io
 import logging
 from pathlib import Path
@@ -33,7 +36,9 @@ import posixpath
 from fastapi import UploadFile
 from starlette.datastructures import Headers
 
+from app import attachment_uploads
 from app.agent_mcp.support import McpContext, ToolError
+from app.uploads import ATTACHMENT_MAX_UPLOAD_BYTES
 
 logger = logging.getLogger(__name__)
 
@@ -59,18 +64,11 @@ MAX_REPLY_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_INLINE_BYTES = 256 * 1024
 # A binary at or under this size also rides along as a base64 blob.
 MAX_BLOB_BYTES = 5 * 1024 * 1024
-# A decoded upload may not exceed this (base64 inflates ~4/3, so the
-# ENCODED argument is rejected proportionally earlier).
-#
-# Deliberately NOT the web UI's 100 MB (``app.uploads``): the UI's
-# multipart upload STREAMS to disk, while an MCP attachment is
-# base64 inside a JSON document the endpoint parses in memory — a
-# 100 MB file would mean a ~137 MB JSON string and a multi-hundred-MB
-# parse. 10 MB keeps one attachment at roughly 14 MB of JSON; the
-# 64 MB endpoint body cap (``router.MAX_BODY_BYTES``) bounds a whole
-# call. An agent with a detail image past this ceiling uploads it
-# through the web UI (or any HTTP file path) and references it.
-MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+# A decoded upload may not exceed this — ONE number shared with the
+# presigned upload path (``app.uploads.ATTACHMENT_MAX_UPLOAD_BYTES``
+# owns it; see the rationale there). Base64 inflates ~4/3, so the
+# ENCODED argument is rejected proportionally earlier.
+MAX_UPLOAD_BYTES = ATTACHMENT_MAX_UPLOAD_BYTES
 # How many attachments one tool call accepts, and the total DECODED
 # bytes a call's attachments may sum to (the per-file cap alone would
 # let a call stage count × cap). The total is set BELOW what the
@@ -84,6 +82,51 @@ MAX_ATTACHMENTS_TOTAL_BYTES = 40 * 1024 * 1024
 # can be large for a context window; the existing read budget
 # (``support.MAX_FILE_CHARS``) applies on top of the byte ceiling.
 _TEXT_DECODINGS = ('utf-8', 'gb18030')
+
+# ── paging (the M6 files core) ─────────
+#
+# A file read is an EXPLICIT, pageable contract, never a silent
+# trim: the response always states ``total_chars`` and the offset
+# served, and ``next_offset`` (or None) says how to continue. The
+# default window matches the historical read budget, so a bare read
+# behaves exactly as before — with the difference that the answer now
+# says there is more and how to get it.
+#
+# Documents an agent cannot read from base64 (PDF, docx, xlsx) are
+# NOT parsed here (M7: the user's decision) — the tools hand out a
+# signed download URL and the agent parses the file with its own
+# tools, which do it better than a bounded server-side extractor.
+
+# The default page (matches support.MAX_FILE_CHARS, the historical
+# read budget) and the largest page a caller may ask for.
+DEFAULT_PAGE_CHARS = 8_000
+MAX_PAGE_CHARS = 32_000
+# Files up to this size are paged from their full decoded text. A
+# larger text file keeps the bounded-preview behaviour — paging it
+# would mean materialising tens of megabytes per call just to serve
+# one window.
+PAGING_MAX_BYTES = 2 * 1024 * 1024
+
+
+def paged_text(path: str, text: str, offset: int, limit: int, **extra) -> dict:
+    """The one paging contract every file-read tool answers with.
+
+    ``offset``/``limit`` are character counts (the same unit the
+    historical trim used — one unit, no line arithmetic). The window
+    is pure slicing, so the same offset on the same text returns the
+    same characters on every call.
+    """
+    window = text[offset : offset + limit]
+    return {
+        'path': path,
+        'encoding': 'text',
+        'content': window,
+        'offset': offset,
+        'total_chars': len(text),
+        'next_offset': (offset + limit if offset + limit < len(text) else None),
+        **extra,
+    }
+
 
 # MIME types that mean "this is text" (with ``text/*``). Anything
 # else is treated as binary UNLESS it is an unknown type that decodes
@@ -143,22 +186,37 @@ def absolute_url(ctx: McpContext, path: str) -> str:
     return f'{base}{path}'
 
 
+def normalise_separators(raw: str) -> str:
+    """One separator convention for every path-like tool argument.
+
+    A model client on Windows writes its native separators
+    (``stores\\acme\\notes.md``); the tree it names is a server-side
+    POSIX one, so the backslash is a spelling of ``/`` and nothing
+    more. Converting BEFORE any confinement check keeps the check
+    honest — ``knowledge/..\\data`` becomes ``knowledge/../data`` and
+    the ``..`` rule still refuses it — while the caller's meaning
+    ("this file") survives instead of dying on an error about
+    separators. Every path validator in the toolset normalises through
+    here, so a path means the same file whichever tool takes it.
+    """
+    return raw.strip().replace('\\', '/')
+
+
 def validated_task_path(raw: object) -> str:
     """Confinement for a path INSIDE a task workspace.
 
     The task-file route's own guard (``_safe_task_file``: resolve, then
     require the result to sit under the task dir) stays as the second
     line; this up-front check keeps the obvious escapes out of the
-    route and matches the read_knowledge rules: POSIX-style relative
-    paths only, no ``..`` anywhere.
+    route and matches the read_knowledge rules: relative paths only,
+    no ``..`` anywhere, backslashes normalised to ``/`` first (see
+    :func:`normalise_separators`).
     """
     if not isinstance(raw, str) or not raw.strip():
         raise ToolError('path must be a non-empty string')
-    candidate = raw.strip()
-    if '\\' in candidate or candidate.startswith('/'):
-        raise ToolError(
-            'path must be relative and POSIX-style (no backslash, no leading /)'
-        )
+    candidate = normalise_separators(raw)
+    if candidate.startswith('/'):
+        raise ToolError('path must be relative (no leading /)')
     if any(part == '..' for part in candidate.split('/')):
         raise ToolError('path may not contain ".."')
     return posixpath.normpath(candidate)
@@ -190,11 +248,16 @@ def file_result(
     abs_path,
     mime_type: str,
     download_path: str,
+    offset: int = 0,
+    limit: int = DEFAULT_PAGE_CHARS,
 ) -> dict:
-    """One file, shaped by rule 4: inline text, or URL (+ blob).
+    """One file, shaped by rule 4: paged text, or URL (+ blob).
 
     ``abs_path`` is the validated on-disk location the ROUTE resolved —
-    the tool never goes looking for the file itself.
+    the tool never goes looking for the file itself. ``offset`` /
+    ``limit`` page the text (and the extracted text of a document) by
+    characters; the response always states ``total_chars`` and
+    ``next_offset`` so the caller can read a file to its end.
     """
     # A route's FileResponse carries its path as a str.
     abs_path = Path(abs_path)
@@ -204,16 +267,17 @@ def file_result(
         'size': size,
         'mime_type': mime_type,
     }
-    if size <= MAX_INLINE_BYTES:
+    if size <= PAGING_MAX_BYTES:
         data = abs_path.read_bytes()
         if _is_text_candidate(mime_type, data):
             text = decode_text(data)
             if text is not None:
-                payload['encoding'] = 'text'
-                payload['content'] = text
+                payload.update(paged_text(path, text, offset, limit, size=size))
                 return payload
-    # Too large for inline, or binary: the URL is always there; a
-    # small binary also rides along as a blob.
+    # Too large for paging, or a binary (a document is NOT parsed
+    # server-side — the agent downloads it and reads it with its own
+    # tools): the URL is always there; a small binary also rides
+    # along as a blob.
     payload['encoding'] = 'url'
     payload['url'] = absolute_url(ctx, download_path)
     # An image is SHOWN (an MCP image block), so the operator — or the
@@ -306,13 +370,20 @@ def image_block(abs_path, max_bytes: int | None = None) -> dict | None:
 
 
 def decode_upload(raw: object, *, what: str = 'attachment') -> tuple:
-    """Validate one ``{filename, mime_type, content_base64}`` entry.
+    """Validate one ``{filename, mime_type, content_base64, sha256?}``
+    entry.
 
     Returns ``(filename, mime_type, bytes)``. The 10 MB cap is checked
     against the DECODED size, with the encoded length as an early-out —
     a payload past the cap is refused before it is materialised, BEFORE
     anything is created around it. Any file type is accepted, the same
     as the upload routes (``app.uploads``).
+
+    An optional ``sha256`` (hex) is verified after decoding: a model
+    hand-copying base64 truncates it (measured twice in M7's live
+    runs — still valid base64, silently corrupt on the server), and
+    the hash turns that into a refusal the caller can act on instead
+    of a corrupt file only its own diligence catches.
     """
     if not isinstance(raw, dict):
         raise ToolError(
@@ -336,6 +407,18 @@ def decode_upload(raw: object, *, what: str = 'attachment') -> tuple:
         raise ToolError(f'{what} {filename!r} is not valid base64') from exc
     if len(data) > MAX_UPLOAD_BYTES:
         raise ToolError(f'{what} {filename!r} exceeds the 10 MB upload limit')
+    declared_hash = raw.get('sha256')
+    if isinstance(declared_hash, str) and declared_hash.strip():
+        actual = hashlib.sha256(data).hexdigest()
+        if actual != declared_hash.strip().lower():
+            raise ToolError(
+                f'{what} {filename!r} failed its sha256 check — the '
+                f'bytes hash to {actual[:16]}…, not the declared '
+                f'{declared_hash.strip()[:16]}… . The base64 was '
+                'likely altered or truncated in transit; when you '
+                'have a shell, upload_file (a signed PUT URL) is the '
+                'reliable channel'
+            )
     return filename.strip(), mime_type.strip(), data
 
 
@@ -419,3 +502,29 @@ def as_upload_file(filename: str, mime_type: str, data: bytes) -> UploadFile:
         filename=filename,
         headers=Headers({'content-type': mime_type}),
     )
+
+
+def consume_upload_files(ctx: McpContext, upload_ids) -> list[tuple]:
+    """Staged presigned uploads as ``(filename, mime_type, bytes)``.
+
+    The tool-side half of the upload flow (``app.attachment_uploads``
+    owns the rules): every id must be the CALLER's own staged upload.
+    Returns the same tuple shape :func:`decode_upload` does, so a
+    caller can treat both channels identically. The count is capped
+    at :data:`MAX_ATTACHMENTS_PER_CALL` — the same ceiling the base64
+    path has.
+    """
+    if not isinstance(upload_ids, list):
+        raise ToolError('attachment_uploads must be an array')
+    if len(upload_ids) > MAX_ATTACHMENTS_PER_CALL:
+        raise ToolError(
+            f'attachment_uploads accepts at most {MAX_ATTACHMENTS_PER_CALL} '
+            f'items (got {len(upload_ids)})'
+        )
+    try:
+        staged = attachment_uploads.consume_uploads(ctx.user.id, upload_ids)
+    except attachment_uploads.UploadError as exc:
+        raise ToolError(exc.message) from exc
+    return [
+        (item['filename'], item['mime_type'], item['data']) for item in staged
+    ]

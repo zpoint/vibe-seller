@@ -34,7 +34,7 @@ REAL_031 = (
 
 def _wait(tmp_path, page, version='0.3.1'):
     index = tmp_path / 'index.html'
-    index.write_text(f'<html><body>\n{page}</body></html>\n')
+    index.write_text(f'<html><body>\n{page}</body></html>\n', encoding='utf-8')
     bash = shutil.which('bash')
     assert bash
     return subprocess.run(
@@ -43,6 +43,7 @@ def _wait(tmp_path, page, version='0.3.1'):
         capture_output=True,
         text=True,
         timeout=30,
+        encoding='utf-8',
     )
 
 
@@ -100,6 +101,7 @@ def _wait_http(server, version='0.3.1'):
         capture_output=True,
         text=True,
         timeout=30,
+        encoding='utf-8',
     )
 
 
@@ -134,14 +136,14 @@ def _fake_uv(tmp_path, script: str) -> Path:
     bin_dir = tmp_path / 'bin'
     bin_dir.mkdir()
     uv = bin_dir / 'uv'
-    uv.write_text('#!/bin/bash\n' + script)
+    uv.write_text('#!/bin/bash\n' + script, encoding='utf-8')
     uv.chmod(0o755)
     return bin_dir
 
 
 def _wait_with_uv(tmp_path, page, uv_script, tries, stable='2'):
     index = tmp_path / 'index.html'
-    index.write_text(f'<html><body>\n{page}</body></html>\n')
+    index.write_text(f'<html><body>\n{page}</body></html>\n', encoding='utf-8')
     bin_dir = _fake_uv(tmp_path, uv_script)
     return subprocess.run(
         [shutil.which('bash'), str(SCRIPT), index.as_uri(), '0.3.1'],
@@ -154,6 +156,7 @@ def _wait_with_uv(tmp_path, page, uv_script, tries, stable='2'):
         capture_output=True,
         text=True,
         timeout=60,
+        encoding='utf-8',
     )
 
 
@@ -191,6 +194,6 @@ def test_a_version_uv_resolves_steadily_is_the_release(tmp_path):
 def test_every_index_wait_uses_the_script():
     wf = Path(__file__).resolve().parents[2] / '.github' / 'workflows'
     for name in ('release.yml', 'nightly.yml'):
-        src = (wf / name).read_text()
+        src = (wf / name).read_text(encoding='utf-8')
         assert 'scripts/wait_for_index.sh' in src, name
         assert 'grep -qF "$VERSION"' not in src, name

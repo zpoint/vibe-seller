@@ -135,6 +135,7 @@ def dry_run(host: str | None) -> list[Piece]:
         timeout=_DRY_RUN_TIMEOUT_S,
         check=True,
         creationflags=_NO_WINDOW,
+        encoding='utf-8',
     ).stdout
     return parse_dry_run(out)
 

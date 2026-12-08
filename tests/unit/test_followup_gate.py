@@ -48,23 +48,25 @@ def test_reset_task_runtime_state_wipes_residue_keeps_uploads(
     tid = 'abcd1234-0000-0000-0000-000000000000'
     ws = vibe / 'tasks' / tid
     (ws / 'uploads').mkdir(parents=True)
-    (ws / 'uploads' / 'ref.jpg').write_text('img')
+    (ws / 'uploads' / 'ref.jpg').write_text('img', encoding='utf-8')
     (ws / 'reviews').mkdir(parents=True)
-    (ws / 'reviews' / 'stale.json').write_text('{}')
-    (ws / 'notes.md').write_text('prior run scratch')
+    (ws / 'reviews' / 'stale.json').write_text('{}', encoding='utf-8')
+    (ws / 'notes.md').write_text('prior run scratch', encoding='utf-8')
     store = claude / 'tasks' / f'vibe-{tid[:8]}'
     store.mkdir(parents=True)
-    (store / '1.json').write_text('{"subject": "为产品图1生成白底主图"}')
+    (store / '1.json').write_text(
+        '{"subject": "为产品图1生成白底主图"}', encoding='utf-8'
+    )
     cwd_key = str(ws).replace('/', '-').replace('.', '-')
     proj = claude / 'projects' / cwd_key
     proj.mkdir(parents=True)
-    (proj / 'session.jsonl').write_text('stale transcript')
+    (proj / 'session.jsonl').write_text('stale transcript', encoding='utf-8')
 
     mgr.reset_task_runtime_state(tid)
 
     assert not (ws / 'reviews').exists(), 'run residue must be wiped'
     assert not (ws / 'notes.md').exists(), 'run residue must be wiped'
-    assert (ws / 'uploads' / 'ref.jpg').read_text() == 'img', (
+    assert (ws / 'uploads' / 'ref.jpg').read_text(encoding='utf-8') == 'img', (
         'user-supplied attachments must survive a retry'
     )
     assert not store.exists(), 'Claude Code Task/todo store must be wiped'

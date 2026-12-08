@@ -232,7 +232,7 @@ def upgrade_profiles_file(path: Path) -> list[str]:
     """
     if not path.exists():
         return []
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding='utf-8'))
     changed = [
         pid
         for pid, profile in (data.get('profiles') or {}).items()

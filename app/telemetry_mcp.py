@@ -45,6 +45,7 @@ def send_mcp_tool_called(
     error_category: str | None,
     duration_ms: int,
     user_id: str | None,
+    error_detail: str | None = None,
 ) -> None:
     record_mcp_call()
     props = {
@@ -56,6 +57,11 @@ def send_mcp_tool_called(
     }
     if error_category:
         props['error_category'] = error_category
+    if error_detail:
+        # The validation sub-bucket: ``<class>:<argument name>`` from
+        # fixed vocabularies (the dispatcher's rejection classes and
+        # the schema's own property names) — never a value.
+        props['error_detail'] = error_detail
     telemetry.send(TelemetryEvent.MCP_TOOL_CALLED, props)
 
 

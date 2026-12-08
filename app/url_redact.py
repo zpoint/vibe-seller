@@ -73,9 +73,38 @@ class RedactUrlFilter(logging.Filter):
         return True
 
 
+# The ``sig=`` query credential of a signed download URL
+# (``app.signed_downloads``): the value must never reach a log line.
+_SIG_QUERY = re.compile(r'(?<=[?&])sig=[^&\s"\']+')
+
+
+class SignedUrlAccessFilter(logging.Filter):
+    """Mask the ``sig=`` query value in uvicorn ACCESS-log lines.
+
+    The access log prints the request line WITH its query string, so
+    a signed download GET would otherwise write its credential into
+    the server log on every fetch. ``uid`` and ``exp`` stay: they are
+    how an operator traces which minted URL a line is about.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                _SIG_QUERY.sub('sig=****', a) if isinstance(a, str) else a
+                for a in record.args
+            )
+        if isinstance(record.msg, str):
+            record.msg = _SIG_QUERY.sub('sig=****', record.msg)
+        return True
+
+
+def _install_once(logger_name: str, filter_class) -> None:
+    target = logging.getLogger(logger_name)
+    if not any(isinstance(f, filter_class) for f in target.filters):
+        target.addFilter(filter_class())
+
+
 def install_log_redaction() -> None:
-    """Put :class:`RedactUrlFilter` on the loggers that print URLs."""
-    for name in ('httpx',):
-        target = logging.getLogger(name)
-        if not any(isinstance(f, RedactUrlFilter) for f in target.filters):
-            target.addFilter(RedactUrlFilter())
+    """Put the URL-masking filters on the loggers that print URLs."""
+    _install_once('httpx', RedactUrlFilter)
+    _install_once('uvicorn.access', SignedUrlAccessFilter)

@@ -1006,6 +1006,7 @@ def run_download_proof():
         capture_output=True,
         text=True,
         timeout=180,
+        encoding='utf-8',
     )
     output = (proc.stdout or '') + (proc.stderr or '')
     emit_tool_result(tool_id, output, is_error=proc.returncode != 0)
@@ -1019,6 +1020,7 @@ def run_download_proof():
         capture_output=True,
         text=True,
         timeout=30,
+        encoding='utf-8',
     )
     final = 'download proof done\n' + (listing.stdout or '')
     emit_text(final)
@@ -1061,6 +1063,7 @@ def run_store_browser_start():
         capture_output=True,
         text=True,
         timeout=120,
+        encoding='utf-8',
     )
     output = (proc.stdout or '') + (proc.stderr or '')
     emit_tool_result(tool_id, output, is_error=proc.returncode != 0)
@@ -1501,6 +1504,7 @@ def execute_tool_call(name: str, tool_input: dict) -> tuple[bool, str]:
                 capture_output=True,
                 text=True,
                 timeout=30,
+                encoding='utf-8',
             )
             out = (proc.stdout or '') + (proc.stderr or '')
             return proc.returncode != 0, out[:8000] or '(no output)'

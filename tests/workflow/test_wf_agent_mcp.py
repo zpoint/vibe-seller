@@ -67,6 +67,7 @@ EXPECTED_TOOLS = [
     'stop_task',
     'task_files',
     'update_schedule',
+    'upload_file',
     'wait_task',
     'workspace_assistant',
     'workspace_file',
@@ -444,7 +445,7 @@ class TestReadTools:
     ):
         (mock_workspace.root / 'knowledge').mkdir(parents=True, exist_ok=True)
         (mock_workspace.root / 'knowledge' / 'catalog.md').write_text(
-            '# Catalog\nShared platform notes.'
+            '# Catalog\nShared platform notes.', encoding='utf-8'
         )
         listed, _ = await call_tool(admin_client, 'read_knowledge')
         paths = [item['path'] for item in listed['files']]
@@ -476,7 +477,9 @@ class TestReadTools:
         file. The tool must refuse before anything is resolved.
         """
         secret = mock_workspace.root / 'CLAUDE.md'
-        secret.write_text('workspace instructions — not knowledge')
+        secret.write_text(
+            'workspace instructions — not knowledge', encoding='utf-8'
+        )
 
         for bad in (
             'knowledge/../CLAUDE.md',
@@ -485,8 +488,10 @@ class TestReadTools:
             'knowledge/sub/../../CLAUDE.md',
             '/knowledge/../CLAUDE.md',
             'knowledge/a/../b.md',
-            # Backslash is a separator on native Windows: these would
-            # slip past a '/'-only '..' check and climb out there.
+            # Backslash is a separator spelling the validator
+            # NORMALISES to '/' before the '..' check — so these
+            # Windows-written climbs-out must still be refused after
+            # the normalisation, not slip past it.
             'knowledge/..\\CLAUDE.md',
             'knowledge\\..\\CLAUDE.md',
             '\\knowledge\\catalog.md',
@@ -506,7 +511,7 @@ class TestReadTools:
         """Redundant separators are collapsed, not punished."""
         (mock_workspace.root / 'knowledge').mkdir(parents=True, exist_ok=True)
         (mock_workspace.root / 'knowledge' / 'catalog.md').write_text(
-            'the notes'
+            'the notes', encoding='utf-8'
         )
         for fine in (
             'knowledge/catalog.md',
@@ -1149,6 +1154,76 @@ class TestListTasksDefaultLimit:
         assert len(data['tasks']) == 50
         smaller, _ = await call_tool(admin_client, 'list_tasks', {'limit': 10})
         assert len(smaller['tasks']) == 10
+
+
+class TestListTasksCursor:
+    """A3: offset paging on a newest-first list is unstable — a task
+    created between two pages shifts every row. The cursor names the
+    row to continue AFTER, which new rows cannot move: no duplicates,
+    no skips."""
+
+    async def _pending_tasks(self, client, count, label):
+        ids = []
+        for i in range(count):
+            r = await client.post(
+                '/api/tasks',
+                json={
+                    'title': f'{label} {i}',
+                    'description': 'x',
+                    'defer_start': True,
+                },
+            )
+            assert r.status_code == 200
+            ids.append(r.json()['id'])
+        return ids
+
+    async def test_tasks_created_between_pages_neither_shift(
+        self, admin_client, install_fake_agent
+    ):
+        originals = await self._pending_tasks(admin_client, 12, 'original')
+        page1, _ = await call_tool(admin_client, 'list_tasks', {'limit': 5})
+        assert len(page1['tasks']) == 5
+        assert page1['next_cursor']
+
+        # The race the cursor exists for: three NEW tasks land between
+        # the pages. Under offset paging every row would shift.
+        interlopers = await self._pending_tasks(admin_client, 3, 'interloper')
+
+        page2, _ = await call_tool(
+            admin_client,
+            'list_tasks',
+            {'limit': 5, 'cursor': page1['next_cursor']},
+        )
+        page3, _ = await call_tool(
+            admin_client,
+            'list_tasks',
+            {'limit': 5, 'cursor': page2['next_cursor']},
+        )
+        paged = [t['id'] for t in page1['tasks'] + page2['tasks']]
+        # page3 is the remainder: shorter than the limit, and the
+        # listing is done.
+        assert len(page3['tasks']) == 2
+        assert page3['next_cursor'] is None
+        paged += [t['id'] for t in page3['tasks']]
+
+        # No duplicates, no skips: exactly the twelve originals, in
+        # newest-first order, with the interlopers invisible to the
+        # paged walk (they are newer than every cursor).
+        assert len(paged) == len(set(paged)) == 12
+        assert set(paged) == set(originals)
+        assert not set(paged) & set(interlopers)
+
+        # A fresh listing DOES see the interlopers, at the head.
+        fresh, _ = await call_tool(admin_client, 'list_tasks', {'limit': 3})
+        assert {t['id'] for t in fresh['tasks']} == set(interlopers)
+
+    async def test_a_garbage_cursor_is_a_named_refusal(
+        self, admin_client, install_fake_agent
+    ):
+        r = await admin_client.get('/api/tasks?cursor=not-a-cursor')
+        assert r.status_code == 400
+        assert 'Invalid cursor' in r.text
+        assert 'next_cursor' in r.text
 
 
 class TestProtocolEdges:

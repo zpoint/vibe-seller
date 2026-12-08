@@ -81,10 +81,14 @@ def _build_skill_dir(tmp_path, name: str = 'wf-import-skill'):
 
 
 def _assert_installed(skill_dir, name='wf-import-skill'):
-    assert (skill_dir / 'SKILL.md').read_text() == _skill_md(name)
+    assert (skill_dir / 'SKILL.md').read_text(encoding='utf-8') == _skill_md(
+        name
+    )
     assert (skill_dir / 'assets' / 'icon.png').read_bytes() == PNG
     assert (skill_dir / 'assets' / 'model.bin').read_bytes() == BIN
-    assert (skill_dir / 'notes.md').read_text() == 'top-level text\n'
+    assert (skill_dir / 'notes.md').read_text(
+        encoding='utf-8'
+    ) == 'top-level text\n'
     # dereferenced in-dir symlink: a plain copy of the target bytes
     assert (skill_dir / 'notes-link.md').read_bytes() == b'top-level text\n'
     assert not (skill_dir / 'notes-link.md').is_symlink()
@@ -270,14 +274,18 @@ class TestLocalDirectoryImport:
         # a second source dir carrying the SAME skill name: same slug
         d2 = tmp_path / 'src-second'
         d2.mkdir()
-        (d2 / 'SKILL.md').write_text(_skill_md('wf-import-skill'))
-        (d2 / 'notes.md').write_text('changed\n')
+        (d2 / 'SKILL.md').write_text(
+            _skill_md('wf-import-skill'), encoding='utf-8'
+        )
+        (d2 / 'notes.md').write_text('changed\n', encoding='utf-8')
         again = await _import_tool({'path': str(d2), 'overwrite': True})
         assert again['action'] == 'updated', again
         skill_dir = (
             real_workspace.root / '.claude' / 'skills' / 'wf-import-skill'
         )
-        assert (skill_dir / 'notes.md').read_text() == 'changed\n'
+        assert (skill_dir / 'notes.md').read_text(
+            encoding='utf-8'
+        ) == 'changed\n'
         # replace semantics: files the new tree does not carry are gone
         assert not (skill_dir / 'scripts').exists()
 
@@ -296,7 +304,7 @@ class TestLocalDirectoryImport:
         _route_mcp_call_api(client, monkeypatch)
         d = _build_skill_dir(tmp_path)
         (d / 'out.md').symlink_to(tmp_path / 'elsewhere.md')
-        (tmp_path / 'elsewhere.md').write_text('outside')
+        (tmp_path / 'elsewhere.md').write_text('outside', encoding='utf-8')
         result = await _import_tool({'path': str(d)})
         assert 'escapes the skill directory' in result['error'], result
 
@@ -315,7 +323,7 @@ class TestLocalDirectoryImport:
         _route_mcp_call_api(client, monkeypatch)
         skills = real_workspace.root / '.claude' / 'skills'
         (skills / '.sync_meta.json').write_text(
-            json.dumps({'synced_skills': ['wf-import-skill']})
+            json.dumps({'synced_skills': ['wf-import-skill']}), encoding='utf-8'
         )
         d = _build_skill_dir(tmp_path)
         result = await _import_tool({'path': str(d)})

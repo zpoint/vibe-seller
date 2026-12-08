@@ -75,7 +75,7 @@ def _apply_common_mocks(monkeypatch, tmp_path, load_global_mcp=False):
     monkeypatch.setattr(
         mcp_mod,
         'atomic_write_json',
-        lambda path, data: path.write_text(json.dumps(data)),
+        lambda path, data: path.write_text(json.dumps(data), encoding='utf-8'),
     )
     monkeypatch.setattr(mcp_mod, 'create_token', lambda *a: 'fake-token')
 
@@ -151,7 +151,7 @@ class TestMcpCommandIsolation:
         # Verify fallback file was written
         mcp_json = tmp_path / '.mcp.json'
         assert mcp_json.exists()
-        data = json.loads(mcp_json.read_text())
+        data = json.loads(mcp_json.read_text(encoding='utf-8'))
         assert data == {'mcpServers': {}}
 
 
@@ -166,7 +166,9 @@ class TestMcpToken:
         monkeypatch.setattr(
             mcp_mod,
             'atomic_write_json',
-            lambda path, data: path.write_text(json.dumps(data)),
+            lambda path, data: path.write_text(
+                json.dumps(data), encoding='utf-8'
+            ),
         )
         session = AgentSession(
             task_id='test-mcp-token',
@@ -176,9 +178,9 @@ class TestMcpToken:
         )
         await session._register_vibe_seller_mcp(tmp_path)
 
-        args = json.loads((tmp_path / '.mcp.json').read_text())['mcpServers'][
-            'vibe-seller'
-        ]['args']
+        args = json.loads((tmp_path / '.mcp.json').read_text(encoding='utf-8'))[
+            'mcpServers'
+        ]['vibe-seller']['args']
         token = args[args.index('--token') + 1]
         claims = jwt.decode(token, JWT_SECRET, algorithms=['HS256'])
         assert claims['role'] == 'ai_bot'

@@ -52,7 +52,7 @@ class TestDeleteTaskEndpoint:
         """Pending task: row gone, dependent rows gone, dir gone."""
         task_dir = isolated_tasks_dir / test_task.id
         task_dir.mkdir(parents=True)
-        (task_dir / 'note.md').write_text('hi')
+        (task_dir / 'note.md').write_text('hi', encoding='utf-8')
 
         # Add a dependent row to verify cleanup.
         async_db_session.add(
@@ -155,7 +155,7 @@ class TestDeleteHelper:
         for tid in (test_task.id, child_id, grandchild_id):
             d = isolated_tasks_dir / tid
             d.mkdir(parents=True, exist_ok=True)
-            (d / 'note.md').write_text('hi')
+            (d / 'note.md').write_text('hi', encoding='utf-8')
 
         ok = await delete_task_helper(async_db_session, test_task.id)
         assert ok is True

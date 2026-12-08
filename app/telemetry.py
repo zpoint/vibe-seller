@@ -70,11 +70,11 @@ def _running_in_ci() -> bool:
 def _resolve_install_id() -> str:
     try:
         if INSTALL_ID_FILE.exists():
-            value = INSTALL_ID_FILE.read_text().strip()
+            value = INSTALL_ID_FILE.read_text(encoding='utf-8').strip()
             if value:
                 return value
         value = str(uuid.uuid4())
-        INSTALL_ID_FILE.write_text(value)
+        INSTALL_ID_FILE.write_text(value, encoding='utf-8')
         return value
     except Exception:
         return str(uuid.uuid4())
@@ -161,7 +161,7 @@ def runtime_os() -> str:
         return 'windows'
     if s == 'linux':
         try:
-            with open('/proc/version') as f:
+            with open('/proc/version', encoding='utf-8') as f:
                 if 'microsoft' in f.read().lower():
                     return 'wsl'
         except OSError:

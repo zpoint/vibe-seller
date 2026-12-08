@@ -297,7 +297,7 @@ class TestRefusals:
 
     async def test_symlink_archive_refused(self, upload_client):
         buf = io.BytesIO()
-        with tarfile.open(fileobj=buf, mode='w') as tar:
+        with tarfile.open(fileobj=buf, mode='w', encoding='utf-8') as tar:
             for name, payload in _good_entries().items():
                 info = tarfile.TarInfo(name)
                 info.size = len(payload)

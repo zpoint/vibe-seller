@@ -28,7 +28,8 @@ def cc_switch_user_config(monkeypatch, tmp_path):
                 'ANTHROPIC_AUTH_TOKEN': 'sk-fake',
                 'ANTHROPIC_MODEL': 'cc-model',
             }
-        })
+        }),
+        encoding='utf-8',
     )
     monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(cfg))
     return cfg

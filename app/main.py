@@ -48,6 +48,9 @@ from app.release_channel import channel_of
 from app.rest_secret_guard import SecretGuardMiddleware
 from app.routers.ads import router as ads_router
 from app.routers.app_settings import router as app_settings_router
+from app.routers.attachment_uploads import (
+    router as attachment_uploads_router,
+)
 from app.routers.attachments import router as attachments_router
 from app.routers.auth import router as auth_router
 from app.routers.browser import router as browser_router
@@ -487,6 +490,7 @@ app.include_router(secrets_router)
 app.include_router(attachments_router)
 app.include_router(workspace_router)
 app.include_router(skill_uploads_router)
+app.include_router(attachment_uploads_router)
 app.include_router(cron_router)
 # Before schedules_router: GET /api/schedules/attention must not be
 # captured by GET /api/schedules/{schedule_id}.

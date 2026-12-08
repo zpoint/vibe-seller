@@ -50,13 +50,13 @@ def mgr(tmp_path, monkeypatch, fake):
 def plant(manager, rel: str, text: str = 'x') -> None:
     path = manager._dest_dir / rel
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    path.write_text(text, encoding='utf-8')
 
 
 def ship_package(manager, rel: str, text: str = 'p') -> None:
     path = manager._package / rel
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    path.write_text(text, encoding='utf-8')
 
 
 def manifest(fake: FakeGitHub, *rels: str) -> None:
@@ -84,9 +84,9 @@ async def test_a_file_removed_upstream_goes_locally(mgr, fake, monkeypatch):
 
     assert result['status'] == 'success'
     assert result['deleted'] == 1
-    assert (mgr._dest_dir / 'widget-006' / 'SKILL.md').read_text() == (
-        'upstream:widget-006/SKILL.md'
-    )
+    assert (mgr._dest_dir / 'widget-006' / 'SKILL.md').read_text(
+        encoding='utf-8'
+    ) == ('upstream:widget-006/SKILL.md')
     assert not (mgr._dest_dir / 'widget-006' / 'EXTRA.md').exists()
 
 
@@ -115,7 +115,9 @@ async def test_what_sync_does_not_own_is_never_touched(mgr, fake, monkeypatch):
 
     await sync_with(mgr, fake, monkeypatch)
 
-    assert (mgr._dest_dir / 'user-made' / 'SKILL.md').read_text() == 'mine'
+    assert (mgr._dest_dir / 'user-made' / 'SKILL.md').read_text(
+        encoding='utf-8'
+    ) == 'mine'
     assert (mgr._dest_dir / 'amazon-ads-api' / 'SKILL.md').exists()
     assert (mgr._dest_dir / 'gws-bundle' / 'SKILL.md').exists()
 
@@ -131,9 +133,9 @@ async def test_a_package_file_missing_from_the_manifest_is_kept(
     result = await sync_with(mgr, fake, monkeypatch)
 
     assert result['deleted'] == 0
-    assert (mgr._dest_dir / 'widget-006' / 'SKILL.md').read_text() == (
-        'package version'
-    )
+    assert (mgr._dest_dir / 'widget-006' / 'SKILL.md').read_text(
+        encoding='utf-8'
+    ) == ('package version')
     assert (mgr._dest_dir / 'widget-006' / 'EXTRA.md').exists()
 
 
@@ -190,7 +192,9 @@ async def test_a_crash_mid_apply_leaves_the_previous_tree(
     result = await sync_with(mgr, fake, monkeypatch)
 
     assert result['status'] == 'failed'
-    assert (mgr._dest_dir / 'widget-006' / 'SKILL.md').read_text() == 'old'
+    assert (mgr._dest_dir / 'widget-006' / 'SKILL.md').read_text(
+        encoding='utf-8'
+    ) == 'old'
     assert not any(
         p.name.startswith('.tmp_') for p in (mgr._dest_dir).iterdir()
     )
@@ -275,13 +279,13 @@ async def test_a_failed_download_never_deletes_the_local_file(
     assert 'failed to download' in result['error']
     assert result['deleted'] == 0
     # the file that DID download landed ...
-    assert (mgr._dest_dir / 'widget-006' / 'SKILL.md').read_text() == (
-        'upstream:widget-006/SKILL.md'
-    )
+    assert (mgr._dest_dir / 'widget-006' / 'SKILL.md').read_text(
+        encoding='utf-8'
+    ) == ('upstream:widget-006/SKILL.md')
     # ... and the one that did not kept its local bytes.
-    assert (mgr._dest_dir / 'widget-006' / 'EXTRA.md').read_text() == (
-        'old extra'
-    )
+    assert (mgr._dest_dir / 'widget-006' / 'EXTRA.md').read_text(
+        encoding='utf-8'
+    ) == ('old extra')
 
 
 async def test_a_skill_known_only_by_a_failed_file_is_not_deleted(
@@ -302,7 +306,9 @@ async def test_a_skill_known_only_by_a_failed_file_is_not_deleted(
         result = await mgr.do_remote_sync(client)
 
     assert result['status'] == 'failed'
-    assert (mgr._dest_dir / 'widget-006' / 'SKILL.md').read_text() == 'old'
+    assert (mgr._dest_dir / 'widget-006' / 'SKILL.md').read_text(
+        encoding='utf-8'
+    ) == 'old'
 
 
 # ── boot sweep: residue of interrupted installs ────────────────────
@@ -327,4 +333,4 @@ def test_sweep_clears_import_residue(mgr):
     assert not (skills / '.gate-import-abc123').exists()
     assert not (skills / '.gate-import-abc123-old').exists()
     assert not (skills / '.tmp_legacy').exists()
-    assert (skills / 'gate' / 'SKILL.md').read_text() == 'live'
+    assert (skills / 'gate' / 'SKILL.md').read_text(encoding='utf-8') == 'live'

@@ -129,10 +129,14 @@ class TestFingerprint:
     def test_an_app_only_change_keeps_the_fingerprint(self, tmp_path):
         root = _fake_root(tmp_path)
         before = bundle.bundle_document('0.3.1', root)
-        (root / 'app' / 'main.py').write_text('print("new code")\n')
+        (root / 'app' / 'main.py').write_text(
+            'print("new code")\n', encoding='utf-8'
+        )
         (root / 'frontend').mkdir()
         (root / 'frontend' / 'src').mkdir()
-        (root / 'frontend' / 'src' / 'App.tsx').write_text('// new\n')
+        (root / 'frontend' / 'src' / 'App.tsx').write_text(
+            '// new\n', encoding='utf-8'
+        )
         after = bundle.bundle_document('0.3.2', root)
         assert before['fingerprint'] == after['fingerprint']
 
@@ -627,7 +631,9 @@ class TestKeepPreviousBundle:
         monkeypatch.delenv('BUNDLE_CLAUDE_VERSION', raising=False)
         monkeypatch.delenv('BUNDLE_PLAYWRIGHT_VERSION', raising=False)
         root = _floating_root(tmp_path / 'candidate')
-        (root / 'installer/windows/tray.py').write_text('# changed\n')
+        (root / 'installer/windows/tray.py').write_text(
+            '# changed\n', encoding='utf-8'
+        )
         # Still the release's call: it builds, and the run says why
         # Windows will need the installer.
         assert mod.main(['--root', str(root)]) == 0

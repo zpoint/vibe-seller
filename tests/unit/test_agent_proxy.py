@@ -36,7 +36,7 @@ def settings(monkeypatch, tmp_path):
 
     def write(env: dict) -> Path:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({'env': env}))
+        path.write_text(json.dumps({'env': env}), encoding='utf-8')
         return path
 
     return write
@@ -101,12 +101,14 @@ async def test_settings_dead_proxy_is_blanked_in_launch_settings(
 
     assert proxy is not None and proxy.source == str(path)
     written = launch_settings_file('t1', tmp_path, payload)
-    override = json.loads(written.read_text())
+    override = json.loads(written.read_text(encoding='utf-8'))
     assert override['env']['HTTPS_PROXY'] == ''
     assert override['env']['https_proxy'] == ''
     assert override['disableAutoMode'] == 'disable'
     # The user's own settings.json is never edited.
-    assert json.loads(path.read_text()) == {'env': {'HTTPS_PROXY': dead_url}}
+    assert json.loads(path.read_text(encoding='utf-8')) == {
+        'env': {'HTTPS_PROXY': dead_url}
+    }
 
 
 async def test_settings_outranks_env_like_claude_code(
@@ -170,7 +172,7 @@ async def test_profile_config_dir_is_the_settings_file_read(
     custom = tmp_path / 'profile-claude'
     custom.mkdir()
     (custom / 'settings.json').write_text(
-        json.dumps({'env': {'HTTPS_PROXY': dead_url}})
+        json.dumps({'env': {'HTTPS_PROXY': dead_url}}), encoding='utf-8'
     )
     env = {'CLAUDE_CONFIG_DIR': str(custom)}
     payload = launch_settings()

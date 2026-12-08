@@ -592,14 +592,14 @@ def mock_workspace(monkeypatch, tmp_path):
             full = self.root / path
             if not full.exists():
                 raise FileNotFoundError(path)
-            return full.read_text()
+            return full.read_text(encoding='utf-8')
 
         async def write_file(self, path, content):
             if '..' in path:
                 raise ValueError(f'Path traversal blocked: {path}')
             full = self.root / path
             full.parent.mkdir(parents=True, exist_ok=True)
-            full.write_text(content)
+            full.write_text(content, encoding='utf-8')
 
         async def delete_file(self, path):
             if '..' in path:
@@ -612,7 +612,9 @@ def mock_workspace(monkeypatch, tmp_path):
         async def create_skill(self, name, description='', origin_url=''):
             d = self.root / '.claude' / 'skills' / name
             d.mkdir(parents=True, exist_ok=True)
-            (d / 'SKILL.md').write_text(f'# {name}\n{description}')
+            (d / 'SKILL.md').write_text(
+                f'# {name}\n{description}', encoding='utf-8'
+            )
             return f'.claude/skills/{name}'
 
         async def delete_skill(self, slug):
@@ -627,7 +629,9 @@ def mock_workspace(monkeypatch, tmp_path):
             meta = self.root / '.claude' / 'skills' / '.sync_meta.json'
             if meta.exists():
                 return set(
-                    json.loads(meta.read_text()).get('synced_skills', [])
+                    json.loads(meta.read_text(encoding='utf-8')).get(
+                        'synced_skills', []
+                    )
                 )
             return set()
 
@@ -644,7 +648,7 @@ def mock_workspace(monkeypatch, tmp_path):
                 name, desc = p.name, ''
                 md = p / 'SKILL.md'
                 if md.is_file():
-                    for line in md.read_text().splitlines():
+                    for line in md.read_text(encoding='utf-8').splitlines():
                         m = re.match(r'(name|description):\s*(.*)', line)
                         if m and m.group(1) == 'name':
                             name = m.group(2).strip() or p.name
@@ -734,7 +738,7 @@ def mock_workspace(monkeypatch, tmp_path):
             if replace and existed:
                 shutil.rmtree(d)
             d.mkdir(parents=True, exist_ok=True)
-            (d / 'SKILL.md').write_text(skill_md)
+            (d / 'SKILL.md').write_text(skill_md, encoding='utf-8')
             for rel, content in payloads.items():
                 dest = d / rel
                 dest.parent.mkdir(parents=True, exist_ok=True)
@@ -743,12 +747,16 @@ def mock_workspace(monkeypatch, tmp_path):
                     dest.chmod(0o755)
             if origin_url:
                 lock = self.root / '.claude' / 'skills' / 'skills.lock.json'
-                data = json.loads(lock.read_text()) if lock.exists() else {}
+                data = (
+                    json.loads(lock.read_text(encoding='utf-8'))
+                    if lock.exists()
+                    else {}
+                )
                 data.setdefault('skills', {}).setdefault(slug, {})[
                     'origin_url'
                 ] = origin_url
                 data['skills'][slug]['source'] = 'url'
-                lock.write_text(json.dumps(data))
+                lock.write_text(json.dumps(data), encoding='utf-8')
             result = {
                 'slug': slug,
                 'path': f'.claude/skills/{slug}',
@@ -766,7 +774,7 @@ def mock_workspace(monkeypatch, tmp_path):
         ):
             d = self.root / 'stores' / slug
             d.mkdir(parents=True, exist_ok=True)
-            (d / 'STORE.md').write_text(f'# {name}\n')
+            (d / 'STORE.md').write_text(f'# {name}\n', encoding='utf-8')
             return f'stores/{slug}'
 
         async def file_history(self, path, max_count=50):

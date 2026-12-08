@@ -16,12 +16,12 @@ def _bundle_home(tmp_path, monkeypatch):
     venv = app / '.venv'
     (venv / 'Scripts').mkdir(parents=True)
     (app / 'python').mkdir()
-    (app / 'python' / 'python.exe').write_text('')
+    (app / 'python' / 'python.exe').write_text('', encoding='utf-8')
     # The wheel set the installer laid down: a second LOCAL source both
     # the apply and its rollback may resolve from.
     (app / 'wheels').mkdir()
-    (app / 'uv.exe').write_text('')
-    (app / 'unins000.exe').write_text('')
+    (app / 'uv.exe').write_text('', encoding='utf-8')
+    (app / 'unins000.exe').write_text('', encoding='utf-8')
     monkeypatch.setattr(pu.sys, 'platform', 'win32')
     monkeypatch.setattr(pu.sys, 'prefix', str(venv))
     monkeypatch.setattr(

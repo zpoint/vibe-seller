@@ -84,7 +84,7 @@ def _curl(method: str, path: str, cookie: str, body: dict | None = None):
     if body is not None:
         cmd += ['-H', 'Content-Type: application/json', '-d', json.dumps(body)]
     out = subprocess.run(
-        cmd, capture_output=True, text=True, timeout=180
+        cmd, capture_output=True, text=True, timeout=180, encoding='utf-8'
     ).stdout
     try:
         return json.loads(out)
@@ -99,7 +99,7 @@ def check_bound(slug: str, want_slots: int) -> None:
         sys.exit(
             f'FAIL: no wrapper at {wrapper} — start the store browser first'
         )
-    text = wrapper.read_text()
+    text = wrapper.read_text(encoding='utf-8')
     m = re.search(r'--worker must be 1\.\.(\d+)', text)
     if not m:
         sys.exit('FAIL: wrapper has no --worker support (pre-v5)')

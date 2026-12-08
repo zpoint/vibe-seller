@@ -137,6 +137,7 @@ def _ps(script: str) -> str:
             text=True,
             timeout=60,
             check=False,
+            encoding='utf-8',
         ).stdout
     except (OSError, subprocess.TimeoutExpired):
         return ''

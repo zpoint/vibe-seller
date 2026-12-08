@@ -59,7 +59,7 @@ def assert_cdp_proxy_used(task_id: str):
     from the /client-{task_id} WebSocket path).
     """
     log_path = server_log_path()
-    log_text = log_path.read_text()
+    log_text = log_path.read_text(encoding='utf-8')
     # CDPMuxProxy logs: "CDPMuxProxy client connected: {uuid}"
     assert f'CDPMuxProxy client connected: {task_id}' in log_text, (
         f'CDPMuxProxy client {task_id[:8]} not found in server '
@@ -73,7 +73,7 @@ def assert_interleaved(id_a: str, id_b: str):
     log_path = server_log_path()
     prefix_a, prefix_b = id_a[:8], id_b[:8]
     entries: list[str] = []
-    for line in log_path.read_text().splitlines():
+    for line in log_path.read_text(encoding='utf-8').splitlines():
         if f'AGENT_DEBUG [{prefix_a}]' in line:
             entries.append('A')
         elif f'AGENT_DEBUG [{prefix_b}]' in line:

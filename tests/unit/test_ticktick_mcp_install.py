@@ -72,7 +72,7 @@ def fake(monkeypatch, tmp_path):
     log.mkdir()
     for name, body in (('git', _FAKE_GIT), ('uv', _FAKE_UV)):
         script = bin_dir / name
-        script.write_text(body)
+        script.write_text(body, encoding='utf-8')
         script.chmod(0o755)
     monkeypatch.setenv('PATH', f'{bin_dir}{os.pathsep}/bin{os.pathsep}/usr/bin')
     monkeypatch.setenv('FAKE_LOG', str(log))
@@ -107,7 +107,10 @@ def _no_process_with(token: str) -> bool:
     deadline = time.monotonic() + 5
     while time.monotonic() < deadline:
         found = subprocess.run(
-            ['pgrep', '-f', token], capture_output=True, text=True
+            ['pgrep', '-f', token],
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
         )
         if found.returncode == 1:
             return True
@@ -137,7 +140,7 @@ async def test_stalled_clone_fails_with_a_reason_and_leaves_nothing(
     # a loaded machine it can be — and either way no helper survives.
     pid_file = fake / 'grandchild-pid'
     if pid_file.exists():
-        assert _pid_gone(int(pid_file.read_text()))
+        assert _pid_gone(int(pid_file.read_text(encoding='utf-8')))
     assert _no_process_with(os.environ['FAKE_HELPER_SECONDS'])
 
 
@@ -194,7 +197,9 @@ async def test_clone_goes_through_a_live_system_proxy(fake, monkeypatch):
     )
     monkeypatch.setattr(system_proxy, 'reaches', lambda url, proxy: True)
     await inst.ensure_ticktick_mcp()
-    assert (fake / 'git-proxy').read_text().strip() == 'http://127.0.0.1:7890'
+    assert (fake / 'git-proxy').read_text(
+        encoding='utf-8'
+    ).strip() == 'http://127.0.0.1:7890'
 
 
 async def test_a_proxy_that_cannot_reach_github_is_not_used(fake, monkeypatch):
@@ -207,14 +212,14 @@ async def test_a_proxy_that_cannot_reach_github_is_not_used(fake, monkeypatch):
     )
     monkeypatch.setattr(system_proxy, 'reaches', lambda url, proxy: False)
     await inst.ensure_ticktick_mcp()
-    assert (fake / 'git-proxy').read_text().strip() == ''
+    assert (fake / 'git-proxy').read_text(encoding='utf-8').strip() == ''
 
 
 async def test_a_stale_exported_proxy_is_stripped(fake, monkeypatch):
     monkeypatch.setenv('HTTPS_PROXY', 'http://127.0.0.1:1')
     monkeypatch.setattr(system_proxy, 'reaches', lambda url, proxy: False)
     await inst.ensure_ticktick_mcp()
-    assert (fake / 'git-proxy').read_text().strip() == ''
+    assert (fake / 'git-proxy').read_text(encoding='utf-8').strip() == ''
 
 
 async def test_both_github_and_the_package_index_are_checked(fake, monkeypatch):
@@ -246,7 +251,7 @@ def test_the_install_answers_before_the_browser_stops_waiting():
     (probes included) must end, with its own reason, inside it."""
     source = (
         Path(__file__).parents[2] / 'frontend/src/lib/requestDeadline.ts'
-    ).read_text()
+    ).read_text(encoding='utf-8')
     match = re.search(r'LONG_TIMEOUT_MS = ([\d_ *]+)', source)
     assert match, 'LONG_TIMEOUT_MS not found'
     client_s = eval(match.group(1).replace('_', '')) / 1000  # noqa: S307
@@ -269,7 +274,9 @@ async def test_the_whole_click_has_one_deadline(fake, monkeypatch):
 
 async def test_git_aborts_a_crawling_transfer_itself(fake):
     await inst.ensure_ticktick_mcp()
-    assert (fake / 'git-low-speed').read_text().strip() == '1000/30'
+    assert (fake / 'git-low-speed').read_text(
+        encoding='utf-8'
+    ).strip() == '1000/30'
 
 
 async def test_an_index_token_in_tool_output_is_not_shown(fake, monkeypatch):

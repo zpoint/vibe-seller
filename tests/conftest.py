@@ -4,10 +4,12 @@ Shared pytest fixtures for all tests.
 
 import atexit
 import os
+from pathlib import Path
 import shlex
 import shutil
 import sys
 import tempfile
+import time
 
 from tests.collection_order import long_budget_order
 
@@ -69,6 +71,41 @@ _E2E_RUN = e2e_requested()
 if _E2E_RUN:
     os.environ[_E2E_MARKER] = '1'
 
+
+def _sweep_stale_test_homes(max_age_s: float = 24 * 3600) -> int:
+    """Remove throwaway test homes from PREVIOUS runs (>= *max_age_s*
+    old), returning how many.
+
+    The atexit rmtree is best-effort: a SIGKILLed xdist worker, a
+    Windows file lock (a browser or uv child still holding a file
+    under the home), or a hard crash skips it, and the homes
+    accumulate in the system temp dir (67 observed before one Windows
+    run). Swept at the START of a run, age-gated to a day: a
+    CONCURRENT suite's home is live and must never be touched, and no
+    legitimate run keeps its home for a day. Prefixed,
+    temp-dir-scoped, directory-only — the ScratchDir rule, never a
+    broad rmtree.
+    """
+    root = Path(tempfile.gettempdir())
+    cutoff = time.time() - max_age_s
+    removed = 0
+    try:
+        entries = list(root.iterdir())
+    except OSError:
+        return 0
+    for entry in entries:
+        if not entry.name.startswith('vibe-seller-test-home-'):
+            continue
+        try:
+            if not entry.is_dir() or entry.stat().st_mtime >= cutoff:
+                continue
+        except OSError:
+            continue
+        shutil.rmtree(entry, ignore_errors=True)
+        removed += 1
+    return removed
+
+
 if _E2E_RUN:
     # E2e tests drive a SEPARATELY RUNNING server. The test process
     # resolves DB/workspace/log paths through app.config, so its home
@@ -111,6 +148,7 @@ else:
     if _FORCED_HOME and os.path.isdir(_FORCED_HOME):
         _TEST_HOME = _FORCED_HOME
     else:
+        _sweep_stale_test_homes()
         _TEST_HOME = tempfile.mkdtemp(prefix='vibe-seller-test-home-')
         os.environ['VIBE_TEST_FORCED_HOME'] = _TEST_HOME
         atexit.register(shutil.rmtree, _TEST_HOME, ignore_errors=True)
@@ -124,13 +162,25 @@ else:
 if not _E2E_RUN:
     os.environ.setdefault('VIBE_GITHUB_MAIN_SYNC', 'off')
     os.environ.setdefault('VIBE_EXTERNAL_SYNC', 'off')
+    # Every outside service a code path reaches unasked points at a dead
+    # local port, so a missed fake fails fast instead of reaching
+    # production: the ads service (its first call registers the
+    # install) and the update sources (a cycle downloads the
+    # installer). A test that needs one fakes it or sets a stand-in.
+    for _service_url in (
+        'VIBE_ADS_SERVICE_URL',
+        'VIBE_SELLER_RELEASES_URL',
+        'VIBE_SELLER_NIGHTLY_RELEASES_URL',
+        'VIBE_SELLER_PYPI_JSON_URL',
+        'VIBE_SELLER_GITHUB_RELEASES_URL',
+    ):
+        os.environ.setdefault(_service_url, 'http://127.0.0.1:9')
 # Same for the boot-time browser-engine check: it runs a Playwright
 # subprocess and may download Chromium. Its own tests enable it.
 os.environ.setdefault('VIBE_ENSURE_BROWSER_ENGINE', 'false')
 
 from collections.abc import AsyncGenerator  # noqa: E402
 from datetime import UTC, datetime  # noqa: E402
-from pathlib import Path  # noqa: E402
 import uuid  # noqa: E402
 
 from httpx import ASGITransport, AsyncClient  # noqa: E402
@@ -307,7 +357,10 @@ def pytest_collection_modifyitems(config, items):
 
     run_windows = config.getoption('--windows') or os.name == 'nt'
     if not run_windows:
-        items[:] = [i for i in items if 'windows' not in i.keywords]
+        # The MARKER, not ``keywords``: keywords also hold parametrize
+        # ids, so a ``[windows]`` case of a cross-platform test (a
+        # Windows-shaped input pinned on any host) was dropped too.
+        items[:] = [i for i in items if i.get_closest_marker('windows') is None]
 
     # An --e2e run is ordered by MEASURED durations, longest first, by
     # tests/e2e/conftest.py — that hook already ran (conftests are

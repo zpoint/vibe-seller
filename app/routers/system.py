@@ -60,6 +60,7 @@ def _git_commit_short() -> str | None:
             capture_output=True,
             text=True,
             timeout=2,
+            encoding='utf-8',
         )
     except (OSError, subprocess.SubprocessError):
         return None

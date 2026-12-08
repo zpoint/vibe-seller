@@ -326,10 +326,12 @@ WS_SKILL_KEYS = {
 class TestWorkspaceContracts:
     async def test_workspace_structured_shape(self, admin_client, tmp_path):
         (tmp_path / 'stores' / 'acme').mkdir(parents=True)
-        (tmp_path / 'stores' / 'acme' / 'notes.md').write_text('n')
+        (tmp_path / 'stores' / 'acme' / 'notes.md').write_text(
+            'n', encoding='utf-8'
+        )
         month = tmp_path / 'store-data' / 'acme' / 'ads' / '2026-06'
         month.mkdir(parents=True)
-        (month / 'r.csv').write_text('a,b\n')
+        (month / 'r.csv').write_text('a,b\n', encoding='utf-8')
 
         r = await admin_client.get('/api/workspace/structured')
         assert r.status_code == 200
@@ -386,7 +388,7 @@ class TestTaskStatusContract:
             / 'src'
             / 'taskStates.ts'
         )
-        content = ts_path.read_text()
+        content = ts_path.read_text(encoding='utf-8')
         # Extract status keys from TASK_UI record
         fe_statuses = set(re.findall(r'^\s+(\w+)\s*:', content, re.MULTILINE))
         # Filter to only valid status names (exclude interface
@@ -732,7 +734,7 @@ class TestChatBotContracts:
         src = (
             Path(__file__).resolve().parents[2]
             / 'frontend/src/components/ChatBotSection.tsx'
-        ).read_text()
+        ).read_text(encoding='utf-8')
         block = re.search(
             r'export interface ChatPlatform \{(.*?)\n\}', src, re.S
         )

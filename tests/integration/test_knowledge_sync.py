@@ -25,6 +25,7 @@ def _get_current_branch() -> str:
         ['git', 'rev-parse', '--abbrev-ref', 'HEAD'],
         capture_output=True,
         text=True,
+        encoding='utf-8',
     )
     return result.stdout.strip() or 'main'
 
@@ -127,8 +128,10 @@ async def test_remote_fetch_with_mock(sync_manager, knowledge_dest):
     assert result['copied'] == 2
 
     dest = sync_manager._dest_dir
-    assert (dest / 'README.md').read_text() == _MOCK_README
-    assert (dest / 'common' / 'ziniao-browser.md').read_text() == _MOCK_ZINIAO
+    assert (dest / 'README.md').read_text(encoding='utf-8') == _MOCK_README
+    assert (dest / 'common' / 'ziniao-browser.md').read_text(
+        encoding='utf-8'
+    ) == _MOCK_ZINIAO
 
 
 @pytest.mark.asyncio
@@ -148,9 +151,11 @@ async def test_remote_fetch_skips_files_present_in_local_package(
     # claims to ship — local-precedence guard must skip them.
     local_pkg = tmp_path / 'local_source'
     local_pkg.mkdir()
-    (local_pkg / 'README.md').write_text('# LOCAL ONLY\n')
+    (local_pkg / 'README.md').write_text('# LOCAL ONLY\n', encoding='utf-8')
     (local_pkg / 'common').mkdir()
-    (local_pkg / 'common' / 'ziniao-browser.md').write_text('# LOCAL\n')
+    (local_pkg / 'common' / 'ziniao-browser.md').write_text(
+        '# LOCAL\n', encoding='utf-8'
+    )
 
     with (
         patch(
@@ -220,7 +225,9 @@ async def test_remote_fetch_current_branch(
             timeout=15,
         )
         if resp.status_code == 200:
-            local = (dest / 'common' / 'ziniao-browser.md').read_text()
+            local = (dest / 'common' / 'ziniao-browser.md').read_text(
+                encoding='utf-8'
+            )
             assert local == resp.text
 
 
@@ -270,7 +277,7 @@ async def test_a_failed_download_never_deletes_the_local_file(
     """A transient fetch error is not an upstream deletion (knowledge)."""
     dest = sync_manager._dest_dir
     dest.mkdir(parents=True, exist_ok=True)
-    (dest / 'keep.md').write_text('old bytes')
+    (dest / 'keep.md').write_text('old bytes', encoding='utf-8')
 
     async def flaky(request: httpx.Request):
         if request.url.path.endswith('MANIFEST.txt'):
@@ -284,7 +291,7 @@ async def test_a_failed_download_never_deletes_the_local_file(
     assert result['status'] == 'failed'
     assert 'failed to download' in result['error']
     assert result['deleted'] == 0
-    assert (dest / 'keep.md').read_text() == 'new bytes'
+    assert (dest / 'keep.md').read_text(encoding='utf-8') == 'new bytes'
     assert not (dest / 'other.md').exists() or True  # never created
 
 
@@ -294,12 +301,16 @@ async def test_a_file_removed_upstream_goes_but_nothing_else(
     """knowledge/project/ mirrors upstream; the root and stores/ do not."""
     dest = sync_manager._dest_dir
     dest.mkdir(parents=True, exist_ok=True)
-    (dest / 'keep.md').write_text('keep')
-    (dest / 'gone.md').write_text('gone')
+    (dest / 'keep.md').write_text('keep', encoding='utf-8')
+    (dest / 'gone.md').write_text('gone', encoding='utf-8')
     home = knowledge_dest
-    (home / 'knowledge' / 'root-note.md').write_text('agent-written')
+    (home / 'knowledge' / 'root-note.md').write_text(
+        'agent-written', encoding='utf-8'
+    )
     (home / 'stores' / 'acme').mkdir(parents=True)
-    (home / 'stores' / 'acme' / 'STORE.md').write_text('store')
+    (home / 'stores' / 'acme' / 'STORE.md').write_text(
+        'store', encoding='utf-8'
+    )
 
     async def handler(request: httpx.Request):
         if request.url.path.endswith('MANIFEST.txt'):
@@ -322,7 +333,7 @@ async def test_a_mass_delete_of_knowledge_is_refused(
     dest = sync_manager._dest_dir
     dest.mkdir(parents=True, exist_ok=True)
     for i in range(4):
-        (dest / f'file-{i}.md').write_text(f'content {i}')
+        (dest / f'file-{i}.md').write_text(f'content {i}', encoding='utf-8')
 
     async def handler(request: httpx.Request):
         if request.url.path.endswith('MANIFEST.txt'):
@@ -342,7 +353,7 @@ async def test_a_304_run_deletes_nothing(sync_manager, knowledge_dest):
     """No manifest in hand means no verdict about what upstream has."""
     dest = sync_manager._dest_dir
     dest.mkdir(parents=True, exist_ok=True)
-    (dest / 'keep.md').write_text('keep')
+    (dest / 'keep.md').write_text('keep', encoding='utf-8')
 
     async def handler(request: httpx.Request):
         return httpx.Response(304)
@@ -350,4 +361,4 @@ async def test_a_304_run_deletes_nothing(sync_manager, knowledge_dest):
     result = await _remote_sync(sync_manager, httpx.MockTransport(handler))
 
     assert result['status'] == 'failed'
-    assert (dest / 'keep.md').read_text() == 'keep'
+    assert (dest / 'keep.md').read_text(encoding='utf-8') == 'keep'

@@ -209,7 +209,9 @@ class TestVenvHangGuard:
         the partial venv dir is removed, and the caller gets a typed
         LaunchError — never an infinite wait that parks the task
         launch (and, via the held lock, the knowledge page's venv
-        wait) behind a hung child."""
+        wait) behind a hung child. The wait_for makes a kill-path
+        regression a fast FAILURE here instead of a wedged tier (the
+        Windows round-1 unit run hung on this test forever)."""
         monkeypatch.setattr(proc_guard, '_SAMPLE_INTERVAL_S', 0.05)
         monkeypatch.setattr(proc_guard, '_NO_PROGRESS_S', 0.2)
         monkeypatch.setattr(proc_guard, '_NO_PROGRESS_FALLBACK_S', 0.2)
@@ -223,12 +225,46 @@ class TestVenvHangGuard:
         ) as mock_exec:
             mock_exec.return_value = proc
             with pytest.raises(LaunchError) as exc:
-                await ws._ensure_venv()
+                await asyncio.wait_for(ws._ensure_venv(), timeout=15)
         # The child is dead, the lock is free, the partial dir is gone.
         assert proc.killed is True
         assert ws._venv_lock.locked() is False
         assert not await asyncio.to_thread((tmp_path / '.venv').exists)
         assert exc.value.category == 'env_prepare_failed'
+
+    async def test_the_windows_kill_path_still_kills_the_leader(
+        self, ws, tmp_path, monkeypatch
+    ):
+        """THE WINDOWS ROUND-1 HANG, simulated on any OS. kill_tree on
+        Windows delegates to taskkill and (before the fix) RETURNED
+        right after it — taskkill is best-effort, and for a process it
+        does not reach it does nothing, so the leader stayed alive,
+        communicate() never returned, and the whole unit tier wedged
+        on this test forever. taskkill is stubbed to the no-op it is
+        for a pid that is not a real Windows process; the psutil
+        sweep must still end the leader on every platform."""
+        monkeypatch.setattr(proc_guard, '_SAMPLE_INTERVAL_S', 0.05)
+        monkeypatch.setattr(proc_guard, '_NO_PROGRESS_S', 0.2)
+        monkeypatch.setattr(proc_guard, '_NO_PROGRESS_FALLBACK_S', 0.2)
+        monkeypatch.setattr(proc_guard, '_io_progress', lambda pids: None)
+        monkeypatch.setattr(
+            proc_guard, '_fallback_dirs', lambda: [pathlib.Path('/nonexistent')]
+        )
+        monkeypatch.setattr(proc_guard, 'IS_WINDOWS', True)
+
+        async def _noop_taskkill(pid, timeout=3.0):
+            pass
+
+        monkeypatch.setattr(proc_guard, 'taskkill_tree', _noop_taskkill)
+        proc = _HangProc()
+        with patch(
+            'asyncio.create_subprocess_exec', new_callable=AsyncMock
+        ) as mock_exec:
+            mock_exec.return_value = proc
+            with pytest.raises(LaunchError):
+                await asyncio.wait_for(ws._ensure_venv(), timeout=15)
+        assert proc.killed is True
+        assert ws._venv_lock.locked() is False
 
     async def test_fast_failing_uv_venv_is_typed_launch_error(
         self, ws, tmp_path, monkeypatch

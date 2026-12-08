@@ -42,7 +42,7 @@ def test_remove_deletes_only_its_own_directory(tmp_path):
     """Whatever else sits under the root stays, prefixed or not; removing
     twice or before anything was created does nothing."""
     keep = tmp_path / 'keep.txt'
-    keep.write_text('mine')
+    keep.write_text('mine', encoding='utf-8')
     theirs = tmp_path / (sd.PREFIX + 'theirs')
     theirs.mkdir()
     area = sd.ScratchDir(str(tmp_path))
@@ -57,7 +57,7 @@ def test_remove_deletes_only_its_own_directory(tmp_path):
         'keep.txt',
         theirs.name,
     ]
-    assert keep.read_text() == 'mine'
+    assert keep.read_text(encoding='utf-8') == 'mine'
 
     # A root a test had to create itself goes through the same guard.
     made_root = os.path.join(str(tmp_path), sd.PREFIX + 'root-abc')
@@ -72,13 +72,13 @@ def test_a_directory_that_already_existed_is_never_adopted(tmp_path):
     area = sd.ScratchDir(str(tmp_path))
     theirs = tmp_path / os.path.basename(area.path)
     theirs.mkdir()
-    (theirs / 'note.txt').write_text('theirs')
+    (theirs / 'note.txt').write_text('theirs', encoding='utf-8')
 
     with pytest.raises(FileExistsError):
         area.mkdir('x')
     area.remove()
 
-    assert (theirs / 'note.txt').read_text() == 'theirs'
+    assert (theirs / 'note.txt').read_text(encoding='utf-8') == 'theirs'
 
 
 def test_created_dirs_are_taken_back_only_while_empty(tmp_path):
@@ -88,7 +88,7 @@ def test_created_dirs_are_taken_back_only_while_empty(tmp_path):
     made = sd.CreatedDirs()
     theirs = tmp_path / 'theirs'
     theirs.mkdir()
-    (theirs / 'note.txt').write_text('keep')
+    (theirs / 'note.txt').write_text('keep', encoding='utf-8')
     made.ensure(str(theirs))  # already there: nothing to take back
     target = made.ensure(str(tmp_path / 'Program Files' / 'ziniao'))
     leftover = os.path.join(target, 'ziniao.exe')
@@ -98,7 +98,7 @@ def test_created_dirs_are_taken_back_only_while_empty(tmp_path):
     made.remove()
 
     assert os.path.isfile(leftover)  # not empty: left alone
-    assert (theirs / 'note.txt').read_text() == 'keep'
+    assert (theirs / 'note.txt').read_text(encoding='utf-8') == 'keep'
 
     fresh = sd.CreatedDirs()
     fresh.ensure(str(tmp_path / 'a' / 'b'))

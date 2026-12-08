@@ -19,12 +19,12 @@ from pathlib import Path
 import posixpath
 from urllib.parse import quote
 
-from fastapi import HTTPException
-
 from app.agent_mcp.files import (
-    MAX_INLINE_BYTES,
+    DEFAULT_PAGE_CHARS,
+    PAGING_MAX_BYTES,
     decode_text,
     file_result,
+    normalise_separators,
 )
 from app.agent_mcp.registry import schema, tool
 from app.agent_mcp.support import (
@@ -88,14 +88,18 @@ def _validated_workspace_path(raw: object) -> str:
 
     The same contract as read_knowledge's ``_validated_path``
     (tools_workspace.py) with the roots widened to what the UI may
-    EDIT: no backslash, no absolute path, no ``..`` anywhere — then
-    normalized, and the result must sit under an editable root. The
-    route's own ``_safe_path`` / L1 guards stay as the second line.
+    EDIT: backslashes normalised to ``/`` first
+    (:func:`app.agent_mcp.files.normalise_separators` — a
+    Windows-spelled path means the same file), no absolute path, no
+    ``..`` anywhere (checked AFTER the normalisation, so a
+    backspelled climb-out is still refused) — then normalized, and
+    the result must sit under an editable root. The route's own
+    ``_safe_path`` / L1 guards stay as the second line.
     """
     if not isinstance(raw, str) or not raw.strip():
         raise ToolError('path must be a non-empty string')
-    candidate = raw.strip()
-    if '\\' in candidate or candidate.startswith('/'):
+    candidate = normalise_separators(raw)
+    if candidate.startswith('/'):
         raise ToolError(_PATH_RULE)
     if any(part == '..' for part in candidate.split('/')):
         raise ToolError(_PATH_RULE)
@@ -145,6 +149,24 @@ def _validated_prefix(raw: object) -> str:
                     'Workspace-relative path (e.g. '
                     '"stores/acme/notes.md"). Required for read, '
                     'write, delete, history, version, reset.'
+                ),
+            },
+            'offset': {
+                'type': 'integer',
+                'minimum': 0,
+                'description': (
+                    'read only: first character of the page (default 0).'
+                ),
+            },
+            'read_limit': {
+                'type': 'integer',
+                'minimum': 1,
+                'maximum': 32000,
+                'description': (
+                    'read only: page size in characters (default '
+                    '8000, max 32000). The answer states total_chars '
+                    'and next_offset; PDF/docx/xlsx answer with their '
+                    'extracted text through the same paging.'
                 ),
             },
             'content': {
@@ -214,7 +236,8 @@ async def workspace_file(ctx: McpContext, args: dict) -> dict:
         prefix = None
         if args.get('prefix'):
             prefix = _validated_prefix(args.get('prefix'))
-        limit = max(1, min(int(args.get('limit') or 200), 500))
+        # The dispatcher clamps `limit` into the schema's 1..500.
+        limit = args.get('limit') or 200
         tree = await call_route(workspace_route.list_tree, _user=ctx.user)
         entries = [
             item
@@ -288,19 +311,22 @@ async def workspace_file(ctx: McpContext, args: dict) -> dict:
         # the inline cap must not be materialised whole just to be
         # trimmed or refused. read_file_raw only resolves + validates
         # the path (FileResponse reads lazily), so its `.path` is the
-        # size probe. Oversize text is previewed from a bounded prefix
-        # — identical output to read-then-trim, bounded memory.
+        # size probe. The read itself is ONE implementation shared
+        # with task_files (``file_result``): paged text, extracted
+        # document text, or URL (+ blob) — the same contract on both
+        # sides of the workspace. Oversize text (> PAGING_MAX_BYTES)
+        # keeps the bounded-prefix preview, honestly marked.
         raw = await call_route(
             workspace_route.read_file_raw, path=path, _user=ctx.user
         )
         size = Path(raw.path).stat().st_size
-        if size > MAX_INLINE_BYTES:
-            # 64 KiB covers the 8000-char trim budget in every text
-            # encoding the reader knows (≤4 bytes/char). The strict
-            # decoder gets the head MINUS a few tail bytes: a prefix
-            # cut mid–multi-byte-character must not fail an otherwise
-            # decodable file, and the dropped tail is far past what
-            # the trim shows anyway.
+        if size > PAGING_MAX_BYTES:
+            # 64 KiB covers the 8000-char window in every text encoding
+            # the reader knows (≤4 bytes/char). The strict decoder gets
+            # the head MINUS a few tail bytes: a prefix cut
+            # mid–multi-byte-character must not fail an otherwise
+            # decodable file, and the dropped tail is far past what the
+            # window shows anyway.
             head = await asyncio.to_thread(
                 _read_prefix, raw.path, _PREVIEW_BYTES + 16
             )
@@ -319,34 +345,27 @@ async def workspace_file(ctx: McpContext, args: dict) -> dict:
             return {
                 'path': path,
                 'size': size,
-                'content': (
-                    text[:MAX_FILE_CHARS]
-                    + f'\n\n[truncated: file is {size:,} bytes on '
-                    f'disk; showing the first {MAX_FILE_CHARS} '
-                    'characters]'
-                ),
+                'content': text[:MAX_FILE_CHARS],
                 'truncated': True,
+                'note': (
+                    f'file is {size:,} bytes, above the '
+                    f'{PAGING_MAX_BYTES // (1024 * 1024)} MB paging '
+                    'limit — showing the head; the raw URL serves all '
+                    'of it'
+                ),
             }
-        try:
-            result = await call_route(
-                workspace_route.read_file, path=path, _user=ctx.user
-            )
-        except HTTPException as exc:
-            # The JSON route refuses binary files by design; the UI
-            # opens them through /file/raw, and so does this tool —
-            # same shape as task_files.read (URL + optional blob).
-            if 'Binary file' not in str(exc.detail):
-                raise
-            return await asyncio.to_thread(
-                file_result,
-                ctx,
-                path=path,
-                abs_path=raw.path,
-                mime_type=raw.media_type,
-                download_path=(f'/api/workspace/file/raw?path={quote(path)}'),
-            )
-        content, truncated = trim(result['content'], MAX_FILE_CHARS)
-        return {'path': path, 'content': content, 'truncated': truncated}
+        return await asyncio.to_thread(
+            file_result,
+            ctx,
+            path=path,
+            abs_path=raw.path,
+            mime_type=raw.media_type,
+            # The dispatcher clamps offset/limit into the declared
+            # range; the defaults page the first window.
+            offset=args.get('offset') or 0,
+            limit=args.get('read_limit') or DEFAULT_PAGE_CHARS,
+            download_path=(f'/api/workspace/file/raw?path={quote(path)}'),
+        )
 
     if action == 'write':
         content = args.get('content')
@@ -376,7 +395,8 @@ async def workspace_file(ctx: McpContext, args: dict) -> dict:
         )
 
     if action == 'history':
-        max_count = max(1, min(int(args.get('max_count') or 50), 200))
+        # The dispatcher clamps `max_count` into the schema's 1..200.
+        max_count = args.get('max_count') or 50
         return await call_route(
             workspace_route.file_history,
             path=path,

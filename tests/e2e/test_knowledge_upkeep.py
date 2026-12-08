@@ -66,13 +66,15 @@ def _seed_store(api_client, name: str, site: str) -> tuple[dict, Path]:
         '# Store notes\n\n'
         '## Support\n\n'
         f'- Our site is {site}; the support page lists where tickets '
-        f'go: {OLD_EMAIL}\n'
+        f'go: {OLD_EMAIL}\n',
+        encoding='utf-8',
     )
     (root / 'CATALOG.md').write_text(
         '# Store Knowledge Catalog (L3)\n\n'
         '| File | Relevance | Summary |\n|---|---|---|\n'
         f'| stores/{root.name}/notes.md | | Store notes: our website and '
-        'where support tickets go |\n'
+        'where support tickets go |\n',
+        encoding='utf-8',
     )
     return store, notes
 
@@ -95,7 +97,7 @@ def test_stale_note_is_rewritten_in_place(api_client, site):
             store_id=store['id'],
         ),
     )
-    text = notes.read_text()
+    text = notes.read_text(encoding='utf-8')
     assert LIVE_EMAIL in text, text
     assert OLD_EMAIL not in text, (
         'the contradicted note is still there (appended, not rewritten):\n'
@@ -110,7 +112,10 @@ def test_task_that_learns_nothing_leaves_knowledge_alone(api_client, site):
     )
 
     def knowledge():
-        return {p.name: p.read_text() for p in notes.parent.glob('*.md')}
+        return {
+            p.name: p.read_text(encoding='utf-8')
+            for p in notes.parent.glob('*.md')
+        }
 
     before = knowledge()
     _finish(

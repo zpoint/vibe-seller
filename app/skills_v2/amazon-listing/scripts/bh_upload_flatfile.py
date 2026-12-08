@@ -422,7 +422,7 @@ _MARKER = {
     'attempted_at': time.time(),
 }
 for d in _marker_dirs():
-    with open(os.path.join(d, ARM_MARKER_NAME), 'w') as fh:
+    with open(os.path.join(d, ARM_MARKER_NAME), 'w', encoding='utf-8') as fh:
         json.dump(_MARKER, fh)
 
 # A short viewport leaves the file button AND the Submit button below
@@ -540,7 +540,9 @@ out['ok'] = bool(ref)
 if ref:
     out['marker_dirs'] = _marker_dirs()
     for d in out['marker_dirs']:
-        with open(os.path.join(d, f'UPLOAD_BATCH_{ref}.json'), 'w') as fh:
+        with open(
+            os.path.join(d, f'UPLOAD_BATCH_{ref}.json'), 'w', encoding='utf-8'
+        ) as fh:
             json.dump(
                 {
                     'batch_id': ref,

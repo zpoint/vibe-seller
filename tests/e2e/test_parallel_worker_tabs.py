@@ -118,7 +118,7 @@ def chrome_store(api_client):
         wrapper = BIN_DIR / slug / 'browser-use'
         if not wrapper.is_file():
             pytest.skip(f'wrapper not generated at {wrapper}')
-        if '--worker' not in wrapper.read_text():
+        if '--worker' not in wrapper.read_text(encoding='utf-8'):
             pytest.skip('server runs a pre-v5 wrapper (no --worker support)')
         yield {'id': store['id'], 'slug': slug, 'wrapper': wrapper}
     finally:
@@ -198,9 +198,9 @@ def _drive(wrapper: Path, task_id: str, url: str, *flags: str) -> str:
         out_path = Path(tmp) / 'out'
         err_path = Path(tmp) / 'err'
         with (
-            open(out_path, 'w+') as out_f,
-            open(err_path, 'w+') as err_f,
-            open(Path(tmp) / 'in', 'w+') as in_f,
+            open(out_path, 'w+', encoding='utf-8') as out_f,
+            open(err_path, 'w+', encoding='utf-8') as err_f,
+            open(Path(tmp) / 'in', 'w+', encoding='utf-8') as in_f,
         ):
             in_f.write(code)
             in_f.seek(0)
@@ -222,8 +222,8 @@ def _drive(wrapper: Path, task_id: str, url: str, *flags: str) -> str:
                 raise AssertionError(
                     f'wrapper {flags or "(main)"} did not finish in 180s'
                 ) from None
-        stdout = out_path.read_text(errors='replace')
-        stderr = err_path.read_text(errors='replace')
+        stdout = out_path.read_text(errors='replace', encoding='utf-8')
+        stderr = err_path.read_text(errors='replace', encoding='utf-8')
 
     assert rc == 0, (
         f'wrapper {flags or "(main)"} failed rc={rc}\n'
@@ -362,6 +362,7 @@ class TestParallelWorkerTabs:
             text=True,
             timeout=60,
             env={**os.environ, 'VIBE_TASK_ID': task_id},
+            encoding='utf-8',
         )
         assert proc.returncode == 1, proc.stdout
         assert 'ERROR: --worker' in proc.stderr

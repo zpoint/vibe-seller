@@ -42,10 +42,10 @@ def test_profile_cannot_turn_auto_memory_back_on(monkeypatch):
 def _project(config: Path, cwd: str, *, memory: bool = True) -> Path:
     proj = config / 'projects' / cleanup.sanitize_path(cwd)
     proj.mkdir(parents=True)
-    (proj / 'session.jsonl').write_text('{}')
+    (proj / 'session.jsonl').write_text('{}', encoding='utf-8')
     if memory:
         (proj / 'memory').mkdir()
-        (proj / 'memory' / 'MEMORY.md').write_text('- note')
+        (proj / 'memory' / 'MEMORY.md').write_text('- note', encoding='utf-8')
     return proj
 
 
@@ -110,7 +110,7 @@ async def test_boot_purge_runs_once(tmp_path, monkeypatch):
         assert not (proj / 'memory').exists()
 
         (proj / 'memory').mkdir()
-        (proj / 'memory' / 'MEMORY.md').write_text('- mine')
+        (proj / 'memory' / 'MEMORY.md').write_text('- mine', encoding='utf-8')
         await cleanup.purge_on_boot()
         assert (proj / 'memory' / 'MEMORY.md').exists()
     finally:

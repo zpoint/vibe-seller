@@ -102,6 +102,7 @@ def _scan_env_pids_mac(task_id: str) -> list[int]:
             text=True,
             timeout=20,
             check=True,
+            encoding='utf-8',
         ).stdout
     except (OSError, subprocess.SubprocessError):
         return []

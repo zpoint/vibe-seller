@@ -92,8 +92,10 @@ def test_clear_singleton_locks_removes_stale_files(tmp_path):
     """Stale Chrome Singleton* files (left by a crash/SIGKILL) are removed;
     a missing dir / None is a safe no-op."""
     for name in ('SingletonLock', 'SingletonSocket', 'SingletonCookie'):
-        (tmp_path / name).write_text('stale')
-    (tmp_path / 'Cookies').write_text('keep')  # unrelated file must survive
+        (tmp_path / name).write_text('stale', encoding='utf-8')
+    (tmp_path / 'Cookies').write_text(
+        'keep', encoding='utf-8'
+    )  # unrelated file must survive
 
     clear_singleton_locks(str(tmp_path))
 

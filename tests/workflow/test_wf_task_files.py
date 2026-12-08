@@ -22,7 +22,7 @@ def task_dir(tmp_path):
     td.mkdir(parents=True)
 
     # Top-level file
-    (td / 'report.csv').write_text('col1,col2\na,b')
+    (td / 'report.csv').write_text('col1,col2\na,b', encoding='utf-8')
 
     # Subdirectory with files
     outputs = td / 'outputs'
@@ -36,9 +36,9 @@ def task_dir(tmp_path):
     (sub / 'doc-sub-001.pdf').write_bytes(b'fake-content-sub')
 
     # Dotfile and dotdir — should be excluded
-    (td / '.mcp.json').write_text('{}')
+    (td / '.mcp.json').write_text('{}', encoding='utf-8')
     (td / '.claude').mkdir()
-    (td / '.claude' / 'settings.json').write_text('{}')
+    (td / '.claude' / 'settings.json').write_text('{}', encoding='utf-8')
 
     # Symlink — should be excluded. Skip on platforms without symlink perms.
     try:
@@ -47,7 +47,7 @@ def task_dir(tmp_path):
         pass
 
     # CLAUDE.md — should be excluded
-    (td / 'CLAUDE.md').write_text('# skip')
+    (td / 'CLAUDE.md').write_text('# skip', encoding='utf-8')
 
     return td
 

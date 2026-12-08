@@ -168,7 +168,12 @@ class TestBrowserUseGuardNeverFallsBackToLocalChrome:
         )
         guard = vibe_home / 'bin' / '_guard' / 'browser-use'
         assert guard.is_file(), 'guard browser-use must be written'
-        r = subprocess.run(['bash', str(guard)], capture_output=True, text=True)
+        r = subprocess.run(
+            ['bash', str(guard)],
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+        )
         assert r.returncode != 0, (
             'guard must EXIT NON-ZERO (error, not fallback)'
         )
@@ -214,7 +219,7 @@ class TestBrowserUseGuardNeverFallsBackToLocalChrome:
         server_bin = _mkvenv(tmp_path / 'server' / '.venv')
         for name in self._ALIASES + ('browser-use',):
             script = server_bin / name
-            script.write_text('#!/usr/bin/env bash\nexit 0\n')
+            script.write_text('#!/usr/bin/env bash\nexit 0\n', encoding='utf-8')
             script.chmod(0o755)
 
         env = {'PATH': str(server_bin)}
@@ -237,7 +242,10 @@ class TestBrowserUseGuardNeverFallsBackToLocalChrome:
             shim = vibe_home / 'bin' / '_guard' / name
             assert shim.is_file(), name
             r = subprocess.run(
-                ['bash', str(shim)], capture_output=True, text=True
+                ['bash', str(shim)],
+                capture_output=True,
+                text=True,
+                encoding='utf-8',
             )
             assert r.returncode != 0, name
             assert 'browser-use' in r.stderr, name
@@ -250,12 +258,12 @@ class TestBrowserUseGuardNeverFallsBackToLocalChrome:
         server_bin = _mkvenv(tmp_path / 'server' / '.venv')
         for name in self._ALIASES + ('browser-use',):
             script = server_bin / name
-            script.write_text('#!/usr/bin/env bash\nexit 0\n')
+            script.write_text('#!/usr/bin/env bash\nexit 0\n', encoding='utf-8')
             script.chmod(0o755)
         store_bin = vibe_home / 'bin' / 'mystore'
         store_bin.mkdir(parents=True)
         wrapper = store_bin / 'browser-use'
-        wrapper.write_text('#!/usr/bin/env bash\nexit 0\n')
+        wrapper.write_text('#!/usr/bin/env bash\nexit 0\n', encoding='utf-8')
         wrapper.chmod(0o755)
 
         env = {'PATH': str(server_bin)}
@@ -278,7 +286,7 @@ class TestBrowserUseGuardNeverFallsBackToLocalChrome:
         guard_dir = vibe_home / 'bin' / '_guard'
         guard_dir.mkdir(parents=True)
         old = guard_dir / 'browser-use'
-        old.write_text('#!/usr/bin/env bash\nexit 0\n')
+        old.write_text('#!/usr/bin/env bash\nexit 0\n', encoding='utf-8')
         old.chmod(0o755)
 
         apply_agent_venv_path(

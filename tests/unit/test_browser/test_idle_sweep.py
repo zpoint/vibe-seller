@@ -166,3 +166,33 @@ class TestSweepGuards:
         # future edit is a conscious choice.
         assert TaskStatus.WAITING not in idle_sweep._HOLD_STATUSES
         assert TaskStatus.RUNNING in idle_sweep._HOLD_STATUSES
+
+
+class TestStopWebItself:
+    """The REAL ``_stop_web`` — the sweep fixture stubs it out, which
+    is exactly how its defect hid: it took the manager's
+    GlobalLaunchLock as its own async context manager, but that lock
+    exposes ``hold()`` — so every sweep of an idle web browser raised
+    TypeError, which the sweep's ``except`` swallowed into a warning
+    once a minute, on every platform, and the web browser was never
+    swept at all."""
+
+    async def test_the_real_stop_web_takes_the_lock_and_stops(
+        self, monkeypatch
+    ):
+        backend = mock.Mock()
+        backend.stop = mock.AsyncMock()
+        monkeypatch.setattr(
+            browser_manager,
+            '_active_sessions',
+            {WEB_BROWSER_SLUG: mock.Mock()},
+        )
+        monkeypatch.setattr(
+            browser_manager, '_backends', {WEB_BROWSER_SLUG: backend}
+        )
+
+        await idle_sweep._stop_web()
+
+        backend.stop.assert_awaited_once()
+        assert WEB_BROWSER_SLUG not in browser_manager._active_sessions
+        assert WEB_BROWSER_SLUG not in browser_manager._backends

@@ -84,7 +84,7 @@ def test_unanswered_question_parks_then_resumes_on_answer(
         check_a_result=lambda r: _assert_in('Chosen option: Express', r),
         check_b_result=lambda r: _assert_in('completed', r),
     )
-    log = park_server.log.read_text(errors='replace')
+    log = park_server.log.read_text(errors='replace', encoding='utf-8')
     a_id = result['ids']['A']
     assert f'Task {a_id[:8]}: AskUserQuestion park-req-001 unanswered' in log
     assert f'Task {a_id[:8]} parked in WAITING on question park-req-001' in log

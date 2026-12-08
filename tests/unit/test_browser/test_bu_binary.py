@@ -29,7 +29,7 @@ pytestmark = pytest.mark.unit
 def _shim(dir_path: Path, name: str) -> Path:
     dir_path.mkdir(parents=True, exist_ok=True)
     p = dir_path / name
-    p.write_text('#!/usr/bin/env bash\nexit 0\n')
+    p.write_text('#!/usr/bin/env bash\nexit 0\n', encoding='utf-8')
     p.chmod(0o755)
     return p
 
@@ -155,7 +155,7 @@ class TestGeneratedWrappers:
                 slug='test-store',
             )
         wrapper = next(bin_dir.glob('*/browser-use'))
-        real_bu = self._real_bu_of(wrapper.read_text())
+        real_bu = self._real_bu_of(wrapper.read_text(encoding='utf-8'))
         assert real_bu == str(exe)
         assert Path(real_bu).is_absolute()
         assert real_bu != 'browser-use'
@@ -171,7 +171,7 @@ class TestGeneratedWrappers:
         with mock.patch('app.browser.web_wrapper._BIN_DIR', bin_dir):
             write_web_browser_use_wrapper(9333)
         wrapper = next(bin_dir.glob('*/browser-use'))
-        assert self._real_bu_of(wrapper.read_text()) == str(exe)
+        assert self._real_bu_of(wrapper.read_text(encoding='utf-8')) == str(exe)
 
     def test_no_wrapper_is_written_when_resolution_fails(
         self, tmp_path, monkeypatch

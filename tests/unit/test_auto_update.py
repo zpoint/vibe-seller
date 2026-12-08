@@ -88,10 +88,14 @@ def _record_events(monkeypatch) -> list[tuple[str, dict]]:
 
 
 def _pypi(tmp_path, monkeypatch, doc, current):
+    """A pip install whose PyPI answers *doc*. The pip path is the
+    non-Windows one: on a Windows host ``run_cycle`` would otherwise
+    take the installer path, past this fake, to the real release."""
     src = tmp_path / 'pypi.json'
     src.write_text(json.dumps(doc), encoding='utf-8')
     monkeypatch.setenv('VIBE_SELLER_PYPI_JSON_URL', str(src))
     monkeypatch.setattr(au, 'get_version', lambda: current)
+    monkeypatch.setattr(au.sys, 'platform', 'linux')
 
 
 class FakeProc:

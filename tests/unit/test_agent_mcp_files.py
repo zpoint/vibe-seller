@@ -108,7 +108,6 @@ class TestValidatedTaskPath:
             '../escape.txt',
             'a/../../escape',
             '/abs/path',
-            'win\\style',
             '',
             '   ',
         ],
@@ -122,6 +121,19 @@ class TestValidatedTaskPath:
             mcp_files.validated_task_path('uploads/./report.txt')
             == 'uploads/report.txt'
         )
+
+    def test_windows_separators_are_a_spelling_not_an_error(self):
+        # A backslash is how a Windows client writes '/' — the file it
+        # names is the same. (An escape attempt that USES one,
+        # ``a/..\\..\\x``, is refused by the ``..`` rule after the
+        # normalisation — see the next test.)
+        assert mcp_files.validated_task_path('win\\style.txt') == (
+            'win/style.txt'
+        )
+
+    def test_a_backspelled_climb_out_is_refused(self):
+        with pytest.raises(ToolError):
+            mcp_files.validated_task_path('a/..\\..\\escape.txt')
 
 
 class TestDecodeUpload:

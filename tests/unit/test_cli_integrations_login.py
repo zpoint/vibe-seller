@@ -83,7 +83,7 @@ async def test_two_step_login_shows_each_link_then_succeeds(fake, tmp_path):
     await session.task
     assert session.view.state == 'succeeded'
     assert session.view.url is None and session.view.hint is None
-    assert (fake.state / 'token').read_text() == 'Alice'
+    assert (fake.state / 'token').read_text(encoding='utf-8') == 'Alice'
     assert done == ['succeeded']
 
 
@@ -153,7 +153,7 @@ async def test_cancel_kills_the_waiting_cli(fake, tmp_path):
     session = await _start(mgr, fake, tmp_path, 'not_logged_in')
     pid_file = fake.state / 'login-pid'
     await _until(pid_file.exists)
-    pid = int(pid_file.read_text())
+    pid = int(pid_file.read_text(encoding='utf-8'))
     assert psutil.pid_exists(pid)
     assert await mgr.cancel('fakecli') is True
     assert session.view.state == 'cancelled'
@@ -237,7 +237,7 @@ def test_cancel_leaves_reaping_to_the_event_loop(fake, tmp_path, monkeypatch):
         session = await _start(mgr, fake, tmp_path, 'not_logged_in')
         pid_file = fake.state / 'login-pid'
         await _until(pid_file.exists)
-        pid = int(pid_file.read_text())
+        pid = int(pid_file.read_text(encoding='utf-8'))
         await asyncio.wait_for(mgr.cancel('fakecli'), 15)
         return session, pid
 
@@ -341,7 +341,7 @@ async def test_a_pasted_address_reaches_the_cli_and_signs_in(
     await session.task
 
     assert session.view.state == 'succeeded'
-    assert (listening.state / 'callback').read_text() == (
+    assert (listening.state / 'callback').read_text(encoding='utf-8') == (
         '/?state=s1&code=4/abc&scope=a%20b'
     )
     assert session.view.paste_back is False
@@ -359,14 +359,14 @@ async def test_a_refusal_pasted_back_ends_the_sign_in_as_denied(
     listening.refusal_waits = waits
     mgr = LoginManager()
     session = await _waiting_for_redirect(mgr, listening, tmp_path)
-    pid = int((listening.state / 'login-pid').read_text())
+    pid = int((listening.state / 'login-pid').read_text(encoding='utf-8'))
     await session.paste_back(f'{session.view.callback}/?error=access_denied')
     assert session.task.done()
     v = session.view
     assert (v.state, v.error) == ('failed', 'denied')
     assert 'access_denied' in v.message
     assert v.url is None and v.callback is None and not v.paste_back
-    assert (listening.state / 'callback').read_text() == (
+    assert (listening.state / 'callback').read_text(encoding='utf-8') == (
         '/?error=access_denied'
     )
     assert not psutil.pid_exists(pid) or psutil.Process(pid).status() == (

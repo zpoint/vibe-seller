@@ -81,7 +81,9 @@ class Evidence:
             finally:
                 con.close()
         path = self.dir / f'task-{label}.json'
-        path.write_text(json.dumps(row, ensure_ascii=False, indent=2))
+        path.write_text(
+            json.dumps(row, ensure_ascii=False, indent=2), encoding='utf-8'
+        )
         self.mark('task_row', label=label, status=row.get('status'))
         return row
 
@@ -90,13 +92,13 @@ class Evidence:
     ) -> list[dict]:
         msgs = client.get(f'{base_url}/api/tasks/{task_id}/messages').json()
         (self.dir / f'messages-{label}.json').write_text(
-            json.dumps(msgs, ensure_ascii=False, indent=2)
+            json.dumps(msgs, ensure_ascii=False, indent=2), encoding='utf-8'
         )
         return msgs
 
     def write_json(self, name: str, data) -> None:
         (self.dir / name).write_text(
-            json.dumps(data, ensure_ascii=False, indent=2)
+            json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8'
         )
 
     def start_sse(self, client: httpx.Client, base_url: str) -> None:
@@ -138,8 +140,8 @@ class Evidence:
         if not log_path.exists():
             self.mark('server_log_missing', path=str(log_path))
             return
-        text = log_path.read_text(errors='replace')
-        (self.dir / log_path.name).write_text(text)
+        text = log_path.read_text(errors='replace', encoding='utf-8')
+        (self.dir / log_path.name).write_text(text, encoding='utf-8')
         for label, tid in task_ids.items():
             lines = [
                 ln
@@ -149,5 +151,5 @@ class Evidence:
                 and 'aiosqlite' not in ln
             ]
             (self.dir / f'server-{label}-{tid[:8]}.log').write_text(
-                '\n'.join(lines) + '\n'
+                '\n'.join(lines) + '\n', encoding='utf-8'
             )

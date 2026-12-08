@@ -36,35 +36,37 @@ class TestCatalogNeedsUpdate:
 
     def test_l2_up_to_date(self, workspace, mgr):
         knowledge = workspace / 'knowledge'
-        (knowledge / 'notes.md').write_text('note')
+        (knowledge / 'notes.md').write_text('note', encoding='utf-8')
         time.sleep(0.05)
-        (knowledge / 'CATALOG.md').write_text('catalog')
+        (knowledge / 'CATALOG.md').write_text('catalog', encoding='utf-8')
         l2, _ = mgr.catalog_needs_update()
         assert l2 is False
 
     def test_l2_stale_when_file_newer(self, workspace, mgr):
         knowledge = workspace / 'knowledge'
-        (knowledge / 'CATALOG.md').write_text('catalog')
+        (knowledge / 'CATALOG.md').write_text('catalog', encoding='utf-8')
         time.sleep(0.05)
-        (knowledge / 'notes.md').write_text('updated')
+        (knowledge / 'notes.md').write_text('updated', encoding='utf-8')
         l2, _ = mgr.catalog_needs_update()
         assert l2 is True
 
     def test_l2_includes_project_files(self, workspace, mgr):
         """L2 merges L1 rows, so project/ changes make L2 stale."""
         knowledge = workspace / 'knowledge'
-        (knowledge / 'CATALOG.md').write_text('catalog')
+        (knowledge / 'CATALOG.md').write_text('catalog', encoding='utf-8')
         time.sleep(0.05)
-        (knowledge / 'project' / 'new.md').write_text('new')
+        (knowledge / 'project' / 'new.md').write_text('new', encoding='utf-8')
         l2, _ = mgr.catalog_needs_update()
         assert l2 is True
 
     def test_l2_stale_when_l1_catalog_newer(self, workspace, mgr):
         """L1 CATALOG.md update (e.g. new entry) makes L2 stale."""
         knowledge = workspace / 'knowledge'
-        (knowledge / 'CATALOG.md').write_text('catalog')
+        (knowledge / 'CATALOG.md').write_text('catalog', encoding='utf-8')
         time.sleep(0.05)
-        (knowledge / 'project' / 'CATALOG.md').write_text('updated')
+        (knowledge / 'project' / 'CATALOG.md').write_text(
+            'updated', encoding='utf-8'
+        )
         l2, _ = mgr.catalog_needs_update()
         assert l2 is True
 
@@ -78,10 +80,12 @@ class TestCatalogNeedsUpdate:
         knowledge = workspace / 'knowledge'
         store = workspace / 'stores' / 'my-store'
         store.mkdir()
-        (knowledge / 'CATALOG.md').write_text('catalog')
-        (store / 'CATALOG.md').write_text('catalog')
+        (knowledge / 'CATALOG.md').write_text('catalog', encoding='utf-8')
+        (store / 'CATALOG.md').write_text('catalog', encoding='utf-8')
         time.sleep(0.05)
-        (store / 'browser-tips.md').write_text('a platform fact')
+        (store / 'browser-tips.md').write_text(
+            'a platform fact', encoding='utf-8'
+        )
         l2, _ = mgr.catalog_needs_update()
         assert l2 is True
 
@@ -94,10 +98,12 @@ class TestCatalogNeedsUpdate:
         knowledge = workspace / 'knowledge'
         store = workspace / 'stores' / 'my-store'
         store.mkdir()
-        (knowledge / 'CATALOG.md').write_text('catalog')
-        (store / 'browser-tips.md').write_text('a platform fact')
+        (knowledge / 'CATALOG.md').write_text('catalog', encoding='utf-8')
+        (store / 'browser-tips.md').write_text(
+            'a platform fact', encoding='utf-8'
+        )
         time.sleep(0.05)
-        (store / 'CATALOG.md').write_text('catalog')
+        (store / 'CATALOG.md').write_text('catalog', encoding='utf-8')
         l2, _ = mgr.catalog_needs_update()
         assert l2 is False
 
@@ -107,8 +113,8 @@ class TestCatalogNeedsUpdate:
         knowledge = workspace / 'knowledge'
         store = workspace / 'stores' / 'my-store'
         store.mkdir()
-        (knowledge / 'CATALOG.md').write_text('catalog')
-        (store / 'notes.md').write_text('note')
+        (knowledge / 'CATALOG.md').write_text('catalog', encoding='utf-8')
+        (store / 'notes.md').write_text('note', encoding='utf-8')
         l2, _ = mgr.catalog_needs_update()
         assert l2 is True
 
@@ -121,14 +127,14 @@ class TestCatalogNeedsUpdate:
         knowledge = workspace / 'knowledge'
         store = workspace / 'stores' / 'my-store'
         store.mkdir()
-        (store / 'notes.md').write_text('unchanged note')
-        (knowledge / 'CATALOG.md').write_text('catalog')
-        (store / 'CATALOG.md').write_text('catalog')
+        (store / 'notes.md').write_text('unchanged note', encoding='utf-8')
+        (knowledge / 'CATALOG.md').write_text('catalog', encoding='utf-8')
+        (store / 'CATALOG.md').write_text('catalog', encoding='utf-8')
         time.sleep(0.05)
-        (store / 'metadata.json').write_text('{}')
+        (store / 'metadata.json').write_text('{}', encoding='utf-8')
         other = workspace / 'stores' / 'other'
         other.mkdir()
-        (other / 'CATALOG.md').write_text('c')
+        (other / 'CATALOG.md').write_text('c', encoding='utf-8')
         l2, _ = mgr.catalog_needs_update()
         assert l2 is False
 
@@ -147,10 +153,10 @@ class TestCatalogNeedsUpdate:
             '| knowledge/notes.md | amazon | Shared |\n'
         )
         (store / 'CATALOG.md').write_text(
-            rows + '| stores/my-store/notes.md |  | Own |\n'
+            rows + '| stores/my-store/notes.md |  | Own |\n', encoding='utf-8'
         )
         time.sleep(0.05)
-        (knowledge / 'CATALOG.md').write_text(rows)
+        (knowledge / 'CATALOG.md').write_text(rows, encoding='utf-8')
         _, l3 = mgr.catalog_needs_update('my-store')
         assert l3 is False
 
@@ -163,12 +169,14 @@ class TestCatalogNeedsUpdate:
         (store / 'CATALOG.md').write_text(
             '| File | Relevance | Summary |\n|---|---|---|\n'
             '| knowledge/notes.md | amazon | Shared |\n'
-            '| stores/my-store/notes.md |  | Own |\n'
+            '| stores/my-store/notes.md |  | Own |\n',
+            encoding='utf-8',
         )
         time.sleep(0.05)
         (knowledge / 'CATALOG.md').write_text(
             '| File | Relevance | Summary |\n|---|---|---|\n'
-            '| knowledge/notes.md | amazon | Shared, reworded |\n'
+            '| knowledge/notes.md | amazon | Shared, reworded |\n',
+            encoding='utf-8',
         )
         _, l3 = mgr.catalog_needs_update('my-store')
         assert l3 is True
@@ -179,34 +187,36 @@ class TestCatalogNeedsUpdate:
         knowledge = workspace / 'knowledge'
         store = workspace / 'stores' / 'my-store'
         store.mkdir()
-        (store / 'CATALOG.md').write_text('not a table')
+        (store / 'CATALOG.md').write_text('not a table', encoding='utf-8')
         time.sleep(0.05)
-        (knowledge / 'CATALOG.md').write_text('also not a table')
+        (knowledge / 'CATALOG.md').write_text(
+            'also not a table', encoding='utf-8'
+        )
         _, l3 = mgr.catalog_needs_update('my-store')
         assert l3 is True
 
     def test_missing_l3_catalog_is_stale(self, workspace, mgr):
         store = workspace / 'stores' / 'my-store'
         store.mkdir()
-        (store / 'STORE.md').write_text('store')
+        (store / 'STORE.md').write_text('store', encoding='utf-8')
         _, l3 = mgr.catalog_needs_update('my-store')
         assert l3 is True
 
     def test_l3_up_to_date(self, workspace, mgr):
         store = workspace / 'stores' / 'my-store'
         store.mkdir()
-        (store / 'STORE.md').write_text('store')
+        (store / 'STORE.md').write_text('store', encoding='utf-8')
         time.sleep(0.05)
-        (store / 'CATALOG.md').write_text('catalog')
+        (store / 'CATALOG.md').write_text('catalog', encoding='utf-8')
         _, l3 = mgr.catalog_needs_update('my-store')
         assert l3 is False
 
     def test_l3_stale_when_file_newer(self, workspace, mgr):
         store = workspace / 'stores' / 'my-store'
         store.mkdir()
-        (store / 'CATALOG.md').write_text('catalog')
+        (store / 'CATALOG.md').write_text('catalog', encoding='utf-8')
         time.sleep(0.05)
-        (store / 'notes.md').write_text('updated')
+        (store / 'notes.md').write_text('updated', encoding='utf-8')
         _, l3 = mgr.catalog_needs_update('my-store')
         assert l3 is True
 
@@ -217,9 +227,9 @@ class TestCatalogNeedsUpdate:
         knowledge = workspace / 'knowledge'
         store = workspace / 'stores' / 'my-store'
         store.mkdir()
-        (store / 'CATALOG.md').write_text('catalog')
+        (store / 'CATALOG.md').write_text('catalog', encoding='utf-8')
         time.sleep(0.05)
-        (knowledge / 'CATALOG.md').write_text('updated l2')
+        (knowledge / 'CATALOG.md').write_text('updated l2', encoding='utf-8')
         _, l3 = mgr.catalog_needs_update('my-store')
         assert l3 is True
 
@@ -233,8 +243,8 @@ class TestRotateCatalogs:
         knowledge = workspace / 'knowledge'
         store = workspace / 'stores' / 'my-store'
         store.mkdir()
-        (knowledge / 'CATALOG.md').write_text('l2 content')
-        (store / 'CATALOG.md').write_text('l3 content')
+        (knowledge / 'CATALOG.md').write_text('l2 content', encoding='utf-8')
+        (store / 'CATALOG.md').write_text('l3 content', encoding='utf-8')
 
         saved = KnowledgeSyncManager.rotate_catalogs('my-store')
 
@@ -244,8 +254,8 @@ class TestRotateCatalogs:
         assert not (knowledge / 'CATALOG.md').exists()
         assert not (store / 'CATALOG.md').exists()
         # Content kept on disk, outside the agent's tree
-        assert saved['l2'][1].read_text() == 'l2 content'
-        assert saved['l3'][1].read_text() == 'l3 content'
+        assert saved['l2'][1].read_text(encoding='utf-8') == 'l2 content'
+        assert saved['l3'][1].read_text(encoding='utf-8') == 'l3 content'
 
     def test_rotate_no_catalog_is_noop(self, workspace):
         saved = KnowledgeSyncManager.rotate_catalogs('no-store')
@@ -256,8 +266,8 @@ class TestRotateCatalogs:
         knowledge = workspace / 'knowledge'
         store = workspace / 'stores' / 'my-store'
         store.mkdir()
-        (knowledge / 'CATALOG.md').write_text('l2 content')
-        (store / 'CATALOG.md').write_text('l3 content')
+        (knowledge / 'CATALOG.md').write_text('l2 content', encoding='utf-8')
+        (store / 'CATALOG.md').write_text('l3 content', encoding='utf-8')
 
         saved = KnowledgeSyncManager.rotate_catalogs(
             'my-store',
@@ -275,8 +285,8 @@ class TestRotateCatalogs:
         knowledge = workspace / 'knowledge'
         store = workspace / 'stores' / 'my-store'
         store.mkdir()
-        (knowledge / 'CATALOG.md').write_text('l2 content')
-        (store / 'CATALOG.md').write_text('l3 content')
+        (knowledge / 'CATALOG.md').write_text('l2 content', encoding='utf-8')
+        (store / 'CATALOG.md').write_text('l3 content', encoding='utf-8')
 
         saved = KnowledgeSyncManager.rotate_catalogs(
             'my-store',
@@ -293,24 +303,28 @@ class TestRotateCatalogs:
 class TestRestoreCatalogs:
     def test_restore_writes_content_back(self, workspace):
         knowledge = workspace / 'knowledge'
-        (knowledge / 'CATALOG.md').write_text('original content')
+        (knowledge / 'CATALOG.md').write_text(
+            'original content', encoding='utf-8'
+        )
         saved = KnowledgeSyncManager.rotate_catalogs(
             None, l2_stale=True, l3_stale=False
         )
         KnowledgeSyncManager.restore_catalogs(saved)
-        assert (knowledge / 'CATALOG.md').read_text() == 'original content'
+        assert (knowledge / 'CATALOG.md').read_text(
+            encoding='utf-8'
+        ) == 'original content'
 
     def test_restore_skips_if_new_exists(self, workspace):
         """Don't overwrite a catalog the agent wrote."""
         knowledge = workspace / 'knowledge'
         cat = knowledge / 'CATALOG.md'
-        cat.write_text('old content')
+        cat.write_text('old content', encoding='utf-8')
         saved = KnowledgeSyncManager.rotate_catalogs(
             None, l2_stale=True, l3_stale=False
         )
-        cat.write_text('agent wrote this')
+        cat.write_text('agent wrote this', encoding='utf-8')
         KnowledgeSyncManager.restore_catalogs(saved)
-        assert cat.read_text() == 'agent wrote this'
+        assert cat.read_text(encoding='utf-8') == 'agent wrote this'
 
 
 class TestCatalogDescContracts:
@@ -398,7 +412,7 @@ class TestCleanupBackups:
     def test_cleanup_drops_the_backup(self, workspace):
         """A completed run's backup is removed from disk."""
         knowledge = workspace / 'knowledge'
-        (knowledge / 'CATALOG.md').write_text('content')
+        (knowledge / 'CATALOG.md').write_text('content', encoding='utf-8')
         saved = KnowledgeSyncManager.rotate_catalogs(
             None, l2_stale=True, l3_stale=False
         )

@@ -33,7 +33,9 @@ def cli(monkeypatch, tmp_path):
 
     def install(body: str):
         script = tmp_path / 'claude'
-        script.write_text(f'#!{sys.executable}\nimport sys\n{body}\n')
+        script.write_text(
+            f'#!{sys.executable}\nimport sys\n{body}\n', encoding='utf-8'
+        )
         script.chmod(script.stat().st_mode | stat.S_IEXEC)
         monkeypatch.setattr(
             ai_readiness, 'resolve_claude_binary', lambda: str(script)

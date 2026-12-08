@@ -146,7 +146,10 @@ class TestWorkspaceFile:
         read = mcp.call_tool('workspace_file', action='read', path=path)
         assert read['ok'], read['text']
         assert read['data']['content'] == v1
-        assert read['data']['truncated'] is False
+        # The paged-read contract (M6): a whole small file is one page
+        # with no continuation.
+        assert read['data']['total_chars'] == len(v1)
+        assert read['data']['next_offset'] is None
 
         history = mcp.call_tool(
             'workspace_file', action='history', path=path, max_count=20
