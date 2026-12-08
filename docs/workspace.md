@@ -193,6 +193,34 @@ file). `notes.md` keeps the user's rules word for word. The workspace
 is a git repo and every write is committed, so a wrong cut is undone
 from the file history; there is no deletion-only rule and no restore.
 
+### Ads-notes retraction
+
+Agents write knowledge notes as workarounds for ads-service bugs; the
+service fixes them and ships a retraction list in its skill bundle
+(`retractions.json`). When
+`ads_skill.sync_bundle` installs a **new** bundle version, every scope
+— `knowledge/` plus each ads-authorized store — owes one constrained
+retraction pass on its next catalog sync
+(`app/ads_notes_contract.py`; server-owned
+`ads_notes_retract:<scope>` app_settings keys). A version that did not
+change, or a bundle with no list, owes nothing; a scope whose consent
+is no longer live at run time (lapsed, revoked, unbound) owes nothing
+either — its key is kept, so a store re-authorized later owes the pass
+again.
+
+The pass REPLACES that run's tidy guidance with an exact instruction
+built from the list: remove or correct ONLY a passage matching an
+entry; every other passage stays byte for byte. That is a guarantee
+the server enforces, not asks for: the caller snapshots the tier
+before the agent starts, and after a COMPLETED pass every changed
+passage (a list item, table row or paragraph with its wrapped
+continuation lines) must be accounted for by a retraction entry — a
+call named as its entry spells it, together with the call's
+query-string qualifier when it has one. Any other change — or a failed
+run — rolls the tier back to the snapshot and leaves the scope owing,
+so the next night retries and the log names what was refused. The
+general tidy is skipped for that one night and resumes the next.
+
 **Tiers.** The global run (L2) changes `knowledge/` (not
 `knowledge/project/`) and is the only run that sees every store: after
 tidying `knowledge/` it SEARCHES `stores/*/` for a FACT that holds for
