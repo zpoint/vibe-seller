@@ -641,14 +641,14 @@ class ClaudeCodeBackend(AIAgentBackend):
     async def stop_all(self) -> int:
         """Stop every running task agent (used on server shutdown).
 
-        Each session's ``stop()`` killpg's the whole ``claude -p`` subtree
-        (MCP server, skill_cli.daemon, browser-use), so this prevents
-        agents being orphaned across a restart — orphans keep calling
-        ``browser/start`` on the next server and thrash the shared Ziniao
-        client. Best-effort: a failure on one session never blocks the
-        others or shutdown. ``stop()`` handles the closed-stdin case
-        itself (interrupt write no-ops, signal escalation still runs).
+        Admission closes first: a slot these stops free must not start a
+        queued run mid-shutdown (it stays queued for boot recovery).
+        Each session's ``stop()`` killpg's the whole subtree (MCP server,
+        skill_cli.daemon, browser-use), so no agent is orphaned across a
+        restart to thrash the shared Ziniao client. A failure on one
+        session never blocks the others or shutdown.
         """
+        self._slots.close()
         running = self._live_sessions()
         if not running:
             return 0

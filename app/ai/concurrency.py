@@ -14,7 +14,9 @@ field write followed by a wake-up pass:
 - lowering it stops nothing that already runs; new acquisitions wait
   until in-flight drops below the new limit;
 - a slot is counted when it is granted and uncounted on release, so
-  no resize can leak or double-count one.
+  no resize can leak or double-count one;
+- once closed (server shutdown), no slot is granted any more: the
+  stopping agents' releases must not start a waiting run mid-shutdown.
 """
 
 import asyncio
@@ -28,6 +30,7 @@ class ResizableLimiter:
         self._limit = max(1, int(limit))
         self._in_flight = 0
         self._waiters: collections.deque[asyncio.Future] = collections.deque()
+        self._closed = False
 
     @property
     def limit(self) -> int:
@@ -43,7 +46,11 @@ class ResizableLimiter:
 
     async def acquire(self) -> None:
         """Wait for a slot (first come, first served) and take it."""
-        if not self._waiters and self._in_flight < self._limit:
+        if (
+            not self._closed
+            and not self._waiters
+            and self._in_flight < self._limit
+        ):
             self._in_flight += 1
             return
         fut = asyncio.get_running_loop().create_future()
@@ -74,10 +81,16 @@ class ResizableLimiter:
         self._limit = max(1, int(limit))
         self._wake()
 
+    def close(self) -> None:
+        """Grant no slot from now on; waiters wait until cancelled."""
+        self._closed = True
+
     def _wake(self) -> None:
         # The slot is counted at grant time, so a second wake pass (or
         # a resize racing a release) can never admit past the limit.
-        while self._waiters and self._in_flight < self._limit:
+        while (
+            not self._closed and self._waiters and self._in_flight < self._limit
+        ):
             fut = self._waiters.popleft()
             if not fut.done():
                 self._in_flight += 1
