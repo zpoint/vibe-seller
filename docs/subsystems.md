@@ -845,7 +845,12 @@ not `authorized`).
   emits `ads_auth` when anything changed. The settings panel's sync
   keeps its rule of refreshing the skill whenever a store is authorized;
   the watcher and the daily `ads_auth` sync job ask only when one newly
-  is. The daily job is how a revocation is known within a day.
+  is. The daily job is how a revocation is known within a day. The
+  consent-link route (`GET /api/ads/stores/{id}/auth-url`) refreshes
+  too, before the link is asked for: the service mints a link only for
+  a store it was sent, so a fresh install, a store added since the last
+  upload, or a replaced key uploads the list first instead of failing
+  the link with the service's 404.
 - **The consent is watched** (`app/ads_consent.py`): minting a link
   (`GET /api/ads/stores/{id}/auth-url`) stores it (`AppSettings`
   `ads_pending_consents`) and starts a watcher that asks the service every

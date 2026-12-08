@@ -892,7 +892,7 @@ never triggers this. Amazon stores only.
 |--------|------|-------------|
 | POST | `/api/ads/stores/sync` | Register if needed, upload the stores and record which are authorized; write an authorized store's marketplaces back onto its `platforms` / `countries` / `platform_countries` (add only). Also how a deployment learns a consent finished; pulls the skill once a store is authorized |
 | POST | `/api/ads/stores/{id}/unbind` | Revoke one store's authorization (admin only). Body `{"purge": bool}`: also delete its ad history, unless another installation still manages the same Amazon ads account (`kept_shared`). Removes the skill when no store is left authorized |
-| GET | `/api/ads/stores/{id}/auth-url` | A consent link for the store (admin only). The service call includes the store's actual `browser_backend` and the app's `client_version`; a service-supplied non-secret `attempt_id` is returned unchanged, and older responses without it remain valid |
+| GET | `/api/ads/stores/{id}/auth-url` | A consent link for the store (admin only). The store list is refreshed first (`ads_stores.refresh`: uploaded when it changed, otherwise read), so the service knows the store before the link is asked for — a fresh install, a store added since the last upload, or a replaced key no longer gets the service's 404 "No store". The service call includes the store's actual `browser_backend` and the app's `client_version`; a service-supplied non-secret `attempt_id` is returned unchanged, and older responses without it remain valid |
 | POST | `/api/ads/call` | The agent's one door (MCP tool `vibe_seller_ads_call`); the key is added here, never seen by the agent |
 
 `/api/ads/call`:
