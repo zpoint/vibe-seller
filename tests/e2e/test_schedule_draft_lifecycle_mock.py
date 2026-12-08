@@ -172,6 +172,7 @@ def _agents(server) -> int:
         ['ps', '-A', '-o', 'pid=,ppid=,command='],
         capture_output=True,
         text=True,
+        encoding='utf-8',
         check=True,
     ).stdout.splitlines()
     parent, command = {}, {}
