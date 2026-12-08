@@ -35,7 +35,6 @@ import threading
 import time
 
 import httpx
-from playwright.sync_api import sync_playwright
 import pytest
 
 from app.browser.wrapper_files import ensure_agent_helpers
@@ -106,10 +105,15 @@ def downloads():
 
 
 @pytest.fixture(scope='module')
-def chromium(tmp_path_factory):
-    """A headless Chromium with a CDP endpoint, as the proxy exposes one."""
-    with sync_playwright() as playwright:
-        binary = playwright.chromium.executable_path
+def chromium(browser_type, tmp_path_factory):
+    """A headless Chromium with a CDP endpoint, as the proxy exposes one.
+
+    The binary comes from pytest-playwright's session ``browser_type``:
+    starting a second sync Playwright here fails on any xdist worker
+    where a UI test already started the session's (it runs an asyncio
+    loop the sync API refuses to nest in).
+    """
+    binary = browser_type.executable_path
     port = _free_port()
     profile = tmp_path_factory.mktemp('submit-read-profile')
     proc = subprocess.Popen(
