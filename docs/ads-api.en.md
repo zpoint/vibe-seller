@@ -95,31 +95,14 @@ Once Amazon has the consent, the page **notices by itself** and turns the store 
 
 ### After binding: how to use it
 
-Create ad tasks on that store as usual — nothing to choose or specify. A store bound to the Ads API has its ad tasks read and write through the API; an unbound store keeps going through the browser.
+Create ad tasks on that store as usual. A store bound to the Ads API has its ads queried and changed through the API, with results in seconds. For example:
 
-**A freshly bound store needs about 30 minutes to sync its history.** Until then, history questions (spend, orders, ACOS trends) answer "syncing"; live data — campaigns, targets, bids, Amazon's recommendations — works right away.
+1. Look up ad data
+2. Optimise the ads and apply the changes
 
-The three tasks below can be used as they are; replace "Store A" with your store. The screenshots show sample data.
+![Demo: create an ad task; expand it to see the Ads API calls it made (sped up)](images/ads_task_en.gif)
 
-**① What is running, and what Amazon recommends**
-
-> Show which campaigns Store A is running now, with their keywords and bids, then pick an ad group and see which categories and competitor products Amazon recommends targeting.
-
-![The finished task and its report (sample data)](images/ads_example1_en.png)
-
-**② Analyse only, change nothing: spend with a high ACOS**
-
-> Look at Store A's SA ads for the last 14 days. Find the 10 keywords or targets with the most spend and an ACOS above 35%; list their spend, orders, ACOS and current bid, and suggest new bids. Suggestions only — change nothing.
-
-![The finished task and its report (sample data)](images/ads_task_result_en.png)
-
-**③ Change what you confirm**
-
-> Apply the suggested bids for items 1 and 3 above; leave the rest.
-
-Before changing anything it lists what it will change (which target, from what to what) and stops until you reply; it then changes only the items you named, and every change is recorded with its before and after values. The full flow is in [Example: analyse ad ACOS and apply fixes](example-ads-acos.md).
-
-![Demo: create an ad task and read the report (sped up)](images/ads_task_en.gif)
+A freshly bound store needs about 30 minutes to sync its history.
 
 ### When an authorization ends, and renewing it
 
