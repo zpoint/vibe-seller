@@ -15,12 +15,15 @@ import type { DraftStore } from '../lib/draftStore'
 import { isAwaitingUser } from '../handlers/composerGate'
 import { ScheduleList } from '../components/ScheduleList'
 import { ScheduleDetailView } from '../components/ScheduleDetailView'
+import { PromptMarkdown } from '../components/PromptMarkdown'
 import { EditScheduleModal } from '../components/EditScheduleModal'
 import { ModeSwitch } from '../components/ModeSwitch'
 import { SubtaskList } from '../components/SubtaskList'
+import { CreatedSchedules } from '../components/CreatedSchedules'
 import { MobileMenuButton } from '../components/MobileMenuButton'
 import { getUI, hasProgressingTask } from '../taskStates'
 import type { Task, AgentMessage, TodoItem, AuthUser, Profile, Schedule, Store, ConversationItem, StagedAttachment } from '../types'
+import type { ScheduleDraftForm } from '../hooks/useScheduleDraftForm'
 import { TaskUsageMeter } from '../components/TaskUsageMeter'
 import { TaskOpenState, TranscriptLoading } from '../components/TaskOpenState'
 import { TaskErrorNote } from '../components/TaskErrorNote'
@@ -109,6 +112,8 @@ export interface TasksViewProps {
   selectedStore: Store | null
   stores: Store[]
   onOpenSettings?: (tab: SettingsTab, anchor?: string) => void
+  /** The create form a chat draft opens, and opening a schedule by id. */
+  scheduleDraftForm?: ScheduleDraftForm
 }
 
 export function TasksView({
@@ -174,6 +179,7 @@ export function TasksView({
   selectedStore,
   stores,
   onOpenSettings,
+  scheduleDraftForm,
 }: TasksViewProps) {
 
   const { t } = useTranslation()
@@ -460,7 +466,9 @@ export function TasksView({
                   <span className="text-xs text-gray-400">{selectedTask.created_by_name || 'admin'}</span>
                 </div>
                 {selectedTask.description && descExpanded && (
-                  <p className="text-sm text-gray-500 mt-1">{selectedTask.description}</p>
+                  <div className="mt-1 max-h-[50vh] overflow-y-auto">
+                    <PromptMarkdown text={selectedTask.description} />
+                  </div>
                 )}
                 {/* Plan progress / view plan shortcut */}
                 {todoItems.length > 0 ? (
@@ -499,6 +507,7 @@ export function TasksView({
                   <AdsAuthTaskNote storeId={adsNoteStore} onOpenSettings={onOpenSettings} />
                 )}
                 <SubtaskList parentTaskId={selectedTask.id} parentStatus={selectedTask.status} onSelect={selectTask} stores={stores} />
+                <CreatedSchedules taskId={selectedTask.id} schedules={schedules} stores={stores} getScheduleBadge={getScheduleBadge} onOpen={sc => scheduleDraftForm ? scheduleDraftForm.openSchedule(sc.id) : selectSchedule(sc)} />
                 <div className="mt-2 flex gap-2 flex-wrap">
                   {getUI(selectedTask.status).isActive && (
                     <span className="text-xs text-indigo-600 animate-pulse self-center">
@@ -635,6 +644,8 @@ export function TasksView({
                   questionBannerRef={questionBannerRef}
                   isActive={isActive} userNearBottom={userNearBottom}
                   onOpenSettings={onOpenSettings}
+                  onOpenScheduleDraft={d => scheduleDraftForm?.open(selectedTask.id, d)}
+                  onViewSchedule={d => { if (d.schedule_id) scheduleDraftForm?.openSchedule(d.schedule_id) }}
                 />
               )}
 
@@ -751,6 +762,7 @@ export function TasksView({
           }}
         />
       )}
+      {scheduleDraftForm?.element}
     </>
   )
 }

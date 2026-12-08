@@ -88,7 +88,7 @@ class AttachResult:
     skipped: list[dict]
 
 
-def _resolve(raw: str, task_root: Path) -> tuple[Path | None, str]:
+def resolve_task_file(raw: str, task_root: Path) -> tuple[Path | None, str]:
     """The workspace file ``raw`` names, else ``(None, reason)``."""
     if not isinstance(raw, str) or not raw.strip() or '\n' in raw:
         return None, 'not a path'
@@ -182,7 +182,7 @@ def attach_turn_files(
     result card — the UI offers its download without a second preview.
     """
     task_root = task_root.resolve()
-    report_target = _resolve(report, task_root)[0] if report else None
+    report_target = resolve_task_file(report, task_root)[0] if report else None
     if report:
         paths = [report, *paths]
     files: list[dict] = []
@@ -193,7 +193,7 @@ def attach_turn_files(
     store = task_root / SNAPSHOT_DIR / snapshot_id
     budget = [turn_bytes]
     for raw in paths:
-        target, reason = _resolve(raw, task_root)
+        target, reason = resolve_task_file(raw, task_root)
         if target is None:
             skipped.append({'path': raw, 'reason': reason})
             continue
@@ -254,7 +254,7 @@ def turn_zip_members(
     except (OSError, ValueError):
         live = []
     for rel in live if isinstance(live, list) else []:
-        target, _ = _resolve(rel, task_root)
+        target, _ = resolve_task_file(rel, task_root)
         if target is not None:
             name = _unique_name(target.name, names)
             names.add(name)

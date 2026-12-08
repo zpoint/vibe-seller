@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import schedule_attachments as att
 from app.auth import get_current_user
 from app.database import async_session, get_db
 from app.events.bus import event_bus
@@ -27,6 +28,12 @@ from app.models.store import Store
 from app.models.task import Task
 from app.models.user import User
 from app.plan_states import PlanStatus, clear_plan_failure, schedule_fires
+from app.routers.schedule_drafts import (
+    announce_draft,
+    claim_draft,
+    open_draft_for_save,
+    source_task_title,
+)
 from app.routers.schedule_planning import (
     abort_current_planning_task,
     drop_review_state,
@@ -170,6 +177,9 @@ async def _enrich_response(
         )
         resp.pending_questions_count = waiting_count.scalar() or 0
 
+        resp.attachments = await att.attachment_list(db, schedule.id)
+        resp.source_task_title = await source_task_title(db, schedule)
+
     return resp
 
 
@@ -226,6 +236,7 @@ async def create_schedule(
         data.finalize_description, data.store_id, phase_mode
     )
     validate_fanout_serial(data.fanout_serial, data.store_id, phase_mode)
+    draft = await open_draft_for_save(db, data.draft, data.store_id)
 
     title, description, auto_title = title_and_prompt(
         data.title, data.description
@@ -245,6 +256,7 @@ async def create_schedule(
         phase_mode=phase_mode,
         finalize_description=data.finalize_description,
         fanout_serial=data.fanout_serial,
+        source_task_id=data.draft.task_id if data.draft else None,
         finalize_enabled_at=(
             datetime.now(UTC).isoformat()
             if (data.finalize_description or '').strip()
@@ -267,7 +279,10 @@ async def create_schedule(
         created_by=current_user.id,
     )
     db.add(schedule)
+    await claim_draft(db, draft, schedule)
+    files = await att.edit_attachments(db, schedule, data.attachment_ids)
     await db.commit()
+    await att.finish_edit(files)
     await db.refresh(schedule)
 
     # Register APScheduler job
@@ -285,6 +300,8 @@ async def create_schedule(
 
     if auto_title:
         await upgrade_title(schedule, db)
+
+    await announce_draft(draft)
 
     # Review schedules: start the planner. The APScheduler job is
     # already registered, but the fire-gate refuses until a plan is
@@ -335,6 +352,7 @@ async def update_schedule(
     update_data = data.model_dump(exclude_unset=True)
 
     client_version = update_data.pop('plan_version', None)
+    add, drop = att.pop_edit_ids(update_data)
 
     # Review on/off is applied after the field edits (below).
     review_change: bool | None = None
@@ -457,6 +475,7 @@ async def update_schedule(
     if review_change is not None:
         schedule.plan_mode = review_change
 
+    files = await att.edit_attachments(db, schedule, add, drop)
     if needs_new_plan:
         # Commits the edit together with the new planner pointer and
         # plan_status=planning — one transaction, so neither a fire
@@ -465,6 +484,7 @@ async def update_schedule(
         await spawn_planning_task_or_fail(schedule, current_user, db)
     else:
         await db.commit()
+    await att.finish_edit(files)
     # After the commit: stop the superseded planner, fail its task.
     await finalize_pending_abort(schedule)
     if needs_new_plan or review_change is not None:
@@ -513,8 +533,10 @@ async def delete_schedule(
 
     remove_schedule_job(schedule.id)
     await abort_current_planning_task(schedule, db, 'Schedule deleted.')
+    files = await att.delete_all(db, schedule.id)
     await db.delete(schedule)
     await db.commit()
+    await att.finish_edit(files)
     # After the delete: stop the agent, fail the task in its own session.
     await finalize_pending_abort(schedule)
     return {'ok': True}

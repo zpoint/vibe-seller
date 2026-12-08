@@ -24,9 +24,71 @@ create it decides its scope** — [Tasks](using-tasks.md) explains the two scope
 Write what the AI should do on each recurring basis (the subtitle asks "What
 should the AI do on a recurring basis?" — phrase it like a [task
 description](using-tasks.md#creating-a-task)), pick the frequency and time,
-submit.
+submit. A file every run needs (a SKU list, say) can go in **Attachments**: each
+run gets it, the same as a file attached to a task, and **Edit** removes or
+replaces it later.
 
-![The New Schedule form: frequency, at-time, timezone, execution mode, and — in the All Stores scope — the Advanced section opened](images/schedules-app-new-modal_en.png)
+![The New Schedule form: frequency, at-time, timezone, attachments, execution mode, and — in the All Stores scope — the folded Advanced section](images/schedules-app-new-modal_en.png)
+
+### Creating one from a conversation
+
+Once you and the AI have got something working in a conversation, say "make this
+a scheduled task" and the **New Schedule** form above opens. The AI has already
+filled in what each run should do from the conversation, so you only confirm the
+time and click **Create**. The AI never creates a schedule itself: it is saved
+only when you click **Create**.
+
+Here is an example: post the US dollar to Chinese yuan rate to a WeCom group
+every day.
+
+**1. Get it working, then ask for a schedule.** Have the AI look up today's rate
+once. When the result is right, say in the same conversation how often it should
+run and where the result goes:
+
+![The conversation has today's rate, and the message box says "Make this a scheduled task: check it every day at 9 am and post the result to the WeCom group"](images/schedules-chat-draft-1_en.png)
+
+**2. The form opens, already filled in.** **What should run each time** is the
+full instruction the AI wrote from the conversation: where to get the data, how
+to work it out, what to do when a source fails, and which group gets the message
+in what format. It is complete enough that a run never needs to look back at
+this conversation. The time you mentioned in the chat (every day at 09:00) is
+already selected. If every run needs a file from the conversation (a SKU list
+you uploaded, say), the AI puts it in the form's attachments, just as if you had
+uploaded it there; remove it or add others. Check it and click **Create**:
+
+![The New Schedule form that opened: the instruction is filled in, the frequency is every day, at 09:00](images/schedules-chat-draft-2_en.png)
+
+**3. You stay in the conversation.** The card in the chat now says **Schedule
+created**, and **View schedule** opens it. The task's **Schedules** row at the
+top lists the schedules made from it, and the schedule's page shows the task it
+was created from, so each links to the other:
+
+![The Schedules row at the top of the conversation lists the schedule made from it; the draft card says Schedule created, with View schedule](images/schedules-chat-draft-3_en.png)
+
+**4. It runs on its own.** Each run starts a new task that fetches the data
+again and posts it to the group. Below is the result after **Run now** on the
+schedule's page:
+
+![A run of the schedule: today's rate, posted to the WeCom group](images/schedules-chat-draft-4_en.png)
+
+Good to know:
+
+- **Scope**: said in a store's task, it can only be that store's schedule. Ask a
+  store task for all stores and the AI tells you to create it under **All
+  Stores**. Said under **All Stores**, the AI sets the scope from the
+  conversation, and **Runs on** in the form lets you pick all stores or one
+  store.
+- **Cancel**: closing the form creates nothing, and the card says **Cancelled —
+  no schedule was created**. The AI is not left waiting: it learns that you
+  cancelled at its next reply. Click **Reopen** on the card to create it after
+  all.
+- **A newer draft**: if the AI drafts again, the older card says **Replaced by a
+  newer draft below**. Use the newer one.
+- **One at a time**: asked for several schedules, the AI drafts the first; once
+  you save or close its form, say so and it drafts the next.
+- **Created once**: one draft makes at most one schedule. Clicking **Create**
+  again for a draft that was already saved tells you so, with **View the
+  schedule**.
 
 ## Which scope to pick
 

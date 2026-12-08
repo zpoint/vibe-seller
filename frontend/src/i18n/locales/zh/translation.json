@@ -855,6 +855,14 @@
     "newScheduleFor": "为 {{storeName}} 创建定时任务",
     "newScheduleSubtitle": "AI 需要定期做什么？",
     "backToSchedule": "返回定时任务",
+    "attachmentUploadFailed": "有文件没能上传，没有保存。请重试。",
+    "attachmentsHint": "每次运行都会带上这些文件，和任务的附件一样。",
+    "systemCatalog": {
+      "title": "更新知识目录",
+      "description": "保持知识目录是最新的：也就是共享知识库和每个店铺资料的索引。任务靠它们找到需要的信息。\n\n- 每天夜里自动运行。\n- 先整理共享知识库，再逐个整理店铺资料。\n- 不需要你做任何事。"
+    },
+    "promptShowAll": "展开全部",
+    "promptShowLess": "收起",
     "deleteConfirm": "确认删除此定时任务？已创建的子任务将保留。",
     "noSchedules": "暂无定时任务",
     "createFirstSchedule": "创建定时任务以自动执行重复工作",
@@ -880,7 +888,28 @@
     "fanoutSerial": "按顺序执行",
     "fanoutSerialDescription": "一个店铺做完再做下一个，而不是并行同时做",
     "modeLocked": "创建后不能更改",
-    "reviewTurnOnNote": "保存后会先暂停，等你同意方案后才会运行。"
+    "reviewTurnOnNote": "保存后会先暂停，等你同意方案后才会运行。",
+    "draft": {
+      "cardTitle": "定时任务草稿",
+      "eachStore": "每个店铺",
+      "files_one": "已附 {{count}} 个文件",
+      "files_other": "已附 {{count}} 个文件",
+      "suggested": "建议：{{timing}}",
+      "pickTime": "运行时间由你来定",
+      "open": "设置时间并创建",
+      "saved": "定时任务已创建",
+      "view": "查看定时任务",
+      "formSubtitle": "已根据对话预填好内容，选择运行时间后即可创建。",
+      "dismissed": "已取消，没有创建定时任务",
+      "superseded": "已被下面更新的草稿替代",
+      "reopen": "重新打开",
+      "runsOn": "在哪里运行",
+      "saveFailed": "创建失败，请重试。",
+      "viewExisting": "查看已创建的定时任务",
+      "createdFrom": "由任务创建",
+      "sourceGone": "创建它的任务已删除",
+      "createdHere": "定时任务"
+    }
   },
   "waiting": {
     "reason": "等待原因",
@@ -1424,14 +1453,14 @@
         "live": "正在读写定时进度：{{target}}",
         "liveBare": "正在读写定时进度"
       },
-      "cron": {
-        "done_one": "管理定时任务",
-        "done_other": "管理定时任务 {{count}} 次",
-        "doneTarget": "添加定时任务「{{target}}」",
-        "row": "定时任务：{{target}}",
-        "rowBare": "查看定时任务",
-        "live": "正在添加定时任务：{{target}}",
-        "liveBare": "正在查看定时任务"
+      "scheduleDraft": {
+        "done_one": "起草了定时任务",
+        "done_other": "起草了 {{count}} 个定时任务",
+        "doneTarget": "起草定时任务「{{target}}」",
+        "row": "定时任务草稿：{{target}}",
+        "rowBare": "起草了定时任务",
+        "live": "正在起草定时任务：{{target}}",
+        "liveBare": "正在起草定时任务"
       },
       "skills": {
         "done_one": "管理技能",

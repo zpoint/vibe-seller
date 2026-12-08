@@ -285,6 +285,12 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
                 'Agent paused — waiting for the answer to its question',
             )
             return
+        if getattr(self, '_plan_park', False):
+            # Stopped on purpose: the plan waits PLANNED for review.
+            await self._emit_message(
+                'system', 'Agent paused — the plan waits for your review'
+            )
+            return
         if self._reap_counts_as_error(return_code):
             self._is_error_result = True
             await self._emit_message(

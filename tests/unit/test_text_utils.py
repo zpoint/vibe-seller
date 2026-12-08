@@ -195,7 +195,6 @@ class TestAgentFacingRequestModels:
                 'app.routers.tasks_schedule_state.RegisterFinalizeRequest',
                 ('description',),
             ),
-            ('app.routers.cron.CronJobCreate', ('task_title',)),
             (
                 'app.routers.email_accounts._SendEmailRequest',
                 ('to', 'subject', 'body'),

@@ -7,6 +7,7 @@ from app.models.custom_mcp_server import CustomMcpServer
 from app.models.email_account import EmailAccount
 from app.models.report_declaration import ReportRunDeclaration
 from app.models.schedule import Schedule
+from app.models.schedule_attachment import ScheduleAttachment
 from app.models.schedule_state import ScheduleState
 from app.models.store import Store
 from app.models.store_email_link import StoreEmailLink
@@ -26,6 +27,7 @@ _all_models = [
     Store,
     BrowserSession,
     Schedule,
+    ScheduleAttachment,
     ScheduleState,
     Task,
     TaskAttachment,

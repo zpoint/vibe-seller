@@ -328,7 +328,7 @@ export type ConversationItemType =
   | 'plan' | 'user_message' | 'agent_message'
   | 'streaming' | 'question' | 'execution_separator'
   | 'result' | 'tool_call' | 'thinking' | 'answer'
-  | 'image_request' | 'generated_image' | 'notice'
+  | 'image_request' | 'generated_image' | 'notice' | 'schedule_draft'
 
 export interface PlanVersion {
   version: number
@@ -390,6 +390,7 @@ export interface ConversationItem {
   // On a result: the files that turn handed to the user
   // (lib/turnFiles.ts), shown in its card.
   turnFiles?: TurnFile[]
+  scheduleDraft?: ScheduleDraft
   generatedImage?: {
     requestId: string
     path: string
@@ -407,6 +408,45 @@ export type SchedulePhaseMode = 'fanout' | 'single' | 'two_phase'
 export type SchedulePlanStatus =
   | 'none' | 'planning' | 'pending_approval' | 'ready' | 'failed'
 
+/** A schedule the agent drafted from a conversation (a task's
+ *  `schedule_draft` message, app/routers/schedule_drafts.py). The user
+ *  saves it through the create-schedule form. `status` is what the card
+ *  shows: open, saved (`schedule_id` set), dismissed (form closed; it
+ *  can be reopened) or superseded (a newer draft replaced it). Timing is
+ *  null where the user did not say. */
+/** A file attached to a schedule (or staged for one: a form's new file,
+ *  a draft's file). Each run of the schedule finds it among its uploaded
+ *  files. */
+export interface ScheduleAttachment {
+  id: string
+  file_name: string
+  file_type: string
+  file_size: number
+}
+
+export type ScheduleDraftStatus = 'open' | 'saved' | 'dismissed' | 'superseded'
+
+export interface ScheduleDraft {
+  draft_id: string
+  title: string
+  prompt: string
+  /** Files the agent attached: staged, attached to the schedule only
+   *  if they are still on the form when the user saves it. */
+  files?: ScheduleAttachment[]
+  store_id: string | null
+  store_name: string | null
+  /** From a store task: saved for that store only. */
+  store_locked: boolean
+  per_store: boolean
+  schedule_type: Schedule['schedule_type'] | null
+  interval_value: number | null
+  schedule_time: string | null
+  schedule_day: number | null
+  timezone: string | null
+  status: ScheduleDraftStatus
+  schedule_id: string | null
+}
+
 export interface Schedule {
   id: string
   store_id: string | null
@@ -415,6 +455,12 @@ export interface Schedule {
   platform: string | null
   country: string | null
   plan: string | null
+  /** Files every run gets in its uploads, as a task's attachments. */
+  attachments?: ScheduleAttachment[]
+  /** The task this schedule was saved from (a chat draft); the title
+   *  is null once that task is deleted. */
+  source_task_id?: string | null
+  source_task_title?: string | null
   schedule_type: 'minutes' | 'hours' | 'days' | 'weekly' | 'monthly'
   schedule_time: string
   schedule_day: number | null

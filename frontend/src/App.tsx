@@ -20,6 +20,7 @@ import { useIsMobile } from './hooks/useIsMobile'
 import { useMobileBackStack } from './hooks/useMobileBackStack'
 import { CreateTaskModal } from './components/CreateTaskModal'
 import { CreateScheduleModal } from './components/CreateScheduleModal'
+import { useScheduleDraftForm } from './hooks/useScheduleDraftForm'
 import { UpdateFlow } from './components/UpdateFlow'
 import { TasksView } from './views/TasksView'
 import { WorkspaceView } from './views/WorkspaceView'
@@ -357,6 +358,7 @@ export default function App() {
       setSelectedSchedule(prev => (prev && fresh.find(x => x.id === prev.id)) || prev)
     } catch { setSchedules([]) }
   }
+  const draftForm = useScheduleDraftForm(stores, () => { loadSchedules() }, sc => navigate(scheduleTarget(sc.store_id, sc.id)))
   // Loader (called by the route-param effect). The click handler
   // `selectSchedule` below only navigates; the URL change drives this.
   const loadSchedule = (schedule: Schedule) =>
@@ -563,7 +565,7 @@ export default function App() {
     },
     setWsAssistantMessages,
     setWsAssistantRunning,
-    loadWsStructured,
+    loadWsStructured, onScheduleDraft: draftForm.open,
   })
 
   const taskPanelActive = selectedStore || showAllScope
@@ -658,7 +660,7 @@ export default function App() {
       {/* Main content area */}
       {appView === 'tasks' ? (
         <TasksView
-          onOpenSettings={openSettings}
+          onOpenSettings={openSettings} scheduleDraftForm={draftForm}
           isMobile={isMobile} onOpenNav={() => setNavOpen(true)}
           taskPanelActive={!!taskPanelActive} taskPanelTitle={taskPanelTitle}
           tasks={tasks} tasksLoading={tasksLoading} selectedTask={selectedTask}

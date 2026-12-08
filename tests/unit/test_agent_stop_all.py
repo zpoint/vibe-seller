@@ -8,6 +8,7 @@ agents keep hitting `browser/start` on the next server and thrash the
 shared Ziniao client, so this contract is load-bearing.
 """
 
+import asyncio
 from unittest import mock
 
 import pytest
@@ -82,3 +83,30 @@ async def test_stop_all_includes_closed_stdin_but_alive_process():
 
     assert stopped == 1
     wedged.stop.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_a_slot_freed_by_shutdown_starts_no_waiting_run():
+    """The stops free slots; a run waiting for one must stay queued.
+
+    Admitted mid-shutdown, it went RUNNING and boot recovery failed it as
+    cut by the restart, a queued task that never got to run at all.
+    """
+    mgr = ClaudeCodeBackend()
+    mgr._slots.resize(1)
+    await mgr._slots.acquire()  # the one running agent's slot
+    waiter = asyncio.create_task(mgr._slots.acquire())
+    await asyncio.sleep(0)
+
+    async def stop():
+        mgr._slots.release()  # the agent exits and frees its slot
+
+    running = _session(True)
+    running.stop = stop
+    mgr._sessions = {'t1': running}
+    await mgr.stop_all()
+    await asyncio.sleep(0)
+
+    assert not waiter.done()
+    assert mgr._slots.in_flight == 0
+    waiter.cancel()

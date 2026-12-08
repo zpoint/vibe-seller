@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import type { Schedule, Store } from '../types'
+import { scheduleTitle } from '../lib/systemSchedule'
 
 interface ScheduleListProps {
   schedules: Schedule[]
@@ -45,7 +46,7 @@ function ScheduleItem({ schedule, isSelected, onClick, getScheduleBadge, t }: {
       onClick={onClick}
       className={`w-full text-left px-4 py-3 hover:bg-gray-50 border-b border-gray-100 ${isSelected ? 'bg-indigo-50' : ''}`}
     >
-      <div className="font-medium text-sm truncate">{schedule.title}</div>
+      <div className="font-medium text-sm truncate">{scheduleTitle(schedule, t)}</div>
       <div className="flex items-center gap-2 mt-1 flex-wrap">
         {schedule.is_system && (
           <span className="px-1.5 py-0.5 text-[10px] rounded-full font-medium bg-indigo-100 text-indigo-700">{t('schedules.system')}</span>

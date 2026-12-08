@@ -31,6 +31,7 @@ from app.prompts import (
     render_prompt,
 )
 from app.question_answers import expand_free_text_answers
+from app.schedule_attachments import give_run_attachments
 from app.task_runner_context import (
     ads_store_note,
     build_all_stores_context,
@@ -159,6 +160,11 @@ async def build_system_extra(
     if schedule is None and task.schedule_id:
         async with async_session() as db:
             schedule = await db.get(Schedule, task.schedule_id)
+    if schedule is not None:
+        # The schedule's files land in this run's uploads/ before the
+        # prompt lists them — the planner and every per-store run too.
+        async with async_session() as db:
+            await give_run_attachments(db, task.id, schedule.id)
     is_catalog = bool(
         schedule and schedule.staleness_check == StalenessCheck.CATALOG
     )

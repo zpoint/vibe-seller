@@ -54,6 +54,11 @@ def answer_timeout_s() -> float:
     return Options.QUESTION_ANSWER_TIMEOUT_S.get_float()
 
 
+def plan_review_timeout_s() -> float:
+    """The same bound for a plan waiting for review (Confirm)."""
+    return Options.PLAN_REVIEW_TIMEOUT_S.get_float()
+
+
 async def wait_for_answer(event: asyncio.Event, timeout_s: float) -> bool:
     """Wait for ``event``; True = it was set, False = timed out.
 
