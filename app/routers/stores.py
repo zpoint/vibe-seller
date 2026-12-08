@@ -113,10 +113,12 @@ async def _refuse_taken_slug(
 
 def _store_managed_dirs(slug: str):
     """Every on-disk dir keyed by a store's slug — the one list that
-    create-purge and delete share (workspace, bin wrapper, browser
-    profiles + the aux profile)."""
+    create-purge, delete and rename share (workspace, run data, bin
+    wrapper, browser profiles + the aux profile; app/store_slugs.py
+    names them all)."""
     return [
         workspace_manager.root / 'stores' / slug,
+        workspace_manager.root / 'store-data' / slug,
         VIBE_SELLER_DIR / 'bin' / slug,
         VIBE_SELLER_DIR / 'browser_profiles' / slug,
         VIBE_SELLER_DIR / 'browser_profiles' / f'{slug}-aux',
@@ -374,7 +376,9 @@ async def _update_store(
 
         # The folders follow the name, as they always have — by the same
         # rule a new store's slug is picked with, against every OTHER
-        # store's slug.
+        # store's slug. A dir left at the new slug by a deleted store is
+        # an orphan and is wiped by the move helper, exactly as a create
+        # of that name wipes it.
         others = (
             await db.execute(
                 select(Store.slug).where(
@@ -708,7 +712,16 @@ def _rename_store_dirs(
     Every slug-keyed dir moves, whatever the backend: the run data under
     ``store-data/`` and an anti-detect store's aux profile used to stay
     behind under the old name, where the renamed store no longer looked.
+
+    A dir already sitting at the new slug belongs to no live store (the
+    slug is unique among them, picked under the same lock a create
+    uses): it is an orphan a delete without ``delete_files`` left
+    behind. It is wiped first — by the same rule a create of that name
+    applies — so the store's own data lands in a clean folder instead
+    of merging with a deleted store's (which ``rename`` would refuse
+    with ``Directory not empty``).
     """
+    _purge_store_dirs(new_slug)
     root = workspace_manager.root
     profiles = VIBE_SELLER_DIR / 'browser_profiles'
     for old, new in (

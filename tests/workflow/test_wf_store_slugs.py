@@ -149,6 +149,34 @@ class TestRename:
         ).json()
         assert [x['title'] for x in listed] == ['before rename']
 
+    async def test_rename_onto_a_deleted_stores_leftover_folder(
+        self, admin_client, mock_workspace
+    ):
+        """The reported 500: delete a store without deleting its files,
+        then rename another store onto the slug the folders still sit
+        on. The leftover is an orphan — wiped, never merged with."""
+        gone = (await _create(admin_client, '店铺D')).json()
+        root = mock_workspace.root
+        # What a delete without delete_files leaves on disk (and the
+        # run data the store may have written before it went).
+        for area in ('stores', 'store-data'):
+            leftover = root / area / gone['slug']
+            leftover.mkdir(parents=True, exist_ok=True)
+            (leftover / 'leftover.md').write_text('old store', 'utf-8')
+        await admin_client.delete(f'/api/stores/{gone["id"]}')
+
+        r = await _create(admin_client, 'Store D')
+        sid = r.json()['id']
+        r = await admin_client.put(f'/api/stores/{sid}', json={'name': '店铺D'})
+        assert r.status_code == 200, r.text
+        new = r.json()['slug']
+        assert new == gone['slug'] == await _slug_of(sid)
+        # The renamed store's own folder — its profile, not the
+        # leftover's files.
+        assert (root / 'stores' / new / 'STORE.md').is_file()
+        assert not (root / 'stores' / new / 'leftover.md').exists()
+        assert not (root / 'store-data' / new / 'leftover.md').exists()
+
     async def test_rename_onto_a_digit_another_store_has(self, admin_client):
         """「示例乙2店」 would have been refused: "2" is taken."""
         await _create(admin_client, '示例丙2店')
