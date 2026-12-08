@@ -59,8 +59,8 @@ uploaded it there; remove it or add others. Check it and click **Create**:
 ![The New Schedule form that opened: the instruction is filled in, the frequency is every day, at 09:00](images/schedules-chat-draft-2_en.png)
 
 **3. You stay in the conversation.** The card in the chat now says **Schedule
-created**, and **View schedule** opens it. The top of the task lists
-**Schedules created from this task**, and the schedule's page shows the task it
+created**, and **View schedule** opens it. The task's **Schedules** row at the
+top lists the schedules made from it, and the schedule's page shows the task it
 was created from, so each links to the other:
 
 ![The top of the conversation lists the schedules created from this task; the draft card says Schedule created, with View schedule](images/schedules-chat-draft-3_en.png)

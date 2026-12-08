@@ -908,7 +908,7 @@
       "viewExisting": "查看已创建的定时任务",
       "createdFrom": "由任务创建",
       "sourceGone": "创建它的任务已删除",
-      "createdHere": "由此创建的定时任务"
+      "createdHere": "定时任务"
     }
   },
   "waiting": {

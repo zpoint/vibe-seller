@@ -907,7 +907,7 @@
       "viewExisting": "View the schedule",
       "createdFrom": "Created from task",
       "sourceGone": "The task it was created from was deleted",
-      "createdHere": "Schedules created from this task"
+      "createdHere": "Schedules"
     }
   },
   "waiting": {
