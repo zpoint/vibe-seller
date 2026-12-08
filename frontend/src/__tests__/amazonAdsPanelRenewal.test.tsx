@@ -98,20 +98,20 @@ describe('AmazonAdsPanel renewal', () => {
   afterEach(() => { window.location.hash = '' })
 
   describe('says where each store stands', () => {
-    it('active, with when it was given and when it ends', async () => {
+    it('active, with the day it ends', async () => {
       renderPanel()
       const cell = await screen.findByTestId('ads-status-s1')
       expect(cell.dataset.state).toBe('ok')
       expect(cell.textContent).toContain('Active')
-      expect(cell.textContent).toMatch(/Authorized \d{4}-\d{2}-\d{2}, expires \d{4}-\d{2}-\d{2}/)
+      expect(cell.textContent).toMatch(/Expires \d{4}-\d{2}-\d{2}$/)
     })
 
-    it('ending soon, with the days left, and the button stands out', async () => {
+    it('ending soon, with the day it ends, and the button stands out', async () => {
       answer.auth.s1 = info('expiring', { days_left: 45 })
       renderPanel()
       const cell = await screen.findByTestId('ads-status-s1')
       expect(cell.textContent).toContain('Expiring soon, please re-authorize')
-      expect(cell.textContent).toContain('(45 days left)')
+      expect(cell.textContent).toMatch(/Expires \d{4}-\d{2}-\d{2}$/)
       expect(screen.getByTestId('ads-authorize-s1').className).toContain('bg-indigo-600')
     })
 
@@ -121,7 +121,7 @@ describe('AmazonAdsPanel renewal', () => {
       renderPanel()
       const cell = await screen.findByTestId('ads-status-s1')
       expect(cell.textContent).toContain('Authorization expired')
-      expect(cell.textContent).toContain("ad tasks can't use the API")
+      expect(cell.textContent).toMatch(/Expired \d{4}-\d{2}-\d{2}$/)
       expect(screen.getByTestId('ads-markets-s1').className).toContain('line-through')
       expect(screen.getByTestId('ads-authorize-s1').textContent).toBe('Re-authorize')
       expect(screen.queryByTestId('ads-unbind-s1')).toBeNull()
@@ -133,7 +133,7 @@ describe('AmazonAdsPanel renewal', () => {
       renderPanel()
       const cell = await screen.findByTestId('ads-status-s1')
       expect(cell.textContent).toContain('Authorization no longer valid')
-      expect(cell.textContent).toMatch(/No longer valid since \d{4}-\d{2}-\d{2}; ad tasks can't use the API/)
+      expect(cell.textContent).toMatch(/Invalid since \d{4}-\d{2}-\d{2}$/)
     })
 
     it('never authorized', async () => {

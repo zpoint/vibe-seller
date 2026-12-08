@@ -115,7 +115,7 @@ def test_every_state_reads_in_settings(authenticated_page, api_client, service):
         'Expiring soon, please re-authorize'
     )
     expect(page.get_by_test_id(f'ads-status-{ending["id"]}')).to_contain_text(
-        '(45 days left)'
+        re.compile(r'Expires \d{4}-\d{2}-\d{2}')
     )
     expect(page.get_by_test_id(f'ads-status-{expired["id"]}')).to_contain_text(
         'Authorization expired'

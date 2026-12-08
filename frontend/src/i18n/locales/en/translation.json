@@ -986,13 +986,9 @@
       "revoked": "Authorization no longer valid"
     },
     "dates": {
-      "ok": "Authorized {{from}}, expires {{to}}",
-      "okNoEnd": "Authorized {{from}}",
-      "expiring_one": "Expires {{to}} ({{count}} day left)",
-      "expiring_other": "Expires {{to}} ({{count}} days left)",
-      "expired": "Expired on {{to}}; ad tasks can't use the API",
-      "revoked": "No longer valid since {{at}}; ad tasks can't use the API",
-      "revokedNoDate": "No longer valid; ad tasks can't use the API"
+      "ends": "Expires {{to}}",
+      "expired": "Expired {{to}}",
+      "revoked": "Invalid since {{at}}"
     },
     "openBrowser": "Open the browser to authorize",
     "openingBrowser": "Opening the browser…",

@@ -14,7 +14,6 @@ const STYLE = {
 export function AdsAuthStatus({ storeId, info }: { storeId: string; info: AdsAuthInfo | undefined }) {
   const { t } = useTranslation()
   const state = info?.state ?? null
-  const from = ymd(info?.authorized_at)
   const to = ymd(info?.expires_at)
   let badge: string
   let style: string
@@ -23,22 +22,22 @@ export function AdsAuthStatus({ storeId, info }: { storeId: string; info: AdsAut
   if (state === 'ok') {
     badge = t('ads.status.ok')
     style = STYLE.ok
-    if (from) line = to ? t('ads.dates.ok', { from, to }) : t('ads.dates.okNoEnd', { from })
+    if (to) line = t('ads.dates.ends', { to })
   } else if (state === 'expiring') {
     badge = t('ads.status.expiring')
     style = STYLE.expiring
-    line = t('ads.dates.expiring', { to, count: info?.days_left ?? 0 })
+    line = t('ads.dates.ends', { to })
     lineStyle = 'text-amber-800'
   } else if (state === 'expired') {
     badge = t('ads.status.expired')
     style = STYLE.lapsed
-    line = t('ads.dates.expired', { to })
+    if (to) line = t('ads.dates.expired', { to })
     lineStyle = 'text-red-700'
   } else if (state === 'revoked') {
     badge = t('ads.status.revoked')
     style = STYLE.lapsed
     const at = ymd(info?.lapsed_at)
-    line = at ? t('ads.dates.revoked', { at }) : t('ads.dates.revokedNoDate')
+    if (at) line = t('ads.dates.revoked', { at })
     lineStyle = 'text-red-700'
   } else {
     badge = t('ads.notAuthorized')
