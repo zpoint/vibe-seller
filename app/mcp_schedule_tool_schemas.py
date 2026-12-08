@@ -33,8 +33,12 @@ SCHEDULE_DRAFT_TOOLS = [
             'a new agent, none of this conversation, no memory of the '
             'pages it visited or the choices made here. Anything the '
             'prompt leaves to guess, that run will guess.\n'
-            "- `prompt`: what each run does, in the user's language, "
-            'complete enough to follow cold. Name everything concrete '
+            'Write the title, prompt and context in the language the '
+            'user writes in this conversation (English messages get an '
+            'English draft), whatever the topic, the tools or these '
+            'examples are in.\n'
+            '- `prompt`: what each run does, complete enough to follow '
+            'cold. Name everything concrete '
             'this chat settled: the store and the marketplace/site (by '
             'name and code, e.g. "the SA site"), the exact report or '
             'page and every option picked on it (report type, filters, '
@@ -53,7 +57,8 @@ SCHEDULE_DRAFT_TOOLS = [
             'meanings, formulas, recipients or chat groups, problems '
             "hit and how they were solved. Facts, not this run's data "
             'or results.\n'
-            '- Timing: only what the user said ("每周一早上9点" → '
+            '- Timing: only what the user said ("every Monday at 9" / '
+            '"每周一早上9点" → '
             '`weekly`, `schedule_day` 1, `09:00`). If they said nothing, '
             'leave all timing out and do not ask — they pick it in the '
             'form.\n'
@@ -77,7 +82,9 @@ SCHEDULE_DRAFT_TOOLS = [
             'properties': {
                 'title': {
                     'type': 'string',
-                    'description': "Short name, in the user's language.",
+                    'description': (
+                        'Short name, in the language the user writes in.'
+                    ),
                 },
                 'prompt': {
                     'type': 'string',
