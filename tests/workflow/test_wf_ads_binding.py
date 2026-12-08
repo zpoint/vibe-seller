@@ -126,6 +126,108 @@ class TestAuthUrl:
 
 
 @pytest.fixture
+def service(monkeypatch, registered):
+    """A service that, like the real one, links only stores it was sent.
+
+    The real ``GET /auth-url`` answers 404 "No store … POST /me/stores
+    first." for a local id the installation never uploaded.
+    """
+    uploaded: set[str] = set()
+    calls: list[tuple[str, str]] = []
+
+    async def fake_call(
+        _session, path, *, method='GET', params=None, json_body=None, **kw
+    ):
+        calls.append((method, path))
+        if path == '/me/stores':
+            if method == 'POST':
+                uploaded.update(s['local_id'] for s in json_body['stores'])
+            return {
+                'stores': [
+                    {
+                        'local_id': local_id,
+                        'marketplace': None,
+                        'store_key': None,
+                        'authorized': False,
+                    }
+                    for local_id in sorted(uploaded)
+                ]
+            }
+        if path == '/auth-url':
+            if params['local_id'] not in uploaded:
+                raise ads_client.AdsServiceError(
+                    f'GET /auth-url failed (404): {{"detail":"No store '
+                    f"'{params['local_id']}'. POST /me/stores first.\"}}",
+                    status=404,
+                )
+            return {'url': 'https://amazon.example/ap/oa?...'}
+        raise AssertionError(f'unexpected call {method} {path}')
+
+    monkeypatch.setattr(ads_client, 'call', fake_call)
+    return calls
+
+
+class TestAuthUrlUploadsTheStoreFirst:
+    """A consent link is asked for only once the service has the store.
+
+    Seen in production: an installation registered and asked for a link
+    one second later, with no upload between, and the person got the
+    service's 404 instead of a consent screen.
+    """
+
+    async def test_a_store_never_uploaded_gets_its_link(
+        self, authenticated_client, test_store, service
+    ):
+        response = await authenticated_client.get(
+            f'/api/ads/stores/{test_store.id}/auth-url'
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json()['url']
+        assert service.index(('POST', '/me/stores')) < service.index((
+            'GET',
+            '/auth-url',
+        ))
+
+    async def test_a_store_added_after_the_last_upload_gets_its_link(
+        self, authenticated_client, async_db_session, test_store, service
+    ):
+        synced = await authenticated_client.post('/api/ads/stores/sync')
+        assert synced.status_code == 200
+        added = Store(
+            id=str(uuid.uuid4()),
+            name='Second Store',
+            browser_backend='chrome',
+            created_at=test_store.created_at,
+            updated_at=test_store.updated_at,
+        )
+        async_db_session.add(added)
+        await async_db_session.commit()
+
+        response = await authenticated_client.get(
+            f'/api/ads/stores/{added.id}/auth-url'
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json()['url']
+
+    async def test_an_unchanged_list_is_read_not_uploaded_again(
+        self, authenticated_client, test_store, service
+    ):
+        """Asking for a link does not write to the service each click."""
+        synced = await authenticated_client.post('/api/ads/stores/sync')
+        assert synced.status_code == 200
+        service.clear()
+
+        response = await authenticated_client.get(
+            f'/api/ads/stores/{test_store.id}/auth-url'
+        )
+
+        assert response.status_code == 200, response.text
+        assert service == [('GET', '/me/stores'), ('GET', '/auth-url')]
+
+
+@pytest.fixture
 def registered(monkeypatch):
     """The stored installation key the call-path tests always assumed.
 

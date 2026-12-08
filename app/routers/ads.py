@@ -143,6 +143,14 @@ async def store_auth_url(
         raise HTTPException(status_code=404, detail='Store not found')
 
     try:
+        # The service mints a link only for a store it knows, and the
+        # list it knows is the one last uploaded. A store added since, an
+        # upload that failed, or a registration this very request makes
+        # (a first install, a replaced key) leaves this one out, and the
+        # link is refused with 404 "No store". So the list goes up first:
+        # uploaded when it changed, otherwise read, through the one
+        # refresh every reader of the stores uses.
+        await ads_stores.refresh(db)
         body = await ads_client.auth_url(
             db,
             store_id,
