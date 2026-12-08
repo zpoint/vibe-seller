@@ -63,7 +63,7 @@ created**, and **View schedule** opens it. The task's **Schedules** row at the
 top lists the schedules made from it, and the schedule's page shows the task it
 was created from, so each links to the other:
 
-![The top of the conversation lists the schedules created from this task; the draft card says Schedule created, with View schedule](images/schedules-chat-draft-3_en.png)
+![The Schedules row at the top of the conversation lists the schedule made from it; the draft card says Schedule created, with View schedule](images/schedules-chat-draft-3_en.png)
 
 **4. It runs on its own.** Each run starts a new task that fetches the data
 again and posts it to the group. Below is the result after **Run now** on the
