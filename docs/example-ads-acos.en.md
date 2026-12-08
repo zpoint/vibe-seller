@@ -26,15 +26,15 @@ minutes (not counting the Amazon ad authorization).
 ## 1. (Optional) Authorize the Ads API for this store
 
 Open **Settings → Integrations → Vibe Seller Ads API**. The table lists every
-store, one row each; click **Authorize** next to this store and the link is
-copied to your clipboard.
+store, one row each; click **Authorize** next to this store.
 
 ![The Ads API panel: one row per store, Authorize next to the store](images/ads_panel_en.png)
 
-Open that link in **this store's own browser** (its Ziniao or other anti-detect
-browser window, or the Chrome it uses), sign in with that store's seller account and consent, then come back
-and click **Done authorizing**. The authorization belongs to the store, not to
-you, and only an admin can authorize or revoke it.
+Then click **Open the browser to authorize**: the consent page opens in **this
+store's own browser** (its Ziniao or other anti-detect browser window, or the
+Chrome it uses). Sign in with that store's seller account and consent; the page
+notices the authorization by itself. The authorization belongs to the store,
+not to you, and only an admin can authorize or revoke it.
 
 It also runs without the authorization: the AI drives the store's browser into
 the ad console and reads it page by page — just slower. The measured comparison

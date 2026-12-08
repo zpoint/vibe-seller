@@ -443,13 +443,13 @@
  * Images in content
  * ------------------------------------------------------------------ */
 
-/* Screenshots are centred, capped at the measure, and edged so they read
- * as figures rather than as part of the text flow. The homepage keeps its
+/* Screenshots sit at the left edge of the text, capped at the measure, and
+ * edged so they read as figures rather than as part of the text flow. The homepage keeps its
  * own treatment (its demo reel is deliberately full width). */
 body:not(.mdx-home) .md-typeset img {
   display: block;
   max-width: min(85%, 100%);
-  margin: 1.6rem auto;
+  margin: 1.6rem 0;
   border: 1px solid var(--vs-hairline);
   border-radius: .4rem;
 }
