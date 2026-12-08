@@ -17,9 +17,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 import http.server
 import json
+import os
 import threading
 import time
 from urllib.parse import parse_qs, quote, unquote, urlparse
+import uuid
 
 
 @dataclass
@@ -67,8 +69,11 @@ class FakeAdsStores:
         fake = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
-            def log_message(self, *args):
-                pass
+            def log_message(self, fmt, *args):
+                # Silent in tests; a local review server sets FAKE_ADS_LOG
+                # to see every request (which link a click used up).
+                if os.environ.get('FAKE_ADS_LOG'):
+                    print(fmt % args, flush=True)
 
             def _send(self, status: int, body: dict) -> None:
                 raw = json.dumps(body).encode()
@@ -170,8 +175,16 @@ class FakeAdsStores:
                         200,
                         'Allow Vibe Seller Ads (stand-in)',
                         '<p>Allow it to view and manage advertising?</p>'
-                        f'<a id="allow" href="/ads-binding/callback?code=c&state={st}">Allow</a> '
-                        f'<a id="cancel" href="/ads-binding/callback?error=access_denied&state={st}">Cancel</a>',
+                        # Allow stands out; Cancel is small and set apart,
+                        # as on the real screen — side by side they were
+                        # easy to mix up, and Cancel uses the link up.
+                        f'<p><a id="allow" href="/ads-binding/callback?code=c&state={st}" '
+                        'style="display:inline-block;padding:10px 32px;background:#1a73e8;'
+                        'color:#fff;border-radius:6px;text-decoration:none;font-size:18px">'
+                        'Allow</a></p>'
+                        f'<p style="margin-top:56px"><a id="cancel" '
+                        f'href="/ads-binding/callback?error=access_denied&state={st}" '
+                        'style="color:#888;font-size:13px">Cancel</a></p>',
                     )
                     return True
                 if path == '/ads-binding/callback':
@@ -258,7 +271,7 @@ class FakeAdsStores:
                 if path == '/auth-url':
                     q = parse_qs(urlparse(self.path).query)
                     local_id = q.get('local_id', [''])[0]
-                    st = f'e2e-{len(state.links) + 1}-{local_id[:8]}'
+                    st = f'e2e-{uuid.uuid4().hex[:8]}-{local_id[:8]}'
                     with state.lock:
                         state.links[st] = local_id
                     return self._send(
@@ -362,8 +375,6 @@ class FakeAdsStores:
 
 
 if __name__ == '__main__':  # standalone, for a local review server
-    import os
-
     fake = FakeAdsStores(int(os.environ.get('FAKE_ADS_PORT', '7792')))
     fake.start()
     print(f'fake ads service on {fake.url}', flush=True)
