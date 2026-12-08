@@ -19,10 +19,11 @@ from unittest import mock
 
 import pytest
 
+from app.browser import wrapper_files
 from app.browser.manager import write_browser_use_wrapper
 from app.browser.web_wrapper import write_web_browser_use_wrapper
 from app.browser.wrapper import atomic_write_script
-from app.config import DOWNLOADS_DIR, WEB_BROWSER_SLUG
+from app.config import BH_AGENT_WORKSPACE, DOWNLOADS_DIR, WEB_BROWSER_SLUG
 
 
 def _stub_real_bu(tmp_path: Path) -> str:
@@ -946,3 +947,44 @@ class TestAtomicWriteScript:
         # The OLD copy stays; no temp litter.
         assert target.read_text(encoding='utf-8') == 'OLD\n'
         assert list(tmp_path.glob('*.tmp')) == []
+
+
+@pytest.mark.unit
+class TestAgentHelpers:
+    """Every wrapper hands browser-harness Vibe Seller's helpers.
+
+    The harness loads ``$BH_AGENT_WORKSPACE/agent_helpers.py`` over its
+    own helpers; Vibe Seller's ``wait_for_load`` waits for the page a
+    click opened (app/browser/bh_agent_helpers.py). Without the export
+    the harness's own ran: a submitted form read back as the page from
+    before the submit, and the agent submitted it again.
+    """
+
+    def test_the_store_wrapper_exports_the_workspace(self, tmp_path: Path):
+        wrapper = _generate_wrapper(tmp_path, store_name='test-store')
+        result = _run_wrapper(wrapper, env=_env_without_task())
+        assert result.returncode == 0, result.stderr
+        assert f'BH_AGENT_WORKSPACE={BH_AGENT_WORKSPACE}' in result.stdout
+
+    def test_the_web_wrapper_exports_the_workspace(self, tmp_path: Path):
+        wrapper = _generate_web_wrapper(tmp_path)
+        result = _run_wrapper(wrapper, env=_env_without_task())
+        assert result.returncode == 0, result.stderr
+        assert f'BH_AGENT_WORKSPACE={BH_AGENT_WORKSPACE}' in result.stdout
+
+    def test_writing_a_wrapper_installs_this_releases_helpers(
+        self, tmp_path: Path
+    ):
+        installed = BH_AGENT_WORKSPACE / 'agent_helpers.py'
+        installed.unlink(missing_ok=True)
+        _generate_wrapper(tmp_path, store_name='test-store')
+        # By path, never imported: importing it imports browser-harness,
+        # which creates its own directories under the real home.
+        source = (
+            Path(wrapper_files.__file__).with_name('bh_agent_helpers.py')
+        ).read_bytes()
+        assert installed.read_bytes() == source
+        # A stale copy (an older release's) is replaced, not kept.
+        installed.write_bytes(b'# older release\n')
+        _generate_web_wrapper(tmp_path)
+        assert installed.read_bytes() == source

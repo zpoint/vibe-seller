@@ -148,6 +148,10 @@ if BH_RUNTIME_DIR == BH_LEGACY_RUNTIME_DIR:
     BH_LEGACY_RUNTIME_DIR = None
 BH_TMP_DIR = VIBE_SELLER_DIR / 'bh-tmp'
 BH_TMP_DIR.mkdir(parents=True, exist_ok=True)
+# browser-harness loads ``agent_helpers.py`` from here (every wrapper
+# exports it): Vibe Seller's versions of the helpers the skill documents
+# (app/browser/bh_agent_helpers.py, copied by the wrapper writers).
+BH_AGENT_WORKSPACE = VIBE_SELLER_DIR / 'bh-agent'
 
 # GitHub API base for the skills/knowledge commit probe (the raw-content
 # URLs above are separate). Overridable so a test — or a mirror — can

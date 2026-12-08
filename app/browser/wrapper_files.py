@@ -13,7 +13,7 @@ from pathlib import Path
 import re
 import shutil
 
-from app.config import BROWSER_USE_BIN_DIR, DOWNLOADS_DIR
+from app.config import BH_AGENT_WORKSPACE, BROWSER_USE_BIN_DIR, DOWNLOADS_DIR
 
 logger = logging.getLogger(__name__)
 
@@ -67,8 +67,41 @@ _BIN_DIR = BROWSER_USE_BIN_DIR
 # server's home). Additive, but bumped ABOVE v9 so a wrapper written by
 # v9 (no export) is reaped and regenerated instead of surviving
 # without the export forever.
-WRAPPER_FORMAT_VERSION = 10
+# v11: exports BH_AGENT_WORKSPACE — browser-harness loads Vibe Seller's
+# agent_helpers.py from it (ensure_agent_helpers). Its wait_for_load()
+# waits for the page a click opened: the harness's own returned at once
+# while a submitted form's response was still in flight, the agent read
+# the old page, and clicked the submit again. A v10 wrapper runs the
+# harness's helpers, so it is reaped and regenerated.
+WRAPPER_FORMAT_VERSION = 11
 WRAPPER_FORMAT_MARKER = 'vibe-seller-wrapper-format:'
+
+
+#: The source :func:`ensure_agent_helpers` installs (never imported by
+#: the server — see its docstring).
+_AGENT_HELPERS_SOURCE = Path(__file__).with_name('bh_agent_helpers.py')
+
+
+def ensure_agent_helpers() -> Path:
+    """Install this release's ``agent_helpers.py`` for browser-harness.
+
+    Called by both wrapper writers, so the file is there (and current)
+    whenever a wrapper is: the wrapper's ``BH_AGENT_WORKSPACE`` export
+    points the harness at it. Rewritten only when the content differs,
+    atomically (a running heredoc may be importing it).
+    """
+    BH_AGENT_WORKSPACE.mkdir(parents=True, exist_ok=True)
+    target = BH_AGENT_WORKSPACE / 'agent_helpers.py'
+    source = _AGENT_HELPERS_SOURCE.read_bytes()
+    try:
+        if target.read_bytes() == source:
+            return target
+    except OSError:
+        pass
+    staging = target.with_name(f'.{target.name}.tmp')
+    staging.write_bytes(source)
+    staging.replace(target)
+    return target
 
 
 def _cleanup_legacy_store_dirs(
