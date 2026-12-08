@@ -883,6 +883,16 @@
   },
   "waiting": {
     "reason": "Waiting Reason",
+    "reasons": {
+      "question": "The agent asked you a question. Answering resumes the task.",
+      "question_parked": "The agent asked you a question and paused after waiting {{waited}} for an answer. Answering resumes the task.",
+      "incomplete_steps": "The agent stopped with steps left to do and is waiting for your reply.",
+      "text_only": "The agent replied without taking any action, most likely with a question. Reply to continue.",
+      "seconds_one": "{{count}} second",
+      "seconds_other": "{{count}} seconds",
+      "minutes_one": "{{count}} minute",
+      "minutes_other": "{{count}} minutes"
+    },
     "since": "Waiting Since",
     "nextCheck": "Next Check",
     "keywords": "Monitoring Keywords",

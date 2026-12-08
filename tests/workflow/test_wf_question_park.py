@@ -174,6 +174,7 @@ async def test_unanswered_question_parks_task_in_waiting(
     assert cond['pending_question']['questions'] == QUESTION['questions']
     assert cond['parked_reason'] == 'answer_timeout'
     assert 'paused after waiting' in cond['reason']
+    assert cond['reason_code'] == 'question_parked'
     assert parked['error'] is None
     pending = await _pending(admin_client, task_id)
     assert pending['pending'] is True

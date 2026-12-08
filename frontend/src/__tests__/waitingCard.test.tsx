@@ -11,7 +11,10 @@ import { render, screen } from '@testing-library/react'
 import { createRef } from 'react'
 import { I18nextProvider } from 'react-i18next'
 
+import i18next from 'i18next'
 import { ConversationStream } from '../components/conversation/ConversationStream'
+import { waitReasonText } from '../lib/waitCondition'
+import zhTranslation from '../i18n/locales/zh/translation.json'
 import { i18nTestInstance, makeTask } from '../test/helpers'
 import type { Task } from '../types'
 
@@ -123,5 +126,37 @@ describe('waiting card', () => {
     expect(card.textContent).toContain('Express')
     // Read-only: the reply goes in the message box, not a card button.
     expect(screen.queryByRole('button', { name: 'Express' })).toBeNull()
+  })
+
+  it('a reason the server wrote is shown through i18n, not verbatim', () => {
+    const raw = 'The agent asked a question and paused after waiting 10 min for an answer. Answering resumes the task.'
+    renderWaiting(JSON.stringify({
+      check_strategy: 'manual',
+      reason: raw,
+      reason_code: 'question_parked',
+      waited_s: 600,
+    }))
+    const t = i18nTestInstance.t
+    const shown = t('waiting.reasons.question_parked', { waited: t('waiting.reasons.minutes', { count: 10 }) })
+    expect(shown).toContain('10 minutes')
+    expect(screen.getByText(shown)).toBeTruthy()
+    expect(screen.queryByText(raw)).toBeNull()
+  })
+
+  it('a reason the agent declared shows as written', () => {
+    renderWaiting(JSON.stringify({ check_strategy: 'manual', reason: '等供应商确认交期' }))
+    expect(screen.getByText('等供应商确认交期')).toBeTruthy()
+  })
+
+  it('every server reason code reads in Chinese for a zh user', async () => {
+    const zh = i18next.createInstance()
+    await zh.init({ lng: 'zh', resources: { zh: { translation: zhTranslation } } })
+    const t = zh.t.bind(zh) as Parameters<typeof waitReasonText>[1]
+    expect(waitReasonText({ reason_code: 'question_parked', waited_s: 600 }, t)).toContain('10 分钟')
+    expect(waitReasonText({ reason_code: 'question_parked', waited_s: 30 }, t)).toContain('30 秒')
+    for (const code of ['question', 'incomplete_steps', 'text_only']) {
+      const text = waitReasonText({ reason_code: code, reason: 'English fallback' }, t)
+      expect(text).toMatch(/[\u4e00-\u9fff]/)
+    }
   })
 })

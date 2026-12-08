@@ -16,8 +16,10 @@ import pytest
 from app.task_runner import (
     PromptBundle,
     format_answered_questions_prefix,
+    mark_waiting_for_input,
     maybe_inject_pending_answers,
     park_waiting_for_pending_question,
+    park_waiting_for_text_only_response,
 )
 from app.task_states import TaskStatus
 
@@ -125,6 +127,7 @@ async def test_park_waiting_persists_pending_question(monkeypatch):
     cond = json.loads(task.wait_condition)
     assert cond['check_strategy'] == 'manual'
     assert cond['reason'].startswith('Agent asked a question')
+    assert cond['reason_code'] == 'question'
     assert cond['pending_question']['request_id'] == 'req-123'
     qs = cond['pending_question']['questions']
     assert qs[0]['question'] == 'Which site?'
@@ -132,6 +135,23 @@ async def test_park_waiting_persists_pending_question(monkeypatch):
     assert emitted == [
         ('task_update', {'task_id': 'task-xyz', 'status': TaskStatus.WAITING})
     ]
+
+
+async def test_the_other_server_parks_name_their_reason(monkeypatch):
+    """Each server-written WAITING reason carries a code the SPA shows
+    in the user's language."""
+
+    async def fake_emit(event, payload):
+        pass
+
+    monkeypatch.setattr('app.task_runner.event_bus.emit', fake_emit)
+    for park, code in (
+        (mark_waiting_for_input, 'incomplete_steps'),
+        (park_waiting_for_text_only_response, 'text_only'),
+    ):
+        task = _StubTask(status=TaskStatus.RUNNING)
+        await park(task, _StubDB(), 'task-xyz')
+        assert json.loads(task.wait_condition)['reason_code'] == code
 
 
 # ────────────────────────────────────────────────────────────
