@@ -40,7 +40,7 @@ src/
       PlanCard.tsx            # Plan card with confirm/request-changes buttons; full only while awaiting confirmation, else one expandable line; superseded versions are a thin marker
       MessageBubble.tsx       # Single agent or user message bubble (user attachments → AttachmentThumbs; answers to an agent's questions → AnswerBubble: each question, then its answer — a live answer is its own `answer` row, a parked one the user's resumed turn)
       AttachmentThumbs.tsx    # Thumbnails / PDF chips for a user message's `![name](url)` attachments
-      NoticeBanner.tsx        # Backend-authored transcript notice (role `notice`): images the model cannot see, environment preparation (env_downloading / env_partial); `ads_auth` renders nothing here — AdsAuthTaskNote shows it under the task title, worded live from GET /api/ads/attention
+      NoticeBanner.tsx        # Backend-authored transcript notice (role `notice`): images the model cannot see, environment preparation (env_downloading / env_partial), the ad-apply list (an assistant row behind a machine marker, lib/adApply.ts); `ads_auth` renders nothing here — AdsAuthTaskNote shows it under the task title, worded live from GET /api/ads/attention
       TaskStartCard.tsx       # Plan-mode opening message card (title, collapsible details, create-time attachments)
       ExecutionSeparator.tsx  # Visual divider between plan and execution phases
       ToolCallCard.tsx        # ActivityGroup: one summary line per run ("Read notes.md, called the Ads API 2 times"), a live label on the in-flight run ("Running …", "Waiting for your answer"), expanding to purpose-named rows + thoughts; ToolCallLine for a lone call
@@ -55,6 +55,7 @@ src/
     vendorText.ts             # The ONE vendor-first text chain (camelCase + vendorText): a vendor's own override, else the shared browserVendor.* key with {{vendor}} interpolated — with a context ('form' names the store form's buttons, 'task' may only name Retry), shared by the settings vendor panel and the task error banner
     userContent.ts            # parseUserContent: split a stored user message into text + attachments (app/attachment_markdown.py encoding)
     notice.ts                 # parseNotice: the JSON body of a `notice` transcript row (kinds from `app/ai/unseen_images.py` and the launch/hook environment notices)
+    adApply.ts                # parseAdApply: the machine marker on the assistant row an executing ad task writes (`app/routers/tasks_ad_declaration.py` `_with_approval`) — the heading words in the UI's language, the English text below the marker stays for the agent
     markdownPlugins.ts        # REMARK_PLUGINS (GFM) + REHYPE_PLUGINS (marks long table cells so they wrap); imported only by AppMarkdown
     tableData.ts              # A rendered table's cells → TSV / sheet rows (plain numbers become numbers) / a download name from the heading above it
     answerBubble.ts           # parseAnswerBubble: a user turn of `Q:` / `A:` pairs, the answers to an agent's questions, live (role `answer`) or parked (the user's turn) (app/question_park.py answered_lines); anything else is an ordinary message

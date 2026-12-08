@@ -53,6 +53,36 @@ export function NoticeBanner({ notice }: { notice: TaskNotice }) {
     palette = AMBER
     icon = '⚠️'
     text = t('tasks.noticeEnvPartial')
+  } else if (notice.kind === 'ad_apply') {
+    // What an executing ad task is held to (lib/adApply.ts): the frozen
+    // approval, listed before any change is made. Not confirmed by the
+    // user is the case to catch while it can still be stopped.
+    const changes = notice.changes || []
+    return (
+      <div
+        role="status"
+        data-testid="notice-ad-apply"
+        className={`${BANNER} ${notice.confirmed ? SKY : AMBER}`}
+      >
+        <span aria-hidden="true">{notice.confirmed ? '▶️' : '⚠️'}</span>
+        <div className="min-w-0">
+          <span className="block">
+            {notice.confirmed
+              ? t('tasks.noticeAdApply')
+              : t('tasks.noticeAdApplyUnconfirmed')}
+          </span>
+          {changes.length === 0 ? (
+            <span className="block">{t('tasks.noticeAdApplyNone')}</span>
+          ) : (
+            <ul className="mt-1 list-disc pl-4">
+              {changes.map((c, i) => (
+                <li key={`${i}-${c}`}>{c}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    )
   } else {
     return null
   }

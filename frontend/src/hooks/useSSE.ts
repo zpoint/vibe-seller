@@ -5,6 +5,7 @@ import { TASK_USAGE_FIELDS } from '../types'
 import { uuid } from '../uuid'
 import { patchById } from '../lib/patchById'
 import { NOTICE_ROLE, parseNotice } from '../lib/notice'
+import { parseAdApply } from '../lib/adApply'
 import { ATTENTION_EVENT } from './useScheduleAttention'
 import { addLiveResult, appendTurnFiles, refreshLatestResult } from '../lib/conversation'
 import { FILES_ROLE } from '../lib/turnFiles'
@@ -285,25 +286,22 @@ export function useSSE({
                   }
                   return [...p, { role: data.role, content: data.content }]
                 })
-                // Replace streaming with agent_message + finalize thinking
+                // Replace streaming with agent_message + finalize thinking.
+                // The server's ad-apply row (a machine marker in front of
+                // agent-readable text) becomes a notice worded in the UI's
+                // language, as on reload (lib/conversation.ts).
                 if (selectedTaskIdRef.current === data.task_id) {
+                  const adApply = parseAdApply(data.content)
                   setConversationItems(items => {
                     const updated = _finalizeThinking(items)
+                    const item: ConversationItem = adApply
+                      ? { id: `ad-apply-${uuid()}`, type: 'notice', timestamp: new Date().toISOString(), notice: adApply }
+                      : { id: `msg-${uuid()}`, type: 'agent_message', timestamp: new Date().toISOString(), message: { role: 'assistant', content: data.content } }
                     const last = updated[updated.length - 1]
                     if (last && last.type === 'streaming') {
-                      return [...updated.slice(0, -1), {
-                        id: `msg-${uuid()}`,
-                        type: 'agent_message' as const,
-                        timestamp: new Date().toISOString(),
-                        message: { role: 'assistant', content: data.content },
-                      }]
+                      return [...updated.slice(0, -1), item]
                     }
-                    return [...updated, {
-                      id: `msg-${uuid()}`,
-                      type: 'agent_message' as const,
-                      timestamp: new Date().toISOString(),
-                      message: { role: 'assistant', content: data.content },
-                    }]
+                    return [...updated, item]
                   })
                 }
               } else if (data.role === 'answer') {

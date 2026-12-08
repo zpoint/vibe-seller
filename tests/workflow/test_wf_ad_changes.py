@@ -134,6 +134,62 @@ async def test_the_user_sees_the_frozen_list_before_any_change(
     assert shown and 'widget' in shown[-1] and '1.35' in shown[-1], msgs
 
 
+async def _apply_notice(admin_client, task_id) -> list[str]:
+    """The latest assistant row the execute declaration wrote, in lines."""
+    msgs = (await admin_client.get(f'/api/tasks/{task_id}/messages')).json()
+    written = [
+        m['content'].splitlines()
+        for m in msgs
+        if m['role'] == 'assistant' and m['content'].startswith('<!--')
+    ]
+    return written[-1]
+
+
+async def test_the_apply_notice_carries_the_marker_the_ui_localizes(
+    admin_client, install_fake_agent, monkeypatch
+):
+    """The row that shows the frozen list starts with a machine marker,
+    in lockstep with the frontend that words the heading in the user's
+    language from it (frontend/src/lib/adApply.ts); the English sentence
+    below the marker stays, because the agent's rebuilt history keeps
+    assistant rows verbatim (task_runner.coalesce_history)."""
+    task = await _running(admin_client, install_fake_agent, monkeypatch, 'A24')
+    # An approval that froze nothing still says so, marker first.
+    task.changes([change(action='hold', target_bid='', reason='audit')])
+    await _user_answered_an_audit(admin_client, task.id)
+    assert (await _declare(admin_client, task, 'execute')).status_code == 200
+    lines = await _apply_notice(admin_client, task.id)
+    assert lines[0] == '<!--vibe:ad-apply confirmed-->', lines
+    assert lines[1] == 'Applying the approved ad changes:'
+    assert lines[2:] == ['- (none)'], lines
+
+    task.changes([change(target_bid='1.35')])
+    assert (await _declare(admin_client, task, 'execute')).status_code == 200
+    lines = await _apply_notice(admin_client, task.id)
+    assert lines[0] == '<!--vibe:ad-apply confirmed-->', lines
+    assert lines[1] == 'Applying the approved ad changes:'
+    assert len(lines[2:]) == 1 and lines[2].startswith('- '), lines
+    assert 'widget' in lines[2] and '1.35' in lines[2], lines
+
+    # A change picked on a question card is not the user's: the marker
+    # says unconfirmed, and the sentence below still says it in words.
+    async with _db.async_session() as db:
+        db.add(TaskMessage(task_id=task.id, role='user', content='apply it'))
+        await db.commit()
+    question_cards.note(task.id)
+    task.changes([
+        change(target_bid='1.35'),
+        change(campaign_id='A7654321', target='sprocket', target_bid='1.25'),
+    ])
+    r = await _declare(admin_client, task, 'execute')
+    assert r.status_code == 409, r.text
+    assert (await _declare(admin_client, task, 'execute')).status_code == 200
+    lines = await _apply_notice(admin_client, task.id)
+    assert lines[0] == '<!--vibe:ad-apply unconfirmed-->', lines
+    assert lines[1] == 'Applying ad changes the user has NOT confirmed:'
+    assert 'sprocket' in lines[-1], lines
+
+
 async def test_execution_is_held_to_the_value_the_user_approved(
     admin_client, install_fake_agent, monkeypatch
 ):

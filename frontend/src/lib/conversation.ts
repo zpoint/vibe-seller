@@ -4,6 +4,7 @@
  * directly and keeps App.tsx lean. Extracted from loadTaskById.
  */
 import type { ConversationItem, Task } from '../types'
+import { parseAdApply } from './adApply'
 import { NOTICE_ROLE, parseNotice } from './notice'
 import { FILES_ROLE, parseTurnFiles } from './turnFiles'
 
@@ -112,7 +113,14 @@ export function buildConversationItems(
     } else if (m.role === 'answer') {
       convItems.push({ id: `hist-answer-${convItems.length}`, type: 'answer', timestamp: ts, message: { role: 'answer', content: m.content } })
     } else if (m.role === 'assistant') {
-      convItems.push({ id: `hist-asst-${convItems.length}`, type: 'agent_message', timestamp: ts, message: { role: 'assistant', content: m.content } })
+      // The server's ad-apply row is agent-readable text behind a
+      // machine marker; worded in the UI's language, not the agent's.
+      const adApply = parseAdApply(m.content)
+      if (adApply) {
+        convItems.push({ id: `hist-ad-apply-${convItems.length}`, type: 'notice', timestamp: ts, notice: adApply })
+      } else {
+        convItems.push({ id: `hist-asst-${convItems.length}`, type: 'agent_message', timestamp: ts, message: { role: 'assistant', content: m.content } })
+      }
     } else if (m.role === 'result') {
       // EVERY turn's result is a result, in the position it was produced.
       // Only the first used to qualify; later ones were demoted to plain

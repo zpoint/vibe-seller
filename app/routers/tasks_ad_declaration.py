@@ -418,6 +418,19 @@ async def _skill_note(task_id: str, kind: str) -> str | None:
     )
 
 
+#: First line of the message ``_with_approval`` writes, keyed by
+#: whether the user confirmed the changes. The server has no per-user
+#: language, so the row carries this machine-readable marker and the
+#: frontend words the heading in the UI's language
+#: (frontend/src/lib/adApply.ts); the English sentence below the marker
+#: stays for the agent, whose rebuilt history
+#: (``task_runner.coalesce_history``) keeps assistant rows verbatim.
+AD_APPLY_MARK = {
+    True: '<!--vibe:ad-apply confirmed-->',
+    False: '<!--vibe:ad-apply unconfirmed-->',
+}
+
+
 async def _with_approval(
     db: AsyncSession,
     task_id: str,
@@ -436,7 +449,13 @@ async def _with_approval(
         if confirmed
         else 'Applying ad changes the user has NOT confirmed:'
     )
-    text = head + '\n' + ('\n'.join(f'- {a}' for a in approved) or '- (none)')
+    text = (
+        AD_APPLY_MARK[confirmed]
+        + '\n'
+        + head
+        + '\n'
+        + ('\n'.join(f'- {a}' for a in approved) or '- (none)')
+    )
     db.add(
         TaskMessage(
             task_id=task_id,
