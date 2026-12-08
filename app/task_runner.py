@@ -424,6 +424,7 @@ async def mark_waiting_for_input(task: Task, db: AsyncSession, task_id: str):
         'reason': (
             'Agent exited with incomplete steps — waiting for user input'
         ),
+        'reason_code': 'incomplete_steps',
         'check_strategy': 'manual',
         'waiting_since': now,
         'last_checked_at': now,
@@ -552,6 +553,7 @@ async def park_waiting_for_text_only_response(
             'likely asked a question in prose; awaiting operator '
             'input'
         ),
+        'reason_code': 'text_only',
         'check_strategy': 'manual',
         'waiting_since': now,
         'last_checked_at': now,
@@ -574,6 +576,7 @@ async def park_waiting_for_pending_question(
     pending: dict,
     *,
     reason: str = 'Agent asked a question; awaiting operator input',
+    reason_code: str = 'question',
     extra: dict | None = None,
 ):
     """Park a task in WAITING with an outstanding AskUserQuestion.
@@ -581,6 +584,9 @@ async def park_waiting_for_pending_question(
     `pending` maps ``request_id -> {'request_id', 'questions': [...]}``
     (the hook's `_pending_questions` snapshot). We keep only the
     first request since the SDK only has one pending per turn.
+
+    ``reason_code`` names this server-written reason so the SPA shows
+    it in the user's language (``reason`` is its English fallback).
 
     The operator answers via the same ``/questions/answer`` endpoint
     used for live sessions; on dead session the router persists the
@@ -592,6 +598,7 @@ async def park_waiting_for_pending_question(
     now = datetime.now(UTC).isoformat()
     task.wait_condition = json.dumps({
         'reason': reason,
+        'reason_code': reason_code,
         'check_strategy': 'manual',
         'waiting_since': now,
         'last_checked_at': now,

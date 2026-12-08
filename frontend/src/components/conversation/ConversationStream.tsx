@@ -16,7 +16,7 @@ import { QuestionBanner } from '../QuestionBanner'
 import { ImageRequestCard } from './ImageRequestCard'
 import { GeneratedImageCard } from './GeneratedImageCard'
 import type { ConversationItem, TodoItem, Task } from '../../types'
-import { daysLeft, parseWaitCondition, waitBadgeKey, waitDeadline } from '../../lib/waitCondition'
+import { daysLeft, parseWaitCondition, waitBadgeKey, waitDeadline, waitReasonText } from '../../lib/waitCondition'
 import type { SettingsTab } from '../../views/SettingsView'
 
 type DisplayItem =
@@ -539,7 +539,7 @@ export function ConversationStream({
               <div className="space-y-2 text-sm">
                 <div>
                   <span className="text-amber-700 font-medium">{t('waiting.reason')}:</span>
-                  <span className="ml-2 text-gray-700">{cond.reason}</span>
+                  <span className="ml-2 text-gray-700">{waitReasonText(cond, t)}</span>
                 </div>
                 {waitingSince && (
                   <div>

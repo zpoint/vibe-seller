@@ -34,7 +34,8 @@ _PARKABLE = (TaskStatus.RUNNING, TaskStatus.DESIGNING)
 
 
 def parked_reason(waited_s: float) -> str:
-    """The WAITING card text (rendered verbatim by the SPA)."""
+    """The English WAITING reason; the SPA shows ``question_parked``
+    in the user's language from ``waited_s``."""
     if waited_s < 90:
         waited = f'{round(waited_s)} s'
     else:
@@ -78,6 +79,7 @@ async def settle_question_park(db, task: Task | None, session) -> bool:
                 }
             },
             reason=parked_reason(park.waited_s),
+            reason_code='question_parked',
             extra={
                 'parked_reason': park.reason,
                 'parked_at': datetime.now(UTC).isoformat(),

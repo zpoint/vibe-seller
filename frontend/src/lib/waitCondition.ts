@@ -30,6 +30,31 @@ export function parseWaitCondition(raw: string | null | undefined): WaitInfo | n
   return { kind: c.check_strategy === 'email' ? 'email' : 'manual', cond: c }
 }
 
+type Translate = (key: string, opts?: Record<string, unknown>) => string
+
+const REASON_CODES = new Set(['question', 'question_parked', 'incomplete_steps', 'text_only'])
+
+/**
+ * The reason line of a manual/email wait. A reason the SERVER wrote
+ * carries a `reason_code` and is shown in the user's language; a
+ * reason the agent declared is its own text, already written in the
+ * conversation's language, and shown as is.
+ */
+export function waitReasonText(cond: Record<string, unknown>, t: Translate): string {
+  const code = cond.reason_code
+  if (typeof code === 'string' && REASON_CODES.has(code)) {
+    if (code === 'question_parked') {
+      const s = Number(cond.waited_s) || 0
+      const waited = s < 90
+        ? t('waiting.reasons.seconds', { count: Math.round(s) })
+        : t('waiting.reasons.minutes', { count: Math.round(s / 60) })
+      return t('waiting.reasons.question_parked', { waited })
+    }
+    return t(`waiting.reasons.${code}`)
+  }
+  return typeof cond.reason === 'string' ? cond.reason : ''
+}
+
 /** i18n key of the short badge shown next to a waiting task. */
 export function waitBadgeKey(kind: WaitKind): string {
   if (kind === 'children') return 'waiting.subtasks'

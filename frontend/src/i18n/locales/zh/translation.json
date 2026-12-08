@@ -884,6 +884,16 @@
   },
   "waiting": {
     "reason": "等待原因",
+    "reasons": {
+      "question": "AI 向你提了一个问题，回答后任务继续。",
+      "question_parked": "AI 向你提了一个问题，等了 {{waited}} 没有回复，已暂停。回答后任务继续。",
+      "incomplete_steps": "AI 还有步骤没做完就停下了，正在等你回复。",
+      "text_only": "AI 只回复了文字、没有执行操作，可能是在向你提问。回复后继续。",
+      "seconds_one": "{{count}} 秒",
+      "seconds_other": "{{count}} 秒",
+      "minutes_one": "{{count}} 分钟",
+      "minutes_other": "{{count}} 分钟"
+    },
     "since": "等待开始",
     "nextCheck": "下次检查",
     "keywords": "监控关键词",
