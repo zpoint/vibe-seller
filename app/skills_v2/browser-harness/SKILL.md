@@ -92,10 +92,18 @@ next call instead of assuming where you left off.
    for text, values and element coordinates (`getBoundingClientRect`).
 3. **Interact:** click with `click_at_xy(x, y)` at coordinates read in
    step 2; type into inputs with `fill_input(selector, text)`. Re-read the
-   DOM afterwards to confirm the change took. After a click that submits a
-   form or navigates, `wait_for_load()` returns at once — the old page is
-   still `complete` — so a read right after it shows the page from before
-   the submit. Read the result from `new_tab(url)` instead.
+   DOM afterwards to confirm the change took. After a click (or
+   `press_key('Enter')`) that submits a form or opens a page, call
+   `wait_for_load()` in the SAME heredoc, then read: it waits for the page
+   the click opened, so the read shows the result, not the page before.
+   **A submit counts as done the moment you click it.** Never click a
+   submit / confirm / pay / delete button a second time because a read
+   still shows the old page — the first click may already have gone
+   through, and a second one does it twice. Re-read with
+   `wait_for_load()`; if you still cannot tell, check the outcome where it
+   is recorded (the order's page, the list it should appear in) before
+   anything else. Never re-open the form's URL to "see the result": that
+   only shows the form again.
 4. **After navigation:** `wait_for_load()`; for single-page apps that
    render after `readyState` is complete, `wait_for_element(selector)`.
    If the tab is stale or internal, `ensure_real_tab()`.
@@ -138,7 +146,7 @@ iframe_target(url_substr)         # targetId of an iframe → js(expr, target_id
 
 # waiting
 wait(seconds=1.0)
-wait_for_load(timeout=15.0)       # document.readyState == 'complete'
+wait_for_load(timeout=15.0)       # after a click/Enter: the page it opened; then readyState 'complete'
 wait_for_element(selector, timeout=10.0, visible=False)  # SPA renders
 wait_for_network_idle(timeout=10.0, idle_ms=500)         # after submits/XHR
 

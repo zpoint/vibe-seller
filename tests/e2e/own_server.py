@@ -51,25 +51,34 @@ def _listening(port: int) -> bool:
         return sock.connect_ex(('127.0.0.1', port)) == 0
 
 
-def _path_with_the_agent_cli() -> str:
-    """``PATH`` with the shared server's ``claude`` CLI first on it.
+def agent_cli_path() -> str:
+    """The ``claude`` CLI the shared server runs its agents with, or ''.
 
     The server spawns the CLI from ``<its VIBE_HOME>/node_modules``, else
-    from ``PATH``. An owned server's home is a fresh temp dir with no
-    install, and in CI the CLI lives only in the shared home (install.sh
-    puts it there): observed, every agent on an owned server failed with
-    "No such file or directory". The test process's home IS the shared
-    server's, so the product's own resolver names the right binary.
+    from ``PATH``; in CI it lives only in the shared home (install.sh
+    puts it there). The test process's home IS the shared server's, so
+    the product's own resolver names the right binary.
     """
     from app.ai.claude_backend_utils import (  # noqa: PLC0415 — app import
         resolve_claude_binary,  # needs the e2e home set by conftest
     )
 
-    rest = os.environ.get('PATH', '')
     cli = Path(resolve_claude_binary())
-    if not cli.is_absolute():  # not installed anywhere: nothing to add
+    return str(cli) if cli.is_absolute() else ''
+
+
+def _path_with_the_agent_cli() -> str:
+    """``PATH`` with the shared server's ``claude`` CLI first on it.
+
+    An owned server's home is a fresh temp dir with no install: observed,
+    every agent on an owned server failed with "No such file or
+    directory" until the shared install's CLI was put on its PATH.
+    """
+    rest = os.environ.get('PATH', '')
+    cli = agent_cli_path()
+    if not cli:  # not installed anywhere: nothing to add
         return rest
-    return str(cli.parent) + (os.pathsep + rest if rest else '')
+    return str(Path(cli).parent) + (os.pathsep + rest if rest else '')
 
 
 def pick_free_port() -> int:

@@ -299,7 +299,10 @@ class TestV10DownloadsExportReap:
         content = (bin_dir / 'store-a' / 'browser-use').read_text(
             encoding='utf-8'
         )
-        assert f'{WRAPPER_FORMAT_MARKER} 10' in content
+        # The current format, which is past v9 — so the v9 reap above
+        # holds through every later bump.
+        assert WRAPPER_FORMAT_VERSION >= 10
+        assert f'{WRAPPER_FORMAT_MARKER} {WRAPPER_FORMAT_VERSION}' in content
         assert 'export VIBE_STORE_DOWNLOADS=' in content
 
     def test_negative_control_version_9_keeps_the_stale_wrapper(
@@ -317,3 +320,30 @@ class TestV10DownloadsExportReap:
             removed = _wipe_generated_wrappers()
         assert removed == 0
         assert w.exists()
+
+
+class TestV11AgentHelpersReap:
+    """The v11 bump exists so a v10 wrapper (no ``BH_AGENT_WORKSPACE``
+    export, so the harness's own ``wait_for_load`` — which read a
+    submitted form back as the form, and the agent submitted it again)
+    is reaped on boot and regenerated with the export."""
+
+    def test_a_v10_wrapper_is_wiped(self, tmp_path: Path):
+        bin_dir = tmp_path / 'bin'
+        w = _write_versioned_wrapper(bin_dir, 'store-a', 10)
+        with mock.patch('app.browser.wrapper_files._BIN_DIR', bin_dir):
+            removed = _wipe_generated_wrappers()
+        assert removed == 1
+        assert not w.exists()
+
+    def test_generated_wrapper_is_v11_with_the_export(self, tmp_path: Path):
+        bin_dir = tmp_path / 'bin'
+        with mock.patch('app.browser.wrapper._BIN_DIR', bin_dir):
+            write_browser_use_wrapper(
+                'store-a', 'chrome', 9222, store_id='s1', slug='store-a'
+            )
+        content = (bin_dir / 'store-a' / 'browser-use').read_text(
+            encoding='utf-8'
+        )
+        assert f'{WRAPPER_FORMAT_MARKER} 11' in content
+        assert 'export BH_AGENT_WORKSPACE=' in content
