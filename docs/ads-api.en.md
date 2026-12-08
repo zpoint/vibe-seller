@@ -64,53 +64,103 @@ The browser path loses time in two places: **28 minutes opening and waiting for 
 
 `Settings → Integrations` → the **Vibe Seller Ads API** card. The table lists every store, one row each, with its authorization status.
 
-### 2. Click Authorize, copy the link
+### 2. Click Authorize
 
 Click **Authorize** next to the store:
 
 ![Click Authorize next to a store](images/ads_panel_en.png)
 
-The link section opens and the link is **copied to the clipboard automatically**:
+The authorization section opens under that store, with the link **already copied to the clipboard**:
 
-![The authorization link](images/ads_link_en.png)
+![The authorization section: open the browser, or copy the link](images/ads_link_en.png)
 
 The link is short-lived — the page shows how many minutes are left. Expired: click Authorize / Re-authorize for a fresh one.
 
 ### 3. Complete the Amazon consent in the store's browser
 
-Open the copied link **in Ziniao (or the browser this store uses)**, sign in as **this store's** Amazon seller, and approve.
+Click **Open the browser to authorize**. The consent page opens **in this store's own browser** (its Ziniao window, or the browser this store uses); sign in as **this store's** Amazon seller and approve.
 
-> ⚠ Check the seller account you are signed in to is this store's — otherwise the wrong account gets bound to it. The consent binds whichever account is signed in there, and a wrong one looks exactly like a success.
+If it says "Could not open the browser", paste the link that was copied for you into the store's browser yourself — the result is the same.
 
-Sign in as the store's seller, approve, and wait for the success page. The consent page is on listwizard.cloud — the service-provider domain Vibe Seller registered with Amazon.
+> ⚠ Make sure the seller account signed in to the browser's Seller Central is this store's account. The consent binds whichever account is signed in there: a wrong account still shows a success, but binds the other account.
+
+The consent page is on listwizard.cloud — the service-provider domain Vibe Seller registered with Amazon.
 
 If Ziniao refuses to show the page, saying it "may contain content that does not comply with laws, regulations and policies", see [Ziniao blocks the consent page](#ziniao-blocked).
 
 ### 4. Come back and click Done authorizing
 
-![Done authorizing](images/ads_done_en.png)
+Once Amazon has the consent, the page **notices by itself**, turns the store to authorized, and shows **Authorized**:
 
-A green "✓ Store A authorized" means it worked — the marketplaces it covers are listed after it. If you get "No authorization for this store yet", the Amazon consent isn't finished: complete it in the store's browser, wait for the success page, and click again.
+![Authorized](images/ads_done_en.png)
+
+- **Create an ads task**: starts a new task with a ready-made description, to look at the store's current ads first.
+- **Read the guide**: opens this section — how to use it after binding is just below.
+- **Close**: carry on authorizing other stores.
+
+If the page doesn't update, click **Done authorizing** to check by hand. "Authorization not completed" means the Amazon side isn't finished: complete it in the store's browser, wait for the success page, and click again.
 
 ![Demo: bind the Ads API](images/ads_bind_en.gif)
 
-### After binding: ad tasks run over the Ads API
+### After binding: how to use it
 
-Once bound, **just create ad tasks on that store as usual** — e.g. “Take a look at Store A's ads for the last week and give me some optimization suggestions”. A task on a bound store automatically gets its data through the Ads API; an unbound store keeps going through the browser. Nothing to choose or specify — the store's binding state decides, automatically.
+Create ad tasks on that store as usual — nothing to choose or specify. A store bound to the Ads API has its ad tasks read and write through the API; an unbound store keeps going through the browser.
 
-**A freshly bound store needs about 30 minutes to sync its history** — history questions answer "syncing" until then and are fine afterwards; live data is unaffected.
+**A freshly bound store needs about 30 minutes to sync its history.** Until then, history questions (spend, orders, ACOS trends) answer "syncing"; live data — campaigns, targets, bids, Amazon's recommendations — works right away.
 
-![Demo: create an ad task after binding and read the report (sped up)](images/ads_task_en.gif)
+The three tasks below can be used as they are; replace "Store A" with your store. The screenshots show sample data.
 
-![The finished report](images/ads_task_result_en.png)
+**① What is running, and what Amazon recommends**
+
+> Show which campaigns Store A is running now, with their keywords and bids, then pick an ad group and see which categories and competitor products Amazon recommends targeting.
+
+![The finished task and its report (sample data)](images/ads_example1_en.png)
+
+**② Analyse only, change nothing: spend with a high ACOS**
+
+> Look at Store A's SA ads for the last 14 days. Find the 10 keywords or targets with the most spend and an ACOS above 35%; list their spend, orders, ACOS and current bid, and suggest new bids. Suggestions only — change nothing.
+
+![The finished task and its report (sample data)](images/ads_task_result_en.png)
+
+**③ Change what you confirm**
+
+> Apply the suggested bids for items 1 and 3 above; leave the rest.
+
+Before changing anything it lists what it will change (which target, from what to what) and stops until you reply; it then changes only the items you named, and every change is recorded with its before and after values. The full flow is in [Example: analyse ad ACOS and apply fixes](example-ads-acos.md).
+
+![Demo: create an ad task and read the report (sped up)](images/ads_task_en.gif)
+
+### When an authorization ends, and renewing it
+
+Under Amazon's rules, **an advertising authorization granted on or after 30 July 2026 stops working 365 days after it was granted**, and has to be granted again. Vibe Seller warns you ahead of time:
+
+- The settings list shows each store's end date, e.g. "Expires 2027-12-08".
+- From 2 months before, a bar at the top tells admins, e.g. "Store B's Ads API authorization expires in 45 days — please re-authorize"; **Re-authorize** takes you to the settings:
+
+    ![Ending soon: the top bar and the store's end date](images/ads_renew_en.png)
+
+- After it ends the store shows "Expired 2026-12-08"; an authorization that stopped early (withdrawn on Amazon's side, or the seller account's password changed) shows "Invalid since 2026-12-08".
+- That store's ad tasks say so under their title, and once it has ended they use the browser instead. Members see "Ask an admin to re-authorize":
+
+    ![The note under a task's title](images/ads_task_note_en.png)
+
+Re-authorizing is the same as authorizing: **Re-authorize** → **Open the browser to authorize** → approve in the store's browser. **Renewing before the end interrupts nothing and needs no new sync**; authorizing again after it has ended syncs the data again.
 
 ## Troubleshooting
 
 <details markdown="1" id="ziniao-blocked"><summary><b>Ziniao says the page "may contain content that does not comply with laws, regulations and policies" (您所访问的网页可能涉及不符合相关法律法规和政策的内容)</b></summary>
 
-![Ziniao blocking the consent page](images/ads_ziniao_blocked.png)
+The consent page's domain, listwizard.cloud, is still going through its ICP filing, and Ziniao blocks it until the filing is done. Allowlist it yourself on the block page first:
 
-The consent page's domain, listwizard.cloud, is still going through its ICP filing, and Ziniao blocks it until the filing is done. Ask Ziniao's human support to allowlist the domain:
+1. At the bottom of the block page, tick **同意免责声明** (accept the disclaimer) and click **申请加白** (apply for allowlisting).
+
+    ![Ziniao's block page: tick 同意免责声明, click 申请加白](images/ads_ziniao_blocked.png)
+
+2. Once allowlisted, go back to Vibe Seller and click **Authorize** → **Open the browser to authorize** again. The link is short-lived; if it has expired, click **Authorize** once more for a new one.
+
+3. If self-service allowlisting is not accepted, the block page offers **申请人工加白** (ask for a manual review); submit it and check progress with **获取审核结果** (get the review result).
+
+If the review does not come through, ask Ziniao's human support to allowlist the domain:
 
 1. In the Ziniao client, click **客服** (Support) at the bottom left, then **在线咨询** (online chat; staffed 9:00–22:00 China time).
 
@@ -133,8 +183,6 @@ The consent page's domain, listwizard.cloud, is still going through its ICP fili
     ![What to send the agent (illustration)](images/ziniao_support_message.png){ width="640" }
 
 5. Once it is allowlisted, go back to Vibe Seller, click **Authorize** again and open the new link in Ziniao. The link is short-lived: if it has timed out, click **Authorize** once more to generate a new one.
-
-The page's own 申请人工加白 (request a manual allowlist) button may come back rejected — go to Ziniao's human support instead.
 
 </details>
 
