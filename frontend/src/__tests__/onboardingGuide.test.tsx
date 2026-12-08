@@ -191,7 +191,7 @@ describe('first-run guide copy', () => {
   it('carries the approved user-reviewed copy (zh)', () => {
     const o = zh.onboarding
     expect(o.allStores.body).toBe(
-      '全部店铺下的任务不属于任何店铺，本身进不了店铺后台，适合公开网页查询、跨店铺汇总等工作。',
+      '全部店铺下的任务不属于某个店铺，适合公开网页查询、跨店铺汇总等工作。需要进店铺后台时，它会创建子任务去对应店铺操作。',
     )
     expect(o.store.body).toBe(
       '要在某个店铺后台操作，先「新建店铺」绑定它的浏览器（只需操作一次），之后直接点进这个店铺新建任务。',

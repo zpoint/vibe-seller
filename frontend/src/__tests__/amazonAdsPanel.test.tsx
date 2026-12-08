@@ -97,14 +97,15 @@ describe('AmazonAdsPanel', () => {
     expect(screen.getByText(/Amazon stores only/)).toBeTruthy()
   })
 
-  it('walks through authorizing in three steps, ending on the button it names', async () => {
+  it('walks through authorizing in three steps, naming the button that opens the browser', async () => {
     renderPanel()
     await screen.findByTestId('ads-stores')
     const steps = screen.getByTestId('ads-steps').querySelectorAll('li')
     expect(steps).toHaveLength(3)
     expect(steps[0].textContent).toMatch(/Authorize/)
-    expect(steps[1].textContent).toMatch(/Ziniao/)
-    expect(steps[2].textContent).toContain(enTranslation.ads.recheck)
+    expect(steps[1].textContent).toContain(enTranslation.ads.openBrowser)
+    // The page notices the consent by itself; no step ends on a button.
+    expect(steps[2].textContent).toMatch(/on its own/)
     expect(screen.queryByText(/no key to enter/)).toBeNull()
   })
 
