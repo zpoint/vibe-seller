@@ -37,7 +37,8 @@ export function AdsAuthStatus({ storeId, info }: { storeId: string; info: AdsAut
   } else if (state === 'revoked') {
     badge = t('ads.status.revoked')
     style = STYLE.lapsed
-    line = t('ads.dates.revoked')
+    const at = ymd(info?.lapsed_at)
+    line = at ? t('ads.dates.revoked', { at }) : t('ads.dates.revokedNoDate')
     lineStyle = 'text-red-700'
   } else {
     badge = t('ads.notAuthorized')

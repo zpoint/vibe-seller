@@ -129,11 +129,11 @@ describe('AmazonAdsPanel renewal', () => {
 
     it('revoked, saying it is no longer valid', async () => {
       answer.stores = [row('s1', 'Shop A', { authorized: false, lapsed: { reason: 'revoked', at: iso(-1) } })]
-      answer.auth = { s1: info('revoked') }
+      answer.auth = { s1: info('revoked', { lapsed_at: iso(-1) }) }
       renderPanel()
-      expect((await screen.findByTestId('ads-status-s1')).textContent).toContain(
-        'Authorization no longer valid',
-      )
+      const cell = await screen.findByTestId('ads-status-s1')
+      expect(cell.textContent).toContain('Authorization no longer valid')
+      expect(cell.textContent).toMatch(/No longer valid since \d{4}-\d{2}-\d{2}; ad tasks use the browser/)
     })
 
     it('never authorized', async () => {
