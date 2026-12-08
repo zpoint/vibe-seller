@@ -28,7 +28,7 @@ submit. A file every run needs (a SKU list, say) can go in **Attachments**: each
 run gets it, the same as a file attached to a task, and **Edit** removes or
 replaces it later.
 
-![The New Schedule form: frequency, at-time, timezone, execution mode, and — in the All Stores scope — the Advanced section opened](images/schedules-app-new-modal_en.png)
+![The New Schedule form: frequency, at-time, timezone, attachments, execution mode, and — in the All Stores scope — the Advanced section opened](images/schedules-app-new-modal_en.png)
 
 ### Creating one from a conversation
 
