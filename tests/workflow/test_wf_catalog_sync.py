@@ -303,3 +303,25 @@ class TestCatalogSyncFanout:
                 f'Task for {s["name"]} has unresolved <slug>'
             )
             assert f'stores/{slug}/' in task.description
+
+
+class TestAlwaysRuns:
+    async def test_a_system_schedule_cannot_be_paused(
+        self, admin_client, catalog_schedule
+    ):
+        r = await admin_client.post(
+            f'/api/schedules/{SYSTEM_CATALOG_SYNC_ID}/pause'
+        )
+        assert r.status_code == 400
+        assert 'cannot be paused' in r.json()['detail']
+        r = await admin_client.get(f'/api/schedules/{SYSTEM_CATALOG_SYNC_ID}')
+        assert r.json()['is_active'] is True
+
+    async def test_a_user_schedule_still_pauses(self, admin_client):
+        r = await admin_client.post(
+            '/api/schedules',
+            json={'description': 'x', 'schedule_type': 'days'},
+        )
+        sid = r.json()['id']
+        r = await admin_client.post(f'/api/schedules/{sid}/pause')
+        assert r.status_code == 200 and r.json()['is_active'] is False

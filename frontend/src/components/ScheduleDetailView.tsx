@@ -130,12 +130,15 @@ export function ScheduleDetailView({
         </div>
 
         <div className="flex gap-2">
-          <button
-            onClick={() => toggleSchedulePause(schedule.id, schedule.is_active)}
-            className={`px-3 py-1.5 text-xs rounded font-medium ${schedule.is_active ? 'bg-amber-100 text-amber-700 hover:bg-amber-200' : 'bg-green-100 text-green-700 hover:bg-green-200'}`}
-          >
-            {schedule.is_active ? t('schedules.pause') : t('schedules.resume')}
-          </button>
+          {/* A system schedule always runs: no pause. */}
+          {!schedule.is_system && (
+            <button
+              onClick={() => toggleSchedulePause(schedule.id, schedule.is_active)}
+              className={`px-3 py-1.5 text-xs rounded font-medium ${schedule.is_active ? 'bg-amber-100 text-amber-700 hover:bg-amber-200' : 'bg-green-100 text-green-700 hover:bg-green-200'}`}
+            >
+              {schedule.is_active ? t('schedules.pause') : t('schedules.resume')}
+            </button>
+          )}
           <button
             onClick={() => triggerSchedule(schedule.id)}
             disabled={triggerDisabled}

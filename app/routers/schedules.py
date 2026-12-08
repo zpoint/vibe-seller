@@ -33,6 +33,7 @@ from app.routers.schedule_planning import (
     finalize_pending_abort,
     normalize_prompt,
     not_firing_detail,
+    refuse_pausing_system,
     refuse_task_agent_review_off,
     schedule_needs_plan,
     spawn_planning_task,
@@ -529,6 +530,7 @@ async def pause_schedule(
     schedule = await db.get(Schedule, schedule_id)
     if not schedule:
         raise HTTPException(status_code=404, detail='Schedule not found')
+    refuse_pausing_system(schedule)
 
     schedule.is_active = False
     schedule.updated_at = datetime.now(UTC).isoformat()
