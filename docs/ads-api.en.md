@@ -128,7 +128,7 @@ The consent page's domain, listwizard.cloud, is still going through its ICP fili
 
 3. If self-service allowlisting is not accepted, the block page offers **申请人工加白** (ask for a manual review); submit it and check progress with **获取审核结果** (get the review result).
 
-If the review does not come through, ask Ziniao's human support to allowlist the domain:
+Or ask Ziniao's human support to allowlist the domain directly:
 
 1. In the Ziniao client, click **客服** (Support) at the bottom left, then **在线咨询** (online chat; staffed 9:00–22:00 China time).
 
