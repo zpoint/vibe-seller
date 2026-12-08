@@ -33,7 +33,7 @@ SCHEDULE_DRAFT_TOOLS = [
             'a new agent, none of this conversation, no memory of the '
             'pages it visited or the choices made here. Anything the '
             'prompt leaves to guess, that run will guess.\n'
-            'Write the title, prompt and context in the language the '
+            'Write the title and prompt in the language the '
             'user writes in this conversation (English messages get an '
             'English draft), whatever the topic, the tools or these '
             'examples are in.\n'
@@ -51,12 +51,13 @@ SCHEDULE_DRAFT_TOOLS = [
             '2026-03-02 to 2026-03-08"; never only this chat\'s dates, '
             'never a bare "last week". Only the work to repeat: not '
             "this chat's exploring, detours or one-off questions.\n"
-            '- `context` (markdown, like a README): how to do it the '
-            'way this conversation found works — how to reach each page '
-            'and which controls to use, export settings, column '
-            'meanings, formulas, recipients or chat groups, problems '
-            "hit and how they were solved. Facts, not this run's data "
-            'or results.\n'
+            '- `files`: workspace paths of the files every run needs as '
+            'input — a list the user uploaded here (in your `uploads/`), '
+            'a template or reference sheet you made. Each run gets them '
+            "as its uploaded files. Not this run's results or scratch "
+            'files. What you learned about the pages and tools goes where '
+            'it always does, the store notes and knowledge, which every '
+            'run reads.\n'
             '- Timing: only what the user said ("every Monday at 9" / '
             '"每周一早上9点" → '
             '`weekly`, `schedule_day` 1, `09:00`). If they said nothing, '
@@ -90,11 +91,12 @@ SCHEDULE_DRAFT_TOOLS = [
                     'type': 'string',
                     'description': 'The instruction every run follows.',
                 },
-                'context': {
-                    'type': 'string',
+                'files': {
+                    'type': 'array',
+                    'items': {'type': 'string'},
                     'description': (
-                        'Markdown README of what this conversation '
-                        'learned (optional).'
+                        'Optional. Workspace paths of input files every '
+                        'run needs.'
                     ),
                 },
                 'schedule_type': {

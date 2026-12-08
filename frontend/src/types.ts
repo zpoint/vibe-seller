@@ -414,13 +414,25 @@ export type SchedulePlanStatus =
  *  shows: open, saved (`schedule_id` set), dismissed (form closed; it
  *  can be reopened) or superseded (a newer draft replaced it). Timing is
  *  null where the user did not say. */
+/** A file attached to a schedule (or staged for one: a form's new file,
+ *  a draft's file). Each run of the schedule finds it among its uploaded
+ *  files. */
+export interface ScheduleAttachment {
+  id: string
+  file_name: string
+  file_type: string
+  file_size: number
+}
+
 export type ScheduleDraftStatus = 'open' | 'saved' | 'dismissed' | 'superseded'
 
 export interface ScheduleDraft {
   draft_id: string
   title: string
   prompt: string
-  context: string | null
+  /** Files the agent attached: staged, attached to the schedule only
+   *  if they are still on the form when the user saves it. */
+  files?: ScheduleAttachment[]
   store_id: string | null
   store_name: string | null
   /** From a store task: saved for that store only. */
@@ -443,9 +455,8 @@ export interface Schedule {
   platform: string | null
   country: string | null
   plan: string | null
-  // Background every run reads beside the prompt (a README drafted from
-  // the conversation the schedule came from).
-  context?: string | null
+  /** Files every run gets in its uploads, as a task's attachments. */
+  attachments?: ScheduleAttachment[]
   /** The task this schedule was saved from (a chat draft); the title
    *  is null once that task is deleted. */
   source_task_id?: string | null

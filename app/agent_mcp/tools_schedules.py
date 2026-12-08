@@ -14,6 +14,9 @@ fields exist to prevent. The approve / request-changes decision and
 ``get_attention`` live in ``tools_schedule_review.py``.
 """
 
+import asyncio
+
+from app.agent_mcp.files import consume_upload_files, decode_uploads
 from app.agent_mcp.lifecycle import plan_guidance
 from app.agent_mcp.registry import schema, tool
 from app.agent_mcp.support import (
@@ -26,6 +29,7 @@ from app.agent_mcp.support import (
 )
 from app.models.task import Task
 from app.routers import schedules as schedules_route
+from app.schedule_attachments import stage_bytes
 from app.schemas.schedule import ScheduleCreate, ScheduleUpdate
 from app.task_states import TaskStatus
 
@@ -49,6 +53,53 @@ _EDIT_FIELDS = (
 # For these, an explicit null is a real edit (clear the finalize
 # step, unpin the profile, turn fanout_serial off); for the rest a
 # null can only mean "leave alone" and is dropped.
+# The files every fire gets, the two ways a file reaches /api/mcp —
+# the same arguments create_task takes.
+_FILE_ARGS = {
+    'attachments': {
+        'type': 'array',
+        'description': (
+            'Files every run gets as its uploaded files (a SKU list, a '
+            'template): {filename, mime_type, content_base64, sha256?}, '
+            'each up to 10 MB — exactly like an upload in the web UI '
+            'schedule form. PREFER upload_file + attachment_uploads '
+            'when you have a shell.'
+        ),
+        'items': {
+            'type': 'object',
+            'properties': {
+                'filename': {'type': 'string'},
+                'mime_type': {'type': 'string'},
+                'content_base64': {'type': 'string'},
+                'sha256': {'type': 'string'},
+            },
+            'required': ['filename', 'mime_type', 'content_base64'],
+            'additionalProperties': False,
+        },
+    },
+    'attachment_uploads': {
+        'type': 'array',
+        'items': {'type': 'string'},
+        'description': (
+            'Files staged with upload_file, by upload_id — the same files '
+            'as attachments, without base64.'
+        ),
+    },
+}
+
+
+async def _staged_files(ctx: McpContext, args: dict) -> list[str]:
+    """Stage the call's files as the schedule form does; their ids."""
+    uploads = decode_uploads(args.get('attachments') or [])
+    uploads.extend(
+        consume_upload_files(ctx, args.get('attachment_uploads') or [])
+    )
+    return [
+        (await asyncio.to_thread(stage_bytes, name, data, mime)).id
+        for name, mime, data in uploads
+    ]
+
+
 _PRESENCE_FIELDS = frozenset({
     'description',
     'schedule_day',
@@ -175,6 +226,11 @@ async def schedule_summary(ctx: McpContext, schedule) -> dict:
         ),
         'last_run_status': schedule.last_run_status,
         'child_task_count': schedule.child_task_count,
+        # The files every run gets in its uploads/.
+        'attachments': [
+            {k: a[k] for k in ('id', 'file_name', 'file_size')}
+            for a in getattr(schedule, 'attachments', None) or []
+        ],
         **(await _plan_fields(ctx, schedule)),
     }
 
@@ -351,6 +407,7 @@ async def list_schedules(ctx: McpContext, args: dict) -> dict:
                     'it active, like the web UI.'
                 ),
             },
+            **_FILE_ARGS,
         },
         required=['title', 'schedule_type'],
     ),
@@ -370,6 +427,7 @@ async def create_schedule(ctx: McpContext, args: dict) -> dict:
         finalize_description=args.get('finalize_description') or None,
         ai_profile_id=args.get('ai_profile_id'),
         plan_mode=bool(args.get('review_plan')),
+        attachment_ids=await _staged_files(ctx, args),
     )
     schedule = await call_route(
         schedules_route.create_schedule,
@@ -468,6 +526,12 @@ async def create_schedule(ctx: McpContext, args: dict) -> dict:
                     'approval.'
                 ),
             },
+            **_FILE_ARGS,
+            'remove_attachment_ids': {
+                'type': 'array',
+                'items': {'type': 'string'},
+                'description': 'Ids (from attachments) of files to drop.',
+            },
         },
         required=['schedule_id'],
     ),
@@ -475,6 +539,10 @@ async def create_schedule(ctx: McpContext, args: dict) -> dict:
 async def update_schedule(ctx: McpContext, args: dict) -> dict:
     schedule_id = require(args, 'schedule_id')
     fields = _edit_fields(args)
+    if staged := await _staged_files(ctx, args):
+        fields['attachment_ids'] = staged
+    if args.get('remove_attachment_ids'):
+        fields['remove_attachment_ids'] = args['remove_attachment_ids']
     if args.get('review_plan') is not None:
         fields['plan_mode'] = bool(args['review_plan'])
     paused = args.get('paused')

@@ -3,7 +3,7 @@
 // `auth:expired` event so any view/button that hits an expired
 // session redirects to the login screen — no per-caller handling
 // needed (App.tsx listens once and clears auth state).
-import type { ApiToken, CreatedApiToken } from './types'
+import type { ApiToken, CreatedApiToken, ScheduleAttachment } from './types'
 import {
   DEFAULT_TIMEOUT_MS, RequestTimeoutError, type RequestOptions,
 } from './lib/requestDeadline'
@@ -201,3 +201,22 @@ export const uploadTaskAttachment = async (taskId: string, file: File) => {
   const r = await fetch(`/api/attachments/${taskId}`, { method: 'POST', body: form, credentials: 'include' })
   if (!r.ok) throw new Error(`upload failed (${r.status})`)
 }
+
+/**
+ * Stage one file for a schedule (the create / edit form uploads each
+ * new file first, then saves the schedule with the staged ids, so the
+ * files are attached in the same commit). Rejects on a non-2xx.
+ */
+export const stageScheduleAttachment = async (file: File): Promise<ScheduleAttachment> => {
+  const form = new FormData()
+  form.append('file', file)
+  const r = await fetch('/api/schedule-attachments/staged', { method: 'POST', body: form, credentials: 'include' })
+  if (!r.ok) throw new Error(`upload failed (${r.status})`)
+  return r.json()
+}
+
+/** Download URL of a staged schedule file (a draft's, a form's). */
+export const stagedScheduleFileUrl = (id: string) => `/api/schedule-attachments/staged/${id}`
+
+/** Download URL of a schedule's saved attachment. */
+export const scheduleAttachmentUrl = (id: string) => `/api/schedule-attachments/${id}`

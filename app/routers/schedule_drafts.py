@@ -5,11 +5,12 @@ report, then total it by SKU and send it to the group") can ask for it
 to become a schedule. The agent never creates the schedule: it calls
 ``vibe_seller_draft_schedule`` (``POST /api/tasks/{id}/schedule-draft``)
 with what the conversation established — a self-contained prompt for a
-run that has none of this chat, and a README-style ``context`` of what
-was learned (pages, filters, formulas, recipients). The draft is stored
-as the task's ``schedule_draft`` message and pushed over SSE; the UI
-opens the ordinary create-schedule form prefilled from it, and the USER
-picks when it runs and saves it.
+run that has none of this chat — and the files every run needs, named in
+its workspace (a list the user uploaded, a template it built). The files
+are staged like a form upload (app/schedule_attachments.py). The draft
+is stored as the task's ``schedule_draft`` message and pushed over SSE;
+the UI opens the ordinary create-schedule form prefilled from it, files
+included, and the USER picks when it runs and saves it.
 
 A draft is in exactly one state, the one its card shows:
 
@@ -31,6 +32,7 @@ its own store only, and asking it for anything wider is refused with a
 code the agent relays to the user.
 """
 
+import asyncio
 from dataclasses import dataclass
 import json
 from typing import Literal
@@ -50,18 +52,19 @@ from app.models.store import Store
 from app.models.task import Task
 from app.models.task_message import TaskMessage
 from app.models.user import User
+from app.schedule_attachments import MAX_FILES, stage_path
 from app.schedule_timing import (
     schedule_day_error,
     schedule_time_error,
     schedule_type_error,
 )
 from app.schemas.schedule import ScheduleDraftRef
+from app.turn_files import resolve_task_file
+from app.workspace.manager import VIBE_SELLER_DIR
 
 router = APIRouter(prefix='/api/tasks', tags=['schedule-drafts'])
 
 DRAFT_ROLE = 'schedule_draft'
-# A README, not a data dump: every run carries it in its system prompt.
-CONTEXT_MAX_CHARS = 30_000
 TITLE_MAX_CHARS = 120
 
 OPEN = 'open'
@@ -80,22 +83,19 @@ NEXT_STEP = (
 SCOPE_OUTSIDE_STORE = 'schedule_scope_outside_store'
 
 
-def normalize_context(text: str | None) -> str | None:
-    """Blank → None; longer than the cap → 400."""
-    text = (text or '').strip()
-    if not text:
-        return None
-    if len(text) > CONTEXT_MAX_CHARS:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                f'context is {len(text)} characters; the limit is '
-                f'{CONTEXT_MAX_CHARS}. Keep what a later run needs to '
-                'repeat the work (pages, steps, rules, recipients), not '
-                'the data this run collected.'
-            ),
-        )
-    return text
+def _stage_files(task_id: str, paths: list[str]) -> list[dict]:
+    """Stage the files the agent named in its workspace, or 400 naming
+    the one that cannot be attached (blocking: run in a thread)."""
+    if len(paths) > MAX_FILES:
+        raise _bad(f'A schedule can have at most {MAX_FILES} attachments.')
+    root = (VIBE_SELLER_DIR / 'tasks' / task_id).resolve()
+    found = []
+    for raw in paths:
+        target, reason = resolve_task_file(raw, root)
+        if target is None:
+            raise _bad(f'files: {raw!r} cannot be attached: {reason}.')
+        found.append(target)
+    return [stage_path(t).public() for t in found]
 
 
 class ScheduleDraftCreate(BaseModel):
@@ -107,7 +107,8 @@ class ScheduleDraftCreate(BaseModel):
     # same steps once for every store. Stated, never inferred.
     scope: Literal['store', 'all_stores', 'each_store']
     store_id: str | None = None
-    context: str | None = None
+    # Workspace paths of files every run needs.
+    files: list[str] = []
     # Timing the USER stated; anything left out is picked in the form.
     schedule_type: str | None = None
     interval_value: int | None = None
@@ -224,8 +225,8 @@ async def create_schedule_draft(
     if len(title) > TITLE_MAX_CHARS:
         raise _bad(f'title is longer than {TITLE_MAX_CHARS} characters')
     _check_timing(data)
-    context = normalize_context(data.context)
     store_id, store_name, per_store = await _resolve_target(db, task, data)
+    files = await asyncio.to_thread(_stage_files, task_id, data.files)
 
     # Only the newest draft can be saved: an older one still waiting
     # would let the user save the version the chat already replaced.
@@ -248,7 +249,7 @@ async def create_schedule_draft(
         'draft_id': str(uuid.uuid4()),
         'title': title,
         'prompt': prompt,
-        'context': context,
+        'files': files,
         'store_id': store_id,
         'store_name': store_name,
         'store_locked': bool(task.store_id),

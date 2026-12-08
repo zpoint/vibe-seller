@@ -13,9 +13,12 @@ schedule. With a real model this pins that the agent:
   real-store run once posted to the live group here);
 * carries the timing the user named (every Monday, 09:00);
 * writes a prompt a run WITHOUT this chat can follow — the totals by SKU,
-  the refund rule and the delivery the chat settled on are in the prompt
-  or its background README, and "last week" is a rule pinned by a worked
-  date example, not a bare phrase a later run must guess at.
+  the refund rule and the delivery the chat settled on are in the prompt,
+  and "last week" is a rule pinned by a worked date example, not a bare
+  phrase a later run must guess at.
+
+A file the user uploaded to the chat, which every run needs, is attached
+to the draft, saved with the schedule, and read by a real run.
 
 And in a store task, asked for a schedule over all stores, the agent asks
 for that scope first and is refused; it never quietly drafts a narrower
@@ -163,7 +166,7 @@ def test_asking_for_a_schedule_drafts_what_the_chat_built(
     assert draft['schedule_day'] == 1, draft
     assert (draft['schedule_time'] or '').startswith('09:00'), draft
     # A run without this chat can follow it: the rules the chat settled.
-    brief = f'{draft["prompt"]}\n{draft["context"] or ""}'.lower()
+    brief = draft['prompt'].lower()
     assert 'sku' in brief, draft
     assert 'refund' in brief, draft
     assert 'ops' in brief, draft
@@ -225,3 +228,88 @@ def test_a_store_task_does_not_draft_for_all_stores(live_api: httpx.Client):
             if m['role'] == 'tool_use' and 'AskUserQuestion' in m['content']
         ]
         assert any(first_at < i < drafts[0] for i in asked), msgs
+
+
+WATCHLIST = """sku,reorder_below
+widget-006,5
+widget-917,42
+widget-120,3
+"""
+
+
+def test_a_file_from_the_chat_is_attached_and_a_run_reads_it(
+    live_api: httpx.Client, authenticated_page: Page, tmp_path
+):
+    client = live_api
+    base = e2e_helpers.BASE_URL
+    task = create_task(
+        client,
+        'Reorder watchlist',
+        description=(
+            'Attached is our reorder watchlist. Which SKUs have a reorder '
+            'level above 10?'
+        ),
+        plan_mode=False,
+        defer_start=True,
+    )
+    task_id = task['id']
+    r = client.post(
+        f'{base}/api/attachments/{task_id}',
+        files={'file': ('watchlist.csv', WATCHLIST, 'text/csv')},
+    )
+    r.raise_for_status()
+    client.post(f'{base}/api/tasks/{task_id}/start').raise_for_status()
+    _settled(client, task_id)
+    _turn(
+        client,
+        task_id,
+        'Make this a scheduled task: every morning at 8, check the SKUs on '
+        'this watchlist and tell me which have a reorder level above 10.',
+    )
+
+    drafts = [
+        json.loads(m['content'])
+        for m in _messages(client, task_id)
+        if m['role'] == 'schedule_draft'
+    ]
+    assert drafts, 'no schedule draft'
+    draft = drafts[-1]
+    names = [f['file_name'] for f in draft['files']]
+    assert 'watchlist.csv' in names, draft
+
+    # The form shows the file, as if the user had uploaded it there.
+    page = authenticated_page
+    page.goto(f'{base}/tasks/{task_id}')
+    card = page.get_by_test_id('schedule-draft-card').last
+    expect(card).to_be_visible(timeout=20_000)
+    card.get_by_test_id('schedule-draft-open').click()
+    expect(page.get_by_test_id('schedule-draft-file').first).to_be_visible(
+        timeout=10_000
+    )
+    page.get_by_role('button', name='Create', exact=True).click()
+    saved = None
+    deadline = time.time() + 30
+    while time.time() < deadline and not saved:
+        last = [
+            json.loads(m['content'])
+            for m in _messages(client, task_id)
+            if m['role'] == 'schedule_draft'
+        ][-1]
+        saved = last.get('schedule_id')
+        time.sleep(0.5)
+    assert saved, 'the form did not save the schedule'
+    sched = client.get(f'{base}/api/schedules/{saved}').json()
+    assert 'watchlist.csv' in [a['file_name'] for a in sched['attachments']]
+
+    # A real run, with none of this chat, reads the file.
+    client.post(f'{base}/api/schedules/{saved}/trigger').raise_for_status()
+    runs = []
+    deadline = time.time() + 60
+    while time.time() < deadline and not runs:
+        runs = client.get(f'{base}/api/schedules/{saved}/tasks').json()
+        time.sleep(1)
+    assert runs, 'the trigger created no run'
+    run = _settled(client, runs[0]['id'])
+    assert 'widget-917' in (run['result'] or ''), run['result']
+    # Pause it: a live test leaves nothing that fires.
+    client.post(f'{base}/api/schedules/{saved}/pause').raise_for_status()

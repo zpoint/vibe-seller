@@ -470,10 +470,24 @@ time and saves.
 - **The two sides link**: `Schedule.source_task_id` is the task it was saved
   from; the schedule page shows "created from task X" (or that the task is
   gone) and the task header lists the schedules created from it.
-- `Schedule.context` (≤ 30 000 chars) is appended to EVERY run's system prompt
-  by `build_system_extra` (`app/prompts/schedule_context.md` header), planner
-  included, so the prompt stays a short instruction. Edit or remove it in the
-  edit dialog (`context: ''` clears).
+- **Files every run needs** (a list the user uploaded in the chat, a template)
+  are the draft's `files`: workspace paths the server stages like a form
+  upload. The form shows them as attached files the user can remove; saving
+  sends the kept ids as `attachment_ids`. What the agent learned about the
+  pages and tools goes where it always does (store notes, knowledge).
+
+### Schedule attachments
+
+A schedule can carry files, the way a task carries its uploads
+(`app/schedule_attachments.py`). Every way in stages the file first — the
+form (`POST /api/schedule-attachments/staged`), a chat draft (`files`), an
+outside agent (`create_schedule` / `update_schedule` `attachments` /
+`attachment_uploads` over `/api/mcp`) — and saving the schedule names the
+staged ids, attached in the same commit (`ScheduleAttachment`, files under
+`data/schedule-attachments/<schedule id>/`). `build_system_extra` gives each
+run (planner and per-store runs included) its own copy in `uploads/` plus a
+`TaskAttachment` row before the prompt lists the uploads — exactly what a
+create-time upload gets — once per run, however many turns it takes.
 
 ### Cross-run state (watermark / cursor)
 

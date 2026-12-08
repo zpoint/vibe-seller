@@ -40,8 +40,9 @@ class ScheduleCreate(BaseModel):
     finalize_description: str | None = None
     # Run the fanout's stores one at a time (see Schedule.fanout_serial).
     fanout_serial: bool = False
-    # Background every run reads beside the prompt (Schedule.context).
-    context: str | None = None
+    # Staged files (POST /api/schedule-attachments/staged) every run
+    # gets in its uploads/ — attached in the same commit.
+    attachment_ids: list[str] = []
     # Set when the form was opened from a chat draft: the draft's card
     # then shows the schedule it became.
     draft: ScheduleDraftRef | None = None
@@ -69,8 +70,9 @@ class ScheduleUpdate(BaseModel):
     ai_profile_id: str | None = None
     finalize_description: str | None = None
     fanout_serial: bool | None = None
-    # Omitted keeps it; blank ('') removes it.
-    context: str | None = None
+    # Staged files to add, and saved attachments to drop.
+    attachment_ids: list[str] | None = None
+    remove_attachment_ids: list[str] | None = None
     # Optimistic lock: clients pass the plan_version they last saw.
     # Router returns 412 if the server's version is higher.
     plan_version: int | None = None
@@ -86,7 +88,8 @@ class ScheduleResponse(BaseModel):
     platform: str | None
     country: str | None
     plan: str | None
-    context: str | None = None
+    # The files every run gets (app/schedule_attachments.py).
+    attachments: list[dict] = []
     # The task this schedule was saved from (a chat draft); its title is
     # None once that task is deleted.
     source_task_id: str | None = None

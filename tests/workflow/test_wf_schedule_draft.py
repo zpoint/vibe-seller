@@ -5,7 +5,8 @@ the draft is persisted on the task and pushed to the UI; its scope is
 stated and a store task cannot reach past its store; a draft is in one
 state and becomes at most one schedule; closing the form dismisses it;
 what the user did reaches the agent's next turn once; the schedule and
-its task link both ways; the schedule's context reaches every run.
+its task link both ways. (Files a draft attaches:
+test_wf_schedule_attachments.py.)
 """
 
 import asyncio
@@ -21,8 +22,7 @@ from app.models.schedule import Schedule
 from app.models.store import Store
 from app.models.task import Task
 from app.models.task_message import TaskMessage
-from app.routers.schedule_drafts import CONTEXT_MAX_CHARS, DRAFT_ROLE
-from app.task_runner import build_system_extra
+from app.routers.schedule_drafts import DRAFT_ROLE
 from app.task_states import TaskStatus
 from tests.workflow.conftest import wait_for_task
 
@@ -31,7 +31,6 @@ pytestmark = pytest.mark.workflow
 DRAFT = {
     'title': 'Daily sales summary',
     'prompt': 'Export yesterday sales, total by SKU, send to the group.',
-    'context': '## Path\nReports > Business Reports > By SKU',
     'scope': 'all_stores',
 }
 STORE_DRAFT = {**DRAFT, 'scope': 'store'}
@@ -103,7 +102,6 @@ def _save_body(task_id, draft_id, **extra) -> dict:
     return {
         'title': DRAFT['title'],
         'description': DRAFT['prompt'],
-        'context': DRAFT['context'],
         'schedule_type': 'weekly',
         'schedule_day': 1,
         'schedule_time': '09:00',
@@ -136,7 +134,7 @@ class TestDraft:
         [stored] = await _drafts(task_id)
         assert stored['draft_id'] == body['draft_id']
         assert stored['prompt'] == DRAFT['prompt']
-        assert stored['context'] == DRAFT['context']
+        assert stored['files'] == []
         assert stored['schedule_time'] == '08:30'
         assert (stored['status'], stored['schedule_id']) == ('open', None)
         pushed = [e for e in events if e['type'] == 'schedule_draft']
@@ -255,15 +253,6 @@ class TestDraft:
         )
         assert r.status_code == 400, r.text
 
-    async def test_oversized_context_is_refused(self, admin_client, admin_user):
-        task_id = await _task(admin_user)
-        r = await admin_client.post(
-            f'/api/tasks/{task_id}/schedule-draft',
-            json={**DRAFT, 'context': 'x' * (CONTEXT_MAX_CHARS + 1)},
-        )
-        assert r.status_code == 400
-        assert 'limit' in r.json()['detail']
-
     async def test_a_new_draft_replaces_the_unsaved_ones(
         self, admin_client, admin_user
     ):
@@ -316,7 +305,6 @@ class TestSaveFromDraft:
             event_bus.unsubscribe(queue)
         assert r.status_code == 201, r.text
         schedule = r.json()
-        assert schedule['context'] == DRAFT['context']
         assert schedule['source_task_id'] == task_id
         assert schedule['source_task_title'] == 'chat'
         [stored] = await _drafts(task_id)
@@ -487,30 +475,6 @@ class TestSaveFromDraft:
         assert r.json()['source_task_id'] == task_id
         assert r.json()['source_task_title'] is None
 
-    async def test_context_is_edited_and_removed(self, admin_client):
-        r = await admin_client.post(
-            '/api/schedules',
-            json={
-                'description': 'x',
-                'schedule_type': 'days',
-                'context': 'notes',
-            },
-        )
-        sid = r.json()['id']
-        r = await admin_client.put(
-            f'/api/schedules/{sid}', json={'context': 'new notes'}
-        )
-        assert r.json()['context'] == 'new notes'
-        r = await admin_client.put(
-            f'/api/schedules/{sid}', json={'context': ''}
-        )
-        assert r.json()['context'] is None
-        r = await admin_client.put(
-            f'/api/schedules/{sid}',
-            json={'context': 'x' * (CONTEXT_MAX_CHARS + 1)},
-        )
-        assert r.status_code == 400
-
 
 class TestDismiss:
     async def test_closing_the_form_dismisses_the_draft(
@@ -662,37 +626,3 @@ class TestTheAgentHearsWhatTheUserDid:
         )
         [turn] = await _delivered(install_fake_agent, task_id)
         assert 'saved your schedule draft' in turn
-
-
-class TestRunsReadTheContext:
-    async def test_every_run_gets_the_context_in_its_prompt(
-        self, admin_client, admin_user
-    ):
-        r = await admin_client.post(
-            '/api/schedules',
-            json={
-                'description': DRAFT['prompt'],
-                'schedule_type': 'days',
-                'context': DRAFT['context'],
-            },
-        )
-        sid = r.json()['id']
-        task = Task(
-            id=str(uuid.uuid4()),
-            schedule_id=sid,
-            created_by=admin_user.id,
-            title='run',
-            description=DRAFT['prompt'],
-            status=TaskStatus.PENDING,
-        )
-        bundle = await build_system_extra(task, None)
-        assert DRAFT['context'] in bundle.system_extra
-        assert '## Schedule background' in bundle.system_extra
-
-        bare = await admin_client.post(
-            '/api/schedules',
-            json={'description': 'plain', 'schedule_type': 'days'},
-        )
-        task.schedule_id = bare.json()['id']
-        bundle = await build_system_extra(task, None)
-        assert '## Schedule background' not in bundle.system_extra

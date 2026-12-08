@@ -24,7 +24,9 @@ create it decides its scope** — [Tasks](using-tasks.md) explains the two scope
 Write what the AI should do on each recurring basis (the subtitle asks "What
 should the AI do on a recurring basis?" — phrase it like a [task
 description](using-tasks.md#creating-a-task)), pick the frequency and time,
-submit.
+submit. A file every run needs (a SKU list, say) can go in **Attachments**: each
+run gets it, the same as a file attached to a task, and **Edit** removes or
+replaces it later.
 
 ![The New Schedule form: frequency, at-time, timezone, execution mode, and — in the All Stores scope — the Advanced section opened](images/schedules-app-new-modal_en.png)
 
@@ -50,9 +52,9 @@ full instruction the AI wrote from the conversation: where to get the data, how
 to work it out, what to do when a source fails, and which group gets the message
 in what format. It is complete enough that a run never needs to look back at
 this conversation. The time you mentioned in the chat (every day at 09:00) is
-already selected. **Background from the conversation** is a README the AI
-compiled; every run gets it with the instruction, and you can open it to read,
-edit or remove it. Check it and click **Create**:
+already selected. If every run needs a file from the conversation (a SKU list
+you uploaded, say), the AI puts it in the form's attachments, just as if you had
+uploaded it there; remove it or add others. Check it and click **Create**:
 
 ![The New Schedule form that opened: the instruction is filled in, the frequency is every day, at 09:00](images/schedules-chat-draft-2_en.png)
 

@@ -64,6 +64,9 @@ from app.routers.dida365_oauth import (
 )
 from app.routers.email_accounts import router as email_accounts_router
 from app.routers.profiles import router as profiles_router
+from app.routers.schedule_attachments import (
+    router as schedule_attachments_router,
+)
 from app.routers.schedule_drafts import router as schedule_drafts_router
 from app.routers.schedule_review import router as schedule_review_router
 from app.routers.schedules import router as schedules_router
@@ -492,6 +495,7 @@ app.include_router(attachments_router)
 app.include_router(workspace_router)
 app.include_router(skill_uploads_router)
 app.include_router(attachment_uploads_router)
+app.include_router(schedule_attachments_router)
 # Before schedules_router: GET /api/schedules/attention must not be
 # captured by GET /api/schedules/{schedule_id}.
 app.include_router(schedule_review_router)

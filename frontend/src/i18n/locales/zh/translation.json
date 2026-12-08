@@ -855,6 +855,12 @@
     "newScheduleFor": "为 {{storeName}} 创建定时任务",
     "newScheduleSubtitle": "AI 需要定期做什么？",
     "backToSchedule": "返回定时任务",
+    "attachmentUploadFailed": "有文件没能上传，没有保存。请重试。",
+    "attachmentsHint": "每次运行都会带上这些文件，和任务的附件一样。",
+    "systemCatalog": {
+      "title": "更新知识目录",
+      "description": "保持知识目录是最新的：也就是共享知识库和每个店铺资料的索引。任务靠它们找到需要的信息。\n\n- 每天夜里自动运行。\n- 先整理共享知识库，再逐个整理店铺资料。\n- 不需要你做任何事。"
+    },
     "promptShowAll": "展开全部",
     "promptShowLess": "收起",
     "deleteConfirm": "确认删除此定时任务？已创建的子任务将保留。",
@@ -886,8 +892,8 @@
     "draft": {
       "cardTitle": "定时任务草稿",
       "eachStore": "每个店铺",
-      "contextLines_one": "{{count}} 行",
-      "contextLines_other": "{{count}} 行",
+      "files_one": "已附 {{count}} 个文件",
+      "files_other": "已附 {{count}} 个文件",
       "suggested": "建议：{{timing}}",
       "pickTime": "运行时间由你来定",
       "open": "设置时间并创建",
@@ -903,11 +909,6 @@
       "createdFrom": "由任务创建",
       "sourceGone": "创建它的任务已删除",
       "createdHere": "由此创建的定时任务"
-    },
-    "context": {
-      "label": "对话中的背景资料",
-      "hint": "每次运行都会和指令一起读取：对话里摸索出的页面、步骤、规则和接收人。",
-      "remove": "移除"
     }
   },
   "waiting": {

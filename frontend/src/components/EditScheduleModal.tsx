@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api } from '../api'
+import { api, scheduleAttachmentUrl, stageScheduleAttachment } from '../api'
 import { sendEvent } from '../lib/telemetry'
 import { FrontendEvent } from '../lib/telemetryEvents'
 import type { Schedule } from '../types'
@@ -10,7 +10,8 @@ import {
   type ScheduleFormState,
   type ScheduleType,
 } from './ScheduleForm'
-import { ScheduleContextField } from './ScheduleContextField'
+import { AttachmentChip, AttachmentPicker } from './AttachmentPicker'
+import { useAttachmentPicker } from '../hooks/useAttachmentPicker'
 
 interface EditScheduleModalProps {
   schedule: Schedule
@@ -57,11 +58,31 @@ export function EditScheduleModal({
   // refuses the flag on store-bound and single-phase schedules.
   const fansOut = !schedule.store_id && schedule.phase_mode === 'fanout'
   const [fanoutSerial, setFanoutSerial] = useState(!!schedule.fanout_serial)
-  const [context, setContext] = useState(schedule.context ?? '')
+  // Saved attachments the user removed, and new files to attach.
+  const [removed, setRemoved] = useState<string[]>([])
+  const picker = useAttachmentPicker()
+  const kept = (schedule.attachments ?? []).filter(a => !removed.includes(a.id))
+  const [uploadError, setUploadError] = useState(false)
+
+  const close = () => {
+    picker.revokeAll()
+    onClose()
+  }
 
   const handleSubmit = async () => {
     if (!form.prompt.trim() || saving) return
     setSaving(true)
+    setUploadError(false)
+    // New files are staged first and attached in the save itself; a
+    // file that failed to upload stops the save.
+    const staged: string[] = []
+    try {
+      for (const pf of picker.files) staged.push((await stageScheduleAttachment(pf.file)).id)
+    } catch {
+      setUploadError(true)
+      setSaving(false)
+      return
+    }
     try {
       const body: Record<string, unknown> = {
         schedule_type: form.scheduleType,
@@ -83,8 +104,8 @@ export function EditScheduleModal({
         body.title = ''
       }
       if (fansOut) body.fanout_serial = fanoutSerial
-      // '' removes it (the server stores null).
-      if (context !== (schedule.context ?? '')) body.context = context
+      if (staged.length) body.attachment_ids = staged
+      if (removed.length) body.remove_attachment_ids = removed
       // Only a changed review setting is sent: switching it is what
       // starts (on) or drops (off) the plan on the server.
       if (form.reviewPlan !== !!schedule.plan_mode) {
@@ -99,7 +120,7 @@ export function EditScheduleModal({
         is_store_scoped: !!schedule.store_id,
       })
       onUpdated(updated)
-      onClose()
+      close()
     } catch {
       /* ignore */
     }
@@ -110,8 +131,10 @@ export function EditScheduleModal({
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40"
       onClick={e => {
-        if (e.target === e.currentTarget) onClose()
+        if (e.target === e.currentTarget) close()
       }}
+      onDragOver={picker.dialogDropProps.onDragOver}
+      onDrop={picker.dialogDropProps.onDrop}
     >
       <div
         className="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-lg sm:mx-4 max-h-[92vh] overflow-y-auto"
@@ -127,9 +150,25 @@ export function EditScheduleModal({
           onChange={setForm}
           savedReviewPlan={!!schedule.plan_mode}
         />
-        {context && (
-          <ScheduleContextField value={context} onChange={setContext} />
-        )}
+        <div className="px-6 pb-4" data-testid="schedule-attachments-field">
+          <AttachmentPicker
+            picker={picker}
+            before={kept.length ? kept.map(a => (
+              <AttachmentChip
+                key={a.id}
+                testId="schedule-attachment-saved"
+                name={a.file_name}
+                href={scheduleAttachmentUrl(a.id)}
+                onRemove={() => setRemoved(r => [...r, a.id])}
+              />
+            )) : undefined}
+          />
+          {uploadError && (
+            <p role="alert" data-testid="schedule-attachment-error" className="mt-2 text-xs text-red-600">
+              {t('schedules.attachmentUploadFailed')}
+            </p>
+          )}
+        </div>
         {/* The mode is fixed at creation; only a fanout has something
             left to set here. */}
         {fansOut && (
@@ -141,7 +180,7 @@ export function EditScheduleModal({
         )}
         <div className="px-6 py-4 border-t border-gray-200 flex justify-end gap-3">
           <button
-            onClick={onClose}
+            onClick={close}
             className="px-4 py-2 text-sm text-gray-700 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
           >
             {t('common.cancel')}

@@ -4,8 +4,14 @@ import type { Schedule, Store, Task } from '../types'
 import { StatusBadge } from './ui'
 import { AllStoresTaskList } from './AllStoresTaskList'
 import { SchedulePlanPanel } from './SchedulePlanPanel'
-import { ScheduleContextField } from './ScheduleContextField'
 import { PromptMarkdown } from './PromptMarkdown'
+import { scheduleTitle, systemScheduleDescription } from '../lib/systemSchedule'
+import { AttachmentChip } from './AttachmentPicker'
+import { scheduleAttachmentUrl } from '../api'
+
+/** The built-in catalog schedule (app/models/schedule_constants.py):
+ *  its stored description is the server's English one-liner, so the
+ *  page explains it in the user's language instead. */
 
 interface Props {
   schedule: Schedule
@@ -56,6 +62,7 @@ export function ScheduleDetailView({
   // revision is being written, awaits approval, or failed (mirrors the
   // server's fire rule). A prompt edit clears the approved plan.
   const needsPlan = schedule.plan_mode && !schedule.is_system
+  const systemDescription = systemScheduleDescription(schedule, t)
   const hasApprovedPlan =
     !!schedule.plan && schedule.plan_status !== 'none'
   const notReady = needsPlan && !hasApprovedPlan
@@ -70,7 +77,7 @@ export function ScheduleDetailView({
     <div className="flex-1 overflow-y-auto p-6">
       <div className="bg-white rounded-lg border border-gray-200 p-6 mb-4">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-semibold">{schedule.title}</h2>
+          <h2 className="text-lg font-semibold">{scheduleTitle(schedule, t)}</h2>
           <div className="flex items-center gap-2">
             {needsPlan && schedule.plan_status === 'pending_approval' && (
               <span className="px-2 py-1 text-xs rounded-full font-medium bg-amber-200 text-amber-900">
@@ -108,14 +115,24 @@ export function ScheduleDetailView({
             )}
           </div>
         )}
-        {schedule.description && (
+        {systemDescription ? (
+          <div className="mb-4" data-testid="schedule-system-description">
+            <PromptMarkdown text={systemDescription} />
+          </div>
+        ) : schedule.description && (
           <div className="mb-4">
             <PromptMarkdown text={schedule.description} folded />
           </div>
         )}
-        {schedule.context && (
-          <div className="-mx-6 mb-2">
-            <ScheduleContextField value={schedule.context} />
+        {!!schedule.attachments?.length && (
+          <div className="mb-4" data-testid="schedule-attachments">
+            <div className="text-sm font-medium text-gray-700 mb-1">{t('tasks.attachmentsLabel')}</div>
+            <p className="text-xs text-gray-500 mb-2">{t('schedules.attachmentsHint')}</p>
+            <div className="flex flex-wrap gap-2">
+              {schedule.attachments.map(a => (
+                <AttachmentChip key={a.id} name={a.file_name} href={scheduleAttachmentUrl(a.id)} testId="schedule-attachment" />
+              ))}
+            </div>
           </div>
         )}
 

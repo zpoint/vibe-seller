@@ -2,7 +2,7 @@
  * A chat becomes a schedule the user saves: the agent's draft
  * (a `schedule_draft` task message) renders as a card in the
  * conversation, and opens the ordinary create form prefilled from it —
- * prompt, timing the user stated, the background README — which sends
+ * prompt, timing the user stated, the files the agent attached — which sends
  * the draft reference so the card can show what it became. The card
  * shows the draft's state; closing the form dismisses it; a draft from
  * All Stores lets the user pick where it runs; a draft saved elsewhere
@@ -23,6 +23,8 @@ import type { ScheduleDraft, Store } from '../types'
 
 vi.mock('../api', () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn() },
+  stageScheduleAttachment: vi.fn(),
+  stagedScheduleFileUrl: (id: string) => `/staged/${id}`,
 }))
 vi.mock('../lib/telemetry', () => ({ sendEvent: vi.fn() }))
 
@@ -33,7 +35,10 @@ const DRAFT: ScheduleDraft = {
   draft_id: 'd-1',
   title: 'Weekly sales summary',
   prompt: 'Export last week sales, total by SKU, send to the ops group.',
-  context: '## Path\nReports > Business Reports\n\n## Rule\nSkip refunds',
+  files: [
+    { id: 'f'.repeat(32), file_name: 'sku-list.csv', file_type: 'text/csv', file_size: 120 },
+    { id: 'e'.repeat(32), file_name: 'notes.txt', file_type: 'text/plain', file_size: 40 },
+  ],
   store_id: 'store-a',
   store_name: 'acme',
   store_locked: true,
@@ -84,8 +89,7 @@ describe('card', () => {
     expect(screen.getByTestId('schedule-draft-title').textContent).toBe(DRAFT.title)
     expect(screen.getByText('acme')).toBeTruthy()
     expect(screen.getByText(/Suggested:/)).toBeTruthy()
-    fireEvent.click(screen.getByTestId('schedule-draft-context-toggle'))
-    expect(screen.getByText('Skip refunds')).toBeTruthy()
+    expect(screen.getByTestId('schedule-draft-files').textContent).toMatch(/2 files attached: sku-list\.csv, notes\.txt/)
     fireEvent.click(screen.getByTestId('schedule-draft-open'))
     expect(onOpen).toHaveBeenCalledWith(DRAFT)
   })
@@ -131,7 +135,9 @@ describe('prefilled form', () => {
     open()
     const prompt = screen.getByLabelText('What should run each time') as HTMLTextAreaElement
     expect(prompt.value).toBe(DRAFT.prompt)
-    expect(screen.getByTestId('schedule-context')).toBeTruthy()
+    const chips = screen.getAllByTestId('schedule-draft-file')
+    expect(chips.map(c => c.querySelector('a')?.textContent)).toEqual(['sku-list.csv', 'notes.txt'])
+    expect(chips[0].querySelector('a')?.getAttribute('href')).toBe(`/staged/${'f'.repeat(32)}`)
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
     await waitFor(() => expect(mockPost).toHaveBeenCalled())
     const [url, body] = mockPost.mock.calls[0]
@@ -140,7 +146,7 @@ describe('prefilled form', () => {
       store_id: 'store-a',
       title: DRAFT.title,
       description: DRAFT.prompt,
-      context: DRAFT.context,
+      attachment_ids: ['f'.repeat(32), 'e'.repeat(32)],
       schedule_type: 'weekly',
       schedule_day: 1,
       schedule_time: '08:30',
@@ -148,20 +154,14 @@ describe('prefilled form', () => {
     })
   })
 
-  it('the background can be edited or removed before saving', async () => {
+  it('a draft file the user removes is not attached', async () => {
     open()
-    fireEvent.click(screen.getByTestId('schedule-context-toggle'))
-    fireEvent.change(screen.getByTestId('schedule-context-editor'), { target: { value: 'edited' } })
+    const notes = screen.getAllByTestId('schedule-draft-file')[1]
+    fireEvent.click(notes.querySelector('button')!)
+    expect(screen.getAllByTestId('schedule-draft-file')).toHaveLength(1)
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
     await waitFor(() => expect(mockPost).toHaveBeenCalled())
-    expect(mockPost.mock.calls[0][1].context).toBe('edited')
-
-    mockPost.mockClear()
-    fireEvent.click(screen.getByTestId('schedule-context-remove'))
-    expect(screen.queryByTestId('schedule-context')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
-    await waitFor(() => expect(mockPost).toHaveBeenCalled())
-    expect(mockPost.mock.calls[0][1]).not.toHaveProperty('context')
+    expect(mockPost.mock.calls[0][1].attachment_ids).toEqual(['f'.repeat(32)])
   })
 
   it('a per-store draft over all stores starts with one task for each store', async () => {

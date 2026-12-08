@@ -29,7 +29,12 @@ import pytest
 
 from tests.e2e import e2e_helpers
 from tests.e2e.e2e_helpers import create_store, create_task, login_client
-from tests.e2e.mock_cli import DRAFT_SCHEDULE_ARGS, ECHO_TURN_MARKER
+from tests.e2e.mock_cli import (
+    DRAFT_SCHEDULE_ARGS,
+    DRAFT_SCHEDULE_FILE,
+    ECHO_TURN_MARKER,
+    READ_UPLOADS_MARKER,
+)
 from tests.e2e.own_server import owned_agent_stack
 
 MOCK_CLI = os.environ.get('MOCK_CLI', '')
@@ -42,6 +47,7 @@ if not MOCK_CLI:
 pytestmark = [pytest.mark.e2e]
 
 TERMINAL_S = 120
+DRAFT_FILE_NAME = DRAFT_SCHEDULE_FILE[0]
 PROMPT_LABEL = 'What should run each time'
 
 
@@ -170,10 +176,9 @@ def test_all_stores_draft_saves_for_all_stores_and_stays_put(
         page.get_by_text('Prefilled from your conversation', exact=False)
     ).to_be_visible()
     expect(form.get_by_test_id('schedule-draft-store')).to_have_value('')
-    expect(form.get_by_test_id('schedule-context')).to_be_visible()
-    form.get_by_test_id('schedule-context-toggle').click()
-    expect(form.get_by_test_id('schedule-context-editor')).to_have_value(
-        DRAFT_SCHEDULE_ARGS['context']
+    # The file the agent attached is in the form, as an upload would be.
+    expect(form.get_by_test_id('schedule-draft-file')).to_contain_text(
+        DRAFT_FILE_NAME
     )
     expect(page.get_by_test_id('schedule-draft-card')).to_have_count(1)
     page.screenshot(path=_shot('draft-form-all-stores'))
@@ -198,7 +203,7 @@ def test_all_stores_draft_saves_for_all_stores_and_stays_put(
     assert sched['store_id'] is None
     assert sched['title'] == DRAFT_SCHEDULE_ARGS['title']
     assert sched['description'] == DRAFT_SCHEDULE_ARGS['prompt']
-    assert sched['context'] == DRAFT_SCHEDULE_ARGS['context']
+    assert [a['file_name'] for a in sched['attachments']] == [DRAFT_FILE_NAME]
     assert (sched['schedule_type'], sched['schedule_day']) == ('weekly', 1)
     assert sched['schedule_time'].startswith('08:30')
     assert sched['source_task_id'] == task_id
@@ -216,8 +221,8 @@ def test_all_stores_draft_saves_for_all_stores_and_stays_put(
     # The schedule page links back to the task.
     page.get_by_test_id('schedule-draft-view').click()
     expect(page).to_have_url(f'{base}/schedules/{sched["id"]}', timeout=15_000)
-    expect(page.get_by_test_id('schedule-context')).to_be_visible(
-        timeout=15_000
+    expect(page.get_by_test_id('schedule-attachments')).to_contain_text(
+        DRAFT_FILE_NAME, timeout=15_000
     )
     source = page.get_by_test_id('schedule-source-task')
     expect(source).to_contain_text('Sales by SKU')
@@ -238,6 +243,11 @@ def test_all_stores_draft_can_be_saved_for_one_store(
     form, prompt = _form(page)
     expect(prompt).to_be_visible(timeout=60_000)
     form.get_by_test_id('schedule-draft-store').select_option(store['id'])
+    # The user drops the file the agent attached: it is not saved.
+    chip = form.get_by_test_id('schedule-draft-file')
+    chip.hover()
+    chip.get_by_role('button', name=f'Remove {DRAFT_FILE_NAME}').click()
+    expect(chip).to_have_count(0)
     url = page.url
     form.get_by_role('button', name='Create', exact=True).click()
     expect(prompt).to_have_count(0, timeout=15_000)
@@ -250,7 +260,9 @@ def test_all_stores_draft_can_be_saved_for_one_store(
         ),
         'the draft to be saved',
     )
-    assert _schedule(api, base, draft['schedule_id'])['store_id'] == store['id']
+    saved = _schedule(api, base, draft['schedule_id'])
+    assert saved['store_id'] == store['id']
+    assert saved['attachments'] == []
     expect(page.get_by_test_id('created-schedules')).to_contain_text(
         store['name'], timeout=15_000
     )
@@ -444,3 +456,51 @@ def _shot(name: str) -> str:
     out = os.path.join(os.path.dirname(__file__), 'artifacts', 'evidence')
     os.makedirs(out, exist_ok=True)
     return os.path.join(out, f'{name}.png')
+
+
+def test_a_file_uploaded_in_the_form_reaches_every_run(
+    server, api, authenticated_page: Page, tmp_path
+):
+    """The plain form (no chat): a file uploaded there is the run's
+    upload — the agent finds it in its uploads/ and reads it."""
+    base = server.base_url
+    sku_list = tmp_path / 'skus.csv'
+    sku_list.write_text('sku\nwidget-006\n', encoding='utf-8')
+    prompt_text = f'{READ_UPLOADS_MARKER} Check stock against the list.'
+    page = authenticated_page
+    page.goto(f'{base}/schedules')
+    page.get_by_role('button', name='New Schedule').first.click()
+    page.locator('#schedule-prompt').fill(prompt_text)
+    field = page.get_by_test_id('schedule-attachments-field')
+    field.locator('input[type=file]').set_input_files(str(sku_list))
+    expect(field).to_contain_text('skus.csv')
+    page.screenshot(path=_shot('form-with-upload'))
+    page.get_by_role('button', name='Create', exact=True).click()
+
+    sched = _until(
+        lambda: next(
+            (
+                s
+                for s in api.get(f'{base}/api/schedules').json()
+                if s['description'] == prompt_text
+            ),
+            None,
+        ),
+        'the schedule to be created',
+    )
+    assert [a['file_name'] for a in sched['attachments']] == ['skus.csv']
+
+    page.goto(f'{base}/schedules/{sched["id"]}')
+    expect(page.get_by_test_id('schedule-attachments')).to_contain_text(
+        'skus.csv', timeout=15_000
+    )
+    page.get_by_role('button', name='Run Now').click()
+    runs = _until(
+        lambda: api.get(f'{base}/api/schedules/{sched["id"]}/tasks').json(),
+        'Run Now to create a task',
+    )
+    run = _done(api, runs[0]['id'])
+    assert 'skus.csv: sku\nwidget-006' in run['result']
+    listed = api.get(f'{base}/api/attachments/{run["id"]}').json()
+    assert [a['file_name'] for a in listed] == ['skus.csv']
+    page.screenshot(path=_shot('run-read-upload'))

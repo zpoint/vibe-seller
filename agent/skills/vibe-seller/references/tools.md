@@ -401,9 +401,11 @@ recurrence.
 | `ai_profile_id` | string | Optional. Pin an AI profile. Omit to inherit the owner's current default at fire time. |
 | `review_plan` | bool | Optional. `true`: the agent writes a plan first and nothing runs until a human approves it (`review_schedule_plan`). Omit/`false`: AUTO — each fire runs the prompt. |
 | `paused` | bool | Optional. `true` creates it PAUSED (nothing fires until `update_schedule(paused: false)`). Omit to create it active, like the web UI. |
+| `attachments` | array | Optional. Files every run gets as its uploaded files (a SKU list, a template): `[{filename, mime_type, content_base64, sha256?}]`, each up to 10 MB — exactly like an upload in the web UI's schedule form. Prefer `attachment_uploads` when you have a shell. |
+| `attachment_uploads` | string[] | Optional. `upload_id`s from `upload_file` — the same files without base64. |
 
-**Returns.** The schedule, its lifecycle block and a `note` saying
-what happens next.
+**Returns.** The schedule (with its `attachments`), its lifecycle
+block and a `note` saying what happens next.
 
 **Auto is the default.** An auto schedule (`review_plan` omitted) is
 created ACTIVE and runs your `description` on its cron — exactly what
@@ -447,6 +449,9 @@ first, then the re-plan, then the pause/resume.
 | `plan_version` | int | Optional. Optimistic lock: the `plan_version` you last saw. The server refuses (412) if it moved. |
 | `paused` | bool | Optional. `true` pauses; `false` resumes. |
 | `replan` | bool | Optional. `true` spawns a fresh plan-only task to write a new plan (after a failure); it then waits for approval. |
+| `attachments` | array | Optional. Files to add; same shape as in `create_schedule`. |
+| `attachment_uploads` | string[] | Optional. `upload_id`s from `upload_file` to add. |
+| `remove_attachment_ids` | string[] | Optional. Ids (from the schedule's `attachments`) of files to drop. |
 
 **Returns.** The schedule after the change, with `plan_status`,
 `plan_task_id` (the new planning task, when one was spawned), the

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api } from '../api'
+import { api, stagedScheduleFileUrl, stageScheduleAttachment } from '../api'
 import type { Schedule, ScheduleDraft, Store } from '../types'
 import { ScheduleAdvanced } from './ScheduleAdvanced'
-import { ScheduleContextField } from './ScheduleContextField'
+import { AttachmentChip, AttachmentPicker } from './AttachmentPicker'
+import { useAttachmentPicker } from '../hooks/useAttachmentPicker'
 import {
   ScheduleForm,
   type ScheduleFormState,
@@ -73,7 +74,10 @@ export function CreateScheduleModal({
   const [form, setForm] = useState<ScheduleFormState>(
     initialState(browserZone, draft?.draft),
   )
-  const [context, setContext] = useState(draft?.draft.context ?? '')
+  // The draft's files (staged by the agent) the user kept, and new
+  // files the user adds here.
+  const [draftFiles, setDraftFiles] = useState(draft?.draft.files ?? [])
+  const picker = useAttachmentPicker()
   // An all-stores schedule is one task unless "one task for each
   // store" is ticked under Advanced. A store-bound schedule has no
   // such choice (the server makes it 'single').
@@ -111,10 +115,25 @@ export function CreateScheduleModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const close = () => {
+    picker.revokeAll()
+    onClose()
+  }
+
   const handleSubmit = async () => {
     if (!form.prompt.trim() || creating) return
     setCreating(true)
     setError(null)
+    // Every new file is staged first; the schedule is created with them
+    // attached in one commit. A file that failed to upload stops it.
+    const staged: string[] = []
+    try {
+      for (const pf of picker.files) staged.push((await stageScheduleAttachment(pf.file)).id)
+    } catch {
+      setError({ message: t('schedules.attachmentUploadFailed') })
+      setCreating(false)
+      return
+    }
     try {
       const body: Record<string, unknown> = {
         store_id: storeId,
@@ -132,19 +151,19 @@ export function CreateScheduleModal({
               : null,
         timezone: form.timezone,
         plan_mode: form.reviewPlan,
+        attachment_ids: [...draftFiles.map(f => f.id), ...staged],
       }
       if (draft) {
         body.title = draft.draft.title
         body.draft = { task_id: draft.taskId, draft_id: draft.draft.draft_id }
       }
-      if (context.trim()) body.context = context
       if (allStores) body.phase_mode = fanout ? 'fanout' : 'single'
       if (allStores && fanout) body.fanout_serial = fanoutSerial
       const schedule = await api.post('/api/schedules', body)
       // schedule_created is emitted server-side, on commit of the new
       // row (app/telemetry_actions.py) — no client copy here.
       onCreated(schedule)
-      onClose()
+      close()
     } catch (e) {
       setError(saveError(e, t('schedules.draft.saveFailed')))
     }
@@ -155,8 +174,10 @@ export function CreateScheduleModal({
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40"
       onClick={e => {
-        if (e.target === e.currentTarget) onClose()
+        if (e.target === e.currentTarget) close()
       }}
+      onDragOver={picker.dialogDropProps.onDragOver}
+      onDrop={picker.dialogDropProps.onDrop}
     >
       <div
         className="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-lg sm:mx-4 max-h-[92vh] overflow-y-auto"
@@ -194,9 +215,20 @@ export function CreateScheduleModal({
           </div>
         )}
         <ScheduleForm value={form} onChange={setForm} />
-        {context && (
-          <ScheduleContextField value={context} onChange={setContext} />
-        )}
+        <div className="px-6 pb-4" data-testid="schedule-attachments-field">
+          <AttachmentPicker
+            picker={picker}
+            before={draftFiles.length ? draftFiles.map(f => (
+              <AttachmentChip
+                key={f.id}
+                testId="schedule-draft-file"
+                name={f.file_name}
+                href={stagedScheduleFileUrl(f.id)}
+                onRemove={() => setDraftFiles(prev => prev.filter(p => p.id !== f.id))}
+              />
+            )) : undefined}
+          />
+        </div>
         {allStores && (
           <ScheduleAdvanced
             fanout={fanout}
@@ -221,7 +253,7 @@ export function CreateScheduleModal({
         )}
         <div className="px-6 py-4 border-t border-gray-200 flex justify-end gap-3">
           <button
-            onClick={onClose}
+            onClick={close}
             className="px-4 py-2 text-sm text-gray-700 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
           >
             {t('common.cancel')}

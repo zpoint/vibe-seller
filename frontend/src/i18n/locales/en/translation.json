@@ -854,6 +854,12 @@
     "newScheduleFor": "New Schedule for {{storeName}}",
     "newScheduleSubtitle": "What should the AI do on a recurring basis?",
     "backToSchedule": "Back to Schedule",
+    "attachmentUploadFailed": "Some files could not be uploaded, so nothing was saved. Try again.",
+    "attachmentsHint": "Every run gets these files, like a task's attachments.",
+    "systemCatalog": {
+      "title": "Update knowledge catalogs",
+      "description": "Keeps the knowledge catalogs up to date: the indexes of the shared knowledge and of each store's notes. Tasks read them to find what they need.\n\n- Runs every night by itself.\n- First the shared knowledge, then each store.\n- Nothing for you to do here."
+    },
     "promptShowAll": "Show all",
     "promptShowLess": "Show less",
     "deleteConfirm": "Delete this schedule? Child tasks will be kept.",
@@ -885,8 +891,8 @@
     "draft": {
       "cardTitle": "Schedule draft",
       "eachStore": "Each store",
-      "contextLines_one": "{{count}} line",
-      "contextLines_other": "{{count}} lines",
+      "files_one": "{{count}} file attached",
+      "files_other": "{{count}} files attached",
       "suggested": "Suggested: {{timing}}",
       "pickTime": "You choose when it runs",
       "open": "Set time & create",
@@ -902,11 +908,6 @@
       "createdFrom": "Created from task",
       "sourceGone": "The task it was created from was deleted",
       "createdHere": "Schedules created from this task"
-    },
-    "context": {
-      "label": "Background from the conversation",
-      "hint": "Every run reads this beside the prompt: pages, steps, rules and recipients worked out in the chat.",
-      "remove": "Remove"
     }
   },
   "waiting": {

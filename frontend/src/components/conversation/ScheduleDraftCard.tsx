@@ -1,8 +1,6 @@
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ScheduleDraft } from '../../types'
 import { formatScheduleBadge } from '../../lib/scheduleBadge'
-import { AppMarkdown } from '../markdown/AppMarkdown'
 
 interface ScheduleDraftCardProps {
   draft: ScheduleDraft
@@ -19,7 +17,6 @@ interface ScheduleDraftCardProps {
  *  newer draft below replaced it). */
 export function ScheduleDraftCard({ draft, onOpen, onView }: ScheduleDraftCardProps) {
   const { t } = useTranslation()
-  const [showContext, setShowContext] = useState(false)
   const status = draft.status ?? (draft.schedule_id ? 'saved' : 'open')
   const saved = status === 'saved'
   const superseded = status === 'superseded'
@@ -39,7 +36,7 @@ export function ScheduleDraftCard({ draft, onOpen, onView }: ScheduleDraftCardPr
     : draft.per_store
       ? t('schedules.draft.eachStore')
       : t('tasks.allStores')
-  const contextLines = draft.context ? draft.context.split('\n').length : 0
+  const files = draft.files ?? []
 
   return (
     <div
@@ -62,25 +59,12 @@ export function ScheduleDraftCard({ draft, onOpen, onView }: ScheduleDraftCardPr
       <p className="mt-1 text-sm text-gray-600 whitespace-pre-wrap line-clamp-4">
         {draft.prompt}
       </p>
-      {draft.context && (
-        <div className="mt-2">
-          <button
-            type="button"
-            data-testid="schedule-draft-context-toggle"
-            onClick={() => setShowContext(v => !v)}
-            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-gray-200 bg-gray-50 hover:bg-gray-100 text-xs text-gray-700"
-          >
-            <span aria-hidden>📄</span>
-            README.md
-            <span className="text-gray-400">
-              · {t('schedules.draft.contextLines', { count: contextLines })}
-            </span>
-          </button>
-          {showContext && (
-            <div className="mt-2 max-h-72 overflow-y-auto rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-sm prose prose-sm max-w-none">
-              <AppMarkdown>{draft.context}</AppMarkdown>
-            </div>
-          )}
+      {files.length > 0 && (
+        <div className="mt-2 text-xs text-gray-500" data-testid="schedule-draft-files">
+          <span aria-hidden>📎</span>{' '}
+          {t('schedules.draft.files', { count: files.length })}
+          {': '}
+          {files.map(f => f.file_name).join(', ')}
         </div>
       )}
       <div className="mt-3 flex items-center justify-between gap-3 flex-wrap">
