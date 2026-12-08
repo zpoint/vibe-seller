@@ -313,3 +313,70 @@ def test_a_file_from_the_chat_is_attached_and_a_run_reads_it(
     assert 'widget-917' in (run['result'] or ''), run['result']
     # Pause it: a live test leaves nothing that fires.
     client.post(f'{base}/api/schedules/{saved}/pause').raise_for_status()
+
+
+def _all_drafts(client: httpx.Client, task_id: str) -> list[dict]:
+    return [
+        json.loads(m['content'])
+        for m in _messages(client, task_id)
+        if m['role'] == 'schedule_draft'
+    ]
+
+
+def _save_draft(client: httpx.Client, task_id: str, draft: dict) -> str:
+    """What the prefilled form sends when the user presses Create."""
+    r = client.post(
+        f'{e2e_helpers.BASE_URL}/api/schedules',
+        json={
+            'title': draft['title'],
+            'description': draft['prompt'],
+            'store_id': draft['store_id'],
+            'schedule_type': 'days',
+            'schedule_time': '09:00',
+            'draft': {'task_id': task_id, 'draft_id': draft['draft_id']},
+        },
+    )
+    assert r.status_code == 201, r.text
+    return r.json()['id']
+
+
+def test_two_schedules_asked_at_once_come_one_after_the_other(
+    live_api: httpx.Client,
+):
+    """Asked for two schedules in one message, the agent drafts one, the
+    user saves it, and the next turn drafts the other: two schedules, no
+    draft lost to a second call in the same turn."""
+    client = live_api
+    base = e2e_helpers.BASE_URL
+    store = create_store(client, f'live-two-{int(time.time())}')
+    task = create_task(
+        client,
+        'Two daily checks',
+        description=(
+            'Make me two scheduled tasks, every day at 9am: one that checks '
+            "yesterday's orders across all stores, and one that checks "
+            f"yesterday's orders for the store {store['name']} only. Keep "
+            'them short.'
+        ),
+        plan_mode=False,
+    )
+    task_id = task['id']
+    _settled(client, task_id)
+    first = _all_drafts(client, task_id)
+    assert len(first) == 1, first
+    assert first[0]['status'] == 'open', first
+    saved = [_save_draft(client, task_id, first[0])]
+
+    _turn(client, task_id, 'Saved it. Go on.')
+    drafts = _all_drafts(client, task_id)
+    assert len(drafts) == 2, drafts
+    assert [d['status'] for d in drafts] == ['saved', 'open'], drafts
+    saved.append(_save_draft(client, task_id, drafts[1]))
+
+    scopes = sorted(
+        client.get(f'{base}/api/schedules/{sid}').json()['store_id'] or ''
+        for sid in saved
+    )
+    assert scopes == sorted(['', store['id']]), scopes
+    for sid in saved:
+        client.post(f'{base}/api/schedules/{sid}/pause').raise_for_status()

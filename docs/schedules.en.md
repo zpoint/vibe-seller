@@ -84,6 +84,8 @@ Good to know:
   all.
 - **A newer draft**: if the AI drafts again, the older card says **Replaced by a
   newer draft below**. Use the newer one.
+- **One at a time**: asked for several schedules, the AI drafts the first; once
+  you save or close its form, say so and it drafts the next.
 - **Created once**: one draft makes at most one schedule. Clicking **Create**
   again for a draft that was already saved tells you so, with **View the
   schedule**.
