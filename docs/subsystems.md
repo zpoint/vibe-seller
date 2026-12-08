@@ -55,7 +55,10 @@ Auto / Review switch — the same `ModeSwitch` as a task's footer —
   schedule **waits for a human to approve it** (the web UI, or an
   external agent acting for the owner over `/api/mcp`), and every fire
   runs the approved plan. The server never approves a plan itself, and
-  the wait never expires.
+  the wait never expires. Waiting holds no agent slot: the planner has
+  ended once it proposed. (A task's own plan waiting for Confirm is the
+  bounded one — `VIBE_PLAN_REVIEW_TIMEOUT_S`, see "What holds an agent
+  slot" below.)
 
 `PlanStatus` (`app/plan_states.py`) tracks a review schedule:
 
