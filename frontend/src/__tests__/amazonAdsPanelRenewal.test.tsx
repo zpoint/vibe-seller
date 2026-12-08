@@ -290,6 +290,24 @@ describe('AmazonAdsPanel renewal', () => {
     })
   })
 
+  it('opens the authorization right under the store being authorized', async () => {
+    answer.stores = [unauthorized('s2', 'Shop B'), row('s1', 'Shop A'), unauthorized('s3', 'Shop C')]
+    renderPanel()
+    await mint('s2')
+    const own = screen.getByTestId('ads-auth-link').closest('tr')?.previousElementSibling
+    expect(own?.id).toBe('ads-store-s2')
+  })
+
+  it('says a failure under the store it happened to', async () => {
+    answer.stores = [unauthorized('s2', 'Shop B'), row('s1', 'Shop A')]
+    renderPanel()
+    await mint('s2')
+    answer.stores = [{ ...unauthorized('s2', 'Shop B'), last_consent: { result: 'no_profiles', at: iso(0.001) } }, row('s1', 'Shop A')]
+    await look()
+    const own = (await screen.findByTestId('ads-check-note')).closest('tr')?.previousElementSibling
+    expect(own?.id).toBe('ads-store-s2')
+  })
+
   it('starts the store\'s authorization when Settings opens at its row', async () => {
     window.location.hash = '#ads-store-s1'
     renderPanel()

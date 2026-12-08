@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { Fragment, useState, useEffect, useRef, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../api'
 import { LONG_TIMEOUT_MS } from '../../lib/requestDeadline'
@@ -149,7 +149,7 @@ export function AmazonAdsPanel() {
   const [tab, setTab] = useState<TabStatus>('idle')
   /** A consent that ended without binding: said under the table, and the
    *  store's own button starts again. */
-  const [failed, setFailed] = useState<'noAdPermission' | 'consentFailed' | null>(null)
+  const [failed, setFailed] = useState<{ storeId: string; note: 'noAdPermission' | 'consentFailed' } | null>(null)
   const [done, setDone] = useState<{ storeId: string; store: string; markets: string } | null>(null)
 
   /** Copy to the clipboard, falling back to a selected-text copy when the
@@ -197,7 +197,7 @@ export function AmazonAdsPanel() {
       setMessage(t('ads.authorizedDone', { store: current.store, markets }))
       setDone({ storeId: current.storeId, store: current.store, markets })
     } else {
-      setFailed(outcome.note)
+      setFailed({ storeId: current.storeId, note: outcome.note })
     }
   }, [t])
 
@@ -362,6 +362,110 @@ export function AmazonAdsPanel() {
     return acc
   }, {})
 
+  /** The authorization in progress, shown right under its store's row. */
+  const linkSection = (link: Link) => (
+      <section
+        data-testid="ads-auth-link"
+        className="space-y-2 rounded border p-3"
+      >
+        <h4 className="text-sm font-semibold">
+          {t('ads.authorizeStore', { store: link.store })}
+        </h4>
+        {/* The one new step: open the link in the store's own browser.
+            Everything below it is the copied-link path, unchanged. */}
+        <div>
+          <button
+            data-testid="ads-open-browser"
+            disabled={tab === 'opening'}
+            onClick={openBrowser}
+            className={
+              tab === 'idle'
+                ? 'rounded bg-indigo-600 px-3 py-1.5 text-xs text-white hover:bg-indigo-700 cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50'
+                : 'rounded border border-indigo-600 bg-white px-3 py-1.5 text-xs text-indigo-600 hover:bg-indigo-50 cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50'
+            }
+          >
+            {openLabel}
+          </button>
+        </div>
+        {tabLine && (
+          <p
+            data-testid="ads-tab-status"
+            data-status={tab}
+            className={
+              tab === 'failed'
+                ? 'rounded border border-amber-200 bg-amber-50 px-2 py-1 text-xs text-amber-900'
+                : 'rounded border border-sky-200 bg-sky-50 px-2 py-1 text-xs text-sky-900'
+            }
+          >
+            {tabLine}
+          </p>
+        )}
+        {!copied && (
+          <p className="text-xs">
+            {link.open_in === 'ziniao'
+              ? t('ads.openInZiniao')
+              : t('ads.openHere')}
+          </p>
+        )}
+        {/* Its own line, in red: a wrong-account authorization looks like
+            a success and files another seller's spend under this store,
+            so it must not read as a footnote. */}
+        <p data-testid="ads-wrong-account" className="text-xs font-medium text-red-600">
+          {link.open_in === 'ziniao'
+            ? t('ads.wrongAccountZiniao')
+            : t('ads.wrongAccountHere')}
+        </p>
+        <div className="flex gap-2">
+          <input
+            data-testid="ads-auth-url"
+            readOnly
+            className="min-w-0 flex-1 rounded border px-2 py-1 font-mono text-xs"
+            value={link.url}
+            onFocus={e => e.currentTarget.select()}
+          />
+          <button
+            data-testid="ads-copy-url"
+            onClick={async () => setCopied(await copyText(link.url))}
+            className="shrink-0 cursor-pointer rounded bg-indigo-600 px-3 py-1 text-xs text-white transition-colors hover:bg-indigo-700"
+          >
+            {copied ? t('ads.copied') : t('ads.copy')}
+          </button>
+        </div>
+        {copied && (
+          <p data-testid="ads-copied-note" className="text-xs text-green-700">
+            {t('ads.copiedNote')}
+          </p>
+        )}
+        <p className="text-xs text-muted-foreground">
+          {t('ads.linkExpires', { minutes: Math.round(link.expires_in / 60) })}
+        </p>
+        {/* Ziniao blocks the consent page's domain until it is
+            allowlisted; the docs say how to get that done. */}
+        {link.open_in === 'ziniao' && (
+          <p data-testid="ads-ziniao-blocked" className="flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
+            {t('ads.ziniaoBlocked')}
+            <DocsHelpLink topic="adsZiniaoBlocked" />
+          </p>
+        )}
+        <button
+          data-testid="ads-recheck"
+          disabled={busy}
+          onClick={confirmAuthorized}
+          className="rounded bg-indigo-600 px-3 py-1.5 text-xs text-white hover:bg-indigo-700 cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {busy ? t('ads.checking') : t('ads.recheck')}
+        </button>
+        {checkNote && (
+          <div className="space-y-1">
+            <p data-testid="ads-check-note" className="text-xs font-medium text-red-600">
+              {t(`ads.${checkNote}`)}
+            </p>
+            <DocsHelpLink topic="adsNotYetAuthorized" />
+          </div>
+        )}
+      </section>
+  )
+
   const tabLine =
     tab === 'opening' ? t('ads.tab.opening')
     : tab === 'opened' || tab === 'login' || tab === 'consent' ? t('ads.tab.opened')
@@ -419,7 +523,8 @@ export function AmazonAdsPanel() {
                     .filter(Boolean)
                   const urgent = info?.state === 'expiring' || lapsed
                   return (
-                    <tr key={localId} id={adsStoreAnchor(localId)} className="border-t align-top">
+                    <Fragment key={localId}>
+                    <tr id={adsStoreAnchor(localId)} className="border-t align-top">
                       <td className="py-2">{rows[0].name}</td>
                       <td
                         data-testid={`ads-markets-${localId}`}
@@ -455,16 +560,26 @@ export function AmazonAdsPanel() {
                         </button>
                       </td>
                     </tr>
+                    {link?.storeId === localId && (
+                      <tr>
+                        <td colSpan={4} className="pb-3">{linkSection(link)}</td>
+                      </tr>
+                    )}
+                    {failed?.storeId === localId && (
+                      <tr>
+                        <td colSpan={4} className="pb-2">
+                          <p data-testid="ads-check-note" className="text-xs font-medium text-red-600">
+                            {t(`ads.${failed.note}`)}
+                          </p>
+                        </td>
+                      </tr>
+                    )}
+                    </Fragment>
                   )
                 })}
               </tbody>
             </table>
           </div>
-          {failed && (
-            <p data-testid="ads-check-note" className="text-xs font-medium text-red-600">
-              {t(`ads.${failed}`)}
-            </p>
-          )}
         </section>
       )}
 
@@ -502,108 +617,6 @@ export function AmazonAdsPanel() {
         </section>
       )}
 
-      {link && (
-        <section
-          data-testid="ads-auth-link"
-          className="space-y-2 rounded border p-3"
-        >
-          <h4 className="text-sm font-semibold">
-            {t('ads.authorizeStore', { store: link.store })}
-          </h4>
-          {/* The one new step: open the link in the store's own browser.
-              Everything below it is the copied-link path, unchanged. */}
-          <div>
-            <button
-              data-testid="ads-open-browser"
-              disabled={tab === 'opening'}
-              onClick={openBrowser}
-              className={
-                tab === 'idle'
-                  ? 'rounded bg-indigo-600 px-3 py-1.5 text-xs text-white hover:bg-indigo-700 cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50'
-                  : 'rounded border border-indigo-600 bg-white px-3 py-1.5 text-xs text-indigo-600 hover:bg-indigo-50 cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50'
-              }
-            >
-              {openLabel}
-            </button>
-          </div>
-          {tabLine && (
-            <p
-              data-testid="ads-tab-status"
-              data-status={tab}
-              className={
-                tab === 'failed'
-                  ? 'rounded border border-amber-200 bg-amber-50 px-2 py-1 text-xs text-amber-900'
-                  : 'rounded border border-sky-200 bg-sky-50 px-2 py-1 text-xs text-sky-900'
-              }
-            >
-              {tabLine}
-            </p>
-          )}
-          {!copied && (
-            <p className="text-xs">
-              {link.open_in === 'ziniao'
-                ? t('ads.openInZiniao')
-                : t('ads.openHere')}
-            </p>
-          )}
-          {/* Its own line, in red: a wrong-account authorization looks like
-              a success and files another seller's spend under this store,
-              so it must not read as a footnote. */}
-          <p data-testid="ads-wrong-account" className="text-xs font-medium text-red-600">
-            {link.open_in === 'ziniao'
-              ? t('ads.wrongAccountZiniao')
-              : t('ads.wrongAccountHere')}
-          </p>
-          <div className="flex gap-2">
-            <input
-              data-testid="ads-auth-url"
-              readOnly
-              className="min-w-0 flex-1 rounded border px-2 py-1 font-mono text-xs"
-              value={link.url}
-              onFocus={e => e.currentTarget.select()}
-            />
-            <button
-              data-testid="ads-copy-url"
-              onClick={async () => setCopied(await copyText(link.url))}
-              className="shrink-0 cursor-pointer rounded bg-indigo-600 px-3 py-1 text-xs text-white transition-colors hover:bg-indigo-700"
-            >
-              {copied ? t('ads.copied') : t('ads.copy')}
-            </button>
-          </div>
-          {copied && (
-            <p data-testid="ads-copied-note" className="text-xs text-green-700">
-              {t('ads.copiedNote')}
-            </p>
-          )}
-          <p className="text-xs text-muted-foreground">
-            {t('ads.linkExpires', { minutes: Math.round(link.expires_in / 60) })}
-          </p>
-          {/* Ziniao blocks the consent page's domain until it is
-              allowlisted; the docs say how to get that done. */}
-          {link.open_in === 'ziniao' && (
-            <p data-testid="ads-ziniao-blocked" className="flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
-              {t('ads.ziniaoBlocked')}
-              <DocsHelpLink topic="adsZiniaoBlocked" />
-            </p>
-          )}
-          <button
-            data-testid="ads-recheck"
-            disabled={busy}
-            onClick={confirmAuthorized}
-            className="rounded bg-indigo-600 px-3 py-1.5 text-xs text-white hover:bg-indigo-700 cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {busy ? t('ads.checking') : t('ads.recheck')}
-          </button>
-          {checkNote && (
-            <div className="space-y-1">
-              <p data-testid="ads-check-note" className="text-xs font-medium text-red-600">
-                {t(`ads.${checkNote}`)}
-              </p>
-              <DocsHelpLink topic="adsNotYetAuthorized" />
-            </div>
-          )}
-        </section>
-      )}
 
       {error && (
         <div>
