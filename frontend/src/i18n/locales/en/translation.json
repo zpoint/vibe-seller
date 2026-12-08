@@ -948,9 +948,9 @@
   "ads": {
     "title": "Vibe Seller Ads API",
     "blurb": "Once authorized, the AI changes your ads directly through the Amazon Ads API instead of clicking through a browser — faster and steadier for bulk changes. Amazon stores only for now.",
-    "step1": "Click Authorize next to a store and copy the link",
-    "step2": "Open it in Ziniao (or that store's browser), sign in to Amazon Seller Central and approve",
-    "step3": "Come back to this page and click Done authorizing",
+    "step1": "Click Authorize next to a store — the link is copied for you",
+    "step2": "Click Open the browser to authorize, then sign in to Amazon as that store's seller and approve",
+    "step3": "Come back to this page; the result shows up on its own",
     "stores": "Stores",
     "notAuthorized": "Not authorized",
     "authorize": "Authorize",
