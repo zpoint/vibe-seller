@@ -13,6 +13,7 @@ from websockets.asyncio.server import ServerConnection
 
 from app.browser.cdp_mux_types import (
     DUPLICATE_CLIENT_CLOSE_CODE,
+    HOLD_FRONT,
     ClientState,
     RequestMapping,
     short_cid,
@@ -195,6 +196,13 @@ class _RoutingMixin:
                 code,
                 reason or '(none)',
             )
+            hold = self._front_hold
+            if (
+                hold
+                and hold[0] == client_id
+                and self._clients.get(client_id) in (None, client)
+            ):
+                self._release_front('its client left')
             # Pass our own ClientState: if a newer connection claimed
             # this id while we were unwinding, it — not us — owns the
             # targets now, and cleaning up here would close its tabs.
@@ -224,6 +232,12 @@ class _RoutingMixin:
         # --- Intercept Browser.close ---
         if method == 'Browser.close':
             await self._handle_browser_close(client_id, msg)
+            return
+
+        if method == HOLD_FRONT:
+            await self._hold_front(client_id, msg)
+            return
+        if await self._kept_behind(client_id, msg):
             return
 
         # --- The download pin is IMMORTAL: answer locally, never forward ---
@@ -324,6 +338,80 @@ class _RoutingMixin:
             msg['id'] = global_id
 
         await self._send_upstream(msg)
+
+    # ------------------------------------------------------------------
+    # The front hold: one tab a person has to look at stays in front
+    # ------------------------------------------------------------------
+
+    async def _answer_locally(
+        self, client_id: str, msg: dict, result: dict
+    ) -> None:
+        if msg.get('id') is None:
+            return
+        answer: dict[str, Any] = {'id': msg['id'], 'result': result}
+        if msg.get('sessionId'):
+            answer['sessionId'] = msg['sessionId']
+        client = self._clients.get(client_id)
+        if client:
+            await self._send_client(client, answer)
+
+    async def _hold_front(self, client_id: str, msg: dict) -> None:
+        """Keep *client_id*'s tab in front until it closes or the client
+        leaves (a consent page a person must see while tasks work)."""
+        target_id = msg.get('params', {}).get('targetId', '')
+        if self._target_to_client.get(target_id) != client_id:
+            await self._send_client_error(
+                client_id,
+                msg.get('id'),
+                msg.get('sessionId'),
+                'holdFront needs a tab this client owns',
+            )
+            return
+        self._front_hold = (client_id, target_id)
+        logger.info(
+            'CDPMuxProxy: client %s holds the front with %s',
+            short_cid(client_id),
+            target_id[:16],
+        )
+        await self._answer_locally(client_id, msg, {})
+
+    def _release_front(self, why: str) -> None:
+        if self._front_hold:
+            logger.info(
+                'CDPMuxProxy: front hold by %s released (%s)',
+                short_cid(self._front_hold[0]),
+                why,
+            )
+        self._front_hold = None
+
+    async def _kept_behind(self, client_id: str, msg: dict) -> bool:
+        """While a tab holds the front, another client cannot raise one.
+
+        Bringing a tab forward is answered as done but not carried out,
+        and a new tab opens in the background: the task keeps working on
+        its tab (nothing it drives needs the tab in front), the person
+        keeps the page they were handed. Returns True when answered.
+        """
+        hold = self._front_hold
+        if not hold or hold[0] == client_id:
+            return False
+        method = msg.get('method', '')
+        params = msg.get('params') or {}
+        if method == 'Target.createTarget':
+            msg['params'] = {**params, 'background': True}
+            return False
+        if method == 'Page.bringToFront' or (
+            method == 'Target.activateTarget'
+            and params.get('targetId') != hold[1]
+        ):
+            logger.info(
+                'CDPMuxProxy: %s from %s kept behind the held tab',
+                method,
+                short_cid(client_id),
+            )
+            await self._answer_locally(client_id, msg, {})
+            return True
+        return False
 
     async def _handle_browser_close(self, client_id: str, msg: dict) -> None:
         """Intercept Browser.close: clean up client, don't close."""
@@ -633,6 +721,8 @@ class _RoutingMixin:
             else 'none',
         )
 
+        if self._front_hold and self._front_hold[1] == target_id:
+            self._release_front('its tab closed')
         owner_id = self._target_to_client.pop(target_id, None)
         self._pending_attached.pop(target_id, None)
         self._pending_created.pop(target_id, None)

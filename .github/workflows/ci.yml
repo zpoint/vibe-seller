@@ -384,6 +384,17 @@ jobs:
           tests/e2e/test_task_mode_switch.py
           tests/e2e/test_schedule_draft_mock.py
 
+      - name: Run headed store browser E2E tests
+        # Which tab a store's browser shows needs a real window: the
+        # module owns its server and launches store Chromes headed, on a
+        # virtual display.
+        timeout-minutes: 5
+        env:
+          MOCK_CLI: tests/e2e/mock_cli.py
+        run: >
+          xvfb-run -a uv run pytest --e2e -v --log-cli-level=INFO
+          tests/e2e/test_ads_consent_tab_mock.py
+
       - name: Stop mock CLI server
         if: always()
         run: |

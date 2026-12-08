@@ -1080,6 +1080,48 @@ def run_store_browser_start():
     emit_result(final)
 
 
+# ``[[MOCK_BROWSE_LOOP:<seconds>]]``: a task busy in the store's browser
+# for that long: its own tab, moved to a page every couple of seconds
+# and raised with ``activate_tab`` each time, as the browser skill tells
+# an agent to. What another tab opened in the same browser meanwhile
+# (the ads consent tab) has to live beside.
+BROWSE_LOOP_RE = re.compile(r'\[\[MOCK_BROWSE_LOOP:(\d+)\]\]')
+_BROWSE_LOOP_CODE = """
+import time
+end = time.time() + {seconds}
+page = 'data:text/html,<title>task page {{}}</title>task page'
+tid = new_tab(page.format(1))
+activate_tab(tid)
+n = 1
+while time.time() < end:
+    time.sleep(2)
+    n += 1
+    goto_url(page.format(n))
+    activate_tab(tid)
+print('browsed', n, 'pages')
+"""
+
+
+def run_browse_loop(seconds: int):
+    import subprocess
+
+    emit_system()
+    time.sleep(DELAY)
+    browser_use = _resolve_browser_use()
+    # The wrapper takes Python on stdin (the heredoc form) only.
+    proc = subprocess.run(
+        [browser_use],
+        input=_BROWSE_LOOP_CODE.format(seconds=seconds),
+        capture_output=True,
+        text=True,
+        timeout=seconds + 120,
+        encoding='utf-8',
+    )
+    out = ((proc.stdout or '') + (proc.stderr or '')).strip()[-300:]
+    emit_text(out)
+    emit_result(out)
+
+
 def read_initial_prompt(max_lines: int = 10) -> str:
     """Read the first stream-json ``user`` message from stdin and
     return its text. Skips the SDK initialize control_request and any
@@ -2193,6 +2235,8 @@ if __name__ == '__main__':
         run_echo_turn(prompt)
     elif READ_UPLOADS_MARKER in prompt:
         run_read_uploads()
+    elif loop := BROWSE_LOOP_RE.findall(prompt):
+        run_browse_loop(int(loop[-1]))
     elif slow := SLOW_RE.findall(prompt):
         run_slow(int(slow[-1]))
     elif DRAFT_SCHEDULE_MARKER in prompt:

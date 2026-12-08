@@ -337,8 +337,9 @@ class TestTheConsentTab:
 
         assert opened.json() == {'status': 'opened'}
         assert proxy.url == link
-        assert proxy.commands[:2] == [
+        assert proxy.commands[:3] == [
             'Target.createTarget',
+            'VibeMux.holdFront',
             'Target.activateTarget',
         ]
         assert proxy.client_paths == [f'/ads-consent-{a}']

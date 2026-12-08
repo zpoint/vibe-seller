@@ -868,7 +868,9 @@ not `authorized`).
   task would) and the waiting link is opened over the store's CDP proxy
   by a client of its own (`ads-consent-<store id>`): `createTarget`, then
   `activateTarget`. The proxy keeps clients' tabs apart, so a running
-  task is undisturbed. The connection is held for the link's lifetime —
+  task is undisturbed; and the tab holds the front (`VibeMux.holdFront`,
+  [docs/browser.md](browser.md#cdp_mux_proxypy--multi-client-cdp-proxy-primary)),
+  so a task working in the same window cannot bury it. The connection is held for the link's lifetime —
   the proxy would close a departed client's tabs, and a task's tab
   recovery closes unowned ones — and reads the tab's address every
   `WATCH_SECONDS` (`ads_consent` events). Opening again brings the same

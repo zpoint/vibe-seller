@@ -13,6 +13,12 @@ from websockets.asyncio.server import ServerConnection
 # proxy from the mixin it is built from would be circular.
 DUPLICATE_CLIENT_CLOSE_CODE = 4409
 
+# The proxy's own command (never forwarded): ``{targetId}`` — keep this
+# client's tab in front. Until the tab closes or its client leaves,
+# every other client's request to bring a tab forward is answered as
+# done but not carried out, and its new tabs open in the background.
+HOLD_FRONT = 'VibeMux.holdFront'
+
 
 class UpstreamIdentityMismatch(Exception):
     """The upstream endpoint answers, but with a DIFFERENT browser.
