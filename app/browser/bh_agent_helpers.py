@@ -29,18 +29,29 @@ import time
 
 from browser_harness import helpers as _bh
 
+#: The harness helpers this module wraps or calls. If a harness release
+#: renamed one, the overrides are dropped at the end of this file and
+#: the harness runs with its own helpers: an exception here would break
+#: every heredoc, since the harness loads this file inside its own
+#: ``helpers`` import.
+_WRAPS = ('click_at_xy', 'press_key', 'wait_for_load', 'drain_events')
+_CALLS = ('js', 'cdp')
+_COMPATIBLE = all(
+    callable(getattr(_bh, name, None)) for name in _WRAPS + _CALLS
+)
+
 # The harness's own versions, captured BEFORE the loader replaces the
 # public names in its module with the ones below (which would make a
 # call through ``_bh`` recurse).
-_harness_click_at_xy = _bh.click_at_xy
-_harness_press_key = _bh.press_key
-_harness_wait_for_load = _bh.wait_for_load
-_harness_drain_events = _bh.drain_events
+_harness_click_at_xy = getattr(_bh, 'click_at_xy', None)
+_harness_press_key = getattr(_bh, 'press_key', None)
+_harness_wait_for_load = getattr(_bh, 'wait_for_load', None)
+_harness_drain_events = getattr(_bh, 'drain_events', None)
 
 #: How long a marked page may stay put before the click counts as one
 #: that did not navigate. A navigation's ``beforeunload`` fires within
 #: milliseconds of the click.
-SETTLE_SECONDS = 0.5
+_SETTLE_SECONDS = 0.5
 
 _POLL_SECONDS = 0.05
 
@@ -134,7 +145,7 @@ def wait_for_load(timeout=15.0):
     armed, _marked = _marked, False
     state = _state()
     if armed and state == 'stay':
-        settle = min(deadline, time.time() + SETTLE_SECONDS)
+        settle = min(deadline, time.time() + _SETTLE_SECONDS)
         while state == 'stay' and time.time() < settle:
             time.sleep(_POLL_SECONDS)
             state = _state()
@@ -155,3 +166,8 @@ def wait_for_load(timeout=15.0):
     return _harness_wait_for_load(
         timeout=max(_POLL_SECONDS * 2, deadline - time.time())
     )
+
+
+if not _COMPATIBLE:
+    # Leave the harness exactly as it ships (see _WRAPS).
+    del click_at_xy, press_key, wait_for_load, drain_events

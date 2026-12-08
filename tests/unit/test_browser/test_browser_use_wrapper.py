@@ -11,6 +11,8 @@ Generates wrapper scripts to a tmp dir and verifies the 0.13 contract:
 - Concurrent stores get separate isolated wrappers
 """
 
+import ast
+import importlib.util
 import os
 from pathlib import Path
 import re
@@ -988,3 +990,62 @@ class TestAgentHelpers:
         installed.write_bytes(b'# older release\n')
         _generate_web_wrapper(tmp_path)
         assert installed.read_bytes() == source
+
+
+def _defs(source: str) -> dict[str, list[str]]:
+    """Top-level function names → their positional parameter names."""
+    return {
+        node.name: [arg.arg for arg in node.args.args]
+        for node in ast.parse(source).body
+        if isinstance(node, ast.FunctionDef)
+    }
+
+
+@pytest.mark.unit
+class TestAgentHelpersFitTheHarness:
+    """The helpers replace browser-harness's own BY NAME, so they must
+    keep fitting the installed harness. Read as source, never imported
+    (importing the harness creates its directories under the real
+    home)."""
+
+    def _ours(self) -> str:
+        path = Path(wrapper_files.__file__).with_name('bh_agent_helpers.py')
+        return path.read_text(encoding='utf-8')
+
+    def test_every_override_keeps_the_harness_signature(self):
+        spec = importlib.util.find_spec('browser_harness.helpers')
+        assert spec and spec.origin, 'browser-harness is not installed'
+        harness = _defs(Path(spec.origin).read_text(encoding='utf-8'))
+        ours = _defs(self._ours())
+        overrides = [name for name in ours if not name.startswith('_')]
+        assert set(overrides) == {
+            'click_at_xy',
+            'press_key',
+            'wait_for_load',
+            'drain_events',
+        }
+        for name in overrides:
+            assert name in harness, f'the harness has no {name} any more'
+            assert ours[name] == harness[name], (name, harness[name])
+
+    def test_nothing_else_reaches_the_agents_namespace(self):
+        """The harness copies every public name into the heredoc's
+        globals: only the overrides (and the stdlib ``time`` the harness
+        itself imports) may be public."""
+        public = set()
+        for node in ast.parse(self._ours()).body:
+            if isinstance(node, ast.FunctionDef | ast.ClassDef):
+                public.add(node.name)
+            elif isinstance(node, ast.Assign):
+                public |= {
+                    t.id for t in node.targets if isinstance(t, ast.Name)
+                }
+            elif isinstance(node, ast.Import | ast.ImportFrom):
+                public |= {a.asname or a.name for a in node.names}
+        assert {n for n in public if not n.startswith('_')} == {
+            'click_at_xy',
+            'press_key',
+            'wait_for_load',
+            'drain_events',
+            'time',
+        }
