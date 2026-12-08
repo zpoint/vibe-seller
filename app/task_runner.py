@@ -7,7 +7,7 @@ import logging
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import knowledge_contract, vision
+from app import ads_notes_contract, knowledge_contract, vision
 from app.custom_mcp import load_prompt_servers, prompt_note
 from app.database import async_session
 from app.email.access import MailboxAccess, mailboxes_for
@@ -28,6 +28,7 @@ from app.prompts import (
     SCHEDULED_PRETASK_PROMPT,
     VISION_SETUP_BREADCRUMB,
     WAITING_INSTRUCTION_PROMPT,
+    ads_notes_retract_prompt,
     render_prompt,
 )
 from app.question_answers import expand_free_text_answers
@@ -163,10 +164,10 @@ async def build_system_extra(
         schedule and schedule.staleness_check == StalenessCheck.CATALOG
     )
     if is_catalog:
+        scope = cleanup_scope(task.store_id)
         async with async_session() as db:
-            reorg = await knowledge_contract.needs_cleanup(
-                db, cleanup_scope(task.store_id)
-            )
+            reorg = await knowledge_contract.needs_cleanup(db, scope)
+            ads_owed = await ads_notes_contract.owed(db, scope)
         if task.store_id is None:
             guidance = CATALOG_TIDY_PROMPT_L2
             recheck = await asyncio.to_thread(
@@ -184,6 +185,23 @@ async def build_system_extra(
         # goes (app/knowledge_contract.py).
         if reorg:
             guidance += CATALOG_REORG_PROMPT
+        elif ads_owed:
+            # The ads skill moved and this scope owes the constrained
+            # retraction pass (app/ads_notes_contract.py) — in place of
+            # the tidy, because the pass guarantees that everything it
+            # does not retract stays byte-identical, and a run told to
+            # tidy at the same time could not keep that promise. The
+            # tidy runs the next night, once the debt is cleared.
+            entries = await asyncio.to_thread(
+                ads_notes_contract.retractions_text
+            )
+            if entries:
+                tier = (
+                    'knowledge/ (knowledge/project/ is shipped read-only)'
+                    if task.store_id is None
+                    else f'stores/{store.slug}/'
+                )
+                guidance = ads_notes_retract_prompt(tier, entries)
     else:
         guidance = ''
     base = base.replace('{workspace_guidance}', guidance)

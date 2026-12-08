@@ -24,7 +24,7 @@ import uuid
 
 from sqlalchemy import select
 
-from app import knowledge_contract
+from app import ads_notes_contract, knowledge_contract
 from app.ai import ai_readiness
 from app.ai.profiles import resolve_schedule_profile
 from app.config import DEFAULT_USER_ID
@@ -429,6 +429,13 @@ async def _run_l2_phase(
     if not l2_stale:
         async with async_session() as db:
             l2_stale = await knowledge_contract.needs_cleanup(
+                db, knowledge_contract.L2_SCOPE
+            )
+    if not l2_stale:
+        # The ads skill moved and knowledge/ still owes its retraction
+        # pass (app/ads_notes_contract.py).
+        async with async_session() as db:
+            l2_stale = await ads_notes_contract.owed(
                 db, knowledge_contract.L2_SCOPE
             )
     if not l2_stale:

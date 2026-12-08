@@ -2,7 +2,7 @@ import asyncio
 from datetime import UTC, datetime
 import logging
 
-from app import knowledge_contract
+from app import ads_notes_contract, knowledge_contract
 from app.ai.claude_backend_manager import agent_manager
 from app.ai.profiles import DEFAULT_PROFILE_ID
 from app.ai.turn_hold_budget import reset_ledger
@@ -69,6 +69,10 @@ async def auto_run_task(task_id: str, store: Store | None):
     # (store slug or None, l2, l3): rotated once the slot is taken.
     catalog_rotation: tuple[str | None, bool, bool] | None = None
     cleanup_pending: str | None = None
+    # The ads-notes retraction pass this scope owes, if any
+    # (app/ads_notes_contract.py) — same lifetime as cleanup_pending.
+    ads_pending: str | None = None
+    ads_snapshot: dict[str, str] | None = None
     schedule: Schedule | None = None
     try:
         # Check task wasn't cancelled while queued.  Also load the
@@ -115,15 +119,25 @@ async def auto_run_task(task_id: str, store: Store | None):
         ):
             # A scope still owing the one-time knowledge cleanup runs
             # even when its catalog is current (app/knowledge_contract).
+            scope = cleanup_scope(task.store_id)
             async with async_session() as db:
-                if await knowledge_contract.needs_cleanup(
-                    db, cleanup_scope(task.store_id)
-                ):
-                    cleanup_pending = cleanup_scope(task.store_id)
+                if await knowledge_contract.needs_cleanup(db, scope):
+                    cleanup_pending = scope
+                if await ads_notes_contract.owed(db, scope):
+                    ads_pending = scope
+            if ads_pending is not None:
+                # The byte-identical guarantee is checked, not promised:
+                # the tier as it stands now is the yardstick the
+                # completed pass is diffed against (app/ads_notes_contract).
+                ads_snapshot = await asyncio.to_thread(
+                    ads_notes_contract.snapshot_tier,
+                    store.slug if store else None,
+                )
             if task.store_id is None:
                 # L2: global catalog only
                 l2_stale, _ = knowledge_sync.catalog_needs_update(None)
                 l2_stale = l2_stale or cleanup_pending is not None
+                l2_stale = l2_stale or ads_pending is not None
                 if not l2_stale:
                     async with async_session() as db:
                         task = await db.get(Task, task_id)
@@ -149,6 +163,7 @@ async def auto_run_task(task_id: str, store: Store | None):
                     store_slug,
                 )
                 l3_stale = l3_stale or cleanup_pending is not None
+                l3_stale = l3_stale or ads_pending is not None
                 if not l3_stale:
                     async with async_session() as db:
                         task = await db.get(Task, task_id)
@@ -397,6 +412,61 @@ async def auto_run_task(task_id: str, store: Store | None):
                     task_id,
                     exc_info=True,
                 )
+        if ads_pending is not None:
+            # Same rule as the knowledge cleanup: recorded only on
+            # COMPLETED, so a failed run leaves the scope owing its
+            # ads-notes retraction pass and the next catalog sync
+            # retries it. And the pass is only accepted when the guard
+            # finds no changed line a retraction entry fails to account
+            # for — otherwise the tier rolls back to its snapshot and
+            # the scope stays owing, with the refused lines logged.
+            slug = store.slug if store else None
+            try:
+                violations: list[str] = []
+                completed = False
+                async with async_session() as db_ads:
+                    t = await db_ads.get(Task, task_id)
+                    completed = bool(t and t.status == TaskStatus.COMPLETED)
+                    if completed:
+                        if ads_snapshot is not None:
+                            violations = await asyncio.to_thread(
+                                ads_notes_contract.guard_violations,
+                                ads_snapshot,
+                                slug,
+                            )
+                        if not violations:
+                            await ads_notes_contract.mark_cleaned(
+                                db_ads, ads_pending
+                            )
+                            await db_ads.commit()
+                if not completed:
+                    # A failed run may have edited files halfway: the
+                    # scope stays owing and the tier goes back to its
+                    # snapshot, same as the catalog rotation does.
+                    await asyncio.to_thread(
+                        ads_notes_contract.restore_tier,
+                        ads_snapshot,
+                        slug,
+                    )
+                elif violations:
+                    await asyncio.to_thread(
+                        ads_notes_contract.restore_tier,
+                        ads_snapshot,
+                        slug,
+                    )
+                    logger.warning(
+                        'Ads-notes retraction pass for %s changed lines '
+                        'no retraction entry accounts for; tier restored, '
+                        'scope stays owing. Refused: %s',
+                        ads_pending,
+                        '; '.join(violations[:10]),
+                    )
+            except Exception:
+                logger.warning(
+                    'Recording ads-notes cleanup failed for %s',
+                    task_id,
+                    exc_info=True,
+                )
         if catalog_backups:
             try:
                 async with async_session() as db_cat:
@@ -468,13 +538,17 @@ async def _reconcile_catalog_index(
         # store whose run is still going has its catalog moved aside
         # and is skipped — its own run reconciles when it ends.
         others = await asyncio.to_thread(
-            lambda: sorted(
-                p.name
-                for p in (root / 'stores').iterdir()
-                if p.is_dir() and p.name != slug and (p / 'CATALOG.md').exists()
+            lambda: (
+                sorted(
+                    p.name
+                    for p in (root / 'stores').iterdir()
+                    if p.is_dir()
+                    and p.name != slug
+                    and (p / 'CATALOG.md').exists()
+                )
+                if (root / 'stores').is_dir()
+                else []
             )
-            if (root / 'stores').is_dir()
-            else []
         )
         tiers = [None, slug, *others]
     for tier in tiers:

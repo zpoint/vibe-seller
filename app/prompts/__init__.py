@@ -137,6 +137,34 @@ CATALOG_REORG_PROMPT: str = (
 )
 
 
+# Replaces the tidy guidance for a scope that owes an ads-notes
+# retraction pass (app/ads_notes_contract.py): the run the ads skill's
+# version change queued. One job, stated exactly, because the pass
+# carries a guarantee the general tidy cannot — everything it does not
+# retract stays byte-identical.
+def ads_notes_retract_prompt(tier: str, entries: str) -> str:
+    return (
+        'You retract out-of-date ads-service notes, then rebuild this '
+        f"tier's catalog. This tier: {tier}. Do not launch subagents or "
+        'create skills.\n\n'
+        'The skill of the ads service was updated, and its retraction '
+        'list below names calls of that service that older notes may '
+        'wrongly say are broken, tell you to avoid, or to work around. '
+        "Read this tier's files and remove or correct ONLY a passage "
+        'that matches an entry: one that says such a call fails, must '
+        'not be called, or needs a workaround (a leading zero, '
+        'estimating the numbers from another call, going to a different '
+        'route). Where the entry says what is fixed, state that fact in '
+        'the corrected note. EVERY other passage stays exactly as it '
+        'is, byte for byte — this pass does not tidy, merge, move or '
+        'shorten anything else, and a file with no matching passage is '
+        'left untouched. List in your result each passage you retracted '
+        'or corrected.\n\n'
+        f'{entries}\n\n'
+        'Then build the catalog as the task describes.'
+    )
+
+
 # The result format both catalog sync prompts point to. One source so
 # the L2/L3 prompts and the server-side gate (catalog_validation)
 # cannot drift apart: the gate enforces exactly this table.

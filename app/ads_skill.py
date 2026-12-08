@@ -35,7 +35,11 @@ import time
 
 from sqlalchemy import select
 
-from app import ads_client
+# Mutual import with app.ads_notes_contract (it reads this module's
+# skill_dir): both modules touch each other's attributes only at call
+# time, never while importing, so the cycle resolves either way it is
+# entered.
+from app import ads_client, ads_notes_contract
 from app.database import async_session
 from app.models.app_settings import AppSettings
 from app.models.store import Store
@@ -119,6 +123,21 @@ async def sync_bundle(session, *, force: bool = False) -> dict:
     # call's header would keep matching the same old value and keep
     # asking for a refresh that already happened.
     _set_installed(version)
+
+    # A version that changed is exactly the moment notes written as
+    # workarounds for the old one go stale: every scope owes one
+    # retraction pass on its next catalog sync
+    # (app/ads_notes_contract.py).
+    try:
+        await ads_notes_contract.version_installed(session, version)
+        await session.commit()
+    except Exception:
+        # The bundle itself is installed and its version recorded; a
+        # failed bookkeeping write must not undo that. The scopes owe
+        # nothing until a later successful install names them.
+        logger.warning(
+            'recording ads-notes retraction scopes failed', exc_info=True
+        )
 
     if dropped:
         logger.warning(
