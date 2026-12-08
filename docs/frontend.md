@@ -40,7 +40,7 @@ src/
       PlanCard.tsx            # Plan card with confirm/request-changes buttons; full only while awaiting confirmation, else one expandable line; superseded versions are a thin marker
       MessageBubble.tsx       # Single agent or user message bubble (user attachments → AttachmentThumbs; answers to an agent's questions → AnswerBubble: each question, then its answer — a live answer is its own `answer` row, a parked one the user's resumed turn)
       AttachmentThumbs.tsx    # Thumbnails / PDF chips for a user message's `![name](url)` attachments
-      NoticeBanner.tsx        # Backend-authored transcript notice (role `notice`): images the model cannot see, environment preparation (env_downloading / env_partial)
+      NoticeBanner.tsx        # Backend-authored transcript notice (role `notice`): images the model cannot see, environment preparation (env_downloading / env_partial); `ads_auth` renders nothing here — AdsAuthTaskNote shows it under the task title, worded live from GET /api/ads/attention
       TaskStartCard.tsx       # Plan-mode opening message card (title, collapsible details, create-time attachments)
       ExecutionSeparator.tsx  # Visual divider between plan and execution phases
       ToolCallCard.tsx        # ActivityGroup: one summary line per run ("Read notes.md, called the Ads API 2 times"), a live label on the in-flight run ("Running …", "Waiting for your answer"), expanding to purpose-named rows + thoughts; ToolCallLine for a lone call

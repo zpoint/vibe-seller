@@ -33,7 +33,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import question_cards
+from app import ads_auth_notice, question_cards
 from app.ai import ad_declaration
 from app.ai.claude_backend_manager import agent_manager
 from app.ai.claude_backend_utils import get_next_seq
@@ -53,6 +53,7 @@ from app.models.ad_declaration import (
     KIND_EXECUTE,
     AdTaskDeclaration,
 )
+from app.models.store import Store
 from app.models.task import Task
 from app.models.task_message import TaskMessage
 from app.models.user import User
@@ -212,6 +213,13 @@ async def declare_ad_task(
         outcome,
         approved_count=None if approved is None else len(approved),
     )
+    # Ad work has started: a store whose API authorization is ending says
+    # so on the task, once (app/ads_auth_notice.py).
+    task = await db.get(Task, task_id)
+    if task is not None and task.store_id:
+        await ads_auth_notice.maybe(
+            db, task_id, await db.get(Store, task.store_id)
+        )
     return out
 
 

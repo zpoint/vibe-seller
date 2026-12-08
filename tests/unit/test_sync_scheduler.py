@@ -139,6 +139,7 @@ async def test_plugin_sync_jobs_are_registered_alongside_core(
         'skills',
         'knowledge',
         'ads_skill',
+        'ads_auth',
         'presets',
         'vision_catalog',
         'model_pricing',
@@ -624,6 +625,8 @@ GITHUB_MAIN_JOBS = {'skills', 'knowledge', 'presets', 'vision_catalog'}
 EXTERNAL_JOBS = {
     'model_pricing',
     'ads_skill',
+    # Re-reads the stores' Amazon Ads authorization from the ads service.
+    'ads_auth',
     'vision_catalog',
     'workplace_clis',
 }

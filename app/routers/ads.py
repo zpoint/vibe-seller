@@ -26,7 +26,17 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from app import ads_client, ads_path_guard, ads_skill, telemetry
+from app import (
+    ads_auth_notice,
+    ads_auth_state,
+    ads_client,
+    ads_consent,
+    ads_consent_tab,
+    ads_path_guard,
+    ads_skill,
+    ads_stores,
+    telemetry,
+)
 from app.ai.ad_scope_access import ads_call_refusal
 from app.auth import get_current_user, require_admin
 from app.browser.base import is_antidetect
@@ -35,8 +45,6 @@ from app.database import get_db
 from app.models.store import Store
 from app.models.task import Task
 from app.models.user import User
-from app.sync import jobs as sync_jobs
-from app.sync.scheduler import REASON_EVENT, sync_scheduler
 from app.telemetry_events import TelemetryEvent
 
 logger = logging.getLogger(__name__)
@@ -58,29 +66,16 @@ async def sync_stores(
     domain and nothing calls back here, so this is how a deployment finds
     out that a store became authorized.
     """
-    before = {st.id: st.ads_authorized for st in await _all_stores(db)}
     try:
-        rows = await ads_client.sync_stores(db)
+        rows = await ads_stores.refresh(db, skill_on_any_authorized=True)
     except ads_client.AdsServiceError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    for st in await _all_stores(db):
-        if st.ads_authorized and not before.get(st.id):
-            telemetry.send(TelemetryEvent.ADS_STORE_BOUND, {'store_id': st.id})
-    if any(r.get('authorized') for r in rows):
-        # An authorized store wants the current skill now, not at the
-        # next scheduled run: a button a person has to find is one they
-        # will forget. The refresh itself is the ads_skill sync job —
-        # this is just its event trigger.
-        try:
-            await sync_scheduler.trigger(
-                sync_jobs.ADS_SKILL_JOB, reason=REASON_EVENT, force=True
-            )
-        except Exception:
-            logger.warning(
-                'ads skill refresh after authorization failed',
-                exc_info=True,
-            )
-    return {'stores': rows}
+    # Where each store's authorization stands, derived in one place
+    # (app/ads_auth_state.py) for the settings table to show as is.
+    return {
+        'stores': rows,
+        'auth': ads_stores.auth_summary(await _all_stores(db)),
+    }
 
 
 class UnbindIn(BaseModel):
@@ -168,7 +163,63 @@ async def store_auth_url(
         if needs_antidetect
         else 'ads.authorize.openHere'
     )
+    # From now until the consent ends or the link expires, the server
+    # watches for the outcome itself (app/ads_consent.py), so the page
+    # shows it without anyone clicking 「授权完成」.
+    if body.get('url'):
+        await ads_consent.begin(
+            db, store_id, str(body['url']), int(body.get('expires_in') or 1800)
+        )
     return body
+
+
+@router.post('/stores/{store_id}/open-consent')
+async def open_consent(
+    store_id: str,
+    db=Depends(get_db),
+    _user: User = Depends(require_admin),
+) -> dict:
+    """Open the store's waiting consent link in the store's own browser.
+
+    A convenience beside the copied link, never instead of it: when the
+    browser cannot be opened the answer says so (409, ``detail.code``),
+    and the person pastes the link as before. Admin only, like minting
+    the link.
+    """
+    store = await db.get(Store, store_id)
+    if store is None:
+        raise HTTPException(status_code=404, detail='Store not found')
+    try:
+        status = await ads_consent_tab.open_tab(db, store_id)
+    except ads_consent_tab.OpenError as exc:
+        logger.info('consent tab for %s not opened: %s', store_id, exc)
+        telemetry.send(
+            TelemetryEvent.ADS_CONSENT_BROWSER_OPENED,
+            {'ok': False, 'code': exc.code, 'backend': store.browser_backend},
+        )
+        raise HTTPException(status_code=409, detail={'code': exc.code})
+    telemetry.send(
+        TelemetryEvent.ADS_CONSENT_BROWSER_OPENED,
+        {'ok': True, 'status': status, 'backend': store.browser_backend},
+    )
+    return {'status': status}
+
+
+@router.get('/attention')
+async def renewal_attention(
+    db=Depends(get_db), user: User = Depends(get_current_user)
+) -> dict:
+    """Stores whose Amazon Ads authorization needs renewing.
+
+    Read from this deployment's own records — no call to the service —
+    for the bar at the top of the app (admins only: ``admin`` says
+    whether this user can renew) and the note on an ad task, which a
+    member sees too, worded for someone who has to ask an admin.
+    """
+    return {
+        'admin': user.role == 'admin',
+        'items': ads_auth_state.attention(await _all_stores(db)),
+    }
 
 
 class CallIn(BaseModel):
@@ -213,6 +264,7 @@ async def agent_call(
 
     params = dict(payload.params or {})
     store = await _store_for_task(db, payload.task_id, payload.store)
+    await ads_auth_notice.maybe(db, payload.task_id, store)
     if store is not None:
         try:
             params['store_key'] = ads_client.resolve_store_key(

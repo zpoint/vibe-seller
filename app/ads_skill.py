@@ -45,6 +45,11 @@ from app.workspace.manager import VIBE_SELLER_DIR
 
 logger = logging.getLogger(__name__)
 
+#: The sync job that refreshes this skill. Named here, where the skill
+#: lives, so this module and everything that triggers the refresh share
+#: it without importing the job registry (which imports this module).
+JOB_NAME = 'ads_skill'
+
 SKILL_NAME = 'amazon-ads-api'
 VERSION_KEY = 'ads_skill_version'
 
@@ -381,12 +386,7 @@ async def _refresh_for(remote: str) -> None:
         # Somebody caught up while we were scheduled — a tick, a bind,
         # a peer call. Not a mismatch any more, so not a run.
         return
-    # Imported here rather than at the top: jobs.py builds this
-    # module's job and so imports it, so a module-level import would
-    # close the loop between the two.
-    from app.sync import jobs as sync_jobs  # noqa: PLC0415
-
-    await sync_scheduler.trigger(sync_jobs.ADS_SKILL_JOB, reason=REASON_STALE)
+    await sync_scheduler.trigger(JOB_NAME, reason=REASON_STALE)
 
 
 def _refresh_finished(task: asyncio.Task, remote: str) -> None:

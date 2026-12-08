@@ -345,6 +345,8 @@ export interface TaskNotice {
   source?: 'vendor' | 'profile_db'
   vendor_name_en?: string
   vendor_name_zh?: string
+  /** ads_auth: the store whose Amazon Ads authorization needs renewing */
+  store_id?: string
 }
 
 export interface ConversationItem {

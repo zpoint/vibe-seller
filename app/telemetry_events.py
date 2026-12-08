@@ -81,6 +81,7 @@ class TelemetryEvent:
     STORE_UPDATED = 'store_updated'
     ADS_STORE_BOUND = 'ads_store_bound'
     ADS_STORE_UNBOUND = 'ads_store_unbound'
+    ADS_CONSENT_BROWSER_OPENED = 'ads_consent_browser_opened'
     VISION_KEY_SAVED = 'vision_key_saved'
     DIDA365_AUTHORIZED = 'dida365_authorized'
     DIDA365_MCP_SETUP = 'dida365_mcp_setup'

@@ -14,11 +14,14 @@ Every value is invented.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 import http.server
 import json
+import os
 import threading
 import time
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
+import uuid
 
 
 @dataclass
@@ -31,6 +34,19 @@ class State:
     authorized: set[tuple[str, str]] = field(default_factory=set)
     #: 'ok', 'error' (500 on the store routes), 'no_get' (405 for GET).
     mode: str = 'ok'
+    #: local_id -> the grant's life as the service reports it
+    #: (``authorized_at``, ``expires_at``, ``lapsed``) — set by a consent
+    #: finished on the pages below, or steered with :meth:`set_life`.
+    life: dict[str, dict] = field(default_factory=dict)
+    #: local_id -> ``{result, at}``, how its latest consent ended.
+    consents: dict[str, dict] = field(default_factory=dict)
+    #: How the next consent finished on the pages ends: ``bound``, or
+    #: ``no_profiles`` (an Amazon login with no Ads access).
+    consent_result: str = 'bound'
+    #: Whether the consent pages first ask the person to sign in.
+    require_login: bool = False
+    #: state -> local_id, for links minted and not yet used.
+    links: dict[str, str] = field(default_factory=dict)
     delay: float = 0.0
     calls: list[tuple[str, str]] = field(default_factory=list)
     lock: threading.Lock = field(default_factory=threading.Lock)
@@ -50,10 +66,14 @@ class FakeAdsStores:
 
     def start(self) -> None:
         state = self.state
+        fake = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
-            def log_message(self, *args):
-                pass
+            def log_message(self, fmt, *args):
+                # Silent in tests; a local review server sets FAKE_ADS_LOG
+                # to see every request (which link a click used up).
+                if os.environ.get('FAKE_ADS_LOG'):
+                    print(fmt % args, flush=True)
 
             def _send(self, status: int, body: dict) -> None:
                 raw = json.dumps(body).encode()
@@ -76,15 +96,138 @@ class FakeAdsStores:
             def _rows(self, key: str) -> list[dict]:
                 rows = []
                 for local_id, name in state.stores.get(key, {}).items():
-                    ok = (key, local_id) in state.authorized
+                    life = state.life.get(local_id, {})
+                    lapsed = life.get('lapsed')
+                    ok = (key, local_id) in state.authorized and not lapsed
+                    bound = ok or bool(lapsed)
                     rows.append({
                         'local_id': local_id,
                         'name': name,
-                        'marketplace': 'SA' if ok else '',
-                        'store_key': f'sk_e2e_{local_id[:8]}' if ok else None,
+                        'marketplace': 'SA' if bound else '',
+                        'store_key': f'sk_e2e_{local_id[:8]}'
+                        if bound
+                        else None,
                         'authorized': ok,
+                        'last_consent': state.consents.get(local_id),
+                        'authorized_at': life.get('authorized_at'),
+                        'expires_at': life.get('expires_at'),
+                        'lapsed': lapsed,
                     })
                 return rows
+
+            def _html(self, status: int, title: str, body: str) -> None:
+                raw = (
+                    '<!doctype html><html lang="zh-CN"><head>'
+                    f'<meta charset="utf-8"><title>{title}</title></head>'
+                    f'<body style="font-family:sans-serif;padding:32px">'
+                    f'<h1>{title}</h1>{body}</body></html>'
+                ).encode()
+                self.send_response(status)
+                self.send_header('Content-Type', 'text/html; charset=utf-8')
+                self.send_header('Content-Length', str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def _consent_pages(self, method: str, path: str) -> bool:
+                """Amazon's sign-in and consent screens, and the result.
+
+                Same paths as the real ones (``/ap/signin``, ``/ap/oa``,
+                ``/ads-binding/callback``), so whatever reads a tab's
+                address reads these the same way. Invented text only.
+                """
+                q = {
+                    k: v[0]
+                    for k, v in parse_qs(urlparse(self.path).query).items()
+                }
+                signed_in = 'fake_amazon=1' in (
+                    self.headers.get('Cookie') or ''
+                )
+                if path == '/ap/signin':
+                    # The address to return to, encoded whole so the
+                    # link's own query (its state) survives the trip.
+                    back = unquote(self.path.split('return=', 1)[-1])
+                    if method == 'POST':
+                        self.send_response(303)
+                        self.send_header('Set-Cookie', 'fake_amazon=1; Path=/')
+                        self.send_header('Location', back or '/')
+                        self.end_headers()
+                        return True
+                    self._html(
+                        200,
+                        'Sign in (stand-in)',
+                        f'<form method="post" action="/ap/signin?return={quote(back, safe="")}">'
+                        '<p>Email <input name="email" value="seller@example.com"></p>'
+                        '<p>Password <input type="password" name="password" value="x"></p>'
+                        '<button id="signin">Sign in</button></form>',
+                    )
+                    return True
+                if path == '/ap/oa':
+                    if state.require_login and not signed_in:
+                        self.send_response(302)
+                        self.send_header(
+                            'Location',
+                            '/ap/signin?return=' + quote(self.path, safe=''),
+                        )
+                        self.end_headers()
+                        return True
+                    st = q.get('state', '')
+                    self._html(
+                        200,
+                        'Allow Vibe Seller Ads (stand-in)',
+                        '<p>Allow it to view and manage advertising?</p>'
+                        # Allow stands out; Cancel is small and set apart,
+                        # as on the real screen — side by side they were
+                        # easy to mix up, and Cancel uses the link up.
+                        f'<p><a id="allow" href="/ads-binding/callback?code=c&state={st}" '
+                        'style="display:inline-block;padding:10px 32px;background:#1a73e8;'
+                        'color:#fff;border-radius:6px;text-decoration:none;font-size:18px">'
+                        'Allow</a></p>'
+                        f'<p style="margin-top:56px"><a id="cancel" '
+                        f'href="/ads-binding/callback?error=access_denied&state={st}" '
+                        'style="color:#888;font-size:13px">Cancel</a></p>',
+                    )
+                    return True
+                if path == '/ads-binding/callback':
+                    local_id = state.links.pop(q.get('state', ''), None)
+                    if local_id is None:
+                        self._html(400, '授权失败', '<p>链接已失效</p>')
+                        return True
+                    if q.get('error'):
+                        self._html(400, '授权未完成', '<p>未完成授权</p>')
+                        return True
+                    self._finish(local_id, state.consent_result)
+                    if state.consent_result == 'bound':
+                        self._html(
+                            200,
+                            '授权成功',
+                            '<p>可以关闭此页，回到 vibe-seller 点「授权完成」。</p>',
+                        )
+                    else:
+                        self._html(
+                            200,
+                            '授权失败',
+                            '<p>当前亚马逊账号无广告页面权限</p>',
+                        )
+                    return True
+                return False
+
+            def _finish(self, local_id: str, result: str) -> None:
+                now = datetime.now(UTC)
+                with state.lock:
+                    state.consents[local_id] = {
+                        'result': result,
+                        'at': now.isoformat(),
+                    }
+                    if result != 'bound':
+                        return
+                    state.life[local_id] = {
+                        'authorized_at': now.isoformat(),
+                        'expires_at': (now + timedelta(days=365)).isoformat(),
+                        'lapsed': None,
+                    }
+                    for key in state.minted:
+                        if key not in state.revoked:
+                            state.authorized.add((key, local_id))
 
             def _handle(self, method: str) -> None:
                 path = urlparse(self.path).path
@@ -92,6 +235,13 @@ class FakeAdsStores:
                     state.calls.append((method, path))
                 if state.delay:
                     time.sleep(state.delay)
+                if self._consent_pages(method, path):
+                    return
+                if path == '/__control' and method == 'POST':
+                    # Steering for a person reviewing a local server by
+                    # hand (the tests call the methods directly).
+                    fake.control(self._body())
+                    return self._send(200, {'ok': True})
                 if path == '/installations' and method == 'POST':
                     self._body()
                     with state.lock:
@@ -120,11 +270,17 @@ class FakeAdsStores:
                     return self._send(200, {'stores': self._rows(key)})
                 if path == '/auth-url':
                     q = parse_qs(urlparse(self.path).query)
+                    local_id = q.get('local_id', [''])[0]
+                    st = f'e2e-{uuid.uuid4().hex[:8]}-{local_id[:8]}'
+                    with state.lock:
+                        state.links[st] = local_id
                     return self._send(
                         200,
                         {
-                            'url': 'https://example.com/consent?state=e2e-'
-                            + q.get('local_id', [''])[0][:8],
+                            'url': (
+                                f'http://127.0.0.1:{self.server.server_address[1]}'
+                                f'/ap/oa?client_id=e2e&state={st}'
+                            ),
                             'expires_in': 900,
                             'attempt_id': '00000000-0000-4000-8000-000000000001',
                         },
@@ -169,7 +325,58 @@ class FakeAdsStores:
                 if key not in self.state.revoked:
                     self.state.authorized.add((key, local_id))
 
+    def set_life(
+        self,
+        local_id: str,
+        *,
+        days_left: float | None = None,
+        lapsed: str | None = None,
+    ) -> None:
+        """Make the store's grant end in *days_left* days, or have lapsed.
+
+        ``lapsed`` is the service's reason: ``expired`` or ``revoked``.
+        """
+        now = datetime.now(UTC)
+        consented = now - timedelta(days=365 - (days_left or 0))
+        with self.state.lock:
+            self.state.life[local_id] = {
+                'authorized_at': consented.isoformat(),
+                'expires_at': (consented + timedelta(days=365)).isoformat(),
+                'lapsed': (
+                    {'reason': lapsed, 'at': now.isoformat()}
+                    if lapsed
+                    else None
+                ),
+            }
+            for key in self.state.minted:
+                if key not in self.state.revoked:
+                    self.state.authorized.add((key, local_id))
+
+    def control(self, command: dict) -> None:
+        """One steering command, as ``POST /__control`` takes it."""
+        action = command.get('action')
+        if action == 'life':
+            self.set_life(
+                command['local_id'],
+                days_left=command.get('days_left'),
+                lapsed=command.get('lapsed'),
+            )
+        elif action == 'consent_result':
+            self.state.consent_result = command['result']
+        elif action == 'require_login':
+            self.state.require_login = bool(command['on'])
+        elif action == 'authorize':
+            self.authorize(command['local_id'])
+
     def revoke_keys(self) -> None:
         """The service forgets every key it issued."""
         with self.state.lock:
             self.state.revoked.update(self.state.minted)
+
+
+if __name__ == '__main__':  # standalone, for a local review server
+    fake = FakeAdsStores(int(os.environ.get('FAKE_ADS_PORT', '7792')))
+    fake.start()
+    print(f'fake ads service on {fake.url}', flush=True)
+    while True:
+        time.sleep(60)

@@ -964,8 +964,8 @@
     "copy": "Copy",
     "copied": "Copied",
     "copiedNote": "Link copied to the clipboard — paste it into Ziniao or the browser this store uses.",
-    "wrongAccountZiniao": "⚠ Check the seller account you are signed in to is this store’s — otherwise the wrong account gets bound to it.",
-    "wrongAccountHere": "⚠ Check the seller account you are signed in to is this store’s — otherwise the wrong account gets bound to it.",
+    "wrongAccountZiniao": "⚠ Make sure the seller account signed in to the browser's Seller Central is this store's account.",
+    "wrongAccountHere": "⚠ Make sure the seller account signed in to the browser's Seller Central is this store's account.",
     "checking": "Checking…",
     "authorizedDone": "✓ {{store}} authorized: {{markets}}",
     "notYetAuthorized": "Authorization not completed. Finish the Amazon consent in Ziniao or the store’s browser, then come back here and click “Done authorizing”.",
@@ -978,7 +978,36 @@
     "unbindConfirm": "Revoke",
     "cancel": "Cancel",
     "unbound": "{{store}} is no longer authorized.",
-    "unboundKeptShared": "{{store}} is no longer authorized. Another machine still uses the same ads account, so its history was kept for it."
+    "unboundKeptShared": "{{store}} is no longer authorized. Another machine still uses the same ads account, so its history was kept for it.",
+    "status": {
+      "ok": "Active",
+      "expiring": "Expiring soon, please re-authorize",
+      "expired": "Authorization expired",
+      "revoked": "Authorization no longer valid"
+    },
+    "dates": {
+      "ends": "Expires {{to}}",
+      "expired": "Expired {{to}}",
+      "revoked": "Invalid since {{at}}"
+    },
+    "openBrowser": "Open the browser to authorize",
+    "openingBrowser": "Opening the browser…",
+    "reopenBrowser": "Open again",
+    "retryOpen": "Try again",
+    "tab": {
+      "opening": "Opening the browser…",
+      "opened": "The authorization page is open in the browser.",
+      "closed": "The browser window was closed before authorizing.",
+      "failed": "Could not open the browser"
+    },
+    "done": {
+      "title": "Authorized",
+      "body": "{{store}} is authorized: {{markets}}. Start with a task that looks at its current ads.",
+      "createTask": "Create an ads task",
+      "guide": "Read the guide",
+      "close": "Close",
+      "samplePrompt": "Show which campaigns {{store}} is running now, with their keywords and bids, then pick an ad group and see which categories and competitor products Amazon recommends targeting."
+    }
   },
   "sidebar": {
     "installId": "Install ID",
@@ -1463,5 +1492,25 @@
     "sheet": "Sheet: {{name}}",
     "pdfPages_one": "Page 1 of {{count}}",
     "pdfPages_other": "Page 1 of {{count}}"
+  },
+  "adsBanner": {
+    "expiring_one": "{{name}}'s Ads API authorization expires in {{count}} day — please re-authorize",
+    "expiring_other": "{{name}}'s Ads API authorization expires in {{count}} days — please re-authorize",
+    "expiringMany": "{{count}} stores' Ads API authorizations expire soon — please re-authorize",
+    "expired": "{{name}}'s Ads API authorization has expired — please re-authorize",
+    "revoked": "{{name}}'s Ads API authorization is no longer valid — please re-authorize",
+    "lapsedMany": "{{count}} stores' Ads API authorizations have expired or stopped working — please re-authorize",
+    "action": "Re-authorize"
+  },
+  "adsTaskNote": {
+    "expiring_one": "{{name}}'s Ads API authorization expires in {{count}} day. Please re-authorize.",
+    "expiring_other": "{{name}}'s Ads API authorization expires in {{count}} days. Please re-authorize.",
+    "expiringMember_one": "{{name}}'s Ads API authorization expires in {{count}} day. Ask an admin to re-authorize.",
+    "expiringMember_other": "{{name}}'s Ads API authorization expires in {{count}} days. Ask an admin to re-authorize.",
+    "expired": "{{name}}'s Ads API authorization has expired; this task uses the browser. Please re-authorize.",
+    "expiredMember": "{{name}}'s Ads API authorization has expired; this task uses the browser. Ask an admin to re-authorize.",
+    "revoked": "{{name}}'s Ads API authorization is no longer valid; this task uses the browser. Please re-authorize.",
+    "revokedMember": "{{name}}'s Ads API authorization is no longer valid; this task uses the browser. Ask an admin to re-authorize.",
+    "action": "Re-authorize"
   }
 }

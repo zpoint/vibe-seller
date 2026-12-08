@@ -41,6 +41,8 @@ import { submitCreateTask as submitCreateTaskHandler } from './handlers/submitCr
 import { sendChatMessage as sendChatMessageHandler } from './handlers/sendChatMessage'
 import { useAiSetupGate } from './hooks/useAiSetupGate'
 import type { Store, Task, AgentMessage, TodoItem, AuthUser, Profile, WsStructured, AppView, PendingFile, Schedule, EmailAccount, ConversationItem, StagedAttachment } from './types'
+import { adsStoreAnchor } from './lib/adsAuth'
+import { useNewTaskRequests } from './hooks/useNewTaskRequests'
 
 export default function App() {
   const { t } = useTranslation()
@@ -95,6 +97,8 @@ export default function App() {
   const { selectedZiniaoAccountId, setSelectedZiniaoAccountId, setZiniaoBrowsers, selectedBrowserOauth, setSelectedBrowserOauth, loadZiniaoAccounts } = ziniao
   const vendorBrowser = useBrowserVendor(newStoreBackend)
   const [showCreateTask, setShowCreateTask] = useState(false)
+  /** A suggested first prompt for the next New Task (lib/adsAuth.ts). */
+  const [newTaskPrompt, setNewTaskPrompt] = useState('')
   const aiGate = useAiSetupGate()
 
   // Agent state
@@ -452,6 +456,10 @@ export default function App() {
   // Sidebar clicks keep the sub-tab (listTarget): on 定时 they open
   // the store's / the all-stores SCHEDULE list.
   const selectStore = (store: Store) => navigate(listTarget(store.id, taskSubTab === 'scheduled'))
+  useNewTaskRequests(stores, selectStore, (prompt) => {
+    setNewTaskPrompt(prompt)
+    aiGate.guardOpen(() => setShowCreateTask(true))
+  })
   const selectAllTasks = () => navigate(listTarget(null, taskSubTab === 'scheduled'))
   // A store task opens under its store (/stores/$storeId/tasks/$taskId) so
   // the URL keeps the store scope — otherwise the flat route drops it and
@@ -596,6 +604,7 @@ export default function App() {
       onOpenQuestion={(q) => navigate(taskTarget(q.store_id, q.task_id))}
       onOpenApproval={(a) => navigate(scheduleTarget(a.store_id, a.schedule_id))}
       onOpenIntegrations={(key) => openSettings('integrations', `cli-${key}`)}
+      onOpenAdsRenewal={(storeId) => openSettings('integrations', adsStoreAnchor(storeId))}
     />
     <div className="flex flex-1 min-h-0">
       {/* Mobile drawer scrim — tap to close the slide-in sidebar. */}
@@ -747,7 +756,7 @@ export default function App() {
       )}
 
       {/* Modals */}
-      {showCreateTask && <CreateTaskModal showAllTasks={showAllTasks} storeName={selectedStore?.name} selectedStore={selectedStore} onClose={() => setShowCreateTask(false)} onSubmit={submitCreateTask} />}
+      {showCreateTask && <CreateTaskModal key={newTaskPrompt} showAllTasks={showAllTasks} storeName={selectedStore?.name} selectedStore={selectedStore} initialPrompt={newTaskPrompt} onClose={() => { setShowCreateTask(false); setNewTaskPrompt('') }} onSubmit={submitCreateTask} />}
       {aiGate.prompt}
       {showCreateSchedule && (
         <CreateScheduleModal

@@ -44,15 +44,18 @@ interface CreateTaskModalProps {
   showAllTasks: boolean
   storeName: string | undefined
   selectedStore: Store | null
+  /** What the prompt starts with — a suggested first task (the Amazon
+   *  Ads panel's "create an ads task" after an authorization). */
+  initialPrompt?: string
   onClose: () => void
   /** One prompt box: `title` is always '' and the server derives it
    *  from `description` (app/task_title.py). */
   onSubmit: (title: string, description: string, files: PendingFile[], platform?: string, country?: string) => Promise<void>
 }
 
-export function CreateTaskModal({ showAllTasks, storeName, selectedStore, onClose, onSubmit }: CreateTaskModalProps) {
+export function CreateTaskModal({ showAllTasks, storeName, selectedStore, initialPrompt, onClose, onSubmit }: CreateTaskModalProps) {
   const { t } = useTranslation()
-  const [modalPrompt, setModalPrompt] = useState('')
+  const [modalPrompt, setModalPrompt] = useState(initialPrompt ?? '')
   const [modalFiles, setModalFiles] = useState<PendingFile[]>([])
   const [modalCreating, setModalCreating] = useState(false)
   const [selectedPlatform, setSelectedPlatform] = useState('')

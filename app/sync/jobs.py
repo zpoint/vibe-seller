@@ -23,13 +23,14 @@ import logging
 
 import httpx
 
-from app import ads_skill, vision, vision_catalog_sync
+from app import ads_client, ads_skill, ads_stores, vision, vision_catalog_sync
 from app.ai import model_pricing_sync, provider_presets_sync
 from app.browser.daemon_reaper import reap_orphaned_daemons
 from app.cli_integrations import (
     manager as cli_manager,
     registry as cli_registry,
 )
+from app.database import async_session
 from app.plugins import registered_sync_jobs
 from app.scheduler.email_sync import sync_all_email_accounts
 from app.sync import state as sync_state
@@ -57,7 +58,9 @@ logger = logging.getLogger('app.sync')
 
 SKILLS_JOB = 'skills'
 KNOWLEDGE_JOB = 'knowledge'
-ADS_SKILL_JOB = 'ads_skill'
+ADS_SKILL_JOB = ads_skill.JOB_NAME
+#: Re-reads where every store's Amazon Ads authorization stands.
+ADS_AUTH_JOB = 'ads_auth'
 PRESETS_JOB = 'presets'
 EMAIL_JOB = 'email'
 REAPER_JOB = 'daemon_reaper'
@@ -142,6 +145,29 @@ async def _run_knowledge(ctx: SyncContext) -> SyncResult:
 
 async def _ads_ready() -> bool:
     return await ads_skill.is_bound_and_authorized()
+
+
+async def _ads_registered() -> bool:
+    """Whether this installation talks to an ads service at all."""
+    async with async_session() as db:
+        return bool((await ads_client.get_config(db)).get('configured'))
+
+
+async def _run_ads_auth(ctx: SyncContext) -> SyncResult:
+    """Re-read every store's authorization from the ads service, daily.
+
+    A revocation, or an authorization Amazon let run out, is then known
+    here within a day even when nobody opens the settings — so the bar at
+    the top of the app and the routing of ad tasks follow it. The days
+    left are counted from the stored end date on every read, so they need
+    no run of their own.
+    """
+    try:
+        async with async_session() as db:
+            await ads_stores.refresh(db)
+    except ads_client.AdsServiceError as exc:
+        return SyncResult.failed(str(exc))
+    return SyncResult(status=STATUS_UNCHANGED)
 
 
 async def _run_ads_skill(ctx: SyncContext) -> SyncResult:
@@ -349,6 +375,13 @@ def core_jobs() -> list[SyncJob]:
             run=_run_ads_skill,
             when=_ads_ready,
             depends_on=(SKILLS_JOB,),
+            sources=frozenset({SOURCE_EXTERNAL}),
+        ),
+        SyncJob(
+            name=ADS_AUTH_JOB,
+            cadence=Cadence.DAILY,
+            run=_run_ads_auth,
+            when=_ads_registered,
             sources=frozenset({SOURCE_EXTERNAL}),
         ),
         SyncJob(

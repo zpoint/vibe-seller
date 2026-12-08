@@ -135,6 +135,12 @@ export const DOCS_HELP = {
     zh: 'https://docs.vibe-sellers.com/ads-api/#ads-service-unreachable',
     en: 'https://docs.vibe-sellers.com/en/ads-api/#ads-service-unreachable',
   },
+  /** Where the guide picks up after an authorization: step 4 and what
+   *  follows it (the first ad tasks). The success dialog links here. */
+  adsAfterAuthorizing: {
+    zh: 'https://docs.vibe-sellers.com/ads-api/#4-回到页面点授权完成',
+    en: 'https://docs.vibe-sellers.com/en/ads-api/#4-come-back-and-click-done-authorizing',
+  },
   adsNotYetAuthorized: {
     zh: 'https://docs.vibe-sellers.com/ads-api/#not-yet-authorized',
     en: 'https://docs.vibe-sellers.com/en/ads-api/#not-yet-authorized',

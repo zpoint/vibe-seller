@@ -45,6 +45,9 @@ export function NoticeBanner({ notice }: { notice: TaskNotice }) {
     palette = SKY
     icon = '⏳'
     text = t('tasks.noticeEnvDownloading')
+  } else if (notice.kind === 'ads_auth') {
+    // Shown under the task's title, worded live (AdsAuthTaskNote).
+    return null
   } else if (notice.kind === 'env_partial') {
     testId = 'notice-env-partial'
     palette = AMBER

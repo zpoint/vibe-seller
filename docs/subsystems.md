@@ -821,6 +821,58 @@ the service holds the Amazon authorization and does the calls.
   [workspace.md § Ads skill routing](workspace.md#ads-skill-routing),
   which also covers how the service-shipped skill is synced.
 
+### Ads authorization life
+
+Amazon ends an advertiser's consent **365 days after it was given**
+(refresh tokens issued on or after 2026-07-30; the date is fixed, and
+refreshing does not extend it) and refuses it earlier when it is
+revoked. The service records both and reports them on every store row
+(`authorized_at`, `expires_at`, `lapsed: {reason, at}`; a lapsed row is
+not `authorized`).
+
+- **One state, derived in one place** (`app/ads_auth_state.py`):
+  `record()` writes a store's `ads_authorized_at` / `ads_expires_at` /
+  `ads_lapse_reason` / `ads_lapsed_at` on every store sync (the earliest
+  end among its marketplaces speaks for the store); `of()` derives
+  `ok` / `expiring` (within `EXPIRING_DAYS` = 60) / `expired` /
+  `revoked` / none, counting the days on every read; `attention()`
+  orders the stores to renew (lapsed first, then the soonest end).
+  Every reader shows this state: `POST /api/ads/stores/sync` (`auth`),
+  `GET /api/ads/attention` (the top bar — admins renew, so `admin` says
+  whether this user can; the task note reads it too), and the task note.
+- **Every store sync goes through `ads_stores.refresh`**, which records
+  the state, reports a newly bound store, brings the ads skill along and
+  emits `ads_auth` when anything changed. The settings panel's sync
+  keeps its rule of refreshing the skill whenever a store is authorized;
+  the watcher and the daily `ads_auth` sync job ask only when one newly
+  is. The daily job is how a revocation is known within a day.
+- **The consent is watched** (`app/ads_consent.py`): minting a link
+  (`GET /api/ads/stores/{id}/auth-url`) stores it (`AppSettings`
+  `ads_pending_consents`) and starts a watcher that asks the service every
+  `POLL_SECONDS` until a `last_consent` stamped after the link appears or
+  the link expires, then emits `ads_auth` with the outcome. Only the
+  service decides; a failed look proves nothing and is retried; a
+  restart resumes every link not yet expired (`resume_all` at startup).
+  The panel still has "I've authorized it"; it rarely needs it.
+- **The consent tab** (`app/ads_consent_tab.py`,
+  `POST /api/ads/stores/{id}/open-consent`, admin only): the store's
+  browser is started or reused (`browser_manager.start_session`, as a
+  task would) and the waiting link is opened over the store's CDP proxy
+  by a client of its own (`ads-consent-<store id>`): `createTarget`, then
+  `activateTarget`. The proxy keeps clients' tabs apart, so a running
+  task is undisturbed. The connection is held for the link's lifetime —
+  the proxy would close a departed client's tabs, and a task's tab
+  recovery closes unowned ones — and reads the tab's address every
+  `WATCH_SECONDS` (`ads_consent` events). Opening again brings the same
+  tab forward. A store Chrome running headless is not opened (409
+  `headless`); any start failure is 409 `browser`, and the copied link
+  stays the way in.
+- **The ad task note** (`app/ads_auth_notice.py`): the first time a task
+  does ad work for a store that needs renewing — it declares an ad task,
+  or calls `vibe_seller_ads_call` — a `notice` of kind `ads_auth` naming
+  the store is written to its transcript, once per task. The page shows
+  it under the task's title, worded from the store's state now.
+
 ## Cross-platform support (native Windows)
 
 Vibe Seller runs on macOS, Linux, **and natively on Windows** (no WSL

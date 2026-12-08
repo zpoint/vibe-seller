@@ -965,8 +965,8 @@
     "copy": "复制",
     "copied": "已复制",
     "copiedNote": "链接已复制到剪贴板，去紫鸟或对应的浏览器里粘贴打开即可。",
-    "wrongAccountZiniao": "⚠ 注意检查登录的卖家账号是不是这个店铺的，不然会绑定到别的账号去。",
-    "wrongAccountHere": "⚠ 注意检查登录的卖家账号是不是这个店铺的，不然会绑定到别的账号去。",
+    "wrongAccountZiniao": "⚠ 请确认浏览器后台登录的卖家账号为对应店铺的账号",
+    "wrongAccountHere": "⚠ 请确认浏览器后台登录的卖家账号为对应店铺的账号",
     "checking": "检查中…",
     "authorizedDone": "✓ {{store}} 已授权：{{markets}}",
     "notYetAuthorized": "授权未完成，请确认已在紫鸟或对应的浏览器里完成亚马逊授权，回到这里再点「授权完成」。",
@@ -979,7 +979,36 @@
     "unbindConfirm": "确认取消授权",
     "cancel": "取消",
     "unbound": "已取消 {{store}} 的授权。",
-    "unboundKeptShared": "已取消 {{store}} 的授权。其他电脑仍在使用同一个广告账户，历史数据已为它们保留。"
+    "unboundKeptShared": "已取消 {{store}} 的授权。其他电脑仍在使用同一个广告账户，历史数据已为它们保留。",
+    "status": {
+      "ok": "正常",
+      "expiring": "即将到期，请重新授权",
+      "expired": "授权已过期",
+      "revoked": "授权已失效"
+    },
+    "dates": {
+      "ends": "{{to}} 到期",
+      "expired": "{{to}} 过期",
+      "revoked": "{{at}} 失效"
+    },
+    "openBrowser": "打开浏览器授权",
+    "openingBrowser": "正在打开浏览器…",
+    "reopenBrowser": "再打开一次",
+    "retryOpen": "重试打开",
+    "tab": {
+      "opening": "正在打开浏览器…",
+      "opened": "已在浏览器中打开授权页。",
+      "closed": "浏览器窗口已关闭，授权未完成。",
+      "failed": "无法打开浏览器"
+    },
+    "done": {
+      "title": "授权成功",
+      "body": "{{store}} 已授权：{{markets}}。可以先创建一个任务，查看现在的广告情况。",
+      "createTask": "创建广告任务",
+      "guide": "查看使用指南",
+      "close": "关闭",
+      "samplePrompt": "看一下{{store}}现在有哪些广告活动在投、投了哪些关键词和出价，再挑一个广告组，看看亚马逊推荐投放哪些类目和竞品商品。"
+    }
   },
   "sidebar": {
     "installId": "安装 ID",
@@ -1463,5 +1492,25 @@
     "sheet": "工作表：{{name}}",
     "pdfPages_one": "第 1 页，共 {{count}} 页",
     "pdfPages_other": "第 1 页，共 {{count}} 页"
+  },
+  "adsBanner": {
+    "expiring_one": "{{name}}的广告 API 授权还有 {{count}} 天到期，请重新授权",
+    "expiring_other": "{{name}}的广告 API 授权还有 {{count}} 天到期，请重新授权",
+    "expiringMany": "{{count}} 个店铺的广告 API 授权即将到期，请重新授权",
+    "expired": "{{name}}的广告 API 授权已过期，请重新授权",
+    "revoked": "{{name}}的广告 API 授权已失效，请重新授权",
+    "lapsedMany": "{{count}} 个店铺的广告 API 授权已过期或失效，请重新授权",
+    "action": "去重新授权"
+  },
+  "adsTaskNote": {
+    "expiring_one": "{{name}}的广告 API 授权还有 {{count}} 天到期，请重新授权。",
+    "expiring_other": "{{name}}的广告 API 授权还有 {{count}} 天到期，请重新授权。",
+    "expiringMember_one": "{{name}}的广告 API 授权还有 {{count}} 天到期，请联系管理员重新授权。",
+    "expiringMember_other": "{{name}}的广告 API 授权还有 {{count}} 天到期，请联系管理员重新授权。",
+    "expired": "{{name}}的广告 API 授权已过期，本次任务改用浏览器操作，请重新授权。",
+    "expiredMember": "{{name}}的广告 API 授权已过期，本次任务改用浏览器操作，请联系管理员重新授权。",
+    "revoked": "{{name}}的广告 API 授权已失效，本次任务改用浏览器操作，请重新授权。",
+    "revokedMember": "{{name}}的广告 API 授权已失效，本次任务改用浏览器操作，请联系管理员重新授权。",
+    "action": "去重新授权"
   }
 }
