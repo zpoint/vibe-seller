@@ -32,6 +32,7 @@ from app.password import hash_password
 from app.schedule_review_migration import migrate_forced_plan_schedules
 from app.store_platforms import migrate_defaulted_platforms
 from app.store_slugs import SlugAssignment, migrate_store_slugs
+from app.wait_reason_migration import code_legacy_wait_reasons
 
 logger = logging.getLogger(__name__)
 
@@ -300,6 +301,8 @@ async def init_db():
     # ── Plan review became opt-in: convert forced-plan schedules once ──
     async with async_session() as session:
         await migrate_forced_plan_schedules(session)
+        # Waiting tasks parked before reason codes (app/wait_reason_migration).
+        await code_legacy_wait_reasons(session)
 
     # ── Seed system schedules (separate transaction) ──
     async with async_session() as session:
