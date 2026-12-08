@@ -188,6 +188,29 @@ cleaning up a crashed production server and wrong for a throwaway one
 next to other people's work. `tests/unit/test_stop_sh.py` pins the
 scoped contract.
 
+## No real outside services
+
+The pytest tiers never reach a real downstream service. Before any
+`app.*` import, `tests/conftest.py` points every service URL that a
+code path reaches unasked at a dead local address
+(`http://127.0.0.1:9`):
+
+| Variable | What it would otherwise reach |
+|----------|-------------------------------|
+| `VIBE_ADS_SERVICE_URL` | the production ads service — its first call registers the install |
+| `VIBE_SELLER_RELEASES_URL`, `VIBE_SELLER_NIGHTLY_RELEASES_URL` | GitHub releases — a Windows update cycle downloads the installer |
+| `VIBE_SELLER_PYPI_JSON_URL`, `VIBE_SELLER_GITHUB_RELEASES_URL` | PyPI and the GitHub release list — the update check |
+
+A missed fake then fails fast with a connection error naming the URL,
+instead of landing in production. A test that exercises one of these
+services fakes the HTTP client or points the variable at its own
+stand-in (`monkeypatch.setenv`); one that wants the real default
+source deletes the variable first and fakes the transport. The
+scheduled jobs are switched off the same way (below). e2e runs
+configure their own server: `VIBE_DEMO_MODE=1` routes ads to the
+local stand-in. A new outside service gets its own line in that
+block of `tests/conftest.py`.
+
 ## Sync scheduler knobs
 
 Nothing under `tests/` polls an outside host on its own.

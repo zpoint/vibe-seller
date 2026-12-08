@@ -18,8 +18,9 @@ SAME shape and the SAME limits (ops-expansion rule 4):
   built the way FastAPI's multipart parser would build it.
 * **Path confinement.** Every path argument is validated up front
   (``_validated_path`` in ``tools_workspace.py``, generalised here):
-  no backslash, no absolute path, no ``..`` anywhere — the route's own
-  guard stays as the second line.
+  backslashes read as ``/`` (:func:`normalise_separators`), then no
+  absolute path and no ``..`` anywhere — the route's own guard stays
+  as the second line.
 
 This module registers no tools; it exists so the rules above have one
 home shared by ``tools_task_files.py`` and ``tools_workspace_files.py``.
@@ -255,8 +256,7 @@ def file_result(
 
     ``abs_path`` is the validated on-disk location the ROUTE resolved —
     the tool never goes looking for the file itself. ``offset`` /
-    ``limit`` page the text (and the extracted text of a document) by
-    characters; the response always states ``total_chars`` and
+    ``limit`` page the text by characters; the response always states ``total_chars`` and
     ``next_offset`` so the caller can read a file to its end.
     """
     # A route's FileResponse carries its path as a str.

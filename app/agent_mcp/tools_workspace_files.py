@@ -165,8 +165,9 @@ def _validated_prefix(raw: object) -> str:
                 'description': (
                     'read only: page size in characters (default '
                     '8000, max 32000). The answer states total_chars '
-                    'and next_offset; PDF/docx/xlsx answer with their '
-                    'extracted text through the same paging.'
+                    'and next_offset. A document (PDF, docx, xlsx) '
+                    'or other binary answers with a download URL '
+                    'instead — read it with your own tools.'
                 ),
             },
             'content': {
@@ -312,8 +313,8 @@ async def workspace_file(ctx: McpContext, args: dict) -> dict:
         # trimmed or refused. read_file_raw only resolves + validates
         # the path (FileResponse reads lazily), so its `.path` is the
         # size probe. The read itself is ONE implementation shared
-        # with task_files (``file_result``): paged text, extracted
-        # document text, or URL (+ blob) — the same contract on both
+        # with task_files (``file_result``): paged text, or URL
+        # (+ blob) — the same contract on both
         # sides of the workspace. Oversize text (> PAGING_MAX_BYTES)
         # keeps the bounded-prefix preview, honestly marked.
         raw = await call_route(
