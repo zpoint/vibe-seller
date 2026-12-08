@@ -56,7 +56,7 @@
     "stepPosition": "Step {{current}} of {{total}}",
     "allStores": {
       "title": "All Stores",
-      "body": "Tasks under All Stores don't belong to any store and can't enter a store's backend themselves. Use them for public web lookups and cross-store summaries."
+      "body": "Tasks under All Stores don't belong to one store. Use them for public web lookups and cross-store summaries; when they need a store's backend, they create sub-tasks that work in that store."
     },
     "store": {
       "title": "Store",
