@@ -104,8 +104,8 @@ describe('AmazonAdsPanel', () => {
     expect(steps).toHaveLength(3)
     expect(steps[0].textContent).toMatch(/Authorize/)
     expect(steps[1].textContent).toContain(enTranslation.ads.openBrowser)
-    // The page notices the consent by itself; no step ends on a button.
-    expect(steps[2].textContent).toMatch(/on its own/)
+    // The last step names the button that checks the consent.
+    expect(steps[2].textContent).toContain(enTranslation.ads.recheck)
     expect(screen.queryByText(/no key to enter/)).toBeNull()
   })
 
