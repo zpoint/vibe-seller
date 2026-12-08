@@ -24,8 +24,10 @@ from app.browser.worker_slots import (
     worker_session_regex_fragment,
 )
 from app.browser.wrapper import atomic_write_script
+from app.browser.wrapper_files import ensure_agent_helpers
 from app.config import (
     BACKEND_PORT,
+    BH_AGENT_WORKSPACE,
     BH_RUNTIME_DIR,
     BH_TMP_DIR,
     BROWSER_USE_BIN_DIR,
@@ -138,6 +140,8 @@ def write_web_browser_use_wrapper(
         export BH_RUNTIME_DIR_SHARED=1
         export BH_TMP_DIR="{BH_TMP_DIR}"
         export BH_TMP_DIR_SHARED=1
+        # Vibe Seller's helpers — same as the per-store wrapper.
+        export BH_AGENT_WORKSPACE="{BH_AGENT_WORKSPACE}"
         # No horse-emoji title prefix on driven tabs (pages can observe
         # it) — same as the per-store wrapper.
         export BH_TAB_MARKER=0
@@ -288,6 +292,7 @@ def write_web_browser_use_wrapper(
     # Atomic write — same contract as the per-store wrapper (see
     # atomic_write_script): the server may rewrite this file while an
     # older invocation is mid-auto-start.
+    ensure_agent_helpers()
     atomic_write_script(wrapper_path, script)
     safe_chmod(wrapper_path, stat.S_IRWXU)  # 700 — owner-only (contains token)
     logger.info(

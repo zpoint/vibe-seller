@@ -47,6 +47,12 @@ dependencies = [
     # drops the 0.13 dependency set). Raising the cap is a migration —
     # freeze skills_v2 and audit docs/browser.md first, as for 0.13.
     "browser-use>=0.13.14,<0.14",
+    # Imported directly: app/browser/bh_agent_helpers.py overrides its
+    # helpers by name (click_at_xy, press_key, wait_for_load,
+    # drain_events). browser-use 0.13.14 pins 0.1.13; the range admits
+    # what the 0.13 line may move to, and the helpers fall back to the
+    # harness's own if a name they wrap is gone.
+    "browser-harness>=0.1.13,<0.2",
     # Imported directly by the Chrome/Ziniao/winchrome backends and the
     # CDP mux upstream. It used to arrive only through browser-use, so a
     # browser-use release that dropped it broke every import of

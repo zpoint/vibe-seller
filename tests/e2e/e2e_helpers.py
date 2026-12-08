@@ -124,6 +124,11 @@ _logger = logging.getLogger('e2e')
 # Set by conftest per xdist worker to spread tasks across providers.
 DEFAULT_PROFILE_ID: str | None = None
 
+#: The provider behind DEFAULT_PROFILE_ID on a server this module owns
+#: ('' when the run has no E2E_PROVIDER_MAP) — for a test that runs a
+#: model of its own next to the server's agents, on the same key.
+PROVIDER = ''
+
 
 def admin_credentials() -> dict[str, str]:
     """The account every e2e logs in as.
@@ -777,17 +782,18 @@ def point_at_server(
     ``auto_answer=False`` leaves questions unanswered — for a test about
     what happens when nobody answers.
     """
-    global BASE_URL, DEFAULT_PROFILE_ID
+    global BASE_URL, DEFAULT_PROFILE_ID, PROVIDER
     if _port_of(base_url) == SHARED_PORT:
         raise ValueError(
             f'{base_url} is the SHARED e2e server — point_at_server is '
             'for a server the module owns (tests/e2e/own_server.py)'
         )
-    saved_url, saved_profile = BASE_URL, DEFAULT_PROFILE_ID
+    saved = BASE_URL, DEFAULT_PROFILE_ID, PROVIDER
     shutdown: Callable[[], None] | None = None
     try:
         BASE_URL = base_url
         provider, worker = owned_server_provider()
+        PROVIDER = provider
         if provider:
             DEFAULT_PROFILE_ID = setup_worker_profile(
                 base_url, provider, worker
@@ -798,7 +804,7 @@ def point_at_server(
     finally:
         if shutdown is not None:
             shutdown()
-        BASE_URL, DEFAULT_PROFILE_ID = saved_url, saved_profile
+        BASE_URL, DEFAULT_PROFILE_ID, PROVIDER = saved
 
 
 def assert_not_the_shared_server(base_url: str, what: str) -> None:
