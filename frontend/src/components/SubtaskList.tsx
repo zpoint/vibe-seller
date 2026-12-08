@@ -46,7 +46,7 @@ export function SubtaskList({ parentTaskId, parentStatus, onSelect, stores }: {
   }
 
   return (
-    <div className="mt-2">
+    <div className="mt-2" data-testid="subtask-list">
       <div className="text-xs font-medium text-gray-500 mb-1">{t('tasks.subtasks', 'Subtasks')} ({children.length})</div>
       <div className="space-y-1">
         {children.map(child => (

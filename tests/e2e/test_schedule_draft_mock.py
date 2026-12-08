@@ -34,6 +34,7 @@ from tests.e2e.mock_cli import (
     DRAFT_SCHEDULE_FILE,
     ECHO_TURN_MARKER,
     READ_UPLOADS_MARKER,
+    SPAWN_SUBTASKS_MARKER,
 )
 from tests.e2e.own_server import owned_agent_stack
 
@@ -504,3 +505,47 @@ def test_a_file_uploaded_in_the_form_reaches_every_run(
     listed = api.get(f'{base}/api/attachments/{run["id"]}').json()
     assert [a['file_name'] for a in listed] == ['skus.csv']
     page.screenshot(path=_shot('run-read-upload'))
+
+
+def test_a_task_with_subtasks_and_a_schedule_shows_both(
+    server, api, authenticated_page: Page
+):
+    """A task across all stores that split its work into store
+    sub-tasks, then became a schedule: its page lists the sub-tasks and
+    the schedule it made, side by side."""
+    base = server.base_url
+    stamp = int(time.time())
+    stores = [create_store(api, f'sub-{n}-{stamp}') for n in ('a', 'b')]
+    ids = ','.join(s['id'] for s in stores)
+    task = create_task(
+        api,
+        'Check both stores',
+        description=f'{SPAWN_SUBTASKS_MARKER} stores: {ids} check each one',
+        profile_id=e2e_helpers.DEFAULT_PROFILE_ID,
+    )
+    task_id = task['id']
+    _done(api, task_id)
+    kids = [
+        t
+        for t in api.get(f'{base}/api/tasks?parent_task_id={task_id}').json()
+        if t.get('parent_task_id') == task_id
+    ]
+    assert sorted(k['store_id'] for k in kids) == sorted(
+        s['id'] for s in stores
+    ), kids
+
+    _say(api, base, task_id, _ask())
+    [draft] = _drafts(api, base, task_id)
+    r = api.post(f'{base}/api/schedules', json=_save_body(task_id, draft))
+    assert r.status_code == 201, r.text
+
+    page = authenticated_page
+    page.goto(f'{base}/tasks/{task_id}')
+    subtasks = page.get_by_test_id('subtask-list')
+    expect(subtasks).to_be_visible(timeout=20_000)
+    for store in stores:
+        expect(subtasks).to_contain_text(store['name'])
+    expect(page.get_by_test_id('created-schedules')).to_contain_text(
+        draft['title'], timeout=15_000
+    )
+    page.screenshot(path=_shot('task-with-subtasks-and-schedule'))
