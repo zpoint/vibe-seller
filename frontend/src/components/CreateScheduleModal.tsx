@@ -81,10 +81,13 @@ export function CreateScheduleModal({
   const [fanoutSerial, setFanoutSerial] = useState(false)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<SaveError | null>(null)
-  // Where it runs. Fixed unless a draft from a task across all stores
-  // lets the user pick; saving keeps them where they are either way.
-  const [storeId, setStoreId] = useState<string | null>(initialStoreId)
+  // Where it runs: the scope the form was opened in (it follows the
+  // prop, which can arrive after the form opens), unless a draft from a
+  // task across all stores lets the user pick. Saving keeps them where
+  // they are either way.
   const canPickStore = !!draft && !draft.draft.store_locked && !!stores?.length
+  const [pickedStoreId, setStoreId] = useState<string | null>(initialStoreId)
+  const storeId = canPickStore ? pickedStoreId : initialStoreId
   const pickedName = stores?.find(s => s.id === storeId)?.name ?? storeName
 
   const allStores = storeId === null

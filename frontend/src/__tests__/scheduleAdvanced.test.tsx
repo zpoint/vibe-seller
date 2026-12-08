@@ -77,6 +77,25 @@ describe('create', () => {
     expect(sent()).not.toHaveProperty('fanout_serial')
   })
 
+  it('follows a store that arrives after the form opened', async () => {
+    // The store page can open the form before its store has loaded.
+    const props = { onClose: vi.fn(), onCreated: vi.fn() }
+    const { rerender } = wrap(<CreateScheduleModal storeId={null} {...props} />)
+    expect(advanced()).toBeTruthy()
+    rerender(
+      <I18nextProvider i18n={i18nTestInstance}>
+        <CreateScheduleModal storeId="s1" storeName="Store A" {...props} />
+      </I18nextProvider>,
+    )
+    expect(advanced()).toBeNull()
+    fireEvent.change(screen.getByLabelText('What should run each time'), {
+      target: { value: 'Monthly download' },
+    })
+    submit()
+    await waitFor(() => expect(mockApi.post).toHaveBeenCalled())
+    expect(sent()).toMatchObject({ store_id: 's1' })
+  })
+
   it('does not take its mode from a workspace setting', async () => {
     mockApi.get.mockResolvedValue({ default_schedule_phase_mode: 'fanout' })
     renderCreate(null)
