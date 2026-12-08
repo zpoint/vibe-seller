@@ -379,6 +379,16 @@ async def retry_schedule_plan(
     )
 
 
+def refuse_pausing_system(schedule: Schedule) -> None:
+    """A system schedule always runs: the knowledge catalogs every task
+    reads depend on it. Pausing one is refused."""
+    if schedule.is_system:
+        raise HTTPException(
+            status_code=400,
+            detail='A system schedule always runs; it cannot be paused.',
+        )
+
+
 def refuse_task_agent_review_off(user: User, review_change: bool | None):
     """403 when an in-task agent tries to switch plan review OFF.
 

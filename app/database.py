@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 import logging
 from pathlib import Path
 
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
@@ -332,6 +333,15 @@ async def init_db():
                 )
             )
             await session.commit()
+        # A system schedule always runs. One an older version let the
+        # user pause runs again from this boot on (the job is registered
+        # by rebuild_schedule_jobs, which reads is_active).
+        await session.execute(
+            update(Schedule)
+            .where(Schedule.is_system.is_(True), Schedule.is_active.is_(False))
+            .values(is_active=True, updated_at=datetime.now(UTC).isoformat())
+        )
+        await session.commit()
         # Where this install's knowledge stands (app/knowledge_contract):
         # a fresh install has nothing from an older harness to clean; an
         # install that existed before the floor did owes one cleanup.
