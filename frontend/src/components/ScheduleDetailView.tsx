@@ -5,6 +5,7 @@ import { StatusBadge } from './ui'
 import { AllStoresTaskList } from './AllStoresTaskList'
 import { SchedulePlanPanel } from './SchedulePlanPanel'
 import { ScheduleContextField } from './ScheduleContextField'
+import { PromptMarkdown } from './PromptMarkdown'
 
 interface Props {
   schedule: Schedule
@@ -108,7 +109,9 @@ export function ScheduleDetailView({
           </div>
         )}
         {schedule.description && (
-          <p className="text-sm text-gray-600 mb-4">{schedule.description}</p>
+          <div className="mb-4">
+            <PromptMarkdown text={schedule.description} folded />
+          </div>
         )}
         {schedule.context && (
           <div className="-mx-6 mb-2">

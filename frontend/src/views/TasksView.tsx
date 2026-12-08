@@ -15,6 +15,7 @@ import type { DraftStore } from '../lib/draftStore'
 import { isAwaitingUser } from '../handlers/composerGate'
 import { ScheduleList } from '../components/ScheduleList'
 import { ScheduleDetailView } from '../components/ScheduleDetailView'
+import { PromptMarkdown } from '../components/PromptMarkdown'
 import { EditScheduleModal } from '../components/EditScheduleModal'
 import { ModeSwitch } from '../components/ModeSwitch'
 import { SubtaskList } from '../components/SubtaskList'
@@ -465,7 +466,9 @@ export function TasksView({
                   <span className="text-xs text-gray-400">{selectedTask.created_by_name || 'admin'}</span>
                 </div>
                 {selectedTask.description && descExpanded && (
-                  <p className="text-sm text-gray-500 mt-1">{selectedTask.description}</p>
+                  <div className="mt-1 max-h-[50vh] overflow-y-auto">
+                    <PromptMarkdown text={selectedTask.description} />
+                  </div>
                 )}
                 {/* Plan progress / view plan shortcut */}
                 {todoItems.length > 0 ? (

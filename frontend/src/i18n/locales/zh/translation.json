@@ -855,6 +855,8 @@
     "newScheduleFor": "为 {{storeName}} 创建定时任务",
     "newScheduleSubtitle": "AI 需要定期做什么？",
     "backToSchedule": "返回定时任务",
+    "promptShowAll": "展开全部",
+    "promptShowLess": "收起",
     "deleteConfirm": "确认删除此定时任务？已创建的子任务将保留。",
     "noSchedules": "暂无定时任务",
     "createFirstSchedule": "创建定时任务以自动执行重复工作",

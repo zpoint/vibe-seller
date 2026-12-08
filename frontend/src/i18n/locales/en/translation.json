@@ -854,6 +854,8 @@
     "newScheduleFor": "New Schedule for {{storeName}}",
     "newScheduleSubtitle": "What should the AI do on a recurring basis?",
     "backToSchedule": "Back to Schedule",
+    "promptShowAll": "Show all",
+    "promptShowLess": "Show less",
     "deleteConfirm": "Delete this schedule? Child tasks will be kept.",
     "noSchedules": "No scheduled tasks yet",
     "createFirstSchedule": "Create a schedule to automate recurring tasks",
