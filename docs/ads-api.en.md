@@ -80,27 +80,18 @@ The link is short-lived — the page shows how many minutes are left. Expired: c
 
 Click **Open the browser to authorize**. The consent page opens **in this store's own browser** (its Ziniao window, or the browser this store uses); sign in as **this store's** Amazon seller and approve.
 
-If it says "Could not open the browser", paste the link that was copied for you into the store's browser yourself — the result is the same.
+<details markdown="1"><summary>It doesn't open, or opens with an error?</summary>
 
-> ⚠ Make sure the seller account signed in to the browser's Seller Central is this store's account. The consent binds whichever account is signed in there: a wrong account still shows a success, but binds the other account.
+- "Could not open the browser": paste the link that was copied for you into the store's browser.
+- Ziniao says the page "may contain content that does not comply with laws, regulations and policies": see [Ziniao blocks the consent page](#ziniao-blocked).
 
-The consent page is on listwizard.cloud — the service-provider domain Vibe Seller registered with Amazon.
-
-If Ziniao refuses to show the page, saying it "may contain content that does not comply with laws, regulations and policies", see [Ziniao blocks the consent page](#ziniao-blocked).
+</details>
 
 ### 4. Come back and click Done authorizing
 
-Once Amazon has the consent, the page **notices by itself**, turns the store to authorized, and shows **Authorized**:
+Once Amazon has the consent, the page **notices by itself** and turns the store to authorized:
 
-![Authorized](images/ads_done_en.png)
-
-- **Create an ads task**: starts a new task with a ready-made description, to look at the store's current ads first.
-- **Read the guide**: opens this section — how to use it after binding is just below.
-- **Close**: carry on authorizing other stores.
-
-If the page doesn't update, click **Done authorizing** to check by hand. "Authorization not completed" means the Amazon side isn't finished: complete it in the store's browser, wait for the success page, and click again.
-
-![Demo: bind the Ads API](images/ads_bind_en.gif)
+![Authorization done](images/ads_done_en.png)
 
 ### After binding: how to use it
 
@@ -132,19 +123,11 @@ Before changing anything it lists what it will change (which target, from what t
 
 ### When an authorization ends, and renewing it
 
-Under Amazon's rules, **an advertising authorization granted on or after 30 July 2026 stops working 365 days after it was granted**, and has to be granted again. Vibe Seller warns you ahead of time:
+An authorization is valid for one year and has to be renewed before it ends. From two months before, a bar at the top of the page reminds you:
 
-- The settings list shows each store's end date, e.g. "Expires 2027-12-08".
-- From 2 months before, a bar at the top tells admins, e.g. "Store B's Ads API authorization expires in 45 days — please re-authorize"; **Re-authorize** takes you to the settings:
+![The reminder before it ends](images/ads_renew_en.png)
 
-    ![Ending soon: the top bar and the store's end date](images/ads_renew_en.png)
-
-- After it ends the store shows "Expired 2026-12-08"; an authorization that stopped early (withdrawn on Amazon's side, or the seller account's password changed) shows "Invalid since 2026-12-08".
-- That store's ad tasks say so under their title, and once it has ended they use the browser instead. Members see "Ask an admin to re-authorize":
-
-    ![The note under a task's title](images/ads_task_note_en.png)
-
-Re-authorizing is the same as authorizing: **Re-authorize** → **Open the browser to authorize** → approve in the store's browser. **Renewing before the end interrupts nothing and needs no new sync**; authorizing again after it has ended syncs the data again.
+Renewing is the same as authorizing: click **Re-authorize** next to the store in the settings.
 
 ## Troubleshooting
 
@@ -198,7 +181,7 @@ This machine cannot reach the ads service (firewall / proxy / the service is bri
 
 </details>
 
-<details markdown="1" id="not-yet-authorized"><summary><b>"Done authorizing" says "No authorization for this store yet"</b></summary>
+<details markdown="1" id="not-yet-authorized"><summary><b>"Done authorizing" says "Authorization not completed"</b></summary>
 
 The Amazon consent hasn't finished, or you clicked before the success page. Finish the consent in the store's browser, then click again.
 
