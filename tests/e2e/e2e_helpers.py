@@ -647,6 +647,89 @@ def answers_claimed(task_id: str) -> bool:
     return (_ANSWER_CLAIMS / task_id).exists()
 
 
+def answer_as_user(
+    task_id: str,
+    reply: str,
+    base_url: str | None = None,
+) -> tuple[Callable[[], None], list[dict]]:
+    """Answer every question *task_id* asks with *reply*, as its user.
+
+    *reply* is the test scenario in the user's own words, sent as the
+    free-text answer (the "Other" box) to every question. The options a
+    model offers differ from run to run, and picking among them by
+    keyword chose "post it now" and a single store for a user who wanted
+    neither; one statement of what the user wants answers every
+    question the same way, so the run stays on the path the test
+    expects.
+
+    Claims the task (the harness's auto-answer keeps off) and listens
+    on SSE in the background. Returns ``(stop, log)``: *log* holds each
+    question set and the answers sent, for the test to print.
+    """
+    base = base_url or BASE_URL
+    claim_answers(task_id)
+    stop = threading.Event()
+    log: list[dict] = []
+    live: dict = {}
+
+    def run() -> None:
+        sse = httpx.Client(timeout=None)
+        client = httpx.Client(timeout=30)
+        login_client(sse, base)
+        login_client(client, base)
+        try:
+            with sse.stream(
+                'GET', f'{base}/api/sse', timeout=PIPELINE_TIMEOUT
+            ) as resp:
+                live['resp'] = resp
+                for line in resp.iter_lines():
+                    if stop.is_set():
+                        break
+                    if not line.startswith('data:'):
+                        continue
+                    try:
+                        event = json.loads(line[5:].strip() or 'null')
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(event, dict) or (
+                        event.get('type') != 'task_questions'
+                        or event.get('task_id') != task_id
+                    ):
+                        continue
+                    questions = event.get('questions', [])
+                    answers = {
+                        q.get('question', q.get('header', '')): reply
+                        for q in questions
+                    }
+                    log.append({'questions': questions, 'answers': answers})
+                    _logger.info(
+                        '[%s] answered as the user: %s -> %s',
+                        task_id[:8],
+                        [q.get('question') for q in questions],
+                        answers,
+                    )
+                    answer_question(
+                        client, task_id, event['request_id'], answers, base
+                    )
+        except (httpx.ReadError, httpx.RemoteProtocolError):
+            pass
+        finally:
+            sse.close()
+            client.close()
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+
+    def shutdown() -> None:
+        stop.set()
+        resp = live.get('resp')
+        if resp is not None:
+            resp.close()
+        thread.join(timeout=5)
+
+    return shutdown, log
+
+
 def _auto_answer_listener(
     base_url: str, stop: threading.Event, live: dict
 ) -> None:
