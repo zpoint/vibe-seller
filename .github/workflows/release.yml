@@ -407,6 +407,22 @@ jobs:
           echo "dev_version=$DEV_VERSION" >> "$GITHUB_OUTPUT"
           echo "dev_version_prev=$DEV_VERSION_PREV" >> "$GITHUB_OUTPUT"
 
+      - name: Every file fits PyPI's upload limit
+        # PyPI and TestPyPI refuse a file over 100 MB. Checked here, at
+        # build time, not at upload hours of gates later.
+        run: |
+          python - <<'PY'
+          import glob, os, sys
+          LIMIT = 100 * 1024 * 1024
+          files = glob.glob('dist-pypi/*') + glob.glob('dist-testpypi/*')
+          big = [(f, os.path.getsize(f)) for f in files
+                 if os.path.getsize(f) > LIMIT]
+          for f, size in big:
+              print(f'::error::{f} is {size / 1048576:.1f} MiB; '
+                    'PyPI refuses files over 100 MB')
+          sys.exit(1 if big else 0)
+          PY
+
       - name: Verify both wheels bundle frontend assets
         run: |
           python - <<'PY'
