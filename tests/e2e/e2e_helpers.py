@@ -44,6 +44,26 @@ def _port_of(url: str) -> int:
 
 
 BASE_URL = _base_url()
+
+_EN_UI = (
+    Path(__file__).resolve().parents[2]
+    / 'frontend/src/i18n/locales/en/translation.json'
+)
+
+
+def ui_text(key: str) -> str:
+    """The English UI string for a dotted translation *key*.
+
+    A test that checks WHICH text the page shows compares against the
+    translation, never a copy of today's wording; a test that only needs
+    an element finds it by its id.
+    """
+    node = json.loads(_EN_UI.read_text(encoding='utf-8'))
+    for part in key.split('.'):
+        node = node[part]
+    return node
+
+
 #: The shared server's port — same value tests/conftest.py feeds to
 #: ``BACKEND_PORT`` (a URL without an explicit port means the scheme's
 #: default; the app's own default is 7777 when no URL is set at all).

@@ -47,7 +47,7 @@ def _open_dialog(page: Page, tag: str) -> None:
 
 def _create(page: Page, prompt: str) -> dict:
     """Type *prompt* into the one box, submit, return the created row."""
-    page.get_by_placeholder('e.g. Navigate to google.com').fill(prompt)
+    page.locator('#task-prompt').fill(prompt)
     with page.expect_response(
         lambda r: r.url.endswith('/api/tasks') and r.request.method == 'POST'
     ) as created:

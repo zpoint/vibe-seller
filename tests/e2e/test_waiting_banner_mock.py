@@ -98,7 +98,7 @@ def _create_no_store_in_ui(page: Page, base: str, prompt: str) -> dict:
     page.goto(f'{base}/tasks')
     page.locator('button', has_text='All Stores').first.click()
     page.get_by_role('button', name='+ New Task').click()
-    page.get_by_placeholder('e.g. Process billing files').fill(prompt)
+    page.locator('#task-prompt').fill(prompt)
     with page.expect_response(
         lambda r: r.url.endswith('/api/tasks') and r.request.method == 'POST'
     ) as created:

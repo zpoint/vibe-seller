@@ -374,7 +374,7 @@ class TestGUITaskExecution:
     def _create_task(self, page: Page, task_title: str):
         """Create a task via the UI and wait for it to appear."""
         page.get_by_role('button', name='+ New Task').click()
-        page.get_by_placeholder('e.g. Navigate to google.com').fill(task_title)
+        page.locator('#task-prompt').fill(task_title)
         page.get_by_role('button', name='Create & Run').click()
 
         task_item = page.locator('button', has_text=task_title).first

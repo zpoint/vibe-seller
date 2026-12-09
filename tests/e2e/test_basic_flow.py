@@ -9,6 +9,8 @@ import time
 from playwright.sync_api import Page, expect
 import pytest
 
+from tests.e2e.e2e_helpers import ui_text
+
 pytestmark = [pytest.mark.e2e]
 
 
@@ -38,8 +40,10 @@ def test_create_store_and_task(authenticated_page: Page):
     page.get_by_role('button', name='+ New Task').click()
 
     # 6. Modal should appear with title input
-    modal_title = page.get_by_placeholder('e.g. Navigate to google.com')
-    expect(modal_title).to_be_visible()
+    modal_title = page.locator('#task-prompt')
+    expect(modal_title).to_have_attribute(
+        'placeholder', ui_text('tasks.promptPlaceholderStore')
+    )
 
     # 7. Type a task title and submit
     task_title = f'Navigate to google.com {int(time.time())}'
@@ -77,9 +81,7 @@ def test_empty_store_shows_create_first_task_button(authenticated_page: Page):
 
     # Click it — should open the modal with task title input
     first_task_btn.click()
-    expect(
-        page.get_by_placeholder('e.g. Navigate to google.com')
-    ).to_be_visible()
+    expect(page.locator('#task-prompt')).to_be_visible()
 
 
 def test_cancel_task_creation(authenticated_page: Page):
@@ -99,14 +101,10 @@ def test_cancel_task_creation(authenticated_page: Page):
 
     # Open task creation modal
     page.get_by_role('button', name='+ New Task').click()
-    expect(
-        page.get_by_placeholder('e.g. Navigate to google.com')
-    ).to_be_visible()
+    expect(page.locator('#task-prompt')).to_be_visible()
 
     # Cancel
     page.get_by_role('button', name='Cancel').last.click()
 
     # Modal should be closed — title input hidden
-    expect(
-        page.get_by_placeholder('e.g. Navigate to google.com')
-    ).to_be_hidden()
+    expect(page.locator('#task-prompt')).to_be_hidden()

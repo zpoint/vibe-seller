@@ -8,7 +8,7 @@ import httpx
 from playwright.sync_api import Page, expect
 import pytest
 
-from tests.e2e.e2e_helpers import BASE_URL, login
+from tests.e2e.e2e_helpers import BASE_URL, login, ui_text
 
 pytestmark = [pytest.mark.e2e]
 
@@ -69,8 +69,10 @@ def test_create_store_independent_task(
     expect(page.locator('text=What should the AI do?')).to_be_visible()
 
     # Placeholder should match the actual UI (different for 'All Stores' view)
-    task_input = page.get_by_placeholder('e.g. Process billing files')
-    expect(task_input).to_be_visible()
+    task_input = page.locator('#task-prompt')
+    expect(task_input).to_have_attribute(
+        'placeholder', ui_text('tasks.promptPlaceholderAll')
+    )
 
     # Create a task
     task_input.fill(task_title)
