@@ -82,6 +82,13 @@ Auto / Review switch — the same `ModeSwitch` as a task's footer —
 | `ready` | `plan` is the approved plan | yes |
 | `failed` | Planner failed or its agent died — `plan_error_code` says why (`planner_died`, `server_restart`, `stopped`, `no_plan`, `start_failed`, `other`; the UI translates it), `plan_error` keeps the detail | only an earlier approved plan |
 
+A planner turn that ends without calling ExitPlanMode has written a plan
+draft, not a plan. It is asked once, in the same session, to submit the
+plan through ExitPlanMode (`app/ai/claude_backend_turns.py`,
+`PLAN_NUDGE`); only a second turn without one ends the session, and the
+run fails as `plan_not_delivered` (`failed` / `no_plan` here). An error
+result is never nudged. The same holds for any plan-mode task.
+
 Columns: `plan` = the approved plan (the only text a fire copies);
 `proposed_plan` = the plan awaiting approval; `plan_feedback` = the
 owner's requested changes, handed to the next planner;
