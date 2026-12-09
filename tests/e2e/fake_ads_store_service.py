@@ -48,6 +48,9 @@ class State:
     #: state -> local_id, for links minted and not yet used.
     links: dict[str, str] = field(default_factory=dict)
     delay: float = 0.0
+    #: Set by :meth:`FakeAdsStores.hold`: every request waits on it until
+    #: :meth:`FakeAdsStores.release`, so a test decides when a check ends.
+    gate: threading.Event | None = None
     calls: list[tuple[str, str]] = field(default_factory=list)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -233,6 +236,9 @@ class FakeAdsStores:
                 path = urlparse(self.path).path
                 with state.lock:
                     state.calls.append((method, path))
+                    gate = state.gate
+                if gate is not None:
+                    gate.wait(timeout=120)
                 if state.delay:
                     time.sleep(state.delay)
                 if self._consent_pages(method, path):
@@ -309,6 +315,28 @@ class FakeAdsStores:
             self._server = None
 
     # ── reading and steering ─────────────────────────────────────
+
+    def hold(self) -> None:
+        """Hold every answer until :meth:`release`."""
+        with self.state.lock:
+            self.state.gate = threading.Event()
+
+    def release(self) -> None:
+        with self.state.lock:
+            gate, self.state.gate = self.state.gate, None
+        if gate is not None:
+            gate.set()
+
+    def wait_for_store_calls(self, count: int, timeout: float = 30) -> None:
+        """Until *count* store-list requests have arrived."""
+        deadline = time.monotonic() + timeout
+        while len(self.store_calls()) < count:
+            if time.monotonic() > deadline:
+                raise AssertionError(
+                    f'{len(self.store_calls())} store-list requests '
+                    f'arrived, waited for {count}'
+                )
+            time.sleep(0.05)
 
     def store_calls(self) -> list[str]:
         with self.state.lock:
