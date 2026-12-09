@@ -66,7 +66,21 @@ When you create or edit a store, picking a Ziniao account (or clicking **Refresh
 !!! warning "Ziniao windows you opened by hand are closed"
     Store windows you opened in Ziniao by hand close with it, and unsaved work in them is lost. Save and finish what you are doing in Ziniao before binding a store.
 
-Reopening usually takes from a few seconds to a couple of minutes; the page shows how long it has waited, and the store list appears when Ziniao is ready. A Ziniao already running in developer mode is not restarted. On WSL, Vibe Seller never closes Ziniao itself; follow the [launcher steps](#windows-wsl-getting-ziniao-into-developer-mode-ziniao_webdriverbat) instead.
+Reopening usually takes from a few seconds to a couple of minutes; the page shows how long it has waited, and the store list appears when Ziniao is ready. A Ziniao already running in developer mode is not restarted. On WSL, Vibe Seller never closes Ziniao itself; follow the [launcher steps](#windows-wsl-getting-ziniao-into-developer-mode-ziniao_webdriverbat) below instead.
+
+<details markdown="1" id="windows-wsl-getting-ziniao-into-developer-mode-ziniao_webdriverbat"><summary><b>WSL: getting Ziniao into developer mode (ziniao_webdriver.bat)</b></summary>
+
+Ziniao is installed on the Windows side while Vibe Seller runs inside WSL, and WSL can't restart a Windows app across the VM boundary — so a launcher does it on Windows:
+
+1. Once you pick the Ziniao account, a "**Ziniao is not running or not in WebDriver mode.**" banner appears — click "**Download ziniao_webdriver.bat**" inside it.
+2. Double-click it on Windows.
+3. Back in WSL, hit "**Refresh**" on the Ziniao page in Vibe Seller — your accounts pop in automatically, no manual fields to fill. The on-screen steps read "Steps: 1) Download the .bat file below 2) Double-click it on Windows 3) Wait until it shows "ready" 4) Click Refresh".
+
+![Download ziniao_webdriver.bat](images/setup_store_wsl_en.png){ width="300" }
+
+If a task starts before Ziniao is ready, the error reads "Ziniao is not running. Please download and run ziniao_webdriver.bat on Windows, then retry." When Ziniao is open but in normal mode, Vibe Seller closes it for you — but WSL can't open it again, so double-click the `.bat` once more. Full Windows + WSL2 deployment, including this backend, is in the [Windows setup guide](windows-setup.md).
+
+</details>
 
 ## How is this different from using the Ziniao CLI directly?
 
@@ -79,18 +93,6 @@ At the "open a page and operate it" layer both drive the same browser backend (V
 Vibe Seller is bounded by nothing but the browser kernel itself. On top of that, Vibe Seller is a whole framework — a memory per store, built-in Skills and integrations, a team panel — none of which the Ziniao CLI has. See [Core Concepts](concepts.md).
 
 While a task runs, Vibe Seller takes over that store's browser window — don't operate the same window by hand. Several stores can run at the same time (the one queue: tasks on different countries of the same platform within one store wait their turn, because switching country reopens the session). See [Running several stores at once](stores.en.md#running-several-stores-at-once).
-
-## WSL: getting Ziniao into developer mode (ziniao_webdriver.bat) {#windows-wsl-getting-ziniao-into-developer-mode-ziniao_webdriverbat}
-
-Ziniao is installed on the Windows side while Vibe Seller runs inside WSL, and WSL can't restart a Windows app across the VM boundary — so a launcher does it on Windows:
-
-1. Once you pick the Ziniao account, a "**Ziniao is not running or not in WebDriver mode.**" banner appears — click "**Download ziniao_webdriver.bat**" inside it.
-2. Double-click it on Windows.
-3. Back in WSL, hit "**Refresh**" on the Ziniao page in Vibe Seller — your accounts pop in automatically, no manual fields to fill. The on-screen steps read "Steps: 1) Download the .bat file below 2) Double-click it on Windows 3) Wait until it shows "ready" 4) Click Refresh".
-
-![Download ziniao_webdriver.bat](images/setup_store_wsl_en.png)
-
-If a task starts before Ziniao is ready, the error reads "Ziniao is not running. Please download and run ziniao_webdriver.bat on Windows, then retry." When Ziniao is open but in normal mode, Vibe Seller closes it for you — but WSL can't open it again, so double-click the `.bat` once more. Full Windows + WSL2 deployment, including this backend, is in the [Windows setup guide](windows-setup.md).
 
 ## Common statuses / errors
 
