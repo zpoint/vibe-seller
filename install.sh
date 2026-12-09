@@ -847,7 +847,9 @@ _bundled_claude_version() {
         v=$(sed -n '/"claude_code"/,/}/s/.*"version": *"\([^"]*\)".*/\1/p' \
             "$pins" | head -n 1)
     elif [[ "$DEV" != true && -x "${_TOOL_PY:-}" ]]; then
-        v=$("$_TOOL_PY" -c \
+        # -I: a vibe-seller checkout in the current directory (a CI
+        # job's) must not shadow the installed package's manifest.
+        v=$("$_TOOL_PY" -I -c \
             'from app import bundle; print(bundle.pinned_claude_version())' \
             2>/dev/null) || v=""
     fi
@@ -1117,10 +1119,16 @@ _install_via_pip() {
         _info "Running 'uv tool install $tmp_wheel'"
         uv tool install "$tmp_wheel"
         rm -rf "$tmp_dir"
-        _install_bundled_claude
-        return 0
+    else
+        _install_from_pypi
     fi
 
+    _install_runtime_pieces
+}
+
+# `uv tool install` from PyPI: the stable release, a --nightly pick or
+# a --version pin.
+_install_from_pypi() {
     local spec="vibe-seller"
     if [[ "$NIGHTLY" == true ]]; then
         if [[ -n "$VERSION" ]]; then
@@ -1168,7 +1176,11 @@ print(max(ok, key=key) if ok else "")
 
     _info "Running 'uv tool install $spec'"
     uv tool install "$spec"
+}
 
+# What every install needs after `uv tool install`, whichever index
+# the wheel came from: Chromium and the bundled claude CLI.
+_install_runtime_pieces() {
     _info "Installing Playwright Chromium browser"
     # Call playwright from the tool's installed venv directly.
     # `uv tool run --from vibe-seller` would re-resolve vibe-seller
