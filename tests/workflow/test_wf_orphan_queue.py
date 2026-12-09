@@ -183,7 +183,11 @@ class TestOrphanReconciler:
         assert queue._queues['blocked-lane'] == [in_lane]
 
     async def test_the_l2_tidy_half_is_not_an_orphan(
-        self, admin_client, install_fake_agent, queue, reconcile,
+        self,
+        admin_client,
+        install_fake_agent,
+        queue,
+        reconcile,
         override_async_session,
     ):
         """The global tidy half of a retraction pair sits PENDING on
