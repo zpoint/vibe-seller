@@ -472,9 +472,13 @@ class TaskQueueScheduler:
         contract's marker BEFORE it runs and creates the tidy row as
         its run ends — this module, the one that may both import the
         runner and submit, starts it here, once the pass's coroutine
-        (guard and restore included) has fully returned. Inert for
-        every task that is not a retraction pass: no marker, or one
-        naming a row that is not PENDING, returns without a submit.
+        (guard and restore included) has fully returned. Store-scope
+        halves only: the global (L2) half is started by the fanout,
+        after the night's store runs are over (its tidy reads every
+        store's notes; a store that still owes its pass must retract
+        first). Inert for every task that is not a retraction pass: no
+        marker, or one naming a row that is not PENDING, returns
+        without a submit.
         """
         try:
             scope = cleanup_scope(store_id)
@@ -486,6 +490,8 @@ class TaskQueueScheduler:
                 tidy = await db.get(Task, tidy_id)
                 if tidy is None or tidy.status != TaskStatus.PENDING:
                     return
+            if tidy.store_id is None:
+                return
             logger.info('Starting ads-notes tidy %s (scope %s)', tidy_id, scope)
             await self.submit(tidy_id, store_id)
         except Exception:

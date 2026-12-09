@@ -188,10 +188,12 @@ async def mark_cleaned(db, scope: str) -> None:
 
 #: ``ads_notes_tidy:<scope>`` = the id of the plain-tidy task the pass
 #: queues for the same night. The id is reserved (and the key written)
-#: BEFORE the pass runs, so the queue and the L2 fanout can find and
-#: start/await the tidy without racing the pass's end. The tidy task
-#: recognises itself by comparing this value to its own id; the key is
-#: dropped when that task's run ends.
+#: BEFORE the pass runs, so whoever starts the tidy — the task queue
+#: for a store half, the L2 fanout for the global half (after the
+#: night's store runs: its tidy reads every store's notes) — can find
+#: it without racing the pass's end. The tidy task recognises itself
+#: by comparing this value to its own id; the key is dropped when that
+#: task's run ends.
 def _tidy_key(scope: str) -> str:
     return f'{TIDY_KEY_PREFIX}{scope}'
 

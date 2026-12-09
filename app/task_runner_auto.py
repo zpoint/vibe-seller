@@ -201,8 +201,9 @@ async def auto_run_task(task_id: str, store: Store | None):
                     store.slug if store else None,
                 )
                 # Reserve the plain-tidy half's id BEFORE this pass
-                # runs: the queue and the L2 fanout read it to start
-                # and await that run without racing this run's end.
+                # runs: the queue (store halves) and the L2 fanout
+                # (the global half, after the night's store runs) read
+                # it to start that run without racing this run's end.
                 ads_tidy_id = str(uuid.uuid4())
                 async with async_session() as db:
                     await ads_notes_contract.mark_tidy_due(

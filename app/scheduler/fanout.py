@@ -201,8 +201,9 @@ async def run_fanout_job(
     batch_id = str(uuid.uuid4())
 
     # ── Phase 1: prerequisite task (two-phase schedules only) ──
+    l2_tidy_id: str | None = None
     if two_phase:
-        await _run_l2_phase(
+        l2_tidy_id = await _run_l2_phase(
             schedule_id=schedule_id,
             task_title=task_title,
             plan_mode=plan_mode,
@@ -287,6 +288,20 @@ async def run_fanout_job(
             'title': task_title,
         },
     )
+
+    # The global tidy half of a retraction pair starts only once the
+    # night's store runs are over: it reads every store's notes, and a
+    # store that still owes its pass would have its stale notes
+    # promoted into knowledge/ AFTER the global pass already cleared
+    # the debt (the queue submits store-scope halves itself; this one
+    # is ours). No store tasks this night -> start it now.
+    if l2_tidy_id is not None:
+        if created_count == 0:
+            await task_queue_scheduler.submit(l2_tidy_id, None)
+        else:
+            asyncio.create_task(
+                _submit_l2_tidy_after_stores(l2_tidy_id, batch_id)
+            )
 
     logger.info(
         'Fan-out job %s: created %d tasks (batch=%s)',
@@ -480,22 +495,24 @@ async def _run_l2_phase(
     await task_queue_scheduler.submit(l2_task_id, None)
 
     status, error = await _await_l2(l2_task_id)
+    tidy_id: str | None = None
     if status == TaskStatus.COMPLETED and ads_pair:
         # The pass queued the scope's plain tidy half — its row is
         # created as the pass's run ends and the marker was written
-        # before the pass started. Phase 2 must not start while that
-        # run holds the L2 catalog rotated aside.
+        # before the pass started. The caller starts it once the
+        # night's store runs are over (see _submit_l2_tidy_after_stores):
+        # the global tidy reads every store's notes, so every store's
+        # pass must have retracted before it promotes anything.
         async with async_session() as db:
             tidy_id = await ads_notes_contract.tidy_task_id(
                 db, knowledge_contract.L2_SCOPE
             )
-        if tidy_id:
-            status, error = await _await_l2_tidy(tidy_id)
     if status != TaskStatus.COMPLETED:
         send_fire_skipped(schedule_id, None, reason='l2_failed')
         raise RuntimeError(
             f'L2 catalog sync failed: status={status}, error={error}'
         )
+    return tidy_id
 
 
 # How long the global run may take once it STARTS (a first tidy of a
@@ -507,30 +524,55 @@ async def _run_l2_phase(
 L2_RUN_LIMIT_S = 3 * 3600
 L2_QUEUE_LIMIT_S = 18 * 3600
 _L2_POLL_S = 5
-#: How long the fanout waits for a queued tidy half's row to appear
-#: after the pass went terminal (see ``_await_l2_tidy``).
-_L2_TIDY_APPEAR_S = 60
+#: How long the global tidy half may wait for the night's store runs
+#: to end before starting anyway (see
+#: ``_submit_l2_tidy_after_stores``).
+L2_TIDY_WAIT_S = 6 * 3600
 _now = time.monotonic
 
 
-async def _await_l2_tidy(task_id: str) -> tuple[str, str | None]:
-    """Wait for the plain-tidy half of a retraction pair; its final
-    (status, error).
+async def _submit_l2_tidy_after_stores(tidy_id: str, batch_id: str) -> None:
+    """Start the global tidy half once the night's store runs are over.
 
-    The tidy's row is created as the pass's run ends — normally before
-    this is called, but the pass's final steps may still be writing
-    it: poll briefly for the row rather than treating 'missing' as a
-    failure, and if it never appears (a crashed pass pipeline), let
-    the night proceed — the debt is kept and retried.
+    The global tidy reads every store's notes, so every store's pass
+    must have retracted first — otherwise the tidy promotes a store's
+    still-stale notes into knowledge/ after the global pass already
+    cleared the debt. Polls the retraction night's per-store tasks
+    (the batch) until every one is terminal, then submits the tidy. A
+    store task parked on a user question (WAITING) can hold the line
+    for a long time, so a deadline bounds the wait: past it, the tidy
+    starts anyway — the same risk the nightly tidy always had, not a
+    new one.
     """
-    for _ in range(_L2_TIDY_APPEAR_S // _L2_POLL_S):
+    deadline = _now() + L2_TIDY_WAIT_S
+    while True:
         async with async_session() as db:
-            t = await db.get(Task, task_id)
-        if t is not None:
-            return await _await_l2(task_id)
+            rows = (
+                (
+                    await db.execute(
+                        select(Task).where(
+                            Task.batch_id == batch_id,
+                            Task.store_id.isnot(None),
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            quiet = all(
+                t.status in (TaskStatus.COMPLETED, TaskStatus.FAILED)
+                for t in rows
+            )
+        if quiet or _now() > deadline:
+            if not quiet:
+                logger.warning(
+                    'Starting ads-notes tidy %s past its wait: the '
+                    "night's store runs are not all over",
+                    tidy_id,
+                )
+            await task_queue_scheduler.submit(tidy_id, None)
+            return
         await asyncio.sleep(_L2_POLL_S)
-    logger.warning('ads-notes tidy task %s never appeared; proceeding', task_id)
-    return TaskStatus.COMPLETED, None
 
 
 async def _await_l2(task_id: str) -> tuple[str, str | None]:

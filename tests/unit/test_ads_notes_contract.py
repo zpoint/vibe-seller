@@ -1223,6 +1223,31 @@ class TestTheQueueHook:
         await scheduler._submit_ads_tidy_if_due('t-pass', 'store-0')
         assert submitted == []
 
+    async def test_the_hook_leaves_the_l2_tidy_to_the_fanout(
+        self, monkeypatch, skill_tree
+    ):
+        """The global half is the fanout's to start, after the night's
+        store runs: its tidy reads every store's notes."""
+        maker = await _db(monkeypatch)
+        await _stores(maker, 'store-0')
+        async with maker() as db:
+            db.add(
+                Task(
+                    id='t-tidy',
+                    title='Update Knowledge Catalogs',
+                    store_id=None,
+                    created_by='u',
+                    status=TaskStatus.PENDING,
+                    plan_mode=False,
+                )
+            )
+            await db.commit()
+            await ads_notes_contract.mark_tidy_due(db, L2_SCOPE, 't-tidy')
+            await db.commit()
+        scheduler, submitted = await self._hook(monkeypatch, maker)
+        await scheduler._submit_ads_tidy_if_due('t-pass', 'store-0')
+        assert submitted == []
+
     async def test_a_tidy_that_is_no_longer_pending_is_not_started(
         self, monkeypatch, skill_tree
     ):
@@ -1239,21 +1264,15 @@ class TestTheQueueHook:
         assert submitted == []
 
 
-class TestPhase1AwaitsTheTidy:
-    """The L2 fanout waits for the tidy half before Phase 2."""
+class TestPhase1HandsBackTheTidy:
+    """The L2 fanout gets the tidy half's id back and starts it after
+    the night's store runs, not before them."""
 
-    async def _run_phase(
-        self, monkeypatch, maker, stale: bool
-    ) -> tuple[list[str], list[str]]:
+    async def _run_phase(self, monkeypatch, maker, stale: bool) -> str | None:
         awaited: list[str] = []
-        awaited_tidy: list[str] = []
 
         async def fake_await_l2(task_id):
             awaited.append(task_id)
-            return TaskStatus.COMPLETED, None
-
-        async def fake_await_l2_tidy(task_id):
-            awaited_tidy.append(task_id)
             return TaskStatus.COMPLETED, None
 
         class _FakeQueue:
@@ -1265,13 +1284,12 @@ class TestPhase1AwaitsTheTidy:
 
         monkeypatch.setattr(fanout, 'async_session', maker)
         monkeypatch.setattr(fanout, '_await_l2', fake_await_l2)
-        monkeypatch.setattr(fanout, '_await_l2_tidy', fake_await_l2_tidy)
         monkeypatch.setattr(fanout, 'task_queue_scheduler', _FakeQueue())
         monkeypatch.setattr(
             fanout.knowledge_sync, 'catalog_needs_update', _staleness
         )
         monkeypatch.setattr(fanout, 'send_task_created', lambda *_a: None)
-        await fanout._run_l2_phase(
+        return await fanout._run_l2_phase(
             schedule_id=SYSTEM_CATALOG_SYNC_ID,
             task_title='Update Knowledge Catalogs',
             plan_mode=False,
@@ -1279,9 +1297,8 @@ class TestPhase1AwaitsTheTidy:
             saved_plan=None,
             batch_id='batch-1',
         )
-        return awaited, awaited_tidy
 
-    async def test_an_owed_l2_waits_for_the_tidy_half(
+    async def test_an_owed_l2_hands_back_the_tidy_half(
         self, monkeypatch, skill_tree
     ):
         maker = await _db(monkeypatch)
@@ -1290,19 +1307,13 @@ class TestPhase1AwaitsTheTidy:
             await ads_notes_contract.version_installed(db, 'v9')
             await ads_notes_contract.mark_tidy_due(db, L2_SCOPE, 't-tidy')
             await db.commit()
-        awaited, awaited_tidy = await self._run_phase(
-            monkeypatch, maker, stale=False
+        assert await self._run_phase(monkeypatch, maker, stale=False) == (
+            't-tidy'
         )
-        assert len(awaited) == 1
-        assert awaited_tidy == ['t-tidy']
 
-    async def test_an_unowed_l2_waits_for_nothing_else(
+    async def test_an_unowed_l2_hands_back_nothing(
         self, monkeypatch, skill_tree
     ):
         maker = await _db(monkeypatch)
         await _stores(maker, 'store-0')
-        awaited, awaited_tidy = await self._run_phase(
-            monkeypatch, maker, stale=True
-        )
-        assert len(awaited) == 1
-        assert awaited_tidy == []
+        assert await self._run_phase(monkeypatch, maker, stale=True) is None

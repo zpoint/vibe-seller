@@ -98,11 +98,12 @@ async def test_never_getting_a_slot_ends_the_wait_before_tomorrow(setup):
     assert 'slot' in error
 
 
-class TestAwaitL2Tidy:
-    """The plain-tidy half of a retraction pair: its row appears as
-    the pass's run ends, so the wait polls for it instead of treating
-    'missing' as a failure (a crashed pass pipeline must not take the
-    night's store runs with it)."""
+class TestSubmitL2TidyAfterStores:
+    """The global tidy half of a retraction pair starts only once the
+    night's store runs are over: its tidy reads every store's notes,
+    and a store that still owes its pass would have its stale notes
+    promoted into knowledge/ after the global pass already cleared the
+    debt."""
 
     @pytest.fixture
     async def tidy_db(self, monkeypatch):
@@ -117,48 +118,88 @@ class TestAwaitL2Tidy:
             engine, class_=AsyncSession, expire_on_commit=False
         )
         monkeypatch.setattr(fanout, 'async_session', maker)
-        yield maker
+        submitted: list[str] = []
+
+        async def fake_submit(task_id, store_id):
+            submitted.append(task_id)
+
+        monkeypatch.setattr(
+            fanout,
+            'task_queue_scheduler',
+            type('Q', (), {'submit': staticmethod(fake_submit)})(),
+        )
+        yield maker, submitted
         await engine.dispose()
 
-    async def test_a_row_that_appears_late_is_waited_for(
-        self, tidy_db, monkeypatch
-    ):
-        state = {'sleeps': 0}
+    async def test_submits_once_the_batch_is_quiet(self, tidy_db, monkeypatch):
+        maker, submitted = tidy_db
+        async with maker() as db:
+            db.add(
+                Task(
+                    id='s1',
+                    title='t',
+                    created_by='u',
+                    store_id='st',
+                    batch_id='b',
+                    status=TaskStatus.COMPLETED,
+                )
+            )
+            db.add(
+                Task(
+                    id='s2',
+                    title='t',
+                    created_by='u',
+                    store_id='st',
+                    batch_id='b',
+                    status=TaskStatus.RUNNING,
+                )
+            )
+            await db.commit()
+        state = {'polls': 0}
 
         async def fake_sleep(_s):
-            state['sleeps'] += 1
-            if state['sleeps'] == 2:
-                async with tidy_db() as db:
-                    db.add(
-                        Task(
-                            id='tidy',
-                            title='t',
-                            created_by='u',
-                            status=TaskStatus.RUNNING,
-                        )
-                    )
-                    await db.commit()
-            elif state['sleeps'] == 3:
-                async with tidy_db() as db:
-                    t = await db.get(Task, 'tidy')
+            state['polls'] += 1
+            if state['polls'] == 1:
+                async with maker() as db:
+                    t = await db.get(Task, 's2')
                     t.status = TaskStatus.COMPLETED
                     await db.commit()
 
         monkeypatch.setattr(fanout.asyncio, 'sleep', fake_sleep)
-        assert await fanout._await_l2_tidy('tidy') == (
-            TaskStatus.COMPLETED,
-            None,
-        )
+        await fanout._submit_l2_tidy_after_stores('tidy', 'b')
+        assert submitted == ['tidy']
 
-    async def test_a_row_that_never_appears_is_not_a_failure(
+    async def test_a_batch_that_never_quiets_is_not_waited_forever(
         self, tidy_db, monkeypatch
     ):
+        maker, submitted = tidy_db
+        async with maker() as db:
+            db.add(
+                Task(
+                    id='s1',
+                    title='t',
+                    created_by='u',
+                    store_id='st',
+                    batch_id='b',
+                    status=TaskStatus.WAITING,
+                )
+            )
+            await db.commit()
+
         async def fake_sleep(_s):
             pass
 
         monkeypatch.setattr(fanout.asyncio, 'sleep', fake_sleep)
-        # _L2_TIDY_APPEAR_S // _L2_POLL_S polls, then give up quietly.
-        assert await fanout._await_l2_tidy('nope') == (
-            TaskStatus.COMPLETED,
-            None,
-        )
+        monkeypatch.setattr(fanout, 'L2_TIDY_WAIT_S', 0)
+        await fanout._submit_l2_tidy_after_stores('tidy', 'b')
+        assert submitted == ['tidy']
+
+    async def test_an_empty_batch_starts_right_away(self, tidy_db, monkeypatch):
+        maker, submitted = tidy_db
+
+        async def fake_sleep(_s):
+            raise AssertionError('nothing to wait for')
+
+        monkeypatch.setattr(fanout.asyncio, 'sleep', fake_sleep)
+        await fanout._submit_l2_tidy_after_stores('tidy', 'b')
+        assert submitted == ['tidy']

@@ -227,8 +227,10 @@ install owing nothing would get (`ads_notes_tidy:<scope>` reserves
 that run's task id; the task queue starts it once the pass's run has
 fully returned). Two runs, never one combined: a run told to tidy at
 the same time as the pass could not keep the byte-identical promise.
-The L2 fanout waits for the tidy half before fanning out the night's
-store runs, so Phase 2 never races its catalog rotation.
+The global (L2) tidy half starts later still — after the night's
+store runs are over: it reads every store's notes, and a store that
+still owes its pass would have its stale notes promoted into
+`knowledge/` after the global pass already cleared the debt.
 
 **Tiers.** The global run (L2) changes `knowledge/` (not
 `knowledge/project/`) and is the only run that sees every store: after
