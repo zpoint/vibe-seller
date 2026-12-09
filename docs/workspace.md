@@ -118,7 +118,12 @@ Where knowledge goes:
 | What holds for every store on a platform or tool | `knowledge/<topic>.md` | L2 |
 | Corrections to a built-in skill or `knowledge/project/` file | `knowledge/skills/<skill>.md`, `knowledge/skills/project-<path, / as ->.md` | L2 |
 | The rules and standards the user set for one store (`key: value` lines included) | `stores/<slug>/notes.md` | L3 |
-| What is true only for one store (accounts, pages, routines) | `stores/<slug>/<topic>.md` (lowercase topic name) | L3 |
+| What is true only for one store (accounts, pages, routines) | `stores/<slug>/<topic>.md` (lowercase topic name; account details and login info in `accounts.md`) | L3 |
+
+This table is where NEW passages go. It is a convention, not a fact
+about an existing file: older versions and tasks wrote facts, run logs
+and results into `notes.md` next to the rules, so the tidy below judges
+every passage by what it says, whatever file it is in.
 
 **Corrections to shipped content** (`app/workspace/corrections.py`).
 Built-in skills and `knowledge/project/` are read-only and replaced on
@@ -189,24 +194,33 @@ agent decides: it removes run logs, results and notes on this app's own
 checks, moves passages to the file for their topic, merges duplicates,
 shortens, and deletes a file left with nothing of its own
 (`vibe_seller_delete_workspace_file`; never a directory or a system
-file). `notes.md` keeps the user's rules word for word. The workspace
+file). A passage is judged by what it says, not by its file: a rule the
+user set (an instruction, limit, standard or preference, often a
+`key: value` line) stays word for word where the user set it; a passage
+describing how a store, marketplace, page or tool behaves is a fact,
+even inside `notes.md`. So `notes.md` keeps the user's rules word for
+word, and the other passages older versions left in it move or go. The workspace
 is a git repo and every write is committed, so a wrong cut is undone
 from the file history; there is no deletion-only rule and no restore.
 
 **Tiers.** The global run (L2) changes `knowledge/` (not
 `knowledge/project/`) and is the only run that sees every store: after
-tidying `knowledge/` it SEARCHES `stores/*/` for a FACT that holds for
-every store and promotes it to `knowledge/<topic>.md`. It starts from
-`find -L stores …` (`stores/` is a symlink in the task workspace),
-then greps and reads on demand — never every store file whole;
-production holds hundreds of KB across stores. It never edits store
-files, and never promotes a rule the user set: a store's `notes.md`
+tidying `knowledge/` it compares the stores' files — every file,
+`notes.md` included — for a FACT that holds for every store, in
+whatever words, and promotes it to `knowledge/<topic>.md`. It starts
+from `find -L stores …` (`stores/` is a symlink in the task workspace),
+reads small files whole and searches large ones — production holds
+hundreds of KB across stores. It never edits store files, and never
+promotes a rule the user set, even one several stores carry: a store's
 rules and a playbook's rules belong to their store. The store runs
 (L3) go in parallel, each sees one store and changes only
 `stores/<slug>/`, treating `knowledge/` as read-only
 (`knowledge_contract.tier_error`, refused once at the write boundary):
-a platform fact `knowledge/` already states leaves the store — the
-global run promoted it there — but never a user rule. The one narrow
+before moving anything it lists `knowledge/`'s own files, and a
+platform fact they already state leaves the store — the global run
+promoted it there — but never a user rule. A store run that skipped
+that look was observed moving a promoted fact into its own topic file
+instead of removing it. The one narrow
 exception: while a scope owes the one-time reorganisation, a store run
 may APPEND to a correction file under `knowledge/skills/` (names
 validated by `corrections.name_error`) — how `## Skill follow-ups`
@@ -266,7 +280,11 @@ contract is older gets one extra instruction (`CATALOG_REORG_PROMPT`)
 and runs even when nothing changed. The record is written only when
 that task COMPLETES — a failed run leaves the scope owing, so the next
 sync runs it again. Contract 3 split each store's `notes.md` into topic
-files and moved `## Skill follow-ups` to correction files.
+files and moved `## Skill follow-ups` to correction files. Contract 4
+judges each passage by what it says, not by its file: facts and logs
+an older version left in `notes.md` move or go, the user's rules stay
+word for word, and an every-store fact is promoted from any file — so
+an install already tidied under contract 3 gets one more pass.
 
 ## Skills System
 
