@@ -16,7 +16,7 @@ If you don't use Ziniao, skip this page. Vibe Seller supports other browsers too
 
 - **Connecting Ziniao for the first time**: read [Prerequisites](#prerequisites-developer-mode-and-webdriver-login) and have the main account grant the two permissions; then read [What you fill in](#what-you-fill-in-when-binding-a-store) and [Picking a Ziniao account reopens Ziniao](#picking-a-ziniao-account-reopens-ziniao), and go create the store.
 - **An error while binding**: find the matching entry in [Common statuses / errors](#common-statuses--errors) at the bottom — ["无权限通过 webdriver 登录"](#无权限通过-webdriver-登录-when-binding-a-store) or ["检测到您在新终端登录"](#检测到您在新终端登录-when-binding-a-store).
-- **Vibe Seller runs inside WSL**: also read [getting Ziniao into developer mode (ziniao_webdriver.bat)](#windows-wsl-getting-ziniao-into-developer-mode-ziniao_webdriverbat).
+- **Vibe Seller runs inside WSL**: also read [getting Ziniao into developer mode](#windows-wsl-getting-ziniao-into-developer-mode-ziniao_webdriverbat).
 - [Where the credentials are stored](#where-the-credentials-are-stored) is detail; read it when you need it.
 
 ## Prerequisites: developer mode and WebDriver login
@@ -68,7 +68,7 @@ When you create or edit a store, picking a Ziniao account (or clicking **Refresh
 
 Reopening usually takes from a few seconds to a couple of minutes; the page shows how long it has waited, and the store list appears when Ziniao is ready. A Ziniao already running in developer mode is not restarted. On WSL, Vibe Seller never closes Ziniao itself; follow the [launcher steps](#windows-wsl-getting-ziniao-into-developer-mode-ziniao_webdriverbat) below instead.
 
-<details markdown="1" id="windows-wsl-getting-ziniao-into-developer-mode-ziniao_webdriverbat"><summary><b>WSL: getting Ziniao into developer mode (ziniao_webdriver.bat)</b></summary>
+<details markdown="1" id="windows-wsl-getting-ziniao-into-developer-mode-ziniao_webdriverbat"><summary><b>WSL: getting Ziniao into developer mode</b></summary>
 
 Ziniao is installed on the Windows side while Vibe Seller runs inside WSL, and WSL can't restart a Windows app across the VM boundary — so a launcher does it on Windows:
 

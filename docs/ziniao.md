@@ -16,7 +16,7 @@ description: 紫鸟接入 Vibe Seller 的一页说明：开通前提（开发者
 
 - **第一次接入**：先看 [开通前提](#开通前提开发者模式与-webdriver-登录)，让主账号开通两项权限；再看 [绑定时要填什么](#绑定时要填什么) 和 [选择紫鸟账号时会重新打开紫鸟](#选择紫鸟账号时会重新打开紫鸟)，然后去新建店铺。
 - **绑定时报错**：按提示文字到底部 [常见提示 / 报错](#常见提示--报错) 里对号入座——[「无权限通过 webdriver 登录」](#报错无权限通过-webdriver-登录)、[「检测到您在新终端登录」](#报错检测到您在新终端登录)。
-- **Vibe Seller 装在 WSL 里**：再看 [让紫鸟进入开发者模式（ziniao_webdriver.bat）](#windowswsl让紫鸟进入开发者模式ziniao_webdriverbat)。
+- **Vibe Seller 装在 WSL 里**：再看 [让紫鸟进入开发者模式](#windowswsl让紫鸟进入开发者模式ziniao_webdriverbat)。
 - [凭据存在哪里](#凭据存在哪里)是细节，用到时再看。
 
 ## 开通前提：开发者模式与 WebDriver 登录
@@ -68,7 +68,7 @@ description: 紫鸟接入 Vibe Seller 的一页说明：开通前提（开发者
 
 重新打开通常需要几秒到一两分钟，页面会显示已等待的时间，完成后店铺列表自动出现。紫鸟已经在开发者模式下运行时不会重启。WSL 上 Vibe Seller 不会自动关闭紫鸟，按下面的[启动器步骤](#windowswsl让紫鸟进入开发者模式ziniao_webdriverbat)操作。
 
-<details markdown="1" id="windowswsl让紫鸟进入开发者模式ziniao_webdriverbat"><summary><b>WSL：让紫鸟进入开发者模式（ziniao_webdriver.bat）</b></summary>
+<details markdown="1" id="windowswsl让紫鸟进入开发者模式ziniao_webdriverbat"><summary><b>WSL：让紫鸟进入开发者模式</b></summary>
 
 紫鸟装在 Windows 一侧，Vibe Seller 运行在 WSL 里。WSL 无法跨越虚拟机边界重启 Windows 上的紫鸟，因此需要在 Windows 侧使用启动器：
 
