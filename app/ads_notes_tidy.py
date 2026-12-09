@@ -31,10 +31,11 @@ async def create_ads_tidy_task(
     batch and description an ordinary catalog-sync task of that scope
     gets — so the run is exactly what an install owing nothing would
     execute.
-    Submitted by the queue (not here): this module cannot import the
-    queue without an import cycle, and the queue must only start the
-    tidy once the pass's coroutine — snapshot, guard and restore
-    included — has fully returned.
+    Submitted elsewhere, not here: this module cannot import the
+    queue without an import cycle. The queue starts a store half once
+    the pass's coroutine — snapshot, guard and restore included — has
+    fully returned; the global half's wait (the night's store runs
+    first) is the orphan reconciler's to own, restart-stable.
     """
     async with async_session() as db:
         pass_task = await db.get(Task, pass_task_id)

@@ -1101,6 +1101,72 @@ class TestTheTidyHalf:
             assert await ads_notes_contract.tidy_task_id(db, L2_SCOPE) is None
 
 
+class TestSupersedingALeftover:
+    """A previous pair's half that never ran must not outlive its
+    marker: the next reservation supersedes it, so a scope never has
+    two halves — and a leftover row never runs as an unguarded extra
+    pass (its launch would no longer recognise it as a tidy)."""
+
+    async def _row(self, maker, task_id, status):
+        async with maker() as db:
+            db.add(
+                Task(
+                    id=task_id,
+                    title='Update Knowledge Catalogs',
+                    store_id=None,
+                    created_by='u',
+                    status=status,
+                    plan_mode=False,
+                )
+            )
+            await db.commit()
+
+    async def test_a_pending_leftover_is_superseded(
+        self, monkeypatch, skill_tree
+    ):
+        maker = await _db(monkeypatch)
+        await self._row(maker, 'old-tidy', TaskStatus.PENDING)
+        async with maker() as db:
+            await ads_notes_contract.mark_tidy_due(db, L2_SCOPE, 'old-tidy')
+            await db.commit()
+        async with maker() as db:
+            await ads_notes_contract.mark_tidy_due(db, L2_SCOPE, 'new-tidy')
+            await db.commit()
+        async with maker() as db:
+            leftover = await db.get(Task, 'old-tidy')
+            assert leftover.status == TaskStatus.FAILED
+            assert 'Superseded' in (leftover.error or '')
+            assert await ads_notes_contract.tidy_task_id(db, L2_SCOPE) == (
+                'new-tidy'
+            )
+
+    async def test_a_running_half_is_not_touched(self, monkeypatch, skill_tree):
+        maker = await _db(monkeypatch)
+        await self._row(maker, 'old-tidy', TaskStatus.RUNNING)
+        async with maker() as db:
+            await ads_notes_contract.mark_tidy_due(db, L2_SCOPE, 'old-tidy')
+            await db.commit()
+        async with maker() as db:
+            await ads_notes_contract.mark_tidy_due(db, L2_SCOPE, 'new-tidy')
+            await db.commit()
+        async with maker() as db:
+            assert (await db.get(Task, 'old-tidy')).status == TaskStatus.RUNNING
+
+    async def test_the_same_id_twice_supersedes_nothing(
+        self, monkeypatch, skill_tree
+    ):
+        maker = await _db(monkeypatch)
+        await self._row(maker, 'the-tidy', TaskStatus.PENDING)
+        async with maker() as db:
+            await ads_notes_contract.mark_tidy_due(db, L2_SCOPE, 'the-tidy')
+            await db.commit()
+        async with maker() as db:
+            await ads_notes_contract.mark_tidy_due(db, L2_SCOPE, 'the-tidy')
+            await db.commit()
+        async with maker() as db:
+            assert (await db.get(Task, 'the-tidy')).status == TaskStatus.PENDING
+
+
 class TestTheTidyTaskRow:
     """The row the pass's pipeline queues for the same night."""
 

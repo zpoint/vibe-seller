@@ -104,10 +104,15 @@ async def reconcile_orphaned_tasks() -> int:
         l2_tidy_id = await ads_notes_contract.tidy_task_id(db, L2_SCOPE)
     for task_id, store_id, status in rows:
         if task_id == l2_tidy_id:
-            # The global tidy half of a retraction pair: the fanout's
-            # waiter starts it, once the night's store runs are over —
-            # PENDING here is deliberate, not an orphan.
-            continue
+            # The global tidy half of a retraction pair: PENDING is
+            # deliberate — it must not run until the night's store
+            # tasks are over (it reads every store's notes; a store
+            # that still owes its pass would have its stale notes
+            # promoted into knowledge/). The wait is owned HERE, not
+            # in some in-memory waiter, so it survives a restart:
+            # apply the rule, and adopt only when the wait is over.
+            if not await _l2_tidy_wait_is_over(task_id):
+                continue
         if task_owners.is_held(task_id) or _has_live_session(task_id):
             continue
         if await task_queue_scheduler.adopt_orphan(task_id, store_id):
@@ -120,6 +125,55 @@ async def reconcile_orphaned_tasks() -> int:
                 store_id,
             )
     return adopted
+
+
+#: How long the global tidy half may wait for the night's store runs
+#: before starting anyway — a store task parked on a user question
+#: must not hold the night hostage; past the wait the tidy starts with
+#: the same risk the nightly tidy always had. Measured from the row's
+#: creation, so the deadline survives a restart.
+L2_TIDY_WAIT_S = 6 * 3600
+
+
+async def _l2_tidy_wait_is_over(task_id: str) -> bool:
+    """The global tidy half's wait rule, restart-stable.
+
+    True when every per-store task of its night (its batch) is
+    terminal, or when the wait's deadline — the row's creation plus
+    ``L2_TIDY_WAIT_S`` — has passed. A row without a batch has no
+    store runs to wait for.
+    """
+    async with async_session() as db:
+        row = await db.get(Task, task_id)
+        if row is None:
+            return False
+        if row.batch_id is None:
+            return True
+        try:
+            created = (
+                datetime.fromisoformat(row.created_at)
+                if row.created_at
+                else None
+            )
+        except ValueError:
+            created = None
+        if created is not None and datetime.now(UTC) - created > timedelta(
+            seconds=L2_TIDY_WAIT_S
+        ):
+            return True
+        statuses = (
+            (
+                await db.execute(
+                    select(Task.status).where(
+                        Task.batch_id == row.batch_id,
+                        Task.store_id.isnot(None),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+    return all(s in (TaskStatus.COMPLETED, TaskStatus.FAILED) for s in statuses)
 
 
 async def adopt_once_released(

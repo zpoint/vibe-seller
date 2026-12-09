@@ -184,7 +184,7 @@ class TestOrphanReconciler:
             assert _runs(install_fake_agent, task_id) == 0
         assert queue._queues['blocked-lane'] == [in_lane]
 
-    async def test_the_l2_tidy_half_is_not_an_orphan(
+    async def test_the_l2_tidy_half_waits_for_the_nights_stores(
         self,
         admin_client,
         install_fake_agent,
@@ -192,16 +192,26 @@ class TestOrphanReconciler:
         reconcile,
         override_async_session,
     ):
-        """The global tidy half of a retraction pair sits PENDING on
-        purpose: the fanout's waiter starts it once the night's store
-        runs are over (app/ads_notes_contract.py). Adopting it here
-        would start it while a store still owes its pass."""
+        """The global tidy half of a retraction pair must not run
+        before the night's store runs are over (it reads every store's
+        notes; a store that still owes its pass would have its stale
+        notes promoted into knowledge/). PENDING is deliberate — and
+        the wait lives here, so it survives a restart: nothing holds
+        the row, no in-memory waiter exists, and it still waits."""
         parked = await _new_task(admin_client)
         await _set_row(
             parked,
             status=TaskStatus.PENDING,
             schedule_id='_catalog_sync',
+            batch_id='night-1',
             updated_at=_LONG_AGO,
+        )
+        running = await _new_task(admin_client)
+        await _set_row(
+            running,
+            status=TaskStatus.RUNNING,
+            store_id='some-store',
+            batch_id='night-1',
         )
         async with override_async_session() as db:
             await ads_notes_contract.mark_tidy_due(db, L2_SCOPE, parked)
@@ -209,6 +219,47 @@ class TestOrphanReconciler:
 
         assert await reconcile() == 0
         assert _runs(install_fake_agent, parked) == 0
+
+        # The night ends (the store run completes): the wait is over.
+        await _set_row(running, status=TaskStatus.COMPLETED)
+        assert await reconcile() == 1
+        await wait_for_task(admin_client, parked, _STARTED)
+
+    async def test_the_l2_tidy_half_starts_past_its_deadline(
+        self,
+        admin_client,
+        install_fake_agent,
+        queue,
+        reconcile,
+        override_async_session,
+    ):
+        """A store task parked on a question must not hold the night
+        hostage: past the wait's deadline — the row's creation plus
+        L2_TIDY_WAIT_S, measured off the row so it survives a restart
+        — the tidy starts anyway."""
+        parked = await _new_task(admin_client)
+        created_long_ago = (datetime.now(UTC) - timedelta(hours=7)).isoformat()
+        await _set_row(
+            parked,
+            status=TaskStatus.PENDING,
+            schedule_id='_catalog_sync',
+            batch_id='night-2',
+            created_at=created_long_ago,
+            updated_at=_LONG_AGO,
+        )
+        waiting = await _new_task(admin_client)
+        await _set_row(
+            waiting,
+            status=TaskStatus.WAITING,
+            store_id='some-store',
+            batch_id='night-2',
+        )
+        async with override_async_session() as db:
+            await ads_notes_contract.mark_tidy_due(db, L2_SCOPE, parked)
+            await db.commit()
+
+        assert await reconcile() == 1
+        await wait_for_task(admin_client, parked, _STARTED)
 
 
 class TestOrphanPlanner:

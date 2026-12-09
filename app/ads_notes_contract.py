@@ -52,6 +52,8 @@ from app.config import VIBE_SELLER_DIR
 from app.knowledge_contract import L2_SCOPE, cleanup_scope, store_scope
 from app.models.app_settings import AppSettings
 from app.models.store import Store
+from app.models.task import Task
+from app.task_states import TaskStatus
 
 logger = logging.getLogger(__name__)
 
@@ -200,9 +202,23 @@ def _tidy_key(scope: str) -> str:
 
 async def mark_tidy_due(db, scope: str, task_id: str) -> None:
     """Reserve ``task_id`` as the scope's plain-tidy half. Caller
-    commits."""
+    commits.
+
+    A previous pair's half that never ran is superseded here: its
+    marker is about to name a different task, and a leftover PENDING
+    row would otherwise run as an unguarded extra pass (its launch no
+    longer recognises it as a tidy). Never two halves for one scope.
+    """
     key = _tidy_key(scope)
     row = await db.get(AppSettings, key)
+    if row is not None and row.value != task_id:
+        leftover = await db.get(Task, row.value)
+        if leftover is not None and leftover.status in (
+            TaskStatus.PENDING,
+            TaskStatus.QUEUED,
+        ):
+            leftover.status = TaskStatus.FAILED
+            leftover.error = 'Superseded by a newer retraction night'
     if row is None:
         db.add(AppSettings(key=key, value=task_id))
     else:
