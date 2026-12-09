@@ -122,7 +122,8 @@ Bundled versions come from `app/bundle_pins.json`. CPython, uv and Git
 for Windows are pinned there. The **Claude Code CLI and Playwright are
 not pinned in the repo** — they say `latest` (and `playwright` is bare in
 `pyproject.toml`). `build.ps1` resolves them first
-(`scripts/resolve_bundle_pins.py`): the newest releases, unless
+(`scripts/resolve_bundle_pins.py`): the previous stable release's pair
+by default, the newest in a full upgrade, unless
 `BUNDLE_CLAUDE_VERSION` / `BUNDLE_PLAYWRIGHT_VERSION` name exact versions.
 It stamps the answer into both files before building, so the bundled
 `claude.exe`, the bundled Chromium, the wheel's `playwright==` and
@@ -137,18 +138,35 @@ and its installer always agree. When the resolved pair differs from the
 previous release's, the bundle fingerprint moves and Windows installs
 take the full installer for that release; otherwise it is a pip update.
 
-**Keeping the previous bundle** (off by default). To ship a release that
-Windows installs apply by themselves, turn on `keep_bundle` on a
-`release.yml` run, or set the repository variable
-`BUNDLE_KEEP_PREVIOUS=true` for a tag push. The resolver then reads the
-last stable release's `bundle.json` (`releases/latest`, never a nightly)
-and bundles the same Claude Code CLI and Playwright, unless a version is
-named outright. If that bundle cannot be read, the release fails instead
-of taking the newest. The run then prints `bundle kept: same fingerprint
-as <version>`, or a `::warning::` naming what still differs (another pin
-or an installer file), since only those two floating pins are kept.
-Turn it off again (or name new versions) when a release should upgrade
-the bundled runtime.
+**Light release by default; full upgrade on request.** By default the
+resolver reads the last stable release's `bundle.json` (`releases/latest`,
+never a nightly) and bundles the same Claude Code CLI and Playwright, so
+the release reaches Windows installs as a pip update that applies itself.
+If that bundle cannot be read, the build fails instead of taking the
+newest. The run prints `bundle kept: same fingerprint as <version>`, or a
+`::warning::` naming what still differs (another pin or an installer
+file), since only those two floating pins are kept.
+
+To release, use the button: Actions → Release → Run workflow on `main`.
+The version is the latest `vX.Y.Z` tag bumped: `patch` by default
+(0.4.2 → 0.4.3), or `minor` (0.4.2 → 0.5.0) / `major` (→ 1.0.0). Leave
+`full_upgrade` off for a light release;
+tick it to bundle and test the newest Claude Code CLI and Playwright. The
+run creates the `vX.Y.Z` tag and the GitHub release at the end, once
+every gate has passed; `dry_run` runs the gates and the build on any
+branch and publishes nothing. Pushing a `v*` tag still releases too; it
+reads the repository variable `BUNDLE_FULL_UPGRADE=true` for a full
+upgrade.
+
+**Every test runs on the pair that ships.** A release resolves once and
+hands the pair to every gate (`ci.yml` with the real-LLM e2e,
+`windows-installer.yml`, `windows-upgrade.yml`, `cli-upgrade.yml`,
+`sync-upgrade.yml`, `pip-upgrade-gate.yml`). On a pull request each
+workflow resolves the same way: the previous stable release's pair, or
+the newest when `BUNDLE_FULL_UPGRADE=true`. The CI jobs that install the
+app stamp that pair into the tree first (or, for the unit job, give
+`playwright==` as a requirement), and `install.sh` installs the Claude
+Code CLI that the code it installs names.
 
 ## Verification status
 

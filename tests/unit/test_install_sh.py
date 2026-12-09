@@ -4,6 +4,7 @@ These shell out to the real `install.sh` — they pin invariants that
 are only expressible at the script level, not in the Python package.
 """
 
+import json
 import os
 from pathlib import Path
 import shutil
@@ -406,6 +407,7 @@ def test_every_chromium_install_goes_through_the_source_picker():
 # in place (the marker install.cjs creates).
 _FAKE_NPM = """#!/bin/bash
 prefix=""
+[ -n "$FAKE_NPM_ARGS" ] && echo "$*" > "$FAKE_NPM_ARGS"
 while [ $# -gt 0 ]; do
   [ "$1" = --prefix ] && { prefix=$2; shift; }
   shift
@@ -431,7 +433,7 @@ touch native
 """
 
 
-def _run_install_claude(tmp_path, **env):
+def _run_install_claude(tmp_path, before='', **env):
     fake_bin = tmp_path / 'fakebin'
     fake_bin.mkdir(exist_ok=True)
     for name, body in (('npm', _FAKE_NPM), ('node', _FAKE_NODE)):
@@ -444,7 +446,7 @@ def _run_install_claude(tmp_path, **env):
             shutil.which('bash'),
             '-c',
             # install.sh runs under `set -e`; read the status in an `if`.
-            f'source "{INSTALL_SH}"; OS=macos; '
+            f'source "{INSTALL_SH}"; OS=macos; {before}'
             'if install_claude; then echo RC=0; else echo "RC=$?"; fi',
         ],
         env={
@@ -470,6 +472,70 @@ def test_install_claude_runs_the_install_step_npm_skipped(tmp_path):
     assert 'RC=0' in out, out
     assert 'running it (node install.cjs)' in out, out
     assert '9.9.9 (Claude Code)' in out, out
+
+
+def _checkout_naming(tmp_path, claude_version):
+    """A --dev checkout whose app/bundle_pins.json names a claude."""
+    root = tmp_path / 'checkout'
+    (root / 'app').mkdir(parents=True)
+    pins = json.loads(
+        (REPO_ROOT / 'app/bundle_pins.json').read_text(encoding='utf-8')
+    )
+    pins['claude_code']['version'] = claude_version
+    (root / 'app/bundle_pins.json').write_text(
+        json.dumps(pins, indent=2), encoding='utf-8'
+    )
+    return root
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    'dev,pinned,want',
+    [
+        # CI stamped the release's pair: the e2e runs that CLI.
+        ('true', '2.1.336', '2.1.336'),
+        # The repo's own value, and the end-user path: the newest.
+        ('true', 'latest', 'latest'),
+        ('false', '2.1.336', 'latest'),
+    ],
+)
+def test_install_claude_installs_the_checkouts_bundled_version(
+    tmp_path, dev, pinned, want
+):
+    root = _checkout_naming(tmp_path, pinned)
+    args = tmp_path / 'npm-args'
+    result = _run_install_claude(
+        tmp_path,
+        before=f'DEV={dev}; SCRIPT_DIR="{root}"; ',
+        FAKE_NPM_ARGS=str(args),
+    )
+    out = result.stdout + result.stderr
+    assert 'RC=0' in out, out
+    npm_args = args.read_text(encoding='utf-8').split()
+    assert f'@anthropic-ai/claude-code@{want}' in npm_args
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    'answer,want',
+    [('2.1.336', '2.1.336'), ('', 'latest'), ('2; rm -rf /', 'latest')],
+)
+def test_an_end_user_install_gets_the_releases_claude(tmp_path, answer, want):
+    """The end-user path installs the CLI the installed release names
+    (its bundle manifest), the one its build was tested with."""
+    tool_py = tmp_path / 'tool-python'
+    tool_py.write_text(f'#!/bin/sh\necho "{answer}"\n', encoding='utf-8')
+    tool_py.chmod(0o755)
+    args = tmp_path / 'npm-args'
+    result = _run_install_claude(
+        tmp_path,
+        before=f'DEV=false; _TOOL_PY="{tool_py}"; ',
+        FAKE_NPM_ARGS=str(args),
+    )
+    out = result.stdout + result.stderr
+    assert 'RC=0' in out, out
+    npm_args = args.read_text(encoding='utf-8').split()
+    assert f'@anthropic-ai/claude-code@{want}' in npm_args
 
 
 @pytest.mark.unit

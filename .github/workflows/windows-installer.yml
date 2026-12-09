@@ -59,6 +59,20 @@ on:
       # The install check drives the shipped recovery wrapper.
       - 'scripts/reset_auth.bat'
       - 'scripts/reset_auth.sh'
+  # release.yml runs the whole suite as a gate, on the claude /
+  # Playwright the release bundles.
+  workflow_call:
+    inputs:
+      claude_version:
+        description: The Claude Code CLI version the release bundles.
+        required: false
+        default: ''
+        type: string
+      playwright_version:
+        description: The Playwright version the release bundles.
+        required: false
+        default: ''
+        type: string
   workflow_dispatch:
     inputs:
       app_version:
@@ -100,22 +114,26 @@ on:
         type: string
       claude_version:
         description: >-
-          Claude Code CLI version to bundle. Empty = the newest release
-          (or the repository variable BUNDLE_CLAUDE_VERSION when set).
+          Claude Code CLI version to bundle. Empty = the previous stable
+          release's (or the repository variable BUNDLE_CLAUDE_VERSION
+          when set; BUNDLE_FULL_UPGRADE=true takes the newest).
         required: false
         default: ''
         type: string
       playwright_version:
         description: >-
           Playwright version to build with (fixes the bundled Chromium).
-          Empty = the newest release (or the repository variable
-          BUNDLE_PLAYWRIGHT_VERSION when set).
+          Empty = the previous stable release's (or the repository
+          variable BUNDLE_PLAYWRIGHT_VERSION when set;
+          BUNDLE_FULL_UPGRADE=true takes the newest).
         required: false
         default: ''
         type: string
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  # A literal, not github.workflow: inside workflow_call that is the
+  # caller's name.
+  group: windows-installer-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -150,10 +168,12 @@ jobs:
       # read it as $env:TWIST. 'none' (and any PR run, where there is no
       # input at all) builds the code exactly as it is.
       TWIST: ${{ github.event.inputs.twist }}
-      # The floating bundle pins: empty means the newest release, which
-      # build.ps1 resolves (scripts/resolve_bundle_pins.py).
-      BUNDLE_CLAUDE_VERSION: ${{ github.event.inputs.claude_version || vars.BUNDLE_CLAUDE_VERSION }}
-      BUNDLE_PLAYWRIGHT_VERSION: ${{ github.event.inputs.playwright_version || vars.BUNDLE_PLAYWRIGHT_VERSION }}
+      # The floating bundle pins: empty means the previous stable
+      # release's (the newest in a full upgrade), which build.ps1
+      # resolves (scripts/resolve_bundle_pins.py).
+      BUNDLE_CLAUDE_VERSION: ${{ inputs.claude_version || vars.BUNDLE_CLAUDE_VERSION }}
+      BUNDLE_PLAYWRIGHT_VERSION: ${{ inputs.playwright_version || vars.BUNDLE_PLAYWRIGHT_VERSION }}
+      BUNDLE_FULL_UPGRADE: ${{ vars.BUNDLE_FULL_UPGRADE }}
 
     steps:
       - uses: actions/checkout@v4
@@ -1467,9 +1487,10 @@ jobs:
       PREV_VERSION: ${{ github.event.inputs.prev_version }}
       GATE_FORCE: ${{ github.event.inputs.gate_force }}
       # win_gate_leg.ps1 resolves the floating pins before it builds
-      # the candidate; empty means the newest release.
-      BUNDLE_CLAUDE_VERSION: ${{ github.event.inputs.claude_version || vars.BUNDLE_CLAUDE_VERSION }}
-      BUNDLE_PLAYWRIGHT_VERSION: ${{ github.event.inputs.playwright_version || vars.BUNDLE_PLAYWRIGHT_VERSION }}
+      # the candidate; empty means the previous stable release's.
+      BUNDLE_CLAUDE_VERSION: ${{ inputs.claude_version || vars.BUNDLE_CLAUDE_VERSION }}
+      BUNDLE_PLAYWRIGHT_VERSION: ${{ inputs.playwright_version || vars.BUNDLE_PLAYWRIGHT_VERSION }}
+      BUNDLE_FULL_UPGRADE: ${{ vars.BUNDLE_FULL_UPGRADE }}
     steps:
       - uses: actions/checkout@v4
         with:

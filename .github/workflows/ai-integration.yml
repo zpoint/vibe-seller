@@ -22,6 +22,18 @@ jobs:
       - name: Install Python 3.11
         run: uv python install 3.11
 
+      # The claude / Playwright a release would bundle, stamped into the
+      # tree before anything installs or builds from it: the last stable
+      # release's pair, or the newest with BUNDLE_FULL_UPGRADE=true.
+      # calling release passes its own (scripts/resolve_bundle_pins.py).
+      - name: Use the bundled claude / Playwright
+        shell: bash
+        env:
+          BUNDLE_CLAUDE_VERSION: ${{ vars.BUNDLE_CLAUDE_VERSION }}
+          BUNDLE_PLAYWRIGHT_VERSION: ${{ vars.BUNDLE_PLAYWRIGHT_VERSION }}
+          BUNDLE_FULL_UPGRADE: ${{ vars.BUNDLE_FULL_UPGRADE }}
+        run: uv run --no-project --python 3.11 python scripts/resolve_bundle_pins.py
+
       - name: Create virtual environment
         run: uv venv
 

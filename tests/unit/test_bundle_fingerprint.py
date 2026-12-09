@@ -487,7 +487,7 @@ class TestResolverChoice:
     def _fetch(self, name):
         return {'claude_code': '9.9.9', 'playwright': '8.8.8'}[name]
 
-    def test_newest_when_nothing_is_said(self):
+    def test_newest_in_a_full_upgrade(self):
         got = _resolver().choose('claude_code', None, {}, 'latest', self._fetch)
         assert got == ('9.9.9', 'newest release')
 
@@ -535,7 +535,7 @@ class TestReleaseBundleMustBeResolved:
         assert mod.main(['--print']) == 0
 
 
-# ── keep the previous release's bundle (off by default) ──────────────
+# ── a light release keeps the previous release's bundle (the default) ─
 
 
 def _released(tmp_path: Path, claude: str, playwright: str) -> dict:
@@ -545,14 +545,24 @@ def _released(tmp_path: Path, claude: str, playwright: str) -> dict:
     return bundle.bundle_document('0.4.1', root)
 
 
-class TestKeepPreviousBundle:
-    def test_off_unless_asked(self):
-        keep = _resolver().keep_previous
-        assert keep(False, {}) is False
-        assert keep(False, {'BUNDLE_KEEP_PREVIOUS': ''}) is False
-        assert keep(False, {'BUNDLE_KEEP_PREVIOUS': 'false'}) is False
-        assert keep(False, {'BUNDLE_KEEP_PREVIOUS': 'true'}) is True
-        assert keep(True, {}) is True
+def _clean_env(monkeypatch):
+    for name in (
+        'GITHUB_OUTPUT',
+        'BUNDLE_CLAUDE_VERSION',
+        'BUNDLE_PLAYWRIGHT_VERSION',
+        'BUNDLE_FULL_UPGRADE',
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+
+class TestLightReleaseByDefault:
+    def test_a_full_upgrade_only_when_asked(self):
+        full = _resolver().full_upgrade
+        assert full(False, {}) is False
+        assert full(False, {'BUNDLE_FULL_UPGRADE': ''}) is False
+        assert full(False, {'BUNDLE_FULL_UPGRADE': 'false'}) is False
+        assert full(False, {'BUNDLE_FULL_UPGRADE': 'true'}) is True
+        assert full(True, {}) is True
 
     def test_it_reads_the_last_stable_release(self, tmp_path):
         prev = _released(tmp_path, '2.1.332', '1.65.2')
@@ -586,36 +596,46 @@ class TestKeepPreviousBundle:
                 },
             )
 
-    def test_kept_versions_come_after_a_named_one(self, tmp_path):
+    def test_kept_versions_come_after_a_named_or_resolved_one(self, tmp_path):
         prev = _released(tmp_path, '2.1.332', '1.65.2')
         choose = _resolver().choose
         fetch = TestResolverChoice()._fetch
-        assert choose('claude_code', None, {}, 'latest', fetch, prev) == (
+        kept = lambda: prev  # noqa: E731
+        assert choose('claude_code', None, {}, 'latest', fetch, kept) == (
             '2.1.332',
             'kept from 0.4.1',
         )
         env = {'BUNDLE_PLAYWRIGHT_VERSION': '1.66.0'}
-        assert choose('playwright', None, env, 'latest', fetch, prev)[0] == (
+        assert choose('playwright', None, env, 'latest', fetch, kept)[0] == (
             '1.66.0'
         )
-        assert choose('claude_code', '2.2.0', {}, 'latest', fetch, prev)[0] == (
+        assert choose('claude_code', '2.2.0', {}, 'latest', fetch, kept)[0] == (
             '2.2.0'
         )
+        assert choose('playwright', None, {}, '1.70.0', fetch, kept) == (
+            '1.70.0',
+            'already resolved',
+        )
 
-    def test_a_kept_build_has_the_previous_fingerprint(
+    def test_by_default_the_build_has_the_previous_fingerprint(
         self, tmp_path, monkeypatch, capsys
     ):
-        """The whole point: the new release is a pip update for Windows."""
+        """The whole point: with no switch, the new release is a pip
+        update for Windows, and nothing asks npm or PyPI for newer."""
         prev = _released(tmp_path, '2.1.332', '1.65.2')
         mod = _resolver()
-        monkeypatch.setattr(mod, '_get_json', lambda _: prev)
-        monkeypatch.delenv('GITHUB_OUTPUT', raising=False)
-        monkeypatch.delenv('BUNDLE_CLAUDE_VERSION', raising=False)
-        monkeypatch.delenv('BUNDLE_PLAYWRIGHT_VERSION', raising=False)
+
+        def fetch(url):
+            assert 'releases/latest' in url, f'asked for the newest: {url}'
+            return prev
+
+        monkeypatch.setattr(mod, '_get_json', fetch)
+        _clean_env(monkeypatch)
         root = _floating_root(tmp_path / 'candidate')
-        assert mod.main(['--keep-previous', '--root', str(root)]) == 0
+        assert mod.main(['--root', str(root)]) == 0
         out = capsys.readouterr().out
         assert 'claude_code 2.1.332 (kept from 0.4.1)' in out
+        assert 'playwright 1.65.2 (kept from 0.4.1)' in out
         assert 'bundle kept: same fingerprint as 0.4.1' in out
         doc = bundle.bundle_document('0.4.2', root)
         assert doc['fingerprint'] == prev['fingerprint']
@@ -626,10 +646,7 @@ class TestKeepPreviousBundle:
         prev = _released(tmp_path, '2.1.332', '1.65.2')
         mod = _resolver()
         monkeypatch.setattr(mod, '_get_json', lambda _: prev)
-        monkeypatch.setenv('BUNDLE_KEEP_PREVIOUS', 'true')
-        monkeypatch.delenv('GITHUB_OUTPUT', raising=False)
-        monkeypatch.delenv('BUNDLE_CLAUDE_VERSION', raising=False)
-        monkeypatch.delenv('BUNDLE_PLAYWRIGHT_VERSION', raising=False)
+        _clean_env(monkeypatch)
         root = _floating_root(tmp_path / 'candidate')
         (root / 'installer/windows/tray.py').write_text(
             '# changed\n', encoding='utf-8'
@@ -641,19 +658,38 @@ class TestKeepPreviousBundle:
         assert '::warning::bundle not kept' in out
         assert 'file installer/windows/tray.py' in out
 
-    def test_without_the_flag_nothing_is_read(self, tmp_path, monkeypatch):
+    @pytest.mark.parametrize('how', ['flag', 'env'])
+    def test_a_full_upgrade_takes_the_newest(self, tmp_path, monkeypatch, how):
+        mod = _resolver()
+
+        def fetch(url):
+            if 'releases' in url:
+                raise AssertionError('a full upgrade read the previous one')
+            return {'version': '9.9.9', 'info': {'version': '8.8.8'}}
+
+        monkeypatch.setattr(mod, '_get_json', fetch)
+        _clean_env(monkeypatch)
+        argv = ['--root', str(_floating_root(tmp_path / 'candidate'))]
+        if how == 'flag':
+            argv.append('--full-upgrade')
+        else:
+            monkeypatch.setenv('BUNDLE_FULL_UPGRADE', 'true')
+        assert mod.main(argv) == 0
+        pins = bundle.load_pins(Path(argv[1]))
+        assert pins['claude_code']['version'] == '9.9.9'
+        assert pins['playwright']['version'] == '8.8.8'
+
+    def test_named_versions_never_reach_github(self, tmp_path, monkeypatch):
+        """A job handed the release's resolved pair stamps it offline."""
         mod = _resolver()
 
         def boom(url):
-            if 'releases' in url:
-                raise AssertionError('read the previous release unasked')
-            return {'version': '9.9.9', 'info': {'version': '8.8.8'}}
+            raise AssertionError(f'fetched {url}')
 
         monkeypatch.setattr(mod, '_get_json', boom)
-        monkeypatch.delenv('BUNDLE_KEEP_PREVIOUS', raising=False)
-        monkeypatch.delenv('GITHUB_OUTPUT', raising=False)
-        monkeypatch.delenv('BUNDLE_CLAUDE_VERSION', raising=False)
-        monkeypatch.delenv('BUNDLE_PLAYWRIGHT_VERSION', raising=False)
+        _clean_env(monkeypatch)
+        monkeypatch.setenv('BUNDLE_CLAUDE_VERSION', '2.1.336')
+        monkeypatch.setenv('BUNDLE_PLAYWRIGHT_VERSION', '1.65.3')
         root = _floating_root(tmp_path / 'candidate')
         assert mod.main(['--root', str(root)]) == 0
-        assert bundle.load_pins(root)['claude_code']['version'] == '9.9.9'
+        assert bundle.pinned_claude_version(root) == '2.1.336'

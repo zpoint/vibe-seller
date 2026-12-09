@@ -13,6 +13,17 @@ name: Windows Upgrade Test
 
 on:
   workflow_call:
+    inputs:
+      claude_version:
+        description: The Claude Code CLI version the release bundles.
+        required: false
+        default: ''
+        type: string
+      playwright_version:
+        description: The Playwright version the release bundles.
+        required: false
+        default: ''
+        type: string
   workflow_dispatch:
 
 jobs:
@@ -90,6 +101,12 @@ jobs:
       # is this commit either way.
       - name: Build NEW installer (this commit)
         shell: pwsh
+        env:
+          # The release's pair; empty (a dispatch) is a light release:
+          # the last stable release's (scripts/resolve_bundle_pins.py).
+          BUNDLE_CLAUDE_VERSION: ${{ inputs.claude_version }}
+          BUNDLE_PLAYWRIGHT_VERSION: ${{ inputs.playwright_version }}
+          BUNDLE_FULL_UPGRADE: ${{ vars.BUNDLE_FULL_UPGRADE }}
         run: |
           $env:SETUPTOOLS_SCM_PRETEND_VERSION = $env:NEW_VER
           .\installer\windows\build.ps1 -AppVersion $env:NEW_VER `

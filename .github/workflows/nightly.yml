@@ -58,16 +58,26 @@ on:
         default: false
       claude_version:
         description: >-
-          Claude Code CLI version to bundle. Empty = the newest release,
-          or the repository variable BUNDLE_CLAUDE_VERSION when set.
+          Claude Code CLI version to bundle. Empty = the previous stable
+          release's, or the repository variable BUNDLE_CLAUDE_VERSION
+          when set.
         type: string
         default: ''
       playwright_version:
         description: >-
           Playwright version to pin (fixes the bundled Chromium). Empty =
-          the newest release, or BUNDLE_PLAYWRIGHT_VERSION when set.
+          the previous stable release's, or BUNDLE_PLAYWRIGHT_VERSION
+          when set.
         type: string
         default: ''
+      full_upgrade:
+        description: >-
+          Bundle and test the newest Claude Code CLI and Playwright
+          instead of the previous stable release's (the repository
+          variable BUNDLE_FULL_UPGRADE=true does the same for the
+          scheduled run).
+        type: boolean
+        default: false
 
 # One nightly at a time; a second run waits instead of racing the tag.
 concurrency:
@@ -147,6 +157,7 @@ jobs:
         env:
           BUNDLE_CLAUDE_VERSION: ${{ inputs.claude_version || vars.BUNDLE_CLAUDE_VERSION }}
           BUNDLE_PLAYWRIGHT_VERSION: ${{ inputs.playwright_version || vars.BUNDLE_PLAYWRIGHT_VERSION }}
+          BUNDLE_FULL_UPGRADE: ${{ inputs.full_upgrade && 'true' || vars.BUNDLE_FULL_UPGRADE }}
         run: python3 scripts/resolve_bundle_pins.py
 
   test:
@@ -154,6 +165,10 @@ jobs:
     needs: plan
     if: needs.plan.outputs.should_run == 'true'
     uses: ./.github/workflows/ci.yml
+    # The suite runs on the pair this nightly bundles.
+    with:
+      claude_version: ${{ needs.plan.outputs.claude }}
+      playwright_version: ${{ needs.plan.outputs.playwright }}
     secrets: inherit
 
   build:

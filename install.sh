@@ -836,8 +836,29 @@ check_claude() {
     return 1
 }
 
+# The Claude Code CLI version to install: the one the code being
+# installed bundles (app/bundle_pins.json). An installed release names
+# the exact version its build resolved and was tested with; a --dev
+# checkout says "latest" unless a CI job stamped the release's pair
+# into it first (scripts/resolve_bundle_pins.py). Unreadable: "latest".
+_bundled_claude_version() {
+    local pins="$SCRIPT_DIR/app/bundle_pins.json" v=""
+    if [[ "$DEV" == true && -n "$SCRIPT_DIR" && -f "$pins" ]]; then
+        v=$(sed -n '/"claude_code"/,/}/s/.*"version": *"\([^"]*\)".*/\1/p' \
+            "$pins" | head -n 1)
+    elif [[ "$DEV" != true && -x "${_TOOL_PY:-}" ]]; then
+        v=$("$_TOOL_PY" -c \
+            'from app import bundle; print(bundle.pinned_claude_version())' \
+            2>/dev/null) || v=""
+    fi
+    [[ "$v" =~ ^[0-9][0-9A-Za-z.+-]*$ ]] || v=latest
+    echo "$v"
+}
+
 install_claude() {
-    _info "Installing Claude Code CLI (project-local)..."
+    local claude_version
+    claude_version="$(_bundled_claude_version)"
+    _info "Installing Claude Code CLI $claude_version (project-local)..."
     if ! _check npm; then
         _warn "npm not available — skipping claude CLI install"
         return 1
@@ -855,7 +876,7 @@ install_claude() {
     local data_dir="${VIBE_HOME:-$HOME/.vibe-seller}"
     mkdir -p "$data_dir"
     npm install --prefix "$data_dir" --no-save \
-        @anthropic-ai/claude-code || {
+        "@anthropic-ai/claude-code@$claude_version" || {
         _warn "Claude CLI install failed (non-fatal)"
         return 1
     }
@@ -1006,6 +1027,16 @@ _install_playwright_chromium() {
 # the built frontend so the web UI works without a clone. Then
 # downloads the Playwright Chromium binary (which ships separately
 # from the Python package). Skipped if --dev is set.
+# After `uv tool install`: the claude CLI to install is the one the
+# installed release was built and tested with (its bundle manifest).
+_install_bundled_claude() {
+    _TOOL_PY="$(uv tool dir 2>/dev/null)/vibe-seller/bin/python"
+    if ! check_claude; then
+        install_claude \
+            || _warn "claude CLI install failed — AI agent features will not work"
+    fi
+}
+
 _install_via_pip() {
     _info "Installing vibe-seller from PyPI"
     echo ""
@@ -1046,10 +1077,6 @@ _install_via_pip() {
         install_node
     fi
     fix_npm_permissions
-    if ! check_claude; then
-        install_claude \
-            || _warn "claude CLI install failed — AI agent features will not work"
-    fi
 
     # Compose `uv tool install` args from --test-pypi / --version.
     # TestPyPI only hosts our project — pull dependencies (FastAPI,
@@ -1090,6 +1117,7 @@ _install_via_pip() {
         _info "Running 'uv tool install $tmp_wheel'"
         uv tool install "$tmp_wheel"
         rm -rf "$tmp_dir"
+        _install_bundled_claude
         return 0
     fi
 
@@ -1155,6 +1183,8 @@ print(max(ok, key=key) if ok else "")
         exit 1
     fi
     _install_playwright_chromium "$tool_dir/bin/playwright"
+
+    _install_bundled_claude
 
     echo ""
     _success "Vibe Seller installed!"

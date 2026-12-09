@@ -45,6 +45,17 @@ name: CLI Upgrade Restart Test
 
 on:
   workflow_call:
+    inputs:
+      claude_version:
+        description: The Claude Code CLI version the release bundles.
+        required: false
+        default: ''
+        type: string
+      playwright_version:
+        description: The Playwright version the release bundles.
+        required: false
+        default: ''
+        type: string
   workflow_dispatch:
     inputs:
       twist:
@@ -194,6 +205,18 @@ jobs:
 
       # `vibe-seller upgrade` also moves the project-local Claude Code
       # CLI with npm — the real upgrade, run in full.
+      # The claude / Playwright a release would bundle, stamped into the
+      # tree before anything installs or builds from it: the last stable
+      # release's pair, or the newest with BUNDLE_FULL_UPGRADE=true; a
+      # calling release passes its own (scripts/resolve_bundle_pins.py).
+      - name: Use the bundled claude / Playwright
+        shell: bash
+        env:
+          BUNDLE_CLAUDE_VERSION: ${{ inputs.claude_version || vars.BUNDLE_CLAUDE_VERSION }}
+          BUNDLE_PLAYWRIGHT_VERSION: ${{ inputs.playwright_version || vars.BUNDLE_PLAYWRIGHT_VERSION }}
+          BUNDLE_FULL_UPGRADE: ${{ vars.BUNDLE_FULL_UPGRADE }}
+        run: uv run --no-project --python 3.11 python scripts/resolve_bundle_pins.py
+
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
@@ -265,6 +288,18 @@ jobs:
 
       - name: Install Python 3.11
         run: uv python install 3.11
+
+      # The claude / Playwright a release would bundle, stamped into the
+      # tree before anything installs or builds from it: the last stable
+      # release's pair, or the newest with BUNDLE_FULL_UPGRADE=true; a
+      # calling release passes its own (scripts/resolve_bundle_pins.py).
+      - name: Use the bundled claude / Playwright
+        shell: bash
+        env:
+          BUNDLE_CLAUDE_VERSION: ${{ inputs.claude_version || vars.BUNDLE_CLAUDE_VERSION }}
+          BUNDLE_PLAYWRIGHT_VERSION: ${{ inputs.playwright_version || vars.BUNDLE_PLAYWRIGHT_VERSION }}
+          BUNDLE_FULL_UPGRADE: ${{ vars.BUNDLE_FULL_UPGRADE }}
+        run: uv run --no-project --python 3.11 python scripts/resolve_bundle_pins.py
 
       - name: Setup Node.js
         uses: actions/setup-node@v6
@@ -365,6 +400,18 @@ jobs:
 
       - name: Install Python 3.11
         run: uv python install 3.11
+
+      # The claude / Playwright a release would bundle, stamped into the
+      # tree before anything installs or builds from it: the last stable
+      # release's pair, or the newest with BUNDLE_FULL_UPGRADE=true; a
+      # calling release passes its own (scripts/resolve_bundle_pins.py).
+      - name: Use the bundled claude / Playwright
+        shell: bash
+        env:
+          BUNDLE_CLAUDE_VERSION: ${{ inputs.claude_version || vars.BUNDLE_CLAUDE_VERSION }}
+          BUNDLE_PLAYWRIGHT_VERSION: ${{ inputs.playwright_version || vars.BUNDLE_PLAYWRIGHT_VERSION }}
+          BUNDLE_FULL_UPGRADE: ${{ vars.BUNDLE_FULL_UPGRADE }}
+        run: uv run --no-project --python 3.11 python scripts/resolve_bundle_pins.py
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
