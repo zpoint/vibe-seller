@@ -31,7 +31,10 @@ logger = logging.getLogger(__name__)
 #       freezes at the execute declaration.
 #   3 — notes split into topic files; built-in skill follow-ups move to
 #       knowledge/skills/ correction files.
-KNOWLEDGE_CONTRACT = 3
+#   4 — a passage is judged by what it says, not the file it is in:
+#       facts and logs that older versions wrote into notes.md leave
+#       it; an every-store fact is promoted from any file.
+KNOWLEDGE_CONTRACT = 4
 
 FLOOR_KEY = 'knowledge_contract:floor'
 L2_SCOPE = 'knowledge'

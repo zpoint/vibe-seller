@@ -52,7 +52,8 @@ WORKSPACE_EDIT_TOOLS = [
         'name': 'vibe_seller_append_workspace_file',
         'description': (
             'Add text to the end of a shared workspace file (e.g. a new '
-            'lesson to "knowledge/notes.md" or "stores/my-store/notes.md"), '
+            'fact to "stores/my-store/logistics.md" or '
+            '"knowledge/<topic>.md"), '
             'creating the file if it does not exist. What the file already '
             'says is kept as it is — this is the way to add to notes.'
         ),

@@ -80,7 +80,16 @@ def _tidy_prompt(tier: str, tier_rule: str) -> str:
         'line is paid for by every task. Read each file and bring the '
         'tier in line with "Keeping knowledge correct" below: each fact '
         'once, in the file where it belongs, holding only what a task '
-        'needs on its first try. Remove what that section keeps out, and '
+        'needs on its first try. Which file a passage sits in says '
+        'nothing about what it is: files written by earlier versions and '
+        "tasks mix the user's rules, store facts, platform facts, run logs "
+        'and results, `notes.md` most of all. Judge every passage by what '
+        'it says. A rule the user set is an instruction, limit, standard '
+        'or preference the user gave (often a `key: value` line): it stays '
+        'word for word in the store or tier where the user set it. A '
+        'passage that describes how a store, marketplace, page or tool '
+        'behaves is a fact, wherever it is written. Remove what that '
+        'section keeps out, and '
         'anything a skill or `knowledge/project/` file already says — '
         'only what you can name as one of those; a passage you are '
         'unsure about stays. Move each passage to the file it belongs '
@@ -103,24 +112,34 @@ CATALOG_TIDY_PROMPT_L2: str = _tidy_prompt(
     '- A file under `knowledge/skills/` that names no built-in skill or '
     '`knowledge/project/` file is an orphan its uninstalled skill left '
     'behind: delete it.\n'
-    '- You are the only run that sees every store. Search `stores/` and '
-    'read on demand — never every store file whole. Start from '
+    '- You are the only run that sees every store. Start from '
     "`Bash(\"find -L stores -type f -name '*.md' ! -name CATALOG.md "
     "! -name '.*'\")` (`-L` is required: stores/ is a symlink in the "
-    'task workspace), then `grep -rn` across stores for platform terms '
-    'that repeat. A fact that holds for every store — the same platform '
-    'fact several stores each learned, or one that every store on that '
-    'platform needs — moves to the file for its topic under '
-    '`knowledge/`. A rule the user set never moves: it stays with its '
-    "store. You never change a store's files; each store's own run "
-    'removes its copy once `knowledge/` states the fact.',
+    'task workspace) and compare what the stores say, in every file, '
+    '`notes.md` included: read a small file whole, and search a large '
+    'one (`grep -rn`) instead of reading it whole. A fact that holds '
+    'for every store — the same platform fact several stores each '
+    'learned, in whatever words and whatever file, or one that every '
+    'store on that platform needs — moves to the file for its topic '
+    'under `knowledge/`. A rule the user set never moves: it stays with '
+    'its store, even when several stores carry the same one. You '
+    "never change a store's files; each store's own run removes its "
+    'copy once `knowledge/` states the fact.',
 )
 CATALOG_TIDY_PROMPT_L3: str = _tidy_prompt(
     'stores/<slug>/',
     '- `knowledge/` is read-only for this run. A platform fact it '
     "already states leaves this store's files — the global run "
-    'promoted it there. A rule the user set never leaves this store, '
-    'whatever `knowledge/` or another store says.',
+    'promoted it there. So before you move anything, list its own '
+    "files (`Bash(\"find -L knowledge -name '*.md' ! -path "
+    "'knowledge/project/*' ! -name CATALOG.md\")`) and read the ones "
+    "on this store's topics: a passage they state, in any words, is "
+    'removed here, not moved. A rule the user set never leaves this '
+    'store, whatever `knowledge/` or another store says.\n'
+    '- `notes.md` keeps only the rules the user set, word for word. '
+    'Any other passage in it — a fact about this store, a run log, a '
+    'result — is judged like a passage in any other file: a fact moves '
+    'to the topic file where it belongs, the rest goes.',
 )
 
 # Added once per scope after an upgrade that changed where knowledge

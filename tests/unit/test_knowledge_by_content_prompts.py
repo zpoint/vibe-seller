@@ -1,0 +1,66 @@
+"""Where a passage sits is a convention: every prompt judges it by content.
+
+Older versions and tasks wrote facts, run logs and results into
+``notes.md`` beside the user's rules. A tidy that took the file at its
+word kept a platform fact two stores shared as "a rule the user set"
+(v0.4.3 release gate); a store run that never looked at ``knowledge/``
+moved a promoted fact into its own topic file instead of removing it
+(local GLM run). And two prompts kept sending facts into ``notes.md``.
+Whether a model gets it right without these statements is its own
+judgment call, so the statements themselves are pinned here.
+"""
+
+import pytest
+
+from app.mcp_workspace_tool_schemas import WORKSPACE_EDIT_TOOLS
+from app.prompts import (
+    CATALOG_TIDY_PROMPT_L2,
+    CATALOG_TIDY_PROMPT_L3,
+    DESIGN_SYSTEM_PROMPT,
+    WORKSPACE_ASSISTANT_PROMPT,
+)
+
+pytestmark = pytest.mark.unit
+
+
+@pytest.mark.parametrize(
+    'prompt', [CATALOG_TIDY_PROMPT_L2, CATALOG_TIDY_PROMPT_L3]
+)
+def test_every_tidy_judges_a_passage_by_what_it_says(prompt):
+    assert 'says nothing about what it is' in prompt
+    assert 'Judge every passage by what it says' in prompt
+    # How to tell a rule the user set from a fact.
+    assert 'instruction, limit, standard or preference' in prompt
+    assert 'is a fact, wherever it is written' in prompt
+
+
+def test_the_global_run_compares_every_store_file_notes_included():
+    assert '`notes.md` included' in CATALOG_TIDY_PROMPT_L2
+    assert 'in whatever words and whatever file' in CATALOG_TIDY_PROMPT_L2
+    # The old method found only passages naming a platform term.
+    assert 'platform terms' not in CATALOG_TIDY_PROMPT_L2
+
+
+def test_a_store_run_looks_at_knowledge_before_it_moves_a_passage():
+    assert 'before you move anything, list its own' in CATALOG_TIDY_PROMPT_L3
+    assert 'is removed here, not moved' in CATALOG_TIDY_PROMPT_L3
+    assert '`notes.md` keeps only the rules the user set' in (
+        CATALOG_TIDY_PROMPT_L3
+    )
+
+
+def test_the_base_prompt_says_files_written_earlier_may_mix_anything():
+    assert 'what a passage says decides where it' in DESIGN_SYSTEM_PROMPT
+
+
+def test_no_prompt_sends_a_fact_into_notes_md():
+    assert 'Store-specific facts → `stores/{slug}/notes.md`' not in (
+        WORKSPACE_ASSISTANT_PROMPT
+    )
+    assert 'credentials, login info' not in WORKSPACE_ASSISTANT_PROMPT
+    append = next(
+        t
+        for t in WORKSPACE_EDIT_TOOLS
+        if t['name'] == 'vibe_seller_append_workspace_file'
+    )
+    assert 'notes.md' not in append['description']
