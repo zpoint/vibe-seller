@@ -43,6 +43,7 @@ import pytest
 
 from tests.e2e import e2e_helpers
 from tests.e2e.e2e_helpers import create_store, create_task
+from tests.e2e.own_server import owned_agent_stack
 from tests.e2e.test_skill_save_reuse import wecom_stub  # noqa: F401
 
 if os.environ.get('MOCK_CLI'):
@@ -76,6 +77,20 @@ ASK = (
     'Great. Every Monday at 9am, do this and send the table to the ops '
     'WeCom group. Make it a scheduled task.'
 )
+
+
+@pytest.fixture(scope='module', autouse=True)
+def own_stack(tmp_path_factory):
+    """A server of this module's own. The first test asserts that no
+    schedule appears while the agent drafts one, and on the shared
+    server other workers' tests create schedules at the same time."""
+    with owned_agent_stack(
+        tmp_path_factory,
+        'schedule-draft',
+        # The WeCom stub is a loopback webhook, as on the shared server.
+        env={'VIBE_ALLOW_LOOPBACK_WEBHOOKS': '1'},
+    ) as server:
+        yield server
 
 
 @pytest.fixture

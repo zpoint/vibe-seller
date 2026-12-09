@@ -102,9 +102,13 @@ SYNC_SWITCHES_ON = {'VIBE_GITHUB_MAIN_SYNC': 'on', 'VIBE_EXTERNAL_SYNC': 'on'}
 #: would pull skills/knowledge from GitHub main and phone home mid-run.
 #: Same choice ci.yml makes for the shared server ("the tree under test is
 #: this PR, not main"); the sync e2e opt back in with SYNC_SWITCHES_ON.
+#: ``AGENT_DEBUG`` as on the shared server: the agent's events (its
+#: reasoning, tool calls, results) are in the uploaded server log, so a
+#: failure on an owned server can be traced like one on the shared one.
 #: An explicit ``env`` on the owned server still wins over this.
 AGENT_SERVER_ENV = {
     'MAX_AGENT_CONCURRENCY': os.environ.get('MAX_AGENT_CONCURRENCY', '16'),
+    'AGENT_DEBUG': '1',
     'VIBE_GITHUB_MAIN_SYNC': 'off',
     'VIBE_EXTERNAL_SYNC': 'off',
     'VIBE_SELLER_TELEMETRY': '0',

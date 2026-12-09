@@ -26,6 +26,7 @@ import time
 
 import pytest
 
+from tests.e2e import e2e_helpers
 from tests.e2e.conftest import BASE_URL
 from tests.e2e.e2e_helpers import (
     PIPELINE_TIMEOUT,
@@ -177,8 +178,11 @@ def wecom_stub(api_client):
     thread.start()
 
     url = f'http://127.0.0.1:{port}/cgi-bin/webhook/send?key=e2e-stub'
+    # The server the test runs against, read now: another module uses
+    # this fixture on a server of its own.
+    base = e2e_helpers.BASE_URL
     resp = api_client.post(
-        f'{BASE_URL}/api/chat-bots',
+        f'{base}/api/chat-bots',
         json={'name': f'e2e-stub-{port}', 'webhook_url': url},
     )
     if resp.status_code == 400 and 'Unsupported webhook URL' in resp.text:
@@ -197,7 +201,7 @@ def wecom_stub(api_client):
 
     yield {'received': received, 'bot_id': bot_id}
 
-    api_client.delete(f'{BASE_URL}/api/chat-bots/{bot_id}')
+    api_client.delete(f'{base}/api/chat-bots/{bot_id}')
     server.shutdown()
     server.server_close()
 
