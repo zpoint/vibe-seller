@@ -485,9 +485,9 @@ jobs:
   verify-testpypi:
     name: Verify install — TestPyPI (gates real release)
     needs: [build, publish-testpypi]
-    # Every job it needs succeeded (a skipped gate upstream would
-    # otherwise skip this job too).
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+    # Each job it needs succeeded, named one by one: in a job's `if`,
+    # needs.*.result also sees the gates skip_gates skipped upstream.
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.publish-testpypi.result == 'success' }}
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.build.outputs.dev_version }}
@@ -584,9 +584,9 @@ jobs:
   verify-upgrade-testpypi:
     name: Verify in-place upgrade (prev → new, gates release)
     needs: [build, publish-testpypi]
-    # Every job it needs succeeded (a skipped gate upstream would
-    # otherwise skip this job too).
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+    # Each job it needs succeeded, named one by one: in a job's `if`,
+    # needs.*.result also sees the gates skip_gates skipped upstream.
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.publish-testpypi.result == 'success' }}
     runs-on: ubuntu-latest
     env:
       PREV: ${{ needs.build.outputs.dev_version_prev }}
@@ -646,9 +646,9 @@ jobs:
   publish-pypi:
     name: Publish to PyPI (canonical)
     needs: [verify-testpypi, verify-upgrade-testpypi]
-    # Every job it needs succeeded (a skipped gate upstream would
-    # otherwise skip this job too).
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+    # Each job it needs succeeded, named one by one: in a job's `if`,
+    # needs.*.result also sees the gates skip_gates skipped upstream.
+    if: ${{ !cancelled() && needs.verify-testpypi.result == 'success' && needs.verify-upgrade-testpypi.result == 'success' }}
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -668,9 +668,9 @@ jobs:
   verify-pypi:
     name: Verify install — PyPI (post-publish audit)
     needs: [plan, publish-pypi]
-    # Every job it needs succeeded (a skipped gate upstream would
-    # otherwise skip this job too).
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+    # Each job it needs succeeded, named one by one: in a job's `if`,
+    # needs.*.result also sees the gates skip_gates skipped upstream.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.publish-pypi.result == 'success' }}
     runs-on: ubuntu-latest
     env:
       # pip/uv take 0.0.1, not v0.0.1.
@@ -817,9 +817,9 @@ jobs:
   github-release:
     name: Create GitHub Release
     needs: [plan, verify-pypi, build-windows-installer]
-    # Every job it needs succeeded (a skipped gate upstream would
-    # otherwise skip this job too).
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+    # Each job it needs succeeded, named one by one: in a job's `if`,
+    # needs.*.result also sees the gates skip_gates skipped upstream.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.verify-pypi.result == 'success' && needs.build-windows-installer.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
