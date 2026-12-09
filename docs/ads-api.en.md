@@ -126,31 +126,29 @@ The consent page's domain, listwizard.cloud, is still going through its ICP fili
 
 2. Once allowlisted, go back to Vibe Seller and click **Authorize** → **Open the browser to authorize** again. The link is short-lived; if it has expired, click **Authorize** once more for a new one.
 
-3. If self-service allowlisting is not accepted, the block page offers **申请人工加白** (ask for a manual review); submit it and check progress with **获取审核结果** (get the review result).
+3. If self-service allowlisting fails, contact Ziniao's human support with the steps below:
 
-Or ask Ziniao's human support to allowlist the domain directly:
+    1. In the Ziniao client, click **客服** (Support) at the bottom left, then **在线咨询** (online chat; staffed 9:00–22:00 China time).
 
-1. In the Ziniao client, click **客服** (Support) at the bottom left, then **在线咨询** (online chat; staffed 9:00–22:00 China time).
+        ![Ziniao's support center: 客服 at the bottom left, then 在线咨询](images/ziniao_support.png){ width="640" }
 
-    ![Ziniao's support center: 客服 at the bottom left, then 在线咨询](images/ziniao_support.png){ width="640" }
+    2. For the topic, pick **紫鸟购买/使用教程** (buying / using Ziniao).
 
-2. For the topic, pick **紫鸟购买/使用教程** (buying / using Ziniao).
+        ![Pick the 紫鸟购买/使用教程 topic](images/ziniao_support_type.png){ width="420" }
 
-    ![Pick the 紫鸟购买/使用教程 topic](images/ziniao_support_type.png){ width="420" }
+    3. In the chat, send **人工** (human agent), then click **联系人工客服** (contact a human agent).
 
-3. In the chat, send **人工** (human agent), then click **联系人工客服** (contact a human agent).
+        ![Send 人工, then click 联系人工客服](images/ziniao_support_human.png){ width="640" }
 
-    ![Send 人工, then click 联系人工客服](images/ziniao_support_human.png){ width="640" }
+    4. Send the agent this line, as is ("https://listwizard.cloud/ is the ERP service we use, but it can't be reached — please allowlist it"):
 
-4. Send the agent this line, as is ("https://listwizard.cloud/ is the ERP service we use, but it can't be reached — please allowlist it"):
+        ```text
+        https://listwizard.cloud/ 是我们使用的ERP服务，但是无法访问，帮我们加白
+        ```
 
-    ```text
-    https://listwizard.cloud/ 是我们使用的ERP服务，但是无法访问，帮我们加白
-    ```
+        ![What to send the agent (illustration)](images/ziniao_support_message.png){ width="640" }
 
-    ![What to send the agent (illustration)](images/ziniao_support_message.png){ width="640" }
-
-5. Once it is allowlisted, go back to Vibe Seller, click **Authorize** again and open the new link in Ziniao. The link is short-lived: if it has timed out, click **Authorize** once more to generate a new one.
+    5. Once it is allowlisted, go back to Vibe Seller, click **Authorize** again and open the new link in Ziniao. The link is short-lived: if it has timed out, click **Authorize** once more to generate a new one.
 
 </details>
 

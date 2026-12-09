@@ -87,6 +87,10 @@ theme:
 extra_css:
   - stylesheets/extra.css
 
+# Opens a folded FAQ entry a link targets, Chinese ids included.
+extra_javascript:
+  - javascripts/open-details.js
+
 plugins:
   - search
   - social:
