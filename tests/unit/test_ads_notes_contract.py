@@ -36,8 +36,18 @@ from app.models.schedule_constants import (
 )
 from app.models.store import Store
 from app.models.task import Task
-from app.prompts import CATALOG_TIDY_PROMPT_L3, ads_notes_retract_prompt
+from app.prompts import (
+    CATALOG_DESC_L2,
+    CATALOG_DESC_L3,
+    CATALOG_REORG_PROMPT,
+    CATALOG_TIDY_PROMPT_L3,
+    ads_notes_retract_prompt,
+    render_prompt,
+)
+from app.scheduler import fanout, task_queue as task_queue_module
 from app.task_runner import TaskHeader, build_system_extra
+from app.task_runner_auto import create_ads_tidy_task
+from app.task_states import TaskStatus
 
 pytestmark = pytest.mark.unit
 
@@ -741,41 +751,49 @@ class TestUnboundSeesNoChange:
         assert CATALOG_TIDY_PROMPT_L3 not in bundle.system_extra
 
 
-async def _catalog_prompt(maker, monkeypatch, store_id):
-    """Build a real catalog-sync task's prompt against the test DB."""
+def _patch_async_session(monkeypatch, maker):
+    """Point every app module's async_session at the test DB."""
     for name, mod in list(sys.modules.items()):
         if name.startswith('app.') and getattr(mod, 'async_session', None):
             monkeypatch.setattr(name + '.async_session', maker)
 
+
+async def _catalog_prompt(maker, monkeypatch, store_id, task_id='t-catalog'):
+    """Build a real catalog-sync task's prompt against the test DB."""
+    _patch_async_session(monkeypatch, maker)
+
     async with maker() as db:
-        db.add(
-            Schedule(
-                id=SYSTEM_CATALOG_SYNC_ID,
-                title='Update Knowledge Catalogs',
-                schedule_type='days',
-                schedule_time='03:00',
-                is_active=True,
-                is_system=True,
-                phase_mode=PhaseMode.TWO_PHASE,
-                staleness_check=StalenessCheck.CATALOG,
-                created_by='u',
+        if await db.get(Schedule, SYSTEM_CATALOG_SYNC_ID) is None:
+            db.add(
+                Schedule(
+                    id=SYSTEM_CATALOG_SYNC_ID,
+                    title='Update Knowledge Catalogs',
+                    schedule_type='days',
+                    schedule_time='03:00',
+                    is_active=True,
+                    is_system=True,
+                    phase_mode=PhaseMode.TWO_PHASE,
+                    staleness_check=StalenessCheck.CATALOG,
+                    created_by='u',
+                )
             )
-        )
-        await db.commit()
+            await db.commit()
 
     async with maker() as db:
         store = await db.get(Store, store_id)
-        task = Task(
-            id='t-catalog',
-            title='Update Knowledge Catalogs',
-            store_id=store_id,
-            created_by='u',
-            status='pending',
-            plan_mode=False,
-            schedule_id=SYSTEM_CATALOG_SYNC_ID,
-        )
-        db.add(task)
-        await db.commit()
+        task = await db.get(Task, task_id)
+        if task is None:
+            task = Task(
+                id=task_id,
+                title='Update Knowledge Catalogs',
+                store_id=store_id,
+                created_by='u',
+                status='pending',
+                plan_mode=False,
+                schedule_id=SYSTEM_CATALOG_SYNC_ID,
+            )
+            db.add(task)
+            await db.commit()
 
     return await build_system_extra(task, store, header=TaskHeader.AUTO)
 
@@ -984,3 +1002,307 @@ class TestPassageMarkers:
             corrected, encoding='utf-8'
         )
         assert ads_notes_contract.guard_violations(snapshot, 'acme') == []
+
+
+class TestTheTidyHalf:
+    """The plain-tidy run the pass queues for the same night.
+
+    Two runs, never one: the tidy gets exactly the guidance an
+    install owing nothing would get, debt or no debt — a run told to
+    tidy at the same time as the pass could not keep the
+    byte-identical promise.
+    """
+
+    async def test_the_tidy_half_gets_mains_prompt_while_the_debt_is_kept(
+        self, monkeypatch, skill_tree
+    ):
+        """A failed pass keeps the debt; the tidy it queued still runs
+        main's guidance, byte for byte."""
+        maker = await _db(monkeypatch)
+        await _stores(maker, 'store-0')
+        async with maker() as db:
+            await ads_notes_contract.version_installed(db, 'v9')
+            await ads_notes_contract.mark_tidy_due(
+                db, store_scope('store-0'), 't-tidy'
+            )
+            await db.commit()
+        owed = await _catalog_prompt(
+            maker, monkeypatch, 'store-0', task_id='t-tidy'
+        )
+        assert 'retraction list below' not in owed.system_extra
+        assert (
+            CATALOG_TIDY_PROMPT_L3.replace('<slug>', 'store-0')
+            in owed.system_extra
+        )
+        # The very same task with the debt cleared: byte-identical.
+        async with maker() as db:
+            await ads_notes_contract.mark_cleaned(db, store_scope('store-0'))
+            await ads_notes_contract.clear_tidy_due(db, store_scope('store-0'))
+            await db.commit()
+        cleared = await _catalog_prompt(
+            maker, monkeypatch, 'store-0', task_id='t-tidy'
+        )
+        assert owed.system_extra == cleared.system_extra
+
+    async def test_the_pass_keeps_the_retract_prompt_while_the_tidy_runs_main(
+        self, monkeypatch, skill_tree
+    ):
+        """The marker names the tidy's task, not the pass's: the pass
+        (any other catalog task of the scope) still gets the retract
+        prompt."""
+        maker = await _db(monkeypatch)
+        await _stores(maker, 'store-0')
+        async with maker() as db:
+            await ads_notes_contract.version_installed(db, 'v9')
+            await ads_notes_contract.mark_tidy_due(
+                db, store_scope('store-0'), 't-tidy'
+            )
+            await db.commit()
+        bundle = await _catalog_prompt(maker, monkeypatch, 'store-0')
+        assert 'retraction list below' in bundle.system_extra
+
+    async def test_the_reorg_takes_the_run_when_both_are_owed(
+        self, monkeypatch, skill_tree
+    ):
+        """The knowledge reorganisation pre-empts the pass — and with
+        it, the guard: a snapshot around a reorg run would roll the
+        reorg back while the knowledge contract marked it cleaned. The
+        ads debt simply waits a night."""
+        maker = await _db(monkeypatch)
+        await _stores(maker, 'store-0')
+        async with maker() as db:
+            await ads_notes_contract.version_installed(db, 'v9')
+            db.add(
+                AppSettings(
+                    key=f'knowledge_contract:{store_scope("store-0")}',
+                    value='0',
+                )
+            )
+            await db.commit()
+        bundle = await _catalog_prompt(maker, monkeypatch, 'store-0')
+        assert CATALOG_REORG_PROMPT in bundle.system_extra
+        assert 'retraction list below' not in bundle.system_extra
+
+    async def test_the_tidy_marker_round_trip(self, monkeypatch, skill_tree):
+        maker = await _db(monkeypatch)
+        async with maker() as db:
+            assert await ads_notes_contract.tidy_task_id(db, L2_SCOPE) is None
+            await ads_notes_contract.mark_tidy_due(db, L2_SCOPE, 't1')
+            await db.commit()
+        async with maker() as db:
+            assert await ads_notes_contract.tidy_task_id(db, L2_SCOPE) == 't1'
+            await ads_notes_contract.mark_tidy_due(db, L2_SCOPE, 't2')
+            await db.commit()
+        async with maker() as db:
+            assert await ads_notes_contract.tidy_task_id(db, L2_SCOPE) == 't2'
+            await ads_notes_contract.clear_tidy_due(db, L2_SCOPE)
+            await db.commit()
+        async with maker() as db:
+            assert await ads_notes_contract.tidy_task_id(db, L2_SCOPE) is None
+
+
+class TestTheTidyTaskRow:
+    """The row the pass's pipeline queues for the same night."""
+
+    async def _pass_task(self, maker, store_id):
+        async with maker() as db:
+            task = Task(
+                id='t-pass',
+                title='Update Knowledge Catalogs',
+                store_id=store_id,
+                created_by='u',
+                status='completed',
+                plan_mode=False,
+                schedule_id=SYSTEM_CATALOG_SYNC_ID,
+                ai_profile_id='glm-flash',
+            )
+            db.add(task)
+            await db.commit()
+        return task
+
+    async def test_the_l3_row_is_an_ordinary_catalog_task(
+        self, monkeypatch, skill_tree, tmp_path
+    ):
+        monkeypatch.setattr(
+            'app.task_runner_auto.send_task_created', lambda *_a: None
+        )
+        maker = await _db(monkeypatch)
+        _patch_async_session(monkeypatch, maker)
+        await _stores(maker, 'store-0')
+        pass_task = await self._pass_task(maker, 'store-0')
+        async with maker() as db:
+            store = await db.get(Store, 'store-0')
+            tidy = await create_ads_tidy_task('t-pass', 't-tidy', store)
+        assert tidy.store_id == 'store-0'
+        assert tidy.schedule_id == SYSTEM_CATALOG_SYNC_ID
+        assert tidy.title == pass_task.title
+        assert tidy.status == TaskStatus.PENDING
+        assert tidy.plan_mode is False
+        assert tidy.ai_profile_id == 'glm-flash'
+        assert tidy.description == render_prompt(
+            CATALOG_DESC_L3, store_slug='store-0'
+        )
+
+    async def test_the_l2_row_uses_the_l2_description(
+        self, monkeypatch, skill_tree
+    ):
+        monkeypatch.setattr(
+            'app.task_runner_auto.send_task_created', lambda *_a: None
+        )
+        maker = await _db(monkeypatch)
+        _patch_async_session(monkeypatch, maker)
+        await self._pass_task(maker, None)
+        tidy = await create_ads_tidy_task('t-pass', 't-tidy', None)
+        assert tidy.store_id is None
+        assert tidy.description == CATALOG_DESC_L2
+
+
+class TestTheQueueHook:
+    """The queue starts the tidy once the pass's run has returned."""
+
+    async def _hook(self, monkeypatch, maker):
+        monkeypatch.setattr(task_queue_module, 'async_session', maker)
+        scheduler = task_queue_module.TaskQueueScheduler()
+        submitted: list[tuple[str, str | None]] = []
+
+        async def fake_submit(task_id, store_id):
+            submitted.append((task_id, store_id))
+
+        monkeypatch.setattr(scheduler, 'submit', fake_submit)
+        return scheduler, submitted
+
+    async def _tidy_row(self, maker, status):
+        async with maker() as db:
+            db.add(
+                Task(
+                    id='t-tidy',
+                    title='Update Knowledge Catalogs',
+                    store_id='store-0',
+                    created_by='u',
+                    status=status,
+                    plan_mode=False,
+                )
+            )
+            await db.commit()
+
+    async def test_a_finished_pass_starts_its_pending_tidy(
+        self, monkeypatch, skill_tree
+    ):
+        maker = await _db(monkeypatch)
+        await _stores(maker, 'store-0')
+        await self._tidy_row(maker, TaskStatus.PENDING)
+        async with maker() as db:
+            await ads_notes_contract.mark_tidy_due(
+                db, store_scope('store-0'), 't-tidy'
+            )
+            await db.commit()
+        scheduler, submitted = await self._hook(monkeypatch, maker)
+        await scheduler._submit_ads_tidy_if_due('t-pass', 'store-0')
+        assert submitted == [('t-tidy', 'store-0')]
+
+    async def test_the_tidy_itself_triggers_nothing(
+        self, monkeypatch, skill_tree
+    ):
+        maker = await _db(monkeypatch)
+        await _stores(maker, 'store-0')
+        await self._tidy_row(maker, TaskStatus.RUNNING)
+        async with maker() as db:
+            await ads_notes_contract.mark_tidy_due(
+                db, store_scope('store-0'), 't-tidy'
+            )
+            await db.commit()
+        scheduler, submitted = await self._hook(monkeypatch, maker)
+        await scheduler._submit_ads_tidy_if_due('t-tidy', 'store-0')
+        assert submitted == []
+
+    async def test_no_marker_no_tidy(self, monkeypatch, skill_tree):
+        maker = await _db(monkeypatch)
+        await _stores(maker, 'store-0')
+        await self._tidy_row(maker, TaskStatus.PENDING)
+        scheduler, submitted = await self._hook(monkeypatch, maker)
+        await scheduler._submit_ads_tidy_if_due('t-pass', 'store-0')
+        assert submitted == []
+
+    async def test_a_tidy_that_is_no_longer_pending_is_not_started(
+        self, monkeypatch, skill_tree
+    ):
+        maker = await _db(monkeypatch)
+        await _stores(maker, 'store-0')
+        await self._tidy_row(maker, TaskStatus.COMPLETED)
+        async with maker() as db:
+            await ads_notes_contract.mark_tidy_due(
+                db, store_scope('store-0'), 't-tidy'
+            )
+            await db.commit()
+        scheduler, submitted = await self._hook(monkeypatch, maker)
+        await scheduler._submit_ads_tidy_if_due('t-pass', 'store-0')
+        assert submitted == []
+
+
+class TestPhase1AwaitsTheTidy:
+    """The L2 fanout waits for the tidy half before Phase 2."""
+
+    async def _run_phase(
+        self, monkeypatch, maker, stale: bool
+    ) -> tuple[list[str], list[str]]:
+        awaited: list[str] = []
+        awaited_tidy: list[str] = []
+
+        async def fake_await_l2(task_id):
+            awaited.append(task_id)
+            return TaskStatus.COMPLETED, None
+
+        async def fake_await_l2_tidy(task_id):
+            awaited_tidy.append(task_id)
+            return TaskStatus.COMPLETED, None
+
+        class _FakeQueue:
+            async def submit(self, task_id, store_id):
+                pass
+
+        def _staleness(store_slug):
+            return (stale, None)
+
+        monkeypatch.setattr(fanout, 'async_session', maker)
+        monkeypatch.setattr(fanout, '_await_l2', fake_await_l2)
+        monkeypatch.setattr(fanout, '_await_l2_tidy', fake_await_l2_tidy)
+        monkeypatch.setattr(fanout, 'task_queue_scheduler', _FakeQueue())
+        monkeypatch.setattr(
+            fanout.knowledge_sync, 'catalog_needs_update', _staleness
+        )
+        monkeypatch.setattr(fanout, 'send_task_created', lambda *_a: None)
+        await fanout._run_l2_phase(
+            schedule_id=SYSTEM_CATALOG_SYNC_ID,
+            task_title='Update Knowledge Catalogs',
+            plan_mode=False,
+            ai_profile_id=None,
+            saved_plan=None,
+            batch_id='batch-1',
+        )
+        return awaited, awaited_tidy
+
+    async def test_an_owed_l2_waits_for_the_tidy_half(
+        self, monkeypatch, skill_tree
+    ):
+        maker = await _db(monkeypatch)
+        await _stores(maker, 'store-0')
+        async with maker() as db:
+            await ads_notes_contract.version_installed(db, 'v9')
+            await ads_notes_contract.mark_tidy_due(db, L2_SCOPE, 't-tidy')
+            await db.commit()
+        awaited, awaited_tidy = await self._run_phase(
+            monkeypatch, maker, stale=False
+        )
+        assert len(awaited) == 1
+        assert awaited_tidy == ['t-tidy']
+
+    async def test_an_unowed_l2_waits_for_nothing_else(
+        self, monkeypatch, skill_tree
+    ):
+        maker = await _db(monkeypatch)
+        await _stores(maker, 'store-0')
+        awaited, awaited_tidy = await self._run_phase(
+            monkeypatch, maker, stale=True
+        )
+        assert len(awaited) == 1
+        assert awaited_tidy == []

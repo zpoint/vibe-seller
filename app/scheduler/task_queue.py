@@ -22,10 +22,11 @@ import logging
 
 from sqlalchemy import select
 
-from app import task_owners
+from app import ads_notes_contract, task_owners
 from app.browser.manager import browser_manager
 from app.database import async_session
 from app.events.bus import event_bus
+from app.knowledge_contract import cleanup_scope
 from app.models.browser_session import BrowserSession
 from app.models.schedule import Schedule
 from app.models.store import Store
@@ -456,10 +457,43 @@ class TaskQueueScheduler:
             async with async_session() as db:
                 store = await db.get(Store, store_id) if store_id else None
             await auto_run_task(task_id, store)
+            await self._submit_ads_tidy_if_due(task_id, store_id)
         except Exception:
             logger.exception('Task %s execution error', task_id)
         finally:
             await self.notify_task_complete(task_id, store_id)
+
+    async def _submit_ads_tidy_if_due(
+        self, task_id: str, store_id: str | None
+    ) -> None:
+        """Start the plain-tidy half an ads retraction pass queued.
+
+        The pass's pipeline reserves the tidy's task id in the
+        contract's marker BEFORE it runs and creates the tidy row as
+        its run ends — this module, the one that may both import the
+        runner and submit, starts it here, once the pass's coroutine
+        (guard and restore included) has fully returned. Inert for
+        every task that is not a retraction pass: no marker, or one
+        naming a row that is not PENDING, returns without a submit.
+        """
+        try:
+            scope = cleanup_scope(store_id)
+            async with async_session() as db:
+                tidy_id = await ads_notes_contract.tidy_task_id(db, scope)
+            if not tidy_id or tidy_id == task_id:
+                return
+            async with async_session() as db:
+                tidy = await db.get(Task, tidy_id)
+                if tidy is None or tidy.status != TaskStatus.PENDING:
+                    return
+            logger.info('Starting ads-notes tidy %s (scope %s)', tidy_id, scope)
+            await self.submit(tidy_id, store_id)
+        except Exception:
+            logger.warning(
+                'Submitting the ads-notes tidy after %s failed',
+                task_id,
+                exc_info=True,
+            )
 
     async def _execute_planned_and_notify(
         self, task_id: str, store_id: str | None

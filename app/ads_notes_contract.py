@@ -13,13 +13,22 @@ The retraction is keyed to the event that makes the notes stale:
 owes one constrained pass on its next catalog sync to ``knowledge/``
 and each ads-authorized store — and to nothing else: an install with
 no authorized store (never bound, or unbound from everything) owes
-L2 nothing either, and an unauthorized store never owes a pass. The pass replaces that
-run's tidy guidance with an exact instruction: remove or correct ONLY
-a passage matching a retraction entry; **every other passage stays
-byte-identical**. The debt is recorded in server-owned ``app_settings``
-(an agent cannot write it), and cleared only when that catalog task
-COMPLETES — a failed run (provider out of credits, a crash) leaves the
-scope owing, so the next nightly sync retries it.
+L2 nothing either, and an unauthorized store never owes a pass. The
+pass replaces that run's tidy guidance with an exact instruction:
+remove or correct ONLY a passage matching a retraction entry;
+**every other passage stays byte-identical**. The debt is recorded in
+server-owned ``app_settings`` (an agent cannot write it), and cleared
+only when that catalog task COMPLETES — a failed run (provider out of
+credits, a crash) leaves the scope owing, so the next nightly sync
+retries it.
+
+The scope's normal tidy is not skipped for the pass's night: once the
+pass has ended — completed, restored or failed — the pass's pipeline
+queues the plain tidy as its own run, with exactly the guidance an
+install owing nothing would get (``ads_notes_tidy:<scope>`` reserves
+that run's task id). Two runs, never one: a run told to tidy at the
+same time as the pass could not keep the byte-identical promise — the
+guard would roll the tidy's legitimate edits back.
 
 A bundle version that did not change owes nothing, and a bundle with
 no retraction list (an older service) owes nothing either: the keys
@@ -51,6 +60,9 @@ logger = logging.getLogger(__name__)
 #: (``knowledge`` / ``store:<id>``), different key family: this debt is
 #: owed by the *service* moving, not by a harness upgrade.
 KEY_PREFIX = 'ads_notes_retract:'
+
+#: The plain-tidy half of a retraction pair (see :func:`mark_tidy_due`).
+TIDY_KEY_PREFIX = 'ads_notes_tidy:'
 
 
 def _key(scope: str) -> str:
@@ -174,19 +186,40 @@ async def mark_cleaned(db, scope: str) -> None:
         await db.delete(row)
 
 
-__all__ = [
-    'KEY_PREFIX',
-    'cleanup_scope',
-    'guard_violations',
-    'mark_cleaned',
-    'owed',
-    'restore_tier',
-    'retractions_text',
-    'snapshot_tier',
-    'store_scope',
-    'tier_root',
-    'version_installed',
-]
+#: ``ads_notes_tidy:<scope>`` = the id of the plain-tidy task the pass
+#: queues for the same night. The id is reserved (and the key written)
+#: BEFORE the pass runs, so the queue and the L2 fanout can find and
+#: start/await the tidy without racing the pass's end. The tidy task
+#: recognises itself by comparing this value to its own id; the key is
+#: dropped when that task's run ends.
+def _tidy_key(scope: str) -> str:
+    return f'{TIDY_KEY_PREFIX}{scope}'
+
+
+async def mark_tidy_due(db, scope: str, task_id: str) -> None:
+    """Reserve ``task_id`` as the scope's plain-tidy half. Caller
+    commits."""
+    key = _tidy_key(scope)
+    row = await db.get(AppSettings, key)
+    if row is None:
+        db.add(AppSettings(key=key, value=task_id))
+    else:
+        row.value = task_id
+
+
+async def tidy_task_id(db, scope: str) -> str | None:
+    """The id reserved for the scope's plain-tidy half, if any."""
+    row = await db.get(AppSettings, _tidy_key(scope))
+    return row.value if row is not None else None
+
+
+async def clear_tidy_due(db, scope: str) -> None:
+    """Drop the reservation (the tidy half's run has ended). Caller
+    commits."""
+    row = await db.get(AppSettings, _tidy_key(scope))
+    if row is not None:
+        await db.delete(row)
+
 
 # ── the byte-identical guard ────────────────────────────────────────
 #
@@ -432,14 +465,18 @@ def restore_tier(snapshot: dict[str, str], slug: str | None) -> None:
 
 __all__ = [
     'KEY_PREFIX',
+    'TIDY_KEY_PREFIX',
+    'clear_tidy_due',
     'cleanup_scope',
     'guard_violations',
     'mark_cleaned',
+    'mark_tidy_due',
     'owed',
     'restore_tier',
     'retractions_text',
     'snapshot_tier',
     'store_scope',
+    'tidy_task_id',
     'tier_root',
     'version_installed',
 ]

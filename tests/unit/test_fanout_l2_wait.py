@@ -96,3 +96,63 @@ async def test_never_getting_a_slot_ends_the_wait_before_tomorrow(setup):
     status, error = await fanout._await_l2('l2')
     assert status == TaskStatus.QUEUED
     assert 'slot' in error
+
+
+class TestAwaitL2Tidy:
+    """The plain-tidy half of a retraction pair: its row appears as
+    the pass's run ends, so the wait polls for it instead of treating
+    'missing' as a failure (a crashed pass pipeline must not take the
+    night's store runs with it)."""
+
+    @pytest.fixture
+    async def tidy_db(self, monkeypatch):
+        engine = create_async_engine(
+            'sqlite+aiosqlite://',
+            connect_args={'check_same_thread': False},
+            poolclass=StaticPool,
+        )
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        maker = async_sessionmaker(
+            engine, class_=AsyncSession, expire_on_commit=False
+        )
+        monkeypatch.setattr(fanout, 'async_session', maker)
+        yield maker
+        await engine.dispose()
+
+    async def test_a_row_that_appears_late_is_waited_for(
+        self, tidy_db, monkeypatch
+    ):
+        state = {'sleeps': 0}
+
+        async def fake_sleep(_s):
+            state['sleeps'] += 1
+            if state['sleeps'] == 2:
+                async with tidy_db() as db:
+                    db.add(Task(id='tidy', title='t', created_by='u',
+                                status=TaskStatus.RUNNING))
+                    await db.commit()
+            elif state['sleeps'] == 3:
+                async with tidy_db() as db:
+                    t = await db.get(Task, 'tidy')
+                    t.status = TaskStatus.COMPLETED
+                    await db.commit()
+
+        monkeypatch.setattr(fanout.asyncio, 'sleep', fake_sleep)
+        assert await fanout._await_l2_tidy('tidy') == (
+            TaskStatus.COMPLETED,
+            None,
+        )
+
+    async def test_a_row_that_never_appears_is_not_a_failure(
+        self, tidy_db, monkeypatch
+    ):
+        async def fake_sleep(_s):
+            pass
+
+        monkeypatch.setattr(fanout.asyncio, 'sleep', fake_sleep)
+        # _L2_TIDY_APPEAR_S // _L2_POLL_S polls, then give up quietly.
+        assert await fanout._await_l2_tidy('nope') == (
+            TaskStatus.COMPLETED,
+            None,
+        )

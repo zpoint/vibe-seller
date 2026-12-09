@@ -1,6 +1,7 @@
 import asyncio
 from datetime import UTC, datetime
 import logging
+import uuid
 
 from app import ads_notes_contract, knowledge_contract
 from app.ai.claude_backend_manager import agent_manager
@@ -18,6 +19,11 @@ from app.models.schedule_constants import StalenessCheck
 from app.models.store import Store
 from app.models.task import Task
 from app.plan_states import plan_auto_accepted
+from app.prompts import (
+    CATALOG_DESC_L2,
+    CATALOG_DESC_L3,
+    render_prompt,
+)
 from app.routers.dida365_oauth import refresh_token_if_needed
 from app.store_metadata import sync_store_metadata
 from app.sync import jobs as sync_jobs
@@ -40,13 +46,58 @@ from app.task_states import (
     can_transition,
 )
 from app.task_status_cas import transition_if
+from app.telemetry_events import TaskSource
 from app.telemetry_harness import send_cleanup_finished
+from app.telemetry_tasks import send_task_created
 from app.workspace import agent_files, catalog_index, corrections
 from app.workspace.actor import clear_request_actor
 from app.workspace.knowledge_sync import knowledge_sync
 from app.workspace.manager import workspace_manager
 
 logger = logging.getLogger(__name__)
+
+
+async def create_ads_tidy_task(
+    pass_task_id: str, tidy_task_id: str, store: Store | None
+) -> Task:
+    """Create the plain-tidy half of a retraction pair, PENDING.
+
+    A sibling of the pass's task — same schedule, store, profile and
+    description an ordinary catalog-sync task of that scope gets — so
+    the run is exactly what an install owing nothing would execute.
+    Submitted by the queue (not here): this module cannot import the
+    queue without an import cycle, and the queue must only start the
+    tidy once the pass's coroutine — snapshot, guard and restore
+    included — has fully returned.
+    """
+    async with async_session() as db:
+        pass_task = await db.get(Task, pass_task_id)
+        if pass_task is None:
+            raise ValueError(f'pass task {pass_task_id} not found')
+        description = (
+            CATALOG_DESC_L2
+            if pass_task.store_id is None
+            else render_prompt(
+                CATALOG_DESC_L3, store_slug=store.slug if store else ''
+            )
+        )
+        tidy = Task(
+            id=tidy_task_id,
+            store_id=pass_task.store_id,
+            schedule_id=pass_task.schedule_id,
+            created_by=pass_task.created_by,
+            title=pass_task.title,
+            description=description,
+            status=TaskStatus.PENDING,
+            plan_mode=False,
+            source=TaskSource.SCHEDULE,
+            ai_profile_id=pass_task.ai_profile_id or DEFAULT_PROFILE_ID,
+        )
+        db.add(tidy)
+        await db.commit()
+        await db.refresh(tidy)
+    send_task_created(tidy)
+    return tidy
 
 
 @holds_task
@@ -73,6 +124,11 @@ async def auto_run_task(task_id: str, store: Store | None):
     # (app/ads_notes_contract.py) — same lifetime as cleanup_pending.
     ads_pending: str | None = None
     ads_snapshot: dict[str, str] | None = None
+    # This run is the plain-tidy half of a retraction pair (its id was
+    # reserved by the pass), or — on the pass itself — the id reserved
+    # for the tidy half this pass will queue.
+    ads_tidy = False
+    ads_tidy_id: str | None = None
     schedule: Schedule | None = None
     try:
         # Check task wasn't cancelled while queued.  Also load the
@@ -119,11 +175,22 @@ async def auto_run_task(task_id: str, store: Store | None):
         ):
             # A scope still owing the one-time knowledge cleanup runs
             # even when its catalog is current (app/knowledge_contract).
+            # A scope owing the ads-notes retraction pass runs too — but
+            # only when the knowledge cleanup is not owed: the reorg
+            # prompt takes the run (build_system_extra's elif), and a
+            # guard snapshot around a reorg run would roll the reorg
+            # back. The ads debt simply waits a night.
             scope = cleanup_scope(task.store_id)
+            # The plain-tidy half of a retraction pair: its id was
+            # reserved by the pass that just ran; the retraction is not
+            # this run's job (a still-kept debt retries tomorrow).
             async with async_session() as db:
+                ads_tidy = (
+                    await ads_notes_contract.tidy_task_id(db, scope) == task_id
+                )
                 if await knowledge_contract.needs_cleanup(db, scope):
                     cleanup_pending = scope
-                if await ads_notes_contract.owed(db, scope):
+                elif not ads_tidy and await ads_notes_contract.owed(db, scope):
                     ads_pending = scope
             if ads_pending is not None:
                 # The byte-identical guarantee is checked, not promised:
@@ -133,11 +200,21 @@ async def auto_run_task(task_id: str, store: Store | None):
                     ads_notes_contract.snapshot_tier,
                     store.slug if store else None,
                 )
+                # Reserve the plain-tidy half's id BEFORE this pass
+                # runs: the queue and the L2 fanout read it to start
+                # and await that run without racing this run's end.
+                ads_tidy_id = str(uuid.uuid4())
+                async with async_session() as db:
+                    await ads_notes_contract.mark_tidy_due(
+                        db, ads_pending, ads_tidy_id
+                    )
+                    await db.commit()
             if task.store_id is None:
                 # L2: global catalog only
                 l2_stale, _ = knowledge_sync.catalog_needs_update(None)
                 l2_stale = l2_stale or cleanup_pending is not None
                 l2_stale = l2_stale or ads_pending is not None
+                l2_stale = l2_stale or ads_tidy
                 if not l2_stale:
                     async with async_session() as db:
                         task = await db.get(Task, task_id)
@@ -164,6 +241,7 @@ async def auto_run_task(task_id: str, store: Store | None):
                 )
                 l3_stale = l3_stale or cleanup_pending is not None
                 l3_stale = l3_stale or ads_pending is not None
+                l3_stale = l3_stale or ads_tidy
                 if not l3_stale:
                     async with async_session() as db:
                         task = await db.get(Task, task_id)
@@ -464,6 +542,38 @@ async def auto_run_task(task_id: str, store: Store | None):
             except Exception:
                 logger.warning(
                     'Recording ads-notes cleanup failed for %s',
+                    task_id,
+                    exc_info=True,
+                )
+        if ads_pending is not None and ads_tidy_id is not None:
+            # The pass has ended — completed, restored or failed — so
+            # the scope's normal tidy follows now, as its own run:
+            # never combined with the pass (the guard would roll the
+            # tidy's legitimate edits back), and never skipped (the
+            # scope is not worse off than an install owing nothing,
+            # whatever the pass did). Only the row is created here;
+            # the queue submits it once this coroutine has fully
+            # returned (TaskQueueScheduler reads the reserved id).
+            try:
+                await create_ads_tidy_task(task_id, ads_tidy_id, store)
+            except Exception:
+                logger.warning(
+                    'Queueing the ads-notes tidy for %s failed',
+                    ads_pending,
+                    exc_info=True,
+                )
+        if ads_tidy:
+            # The tidy half's run has ended: the reservation it ran
+            # under is spent.
+            try:
+                async with async_session() as db_tidy:
+                    await ads_notes_contract.clear_tidy_due(
+                        db_tidy, cleanup_scope(task.store_id)
+                    )
+                    await db_tidy.commit()
+            except Exception:
+                logger.warning(
+                    'Clearing the ads-notes tidy marker failed for %s',
                     task_id,
                     exc_info=True,
                 )

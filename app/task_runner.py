@@ -168,6 +168,12 @@ async def build_system_extra(
         async with async_session() as db:
             reorg = await knowledge_contract.needs_cleanup(db, scope)
             ads_owed = await ads_notes_contract.owed(db, scope)
+            if await ads_notes_contract.tidy_task_id(db, scope) == task.id:
+                # The plain-tidy half of a retraction pair
+                # (app/ads_notes_contract.py): the pass that queued this
+                # run owned the retraction, so this run gets main's
+                # guidance — byte for byte, debt or no debt.
+                ads_owed = False
         if task.store_id is None:
             guidance = CATALOG_TIDY_PROMPT_L2
             recheck = await asyncio.to_thread(
@@ -187,11 +193,13 @@ async def build_system_extra(
             guidance += CATALOG_REORG_PROMPT
         elif ads_owed:
             # The ads skill moved and this scope owes the constrained
-            # retraction pass (app/ads_notes_contract.py) — in place of
-            # the tidy, because the pass guarantees that everything it
-            # does not retract stays byte-identical, and a run told to
-            # tidy at the same time could not keep that promise. The
-            # tidy runs the next night, once the debt is cleared.
+            # retraction pass (app/ads_notes_contract.py) — this run is
+            # the pass: its guidance replaces the tidy's, because the
+            # pass guarantees that everything it does not retract stays
+            # byte-identical, and a run told to tidy at the same time
+            # could not keep that promise. The scope's normal tidy
+            # follows the same night as its own run, queued by the
+            # pass's pipeline once this run has ended.
             entries = await asyncio.to_thread(
                 ads_notes_contract.retractions_text
             )

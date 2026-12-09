@@ -426,18 +426,19 @@ async def _run_l2_phase(
     speculative abstraction.
     """
     l2_stale, _ = knowledge_sync.catalog_needs_update(None)
-    if not l2_stale:
-        async with async_session() as db:
-            l2_stale = await knowledge_contract.needs_cleanup(
-                db, knowledge_contract.L2_SCOPE
-            )
-    if not l2_stale:
-        # The ads skill moved and knowledge/ still owes its retraction
-        # pass (app/ads_notes_contract.py).
-        async with async_session() as db:
-            l2_stale = await ads_notes_contract.owed(
-                db, knowledge_contract.L2_SCOPE
-            )
+    async with async_session() as db:
+        reorg_owed = await knowledge_contract.needs_cleanup(
+            db, knowledge_contract.L2_SCOPE
+        )
+        ads_owed = await ads_notes_contract.owed(
+            db, knowledge_contract.L2_SCOPE
+        )
+    l2_stale = l2_stale or reorg_owed or ads_owed
+    # Phase 1's task runs the retraction pass — and queues the plain
+    # tidy half after itself (app/ads_notes_contract.py) — exactly when
+    # the ads debt is owed and the knowledge reorganisation is not
+    # (build_system_extra's elif picks the reorg first).
+    ads_pair = ads_owed and not reorg_owed
     if not l2_stale:
         logger.info('L2 catalog up-to-date, skipping Phase 1')
         return
@@ -479,6 +480,17 @@ async def _run_l2_phase(
     await task_queue_scheduler.submit(l2_task_id, None)
 
     status, error = await _await_l2(l2_task_id)
+    if status == TaskStatus.COMPLETED and ads_pair:
+        # The pass queued the scope's plain tidy half — its row is
+        # created as the pass's run ends and the marker was written
+        # before the pass started. Phase 2 must not start while that
+        # run holds the L2 catalog rotated aside.
+        async with async_session() as db:
+            tidy_id = await ads_notes_contract.tidy_task_id(
+                db, knowledge_contract.L2_SCOPE
+            )
+        if tidy_id:
+            status, error = await _await_l2_tidy(tidy_id)
     if status != TaskStatus.COMPLETED:
         send_fire_skipped(schedule_id, None, reason='l2_failed')
         raise RuntimeError(
@@ -495,7 +507,30 @@ async def _run_l2_phase(
 L2_RUN_LIMIT_S = 3 * 3600
 L2_QUEUE_LIMIT_S = 18 * 3600
 _L2_POLL_S = 5
+#: How long the fanout waits for a queued tidy half's row to appear
+#: after the pass went terminal (see ``_await_l2_tidy``).
+_L2_TIDY_APPEAR_S = 60
 _now = time.monotonic
+
+
+async def _await_l2_tidy(task_id: str) -> tuple[str, str | None]:
+    """Wait for the plain-tidy half of a retraction pair; its final
+    (status, error).
+
+    The tidy's row is created as the pass's run ends — normally before
+    this is called, but the pass's final steps may still be writing
+    it: poll briefly for the row rather than treating 'missing' as a
+    failure, and if it never appears (a crashed pass pipeline), let
+    the night proceed — the debt is kept and retried.
+    """
+    for _ in range(_L2_TIDY_APPEAR_S // _L2_POLL_S):
+        async with async_session() as db:
+            t = await db.get(Task, task_id)
+        if t is not None:
+            return await _await_l2(task_id)
+        await asyncio.sleep(_L2_POLL_S)
+    logger.warning('ads-notes tidy task %s never appeared; proceeding', task_id)
+    return TaskStatus.COMPLETED, None
 
 
 async def _await_l2(task_id: str) -> tuple[str, str | None]:

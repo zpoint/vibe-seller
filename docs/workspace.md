@@ -218,8 +218,17 @@ continuation lines) must be accounted for by a retraction entry — a
 call named as its entry spells it, together with the call's
 query-string qualifier when it has one. Any other change — or a failed
 run — rolls the tier back to the snapshot and leaves the scope owing,
-so the next night retries and the log names what was refused. The
-general tidy is skipped for that one night and resumes the next.
+so the next night retries and the log names what was refused.
+
+The scope's normal tidy is not skipped: once the pass has ended —
+completed, restored or failed — the pass's pipeline queues the plain
+tidy as a second run the same night, with exactly the guidance an
+install owing nothing would get (`ads_notes_tidy:<scope>` reserves
+that run's task id; the task queue starts it once the pass's run has
+fully returned). Two runs, never one combined: a run told to tidy at
+the same time as the pass could not keep the byte-identical promise.
+The L2 fanout waits for the tidy half before fanning out the night's
+store runs, so Phase 2 never races its catalog rotation.
 
 **Tiers.** The global run (L2) changes `knowledge/` (not
 `knowledge/project/`) and is the only run that sees every store: after

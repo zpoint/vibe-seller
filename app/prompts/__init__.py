@@ -137,11 +137,13 @@ CATALOG_REORG_PROMPT: str = (
 )
 
 
-# Replaces the tidy guidance for a scope that owes an ads-notes
-# retraction pass (app/ads_notes_contract.py): the run the ads skill's
-# version change queued. One job, stated exactly, because the pass
-# carries a guarantee the general tidy cannot — everything it does not
-# retract stays byte-identical.
+# The guidance of the retraction-pass run itself, for a scope that
+# owes one (app/ads_notes_contract.py) — it replaces that run's tidy
+# guidance for the pass only: the scope's normal tidy follows the same
+# night as its own run, queued by the pass's pipeline once the pass
+# has ended. One job, stated exactly, because the pass carries a
+# guarantee the general tidy cannot — everything it does not retract
+# stays byte-identical.
 def ads_notes_retract_prompt(tier: str, entries: str) -> str:
     return (
         'You retract out-of-date ads-service notes, then rebuild this '
