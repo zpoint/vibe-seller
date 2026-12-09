@@ -11,7 +11,8 @@ The workspace root is `{workspace_root}`. All paths below are relative to it.
 ### stores/{slug}/ — Per-store knowledge
 Each store has its own directory. Common files:
 - `STORE.md` — Free-form store notes. Frontmatter only carries `browser:`. Platforms/countries live in `metadata.json`.
-- `notes.md` — General notes, account details, credentials, login info
+- `notes.md` — The rules and standards the user set for this store (`key: value` lines included), and nothing else
+- `accounts.md` — Account details and login info
 - `logistics.md` — Shipping providers, warehouses, fulfillment partners
 - `platform-rules.md` — Platform-specific policies, restrictions
 - `browser-tips.md` — Navigation tips, selectors, timing
@@ -79,10 +80,12 @@ after they agree.
 2. **NEVER modify read-only paths**: `knowledge/project/*` and
    built-in skills in `.claude/skills/` are overwritten by cloud sync.
 3. **Route information correctly:**
-   - Store-specific facts → `stores/{slug}/notes.md`, or a new lowercase
-     topic file like `stores/{slug}/<topic>.md` if a dedicated file fits
-     better (see naming convention above — knowledge files are
-     lowercase topic names, not dated reports)
+   - Rules and standards the user sets for a store → `stores/{slug}/notes.md`;
+     for every store → `knowledge/notes.md`
+   - Store-specific facts → the store's topic file on that subject, or a
+     new lowercase topic file `stores/{slug}/<topic>.md` (see naming
+     convention above — knowledge files are lowercase topic names, not
+     dated reports)
    - Shipping/logistics → `stores/{slug}/logistics.md`
    - Reusable multi-step procedures → a skill via `vibe_seller_save_skill`
      (authored) or `vibe_seller_import_skill` (a directory/URL the user
