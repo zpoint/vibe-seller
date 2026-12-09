@@ -42,7 +42,7 @@ from playwright.sync_api import Page, expect
 import pytest
 
 from tests.e2e import e2e_helpers
-from tests.e2e.e2e_helpers import create_store, create_task
+from tests.e2e.e2e_helpers import answer_as_user, create_store, create_task
 from tests.e2e.own_server import owned_agent_stack
 from tests.e2e.test_skill_save_reuse import wecom_stub  # noqa: F401
 
@@ -70,12 +70,24 @@ FIRST = (
     'Total the units by SKU.'
 )
 SECOND = (
-    "Refunded orders shouldn't count. Sort it highest first, and this is "
-    'the table I send to the ops group every week.'
+    "Refunded orders shouldn't count. Sort it highest first, and just "
+    'show me the table here for now.'
 )
 ASK = (
-    'Great. Every Monday at 9am, do this and send the table to the ops '
-    'WeCom group. Make it a scheduled task.'
+    'Great. Make it a scheduled task: every Monday at 9am, do this and '
+    'send the table to the ops WeCom group. If anything about it is '
+    'unclear, ask me first.'
+)
+# The user this conversation plays, in their own words. The chat never
+# says where each week's data comes from, so a model may ask; every
+# question gets this one answer, so the run stays on this scenario.
+USER_REPLY = (
+    "Don't send anything now — only the scheduled runs send. Each run "
+    "covers all my stores: download last week's orders (Monday to "
+    "Sunday) from Seller Central's order report, leave out refunded "
+    'orders (every other status counts), sum the units by SKU highest '
+    'first, and send the table to the ops WeCom group — the configured '
+    'WeCom bot is the ops group.'
 )
 
 
@@ -154,10 +166,14 @@ def test_asking_for_a_schedule_drafts_what_the_chat_built(
         client, 'Weekly sales by SKU', description=FIRST, plan_mode=False
     )
     task_id = task['id']
-    _settled(client, task_id)
-    _turn(client, task_id, SECOND)
-    before = _schedule_ids(client)
-    _turn(client, task_id, ASK)
+    stop_answering, asked = answer_as_user(task_id, USER_REPLY)
+    try:
+        _settled(client, task_id)
+        _turn(client, task_id, SECOND)
+        before = _schedule_ids(client)
+        _turn(client, task_id, ASK)
+    finally:
+        stop_answering()
 
     msgs = _messages(client, task_id)
     drafts = [
@@ -186,7 +202,7 @@ def test_asking_for_a_schedule_drafts_what_the_chat_built(
     assert 'refund' in brief, draft
     assert 'ops' in brief, draft
     # "Last week" pinned by an example a cold run can check itself by.
-    assert re.search(r'\d{4}-\d{2}-\d{2}', draft['prompt']), draft
+    assert re.search(r'\d{4}-\d{2}-\d{2}', draft['prompt']), (draft, asked)
     # A store-less chat: an All-Stores schedule.
     assert draft['store_id'] is None, draft
 
