@@ -75,7 +75,7 @@
     "createAndRun": "Create & Run",
     "promptLabel": "Task description",
     "promptHint": "The title is generated automatically. Ctrl/⌘+Enter to submit.",
-    "promptPlaceholderAll": "e.g. Process billing files",
+    "promptPlaceholderAll": "e.g. Pull the last 30 days of ad data for my Store A and Store B.\n- Find the 10 ad groups with the highest spend and analyse each\n- Propose an optimisation plan for those 10; once I confirm, apply it",
     "promptPlaceholderStore": "e.g. Open Seller Central (US) and list a mug for me.\n1688 link: https://detail.1688.com/offer/xxx.html — read the product there and upload it to the US site (if 1688 needs a login, I can scan the QR code).\n- Variants: 3 colours, each a set of 3 mugs, price $13\n- Copy: based on the 1688 listing; bullets and description in the style of my other similar listings\n- Ask me about any attribute you're unsure of",
     "noStore": "No Store",
     "allStores": "All Stores",

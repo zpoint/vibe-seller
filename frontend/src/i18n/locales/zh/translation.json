@@ -75,7 +75,7 @@
     "createAndRun": "创建并运行",
     "promptLabel": "任务描述",
     "promptHint": "标题会自动生成。Ctrl/⌘+Enter 提交。",
-    "promptPlaceholderAll": "例如：处理账单文件",
+    "promptPlaceholderAll": "例如：拉取我店铺 A 和店铺 B 过去 30 天的广告数据。\n- 找出花费最高的 10 组，逐个分析\n- 给出这 10 组的优化方案，经过我确认后直接执行",
     "promptPlaceholderStore": "例如：打开亚马逊后台美国站，帮我上架一款杯子。\n1688 链接：https://detail.1688.com/offer/xxx.html，打开获取产品信息后上传到美国站（1688 需要登录的话，我可以扫码）。\n- 变体：3 种颜色，每个变体 3 个一组，售价 13 美元\n- 文案：参考 1688 的信息，按我其他同类 Listing 的风格写五点和描述\n- 有不确定的属性，先问我",
     "noStore": "无店铺",
     "allStores": "全部店铺",
