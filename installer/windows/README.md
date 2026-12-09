@@ -147,8 +147,10 @@ newest. The run prints `bundle kept: same fingerprint as <version>`, or a
 `::warning::` naming what still differs (another pin or an installer
 file), since only those two floating pins are kept.
 
-To release, use the button: Actions → Release → Run workflow on `main`,
-with the version (`X.Y.Z`). Leave `full_upgrade` off for a light release;
+To release, use the button: Actions → Release → Run workflow on `main`.
+The version is the latest `vX.Y.Z` tag bumped: `patch` by default
+(0.4.2 → 0.4.3), or `minor` (0.4.2 → 0.5.0) / `major` (→ 1.0.0). Leave
+`full_upgrade` off for a light release;
 tick it to bundle and test the newest Claude Code CLI and Playwright. The
 run creates the `vX.Y.Z` tag and the GitHub release at the end, once
 every gate has passed; `dry_run` runs the gates and the build on any
