@@ -538,6 +538,85 @@ def test_an_end_user_install_gets_the_releases_claude(tmp_path, answer, want):
     assert f'@anthropic-ai/claude-code@{want}' in npm_args
 
 
+def _app_naming(root, claude_version):
+    """An `app` package whose bundle names `claude_version`."""
+    (root / 'app').mkdir(parents=True)
+    (root / 'app/__init__.py').write_text('', encoding='utf-8')
+    (root / 'app/bundle.py').write_text(
+        f'def pinned_claude_version():\n    return {claude_version!r}\n',
+        encoding='utf-8',
+    )
+
+
+@pytest.mark.unit
+def test_the_installed_manifest_wins_over_a_checkout_in_the_cwd(tmp_path):
+    """CI runs install.sh inside a checkout whose own app/ says
+    "latest"; the CLI must still be the one the installed wheel names."""
+    venv = tmp_path / 'tool-venv'
+    subprocess.run(
+        [shutil.which('python3'), '-m', 'venv', '--without-pip', str(venv)],
+        check=True,
+    )
+    _app_naming(next(venv.glob('lib/python*/site-packages')), '2.1.336')
+    checkout = tmp_path / 'checkout'
+    _app_naming(checkout, 'latest')
+    args = tmp_path / 'npm-args'
+    result = _run_install_claude(
+        tmp_path,
+        before=f'cd "{checkout}"; DEV=false; _TOOL_PY="{venv}/bin/python"; ',
+        FAKE_NPM_ARGS=str(args),
+    )
+    out = result.stdout + result.stderr
+    assert 'RC=0' in out, out
+    npm_args = args.read_text(encoding='utf-8').split()
+    assert '@anthropic-ai/claude-code@2.1.336' in npm_args
+
+
+# Every network and system step of _install_via_pip stubbed: the test
+# watches which install steps run, by index.
+_PIP_STUBS = """
+OS=macos
+for f in check_curl check_uv check_lsof check_sqlite3 check_node \\
+         fix_npm_permissions; do eval "$f() { :; }"; done
+curl() {
+    case "$*" in
+        *json*) echo '{"urls":[{"packagetype":"bdist_wheel",
+            "url":"https://x/vibe_seller-0.0.1.dev1-py3-none-any.whl"}]}';;
+    esac
+}
+uv() {
+    if [ "$1 $2" = 'tool dir' ]; then echo "$TOOLS"; else echo "UV $*"; fi
+}
+_install_playwright_chromium() { echo "CHROMIUM $1"; }
+_install_bundled_claude() { echo CLAUDE; }
+"""
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    'flags', ['TEST_PYPI=true VERSION=0.0.1.dev1', 'TEST_PYPI=false']
+)
+def test_every_index_installs_chromium_and_the_cli(tmp_path, flags):
+    """The release gate's TestPyPI install sets up what a user's PyPI
+    install does; without Chromium its first browser task is refused
+    while the server is still downloading the engine."""
+    tools = tmp_path / 'tools'
+    pw = tools / 'vibe-seller/bin/playwright'
+    pw.parent.mkdir(parents=True)
+    pw.write_text('#!/bin/sh\n', encoding='utf-8')
+    pw.chmod(0o755)
+    result = _run_sourced(
+        tmp_path,
+        f'{_PIP_STUBS}\n{flags}; _install_via_pip',
+        env={'TOOLS': str(tools)},
+    )
+    out = result.stdout + result.stderr
+    assert result.returncode == 0, out
+    assert 'UV tool install' in out, out
+    assert f'CHROMIUM {pw}' in out, out
+    assert 'CLAUDE' in out, out
+
+
 @pytest.mark.unit
 def test_install_claude_never_reports_a_cli_that_does_not_run(tmp_path):
     result = _run_install_claude(tmp_path, FAKE_INSTALL_BROKEN='1')
