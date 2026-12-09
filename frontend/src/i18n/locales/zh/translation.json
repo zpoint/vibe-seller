@@ -75,8 +75,8 @@
     "createAndRun": "创建并运行",
     "promptLabel": "任务描述",
     "promptHint": "标题会自动生成。Ctrl/⌘+Enter 提交。",
-    "promptPlaceholderAll": "例如：处理账单文件",
-    "promptPlaceholderStore": "例如：打开 google.com",
+    "promptPlaceholderAll": "例如：打开店铺 A 和店铺 B 的亚马逊后台，拉取上个季度的交易报告和 FBA 发票，存到我电脑桌面的“文件夹 1”里；再用我导入的技能计算税务数据，结果也放到桌面的同一个文件夹。",
+    "promptPlaceholderStore": "例如：打开亚马逊后台美国站，帮我上架一款杯子。\n1688 链接：https://detail.1688.com/offer/xxx.html，打开获取产品信息后上传到美国站（1688 需要登录的话，我可以扫码）。\n- 变体：3 种颜色，每个变体 3 个一组，售价 13 美元\n- 文案：参考 1688 的信息，按我其他同类 Listing 的风格写五点和描述\n- 有不确定的属性，先问我",
     "noStore": "无店铺",
     "allStores": "全部店铺",
     "browserBackend": "浏览器后端",
@@ -858,8 +858,8 @@
     "attachmentUploadFailed": "有文件没能上传，没有保存。请重试。",
     "attachmentsHint": "每次运行都会带上这些文件，和任务的附件一样。",
     "systemCatalog": {
-      "title": "更新知识目录",
-      "description": "保持知识目录是最新的：也就是共享知识库和每个店铺资料的索引。任务靠它们找到需要的信息。\n\n- 每天夜里自动运行。\n- 先整理共享知识库，再逐个整理店铺资料。\n- 不需要你做任何事。"
+      "title": "每天定时整理店铺知识库",
+      "description": "系统每天夜里自动整理一次资料，让之后的任务更快找到需要的信息：\n\n- 先整理所有店铺共用的知识，再逐个整理每个店铺的资料。\n- 合并重复的内容，删掉过时的运行记录，并更新资料目录。"
     },
     "promptShowAll": "展开全部",
     "promptShowLess": "收起",
@@ -880,7 +880,7 @@
     "minuteSuffix": "分",
     "scheduleType": "执行频率",
     "promptLabel": "每次要执行的内容",
-    "promptPlaceholder": "例如：每天早上下载昨天的订单，并汇总退货情况",
+    "promptPlaceholder": "例如：每天早上打开亚马逊后台，查看所有需要回复的 case。库存差异、主图审批这类，按我店铺笔记的要求直接回复；其他需要我处理的，连同已回复的记录，一起汇总发到企业微信运营群。",
     "promptHint": "标题会自动生成。",
     "advanced": "高级设置",
     "fanout": "每个店铺各开一个任务",

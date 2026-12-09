@@ -125,7 +125,7 @@ class TestM1UiAllStoresAuto:
         page.locator('button', has_text='All Stores').first.click()
         page.get_by_role('button', name='+ New Task').click()
         prompt = f'all-stores auto {int(time.time())}'
-        page.get_by_placeholder('e.g. Process billing files').fill(prompt)
+        page.locator('#task-prompt').fill(prompt)
         with page.expect_response(
             lambda r: r.url.endswith('/api/tasks')
             and r.request.method == 'POST'
@@ -280,7 +280,7 @@ class TestM4ReviewDefault:
             page.locator('button', has_text='All Stores').first.click()
             page.get_by_role('button', name='+ New Task').click()
             prompt = f'all-stores review {int(time.time())}'
-            page.get_by_placeholder('e.g. Process billing files').fill(prompt)
+            page.locator('#task-prompt').fill(prompt)
             with page.expect_response(
                 lambda r: r.url.endswith('/api/tasks')
                 and r.request.method == 'POST'

@@ -68,7 +68,7 @@ def create_task_in_ui(page: Page, prompt: str) -> dict:
     by the id the create call returns, never by a title.
     """
     page.get_by_role('button', name='+ New Task').click()
-    page.get_by_placeholder('e.g. Navigate to google.com').fill(prompt)
+    page.locator('#task-prompt').fill(prompt)
     with page.expect_response(
         lambda r: r.url.endswith('/api/tasks') and r.request.method == 'POST'
     ) as created:

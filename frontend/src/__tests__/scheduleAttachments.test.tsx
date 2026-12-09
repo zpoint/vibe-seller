@@ -172,10 +172,10 @@ describe('detail', () => {
     await zh.init({ lng: 'zh', resources: { zh: { translation: zhTranslation } } })
     detail(makeSchedule({ id: '_catalog_sync', is_system: true, title: 'Update Knowledge Catalogs', description: raw }), zh)
     const box = screen.getByTestId('schedule-system-description')
-    expect(box.textContent).toContain('知识目录')
+    expect(box.textContent).toContain(zhTranslation.schedules.systemCatalog.description.split('\n')[0])
     expect(box.querySelectorAll('li').length).toBeGreaterThan(0)
     expect(screen.queryByText(/Regenerate knowledge catalogs/)).toBeNull()
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('更新知识目录')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(zhTranslation.schedules.systemCatalog.title)
   })
 
   it('an ordinary schedule still shows its own instruction', () => {
@@ -203,7 +203,7 @@ describe('detail', () => {
         />
       </I18nextProvider>,
     )
-    expect(screen.getByText('更新知识目录')).toBeTruthy()
+    expect(screen.getByText(zhTranslation.schedules.systemCatalog.title)).toBeTruthy()
     expect(screen.queryByText('Update Knowledge Catalogs')).toBeNull()
     expect(screen.getByText('Daily stock check')).toBeTruthy()
   })

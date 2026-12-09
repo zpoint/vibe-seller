@@ -25,7 +25,7 @@ def _url(path: str) -> str:
 def _create(page: Page, prompt: str) -> dict:
     """Create a task through the New Task dialog; return the created row."""
     page.get_by_role('button', name='+ New Task').click()
-    page.get_by_placeholder('e.g. Navigate to google.com').fill(prompt)
+    page.locator('#task-prompt').fill(prompt)
     with page.expect_response(
         lambda r: r.url.endswith('/api/tasks') and r.request.method == 'POST'
     ) as created:
