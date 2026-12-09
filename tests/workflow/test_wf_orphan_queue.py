@@ -18,7 +18,9 @@ import json
 
 import pytest
 
+from app import ads_notes_contract
 from app.database import get_db
+from app.knowledge_contract import L2_SCOPE
 from app.main import app as _app
 from app.models.task import Task
 from app.scheduler.task_queue import TaskQueueScheduler
@@ -194,9 +196,6 @@ class TestOrphanReconciler:
         purpose: the fanout's waiter starts it once the night's store
         runs are over (app/ads_notes_contract.py). Adopting it here
         would start it while a store still owes its pass."""
-        from app import ads_notes_contract  # noqa: PLC0415
-        from app.knowledge_contract import L2_SCOPE  # noqa: PLC0415
-
         parked = await _new_task(admin_client)
         await _set_row(
             parked,
