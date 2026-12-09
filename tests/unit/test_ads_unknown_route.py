@@ -80,9 +80,42 @@ class TestTheBodySaysWhich404IsAMissingPath:
         )
         assert error.unknown_route is True
 
+    async def test_the_body_that_names_the_route_is_one(self, monkeypatch):
+        """The service's newer answer for an unrouted path names the
+        missing route and points at its own list of them; it is still a
+        guess the task made, and has to count as one — matched only by
+        the FastAPI body before, so the budget stopped counting these."""
+        error = await _failed_call(
+            monkeypatch,
+            404,
+            json.dumps(
+                {
+                    'detail': (
+                        'No route GET /facts/trend. The full list of '
+                        'routes and how to call them: GET /routes.'
+                    )
+                }
+            ),
+        )
+        assert error.unknown_route is True
+
     async def test_a_missing_entity_is_not_one(self, monkeypatch):
         error = await _failed_call(
             monkeypatch, 404, json.dumps({'detail': "No store 'sk_x'."})
+        )
+        assert error.unknown_route is False
+
+    async def test_a_404_that_only_mentions_no_route_is_not_one(
+        self, monkeypatch
+    ):
+        """A route's own words decide, not one opening phrase: a detail
+        that merely contains the words is the route talking."""
+        error = await _failed_call(
+            monkeypatch,
+            404,
+            json.dumps(
+                {'detail': 'There is no route to market for this product.'}
+            ),
         )
         assert error.unknown_route is False
 
