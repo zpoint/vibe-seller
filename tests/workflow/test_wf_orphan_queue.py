@@ -182,6 +182,31 @@ class TestOrphanReconciler:
             assert _runs(install_fake_agent, task_id) == 0
         assert queue._queues['blocked-lane'] == [in_lane]
 
+    async def test_the_l2_tidy_half_is_not_an_orphan(
+        self, admin_client, install_fake_agent, queue, reconcile,
+        override_async_session,
+    ):
+        """The global tidy half of a retraction pair sits PENDING on
+        purpose: the fanout's waiter starts it once the night's store
+        runs are over (app/ads_notes_contract.py). Adopting it here
+        would start it while a store still owes its pass."""
+        from app import ads_notes_contract  # noqa: PLC0415
+        from app.knowledge_contract import L2_SCOPE  # noqa: PLC0415
+
+        parked = await _new_task(admin_client)
+        await _set_row(
+            parked,
+            status=TaskStatus.PENDING,
+            schedule_id='_catalog_sync',
+            updated_at=_LONG_AGO,
+        )
+        async with override_async_session() as db:
+            await ads_notes_contract.mark_tidy_due(db, L2_SCOPE, parked)
+            await db.commit()
+
+        assert await reconcile() == 0
+        assert _runs(install_fake_agent, parked) == 0
+
 
 class TestOrphanPlanner:
     async def test_pending_planner_nothing_holds_is_started(

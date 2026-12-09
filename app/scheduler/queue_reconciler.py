@@ -43,9 +43,10 @@ import logging
 
 from sqlalchemy import and_, or_, select
 
-from app import task_owners
+from app import ads_notes_contract, task_owners
 from app.ai.claude_backend_manager import agent_manager
 from app.database import async_session
+from app.knowledge_contract import L2_SCOPE
 from app.models.task import Task
 from app.scheduler.task_queue import task_queue_scheduler
 from app.task_states import TaskStatus
@@ -99,7 +100,14 @@ async def reconcile_orphaned_tasks() -> int:
         ).all()
 
     adopted = 0
+    async with async_session() as db:
+        l2_tidy_id = await ads_notes_contract.tidy_task_id(db, L2_SCOPE)
     for task_id, store_id, status in rows:
+        if task_id == l2_tidy_id:
+            # The global tidy half of a retraction pair: the fanout's
+            # waiter starts it, once the night's store runs are over —
+            # PENDING here is deliberate, not an orphan.
+            continue
         if task_owners.is_held(task_id) or _has_live_session(task_id):
             continue
         if await task_queue_scheduler.adopt_orphan(task_id, store_id):
