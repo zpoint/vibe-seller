@@ -126,6 +126,12 @@ without `MOCK_CLI` — those run only in the `e2e-mock-cli` job, which is
 one pytest process with no second worker (the guard pins that too, so
 parallelising that job re-opens the question).
 
+**Headed store browser e2e** (`tests/e2e/test_ads_consent_tab_mock.py`)
+launches store Chromes with a window, because which tab a browser shows
+needs one. It needs a display: on a desktop it just runs; on a headless
+machine wrap it in `xvfb-run -a` (CI runs it that way, as its own step
+of the `e2e-mock-cli` job).
+
 A module-scoped fixture is **per worker**: if xdist splits a module's
 tests across two workers, each worker starts its own server and its own
 home. That is the point of owning one — the two runs cannot see each

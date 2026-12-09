@@ -2,7 +2,7 @@
 
 The state is derived in one place (app/ads_auth_state.py) from what the
 ads service reports per marketplace; every view only shows it. These
-pin the derivation: the two-month window, the lapsed reasons, the
+pin the derivation: the 30-day window, the lapsed reasons, the
 earliest end speaking for the store, and the order a person is asked in.
 """
 
@@ -40,15 +40,23 @@ def _ends_in(days: float) -> str:
 
 
 class TestTheWindow:
-    def test_more_than_sixty_days_is_ok(self):
-        assert (
-            auth.of(_store(ads_expires_at=_ends_in(61)), NOW)['state'] == 'ok'
-        )
+    @pytest.mark.parametrize('days', [31, 32, 45, 60, 200])
+    def test_more_than_thirty_days_is_ok(self, days):
+        info = auth.of(_store(ads_expires_at=_ends_in(days)), NOW)
+        assert info['state'] == 'ok'
+        assert info['days_left'] == days
 
-    def test_sixty_days_asks_for_renewal(self):
-        info = auth.of(_store(ads_expires_at=_ends_in(60)), NOW)
+    @pytest.mark.parametrize('days', [30, 29, 28, 7])
+    def test_thirty_days_or_fewer_asks_for_renewal(self, days):
+        info = auth.of(_store(ads_expires_at=_ends_in(days)), NOW)
         assert info['state'] == 'expiring'
-        assert info['days_left'] == 60
+        assert info['days_left'] == days
+
+    def test_a_part_day_past_thirty_is_still_ok(self):
+        # 30 days and some hours left reads as 31: not yet.
+        info = auth.of(_store(ads_expires_at=_ends_in(30.2)), NOW)
+        assert info['state'] == 'ok'
+        assert info['days_left'] == 31
 
     def test_the_last_day_still_counts_one(self):
         info = auth.of(_store(ads_expires_at=_ends_in(0.2)), NOW)
@@ -137,7 +145,7 @@ class TestRecording:
 class TestWhoIsAskedFirst:
     def test_lapsed_before_ending_soonest_first(self):
         stores = [
-            _store(id='a', name='A', ads_expires_at=_ends_in(40)),
+            _store(id='a', name='A', ads_expires_at=_ends_in(20)),
             _store(id='b', name='B', ads_expires_at=_ends_in(5)),
             _store(
                 id='c',

@@ -13,7 +13,9 @@ browser exactly as a task would, connects to the store's CDP proxy as a
 client of its own, and creates the tab: ``Target.createTarget``, then
 ``Target.activateTarget`` to bring it forward. A running task is not
 disturbed — the proxy keeps each client's tabs to itself, so the task's
-tab and this one never see each other.
+tab and this one never see each other. Nor does the task bury it: the
+tab holds the front (``VibeMux.holdFront``), so while it is open a
+task's own tab raises are answered but not carried out.
 
 **The tab is held, not dropped.** The proxy closes a client's tabs some
 minutes after the client leaves, and a task's tab recovery closes tabs
@@ -36,6 +38,7 @@ import aiohttp
 
 from app import ads_consent
 from app.browser.base import is_antidetect
+from app.browser.cdp_mux_types import HOLD_FRONT
 from app.browser.manager import browser_manager
 from app.events.bus import event_bus
 from app.models.app_settings import AppSettings
@@ -116,6 +119,10 @@ class _Tab:
         self._reader = asyncio.create_task(self._read())
         created = await self.command('Target.createTarget', {'url': self.url})
         self.target_id = str(created.get('targetId') or '')
+        # Stay in front while tasks keep working in the same window: the
+        # proxy holds the front for this tab until it closes or this
+        # connection ends (app/browser/cdp_mux_routing.py).
+        await self.command(HOLD_FRONT, {'targetId': self.target_id})
         await self.activate()
         self._watcher = asyncio.create_task(self._watch())
 

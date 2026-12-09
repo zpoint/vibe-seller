@@ -837,7 +837,7 @@ not `authorized`).
   `record()` writes a store's `ads_authorized_at` / `ads_expires_at` /
   `ads_lapse_reason` / `ads_lapsed_at` on every store sync (the earliest
   end among its marketplaces speaks for the store); `of()` derives
-  `ok` / `expiring` (within `EXPIRING_DAYS` = 60) / `expired` /
+  `ok` / `expiring` (within `EXPIRING_DAYS` = 30) / `expired` /
   `revoked` / none, counting the days on every read; `attention()`
   orders the stores to renew (lapsed first, then the soonest end).
   Every reader shows this state: `POST /api/ads/stores/sync` (`auth`),
@@ -868,7 +868,9 @@ not `authorized`).
   task would) and the waiting link is opened over the store's CDP proxy
   by a client of its own (`ads-consent-<store id>`): `createTarget`, then
   `activateTarget`. The proxy keeps clients' tabs apart, so a running
-  task is undisturbed. The connection is held for the link's lifetime —
+  task is undisturbed; and the tab holds the front (`VibeMux.holdFront`,
+  [docs/browser.md](browser.md#cdp_mux_proxypy--multi-client-cdp-proxy-primary)),
+  so a task working in the same window cannot bury it. The connection is held for the link's lifetime —
   the proxy would close a departed client's tabs, and a task's tab
   recovery closes unowned ones — and reads the tab's address every
   `WATCH_SECONDS` (`ads_consent` events). Opening again brings the same

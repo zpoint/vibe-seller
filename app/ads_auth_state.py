@@ -26,7 +26,7 @@ import math
 from typing import Any
 
 #: How long before the end the store starts asking to be renewed.
-EXPIRING_DAYS = 60
+EXPIRING_DAYS = 30
 
 OK = 'ok'
 EXPIRING = 'expiring'

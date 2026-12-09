@@ -239,6 +239,7 @@ WebSocket-level CDP multiplexing proxy that allows multiple browser-use CLI proc
 **Key design details**:
 - `_pending_attached_events` cache handles the race where `Target.attachedToTarget` arrives before `Target.createTarget` response (common with `setAutoAttach`)
 - `Browser.close` is intercepted — cleans up client state without closing the browser
+- **A tab a person must see holds the front** (`VibeMux.holdFront {targetId}`, the proxy's own command, never forwarded; the ads consent tab sends it). Until that tab closes or its client disconnects, another client's `Target.activateTarget` (of any other tab) and `Page.bringToFront` are answered `{}` but not carried out, and its `Target.createTarget` opens in the background. A task keeps navigating, clicking and reading its own tab, since none of that needs the tab in front; it just can't bury the page the person was handed. Only a client's own tab can hold
 - Client disconnect (clean or crash) triggers `_cleanup_client()` which closes the client's tabs and removes all routing entries
 - Startup cleanup closes orphan tabs left by prior server crashes
 - Configurable `max_clients` (default 16) — a CDPMuxProxy connection limit per proxy instance, not a system-wide concurrency cap. Sized for `MAX_AGENT_CONCURRENCY × (1 main + VIBE_BROWSER_WORKER_SLOTS) + 1 aux` plus reconnect headroom, so a worker slot the wrapper promised an agent is never denied by capacity

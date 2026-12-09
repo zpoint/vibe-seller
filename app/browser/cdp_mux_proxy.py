@@ -178,6 +178,9 @@ class CDPMuxProxy(_UpstreamMixin, _RoutingMixin):
         # Ownership maps
         self._session_to_client: dict[str, str] = {}
         self._target_to_client: dict[str, str] = {}
+        # (client_id, target_id) of the tab kept in front, if any —
+        # see _RoutingMixin._kept_behind.
+        self._front_hold: tuple[str, str] | None = None
 
         # Race-condition buffers (attachedToTarget before createTarget)
         # Stored as {targetId: (timestamp, msg)} with TTL cleanup.
@@ -273,6 +276,7 @@ class CDPMuxProxy(_UpstreamMixin, _RoutingMixin):
         self._global_request_map.clear()
         self._session_to_client.clear()
         self._target_to_client.clear()
+        self._front_hold = None
         self._pending_attached.clear()
         self._pending_created.clear()
         for task, _ in self._deferred_cleanups.values():

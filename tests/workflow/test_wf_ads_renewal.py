@@ -145,7 +145,7 @@ class TestTheStateIsShown:
     ):
         (a, name_a), (b, name_b) = stores
         service.rows = [
-            service.row(a, name_a, expires_at=_iso(45)),
+            service.row(a, name_a, expires_at=_iso(25)),
             service.row(
                 b,
                 name_b,
@@ -156,7 +156,7 @@ class TestTheStateIsShown:
         body = (await admin_client.post('/api/ads/stores/sync', json={})).json()
 
         assert body['auth'][a]['state'] == 'expiring'
-        assert body['auth'][a]['days_left'] == 45
+        assert body['auth'][a]['days_left'] == 25
         assert body['auth'][b]['state'] == 'revoked'
 
     async def test_the_bar_lists_the_stores_to_renew_for_an_admin(
@@ -164,7 +164,7 @@ class TestTheStateIsShown:
     ):
         (a, name_a), (b, name_b) = stores
         service.rows = [
-            service.row(a, name_a, expires_at=_iso(45)),
+            service.row(a, name_a, expires_at=_iso(25)),
             service.row(
                 b,
                 name_b,
@@ -193,6 +193,23 @@ class TestTheStateIsShown:
 
         assert body['admin'] is False
         assert [i['store_id'] for i in body['items']] == [a]
+
+    @pytest.mark.parametrize(
+        ('days', 'asked'), [(31, False), (30, True), (29, True), (28, True)]
+    )
+    async def test_the_bar_asks_from_thirty_days_before_the_end(
+        self, admin_client, service, stores, days, asked
+    ):
+        (a, name_a), _ = stores
+        # Half an hour short of the day, so the count reads exactly days.
+        ends = _iso(days - 1 / 48)
+        service.rows = [service.row(a, name_a, expires_at=ends)]
+        body = (await admin_client.post('/api/ads/stores/sync', json={})).json()
+
+        assert body['auth'][a]['days_left'] == days
+        assert body['auth'][a]['state'] == ('expiring' if asked else 'ok')
+        items = (await admin_client.get('/api/ads/attention')).json()['items']
+        assert [i['store_id'] for i in items] == ([a] if asked else [])
 
 
 class TestTheConsentIsWatched:
@@ -337,8 +354,9 @@ class TestTheConsentTab:
 
         assert opened.json() == {'status': 'opened'}
         assert proxy.url == link
-        assert proxy.commands[:2] == [
+        assert proxy.commands[:3] == [
             'Target.createTarget',
+            'VibeMux.holdFront',
             'Target.activateTarget',
         ]
         assert proxy.client_paths == [f'/ads-consent-{a}']
