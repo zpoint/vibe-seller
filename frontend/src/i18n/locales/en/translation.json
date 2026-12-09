@@ -857,8 +857,8 @@
     "attachmentUploadFailed": "Some files could not be uploaded, so nothing was saved. Try again.",
     "attachmentsHint": "Every run gets these files, like a task's attachments.",
     "systemCatalog": {
-      "title": "Update knowledge catalogs",
-      "description": "Keeps the knowledge catalogs up to date: the indexes of the shared knowledge and of each store's notes. Tasks read them to find what they need.\n\n- Runs every night by itself.\n- First the shared knowledge, then each store.\n- Nothing for you to do here."
+      "title": "Daily store knowledge tidy-up",
+      "description": "Every night the system tidies the saved knowledge, so later tasks find what they need faster:\n\n- First the knowledge shared by all stores, then each store's own files.\n- Duplicates are merged, outdated run logs removed, and the index updated."
     },
     "promptShowAll": "Show all",
     "promptShowLess": "Show less",
