@@ -1115,6 +1115,7 @@ class TestTheTidyTaskRow:
                 plan_mode=False,
                 schedule_id=SYSTEM_CATALOG_SYNC_ID,
                 ai_profile_id='glm-flash',
+                batch_id='batch-9',
             )
             db.add(task)
             await db.commit()
@@ -1135,6 +1136,7 @@ class TestTheTidyTaskRow:
             tidy = await create_ads_tidy_task('t-pass', 't-tidy', store)
         assert tidy.store_id == 'store-0'
         assert tidy.schedule_id == SYSTEM_CATALOG_SYNC_ID
+        assert tidy.batch_id == 'batch-9'
         assert tidy.title == pass_task.title
         assert tidy.status == TaskStatus.PENDING
         assert tidy.plan_mode is False

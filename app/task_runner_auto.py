@@ -62,9 +62,10 @@ async def create_ads_tidy_task(
 ) -> Task:
     """Create the plain-tidy half of a retraction pair, PENDING.
 
-    A sibling of the pass's task — same schedule, store, profile and
-    description an ordinary catalog-sync task of that scope gets — so
-    the run is exactly what an install owing nothing would execute.
+    A sibling of the pass's task — same schedule, store, profile,
+    batch and description an ordinary catalog-sync task of that scope
+    gets — so the run is exactly what an install owing nothing would
+    execute.
     Submitted by the queue (not here): this module cannot import the
     queue without an import cycle, and the queue must only start the
     tidy once the pass's coroutine — snapshot, guard and restore
@@ -92,6 +93,9 @@ async def create_ads_tidy_task(
             plan_mode=False,
             source=TaskSource.SCHEDULE,
             ai_profile_id=pass_task.ai_profile_id or DEFAULT_PROFILE_ID,
+            # The night's batch, so the global tidy half's waiter (and
+            # the batch's UI) sees this run as part of the same night.
+            batch_id=pass_task.batch_id,
         )
         db.add(tidy)
         await db.commit()
