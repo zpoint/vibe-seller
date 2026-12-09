@@ -88,14 +88,12 @@ class TestTheBodySaysWhich404IsAMissingPath:
         error = await _failed_call(
             monkeypatch,
             404,
-            json.dumps(
-                {
-                    'detail': (
-                        'No route GET /facts/trend. The full list of '
-                        'routes and how to call them: GET /routes.'
-                    )
-                }
-            ),
+            json.dumps({
+                'detail': (
+                    'No route GET /facts/trend. The full list of '
+                    'routes and how to call them: GET /routes.'
+                )
+            }),
         )
         assert error.unknown_route is True
 
@@ -113,9 +111,9 @@ class TestTheBodySaysWhich404IsAMissingPath:
         error = await _failed_call(
             monkeypatch,
             404,
-            json.dumps(
-                {'detail': 'There is no route to market for this product.'}
-            ),
+            json.dumps({
+                'detail': 'There is no route to market for this product.'
+            }),
         )
         assert error.unknown_route is False
 
