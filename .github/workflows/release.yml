@@ -97,6 +97,8 @@ on:
   # Playwright, leave it off for a light release. The run tags the
   # commit itself, at the end, once every gate has passed. dry_run runs
   # the gates and the build on any branch and publishes nothing.
+  # skip_gates re-runs a release whose gates already passed (say, its
+  # upload failed): the build and the publish chain only.
   workflow_dispatch:
     inputs:
       bump:
@@ -110,6 +112,15 @@ on:
       dry_run:
         description: >-
           Dry run: every gate and the build, nothing published, no tag.
+        required: false
+        default: false
+        type: boolean
+      skip_gates:
+        description: >-
+          Skip every test gate and go straight to the build and publish
+          (TestPyPI, its install checks, PyPI, the GitHub Release). Only
+          for re-running a release whose gates already passed on the
+          same code, e.g. after a failed upload.
         required: false
         default: false
         type: boolean
@@ -252,6 +263,7 @@ jobs:
 
   windows-upgrade-test:
     name: Windows Upgrade Test (gate)
+    if: ${{ !inputs.skip_gates }}
     needs: bundle-pins
     uses: ./.github/workflows/windows-upgrade.yml
     with:
@@ -265,6 +277,7 @@ jobs:
   # claude / Playwright it ships.
   ci-test:
     name: CI incl. real-LLM e2e (gate)
+    if: ${{ !inputs.skip_gates }}
     needs: bundle-pins
     uses: ./.github/workflows/ci.yml
     with:
@@ -274,6 +287,7 @@ jobs:
 
   windows-installer-test:
     name: Windows installer suite (gate)
+    if: ${{ !inputs.skip_gates }}
     needs: bundle-pins
     uses: ./.github/workflows/windows-installer.yml
     with:
@@ -283,6 +297,7 @@ jobs:
 
   sync-upgrade-test:
     name: Sync-state upgrade test (gate)
+    if: ${{ !inputs.skip_gates }}
     # Reusable workflow (sync-upgrade.yml): the same job also runs on
     # PRs touching app/sync/** so the gate is exercised outside a
     # release — before #205 it never had, and would have failed on the
@@ -295,6 +310,7 @@ jobs:
 
   cli-upgrade-test:
     name: CLI upgrade restart test (gate)
+    if: ${{ !inputs.skip_gates }}
     needs: bundle-pins
     uses: ./.github/workflows/cli-upgrade.yml
     with:
@@ -303,6 +319,7 @@ jobs:
 
   pip-upgrade-gate-test:
     name: Pip upgrade gate (previous release -> candidate)
+    if: ${{ !inputs.skip_gates }}
     # Reusable workflow (pip-upgrade-gate.yml): the previous PUBLISHED
     # release must be able to move onto this one by itself over the few-MB
     # pip path. It skips, green, when that release ships no bundle.json or
@@ -460,7 +477,15 @@ jobs:
     needs: [plan, build, windows-upgrade-test, sync-upgrade-test,
            cli-upgrade-test, pip-upgrade-gate-test, ci-test,
            windows-installer-test]
-    if: needs.plan.outputs.publish == 'true'
+    # A gate skipped by skip_gates does not stop the publish; a failed
+    # or cancelled one does.
+    if: >-
+      !cancelled()
+      && needs.plan.outputs.publish == 'true'
+      && needs.build.result == 'success'
+      && !contains(needs.*.result, 'failure')
+      && !contains(needs.*.result, 'cancelled')
+      && (inputs.skip_gates || !contains(needs.*.result, 'skipped'))
     runs-on: ubuntu-latest
     environment:
       name: test-pypi
@@ -482,6 +507,9 @@ jobs:
   verify-testpypi:
     name: Verify install — TestPyPI (gates real release)
     needs: [build, publish-testpypi]
+    # Every job it needs succeeded (a skipped gate upstream would
+    # otherwise skip this job too).
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.build.outputs.dev_version }}
@@ -578,6 +606,9 @@ jobs:
   verify-upgrade-testpypi:
     name: Verify in-place upgrade (prev → new, gates release)
     needs: [build, publish-testpypi]
+    # Every job it needs succeeded (a skipped gate upstream would
+    # otherwise skip this job too).
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
     runs-on: ubuntu-latest
     env:
       PREV: ${{ needs.build.outputs.dev_version_prev }}
@@ -637,6 +668,9 @@ jobs:
   publish-pypi:
     name: Publish to PyPI (canonical)
     needs: [verify-testpypi, verify-upgrade-testpypi]
+    # Every job it needs succeeded (a skipped gate upstream would
+    # otherwise skip this job too).
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -656,6 +690,9 @@ jobs:
   verify-pypi:
     name: Verify install — PyPI (post-publish audit)
     needs: [plan, publish-pypi]
+    # Every job it needs succeeded (a skipped gate upstream would
+    # otherwise skip this job too).
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
     runs-on: ubuntu-latest
     env:
       # pip/uv take 0.0.1, not v0.0.1.
@@ -802,6 +839,9 @@ jobs:
   github-release:
     name: Create GitHub Release
     needs: [plan, verify-pypi, build-windows-installer]
+    # Every job it needs succeeded (a skipped gate upstream would
+    # otherwise skip this job too).
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
