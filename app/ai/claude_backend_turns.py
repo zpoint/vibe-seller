@@ -73,6 +73,14 @@ EMPTY_TURN_CONTINUE = (
     "stream stopped early. Continue with the user's last request."
 )
 
+# The one nudge a planning turn gets when it ends without a plan; a
+# second such turn fails the run as a plan draft (_settle_missing_plan).
+PLAN_NUDGE = (
+    'Your turn ended without submitting a plan, so nothing can be '
+    'reviewed or carried out. Submit your plan now by calling '
+    'ExitPlanMode with the full plan.'
+)
+
 # After a linger/hard close, how long the process may take to exit
 # before the signal escalation fires (seconds). Two heartbeat ticks.
 _POST_CLOSE_KILL_GRACE_S = 120.0
@@ -96,6 +104,8 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
         ``_last_activity_at`` — monotonic time of the last stream event
         or stdin write. ``_stdin_closed_at`` — when the watchdog closed
         stdin (arms the post-close kill escalation).
+        ``_plan_nudged`` — the planning phase already got its one nudge
+        to submit a plan (:meth:`_nudge_for_plan`).
         """
         self._init_turn_hold_state()
         self._turn_result_seen: bool = False
@@ -106,6 +116,30 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
         self._had_async_spawns: bool = False
         self._last_activity_at: float = time.monotonic()
         self._stdin_closed_at: float | None = None
+        self._plan_nudged: bool = False
+
+    async def _nudge_for_plan(self, is_error: bool) -> bool:
+        """Ask once for the plan a planning turn ended without.
+
+        A plan-mode turn that ends with no ExitPlanMode call has produced
+        a plan draft, not a plan, and the run is failed for it
+        (``_settle_missing_plan``). Like every check, it is refused once
+        naming what is unmet: the first time, the agent is told in the
+        same session to submit its plan. A second turn without one closes
+        as before. An error result is not a missing plan and is never
+        nudged. True = the nudge was delivered (the session continues).
+        """
+        if self._plan_nudged or is_error:
+            return False
+        self._plan_nudged = True
+        delivered = await self.send_user_message(PLAN_NUDGE)
+        if delivered:
+            logger.warning(
+                'Planning turn for %s ended without ExitPlanMode — '
+                'nudged once to submit its plan',
+                self.task_id[:8],
+            )
+        return delivered
 
     def note_recorded_result(
         self, text: str, files: list[dict] | None = None
@@ -461,6 +495,7 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
         # deadlocks otherwise (we wait for stdout, CLI waits for
         # stdin).
         if not self._plan_saved and not self._executing:
-            await self._close_stdin('plan_skip', emit=False)
+            if not await self._nudge_for_plan(is_error):
+                await self._close_stdin('plan_skip', emit=False)
         elif self._executing and self._turn_linger_seconds() <= 0:
             await self._close_stdin('legacy_result_close', emit=False)

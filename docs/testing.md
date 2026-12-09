@@ -78,6 +78,7 @@ and write through the same server:
 | `PUT /api/settings` | `auth_required` (a test asserting a 401 only holds it while auth stays on), `max_agent_concurrency` (the server-wide agent semaphore) |
 | `PUT /api/vision/config`, `/api/sync/<job>/run` | the one kie.ai key and the one priced catalog; a manual sync run rewrites server-wide state |
 | `POST /api/ads/stores/sync` | rewrites the ads binding of every store row |
+| the schedule list (`GET /api/schedules`) asserted as a whole | every worker's tests create schedules on the same server; a "no new schedule appeared" check sees theirs (`test_schedule_draft_live.py` owns its server for this) |
 | a direct write into `app_settings` | bypasses the API but lands in the same one DB |
 
 ```
@@ -151,6 +152,10 @@ What an owned server deliberately takes from the shared install, and why:
   `resolve_claude_binary()`; `start.sh` keeps the incoming `PATH`. In CI
   the CLI exists only in the shared home, so without this no agent on an
   owned server can start.
+- **Agent debug logging.** `owned_agent_stack` starts its server with
+  `AGENT_DEBUG=1`, as CI starts the shared one, so the agent's events
+  (reasoning, tool calls, results) are in the uploaded server log and a
+  failure on an owned server can be traced the same way.
 - **Demo mode.** Every owned launch runs with `VIBE_DEMO_MODE=1` — set
   in `OwnServer.start`, the one choke point both `owned_agent_stack`
   and a plain `OwnServer` go through. Without it the ads client
