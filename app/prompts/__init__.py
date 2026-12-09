@@ -130,8 +130,12 @@ CATALOG_TIDY_PROMPT_L3: str = _tidy_prompt(
     'stores/<slug>/',
     '- `knowledge/` is read-only for this run. A platform fact it '
     "already states leaves this store's files — the global run "
-    'promoted it there. A rule the user set never leaves this store, '
-    'whatever `knowledge/` or another store says.\n'
+    'promoted it there. So before you move anything, list its own '
+    "files (`Bash(\"find -L knowledge -name '*.md' ! -path "
+    "'knowledge/project/*' ! -name CATALOG.md\")`) and read the ones "
+    "on this store's topics: a passage they state, in any words, is "
+    'removed here, not moved. A rule the user set never leaves this '
+    'store, whatever `knowledge/` or another store says.\n'
     '- `notes.md` keeps only the rules the user set, word for word. '
     'Any other passage in it — a fact about this store, a run log, a '
     'result — is judged like a passage in any other file: a fact moves '
