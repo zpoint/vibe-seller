@@ -179,7 +179,6 @@ def _store(client: httpx.Client, name: str) -> dict:
     )
 
 
-@pytest.mark.long_budget(600)
 def test_one_tidy_sorts_a_half_messy_install_by_what_each_passage_says():
     client = httpx.Client(timeout=30)
     login_client(client, BASE_URL)
