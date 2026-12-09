@@ -25,6 +25,12 @@ A fourth thing happens here on the way: **every answer's
 (:func:`call` is the one path every request to the service takes, the
 agent's tool included, so one read there sees every answer the service
 gives — see ``_note_skill_version``).
+
+And one thing is refused here: **a test process never talks to the
+production service** (:func:`_refuse_production`). Every harness
+protection — the conftest's dead-port pin, demo mode on a spawned test
+server — lives at a call site that can be forgotten; this is the floor
+under them, in the one module every request leaves through.
 """
 
 from __future__ import annotations
@@ -36,6 +42,7 @@ import json
 import logging
 import os
 import re
+import sys
 import time
 from typing import Any
 from urllib.parse import urlsplit
@@ -60,6 +67,88 @@ PRODUCTION_SERVICE_URL = 'https://listwizard.cloud/ads-api'
 DEMO_SERVICE_URL = 'http://127.0.0.1:7791'
 
 
+def _is_production_url(url: str) -> bool:
+    """Whether *url* points at the production service's host.
+
+    The hostname decides, so a different scheme, port or path on the
+    same host is still production, and so is any subdomain of it.
+    """
+    try:
+        hostname = urlsplit(url).hostname
+    except ValueError:
+        return False
+    production_host = urlsplit(PRODUCTION_SERVICE_URL).hostname
+    return bool(
+        hostname
+        and production_host
+        and (
+            hostname.lower() == production_host
+            or hostname.lower().endswith('.' + production_host)
+        )
+    )
+
+
+#: Environment markers that say this process belongs to a test run. A
+#: server a test spawns inherits its spawner's environment, so the
+#: markers ``tests/conftest.py`` sets before anything is spawned (and
+#: the CI signals present on every runner) reach every server a test
+#: starts — even one whose own environment forgot demo mode. Mirrors
+#: ``app/telemetry.py``'s pytest/CI detection rather than importing
+#: its private helpers, and adds the suite's own spawn markers.
+_TEST_PROCESS_ENV_MARKERS = (
+    'PYTEST_CURRENT_TEST',
+    'VIBE_TEST_E2E',
+    'VIBE_TEST_FORCED_HOME',
+    'CI',
+    'GITHUB_ACTIONS',
+    'BUILDKITE',
+    'GITLAB_CI',
+    'CIRCLECI',
+    'JENKINS_URL',
+)
+
+
+def _test_process_marker(
+    environ: Mapping[str, str] | None = None,
+) -> str | None:
+    """Why this process counts as a test, or None for a real install.
+
+    The environment is read before ``sys.modules`` so a caller can pass
+    a mapping; in-process under pytest the module is loaded, and a
+    spawned test server is recognized by the markers it inherited.
+    """
+    env = os.environ if environ is None else environ
+    for name in _TEST_PROCESS_ENV_MARKERS:
+        if env.get(name):
+            return name
+    if 'pytest' in sys.modules:
+        return 'pytest'
+    return None
+
+
+def _refuse_production(host: str) -> None:
+    """No test process may reach the production ads service.
+
+    Registering one installation there creates a tenant and uploads
+    the deployment's store names, so a CI run or a local test server
+    that forgot its stand-in must fail loudly here instead — the one
+    place every request and registration leaves through. A real user
+    install (no pytest, no CI, no test markers) is unaffected.
+    """
+    if not _is_production_url(host):
+        return
+    marker = _test_process_marker()
+    if not marker:
+        return
+    raise AdsServiceError(
+        'This test process refuses to use the production ads service '
+        f'at {PRODUCTION_SERVICE_URL} (running under {marker}). Set '
+        'VIBE_DEMO_MODE=1 for the local stand-in, or '
+        'VIBE_ADS_SERVICE_URL to a test service, and start the server '
+        'with one of them.'
+    )
+
+
 def resolve_service_url(environ: Mapping[str, str] | None = None) -> str:
     """Resolve the ads service without relying on module import state.
 
@@ -69,27 +158,13 @@ def resolve_service_url(environ: Mapping[str, str] | None = None) -> str:
     env = os.environ if environ is None else environ
     demo = env.get('VIBE_DEMO_MODE', '').lower() in ('1', 'true', 'yes')
     configured = env.get('VIBE_ADS_SERVICE_URL') or ''
-    if demo and configured:
-        try:
-            hostname = urlsplit(configured).hostname
-        except ValueError:
-            hostname = None
-        production_host = urlsplit(PRODUCTION_SERVICE_URL).hostname
-        is_production = (
-            hostname
-            and production_host
-            and (
-                hostname.lower() == production_host
-                or hostname.lower().endswith('.' + production_host)
-            )
+    if demo and configured and _is_production_url(configured):
+        raise ValueError(
+            'VIBE_DEMO_MODE cannot use the production ads service. '
+            'Leave VIBE_ADS_SERVICE_URL unset for the local '
+            f'stand-in at {DEMO_SERVICE_URL}, or point it at another '
+            'test service.'
         )
-        if is_production:
-            raise ValueError(
-                'VIBE_DEMO_MODE cannot use the production ads service. '
-                'Leave VIBE_ADS_SERVICE_URL unset for the local '
-                f'stand-in at {DEMO_SERVICE_URL}, or point it at another '
-                'test service.'
-            )
     return configured or (DEMO_SERVICE_URL if demo else PRODUCTION_SERVICE_URL)
 
 
@@ -255,6 +330,7 @@ async def _stored_key(session) -> str | None:
 
 async def _mint(session) -> str:
     """Register with the service and store the key. Hold _REGISTERING."""
+    _refuse_production(SERVICE_URL)
     details = _registration_details(os.environ.get('VIBE_TEST_RUN_ID'))
     async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
         try:
@@ -403,6 +479,7 @@ async def call(
     other, so a service that refuses every key is not asked forever.
     """
     host, api_key = await _credentials(session)
+    _refuse_production(host)
     if not path.startswith('/'):
         path = '/' + path
 

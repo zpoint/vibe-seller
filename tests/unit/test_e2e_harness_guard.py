@@ -818,3 +818,48 @@ def test_an_owned_server_env_still_wins_over_the_demo_default(
     )
     assert seen['VIBE_DEMO_MODE'] == '1'
     assert seen['VIBE_ADS_SERVICE_URL'] == 'http://127.0.0.1:9'
+
+
+def test_a_spawned_server_inherits_its_telemetry_silence(tmp_path, monkeypatch):
+    """A spawned server runs the app with no pytest of its own — and on
+    a dev box, no CI env either — so only the environment it inherited
+    keeps its PostHog client off. The spawn env is captured exactly as
+    ``OwnServer.start`` builds it, then booted in a probe process to
+    prove the inherited switches actually silence telemetry there: a
+    spawned test server never counts as a real install on either
+    channel (ads service or PostHog).
+    """
+    if os.environ.get('VIBE_SELLER_TELEMETRY', '0') == '1':
+        pytest.skip(
+            'VIBE_SELLER_TELEMETRY=1 is an explicit developer opt-in '
+            '(self-hosted PostHog); spawned servers send by design then'
+        )
+    real_run = subprocess.run
+    seen = {}
+
+    def fake_run(argv, env=None, **_):
+        seen.update(env or {})
+        return subprocess.CompletedProcess(argv, 0, '', '')
+
+    monkeypatch.setattr(subprocess, 'run', fake_run)
+    monkeypatch.setattr(OwnServer, 'wait_health', lambda self: None)
+    OwnServer(port=4246, home=tmp_path / 'own-home').start()
+    probe = (
+        'from app import telemetry\n'
+        'assert telemetry._disabled_via_env(), '
+        '"spawned server lost VIBE_SELLER_TELEMETRY=0"\n'
+        'telemetry.init()\n'
+        'assert not telemetry.is_enabled()\n'
+        'print("silent")\n'
+    )
+    done = real_run(
+        [sys.executable, '-c', probe],
+        env=seen,
+        cwd=E2E_DIR.parents[1],
+        capture_output=True,
+        text=True,
+        check=False,
+        encoding='utf-8',
+    )
+    assert done.returncode == 0, done.stderr
+    assert 'silent' in done.stdout
