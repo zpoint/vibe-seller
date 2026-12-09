@@ -23,8 +23,9 @@
   Python, Git for Windows and uv are pinned in the manifest. The Claude
   Code CLI and Playwright are NOT pinned in the repo: they say `latest`,
   and step 0 below resolves them (scripts/resolve_bundle_pins.py) to the
-  newest release, or to BUNDLE_CLAUDE_VERSION / BUNDLE_PLAYWRIGHT_VERSION
-  when CI sets them, and stamps the answer into the manifest and
+  previous stable release's (the newest with BUNDLE_FULL_UPGRADE=true),
+  or to BUNDLE_CLAUDE_VERSION / BUNDLE_PLAYWRIGHT_VERSION when CI sets
+  them, and stamps the answer into the manifest and
   pyproject.toml before the wheels are built. A tree a workflow already
   resolved keeps its answer. Whenever the resolved versions differ from
   the previous release's, the fingerprint moves and installs take the

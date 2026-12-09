@@ -2,6 +2,19 @@ name: Release
 
 # Triggered by a `v*` tag. Seven stages, fail-fast:
 #
+#   0. bundle-pins        Light by default: the release bundles the same
+#                         Claude Code CLI and Playwright (Chromium) as the
+#                         last stable release, so its bundle fingerprint
+#                         is unchanged and Windows installs take it as a
+#                         pip update that applies itself. A full upgrade
+#                         (the `full_upgrade` input, or the repository
+#                         variable BUNDLE_FULL_UPGRADE=true for a tag
+#                         push) takes the newest of both, and every gate
+#                         below then tests that newest pair.
+#   0b. ci-test / windows-installer-test  The whole PR suite (ci.yml,
+#                         real-LLM e2e included) and the Windows installer
+#                         suite (windows-installer.yml), on the pair this
+#                         release bundles. Both gate publish-testpypi.
 #   1. windows-upgrade-test  Calls windows-upgrade.yml (reusable). Proves
 #                         the native Windows in-place upgrade works
 #                         end-to-end. Gates publish-testpypi — nothing
@@ -34,9 +47,10 @@ name: Release
 #                         across runs without colliding with previous
 #                         uploads (PyPI/TestPyPI versions are immutable).
 #   3. publish-testpypi   Publish the dev-versioned wheel. Needs
-#                         `build` and all four upgrade gates
+#                         `build`, all four upgrade gates
 #                         (`windows-upgrade-test`, `sync-upgrade-test`,
-#                         `cli-upgrade-test`, `pip-upgrade-gate-test`).
+#                         `cli-upgrade-test`, `pip-upgrade-gate-test`),
+#                         `ci-test` and `windows-installer-test`.
 #   4. verify-testpypi    Fresh runner: install via `install.sh --test-pypi
 #                         --version <dev>`, start server, run
 #                         `tests/releases/verify_install.sh <dev>` — asserts
@@ -79,27 +93,30 @@ on:
       claude_version:
         description: >-
           Claude Code CLI version this release bundles. Empty = the
-          newest release, or the repository variable
-          BUNDLE_CLAUDE_VERSION when set (a tag push reads only that).
+          previous stable release's (or the newest with full_upgrade),
+          or the repository variable BUNDLE_CLAUDE_VERSION when set (a
+          tag push reads only that).
         required: false
         default: ''
         type: string
       playwright_version:
         description: >-
           Playwright version this release pins (fixes the bundled
-          Chromium). Empty = the newest release, or the repository
-          variable BUNDLE_PLAYWRIGHT_VERSION when set.
+          Chromium). Empty = the previous stable release's (or the
+          newest with full_upgrade), or the repository variable
+          BUNDLE_PLAYWRIGHT_VERSION when set.
         required: false
         default: ''
         type: string
-      keep_bundle:
+      full_upgrade:
         description: >-
-          Keep the previous stable release's bundle: bundle the same
-          Claude Code CLI and Playwright it did (read from its
-          bundle.json), so Windows installs take this release as a pip
+          Full upgrade: bundle the newest Claude Code CLI and Playwright
+          and run every gate on them. Off (the default) is a light
+          release: the same pair as the previous stable release (read
+          from its bundle.json), so Windows installs take it as a pip
           update that applies itself. A version named above still wins.
-          Off = the newest releases. A tag push reads the repository
-          variable BUNDLE_KEEP_PREVIOUS (true) instead.
+          A tag push reads the repository variable BUNDLE_FULL_UPGRADE
+          (true) instead.
         required: false
         default: false
         type: boolean
@@ -110,11 +127,12 @@ permissions:
 jobs:
   # The Claude Code CLI and Playwright are not pinned in the repo
   # (app/bundle.py: FLOATING_PINS). They are resolved ONCE here — the
-  # newest releases unless an input or repository variable names a
-  # version — and every job below that builds or fingerprints the
-  # candidate gets this one answer, so the wheel on PyPI (its
-  # `playwright==`, its manifest's claude), the installer and the
-  # published bundle.json describe the same pair.
+  # previous stable release's pair, or the newest in a full upgrade,
+  # unless an input or repository variable names a version — and every
+  # job below that builds, tests or fingerprints the candidate gets this
+  # one answer, so the wheel on PyPI (its `playwright==`, its manifest's
+  # claude), the installer, the published bundle.json and every gate
+  # describe the same pair.
   bundle-pins:
     name: Resolve the bundled claude / Playwright
     runs-on: ubuntu-latest
@@ -131,15 +149,40 @@ jobs:
         env:
           BUNDLE_CLAUDE_VERSION: ${{ inputs.claude_version || vars.BUNDLE_CLAUDE_VERSION }}
           BUNDLE_PLAYWRIGHT_VERSION: ${{ inputs.playwright_version || vars.BUNDLE_PLAYWRIGHT_VERSION }}
-          # Off unless the run's checkbox or the repository variable
-          # says so (a tag push has no inputs).
-          BUNDLE_KEEP_PREVIOUS: ${{ inputs.keep_bundle && 'true' || vars.BUNDLE_KEEP_PREVIOUS }}
+          # A light release unless the run's checkbox or the repository
+          # variable says otherwise (a tag push has no inputs).
+          BUNDLE_FULL_UPGRADE: ${{ inputs.full_upgrade && 'true' || vars.BUNDLE_FULL_UPGRADE }}
         run: python scripts/resolve_bundle_pins.py
 
   windows-upgrade-test:
     name: Windows Upgrade Test (gate)
+    needs: bundle-pins
     uses: ./.github/workflows/windows-upgrade.yml
+    with:
+      claude_version: ${{ needs.bundle-pins.outputs.claude }}
+      playwright_version: ${{ needs.bundle-pins.outputs.playwright }}
     # The provider keys for the agent e2e before/after the upgrade.
+    secrets: inherit
+
+  # The suites a PR runs only after a human approves them (they spend
+  # provider credits). A release is that approval: it runs them on the
+  # claude / Playwright it ships.
+  ci-test:
+    name: CI incl. real-LLM e2e (gate)
+    needs: bundle-pins
+    uses: ./.github/workflows/ci.yml
+    with:
+      claude_version: ${{ needs.bundle-pins.outputs.claude }}
+      playwright_version: ${{ needs.bundle-pins.outputs.playwright }}
+    secrets: inherit
+
+  windows-installer-test:
+    name: Windows installer suite (gate)
+    needs: bundle-pins
+    uses: ./.github/workflows/windows-installer.yml
+    with:
+      claude_version: ${{ needs.bundle-pins.outputs.claude }}
+      playwright_version: ${{ needs.bundle-pins.outputs.playwright }}
     secrets: inherit
 
   sync-upgrade-test:
@@ -148,11 +191,19 @@ jobs:
     # PRs touching app/sync/** so the gate is exercised outside a
     # release — before #205 it never had, and would have failed on the
     # runner (zsh script, no uv) at the next release tag.
+    needs: bundle-pins
     uses: ./.github/workflows/sync-upgrade.yml
+    with:
+      claude_version: ${{ needs.bundle-pins.outputs.claude }}
+      playwright_version: ${{ needs.bundle-pins.outputs.playwright }}
 
   cli-upgrade-test:
     name: CLI upgrade restart test (gate)
+    needs: bundle-pins
     uses: ./.github/workflows/cli-upgrade.yml
+    with:
+      claude_version: ${{ needs.bundle-pins.outputs.claude }}
+      playwright_version: ${{ needs.bundle-pins.outputs.playwright }}
 
   pip-upgrade-gate-test:
     name: Pip upgrade gate (previous release -> candidate)
@@ -292,7 +343,8 @@ jobs:
   publish-testpypi:
     name: Publish to TestPyPI (dev-versioned)
     needs: [build, windows-upgrade-test, sync-upgrade-test,
-           cli-upgrade-test, pip-upgrade-gate-test]
+           cli-upgrade-test, pip-upgrade-gate-test, ci-test,
+           windows-installer-test]
     runs-on: ubuntu-latest
     environment:
       name: test-pypi

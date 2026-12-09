@@ -3,8 +3,20 @@ name: CI
 on:
   pull_request:
     branches: [main]
-  # nightly.yml runs this exact suite as its publish gate.
+  # nightly.yml and release.yml run this exact suite as a publish gate,
+  # handing it the claude / Playwright they bundle.
   workflow_call:
+    inputs:
+      claude_version:
+        description: The Claude Code CLI version the caller bundles.
+        required: false
+        default: ''
+        type: string
+      playwright_version:
+        description: The Playwright version the caller bundles.
+        required: false
+        default: ''
+        type: string
 
 concurrency:
   # A literal, not github.workflow: inside workflow_call that is the
@@ -14,6 +26,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The Claude Code CLI and Chromium (via Playwright) the browser and
+  # agent tests run on: the pair a release would bundle, not whatever
+  # npm and PyPI call newest today. On a PR that is the last stable
+  # release's pair (scripts/resolve_bundle_pins.py; the repository
+  # variable BUNDLE_FULL_UPGRADE=true takes the newest instead); under
+  # release.yml / nightly.yml it is the pair the caller resolved.
+  bundle-pins:
+    name: Resolve the bundled claude / Playwright
+    runs-on: ubuntu-latest
+    outputs:
+      claude: ${{ steps.pins.outputs.claude }}
+      playwright: ${{ steps.pins.outputs.playwright }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Resolve
+        id: pins
+        env:
+          BUNDLE_CLAUDE_VERSION: ${{ inputs.claude_version || vars.BUNDLE_CLAUDE_VERSION }}
+          BUNDLE_PLAYWRIGHT_VERSION: ${{ inputs.playwright_version || vars.BUNDLE_PLAYWRIGHT_VERSION }}
+          BUNDLE_FULL_UPGRADE: ${{ vars.BUNDLE_FULL_UPGRADE }}
+        run: python3 scripts/resolve_bundle_pins.py
+
   pre-commit:
     runs-on: ubuntu-latest
     steps:
@@ -66,6 +100,7 @@ jobs:
         run: pnpm test
 
   backend-unit-test:
+    needs: bundle-pins
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -86,10 +121,14 @@ jobs:
       - name: Create virtual environment
         run: uv venv
 
-      # No playwright install needed — browser-use comes via pyproject.toml
+      # No browser install needed. The Playwright package is the bundled
+      # one, named in the install rather than stamped into the tree:
+      # a unit test pins that the repository itself says "latest".
       - name: Install dependencies
+        env:
+          PLAYWRIGHT_VERSION: ${{ needs.bundle-pins.outputs.playwright }}
         run: |
-          uv pip install -e ".[dev]"
+          uv pip install -e ".[dev]" "playwright==$PLAYWRIGHT_VERSION"
 
       - name: Run unit tests
         run: uv run pytest tests/unit -v --cov=app --cov-report=xml
@@ -106,6 +145,7 @@ jobs:
   # Windows too, prove each runs there, read its signed-out state and
   # build its skills (Linux runs the same in integration-test below).
   cli-integrations-os:
+    needs: bundle-pins
     strategy:
       fail-fast: false
       matrix:
@@ -126,7 +166,11 @@ jobs:
         run: uv venv
 
       - name: Install dependencies
-        run: uv pip install -e ".[dev]"
+        # bash on Windows too: the version comes from the environment.
+        shell: bash
+        env:
+          PLAYWRIGHT_VERSION: ${{ needs.bundle-pins.outputs.playwright }}
+        run: uv pip install -e ".[dev]" "playwright==$PLAYWRIGHT_VERSION"
 
       # -rs: the log lists every skipped test with its reason, so a
       # windows-real test skipping on windows-latest cannot hide.
@@ -147,6 +191,7 @@ jobs:
           tests/unit/test_browser/test_ziniao_processes.py
 
   workflow-test:
+    needs: bundle-pins
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -162,10 +207,13 @@ jobs:
       - name: Create virtual environment
         run: uv venv
 
-      # No playwright install needed — browser-use comes via pyproject.toml
+      # No browser install needed; the Playwright package is the bundled
+      # one (see backend-unit-test).
       - name: Install dependencies
+        env:
+          PLAYWRIGHT_VERSION: ${{ needs.bundle-pins.outputs.playwright }}
         run: |
-          uv pip install -e ".[dev]"
+          uv pip install -e ".[dev]" "playwright==$PLAYWRIGHT_VERSION"
 
       - name: Configure git identity
         run: |
@@ -183,6 +231,7 @@ jobs:
           name: workflow-tests
 
   e2e-mock-cli:
+    needs: bundle-pins
     runs-on: ubuntu-latest
     # The hang guard lives on the TEST step below. A job-wide 10 minutes
     # also had to absorb `playwright install --with-deps`, whose apt fetch
@@ -192,6 +241,15 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
+
+      # Stamps `playwright==<pin>` into pyproject.toml (so the install
+      # below fetches that Playwright's Chromium) the way a release
+      # build does.
+      - name: Use the bundled claude / Playwright
+        env:
+          BUNDLE_CLAUDE_VERSION: ${{ needs.bundle-pins.outputs.claude }}
+          BUNDLE_PLAYWRIGHT_VERSION: ${{ needs.bundle-pins.outputs.playwright }}
+        run: python3 scripts/resolve_bundle_pins.py
 
       - name: Setup uv
         uses: astral-sh/setup-uv@v7
@@ -414,9 +472,16 @@ jobs:
           retention-days: 14
 
   integration-test:
+    needs: bundle-pins
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+
+      - name: Use the bundled claude / Playwright
+        env:
+          BUNDLE_CLAUDE_VERSION: ${{ needs.bundle-pins.outputs.claude }}
+          BUNDLE_PLAYWRIGHT_VERSION: ${{ needs.bundle-pins.outputs.playwright }}
+        run: python3 scripts/resolve_bundle_pins.py
 
       - name: Setup uv
         uses: astral-sh/setup-uv@v7
@@ -441,8 +506,10 @@ jobs:
       # can skip the package's install step and still exit 0 — run it
       # when the CLI does not answer (same rule as install.sh).
       - name: Install Claude Code CLI
+        env:
+          CLAUDE_VERSION: ${{ needs.bundle-pins.outputs.claude }}
         run: |
-          npm install -g @anthropic-ai/claude-code
+          npm install -g "@anthropic-ai/claude-code@$CLAUDE_VERSION"
           claude --version || (cd "$(npm root -g)/@anthropic-ai/claude-code" && node install.cjs)
           claude --version
 
@@ -462,9 +529,10 @@ jobs:
       - run: echo "e2e approved"
 
   e2e-test:
-    needs: e2e-approval
+    needs: [e2e-approval, bundle-pins]
     if: >-
       !cancelled() &&
+      needs.bundle-pins.result == 'success' &&
       (needs.e2e-approval.result == 'success' ||
        needs.e2e-approval.result == 'skipped')
     runs-on: ubuntu-latest
@@ -496,8 +564,29 @@ jobs:
       # detects the checkout, installs system deps (uv, node, pnpm,
       # sqlite3, lsof, claude), creates ./.venv, runs
       # `uv pip install -e .`, and installs Playwright Chromium.
+      # Before install.sh: it installs the claude CLI the checkout's
+      # app/bundle_pins.json names and the Playwright pyproject.toml
+      # pins, so both must already say the bundled pair.
+      - name: Use the bundled claude / Playwright
+        env:
+          BUNDLE_CLAUDE_VERSION: ${{ needs.bundle-pins.outputs.claude }}
+          BUNDLE_PLAYWRIGHT_VERSION: ${{ needs.bundle-pins.outputs.playwright }}
+        run: python3 scripts/resolve_bundle_pins.py
+
       - name: Install via install.sh --dev
         run: ./install.sh --dev
+
+      - name: The installed claude / Chromium are the bundled ones
+        env:
+          CLAUDE_VERSION: ${{ needs.bundle-pins.outputs.claude }}
+          PLAYWRIGHT_VERSION: ${{ needs.bundle-pins.outputs.playwright }}
+        run: |
+          got=$(~/.vibe-seller/node_modules/.bin/claude --version)
+          echo "claude: $got (want $CLAUDE_VERSION)"
+          case "$got" in "$CLAUDE_VERSION"*) ;; *) exit 1 ;; esac
+          got=$(.venv/bin/python -c 'import importlib.metadata as m; print(m.version("playwright"))')
+          echo "playwright: $got (want $PLAYWRIGHT_VERSION)"
+          [ "$got" = "$PLAYWRIGHT_VERSION" ]
 
       - name: Install pytest test-runner deps
         # The `.[dev]` extras (pyproject.toml) carry pytest +

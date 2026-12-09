@@ -137,7 +137,7 @@ if (-not (Test-Path $idleLoop)) {
 
 # The candidate's claude / Playwright are not in the repo: resolve them
 # the way a release build does (BUNDLE_*_VERSION when the caller set
-# them, else the newest release) BEFORE any wheel is built from this
+# them, else the previous stable release's) BEFORE any wheel is built from this
 # tree and before its fingerprint is taken, so both describe one pair.
 Push-Location $env:GITHUB_WORKSPACE
 try {

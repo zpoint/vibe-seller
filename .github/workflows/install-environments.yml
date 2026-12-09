@@ -31,6 +31,17 @@ on:
   schedule:
     - cron: '17 3 * * *'
   workflow_call:
+    inputs:
+      claude_version:
+        description: The Claude Code CLI version the release bundles.
+        required: false
+        default: ''
+        type: string
+      playwright_version:
+        description: The Playwright version the release bundles.
+        required: false
+        default: ''
+        type: string
   workflow_dispatch:
 
 concurrency:
@@ -44,6 +55,18 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v7
+      # The claude / Playwright a release would bundle, stamped into the
+      # tree before anything installs or builds from it: the last stable
+      # release's pair, or the newest with BUNDLE_FULL_UPGRADE=true; a
+      # calling release passes its own (scripts/resolve_bundle_pins.py).
+      - name: Use the bundled claude / Playwright
+        shell: bash
+        env:
+          BUNDLE_CLAUDE_VERSION: ${{ inputs.claude_version || vars.BUNDLE_CLAUDE_VERSION }}
+          BUNDLE_PLAYWRIGHT_VERSION: ${{ inputs.playwright_version || vars.BUNDLE_PLAYWRIGHT_VERSION }}
+          BUNDLE_FULL_UPGRADE: ${{ vars.BUNDLE_FULL_UPGRADE }}
+        run: uv run --no-project --python 3.11 python scripts/resolve_bundle_pins.py
+
       - name: Every dependency installs from a wheel on every platform
         run: scripts/check_wheel_coverage.sh
 
@@ -61,6 +84,18 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v7
+      # The claude / Playwright a release would bundle, stamped into the
+      # tree before anything installs or builds from it: the last stable
+      # release's pair, or the newest with BUNDLE_FULL_UPGRADE=true; a
+      # calling release passes its own (scripts/resolve_bundle_pins.py).
+      - name: Use the bundled claude / Playwright
+        shell: bash
+        env:
+          BUNDLE_CLAUDE_VERSION: ${{ inputs.claude_version || vars.BUNDLE_CLAUDE_VERSION }}
+          BUNDLE_PLAYWRIGHT_VERSION: ${{ inputs.playwright_version || vars.BUNDLE_PLAYWRIGHT_VERSION }}
+          BUNDLE_FULL_UPGRADE: ${{ vars.BUNDLE_FULL_UPGRADE }}
+        run: uv run --no-project --python 3.11 python scripts/resolve_bundle_pins.py
+
       - name: Dependencies install wheels-only on Intel macOS
         run: |
           uv venv --python 3.11 .venv

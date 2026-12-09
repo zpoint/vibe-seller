@@ -49,7 +49,7 @@ on:
       claude_version:
         description: >-
           The Claude Code CLI version the candidate release resolved
-          (empty = the newest release). release.yml passes the one its
+          (empty = the previous stable release's). release.yml passes the one its
           build uses, so the gate tests the bundle that ships.
         required: false
         default: ''
@@ -87,6 +87,7 @@ permissions:
 env:
   BUNDLE_CLAUDE_VERSION: ${{ inputs.claude_version || vars.BUNDLE_CLAUDE_VERSION }}
   BUNDLE_PLAYWRIGHT_VERSION: ${{ inputs.playwright_version || vars.BUNDLE_PLAYWRIGHT_VERSION }}
+  BUNDLE_FULL_UPGRADE: ${{ vars.BUNDLE_FULL_UPGRADE }}
 
 jobs:
   # Everything the legs need to know, decided once, from the two

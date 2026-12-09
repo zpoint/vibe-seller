@@ -12,17 +12,16 @@ Which version each pin gets, first match wins:
 1. ``--claude`` / ``--playwright``;
 2. ``BUNDLE_CLAUDE_VERSION`` / ``BUNDLE_PLAYWRIGHT_VERSION`` — what CI
    sets from a workflow input or repository variable;
-3. with ``--keep-previous`` / ``BUNDLE_KEEP_PREVIOUS=true`` (off by
-   default): the version the last stable release bundled, read from its
-   ``bundle.json``, so the new release can ship the same runtime and
-   reach Windows installs as a pip update. The run then says whether
-   the fingerprint really matches;
-4. a version the tree already carries (a build step that runs after a
+3. a version the tree already carries (a build step that runs after a
    workflow resolved the tree keeps that answer);
-5. the newest release: npm's ``latest`` tag for
-   ``@anthropic-ai/claude-code`` (what ``vibe-seller upgrade`` installs
-   from on macOS/Linux, and what the official installer serves), PyPI's
-   newest ``playwright``.
+4. by default, the version the last stable release bundled, read from
+   its ``bundle.json``: a light release ships the same runtime, so it
+   reaches Windows installs as a pip update that applies itself. The
+   run then says whether the fingerprint really matches;
+5. only with ``--full-upgrade`` / ``BUNDLE_FULL_UPGRADE=true``: the
+   newest release, npm's ``latest`` tag for ``@anthropic-ai/claude-code``
+   (what the official installer serves) and PyPI's newest
+   ``playwright``.
 
 ``latest`` or an empty value at steps 1–2 means "no override".
 
@@ -71,12 +70,13 @@ def newest(name: str) -> str:
     return str(_get_json(PYPI_PLAYWRIGHT)['info']['version'])
 
 
-# Keep the previous release's bundle: off unless asked. A release that
-# bundles the same claude and Playwright as the last stable one (and
-# changes nothing else the installer lays down) has the same fingerprint,
-# so a Windows install takes it as a pip update and applies it by itself
-# when idle (app/bundle.py) instead of asking for the ~700 MB installer.
-KEEP_ENV = 'BUNDLE_KEEP_PREVIOUS'
+# A light release keeps the previous release's bundle, and that is the
+# default. A release that bundles the same claude and Playwright as the
+# last stable one (and changes nothing else the installer lays down) has
+# the same fingerprint, so a Windows install takes it as a pip update and
+# applies it by itself when idle (app/bundle.py) instead of asking for
+# the ~700 MB installer. A full upgrade takes the newest releases.
+FULL_UPGRADE_ENV = 'BUNDLE_FULL_UPGRADE'
 DEFAULT_REPO = 'zpoint/vibe-seller'
 # ``releases/latest`` is the newest published non-prerelease: a nightly
 # (a prerelease) or a draft is never the bundle a stable release keeps.
@@ -86,11 +86,13 @@ PREVIOUS_BUNDLE = (
 )
 
 
-def keep_previous(flag: bool, env: dict[str, str]) -> bool:
-    """Whether this build keeps the previous release's floating pins."""
+def full_upgrade(flag: bool, env: dict[str, str]) -> bool:
+    """Whether this build takes the newest claude / Playwright instead
+    of keeping the previous release's."""
     if flag:
         return True
-    return (env.get(KEEP_ENV) or '').strip().lower() in ('1', 'true', 'yes')
+    value = (env.get(FULL_UPGRADE_ENV) or '').strip().lower()
+    return value in ('1', 'true', 'yes')
 
 
 def previous_bundle(env: dict[str, str], fetch=None) -> dict:
@@ -120,12 +122,14 @@ def choose(
     env: dict[str, str],
     current: str,
     fetch=newest,
-    previous: dict | None = None,
+    previous=None,
 ) -> tuple[str, str]:
     """``(version, where it came from)`` for one floating pin.
 
-    *previous* is the last release's bundle when the build keeps it: it
-    comes after a version named outright, before anything else."""
+    *previous* reads the last release's bundle (a zero-argument
+    callable), or is ``None`` in a full upgrade. It is only called when
+    nothing named a version and the tree is not resolved yet, so a build
+    handed exact versions never reaches GitHub."""
     explicit = _override(arg)
     if explicit:
         return bundle.checked_version(name, explicit), 'argument'
@@ -135,14 +139,15 @@ def choose(
             bundle.checked_version(name, from_env),
             bundle.PIN_ENV[name],
         )
-    if previous is not None:
-        kept = str(previous['pins'][name]['version'])
-        return (
-            bundle.checked_version(name, kept),
-            f'kept from {previous.get("version", "the previous release")}',
-        )
     if current not in ('', bundle.LATEST):
         return bundle.checked_version(name, current), 'already resolved'
+    if previous is not None:
+        doc = previous()
+        kept = str(doc['pins'][name]['version'])
+        return (
+            bundle.checked_version(name, kept),
+            f'kept from {doc.get("version", "the previous release")}',
+        )
     return bundle.checked_version(name, fetch(name)), 'newest release'
 
 
@@ -197,21 +202,24 @@ def main(argv: list[str] | None = None) -> int:
         help='the tree to stamp (default: this checkout)',
     )
     parser.add_argument(
-        '--keep-previous',
+        '--full-upgrade',
         action='store_true',
         help=(
-            "keep the last stable release's claude / Playwright "
-            f'(also {KEEP_ENV}=true); a version named outright still wins'
+            'take the newest claude / Playwright instead of keeping the '
+            f"last stable release's (also {FULL_UPGRADE_ENV}=true)"
         ),
     )
     args = parser.parse_args(argv)
     env = dict(os.environ)
+    read: list[dict] = []
+
+    def previous() -> dict:
+        if not read:
+            read.append(previous_bundle(env))
+        return read[0]
+
     try:
-        previous = (
-            previous_bundle(env)
-            if keep_previous(args.keep_previous, env)
-            else None
-        )
+        full = full_upgrade(args.full_upgrade, env)
         pins = bundle.load_pins(args.root)
         chosen: dict[str, str] = {}
         for name, arg in (
@@ -219,12 +227,18 @@ def main(argv: list[str] | None = None) -> int:
             ('playwright', args.playwright),
         ):
             current = str(pins[name]['version'])
-            version, source = choose(name, arg, env, current, previous=previous)
+            version, source = choose(
+                name,
+                arg,
+                env,
+                current,
+                previous=None if full else previous,
+            )
             chosen[name] = version
             print(f'{name} {version} ({source})')
         bundle.stamp_pins(args.root, chosen)
-        if previous is not None:
-            report_kept_bundle(previous, args.root)
+        if read:
+            report_kept_bundle(read[0], args.root)
     except (bundle.PinMismatch, RuntimeError, ValueError, OSError) as exc:
         print(f'cannot resolve the bundle pins: {exc}', file=sys.stderr)
         return 2
