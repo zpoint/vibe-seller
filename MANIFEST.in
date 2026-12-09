@@ -1,0 +1,5 @@
+# The sdist is source: the docs site's media (demo GIFs, videos and
+# screenshots) is served from GitHub and docs.vibe-sellers.com, never
+# installed. Kept in, it outgrew PyPI's 100 MB file limit.
+prune docs/images
+prune docs/videos
