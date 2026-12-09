@@ -67,6 +67,10 @@ VIBE_EXTERNAL_SYNC=off VIBE_GITHUB_MAIN_SYNC=off ./start.sh 7799
 Always set `VIBE_DEMO_MODE=1` for a test server: ads defaults to the local
 stand-in and the production service is refused. Start the stand-in with
 `python -m tests.e2e.fake_ads_service`. Production needs no ads override.
+Backstop: a process running under pytest/CI (or a spawned server carrying
+its inherited test markers) is refused by the ads client itself even
+without demo mode — it fails loudly naming `VIBE_DEMO_MODE` /
+`VIBE_ADS_SERVICE_URL` instead of registering.
 
 ## Code Style
 

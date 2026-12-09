@@ -166,6 +166,17 @@ What an owned server deliberately takes from the shared install, and why:
   modules point their own servers at a fake they own. The mock-CLI CI
   job starts the shared local stand-in on port 7791 before launching
   either its shared server or any owned server.
+- **The app refuses production under test.** Demo mode and the
+  conftest pin are call-site protections; the floor under them is in
+  `app/ads_client.py` itself: a process running under pytest, or one
+  carrying the test markers a spawned server inherits
+  (`PYTEST_CURRENT_TEST`, `VIBE_TEST_E2E`, `VIBE_TEST_FORCED_HOME`) or
+  a CI signal (`CI`, `GITHUB_ACTIONS`, …), refuses to *send* anything
+  to the production ads URL — the first sync fails loudly naming
+  `VIBE_DEMO_MODE` and `VIBE_ADS_SERVICE_URL` instead of registering
+  (pinned by `tests/e2e/test_ads_prod_refusal_e2e.py` and the unit
+  tests in `tests/unit/test_ads_client_isolation.py`). A real install
+  — no pytest, no CI, no markers — is unaffected.
 
 ## Parallel test servers: separate CDP port ranges
 
