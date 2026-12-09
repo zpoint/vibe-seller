@@ -126,7 +126,7 @@ The consent page's domain, listwizard.cloud, is still going through its ICP fili
 
 2. Once allowlisted, go back to Vibe Seller and click **Authorize** → **Open the browser to authorize** again. The link is short-lived; if it has expired, click **Authorize** once more for a new one.
 
-3. If self-service allowlisting is not accepted, ask Ziniao's human support to allowlist the domain directly with the steps below — no need to wait for a review:
+3. If self-service allowlisting fails, contact Ziniao's human support with the steps below:
 
     1. In the Ziniao client, click **客服** (Support) at the bottom left, then **在线咨询** (online chat; staffed 9:00–22:00 China time).
 
