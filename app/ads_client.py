@@ -129,9 +129,14 @@ _REREGISTERED_NOTE = (
     'Integrations.'
 )
 
-#: What FastAPI answers for a path it has no route for. A route that
-#: 404s on purpose carries its own words instead.
+#: How the service says it has no such path. Two spellings: FastAPI's
+#: own ``{"detail": "Not Found"}``, and the newer one that names the
+#: missing route and points at the service's own list of them. A route
+#: that 404s on purpose carries its own words instead — nothing else
+#: the service writes starts this way.
 _ROUTE_ABSENT = {'detail': 'Not Found'}
+#: The newer spelling's opening words.
+_NO_ROUTE = 'No route '
 
 #: The version of the skill the service is serving, on **every** answer
 #: it gives (documented with the service's API). Reading it here is
@@ -325,9 +330,10 @@ def _is_unknown_route(response: httpx.Response) -> bool:
     A 404 status alone cannot say: the same status is how the service
     answers for a store, a campaign or a search term it does not have,
     and reading those as missing paths pushes the agent off a route
-    that works. FastAPI's answer for an unrouted path is exactly
-    ``{"detail": "Not Found"}``; any other body — including one that is
-    not JSON at all — is the route talking.
+    that works. The body decides: FastAPI's own answer for an unrouted
+    path is exactly ``{"detail": "Not Found"}``, and the service's
+    newer one opens by naming the missing route — any other body,
+    including one that is not JSON at all, is the route talking.
     """
     if response.status_code != 404:
         return False
@@ -335,7 +341,13 @@ def _is_unknown_route(response: httpx.Response) -> bool:
         body = response.json()
     except ValueError:
         return False
-    return body == _ROUTE_ABSENT
+    if body == _ROUTE_ABSENT:
+        return True
+    return (
+        isinstance(body, dict)
+        and isinstance(body.get('detail'), str)
+        and body['detail'].startswith(_NO_ROUTE)
+    )
 
 
 def _note_skill_version(path: str, headers: Any) -> None:

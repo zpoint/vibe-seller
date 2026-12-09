@@ -108,6 +108,53 @@ class TestWhatTheAgentIsTold:
         assert "No store 'sk_x'." in detail
         assert 'do not guess' not in detail
 
+    async def test_the_body_that_names_the_route_is_a_missing_route(
+        self, authenticated_client, test_task, service, authorized_store
+    ):
+        """The service's newer unrouted-404 names the missing route and
+        points at its own list of them. The pointer reaches the agent
+        in the error text, and the guess still counts — the body was
+        matched only by the FastAPI spelling before, so these stopped
+        counting against the task."""
+        service.answer(
+            404,
+            {
+                'detail': (
+                    'No route GET /facts/trend. The full list of routes '
+                    'and how to call them: GET /routes.'
+                )
+            },
+        )
+        response = await _call(
+            authenticated_client, test_task.id, '/facts/trend'
+        )
+        assert response.status_code == 400
+        detail = response.json()['detail']
+        assert 'No route GET /facts/trend.' in detail
+        assert 'GET /routes' in detail
+        assert 'do not guess' in detail
+
+    async def test_the_named_route_body_counts_against_the_task(
+        self, authenticated_client, test_task, service, authorized_store
+    ):
+        service.answer(
+            404,
+            {
+                'detail': (
+                    'No route GET /x. The full list of routes and how '
+                    'to call them: GET /routes.'
+                )
+            },
+        )
+        for n in range(ads_path_guard.MAX_UNKNOWN):
+            response = await _call(
+                authenticated_client, test_task.id, f'/guess/{n}'
+            )
+            assert 'do not guess' in response.json()['detail']
+        blocked = await _call(authenticated_client, test_task.id, '/guess/more')
+        assert blocked.status_code == 400
+        assert 'Blocked' in blocked.json()['detail']
+
 
 class TestWhatCountsAgainstTheTask:
     async def test_only_missing_routes_count_against_the_task(
