@@ -108,7 +108,7 @@ A freshly bound store needs about 30 minutes to sync its history.
 
 ### When an authorization ends, and renewing it
 
-An authorization is valid for one year and has to be renewed before it ends. From two months before, a bar at the top of the page reminds you:
+An authorization is valid for one year and has to be renewed before it ends. From 30 days before, a bar at the top of the page reminds you:
 
 ![The reminder before it ends](images/ads_renew_en.png)
 

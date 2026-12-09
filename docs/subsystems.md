@@ -837,7 +837,7 @@ not `authorized`).
   `record()` writes a store's `ads_authorized_at` / `ads_expires_at` /
   `ads_lapse_reason` / `ads_lapsed_at` on every store sync (the earliest
   end among its marketplaces speaks for the store); `of()` derives
-  `ok` / `expiring` (within `EXPIRING_DAYS` = 60) / `expired` /
+  `ok` / `expiring` (within `EXPIRING_DAYS` = 30) / `expired` /
   `revoked` / none, counting the days on every read; `attention()`
   orders the stores to renew (lapsed first, then the soonest end).
   Every reader shows this state: `POST /api/ads/stores/sync` (`auth`),

@@ -105,7 +105,7 @@ def test_every_state_reads_in_settings(authenticated_page, api_client, service):
     revoked = _store(api_client, 'renew-revoked')
     fresh = _store(api_client, 'renew-none')
     _open_panel(page, fresh)  # registers, uploads the list
-    service.set_life(ending['id'], days_left=45)
+    service.set_life(ending['id'], days_left=25)
     service.set_life(expired['id'], lapsed='expired')
     service.set_life(revoked['id'], lapsed='revoked')
 
