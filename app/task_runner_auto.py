@@ -4,6 +4,7 @@ import logging
 import uuid
 
 from app import ads_notes_contract, knowledge_contract
+from app.ads_notes_tidy import create_ads_tidy_task
 from app.ai.claude_backend_manager import agent_manager
 from app.ai.profiles import DEFAULT_PROFILE_ID
 from app.ai.turn_hold_budget import reset_ledger
@@ -19,11 +20,6 @@ from app.models.schedule_constants import StalenessCheck
 from app.models.store import Store
 from app.models.task import Task
 from app.plan_states import plan_auto_accepted
-from app.prompts import (
-    CATALOG_DESC_L2,
-    CATALOG_DESC_L3,
-    render_prompt,
-)
 from app.routers.dida365_oauth import refresh_token_if_needed
 from app.store_metadata import sync_store_metadata
 from app.sync import jobs as sync_jobs
@@ -46,62 +42,13 @@ from app.task_states import (
     can_transition,
 )
 from app.task_status_cas import transition_if
-from app.telemetry_events import TaskSource
 from app.telemetry_harness import send_cleanup_finished
-from app.telemetry_tasks import send_task_created
 from app.workspace import agent_files, catalog_index, corrections
 from app.workspace.actor import clear_request_actor
 from app.workspace.knowledge_sync import knowledge_sync
 from app.workspace.manager import workspace_manager
 
 logger = logging.getLogger(__name__)
-
-
-async def create_ads_tidy_task(
-    pass_task_id: str, tidy_task_id: str, store: Store | None
-) -> Task:
-    """Create the plain-tidy half of a retraction pair, PENDING.
-
-    A sibling of the pass's task — same schedule, store, profile,
-    batch and description an ordinary catalog-sync task of that scope
-    gets — so the run is exactly what an install owing nothing would
-    execute.
-    Submitted by the queue (not here): this module cannot import the
-    queue without an import cycle, and the queue must only start the
-    tidy once the pass's coroutine — snapshot, guard and restore
-    included — has fully returned.
-    """
-    async with async_session() as db:
-        pass_task = await db.get(Task, pass_task_id)
-        if pass_task is None:
-            raise ValueError(f'pass task {pass_task_id} not found')
-        description = (
-            CATALOG_DESC_L2
-            if pass_task.store_id is None
-            else render_prompt(
-                CATALOG_DESC_L3, store_slug=store.slug if store else ''
-            )
-        )
-        tidy = Task(
-            id=tidy_task_id,
-            store_id=pass_task.store_id,
-            schedule_id=pass_task.schedule_id,
-            created_by=pass_task.created_by,
-            title=pass_task.title,
-            description=description,
-            status=TaskStatus.PENDING,
-            plan_mode=False,
-            source=TaskSource.SCHEDULE,
-            ai_profile_id=pass_task.ai_profile_id or DEFAULT_PROFILE_ID,
-            # The night's batch, so the global tidy half's waiter (and
-            # the batch's UI) sees this run as part of the same night.
-            batch_id=pass_task.batch_id,
-        )
-        db.add(tidy)
-        await db.commit()
-        await db.refresh(tidy)
-    send_task_created(tidy)
-    return tidy
 
 
 @holds_task

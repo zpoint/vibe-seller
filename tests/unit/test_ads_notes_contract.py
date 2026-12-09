@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.pool import StaticPool
 
 from app import ads_client, ads_notes_contract, ads_skill
+from app.ads_notes_tidy import create_ads_tidy_task
 from app.knowledge_contract import L2_SCOPE, store_scope
 from app.models.app_settings import AppSettings
 from app.models.base import Base
@@ -46,7 +47,6 @@ from app.prompts import (
 )
 from app.scheduler import fanout, task_queue as task_queue_module
 from app.task_runner import TaskHeader, build_system_extra
-from app.task_runner_auto import create_ads_tidy_task
 from app.task_states import TaskStatus
 
 pytestmark = pytest.mark.unit
@@ -1125,7 +1125,7 @@ class TestTheTidyTaskRow:
         self, monkeypatch, skill_tree, tmp_path
     ):
         monkeypatch.setattr(
-            'app.task_runner_auto.send_task_created', lambda *_a: None
+            'app.ads_notes_tidy.send_task_created', lambda *_a: None
         )
         maker = await _db(monkeypatch)
         _patch_async_session(monkeypatch, maker)
@@ -1149,7 +1149,7 @@ class TestTheTidyTaskRow:
         self, monkeypatch, skill_tree
     ):
         monkeypatch.setattr(
-            'app.task_runner_auto.send_task_created', lambda *_a: None
+            'app.ads_notes_tidy.send_task_created', lambda *_a: None
         )
         maker = await _db(monkeypatch)
         _patch_async_session(monkeypatch, maker)
