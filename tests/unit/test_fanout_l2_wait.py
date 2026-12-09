@@ -129,8 +129,14 @@ class TestAwaitL2Tidy:
             state['sleeps'] += 1
             if state['sleeps'] == 2:
                 async with tidy_db() as db:
-                    db.add(Task(id='tidy', title='t', created_by='u',
-                                status=TaskStatus.RUNNING))
+                    db.add(
+                        Task(
+                            id='tidy',
+                            title='t',
+                            created_by='u',
+                            status=TaskStatus.RUNNING,
+                        )
+                    )
                     await db.commit()
             elif state['sleeps'] == 3:
                 async with tidy_db() as db:
