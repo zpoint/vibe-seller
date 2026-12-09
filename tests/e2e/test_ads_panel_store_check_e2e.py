@@ -64,6 +64,7 @@ def service():
     if SERVICE._server is None:
         SERVICE.start()
     yield SERVICE
+    SERVICE.release()
     SERVICE.state.mode = 'ok'
     SERVICE.state.delay = 0.0
     if SERVICE._server is None:
@@ -253,14 +254,22 @@ def test_overlapping_checks_share_one_request(
     authenticated_page, service, store
 ):
     """Switching tabs while the check waits mounts the panel again; the
-    new panel joins the check under way instead of sending another."""
+    new panel joins the check under way instead of sending another.
+
+    The service holds its answer until every switch is done, so the
+    checks overlap however slow the browser is."""
     page = authenticated_page
     _uploaded(page, service, store)
-    service.state.delay = 3.0
-    _open_panel(page)
-    for _ in range(3):
-        page.get_by_test_id('settings-tab-general').click()
-        page.get_by_test_id('settings-tab-integrations').click()
+    service.hold()
+    try:
+        _open_panel(page)
+        service.wait_for_store_calls(1)
+        for _ in range(3):
+            page.get_by_test_id('settings-tab-general').click()
+            page.get_by_test_id('settings-tab-integrations').click()
+            expect(page.get_by_test_id('ads-card')).to_be_visible()
+    finally:
+        service.release()
     _settled(page, store['name'])
     assert service.store_calls() == ['GET']
 
