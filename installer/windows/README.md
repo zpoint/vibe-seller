@@ -147,10 +147,14 @@ newest. The run prints `bundle kept: same fingerprint as <version>`, or a
 `::warning::` naming what still differs (another pin or an installer
 file), since only those two floating pins are kept.
 
-To upgrade the bundled runtime, turn on `full_upgrade` on a `release.yml`
-(or `nightly.yml`) run, or set the repository variable
-`BUNDLE_FULL_UPGRADE=true` for a tag push. The resolver then takes the
-newest of both.
+To release, use the button: Actions → Release → Run workflow on `main`,
+with the version (`X.Y.Z`). Leave `full_upgrade` off for a light release;
+tick it to bundle and test the newest Claude Code CLI and Playwright. The
+run creates the `vX.Y.Z` tag and the GitHub release at the end, once
+every gate has passed; `dry_run` runs the gates and the build on any
+branch and publishes nothing. Pushing a `v*` tag still releases too; it
+reads the repository variable `BUNDLE_FULL_UPGRADE=true` for a full
+upgrade.
 
 **Every test runs on the pair that ships.** A release resolves once and
 hands the pair to every gate (`ci.yml` with the real-LLM e2e,

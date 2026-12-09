@@ -1,7 +1,11 @@
 name: Release
 
-# Triggered by a `v*` tag. Seven stages, fail-fast:
+# Started by the button (Actions → Release → Run workflow on main, with
+# a version; the run creates the tag when everything has passed) or by
+# pushing a `v*` tag. Stages, fail-fast:
 #
+#   plan                  The version, and whether this run publishes
+#                         (a dry_run publishes nothing).
 #   0. bundle-pins        Light by default: the release bundles the same
 #                         Claude Code CLI and Playwright (Chromium) as the
 #                         last stable release, so its bundle fingerprint
@@ -86,10 +90,26 @@ on:
   push:
     tags:
       - 'v*'
-  # Ad-hoc runs of the release gates (the upgrade tests) without
-  # tagging.
+  # The release button (Actions → Release → Run workflow, on main):
+  # give the version; tick full_upgrade to bundle the newest claude /
+  # Playwright, leave it off for a light release. The run tags the
+  # commit itself, at the end, once every gate has passed. dry_run runs
+  # the gates and the build on any branch and publishes nothing.
   workflow_dispatch:
     inputs:
+      version:
+        description: >-
+          Version to release, X.Y.Z (the run creates the vX.Y.Z tag).
+          Optional with dry_run.
+        required: false
+        default: ''
+        type: string
+      dry_run:
+        description: >-
+          Dry run: every gate and the build, nothing published, no tag.
+        required: false
+        default: false
+        type: boolean
       claude_version:
         description: >-
           Claude Code CLI version this release bundles. Empty = the
@@ -124,7 +144,64 @@ on:
 permissions:
   contents: read
 
+# One release at a time; a second waits instead of racing the tag.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
+  # What this run releases, decided once: the version (from the pushed
+  # tag, or the button's input) and whether anything is published.
+  plan:
+    name: Plan the release
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # every tag: refuse a version already released
+      - name: Plan
+        id: plan
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            version="${GITHUB_REF_NAME#v}"
+            publish=true
+          else
+            version="${INPUT_VERSION#v}"
+            if [ "$DRY_RUN" = true ]; then
+              publish=false
+              # A dry run still builds wheels: give them a version.
+              [ -n "$version" ] || version=0.0.0
+            else
+              publish=true
+              if [ "$GITHUB_REF" != refs/heads/main ]; then
+                echo "::error::a release is cut from main (got $GITHUB_REF); use dry_run elsewhere"
+                exit 1
+              fi
+              if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+                echo "::error::v$version already exists"
+                exit 1
+              fi
+            fi
+          fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::version must be X.Y.Z (got '$version')"
+            exit 1
+          fi
+          echo "release v$version from $GITHUB_SHA (publish=$publish)"
+          {
+            echo "version=$version"
+            echo "tag=v$version"
+            echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
+
   # The Claude Code CLI and Playwright are not pinned in the repo
   # (app/bundle.py: FLOATING_PINS). They are resolved ONCE here — the
   # previous stable release's pair, or the newest in a full upgrade,
@@ -135,6 +212,9 @@ jobs:
   # describe the same pair.
   bundle-pins:
     name: Resolve the bundled claude / Playwright
+    # After the plan: a bad version stops the run before any gate
+    # spends provider credits.
+    needs: plan
     runs-on: ubuntu-latest
     outputs:
       claude: ${{ steps.pins.outputs.claude }}
@@ -221,7 +301,7 @@ jobs:
 
   build:
     name: Build wheels (canonical + testpypi-dev)
-    needs: bundle-pins
+    needs: [plan, bundle-pins]
     runs-on: ubuntu-latest
     outputs:
       dev_version: ${{ steps.build_testpypi.outputs.dev_version }}
@@ -276,14 +356,13 @@ jobs:
         run: python scripts/resolve_bundle_pins.py
 
       - name: Build canonical wheel (for PyPI)
-        # The tag's version, e.g. v0.0.1 → 0.0.1. Stated explicitly: the
-        # stamp above leaves the tree dirty, and setuptools-scm would
-        # otherwise append a `+d<date>` local version PyPI refuses.
-        run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            export SETUPTOOLS_SCM_PRETEND_VERSION="${GITHUB_REF_NAME#v}"
-          fi
-          python -m build --outdir dist-pypi
+        # The planned version, e.g. 0.0.1. Stated explicitly: a button
+        # run has no tag yet, and the stamp above leaves the tree dirty,
+        # so setuptools-scm would otherwise append a `+d<date>` local
+        # version PyPI refuses.
+        env:
+          SETUPTOOLS_SCM_PRETEND_VERSION: ${{ needs.plan.outputs.version }}
+        run: python -m build --outdir dist-pypi
 
       - name: Build dev-versioned wheels (for TestPyPI)
         id: build_testpypi
@@ -298,10 +377,12 @@ jobs:
         # upgrade command runs on the PREV install, so PREV must already
         # carry the `--test-pypi` flag (a previously-RELEASED version
         # wouldn't). `dev$((TS-1))` < `dev$TS`, so NEW is a real upgrade.
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
         run: |
           TS=$(date -u +%Y%m%d%H%M%S)
-          DEV_VERSION="${GITHUB_REF_NAME#v}.dev${TS}"
-          DEV_VERSION_PREV="${GITHUB_REF_NAME#v}.dev$((TS - 1))"
+          DEV_VERSION="${VERSION}.dev${TS}"
+          DEV_VERSION_PREV="${VERSION}.dev$((TS - 1))"
           echo "==> prev dev: $DEV_VERSION_PREV ; new dev: $DEV_VERSION"
           SETUPTOOLS_SCM_PRETEND_VERSION="$DEV_VERSION_PREV" \
             python -m build --outdir dist-testpypi
@@ -342,9 +423,12 @@ jobs:
 
   publish-testpypi:
     name: Publish to TestPyPI (dev-versioned)
-    needs: [build, windows-upgrade-test, sync-upgrade-test,
+    # Nothing is published until every gate above has passed; a dry run
+    # stops here (every job after this one needs it).
+    needs: [plan, build, windows-upgrade-test, sync-upgrade-test,
            cli-upgrade-test, pip-upgrade-gate-test, ci-test,
            windows-installer-test]
+    if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
     environment:
       name: test-pypi
@@ -536,17 +620,14 @@ jobs:
 
   verify-pypi:
     name: Verify install — PyPI (post-publish audit)
-    needs: publish-pypi
+    needs: [plan, publish-pypi]
     runs-on: ubuntu-latest
     env:
-      # Strip the leading `v` from the tag — pip/uv take 0.0.1, not v0.0.1.
-      VERSION: ${{ github.ref_name }}
+      # pip/uv take 0.0.1, not v0.0.1.
+      VERSION: ${{ needs.plan.outputs.version }}
       SIMPLE_INDEX: https://pypi.org/simple/vibe-seller/
     steps:
       - uses: actions/checkout@v4
-
-      - name: Normalise tag → version
-        run: echo "VERSION=${VERSION#v}" >> "$GITHUB_ENV"
 
       # wait_for_index.sh asks uv itself to resolve the version before it
       # lets the install run (a page that lists the wheel is not proof
@@ -631,7 +712,7 @@ jobs:
 
   build-windows-installer:
     name: Build Windows installer (for the release)
-    needs: bundle-pins
+    needs: [plan, bundle-pins]
     runs-on: windows-latest
     timeout-minutes: 45
     env:
@@ -651,16 +732,15 @@ jobs:
           node-version: '22'
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
-      - name: Build installer (version from tag)
+      - name: Build installer (the planned version)
         shell: pwsh
+        env:
+          # A button run has no tag yet, and the stamp leaves the tree
+          # dirty: setuptools-scm would give the bundled wheel a
+          # `+d<date>` local version.
+          SETUPTOOLS_SCM_PRETEND_VERSION: ${{ needs.plan.outputs.version }}
         run: |
-          $ver = "${env:GITHUB_REF_NAME}".TrimStart('v')
-          # The stamp leaves the tree dirty, and setuptools-scm would
-          # give the bundled wheel a `+d<date>` local version.
-          if ($env:GITHUB_REF_TYPE -eq 'tag') {
-            $env:SETUPTOOLS_SCM_PRETEND_VERSION = $ver
-          }
-          .\installer\windows\build.ps1 -AppVersion $ver
+          .\installer\windows\build.ps1 -AppVersion $env:SETUPTOOLS_SCM_PRETEND_VERSION
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
@@ -683,7 +763,7 @@ jobs:
 
   github-release:
     name: Create GitHub Release
-    needs: [verify-pypi, build-windows-installer]
+    needs: [plan, verify-pypi, build-windows-installer]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -713,13 +793,17 @@ jobs:
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
         # Pin the changelog base to the previous `v*` tag. Left to
         # itself, --generate-notes diffs against "the previous release",
         # which could be the rolling `nightly` prerelease (nightly.yml).
+        # A button run has no tag yet: --target creates it on the commit
+        # every gate tested (a pushed tag already points there).
         run: |
-          PREV=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "${GITHUB_REF_NAME}^" 2>/dev/null || true)
-          gh release create "${GITHUB_REF_NAME}" \
-            --title "${GITHUB_REF_NAME}" \
+          PREV=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "${GITHUB_SHA}^" 2>/dev/null || true)
+          gh release create "$TAG" \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
             --generate-notes \
             ${PREV:+--notes-start-tag "$PREV"} \
             dist/* dist-win/VibeSeller-Setup.exe dist-bundle/bundle.json
