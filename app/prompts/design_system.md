@@ -127,6 +127,10 @@ Put each fact where the next task will look for it:
   `vibe_seller_edit_skill`, and when you change a script, run it to
   show it works.
 
+These are where new passages go. Files written earlier may mix all of
+them, `notes.md` most of all: what a passage says decides where it
+belongs, not the file it is in.
+
 State each fact once, where the next task looks for it. The user's
 rules stay word for word, in the store or tier where the user set
 them — never reworded, moved to another store, or made every store's.

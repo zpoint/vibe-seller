@@ -55,6 +55,12 @@ MEASURED: dict[str, tuple[int, int]] = {
         204,
     ),
     'test_one_sync_tidies_both_case_stores_to_the_design': (271, 171),
+    # The content-based tidy e2e — measured from LOCAL runs on the CI
+    # providers' gateways (DeepSeek 161-202s, MiniMax 285-701s).
+    'test_one_tidy_sorts_a_half_messy_install_by_what_each_passage_says': (
+        190,
+        330,
+    ),
     'test_llm_follows_instructions': (13, 0),
     'test_llm_responds': (0, 289),
     # Phase-1-only observations from the 2026-11-10 h5 run (lower
