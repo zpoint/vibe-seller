@@ -1133,7 +1133,7 @@ def test_no_bare_sudo_package_installs():
 
 # `curl -w '%{time_total}'` as the registry probe sees it: npmmirror
 # answers in FAKE_T_CN seconds, the public registry in FAKE_T_PUB.
-_FAKE_CURL = """#!/bin/bash
+_FAKE_REGISTRY_CURL = """#!/bin/bash
 for a in "$@"; do url=$a; done
 case "$url" in
   *npmmirror*) printf '%s' "${FAKE_T_CN:-1}" ;;
@@ -1145,7 +1145,7 @@ esac
 def _run_with_registry(tmp_path, **env):
     fake_bin = tmp_path / 'fakebin'
     fake_bin.mkdir(exist_ok=True)
-    (fake_bin / 'curl').write_text(_FAKE_CURL, encoding='utf-8')
+    (fake_bin / 'curl').write_text(_FAKE_REGISTRY_CURL, encoding='utf-8')
     (fake_bin / 'curl').chmod(0o755)
     log = tmp_path / 'npm.log'
     result = _run_install_claude(tmp_path, FAKE_NPM_LOG=str(log), **env)
