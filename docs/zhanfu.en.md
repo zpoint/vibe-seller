@@ -52,7 +52,7 @@ If this machine already has Zhanfu stores bound, adding a new account is refused
 ## Common Messages / Errors
 
 <details id="not-logged-in">
-<summary>Told you are not logged in, or auto sign-in did not succeed</summary>
+<summary>Told you are not logged in</summary>
 
 Check the username / password saved under「+」and that the client can be signed into by hand, then click Refresh. Five consecutive wrong passwords lock the account for a while — Vibe Seller signs in at most once per save and never retries in a loop.
 </details>
@@ -101,7 +101,7 @@ The username and password are stored in your local `~/.vibe-seller/data/vibe_sel
 
 | Message | Meaning / what to do |
 |---|---|
-| Not logged in — auto sign-in did not succeed. Check the saved Zhanfu account and password in Settings (or sign in once inside the Zhanfu client), then Refresh. | The session expired and auto sign-in failed. Check the saved account and password, or sign in by hand once. |
+| Not logged in — sign in to the Zhanfu client once (that is enough), then Refresh. | The session expired. Check the saved credentials, or sign in by hand once. |
 | The store's Zhanfu client is not signed in. Open the Zhanfu client on this machine and sign in, then click Retry. | Same, in the task view. |
 | 站斧未登录且没有保存的账号密码。请在设置里填写站斧账号和密码，或在站斧客户端里手动登录 | Save the account and password as above, or sign in by hand once. |
 | 站斧账号或密码不对，请在设置里重新填写（保存后只会再自动登录一次） | Wrong password (the message carries Zhanfu's own error text, e.g. 「还有4次将锁定」). Re-enter the account and password; only one more attempt is made per save, to avoid the lockout. |

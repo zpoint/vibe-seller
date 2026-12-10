@@ -1508,7 +1508,7 @@
         "LoginRequired": "客户端未登录，自动登录也没成功。请核对 HubStudio 的 APP ID / APP Secret / 团队ID（客户端「开发者中心」→「浏览器&云手机API」取前两项，「用户中心」→「团队信息」取团队ID），或打开 HubStudio 客户端登录后再点「重试」。"
       }
     },
-    "zhanfuLoginRequired": "未登录——自动登录没有成功。请核对设置里保存的站斧账号和密码（或在站斧客户端里手动登录一次），再点「刷新」。",
+    "zhanfuLoginRequired": "未登录——请先在站斧客户端登录（登录一次即可），再点「刷新」。",
     "zhanfuNoStores": "该登录身份下没有可见店铺——成员账号需要老板在站斧客户端「企业管理」→「成员管理」里授权店铺。"
   },
   "markdownTable": {
