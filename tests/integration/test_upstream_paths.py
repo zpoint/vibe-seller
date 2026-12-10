@@ -364,6 +364,25 @@ PATHS = {
 
 
 @pytest.fixture(autouse=True)
+def _inert_env_prepare(monkeypatch):
+    """A remote skills sync fires ``env_prepare.run_once()`` in the
+    background (real ``uv venv`` / ``uv pip install``, and a lock bound
+    to this test's event loop). That is not what this test is about,
+    and left running it never finishes inside the test's loop, so the
+    loop's teardown waits on it for ever (seen in CI). Same inert
+    singleton as the unit tier's ``tests/unit/conftest.py``."""
+    from app.workspace import env_prepare  # noqa: PLC0415
+
+    inert = env_prepare.EnvPrepare()
+
+    async def _no_run_once(*_a, **_kw):
+        return {'status': 'inert'}
+
+    monkeypatch.setattr(inert, 'run_once', _no_run_once)
+    monkeypatch.setattr(env_prepare, 'env_prepare', inert)
+
+
+@pytest.fixture(autouse=True)
 def _presets_bookkeeping(monkeypatch):
     """The presets sync's fetch bookkeeping, in memory (no database)."""
     store: dict = {}
