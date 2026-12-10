@@ -15,7 +15,8 @@ BrowserBackend (abstract)         BrowserManager (singleton)
           ├── YuehulianBackend        悦互联 (Windows/WSL + macOS)
           ├── WenmaiBackend           稳卖 (Windows + WSL + macOS)
           ├── BitBrowserBackend       比特浏览器 (Windows/macOS, WSL-on-Windows)
-          └── HubStudioBackend        HubStudio (Windows/macOS, WSL-on-Windows)
+          ├── HubStudioBackend        HubStudio (Windows/macOS, WSL-on-Windows)
+          └── ZhanfuBackend           站斧 (Windows/macOS, WSL-on-Windows)
 
 All backends front their browser with CDPMuxProxy for shared access and
 cookie persistence; BrowserManager generates a per-store browser-use
@@ -126,6 +127,13 @@ page, `lists_profiles` straight from the client's local API, the
 Windows install descriptor plus an optional saved client path, and the
 docs links for the picker's error hints.
 
+`zhanfu` (站斧) follows the same shape: the local API is on at every
+normal launch (no launch-mode flags), its port is discovered from the
+client's own `Http.ini` (which the client rewrites on every change,
+including the foreign-holder fallback), and an expired session is
+auto-logged-in through the client's own `Login` action instead of a
+GUI form — see `local_api_client.py` below for the client specifics.
+
 ### `local_api_client.py` — the local-API client family
 
 The ~25 anti-detect vendors whose desktop client exposes a local HTTP
@@ -166,6 +174,21 @@ recent-auto-login logout trips the ping-pong guard, both persisted per
 machine), plain expiry drives the login form through the shared
 inspector, and success is decided by polling the local API, never the
 DOM.
+
+`zhanfu.py` (split into `zhanfu_cdp.py` / `zhanfu_login.py` /
+`zhanfu_process.py`) is the API-login variant: every action POSTs to
+the root with one envelope, the logged-out signal is `GetBrowserList`
+answering `success:true` with `data: null` (a member account with no
+authorised stores answers `total: 0` instead), and `zhanfu_login` is
+the refusal policy — any well-formed `Login` refusal persists against
+the saved pair's key (a hash), the ping-pong guard stands on our last
+auto-login, and the `isboss` 老板/员工 flag flips exactly once on the
+no-counter 「用户名或密码错误」 shape. `GetBrowserWebDriver` is never a
+state probe (it can block ~30 s and was observed racing a close into
+a relaunch): `env_was_open` and the close-store verification read the
+kernel process instead (`--browser_id`), and an orphaned kernel — a
+close that raced an in-flight open leaves one no API call recovers —
+is killed by that exact identity, after which a fresh open works.
 
 ### `manager.py` — Browser Manager
 
