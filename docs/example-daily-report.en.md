@@ -1,5 +1,5 @@
 ---
-description: "Example: on the 1st of every month at 09:30, export this store's previous-month sales report, keep the CSVs per marketplace in the task files, and send the monthly summary plus the files to the WeCom group. The files are also archived in the store's Run Data."
+description: "Example: on the 1st of every month at 09:30, export this store's previous-month sales report, keep a CSV per marketplace, and send the monthly summary plus the files to the WeCom group. The files are also archived in the store's Task Files."
 ---
 
 # Export last month's sales report every month and post it to the group
@@ -81,11 +81,11 @@ the task and take them from there, or click **Download All (ZIP)**.
 
 - **This run's files** are in the task's working directory (on the server:
   `~/.vibe-seller/tasks/<task id>/`); the result report usually names the paths;
-- **Important outputs are archived by the AI** into this store's **Run Data**,
+- **Important outputs are archived by the AI** into this store's **Task Files**,
   bucketed by month — open the **Knowledge** page, pick the store, and browse or
   download from there. When a later run needs the same data, it reads the files
   already there instead of scraping page by page again; that's why report tasks
-  get faster over time, see [Run Data](knowledge.md#run-data).
+  get faster over time, see [Task Files](knowledge.md#task-files).
 
 ## Questions this example gets
 
