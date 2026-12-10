@@ -114,8 +114,12 @@ for c in "${CASES[@]}"; do
         check "$c" 'direct download works' grep -q DIRECT_OK <<<"$out"
         ;;
     open-proxy-alive)
+        # One project's index page (~100 KB), not /simple/ — the root
+        # index lists every project on PyPI (~50 MB), and pulling that
+        # through the proxy in 20 s measured the runner's bandwidth,
+        # not whether the download works.
         out="$(run vs-open "$LIVE" "$PROBE
-            curl -fsS -o /dev/null --max-time 20 https://pypi.org/simple/ && echo VIA_OK" 2>&1)" || true
+            curl -fsS -o /dev/null --max-time 20 https://pypi.org/simple/pip/ && echo VIA_OK" 2>&1)" || true
         check "$c" 'proxy exported' grep -q "https_proxy=\[http://$LIVE\]" <<<"$out"
         check "$c" 'download works' grep -q VIA_OK <<<"$out"
         check "$c" 'traffic went through the proxy' proxy_log_has 'pypi.org:443'

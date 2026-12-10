@@ -176,7 +176,17 @@ curl -fsS --noproxy '*' -X POST "http://127.0.0.1:$PORT/api/stores" \
   -d '{"name":"acme","platform":"amazon","countries":["US"],"browser_backend":"chrome"}' \
   >/dev/null || echo "   (store create not available on this version)"
 
-# What an old client leaves behind: schedule state in three files.
+stop_instance
+kill -TERM $OLD_PID 2>/dev/null
+sleep 2
+expect_port_free
+
+# What an old client leaves behind: schedule state in three files —
+# written only once it has stopped. A live client is still finishing
+# its boot-time skills sync after /api/health answers, and its
+# read-modify-write of .claude/skills/.sync_meta.json (locked across
+# threads, not processes) would write back what it read before this
+# seed, dropping the schedule keys the migration imports.
 mkdir -p "$VH/.claude/skills" "$VH/knowledge" "$VH/cache"
 cat > "$VH/.claude/skills/.sync_meta.json" <<'JSON'
 {
@@ -203,10 +213,6 @@ cat > "$VH/cache/provider_presets.json" <<'JSON'
   "models": {}
 }
 JSON
-stop_instance
-kill -TERM $OLD_PID 2>/dev/null
-sleep 2
-expect_port_free
 
 echo "== 3. the current build over the same home"
 expect_port_free
