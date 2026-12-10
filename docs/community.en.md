@@ -16,16 +16,19 @@ Questions, usage tips, or a feature idea — here is where to find us.
 
 ## Report a problem or suggest a feature
 
-[Open a GitHub issue](https://github.com/zpoint/vibe-seller/issues/new), or first [search the existing issues](https://github.com/zpoint/vibe-seller/issues) to see whether someone already hit the same thing. You can also post in the user groups.
+Click **Contact us** (the envelope icon) at the top-left of the web page. It
+opens an email with your version and system already filled in — describe the
+problem, attach a screenshot, and send it.
+
+![The Contact us button at the top-left](images/feedback_button_en.png)
+
+You can also post in the user groups, or [open a GitHub issue](https://github.com/zpoint/vibe-seller/issues/new).
 
 ## What to include in a report
 
 The more complete the report, the faster it gets fixed:
 
-1. **Version** — shown next to "Vibe Seller" at the top-left of the web UI, e.g. `v0.3.1`.
-2. **System** — macOS, Linux, the Windows installer, or Windows + WSL2.
-3. **What you did, what you expected, what happened** — e.g. "I picked Ziniao when creating a store, clicked Create, and saw …".
-4. **Screenshots** — the error message and the task detail page.
-5. **Logs** (optional) — server logs live in `~/.vibe-seller/logs/`, e.g. `backend_7777.log` (on Windows: `C:\Users\<you>\.vibe-seller\logs\`).
+1. **What you did, what you expected, what happened** — e.g. "I picked Ziniao when creating a store, clicked Create, and saw …".
+2. **Screenshots** — the error message and the task detail page.
 
 Common problems such as Ziniao binding errors may already have a fix — check [Ziniao Errors](faq-ziniao.en.md) first.

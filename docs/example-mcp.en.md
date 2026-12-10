@@ -34,12 +34,11 @@ Start a new chat and paste this, with your own store name:
 1. **Creates the task**: Codex finds Store A in Vibe Seller and creates a task
    on that store;
 2. **Downloads the reports**: the task signs in to Seller Central with Store A's
-   Ziniao browser, opens **Payments → Reports Repository**, picks each month and
-   downloads the 3 monthly transaction reports into the task's files. Finding
-   the report, picking the month and downloading are already covered by the
-   built-in reports skill — you don't have to teach it;
+   Ziniao browser, opens **Payments → Reports Repository** and downloads the 3
+   monthly transaction reports. It already knows how to find and download them —
+   you don't have to teach it;
 3. **Waits**: Codex waits in the chat until the task finishes. If the task needs
-   an answer from you or a plan approved, the question shows up in the chat;
+   an answer from you, the question shows up in the chat;
 4. **Fetches the files and analyses them**: when the task is done, Codex pulls
    the 3 reports, reads every transaction, totals them by month and gives you a
    comparison table and its findings in the chat.
@@ -56,9 +55,8 @@ same chat — no new task needed:
 - “Put it in an Excel workbook, one sheet per month.”
 
 The task also shows up on the Vibe Seller **Tasks** page, just like one you
-created by hand. Open it to see the run and the result; open the **N files the
-AI made while working** line at the bottom for the 3 downloaded reports —
-download one, or take everything with **Download All (ZIP)**.
+created by hand. Open the **N files the AI made while working** line at its
+bottom to download the 3 reports.
 
 ## FAQ
 
@@ -70,14 +68,14 @@ It answered from its own knowledge. Say “create a Vibe Seller task” explicit
 
 In the same chat, ask Codex to send a follow-up to the **same task**, e.g.
 “download the August report too”; the task continues from its last result.
-Don't **Re-run** — that clears the task's workspace and the reports already
-downloaded go with it.
+Don't **Re-run** — that clears the task, and the reports already downloaded go
+with it.
 
-**Can the AI skip my confirmation and change my store directly?**
+**Can the AI go around me and change my store directly?**
 
-No. It can only work by creating tasks, and plan approval and the other checks
-are exactly the same as in the web UI.
+No. It can only work by creating tasks, just like the ones you create in the web
+UI — anything that needs your confirmation still asks you.
 
-**Can't connect, or getting 401?**
+**Can't connect, or told you have no permission?**
 
 See [MCP setup · Troubleshooting](mcp.md#troubleshooting).

@@ -16,16 +16,18 @@ description: 加入 Vibe Seller 用户群和 Slack，或者在 GitHub 上反馈�
 
 ## 反馈问题或提建议
 
-在 GitHub 上[新建一个 Issue](https://github.com/zpoint/vibe-seller/issues/new)，或者先[搜索已有的 Issue](https://github.com/zpoint/vibe-seller/issues)，看看有没有人遇到过同样的问题。也可以直接发到用户群里。
+点网页左上角的「意见反馈」按钮（信封图标），会自动打开一封写好版本号和系统的邮件，
+写下你遇到的问题、附上截图，发出去就行。
+
+![左上角的「意见反馈」按钮](images/feedback_button_zh.png)
+
+也可以直接发到用户群里，或者在 GitHub 上[提一个 Issue](https://github.com/zpoint/vibe-seller/issues/new)。
 
 ## 反馈时请带上这些信息
 
 信息越完整，问题解决得越快：
 
-1. **版本号**：网页左上角「Vibe Seller」旁边显示的版本，例如 `v0.3.1`。
-2. **系统**：macOS、Linux、Windows 安装包，还是 Windows + WSL2。
-3. **你做了什么、期望什么、实际发生了什么**：比如「新建店铺时选了紫鸟，点创建后提示……」。
-4. **截图**：报错提示、任务详情页的截图。
-5. **日志**（可选）：服务日志在 `~/.vibe-seller/logs/` 目录下，例如 `backend_7777.log`（Windows 上是 `C:\Users\<你的用户名>\.vibe-seller\logs\`）。
+1. **你做了什么、期望什么、实际发生了什么**：比如「新建店铺时选了紫鸟，点创建后提示……」。
+2. **截图**：报错提示、任务详情页的截图。
 
 紫鸟绑定报错这类常见问题，可能已经有现成的解决办法，可以先看[紫鸟浏览器报错](faq-ziniao.md)。
