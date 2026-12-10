@@ -20,7 +20,7 @@ import zhTranslation from '../i18n/locales/zh/translation.json'
 import { ZiniaoSection } from '../components/StorePickers'
 import { VendorSection } from '../components/VendorSection'
 import { TaskErrorNote } from '../components/TaskErrorNote'
-import { WorkspaceModeHeader } from '../components/WorkspaceModeHeader'
+import { WorkspaceSidebar } from '../components/Sidebar'
 import { DOCS_HELP, docsHelpUrl, taskErrorHelp, type DocsHelpTopic } from '../lib/docsHelp'
 import type { BrowserVendor } from '../types'
 
@@ -215,16 +215,30 @@ describe('failed task', () => {
   })
 })
 
-describe('Knowledge page header', () => {
-  it.each(['zh', 'en'] as const)('opens the knowledge docs page in %s', (lng) => {
+describe('Knowledge page sidebar', () => {
+  it.each(['zh', 'en'] as const)('opens the knowledge docs page in %s, beside the skills tabs', (lng) => {
+    const props = {
+      wsStructured: null, wsSelectedFile: null,
+      wsFolders: {} as Parameters<typeof WorkspaceSidebar>[0]['wsFolders'],
+      wsExpandedStores: new Set<string>(), wsExpandedSkills: new Set<string>(),
+      toggleStoreExpanded: vi.fn(), toggleSkillExpanded: vi.fn(),
+      openWsFile: vi.fn(), deleteWsFile: vi.fn(),
+      wsNewFileName: '', setWsNewFileName: vi.fn(),
+      wsNewFileSection: null, setWsNewFileSection: vi.fn(), createWsFile: vi.fn(),
+      syncProjectKnowledge: vi.fn(), wsSyncing: false, wsSyncMeta: null,
+      loadWsStructured: vi.fn(), syncBuiltinSkills: vi.fn(), wsSkillsSyncing: false,
+    }
     render(
       <I18nextProvider i18n={i18nFor(lng)}>
-        <WorkspaceModeHeader assistantActive={false} setAssistantActive={vi.fn()} />
+        <WorkspaceSidebar {...props} />
       </I18nextProvider>,
     )
     const button = screen.getByTestId('docs-icon-button') as HTMLAnchorElement
     expect(button.href).toBe(new URL(DOCS_HELP.knowledgePage[lng]).href)
     expect(button.target).toBe('_blank')
+    const tabs = lng === 'zh' ? zhTranslation : enTranslation
+    const mySkills = screen.getByRole('button', { name: tabs.workspace.mySkillsTab })
+    expect(mySkills.nextElementSibling?.contains(button)).toBe(true)
   })
 })
 

@@ -5,7 +5,6 @@ import { ProfileModal } from './components/ProfileModal'
 import { LoginPage } from './components/LoginPage'
 import { Sidebar } from './components/Sidebar'
 import { MobileMenuButton } from './components/MobileMenuButton'
-import { WorkspaceModeHeader } from './components/WorkspaceModeHeader'
 import { useWsFiles } from './hooks/useWsFiles'
 import { useWsFolders } from './hooks/useWsFolders'
 import { useUpdateFlow } from './hooks/useUpdateFlow'
@@ -694,10 +693,28 @@ export default function App() {
         />
       ) : appView === 'workspace' ? (
         <div className="flex-1 flex flex-col min-w-0">
-          <WorkspaceModeHeader
-            assistantActive={wsAssistantActive} setAssistantActive={setWsAssistantActive}
-            onOpenMenu={isMobile ? () => setNavOpen(true) : undefined}
-          />
+          {/* Mode toggle header */}
+          <div className="px-4 py-2.5 bg-white border-b border-gray-100 flex items-center justify-end gap-2">
+            {isMobile && (
+              <MobileMenuButton onClick={() => setNavOpen(true)} label={t('common.menu', 'Menu')} className="mr-auto -ml-1" />
+            )}
+            <div className="inline-flex rounded-lg border border-gray-200 p-1 gap-1">
+              <button
+                onClick={() => setWsAssistantActive(false)}
+                className={`px-4 py-1.5 rounded-md transition-colors flex flex-col items-center ${!wsAssistantActive ? 'bg-gray-100 text-gray-800' : 'text-gray-400 hover:text-gray-600 hover:bg-gray-50'}`}
+              >
+                <span className="text-sm font-medium">{t('workspace.modeFiles')}</span>
+                <span className="text-[10px] opacity-60">{t('workspace.modeFilesSub')}</span>
+              </button>
+              <button
+                onClick={() => setWsAssistantActive(true)}
+                className={`px-4 py-1.5 rounded-md transition-colors flex flex-col items-center ${wsAssistantActive ? 'bg-indigo-50 text-indigo-600' : 'text-gray-400 hover:text-gray-600 hover:bg-gray-50'}`}
+              >
+                <span className="text-sm font-medium">{t('workspace.modeAI')}</span>
+                <span className="text-[10px] opacity-60">{t('workspace.modeAISub')}</span>
+              </button>
+            </div>
+          </div>
           {wsAssistantActive ? (
             <WorkspaceAssistantView
               messages={wsAssistantMessages}

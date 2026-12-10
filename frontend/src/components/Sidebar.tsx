@@ -16,7 +16,7 @@ import { InstallIdBadge } from './InstallIdBadge'
 import { VendorSection } from './VendorSection'
 import { ZiniaoSection } from './StorePickers'
 import { UpdateChip } from './UpdateChip'
-import { DocsHelpLink } from './ui/DocsHelpLink'
+import { DocsHelpLink, DocsIconButton } from './ui/DocsHelpLink'
 import { FeedbackButton } from './ui/FeedbackButton'
 import { docsHelpUrl } from '../lib/docsHelp'
 
@@ -513,7 +513,7 @@ function StoreCreationForm(props: {
 
 // ─── Reusable skill item renderer ─────────────────────
 // ─── Workspace sidebar tree ──────────────────────────
-function WorkspaceSidebar(props: {
+export function WorkspaceSidebar(props: {
   wsStructured: WsStructured | null; wsSelectedFile: string | null
   wsFolders: WsFolders
   wsExpandedStores: Set<string>; wsExpandedSkills: Set<string>
@@ -569,6 +569,7 @@ function WorkspaceSidebar(props: {
               onClick={() => setSkillsTab('myskills')}
               className={`px-2 py-0.5 text-xs font-semibold uppercase tracking-wider border-b-2 transition-colors ${skillsTab === 'myskills' ? 'text-indigo-600 border-indigo-600' : 'text-gray-400 border-transparent hover:text-gray-600'}`}
             >{t('workspace.mySkillsTab')}</button>
+            <DocsIconButton topic="knowledgePage" className="ml-1" />
           </div>
           <div className="flex items-center gap-1">
             {skillsTab === 'builtin' && (
