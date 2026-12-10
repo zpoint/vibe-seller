@@ -25,7 +25,7 @@ Click "**+ New Store**" in the left sidebar of the home page. Type a "**Store Na
 - "**Chrome**" — no extra software needed. To route it through a proxy, tick "**Use proxy**" and fill "**Proxy Server**" (e.g. `http://127.0.0.1:7890`) and "**Proxy Bypass**" (e.g. `.amazon.com,.google.com`); the hint reads "Route browser traffic through a proxy". A proxy that needs a login is written `http://user:password@host:port`; `socks5://host:port` works too. With no proxy filled in, the browser follows this computer's system proxy.
 - "**Ziniao (Browser Backend)**" — bind the Ziniao side in the same form: click "**+**" to open "**Add Ziniao Account**", fill "**Company**", "**Username**" and "**Password**" and save. Then select the account under "**Select Ziniao account...**" — the profiles under that account load on their own ("Loading store profiles...") — and pick the one this store should use under "**Select store profile...**". First time with Ziniao? The admin side has to enable it once — see [Ziniao: Setup & Common Errors](ziniao.en.md).
 - "**Yuehulian (Browser Backend)**" — bind it in the same form: click "**+**", fill "**Team name**", "**Sub-account login**" and "**Password**" and save; Vibe Seller signs the client in with it and auto-loads the stores, then pick this store under "**Select a store...**". Yuehulian keeps only one account per machine (the account row has a single "+"; filling it again overwrites). Download, team-account creation, switching accounts and errors: [Yuehulian: Setup Guide](yuehulian.en.md).
-- "**AdsPower**", "**Wenmai**", "**BitBrowser**", "**HubStudio**" (Browser Backend) — bind them in the same form: click "**+**", enter its login, then pick this store. What each one needs, and what to turn on first: [AdsPower](adspower.en.md) · [Wenmai](wenmai.en.md) · [BitBrowser](bitbrowser.en.md) · [HubStudio](hubstudio.en.md).
+- "**AdsPower**", "**HubStudio**", "**Zhanfu**", "**BitBrowser**", "**Wenmai**" (Browser Backend) — bind them in the same form: click "**+**", enter its login, then pick this store. What each one needs, and what to turn on first: [AdsPower](adspower.en.md) · [HubStudio](hubstudio.en.md) · [Zhanfu](zhanfu.en.md) · [BitBrowser](bitbrowser.en.md) · [Wenmai](wenmai.en.md).
 
 ![New store form](images/setup_store_en.png)
 
@@ -68,7 +68,7 @@ Tasks for different stores run in parallel by default, each in its own browser s
 
 Yuehulian is stricter: a machine supports only one Yuehulian account — a second account can't even be added. To switch accounts, delete every Yuehulian store under `Settings → Stores` first, then add the new one. All Yuehulian stores share this single login, so there's no runtime account conflict. See [Yuehulian: one account per machine](yuehulian.en.md#one-account-per-machine).
 
-AdsPower, Wenmai, BitBrowser and HubStudio are like Yuehulian: one account per machine. How to switch accounts is in each one's setup guide.
+AdsPower, HubStudio, Zhanfu, BitBrowser and Wenmai are like Yuehulian: one account per machine. How to switch accounts is in each one's setup guide.
 
 ---
 

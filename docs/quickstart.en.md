@@ -10,7 +10,7 @@ Once it's installed, three steps get you going: set up AI, add a store, create a
 
 - **An API key for an AI model**: Vibe Seller's work is done by AI, so you need a key of your own. For a first try, [DeepSeek](llm-keys.md#deepseek) is easiest — sign up and top up a few dollars. For the other providers, see [Configure AI Models](llm-keys.md).
 - **Your store's browser**: Ziniao, Chrome or another anti-detect browser all work.
-    - Ziniao or another anti-detect browser (Yuehulian, AdsPower, Wenmai, BitBrowser, HubStudio): have the sub-account's username and password at hand (AdsPower and HubStudio use API credentials instead). What each one needs is in [Supported browsers](browsers.md#supported-browsers).
+    - Ziniao or another anti-detect browser (AdsPower, HubStudio, Zhanfu, BitBrowser, Wenmai, Yuehulian): have the sub-account's username and password at hand (AdsPower and HubStudio use API credentials instead). What each one needs is in [Supported browsers](browsers.md#supported-browsers).
     - Chrome: use the Chrome browser that comes with Vibe Seller and sign in to your seller center yourself, once. See [Creating a store](stores.md#creating-a-store).
 
 ## 1. Open Vibe Seller
@@ -50,7 +50,7 @@ Everything else fills itself in. Your key is stored only on your own computer.
 ## 3. Add a store
 
 1. In the sidebar click **+ New Store** and give it a **Store Name** you'll recognise;
-2. Pick a browser: if your store uses Ziniao, pick **Ziniao (Browser Backend)**; if it uses Yuehulian, AdsPower, Wenmai, BitBrowser or HubStudio, pick that one, e.g. **Yuehulian (Browser Backend)**; otherwise pick **Chrome**;
+2. Pick a browser: if your store uses Ziniao, pick **Ziniao (Browser Backend)**; if it uses AdsPower, HubStudio, Zhanfu, BitBrowser, Wenmai or Yuehulian, pick that one, e.g. **Yuehulian (Browser Backend)**; otherwise pick **Chrome**;
 3. For Ziniao or another anti-detect browser: click the `+` next to the account field, enter its login, then pick this store from the list;
 4. Click **Create**.
 
