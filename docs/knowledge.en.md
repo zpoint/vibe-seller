@@ -67,6 +67,8 @@ To edit by hand, switch to **Files**:
 - under My Knowledge or a store, click **+ New File** to add a note;
 - every file has **History**: made a mistake? **Reset to this version**.
 
+![Click Knowledge, pick the store's notes.md and click Edit to change it; the AI also writes the store rules it learns on tasks into this file](images/knowledge-edit-steps_en.png)
+
 If the AI remembers something wrong or out of date, fix the file: these
 files are the AI's entire memory, so a correct file means a correct AI.
 Official updates never touch My Knowledge, store files or My Skills.

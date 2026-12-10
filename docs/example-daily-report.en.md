@@ -85,7 +85,7 @@ the task and take them from there, or click **Download All (ZIP)**.
   bucketed by month — open the **Knowledge** page, pick the store, and browse or
   download from there. When a later run needs the same data, it reads the files
   already there instead of scraping page by page again; that's why report tasks
-  get faster over time, see [Task Files](knowledge.md#task-files).
+  get faster over time, see [Task Files](knowledge.en.md#task-files).
 
 ## Questions this example gets
 

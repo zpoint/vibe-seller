@@ -81,7 +81,7 @@ reads and applies it as part of its own judgement — there's no format to fit.
 Standing standards such as your margin, or the ACOS under which bids aren't
 lowered, are a sentence too; or tell the AI in a task that it's the store's
 standard from now on, and it records it here for you. For the defaults, see
-[A store's ad standards](knowledge.md#a-stores-ad-standards). Where the notes
+[A store's ad standards](knowledge.en.md#a-stores-ad-standards). Where the notes
 and this task's description disagree, the description wins.
 
 ## What you get when it finishes
