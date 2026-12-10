@@ -81,19 +81,28 @@ Once it's installed, go on to [Quickstart](quickstart.md): set up AI, add a stor
 
 ## Upgrade
 
-=== "Automatic"
+Vibe Seller checks for a new version every few hours and downloads it in the background; the sidebar shows the progress. There are two kinds of update:
 
-    This is the default. When a new version comes out, Vibe Seller downloads it in the background and tells you in the sidebar:
+- **Regular update** (the program only): it finishes by itself while the server is idle and the page reloads — nothing to do.
+- **Update with the browser environment** (Windows only): the ~700 MB installer downloads in the background, the sidebar tells you when it's ready, and an admin clicks **Restart and update**; a few minutes later it opens again.
 
-    - Windows: click **Restart and update**; a few minutes later it's installed and opens again;
-    - macOS / Linux: it updates itself when no task is running — nothing to do.
+On macOS / Linux every update is a regular update.
 
-=== "By hand"
+To update right away:
 
-    - Windows: right-click the Vibe Seller tray icon (bottom-right) and click **Check for updates**;
-    - macOS / Linux: run `vibe-seller upgrade` in a terminal.
+- click **Update now** (regular update) or **Restart and update** (update with the browser environment) in the sidebar;
+- on Windows, you can also right-click the Vibe Seller tray icon (bottom-right) and click **Check for updates**;
+- on macOS / Linux, you can also run `vibe-seller upgrade` in a terminal.
 
 Upgrading never touches your data.
+
+??? note "The automatic update didn't go through? (click to expand)"
+    A regular update waits until the server is idle: no task is running or queued, and no schedule starts in the next 10 minutes. If the server is never idle, an admin is asked to update by hand 24 hours after the download.
+
+    When an automatic update fails, the sidebar shows "automatic update failed · update by hand". Click it, and the dialog says "Automatic update failed — please update by hand". Follow it:
+
+    - Windows: click **Download latest release**, then double-click the installer; it upgrades in place;
+    - macOS / Linux: run `vibe-seller upgrade` in a terminal.
 
 ## Uninstall
 
