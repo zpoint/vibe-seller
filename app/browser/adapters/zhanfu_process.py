@@ -35,6 +35,8 @@ import logging
 import ntpath
 import os
 import re
+import socket
+import subprocess
 
 import aiohttp
 import psutil
@@ -55,6 +57,17 @@ logger = logging.getLogger(__name__)
 # %APPDATA% (Windows) / ~/Library/Application Support (macOS).
 APP_DIR = 'ZhanFu'
 HTTP_INI_NAME = 'Http.ini'
+
+# The official automation launch flags, and the port OUR launcher asks
+# the client to serve on. Required on client builds without the
+# always-on API (verified live: macOS 5.2.15 — the CURRENT mac build —
+# serves NO HTTP API on a normal launch and writes no Http.ini);
+# harmless where the API is always on (Windows 5.3.19 accepts the port
+# and records it in Http.ini). NO --multip: ONE client, shared with
+# the user — the flags only switch the SAME client into serving its
+# API (user decision; the 紫鸟 model).
+LAUNCH_ARGS = ('--run_type=web_driver', '--ipc_type=http')
+DEFAULT_HTTP_PORT = 17801
 
 _HTTPPORT_RE = re.compile(r'httpport\s*=\s*(\d+)')
 
@@ -156,23 +169,185 @@ async def resolve_http_ini() -> str | None:
     return None
 
 
-def launch_exe(exe_path: str) -> bool:
-    """Launch the client detached, cwd set to its install dir.
+def client_main_pid() -> int | None:
+    """The pid of the RUNNING 站斧 client's MAIN process (None when it
+    is not running). The main is the process whose executable is the
+    client binary WITHOUT an Electron ``--type=`` child flag — on mac
+    the bundle's MacOS executable, on Windows the 站斧.exe under the
+    install (matched by path, never a bare name)."""
+    if get_platform() == 'mac':
+        return _client_main_pid_mac()
+    return _client_main_pid_win()
 
-    A PLAIN launch (no flags): the HTTP API is on by default on this
-    client line (verified live — the web_driver flags of the official
-    automation docs change nothing observable on 5.3.19), and the
-    port it picks is recorded in Http.ini either way. The working
-    directory matters (children inherit the launcher's cwd; a WSL UNC
-    cwd is not a valid Windows working dir). ``ntpath`` (never
-    ``os.path``): the path is a WINDOWS path, and this code also runs
-    from WSL where ``os.path`` is posixpath.
+
+def _client_main_pid_mac() -> int | None:
+    try:
+        out = subprocess.run(
+            ['ps', '-axo', 'pid,command'],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+            encoding='utf-8',
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for line in out.splitlines():
+        if (
+            '站斧.app/Contents/MacOS' in line
+            and '--type=' not in line
+            and 'Helper' not in line
+        ):
+            try:
+                return int(line.strip().split()[0])
+            except (ValueError, IndexError):
+                continue
+    return None
+
+
+def _client_main_pid_win() -> int | None:
+    out = run_powershell(
+        '$p = Get-CimInstance Win32_Process | '
+        "Where-Object { $_.ExecutablePath -like '*ZhanFu*' "
+        "-and $_.Name -eq '站斧.exe' -and $_.CommandLine -notmatch "
+        "'--type=' }; "
+        'if ($p) { "$($p.ProcessId)" }'
+    )
+    # The exe NAME is Chinese: on a codepage-mangled console the name
+    # filter may miss, so fall back to the path-only match.
+    if not out.strip():
+        out = run_powershell(
+            '$p = Get-CimInstance Win32_Process | '
+            'Where-Object { $_.ExecutablePath -like '
+            "'*Programs*ZhanFu*站斧.exe' -and $_.CommandLine "
+            "-notmatch '--type=' }; "
+            'if ($p) { "$($p.ProcessId)" }'
+        )
+    try:
+        return int(out.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return None
+
+
+def client_httpport_from_argv() -> int | None:
+    """The ``--httpport=N`` the RUNNING client was launched with
+    (parsed from the main process's command line — survives our
+    server restarts, needs no state of ours; None when the client is
+    not running or was launched without the flag)."""
+    pid = client_main_pid()
+    if pid is None:
+        return None
+    if get_platform() == 'mac':
+        try:
+            out = subprocess.run(
+                ['ps', '-axo', 'pid,command'],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+                encoding='utf-8',
+            ).stdout
+        except (OSError, subprocess.SubprocessError):
+            return None
+        for line in out.splitlines():
+            if line.strip().split() and line.strip().split()[0] == str(pid):
+                return _parse_httpport(line)
+        return None
+    out = run_powershell(
+        '$p = Get-CimInstance Win32_Process -Filter '
+        f'"ProcessId={pid}" | Select-Object -First 1; '
+        'if ($p) { $p.CommandLine }'
+    )
+    return _parse_httpport(out)
+
+
+def _parse_httpport(command_line: str) -> int | None:
+    match = re.search(r'--httpport=(\d+)', command_line or '')
+    if not match:
+        return None
+    port = int(match.group(1))
+    return port if 0 < port < 65536 else None
+
+
+def client_listener_ports(pid: int) -> list[int]:
+    """The TCP ports the client MAIN process listens on (the fallback
+    when our chosen port went unanswered: the client can silently
+    fall back to another port — recorded live on Windows). Only the
+    MAIN process's own listeners; children (xray, kernels) are not
+    the API."""
+    if get_platform() == 'mac':
+        try:
+            out = subprocess.run(
+                ['lsof', '-nP', '-p', str(pid), '-a', '-iTCP', '-sTCP:LISTEN'],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+                encoding='utf-8',
+            ).stdout
+        except (OSError, subprocess.SubprocessError):
+            return []
+        ports = []
+        for line in out.splitlines():
+            # lsof layout: COMMAND PID USER FD TYPE DEVICE SIZE/OFF
+            # NODE NAME (LISTEN) — the NAME column is host:port.
+            if '(LISTEN)' not in line:
+                continue
+            name = line.split('(LISTEN)')[0].split()[-1]
+            if ':' in name:
+                try:
+                    ports.append(int(name.rsplit(':', 1)[1]))
+                except ValueError:
+                    continue
+        return sorted(set(ports))
+    out = run_powershell(
+        f'Get-NetTCPConnection -OwningProcess {pid} -State Listen '
+        '-ErrorAction SilentlyContinue | '
+        'ForEach-Object { "$($_.LocalPort)" }'
+    )
+    ports = []
+    for line in out.split():
+        try:
+            ports.append(int(line))
+        except ValueError:
+            continue
+    return sorted(set(ports))
+
+
+def pick_free_port() -> int:
+    """A free loopback port for OUR launch request (DEFAULT_HTTP_PORT
+    when it is free, else an OS-assigned one)."""
+    with socket.socket() as s:
+        try:
+            s.bind(('127.0.0.1', DEFAULT_HTTP_PORT))
+            return DEFAULT_HTTP_PORT
+        except OSError:
+            pass
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        return s.getsockname()[1]
+
+
+def launch_exe(exe_path: str, port: int) -> bool:
+    """Launch the client detached with the automation flags, cwd set
+    to its install dir.
+
+    The flags ask the SAME (single-instance) client to serve its HTTP
+    API on ``port``: builds without the always-on API need them
+    (macOS 5.2.15, verified live), and always-on builds accept the
+    port and record it in Http.ini (Windows 5.3.19, verified live).
+    The working directory matters (children inherit the launcher's
+    cwd; a WSL UNC cwd is not a valid Windows working dir).
+    ``ntpath`` (never ``os.path``): the path is a WINDOWS path, and
+    this code also runs from WSL where ``os.path`` is posixpath.
     """
     quoted = exe_path.strip().strip('"').replace("'", "''")
     workdir = ntpath.dirname(quoted)
+    args = ' '.join((*LAUNCH_ARGS, f'--httpport={int(port)}'))
     return (
         run_powershell(
             f"try {{ Start-Process -FilePath '{quoted}' "
+            f"-ArgumentList '{args}' "
             f"-WorkingDirectory '{workdir}'; 'ok' }} catch {{ 'fail' }}"
         )
         .strip()
@@ -387,14 +562,13 @@ async def api_answers(base: str, port: int) -> bool:
         return False
 
 
-async def locate_and_launch(configured_path: str) -> str:
-    """Locate the exe and launch it detached (Windows/WSL).
+async def locate_and_launch(configured_path: str, port: int) -> str:
+    """Locate the exe and launch it detached with the automation
+    flags on ``port`` (Windows/WSL).
 
     Returns the located INSTALL dir (the recovery round's
     kill-identity check); raises ClientNotRunning with the install
-    hint when nothing is found or the launch fails. A PLAIN launch —
-    the HTTP API is on by default on this client line (verified
-    live), and the port it picks is recorded in Http.ini either way.
+    hint when nothing is found or the launch fails.
     """
     exe = await asyncio.to_thread(
         locate_win_app, ZHANFU_WIN_APP, configured_path=configured_path
@@ -405,7 +579,7 @@ async def locate_and_launch(configured_path: str) -> str:
             'zhanfubrowser.com, or save its install path in '
             'Settings.'
         )
-    if not await asyncio.to_thread(launch_exe, exe.exe_path):
+    if not await asyncio.to_thread(launch_exe, exe.exe_path, port):
         raise ClientNotRunning(
             f'could not launch the 站斧 client at '
             f'{exe.exe_path} (located via {exe.hint})'
@@ -413,9 +587,11 @@ async def locate_and_launch(configured_path: str) -> str:
     return ntpath.dirname(exe.exe_path)
 
 
-async def launch_mac(configured_path: str) -> str:
-    """Locate + ``open`` the app bundle (macOS); returns the bundle
-    path (the recovery round's identity check)."""
+async def launch_mac(configured_path: str, port: int) -> str:
+    """Locate the app bundle and ``open`` it with the automation
+    flags on ``port`` (verified live on macOS 5.2.15: a normal launch
+    serves NO HTTP API, so the flags are required there); returns the
+    bundle path (the recovery round's identity check)."""
     located = await asyncio.to_thread(
         _mac_locator.locate,
         mac_app_descriptor(),
@@ -425,21 +601,32 @@ async def launch_mac(configured_path: str) -> str:
         raise ClientNotRunning(
             _mac_locator.not_found_message(mac_app_descriptor())
         )
-    await asyncio.to_thread(_mac_locator.launch, located)
+
+    def _open() -> None:
+        subprocess.run(
+            [
+                'open',
+                '-a',
+                located.app_path,
+                '--args',
+                *LAUNCH_ARGS,
+                f'--httpport={int(port)}',
+            ],
+            check=False,
+            timeout=30,
+        )
+
+    await asyncio.to_thread(_open)
     return located.app_path
 
 
 def mac_app_descriptor():
-    """The 站斧 MacAppSpec for the shared macOS locator.
-
-    The macOS client exists (the site offers a Mac download; kernels
-    137/140+ are documented) but has NOT been verified live: no bundle
-    id is known, so the locator relies on the /Applications name
-    match.
-    """
+    """The 站斧 MacAppSpec for the shared macOS locator (verified
+    live on the mac pass: /Applications/站斧.app, bundle id
+    com.zhanfubrowser.zhanfu, executable 站斧, client 5.2.15)."""
     return _mac_locator.MacAppSpec(
         key='zhanfu',
         display_name='站斧',
-        bundle_ids=(),
+        bundle_ids=('com.zhanfubrowser.zhanfu',),
         app_names=('站斧.app', 'Zhanfu.app', 'ZhanFu.app'),
     )

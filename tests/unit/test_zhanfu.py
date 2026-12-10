@@ -961,26 +961,6 @@ def test_read_httpport_parses_the_ini_shape(tmp_path):
     assert zf.read_httpport(str(tmp_path / 'missing.ini')) is None
 
 
-async def test_discovery_skips_a_port_that_does_not_answer(
-    monkeypatch, tmp_path
-):
-    ini = tmp_path / 'Http.ini'
-    ini.write_text('[Common]\nhttpport=54301\n', encoding='utf-8')
-
-    async def fake_ini():
-        return str(ini)
-
-    monkeypatch.setattr(zf, 'resolve_http_ini', fake_ini)
-
-    client = _client()
-
-    async def fake_answers(base, port):
-        return False
-
-    monkeypatch.setattr(zf, 'api_answers', fake_answers)
-    assert await client.discover_port() is None
-
-
 async def test_api_answers_requires_the_action_echo():
     """A foreign HTTP server on the recorded port does not count (a
     stale Http.ini must never dial a foreign holder as the API)."""
@@ -1000,6 +980,165 @@ async def test_api_answers_requires_the_action_echo():
             assert await zf.api_answers('http://127.0.0.1', port) is expected
         finally:
             await runner.cleanup()
+
+
+async def test_discovery_branch_2_the_running_clients_argv_port(
+    monkeypatch, tmp_path
+):
+    """No Http.ini (mac-style builds write none): the RUNNING
+    client's --httpport argv is the source — it survives our server
+    restarts, needs no state of ours."""
+    monkeypatch.setattr(zf, 'resolve_http_ini', _no_ini(tmp_path))
+    monkeypatch.setattr(zf, 'client_httpport_from_argv', lambda: 17801)
+    monkeypatch.setattr(
+        zf, 'client_main_pid', lambda: None
+    )  # argv found: no listener scan needed
+    answered = {17801}
+
+    async def fake_answers(base, port):
+        return port in answered
+
+    monkeypatch.setattr(zf, 'api_answers', fake_answers)
+    client = _client()
+    assert await client.discover_port() == 17801
+
+
+async def test_discovery_branch_3_the_running_clients_own_listener(
+    monkeypatch, tmp_path
+):
+    """The client silently moved off its asked-for port (recorded
+    live on Windows): the argv port does not answer, but the running
+    MAIN's own listener does."""
+    monkeypatch.setattr(zf, 'resolve_http_ini', _no_ini(tmp_path))
+    monkeypatch.setattr(
+        zf, 'client_httpport_from_argv', lambda: 17801
+    )  # asked for 17801...
+    monkeypatch.setattr(zf, 'client_main_pid', lambda: 4242)
+    monkeypatch.setattr(
+        zf, 'client_listener_ports', lambda pid: [12621, 12627]
+    )  # ...but listens on 12621 (WSS) and 12627 (the API)
+    answering = {12627}
+
+    async def fake_answers(base, port):
+        return port in answering
+
+    monkeypatch.setattr(zf, 'api_answers', fake_answers)
+    client = _client()
+    assert await client.discover_port() == 12627
+
+
+def _no_ini(tmp_path):
+    async def fake_ini():
+        return str(tmp_path / 'absent.ini')  # no file: branch 1 skips
+
+    return fake_ini
+
+
+async def test_discovery_skips_a_port_that_does_not_answer(
+    monkeypatch, tmp_path
+):
+    client = _client()
+
+    async def fake_answers(base, port):
+        return False
+
+    monkeypatch.setattr(zf, 'resolve_http_ini', _no_ini(tmp_path))
+    monkeypatch.setattr(zf, 'client_httpport_from_argv', lambda: 17801)
+    monkeypatch.setattr(zf, 'client_main_pid', lambda: 4242)
+    monkeypatch.setattr(zf, 'client_listener_ports', lambda pid: [12621])
+    monkeypatch.setattr(zf, 'api_answers', fake_answers)
+    assert await client.discover_port() is None
+
+
+async def test_a_running_client_without_an_api_is_quit_first(
+    monkeypatch,
+):
+    """The 紫鸟-style relaunch (user decision): a client that runs
+    WITHOUT serving the API (the current mac build) is quit first —
+    only the located install's own processes — and relaunched with
+    the official flags on a port we pick; a launch beside a running
+    instance would be a single-instance no-op."""
+    stopped: list = []
+    launches: list = []
+    ports = iter([None, 17801])  # discovery before / after the launch
+
+    async def fake_discover():
+        return next(ports)
+
+    monkeypatch.setattr(zf, '_LAUNCH_POLL_DELAY_S', 0.01)
+    monkeypatch.setattr(
+        zf, 'client_main_pid', lambda: 4242
+    )  # the client IS running
+    client = _client()
+    monkeypatch.setattr(client, 'discover_port', fake_discover)
+
+    async def fake_stop():
+        stopped.append(True)
+        return True
+
+    monkeypatch.setattr(client, '_stop_client_processes', fake_stop)
+
+    async def fake_launch():
+        launches.append(True)
+
+    monkeypatch.setattr(client, 'launch_client', fake_launch)
+    await client.ensure_running()
+    assert stopped == [True]  # quit before the flagged relaunch
+    assert launches == [True]
+    assert client._port == 17801
+
+
+async def test_a_dead_client_is_launched_without_quitting(monkeypatch):
+    """No client running: nothing to quit — straight to the flagged
+    launch."""
+    stopped: list = []
+    launches: list = []
+    ports = iter([None, 17801])
+
+    async def fake_discover():
+        return next(ports)
+
+    monkeypatch.setattr(zf, '_LAUNCH_POLL_DELAY_S', 0.01)
+    monkeypatch.setattr(zf, 'client_main_pid', lambda: None)
+    client = _client()
+    monkeypatch.setattr(client, 'discover_port', fake_discover)
+
+    async def fake_stop():
+        stopped.append(True)
+        return True
+
+    monkeypatch.setattr(client, '_stop_client_processes', fake_stop)
+
+    async def fake_launch():
+        launches.append(True)
+
+    monkeypatch.setattr(client, 'launch_client', fake_launch)
+    await client.ensure_running()
+    assert stopped == []  # nothing was running: nothing quit
+    assert launches == [True]
+
+
+def test_parse_httpport_from_a_command_line():
+    assert (
+        zfp._parse_httpport(
+            '/Applications/站斧.app/Contents/MacOS/站斧 '
+            '--run_type=web_driver --ipc_type=http --httpport=17801'
+        )
+        == 17801
+    )
+    assert zfp._parse_httpport('--httpport=0') is None
+    assert zfp._parse_httpport('--httpport=99999') is None
+    assert zfp._parse_httpport('no flags here') is None
+    assert zfp._parse_httpport('') is None
+
+
+def test_launch_args_never_run_a_second_instance():
+    """ONE client, shared with the user (user decision): the official
+    automation flags carry no --multip, and the launch always passes
+    a chosen port."""
+    assert '--multip' not in zfp.LAUNCH_ARGS
+    assert '--run_type=web_driver' in zfp.LAUNCH_ARGS
+    assert '--ipc_type=http' in zfp.LAUNCH_ARGS
 
 
 # ── ensure_running: pinned ports never launch, else discover+launch ──

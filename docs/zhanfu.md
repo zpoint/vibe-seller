@@ -12,7 +12,7 @@ description: 站斧接入 Vibe Seller 的一页说明：下载安装、创建成
 
 ## 下载与安装
 
-1. 打开官网 [下载页](https://www.zhanfubrowser.com/)，下载对应系统的客户端（Windows / Mac）并安装。客户端版本需要 **5.3.17 或更新**。
+1. 打开官网 [下载页](https://www.zhanfubrowser.com/)，下载对应系统的客户端（Windows / Mac）并安装。客户端版本需要 **5.2.12 或更新**。
 2. 安装后至少手动启动并登录一次，确认账号正常、能看到你的店铺列表。之后 Vibe Seller 会自动拉起客户端，登录过期时会用保存的账号自动登回。
 
 客户端保持默认启动方式即可，不需要为自动化做任何特殊设置——Vibe Seller 会自动找到它的接口。
@@ -61,6 +61,12 @@ description: 站斧接入 Vibe Seller 的一页说明：下载安装、创建成
 <summary>列表里一个店铺都没有</summary>
 
 当前登录的账号没有被授权任何店铺。找老板在站斧客户端「企业管理」→「成员管理」→「全部成员」里给这个成员授权店铺，然后点「刷新」。
+</details>
+
+<details id="first-task-reopen">
+<summary>第一次运行任务时，站斧客户端自己关闭又打开了一次</summary>
+
+正常现象：如果站斧是以普通方式打开的、还没有开自动化接口，Vibe Seller 会把它关闭并自动重新打开一次（已打开的店铺窗口会随之关闭），和紫鸟一样；之后客户端保持这个方式运行，不用再管。
 </details>
 
 <details id="closed-mid-task">

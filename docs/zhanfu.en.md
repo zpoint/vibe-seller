@@ -12,7 +12,7 @@ If you don't use Zhanfu, skip this page. Vibe Seller supports other browsers too
 
 ## Download and Install
 
-1. Open the [download page](https://www.zhanfubrowser.com/) and install the client for your system (Windows / Mac). The client must be **5.3.17 or newer**.
+1. Open the [download page](https://www.zhanfubrowser.com/) and install the client for your system (Windows / Mac). The client must be **5.2.12 or newer**.
 2. Start it and sign in at least once by hand, to confirm the account works and you can see your store list. After that Vibe Seller launches the client automatically, and signs an expired session back in with the saved account.
 
 The client can keep starting the normal way — no special automation setup is needed; Vibe Seller finds its API on its own.
@@ -61,6 +61,12 @@ Check the username / password saved under「+」and that the client can be signe
 <summary>The store list is empty</summary>
 
 The signed-in account has no stores authorized. Ask the boss to authorize stores for the member in the Zhanfu client (企业管理 → 成员管理 → 全部成员), then click Refresh.
+</details>
+
+<details id="first-task-reopen">
+<summary>The Zhanfu client closed and reopened once on the first task</summary>
+
+Normal: when Zhanfu was opened normally and is not yet serving its automation API, Vibe Seller closes it and reopens it once (open store windows close with it), like Ziniao; the client then keeps running that way.
 </details>
 
 <details id="closed-mid-task">

@@ -73,12 +73,16 @@ from app.browser.adapters.zhanfu_process import (  # noqa: F401
     HTTP_INI_NAME,
     ZHANFU_WIN_APP,
     api_answers,
+    client_httpport_from_argv,
+    client_listener_ports,
+    client_main_pid,
     kernel_browser_id_running,
     kill_kernel_tree,
     launch_exe,
     launch_mac,
     locate_and_launch,
     mac_app_descriptor,
+    pick_free_port,
     read_httpport,
     resolve_http_ini,
     stop_processes_mac,
@@ -177,13 +181,10 @@ class ZhanfuClient(LocalApiClient):
 
     def __init__(self, browser_config: dict | None = None):
         super().__init__(browser_config)
-        # The stored account + password (injected by the manager as
-        # zhanfu_username / zhanfu_password), the persisted login
-        # policy under VIBE_HOME (kick / ping-pong / wrong-credentials
-        # refusals, the working isboss flag), the ref THIS client
+        # Stored account + password (zhanfu_username/_password), the
+        # persisted login policy under VIBE_HOME, the ref THIS client
         # opened (close_store verifies only its own opens), and the
-        # located install dir for the recovery round's kill-identity
-        # check.
+        # located install dir for the recovery round's identity check.
         self._login_username = str(self._cfg.get('zhanfu_username') or '')
         self._login_password = str(self._cfg.get('zhanfu_password') or '')
         self._login_state = login.load_login_state(VIBE_SELLER_DIR)
@@ -332,41 +333,54 @@ class ZhanfuClient(LocalApiClient):
     # ── port discovery: the client's own Http.ini ───────────────────
 
     async def discover_port(self) -> int | None:
-        """The port recorded in Http.ini — when it ANSWERS as 站斧.
+        """The port the client's API answers on, from three read-only
+        sources in order — every candidate is VERIFIED with a
+        GetBrowserList probe (a stale record must never dial a foreign
+        holder; a JSON body echoing our action is the API):
 
-        The client rewrites the file on every port change (verified,
-        including the foreign-holder fallback), so the newest record
-        is the truth; the probe still verifies the ANSWER (a stale
-        file after an unclean shutdown must not dial a foreign
-        holder). A JSON body echoing our action is the API; anything
-        else — timeouts, OS errors, another HTTP server — is not.
+        1. ``Http.ini`` — the client's own record, rewritten on every
+           port change (always-on-API builds);
+        2. the RUNNING client's ``--httpport=N`` argv (survives our
+           server restarts);
+        3. the running client main's OWN listeners — the fallback for
+           a client that silently moved off its asked-for port
+           (recorded live on Windows).
         """
         ini = await resolve_http_ini()
-        if not ini:
-            return None
-        port = await asyncio.to_thread(read_httpport, ini)
-        if not port:
-            return None
-        if await api_answers(self._base, port):
-            return port
+        if ini:
+            port = await asyncio.to_thread(read_httpport, ini)
+            if port and await api_answers(self._base, port):
+                return port
+        argv_port = await asyncio.to_thread(client_httpport_from_argv)
+        if argv_port and await api_answers(self._base, argv_port):
+            return argv_port
+        pid = await asyncio.to_thread(client_main_pid)
+        if pid is not None:
+            for port in await asyncio.to_thread(client_listener_ports, pid):
+                if await api_answers(self._base, port):
+                    return port
         return None
 
     # ── the InjectClient contract (vendor overrides) ───────────────
 
     async def ensure_running(self) -> None:
-        """Probe the discovered port; launch the client when nothing
-        answers (a PLAIN launch — the API is on by default).
+        """Find the API; when it is not being served, bring the ONE
+        client up serving it (the 紫鸟 model, user decision).
 
-        An explicitly configured ``api_port`` (tests, a pinned setup)
-        pins the whole discovery/launch machinery. Otherwise: probe
-        Http.ini's port, launch when nothing answers, poll; then ONE
-        bounded recovery round — a launch beside a running instance
-        is a single-instance NO-OP, so a half-dead client (main
-        alive, HTTP child gone) only comes back after the located
-        install's OWN processes are stopped (identity by install
-        path; the store kernels under %LOCALAPPDATA%\\zhanfubrowser
-        are never touched). A client that answers is never touched.
-        """
+        An explicitly configured ``api_port`` (tests, a pinned
+        setup) pins the whole machinery. Otherwise:
+
+        - discovery (Http.ini → argv → the client's own listeners)
+          answers → done, the client is never touched;
+        - nothing answers → if the client is RUNNING without an API
+          (a build whose normal launch serves none — the current mac
+          5.2.15), QUIT it first (only the located install's own
+          processes, identity by install path — a launch beside a
+          running instance is a single-instance NO-OP; the user's
+          normally-opened client closes once, like 紫鸟);
+        - relaunch with the official automation flags on a free port
+          WE pick, then poll discovery; ONE bounded recovery round
+          for a half-dead client (main alive, API gone)."""
         if self._port is not None:
             path, body = self.list_request(0)
             try:
@@ -382,6 +396,15 @@ class ZhanfuClient(LocalApiClient):
         if port is not None:
             self._port = port
             return
+        # A running client without a serving API must be quit first
+        # (single-instance): our launch alone would be a no-op.
+        running = await asyncio.to_thread(client_main_pid)
+        if running is not None and await self._stop_client_processes():
+            logger.info(
+                'zhanfu: the running client served no API — quit it '
+                '(install-identity) for a flagged relaunch'
+            )
+            await asyncio.sleep(2)
         await self.launch_client()
         if await self._poll_for_port():
             return
@@ -396,7 +419,7 @@ class ZhanfuClient(LocalApiClient):
         )
 
     async def _poll_for_port(self) -> bool:
-        """Poll discovery until a port answers, bounded."""
+        """Poll discovery until a port answers (bounded)."""
         for _ in range(_LAUNCH_POLL_ATTEMPTS):
             await asyncio.sleep(_LAUNCH_POLL_DELAY_S)
             port = await self.discover_port()
@@ -426,13 +449,14 @@ class ZhanfuClient(LocalApiClient):
         (:func:`locate_and_launch` / :func:`launch_mac`); the located
         install dir is remembered here for the recovery round's
         identity check."""
+        port = await asyncio.to_thread(pick_free_port)
         if get_platform() == 'mac':
             self._located_install = await launch_mac(
-                (self._cfg.get('client_path') or '').strip()
+                (self._cfg.get('client_path') or '').strip(), port
             )
             return
         self._located_install = await locate_and_launch(
-            self._cfg.get('client_path')
+            self._cfg.get('client_path'), port
         )
 
     async def ensure_logged_in(self) -> None:
