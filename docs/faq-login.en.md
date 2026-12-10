@@ -1,5 +1,5 @@
 ---
-description: Login and accounts — setting up or recovering the login password, and why there's no vibe-seller command on Windows.
+description: Login and accounts — setting up the login password, and getting back in if you forget it.
 ---
 
 # Login & Accounts
@@ -21,43 +21,21 @@ log in first, set it up in **Settings → Account**:
 The factory account is `admin` / `admin`, valid only until the password is first changed; after
 that the old one stops working and can't be looked up.
 
-**Locked out and forgot the password?** Recover it from a terminal on the machine running Vibe
-Seller:
+Changing a password doesn't kick out people who are already logged in; they're
+asked to log in again within 24 hours.
+
+**Locked out and forgot the admin password?** On the computer running Vibe Seller,
+open a terminal and run:
 
 ```bash
-vibe-seller reset-auth status
 vibe-seller reset-auth password
-vibe-seller reset-auth disable
 ```
 
-- `status`: whether login is on, which accounts can log in, whether the default still works;
-- `password`: reset the default admin's password — it prompts for the new one;
-- `disable`: emergency — turn the login page off, get in, then fix the password in **Settings → Account**.
+Type the new password when asked; it works right away, and running tasks are
+unaffected.
 
-Changes apply immediately — no restart, running tasks unaffected. Another account: add
-`--user <name>`. With the login page off, anyone who can open the address gets in; fine on your own
-network, never expose it to the internet. Turn **Require Login** back on in **Settings → Account**
-afterwards, or run `vibe-seller reset-auth enable`.
-
-A source install (cloned and run from the repo) has no `vibe-seller` command; use
-`scripts/reset_auth.sh` (`scripts\reset_auth.bat` on Windows) with the same arguments.
-
-!!! note "Changing a password doesn't log anyone out"
-    Browsers that are already logged in stay in, for up to 24 hours. To force everyone back to the
-    login page: stop the server, delete `~/.vibe-seller/data/jwt_secret`, start it again. That file
-    also encrypts the Ziniao and other browser, mailbox and Ads API credentials you've saved, so they'll all need to be
-    entered again; to lock out one person, just change their password.
-
-## Why is there no vibe-seller command on Windows?
-
-Because the native installer doesn't put it on your PATH — and on Windows **you don't need it**: the tray owns the server (right-click the icon → Restart server / Quit), it starts when you log in, and upgrades run from tray → Check for updates.
-
-If you do want the command line (for the `reset-auth` commands above, say), the executable is inside the install:
+Installed with the Windows installer? Run this line in PowerShell:
 
 ```powershell
-& "$env:LOCALAPPDATA\Programs\VibeSeller\.venv\Scripts\vibe-seller.exe" reset-auth status
+& "$env:LOCALAPPDATA\Programs\VibeSeller\.venv\Scripts\vibe-seller.exe" reset-auth password
 ```
-
-`vibe-seller start` / `stop` / `upgrade` live on that same file, but the installer handles autostart and upgrades on Windows, so you rarely reach for it.
-
-The `vibe-seller` command is the entry point for the macOS / Linux (and WSL2 Ubuntu) install, where `install.sh` puts it in `~/.local/bin`.

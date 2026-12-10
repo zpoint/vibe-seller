@@ -137,7 +137,7 @@ plugins:
             "AdsPower: Setup Guide": AdsPower：配置指南
             Cost & Model Choice: 费用与模型选择
             Login & Accounts: 登录与账号
-            Deployment & Data: 部署与数据
+            Your Computer & Data: 电脑与数据安全
             Ziniao Errors: 紫鸟浏览器报错
             Community & Feedback: 加入社区与问题反馈
             Integrations: 集成
@@ -267,7 +267,7 @@ nav:
       - FAQ:
           - Cost & Model Choice: faq-cost.md
           - Login & Accounts: faq-login.md
-          - Deployment & Data: faq-data.md
+          - Your Computer & Data: faq-data.md
           - Ziniao Errors: faq-ziniao.md
       - Community & Feedback: community.md
   # English-only reference. The titles stay English in the Chinese build

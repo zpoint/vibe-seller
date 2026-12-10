@@ -53,6 +53,19 @@ It also runs without the authorization — just slower and more expensive; see
 
 Click **Create & Run** and the task starts right away.
 
+## 3. (Optional) Make your standard this store's standard
+
+The 30% in the description applies to this task only. For every later task on
+this store to follow it, write it into the store's notes: **Knowledge** → pick
+the store → `notes.md`, in plain language — which SKU is a new launch, what ACOS
+it takes before it needs touching.
+
+![The store's notes: one rule about a new launch, plus the store's margin and bid-cut standard](images/example-ads-notes_en.png)
+
+Or just say “this is this store's standard from now on” in a task and it writes
+it in for you. For the defaults, see
+[A store's ad standards](knowledge.en.md#a-stores-ad-standards).
+
 ## What you get when it finishes
 
 The task holds a table sorted by ACOS first: every row with its spend, orders,
@@ -83,11 +96,6 @@ task naming the rows.
 With the Ads API authorized, a run can cost a few cents; without it, driving the
 browser, a run can cost a few yuan. More campaigns and search terms cost more —
 see the [Measured comparison](ads-api.md#measured-comparison).
-
-**Can this store always use this standard?**
-Tell it in the task — “this is this store's standard from now on”, e.g. “don't
-lower bids for anything under 25% ACOS” — and it remembers; later tasks on this
-store follow it.
 
 **Want the result as an Excel file?**
 Say “save it as Excel” in the task and it makes an Excel file; download it from

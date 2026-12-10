@@ -1,32 +1,45 @@
 ---
-description: Deployment and data — running on a cloud server, what happens to your store data, where the agent's memory lives, and why the Chinese UI still shows some English.
+description: Your computer and your data — which computer to install it on, whether store data can leak, where to see what the AI remembers, and why the Chinese UI still shows some English.
 ---
 
-# Deployment & Data
+# Your Computer & Data
 
-## Can I run it on a cloud server?
+## Which computer should I install it on?
 
-Yes — you just have to solve the browser/GUI part yourself. Vibe Seller runs fine on a headless server; Ziniao and other anti-detect browsers (and the Chrome backend, if you want to watch it work) need somewhere to render into: a virtual display (Xvfb), a cloud desktop VM, or VNC into a real GUI session all work.
+The easiest setup is a computer in the office that stays on — a Mac mini, a mini
+Windows PC or a spare laptop. Everyone on the same network opens it in their
+browser. To have it start by itself, see
+[Installation](install.md#keep-it-running-around-the-clock).
 
-The simpler common setup is a small always-on machine in the office — a Mac mini, a mini-PC running WSL, a spare laptop — that the team reaches over the LAN. Auto-start on boot and crash-restart are set up in [Installation](install.md#keep-it-running-around-the-clock).
+A cloud server works too, but browsers such as Ziniao need a screen to draw on,
+so a plain cloud server needs a remote desktop set up first — not something to
+start with.
 
-## What happens to my store data?
+## Can my store data leak?
 
-The database, screenshots, logs and store memory all stay on your own disk under `~/.vibe-seller/` (on Windows: `C:\Users\<your-name>\.vibe-seller`). There's no cloud storage and no account to register.
+Store data, screenshots and records stay on your own computer. Nothing is
+uploaded to our servers, and there's no account to register.
 
-Only two things ever leave your machine:
+Only two things go out:
 
-1. **The prompts you send to your LLM provider** — these contain whatever page content the agent read. That's the unavoidable cost of having an AI do the work, and it's governed by that provider's privacy terms;
-2. **Anonymous usage telemetry** — install and task counts only, **no store content whatsoever**. It's on by default; turn it off under **Settings → General → "Anonymous usage telemetry"**, or set `VIBE_SELLER_TELEMETRY=0`.
+1. **What the AI reads**: the AI has to see the pages to do the work, so what it
+   reads goes to the AI provider you picked (DeepSeek or Qwen, for example),
+   under that provider's privacy terms;
+2. **Anonymous usage counts**: install and task counts only — **no store content
+   at all**. To turn it off, go to **Settings → General → "Anonymous usage
+   telemetry"**.
 
-Nothing else goes out. Where Ziniao credentials are stored and who can see them in the UI: [Where the credentials are stored](ziniao.en.md#where-the-credentials-are-stored).
+Where Ziniao and other passwords are stored, and who can see them:
+[Where the credentials are stored](ziniao.en.md#where-the-credentials-are-stored).
 
-## Where does the agent's memory live?
+## Where can I see what the AI remembers?
 
-Per-store knowledge accumulates as plain markdown under `~/.vibe-seller/stores/<store-slug>/` — you can read it, edit it, copy it between machines. Cross-store knowledge lives in `~/.vibe-seller/knowledge/`, and Skills are markdown too, under `~/.vibe-seller/.claude/skills/`. Nothing is locked inside a binary blob.
-
-You don't have to go digging for it: the **Knowledge** page in the web UI browses and edits those files, and its **AI Chat** mode will file what you tell it into the right place. Layout and conventions: [Knowledge & Skills](knowledge.md).
+On the **Knowledge** page of the web app. Each store's experience and what
+applies to every store are there; read or edit it directly, or ask the AI to
+file things for you in a chat — see [Knowledge & Skills](knowledge.md).
 
 ## Why does the Chinese UI still show some English?
 
-Every button and message has a Chinese version. What stays in English is product names — Claude Code, Codex, and model names such as DeepSeek or MiniMax — which have no Chinese name, so the Chinese UI shows them as they are.
+Every button and message has a Chinese version. What stays in English is product
+names — Claude Code, Codex, and model names such as DeepSeek or MiniMax — which
+have no Chinese name, so they show as they are.
