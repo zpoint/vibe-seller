@@ -218,6 +218,12 @@ export const DOCS_HELP = {
     en: 'https://docs.vibe-sellers.com/en/chat-bots/#test-errors',
   },
 
+  /** The Knowledge page (知识库), for the help icon in its header. */
+  knowledgePage: {
+    zh: 'https://docs.vibe-sellers.com/knowledge/',
+    en: 'https://docs.vibe-sellers.com/en/knowledge/',
+  },
+
   // ── Integration cards (Settings → Integrations): the help icon
   //    beside each card's title opens the card's own docs page. A
   //    failure inside a card still links its anchored section above. ──

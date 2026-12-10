@@ -320,7 +320,10 @@ missing from those maps has no docs section yet and shows no link.
   group: `adsApiPage`, `apiKeysPage`, `chatBotsPage`, `workplaceCliPage`,
   `googleWorkspacePage`, `customMcpPage`, and `ticktickPage`; the
   WeCom/Feishu/DingTalk rows additionally have their own page topics. Use
-  this for card navigation, not error-specific anchored links.
+  this for card navigation, not error-specific anchored links. The
+  Knowledge page sidebar (`WorkspaceSidebar` in `Sidebar.tsx`) uses the
+  same icon right after its 官方 / 我的技能 tabs, with the
+  `knowledgePage` topic.
 - **Browser-vendor links come from the spec, not `DOCS_HELP`:** each
   vendor's docs links (its `errors` / `one_account` topics) are declared
   in its `BrowserVendorSpec` and served by `/api/browser-vendors`; the
