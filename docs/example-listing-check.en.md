@@ -51,19 +51,6 @@ Click **Create**. Every fire runs your instructions directly; to approve a plan
 first, switch **Execution mode** to **Review** — see
 [Review the plan first](schedules.md#review-the-plan-first-optional).
 
-## 2. You don't have to arrange the cross-store list
-
-Merging the stores at the end is something the AI plans for itself: it registers a
-**summary step** for this schedule, shown in the plan panel as "**Summary step**"
-with the text it intends to merge by. When the time
-comes, the system adds one more task — it takes no store browser — that combines
-the stores' results into the overall report. No action on your side.
-
-![The schedule detail: plan Ready, a summary step, runs grouped by store](images/example-listing-runs_en.png)
-
-Runs are grouped by store: one entry per store, and the merge task sits in the
-**System** group because it isn't bound to any store.
-
 ## What you get after it runs
 
 Each store's result is a list of problems by SKU, with the cause and the action:
@@ -71,8 +58,8 @@ Each store's result is a list of problems by SKU, with the cause and the action:
 ![One store's result: 38 listings checked, 3 problems, causes and actions, nothing changed](images/example-listing-result_en.png)
 
 The description asks for a group message, so each store posts its own result when
-it finishes. The merged cross-store list is in the merge task's result — open the
-**System** group to read it.
+it finishes. When every store is done, one more task appears in the runs (in the
+**System** group); the cross-store list is its result.
 
 To look at one store more closely, or to have it explain one listing's cause, ask
 in **that store's task**: same task, same working directory, the data it already
