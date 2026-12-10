@@ -24,6 +24,8 @@ The left side has four sections, top to bottom:
 | My Knowledge | rules and experience shared by all your stores | browse, edit, add |
 | Files | one folder per store: its profile, notes and **Task Files** | browse, edit, add |
 
+![The Knowledge page: the grey boxes are official, skip them; the red ones are yours: My Knowledge, store files and Task Files](images/knowledge-app-page_en.png){ width="640" }
+
 Only **My Knowledge** and the store **Files** need your attention: whatever the
 AI learns on a task is written there, and whatever rule you write there, the
 AI follows.
@@ -65,43 +67,36 @@ To edit by hand, switch to **Files**:
 - under My Knowledge or a store, click **+ New File** to add a note;
 - every file has **History**: made a mistake? **Reset to this version**.
 
-![The Knowledge page: click Knowledge, pick the store's notes.md under Files and click Edit; the AI also writes the rules it learns into this file](images/knowledge-app-page_en.png)
-
 If the AI remembers something wrong or out of date, fix the file: these
 files are the AI's entire memory, so a correct file means a correct AI.
 Official updates never touch My Knowledge, store files or My Skills.
 
-## Store notes and parameter overrides
+## A store's ad standards
 
-A store's `notes.md` has one extra job besides notes: some
-built-in capabilities (currently mainly Amazon Ads) read their default
-thresholds from it — one `key: value` line per setting in the store's
-**top-level `notes.md`**, and for a repeated key **the last line wins**.
+When the AI audits or tunes your Amazon or Noon ads, it judges by the default
+standards below. Every store is different, so you can change them per store:
 
-The ad audit/tuning defaults (overridable in `notes.md`; `:` or `=`, the key
-is case-insensitive, and an explanation may follow after a dash or an opening
-bracket):
+| Standard | Default |
+|---|---|
+| Don't lower bids on keywords whose ACOS is under | 25% |
+| Keeping a keyword whose ROAS is above this unchanged needs a stated reason | 5 |
+| Leave a changed keyword alone for | 7 days |
+| Never lower a bid below the actual cost per click times (any lower and it stops winning traffic) | 1.1 |
+| Margin (the AI's breakeven input) | assumed 25% if you don't say, and noted in the report |
 
-| Key | Default | What it governs |
-|---|---|---|
-| `acos_no_lower` | 25 | don't propose bid cuts on targets whose ACOS is under this percent |
-| `scale_roas` | 5 | a "hold" on a row with ROAS above this must carry an explicit reason |
-| `change_cooldown_days` | 7 | targets changed within this many days are left alone by default |
-| `cpc_floor_multiplier` | 1.1 | never cut a bid below the row's actual CPC × this — under the price it already clears, serving stops |
-| `reconcile_tolerance` | 0.15 | allowed relative deviation when reconciling report totals |
-| `noon_reconcile_floor` | 0.85 | minimum share of targeting spend that search terms must cover |
+To change one, just tell the AI in a sentence, in a task or in AI Chat, for
+example:
 
-Example: a low-ticket store that tolerates more aggressive bid cuts just adds
-`acos_no_lower: 20` to that store's `notes.md`. Only the **top-level
-`notes.md`** of the store is read for overrides — a key inside a subfolder
-note does nothing, and a mention inside a sentence ("20 would be fine")
-doesn't count either: it must be its own `key: value` line.
+> This store sells low-priced items; from now on it's fine to lower bids on
+> keywords with ACOS under 20%.
+>
+> This store's margin is 40%.
 
-Margin (`margin`) is not a server-checked rule but the AI's breakeven input:
-untold, it assumes 25% and flags that in the report; writing `margin: 40`
-makes it re-derive target ACOS and cut-off lines from your real margin.
-And **anything you state directly in a task always beats these defaults** —
-the notes.md values are for standards that hold for the store every run.
+Say it's the store's standard **from now on**, and the AI records it in that
+store's `notes.md` and follows it on every later run. A one-off request
+(“lower this keyword to 1.00 this time”) just goes in the task and doesn't
+change the store's standards. **Anything you state directly in a task always
+beats these defaults.**
 
 ## Skills: teach the AI your procedures
 
