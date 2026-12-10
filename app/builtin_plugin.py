@@ -41,6 +41,10 @@ from app.browser.adapters.yuehulian import (
     YUEHULIAN_VENDOR,
     YuehulianBackend,
 )
+from app.browser.adapters.zhanfu import (
+    ZHANFU_VENDOR,
+    ZhanfuBackend,
+)
 from app.browser.chrome import CHROME_VENDOR, ChromeBackend
 from app.browser.winchrome import WINCHROME_VENDOR, WinChromeBackend
 from app.browser.ziniao import ZINIAO_VENDOR, ZiniaoBackend
@@ -119,3 +123,4 @@ class BuiltinPlugin(Plugin):
         ctx.register_browser_backend(
             'hubstudio', HubStudioBackend, HUBSTUDIO_VENDOR
         )
+        ctx.register_browser_backend('zhanfu', ZhanfuBackend, ZHANFU_VENDOR)
