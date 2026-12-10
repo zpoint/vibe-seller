@@ -3,7 +3,7 @@ client's own official ``Login`` ACTION — the R2 improvement over
 BitBrowser's inspector-driven form: no DOM, no inspector lock, the
 local API IS the login surface.
 
-The design mirrors :mod:`app.browser.adapters.bitbrowser_login` (the
+The design mirrors the BitBrowser vendor's login module (the
 user's binding direction) with what 站斧's API supports:
 
 - The account + password are stored through the GENERIC credentials
