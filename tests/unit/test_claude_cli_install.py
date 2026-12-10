@@ -11,6 +11,7 @@ runs it, so the real subprocess calls are exercised end to end.
 import os
 from pathlib import Path
 import stat
+import subprocess
 
 import pytest
 
@@ -100,3 +101,73 @@ def test_without_node_the_failure_is_reported_not_passed(
 
 def test_a_missing_cli_does_not_run(tmp_path):
     assert not claude_cli_install.runs(tmp_path / 'nope' / 'claude')
+
+
+# ── which npm registry ───────────────────────────────────────────
+
+
+def _no_proxy_decision(monkeypatch):
+    monkeypatch.setattr(
+        claude_cli_install, 'checked_download_env', lambda targets: {}
+    )
+
+
+def test_a_registry_the_user_chose_is_the_only_one(monkeypatch):
+    monkeypatch.setenv('VIBE_SELLER_MIRROR', '')
+    monkeypatch.setenv('npm_config_registry', 'https://npm.example.com/')
+    assert claude_cli_install.registries() == ['https://npm.example.com/']
+
+
+def test_with_extra_sources_off_npm_keeps_its_own_choice(monkeypatch):
+    monkeypatch.setenv('VIBE_SELLER_MIRROR', 'off')
+    monkeypatch.delenv('npm_config_registry', raising=False)
+    monkeypatch.delenv('NPM_CONFIG_REGISTRY', raising=False)
+    assert claude_cli_install.registries() == ['https://registry.npmjs.org/']
+
+
+def test_the_quicker_registry_goes_first(monkeypatch):
+    monkeypatch.setenv('VIBE_SELLER_MIRROR', '')
+    monkeypatch.delenv('npm_config_registry', raising=False)
+    monkeypatch.delenv('NPM_CONFIG_REGISTRY', raising=False)
+    monkeypatch.setattr(
+        claude_cli_install.upstream,
+        'rank',
+        lambda urls, **kw: sorted(urls, key=lambda u: 'npmmirror' not in u),
+    )
+    assert claude_cli_install.registries() == [
+        claude_cli_install.NPMMIRROR,
+        'https://registry.npmjs.org/',
+    ]
+
+
+def test_a_failed_install_is_tried_on_the_next_registry(monkeypatch):
+    _no_proxy_decision(monkeypatch)
+    regs = ['https://a.test/', 'https://b.test/']
+    monkeypatch.setattr(claude_cli_install, 'registries', lambda: regs)
+    ran = []
+
+    def fake_run(argv, env):
+        ran.append(argv[-1])
+        return subprocess.CompletedProcess(
+            argv, 1 if argv[-1] == regs[0] else 0
+        )
+
+    monkeypatch.setattr(claude_cli_install.subprocess, 'run', fake_run)
+    assert claude_cli_install.install(['npm', 'install', 'x']) == 0
+    assert ran == regs
+
+
+def test_one_registry_runs_the_command_unchanged(monkeypatch):
+    _no_proxy_decision(monkeypatch)
+    monkeypatch.setattr(
+        claude_cli_install, 'registries', lambda: ['https://a.test/']
+    )
+    ran = []
+    monkeypatch.setattr(
+        claude_cli_install.subprocess,
+        'run',
+        lambda argv, env: ran.append(argv)
+        or subprocess.CompletedProcess(argv, 3),
+    )
+    assert claude_cli_install.install(['npm', 'install', 'x']) == 3
+    assert ran == [['npm', 'install', 'x']]

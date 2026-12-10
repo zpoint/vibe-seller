@@ -6,6 +6,7 @@ change for restart. Driven against ``tests/fixtures/fake_github.py``
 with an httpx MockTransport — no sockets, no database.
 """
 
+import httpx
 import pytest
 
 from app.sync import github as github_probe, jobs as sync_jobs
@@ -276,3 +277,55 @@ async def test_every_upstream_move_is_a_new_commit(fake):
     assert second['ok'] is True
     assert second['not_modified'] is False
     assert second['commit'] != first['commit']
+
+
+# ── through the dl.vibe-sellers.com mirror (app/upstream.py) ───────
+
+
+async def test_a_tree_is_read_through_the_mirror_at_the_probed_commit(
+    monkeypatch, state, tmp_path
+):
+    """The probe asks the mirror first for the commit, and the tree
+    comes from that commit, never ``main``: the manifest and its files
+    are one snapshot, and the recorded version is what is on disk."""
+    sha = 'b' * 40
+    official = 'https://raw.githubusercontent.com/zpoint/vibe-seller/main'
+    monkeypatch.setenv('VIBE_SELLER_MIRROR', 'https://mirror.test')
+    monkeypatch.setattr(
+        'app.workspace.skills_sync.SKILLS_REPO_URL',
+        f'{official}/app/skills_v2',
+    )
+    monkeypatch.setattr(
+        github_probe, 'GITHUB_API_BASE', 'https://api.github.com'
+    )
+    seen = []
+
+    def handler(request):
+        url = str(request.url)
+        seen.append(url)
+        if url.startswith('https://mirror.test/api/commits'):
+            return httpx.Response(
+                200, json=[{'sha': sha}], headers={'etag': '"e"'}
+            )
+        tree = f'https://mirror.test/raw/{sha}/app/skills_v2/'
+        if url == tree + 'MANIFEST.txt':
+            return httpx.Response(200, text='widget-006/SKILL.md\n')
+        if url == tree + 'widget-006/SKILL.md':
+            return httpx.Response(200, text='# widget\n')
+        return httpx.Response(404)
+
+    monkeypatch.setattr(
+        sync_jobs,
+        '_client_factory',
+        lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    manager = SkillsSyncManager()
+    manager._dest_dir = tmp_path / 'skills'
+    result = await run_skills(SyncContext(SKILLS_JOB, 'tick'), manager)
+    assert result.status == 'updated' and result.version == sha
+    assert seen[0].startswith('https://mirror.test/api/commits')
+    raw = [u for u in seen if 'raw' in u]
+    assert raw and all(f'/{sha}/' in u for u in raw)  # never main
+    assert (manager._dest_dir / 'widget-006' / 'SKILL.md').read_text(
+        encoding='utf-8'
+    ) == '# widget\n'

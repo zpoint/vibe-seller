@@ -409,6 +409,18 @@ jobs:
           name: nightly-bundle
           path: dist-bundle/
 
+      - name: Copy the Windows assets to dl.vibe-sellers.com (R2)
+        # Before the release exists, so the mirror already has the
+        # installer when clients first see the new version. Never
+        # blocks the release: the mirror falls back to GitHub for an
+        # asset that is missing (infra/cloudflare/dl).
+        continue-on-error: true
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: scripts/r2_publish.sh "nightly" dist-win/VibeSeller-Setup.exe dist-bundle/bundle.json
+
       - name: Move the tag, replace the release
         # The release `name` is the exact version: the Windows tray reads
         # it to compare (app/windows_update.py). Pushing `nightly` does

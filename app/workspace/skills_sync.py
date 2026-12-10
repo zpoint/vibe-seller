@@ -32,6 +32,7 @@ import shutil
 
 import httpx
 
+from app import upstream
 from app.config import SKILLS_REPO_URL, SKILLS_SUBDIR
 from app.plugins import registered_skill_sources
 from app.sync import github as github_probe
@@ -499,7 +500,9 @@ class SkillsSyncManager(SkillMirrorMixin):
             client, f'app/{SKILLS_SUBDIR}', etag=etag
         )
 
-    async def do_remote_sync(self, client: httpx.AsyncClient) -> dict:
+    async def do_remote_sync(
+        self, client: httpx.AsyncClient, commit: str | None = None
+    ) -> dict:
         """Download files from remote URL using MANIFEST.txt.
 
         Remote sync NEVER overwrites a file that exists in the local
@@ -519,11 +522,12 @@ class SkillsSyncManager(SkillMirrorMixin):
         :meth:`_apply_downloads`) so the tree is never left
         half-updated in front of a task launch's ``copytree``.
         """
-        base_url = SKILLS_REPO_URL.rstrip('/')
+        base_url = upstream.at_commit(SKILLS_REPO_URL.rstrip('/'), commit)
         local_source = self._get_local_source()
         try:
             # 1. Fetch MANIFEST.txt
-            resp = await client.get(
+            resp = await upstream.get(
+                client,
                 f'{base_url}/MANIFEST.txt',
                 timeout=15,
             )
@@ -553,6 +557,7 @@ class SkillsSyncManager(SkillMirrorMixin):
             listed = set(files)
             failed: set[str] = set()
             local_skips = 0
+            wanted: dict[str, str] = {}
             for rel_path in files:
                 # Path traversal validation (resolve follows symlinks)
                 resolved = (self._dest_dir / rel_path).resolve()
@@ -570,11 +575,14 @@ class SkillsSyncManager(SkillMirrorMixin):
                     local_skips += 1
                     continue
 
-                url = f'{base_url}/{rel_path}'
-                try:
-                    file_resp = await client.get(url, timeout=15)
-                except Exception as e:
-                    logger.warning('Error downloading %s: %s', rel_path, e)
+                wanted[rel_path] = f'{base_url}/{rel_path}'
+
+            fetched = await upstream.get_many(client, wanted, timeout=15)
+            for rel_path, file_resp in fetched.items():
+                if isinstance(file_resp, Exception):
+                    logger.warning(
+                        'Error downloading %s: %r', rel_path, file_resp
+                    )
                     failed.add(rel_path)
                     continue
                 if file_resp.status_code != 200:

@@ -195,6 +195,11 @@ class Options(enum.Enum):
     # point the probe at a fake without touching what gets downloaded.
     GITHUB_API_BASE = ('VIBE_GITHUB_API_BASE', 'https://api.github.com')
 
+    # The caching mirror in front of the project's GitHub/PyPI URLs
+    # (app/upstream.py; empty = https://dl.vibe-sellers.com, 'off' =
+    # read the origins directly). Tried first, the origin on failure.
+    UPSTREAM_MIRROR = ('VIBE_SELLER_MIRROR', '')
+
     # In-app auto-update (app/auto_update.py): background download of
     # the new release, applied when an admin clicks "restart and
     # update". Unset = on, except under pytest/CI where it stays off

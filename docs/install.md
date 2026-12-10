@@ -8,7 +8,7 @@ description: 安装 Vibe Seller：Windows 下载安装包双击安装，macOS / 
 
 === "Windows"
 
-    1. 下载安装包 [VibeSeller-Setup.exe](https://github.com/zpoint/vibe-seller/releases/latest)；
+    1. 下载安装包 [VibeSeller-Setup.exe](https://dl.vibe-sellers.com/VibeSeller-Setup.exe)；
     2. 双击运行，按提示一路点「下一步」；
     3. 最后一步点「完成」，默认浏览器会自动打开 <http://localhost:7777>，这就是 Vibe Seller。
 
@@ -20,8 +20,10 @@ description: 安装 Vibe Seller：Windows 下载安装包双击安装，macOS / 
         在开始菜单搜索 **PowerShell** 打开，粘贴下面这一行后回车，效果和双击安装包一样：
 
         ```powershell
-        irm https://raw.githubusercontent.com/zpoint/vibe-seller/main/installer/windows/install.ps1 | iex
+        irm https://dl.vibe-sellers.com/install.ps1 | iex
         ```
+
+        下载不动的话，也可以去 [GitHub 下载页](https://github.com/zpoint/vibe-seller/releases/latest) 下载同一个安装包。
 
         安装包约 650MB：运行需要的东西都已经打包在里面，安装时不用再联网下载，网络慢的电脑也能装上。
 
@@ -31,7 +33,7 @@ description: 安装 Vibe Seller：Windows 下载安装包双击安装，macOS / 
     2. 复制下面这一行，粘贴到终端里，回车：
 
         ```bash
-        curl -sSL https://raw.githubusercontent.com/zpoint/vibe-seller/main/install.sh | bash
+        curl -sSL https://dl.vibe-sellers.com/install.sh | bash
         ```
 
         等几分钟，看到 `[ok] Vibe Seller installed!` 就装好了。
@@ -51,13 +53,15 @@ description: 安装 Vibe Seller：Windows 下载安装包双击安装，macOS / 
     ??? note "命令卡住不动？（点击展开）"
         安装命令会自动使用系统代理下载（`VIBE_SELLER_PROXY=off` 可以关掉）。如果这行命令本身卡住，先执行 `export https_proxy=http://127.0.0.1:7890`（端口以你的代理软件为准），再重试。
 
+        还是不行，把命令里的 `https://dl.vibe-sellers.com/install.sh` 换成 GitHub 地址 `https://raw.githubusercontent.com/zpoint/vibe-seller/main/install.sh` 再试。
+
 === "Linux"
 
     1. 打开终端；
     2. 复制下面这一行，粘贴到终端里，回车：
 
         ```bash
-        curl -sSL https://raw.githubusercontent.com/zpoint/vibe-seller/main/install.sh | bash
+        curl -sSL https://dl.vibe-sellers.com/install.sh | bash
         ```
 
         等几分钟，看到 `[ok] Vibe Seller installed!` 就装好了。
@@ -76,6 +80,8 @@ description: 安装 Vibe Seller：Windows 下载安装包双击安装，macOS / 
 
     ??? note "命令卡住不动？（点击展开）"
         安装命令会自动使用系统代理下载（`VIBE_SELLER_PROXY=off` 可以关掉）。如果这行命令本身卡住，先执行 `export https_proxy=http://127.0.0.1:7890`（端口以你的代理软件为准），再重试。
+
+        还是不行，把命令里的 `https://dl.vibe-sellers.com/install.sh` 换成 GitHub 地址 `https://raw.githubusercontent.com/zpoint/vibe-seller/main/install.sh` 再试。
 
 装好之后，接着看 [快速开始](quickstart.md)：配置 AI、新建店铺、创建第一个任务。
 
@@ -126,7 +132,7 @@ macOS / Linux 每次都是普通更新。
 安装方式和 macOS / Linux 相同，在 WSL 的 Ubuntu 中执行：
 
 ```bash
-curl -sSL https://raw.githubusercontent.com/zpoint/vibe-seller/main/install.sh | bash
+curl -sSL https://dl.vibe-sellers.com/install.sh | bash
 vibe-seller start
 ```
 

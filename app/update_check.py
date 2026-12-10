@@ -24,6 +24,7 @@ from pathlib import Path
 
 import httpx
 
+from app import upstream
 from app.env_options import Options
 from app.release_channel import (
     NIGHTLY_TAG,
@@ -94,7 +95,9 @@ async def release_client(*sources: str) -> httpx.AsyncClient:
     (``app/system_proxy.decide_download_env``); with nothing to correct
     the client is the plain one.
     """
-    proxies = (await decide_download_env_async(sources)).client_proxies
+    # Every URL the client may be sent to: the mirror's and the origin.
+    targets = tuple(u for s in sources for u in upstream.candidates(s))
+    proxies = (await decide_download_env_async(targets)).client_proxies
     if proxies is None:
         return httpx.AsyncClient()
     if not proxies:
@@ -126,7 +129,9 @@ async def fetch_pypi_json(client: httpx.AsyncClient) -> dict:
     if path is not None:
         text = await asyncio.to_thread(Path(path).read_text, encoding='utf-8')
         return json.loads(text)
-    resp = await client.get(pypi_json_source(), timeout=_FETCH_TIMEOUT_SECONDS)
+    resp = await upstream.get(
+        client, pypi_json_source(), timeout=_FETCH_TIMEOUT_SECONDS
+    )
     resp.raise_for_status()
     return resp.json()
 
@@ -179,7 +184,8 @@ async def _fetch_releases_json(client: httpx.AsyncClient) -> list:
         text = await asyncio.to_thread(Path(path).read_text, encoding='utf-8')
         data = json.loads(text)
         return data if isinstance(data, list) else []
-    resp = await client.get(
+    resp = await upstream.get(
+        client,
         src,
         params={'per_page': 10},
         headers={'User-Agent': 'vibe-seller'},

@@ -61,7 +61,9 @@ coverage.xml
 
 # Cloudflare Worker source for the PostHog proxy is deployed via
 # the maintainer's local copy + wrangler — no need to track in repo.
-cloudflare/
+# (infra/cloudflare/dl IS tracked: its routes are app/upstream.py's.)
+/cloudflare/
+.wrangler/
 rating.md
 # Screenshots of a LIVE store — campaign names, SKUs, spend, search terms.
 # Every image this repo actually ships lives under docs/images/, so anything

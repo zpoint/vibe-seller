@@ -34,6 +34,7 @@ from app import (
     claude_cli_install,
     login_autostart,
     server_env,
+    upstream,
     uv_tool,
     windows_update,
 )
@@ -46,7 +47,6 @@ from app.platform import (
 )
 from app.release_channel import best_upgrade, channel_of, offered_versions
 from app.server_pid import read_server_pid
-from app.system_proxy import urlopen as checked_urlopen
 
 
 def _resolve_version() -> str:
@@ -404,8 +404,8 @@ _PYPI_JSON_URL = 'https://pypi.org/pypi/vibe-seller/json'
 
 def _pypi_versions() -> list[str]:
     """Every non-yanked vibe-seller version on PyPI."""
-    with checked_urlopen(_PYPI_JSON_URL, timeout=30) as resp:
-        releases = json.loads(resp.read().decode())['releases']
+    body = upstream.fetch(_PYPI_JSON_URL, timeout=30)
+    releases = json.loads(body.decode())['releases']
     return [
         v
         for v, files in releases.items()
@@ -527,8 +527,7 @@ def _upgrade_claude_cli() -> int:
             file=sys.stderr,
         )
         return 0
-    print(f'==> {" ".join(cmd)}')
-    rc = subprocess.run(cmd, env=claude_cli_install.download_env()).returncode
+    rc = claude_cli_install.install(cmd)
     if rc != 0:
         print('Claude Code CLI upgrade failed.', file=sys.stderr)
         return rc
@@ -745,7 +744,7 @@ def _upgrade_from_test_pypi(version: str | None) -> int:
         return 2
     meta_url = f'https://test.pypi.org/pypi/vibe-seller/{version}/json'
     try:
-        with checked_urlopen(meta_url, timeout=30) as resp:
+        with upstream.urlopen(meta_url, timeout=30) as resp:
             meta = json.loads(resp.read().decode())
         wheel_url = next(
             u['url'] for u in meta['urls'] if u['packagetype'] == 'bdist_wheel'
@@ -761,7 +760,7 @@ def _upgrade_from_test_pypi(version: str | None) -> int:
     wheel_path = os.path.join(tmp_dir, os.path.basename(wheel_url))
     try:
         with (
-            checked_urlopen(wheel_url, timeout=300) as resp,
+            upstream.urlopen(wheel_url, timeout=300) as resp,
             open(wheel_path, 'wb') as f,
         ):
             shutil.copyfileobj(resp, f)

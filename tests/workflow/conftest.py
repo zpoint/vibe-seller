@@ -506,7 +506,7 @@ def mock_skills_sync(monkeypatch):
                 'error': None,
             }
 
-        async def do_remote_sync(self, client):
+        async def do_remote_sync(self, client, commit=None):
             return {'status': 'success', 'copied': 0, 'skipped': 0}
 
     mock = _Mock()

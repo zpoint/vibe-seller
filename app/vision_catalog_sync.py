@@ -12,6 +12,7 @@ import logging
 
 import httpx
 
+from app import upstream
 from app.env_options import Options
 from app.vision_catalog import (
     CatalogSourceError,
@@ -54,7 +55,13 @@ def _catalog_url() -> str:
 
 async def _fetch_catalog(client: httpx.AsyncClient, force: bool) -> dict:
     url = _catalog_url()
-    async with client.stream('GET', url, timeout=HTTP_TIMEOUT_S) as resp:
+    async with upstream.stream(
+        client,
+        'GET',
+        url,
+        max_bytes=MAX_CATALOG_BYTES,
+        timeout=HTTP_TIMEOUT_S,
+    ) as resp:
         if resp.status_code != 200:
             return {'status': 'failed', 'error': f'HTTP {resp.status_code}'}
         chunks, size = [], 0

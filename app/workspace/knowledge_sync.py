@@ -27,6 +27,7 @@ import uuid
 
 import httpx
 
+from app import upstream
 from app.config import KNOWLEDGE_REPO_URL
 from app.sync import github as github_probe
 from app.workspace import corrections
@@ -141,7 +142,9 @@ class KnowledgeSyncManager:
             client, 'app/knowledge', etag=etag
         )
 
-    async def do_remote_sync(self, client: httpx.AsyncClient) -> dict:
+    async def do_remote_sync(
+        self, client: httpx.AsyncClient, commit: str | None = None
+    ) -> dict:
         """Download files from remote URL using MANIFEST.txt.
 
         Local-package precedence: files that exist in the installed
@@ -153,11 +156,13 @@ class KnowledgeSyncManager:
         writes themselves are rename-atomic and run in one synchronous
         block, so a reader never sees a half-written file.
         """
-        base_url = KNOWLEDGE_REPO_URL.rstrip('/')
+        base_url = upstream.at_commit(KNOWLEDGE_REPO_URL.rstrip('/'), commit)
         local_source = self._get_local_source()
         try:
             # 1. Fetch MANIFEST.txt
-            resp = await client.get(f'{base_url}/MANIFEST.txt', timeout=15)
+            resp = await upstream.get(
+                client, f'{base_url}/MANIFEST.txt', timeout=15
+            )
             if resp.status_code != 200:
                 err = f'Failed to fetch MANIFEST.txt: HTTP {resp.status_code}'
                 logger.warning(err)
@@ -184,6 +189,7 @@ class KnowledgeSyncManager:
             listed = set(files)
             failed: set[str] = set()
             local_skips = 0
+            wanted: dict[str, str] = {}
             for rel_path in files:
                 # Path traversal validation (resolve follows symlinks)
                 resolved = (self._dest_dir / rel_path).resolve()
@@ -200,11 +206,14 @@ class KnowledgeSyncManager:
                     local_skips += 1
                     continue
 
-                url = f'{base_url}/{rel_path}'
-                try:
-                    file_resp = await client.get(url, timeout=15)
-                except Exception as e:
-                    logger.warning('Error downloading %s: %s', rel_path, e)
+                wanted[rel_path] = f'{base_url}/{rel_path}'
+
+            fetched = await upstream.get_many(client, wanted, timeout=15)
+            for rel_path, file_resp in fetched.items():
+                if isinstance(file_resp, Exception):
+                    logger.warning(
+                        'Error downloading %s: %r', rel_path, file_resp
+                    )
                     failed.add(rel_path)
                     continue
                 if file_resp.status_code != 200:
