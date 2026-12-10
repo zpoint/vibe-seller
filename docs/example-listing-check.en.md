@@ -51,20 +51,7 @@ Click **Create**. Every fire runs your instructions directly; to approve a plan
 first, switch **Execution mode** to **Review** — see
 [Review the plan first](schedules.md#review-the-plan-first-optional).
 
-## 2. Tick "Run in order" when every store logs in to the same portal
-
-With **One task for each store**, the batch's stores run in parallel by default.
-When every store has to sign in to the same platform, parallel runs push the
-browser profiles on one machine against each other — tick **Run in order** and
-each store finishes before the next starts, and a store that fails in the middle doesn't
-stop the ones after it. The screenshot above doesn't have it ticked: when each
-store has its own separate browser, parallel runs don't push each other out and
-you can leave it alone.
-
-The full comparison of scopes and modes:
-[Which scope to pick](schedules.md#which-scope-to-pick).
-
-## 3. You don't have to arrange the cross-store list
+## 2. You don't have to arrange the cross-store list
 
 Merging the stores at the end is something the AI plans for itself: it registers a
 **summary step** for this schedule, shown in the plan panel as "**Summary step**"
