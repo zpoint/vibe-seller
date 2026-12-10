@@ -1,10 +1,10 @@
 ---
-description: Vibe Seller 支持哪些浏览器、怎么选，以及店铺浏览器与辅助浏览器怎么分工。紫鸟、AdsPower、悦互联、稳卖、比特浏览器、HubStudio、站斧的开通与配置，各有单独一页。
+description: Vibe Seller 支持哪些浏览器、怎么选，以及店铺浏览器与辅助浏览器怎么分工。紫鸟、站斧、比特浏览器、稳卖、悦互联、AdsPower、HubStudio 的开通与配置，各有单独一页。
 ---
 
 # 浏览器
 
-Vibe Seller 通过 CDP（Chrome 底层远程控制协议）驱动**真实浏览器**，AI 在页面上的操作和你本人一样。每个店铺绑定一个浏览器后端；防关联店铺（紫鸟 / AdsPower / 悦互联 / 稳卖 / 比特浏览器 / HubStudio / 站斧）还会自动再配一个 Chrome 辅助浏览器。本页说明支持哪些浏览器、怎么选，以及[两个浏览器怎么分工](#店铺浏览器与辅助浏览器)；每种浏览器的下载与配置见各自的指南。
+Vibe Seller 通过 CDP（Chrome 底层远程控制协议）驱动**真实浏览器**，AI 在页面上的操作和你本人一样。每个店铺绑定一个浏览器后端；防关联店铺（紫鸟 / 站斧 / 比特浏览器 / 稳卖 / 悦互联 / AdsPower / HubStudio）还会自动再配一个 Chrome 辅助浏览器。本页说明支持哪些浏览器、怎么选，以及[两个浏览器怎么分工](#店铺浏览器与辅助浏览器)；每种浏览器的下载与配置见各自的指南。
 
 ## 支持哪些浏览器
 
@@ -14,12 +14,12 @@ Vibe Seller 通过 CDP（Chrome 底层远程控制协议）驱动**真实浏览�
 |---|---|---|---|---|---|---|
 | Chrome | 系统自带 Chrome / Chromium（Playwright 拉起） | 单店自用、公开网页任务 | macOS / Linux / WSLg | 系统自带，无需安装 | — | [店铺与浏览器 → 新建店铺](stores.md#新建店铺) |
 | 紫鸟 Ziniao | 第三方防关联浏览器（开发者模式 / WebDriver，CDP 驱动） | 一个团队管多账号、平台风控严格 | Windows / macOS / Linux，也支持 WSL | [ziniao.com](https://www.ziniao.com) · [下载](https://www.ziniao.com/download) | 官网注册企业账号 → 主账号在[开放平台](https://open.ziniao.com/docSupport?docId=99)开通开发者模式、给子账号勾选 WebDriver 登录 | [紫鸟配置指南](ziniao.md) |
-| AdsPower | 防关联浏览器（API Key 接入） | 一个团队管多账号 | Windows、macOS，也支持 WSL | [adspower.net](https://www.adspower.net/download) | 付费套餐 + 生成 API Key（API & MCP 页），环境要用 SunBrowser 内核 | [AdsPower配置指南](adspower.md) |
-| 悦互联 YueHuLian | 国产电商防关联浏览器 | 一个团队管多账号 | Windows / macOS / WSL | [kj.chinafic.com](https://kj.chinafic.com/) · 官网「客户端下载」 | 官网注册企业账号 → 控制台开子账号、分配店铺权限（团队登录 = 团队名称 + 子账号 + 密码） | [悦互联配置指南](yuehulian.md) |
-| 稳卖 WenMai | 电商防关联浏览器 | 一个团队管多账号 | Windows / macOS，也支持 WSL | [wenmai-ai.com](https://www.wenmai-ai.com) | 客户端里开企业子账号、授权店铺（企业登录 = 企业名称 + 用户名 + 密码），店铺要绑定设备 | [稳卖配置指南](wenmai.md) |
+| 站斧 Zhanfu | 紫鸟旗下防关联浏览器 | 一个团队管多账号、按成员授权店铺 | Windows、macOS，也支持 WSL | [zhanfubrowser.com](https://www.zhanfubrowser.com/) | 官网注册账号；老板账号给成员授权店铺，店铺用 Chrome 内核 | [站斧配置指南](zhanfu.md) |
 | 比特浏览器 BitBrowser | 国产防关联浏览器 | 一个团队管多账号，免费版可用 | Windows、macOS，也支持 WSL | [bitbrowser.net](https://www.bitbrowser.net/) · [下载](https://www.bitbrowser.net/download/) | 官网注册账号（免费版 10 个窗口）；子账号需主账号授权窗口 | [比特浏览器配置指南](bitbrowser.md) |
+| 稳卖 WenMai | 电商防关联浏览器 | 一个团队管多账号 | Windows / macOS，也支持 WSL | [wenmai-ai.com](https://www.wenmai-ai.com) | 客户端里开企业子账号、授权店铺（企业登录 = 企业名称 + 用户名 + 密码），店铺要绑定设备 | [稳卖配置指南](wenmai.md) |
+| 悦互联 YueHuLian | 国产电商防关联浏览器 | 一个团队管多账号 | Windows / macOS / WSL | [kj.chinafic.com](https://kj.chinafic.com/) · 官网「客户端下载」 | 官网注册企业账号 → 控制台开子账号、分配店铺权限（团队登录 = 团队名称 + 子账号 + 密码） | [悦互联配置指南](yuehulian.md) |
+| AdsPower | 防关联浏览器（API Key 接入） | 一个团队管多账号 | Windows、macOS，也支持 WSL | [adspower.net](https://www.adspower.net/download) | 付费套餐 + 生成 API Key（API & MCP 页），环境要用 SunBrowser 内核 | [AdsPower配置指南](adspower.md) |
 | HubStudio | 国产防关联浏览器（API 凭证接入） | 一个团队管多账号，环境数不限 | Windows、macOS，也支持 WSL | [hubstudio.cn](https://www.hubstudio.cn/) · [下载](https://www.hubstudio.cn/download) | VIP 及以上套餐（含 API），环境用 ChroBrowser 内核 | [HubStudio配置指南](hubstudio.md) |
-| 站斧 Zhanfu | 紫鸟旗下防关联浏览器（客户端登录即用，无需填凭证） | 一个团队管多账号、按成员授权店铺 | Windows、macOS，也支持 WSL | [zhanfubrowser.com](https://www.zhanfubrowser.com/) | 官网注册账号；老板账号给成员授权店铺，店铺用 Chrome 内核 | [站斧配置指南](zhanfu.md) |
 
 ## 店铺浏览器与辅助浏览器
 
@@ -43,29 +43,29 @@ Chrome 店铺本身就是普通 Chrome，没有这些限制，只用一个浏览
 
 ## 店铺要用 Chrome 内核
 
-紫鸟、悦互联、稳卖这类防关联浏览器，大多可以给每个店铺单独选浏览器内核。**Vibe Seller 只能控制 Chrome（Chromium）内核的店铺**，Firefox 内核和其他非 Chrome 内核的店铺都不支持：任务打不开这类店铺，会提示「这个店铺用的不是 Chrome 内核」。
+紫鸟、稳卖、悦互联这类防关联浏览器，大多可以给每个店铺单独选浏览器内核。**Vibe Seller 只能控制 Chrome（Chromium）内核的店铺**，Firefox 内核和其他非 Chrome 内核的店铺都不支持：任务打不开这类店铺，会提示「这个店铺用的不是 Chrome 内核」。
 
 绑定店铺前，请在防关联浏览器里打开这个店铺的设置，把浏览器内核选成 Chrome（有的软件写作 Chromium 或「Chrome 内核」）。已经绑定的店铺改完内核后不用重新绑定，再运行一次任务即可。
 
 ## 选哪个浏览器后端
 
-| | 紫鸟（浏览器后端） | AdsPower（浏览器后端） | 悦互联（浏览器后端） | 稳卖（浏览器后端） | 比特浏览器（浏览器后端） | HubStudio（浏览器后端） | 站斧（浏览器后端） | Chrome |
+| | 紫鸟（浏览器后端） | 站斧（浏览器后端） | 比特浏览器（浏览器后端） | 稳卖（浏览器后端） | 悦互联（浏览器后端） | AdsPower（浏览器后端） | HubStudio（浏览器后端） | Chrome |
 |---|---|---|---|---|---|---|---|---|
-| 是什么 | 第三方防关联浏览器 | 防关联浏览器（API Key 接入） | 国产电商防关联浏览器 | 电商防关联浏览器（自带本地 API） | 国产防关联浏览器，免费版可用 | 国产防关联浏览器（API 凭证接入） | 紫鸟旗下防关联浏览器 | 系统自带的 Chrome / Chromium |
-| 适合 | 一个团队管多个账号 | 一个团队管多个账号 | 一个团队管多个账号 | 一个团队管多个账号 | 一个团队管多个账号 | 一个团队管多个账号 | 一个团队管多个账号、按成员授权店铺 | 单店自用、公开网页任务 |
-| 需要准备 | 紫鸟企业账号并开通开发者模式 | 付费套餐和 API Key，环境使用 SunBrowser 内核 | 悦互联团队账号（团队 + 子账号 + 密码） | 稳卖企业账号（企业 + 用户名 + 密码），店铺要绑定设备 | 比特浏览器账号；子账号需主账号授权窗口 | HubStudio VIP 及以上套餐（含 API） | 站斧账号（客户端里登录即可，无需填凭证） | 无额外要求 |
-| 登录状态 | 存在紫鸟自己的档案里 | 存在 AdsPower 客户端里（API Key 要对应登录账号） | 存在悦互联客户端里（Vibe Seller 自动登录） | 存在稳卖客户端里（Vibe Seller 自动登录） | 存在比特浏览器客户端里（Vibe Seller 自动登录） | 存在 HubStudio 客户端里（Vibe Seller 用 API 凭证自动登录） | 存在站斧客户端里（在客户端里登录） | 存在店铺专属的 Chrome 档案目录 |
-| 多店铺并发 | 一台机器同时只能登一个紫鸟账号 | 一台机器只支持一个 AdsPower 账号 | 一台机器只支持一个悦互联账号（更严：第二个账号都加不进来） | 一台机器只支持一个稳卖账号 | 一台机器只支持一个比特浏览器账号 | 一台机器只支持一个 HubStudio 账号 | 一台机器只支持一个站斧账号 | 没有这个限制 |
-| 支持平台 | Windows / macOS / Linux，也支持 WSL | Windows / macOS，也支持 WSL | Windows / macOS / WSL | Windows / macOS / WSL | Windows / macOS，也支持 WSL | Windows / macOS，也支持 WSL | Windows / macOS，也支持 WSL | macOS / Linux / WSLg |
+| 是什么 | 第三方防关联浏览器 | 紫鸟旗下防关联浏览器 | 国产防关联浏览器，免费版可用 | 电商防关联浏览器（自带本地 API） | 国产电商防关联浏览器 | 防关联浏览器（API Key 接入） | 国产防关联浏览器（API 凭证接入） | 系统自带的 Chrome / Chromium |
+| 适合 | 一个团队管多个账号 | 一个团队管多个账号、按成员授权店铺 | 一个团队管多个账号 | 一个团队管多个账号 | 一个团队管多个账号 | 一个团队管多个账号 | 一个团队管多个账号 | 单店自用、公开网页任务 |
+| 需要准备 | 紫鸟企业账号并开通开发者模式 | 站斧账号 | 比特浏览器账号；子账号需主账号授权窗口 | 稳卖企业账号（企业 + 用户名 + 密码），店铺要绑定设备 | 悦互联团队账号（团队 + 子账号 + 密码） | 付费套餐和 API Key，环境使用 SunBrowser 内核 | HubStudio VIP 及以上套餐（含 API） | 无额外要求 |
+| 登录状态 | 存在紫鸟自己的档案里 | 存在站斧客户端里（Vibe Seller 自动登录） | 存在比特浏览器客户端里（Vibe Seller 自动登录） | 存在稳卖客户端里（Vibe Seller 自动登录） | 存在悦互联客户端里（Vibe Seller 自动登录） | 存在 AdsPower 客户端里（API Key 要对应登录账号） | 存在 HubStudio 客户端里（Vibe Seller 用 API 凭证自动登录） | 存在店铺专属的 Chrome 档案目录 |
+| 多店铺并发 | 一台机器同时只能登一个紫鸟账号 | 一台机器只支持一个站斧账号 | 一台机器只支持一个比特浏览器账号 | 一台机器只支持一个稳卖账号 | 一台机器只支持一个悦互联账号（更严：第二个账号都加不进来） | 一台机器只支持一个 AdsPower 账号 | 一台机器只支持一个 HubStudio 账号 | 没有这个限制 |
+| 支持平台 | Windows / macOS / Linux，也支持 WSL | Windows / macOS，也支持 WSL | Windows / macOS，也支持 WSL | Windows / macOS / WSL | Windows / macOS / WSL | Windows / macOS，也支持 WSL | Windows / macOS，也支持 WSL | macOS / Linux / WSLg |
 
 - **Chrome**：单店自用或公开网页任务，不想安装额外软件时选它。
 - **紫鸟**：团队管理多个账号、平台风控严格，且已开通开发者模式时选它。
-- **AdsPower**：团队管理多个账号，已有付费套餐并能使用 API Key 时选它。
-- **悦互联**：团队管理多个账号，希望 Vibe Seller 自动打开并登录客户端时选它。
-- **稳卖**：团队管理多个账号，且每个店铺都能绑定设备时选它。
+- **站斧**：已在用紫鸟系工具、想按成员精确授权店铺的团队选它。
 - **比特浏览器**：团队管理多个账号，想先用免费版时选它。
+- **稳卖**：团队管理多个账号，且每个店铺都能绑定设备时选它。
+- **悦互联**：团队管理多个账号，希望 Vibe Seller 自动打开并登录客户端时选它。
+- **AdsPower**：团队管理多个账号，已有付费套餐并能使用 API Key 时选它。
 - **HubStudio**：团队管理多个账号、环境数量多但每天打开次数不多的团队（按打开次数计费），已开 VIP 及以上套餐时选它。
-- **站斧**：已在用紫鸟系工具、想按成员精确授权店铺的团队（客户端里登录即可，无需填凭证）选它。
 
 ## 任务打不开店铺：报错速查
 
@@ -116,11 +116,11 @@ Chrome 店铺本身就是普通 Chrome，没有这些限制，只用一个浏览
 ## 各浏览器配置指南
 
 - [紫鸟：开通与常见报错](ziniao.md) —— 开通开发者模式、绑定、报错、WSL 启动器、凭据存储。
-- [AdsPower：配置指南](adspower.md) —— 下载、生成 API Key、绑定、环境要用 SunBrowser 内核、自动启动。
-- [悦互联：配置指南](yuehulian.md) —— 下载、创建团队账号、绑定、一台机器一个账号、自动登录。
-- [稳卖：配置指南](wenmai.md) —— 下载、创建企业账号并授权店铺、绑定设备、绑定、一台机器一个账号、自动登录。
-- [比特浏览器：配置指南](bitbrowser.md) —— 下载、登录一次即可、绑定、Windows 与 macOS。
-- [HubStudio：配置指南](hubstudio.md)
 - [站斧：配置指南](zhanfu.md) —— 下载、开通含 API 的套餐、绑定、自动登录、Windows 与 macOS。
+- [比特浏览器：配置指南](bitbrowser.md) —— 下载、登录一次即可、绑定、Windows 与 macOS。
+- [稳卖：配置指南](wenmai.md) —— 下载、创建企业账号并授权店铺、绑定设备、绑定、一台机器一个账号、自动登录。
+- [悦互联：配置指南](yuehulian.md) —— 下载、创建团队账号、绑定、一台机器一个账号、自动登录。
+- [AdsPower：配置指南](adspower.md) —— 下载、生成 API Key、绑定、环境要用 SunBrowser 内核、自动启动。
+- [HubStudio：配置指南](hubstudio.md)
 
 - Chrome —— 无需额外配置，新建店铺时浏览器后端选「Chrome」即可，见 [店铺与浏览器 → 新建店铺](stores.md#新建店铺)。
