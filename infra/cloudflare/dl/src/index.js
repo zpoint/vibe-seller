@@ -9,10 +9,11 @@
 //                             (with the GITHUB_TOKEN secret, if set:
 //                             5000 req/h for the whole fleet instead
 //                             of 60 per user IP)
-//   /release/<tag>/<asset>    the R2 copy the release workflow uploads,
-//                             else github.com/<repo>/releases/download/
-//                             streamed (Range honoured, never cached:
-//                             the installer is ~700 MB)
+//   /release/<tag>/<asset>    the R2 copy the release workflow uploads
+//                             (one per channel: the newest stable and
+//                             the nightly), else a 302 to GitHub's own
+//                             download — installer bytes come from R2
+//                             or from GitHub, never relayed through here
 //   /pypi/json, /pypi/<v>/json  pypi.org/pypi/<package>/...
 //
 // Short links for people (docs, README):
@@ -237,10 +238,12 @@ async function fetchOrigin(origin, headers) {
 }
 
 // A release asset: from the R2 bucket the release workflow uploads to
-// (release/<tag>/<asset>), else streamed from GitHub. The fallback
-// covers a release from before the bucket existed and an upload that
-// failed; either way the client sees the same bytes. Range is honoured
-// on both paths so an interrupted installer download resumes.
+// (release/<tag>/<asset>), Range honoured so an interrupted download
+// resumes. Anything the bucket does not hold — an older release, an
+// upload that failed — is a redirect to GitHub's own download, so a
+// link to any version keeps working and no installer bytes pass
+// through this Worker (Cloudflare serves large binaries from R2, not
+// as a proxy).
 async function releaseAsset(request, env, rest, origin) {
   if (env.RELEASES) {
     const obj = await env.RELEASES.get(`release/${rest}`, {
@@ -275,26 +278,8 @@ async function releaseAsset(request, env, rest, origin) {
       });
     }
   }
-  return stream(request, origin);
-}
-
-// Streamed straight through from GitHub, which answers with a redirect
-// to its object store; fetch follows it here, so the client only ever
-// talks to this host.
-async function stream(request, origin) {
-  const headers = { 'User-Agent': UA };
-  const range = request.headers.get('range');
-  if (range) headers.Range = range;
-  const upstream = await fetch(origin, {
-    method: request.method,
-    headers,
-    redirect: 'follow',
-  });
-  return new Response(upstream.body, {
-    status: upstream.status,
-    headers: pick(upstream.headers, {
-      'x-vibe-upstream': 'stream',
-      'cache-control': 'no-store',
-    }),
+  return new Response(null, {
+    status: 302,
+    headers: { location: origin, 'x-vibe-upstream': 'redirect' },
   });
 }

@@ -616,7 +616,7 @@ request **races** them:
 
 | Source | Serves |
 |---|---|
-| `dl.vibe-sellers.com` (`infra/cloudflare/dl`) | A Cloudflare Worker in front of this repo's raw files, GitHub API (asked with a token: no per-IP 60/h limit), release assets (from R2, else streamed from GitHub) and the PyPI JSON. A cache only — nothing is pushed to it by hand. |
+| `dl.vibe-sellers.com` (`infra/cloudflare/dl`) | A Cloudflare Worker in front of this repo's raw files, GitHub API (asked with a token: no per-IP 60/h limit), release assets (from R2, else a 302 to GitHub) and the PyPI JSON. A cache only — nothing is pushed to it by hand. |
 | the origin | GitHub / PyPI, as before the mirror existed |
 | `mirrors.cloud.tencent.com` | PyPI's JSON only (a mainland mirror that keeps up) |
 
@@ -640,7 +640,8 @@ host) has one source, itself. `VIBE_SELLER_MIRROR=off` turns every extra
 source off; `tests/conftest.py` sets it. Release workflows copy the Windows
 assets to R2 with `scripts/r2_publish.sh` — one copy per channel, never
 shared: `release/<newest vX.Y.Z>/` for stable (older ones pruned; the
-Worker streams any older release from GitHub) and `release/nightly/`,
+Worker answers any release it does not hold with a 302 to GitHub's own
+download, so no installer bytes are relayed) and `release/nightly/`,
 overwritten by each nightly. A missing secret skips the copy, never the
 release.
 
@@ -649,7 +650,8 @@ above — knowledge and skills sync, AI presets, vision catalog, PyPI version
 check, release notes, the CLI's upgrade list, the Windows update check plus
 the installer download, and `install.ps1` on a real PowerShell — against two
 local servers laid out like the origin and like the mirror, in four states:
-both up, mirror unreachable, origin refusing with 403, both down. Each path
+both up, mirror unreachable, origin refusing with 403, both down, and the
+mirror answering an installer it does not hold with a redirect to GitHub. Each path
 must succeed from whichever source is up, and fail (never hang, never claim
 success) when both are down.
 

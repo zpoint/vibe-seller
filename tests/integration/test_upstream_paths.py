@@ -49,7 +49,13 @@ API = '/repos/zpoint/vibe-seller/'
 INSTALLER = bytes(range(256)) * 8192  # 2 MiB
 BUNDLE = json.dumps({'format': 1, 'fingerprint': 'f' * 64}).encode()
 
-SCENARIOS = ['both_up', 'mirror_down', 'origin_down', 'both_down']
+SCENARIOS = [
+    'both_up',
+    'mirror_down',
+    'origin_down',
+    'both_down',
+    'mirror_redirects',
+]
 
 
 class _Site:
@@ -59,6 +65,8 @@ class _Site:
         self.layout = layout  # 'origin' | 'mirror'
         self.state = 'up'  # 'up' | '403'
         self.hits = 0
+        # A release asset this site lacks → 302 here (the mirror's R2 miss).
+        self.redirect_releases_to: str | None = None
         self.content: dict[str, tuple[bytes, str]] = {}
         self._server: http.server.ThreadingHTTPServer | None = None
 
@@ -73,7 +81,20 @@ class _Site:
                     self.send_header('Content-Length', '0')
                     self.end_headers()
                     return
-                hit = site.content.get(site.key(self.path))
+                key = site.key(self.path)
+                hit = site.content.get(key)
+                if (
+                    hit is None
+                    and site.redirect_releases_to
+                    and key.startswith('release/')
+                ):
+                    self.send_response(302)
+                    self.send_header(
+                        'Location', f'{site.redirect_releases_to}/{key}'
+                    )
+                    self.send_header('Content-Length', '0')
+                    self.end_headers()
+                    return
                 if hit is None:
                     self.send_response(404)
                     self.send_header('Content-Length', '0')
@@ -95,7 +116,8 @@ class _Site:
         )
         self._server.daemon_threads = True
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
-        return f'http://127.0.0.1:{self._server.server_port}'
+        self.base = f'http://127.0.0.1:{self._server.server_port}'
+        return self.base
 
     def stop(self) -> None:
         if self._server is not None:
@@ -247,6 +269,15 @@ def _content(o: str) -> dict[str, tuple[bytes, str]]:
 
 
 def _apply(scenario: str, origin: _Site, mirror: _Site) -> None:
+    if scenario == 'mirror_redirects':
+        # The mirror holds no installer (R2 keeps only the newest stable
+        # and the nightly): it answers with GitHub's download instead.
+        mirror.content = {
+            k: v
+            for k, v in origin.content.items()
+            if not k.startswith('release/')
+        }
+        mirror.redirect_releases_to = origin.base
     if scenario in ('mirror_down', 'both_down'):
         mirror.stop()  # refused: a dead domain
     if scenario in ('origin_down', 'both_down'):

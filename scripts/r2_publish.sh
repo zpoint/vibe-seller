@@ -16,8 +16,8 @@ set -euo pipefail
 
 BUCKET="${R2_BUCKET:-vibe-seller-releases}"
 # Only the newest stable release is ever offered (releases/latest);
-# an older one the bucket no longer holds is streamed from GitHub by
-# the Worker, so one copy is all the speed-up needs.
+# an older one the bucket no longer holds is answered by the Worker
+# with a redirect to GitHub, so one copy is all the speed-up needs.
 KEEP="${R2_KEEP_RELEASES:-1}"
 
 tag="${1:?usage: r2_publish.sh <tag> <file>...}"
