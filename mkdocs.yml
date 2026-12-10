@@ -217,6 +217,7 @@ nav:
           - "Wenmai: Setup Guide": wenmai.md
           - "比特浏览器：配置指南": bitbrowser.md
           - "HubStudio：配置指南": hubstudio.md
+          - "站斧：配置指南": zhanfu.md
       - Integrations:
           - Overview: integrations.md
           - Amazon Ads API: ads-api.md

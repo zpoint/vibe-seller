@@ -1,5 +1,5 @@
 ---
-description: Which browsers Vibe Seller supports, how to choose, and how the store browser and auxiliary browser split the work. Ziniao, AdsPower, Yuehulian, Wenmai, BitBrowser and HubStudio setup each have their own page.
+description: Which browsers Vibe Seller supports, how to choose, and how the store browser and auxiliary browser split the work. Ziniao, AdsPower, Yuehulian, Wenmai, BitBrowser, HubStudio and Zhanfu setup each have their own page.
 ---
 
 # Browsers
@@ -7,7 +7,7 @@ description: Which browsers Vibe Seller supports, how to choose, and how the sto
 Vibe Seller drives a **real browser** over CDP (Chrome's low-level
 remote-control protocol) — the AI acts on the page exactly as you would.
 Each store binds one browser backend; an anti-detect store (Ziniao /
-AdsPower / Yuehulian / Wenmai / BitBrowser / HubStudio) also gets a Chrome auxiliary
+AdsPower / Yuehulian / Wenmai / BitBrowser / HubStudio / Zhanfu) also gets a Chrome auxiliary
 browser automatically. This page covers which browsers are supported, how
 to choose, and [how the two browsers split the work](#store-browser--auxiliary-browser);
 each browser's download and setup lives in its own guide.
@@ -26,6 +26,7 @@ go through each vendor's own site:
 | Wenmai (稳卖) | Anti-detect e-commerce browser | One team managing many accounts | Windows / macOS, plus WSL | [wenmai-ai.com](https://www.wenmai-ai.com) | Create an enterprise sub-account in the client and authorise stores (enterprise login = company + username + password); each store needs a device bound | [Wenmai setup](wenmai.en.md) |
 | BitBrowser | Chinese anti-detect browser | One team managing many accounts; the free plan works | Windows and macOS; WSL is also supported | [bitbrowser.net](https://www.bitbrowser.net/) · [download](https://www.bitbrowser.net/download/) | Register an account (10 profiles on the free plan); sub-accounts need profiles authorized by the main account | [BitBrowser setup](bitbrowser.en.md) |
 | HubStudio | Chinese anti-detect browser integrated through API credentials | One team managing many accounts; unlimited environments | Windows and macOS; WSL is also supported | [hubstudio.cn](https://www.hubstudio.cn/) · [download](https://www.hubstudio.cn/download) | A VIP-or-above plan (includes the API); environments use the ChroBrowser kernel | [HubStudio setup](hubstudio.en.md) |
+| Zhanfu (站斧) | Anti-detect browser from the Ziniao family (sign in inside the client — no credentials to fill in) | One team managing many accounts; stores authorized per member | Windows and macOS; WSL is also supported | [zhanfubrowser.com](https://www.zhanfubrowser.com/) | Register an account; the boss authorizes stores to members; stores use a Chrome kernel | [Zhanfu setup](zhanfu.en.md) |
 
 ## Store Browser & Auxiliary Browser
 
@@ -63,13 +64,13 @@ Before you bind a store, open its settings in the anti-detect browser and set th
 
 ## Which browser backend?
 
-| | Ziniao (Browser Backend) | AdsPower (Browser Backend) | Yuehulian (Browser Backend) | Wenmai (Browser Backend) | BitBrowser (Browser Backend) | HubStudio (Browser Backend) | Chrome |
-|---|---|---|---|---|---|---|---|
-| What it is | A third-party anti-detect browser driven over CDP through its developer (WebDriver) mode | An anti-detect browser integrated through an API key | A Chinese anti-detect e-commerce browser | An anti-detect e-commerce browser with a built-in local API | A Chinese anti-detect browser with a free plan | A Chinese anti-detect browser integrated through API credentials | The system's own Chrome / Chromium, launched by Playwright |
+| | Ziniao (Browser Backend) | AdsPower (Browser Backend) | Yuehulian (Browser Backend) | Wenmai (Browser Backend) | BitBrowser (Browser Backend) | HubStudio (Browser Backend) | Zhanfu (Browser Backend) | Chrome |
+|---|---|---|---|---|---|---|---|---|
+| What it is | A third-party anti-detect browser driven over CDP through its developer (WebDriver) mode | An anti-detect browser integrated through an API key | A Chinese anti-detect e-commerce browser | An anti-detect e-commerce browser with a built-in local API | A Chinese anti-detect browser with a free plan | A Chinese anti-detect browser integrated through API credentials | An anti-detect browser from the Ziniao family | The system's own Chrome / Chromium, launched by Playwright |
 | Good for | One team managing many accounts; strict risk control | One team managing many accounts | One team managing many accounts | One team managing many accounts | One team managing many accounts | One team managing many accounts | Running a single store yourself; public-web work |
-| What you need | A Ziniao enterprise account with developer mode enabled | A paid plan and API key; profiles must use the SunBrowser kernel | A Yuehulian team account (team + sub-account + password) | A Wenmai enterprise account (company + username + password); each store needs a device bound | A BitBrowser account; sub-accounts need profiles authorized by the main account | A HubStudio VIP-or-above plan (includes the API) | Nothing extra; on a headless Linux box you need a virtual display such as Xvfb |
-| Where logins live | Inside Ziniao's own profile | Inside the AdsPower client (the API key must match the signed-in account) | Inside the Yuehulian client (Vibe Seller auto-signs-in) | Inside the Wenmai client (Vibe Seller auto-signs-in) | Inside the BitBrowser client (Vibe Seller auto-signs-in) | Inside the HubStudio client (Vibe Seller auto-signs-in with the API credentials) | In this store's own Chrome profile directory, kept across tasks |
-| Several stores at once | A machine can connect to only one Ziniao account at a time | One AdsPower login per machine | One Yuehulian account per machine (stricter: a second account can't even be added) | One Wenmai account per machine | One BitBrowser account per machine | One HubStudio login per machine | No such limit |
+| What you need | A Ziniao enterprise account with developer mode enabled | A paid plan and API key; profiles must use the SunBrowser kernel | A Yuehulian team account (team + sub-account + password) | A Wenmai enterprise account (company + username + password); each store needs a device bound | A BitBrowser account; sub-accounts need profiles authorized by the main account | A HubStudio VIP-or-above plan (includes the API) | A Zhanfu account (sign in inside the client; nothing to fill in) | Nothing extra; on a headless Linux box you need a virtual display such as Xvfb |
+| Where logins live | Inside Ziniao's own profile | Inside the AdsPower client (the API key must match the signed-in account) | Inside the Yuehulian client (Vibe Seller auto-signs-in) | Inside the Wenmai client (Vibe Seller auto-signs-in) | Inside the BitBrowser client (Vibe Seller auto-signs-in) | Inside the HubStudio client (Vibe Seller auto-signs-in with the API credentials) | Inside the Zhanfu client (sign in there) | In this store's own Chrome profile directory, kept across tasks |
+| Several stores at once | A machine can connect to only one Ziniao account at a time | One AdsPower login per machine | One Yuehulian account per machine (stricter: a second account can't even be added) | One Wenmai account per machine | One BitBrowser account per machine | One HubStudio login per machine | One Zhanfu login per machine | No such limit |
 | Platforms | Windows / macOS / Linux, plus WSL | Windows / macOS, plus WSL | Windows / macOS / WSL | Windows / macOS / WSL | Windows / macOS, plus WSL | Windows / macOS, plus WSL | macOS / Linux / WSLg |
 
 - **Chrome**: for one store or public-web work, with no extra software.
@@ -80,6 +81,9 @@ Before you bind a store, open its settings in the anti-detect browser and set th
 - **BitBrowser**: for a team managing many accounts, to start on the free plan.
 - **HubStudio**: for a team with many environments that are opened a few
   times a day (billed per open); requires a VIP-or-above plan.
+- **Zhanfu**: for a team already on the Ziniao family tools that wants
+  per-member store authorization (sign in inside the client; nothing to
+  fill in).
 
 ## A task cannot open the store: error quick reference
 
@@ -151,7 +155,8 @@ if not, delete the store in Vibe Seller and bind it again.
   binding, errors, the WSL launcher, credential storage.
 - [BitBrowser: Setup Guide](bitbrowser.en.md) — download, sign in once,
   binding, Windows and macOS.
-- [HubStudio: Setup Guide](hubstudio.en.md) — download, a plan with API
+- [HubStudio: Setup Guide](hubstudio.en.md)
+- [Zhanfu: Setup Guide](zhanfu.en.md) — download, a plan with API
   access, binding, auto-login, Windows and macOS.
 - [Yuehulian: Setup Guide](yuehulian.en.md) — download, create a team
   account, binding, one account per machine, auto-login, Windows and

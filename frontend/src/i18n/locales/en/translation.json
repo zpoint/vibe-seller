@@ -444,7 +444,9 @@
     "bitbrowserPassword": "BitBrowser password",
     "hubstudioAppKey": "HubStudio APP ID",
     "hubstudioAppSecret": "HubStudio APP Secret",
-    "hubstudioGroupCode": "HubStudio team code"
+    "hubstudioGroupCode": "HubStudio team code",
+    "zhanfuUsername": "Zhanfu account",
+    "zhanfuPassword": "Zhanfu password"
   },
   "browserVendor": {
     "NoAccount": "No account configured",
@@ -1504,7 +1506,9 @@
       "task": {
         "LoginRequired": "The client is signed out and auto-login failed. Check the HubStudio APP ID / APP Secret / team code (client: Developer Center → Browser & Cloud Phone API for the first two, User Center → Team Info for the team code), or sign in inside the HubStudio client, then click Retry."
       }
-    }
+    },
+    "zhanfuLoginRequired": "Not logged in — sign in to the Zhanfu client once (that is enough), then Refresh.",
+    "zhanfuNoStores": "No visible stores for this login — a member account needs stores authorized by the boss in the Zhanfu client (企业管理 → 成员管理)."
   },
   "markdownTable": {
     "fullscreen": "Full screen",

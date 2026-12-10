@@ -445,7 +445,9 @@
     "bitbrowserPassword": "比特浏览器密码",
     "hubstudioAppKey": "HubStudio APP ID",
     "hubstudioAppSecret": "HubStudio APP Secret",
-    "hubstudioGroupCode": "HubStudio 团队ID"
+    "hubstudioGroupCode": "HubStudio 团队ID",
+    "zhanfuUsername": "站斧账号",
+    "zhanfuPassword": "站斧密码"
   },
   "browserVendor": {
     "NoAccount": "还未配置账号",
@@ -1505,7 +1507,9 @@
       "task": {
         "LoginRequired": "客户端未登录，自动登录也没成功。请核对 HubStudio 的 APP ID / APP Secret / 团队ID（客户端「开发者中心」→「浏览器&云手机API」取前两项，「用户中心」→「团队信息」取团队ID），或打开 HubStudio 客户端登录后再点「重试」。"
       }
-    }
+    },
+    "zhanfuLoginRequired": "未登录——请先在站斧客户端登录（登录一次即可），再点「刷新」。",
+    "zhanfuNoStores": "该登录身份下没有可见店铺——成员账号需要老板在站斧客户端「企业管理」→「成员管理」里授权店铺。"
   },
   "markdownTable": {
     "fullscreen": "全屏查看",
