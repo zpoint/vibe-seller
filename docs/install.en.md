@@ -96,10 +96,9 @@ To update right away:
 
 Upgrading never touches your data.
 
-??? note "A regular update never finishes by itself? (click to expand)"
-    "Idle" means no task is running or queued, and no schedule starts in the next 10 minutes. If the server is never idle, an admin is asked to update by hand 24 hours after the download.
+??? note "The automatic update didn't go through? (click to expand)"
+    A regular update waits until the server is idle: no task is running or queued, and no schedule starts in the next 10 minutes. If the server is never idle, an admin is asked to update by hand 24 hours after the download.
 
-??? note "The update failed? (click to expand)"
     When an automatic update fails, the sidebar shows "automatic update failed · update by hand". Click it, and the dialog says "Automatic update failed — please update by hand". Follow it:
 
     - Windows: click **Download latest release**, then double-click the installer; it upgrades in place;
