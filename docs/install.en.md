@@ -81,19 +81,27 @@ Once it's installed, go on to [Quickstart](quickstart.md): set up AI, add a stor
 
 ## Upgrade
 
-=== "Automatic"
+Vibe Seller checks for a new version every few hours and downloads it in the background; the sidebar shows the progress. There are two kinds of update:
 
-    This is the default. When a new version comes out, Vibe Seller downloads it in the background and tells you in the sidebar:
+- **Small update** (the program only): it finishes by itself while the server is idle and the page reloads — nothing to do.
+- **Large update** (Windows only; the bundled runtime is updated too): the ~700 MB installer downloads in the background, the sidebar tells you when it's ready, and an admin clicks **Restart and update**; a few minutes later it opens again.
 
-    - Windows: click **Restart and update**; a few minutes later it's installed and opens again;
-    - macOS / Linux: it updates itself when no task is running — nothing to do.
+On macOS / Linux every update is a small update.
 
-=== "By hand"
+To update right away:
 
-    - Windows: right-click the Vibe Seller tray icon (bottom-right) and click **Check for updates**;
-    - macOS / Linux: run `vibe-seller upgrade` in a terminal.
+- click **Update now** (small update) or **Restart and update** (large update) in the sidebar;
+- on Windows, you can also right-click the Vibe Seller tray icon (bottom-right) and click **Check for updates**;
+- on macOS / Linux, you can also run `vibe-seller upgrade` in a terminal.
 
 Upgrading never touches your data.
+
+??? note "A small update never finishes by itself? (click to expand)"
+    "Idle" means no task is running or queued, and no schedule starts in the next 10 minutes. If the server is never idle, an admin is asked to update by hand 24 hours after the download.
+
+    If the new version doesn't start properly after installing, it goes back to the previous version and won't retry that version by itself; click **Update now** to try again.
+
+    If the download fails, the sidebar shows how to update by hand: on Windows, download the latest installer; on macOS / Linux, run `vibe-seller upgrade`.
 
 ## Uninstall
 
