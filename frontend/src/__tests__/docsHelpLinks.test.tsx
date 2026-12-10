@@ -20,6 +20,7 @@ import zhTranslation from '../i18n/locales/zh/translation.json'
 import { ZiniaoSection } from '../components/StorePickers'
 import { VendorSection } from '../components/VendorSection'
 import { TaskErrorNote } from '../components/TaskErrorNote'
+import { WorkspaceModeHeader } from '../components/WorkspaceModeHeader'
 import { DOCS_HELP, docsHelpUrl, taskErrorHelp, type DocsHelpTopic } from '../lib/docsHelp'
 import type { BrowserVendor } from '../types'
 
@@ -211,6 +212,19 @@ describe('failed task', () => {
     // NOT link — the mapping is keyed on the stable code, not on words
     // like "Chrome kernel" that translations vary.
     expect(taskErrorHelp(null, 'Failed to start browser: uses a Chrome kernel, still no link')).toBeNull()
+  })
+})
+
+describe('Knowledge page header', () => {
+  it.each(['zh', 'en'] as const)('opens the knowledge docs page in %s', (lng) => {
+    render(
+      <I18nextProvider i18n={i18nFor(lng)}>
+        <WorkspaceModeHeader assistantActive={false} setAssistantActive={vi.fn()} />
+      </I18nextProvider>,
+    )
+    const button = screen.getByTestId('docs-icon-button') as HTMLAnchorElement
+    expect(button.href).toBe(new URL(DOCS_HELP.knowledgePage[lng]).href)
+    expect(button.target).toBe('_blank')
   })
 })
 
