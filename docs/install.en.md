@@ -83,20 +83,20 @@ Once it's installed, go on to [Quickstart](quickstart.md): set up AI, add a stor
 
 Vibe Seller checks for a new version every few hours and downloads it in the background; the sidebar shows the progress. There are two kinds of update:
 
-- **Small update** (the program only): it finishes by itself while the server is idle and the page reloads — nothing to do.
-- **Large update** (Windows only; the bundled runtime is updated too): the ~700 MB installer downloads in the background, the sidebar tells you when it's ready, and an admin clicks **Restart and update**; a few minutes later it opens again.
+- **Regular update** (the program only): it finishes by itself while the server is idle and the page reloads — nothing to do.
+- **Update with the browser environment** (Windows only): the ~700 MB installer downloads in the background, the sidebar tells you when it's ready, and an admin clicks **Restart and update**; a few minutes later it opens again.
 
-On macOS / Linux every update is a small update.
+On macOS / Linux every update is a regular update.
 
 To update right away:
 
-- click **Update now** (small update) or **Restart and update** (large update) in the sidebar;
+- click **Update now** (regular update) or **Restart and update** (update with the browser environment) in the sidebar;
 - on Windows, you can also right-click the Vibe Seller tray icon (bottom-right) and click **Check for updates**;
 - on macOS / Linux, you can also run `vibe-seller upgrade` in a terminal.
 
 Upgrading never touches your data.
 
-??? note "A small update never finishes by itself? (click to expand)"
+??? note "A regular update never finishes by itself? (click to expand)"
     "Idle" means no task is running or queued, and no schedule starts in the next 10 minutes. If the server is never idle, an admin is asked to update by hand 24 hours after the download.
 
     If the new version doesn't start properly after installing, it goes back to the previous version and won't retry that version by itself; click **Update now** to try again.
