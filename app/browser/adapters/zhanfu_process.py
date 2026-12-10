@@ -236,15 +236,7 @@ def _kill_kernel_win(ref: str) -> bool:
 
 
 def _kill_kernel_mac(ref: str) -> bool:
-    needle = f'--browser_id={ref}'
-    ours: list = []
-    try:
-        for proc in psutil.process_iter(['pid', 'cmdline']):
-            cmdline = proc.info.get('cmdline') or []
-            if needle in cmdline:
-                ours.append(proc)
-    except psutil.Error:
-        return False
+    ours = _mac_procs_for_ref(ref)
     for proc in ours:
         try:
             proc.kill()
@@ -262,28 +254,45 @@ def _kernel_running_win(ref: str) -> bool | None:
     return int(match.group(1)) > 0
 
 
-def _kernel_running_mac(ref: str) -> bool | None:
-    """The command-line match without a name filter (macOS kernel
-    process name not verified live)."""
-    needle = f'--browser_id={ref}'
-    try:
-        for proc in psutil.process_iter(['cmdline']):
-            cmdline = proc.info.get('cmdline') or []
-            for i, arg in enumerate(cmdline):
-                if arg == needle or (
-                    arg.startswith('--browser_id=')
-                    and arg[len('--browser_id=') :] == str(ref)
-                ):
-                    return True
-                if (
-                    arg.endswith('--browser_id')
-                    and i + 1 < len(cmdline)
-                    and cmdline[i + 1] == str(ref)
-                ):
-                    return True
-    except psutil.Error:
-        return None
+def _cmdline_has_browser_id(cmdline: list, ref: str) -> bool:
+    """``--browser_id=<ref>`` in either joined or split form, with the
+    value compared exactly (never a prefix match)."""
+    for i, arg in enumerate(cmdline):
+        if arg == f'--browser_id={ref}':
+            return True
+        if arg == '--browser_id' and i + 1 < len(cmdline):
+            return cmdline[i + 1] == str(ref)
     return False
+
+
+def _mac_procs_for_ref(ref: str) -> list:
+    """The Zhanfu kernel processes carrying ``--browser_id=<ref>``.
+
+    Identity is BOTH the flag and the executable PATH (the kernel
+    store dir name ``zhanfubrowser`` or the app dir ``ZhanFu``,
+    case-insensitive): Ziniao — the same company's SuperBrowser —
+    also passes numeric ids to its kernels, and a flag-only match
+    would signal a Ziniao store's kernel."""
+    out = []
+    try:
+        for proc in psutil.process_iter(['pid', 'exe', 'cmdline']):
+            cmdline = proc.info.get('cmdline') or []
+            if not _cmdline_has_browser_id(cmdline, ref):
+                continue
+            path = (proc.info.get('exe') or '').lower()
+            if not path and cmdline:
+                path = str(cmdline[0]).lower()
+            if 'zhanfu' in path:
+                out.append(proc)
+    except psutil.Error:
+        return out
+    return out
+
+
+def _kernel_running_mac(ref: str) -> bool | None:
+    """The macOS process truth (the kernel process name is not
+    verified live, hence the path + flag identity)."""
+    return bool(_mac_procs_for_ref(ref))
 
 
 def stop_processes_win(install_dir: str) -> bool:

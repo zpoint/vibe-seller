@@ -14,8 +14,10 @@ import json
 import time
 
 from aiohttp import web
+import psutil
 import pytest
 
+from app.browser.adapters import zhanfu_process as zfp
 import app.browser.adapters.zhanfu as zf
 from app.browser.adapters.zhanfu import (
     STORE_NOT_FOUND_TEXT,
@@ -692,6 +694,97 @@ async def test_a_wrong_password_burns_exactly_one_attempt_total(
     assert len(calls) == 2
 
 
+async def test_an_unknown_refusal_shape_persists_too(tmp_path):
+    """Any well-formed Login refusal — not only the wrong-credentials
+    marks — persists against the saved pair: an unknown shape (an
+    account lock) must not be retried on every task start."""
+    calls: list = []
+
+    async def _root(request):
+        body = await request.json()
+        action = body['action']
+        if action == 'GetBrowserList':
+            return 200, _answer(
+                'GetBrowserList',
+                {
+                    'success': True,
+                    'data': None,
+                    'msg': '',
+                },
+            )
+        if action == 'Login':
+            calls.append(json.loads(body['args']))
+            return 200, _answer(
+                'Login',
+                {
+                    'success': False,
+                    'msg': '账号已锁定，请30分钟后再试',
+                },
+            )
+        return 200, _answer(action, True)
+
+    server = await _serve({('POST', '/'): _root})
+    state_path = tmp_path / 'login-state.json'
+    for _ in range(4):  # four task starts
+        client = _client(server.port, **_creds())
+        client._login_state = login.LoginState(state_path)
+        with pytest.raises(LoginRequired, match='账号已锁定'):
+            await client.ensure_logged_in()
+    # One attempt only — an unknown shape never flips the flag and is
+    # never retried on a later flow.
+    assert len(calls) == 1
+
+
+async def test_a_transport_failure_is_not_persisted(tmp_path):
+    """No JSON answer (transport): nothing was refused, so the next
+    flow may try again."""
+    calls: list = []
+
+    async def _root(request):
+        body = await request.json()
+        action = body['action']
+        if action == 'GetBrowserList':
+            return 200, _answer(
+                'GetBrowserList',
+                {
+                    'success': True,
+                    'data': None,
+                    'msg': '',
+                },
+            )
+        if action == 'Login':
+            calls.append(json.loads(body['args']))
+            return 500, 'server error'
+        return 200, _answer(action, True)
+
+    server = await _serve({('POST', '/'): _root})
+    state_path = tmp_path / 'login-state.json'
+    for _ in range(2):
+        client = _client(server.port, **_creds())
+        client._login_state = login.LoginState(state_path)
+        with pytest.raises(LoginRequired):
+            await client.ensure_logged_in()
+    assert len(calls) == 2  # retried: nothing was refused
+
+
+def test_login_state_keys_are_salted_per_file(tmp_path):
+    """The credentials/username keys are HMACs under a per-file random
+    salt: two state files key the SAME credentials differently, and
+    nothing at rest is a bare hash of the password."""
+    a = login.LoginState(tmp_path / 'a.json')
+    b = login.LoginState(tmp_path / 'b.json')
+    key_a = a.creds_key('demo-member', 'demo-pass')
+    key_b = b.creds_key('demo-member', 'demo-pass')
+    assert key_a != key_b  # different salts
+    assert a.creds_key('demo-member', 'demo-pass') == key_a  # stable
+    assert a.user_key('demo-member') != b.user_key('demo-member')
+    # The isboss flag resets when the account changes, survives a
+    # password change.
+    a.record_isboss(True, a.user_key('demo-member'))
+    assert a.isboss(a.user_key('demo-member')) is True
+    assert a.isboss(a.user_key('someone-else')) is False
+
+
 async def test_a_kick_ping_pong_refuses_with_the_hint(tmp_path):
     """Our own auto-login < 15 min ago + logged out again = a device
     conflict — refuse, never loop."""
@@ -997,6 +1090,65 @@ async def test_open_self_heals_an_orphaned_kernel(monkeypatch):
     assert opened.cdp_port == 54301
     assert killed == ['p0000001']
     assert opens['n'] == 2  # the open + exactly one heal retry
+
+
+# ── the mac process identity: flag AND Zhanfu path ──────────────────
+
+
+class _FakeMacProc:
+    def __init__(self, exe, cmdline):
+        self.info = {'pid': 1, 'exe': exe, 'cmdline': cmdline}
+
+
+def _patch_mac_procs(monkeypatch, procs):
+    monkeypatch.setattr(psutil, 'process_iter', lambda attrs=None: list(procs))
+
+
+def test_mac_kernel_check_requires_a_zhanfu_path(monkeypatch):
+    """Ziniao (the same company's SuperBrowser) also passes numeric
+    browser ids to its kernels — a flag-only match would signal a
+    Ziniao store's kernel. Identity is the flag AND a Zhanfu path."""
+    zhanfu_kernel = _FakeMacProc(
+        '/Users/demo/Library/zhanfubrowser/kernalv5/Core/137/zhanfu',
+        ['zhanfubrowser', '--browser_id=p0000001'],
+    )
+    ziniao_kernel = _FakeMacProc(
+        '/Applications/superbrowser.app/Contents/MacOS/ziniaobrowser',
+        ['ziniaobrowser', '--browser_id=p0000001'],
+    )
+    _patch_mac_procs(monkeypatch, [zhanfu_kernel, ziniao_kernel])
+    assert zfp._kernel_running_mac('p0000001') is True
+    # Without the Zhanfu kernel only the Ziniao one matches the flag:
+    # NOT ours, never signalled.
+    _patch_mac_procs(monkeypatch, [ziniao_kernel])
+    assert zfp._kernel_running_mac('p0000001') is False
+    # A prefix id never matches (p0000001 vs p00000012).
+    other = _FakeMacProc(
+        '/Users/demo/Library/zhanfubrowser/kernalv5/Core/137/zhanfu',
+        ['zhanfubrowser', '--browser_id=p00000012'],
+    )
+    _patch_mac_procs(monkeypatch, [other])
+    assert zfp._kernel_running_mac('p0000001') is False
+
+
+def test_mac_kernel_kill_only_signals_zhanfu_paths(monkeypatch):
+    killed: list = []
+
+    class _Killable(_FakeMacProc):
+        def kill(self):
+            killed.append(self.info['cmdline'][0])
+
+    zhanfu_kernel = _Killable(
+        '/Users/demo/Library/zhanfubrowser/kernalv5/Core/137/zhanfu',
+        ['zhanfubrowser', '--browser_id=p0000001'],
+    )
+    ziniao_kernel = _Killable(
+        '/Applications/superbrowser.app/Contents/MacOS/ziniaobrowser',
+        ['ziniaobrowser', '--browser_id=p0000001'],
+    )
+    _patch_mac_procs(monkeypatch, [zhanfu_kernel, ziniao_kernel])
+    assert zfp._kill_kernel_mac('p0000001') is True
+    assert killed == ['zhanfubrowser']
 
 
 # ── close: verified for our own opens, bounded ───────────────────────

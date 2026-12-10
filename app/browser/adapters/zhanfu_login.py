@@ -36,10 +36,12 @@ user's binding direction) with what 站斧's API supports:
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import logging
 import os
 from pathlib import Path
+import secrets
 import time
 
 logger = logging.getLogger(__name__)
@@ -75,21 +77,6 @@ def has_lockout_counter(msg: str) -> bool:
     return any(mark in msg for mark in LOCKOUT_COUNTER_MARKS)
 
 
-def creds_hash(username: str, password: str) -> str:
-    """A stable, non-reversible key for the SAVED credentials pair
-    (never the plaintext; the vendor-owned file under VIBE_HOME holds
-    only this). The wrong-credentials refusal is keyed by it, so
-    re-saving the account re-enables exactly one attempt."""
-    return hashlib.sha256(f'{username}\0{password}'.encode()).hexdigest()[:16]
-
-
-def user_hash(username: str) -> str:
-    """A stable key for the saved USERNAME alone — the working isboss
-    flag is keyed by it, so changing the account resets the flag but
-    changing only the password keeps it."""
-    return hashlib.sha256(username.encode('utf-8')).hexdigest()[:16]
-
-
 class LoginState:
     """The vendor-owned, per-machine login policy state.
 
@@ -110,6 +97,33 @@ class LoginState:
     def __init__(self, path: Path):
         self._path = path
         self._data = self._read()
+        if not self._data.get('salt'):
+            # A random per-file salt (generated once, stored beside
+            # the state it keys): the credentials/username keys are
+            # HMAC digests, so nothing at rest is a bare hash of the
+            # password an offline guesser could test.
+            self._data['salt'] = secrets.token_hex(16)
+            self._write()
+
+    def creds_key(self, username: str, password: str) -> str:
+        """A salted, non-reversible key for the SAVED credentials pair
+        (never the plaintext). The wrong-credentials refusal is keyed
+        by it, so re-saving the account re-enables exactly one
+        attempt."""
+        return self._hmac(f'{username}\0{password}')
+
+    def user_key(self, username: str) -> str:
+        """A salted key for the saved USERNAME alone — the working
+        isboss flag is keyed by it, so changing the account resets the
+        flag but changing only the password keeps it."""
+        return self._hmac(username)
+
+    def _hmac(self, value: str) -> str:
+        return hmac.new(
+            self._data['salt'].encode('utf-8'),
+            value.encode('utf-8'),
+            hashlib.sha256,
+        ).hexdigest()[:16]
 
     def _read(self) -> dict:
         try:

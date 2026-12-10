@@ -17,28 +17,26 @@ mirrored in this module's contract fixture):
 
 - The port lives in ``%APPDATA%\\ZhanFu\\Http.ini`` and the client
   REWRITES it on every change — including the foreign-holder
-  fallback (a held port makes it move to a free one and record it),
-  so file discovery is always current and a stale/foreign holder is
-  never a deadlock. The client is Electron single-instance: a launch
-  while an instance runs is a no-op, so ``ensure_running`` keeps the
-  bounded stop-ours-then-relaunch recovery round.
+  fallback — so file discovery is always current. The client is
+  Electron single-instance (a launch while running is a no-op), so
+  ``ensure_running`` keeps the bounded stop-ours-then-relaunch
+  recovery round.
 - The envelope is ``POST /`` with
   ``{"action", "module": "WebDriverModule", "args": "<JSON string>",
   "browserId": "<string>"}``; ``ret`` 200 covers business failures —
-  ``returnObj.success`` is the real verdict. Types are strict:
-  ``browserId`` is the ``mall_id`` as a STRING.
+  ``returnObj.success`` is the verdict. Types are strict: the
+  ``mall_id`` rides as a STRING.
 - Logged out: ``GetBrowserList`` answers ``success:true`` with
   ``data: null`` (vs ``data: {total: 0, ...}`` for a member account
   authorised for no store). ``OpenBrowser`` deceptively answers
   ``true`` even logged out or for a bogus id — the webdriver poll
-  decides, so the logged-out gate runs BEFORE any open.
+  decides.
 - Open is two-step: ``OpenBrowser`` (attach-or-spawn; reopening an
   open store answers the SAME ``WebDriverPort`` — the ATTACH
   contract), then poll ``GetBrowserWebDriver`` until it carries
-  ``WebDriverPort`` (the kernel's CDP port, Chromium — verified).
-  A store that never comes up keeps answering ``success:false
-  超时未获取到`` (each such answer costs ~30 s server-side) → bounded
-  retries, then STORE_NOT_FOUND (a bogus id produces exactly this).
+  ``WebDriverPort`` (the kernel's CDP port, Chromium — verified). A
+  store that never comes up keeps answering ``success:false
+  超时未获取到`` → bounded retries, then STORE_NOT_FOUND.
 - **``GetBrowserWebDriver`` must never be a state probe**: on a
   settled-closed store it blocks ~30 s, and a call racing a close was
   observed bringing the store back alive. ``env_was_open`` therefore
@@ -50,22 +48,19 @@ mirrored in this module's contract fixture):
   can leave the kernel alive / let it come back** → ``close_store``
   verifies the kernel process is gone (only for a store THIS client
   opened) and retries the close, bounded.
-- The first page after open is an extension
-  ``chrome-extension://…/contentPage/check.html`` store-check tab;
-  with ``isOpenMallIndex:true`` the store page opens beside it →
-  ``after_open`` waits for the first http(s) page and focuses it (the
-  mux's startup cleanup keeps it as the env's last page).
-- Kernels live under ``%LOCALAPPDATA%\\zhanfubrowser\\kernalv5\\
-  Core\\<ver>``; the list rows carry NO kernel field, so a
-  non-Chromium kernel is refused at open by the engine's CDP identity
-  check (UNSUPPORTED_KERNEL), like HubStudio.
+- The first page after open is an extension check.html store-check
+  tab; the store page opens beside it → ``after_open``
+  (:mod:`app.browser.adapters.zhanfu_cdp`) waits for it and focuses
+  it.
+- Kernels live under ``%LOCALAPPDATA%\\zhanfubrowser``; the list
+  rows carry NO kernel field, so a non-Chromium kernel is refused at
+  open by the engine's CDP identity check, like HubStudio.
 - No plan/API gate was observed (a plain member account lists and
   opens): the API is on by default.
 
-R8, known issue (not detected, not auto-resolved): the client is a
-single login per process; if it is signed into ANOTHER account behind
-our back, bound stores fail with STORE_NOT_FOUND (the ``mall_id`` no
-longer exists for that login). One account per machine.
+R8, known issue (not detected): if the client is signed into
+ANOTHER account behind our back, bound stores fail with
+STORE_NOT_FOUND (the ``mall_id`` no longer exists for that login).
 """
 
 from __future__ import annotations
@@ -475,17 +470,21 @@ class ZhanfuClient(LocalApiClient):
            retry with the other flag, persisted when it works. A
            failure WITH the counter (「还有N次将锁定」) is a real
            wrong password: no retry, whatever flag;
-        4. a wrong-credentials failure (counter shape, or both flags)
-           is PERSISTED against the saved pair's hash — later flows
-           refuse until the pair is re-saved or a sign-in we did not
-           do is observed;
+        4. ANY well-formed vendor refusal (a Login answer with a
+           msg — wrong credentials, an account lock, an unknown
+           shape) is PERSISTED against the saved pair's key: later
+           flows refuse until the pair is re-saved or a sign-in we
+           did not do is observed. Only transport failures (no JSON,
+           a malformed answer) stay unpersisted;
         5. success is decided by the API (a list that answers
            ``data``), never assumed from the Login response.
         """
         if await self.is_logged_in():
             self._login_state.record_signed_in()
             return
-        creds = login.creds_hash(self._login_username, self._login_password)
+        creds = self._login_state.creds_key(
+            self._login_username, self._login_password
+        )
         refusal = self._login_state.refuse_auto_login(creds)
         if refusal == 'wrong-credentials':
             msg = self._login_state.wrong_credentials_msg()
@@ -498,7 +497,7 @@ class ZhanfuClient(LocalApiClient):
             raise LoginRequired(_KICK_HINT)
         if not (self._login_username and self._login_password):
             raise LoginRequired(_NO_CREDENTIALS_HINT)
-        user = login.user_hash(self._login_username)
+        user = self._login_state.user_key(self._login_username)
         isboss = self._login_state.isboss(user)
         ok, msg = await self._login_action(isboss)
         if (
@@ -511,12 +510,19 @@ class ZhanfuClient(LocalApiClient):
             if ok:
                 self._login_state.record_isboss(not isboss, user)
         if not ok:
-            if login.is_wrong_credentials(msg):
+            if msg:
+                # ANY well-formed vendor refusal (a msg came back)
+                # persists against the saved pair: an unknown shape
+                # (e.g. an account-locked message) must not be retried
+                # on every task start — only re-saving the account or
+                # a sign-in we did not do re-enables an attempt.
                 self._login_state.record_wrong_credentials(creds, msg)
                 raise LoginRequired(
                     f'站斧自动登录失败：{msg}。{_WRONG_CREDENTIALS_HINT}'
                 )
-            raise LoginRequired(f'{_AUTO_LOGIN_FAILED_PREFIX}（{msg}）')
+            # A transport failure (no JSON / ret!=200): retrying later
+            # is safe — nothing was refused.
+            raise LoginRequired(_AUTO_LOGIN_FAILED_PREFIX)
         # Decided by the API, never assumed from the Login response.
         if not await self.is_logged_in():
             raise LoginRequired(_AUTO_LOGIN_FAILED_PREFIX)
@@ -543,10 +549,10 @@ class ZhanfuClient(LocalApiClient):
             ),
         )
         if not isinstance(payload, dict):
-            return False, 'no JSON answer'
+            return False, ''  # transport-shaped: never persisted
         ro = payload.get('returnObj')
         if not isinstance(ro, dict):
-            return False, f'ret={payload.get("ret")}'
+            return False, ''  # a malformed answer, not a refusal
         return bool(ro.get('success')), str(ro.get('msg') or '')
 
     async def env_was_open(self, ref: str) -> bool:
@@ -717,9 +723,8 @@ def make_client(browser_config: dict) -> ZhanfuClient:
 # One login per machine (R8): the client is a single login per
 # process (the official Login action switches accounts and closes
 # every open store). The stored account + password auto-log-in an
-# expired session through the official Login action (the BitBrowser
-# design); a member (员工) account sees only the stores the boss
-# authorized to it.
+# expired session (the BitBrowser design); a member (员工) account
+# sees only the stores the boss authorized to it.
 ZHANFU_VENDOR = BrowserVendorSpec(
     key='zhanfu',
     display_name_en='Zhanfu',
