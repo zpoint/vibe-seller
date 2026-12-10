@@ -618,6 +618,50 @@ def test_every_index_installs_chromium_and_the_cli(tmp_path, flags):
 
 
 @pytest.mark.unit
+def test_root_install_deps_writes_no_bytecode_into_the_venv(tmp_path):
+    """`install-deps` runs as root: Python writing __pycache__ then
+    would leave root-owned files the user's upgrade cannot replace."""
+    log = tmp_path / 'pw.log'
+    pw = (
+        '#!/bin/bash\n'
+        'echo "$*|${PYTHONDONTWRITEBYTECODE:-}" >> "$PW_LOG"\n'
+        '[[ "$*" == *--dry-run* ]] || exit 0\n'
+    )
+    result = _run_sourced(
+        tmp_path,
+        'OS=linux; _apt() { return 1; }; is_root() { return 0; }; '
+        'PLAYWRIGHT_DOWNLOAD_HOST=x; _install_playwright_chromium playwright',
+        fakes=[('playwright', pw)],
+        env={'PW_LOG': str(log)},
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    calls = log.read_text(encoding='utf-8').splitlines()
+    assert 'install-deps chromium|1' in calls, calls
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize('foreign,reclaimed', [('', False), ('x', True)])
+def test_a_venv_with_root_owned_files_is_handed_back(
+    tmp_path, foreign, reclaimed
+):
+    """An install a previous install.sh left with root-owned files gets
+    them back, so `uv tool install` can replace the venv."""
+    tools = tmp_path / 'tools'
+    (tools / 'vibe-seller').mkdir(parents=True)
+    result = _run_sourced(
+        tmp_path,
+        'is_root() { return 1; }; _reclaim_tool_dir',
+        fakes=[
+            ('uv', f'#!/bin/sh\necho "{tools}"\n'),
+            ('find', f'#!/bin/sh\n[ -n "{foreign}" ] && echo "$1/x"\nexit 0\n'),
+            ('sudo', '#!/bin/sh\necho "SUDO $*"\n'),
+        ],
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert ('SUDO env chown -R' in result.stdout) is reclaimed, result.stdout
+
+
+@pytest.mark.unit
 def test_install_claude_never_reports_a_cli_that_does_not_run(tmp_path):
     result = _run_install_claude(tmp_path, FAKE_INSTALL_BROKEN='1')
     out = result.stdout + result.stderr

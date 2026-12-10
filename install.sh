@@ -999,7 +999,10 @@ _install_playwright_chromium() {
         if _apt && ! ldconfig -p 2>/dev/null | grep -q 'libatomic\.so\.1'; then
             _pkg_install libatomic1
         fi
-        _sudo "$pw" install-deps chromium
+        # As root, Python would write root-owned __pycache__ into the
+        # user's tool venv, and `vibe-seller upgrade` (as the user)
+        # could then never replace it.
+        _sudo env PYTHONDONTWRITEBYTECODE=1 "$pw" install-deps chromium
     fi
     if [ -n "${PLAYWRIGHT_DOWNLOAD_HOST:-}" ]; then
         _info "Downloading Chromium from $PLAYWRIGHT_DOWNLOAD_HOST" \
@@ -1029,6 +1032,20 @@ _install_playwright_chromium() {
 # the built frontend so the web UI works without a clone. Then
 # downloads the Playwright Chromium binary (which ships separately
 # from the Python package). Skipped if --dev is set.
+# On Linux, an earlier install.sh ran `sudo playwright install-deps`
+# with bytecode on, leaving root-owned __pycache__ in the tool venv;
+# `uv tool install` then fails "Permission denied". Hand them back.
+_reclaim_tool_dir() {
+    local dir
+    dir="$(uv tool dir 2>/dev/null)/vibe-seller"
+    if [ -d "$dir" ] && ! is_root \
+        && [ -n "$(find "$dir" ! -user "$(id -u)" -print -quit 2>/dev/null)" ]
+    then
+        _info "Returning root-owned files in $dir to $(id -un)"
+        _sudo chown -R "$(id -u):$(id -g)" "$dir"
+    fi
+}
+
 # After `uv tool install`: the claude CLI to install is the one the
 # installed release was built and tested with (its bundle manifest).
 _install_bundled_claude() {
@@ -1079,6 +1096,7 @@ _install_via_pip() {
         install_node
     fi
     fix_npm_permissions
+    _reclaim_tool_dir
 
     # Compose `uv tool install` args from --test-pypi / --version.
     # TestPyPI only hosts our project — pull dependencies (FastAPI,
