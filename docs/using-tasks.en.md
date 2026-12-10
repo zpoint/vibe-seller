@@ -41,7 +41,7 @@ last row) and the task belongs to no store. The difference:
 |---|---|---|
 | **Browser** | That store's Ziniao (or other anti-detect browser) or Chrome, already logged in | A generic Chrome not logged in to any store |
 | **Can it open the seller center?** | Yes, directly | Not by itself; when it needs to, it sends sub-tasks in (see below) |
-| **What the AI reads** | That store's notes, plus the [knowledge](knowledge.en.md#three-layers-of-knowledge) all stores share; never another store's notes | The knowledge all stores share |
+| **What the AI reads** | That store's notes, plus the [knowledge](knowledge.en.md#whats-on-the-page) all stores share; never another store's notes | The knowledge all stores share |
 | **Good for** | One store's work: ad tuning, report exports, listing products | Work across stores: check every store, combine their numbers; or public web lookups only (search, parcel tracking) |
 
 An All Stores task can't open a seller center, but it **can** read and send
@@ -160,9 +160,9 @@ you, the message takes effect right away.
   under that turn's answer, with a preview and a download. Everything else the
   task produced is folded into the **N files the AI made while working** line
   at the bottom: open it for the list, or download them all as a ZIP;
-- **Run data** — a store task's important reports and exports are saved to
-  that store's **Run Data**, which you can always find on the
-  [Knowledge](knowledge.en.md#run-data) page; deleting the task doesn't remove
+- **Task Files** — a store task's important reports and exports are saved to
+  that store's **Task Files**, which you can always find on the
+  [Knowledge](knowledge.en.md#task-files) page; deleting the task doesn't remove
   them;
 - **Keep talking** — you can still message a finished task; see the next
   section.

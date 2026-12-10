@@ -76,20 +76,13 @@ Write anything, in plain language: which SKU is a new launch, what ACOS it takes
 before it needs touching, what not to do in the week before a big sale. The AI
 reads and applies it as part of its own judgement — there's no format to fit.
 
-![The store's notes.md: one rule about a new launch, plus margin and acos_no_lower](images/example-ads-notes_en.png)
+![The store's notes.md: one rule about a new launch, plus the store's margin and bid-cut standard](images/example-ads-notes_en.png)
 
-The same file has a second use: a few `key: value` lines that override the
-built-in defaults the server checks per store. The two you'll use most:
-
-| Key | Default | What it governs |
-|---|---|---|
-| `acos_no_lower` | 25 | don't propose bid cuts on rows whose ACOS is under this |
-| `margin` | 25 | your store's margin; the AI derives target ACOS and cut-off lines from it |
-
-Those lines have to be in the store's **top-level `notes.md`**, one entry per
-line — a key buried in a sentence doesn't count. All keys and their rules:
-[Store notes and parameter overrides](knowledge.md#store-notes-and-parameter-overrides).
-Where the notes and this task's description disagree, the description wins.
+Standing standards such as your margin, or the ACOS under which bids aren't
+lowered, are a sentence too; or tell the AI in a task that it's the store's
+standard from now on, and it records it here for you. For the defaults, see
+[A store's ad standards](knowledge.en.md#a-stores-ad-standards). Where the notes
+and this task's description disagree, the description wins.
 
 ## What you get when it finishes
 

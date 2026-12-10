@@ -107,10 +107,10 @@ the AI in words and letting it file things.
   Amazon, Noon and others are built in (view-only); ones you write or import
   are yours to edit.
 
-Files a task downloads (reports, statements) are **Run Data**, kept by store
-and month, separate from the knowledge. What the AI learns while working goes
+Files a task downloads (reports, statements) go to the store's **Task Files**,
+kept by month, separate from the knowledge. What the AI learns while working goes
 into the files above, so the next run starts with that experience. Where the
-files are and how to write a skill: [Knowledge & Skills](knowledge.en.md#three-layers-of-knowledge).
+files are and how to write a skill: [Knowledge & Skills](knowledge.en.md#whats-on-the-page).
 
 ## Integrations
 
