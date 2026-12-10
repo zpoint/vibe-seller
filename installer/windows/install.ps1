@@ -23,10 +23,16 @@ $ErrorActionPreference = 'Stop'
 # 700 MB download.
 $ProgressPreference = 'SilentlyContinue'
 $repo = 'zpoint/vibe-seller'
-$mirror = 'https://dl.vibe-sellers.com'
+# VIBE_SELLER_MIRROR: another mirror base, or 'off' (as in the app);
+# VIBE_SELLER_GITHUB_API: another GitHub API base (tests).
+$mirror = if ($env:VIBE_SELLER_MIRROR) { $env:VIBE_SELLER_MIRROR.TrimEnd('/') } else { 'https://dl.vibe-sellers.com' }
+$githubApi = if ($env:VIBE_SELLER_GITHUB_API) { $env:VIBE_SELLER_GITHUB_API.TrimEnd('/') } else { 'https://api.github.com' }
+$useMirror = $mirror -notin @('off', '0', 'false', 'no')
 
 function Get-Release([string]$endpoint) {
-  foreach ($base in @("$mirror/api", "https://api.github.com/repos/$repo")) {
+  $bases = @("$githubApi/repos/$repo")
+  if ($useMirror) { $bases = @("$mirror/api") + $bases }
+  foreach ($base in $bases) {
     try { return Invoke-RestMethod -TimeoutSec 30 "$base/$endpoint" }
     catch { Write-Host "  ($base unavailable, trying the next source)" }
   }
@@ -51,7 +57,8 @@ if (-not $asset) {
 
 $out = Join-Path $env:TEMP 'VibeSeller-Setup.exe'
 Write-Host "Downloading $($asset.name) ($label)..."
-$sources = @("$mirror/release/$($rel.tag_name)/$($asset.name)", $asset.browser_download_url)
+$sources = @($asset.browser_download_url)
+if ($useMirror) { $sources = @("$mirror/release/$($rel.tag_name)/$($asset.name)") + $sources }
 $done = $false
 foreach ($src in $sources) {
   try {

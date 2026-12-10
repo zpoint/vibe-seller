@@ -641,6 +641,15 @@ source off; `tests/conftest.py` sets it. Release workflows copy the Windows
 assets to R2 with `scripts/r2_publish.sh` (keeps the newest 5 stable
 releases; a missing secret skips the copy, never the release).
 
+**Tested in CI**: `tests/integration/test_upstream_paths.py` runs every path
+above — knowledge and skills sync, AI presets, vision catalog, PyPI version
+check, release notes, the CLI's upgrade list, the Windows update check plus
+the installer download, and `install.ps1` on a real PowerShell — against two
+local servers laid out like the origin and like the mirror, in four states:
+both up, mirror unreachable, origin refusing with 403, both down. Each path
+must succeed from whichever source is up, and fail (never hang, never claim
+success) when both are down.
+
 ## Database
 
 SQLite with async access via `aiosqlite`. Tables auto-created on startup via `Base.metadata.create_all`. No Alembic migrations — schema managed directly by SQLAlchemy model definitions.
