@@ -27,16 +27,15 @@ mirrored in this module's contract fixture):
   ``returnObj.success`` is the verdict. Types are strict: the
   ``mall_id`` rides as a STRING.
 - Logged out: ``GetBrowserList`` answers ``success:true`` with
-  ``data: null`` (vs ``data: {total: 0, ...}`` for a member account
-  authorised for no store). ``OpenBrowser`` deceptively answers
-  ``true`` even logged out or for a bogus id — the webdriver poll
-  decides.
+  ``data: null`` (vs ``data: {total: 0, ...}`` for a member with no
+  authorised store); ``OpenBrowser`` deceptively answers ``true``
+  even logged out — the webdriver poll decides.
 - Open is two-step: ``OpenBrowser`` (attach-or-spawn; reopening an
   open store answers the SAME ``WebDriverPort`` — the ATTACH
-  contract), then poll ``GetBrowserWebDriver`` until it carries
-  ``WebDriverPort`` (the kernel's CDP port, Chromium — verified). A
-  store that never comes up keeps answering ``success:false
-  超时未获取到`` → bounded retries, then STORE_NOT_FOUND.
+  contract), then poll ``GetBrowserWebDriver`` until it carries the
+  kernel's CDP port (Chromium). A store that never comes up keeps
+  answering ``success:false 超时未获取到`` → bounded retries, then
+  STORE_NOT_FOUND.
 - **``GetBrowserWebDriver`` must never be a state probe**: on a
   settled-closed store it blocks ~30 s, and a call racing a close was
   observed bringing the store back alive. ``env_was_open`` therefore
@@ -143,22 +142,6 @@ STORE_NOT_FOUND_TEXT = (
     '当前登录账号的可授权范围内。/ Zhanfu does not know this store, '
     'or it never came up: deleted, or not visible to the signed-in '
     'account.'
-)
-
-# Auto-login hints (zh, the BitBrowser message convention).
-_NO_CREDENTIALS_HINT = (
-    '站斧未登录且没有保存的账号密码。请在设置里填写站斧账号和密码，'
-    '或在站斧客户端里手动登录'
-)
-_KICK_HINT = (
-    '这个站斧账号可能已在另一台电脑登录，本机自动登录已暂停。请在站斧'
-    '客户端里重新登录（或确认只在一台电脑上使用），然后重试'
-)
-_WRONG_CREDENTIALS_HINT = (
-    '站斧账号或密码不对，请在设置里重新填写（保存后只会再自动登录一次）'
-)
-_AUTO_LOGIN_FAILED_PREFIX = (
-    '站斧自动登录没有成功，请手动打开站斧客户端登录一次，然后重试任务'
 )
 
 # ── the client ───────────────────────────────────────────────────────
@@ -458,26 +441,19 @@ class ZhanfuClient(LocalApiClient):
         API is the login surface — R2). The ONE place auto-login runs:
 
         1. already signed in → return (and lift every refusal);
-        2. classify the refusal first — the SAVED credentials already
-           failed a real Login (keyed by their hash), a suspected
-           device conflict, or our own auto-login < 15 min ago
-           (ping-pong) → LOGIN_REQUIRED with the matching hint, never
-           a loop and never a fifth burned lockout try;
+        2. classify the refusal first (the saved pair already failed,
+           a device conflict, ping-pong) → LOGIN_REQUIRED, never a
+           loop and never a fifth burned lockout try;
         3. otherwise ONE ``Login`` attempt with the persisted isboss
-           flag (员工 default). A failure WITHOUT the lockout counter
-           may be a wrong FLAG (recorded live: the same
-           「用户名或密码错误」 as a wrong password) → exactly one
-           retry with the other flag, persisted when it works. A
-           failure WITH the counter (「还有N次将锁定」) is a real
-           wrong password: no retry, whatever flag;
-        4. ANY well-formed vendor refusal (a Login answer with a
-           msg — wrong credentials, an account lock, an unknown
-           shape) is PERSISTED against the saved pair's key: later
-           flows refuse until the pair is re-saved or a sign-in we
-           did not do is observed. Only transport failures (no JSON,
-           a malformed answer) stay unpersisted;
-        5. success is decided by the API (a list that answers
-           ``data``), never assumed from the Login response.
+           flag; a no-counter wrong-creds failure may be a wrong FLAG
+           → exactly one flip (persisted when it works), a counter
+           shape never retries;
+        4. ANY well-formed refusal is PERSISTED against the saved
+           pair (only transport failures stay unpersisted), and the
+           hint follows the msg's SHAPE — the wrong-credentials marks
+           get the re-enter advice, anything else (a rate limit, a
+           lock) the neutral auto-login-paused advice;
+        5. success is decided by the API, never assumed.
         """
         if await self.is_logged_in():
             self._login_state.record_signed_in()
@@ -487,16 +463,18 @@ class ZhanfuClient(LocalApiClient):
         )
         refusal = self._login_state.refuse_auto_login(creds)
         if refusal == 'wrong-credentials':
-            msg = self._login_state.wrong_credentials_msg()
-            hint = _WRONG_CREDENTIALS_HINT
-            if msg:
-                hint = f'站斧自动登录失败：{msg}。{hint}'
-            raise LoginRequired(hint)
+            # The recorded msg decides the fix hint (wrong-credentials
+            # shape vs a neutral rate-limit/lock reply).
+            raise LoginRequired(
+                login.compose_login_failure(
+                    self._login_state.wrong_credentials_msg()
+                )
+            )
         if refusal is not None:  # kick or ping-pong — never loop
             self._login_state.record_kick()
-            raise LoginRequired(_KICK_HINT)
+            raise LoginRequired(login.KICK_HINT)
         if not (self._login_username and self._login_password):
-            raise LoginRequired(_NO_CREDENTIALS_HINT)
+            raise LoginRequired(login.NO_CREDENTIALS_HINT)
         user = self._login_state.user_key(self._login_username)
         isboss = self._login_state.isboss(user)
         ok, msg = await self._login_action(isboss)
@@ -517,15 +495,13 @@ class ZhanfuClient(LocalApiClient):
                 # on every task start — only re-saving the account or
                 # a sign-in we did not do re-enables an attempt.
                 self._login_state.record_wrong_credentials(creds, msg)
-                raise LoginRequired(
-                    f'站斧自动登录失败：{msg}。{_WRONG_CREDENTIALS_HINT}'
-                )
+                raise LoginRequired(login.compose_login_failure(msg))
             # A transport failure (no JSON / ret!=200): retrying later
             # is safe — nothing was refused.
-            raise LoginRequired(_AUTO_LOGIN_FAILED_PREFIX)
+            raise LoginRequired(login.AUTO_LOGIN_FAILED_PREFIX)
         # Decided by the API, never assumed from the Login response.
         if not await self.is_logged_in():
-            raise LoginRequired(_AUTO_LOGIN_FAILED_PREFIX)
+            raise LoginRequired(login.AUTO_LOGIN_FAILED_PREFIX)
         self._login_state.record_auto_login()
         self._login_state.record_signed_in()
 

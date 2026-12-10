@@ -105,6 +105,7 @@ The username and password are stored in your local `~/.vibe-seller/data/vibe_sel
 | The store's Zhanfu client is not signed in. Open the Zhanfu client on this machine and sign in, then click Retry. | Same, in the task view. |
 | 站斧未登录且没有保存的账号密码。请在设置里填写站斧账号和密码，或在站斧客户端里手动登录 | Save the account and password as above, or sign in by hand once. |
 | 站斧账号或密码不对，请在设置里重新填写（保存后只会再自动登录一次） | Wrong password (the message carries Zhanfu's own error text, e.g. 「还有4次将锁定」). Re-enter the account and password; only one more attempt is made per save, to avoid the lockout. |
+| 自动登录已暂停：在站斧客户端里登录一次，或重新保存站斧账号后会再试一次。 | Zhanfu refused the auto sign-in (its own text rides along, e.g. a rate limit or an account lock). Sign in by hand once, or re-save the account. |
 | 这个站斧账号可能已在另一台电脑登录，本机自动登录已暂停。请在站斧客户端里重新登录（或确认只在一台电脑上使用），然后重试 | Use the account on one computer only, then sign in by hand once. |
 | 站斧自动登录没有成功，请手动打开站斧客户端登录一次，然后重试任务 | Sign in by hand once, then retry the task. |
 | Couldn't start the Zhanfu client — open it manually (or check it's installed), then click Refresh. | Open the client by hand, or save the correct client path. |

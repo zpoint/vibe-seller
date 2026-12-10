@@ -785,6 +785,112 @@ def test_login_state_keys_are_salted_per_file(tmp_path):
     assert a.isboss(a.user_key('someone-else')) is False
 
 
+async def test_a_rate_limit_refusal_gets_the_neutral_hint(tmp_path):
+    """A non-wrong-credentials refusal (the live-recorded rate limit
+    「操作频繁」) must NOT claim the account or password is wrong — it
+    gets the neutral auto-login-paused advice."""
+    calls: list = []
+
+    async def _root(request):
+        body = await request.json()
+        action = body['action']
+        if action == 'GetBrowserList':
+            return 200, _answer(
+                'GetBrowserList',
+                {
+                    'success': True,
+                    'data': None,
+                    'msg': '',
+                },
+            )
+        if action == 'Login':
+            calls.append(json.loads(body['args']))
+            return 200, _answer(
+                'Login',
+                {
+                    'success': False,
+                    'msg': 'Login failed操作频繁，请稍后再试。',
+                },
+            )
+        return 200, _answer(action, True)
+
+    server = await _serve({('POST', '/'): _root})
+    client = _client(server.port, **_creds())
+    client._login_state = login.LoginState(tmp_path / 'login-state.json')
+    with pytest.raises(LoginRequired) as exc:
+        await client.ensure_logged_in()
+    text = str(exc.value)
+    assert '站斧拒绝了自动登录：Login failed操作频繁，请稍后再试' in text
+    assert '自动登录已暂停' in text
+    assert '账号或密码不对' not in text  # the account may be fine
+    assert '。。' not in text  # the trailing 。 was stripped
+    assert len(calls) == 1  # no flag flip on a non-credentials shape
+
+
+async def test_the_persisted_refusal_reuses_the_shape_correct_hint(
+    tmp_path,
+):
+    """A later flow on the SAME saved pair shows the recorded msg with
+    the hint its SHAPE dictates (wrong-creds vs neutral)."""
+    state = login.LoginState(tmp_path / 'login-state.json')
+    # A recorded wrong-credentials refusal → the re-enter advice.
+    state.record_wrong_credentials(
+        state.creds_key('demo-member', 'demo-pass'),
+        'Login failed您已输入密码错误1次，还有4次将锁定。',
+    )
+    client = _client(zhanfu_username='demo-member', zhanfu_password='demo-pass')
+    _clients.remove(client)  # not backed by a server
+
+    async def _logged_out():
+        return False
+
+    client.is_logged_in = _logged_out
+    client._login_state = state
+    with pytest.raises(LoginRequired) as exc:
+        await client.ensure_logged_in()
+    text = str(exc.value)
+    assert '站斧自动登录失败' in text
+    assert '站斧账号或密码不对' in text
+    # A recorded rate-limit refusal on the same pair → the neutral
+    # advice (the pair was NOT proven wrong).
+    state.record_wrong_credentials(
+        state.creds_key('demo-member', 'demo-pass'),
+        'Login failed操作频繁，请稍后再试。',
+    )
+    client2 = _client(
+        zhanfu_username='demo-member', zhanfu_password='demo-pass'
+    )
+    _clients.remove(client2)
+    client2.is_logged_in = _logged_out
+    client2._login_state = state
+    with pytest.raises(LoginRequired) as exc2:
+        await client2.ensure_logged_in()
+    text2 = str(exc2.value)
+    assert '站斧拒绝了自动登录' in text2
+    assert '账号或密码不对' not in text2
+    # No recorded msg → the plain sign-in-by-hand prefix.
+    state.record_wrong_credentials(
+        state.creds_key('demo-member', 'demo-pass'), ''
+    )
+    client3 = _client(
+        zhanfu_username='demo-member', zhanfu_password='demo-pass'
+    )
+    _clients.remove(client3)
+    client3.is_logged_in = _logged_out
+    client3._login_state = state
+    with pytest.raises(LoginRequired, match='站斧自动登录没有成功'):
+        await client3.ensure_logged_in()
+
+
+def test_compose_login_failure_strips_trailing_punctuation():
+    out = login.compose_login_failure('Login failed操作频繁，请稍后再试。')
+    assert '请稍后再试。自动登录已暂停' in out
+    assert '。。' not in out
+    out2 = login.compose_login_failure('Login failed密码错误!')
+    assert '密码错误!。' not in out2
+    assert '密码错误。站斧账号或密码不对' in out2
+
+
 async def test_a_kick_ping_pong_refuses_with_the_hint(tmp_path):
     """Our own auto-login < 15 min ago + logged out again = a device
     conflict — refuse, never loop."""

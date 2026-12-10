@@ -14,7 +14,7 @@ import re
 
 import pytest
 
-from app.browser.adapters import zhanfu as zf
+from app.browser.adapters import zhanfu as zf, zhanfu_login as zf_login
 
 pytestmark = pytest.mark.unit
 
@@ -63,11 +63,16 @@ def _locale_values(locale: str) -> list[str]:
 
 
 def _constant_values() -> list[str]:
-    return [
-        value
-        for key, value in vars(zf).items()
-        if isinstance(value, str) and key.isupper()
-    ]
+    # The adapter's message constants live in zhanfu.py and in its
+    # login-policy module (zhanfu_login.py) — both are walked.
+    out = []
+    for module in (zf, zf_login):
+        out += [
+            value
+            for key, value in vars(module).items()
+            if isinstance(value, str) and key.isupper()
+        ]
+    return out
 
 
 def _sources(locale: str) -> list[str]:

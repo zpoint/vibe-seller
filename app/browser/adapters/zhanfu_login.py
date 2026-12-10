@@ -63,6 +63,50 @@ WRONG_CREDENTIALS_MARKS = ('用户名或密码错误', '密码错误')
 LOCKOUT_COUNTER_MARKS = ('次将锁定',)
 
 
+# Auto-login hints (zh, the BitBrowser message convention). The
+# vendor's own msg rides along VERBATIM (never a credential) with its
+# trailing sentence punctuation stripped, so a composed hint never
+# shows 「。。」.
+NO_CREDENTIALS_HINT = (
+    '站斧未登录且没有保存的账号密码。请在设置里填写站斧账号和密码，'
+    '或在站斧客户端里手动登录'
+)
+KICK_HINT = (
+    '这个站斧账号可能已在另一台电脑登录，本机自动登录已暂停。请在站斧'
+    '客户端里重新登录（或确认只在一台电脑上使用），然后重试'
+)
+WRONG_CREDENTIALS_HINT = (
+    '站斧账号或密码不对，请在设置里重新填写（保存后只会再自动登录一次）'
+)
+#: A persisted refusal whose msg is NOT a wrong-credentials shape (a
+#: rate limit, an account lock, an unknown reply) — the account is not
+#: necessarily wrong, so the hint stays neutral.
+OTHER_REFUSAL_HINT = (
+    '站斧拒绝了自动登录：{msg}。自动登录已暂停：在站斧客户端里登录一次，'
+    '或重新保存站斧账号后会再试一次。'
+)
+AUTO_LOGIN_FAILED_PREFIX = (
+    '站斧自动登录没有成功，请手动打开站斧客户端登录一次，然后重试任务'
+)
+
+
+def compose_login_failure(msg: str) -> str:
+    """A persisted Login refusal → the user-facing hint.
+
+    The fix hint after the vendor's msg is picked by the msg's SHAPE:
+    the wrong-credentials marks get the re-enter-the-account advice;
+    anything else (a rate limit 「操作频繁」, an account lock, an
+    unknown reply) gets the neutral auto-login-paused advice — telling
+    a rate-limited user their password is wrong would send them
+    re-saving a correct account."""
+    clean = msg.rstrip('。．.!！?？ \t')
+    if not clean:
+        return AUTO_LOGIN_FAILED_PREFIX
+    if is_wrong_credentials(clean):
+        return f'站斧自动登录失败：{clean}。{WRONG_CREDENTIALS_HINT}'
+    return OTHER_REFUSAL_HINT.format(msg=clean)
+
+
 def is_wrong_credentials(msg: str) -> bool:
     """Whether a Login failure msg says the credentials (or the
     isboss flag) were wrong — the only failure a flag flip or a
