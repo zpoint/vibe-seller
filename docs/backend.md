@@ -54,10 +54,11 @@ Python FastAPI backend serving the REST API, managing browser sessions, and exec
 | `attachment_markdown.py` | The ONE encoding for a user's attachments inside a transcript user message: `![name](url)` per file after the text, which the UI's `MessageBubble` / `TaskStartCard` render as thumbnails (an image) or an extension chip (any other file, `lib/attachmentKind`). Shared by chat sends (`POST /api/tasks/{id}/messages`, promoted staged files) and a task's opening message: `opening_attachments()` supplies the task's create-time `task_attachments` when the agent backend persists the opening prompt at launch (`_PersistMixin._persist_opening_prompt`, best-effort — a lookup error saves the bare prompt). Only the first user message carries them; when the run's model cannot see images a `notice` follows it (`ai/unseen_images.py`). The agent gets the files' absolute paths separately (`uploaded_files_note` / `Attached file:` lines). |
 | `text_utils.py` | Surrogate-safe text: `SafeStr` (request fields), `SafeText` (DB columns), `sanitize_text` (file writes). Agent text can carry a lone surrogate that no UTF-8 encode accepts — see [Lone surrogates](#lone-surrogates-in-agent-text). |
 | `platform.py` | Cross-platform abstractions (Windows/macOS/Linux) — psutil-based process management (`kill_process`, `find_processes_by_pattern`, `reap_task_agents`, `collect_agent_descendants`), venv path helpers (`Scripts/` vs `bin/`, `venv_python`, `venv_executable`), `prepend_to_path` (uses `os.pathsep`), `safe_chmod` (no-op on Windows). Centralises every platform difference so the rest of the code stays platform-agnostic. See [Cross-platform support](subsystems.md#cross-platform-support-native-windows). |
-| `claude_cli_install.py` | Makes sure the project-local Claude Code CLI (`<VIBE_HOME>/node_modules/.bin/claude`) actually runs after npm installs it: newer npm skips the package's `postinstall` (`install.cjs`, which puts the native binary in place) yet exits 0, so `finish()` runs that step when `claude --version` fails and reports a CLI that still does not run instead of passing it. Used by `vibe-seller upgrade`; `install.sh` applies the same rule. |
+| `claude_cli_install.py` | Makes sure the project-local Claude Code CLI (`<VIBE_HOME>/node_modules/.bin/claude`) actually runs after npm installs it: newer npm skips the package's `postinstall` (`install.cjs`, which puts the native binary in place) yet exits 0, so `finish()` runs that step when `claude --version` fails and reports a CLI that still does not run instead of passing it. Where the package comes from (`registries()` / `install()`): a registry the user configured (`npm_config_registry`) is the only one; otherwise npmjs and npmmirror (`registry.npmmirror.com`) are timed with one small read (`upstream.rank`), the install runs on the quicker one and is retried once on the other if it fails. One registry runs the command unchanged; `VIBE_SELLER_MIRROR=off` keeps npm's own choice. Used by `vibe-seller upgrade`; `install.sh` applies the same rules (`_claude_registries`). |
 | `system_proxy.py` | The network path a download takes, decided before it starts. git, uv, pip, npm and Playwright read only the `*_proxy` env vars, never the OS proxy a CN user switches on, and nothing asks whether an exported proxy still works. `decide_download_env(targets)` probes the exported proxy, then the OS one, against the download's hosts (HEAD on the origin; a 407, an untrusted certificate or any server answer counts as reached; a proxy's own 502/503/504 or a cut handshake does not) and returns a `Decision`: the env for a subprocess (the proxy that works, or every proxy var removed → direct), the same answer as `client_proxies` for urllib/httpx, and `describe()` for honest errors. Yes is cached 60 s, no 10 s; socks proxies are trusted unprobed; `file://` targets are not probed. `download_env()` is the unchecked translation; `urlopen()` is `urllib.request.urlopen` over the decided path; `pypi_target()`/`npm_target()` follow a configured mirror; `redact_proxy_url()` for logs. Used by the TickTick install, venv bootstrap, skill deps, the Claude CLI upgrade, Chromium's download and every auto-update hop ([subsystems § auto-update](subsystems.md#in-app-auto-update-background-download-click-to-apply)). |
 | `custom_mcp.py` / `custom_mcp_view.py` / `custom_mcp_probe.py` | Custom MCP servers an admin adds for every task (Settings → Integrations; routes `routers/custom_mcp.py`, guide [mcp-custom.md](mcp-custom.md)). `custom_mcp`: the ONE gate `normalize_server` (Claude Code exits on a single invalid `--mcp-config` entry — run at save AND on every launch), `parse_pasted` for vendor shapes (`derive_name` names a paste that carries none), `seal`/`unseal` (Fernet), `load_launch_servers` (enabled + still-valid rows; a failed read costs the servers, never the launch) and the system-prompt line. Each task launch writes them to its own owner-only `<task>/.system-prompt.custom-mcp.json`, passed as an extra `--mcp-config` in strict and global mode alike (`claude_backend_utils.task_mcp_flags`) — never into the shared workspace `.mcp.json` — and deletes it on the agent's `system/init` (the CLI reads `--mcp-config` once, before init). The workspace assistant does not get them. `custom_mcp_view`: masked display (header/env values, URL query/userinfo/key-like path segments, secret-looking args). `custom_mcp_probe`: the minimal client behind Save (a server is stored only once it connects) and the Test button (Streamable HTTP, legacy SSE, stdio). |
 | `url_redact.py` | URLs with their credentials masked: `mask_url` for display, and `RedactUrlFilter` on the `httpx` logger (installed in `main.py`) so a request URL's query values / userinfo never reach the log — webhook `?key=`, an MCP server's `?mcp_token=`. Paths are kept in logs (ids live there). |
+| `upstream.py` | Every read of the project's own published content (sync trees, catalogs, commit probe, release metadata, installer, PyPI version) races its sources — the `dl.vibe-sellers.com` Cloudflare mirror, the GitHub/PyPI origin, a mainland PyPI mirror — and takes the first complete answer. `get`/`stream` (httpx), `fetch`/`urlopen` (urllib), `fastest` (the installer), `at_commit` (sync at the probed commit). See [§ Upstream sources](#upstream-sources-upstreampy). |
 | `ticktick_mcp_install.py` | Settings → Dida365 → install the TickTick MCP (`POST /api/dida365/setup-mcp`): a shallow `git clone` + `uv venv` + `uv pip install`. Installed means `INSTALL_MARKER` exists (written last), so a half-done directory is redone, not reported. One 240 s budget for the whole click (under the frontend's 5-minute wait), per-step caps, git's own low-speed abort, the process tree killed on timeout (`taskkill /T` on Windows), downloads on the `system_proxy` decision, one install at a time, and a failure wipes the directory and says which network path was tried (`TickTickInstallError`, credentials redacted). |
 
 ### Shutdown cleanup — reaping task agents
@@ -604,6 +605,55 @@ All config in `config.py`. Key settings:
 | `SECRET_KEY` | Auto-generated | JWT signing key (env: `SECRET_KEY`) |
 | `LOG_LEVEL` | `INFO` | Python logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`). Use `./start.sh --dev` to set `DEBUG` + `AGENT_DEBUG=1` |
 | `CORS_ORIGINS` | frontend dev/prod + localhost URLs | The single source of the browser origins this server answers as CORS-allowed — used by `CORSMiddleware` in `main.py` AND by the hosted MCP endpoint's cross-site guard (`app/agent_mcp/router.py`), so the two can never disagree. |
+
+## Upstream sources (`upstream.py`)
+
+Everything the project publishes for a running install — the skills and
+knowledge trees, the provider-preset and vision catalogs, the commit probe,
+the release metadata and Windows installer, the PyPI version — is read
+through `app/upstream.py`. Each of those URLs has several sources, and a
+request **races** them:
+
+| Source | Serves |
+|---|---|
+| `dl.vibe-sellers.com` (`infra/cloudflare/dl`) | A Cloudflare Worker in front of this repo's raw files, GitHub API (asked with a token: no per-IP 60/h limit), release assets (from R2, else a 302 to GitHub) and the PyPI JSON. A cache only — nothing is pushed to it by hand. |
+| the origin | GitHub / PyPI, as before the mirror existed |
+| `mirrors.cloud.tencent.com` | PyPI's JSON only (a mainland mirror that keeps up) |
+
+The race: the source that won last time (per kind of URL) is asked first;
+if it has not delivered within `HEDGE_DELAY_S` (2 s) or fails, the next is
+asked too, and the first **complete** good body wins — a source that answers
+at once and then trickles loses (measured from mainland China, both
+Cloudflare and GitHub swing between fast and crawling within minutes). The
+GitHub API asks the mirror first, always. The Windows installer is instead
+downloaded from whichever source is fastest on a 1 MB probe, and resumed
+from the next if it drops; the sha256 check decides. When no extra source
+wins, the origin's own answer (or error) is the caller's.
+
+Skills and knowledge are downloaded **at the commit the probe returned**
+(`upstream.at_commit`), not `main`: the manifest and its files are one
+snapshot whatever any cache in between holds, and the recorded version is
+what is on disk.
+
+A URL no route covers (a test fake, any `*_URL` override, a third-party
+host) has one source, itself. `VIBE_SELLER_MIRROR=off` turns every extra
+source off; `tests/conftest.py` sets it. Release workflows copy the Windows
+assets to R2 with `scripts/r2_publish.sh` — one copy per channel, never
+shared: `release/<newest vX.Y.Z>/` for stable (older ones pruned; the
+Worker answers any release it does not hold with a 302 to GitHub's own
+download, so no installer bytes are relayed) and `release/nightly/`,
+overwritten by each nightly. A missing secret skips the copy, never the
+release.
+
+**Tested in CI**: `tests/integration/test_upstream_paths.py` runs every path
+above — knowledge and skills sync, AI presets, vision catalog, PyPI version
+check, release notes, the CLI's upgrade list, the Windows update check plus
+the installer download, and `install.ps1` on a real PowerShell — against two
+local servers laid out like the origin and like the mirror, in four states:
+both up, mirror unreachable, origin refusing with 403, both down, and the
+mirror answering an installer it does not hold with a redirect to GitHub. Each path
+must succeed from whichever source is up, and fail (never hang, never claim
+success) when both are down.
 
 ## Database
 

@@ -116,7 +116,7 @@ scratch.
 
 ## Install
 
-**🪟 Windows**: download [VibeSeller-Setup.exe](https://github.com/zpoint/vibe-seller/releases/latest),
+**🪟 Windows**: download [VibeSeller-Setup.exe](https://dl.vibe-sellers.com/VibeSeller-Setup.exe),
 double-click it, and when it's done your default browser opens
 <http://localhost:7777>. Later, click Vibe Seller in the Start menu, or go to
 that address in your browser yourself.
@@ -125,7 +125,7 @@ that address in your browser yourself.
 <http://localhost:7777> in your browser:
 
 ```bash
-curl -sSL https://raw.githubusercontent.com/zpoint/vibe-seller/main/install.sh | bash
+curl -sSL https://dl.vibe-sellers.com/install.sh | bash
 vibe-seller start
 ```
 

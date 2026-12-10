@@ -406,12 +406,19 @@ def test_every_chromium_install_goes_through_the_source_picker():
 # and a `.bin/claude` stub that answers only once the native binary is
 # in place (the marker install.cjs creates).
 _FAKE_NPM = """#!/bin/bash
+if [ "$1 $2 $3" = "config get registry" ]; then
+  echo "${FAKE_NPM_REGISTRY:-}"; exit 0
+fi
 prefix=""
+reg=""
 [ -n "$FAKE_NPM_ARGS" ] && echo "$*" > "$FAKE_NPM_ARGS"
+[ -n "$FAKE_NPM_LOG" ] && echo "$*" >> "$FAKE_NPM_LOG"
 while [ $# -gt 0 ]; do
   [ "$1" = --prefix ] && { prefix=$2; shift; }
+  [ "$1" = --registry ] && { reg=$2; shift; }
   shift
 done
+[ -n "$reg" ] && [ "$reg" = "$FAKE_NPM_FAIL_REGISTRY" ] && exit 1
 pkg="$prefix/node_modules/@anthropic-ai/claude-code"
 mkdir -p "$pkg" "$prefix/node_modules/.bin"
 echo '// install.cjs' > "$pkg/install.cjs"
@@ -1120,3 +1127,65 @@ def test_no_bare_sudo_package_installs():
     assert not bare, bare
     # Playwright's --with-deps calls sudo itself and loses the proxy.
     assert not [line for line in code if '--with-deps' in line]
+
+
+# ── Claude Code CLI: which npm registry ──────────────────────────────
+
+# `curl -w '%{time_total}'` as the registry probe sees it: npmmirror
+# answers in FAKE_T_CN seconds, the public registry in FAKE_T_PUB.
+_FAKE_REGISTRY_CURL = """#!/bin/bash
+for a in "$@"; do url=$a; done
+case "$url" in
+  *npmmirror*) printf '%s' "${FAKE_T_CN:-1}" ;;
+  *) printf '%s' "${FAKE_T_PUB:-1}" ;;
+esac
+"""
+
+
+def _run_with_registry(tmp_path, **env):
+    fake_bin = tmp_path / 'fakebin'
+    fake_bin.mkdir(exist_ok=True)
+    (fake_bin / 'curl').write_text(_FAKE_REGISTRY_CURL, encoding='utf-8')
+    (fake_bin / 'curl').chmod(0o755)
+    log = tmp_path / 'npm.log'
+    result = _run_install_claude(tmp_path, FAKE_NPM_LOG=str(log), **env)
+    calls = log.read_text(encoding='utf-8').splitlines() if log.exists() else []
+    return result, calls
+
+
+@pytest.mark.unit
+def test_a_registry_the_user_chose_is_the_only_one(tmp_path):
+    result, calls = _run_with_registry(
+        tmp_path, FAKE_NPM_REGISTRY='https://npm.example.com/'
+    )
+    assert 'RC=0' in result.stdout, result.stderr
+    assert len(calls) == 1 and '--registry' not in calls[0]
+
+
+@pytest.mark.unit
+def test_the_quicker_registry_is_installed_from(tmp_path):
+    result, calls = _run_with_registry(
+        tmp_path,
+        FAKE_NPM_REGISTRY='https://registry.npmjs.org/',
+        FAKE_T_CN='0.2',
+        FAKE_T_PUB='3.5',
+    )
+    assert 'RC=0' in result.stdout, result.stderr
+    assert len(calls) == 1
+    assert '--registry https://registry.npmmirror.com/' in calls[0]
+
+
+@pytest.mark.unit
+def test_a_failed_registry_hands_over_to_the_other(tmp_path):
+    result, calls = _run_with_registry(
+        tmp_path,
+        FAKE_NPM_REGISTRY='https://registry.npmjs.org/',
+        FAKE_T_CN='3.5',
+        FAKE_T_PUB='0.2',
+        FAKE_NPM_FAIL_REGISTRY='https://registry.npmjs.org/',
+    )
+    assert 'RC=0' in result.stdout, result.stderr
+    assert [c.split('--registry ')[1].split()[0] for c in calls] == [
+        'https://registry.npmjs.org/',
+        'https://registry.npmmirror.com/',
+    ]

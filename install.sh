@@ -10,7 +10,7 @@ set -euo pipefail
 #      Playwright Chromium binary. The wheel ships the built frontend
 #      so you get a working web UI with no clone.
 #
-#        curl -sSL https://raw.githubusercontent.com/zpoint/vibe-seller/main/install.sh | bash
+#        curl -sSL https://dl.vibe-sellers.com/install.sh | bash
 #
 #   2. --dev (contributors) — clones the repo, installs system deps,
 #      creates the venv, runs `uv pip install -e .`, sets up Playwright,
@@ -18,7 +18,7 @@ set -euo pipefail
 #      repo is cloned to $VIBE_SELLER_HOME (default ~/vibe-seller) and
 #      this script is re-executed from inside the clone.
 #
-#        curl -sSL https://raw.githubusercontent.com/zpoint/vibe-seller/main/install.sh | bash -s -- --dev
+#        curl -sSL https://dl.vibe-sellers.com/install.sh | bash -s -- --dev
 #
 # Other flags:
 #   --check-only      Check dev-mode dependencies without installing.
@@ -462,7 +462,7 @@ Vibe Seller Installer
 
 Default (end-user) mode:
   ./install.sh
-  curl -sSL https://raw.githubusercontent.com/zpoint/vibe-seller/main/install.sh | bash
+  curl -sSL https://dl.vibe-sellers.com/install.sh | bash
 
   Installs uv (if missing), runs `uv tool install vibe-seller`, then
   fetches Playwright Chromium. After this completes, run:
@@ -474,7 +474,7 @@ Default (end-user) mode:
 
 Dev mode (--dev):
   ./install.sh --dev
-  curl -sSL https://raw.githubusercontent.com/zpoint/vibe-seller/main/install.sh | bash -s -- --dev
+  curl -sSL https://dl.vibe-sellers.com/install.sh | bash -s -- --dev
 
   Installs system dependencies (curl, git, uv, node, pnpm, sqlite3,
   lsof, claude CLI), clones the repo if needed, creates ./.venv,
@@ -857,6 +857,32 @@ _bundled_claude_version() {
     echo "$v"
 }
 
+# The npm registries to install Claude Code from, quickest first.
+# A registry the user configured is the only one ("default": npm's own
+# choice, the command unchanged). Otherwise the public registry and
+# npmmirror (a mainland mirror that keeps up with it) are each timed on
+# one small read; from mainland China the public one is often the slow
+# one. Same rule as app/claude_cli_install.py.
+NPMMIRROR_REGISTRY="https://registry.npmmirror.com/"
+_claude_registries() {
+    local configured
+    configured="$(npm config get registry 2>/dev/null)"
+    if [[ "${configured%/}" != "https://registry.npmjs.org" ]]; then
+        echo default
+        return
+    fi
+    local probe="@anthropic-ai/claude-code/latest" t_pub t_cn
+    t_pub=$(curl -fsS -o /dev/null -m 10 -w '%{time_total}' \
+        "https://registry.npmjs.org/$probe" 2>/dev/null) || t_pub=999
+    t_cn=$(curl -fsS -o /dev/null -m 10 -w '%{time_total}' \
+        "$NPMMIRROR_REGISTRY$probe" 2>/dev/null) || t_cn=999
+    if awk -v a="$t_cn" -v b="$t_pub" 'BEGIN { exit !(a < b) }'; then
+        echo "$NPMMIRROR_REGISTRY https://registry.npmjs.org/"
+    else
+        echo "https://registry.npmjs.org/ $NPMMIRROR_REGISTRY"
+    fi
+}
+
 install_claude() {
     local claude_version
     claude_version="$(_bundled_claude_version)"
@@ -877,8 +903,19 @@ install_claude() {
     # silently isn't the one that runs.
     local data_dir="${VIBE_HOME:-$HOME/.vibe-seller}"
     mkdir -p "$data_dir"
-    npm install --prefix "$data_dir" --no-save \
-        "@anthropic-ai/claude-code@$claude_version" || {
+    local reg ok=""
+    for reg in $(_claude_registries); do
+        if [[ "$reg" == default ]]; then
+            npm install --prefix "$data_dir" --no-save \
+                "@anthropic-ai/claude-code@$claude_version" && { ok=1; break; }
+        else
+            _info "Installing from $reg"
+            npm install --prefix "$data_dir" --no-save --registry "$reg" \
+                "@anthropic-ai/claude-code@$claude_version" && { ok=1; break; }
+        fi
+        _warn "npm install from $reg failed"
+    done
+    [[ -n "$ok" ]] || {
         _warn "Claude CLI install failed (non-fatal)"
         return 1
     }
@@ -1159,8 +1196,11 @@ _install_from_pypi() {
         # nightly (`X.Y.Z.dev<timestamp>`) release on PyPI. Run through
         # uv's Python: a fresh machine may have no python3 on PATH, and
         # the default install never needs one.
+        # dl.vibe-sellers.com (a Cloudflare cache, app/upstream.py) first,
+        # PyPI itself if that fails.
         VERSION=$(
-            curl -fsS https://pypi.org/pypi/vibe-seller/json \
+            { curl -fsS --max-time 30 https://dl.vibe-sellers.com/pypi/json \
+                || curl -fsS https://pypi.org/pypi/vibe-seller/json; } \
                 | uv run --no-project --quiet python -c '
 import json, re, sys
 rels = json.load(sys.stdin)["releases"]

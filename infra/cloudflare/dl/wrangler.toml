@@ -1,0 +1,18 @@
+# Deploy: npx wrangler deploy   (from this directory)
+# Token:  npx wrangler secret put GITHUB_TOKEN
+#         (a fine-grained token with no permissions beyond public
+#         read is enough; it only lifts the API rate limit)
+name = "vibe-seller-dl"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+routes = [
+  { pattern = "dl.vibe-sellers.com", custom_domain = true },
+]
+
+# Release assets (VibeSeller-Setup.exe, bundle.json) uploaded by
+# .github/workflows/release.yml as release/<tag>/<asset>.
+[[r2_buckets]]
+binding = "RELEASES"
+bucket_name = "vibe-seller-releases"

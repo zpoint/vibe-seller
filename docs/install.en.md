@@ -8,7 +8,7 @@ Pick your system and follow along — it takes a few minutes. Runs on Windows 10
 
 === "Windows"
 
-    1. Download the installer, [VibeSeller-Setup.exe](https://github.com/zpoint/vibe-seller/releases/latest);
+    1. Download the installer, [VibeSeller-Setup.exe](https://dl.vibe-sellers.com/VibeSeller-Setup.exe);
     2. Double-click it and click **Next** through the wizard;
     3. On the last page click **Finish** — your default browser opens <http://localhost:7777>, which is Vibe Seller.
 
@@ -20,8 +20,10 @@ Pick your system and follow along — it takes a few minutes. Runs on Windows 10
         Open **PowerShell** (search for it in the Start menu), paste this line and press Enter. It does the same as double-clicking the installer:
 
         ```powershell
-        irm https://raw.githubusercontent.com/zpoint/vibe-seller/main/installer/windows/install.ps1 | iex
+        irm https://dl.vibe-sellers.com/install.ps1 | iex
         ```
+
+        If the download crawls, the same installer is on the [GitHub download page](https://github.com/zpoint/vibe-seller/releases/latest).
 
         The installer is about 650 MB: everything it needs is inside, so setup downloads nothing else and works on a slow network.
 
@@ -31,7 +33,7 @@ Pick your system and follow along — it takes a few minutes. Runs on Windows 10
     2. Copy this line, paste it into the terminal and press Enter:
 
         ```bash
-        curl -sSL https://raw.githubusercontent.com/zpoint/vibe-seller/main/install.sh | bash
+        curl -sSL https://dl.vibe-sellers.com/install.sh | bash
         ```
 
         It takes a few minutes. When you see `[ok] Vibe Seller installed!`, it's done.
@@ -51,13 +53,15 @@ Pick your system and follow along — it takes a few minutes. Runs on Windows 10
     ??? note "Command stuck? (click to expand)"
         The install command uses your system proxy for downloads when it answers (`VIBE_SELLER_PROXY=off` turns this off). If the command itself hangs, run `export https_proxy=http://127.0.0.1:7890` (your proxy client's port) and try again.
 
+        Still stuck? Replace `https://dl.vibe-sellers.com/install.sh` in the command with the GitHub address `https://raw.githubusercontent.com/zpoint/vibe-seller/main/install.sh` and try again.
+
 === "Linux"
 
     1. Open a terminal;
     2. Copy this line, paste it into the terminal and press Enter:
 
         ```bash
-        curl -sSL https://raw.githubusercontent.com/zpoint/vibe-seller/main/install.sh | bash
+        curl -sSL https://dl.vibe-sellers.com/install.sh | bash
         ```
 
         It takes a few minutes. When you see `[ok] Vibe Seller installed!`, it's done.
@@ -76,6 +80,8 @@ Pick your system and follow along — it takes a few minutes. Runs on Windows 10
 
     ??? note "Command stuck? (click to expand)"
         The install command uses your system proxy for downloads when it answers (`VIBE_SELLER_PROXY=off` turns this off). If the command itself hangs, run `export https_proxy=http://127.0.0.1:7890` (your proxy client's port) and try again.
+
+        Still stuck? Replace `https://dl.vibe-sellers.com/install.sh` in the command with the GitHub address `https://raw.githubusercontent.com/zpoint/vibe-seller/main/install.sh` and try again.
 
 Once it's installed, go on to [Quickstart](quickstart.md): set up AI, add a store, run your first task.
 
@@ -126,7 +132,7 @@ Prefer the Windows installer above. The WSL2 path runs the server inside Ubuntu/
 Installation inside WSL is the same as macOS / Linux:
 
 ```bash
-curl -sSL https://raw.githubusercontent.com/zpoint/vibe-seller/main/install.sh | bash
+curl -sSL https://dl.vibe-sellers.com/install.sh | bash
 vibe-seller start
 ```
 

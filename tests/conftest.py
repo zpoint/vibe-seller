@@ -175,6 +175,9 @@ if not _E2E_RUN:
         'VIBE_SELLER_GITHUB_RELEASES_URL',
     ):
         os.environ.setdefault(_service_url, 'http://127.0.0.1:9')
+# A URL a test names is the URL it reads: never the dl.vibe-sellers.com
+# mirror in front of it (app/upstream.py). Its own tests switch it on.
+os.environ.setdefault('VIBE_SELLER_MIRROR', 'off')
 # Same for the boot-time browser-engine check: it runs a Playwright
 # subprocess and may download Chromium. Its own tests enable it.
 os.environ.setdefault('VIBE_ENSURE_BROWSER_ENGINE', 'false')

@@ -32,6 +32,7 @@ result and, on failure, a manual-download link.
 """
 
 import hashlib
+import io
 import json
 import logging
 import os
@@ -44,7 +45,7 @@ import threading
 import time
 import urllib.request
 
-from app import system_proxy
+from app import system_proxy, upstream
 from app.bundle import BUNDLE_ASSET_NAME
 from app.release_channel import (
     NIGHTLY_TAG,
@@ -86,11 +87,15 @@ def _nightly_url() -> str:
     return os.environ.get('VIBE_SELLER_NIGHTLY_RELEASES_URL') or _NIGHTLY_API
 
 
+# GitHub's API rejects requests without a User-Agent; file:// ignores it.
+_UA = {'User-Agent': 'vibe-seller'}
+
+
 def _open(url: str, timeout: float):
-    # GitHub's API rejects requests without a User-Agent; file:// ignores it.
-    req = urllib.request.Request(url, headers={'User-Agent': 'vibe-seller'})
-    # Over a proxy that reaches GitHub, or none — never a stale one.
-    return system_proxy.urlopen(req, timeout=timeout)
+    """A small document (release JSON, bundle.json), read whole: raced
+    over the mirror and GitHub (app/upstream.py), each over a proxy
+    that reaches it, or none — never a stale one."""
+    return io.BytesIO(upstream.fetch(url, headers=_UA, timeout=timeout))
 
 
 def _is_url(s: str) -> bool:
@@ -284,7 +289,10 @@ def download_installer(url: str, dest: Path) -> Path:
     if not _is_url(url):
         shutil.copyfile(url, dest)
         return dest
-    with _open(url, timeout=600) as resp, open(dest, 'wb') as f:
+    with (
+        upstream.urlopen(url, headers=_UA, timeout=600) as resp,
+        open(dest, 'wb') as f,
+    ):
         shutil.copyfileobj(resp, f)
     return dest
 
@@ -475,6 +483,29 @@ def _download_stream(
                     progress(done, total)
 
 
+def _download_from_candidates(
+    url: str, part: Path, progress, expected_size: int | None
+) -> None:
+    """``_download_stream`` from the fastest source, then the others.
+
+    A source that fails before or midway hands over to the next, which
+    resumes from the bytes already in the ``.part`` — every source
+    serves the same asset, and the size + sha256 check after the
+    download is what decides whether the result is trusted.
+    """
+    # Fastest first, by a 1 MB probe of each source: from mainland
+    # China any of them can be the quick one on a given day.
+    urls = upstream.fastest(url)
+    for i, u in enumerate(urls):
+        try:
+            _download_stream(u, part, progress, expected_size)
+            return
+        except OSError as exc:
+            if i == len(urls) - 1:
+                raise
+            logger.info('installer download from %s failed: %s', u, exc)
+
+
 def stage_installer(offer: dict, progress=None) -> Path:
     """Download → verify (size + sha256) → rename, and return the path.
 
@@ -504,7 +535,7 @@ def stage_installer(offer: dict, progress=None) -> Path:
         if not complete_part:
             # A part at exactly the expected size is complete — asking
             # for bytes=<size>- would only earn an HTTP 416.
-            _download_stream(url, part, progress, size)
+            _download_from_candidates(url, part, progress, size)
     else:
         src = Path(url)
         if not src.exists():

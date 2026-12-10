@@ -114,7 +114,9 @@ async def _run_tree(ctx: SyncContext, name: str, manager) -> SyncResult:
                 return SyncResult.failed(
                     probe.get('error') or 'upstream probe failed'
                 )
-        outcome = await manager.do_remote_sync(client)
+        # Read the tree at the commit the probe named, so what lands
+        # on disk is exactly the version recorded below.
+        outcome = await manager.do_remote_sync(client, commit=probe['commit'])
 
     if outcome.get('status') != 'success':
         return SyncResult.failed(outcome.get('error') or 'remote sync failed')

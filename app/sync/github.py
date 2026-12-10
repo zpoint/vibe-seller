@@ -15,6 +15,7 @@ import logging
 
 import httpx
 
+from app import upstream
 from app.config import GITHUB_API_BASE
 
 logger = logging.getLogger(__name__)
@@ -62,7 +63,7 @@ async def probe_commit(
         headers['If-None-Match'] = etag
     url = commits_url(repo_path)
     try:
-        resp = await client.get(url, headers=headers, timeout=15)
+        resp = await upstream.get(client, url, headers=headers, timeout=15)
     except Exception as exc:
         logger.debug('Failed to probe %s: %s', repo_path, exc)
         return {

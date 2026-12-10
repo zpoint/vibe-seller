@@ -65,6 +65,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from app import upstream
 from app.ai.model_windows import valid_window, with_bundled_windows
 from app.ai.provider_presets import PROVIDER_MODELS, PROVIDER_PRESETS
 from app.env_options import Options
@@ -673,8 +674,13 @@ async def _fetch_with(
     )
     headers = {'If-None-Match': cached_etag} if conditional else {}
 
-    async with client.stream(
-        'GET', url, timeout=HTTP_TIMEOUT_S, headers=headers
+    async with upstream.stream(
+        client,
+        'GET',
+        url,
+        max_bytes=MAX_BODY_BYTES,
+        timeout=HTTP_TIMEOUT_S,
+        headers=headers,
     ) as resp:
         if resp.status_code == 304:
             if not conditional:

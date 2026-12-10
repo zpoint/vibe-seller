@@ -39,7 +39,7 @@ ALLOWLIST: dict[str, str] = {
     # The mode is a variable that is only ever 'ab' or 'wb' (binary
     # resume handling); an encoding kwarg on a binary open is a
     # ValueError, and the guard cannot see through the variable.
-    'app/windows_update.py:470': 'binary modes via variable (ab/wb)',
+    'app/windows_update.py:478': 'binary modes via variable (ab/wb)',
 }
 
 _TEXT_MODE_FLAGS = set('rwaxt+')
