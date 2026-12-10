@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copy a release's Windows assets to the R2 bucket behind
-# dl.vibe-sellers.com (infra/cloudflare/dl), then keep only the newest
-# stable releases there.
+# dl.vibe-sellers.com (infra/cloudflare/dl), then keep one copy per
+# channel: the newest stable release, and the rolling nightly.
 #
 #   scripts/r2_publish.sh <tag> <file>...
 #
@@ -15,7 +15,10 @@
 set -euo pipefail
 
 BUCKET="${R2_BUCKET:-vibe-seller-releases}"
-KEEP="${R2_KEEP_RELEASES:-5}"
+# Only the newest stable release is ever offered (releases/latest);
+# an older one the bucket no longer holds is streamed from GitHub by
+# the Worker, so one copy is all the speed-up needs.
+KEEP="${R2_KEEP_RELEASES:-1}"
 
 tag="${1:?usage: r2_publish.sh <tag> <file>...}"
 shift
@@ -41,7 +44,9 @@ for f in "$@"; do
 done
 
 # Prune: every stable tag (vX.Y.Z) beyond the newest $KEEP. The rolling
-# `nightly` prefix is overwritten in place and never pruned.
+# `nightly` prefix is overwritten in place and never pruned — and never
+# counted: the two channels never share a path, so a stable prune can
+# not touch the nightly copy or the other way round.
 s3 ls "s3://${BUCKET}/release/" | awk '$1 == "PRE" {print $2}' \
     | sed 's:/$::' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sed 's/^v//' \
     | sort -t. -k1,1nr -k2,2nr -k3,3nr | sed 's/^/v/' \

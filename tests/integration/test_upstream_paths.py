@@ -408,6 +408,7 @@ def test_install_ps1_gets_the_installer_from_whichever_source_is_up(
         env=env,
         capture_output=True,
         text=True,
+        encoding='utf-8',
         timeout=120,
         check=False,
     )

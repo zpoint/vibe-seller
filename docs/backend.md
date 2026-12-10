@@ -638,8 +638,11 @@ what is on disk.
 A URL no route covers (a test fake, any `*_URL` override, a third-party
 host) has one source, itself. `VIBE_SELLER_MIRROR=off` turns every extra
 source off; `tests/conftest.py` sets it. Release workflows copy the Windows
-assets to R2 with `scripts/r2_publish.sh` (keeps the newest 5 stable
-releases; a missing secret skips the copy, never the release).
+assets to R2 with `scripts/r2_publish.sh` — one copy per channel, never
+shared: `release/<newest vX.Y.Z>/` for stable (older ones pruned; the
+Worker streams any older release from GitHub) and `release/nightly/`,
+overwritten by each nightly. A missing secret skips the copy, never the
+release.
 
 **Tested in CI**: `tests/integration/test_upstream_paths.py` runs every path
 above — knowledge and skills sync, AI presets, vision catalog, PyPI version

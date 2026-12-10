@@ -1149,7 +1149,7 @@ def _run_with_registry(tmp_path, **env):
     (fake_bin / 'curl').chmod(0o755)
     log = tmp_path / 'npm.log'
     result = _run_install_claude(tmp_path, FAKE_NPM_LOG=str(log), **env)
-    calls = log.read_text().splitlines() if log.exists() else []
+    calls = log.read_text(encoding='utf-8').splitlines() if log.exists() else []
     return result, calls
 
 

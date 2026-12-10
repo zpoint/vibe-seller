@@ -26,7 +26,7 @@ fi
 def _run(tmp_path: Path, *, creds: bool = True):
     bindir = tmp_path / 'bin'
     bindir.mkdir()
-    (bindir / 'aws').write_text(_STUB)
+    (bindir / 'aws').write_text(_STUB, encoding='utf-8')
     (bindir / 'aws').chmod(0o755)
     asset = tmp_path / 'VibeSeller-Setup.exe'
     asset.write_bytes(b'x')
@@ -43,9 +43,10 @@ def _run(tmp_path: Path, *, creds: bool = True):
         env=env,
         capture_output=True,
         text=True,
+        encoding='utf-8',
         check=False,
     )
-    calls = log.read_text().splitlines() if log.exists() else []
+    calls = log.read_text(encoding='utf-8').splitlines() if log.exists() else []
     return proc, calls
 
 
@@ -61,15 +62,24 @@ def test_the_asset_lands_under_its_tag(tmp_path):
     )
 
 
-def test_only_the_newest_five_stable_releases_are_kept(tmp_path):
-    """Numeric order, not text order (0.4.10 > 0.4.3), and the rolling
-    nightly prefix is never pruned."""
+def test_one_copy_per_channel_is_kept(tmp_path):
+    """The newest stable by numeric order, not text order (0.4.10 >
+    0.4.3), stays; every older stable goes; the nightly copy is never
+    touched by a stable prune."""
     proc, calls = _run(tmp_path)
     assert proc.returncode == 0, proc.stderr
     pruned = sorted(
         c.split('release/')[1].rstrip('/') for c in calls if ' rm ' in c
     )
-    assert pruned == ['v0.3.10', 'v0.3.6']
+    assert pruned == sorted([
+        'v0.3.10',
+        'v0.3.6',
+        'v0.4.0',
+        'v0.4.1',
+        'v0.4.2',
+        'v0.4.3',
+    ])
+    assert 'v0.4.10' not in pruned and 'nightly' not in pruned
 
 
 def test_without_credentials_it_does_nothing_and_succeeds(tmp_path):
