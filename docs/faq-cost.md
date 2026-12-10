@@ -6,8 +6,8 @@ description: 费用与模型选择：Vibe Seller 要花多少钱、该选哪个 
 
 ## 要花多少钱？
 
-Vibe Seller 本身免费。要花钱的只有 AI 模型的费用，直接付给你选的 AI 服务商
-（比如 DeepSeek、通义千问），我们不收任何钱。
+Vibe Seller 本身开源免费。要花钱的只有 AI 模型的费用，直接付给你选的 AI 服务商
+（比如 DeepSeek、通义千问）。
 
 ### 常见任务跑一次多少钱
 
