@@ -104,8 +104,6 @@ Upgrading never touches your data.
     - Windows: click **Download latest release**, then double-click the installer; it upgrades in place;
     - macOS / Linux: run `vibe-seller upgrade` in a terminal.
 
-    If the new version doesn't start properly after installing, it goes back to the previous version and won't retry that version by itself; click **Update now** to try again.
-
 ## Uninstall
 
 - Windows: in **Settings → Apps**, find Vibe Seller and click **Uninstall**.
