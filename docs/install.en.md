@@ -99,9 +99,13 @@ Upgrading never touches your data.
 ??? note "A regular update never finishes by itself? (click to expand)"
     "Idle" means no task is running or queued, and no schedule starts in the next 10 minutes. If the server is never idle, an admin is asked to update by hand 24 hours after the download.
 
-    If the new version doesn't start properly after installing, it goes back to the previous version and won't retry that version by itself; click **Update now** to try again.
+??? note "The update failed? (click to expand)"
+    When an automatic update fails, the sidebar shows "automatic update failed · update by hand". Click it, and the dialog says "Automatic update failed — please update by hand". Follow it:
 
-    If the download fails, the sidebar shows how to update by hand: on Windows, download the latest installer; on macOS / Linux, run `vibe-seller upgrade`.
+    - Windows: click **Download latest release**, then double-click the installer; it upgrades in place;
+    - macOS / Linux: run `vibe-seller upgrade` in a terminal.
+
+    If the new version doesn't start properly after installing, it goes back to the previous version and won't retry that version by itself; click **Update now** to try again.
 
 ## Uninstall
 
