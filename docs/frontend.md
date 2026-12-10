@@ -24,6 +24,7 @@ src/
     TimezoneSelect.tsx        # Native <select> backed by Intl.supportedValuesOf('timeZone') (no hardcoded list)
     QuestionBanner.tsx        # Agent question card: one pick per question, several for a `multiSelect` one (picks + typed text sent joined, `A, B, text`); once answered it is drawn as the answer card, and only a question replied to in chat instead keeps a summary line
     AttentionBanner.tsx       # ONE top bar: replies > planner questions > task plans > schedule plans > expired workplace authorizations (admins only; opens Settings → Integrations at the platform row)
+    WorkspaceModeHeader.tsx   # Knowledge page header: Files / AI-chat mode switch + help icon opening the knowledge docs page
     markdown/
       AppMarkdown.tsx         # The ONLY markdown renderer (ESLint refuses react-markdown elsewhere): shared remark/rehype plugins + MarkdownTable
       MarkdownTable.tsx       # Every markdown table: its own sideways scroll box; on hover full screen / copy (TSV) / download Excel
@@ -320,7 +321,9 @@ missing from those maps has no docs section yet and shows no link.
   group: `adsApiPage`, `apiKeysPage`, `chatBotsPage`, `workplaceCliPage`,
   `googleWorkspacePage`, `customMcpPage`, and `ticktickPage`; the
   WeCom/Feishu/DingTalk rows additionally have their own page topics. Use
-  this for card navigation, not error-specific anchored links.
+  this for card navigation, not error-specific anchored links. The
+  Knowledge page header (`WorkspaceModeHeader.tsx`) uses the same icon
+  with the `knowledgePage` topic.
 - **Browser-vendor links come from the spec, not `DOCS_HELP`:** each
   vendor's docs links (its `errors` / `one_account` topics) are declared
   in its `BrowserVendorSpec` and served by `/api/browser-vendors`; the
