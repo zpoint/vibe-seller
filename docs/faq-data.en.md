@@ -1,5 +1,5 @@
 ---
-description: Your computer and your data — which computer to install it on, whether store data can leak, where to see what the AI remembers, and why the Chinese UI still shows some English.
+description: Your computer and your data — which computer to install it on, whether store data can leak, where the agent's memory lives, and why the Chinese UI still shows some English.
 ---
 
 # Your Computer & Data
@@ -32,7 +32,7 @@ Only two things go out:
 Where Ziniao and other passwords are stored, and who can see them:
 [Where the credentials are stored](ziniao.en.md#where-the-credentials-are-stored).
 
-## Where can I see what the AI remembers?
+## Where does the agent's memory live?
 
 On the **Knowledge** page of the web app. Each store's experience and what
 applies to every store are there; read or edit it directly, or ask the AI to
