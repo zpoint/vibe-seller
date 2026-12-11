@@ -72,9 +72,9 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / 'docs'
 
-# The label detector lives at the repo root next to docs_hooks.py (the
+# The label detector lives in docs/_hooks/ next to docs_hooks.py (the
 # site build imports it from there), along with the docs_cjk it uses.
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(DOCS / '_hooks'))
 _ui_chips = importlib.import_module('docs_ui_chips')
 
 # locale -> (source page, generated README)

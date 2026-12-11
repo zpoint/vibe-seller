@@ -223,6 +223,9 @@ fallback_version = "0.0.0+dev"
 [tool.ruff]
 line-length = 80
 target-version = "py311"
+# docs/_hooks holds the docs build's modules (imported by name), so
+# import sorting treats them as first-party like the repo root.
+src = [".", "docs/_hooks"]
 preview = true  # Enable preview rules including PLC0415 (import-outside-toplevel)
 
 [tool.ruff.lint]

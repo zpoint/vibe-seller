@@ -20,14 +20,17 @@ site_dir: site
 # docs/README.md is a GitHub-only index page; the site builds its own nav.
 # docs/requirements.txt pins the CI build deps — a build input, not site
 # content. docs/_includes/ holds sections shown on several pages
-# (docs_includes.py) — never a page of its own.
+# (docs/_hooks/docs_includes.py) — never a page of its own.
+# docs/_hooks/ is the build's own code (the MkDocs hook and the
+# modules it imports), not site content either.
 exclude_docs: |
   README.md
   requirements.txt
   _includes/
+  _hooks/
 
 hooks:
-  - docs_hooks.py
+  - docs/_hooks/docs_hooks.py
 
 theme:
   name: material
@@ -297,4 +300,4 @@ extra:
       link: https://github.com/zpoint/vibe-seller
 
 watch:
-  - docs_hooks.py
+  - docs/_hooks

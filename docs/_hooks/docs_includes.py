@@ -25,7 +25,7 @@ from __future__ import annotations
 from pathlib import Path
 import re
 
-INCLUDE_DIR = Path(__file__).resolve().parent / 'docs' / '_includes'
+INCLUDE_DIR = Path(__file__).resolve().parent.parent / '_includes'
 
 # A line that is exactly the directive; the name is a plain file name.
 _DIRECTIVE = re.compile(r'^<!-- include ([\w.-]+\.md) -->[ \t]*$', re.M)
