@@ -198,6 +198,7 @@ async function populateAState() {
 
   fireEvent.click(screen.getByRole('button', { name: 'Knowledge' }))
   await settle()
+  fireEvent.click(screen.getByRole('button', { name: 'My Knowledge' }))
   fireEvent.click(screen.getByText(/draft\.txt/, { selector: 'span' }))
   await settle()
   fireEvent.change(screen.getByDisplayValue('A file original'), { target: { value: MARKERS.workspace } })
@@ -254,7 +255,7 @@ describe('cross-user sensitive-state teardown', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Knowledge' }))
     expectNoAState()
-    fireEvent.click(screen.getByRole('button', { name: /Files/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Edit knowledge files manually/ }))
     expectNoAState()
     fireEvent.click(screen.getByTestId('nav-settings'))
     await settle(2)
@@ -285,11 +286,12 @@ describe('same-user behavior remains intact', () => {
     expect(screen.getByPlaceholderText('Send a follow-up message...')).toHaveValue('same-user draft')
     fireEvent.click(screen.getByRole('button', { name: 'Knowledge' }))
     await settle()
+    fireEvent.click(screen.getByRole('button', { name: 'My Knowledge' }))
     fireEvent.click(screen.getByText(/draft\.txt/, { selector: 'span' }))
     await settle()
     fireEvent.change(screen.getByDisplayValue('A file original'), { target: { value: 'same-user edit' } })
     fireEvent.click(screen.getByRole('button', { name: /AI Chat/ }))
-    fireEvent.click(screen.getByRole('button', { name: /Files/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Edit knowledge files manually/ }))
     expect(screen.getByDisplayValue('same-user edit')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Tasks' }))

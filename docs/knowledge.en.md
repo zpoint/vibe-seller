@@ -1,5 +1,5 @@
 ---
-description: "Knowledge base and Skills — the AI's memory is in files you can read and edit: what to skip, how to browse and keep My Knowledge and store files up to date, per-store threshold overrides, and how to add your own skills."
+description: "Knowledge base and Skills — the AI's memory is in files you can read and edit: what each part holds, how to browse and keep My Knowledge and Store Knowledge up to date, per-store threshold overrides, and how to add your own skills."
 ---
 
 # Knowledge & Skills
@@ -19,16 +19,15 @@ The left side has four sections, top to bottom:
 
 | Section | What's in it | What you do with it |
 |---|---|---|
-| Skills (**Official** / **My Skills**) | the AI's set procedures | see [Skills](#skills-teach-the-ai-your-procedures) below |
-| Official Knowledge | platform instructions written for the AI | **skip it** — it updates itself; scroll past |
-| My Knowledge | rules and experience shared by all your stores | browse, edit, add |
-| Files | one folder per store: its profile, notes and **Task Files** | browse, edit, add |
+| Skills (**Official Skills** / **My Skills**) | the AI's set procedures | folded; open it when you need it, see [Skills](#skills-teach-the-ai-your-procedures) below |
+| Official Knowledge | platform instructions written for the AI | folded; updates itself |
+| My Knowledge | rules and experience shared by all your stores | open it to browse, edit, add |
+| Store Knowledge | one folder per store: its profile, notes and **Task Files** (folded) | browse, edit, add |
 
-![The Knowledge page: the grey boxes are official, skip them; the red ones are yours: My Knowledge, store files and Task Files](images/knowledge-app-page_en.png){ width="640" }
+![The Knowledge page opens with only Store Knowledge expanded and every other section folded; the red boxes are your own content: My Knowledge, Store Knowledge and Task Files](images/knowledge-app-page_en.png){ width="640" }
 
-Only **My Knowledge** and the store **Files** need your attention: whatever the
-AI learns on a task is written there, and whatever rule you write there, the
-AI follows.
+Whatever the AI learns on a task is written to **My Knowledge** and **Store
+Knowledge**, and whatever rule you write there, the AI follows.
 
 ### My Knowledge: shared by every store
 
@@ -36,9 +35,9 @@ Rules and experience that hold across stores: piggyback listings, shared
 brands and suppliers, your team's general SOPs. The AI reads them on every
 store's tasks.
 
-### Store files: one store only
+### Store Knowledge: one store only
 
-Click a store under **Files** to expand it. A new store starts with three
+Click a store under **Store Knowledge** to expand it. A new store starts with three
 files: `STORE.md` (profile), `notes.md` (operational notes) and
 `logistics.md`; the AI adds finer notes as it works, such as how a page works
 on one platform and country.
@@ -48,11 +47,16 @@ files.
 
 ### Task Files
 
-**Task Files**, at the bottom of an expanded store, holds the reports and
-exports tasks downloaded or produced, filed by month. Browse and download
-them any time; deleting the task doesn't remove them. When a later task needs
-the same data, the AI reads these files first instead of collecting it again,
-which is why report tasks get faster over time.
+**Task Files**, at the bottom of an expanded store (folded; click to open),
+are files the AI saved while running tasks that the store's later tasks can
+reuse, such as downloaded reports and exported spreadsheets. When a later
+task needs the same data, it uses them instead of downloading it again,
+which is why report tasks get faster over time. Deleting a task doesn't
+remove them.
+
+Task Files clean themselves up: a file no task has used for the number of
+days in **Auto-delete old tasks** is deleted, and none is kept longer than
+180 days. Files still in use are never deleted.
 
 ## Keeping it up to date
 
@@ -71,7 +75,7 @@ To edit by hand, switch to **Files**:
 
 If the AI remembers something wrong or out of date, fix the file: these
 files are the AI's entire memory, so a correct file means a correct AI.
-Official updates never touch My Knowledge, store files or My Skills.
+Official updates never touch My Knowledge, Store Knowledge or My Skills.
 
 ## A store's ad standards
 
@@ -106,17 +110,17 @@ A Skill is a written playbook for the agent (markdown steps, optionally with
 scripts). Agents load relevant skills automatically while working, so they
 follow your proven procedure instead of rediscovering it every task.
 
-The skills panel has two tabs: **Official** and **My Skills**.
+The **Skills** section holds two parts, **Official Skills** and **My Skills**, both folded; open one to see its skills.
 
-**You don't need to read the Official skills**: Amazon (ad tuning, listings,
-report exports, FBA inbound, invoices, image studio), Noon, Qianniu
-(Taobao / Tmall), review collection, browser automation and more work out of
-the box, read-only, and update themselves daily (toggle: **Settings →
+**Official Skills** work out of the box: Amazon (ad tuning, listings, report
+exports, FBA inbound, invoices, image studio), Noon, Qianniu (Taobao / Tmall),
+review collection, browser automation and more; read-only, and update themselves daily (toggle: **Settings →
 General → Skills → Auto-sync official skills**, on by default; off keeps the
-local copy, and you can still click **Sync official skills** in the panel).
+local copy, and you can still click the ↻ beside **Official Skills** to sync by hand).
 
-**My Skills** splits into **Custom** (created by you or the assistant) and
-**Imported** (installed from a URL or an archive). Three ways to add your own:
+**My Skills** holds your own skills: the ones you or the assistant created and
+the ones you imported; a skill installed from a URL shows its source site.
+Three ways to add your own:
 
 1. **Let the AI remember** — the recommended one: walk it through a procedure
    once, then say “save this workflow as a skill so next time do it exactly
@@ -124,13 +128,13 @@ local copy, and you can still click **Sync official skills** in the panel).
 2. **Ask in the Knowledge page's AI Chat** — e.g. “Create a skill for
    checking inactive listings”; the assistant asks the few details it needs
    and writes it;
-3. **Click Create skill in the panel and write it** — it's a markdown file:
+3. **Click the + beside My Skills and write it** — it's a markdown file:
    a name plus a one-sentence description at the top (that sentence is how
    the AI decides when to use it), then concrete steps: which page to open,
    what to click, how to judge the result.
 
-Imported skills are badged as such — local edits may diverge from the original
-source.
+A skill installed from a URL may drift from its source once you edit it
+locally.
 
 ### Import an existing skill
 
@@ -152,7 +156,7 @@ The task imports the whole folder, including its scripts, templates and images.
 
 ![The finished task: the whole invoice-check folder imported, the script keeps its executable bit](images/skill_import_task_en.png)
 
-Once imported, it shows under **My Skills** with the **Imported** badge:
+Once imported, it shows under **My Skills**:
 
 ![An imported skill under My Skills](images/skill_import_mine_en.png)
 

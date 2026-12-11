@@ -5,8 +5,8 @@ Used by:
 - daily auto-cleanup job (see app/scheduler/task_cleanup.py)
 
 Deletes child rows that have FKs to ``tasks.id`` (no cascade in
-SQLite), unlinks any sub-tasks, removes the task workspace dir on
-disk, and finally drops the row.
+SQLite), unlinks any sub-tasks, removes the task workspace dir and
+Claude Code's transcripts on disk, and finally drops the row.
 """
 
 import asyncio
@@ -26,6 +26,7 @@ from app.task_states import ACTIVE, TaskStatus
 from app.telemetry_tasks import send_task_cancelled
 from app.workspace.manager import VIBE_SELLER_DIR
 from app.workspace.task_links import remove_task_workspace
+from app.workspace.task_transcripts import remove_task_transcripts
 
 logger = logging.getLogger(__name__)
 
@@ -197,6 +198,11 @@ async def delete_task(
                     task_dir,
                     exc_info=True,
                 )
+        # Claude Code's transcripts and task list live outside the task
+        # dir and would outlive the task.
+        await asyncio.to_thread(
+            remove_task_transcripts, tid, home=VIBE_SELLER_DIR
+        )
     return True
 
 

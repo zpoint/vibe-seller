@@ -24,6 +24,7 @@ import pytest
 from app.ai.claude_backend_manager import agent_manager
 from app.events.bus import event_bus
 from app.workspace import manager as mgr
+from app.workspace.claude_memory_cleanup import sanitize_path
 
 pytestmark = pytest.mark.unit
 
@@ -57,7 +58,9 @@ def test_reset_task_runtime_state_wipes_residue_keeps_uploads(
     (store / '1.json').write_text(
         '{"subject": "为产品图1生成白底主图"}', encoding='utf-8'
     )
-    cwd_key = str(ws).replace('/', '-').replace('.', '-')
+    # Claude Code's own naming: every non-alphanumeric character is a
+    # '-' — the '_' in pytest's tmp path too.
+    cwd_key = sanitize_path(str(ws))
     proj = claude / 'projects' / cwd_key
     proj.mkdir(parents=True)
     (proj / 'session.jsonl').write_text('stale transcript', encoding='utf-8')
@@ -82,7 +85,9 @@ def _write_transcript(
     monkeypatch.setattr(mgr, 'VIBE_SELLER_DIR', vibe)
     monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(claude))
     ws = vibe / 'tasks' / task_id
-    cwd_key = str(ws).replace('/', '-').replace('.', '-')
+    # Claude Code's own naming: every non-alphanumeric character is a
+    # '-' — the '_' in pytest's tmp path too.
+    cwd_key = sanitize_path(str(ws))
     proj = claude / 'projects' / cwd_key
     proj.mkdir(parents=True)
     (proj / f'{session_id}.jsonl').write_text(body, encoding='utf-8')

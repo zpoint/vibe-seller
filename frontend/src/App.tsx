@@ -159,7 +159,7 @@ export default function App() {
   const [wsEditorContent, setWsEditorContent] = useState('')
   const [wsEditorDirty, setWsEditorDirty] = useState(false)
   const [wsSaving, setWsSaving] = useState(false)
-  const [wsExpandedStores, setWsExpandedStores] = useState<Set<string>>(new Set())
+  const [wsFoldToggles, setWsFoldToggles] = useState<Set<string>>(new Set()) // rows flipped from their default (lib/wsFold.ts)
   const [wsExpandedSkills, setWsExpandedSkills] = useState<Set<string>>(new Set())
   const [wsNewFileName, setWsNewFileName] = useState('')
   const [wsNewFileSection, setWsNewFileSection] = useState<string | null>(null)
@@ -242,7 +242,7 @@ export default function App() {
       wsAssistantMessages: setWsAssistantMessages, wsAssistantRunning: setWsAssistantRunning,
       wsStructured: setWsStructured, wsSelectedFile: setWsSelectedFile, wsFileContent: setWsFileContent,
       wsEditorContent: setWsEditorContent, wsEditorDirty: setWsEditorDirty, wsSaving: setWsSaving,
-      wsExpandedStores: setWsExpandedStores, wsExpandedSkills: setWsExpandedSkills,
+      wsFoldToggles: setWsFoldToggles, wsExpandedSkills: setWsExpandedSkills,
       wsNewFileName: setWsNewFileName, wsNewFileSection: setWsNewFileSection, wsSyncMeta: setWsSyncMeta,
       wsSyncing: setWsSyncing, wsSkillsSyncing: setWsSkillsSyncing, wsFileHistory: setWsFileHistory,
       wsShowHistory: setWsShowHistory, wsPreviewCommit: setWsPreviewCommit, wsPreviewContent: setWsPreviewContent,
@@ -533,7 +533,7 @@ export default function App() {
     setWsPreviewCommit, setWsPreviewContent, setWsSaving, setWsSyncing, setWsSyncMeta,
     setWsSkillsSyncing, setWsFileHistory, setWsNewFileName, setWsNewFileSection, setWsFileTooLarge, loadWsStructured,
   })
-  const toggleStoreExpanded = (slug: string) => { setWsExpandedStores(prev => { const next = new Set(prev); if (next.has(slug)) next.delete(slug); else next.add(slug); return next }) }
+  const toggleWsFold = (key: string) => { setWsFoldToggles(prev => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next }) }
   const toggleSkillExpanded = (slug: string) => { setWsExpandedSkills(prev => { const next = new Set(prev); if (next.has(slug)) next.delete(slug); else next.add(slug); return next }) }
 
   // ─── Settings helpers ──────────────────────────────
@@ -647,8 +647,8 @@ export default function App() {
         createZiniaoAccount={ziniao.createZiniaoAccount} updateZiniaoAccount={ziniao.updateZiniaoAccount} deleteZiniaoAccount={ziniao.deleteZiniaoAccount}
         wsStructured={wsStructured} wsSelectedFile={wsSelectedFile}
         wsFolders={wsFolders}
-        wsExpandedStores={wsExpandedStores} wsExpandedSkills={wsExpandedSkills}
-        toggleStoreExpanded={toggleStoreExpanded} toggleSkillExpanded={toggleSkillExpanded}
+        wsFoldToggles={wsFoldToggles} wsExpandedSkills={wsExpandedSkills}
+        toggleWsFold={toggleWsFold} toggleSkillExpanded={toggleSkillExpanded}
         openWsFile={openWsFile} deleteWsFile={deleteWsFile}
         wsNewFileName={wsNewFileName} setWsNewFileName={setWsNewFileName}
         wsNewFileSection={wsNewFileSection} setWsNewFileSection={setWsNewFileSection}

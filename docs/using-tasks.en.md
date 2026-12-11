@@ -196,6 +196,9 @@ default (a parent with sub-tasks is kept, so you can look back at each run's
 summary). Change the number of days in **Settings → General → Task Defaults →
 Auto-delete old tasks**; 0 means never.
 
+Task Files in Knowledge follow the same number of days: a file no task has
+used for that long is deleted. They are kept for 180 days at most.
+
 ## Concurrency and queueing
 
 Tasks of different stores use their own browsers and run at the same time;

@@ -49,8 +49,12 @@ logger = logging.getLogger(__name__)
 #: ``.gitignore`` (root-anchored), and both the untracking and the history
 #: purge touch exactly these, at the workspace root: anything else a user
 #: chose to ignore keeps whatever tracking and history it has.
+#: ``store-data`` is run data the nightly cleanup deletes by age
+#: (``app/scheduler/run_data_cleanup.py``) — thousands of small files a
+#: history would keep forever.
 RUNTIME_DIRS = (
     'data',
+    'store-data',
     'task_history',
     'tasks',
     'node_modules',
@@ -66,8 +70,10 @@ RUNTIME_DIRS = (
 PURGE_PATHS = RUNTIME_DIRS
 
 #: Written into ``.git`` once the history holds none of ``PURGE_PATHS``
-#: and the old objects are gone. Every later boot is then a no-op.
-PURGE_MARKER = 'vibe-seller-history-purged-v1'
+#: and the old objects are gone. Every later boot is then a no-op. The
+#: version moves whenever ``PURGE_PATHS`` grows (v2: ``store-data``), so
+#: an install already marked runs the purge once more for the new path.
+PURGE_MARKER = 'vibe-seller-history-purged-v2'
 
 #: Written into ``.git`` between the rewrite and a successful reclaim.
 PURGE_PENDING = 'vibe-seller-history-purge-pending'

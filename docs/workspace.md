@@ -367,31 +367,50 @@ schedule over an API store and a console store against a fake service.
 
 ## Run Data (`store-data/`)
 
-Per-store **run artifacts** (reports, captures, exports) live outside the
-knowledge tree so they never surface as knowledge (catalog injection, the
-UI knowledge tab, agent knowledge writes):
+Per-store **run data** — files a later task on the store may want again —
+lives outside the knowledge tree so it never surfaces as knowledge (catalog
+injection, the UI knowledge tab, agent knowledge writes):
 
 ```
 ~/.vibe-seller/
-├── stores/<slug>/                  # curated knowledge — flat files only
-└── store-data/<slug>/<area>/       # run data, git-tracked
-    ├── <YYYY-MM>/<dated file>      # dated artifacts, bucketed by run month
-    └── <working file>              # cross-run files (workbooks, cursors)
+├── stores/<slug>/       # curated knowledge, git-tracked
+└── store-data/<slug>/   # run data — NOT in git, deleted by age
 ```
 
-The layout contract is stated in `design_system.md` (every task's system
-prompt): dated outputs go to `store-data/<slug>/<area>/<YYYY-MM>/`; agents
-read prior runs' outputs from there before re-collecting. A boot-time,
-marker-gated migration (`app/workspace/store_data_migrate.py`, called from
-`ensure_init()` in the app lifespan) upgrades old workspaces in place:
-subdirectories found under `stores/<slug>/` are run data by definition and
-move to `store-data/<slug>/`; loose dated files bucket into the month
-derived from the file's own name. The UI mirrors the agent view — one
-entry per store with knowledge files plus a run-data section
-(`/api/workspace/structured`). The knowledge page only reads files: the
-run-data section lists folders with file counts, and a folder's files
-load when it is expanded (`/api/workspace/store-data/files`). A file
-over 50 MB is offered for download instead of a preview; binary
+What goes there and how it is laid out is the agent's call; the system
+prompt (`design_system.md`) states only the general contract: look there
+before collecting data again, `touch` a file you relied on without
+rewriting it, and keep one current copy (update in place, no old versions
+beside it). Skills may name their own folders under it.
+
+**Not in git.** `store-data` is one of the runtime dirs
+(`app/workspace/ignored_paths.py` `RUNTIME_DIRS`): `.gitignore` carries
+`/store-data/`, boot untracks it, and the one-time background history purge
+(marker `vibe-seller-history-purged-v2`) rewrites it out of the history and
+reclaims the space. The purge holds the git lock while it runs, so a task's
+end-of-run commit waits for it (about 40 s on a workspace with 4,000 run-data
+files and 800 commits); reads never take the lock, so the UI never waits.
+
+**Deleted by age** (`app/scheduler/run_data_cleanup.py`, inside the daily
+task cleanup): each file under `store-data/<slug>/` — and under the
+browser's download archive `downloads/<slug>/_prev/` — is deleted once its
+modification time is older than the window, at any depth. The window is the
+task retention setting capped at `RUN_DATA_MAX_DAYS` (180); a retention of 0
+(tasks kept forever) still means 180. Folders the sweep empties go too; a
+young empty folder (a task just made it) stays, and so does the store's own
+folder. Symlinks are judged as links and never followed. The server-written
+ad tables (`ads/`) follow the same rule: every sync refreshes them, and a
+deleted table is rebuilt by the next sync.
+
+A boot-time, marker-gated migration (`app/workspace/store_data_migrate.py`,
+called from `ensure_init()` in the app lifespan) upgrades old workspaces in
+place: subdirectories found under `stores/<slug>/` are run data by
+definition and move to `store-data/<slug>/`. The UI mirrors the agent view —
+one entry per store with knowledge files plus a run-data section ("Task
+Files", folded by default; `/api/workspace/structured`). The knowledge page
+only reads files: the run-data section lists folders with file counts, and a
+folder's files load when it is expanded (`/api/workspace/store-data/files`).
+A file over 50 MB is offered for download instead of a preview; binary
 artifacts are served via `/api/workspace/file/raw`.
 
 ## Per-Task Workspace Isolation

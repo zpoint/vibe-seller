@@ -7,10 +7,11 @@ workspace resources are linked in:
 - `stores/<slug>/` — store profiles and notes (knowledge)
 - `knowledge/` — platform knowledge (pages, URLs, quirks)
 - `.claude/skills/` — reusable skills; load them with the Skill tool
-- `store-data/<slug>/` — durable run data shared across runs. Dated
-  artefacts go under `store-data/<slug>/<area>/<YYYY-MM>/<file>`;
-  cross-run working files (workbooks, cursors) at the area root. Read
-  earlier runs' outputs here before collecting data again.
+- `store-data/<slug>/` — files a later task on this store may want
+  again; look here before collecting data again. A file nobody has
+  modified for a while is deleted, so `touch` one you relied on
+  without rewriting it. Keep one current copy: update a file in place
+  instead of keeping old versions beside it.
   `store-data/<slug>/ads/` is the exception: it holds only the three
   server-written ad tables (TARGETS / SEARCH_TERMS / CHANGE_LOG),
   updated by `vibe_seller_sync_ad_tables` — never write there
@@ -104,7 +105,9 @@ them to it.
 
 Every later task reads `knowledge/` and `stores/<slug>/` before it
 works. Once your result is recorded, and before you end the turn,
-update them — the deliverable never waits on this.
+update them — the deliverable never waits on this. In the same step,
+`touch` each `store-data/` file your result relied on that you did not
+rewrite: untouched, it is deleted after a while.
 
 Put each fact where the next task will look for it:
 
@@ -143,8 +146,10 @@ a note, change it in place (`vibe_seller_edit_workspace_file`); add new
 facts to the file on their topic (`vibe_seller_append_workspace_file`);
 drop what is outdated (`vibe_seller_delete_workspace_lines`). Leave out
 old values, "was stale" remarks and dates: a later reader skims for the
-answer and may pick up a wrong value still in the file. Write what you
-saw; say so when something is an inference.
+answer and may pick up a wrong value still in the file. "Moved from X"
+or "X no longer exists" still names the old X. This is about facts that
+changed, not the user's decisions: those stay as the user put them.
+Write what you saw; say so when something is an inference.
 
 Keep out:
 

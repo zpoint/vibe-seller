@@ -1,7 +1,12 @@
 """Daily auto-delete of old terminal tasks.
 
 Reads ``task_retention_days`` from AppSettings (default
-``DEFAULT_TASK_RETENTION_DAYS``). 0 disables the job.
+``DEFAULT_TASK_RETENTION_DAYS``). 0 keeps tasks forever.
+
+Every run, whatever the task retention, also deletes run data untouched
+past its window (``run_data_cleanup.py``: the task retention, capped at
+180 days) and the transcripts of tasks that no longer exist
+(``app/workspace/task_transcripts.py``).
 
 Besides the DB-driven deletes, the run sweeps ORPHAN task folders:
 directories under ``tasks/`` no ``tasks`` row owns (a test suite once
@@ -34,8 +39,13 @@ from app.config import VIBE_SELLER_DIR
 from app.database import async_session
 from app.models.app_settings import AppSettings
 from app.models.task import Task
+from app.scheduler.run_data_cleanup import (
+    run_data_retention_days,
+    sweep_run_data,
+)
 from app.task_delete import delete_task, list_expired_task_ids
 from app.workspace.task_links import remove_task_workspace
+from app.workspace.task_transcripts import sweep_orphan_transcripts
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +56,9 @@ TASK_RETENTION_KEY = 'task_retention_days'
 LAST_RUN_KEY = 'task_cleanup_last_run'
 BOOT_CATCHUP_DELAY_S = 180.0
 _CATCHUP_INTERVAL = timedelta(hours=24)
+# A transcript whose task row is gone is swept once it is a day old, so a
+# task created while the sweep runs is never taken for a deleted one.
+_ORPHAN_TRANSCRIPT_MIN_AGE_S = 86400.0
 
 
 async def _read_retention_days() -> int:
@@ -142,6 +155,14 @@ async def cleanup_old_tasks() -> int:
     run from a recent one.
     """
     days = await _read_retention_days()
+    # Run data and deleted tasks' transcripts are cleaned even with task
+    # retention off: neither is a task the user chose to keep.
+    await asyncio.to_thread(sweep_run_data, run_data_retention_days(days))
+    async with async_session() as db:
+        known = set((await db.execute(select(Task.id))).scalars())
+    await asyncio.to_thread(
+        sweep_orphan_transcripts, known, _ORPHAN_TRANSCRIPT_MIN_AGE_S
+    )
     if days <= 0:
         logger.debug('task_cleanup skipped: retention disabled (days=%s)', days)
         await _record_last_run()

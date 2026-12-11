@@ -25,6 +25,11 @@ const LISTING = {
   errors: [],
 }
 
+// My Knowledge starts folded; open it to reach its files.
+async function openMyKnowledge() {
+  fireEvent.click(await screen.findByRole('button', { name: i18n.t('workspace.localKnowledge') }))
+}
+
 function route(url: string) {
   const path = url.split('?')[0]
   if (path === '/api/workspace/structured') return LISTING
@@ -52,6 +57,7 @@ describe('files over the preview limit', () => {
     const { bootApp } = await import('../test/appHarness')
     const view = await bootApp({ route })
 
+    await openMyKnowledge()
     fireEvent.click(await screen.findByText('huge-export.csv'))
 
     expect(
@@ -69,6 +75,7 @@ describe('files over the preview limit', () => {
     const { bootApp } = await import('../test/appHarness')
     await bootApp({ route })
 
+    await openMyKnowledge()
     fireEvent.click(await screen.findByText('huge-export.csv'))
 
     expect(
@@ -80,6 +87,7 @@ describe('files over the preview limit', () => {
     const { bootApp } = await import('../test/appHarness')
     const view = await bootApp({ route })
 
+    await openMyKnowledge()
     fireEvent.click(await screen.findByText('note.md'))
 
     await waitFor(() => expect(contentFetches(view)).toHaveLength(1))
