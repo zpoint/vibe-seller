@@ -10,7 +10,6 @@ on:
       - 'docs/**'
       - 'README*.md'
       - 'mkdocs.yml'
-      - 'docs_hooks.py'
       - 'scripts/gen_readme.py'
       - '.github/workflows/docs.yml'
   push:
@@ -20,7 +19,6 @@ on:
       - 'docs/**'
       - 'README*.md'
       - 'mkdocs.yml'
-      - 'docs_hooks.py'
       - 'scripts/gen_readme.py'
       - '.github/workflows/docs.yml'
 
