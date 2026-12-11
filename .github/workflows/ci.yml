@@ -189,6 +189,8 @@ jobs:
           tests/unit/test_browser/test_yuehulian_win.py
           tests/unit/test_browser/test_ziniao_utils.py
           tests/unit/test_browser/test_ziniao_processes.py
+          tests/unit/test_download_sources.py
+          tests/unit/test_download_sources_install.py
 
   workflow-test:
     needs: bundle-pins
