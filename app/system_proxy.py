@@ -18,7 +18,10 @@ themselves:
   alive and reaches every target (GitHub, PyPI, ...). It does: the env
   carries the proxy. It does not: the env carries NO proxy var at all
   and the download goes direct — a proxy that cannot serve the download
-  is never forced on it.
+  is never forced on it. Direct also sets ``NO_PROXY='*'`` when the OS
+  has a proxy: children like ``uv`` and ``pip`` read the OS proxy
+  themselves and would otherwise quietly take the proxy the decision
+  just rejected.
 
 Use the checked one for a download whose targets you know; a yes is
 cached for a minute (a no for seconds), so the next download in a
@@ -212,8 +215,18 @@ def reaches(url: str, proxy: str | None) -> bool:
     return ok
 
 
-def _direct_env() -> dict[str, str]:
-    return {k: v for k, v in os.environ.items() if k not in PROXY_VARS}
+def _direct_env(force: bool = False) -> dict[str, str]:
+    """The env with every proxy var removed. *force* also sets
+    ``NO_PROXY='*'``: a child that reads the OS proxy itself (uv does,
+    pip does) must not quietly take the proxy this decision rejected
+    — with only the vars removed it would still go through the OS
+    proxy (measured against ClashX: a bare ``uv pip install`` with no
+    env proxy appeared in the proxy's live connections)."""
+    out = {k: v for k, v in os.environ.items() if k not in PROXY_VARS}
+    if force:
+        out['NO_PROXY'] = '*'
+        out['no_proxy'] = '*'
+    return out
 
 
 def _probeable(proxy: str) -> bool:
@@ -267,9 +280,15 @@ def decide_download_env(
     one as set, the OS one as ``HTTPS_PROXY``/``HTTP_PROXY`` (with any
     other proxy var removed). A stale export therefore no longer hides
     a working system proxy. None works: the env with every proxy var
-    removed, so the download goes direct. No proxy anywhere, or no
-    http(s) target (a ``file://`` source in a test): the env as is.
+    removed, so the download goes direct — plus ``NO_PROXY='*'`` when
+    an OS proxy exists, so a child that reads the OS proxy itself (uv,
+    pip) really goes direct instead of through the rejected proxy. No
+    proxy anywhere, or no http(s) target (a ``file://`` source in a
+    test): the env as is. ``VIBE_SELLER_PROXY=off`` skips the probing
+    and forces that direct env outright.
     """
+    if os.environ.get('VIBE_SELLER_PROXY', '').lower() == 'off':
+        return Decision(_direct_env(force=True), None, (), {})
     targets = tuple(
         t for t in targets if urlsplit(t).scheme in ('http', 'https')
     )
@@ -309,7 +328,12 @@ def decide_download_env(
         ', '.join(failed[-1][1]),
         ', '.join(redact_proxy_url(p) for p, _ in failed),
     )
-    return Decision(_direct_env(), None, tuple(failed), {})
+    # An OS proxy is there for a child that reads it itself (uv, pip):
+    # say "no proxy for anything" so the direct decision is the one
+    # the download actually takes.
+    return Decision(
+        _direct_env(force=bool(_system_proxy())), None, tuple(failed), {}
+    )
 
 
 def urlopen(request: str | urllib.request.Request, timeout: float):
