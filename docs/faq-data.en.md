@@ -1,21 +1,20 @@
 ---
-description: Your computer and your data — which computer to install it on, whether store data can leak, where the agent's memory lives, and why the Chinese UI still shows some English.
+description: Deployment and data — running on a cloud server, what happens to your store data, where the agent's memory lives, and why the Chinese UI still shows some English.
 ---
 
-# Your Computer & Data
+# Deployment & Data
 
-## Which computer should I install it on?
+## Can I run it on a cloud server?
+
+Yes, but browsers such as Ziniao need a screen to draw on, so a plain cloud
+server needs a remote desktop set up first — not something to start with.
 
 The easiest setup is a computer in the office that stays on — a Mac mini, a mini
 Windows PC or a spare laptop. Everyone on the same network opens it in their
 browser. To have it start by itself, see
 [Installation](install.md#keep-it-running-around-the-clock).
 
-A cloud server works too, but browsers such as Ziniao need a screen to draw on,
-so a plain cloud server needs a remote desktop set up first — not something to
-start with.
-
-## Can my store data leak?
+## What happens to my store data?
 
 Store data, screenshots and records stay on your own computer. Nothing is
 uploaded to our servers, and there's no account to register.

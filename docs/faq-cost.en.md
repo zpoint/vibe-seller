@@ -6,8 +6,8 @@ description: Cost and model choice — what Vibe Seller costs to run, and which 
 
 ## How much does it cost?
 
-Vibe Seller itself is free. The only cost is the AI model, paid directly to the
-AI provider you pick (DeepSeek or Qwen, for example) — we charge nothing.
+Vibe Seller itself is free and open source. The only cost is the AI model, paid
+directly to the AI provider you pick (DeepSeek or Qwen, for example).
 
 ### What one run of a common task costs
 
