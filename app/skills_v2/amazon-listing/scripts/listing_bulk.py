@@ -85,7 +85,7 @@ import sys
 try:
     import openpyxl
 except ImportError:
-    sys.exit('error: openpyxl is required (pip install openpyxl)')
+    sys.exit('error: openpyxl is required (uv pip install openpyxl)')
 
 # Global marketplace table + resolution, kept in a sibling data module.
 # The script dir is on sys.path when run as a CLI; add it for path-based

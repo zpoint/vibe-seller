@@ -20,6 +20,10 @@ workspace resources are linked in:
 Knowledge (`stores/`, `knowledge/`) holds facts every later task reads;
 run data and results never go there.
 
+A Python package the shared venv turns out to be missing goes in with
+`uv pip install <package>` — plain `pip` only when `uv` is not around.
+Your environment already points them at the quickest package index.
+
 Work only from what is linked in here and what the user gives you. Other
 stores' files, other tasks' directories and transcripts, and the app's
 own data are not yours to read: they belong to other sellers' work, and

@@ -41,7 +41,7 @@ import sys
 try:
     from openpyxl import load_workbook
 except ImportError:  # pragma: no cover - environment issue, not logic
-    sys.exit('openpyxl is required: pip install openpyxl')
+    sys.exit('openpyxl is required: uv pip install openpyxl')
 
 # Row 9 of ``template_data`` holds the machine field names; rows 1-8 are
 # the template's own meta/legend/sample block.

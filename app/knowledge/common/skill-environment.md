@@ -7,7 +7,9 @@ Skills that need Python packages use the **shared workspace venv** — your `PAT
 - Your `PATH` and `VIRTUAL_ENV` already point to the shared venv
 - Just run `python script.py` — it resolves to the shared venv's Python
 - Skill dependencies (from `requirements.txt`) are installed automatically during skill sync
-- If a package is missing, install it with: `uv pip install <package>` (or `pip install <package>`)
+- A package the venv is missing goes in with `uv pip install <package>` — prefer `uv`
+  (many times faster than pip, and the venv is kept ready for it); only fall back
+  to `pip install <package>` when `uv` is genuinely unavailable
 
 ## Running Skill Scripts
 
@@ -23,4 +25,5 @@ uv pip install reportlab
 
 - Do NOT create per-skill `.venv/` directories — they are unnecessary and waste disk
 - The shared venv is managed by the workspace (see `$VIRTUAL_ENV`)
-- If `uv` is not available, fall back to `pip install`
+- The launch environment already points `uv`/`pip` at the quickest package index —
+  a plain install command needs no index flags

@@ -46,7 +46,8 @@ def _rows_from_file(path):
     if path.lower().endswith(('.xlsx', '.xlsm')):
         if openpyxl is None:
             raise SystemExit(
-                'error: openpyxl is required for .xlsx (pip install openpyxl)'
+                'error: openpyxl is required for .xlsx '
+                '(uv pip install openpyxl)'
             )
         wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
         ws = wb[wb.sheetnames[0]]
