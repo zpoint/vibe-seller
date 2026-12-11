@@ -1,5 +1,5 @@
 ---
-description: "Knowledge base and Skills — the AI's memory is in files you can read and edit: what to skip, how to browse and keep My Knowledge and store files up to date, per-store threshold overrides, and how to add your own skills."
+description: "Knowledge base and Skills — the AI's memory is in files you can read and edit: what each part holds, how to browse and keep My Knowledge and store files up to date, per-store threshold overrides, and how to add your own skills."
 ---
 
 # Knowledge & Skills
@@ -20,15 +20,14 @@ The left side has four sections, top to bottom:
 | Section | What's in it | What you do with it |
 |---|---|---|
 | Skills (**Official** / **My Skills**) | the AI's set procedures | folded; open it when you need it, see [Skills](#skills-teach-the-ai-your-procedures) below |
-| Official Knowledge | platform instructions written for the AI | folded; **skip it** — it updates itself |
+| Official Knowledge | platform instructions written for the AI | folded; updates itself |
 | My Knowledge | rules and experience shared by all your stores | open it to browse, edit, add |
 | Files | one folder per store: its profile, notes and **Task Files** (folded) | browse, edit, add |
 
-![The Knowledge page opens with only the store files expanded and every other section folded; skip the grey boxes, the red ones are yours: My Knowledge, store files and Task Files](images/knowledge-app-page_en.png){ width="640" }
+![The Knowledge page opens with only the store files expanded and every other section folded; the red boxes are your own content: My Knowledge, store files and Task Files](images/knowledge-app-page_en.png){ width="640" }
 
-Only **My Knowledge** and the store **Files** need your attention: whatever the
-AI learns on a task is written there, and whatever rule you write there, the
-AI follows.
+Whatever the AI learns on a task is written to **My Knowledge** and the store
+**Files**, and whatever rule you write there, the AI follows.
 
 ### My Knowledge: shared by every store
 
@@ -113,10 +112,9 @@ follow your proven procedure instead of rediscovering it every task.
 
 The skills panel has two tabs: **Official** and **My Skills**.
 
-**You don't need to read the Official skills**: Amazon (ad tuning, listings,
-report exports, FBA inbound, invoices, image studio), Noon, Qianniu
-(Taobao / Tmall), review collection, browser automation and more work out of
-the box, read-only, and update themselves daily (toggle: **Settings →
+**Official skills** work out of the box: Amazon (ad tuning, listings, report
+exports, FBA inbound, invoices, image studio), Noon, Qianniu (Taobao / Tmall),
+review collection, browser automation and more; read-only, and update themselves daily (toggle: **Settings →
 General → Skills → Auto-sync official skills**, on by default; off keeps the
 local copy, and you can still click **Sync official skills** in the panel).
 
