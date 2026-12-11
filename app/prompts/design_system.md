@@ -146,8 +146,10 @@ a note, change it in place (`vibe_seller_edit_workspace_file`); add new
 facts to the file on their topic (`vibe_seller_append_workspace_file`);
 drop what is outdated (`vibe_seller_delete_workspace_lines`). Leave out
 old values, "was stale" remarks and dates: a later reader skims for the
-answer and may pick up a wrong value still in the file. Write what you
-saw; say so when something is an inference.
+answer and may pick up a wrong value still in the file. "Moved from X"
+or "X no longer exists" still names the old X. This is about facts that
+changed, not the user's decisions: those stay as the user put them.
+Write what you saw; say so when something is an inference.
 
 Keep out:
 
