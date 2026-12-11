@@ -152,6 +152,10 @@ plugins:
             Chat Bots: 群机器人
             WeCom / Feishu / DingTalk: 企业微信 / 飞书 / 钉钉
             MCP Overview: MCP 接入总览
+            Custom MCP Overview: 自定义 MCP 总览
+            Xiyou Insight: 西柚洞察
+            LingXing ERP: 领星 ERP
+            SellerSprite: 卖家精灵
             Chat Bot Overview: 群机器人总览
             WeCom / Feishu / DingTalk Overview: 企业微信 / 飞书 / 钉钉总览
             # Per-platform pages under 群机器人; the tool names under MCP
@@ -241,9 +245,15 @@ nav:
               - Hermes Agent: mcp-hermes.md
               - Pi: mcp-pi.md
               - Claude: mcp-claude.md
-              # The opposite direction (tasks calling an outside MCP),
-              # kept next to MCP setup so the two are found together.
-              - Custom MCP Servers: mcp-custom.md
+          # The opposite direction (tasks calling an outside MCP), kept
+          # right after MCP setup so the two are found together: the
+          # overview, then one page per service.
+          - Custom MCP Servers:
+              - Custom MCP Overview: mcp-custom.md
+              - Xiyou Insight: mcp-custom-xiyou.md
+              - Sorftime: mcp-custom-sorftime.md
+              - LingXing ERP: mcp-custom-lingxing.md
+              - SellerSprite: mcp-custom-sellersprite.md
           - Chat Bots:
               - Chat Bot Overview: chat-bots.md
               - WeCom: chat-bots-wecom.md
