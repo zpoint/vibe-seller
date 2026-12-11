@@ -68,7 +68,7 @@ describe('follow-up send feedback', () => {
     await screen.findByTestId('chat-input')
     const input = await typeAndSend('hello')
 
-    expect(screen.getByTestId('chat-send-error')).toHaveTextContent(/not sent: Failed to fetch/i)
+    expect(screen.getByTestId('chat-send-error')).toHaveTextContent(/can't reach the Vibe Seller service/i)
     expect(input.value).toBe('hello')
     // And the next send is not swallowed by a stuck de-dupe guard.
     expect(screen.getByRole('button', { name: /send/i })).toBeEnabled()

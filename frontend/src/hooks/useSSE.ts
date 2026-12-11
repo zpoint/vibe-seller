@@ -10,6 +10,8 @@ import { ATTENTION_EVENT } from './useScheduleAttention'
 import { addLiveResult, appendTurnFiles, refreshLatestResult } from '../lib/conversation'
 import { FILES_ROLE } from '../lib/turnFiles'
 import { ADS_AUTH_EVENT, ADS_CONSENT_EVENT } from '../lib/adsAuth'
+import { INTEGRATION_ATTENTION_EVENT } from './useIntegrationAttention'
+import { CONNECTION_RESTORED_EVENT, noteStreamAlive, reportReachable, reportTrouble } from '../lib/serverConnection'
 
 /** Finalize any streaming thinking block — set isStreaming to false. */
 function _finalizeThinking(items: ConversationItem[]): ConversationItem[] {
@@ -100,8 +102,23 @@ export function useSSE({
     if (!enabled) return
     let active = true
     const es = new EventSource('/api/sse')
+    // A dropped stream is the fastest sign the server is out of reach;
+    // a (re)opened one proves it answers again.
+    es.onerror = () => { if (active) reportTrouble() }
+    es.onopen = () => { if (active) { reportReachable(); noteStreamAlive() } }
+    // Whatever happened while the page could not hear the server never
+    // arrives as an event: ask the lists again once it answers.
+    const resync = () => {
+      loadTasksRef.current?.()
+      loadSchedulesRef.current?.()
+      window.dispatchEvent(new Event(ATTENTION_EVENT))
+      window.dispatchEvent(new Event(INTEGRATION_ATTENTION_EVENT))
+      window.dispatchEvent(new Event(ADS_AUTH_EVENT))
+    }
+    window.addEventListener(CONNECTION_RESTORED_EVENT, resync)
     es.onmessage = (e) => {
       if (!active) return
+      noteStreamAlive()
       try {
         const data = JSON.parse(e.data)
         if (data.type === 'ping') return
@@ -714,7 +731,10 @@ export function useSSE({
     }
     return () => {
       active = false
+      window.removeEventListener(CONNECTION_RESTORED_EVENT, resync)
       es.onmessage = null
+      es.onerror = null
+      es.onopen = null
       es.close()
     }
   // Selection/callback refs keep this connection stable for the whole session.

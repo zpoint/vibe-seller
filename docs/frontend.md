@@ -387,6 +387,27 @@ missing from those maps has no docs section yet and shows no link.
 | `ws_assistant_turn_done` | TURN end — the assistant process lives across turns, so this is what clears `wsAssistantRunning` (composer back to Send, thinking indicator gone) and refreshes the workspace tree after the assistant's edits |
 | `ws_assistant_done` | PROCESS exit (stop/crash/EOF) — clears `wsAssistantRunning` too, as the backstop so the flag has one clear rule |
 
+### When the page loses the server
+
+The server off, a computer asleep, or a dropped or stalled tunnel all look
+the same to the page: requests get no answer. `lib/serverConnection.ts`
+notices it. `api.ts` reports every request that got no answer, `useSSE`
+reports the stream's drops, and a stream silent for 45 s (the server pings
+at least every 30 s) gets one `/api/health` probe. While in trouble the page
+probes `/api/health` every 3 s. The first answer (a probe, any request, or
+the stream reopening) fires `CONNECTION_RESTORED_EVENT`, and `useSSE` then
+reloads the task and schedule lists and re-asks the top banner (waiting
+tasks, schedules, integrations, ads). Events sent while the page could not
+hear the server are never replayed, so without this the banner stays stale
+until a reload.
+
+There is no banner for the outage itself. A request that got no answer
+rejects with `ServerUnreachableError` (still a `TypeError`, as fetch's own
+error was). Its message is `connection.unreachable`, so the place the user
+clicked shows that one sentence instead of "Failed to fetch".
+`isUnreachable(e)` matches only that error, so a `TypeError` from a bug
+never reads as a lost connection.
+
 ## Development
 
 ```bash

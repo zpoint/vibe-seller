@@ -9,6 +9,7 @@ import {
 } from './lib/requestDeadline'
 import { apiRouteShape, sendEvent } from './lib/telemetry'
 import { FrontendEvent } from './lib/telemetryEvents'
+import { reportReachable, reportTrouble, ServerUnreachableError } from './lib/serverConnection'
 
 export const AUTH_EXPIRED_EVENT = 'auth:expired'
 
@@ -107,17 +108,18 @@ async function request(
   try {
     // The deadline covers the body too: a server can send headers and
     // then stall mid-body.
-    return await handleResponse(
-      await fetch(url, { ...init, signal: ctrl.signal }),
-      requestGeneration,
-    )
+    const response = await fetch(url, { ...init, signal: ctrl.signal })
+    reportReachable()
+    return await handleResponse(response, requestGeneration)
   } catch (e) {
     const status = (e as { status?: number })?.status
     const kind = timedOut ? 'timeout'
       : e instanceof TypeError ? 'network'
         : status !== undefined && status >= 500 ? 'http_5xx' : null
     if (kind) reportFailure(url, init.method ?? 'GET', kind, ms)
+    if (kind === 'timeout' || kind === 'network') reportTrouble()
     if (timedOut) throw new RequestTimeoutError(url, ms)
+    if (kind === 'network') throw new ServerUnreachableError()
     throw e
   } finally {
     clearTimeout(timer)

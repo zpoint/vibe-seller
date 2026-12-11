@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { isRequestTimeout } from '../lib/requestDeadline'
+import { isUnreachable } from '../lib/serverConnection'
 
 /**
  * The detail pane while a task is being opened (`error` null) or after
@@ -21,6 +22,7 @@ export function TaskOpenState({ error, onRetry }: { error: unknown; onRetry?: ()
       <p className="text-sm text-red-600">
         {isRequestTimeout(error)
           ? t('tasks.openTimeout')
+          : isUnreachable(error) ? t('connection.unreachable')
           : t('tasks.openFailed', { error: error instanceof Error ? error.message : String(error) })}
       </p>
       <button

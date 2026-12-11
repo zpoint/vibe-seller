@@ -54,6 +54,6 @@ describe('opening a task', () => {
     await bootApp({
       route: url => isTaskGet(url) ? Promise.reject(new TypeError('Failed to fetch')) : undefined,
     })
-    expect(screen.getByTestId('task-open-error')).toHaveTextContent(/could not open this task: Failed to fetch/i)
+    expect(screen.getByTestId('task-open-error')).toHaveTextContent(/can't reach the Vibe Seller service/i)
   })
 })
