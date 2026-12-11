@@ -174,7 +174,7 @@ Vibe Seller 是一个 **AI 自动化框架**，浏览器只是它的工具之一
 
 ## License
 
-[Apache License 2.0](https://github.com/zpoint/vibe-seller/blob/main/LICENSE)。
+[GNU Affero General Public License v3.0（AGPL-3.0）](https://github.com/zpoint/vibe-seller/blob/main/LICENSE)。
 
 ## 加入社区
 

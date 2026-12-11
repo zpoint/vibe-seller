@@ -252,7 +252,7 @@ written for AI agents and reads cleanly as a contributor guide.
 
 ## License
 
-[Apache License 2.0](https://github.com/zpoint/vibe-seller/blob/main/LICENSE).
+[GNU Affero General Public License v3.0 (AGPL-3.0)](https://github.com/zpoint/vibe-seller/blob/main/LICENSE).
 
 ## Community
 
