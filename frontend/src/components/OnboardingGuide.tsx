@@ -7,8 +7,6 @@
 // centered card never darkens it. Anchor missing -> dim only. The
 // anchor is re-measured every frame while open: the store list loads
 // after first paint and moves "All Stores" down.
-// Hand-rolled on purpose: shepherd.js, a common tour library, is
-// AGPL-3.0 since v10 — no fit for this Apache-2.0 repo.
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'

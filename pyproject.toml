@@ -8,7 +8,7 @@ dynamic = ["version"]
 description = "Multi-store browser-automation framework for cross-border sellers"
 readme = "README.md"
 requires-python = ">=3.11"
-license = "Apache-2.0"
+license = "AGPL-3.0-only"
 dependencies = [
     "fastapi",
     "uvicorn[standard]",
