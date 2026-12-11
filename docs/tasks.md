@@ -526,19 +526,20 @@ Concurrent per-store execution with session-aware scheduling in `app/scheduler/t
 
 Two paths share one helper, `app/task_delete.py`:
 
-- **Manual**: `DELETE /api/tasks/{id}` (Delete button in the task detail header). Cascade-deletes the entire subtree — children, grandchildren, dependent rows in `task_messages` / `task_attachments`, and the on-disk workspace at `~/.vibe-seller/tasks/{id}/`. Best-effort stops any agent first. Returns 409 if any task in the subtree is `designing` / `running` (caller must Stop first). The frontend confirm warns when sub-tasks exist (`tasks.deleteConfirmCascade`). The Delete button is hidden for `is_plan_only` tasks (the frozen plan author of a Schedule — its plan lives on `Schedule.plan` and would orphan the schedule's history).
-- **Automatic**: APScheduler cron job `task_cleanup` registered in `app/scheduler/cron.py`, fires daily at 03:30 server-local. Reads `AppSettings.task_retention_days` (default 30; 0 disables). Deletes tasks where:
+- **Manual**: `DELETE /api/tasks/{id}` (Delete button in the task detail header). Cascade-deletes the entire subtree — children, grandchildren, dependent rows in `task_messages` / `task_attachments`, the on-disk workspace at `~/.vibe-seller/tasks/{id}/`, and Claude Code's transcripts and task list for it (`<config>/projects/<sanitized task cwd>/`, `<config>/tasks/vibe-<id8>/`, in every config dir a profile may use — `app/workspace/task_transcripts.py`). Best-effort stops any agent first. Returns 409 if any task in the subtree is `designing` / `running` (caller must Stop first). The frontend confirm warns when sub-tasks exist (`tasks.deleteConfirmCascade`). The Delete button is hidden for `is_plan_only` tasks (the frozen plan author of a Schedule — its plan lives on `Schedule.plan` and would orphan the schedule's history).
+- **Automatic**: APScheduler cron job `task_cleanup` registered in `app/scheduler/cron.py`, fires daily at 03:30 server-local. Reads `AppSettings.task_retention_days` (default 30; 0 keeps tasks forever). Deletes tasks where:
   - status is `completed` or `failed`,
   - `updated_at` is older than the retention window,
   - `is_plan_only` is `false`, **and**
   - the task is a leaf (no other task points at it via `parent_task_id`).
   Parent rows of fanout / scheduled runs stay around so the user can still see the run summary; only leaves get reaped. The job is hidden — it never inserts a `Schedule` row, so it doesn't appear in the Schedules UI.
   The same run also removes **orphan task folders**: directories under `tasks/` that no `tasks` row owns, when the newest mtime inside is older than the retention window. They are removed with `remove_task_workspace`, never a bare `rmtree`.
+  Every run, whatever the task retention, also deletes **run data** untouched past its window (see [workspace.md § Run Data](workspace.md#run-data-store-data)) and the **transcripts of tasks that no longer exist** — ours only (`<home>/tasks/<uuid>`, `vibe-<8 hex>`), and only once a day old so a task created during the sweep is never taken for a deleted one.
   **Boot catch-up**: the 03:30 trigger has no catch-up, so a machine that is off at 03:30 would never clean. A few minutes after boot, `boot_catchup` runs the job once when the last successful run (`AppSettings` key `task_cleanup_last_run`) is over 24 h old or missing.
 
 The retention setting is configured in **Settings → AI Agent → Auto-delete old tasks**. UI input is clamped to `[0, 3650]`; `PUT /api/settings` enforces the same range (out-of-range values are clamped, non-integers are silently dropped).
 
-Tests: `tests/unit/test_routers/test_tasks_delete.py` covers the endpoint + cascade behavior; `tests/unit/test_task_cleanup.py` covers the scheduler job (retention, leaf-only, `is_plan_only` skip, workspace dir removal, orphan folders, boot catch-up); `tests/workflow/test_wf_task_retention.py` covers the settings CRUD.
+Tests: `tests/unit/test_routers/test_tasks_delete.py` covers the endpoint + cascade behavior; `tests/unit/test_task_cleanup.py` covers the scheduler job (retention, leaf-only, `is_plan_only` skip, workspace dir removal, orphan folders, boot catch-up, run-data window, transcripts); `tests/unit/test_run_data_cleanup.py` and `tests/unit/test_task_transcripts.py` cover the two sweeps; `tests/e2e/test_run_data_reuse_e2e.py` has a real agent rely on old run data and checks the sweep keeps exactly that; `tests/workflow/test_wf_task_retention.py` covers the settings CRUD.
 
 ## Frontend Task Detail UI
 

@@ -70,7 +70,8 @@ def _bucket_setting_value(key: str, value: str):
     return None
 
 
-# 0 disables the daily cleanup; 3650 (10y) is the upper bound the
+# 0 keeps tasks forever (run data is still cleaned, see
+# app/scheduler/run_data_cleanup.py); 3650 (10y) is the upper bound the
 # UI offers, plenty for users who effectively want to keep forever.
 MAX_TASK_RETENTION_DAYS = 3650
 

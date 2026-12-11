@@ -19,12 +19,12 @@ The left side has four sections, top to bottom:
 
 | Section | What's in it | What you do with it |
 |---|---|---|
-| Skills (**Official** / **My Skills**) | the AI's set procedures | see [Skills](#skills-teach-the-ai-your-procedures) below |
-| Official Knowledge | platform instructions written for the AI | **skip it** — it updates itself; scroll past |
-| My Knowledge | rules and experience shared by all your stores | browse, edit, add |
-| Files | one folder per store: its profile, notes and **Task Files** | browse, edit, add |
+| Skills (**Official** / **My Skills**) | the AI's set procedures | folded; open it when you need it, see [Skills](#skills-teach-the-ai-your-procedures) below |
+| Official Knowledge | platform instructions written for the AI | folded; **skip it** — it updates itself |
+| My Knowledge | rules and experience shared by all your stores | open it to browse, edit, add |
+| Files | one folder per store: its profile, notes and **Task Files** (folded) | browse, edit, add |
 
-![The Knowledge page: the grey boxes are official, skip them; the red ones are yours: My Knowledge, store files and Task Files](images/knowledge-app-page_en.png){ width="640" }
+![The Knowledge page opens with only the store files expanded and every other section folded; skip the grey boxes, the red ones are yours: My Knowledge, store files and Task Files](images/knowledge-app-page_en.png){ width="640" }
 
 Only **My Knowledge** and the store **Files** need your attention: whatever the
 AI learns on a task is written there, and whatever rule you write there, the
@@ -48,11 +48,16 @@ files.
 
 ### Task Files
 
-**Task Files**, at the bottom of an expanded store, holds the reports and
-exports tasks downloaded or produced, filed by month. Browse and download
-them any time; deleting the task doesn't remove them. When a later task needs
-the same data, the AI reads these files first instead of collecting it again,
-which is why report tasks get faster over time.
+**Task Files**, at the bottom of an expanded store (folded; click to open),
+are files the AI saved while running tasks that the store's later tasks can
+reuse, such as downloaded reports and exported spreadsheets. When a later
+task needs the same data, it uses them instead of downloading it again,
+which is why report tasks get faster over time. Deleting a task doesn't
+remove them.
+
+Task Files clean themselves up: a file no task has used for the number of
+days in **Auto-delete old tasks** is deleted, and none is kept longer than
+180 days. Files still in use are never deleted.
 
 ## Keeping it up to date
 

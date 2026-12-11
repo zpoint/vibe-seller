@@ -22,8 +22,11 @@ from app.models.base import Base
 from app.models.store import Store
 from app.models.task import Task
 from app.models.user import User
+import app.scheduler.run_data_cleanup as _run_data
 import app.scheduler.task_cleanup as _cleanup
 import app.task_delete as _task_delete
+from app.workspace.claude_memory_cleanup import sanitize_path
+import app.workspace.task_transcripts as _transcripts
 
 pytestmark = pytest.mark.unit
 
@@ -52,6 +55,12 @@ async def cleanup_env(tmp_path, monkeypatch):
     monkeypatch.setattr(_task_delete, 'agent_manager', _StubAgentManager())
     monkeypatch.setattr(_task_delete, 'VIBE_SELLER_DIR', tmp_path)
     monkeypatch.setattr(_cleanup, 'VIBE_SELLER_DIR', tmp_path)
+    monkeypatch.setattr(_run_data, 'VIBE_SELLER_DIR', tmp_path)
+    monkeypatch.setattr(_run_data, 'DOWNLOADS_DIR', tmp_path / 'downloads')
+    monkeypatch.setattr(_transcripts, 'VIBE_SELLER_DIR', tmp_path)
+    monkeypatch.setattr(
+        _transcripts, 'claude_config_dirs', lambda: {tmp_path / 'claude'}
+    )
     yield maker, tmp_path
 
 
@@ -519,3 +528,76 @@ async def test_boot_catchup_never_raises(cleanup_env):
         await _cleanup.boot_catchup(delay_s=0)
     finally:
         _cleanup.cleanup_old_tasks = monkeypatch_fn
+
+
+def _aged_file(path: Path, age_days: float) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('x', encoding='utf-8')
+    t = time.time() - age_days * 86400
+    os.utime(path, (t, t))
+    return path
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ('retention', 'deleted_age', 'kept_age'),
+    [
+        (30, 31, 29),  # the task setting
+        (365, 181, 179),  # capped at 180
+        (0, 181, 179),  # tasks kept forever; run data still 180
+    ],
+)
+async def test_run_data_follows_the_task_setting_capped_at_180(
+    cleanup_env, retention, deleted_age, kept_age
+):
+    maker, root = cleanup_env
+    await _set_retention(maker, retention)
+    store = root / 'store-data' / 'acme'
+    gone = _aged_file(store / 'reports' / 'old.csv', deleted_age)
+    kept = _aged_file(store / 'reports' / 'recent.csv', kept_age)
+
+    await _cleanup.cleanup_old_tasks()
+
+    assert not gone.exists()
+    assert kept.exists()
+
+
+@pytest.mark.asyncio
+async def test_a_deleted_task_takes_its_transcripts_along(cleanup_env):
+    maker, root = cleanup_env
+    user_id, store_id = await _seed_user_and_store(maker)
+    await _set_retention(maker, 30)
+    old = await _seed_task(
+        maker,
+        status='completed',
+        days_ago=45,
+        user_id=user_id,
+        store_id=store_id,
+    )
+    (root / 'tasks' / old).mkdir(parents=True)
+    project = (
+        root / 'claude' / 'projects' / sanitize_path(str(root / 'tasks' / old))
+    )
+    project.mkdir(parents=True)
+    (project / 'session.jsonl').write_text('{}', encoding='utf-8')
+
+    assert await _cleanup.cleanup_old_tasks() == 1
+
+    assert not project.exists()
+
+
+@pytest.mark.asyncio
+async def test_transcripts_left_by_deleted_tasks_are_swept(cleanup_env):
+    """Before this release a deleted task's transcripts stayed forever."""
+    maker, root = cleanup_env
+    await _set_retention(maker, 0)
+    gone = str(uuid.uuid4())
+    project = (
+        root / 'claude' / 'projects' / sanitize_path(str(root / 'tasks' / gone))
+    )
+    project.mkdir(parents=True)
+    os.utime(project, (0, 0))
+
+    await _cleanup.cleanup_old_tasks()
+
+    assert not project.exists()

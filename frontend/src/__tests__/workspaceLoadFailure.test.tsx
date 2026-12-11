@@ -146,6 +146,9 @@ describe('workspace listing failure surfaces', () => {
         url.split('?')[0] === '/api/workspace/structured' ? listing : undefined,
     })
 
+    // Skills and My Knowledge start folded; open both.
+    fireEvent.click(await screen.findByRole('button', { name: 'Skills' }))
+    fireEvent.click(screen.getByRole('button', { name: 'My Knowledge' }))
     // One row for skills, one for local knowledge — in place, with Retry.
     await waitFor(() =>
       expect(screen.getAllByText("This folder won't open right now.")).toHaveLength(2),
@@ -179,7 +182,8 @@ describe('workspace listing failure surfaces', () => {
           : undefined,
     })
 
-    fireEvent.click(await screen.findByText('acme'))
+    // The store is open; its run data (任务文件) starts folded.
+    fireEvent.click(await screen.findByText('任务文件'))
     expect(await screen.findByText('这个文件夹暂时打不开。')).toBeInTheDocument()
     // Named relative to the store's run data, like the folder rows.
     expect(screen.getByText('ads/')).toBeInTheDocument()

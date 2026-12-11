@@ -49,8 +49,9 @@ const structuredCalls = (view: { fetchMock: { mock: { calls: unknown[][] } } }) 
     String(u).startsWith('/api/workspace/structured'),
   ).length
 
-async function expandStore() {
-  fireEvent.click(await screen.findByText('acme'))
+// The store is open on load; its run data (Task Files) is folded.
+async function expandRunData() {
+  fireEvent.click(await screen.findByText('Task Files'))
 }
 
 describe('lazy run-data folders', () => {
@@ -68,7 +69,7 @@ describe('lazy run-data folders', () => {
             ? FOLDER_FILES
             : undefined,
     })
-    await expandStore()
+    await expandRunData()
 
     // The folder button shows with its count (no files yet).
     expect(await screen.findByText(`${FOLDER}/`)).toBeInTheDocument()
@@ -97,7 +98,7 @@ describe('lazy run-data folders', () => {
             ? new Response(JSON.stringify({ detail: 'boom' }), { status: 500 })
             : undefined,
     })
-    await expandStore()
+    await expandRunData()
     fireEvent.click(await screen.findByText(`${FOLDER}/`))
 
     // The row says so, with a Retry; the rest of the page is untouched.
@@ -130,7 +131,7 @@ describe('lazy run-data folders', () => {
         return undefined
       },
     })
-    await expandStore()
+    await expandRunData()
     fireEvent.click(await screen.findByText(`${FOLDER}/`))
 
     // No error surface anywhere — the top list is refreshed once and
@@ -167,7 +168,7 @@ describe('lazy run-data folders stay current', () => {
         return undefined
       },
     })
-    await expandStore()
+    await expandRunData()
     fireEvent.click(await screen.findByText(`${FOLDER}/`))
     await screen.findByText('report-2.csv')
 
@@ -190,7 +191,7 @@ describe('lazy run-data folders stay current', () => {
             ? new Response(JSON.stringify({ detail: 'gone' }), { status: 404 })
             : undefined,
     })
-    await expandStore()
+    await expandRunData()
     fireEvent.click(await screen.findByText(`${FOLDER}/`))
 
     // One silent reload; the reloaded listing still names the folder,
@@ -227,7 +228,7 @@ describe('lazy run-data folder expand timeout', () => {
             })
           : undefined,
     })
-    fireEvent.click(await screen.findByText('acme'))
+    await expandRunData()
     vi.useFakeTimers()
     try {
       fireEvent.click(screen.getByText(`${FOLDER}/`))
@@ -273,7 +274,7 @@ describe('lazy run-data folders recover', () => {
         return undefined
       },
     })
-    await expandStore()
+    await expandRunData()
     fireEvent.click(await screen.findByText(`${FOLDER}/`))
     await waitFor(() => expect(folderCalls).toBe(1))
 
@@ -313,7 +314,7 @@ describe('lazy run-data folders recover', () => {
         return undefined
       },
     })
-    await expandStore()
+    await expandRunData()
     fireEvent.click(await screen.findByText(`${FOLDER}/`))
 
     // The listing could not be reloaded: the row says so, with Retry,
@@ -339,7 +340,7 @@ describe('lazy run-data folders recover', () => {
         return undefined
       },
     })
-    await expandStore()
+    await expandRunData()
     fireEvent.click(await screen.findByText(`${FOLDER}/`))
     expect(
       await screen.findByText("This folder won't open right now."),

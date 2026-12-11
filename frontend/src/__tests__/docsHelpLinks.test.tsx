@@ -220,8 +220,8 @@ describe('Knowledge page sidebar', () => {
     const props = {
       wsStructured: null, wsSelectedFile: null,
       wsFolders: {} as Parameters<typeof WorkspaceSidebar>[0]['wsFolders'],
-      wsExpandedStores: new Set<string>(), wsExpandedSkills: new Set<string>(),
-      toggleStoreExpanded: vi.fn(), toggleSkillExpanded: vi.fn(),
+      wsFoldToggles: new Set<string>(), wsExpandedSkills: new Set<string>(),
+      toggleWsFold: vi.fn(), toggleSkillExpanded: vi.fn(),
       openWsFile: vi.fn(), deleteWsFile: vi.fn(),
       wsNewFileName: '', setWsNewFileName: vi.fn(),
       wsNewFileSection: null, setWsNewFileSection: vi.fn(), createWsFile: vi.fn(),

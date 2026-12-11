@@ -608,14 +608,13 @@ def reset_task_runtime_state(task_id: str) -> None:
     except OSError:
         logger.exception('Failed to reset workspace for task %s', task_id)
 
-    claude_home = Path(
-        os.environ.get('CLAUDE_CONFIG_DIR') or (Path.home() / '.claude')
+    # Lazy: task_transcripts reads the AI profiles, whose imports come
+    # back to this module.
+    from app.workspace.task_transcripts import (  # noqa: PLC0415
+        remove_task_transcripts,
     )
-    shutil.rmtree(
-        claude_home / 'tasks' / f'vibe-{task_id[:8]}', ignore_errors=True
-    )
-    cwd_key = str(task_dir).replace('/', '-').replace('.', '-')
-    shutil.rmtree(claude_home / 'projects' / cwd_key, ignore_errors=True)
+
+    remove_task_transcripts(task_id, home=VIBE_SELLER_DIR)
 
 
 # A background shell command's launch marker in the transcript (the same
@@ -633,14 +632,19 @@ _TASK_NOTIFY_ID_RE = re.compile(r'<task-id>([\w-]+)</task-id>')
 def _session_transcript_path(task_id: str, session_id: str) -> Path:
     """Where Claude Code stores this session's transcript.
 
-    Keyed by the workspace CWD (each ``/`` and ``.`` → ``-``), matching
-    ``reset_task_runtime_state``.
+    Keyed by the workspace CWD, every character but a letter or digit
+    turned into ``-`` (``sanitize_path``) — an ``_`` in the home path too.
     """
+    # Lazy for the same reason as remove_task_transcripts above.
+    from app.workspace.claude_memory_cleanup import (  # noqa: PLC0415
+        sanitize_path,
+    )
+
     task_dir = VIBE_SELLER_DIR / 'tasks' / task_id
     claude_home = Path(
         os.environ.get('CLAUDE_CONFIG_DIR') or (Path.home() / '.claude')
     )
-    cwd_key = str(task_dir).replace('/', '-').replace('.', '-')
+    cwd_key = sanitize_path(str(task_dir))
     return claude_home / 'projects' / cwd_key / f'{session_id}.jsonl'
 
 

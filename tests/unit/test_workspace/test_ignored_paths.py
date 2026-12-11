@@ -328,3 +328,44 @@ def running(tag: str) -> bool:
         subprocess.run(['pgrep', '-f', tag], capture_output=True).returncode
         == 0
     )
+
+
+def test_an_upgrade_takes_store_data_out_of_git_and_its_history(tmp_path):
+    """Run data was committed after every task until this release. An
+    install the first purge already marked clean (v1) still loses it: the
+    marker moved to a new version."""
+    git(tmp_path, 'init', '-q')
+    (tmp_path / '.gitignore').write_text('/data/\n', encoding='utf-8')
+    (tmp_path / 'knowledge').mkdir()
+    (tmp_path / 'knowledge' / 'notes.md').write_text('k\n', encoding='utf-8')
+    run_dir = tmp_path / 'store-data' / 'acme' / 'reports' / '2026-11'
+    run_dir.mkdir(parents=True)
+    for i in range(50):
+        (run_dir / f'report_{i}.csv').write_text(f'{i}\n', encoding='utf-8')
+    git(tmp_path, 'add', '-A')
+    git(tmp_path, 'commit', '-q', '-m', 'Knowledge update after task')
+    (tmp_path / '.git' / 'vibe-seller-history-purged-v1').write_text(
+        'clean\n', encoding='utf-8'
+    )
+
+    manager = WorkspaceManager(root=tmp_path)
+    run(manager.ensure_init(create_venv=False))
+    assert run(manager.purge_ignored_history()) is True
+
+    tracked = git(tmp_path, 'ls-files').splitlines()
+    assert not [f for f in tracked if f.startswith('store-data/')]
+    assert (
+        git(tmp_path, 'log', '--all', '--format=%H', '--', 'store-data') == ''
+    )
+    assert (
+        '/store-data/'
+        in (tmp_path / '.gitignore').read_text(encoding='utf-8').splitlines()
+    )
+    # The files themselves stay, and knowledge keeps its history.
+    assert len(list(run_dir.iterdir())) == 50
+    assert git(tmp_path, 'log', '--format=%H', '--', 'knowledge/notes.md')
+    # A later task's run data is never committed.
+    (run_dir / 'report_new.csv').write_text('new\n', encoding='utf-8')
+    git(tmp_path, 'add', '-A')
+    staged = git(tmp_path, 'diff', '--cached', '--name-only').splitlines()
+    assert not [f for f in staged if f.startswith('store-data/')]

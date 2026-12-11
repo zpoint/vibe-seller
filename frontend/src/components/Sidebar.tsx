@@ -6,7 +6,8 @@ import { useOnboardingGuide } from '../hooks/useOnboardingGuide'
 import type { WsFolders } from '../hooks/useWsFolders'
 import { LanguageSwitcher, Tooltip, WsFileItem } from './ui'
 import { SkillItem } from './SkillItem'
-import { StoreFilesSection, WsReadErrorRow } from './WorkspaceStoreSections'
+import { StoreFilesSection, WsFoldButton, WsReadErrorRow } from './WorkspaceStoreSections'
+import { WS_FOLD, isWsOpen } from '../lib/wsFold'
 import { unreadableUnder } from '../lib/wsReadErrors'
 import { api } from '../api'
 import { vendorBackendOptions } from '../lib/vendorOptions'
@@ -95,9 +96,9 @@ interface SidebarProps {
   wsStructured: WsStructured | null
   wsFolders: WsFolders
   wsSelectedFile: string | null
-  wsExpandedStores: Set<string>
+  wsFoldToggles: Set<string>
   wsExpandedSkills: Set<string>
-  toggleStoreExpanded: (slug: string) => void
+  toggleWsFold: (key: string) => void
   toggleSkillExpanded: (slug: string) => void
   openWsFile: (path: string) => void
   deleteWsFile: (path: string) => void
@@ -137,8 +138,8 @@ export function Sidebar(props: SidebarProps) {
     editingAccountId, setEditingAccountId, newAccount, setNewAccount,
     createZiniaoAccount, updateZiniaoAccount, deleteZiniaoAccount,
     wsStructured, wsFolders,
-    wsSelectedFile, wsExpandedStores, wsExpandedSkills,
-    toggleStoreExpanded, toggleSkillExpanded, openWsFile, deleteWsFile,
+    wsSelectedFile, wsFoldToggles, wsExpandedSkills,
+    toggleWsFold, toggleSkillExpanded, openWsFile, deleteWsFile,
     wsNewFileName, setWsNewFileName, wsNewFileSection, setWsNewFileSection,
     createWsFile, syncProjectKnowledge, wsSyncing, wsSyncMeta, loadWsStructured,
     syncBuiltinSkills, wsSkillsSyncing,
@@ -327,8 +328,8 @@ export function Sidebar(props: SidebarProps) {
         <WorkspaceSidebar
           wsStructured={wsStructured} wsSelectedFile={wsSelectedFile}
           wsFolders={wsFolders}
-          wsExpandedStores={wsExpandedStores} wsExpandedSkills={wsExpandedSkills}
-          toggleStoreExpanded={toggleStoreExpanded} toggleSkillExpanded={toggleSkillExpanded}
+          wsFoldToggles={wsFoldToggles} wsExpandedSkills={wsExpandedSkills}
+          toggleWsFold={toggleWsFold} toggleSkillExpanded={toggleSkillExpanded}
           openWsFile={openWsFile} deleteWsFile={deleteWsFile}
           wsNewFileName={wsNewFileName} setWsNewFileName={setWsNewFileName}
           wsNewFileSection={wsNewFileSection} setWsNewFileSection={setWsNewFileSection}
@@ -516,8 +517,8 @@ function StoreCreationForm(props: {
 export function WorkspaceSidebar(props: {
   wsStructured: WsStructured | null; wsSelectedFile: string | null
   wsFolders: WsFolders
-  wsExpandedStores: Set<string>; wsExpandedSkills: Set<string>
-  toggleStoreExpanded: (slug: string) => void; toggleSkillExpanded: (slug: string) => void
+  wsFoldToggles: Set<string>; wsExpandedSkills: Set<string>
+  toggleWsFold: (key: string) => void; toggleSkillExpanded: (slug: string) => void
   openWsFile: (path: string) => void; deleteWsFile: (path: string) => void
   wsNewFileName: string; setWsNewFileName: (v: string) => void
   wsNewFileSection: string | null; setWsNewFileSection: (v: string | null) => void
@@ -543,6 +544,12 @@ export function WorkspaceSidebar(props: {
     ...unreadableUnder(readErrors, 'knowledge/project'),
   ]
   const localKnowledgeUnreadable = knowledgeUnreadable.filter(f => f !== 'project' && !f.startsWith('project/'))
+  const skillsOpen = isWsOpen(p.wsFoldToggles, WS_FOLD.skills)
+  const officialOpen = isWsOpen(p.wsFoldToggles, WS_FOLD.officialKnowledge)
+  const myKnowledgeOpen = isWsOpen(p.wsFoldToggles, WS_FOLD.myKnowledge)
+  // An action on a folded section (a tab, +, sync) opens it first, so
+  // what it shows is on screen.
+  const openSection = (key: string, open: boolean) => { if (!open) p.toggleWsFold(key) }
 
   const uninstallSkill = async (slug: string) => {
     if (!confirm(t('workspace.uninstallSkillConfirm', { name: slug }))) return
@@ -561,12 +568,15 @@ export function WorkspaceSidebar(props: {
       <div className="border-b border-gray-100">
         <div className="px-3 pt-2 pb-1 flex items-center justify-between">
           <div className="flex items-center gap-0">
+            <WsFoldButton open={skillsOpen} onToggle={() => p.toggleWsFold(WS_FOLD.skills)} className="pr-1">
+              <span className="sr-only">{t('workspace.skills')}</span>
+            </WsFoldButton>
             <button
-              onClick={() => setSkillsTab('builtin')}
+              onClick={() => { setSkillsTab('builtin'); openSection(WS_FOLD.skills, skillsOpen) }}
               className={`px-2 py-0.5 text-xs font-semibold uppercase tracking-wider border-b-2 transition-colors ${skillsTab === 'builtin' ? 'text-indigo-600 border-indigo-600' : 'text-gray-400 border-transparent hover:text-gray-600'}`}
             >{t('workspace.builtinTab')}</button>
             <button
-              onClick={() => setSkillsTab('myskills')}
+              onClick={() => { setSkillsTab('myskills'); openSection(WS_FOLD.skills, skillsOpen) }}
               className={`px-2 py-0.5 text-xs font-semibold uppercase tracking-wider border-b-2 transition-colors ${skillsTab === 'myskills' ? 'text-indigo-600 border-indigo-600' : 'text-gray-400 border-transparent hover:text-gray-600'}`}
             >{t('workspace.mySkillsTab')}</button>
             <DocsIconButton topic="knowledgePage" className="ml-1" />
@@ -574,7 +584,7 @@ export function WorkspaceSidebar(props: {
           <div className="flex items-center gap-1">
             {skillsTab === 'builtin' && (
               <button
-                onClick={p.syncBuiltinSkills}
+                onClick={() => { openSection(WS_FOLD.skills, skillsOpen); p.syncBuiltinSkills() }}
                 disabled={p.wsSkillsSyncing}
                 className={`text-gray-400 hover:text-indigo-600 text-[10px] leading-none ${p.wsSkillsSyncing ? 'animate-spin' : ''}`}
                 title={t('workspace.syncSkills')}
@@ -582,97 +592,101 @@ export function WorkspaceSidebar(props: {
             )}
             {skillsTab === 'myskills' && (
               <button
-                onClick={() => p.setWsNewFileSection(p.wsNewFileSection === '_skill_create' ? null : '_skill_create')}
+                onClick={() => { openSection(WS_FOLD.skills, skillsOpen); p.setWsNewFileSection(p.wsNewFileSection === '_skill_create' ? null : '_skill_create') }}
                 className="text-gray-400 hover:text-indigo-600 text-sm leading-none"
                 title={t('workspace.createSkill')}
               >+</button>
             )}
           </div>
         </div>
-        <p className="px-3 pb-2 text-[10px] text-gray-400 leading-tight">{t('workspace.skillsHint')}</p>
-        {skillsUnreadable.map(folder => <WsReadErrorRow key={folder} folder={folder || undefined} onRetry={p.loadWsStructured} />)}
-
-        {/* Built-in tab content */}
-        {skillsTab === 'builtin' && (
+        {skillsOpen && (
           <>
-            {builtinSkills.map(skill => (
-              <SkillItem
-                key={skill.slug + skill.source}
-                skill={skill}
-                badge={<span className="text-[9px] bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded-full flex-shrink-0">{t('workspace.builtinBadge')}</span>}
-                expanded={p.wsExpandedSkills.has(skill.slug)}
-                toggleExpanded={() => p.toggleSkillExpanded(skill.slug)}
-                wsSelectedFile={p.wsSelectedFile}
-                openWsFile={p.openWsFile}
-                deleteWsFile={p.deleteWsFile}
-              />
-            ))}
-            {builtinSkills.length === 0 && skillsUnreadable.length === 0 && (
-              <div className="px-4 py-2 text-xs text-gray-400 italic">{t('workspace.noBuiltinSkills')}</div>
-            )}
-          </>
-        )}
+            <p className="px-3 pb-2 text-[10px] text-gray-400 leading-tight">{t('workspace.skillsHint')}</p>
+            {skillsUnreadable.map(folder => <WsReadErrorRow key={folder} folder={folder || undefined} onRetry={p.loadWsStructured} />)}
 
-        {/* My Skills tab content */}
-        {skillsTab === 'myskills' && (
-          <>
-            {p.wsNewFileSection === '_skill_create' && (
-              <div className="px-3 pb-2 flex gap-1">
-                <input
-                  value={p.wsNewFileName}
-                  onChange={e => p.setWsNewFileName(e.target.value)}
-                  onKeyDown={async e => {
-                    if (e.key === 'Enter' && p.wsNewFileName.trim()) {
-                      await api.post('/api/workspace/skill', { name: p.wsNewFileName.trim(), description: '' })
-                      await p.loadWsStructured()
-                      p.setWsNewFileName('')
-                      p.setWsNewFileSection(null)
-                    }
-                    if (e.key === 'Escape') p.setWsNewFileSection(null)
-                  }}
-                  placeholder={t('workspace.skillNamePlaceholder')}
-                  className="flex-1 px-2 py-1 border border-gray-300 rounded text-xs"
-                  autoFocus
-                />
-              </div>
+            {/* Built-in tab content */}
+            {skillsTab === 'builtin' && (
+              <>
+                {builtinSkills.map(skill => (
+                  <SkillItem
+                    key={skill.slug + skill.source}
+                    skill={skill}
+                    badge={<span className="text-[9px] bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded-full flex-shrink-0">{t('workspace.builtinBadge')}</span>}
+                    expanded={p.wsExpandedSkills.has(skill.slug)}
+                    toggleExpanded={() => p.toggleSkillExpanded(skill.slug)}
+                    wsSelectedFile={p.wsSelectedFile}
+                    openWsFile={p.openWsFile}
+                    deleteWsFile={p.deleteWsFile}
+                  />
+                ))}
+                {builtinSkills.length === 0 && skillsUnreadable.length === 0 && (
+                  <div className="px-4 py-2 text-xs text-gray-400 italic">{t('workspace.noBuiltinSkills')}</div>
+                )}
+              </>
             )}
 
-            {/* CUSTOM section */}
-            <p className="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase text-gray-400">{t('workspace.customSkillsSection')}</p>
-            {customSkills.map(skill => (
-              <SkillItem
-                key={skill.slug + skill.source}
-                skill={skill}
-                badge={<span className="text-[9px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full flex-shrink-0">{t('workspace.customBadge')}</span>}
-                expanded={p.wsExpandedSkills.has(skill.slug)}
-                toggleExpanded={() => p.toggleSkillExpanded(skill.slug)}
-                wsSelectedFile={p.wsSelectedFile}
-                openWsFile={p.openWsFile}
-                deleteWsFile={p.deleteWsFile}
-                onDelete={uninstallSkill}
-              />
-            ))}
-            {customSkills.length === 0 && skillsUnreadable.length === 0 && (
-              <div className="px-4 py-2 text-xs text-gray-400 italic">{t('workspace.noCustomSkills')}</div>
-            )}
+            {/* My Skills tab content */}
+            {skillsTab === 'myskills' && (
+              <>
+                {p.wsNewFileSection === '_skill_create' && (
+                  <div className="px-3 pb-2 flex gap-1">
+                    <input
+                      value={p.wsNewFileName}
+                      onChange={e => p.setWsNewFileName(e.target.value)}
+                      onKeyDown={async e => {
+                        if (e.key === 'Enter' && p.wsNewFileName.trim()) {
+                          await api.post('/api/workspace/skill', { name: p.wsNewFileName.trim(), description: '' })
+                          await p.loadWsStructured()
+                          p.setWsNewFileName('')
+                          p.setWsNewFileSection(null)
+                        }
+                        if (e.key === 'Escape') p.setWsNewFileSection(null)
+                      }}
+                      placeholder={t('workspace.skillNamePlaceholder')}
+                      className="flex-1 px-2 py-1 border border-gray-300 rounded text-xs"
+                      autoFocus
+                    />
+                  </div>
+                )}
 
-            {/* IMPORTED section */}
-            <p className="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase text-gray-400">{t('workspace.importedSkillsSection')}</p>
-            {importedSkills.map(skill => (
-              <SkillItem
-                key={skill.slug + skill.source}
-                skill={skill}
-                badge={<span className="text-[9px] bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded-full flex-shrink-0">{getOriginDomain(skill.origin_url)}</span>}
-                expanded={p.wsExpandedSkills.has(skill.slug)}
-                toggleExpanded={() => p.toggleSkillExpanded(skill.slug)}
-                wsSelectedFile={p.wsSelectedFile}
-                openWsFile={p.openWsFile}
-                deleteWsFile={p.deleteWsFile}
-                onDelete={uninstallSkill}
-              />
-            ))}
-            {importedSkills.length === 0 && skillsUnreadable.length === 0 && (
-              <div className="px-4 py-2 text-xs text-gray-400 italic">{t('workspace.noImportedSkills')}</div>
+                {/* CUSTOM section */}
+                <p className="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase text-gray-400">{t('workspace.customSkillsSection')}</p>
+                {customSkills.map(skill => (
+                  <SkillItem
+                    key={skill.slug + skill.source}
+                    skill={skill}
+                    badge={<span className="text-[9px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full flex-shrink-0">{t('workspace.customBadge')}</span>}
+                    expanded={p.wsExpandedSkills.has(skill.slug)}
+                    toggleExpanded={() => p.toggleSkillExpanded(skill.slug)}
+                    wsSelectedFile={p.wsSelectedFile}
+                    openWsFile={p.openWsFile}
+                    deleteWsFile={p.deleteWsFile}
+                    onDelete={uninstallSkill}
+                  />
+                ))}
+                {customSkills.length === 0 && skillsUnreadable.length === 0 && (
+                  <div className="px-4 py-2 text-xs text-gray-400 italic">{t('workspace.noCustomSkills')}</div>
+                )}
+
+                {/* IMPORTED section */}
+                <p className="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase text-gray-400">{t('workspace.importedSkillsSection')}</p>
+                {importedSkills.map(skill => (
+                  <SkillItem
+                    key={skill.slug + skill.source}
+                    skill={skill}
+                    badge={<span className="text-[9px] bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded-full flex-shrink-0">{getOriginDomain(skill.origin_url)}</span>}
+                    expanded={p.wsExpandedSkills.has(skill.slug)}
+                    toggleExpanded={() => p.toggleSkillExpanded(skill.slug)}
+                    wsSelectedFile={p.wsSelectedFile}
+                    openWsFile={p.openWsFile}
+                    deleteWsFile={p.deleteWsFile}
+                    onDelete={uninstallSkill}
+                  />
+                ))}
+                {importedSkills.length === 0 && skillsUnreadable.length === 0 && (
+                  <div className="px-4 py-2 text-xs text-gray-400 italic">{t('workspace.noImportedSkills')}</div>
+                )}
+              </>
             )}
           </>
         )}
@@ -681,66 +695,78 @@ export function WorkspaceSidebar(props: {
       {/* Project Knowledge section */}
       <div className="border-b border-gray-100">
         <div className="px-3 pt-2 pb-1 flex items-center justify-between">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{t('workspace.projectKnowledge')}</p>
+          <WsFoldButton open={officialOpen} onToggle={() => p.toggleWsFold(WS_FOLD.officialKnowledge)}>
+            <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{t('workspace.projectKnowledge')}</span>
+          </WsFoldButton>
           <button
-            onClick={p.syncProjectKnowledge}
+            onClick={() => { openSection(WS_FOLD.officialKnowledge, officialOpen); p.syncProjectKnowledge() }}
             disabled={p.wsSyncing}
             className={`text-gray-400 hover:text-indigo-600 text-[10px] leading-none ${p.wsSyncing ? 'animate-spin' : ''}`}
             title={p.wsSyncing ? t('workspace.syncing') : t('workspace.syncKnowledge')}
           >&#8635;</button>
         </div>
-        <p className="px-3 pb-1 text-[10px] text-gray-400 leading-tight">{t('workspace.projectKnowledgeHint')}</p>
         <RestartNeededNotice needsRestart={p.wsSyncMeta?.needs_restart as boolean | undefined} />
-        {p.wsSyncMeta && (
-          <div className="px-3 pb-2">
-            {p.wsSyncMeta.status === 'failed' && (
-              <p className="text-[10px] text-red-500 leading-tight">{t('workspace.syncFailed', { error: p.wsSyncMeta.error as string })}</p>
+        {officialOpen && (
+          <>
+            <p className="px-3 pb-1 text-[10px] text-gray-400 leading-tight">{t('workspace.projectKnowledgeHint')}</p>
+            {p.wsSyncMeta && (
+              <div className="px-3 pb-2">
+                {p.wsSyncMeta.status === 'failed' && (
+                  <p className="text-[10px] text-red-500 leading-tight">{t('workspace.syncFailed', { error: p.wsSyncMeta.error as string })}</p>
+                )}
+                <p className="text-[10px] text-gray-400 leading-tight">
+                  {p.wsSyncMeta.last_ok_at
+                    ? t('workspace.lastSynced', { time: new Date(p.wsSyncMeta.last_ok_at as string).toLocaleString() })
+                    : t('workspace.neverSynced')}
+                </p>
+              </div>
             )}
-            <p className="text-[10px] text-gray-400 leading-tight">
-              {p.wsSyncMeta.last_ok_at
-                ? t('workspace.lastSynced', { time: new Date(p.wsSyncMeta.last_ok_at as string).toLocaleString() })
-                : t('workspace.neverSynced')}
-            </p>
-          </div>
-        )}
-        {projectKnowledgeUnreadable.map(folder => <WsReadErrorRow key={folder} folder={folder || undefined} onRetry={p.loadWsStructured} />)}
-        {p.wsStructured?.project_knowledge.map(f => (
-          <WsFileItem key={f.path} file={f} selected={p.wsSelectedFile === f.path} onSelect={p.openWsFile} onDelete={p.deleteWsFile} displayPrefix="knowledge/project/" />
-        ))}
-        {p.wsStructured && p.wsStructured.project_knowledge.length === 0 && projectKnowledgeUnreadable.length === 0 && (
-          <div className="px-4 py-2 text-xs text-gray-400 italic">{t('workspace.noProjectKnowledge')}</div>
+            {projectKnowledgeUnreadable.map(folder => <WsReadErrorRow key={folder} folder={folder || undefined} onRetry={p.loadWsStructured} />)}
+            {p.wsStructured?.project_knowledge.map(f => (
+              <WsFileItem key={f.path} file={f} selected={p.wsSelectedFile === f.path} onSelect={p.openWsFile} onDelete={p.deleteWsFile} displayPrefix="knowledge/project/" />
+            ))}
+            {p.wsStructured && p.wsStructured.project_knowledge.length === 0 && projectKnowledgeUnreadable.length === 0 && (
+              <div className="px-4 py-2 text-xs text-gray-400 italic">{t('workspace.noProjectKnowledge')}</div>
+            )}
+          </>
         )}
       </div>
 
       {/* Local Knowledge section */}
       <div className="border-b border-gray-100">
         <div className="px-3 pt-2 pb-1 flex items-center justify-between">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{t('workspace.localKnowledge')}</p>
+          <WsFoldButton open={myKnowledgeOpen} onToggle={() => p.toggleWsFold(WS_FOLD.myKnowledge)}>
+            <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{t('workspace.localKnowledge')}</span>
+          </WsFoldButton>
           <button
-            onClick={() => p.setWsNewFileSection(p.wsNewFileSection === 'knowledge' ? null : 'knowledge')}
+            onClick={() => { openSection(WS_FOLD.myKnowledge, myKnowledgeOpen); p.setWsNewFileSection(p.wsNewFileSection === 'knowledge' ? null : 'knowledge') }}
             className="text-gray-400 hover:text-indigo-600 text-sm leading-none"
             title={t('workspace.addKnowledgeFile')}
           >+</button>
         </div>
-        <p className="px-3 pb-2 text-[10px] text-gray-400 leading-tight">{t('workspace.localKnowledgeHint')}</p>
-        {p.wsNewFileSection === 'knowledge' && (
-          <div className="px-3 pb-2 flex gap-1">
-            <input
-              value={p.wsNewFileName}
-              onChange={e => p.setWsNewFileName(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') p.createWsFile('knowledge', p.wsNewFileName); if (e.key === 'Escape') p.setWsNewFileSection(null) }}
-              placeholder="filename.md"
-              className="flex-1 px-2 py-1 border border-gray-300 rounded text-xs"
-              autoFocus
-            />
-          </div>
-        )}
-        {localKnowledgeUnreadable.map(folder => <WsReadErrorRow key={folder} folder={folder || undefined} onRetry={p.loadWsStructured} />)}
-        {p.wsStructured?.local_knowledge.map(f => (
-          <WsFileItem key={f.path} file={f} selected={p.wsSelectedFile === f.path} onSelect={p.openWsFile} onDelete={p.deleteWsFile} />
-        ))}
-        {p.wsStructured && p.wsStructured.local_knowledge.length === 0 && !p.wsNewFileSection && localKnowledgeUnreadable.length === 0 && (
-          <div className="px-4 py-2 text-xs text-gray-400 italic">{t('workspace.noLocalKnowledge')}</div>
+        {myKnowledgeOpen && (
+          <>
+            <p className="px-3 pb-2 text-[10px] text-gray-400 leading-tight">{t('workspace.localKnowledgeHint')}</p>
+            {p.wsNewFileSection === 'knowledge' && (
+              <div className="px-3 pb-2 flex gap-1">
+                <input
+                  value={p.wsNewFileName}
+                  onChange={e => p.setWsNewFileName(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter') p.createWsFile('knowledge', p.wsNewFileName); if (e.key === 'Escape') p.setWsNewFileSection(null) }}
+                  placeholder="filename.md"
+                  className="flex-1 px-2 py-1 border border-gray-300 rounded text-xs"
+                  autoFocus
+                />
+              </div>
+            )}
+            {localKnowledgeUnreadable.map(folder => <WsReadErrorRow key={folder} folder={folder || undefined} onRetry={p.loadWsStructured} />)}
+            {p.wsStructured?.local_knowledge.map(f => (
+              <WsFileItem key={f.path} file={f} selected={p.wsSelectedFile === f.path} onSelect={p.openWsFile} onDelete={p.deleteWsFile} />
+            ))}
+            {p.wsStructured && p.wsStructured.local_knowledge.length === 0 && !p.wsNewFileSection && localKnowledgeUnreadable.length === 0 && (
+              <div className="px-4 py-2 text-xs text-gray-400 italic">{t('workspace.noLocalKnowledge')}</div>
+            )}
+          </>
         )}
       </div>
 
