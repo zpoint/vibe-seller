@@ -1,11 +1,11 @@
 ---
-description: Add a custom MCP server — connect an outside MCP service (e.g. Xiyou Insight keyword data) so the AI in your tasks can use its tools. Copy the config, paste and save, use it in a task, and how it differs from MCP setup.
+description: Add a custom MCP server — connect an outside MCP service (e.g. Xiyou Insight keyword data, LingXing ERP) so the AI in your tasks can use its tools. Copy the config, paste and save, use it in a task; connecting LingXing ERP's MCP; and how it differs from MCP setup.
 ---
 
 # Add a Custom MCP Server
 
 Many data services offer MCP (a common way for an AI to call outside
-tools): keyword and competitor data, category research, translation,
+tools): keyword and competitor data, category research, ERP data, translation,
 your own internal systems… Add such a service as a **custom MCP
 server** and every task in Vibe Seller can call its tools. With Xiyou
 Insight (西柚洞察) added, for example, you just say "use Xiyou to look up
@@ -91,6 +91,69 @@ see which of its tools ran (here, Get keyword info):
 
 ![The task calls Xiyou Insight's keyword tool and builds the table](images/custom_mcp_task_result_zh.png)
 
+## Connect LingXing ERP (领星)
+
+LingXing ERP offers an official MCP server. Once it is added, tasks can
+look up the data in your LingXing account directly — inventory,
+listings, sales and profit, for example.
+
+!!! warning "Needs a paid LingXing account"
+    LingXing's MCP is available to paid accounts only. A LingXing super
+    admin first turns MCP on under Settings → Business Configuration →
+    Open API → MCP (设置 → 业务配置 → 开放接口 → MCP).
+
+### Step 1: Copy the MCP config from LingXing
+
+In LingXing ERP open **AI Assistant** (AI 助手), click **MCP**, then
+**Copy JSON** (复制 JSON). What you copy looks like:
+
+```json
+{
+  "mcpServers": {
+    "LingXing-MCP": {
+      "type": "streamableHttp",
+      "url": "https://openmcp.lingxing.com/mcp-servers/lingxing-mcp",
+      "headers": { "X-Mcp-Key": "<your LingXing MCP key>" }
+    }
+  }
+}
+```
+
+If you clicked **Copy key** (复制密钥) instead, put that key in place of
+`<your LingXing MCP key>` above and use the whole block.
+
+### Step 2: Paste it into Vibe Seller
+
+Same as for Xiyou Insight: in **Settings → Integrations**, click **Add
+MCP** on the **Custom MCP servers** card, paste the config, name it
+"LingXing" and click **Save**.
+
+The saved server lists only a few tools — help, search, action and the
+like. That is expected: LingXing keeps its thousand-plus business tools
+behind these entry points, and a task looks up the tool it needs before
+calling it.
+
+!!! warning "A successful save does not mean the key is right"
+    LingXing does not check the key when you save, so a wrong key still
+    shows as connected. After saving, run a small task first — it is set
+    up once that task gets data back.
+
+### Step 3: Use it in a task
+
+> Use LingXing to find the 5 best-selling ASINs in the US over the last
+> 7 days, with units sold, sales and FBA available stock.
+
+### LingXing notes
+
+- A task sees the same data as the LingXing account the key was copied
+  from sees in the ERP. To limit a task to some stores, copy the key
+  from a LingXing account that only has access to those stores.
+- LingXing limits how often it can be queried (once per second), so
+  pulling a lot of data takes a while.
+- If the key leaks, generate a new one under AI Assistant → Manage MCP
+  (AI 助手 → 管理 MCP) in LingXing, then swap it in as in
+  [Changing the token](#change-token).
+
 ## Good to know
 
 - Only an admin can add, turn off or delete servers.
@@ -108,6 +171,13 @@ see which of its tools ran (here, Get keyword info):
 
 The token is mistyped, deleted or switched off. Check it in the
 service's console, copy the config again and paste it.
+
+**A task says LingXing's "MCP Key无效或已失效" (MCP key invalid or expired)**
+{: #lingxing-key-invalid }
+
+The LingXing key is mistyped, or a new one was generated in LingXing.
+Copy the key again under AI Assistant → Manage MCP in LingXing and swap
+it in as in [Changing the token](#change-token).
 
 **It says a header still has the sample text**
 {: #sample-header }
@@ -128,6 +198,7 @@ token / API key option the service offers instead.
 Replace the `${…}` with the real token and save again.
 
 **Changing the token**
+{: #change-token }
 
 Copy the config from the service again, click **Add MCP** and paste it;
 when asked about the existing name, choose to replace.
