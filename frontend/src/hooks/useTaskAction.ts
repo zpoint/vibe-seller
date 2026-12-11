@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isRequestTimeout } from '../lib/requestDeadline'
+import { isUnreachable } from '../lib/serverConnection'
 
 interface ActionState {
   /** Which action is in flight, e.g. 'stop'. */
@@ -43,6 +44,7 @@ export function useTaskAction(taskId: string | null) {
         pending: null,
         error: isRequestTimeout(e)
           ? t('tasks.actionTimeout')
+          : isUnreachable(e) ? t('connection.unreachable')
           : t('tasks.actionFailed', { error: e instanceof Error ? e.message : String(e) }),
       })
     } finally {

@@ -627,7 +627,7 @@
         "in_use": "{{name}}'s program files are in use (a task may be using them). Try again in a moment.",
         "does_not_run": "This computer can't run {{name}}'s official program. For WeCom on Windows, install the Microsoft VC++ runtime first (the download link is in the FAQ on the WeCom / Feishu / DingTalk page of the help docs), then click Connect again; otherwise, send the details below to support.",
         "unsupported": "{{name}} has no official version for this computer's system, so it can't be connected here for now.",
-        "download_failed": "The download didn't work, or the downloaded file failed the official check (such a file is never installed). Check that this computer is online (turn on your proxy first if you use one), then click Connect again.",
+        "download_failed": "The download didn't work. Check that this computer is online (turn on your proxy first if you use one), then try again.",
         "unexpected": "That didn't work. Try again in a moment; if it keeps happening, send the details below to support.",
         "load": "Couldn't load the connection status. Refresh the page.",
         "needs_setup": "{{name}} needs its one-time setup first. Click Connect and follow the steps.",
@@ -1558,5 +1558,8 @@
     "revoked": "{{name}}'s Ads API authorization is no longer valid; this task uses the browser. Please re-authorize.",
     "revokedMember": "{{name}}'s Ads API authorization is no longer valid; this task uses the browser. Ask an admin to re-authorize.",
     "action": "Re-authorize"
+  },
+  "connection": {
+    "unreachable": "Can't reach the Vibe Seller service. Check your network and make sure Vibe Seller is running"
   }
 }

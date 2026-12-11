@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../api'
+import { isUnreachable } from '../../lib/serverConnection'
 import { LONG_TIMEOUT_MS } from '../../lib/requestDeadline'
 import { CLI_ERROR_HELP, CLI_NOTICE_HELP, DOCS_HELP } from '../../lib/docsHelp'
 import { DocsHelpLink, DocsIconButton } from '../ui/DocsHelpLink'
@@ -85,6 +86,7 @@ function errView(e: unknown, fallback = 'unexpected'): CliError {
     const d = detail as { code: unknown; message?: unknown }
     return { code: String(d.code), message: String(d.message ?? '') }
   }
+  if (isUnreachable(e)) return { code: 'offline', message: '' }
   return { code: fallback, message: e instanceof Error ? e.message : String(e) }
 }
 
@@ -92,7 +94,7 @@ const ERROR_CODES = new Set([
   'not_installed', 'not_signed_in', 'in_use', 'does_not_run',
   'unsupported', 'download_failed', 'unexpected', 'load',
   'needs_setup', 'google_client_web', 'google_client_invalid',
-  'bad_address', 'no_login',
+  'bad_address', 'no_login', 'offline',
 ])
 
 /** The sentence for *err*, plus its technical text under "Details". */
@@ -102,7 +104,7 @@ function ErrorLine({ err, name }: { err: CliError; name: string }) {
   const help = CLI_ERROR_HELP[code]
   return (
     <div className="text-sm text-red-600 break-words" data-testid="cli-error">
-      <p>{t(`integrations.cli.error.${code}`, { name })}{help && <> <DocsHelpLink topic={help} /></>}</p>
+      <p>{code === 'offline' ? t('connection.unreachable') : t(`integrations.cli.error.${code}`, { name })}{help && <> <DocsHelpLink topic={help} /></>}</p>
       {err.message && <Details text={err.message} />}
     </div>
   )

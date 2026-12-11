@@ -83,7 +83,7 @@ describe('a follow-up across a task switch', () => {
 
     await open(router, 'task-1', 'Example task')
     expect((screen.getByTestId('chat-input') as HTMLTextAreaElement).value).toBe('draft for the first task')
-    expect(screen.getByTestId('chat-send-error')).toHaveTextContent(/not sent/i)
+    expect(screen.getByTestId('chat-send-error')).toHaveTextContent(/can't reach the Vibe Seller service/i)
   })
 
   it("a send on B is not dropped while A's is in flight", async () => {

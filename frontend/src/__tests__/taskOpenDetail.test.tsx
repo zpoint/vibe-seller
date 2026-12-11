@@ -73,6 +73,6 @@ describe('opening a task with a slow or failing transcript', () => {
         ? Promise.reject(new TypeError('Failed to fetch'))
         : undefined,
     })
-    expect(screen.getByTestId('task-open-error')).toHaveTextContent(/Failed to fetch/i)
+    expect(screen.getByTestId('task-open-error')).toHaveTextContent(/can't reach the Vibe Seller service/i)
   })
 })

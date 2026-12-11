@@ -54,7 +54,7 @@ describe('task header actions', () => {
     const cont = await screen.findByRole('button', { name: /^continue$/i })
     await act(async () => { fireEvent.click(cont) })
 
-    expect(screen.getByTestId('task-action-error')).toHaveTextContent(/did not go through: Failed to fetch/i)
+    expect(screen.getByTestId('task-action-error')).toHaveTextContent(/can't reach the Vibe Seller service/i)
   })
 
   it('the Auto/Plan switch: a server error is shown, the mode is unchanged', async () => {

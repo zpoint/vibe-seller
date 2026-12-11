@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { StagedAttachment } from '../../types'
 import { useDraft, type DraftStore } from '../../lib/draftStore'
 import { isRequestTimeout } from '../../lib/requestDeadline'
+import { isUnreachable } from '../../lib/serverConnection'
 import { ChatComposer } from './ChatComposer'
 
 interface TaskComposerProps {
@@ -78,6 +79,7 @@ export function TaskComposer({
     } catch (e) {
       const error = isRequestTimeout(e)
         ? t('chat.sendTimeout')
+        : isUnreachable(e) ? t('connection.unreachable')
         : t('chat.sendFailed', { error: e instanceof Error ? e.message : String(e) })
       // The user has opened another task: keep it for this one, never
       // put it into the other task's box.

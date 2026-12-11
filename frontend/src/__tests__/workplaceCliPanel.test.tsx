@@ -24,6 +24,7 @@ const mockApi = vi.hoisted(() => ({
 vi.mock('../api', () => ({ api: mockApi }))
 
 import { WorkplaceCliPanel } from '../components/settings/WorkplaceCliPanel'
+import { ServerUnreachableError } from '../lib/serverConnection'
 
 const i18nTest = i18n.createInstance()
 i18nTest.use(initReactI18next).init({
@@ -452,6 +453,26 @@ describe('WorkplaceCliPanel errors', () => {
     const err = await screen.findByTestId('cli-error')
     expect(err.textContent).toContain(cli.error.download_failed)
     expect(err.querySelector('details')?.textContent).toContain('registry.npmjs.org')
+  })
+
+  it('Vibe Seller out of reach: the one connection sentence, nothing to send to support', async () => {
+    mockApi.get.mockResolvedValue({ integrations: [card('wecom')] })
+    mockApi.post.mockRejectedValue(new ServerUnreachableError())
+    renderPanel(true)
+    fireEvent.click(await screen.findByTestId('cli-connect-wecom'))
+    const err = await screen.findByTestId('cli-error')
+    expect(err.textContent).toBe(enTranslation.connection.unreachable)
+    expect(err.querySelector('details')).toBeNull()
+  })
+
+  it('a TypeError from a bug is not reported as a lost connection', async () => {
+    mockApi.get.mockResolvedValue({ integrations: [card('wecom')] })
+    mockApi.post.mockRejectedValue(new TypeError("Cannot read properties of undefined (reading 'code')"))
+    renderPanel(true)
+    fireEvent.click(await screen.findByTestId('cli-connect-wecom'))
+    const err = await screen.findByTestId('cli-error')
+    expect(err.textContent).toContain(cli.error.unexpected)
+    expect(err.textContent).not.toContain(enTranslation.connection.unreachable)
   })
 
   it('an error the page has no sentence for still says what to do', async () => {
