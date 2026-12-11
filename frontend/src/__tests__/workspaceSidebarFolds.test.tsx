@@ -82,8 +82,13 @@ describe('knowledge sidebar default folds', () => {
     expect(screen.queryByText('official.md')).not.toBeInTheDocument()
     expect(screen.queryByText('mine.md')).not.toBeInTheDocument()
 
-    // Each opens on a click.
+    // Each opens on a click. Skills holds two sub-sections, folded too.
     fireEvent.click(screen.getByRole('button', { name: 'Skills' }))
+    for (const name of ['Official Skills', 'My Skills']) {
+      expect(screen.getByRole('button', { name })).toHaveAttribute('aria-expanded', 'false')
+    }
+    expect(screen.queryByText('my-routine')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'My Skills' }))
     fireEvent.click(screen.getByRole('button', { name: 'Official Knowledge' }))
     fireEvent.click(screen.getByRole('button', { name: 'My Knowledge' }))
     expect(screen.getByText('my-routine')).toBeInTheDocument()

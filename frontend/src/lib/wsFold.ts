@@ -7,6 +7,8 @@
  *  stays folded across refetches. */
 export const WS_FOLD = {
   skills: 'section:skills',
+  officialSkills: 'section:skills:official',
+  mySkills: 'section:skills:mine',
   officialKnowledge: 'section:project',
   myKnowledge: 'section:local',
   storeKnowledge: 'section:stores',

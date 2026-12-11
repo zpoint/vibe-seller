@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { DocsIconButton } from './ui/DocsHelpLink'
 import { WsFileItem } from './ui'
 import type { WsStoreProfile, WsStructured } from '../types'
 import { unreadableUnder } from '../lib/wsReadErrors'
@@ -172,10 +173,11 @@ export function StoreFilesSection(p: StoreSectionsProps) {
   const sectionOpen = isWsOpen(p.wsFoldToggles, WS_FOLD.storeKnowledge)
   return (
     <div>
-      <div className="px-3 pt-2 pb-1">
+      <div className="px-3 pt-2 pb-1 flex items-center gap-1">
         <WsFoldButton open={sectionOpen} onToggle={() => p.toggleWsFold(WS_FOLD.storeKnowledge)}>
           <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{t('workspace.files')}</span>
         </WsFoldButton>
+        <DocsIconButton topic="knowledgePage" />
       </div>
       {sectionOpen && (
         <>

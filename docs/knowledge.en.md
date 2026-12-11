@@ -19,7 +19,7 @@ The left side has four sections, top to bottom:
 
 | Section | What's in it | What you do with it |
 |---|---|---|
-| Skills (**Official** / **My Skills**) | the AI's set procedures | folded; open it when you need it, see [Skills](#skills-teach-the-ai-your-procedures) below |
+| Skills (**Official Skills** / **My Skills**) | the AI's set procedures | folded; open it when you need it, see [Skills](#skills-teach-the-ai-your-procedures) below |
 | Official Knowledge | platform instructions written for the AI | folded; updates itself |
 | My Knowledge | rules and experience shared by all your stores | open it to browse, edit, add |
 | Store Knowledge | one folder per store: its profile, notes and **Task Files** (folded) | browse, edit, add |
@@ -110,16 +110,17 @@ A Skill is a written playbook for the agent (markdown steps, optionally with
 scripts). Agents load relevant skills automatically while working, so they
 follow your proven procedure instead of rediscovering it every task.
 
-The skills panel has two tabs: **Official** and **My Skills**.
+The **Skills** section holds two parts, **Official Skills** and **My Skills**, both folded; open one to see its skills.
 
-**Official skills** work out of the box: Amazon (ad tuning, listings, report
+**Official Skills** work out of the box: Amazon (ad tuning, listings, report
 exports, FBA inbound, invoices, image studio), Noon, Qianniu (Taobao / Tmall),
 review collection, browser automation and more; read-only, and update themselves daily (toggle: **Settings →
 General → Skills → Auto-sync official skills**, on by default; off keeps the
-local copy, and you can still click **Sync official skills** in the panel).
+local copy, and you can still click the ↻ beside **Official Skills** to sync by hand).
 
-**My Skills** splits into **Custom** (created by you or the assistant) and
-**Imported** (installed from a URL or an archive). Three ways to add your own:
+**My Skills** holds your own skills: the ones you or the assistant created and
+the ones you imported; a skill installed from a URL shows its source site.
+Three ways to add your own:
 
 1. **Let the AI remember** — the recommended one: walk it through a procedure
    once, then say “save this workflow as a skill so next time do it exactly
@@ -127,13 +128,13 @@ local copy, and you can still click **Sync official skills** in the panel).
 2. **Ask in the Knowledge page's AI Chat** — e.g. “Create a skill for
    checking inactive listings”; the assistant asks the few details it needs
    and writes it;
-3. **Click Create skill in the panel and write it** — it's a markdown file:
+3. **Click the + beside My Skills and write it** — it's a markdown file:
    a name plus a one-sentence description at the top (that sentence is how
    the AI decides when to use it), then concrete steps: which page to open,
    what to click, how to judge the result.
 
-Imported skills are badged as such — local edits may diverge from the original
-source.
+A skill installed from a URL may drift from its source once you edit it
+locally.
 
 ### Import an existing skill
 
@@ -155,7 +156,7 @@ The task imports the whole folder, including its scripts, templates and images.
 
 ![The finished task: the whole invoice-check folder imported, the script keeps its executable bit](images/skill_import_task_en.png)
 
-Once imported, it shows under **My Skills** with the **Imported** badge:
+Once imported, it shows under **My Skills**:
 
 ![An imported skill under My Skills](images/skill_import_mine_en.png)
 

@@ -17,7 +17,7 @@ import { InstallIdBadge } from './InstallIdBadge'
 import { VendorSection } from './VendorSection'
 import { ZiniaoSection } from './StorePickers'
 import { UpdateChip } from './UpdateChip'
-import { DocsHelpLink, DocsIconButton } from './ui/DocsHelpLink'
+import { DocsHelpLink } from './ui/DocsHelpLink'
 import { FeedbackButton } from './ui/FeedbackButton'
 import { docsHelpUrl } from '../lib/docsHelp'
 
@@ -530,7 +530,6 @@ export function WorkspaceSidebar(props: {
 }) {
   const { t } = useTranslation()
   const p = props
-  const [skillsTab, setSkillsTab] = useState<'builtin' | 'myskills'>('myskills')
 
   const builtinSkills = p.wsStructured?.skills.filter(s => s.source === 'builtin') ?? []
   const customSkills = p.wsStructured?.skills.filter(s => s.source === 'custom') ?? []
@@ -545,6 +544,8 @@ export function WorkspaceSidebar(props: {
   ]
   const localKnowledgeUnreadable = knowledgeUnreadable.filter(f => f !== 'project' && !f.startsWith('project/'))
   const skillsOpen = isWsOpen(p.wsFoldToggles, WS_FOLD.skills)
+  const officialSkillsOpen = isWsOpen(p.wsFoldToggles, WS_FOLD.officialSkills)
+  const mySkillsOpen = isWsOpen(p.wsFoldToggles, WS_FOLD.mySkills)
   const officialOpen = isWsOpen(p.wsFoldToggles, WS_FOLD.officialKnowledge)
   const myKnowledgeOpen = isWsOpen(p.wsFoldToggles, WS_FOLD.myKnowledge)
   // An action on a folded section (a tab, +, sync) opens it first, so
@@ -564,54 +565,36 @@ export function WorkspaceSidebar(props: {
 
   return (
     <div className="flex-1 overflow-y-auto">
-      {/* Skills section */}
+      {/* Skills section: Official Skills and My Skills, each folded */}
       <div className="border-b border-gray-100">
-        <div className="px-3 pt-2 pb-1 flex items-center justify-between">
-          <div className="flex items-center gap-0">
-            <WsFoldButton open={skillsOpen} onToggle={() => p.toggleWsFold(WS_FOLD.skills)} className="pr-1">
-              <span className="sr-only">{t('workspace.skills')}</span>
-            </WsFoldButton>
-            <button
-              onClick={() => { setSkillsTab('builtin'); openSection(WS_FOLD.skills, skillsOpen) }}
-              className={`px-2 py-0.5 text-xs font-semibold uppercase tracking-wider border-b-2 transition-colors ${skillsTab === 'builtin' ? 'text-indigo-600 border-indigo-600' : 'text-gray-400 border-transparent hover:text-gray-600'}`}
-            >{t('workspace.builtinTab')}</button>
-            <button
-              onClick={() => { setSkillsTab('myskills'); openSection(WS_FOLD.skills, skillsOpen) }}
-              className={`px-2 py-0.5 text-xs font-semibold uppercase tracking-wider border-b-2 transition-colors ${skillsTab === 'myskills' ? 'text-indigo-600 border-indigo-600' : 'text-gray-400 border-transparent hover:text-gray-600'}`}
-            >{t('workspace.mySkillsTab')}</button>
-            <DocsIconButton topic="knowledgePage" className="ml-1" />
-          </div>
-          <div className="flex items-center gap-1">
-            {skillsTab === 'builtin' && (
-              <button
-                onClick={() => { openSection(WS_FOLD.skills, skillsOpen); p.syncBuiltinSkills() }}
-                disabled={p.wsSkillsSyncing}
-                className={`text-gray-400 hover:text-indigo-600 text-[10px] leading-none ${p.wsSkillsSyncing ? 'animate-spin' : ''}`}
-                title={t('workspace.syncSkills')}
-              >&#8635;</button>
-            )}
-            {skillsTab === 'myskills' && (
-              <button
-                onClick={() => { openSection(WS_FOLD.skills, skillsOpen); p.setWsNewFileSection(p.wsNewFileSection === '_skill_create' ? null : '_skill_create') }}
-                className="text-gray-400 hover:text-indigo-600 text-sm leading-none"
-                title={t('workspace.createSkill')}
-              >+</button>
-            )}
-          </div>
+        <div className="px-3 pt-2 pb-1">
+          <WsFoldButton open={skillsOpen} onToggle={() => p.toggleWsFold(WS_FOLD.skills)}>
+            <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{t('workspace.skills')}</span>
+          </WsFoldButton>
         </div>
         {skillsOpen && (
           <>
             <p className="px-3 pb-2 text-[10px] text-gray-400 leading-tight">{t('workspace.skillsHint')}</p>
             {skillsUnreadable.map(folder => <WsReadErrorRow key={folder} folder={folder || undefined} onRetry={p.loadWsStructured} />)}
 
-            {/* Built-in tab content */}
-            {skillsTab === 'builtin' && (
-              <>
+            <div className="pl-5 pr-3 py-1 flex items-center justify-between">
+              <WsFoldButton open={officialSkillsOpen} onToggle={() => p.toggleWsFold(WS_FOLD.officialSkills)}>
+                <span className="text-[11px] font-semibold text-gray-500">{t('workspace.builtinTab')}</span>
+              </WsFoldButton>
+              <button
+                onClick={() => { openSection(WS_FOLD.officialSkills, officialSkillsOpen); p.syncBuiltinSkills() }}
+                disabled={p.wsSkillsSyncing}
+                className={`text-gray-400 hover:text-indigo-600 text-[10px] leading-none ${p.wsSkillsSyncing ? 'animate-spin' : ''}`}
+                title={t('workspace.syncSkills')}
+              >&#8635;</button>
+            </div>
+            {officialSkillsOpen && (
+              <div className="pl-5">
                 {builtinSkills.map(skill => (
                   <SkillItem
                     key={skill.slug + skill.source}
                     skill={skill}
-                    badge={<span className="text-[9px] bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded-full flex-shrink-0">{t('workspace.builtinBadge')}</span>}
+                    badge={null}
                     expanded={p.wsExpandedSkills.has(skill.slug)}
                     toggleExpanded={() => p.toggleSkillExpanded(skill.slug)}
                     wsSelectedFile={p.wsSelectedFile}
@@ -622,12 +605,21 @@ export function WorkspaceSidebar(props: {
                 {builtinSkills.length === 0 && skillsUnreadable.length === 0 && (
                   <div className="px-4 py-2 text-xs text-gray-400 italic">{t('workspace.noBuiltinSkills')}</div>
                 )}
-              </>
+              </div>
             )}
 
-            {/* My Skills tab content */}
-            {skillsTab === 'myskills' && (
-              <>
+            <div className="pl-5 pr-3 py-1 flex items-center justify-between">
+              <WsFoldButton open={mySkillsOpen} onToggle={() => p.toggleWsFold(WS_FOLD.mySkills)}>
+                <span className="text-[11px] font-semibold text-gray-500">{t('workspace.mySkillsTab')}</span>
+              </WsFoldButton>
+              <button
+                onClick={() => { openSection(WS_FOLD.mySkills, mySkillsOpen); p.setWsNewFileSection(p.wsNewFileSection === '_skill_create' ? null : '_skill_create') }}
+                className="text-gray-400 hover:text-indigo-600 text-sm leading-none"
+                title={t('workspace.createSkill')}
+              >+</button>
+            </div>
+            {mySkillsOpen && (
+              <div className="pl-5">
                 {p.wsNewFileSection === '_skill_create' && (
                   <div className="px-3 pb-2 flex gap-1">
                     <input
@@ -649,13 +641,13 @@ export function WorkspaceSidebar(props: {
                   </div>
                 )}
 
-                {/* CUSTOM section */}
-                <p className="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase text-gray-400">{t('workspace.customSkillsSection')}</p>
-                {customSkills.map(skill => (
+                {[...customSkills, ...importedSkills].map(skill => (
                   <SkillItem
                     key={skill.slug + skill.source}
                     skill={skill}
-                    badge={<span className="text-[9px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full flex-shrink-0">{t('workspace.customBadge')}</span>}
+                    badge={skill.source === 'imported'
+                      ? <span className="text-[9px] bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded-full flex-shrink-0">{getOriginDomain(skill.origin_url)}</span>
+                      : null}
                     expanded={p.wsExpandedSkills.has(skill.slug)}
                     toggleExpanded={() => p.toggleSkillExpanded(skill.slug)}
                     wsSelectedFile={p.wsSelectedFile}
@@ -664,29 +656,10 @@ export function WorkspaceSidebar(props: {
                     onDelete={uninstallSkill}
                   />
                 ))}
-                {customSkills.length === 0 && skillsUnreadable.length === 0 && (
-                  <div className="px-4 py-2 text-xs text-gray-400 italic">{t('workspace.noCustomSkills')}</div>
+                {customSkills.length === 0 && importedSkills.length === 0 && skillsUnreadable.length === 0 && (
+                  <div className="px-4 py-2 text-xs text-gray-400 italic">{t('workspace.noMySkills')}</div>
                 )}
-
-                {/* IMPORTED section */}
-                <p className="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase text-gray-400">{t('workspace.importedSkillsSection')}</p>
-                {importedSkills.map(skill => (
-                  <SkillItem
-                    key={skill.slug + skill.source}
-                    skill={skill}
-                    badge={<span className="text-[9px] bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded-full flex-shrink-0">{getOriginDomain(skill.origin_url)}</span>}
-                    expanded={p.wsExpandedSkills.has(skill.slug)}
-                    toggleExpanded={() => p.toggleSkillExpanded(skill.slug)}
-                    wsSelectedFile={p.wsSelectedFile}
-                    openWsFile={p.openWsFile}
-                    deleteWsFile={p.deleteWsFile}
-                    onDelete={uninstallSkill}
-                  />
-                ))}
-                {importedSkills.length === 0 && skillsUnreadable.length === 0 && (
-                  <div className="px-4 py-2 text-xs text-gray-400 italic">{t('workspace.noImportedSkills')}</div>
-                )}
-              </>
+              </div>
             )}
           </>
         )}

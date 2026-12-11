@@ -216,7 +216,7 @@ describe('failed task', () => {
 })
 
 describe('Knowledge page sidebar', () => {
-  it.each(['zh', 'en'] as const)('opens the knowledge docs page in %s, beside the skills tabs', (lng) => {
+  it.each(['zh', 'en'] as const)('opens the knowledge docs page in %s, beside the Store Knowledge heading', (lng) => {
     const props = {
       wsStructured: null, wsSelectedFile: null,
       wsFolders: {} as Parameters<typeof WorkspaceSidebar>[0]['wsFolders'],
@@ -236,9 +236,9 @@ describe('Knowledge page sidebar', () => {
     const button = screen.getByTestId('docs-icon-button') as HTMLAnchorElement
     expect(button.href).toBe(new URL(DOCS_HELP.knowledgePage[lng]).href)
     expect(button.target).toBe('_blank')
-    const tabs = lng === 'zh' ? zhTranslation : enTranslation
-    const mySkills = screen.getByRole('button', { name: tabs.workspace.mySkillsTab })
-    expect(mySkills.nextElementSibling?.contains(button)).toBe(true)
+    const labels = lng === 'zh' ? zhTranslation : enTranslation
+    const heading = screen.getByRole('button', { name: labels.workspace.files })
+    expect(heading.nextElementSibling?.contains(button)).toBe(true)
   })
 })
 
