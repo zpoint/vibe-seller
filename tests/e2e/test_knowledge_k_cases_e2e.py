@@ -121,9 +121,12 @@ def _seed(client: httpx.Client) -> dict[str, dict]:
 
 
 def _store_text(slug: str) -> str:
+    """Every knowledge file of the store, nested ones included: the
+    catalog sync files a fact under ``amazon/<country>/`` as readily as
+    at the top (``app/prompts/__init__.py``)."""
     return '\n'.join(
         p.read_text(encoding='utf-8', errors='replace')
-        for p in sorted((STORES_DIR / slug).glob('*.md'))
+        for p in sorted((STORES_DIR / slug).rglob('*.md'))
         if p.name != 'CATALOG.md'
     )
 

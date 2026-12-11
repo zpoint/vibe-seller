@@ -373,7 +373,7 @@ injection, the UI knowledge tab, agent knowledge writes):
 
 ```
 ~/.vibe-seller/
-├── stores/<slug>/       # curated knowledge — flat files only, git-tracked
+├── stores/<slug>/       # curated knowledge, git-tracked
 └── store-data/<slug>/   # run data — NOT in git, deleted by age
 ```
 
