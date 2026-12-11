@@ -65,7 +65,7 @@ describe('knowledge sidebar default folds', () => {
 
     // The store and its knowledge are on screen without a click.
     expect(await screen.findByText('acme-notes.md')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Files' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: 'Store Knowledge' })).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('button', { name: /acme/ })).toHaveAttribute('aria-expanded', 'true')
 
     // Its run data is folded: the header shows, nothing under it, no fetch.

@@ -1,5 +1,5 @@
 ---
-description: "Knowledge base and Skills — the AI's memory is in files you can read and edit: what each part holds, how to browse and keep My Knowledge and store files up to date, per-store threshold overrides, and how to add your own skills."
+description: "Knowledge base and Skills — the AI's memory is in files you can read and edit: what each part holds, how to browse and keep My Knowledge and Store Knowledge up to date, per-store threshold overrides, and how to add your own skills."
 ---
 
 # Knowledge & Skills
@@ -22,12 +22,12 @@ The left side has four sections, top to bottom:
 | Skills (**Official** / **My Skills**) | the AI's set procedures | folded; open it when you need it, see [Skills](#skills-teach-the-ai-your-procedures) below |
 | Official Knowledge | platform instructions written for the AI | folded; updates itself |
 | My Knowledge | rules and experience shared by all your stores | open it to browse, edit, add |
-| Files | one folder per store: its profile, notes and **Task Files** (folded) | browse, edit, add |
+| Store Knowledge | one folder per store: its profile, notes and **Task Files** (folded) | browse, edit, add |
 
-![The Knowledge page opens with only the store files expanded and every other section folded; the red boxes are your own content: My Knowledge, store files and Task Files](images/knowledge-app-page_en.png){ width="640" }
+![The Knowledge page opens with only Store Knowledge expanded and every other section folded; the red boxes are your own content: My Knowledge, Store Knowledge and Task Files](images/knowledge-app-page_en.png){ width="640" }
 
-Whatever the AI learns on a task is written to **My Knowledge** and the store
-**Files**, and whatever rule you write there, the AI follows.
+Whatever the AI learns on a task is written to **My Knowledge** and **Store
+Knowledge**, and whatever rule you write there, the AI follows.
 
 ### My Knowledge: shared by every store
 
@@ -35,9 +35,9 @@ Rules and experience that hold across stores: piggyback listings, shared
 brands and suppliers, your team's general SOPs. The AI reads them on every
 store's tasks.
 
-### Store files: one store only
+### Store Knowledge: one store only
 
-Click a store under **Files** to expand it. A new store starts with three
+Click a store under **Store Knowledge** to expand it. A new store starts with three
 files: `STORE.md` (profile), `notes.md` (operational notes) and
 `logistics.md`; the AI adds finer notes as it works, such as how a page works
 on one platform and country.
@@ -75,7 +75,7 @@ To edit by hand, switch to **Files**:
 
 If the AI remembers something wrong or out of date, fix the file: these
 files are the AI's entire memory, so a correct file means a correct AI.
-Official updates never touch My Knowledge, store files or My Skills.
+Official updates never touch My Knowledge, Store Knowledge or My Skills.
 
 ## A store's ad standards
 

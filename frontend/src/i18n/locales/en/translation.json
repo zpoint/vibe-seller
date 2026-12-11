@@ -218,7 +218,7 @@
     "reviewHint": "Runs after you approve the plan"
   },
   "workspace": {
-    "files": "Files",
+    "files": "Store Knowledge",
     "newFile": "New File",
     "emptyState": "Select a file from the tree to view and edit",
     "fileTooLarge": "File too large. Files over {{limit}} MB can't be previewed. Download it to view.",

@@ -219,7 +219,7 @@
     "reviewHint": "审核方案后执行"
   },
   "workspace": {
-    "files": "文件",
+    "files": "店铺知识",
     "newFile": "新建文件",
     "emptyState": "从文件树中选择一个文件以查看和编辑",
     "fileTooLarge": "文件太大，超过 {{limit}} MB 无法预览，请下载查看。",
