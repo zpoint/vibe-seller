@@ -1,5 +1,5 @@
 ---
-description: Add a custom MCP server — connect an outside MCP service (e.g. Xiyou Insight keyword data, LingXing ERP) so the AI in your tasks can use its tools. Copy the config, paste and save, use it in a task; connecting LingXing ERP's MCP; and how it differs from MCP setup.
+description: Add a custom MCP server — connect an outside MCP service (e.g. Xiyou Insight keyword data, LingXing ERP, SellerSprite) so the AI in your tasks can use its tools. Copy the config, paste and save, use it in a task; connecting LingXing ERP's and SellerSprite's MCP; and how it differs from MCP setup.
 ---
 
 # Add a Custom MCP Server
@@ -154,6 +154,65 @@ calling it.
   (AI 助手 → 管理 MCP) in LingXing, then swap it in as in
   [Changing the token](#change-token).
 
+## Connect SellerSprite (卖家精灵)
+
+SellerSprite offers an official MCP server. Once it is added, tasks can
+look up Amazon's public market and competitor data directly: product
+details and sales estimates, keyword and ABA data, category markets,
+competitor reviews, Keepa price history and more, for 10 marketplaces —
+US, JP, UK, DE, FR, IT, ES, CA, IN and MX. It cannot see your own
+store's orders, ads or inventory.
+
+!!! warning "SellerSprite MCP is bought separately"
+    SellerSprite MCP is a separate purchase (monthly, yearly or a top-up
+    pack, counted in calls); you don't need a SellerSprite membership
+    first. Buy it and check usage under **MCP** at the top of the
+    SellerSprite site.
+
+### Step 1: Copy your SellerSprite MCP key
+
+Sign in to SellerSprite, open MCP → Key management (密钥管理) at the top
+([direct link](https://www.sellersprite.com/v3/mcp-manager?tab=keys))
+and click **Copy key** (复制密钥).
+
+### Step 2: Paste it into Vibe Seller
+
+In **Settings → Integrations**, click **Add MCP** on the **Custom MCP
+servers** card and paste the config below with `<your SellerSprite MCP
+key>` replaced by the key you copied. Name it "SellerSprite" and click
+**Save**:
+
+```json
+{
+  "mcpServers": {
+    "ss_mcp": {
+      "url": "https://mcp.sellersprite.com/mcp",
+      "headers": { "secret-key": "<your SellerSprite MCP key>" }
+    }
+  }
+}
+```
+
+Saving checks the key: a wrong key shows "the token is wrong or no
+longer valid" and nothing is saved.
+
+### Step 3: Use it in a task
+
+> Use SellerSprite to find keywords related to *under sink organizer* in
+> the US, list the top 20 by search volume, and show their purchase rate
+> and competition.
+
+### SellerSprite notes
+
+- You pay per call: each successful data lookup a task makes counts as
+  1 call, reviews count 1 call per 20, and failed lookups are free. One
+  task can make many calls, so before a batch of ASINs or keywords,
+  check what is left under MCP → Usage (用量信息) on the SellerSprite
+  site.
+- Each key can make only so many calls per minute, and everything that
+  shares a key shares that limit. For a team, give Vibe Seller a key of
+  its own in Key management — its usage is then easy to see too.
+
 ## Good to know
 
 - Only an admin can add, turn off or delete servers.
@@ -169,8 +228,9 @@ calling it.
 **Saving says "the token is wrong or no longer valid"**
 {: #token-invalid }
 
-The token is mistyped, deleted or switched off. Check it in the
-service's console, copy the config again and paste it.
+The token is mistyped, deleted or switched off, or your plan with the
+service has run out. Check it in the service's console, copy the config
+again and paste it.
 
 **A task says LingXing's "MCP Key无效或已失效" (MCP key invalid or expired)**
 {: #lingxing-key-invalid }
