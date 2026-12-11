@@ -1,5 +1,5 @@
 ---
-description: Add a custom MCP server — connect an outside MCP service (e.g. Xiyou Insight keyword data, LingXing ERP, SellerSprite) so the AI in your tasks can use its tools. Copy the config, paste and save, use it in a task; connecting LingXing ERP's and SellerSprite's MCP; and how it differs from MCP setup.
+description: Add a custom MCP server — connect an outside MCP service (e.g. Xiyou Insight keyword data, Sorftime, LingXing ERP, SellerSprite) so the AI in your tasks can use its tools. Copy the config, paste and save, use it in a task; connecting Sorftime's, LingXing ERP's and SellerSprite's MCP; and how it differs from MCP setup.
 ---
 
 # Add a Custom MCP Server
@@ -90,6 +90,57 @@ While it runs, the conversation shows a "Used Xydc" step; open it to
 see which of its tools ran (here, Get keyword info):
 
 ![The task calls Xiyou Insight's keyword tool and builds the table](images/custom_mcp_task_result_zh.png)
+
+## Connect Sorftime
+
+Sorftime offers an official MCP server. Once it is added, tasks can look
+up Sorftime's cross-border market data directly — best-selling
+products, market trends, product details, buyer reviews and keywords —
+for 14 Amazon marketplaces, Walmart US, Shopee, Temu, TikTok Shop and
+1688.
+
+!!! warning "Sorftime MCP has to be activated"
+    Sorftime MCP is activated on the Sorftime open data platform: you
+    can try it for free after signing up, and buy it for continued use.
+
+### Step 1: Get your Sorftime MCP key
+
+Sign in to the [Sorftime open data platform](https://open.sorftime.com/mcp),
+activate the MCP service and copy your MCP key (Account-SK).
+
+### Step 2: Paste it into Vibe Seller
+
+In **Settings → Integrations**, click **Add MCP** on the **Custom MCP
+servers** card and paste the config below with `<your Sorftime MCP key>`
+replaced by the key you copied (keep `Bearer` and the space). Name it
+"Sorftime" and click **Save**:
+
+```json
+{
+  "mcpServers": {
+    "sorftime": {
+      "url": "https://mcp.sorftime.com/",
+      "headers": { "Authorization": "Bearer <your Sorftime MCP key>" }
+    }
+  }
+}
+```
+
+The whole JSON block Sorftime's own page gives you (with `?key=` in the
+address) works too.
+
+!!! warning "Check the tool list after saving"
+    Sorftime does not refuse a wrong key when you save. Click **Show
+    tools**: the server is set up when it lists Sorftime's data tools.
+    If the only tool is **NotAuthorization** (授权失败), the key is wrong
+    or the MCP service isn't active yet — see
+    [Only NotAuthorization](#sorftime-not-authorized).
+
+### Step 3: Use it in a task
+
+> Use Sorftime to list the top 10 best-selling products in the
+> *bamboo cutting board* category in the US, with price, monthly sales
+> and rating.
 
 ## Connect LingXing ERP (领星)
 
@@ -266,3 +317,12 @@ when asked about the existing name, choose to replace.
 **A task doesn't use it**
 
 Name it in the task with the name you gave it ("use Xiyou MCP…").
+
+**Sorftime's tool list shows only NotAuthorization**
+{: #sorftime-not-authorized }
+
+Sorftime did not recognise the key: it was copied incompletely or
+mistyped, or the MCP service isn't active yet or has expired. Check the
+service on the [Sorftime open data platform](https://open.sorftime.com/mcp),
+copy the key again and swap it in as in
+[Changing the token](#change-token).

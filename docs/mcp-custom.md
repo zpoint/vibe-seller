@@ -1,5 +1,5 @@
 ---
-description: 添加自定义 MCP：把外部 MCP 服务（例如西柚洞察、领星 ERP、卖家精灵）接进 Vibe Seller，任务里的 AI 就能直接用它的工具。以西柚洞察为例：复制配置、粘贴保存、在任务里使用；怎么接入领星 ERP 和卖家精灵的 MCP；以及和「MCP 接入」的区别。
+description: 添加自定义 MCP：把外部 MCP 服务（例如西柚洞察、Sorftime、领星 ERP、卖家精灵）接进 Vibe Seller，任务里的 AI 就能直接用它的工具。以西柚洞察为例：复制配置、粘贴保存、在任务里使用；怎么接入 Sorftime、领星 ERP 和卖家精灵的 MCP；以及和「MCP 接入」的区别。
 ---
 
 # 添加自定义 MCP
@@ -85,6 +85,51 @@ Token 那一行点 **复制配置**：
 工具（这里是 Get keyword info）：
 
 ![任务调用西柚洞察的关键词工具并整理成表格](images/custom_mcp_task_result_zh.png)
+
+## 接入 Sorftime
+
+Sorftime 提供官方 MCP。接入后，任务可以直接查询 Sorftime 的跨境电商市场数据，
+例如热销产品、市场趋势、产品详情、买家评论和关键词，覆盖亚马逊 14 个站点、
+沃尔玛美国站、Shopee、Temu、TikTok Shop 和 1688。
+
+!!! warning "需要开通 Sorftime MCP 服务"
+    Sorftime MCP 在 Sorftime 开放数据平台开通：注册后可以免费体验，正式使用要
+    购买开通。
+
+### 第一步：拿到 Sorftime MCP 密钥
+
+登录 [Sorftime 开放数据平台](https://open.sorftime.com/mcp)，激活 MCP 服务，
+复制 MCP 密钥（Account-SK）。
+
+### 第二步：粘贴到 Vibe Seller
+
+在「设置 → 集成」的 **自定义 MCP** 卡片点 **添加 MCP**，粘贴下面这段配置，
+把「你的 Sorftime MCP 密钥」换成刚复制的密钥（`Bearer` 和空格保留），**名称**
+填「Sorftime」，点 **保存**：
+
+```json
+{
+  "mcpServers": {
+    "sorftime": {
+      "url": "https://mcp.sorftime.com/",
+      "headers": { "Authorization": "Bearer 你的 Sorftime MCP 密钥" }
+    }
+  }
+}
+```
+
+Sorftime 页面上给的整段 JSON（地址里带 `?key=`）直接粘贴也可以。
+
+!!! warning "保存后看一眼工具列表"
+    Sorftime 在保存这一步不会拒绝错误的密钥。点 **查看工具**：列出的是
+    Sorftime 的数据工具才算接好；如果只有一个 **NotAuthorization**（授权失败），
+    说明密钥不对或 MCP 服务还没开通，见
+    [只有 NotAuthorization](#sorftime-not-authorized)。
+
+### 第三步：在任务里使用
+
+> 用 Sorftime 查一下美国站 bamboo cutting board 类目热销前 10 的产品，列出
+> 价格、月销量和评分。
 
 ## 接入领星 ERP
 
@@ -235,3 +280,10 @@ Token，重新复制配置再粘贴。
 **任务没有用它**
 
 在任务描述里用你起的名称点名，例如“用西柚MCP……”。
+
+**Sorftime 的工具列表只有 NotAuthorization**
+{: #sorftime-not-authorized }
+
+Sorftime 没认出这个密钥：密钥复制不完整、填错，或者 MCP 服务还没开通或已到期。
+到 [Sorftime 开放数据平台](https://open.sorftime.com/mcp) 检查服务状态，重新复制
+密钥，按 [怎么换 Token](#change-token) 换掉。
