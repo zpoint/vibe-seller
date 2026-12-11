@@ -9,12 +9,12 @@ binary not installed". ``finish`` runs the package's own install step
 explicitly when the CLI does not answer, and reports a CLI that still
 does not answer instead of passing it.
 
-Where the package comes from: the npm registry the user configured,
-if any, alone. Otherwise both the public registry and npmmirror (a
-mainland mirror that keeps up with it) are timed with one small read,
-the install runs against the quicker one, and a failed install is
-tried once more against the other — from mainland China the public
-registry is often the slow one.
+Where the package comes from: the shared source layer decides
+(``app/download_sources.py``) — the npm registry the user configured,
+if any, alone; otherwise the quicker of the public registry and
+npmmirror (a mainland mirror that keeps up with it), and a failed
+install is tried once more against the other — from mainland China
+the public registry is often the slow one.
 
 Used by ``vibe-seller upgrade`` (``app/cli.py``); ``install.sh`` does
 the same for a fresh install.
@@ -28,11 +28,10 @@ import shutil
 import subprocess
 import sys
 
-from app import upstream
-from app.system_proxy import NPM, checked_download_env, npm_target
+from app import download_sources
+from app.system_proxy import checked_download_env, npm_target
 
 PACKAGE = ('@anthropic-ai', 'claude-code')
-NPMMIRROR = 'https://registry.npmmirror.com/'
 
 
 def download_env(registry: str | None = None) -> dict[str, str]:
@@ -42,23 +41,12 @@ def download_env(registry: str | None = None) -> dict[str, str]:
 
 
 def registries() -> list[str]:
-    """The registries to install from, in order (see module doc)."""
-    configured = npm_target()
-    # A registry the user chose is the only one; with extra sources
-    # switched off (VIBE_SELLER_MIRROR=off, the test suite) so is the
-    # default — the plain `npm install` this replaced.
-    if (
-        configured.rstrip('/') != NPM.rstrip('/')
-        or upstream.mirror_base() is None
-    ):
-        return [configured]
-    probe = '/'.join(PACKAGE) + '/latest'
-    ranked = upstream.rank(
-        [f'{NPM}{probe}', f'{NPMMIRROR}{probe}'],
-        probe_bytes=64 * 1024,
-        timeout=10,
-    )
-    return [u[: -len(probe)] for u in ranked]
+    """The registries to install from, in order (see module doc): the
+    shared source layer's choice (``app/download_sources.py``). A
+    registry the user chose is the only one; with extra sources
+    switched off (VIBE_SELLER_MIRROR=off, the test suite) so is the
+    default — the plain `npm install` this replaced."""
+    return download_sources.npm_registries()
 
 
 def install(cmd: list[str]) -> int:

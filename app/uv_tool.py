@@ -22,7 +22,7 @@ import shutil
 import subprocess
 import sys
 
-from app.system_proxy import checked_download_env, pypi_target
+from app import download_sources
 
 logger = logging.getLogger(__name__)
 
@@ -35,14 +35,19 @@ def has_uv() -> bool:
     return bool(shutil.which('uv'))
 
 
-def index_env() -> dict[str, str]:
-    """``env=`` for a uv/pip install from the package index.
+def run_from_index(cmd: list[str]) -> int:
+    """Run a uv/pip install *cmd* against the quickest package index,
+    then once more against the next one if it fails.
 
     uv and pip read only the ``*_proxy`` env vars — never the OS proxy —
-    and do not ask whether an exported one still works. This hands them
-    a proxy that reaches the index, or none (``app/system_proxy.py``).
+    and do not ask whether an exported one still works, nor which index
+    is quick from here. The shared layer answers both
+    (``app/download_sources.py``): a mirror can lag a just-published
+    release by minutes, which is what the second try is for.
     """
-    return checked_download_env((pypi_target(),))
+    return download_sources.run_pypi_install(
+        lambda env: subprocess.run(cmd, env=env).returncode  # noqa: S603
+    )
 
 
 def reinstall_argv(spec: str) -> list[str]:
@@ -133,7 +138,7 @@ def install_exactly(version: str) -> int:
     spec = f'vibe-seller=={version}'
     cmd = reinstall_argv(spec) if has_uv() else pip_install_argv(spec)
     print(f'==> {" ".join(cmd)}')
-    rc = subprocess.run(cmd, env=index_env()).returncode  # noqa: S603
+    rc = run_from_index(cmd)
     if rc != 0:
         return rc
     unpin_receipt()

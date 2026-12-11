@@ -200,6 +200,14 @@ class Options(enum.Enum):
     # read the origins directly). Tried first, the origin on failure.
     UPSTREAM_MIRROR = ('VIBE_SELLER_MIRROR', '')
 
+    # The sources package downloads are timed between
+    # (app/download_sources.py), comma-separated, the official one
+    # first. Empty = the built-in list. A source the user exported
+    # (UV_DEFAULT_INDEX, npm_config_registry, ...) is used alone.
+    PYPI_INDEXES = ('VIBE_PYPI_INDEXES', '')
+    NPM_REGISTRIES = ('VIBE_NPM_REGISTRIES', '')
+    PYTHON_BUILD_MIRRORS = ('VIBE_PYTHON_BUILD_MIRRORS', '')
+
     # In-app auto-update (app/auto_update.py): background download of
     # the new release, applied when an admin clicks "restart and
     # update". Unset = on, except under pytest/CI where it stays off

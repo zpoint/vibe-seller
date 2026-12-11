@@ -16,9 +16,9 @@ from pathlib import Path
 import shutil
 import time
 
+from app import download_sources
 from app.errors import LaunchError
 from app.platform import agent_venv_python, venv_executable, venv_python
-from app.system_proxy import GITHUB, checked_download_env_async, pypi_target
 from app.workspace import proc_guard
 
 logger = logging.getLogger(__name__)
@@ -67,32 +67,35 @@ async def bootstrap_venv_tools(venv_dir: Path) -> None:
     (the venv dir exists; only skill scripts are degraded until the
     network allows the install)."""
     python = str(venv_python(venv_dir))
-    proc = await asyncio.create_subprocess_exec(
-        'uv',
-        'pip',
-        'install',
-        'pip',
-        'uv',
-        '--reinstall',
-        '--python',
-        python,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-        env=await checked_download_env_async((pypi_target(),)),
-    )
-    timed_out, (_out, stderr_bytes) = await proc_guard.run_guarded(
-        proc, what='pip/uv bootstrap'
-    )
-    if timed_out:
-        logger.warning('Pip/uv bootstrap stalled — child killed (network?)')
-        return
-    if proc.returncode != 0:
-        stderr = stderr_bytes.decode() if stderr_bytes else ''
-        logger.warning(
-            'Failed to bootstrap pip/uv in venv: %s',
-            stderr,
+
+    async def install(env: dict[str, str]) -> bool:
+        proc = await asyncio.create_subprocess_exec(
+            'uv',
+            'pip',
+            'install',
+            'pip',
+            'uv',
+            '--reinstall',
+            '--python',
+            python,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            env=env,
         )
-    else:
+        timed_out, (_out, stderr_bytes) = await proc_guard.run_guarded(
+            proc, what='pip/uv bootstrap'
+        )
+        if timed_out:
+            logger.warning('Pip/uv bootstrap stalled — child killed (network?)')
+            return False
+        if proc.returncode != 0:
+            stderr = stderr_bytes.decode() if stderr_bytes else ''
+            logger.warning('Failed to bootstrap pip/uv in venv: %s', stderr)
+            return False
+        return True
+
+    # The quickest index, then the next one (app/download_sources.py).
+    if await download_sources.run_pypi_install_async(install):
         logger.info('Bootstrapped pip and uv into agent venv')
 
 
@@ -131,11 +134,10 @@ async def ensure_venv_dir_locked(venv_dir: Path, forget_deps=None) -> None:
             return
     logger.info('Creating shared agent venv at %s', venv_dir)
     # ``uv venv`` may download a managed Python (astral-sh/
-    # python-build-standalone, served from GitHub releases) when
-    # no local interpreter matches — a DOWNLOAD, so it goes
-    # through the system-proxy decision like every other download
-    # (a bare inherit-the-server-env uv would ignore a dead OS
-    # proxy; see app/system_proxy.py).
+    # python-build-standalone, GitHub releases, or its mirror when
+    # that is quicker) when no local interpreter matches — a
+    # DOWNLOAD, so its source and proxy come from the shared layer
+    # (app/download_sources.py) like every other download.
     proc = await asyncio.create_subprocess_exec(
         'uv',
         'venv',
@@ -144,7 +146,7 @@ async def ensure_venv_dir_locked(venv_dir: Path, forget_deps=None) -> None:
         agent_venv_python(),
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
-        env=await checked_download_env_async((GITHUB,)),
+        env=await asyncio.to_thread(download_sources.python_download_env),
     )
     timed_out, (_out, stderr_bytes) = await proc_guard.run_guarded(
         proc, what='uv venv'

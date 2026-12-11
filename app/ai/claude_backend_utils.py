@@ -13,6 +13,7 @@ import uuid
 
 from sqlalchemy import func, select
 
+from app import download_sources
 from app.ai.skill_gate_utils import find_skill_md
 from app.cli_integrations.registry import (
     apply_enabled_env as apply_enabled_cli_env,
@@ -409,6 +410,9 @@ def apply_agent_venv_path(
         # Shared venv not ready (should not happen after ensure_init) —
         # fall back to the server venv as the active env.
         env['VIRTUAL_ENV'] = str(server_bin.parent)
+    # The agent's own `uv pip install` / `npm install` mid-task: the
+    # quickest package sources (app/download_sources.py).
+    download_sources.apply_agent_sources(env)
     # 1b. Guard — a `browser-use` that ERRORS, just below the wrapper and
     #     ABOVE both venvs. If the wrapper is missing, bare `browser-use`
     #     hits this and fails loudly instead of falling through to the real
