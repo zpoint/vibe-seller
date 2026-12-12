@@ -46,6 +46,18 @@ def read_json_object(path: Path) -> dict:
     return blob if isinstance(blob, dict) else {}
 
 
+def is_atomic_write_tmp(name: str) -> bool:
+    """True for a name shaped like the tmp file :func:`update_json_file`
+    writes beside its target (``.<target>.<random>.tmp``) — a live one
+    mid-write or a crash leftover. Directory COPIERS must skip these: a
+    live one is renamed onto its target the moment the write lands, so
+    a copy that lists it and then opens it races the replace and fails
+    (observed: a task launch's copytree of ``.claude/skills`` raced the
+    skills sync's ``.sync_meta.json`` write and the whole launch
+    failed)."""
+    return name.startswith('.') and name.endswith('.tmp') and len(name) > 5
+
+
 def update_json_file(path: Path, mutate: Callable[[dict], None]) -> None:
     """Read-modify-write a JSON object file, serialised across threads.
 
