@@ -144,7 +144,9 @@ belongs, not the file it is in.
 
 State each fact once, where the next task looks for it. The user's
 rules stay word for word, in the store or tier where the user set
-them — never reworded, moved to another store, or made every store's.
+them — never reworded, recast into another form (prose stays prose, a
+`key: value` line stays a line), moved to another store, or made
+every store's.
 Move a passage by writing the new place first, then cutting the old.
 When two passages disagree, the newer one is the current fact; when
 you cannot tell which is newer, keep both and say they disagree.
