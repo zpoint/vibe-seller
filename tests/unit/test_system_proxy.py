@@ -549,3 +549,57 @@ def test_redaction_keeps_no_credentials():
     assert sp.redact_proxy_url('http://u:secret@10.0.0.1:3128/x?t=1') == (
         'http://10.0.0.1:3128'
     )
+
+
+def test_urlopen_names_the_decided_proxy_not_the_cached_global_opener(
+    monkeypatch,
+):
+    """Plain ``urllib.request.urlopen`` uses a process-GLOBAL opener,
+    built once from whatever ``getproxies()`` said at that arbitrary
+    earlier moment. When the decided proxy is the one the env already
+    names, urlopen must still name it EXPLICITLY — an in-process read
+    after a proxyless opener was cached must not silently go direct
+    over a live exported proxy (proven on CI by the fingerprint test).
+    """
+    import urllib.request  # noqa: PLC0415 — shadows nothing, local
+
+    seen = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            # A proxied request carries the absolute URI in the
+            # request line; a direct one only a path.
+            seen.append(self.path.startswith('http://'))
+            body = b'{}'
+            self.send_response(200)
+            self.send_header('content-length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = HTTPServer(('127.0.0.1', 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    proxy = f'http://127.0.0.1:{server.server_address[1]}'
+    try:
+        # The process-global opener, cached from a proxyless moment
+        # (the hermetic conftest, or simply an earlier env): the trap.
+        monkeypatch.setattr(
+            urllib.request, 'install_opener', urllib.request.install_opener
+        )
+        urllib.request.install_opener(
+            urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        )
+        for var in ('http_proxy', 'HTTP_PROXY', 'https_proxy', 'HTTPS_PROXY'):
+            monkeypatch.setenv(var, proxy)
+        monkeypatch.setattr(sp, 'os_proxy', lambda: None)
+        sp._reach_cache.clear()
+        with sp.urlopen('http://example.invalid/x', timeout=5) as resp:
+            assert resp.status == 200
+        assert seen and seen[0] is True, (
+            'the read went direct, bypassing the decided proxy'
+        )
+    finally:
+        server.shutdown()
+        urllib.request.install_opener(None)

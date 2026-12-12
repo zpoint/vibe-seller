@@ -404,12 +404,22 @@ def urlopen(request: str | urllib.request.Request, timeout: float):
     the env has none, and never asks whether either works: a stale
     ``HTTPS_PROXY`` sinks the request, and so does a system proxy that
     cannot reach the host. When there is nothing to correct this IS
-    the plain ``urlopen`` (same opener, same handlers).
+    the plain ``urlopen`` (same opener, same handlers). When the
+    DECIDED proxy is the one the env already names, it is still named
+    EXPLICITLY: plain ``urlopen`` would use the process-global opener,
+    built once from whatever ``getproxies()`` said at an arbitrary
+    earlier moment — an in-process read after that must not silently
+    bypass the proxy the decision just made (proven on CI: the global
+    opener was cached proxyless under a hermetic test, and the next
+    download went direct over a live exported proxy).
     """
     url = request if isinstance(request, str) else request.full_url
-    proxies = decide_download_env((url,)).client_proxies
+    decision = decide_download_env((url,))
+    proxies = decision.client_proxies
     if proxies is None:
-        return urllib.request.urlopen(request, timeout=timeout)  # noqa: S310
+        if decision.proxy is None:
+            return urllib.request.urlopen(request, timeout=timeout)  # noqa: S310
+        proxies = {'http': decision.proxy, 'https': decision.proxy}
     opener = urllib.request.build_opener(urllib.request.ProxyHandler(proxies))
     return opener.open(request, timeout=timeout)
 
