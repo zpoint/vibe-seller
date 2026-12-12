@@ -47,8 +47,32 @@ from app.task_states import TaskStatus, assert_transition, can_transition
 logger = logging.getLogger(__name__)
 
 
+async def _mark_catalog_reviewed(
+    catalog_rotation: tuple[str | None, bool, bool] | None,
+    catalog_root,
+) -> None:
+    """The tier's catalog is what the run reviewed — marked BEFORE the
+    COMPLETED status is written (see :func:`finalize_terminal_state`).
+    *catalog_root* comes from the caller (the workspace root the RUN
+    used — a test patches it in the runner's namespace, so importing
+    the singleton here would read the wrong one). Blocking file I/O:
+    the caller is already off the hot path."""
+    if catalog_rotation is None or catalog_root is None:
+        return
+    from app.workspace import catalog_index  # noqa: PLC0415 — no cycle
+
+    await asyncio.to_thread(
+        catalog_index.mark_reviewed, catalog_root, catalog_rotation[0]
+    )
+
+
 async def finalize_terminal_state(
-    task_id: str, my_session, *, is_followup: bool = False
+    task_id: str,
+    my_session,
+    *,
+    is_followup: bool = False,
+    catalog_rotation: tuple[str | None, bool, bool] | None = None,
+    catalog_root=None,
 ):
     """Shared terminal-state writer — now also the reaping trigger.
 
@@ -58,9 +82,22 @@ async def finalize_terminal_state(
     reap_task_processes` — detached ``nohup`` / ``ssh -f`` children
     included). Reaping runs only when the task actually landed in a
     terminal state: a WAITING park must keep its browser daemon.
+
+    *catalog_rotation* (a catalog-sync run that rotated its catalogs)
+    with *catalog_root* (both computed by ``auto_run_task``, which
+    owns the workspace root it runs against): the tier's catalog is
+    marked reviewed JUST BEFORE the COMPLETED status is written — any
+    reader that sees COMPLETED (the UI, a poll, the next night's
+    staleness check) must see the marked catalog, or a file the run
+    edited after writing it reads as newer and the next sync re-tidies
+    for nothing.
     """
     await _finalize_terminal_state_impl(
-        task_id, my_session, is_followup=is_followup
+        task_id,
+        my_session,
+        is_followup=is_followup,
+        catalog_rotation=catalog_rotation,
+        catalog_root=catalog_root,
     )
     try:
         async with async_session() as db:
@@ -79,7 +116,12 @@ async def finalize_terminal_state(
 
 
 async def _finalize_terminal_state_impl(
-    task_id: str, my_session, *, is_followup: bool = False
+    task_id: str,
+    my_session,
+    *,
+    is_followup: bool = False,
+    catalog_rotation: tuple[str | None, bool, bool] | None = None,
+    catalog_root=None,
 ):
     """Shared terminal-state writer.
 
@@ -182,6 +224,7 @@ async def _finalize_terminal_state_impl(
             if task.result and not is_error:
                 if await maybe_wait_for_children(task, task_id, db):
                     return
+                await _mark_catalog_reviewed(catalog_rotation, catalog_root)
                 assert_transition(task.status, TaskStatus.COMPLETED)
                 task.status = TaskStatus.COMPLETED
                 task.completed_at = datetime.now(UTC).isoformat()
@@ -227,6 +270,7 @@ async def _finalize_terminal_state_impl(
             if task.result and not is_error:
                 if await maybe_wait_for_children(task, task_id, db):
                     return
+                await _mark_catalog_reviewed(catalog_rotation, catalog_root)
                 assert_transition(task.status, TaskStatus.COMPLETED)
                 task.status = TaskStatus.COMPLETED
                 task.completed_at = datetime.now(UTC).isoformat()
@@ -426,6 +470,7 @@ async def _finalize_terminal_state_impl(
         if await maybe_wait_for_children(task, task_id, db):
             return
 
+        await _mark_catalog_reviewed(catalog_rotation, catalog_root)
         assert_transition(task.status, TaskStatus.COMPLETED)
         task.status = TaskStatus.COMPLETED
         task.completed_at = datetime.now(UTC).isoformat()
