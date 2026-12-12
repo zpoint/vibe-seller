@@ -306,8 +306,7 @@ async def verify_key_via_models(
     if client is None:
         decision = await decide_model_path_async(base_url, env)
         if decision.status is None:
-            logger.debug('Key probe to %s failed: no path answered',
-                         base_url)
+            logger.debug('Key probe to %s failed: no path answered', base_url)
             return ProfileValidationResult(
                 ok=False,
                 code='unreachable',

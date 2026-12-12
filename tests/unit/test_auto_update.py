@@ -554,9 +554,7 @@ class TestUnixCycle:
         monkeypatch.setattr(
             au.pip_update, 'pre_install_browser', lambda v: None
         )
-        monkeypatch.setattr(
-            au.pip_update, 'keep_rollback_warm', lambda: None
-        )
+        monkeypatch.setattr(au.pip_update, 'keep_rollback_warm', lambda: None)
         await au._cycle_unix()
         assert au.snapshot()['manual_due'] is True
         # The next cycle prefetches fine and reaches ready.

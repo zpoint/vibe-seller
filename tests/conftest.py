@@ -631,11 +631,9 @@ def _no_model_path_probes(monkeypatch):
     own fake sees "no path answered" instead of reaching the network.
     Its own tests stub ``_probe_one`` with canned answers or run local
     servers (integration)."""
-    from app.ai import model_path
+    from app.ai import model_path  # noqa: PLC0415 — late like the rest
 
-    monkeypatch.setattr(
-        model_path, '_probe_one', lambda *a, **k: (None, '')
-    )
+    monkeypatch.setattr(model_path, '_probe_one', lambda *a, **k: (None, ''))
     model_path._decision_cache.clear()  # noqa: SLF001 — test isolation
     yield
     model_path._decision_cache.clear()  # noqa: SLF001 — test isolation
