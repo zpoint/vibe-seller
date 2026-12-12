@@ -174,7 +174,11 @@ def test_a_stale_ranking_is_served_and_refreshed_behind(indexes, monkeypatch):
     monkeypatch.setattr(ds, 'race', lambda cands, probe: list(old))
     assert ds.pypi_indexes() == old
     monkeypatch.setattr(ds, 'race', real_race)
-    monkeypatch.setattr(ds, 'FRESH_S', 0.0)  # the entry is now stale
+    # The entry is now stale — NEGATIVE, not zero: the staleness
+    # check is ``delta > FRESH_S``, and Windows' monotonic clock ticks
+    # at ~15.6 ms, so a fresh zero delta is not ``> 0`` within one
+    # tick (observed as "no background refresh" on windows-latest).
+    monkeypatch.setattr(ds, 'FRESH_S', -1.0)
     refreshed = threading.Event()
     seen = []
     real = ds._rank_now
