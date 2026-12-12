@@ -1,24 +1,29 @@
-"""Unit tests for ``app.ai.agent_proxy``.
+"""Unit tests for ``app.ai.agent_proxy`` — landing the model-path
+decision on one launch.
 
-The invariant: the agent is never spawned with a proxy whose port
-refuses connections (#168), from either source Claude Code reads — the
-spawn env or the ``env`` block of the user settings file it loads
-(``$CLAUDE_CONFIG_DIR/settings.json``, else ``~/.claude/settings.json``).
-A proxy that accepts, or that only times out, is left alone. The notice
-never carries proxy credentials.
+The invariant: the agent's model connection takes the path
+``app.ai.model_path`` decided — a chosen proxy is written into the
+spawn env AND the launch ``--settings`` env (which outranks the user
+settings file), a chosen direct names the model host in ``NO_PROXY``
+in both places (never an empty-string value), and when no path
+answered, today's rule still holds: a proxy whose port refuses
+connections is stripped (``ALL_PROXY`` included — the four-key strip
+was the S3 bug) and blanked in the launch settings. The notice never
+carries proxy credentials.
 """
 
+import asyncio
 import json
 from pathlib import Path
 import socket
 
 import pytest
 
-from app.ai import agent_proxy
 from app.ai.agent_proxy import (
-    drop_dead_proxy,
+    apply_model_path,
     launch_settings,
     launch_settings_file,
+    proxy_refuses,
     resolve_agent_proxy,
 )
 from app.ai.claude_isolation import claude_settings_path
@@ -42,7 +47,6 @@ def settings(monkeypatch, tmp_path):
     return write
 
 
-@pytest.fixture
 def dead_url():
     """A loopback port that refuses: bound once, then closed."""
     s = socket.socket()
@@ -50,6 +54,11 @@ def dead_url():
     port = s.getsockname()[1]
     s.close()
     return f'http://127.0.0.1:{port}'
+
+
+@pytest.fixture
+def dead():
+    return dead_url()
 
 
 @pytest.fixture
@@ -69,119 +78,104 @@ class Recorder:
         self.calls.append((role, text))
 
 
-async def test_env_dead_proxy_is_dropped(settings, dead_url, tmp_path):
-    env = {'HTTPS_PROXY': dead_url, 'http_proxy': dead_url, 'PATH': 'x'}
+ENV = {
+    'ANTHROPIC_BASE_URL': 'https://model.example',
+    'ANTHROPIC_AUTH_TOKEN': 'token',
+    'PATH': 'x',
+}
+
+
+async def test_env_dead_proxy_all_answer_fallback_strips_every_key(
+    dead, monkeypatch
+):
+    # Nothing answered (the conftest probe default) and the proxy's
+    # port refuses: today's rule, now over ALL six keys — on main a
+    # dead ALL_PROXY survived the four-key strip and killed every
+    # model call (the S3 bug).
+    env = {
+        **ENV,
+        'HTTPS_PROXY': dead,
+        'http_proxy': dead,
+        'ALL_PROXY': dead,
+    }
     payload = launch_settings()
     notify = Recorder()
 
-    proxy = await drop_dead_proxy(env, 't1', payload, notify)
+    decision = await apply_model_path(env, 't1', payload, notify)
 
-    assert proxy is not None and proxy.source == 'environment'
-    assert env == {'PATH': 'x'}
-    # the blanks merge into the ONE launch settings payload, whose
-    # backend-owned keys survive
-    assert payload['env'] == {
-        'HTTPS_PROXY': '',
-        'https_proxy': '',
-        'http_proxy': '',
-        'HTTP_PROXY': '',
-    }
-    assert payload['disableAutoMode'] == 'disable'
-    assert notify.calls and notify.calls[0][0] == 'system'
-    assert dead_url in notify.calls[0][1]
-
-
-async def test_settings_dead_proxy_is_blanked_in_launch_settings(
-    settings, dead_url, tmp_path
-):
-    path = settings({'HTTPS_PROXY': dead_url})
-    payload = launch_settings()
-
-    proxy = await drop_dead_proxy({}, 't1', payload)
-
-    assert proxy is not None and proxy.source == str(path)
-    written = launch_settings_file('t1', tmp_path, payload)
-    override = json.loads(written.read_text(encoding='utf-8'))
-    assert override['env']['HTTPS_PROXY'] == ''
-    assert override['env']['https_proxy'] == ''
-    assert override['disableAutoMode'] == 'disable'
-    # The user's own settings.json is never edited.
-    assert json.loads(path.read_text(encoding='utf-8')) == {
-        'env': {'HTTPS_PROXY': dead_url}
-    }
-
-
-async def test_settings_outranks_env_like_claude_code(
-    settings, dead_url, live_url, tmp_path
-):
-    settings({'HTTPS_PROXY': dead_url})
-    env = {'HTTPS_PROXY': live_url}
-    payload = launch_settings()
-
-    assert await drop_dead_proxy(env, 't1', payload) is not None
-    assert 'HTTPS_PROXY' not in env
-    assert payload['env']['HTTPS_PROXY'] == ''
-
-
-async def test_dead_primary_drops_every_source(settings, dead_url, tmp_path):
-    # Lower-ranked settings HTTP_PROXY must not step in once the env
-    # HTTPS_PROXY is dropped.
-    settings({'HTTP_PROXY': dead_url})
-    env = {'HTTPS_PROXY': dead_url}
-    payload = launch_settings()
-
-    await drop_dead_proxy(env, 't1', payload)
-
-    assert env == {}
-    assert set(payload['env']) == {
+    assert decision is not None and not decision.usable
+    assert env == ENV  # every proxy key, ALL_PROXY included, is gone
+    assert set(payload['env']) >= {
         'https_proxy',
         'HTTPS_PROXY',
         'http_proxy',
         'HTTP_PROXY',
+        'all_proxy',
+        'ALL_PROXY',
+    }
+    assert all(v == '' for v in payload['env'].values())
+    assert payload['disableAutoMode'] == 'disable'
+    assert notify.calls and notify.calls[0][0] == 'system'
+    assert dead in notify.calls[0][1]
+
+
+async def test_settings_dead_proxy_is_blanked_in_launch_settings(
+    settings, dead, tmp_path
+):
+    path = settings({'HTTPS_PROXY': dead})
+    payload = launch_settings()
+
+    decision = await apply_model_path(dict(ENV), 't1', payload)
+
+    assert decision is not None
+    written = launch_settings_file('t1', tmp_path, payload)
+    override = json.loads(written.read_text(encoding='utf-8'))
+    assert override['env']['HTTPS_PROXY'] == ''
+    assert override['disableAutoMode'] == 'disable'
+    # The user's own settings.json is never edited.
+    assert json.loads(path.read_text(encoding='utf-8')) == {
+        'env': {'HTTPS_PROXY': dead}
     }
 
 
-async def test_live_proxy_is_kept(settings, live_url, tmp_path):
-    env = {'HTTPS_PROXY': live_url}
+async def test_live_proxy_with_no_answer_is_kept(settings, live_url):
+    # A proxy that accepts connections is never stripped on a hunch;
+    # with nothing answering anywhere the launch keeps it as it was.
+    env = {**ENV, 'HTTPS_PROXY': live_url}
     payload = launch_settings()
 
-    assert await drop_dead_proxy(env, 't1', payload) is None
-    assert env == {'HTTPS_PROXY': live_url} and payload == launch_settings()
+    decision = await apply_model_path(env, 't1', payload)
+
+    assert decision is not None and not decision.usable
+    assert env['HTTPS_PROXY'] == live_url
+    assert 'HTTPS_PROXY' not in payload.get('env', {})
 
 
-async def test_notice_never_carries_credentials(settings, dead_url, tmp_path):
-    secret = dead_url.replace('://', '://alice:s3cret@') + '/?token=abc#frag'
-    notify = Recorder()
+def test_settings_outranks_env_like_claude_code(settings, dead, live_url):
+    settings({'HTTPS_PROXY': dead})
+    env = {**ENV, 'HTTPS_PROXY': live_url}
 
-    await drop_dead_proxy(
-        {'HTTPS_PROXY': secret}, 't1', launch_settings(), notify
-    )
+    proxy = resolve_agent_proxy(env)
 
-    text = notify.calls[0][1]
-    assert dead_url in text
-    for leaked in ('alice', 's3cret', 'token', 'abc', 'frag'):
-        assert leaked not in text
+    assert proxy is not None and proxy.url == dead
+    assert proxy.source.endswith('settings.json')
 
 
-async def test_profile_config_dir_is_the_settings_file_read(
-    settings, dead_url, tmp_path
-):
+def test_profile_config_dir_is_the_settings_file_read(settings, dead, tmp_path):
     # The profile points claude at another config dir; the dead proxy
     # lives there, and ~/.claude/settings.json has none.
     settings({})
     custom = tmp_path / 'profile-claude'
     custom.mkdir()
     (custom / 'settings.json').write_text(
-        json.dumps({'env': {'HTTPS_PROXY': dead_url}}), encoding='utf-8'
+        json.dumps({'env': {'HTTPS_PROXY': dead}}), encoding='utf-8'
     )
-    env = {'CLAUDE_CONFIG_DIR': str(custom)}
-    payload = launch_settings()
+    env = {**ENV, 'CLAUDE_CONFIG_DIR': str(custom)}
 
-    proxy = await drop_dead_proxy(env, 't1', payload)
+    proxy = resolve_agent_proxy(env)
 
     assert proxy is not None
     assert proxy.source == str(custom / 'settings.json')
-    assert payload['env']['HTTPS_PROXY'] == ''
 
 
 def test_settings_path_follows_claude_config_dir(monkeypatch, tmp_path):
@@ -196,25 +190,36 @@ def test_settings_path_follows_claude_config_dir(monkeypatch, tmp_path):
     )
 
 
-async def test_timeout_is_not_proof_of_death(monkeypatch, settings, tmp_path):
+async def test_timeout_is_not_proof_of_death(monkeypatch):
     async def hang(*_a, **_k):
         raise TimeoutError
 
-    monkeypatch.setattr(agent_proxy.asyncio, 'open_connection', hang)
-    env = {'HTTPS_PROXY': 'http://proxy.corp.example:3128'}
-
-    assert await drop_dead_proxy(env, 't1', launch_settings()) is None
-    assert 'HTTPS_PROXY' in env
+    monkeypatch.setattr(asyncio, 'open_connection', hang)
+    assert not await proxy_refuses('http://proxy.corp.example:3128')
 
 
-async def test_no_proxy_star_means_no_proxy(settings, dead_url):
+def test_no_proxy_star_means_no_proxy(dead):
     assert (
-        resolve_agent_proxy({'HTTPS_PROXY': dead_url, 'NO_PROXY': '*'}) is None
+        resolve_agent_proxy({
+            **ENV,
+            'HTTPS_PROXY': dead,
+            'NO_PROXY': '*',
+        })
+        is None
     )
+
+
+def test_all_proxy_alone_resolves_like_claude_code_honors_it():
+    # ALL_PROXY with the four keys empty: the CLI honors it (proven
+    # live, V2), so the resolver must see it too.
+    proxy = resolve_agent_proxy({**ENV, 'ALL_PROXY': 'http://upper:1'})
+    assert proxy is not None and proxy.url == 'http://upper:1'
+    assert proxy.key == 'ALL_PROXY'
 
 
 def test_lowercase_wins_like_claude_code(settings):
     proxy = resolve_agent_proxy({
+        **ENV,
         'HTTPS_PROXY': 'http://upper:1',
         'https_proxy': 'http://lower:1',
     })

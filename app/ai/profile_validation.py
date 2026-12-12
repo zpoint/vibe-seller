@@ -39,6 +39,8 @@ import re
 
 import httpx
 
+from app.ai.model_path import auth_headers, decide_model_path_async
+
 logger = logging.getLogger(__name__)
 
 # Matches an unfilled ``{Placeholder}`` left in a preset base URL (e.g.
@@ -159,15 +161,32 @@ def _probe_url(base_url: str) -> str:
 
 
 def _auth_headers(env: dict) -> dict:
-    """Build auth headers mirroring Claude Code's env → header mapping."""
-    headers: dict[str, str] = {}
-    token = (env.get(AUTH_TOKEN_KEY) or '').strip()
-    api_key = (env.get(API_KEY_KEY) or '').strip()
-    if token:
-        headers['Authorization'] = f'Bearer {token}'
-    if api_key:
-        headers['x-api-key'] = api_key
-    return headers
+    """Claude Code's env → header mapping (``app.ai.model_path``)."""
+    return auth_headers(env)
+
+
+def _message_from_json_text(text: str) -> str:
+    """The most useful human string in an error body: Anthropic nests
+    it at ``error.message``; fall back to ``message``, then the
+    (truncated) raw text."""
+    try:
+        data = json.loads(text)
+    except (json.JSONDecodeError, ValueError):
+        return (text or '').strip()[:300]
+    if isinstance(data, dict):
+        err = data.get('error')
+        if isinstance(err, dict) and err.get('message'):
+            return str(err['message'])
+        if isinstance(err, str) and err:
+            return err
+        if data.get('message'):
+            return str(data['message'])
+    return json.dumps(data)[:300]
+
+
+def _extract_error_message(resp: httpx.Response) -> str:
+    """Pull the most useful human string out of an error response."""
+    return _message_from_json_text(resp.text)
 
 
 def _extract_error_message(resp: httpx.Response) -> str:
@@ -266,9 +285,15 @@ async def verify_key_via_models(
     the endpoint accepted the key, 401/403 means it rejected it, and
     anything else means we could not tell. Used for credentials used
     against plain Claude (a profile with no base URL, and the machine
-    env credential the readiness startup check sees) — the same client,
-    proxy and timeout handling as the messages probe below, so both
-    probes take the same network path as the agent.
+    env credential the readiness startup check sees).
+
+    With no *client* injected, the request is the model-path decision's
+    own probe (``app.ai.model_path``): every candidate path — the
+    exported/settings proxy, the OS proxy, direct — is probed with
+    THIS request, ranked by answer class, and the verdict is taken
+    from the chosen path's answer, so "your key works" means "works
+    the way the agent will connect" with no second request. An
+    injected *client* (tests) runs today's single direct request.
     """
     headers = _auth_headers(env)
     if not headers:
@@ -278,40 +303,61 @@ async def verify_key_via_models(
             error='API key is required (set ANTHROPIC_AUTH_TOKEN or '
             'ANTHROPIC_API_KEY).',
         )
-    headers['anthropic-version'] = _ANTHROPIC_VERSION
-    url = base_url.rstrip('/') + '/v1/models'
-    owns_client = client is None
-    if owns_client:
-        client = httpx.AsyncClient(timeout=_TIMEOUT_SECONDS)
-    try:
-        try:
-            resp = await client.get(url, headers=headers)
-        except httpx.HTTPError as e:
-            logger.debug('Key probe to %s failed: %s', url, e)
+    if client is None:
+        decision = await decide_model_path_async(base_url, env)
+        if decision.status is None:
+            logger.debug('Key probe to %s failed: no path answered',
+                         base_url)
             return ProfileValidationResult(
                 ok=False,
                 code='unreachable',
-                error=f'Could not reach {base_url}: {e}',
+                error=f'Could not reach {base_url}: no network path '
+                f'answered ({decision.describe()}).',
             )
-        if resp.status_code in (401, 403):
-            message = _extract_error_message(resp)
+        if decision.status in (401, 403):
+            message = _message_from_json_text(decision.body)
             return ProfileValidationResult(
                 ok=False,
                 code='auth',
-                error=f'Authentication failed (HTTP {resp.status_code}). '
+                error=f'Authentication failed (HTTP {decision.status}). '
                 f'Check the API key. {message}'.strip(),
             )
-        if resp.status_code != 200:
+        if decision.status != 200:
             return ProfileValidationResult(
                 ok=False,
                 code='http_error',
-                error=f'HTTP {resp.status_code} from {url}: '
-                f'{_extract_error_message(resp)}'.strip(),
+                error=f'HTTP {decision.status} from {base_url}: '
+                f'{_message_from_json_text(decision.body)}'.strip(),
             )
         return ProfileValidationResult(ok=True, code='ok')
-    finally:
-        if owns_client:
-            await client.aclose()
+
+    headers['anthropic-version'] = _ANTHROPIC_VERSION
+    url = base_url.rstrip('/') + '/v1/models'
+    try:
+        resp = await client.get(url, headers=headers)
+    except httpx.HTTPError as e:
+        logger.debug('Key probe to %s failed: %s', url, e)
+        return ProfileValidationResult(
+            ok=False,
+            code='unreachable',
+            error=f'Could not reach {base_url}: {e}',
+        )
+    if resp.status_code in (401, 403):
+        message = _extract_error_message(resp)
+        return ProfileValidationResult(
+            ok=False,
+            code='auth',
+            error=f'Authentication failed (HTTP {resp.status_code}). '
+            f'Check the API key. {message}'.strip(),
+        )
+    if resp.status_code != 200:
+        return ProfileValidationResult(
+            ok=False,
+            code='http_error',
+            error=f'HTTP {resp.status_code} from {url}: '
+            f'{_extract_error_message(resp)}'.strip(),
+        )
+    return ProfileValidationResult(ok=True, code='ok')
 
 
 async def validate_profile_env(
@@ -422,7 +468,13 @@ async def validate_profile_env(
 
     owns_client = client is None
     if owns_client:
-        client = httpx.AsyncClient(timeout=_TIMEOUT_SECONDS)
+        # The model-path decision's probe (the free models GET above)
+        # has already ranked the paths for this endpoint+credential;
+        # the messages POST runs once, over the chosen one.
+        decision = await decide_model_path_async(base_url, env)
+        client = httpx.AsyncClient(
+            proxy=decision.proxy, trust_env=False, timeout=_TIMEOUT_SECONDS
+        )
     try:
         try:
             resp = await client.post(url, json=body, headers=headers)

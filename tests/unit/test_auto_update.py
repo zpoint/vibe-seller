@@ -503,6 +503,69 @@ class TestUnixCycle:
         assert evs[0][1]['outcome'] == 'failed'
         assert evs[0][1]['stage'] == 'prefetch'
 
+    async def test_a_failed_prefetch_records_the_manual_route(
+        self, tmp_path, monkeypatch
+    ):
+        """Both indexes failing is a PrefetchError; the failure is
+        recorded on disk (``update_manual.note``) and the admin is sent
+        the manual route (``manual_due``), until a later attempt gets
+        through."""
+        _pypi(
+            tmp_path,
+            monkeypatch,
+            {'info': {'version': '0.9.0'}, 'releases': {}},
+            '0.8.0',
+        )
+        monkeypatch.setattr(
+            au.pip_update,
+            'warm',
+            lambda v: (_ for _ in ()).throw(
+                pip_update.PrefetchError('both indexes failed')
+            ),
+        )
+        await au._cycle_unix()
+        snap = au.snapshot()
+        assert snap['state'] == au.ERROR
+        assert snap['manual_due'] is True
+        entry = snap['download_failure']
+        assert entry['version'] == '0.9.0'
+        assert entry['path'] == pip_update.PATH_PIP
+        assert entry['stage'] == 'prefetch'
+        assert 'both indexes failed' in entry['error']
+
+    async def test_a_later_success_reaching_ready_clears_the_manual_route(
+        self, tmp_path, monkeypatch
+    ):
+        _pypi(
+            tmp_path,
+            monkeypatch,
+            {'info': {'version': '0.9.0'}, 'releases': {}},
+            '0.8.0',
+        )
+        cold = True
+
+        def warm(_v):
+            nonlocal cold
+            if cold:
+                cold = False
+                raise pip_update.PrefetchError('no cache yet')
+
+        monkeypatch.setattr(au.pip_update, 'warm', warm)
+        monkeypatch.setattr(
+            au.pip_update, 'pre_install_browser', lambda v: None
+        )
+        monkeypatch.setattr(
+            au.pip_update, 'keep_rollback_warm', lambda: None
+        )
+        await au._cycle_unix()
+        assert au.snapshot()['manual_due'] is True
+        # The next cycle prefetches fine and reaches ready.
+        await au._cycle_unix()
+        snap = au.snapshot()
+        assert snap['state'] == au.READY
+        assert snap['manual_due'] is False
+        assert snap['download_failure'] is None
+
     async def test_up_to_date_is_idle(self, tmp_path, monkeypatch):
         _pypi(
             tmp_path,

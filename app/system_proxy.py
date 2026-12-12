@@ -124,6 +124,13 @@ def _system_proxy() -> str | None:
     return proxy if '://' in proxy else 'http://' + proxy
 
 
+def os_proxy() -> str | None:
+    """``_system_proxy`` for the model-path decision
+    (``app/ai/model_path.py``): the OS proxy is a candidate path for a
+    model endpoint even when the CLI itself would never read it."""
+    return _system_proxy()
+
+
 def download_env() -> dict[str, str]:
     """``os.environ`` plus the system proxy, unchecked."""
     return {**os.environ, **proxy_env()}

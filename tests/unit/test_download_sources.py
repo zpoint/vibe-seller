@@ -439,6 +439,26 @@ def test_an_install_tries_two_indexes_at_most(monkeypatch):
     assert len(ran) == 2
 
 
+def test_a_timeout_on_the_first_index_propagates_at_once(monkeypatch):
+    """A hung index is the caller's timeout, not a failed install: the
+    ``TimeoutExpired`` from ``subprocess.run`` propagates immediately —
+    a second index would burn the same wall-clock budget again and the
+    update cycle's own failure handling takes over."""
+    import subprocess  # noqa: PLC0415 — mirrors the product import
+
+    _fixed(monkeypatch, pypi=['https://a.test/s/', 'https://b.test/s/'])
+    monkeypatch.setattr(system_proxy, 'checked_download_env', lambda t: {})
+    ran = []
+
+    def run(env):
+        ran.append(env.get('UV_DEFAULT_INDEX'))
+        raise subprocess.TimeoutExpired(cmd='uv pip install', timeout=900)
+
+    with pytest.raises(subprocess.TimeoutExpired):
+        ds.run_pypi_install(run)
+    assert ran == ['https://a.test/s/']  # no second try
+
+
 def test_the_proxy_is_decided_for_the_index_actually_used(monkeypatch):
     _fixed(monkeypatch, pypi=['https://a.test/s/', 'https://b.test/s/'])
     asked = []
