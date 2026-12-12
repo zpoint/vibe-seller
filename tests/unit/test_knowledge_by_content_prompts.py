@@ -64,3 +64,17 @@ def test_no_prompt_sends_a_fact_into_notes_md():
         if t['name'] == 'vibe_seller_append_workspace_file'
     )
     assert 'notes.md' not in append['description']
+
+
+@pytest.mark.parametrize(
+    'prompt', [CATALOG_TIDY_PROMPT_L2, CATALOG_TIDY_PROMPT_L3]
+)
+def test_a_merged_duplicate_keeps_its_words(prompt):
+    """A merge removes copies; it never rewords the fact. A flash tidy
+    run paraphrased a sentence while merging six duplicate notes
+    ("receives" -> "are received", k-cases e2e) — the fact survived,
+    but a merge that rewords is neither asked for nor checked by
+    anything except the copies already agreeing."""
+    assert 'A merged duplicate keeps its words' in prompt
+    assert 'one survives unchanged' in prompt
+    assert 'rewording is for shortening a long passage' in prompt
