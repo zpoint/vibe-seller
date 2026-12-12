@@ -42,10 +42,8 @@ pytestmark = [pytest.mark.e2e]
 
 
 @pytest.fixture(scope='module')
-def server(tmp_path_factory):
+def server():
     with owned_agent_stack(
-        tmp_path_factory,
-        'tripwire-mentions',
         env={'MOCK_CLI': MOCK_CLI},
         auto_answer=False,
     ) as srv:

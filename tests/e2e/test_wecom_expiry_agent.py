@@ -49,9 +49,9 @@ LINK = '](#integrations-wecom)'
 
 
 @pytest.fixture(scope='module')
-def server(tmp_path_factory):
+def server():
     """Our own server: enabling WeCom reaches every agent on it."""
-    with owned_agent_stack(tmp_path_factory, 'wecom-permissions-agent') as own:
+    with owned_agent_stack() as own:
         integ = INTEGRATIONS['wecom']
         subs = manager._fetch_skills_blocking(integ, standin.VERSION)
         standin.install(own.home, subs=subs)

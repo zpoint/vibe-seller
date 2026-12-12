@@ -32,7 +32,12 @@ import time
 import httpx
 import pytest
 
-from tests.e2e.own_server import SYNC_SWITCHES_ON, OwnServer, pick_free_port
+from tests.e2e.own_server import (
+    SYNC_SWITCHES_ON,
+    OwnServer,
+    neutral_home,
+    pick_free_port,
+)
 from tests.fixtures.fake_github import FakeGitHub, client_for
 
 pytestmark = pytest.mark.e2e
@@ -67,7 +72,7 @@ def sync_lines(text: str, name: str | None = None) -> list[str]:
 
 
 @pytest.fixture(scope='module', autouse=True)
-def owned_stack(tmp_path_factory):
+def owned_stack():
     """THIS suite's own fake GitHub and configured server.
 
     The compressed-cadence + jitter-off + fake-URL env the tests need
@@ -87,7 +92,7 @@ def owned_stack(tmp_path_factory):
     fake.files['app/skills_v2/widget-006/SKILL.md'] = b'seed bytes'
     fake.set_manifest('app/knowledge', ['notes.md'])
     fake.files['app/knowledge/notes.md'] = b'seed notes'
-    home = tmp_path_factory.mktemp('sync-scheduler-home')
+    home = neutral_home()
     server = OwnServer(
         port=pick_free_port(),
         home=home,

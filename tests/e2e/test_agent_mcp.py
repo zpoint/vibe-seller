@@ -41,13 +41,11 @@ pytestmark = [pytest.mark.e2e]
 
 
 @pytest.fixture(scope='module', autouse=True)
-def own_stack(tmp_path_factory):
+def own_stack():
     """This module turns the server-wide auth switch on and asserts on
     it, so it owns its server: on the shared one, another worker's
     module would flip the switch under it."""
     with owned_agent_stack(
-        tmp_path_factory,
-        'agent-mcp',
         env={'MOCK_CLI': MOCK_CLI, 'VISION_FAKE': '1'},
     ) as server:
         yield server

@@ -37,10 +37,8 @@ TIMEOUT_S = 30
 
 
 @pytest.fixture(scope='module')
-def park_server(tmp_path_factory):
+def park_server():
     with owned_agent_stack(
-        tmp_path_factory,
-        'question-park-mock',
         env={
             'MOCK_CLI': MOCK_CLI,
             'MAX_AGENT_CONCURRENCY': '1',

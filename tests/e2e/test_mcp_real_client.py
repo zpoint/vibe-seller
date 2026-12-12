@@ -59,10 +59,10 @@ if not e2e_helpers.provider_list():
 
 
 @pytest.fixture(scope='module')
-def server(tmp_path_factory):
+def server():
     """A server this module owns: it switches auth on, so the client
     must really authenticate with its token."""
-    with owned_agent_stack(tmp_path_factory, 'mcp-real-client') as owned:
+    with owned_agent_stack() as owned:
         yield owned
 
 

@@ -56,7 +56,7 @@ HOME: Path = Path()
 
 
 @pytest.fixture(scope='module', autouse=True)
-def own_stack(tmp_path_factory):
+def own_stack():
     """A server of our own — or, with ``E2E_DEDICATED_SERVER=1``, the
     target server itself, for a job where nothing else uses it (the
     Windows installer job tests the installed daemon; ``start.sh``, which
@@ -66,7 +66,7 @@ def own_stack(tmp_path_factory):
         HOME = Path(os.environ['VIBE_HOME'])
         yield None
         return
-    with owned_agent_stack(tmp_path_factory, 'workplace-cli') as server:
+    with owned_agent_stack() as server:
         HOME = server.home
         yield server
 

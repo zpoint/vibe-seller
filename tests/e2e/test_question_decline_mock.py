@@ -30,10 +30,8 @@ pytestmark = [pytest.mark.e2e]
 
 
 @pytest.fixture(scope='module')
-def decline_server(tmp_path_factory):
+def decline_server():
     with owned_agent_stack(
-        tmp_path_factory,
-        'question-decline-mock',
         env={
             'MOCK_CLI': MOCK_CLI,
             'MAX_AGENT_CONCURRENCY': '1',

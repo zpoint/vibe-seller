@@ -15,8 +15,10 @@ the helpers below — can ever stop or restart it.
 from contextlib import contextmanager
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
+import tempfile
 import time
 
 import httpx
@@ -88,6 +90,49 @@ def pick_free_port() -> int:
         return sock.getsockname()[1]
 
 
+#: Every VIBE_HOME this harness creates lives under the system temp dir
+#: with this prefix. The name is neutral on purpose: an agent's CWD sits
+#: inside its task's workspace under the home, and a home named after
+#: the scenario ("schedule-draft0") is a hint about the test a real
+#: user's task would never carry — a release-run agent read exactly
+#: that off its path and acted on it. Prefixed and temp-dir-scoped so
+#: the stale sweep below can never touch anything else (ScratchDir
+#: rule).
+_HOME_PREFIX = 'vibe-seller-e2e-home-'
+
+
+def _sweep_stale_homes(max_age_s: float = 24 * 3600) -> None:
+    """Remove e2e homes from PREVIOUS runs (>= *max_age_s* old).
+
+    Nothing rmtrees a home at teardown: a failed run's home is the
+    post-mortem (its DB, its task workspaces), so it is kept as long
+    as pytest's own tmp dirs would keep it. A SIGKILLed worker skips
+    any cleanup, so homes are swept by age instead — a concurrent
+    run's home is live and never a day old.
+    """
+    root = Path(tempfile.gettempdir())
+    cutoff = time.time() - max_age_s
+    try:
+        entries = list(root.iterdir())
+    except OSError:
+        return
+    for entry in entries:
+        if not entry.name.startswith(_HOME_PREFIX):
+            continue
+        try:
+            if not entry.is_dir() or entry.stat().st_mtime >= cutoff:
+                continue
+        except OSError:
+            continue
+        shutil.rmtree(entry, ignore_errors=True)
+
+
+def neutral_home() -> Path:
+    """A fresh VIBE_HOME dir whose name tells the agent nothing."""
+    _sweep_stale_homes()
+    return Path(tempfile.mkdtemp(prefix=_HOME_PREFIX))
+
+
 #: For the e2e that test the sync jobs themselves: their server reads a
 #: fake GitHub and fake services, so the outside sources are on even when
 #: the surrounding run (CI) turns them off for every other server.
@@ -128,8 +173,6 @@ DEMO_ENV = {'VIBE_DEMO_MODE': '1'}
 
 @contextmanager
 def owned_agent_stack(
-    tmp_path_factory,
-    name: str,
     env: dict | None = None,
     auto_answer: bool = True,
 ):
@@ -139,9 +182,11 @@ def owned_agent_stack(
     touches server-global state must do ALL of it to leave the shared
     server behind, and a half-done move is worse than none:
 
-      * a dedicated free port and a dedicated temp ``VIBE_HOME`` — so
-        its catalogs, its settings rows, its ``.claude`` memory dir and
-        its agent venv are nobody else's;
+      * a dedicated free port and a dedicated ``VIBE_HOME`` —
+        :func:`neutral_home`, so its catalogs, its settings rows, its
+        ``.claude`` memory dir and its agent venv are nobody else's,
+        and its name carries no hint about the scenario (the agent's
+        CWD sits inside it);
       * ``AGENT_SERVER_ENV`` — the shared server's agent capacity and
         its no-outside-calls switches;
       * ``e2e_helpers.point_at_server`` — the helpers, the worker's
@@ -152,7 +197,7 @@ def owned_agent_stack(
     workers, each gets its own server and its own home — which is the
     point of owning one).
     """
-    home = tmp_path_factory.mktemp(name)
+    home = neutral_home()
     server = OwnServer(
         port=pick_free_port(),
         home=home,

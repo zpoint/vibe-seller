@@ -87,9 +87,9 @@ SHARED_LOG = 'Nightly sync 2026-11-02: refreshed 3 catalogs in 41s.'
 
 
 @pytest.fixture(scope='module', autouse=True)
-def own_stack(tmp_path_factory):
+def own_stack():
     global BASE_URL, HOME, DB_PATH
-    with owned_agent_stack(tmp_path_factory, 'knowledge-mixed') as server:
+    with owned_agent_stack() as server:
         BASE_URL = server.base_url
         HOME = server.home
         DB_PATH = HOME / 'data' / 'vibe_seller.db'

@@ -40,7 +40,7 @@ def relay():
 
 
 @pytest.fixture(scope='module')
-def server(tmp_path_factory, relay):
+def server(relay):
     """An owned server whose only usable PyPI source is the relay.
 
     ``tests/conftest.py`` turns extra sources off for the whole test
@@ -49,8 +49,6 @@ def server(tmp_path_factory, relay):
     (``SYNC_SWITCHES_ON``).
     """
     with owned_agent_stack(
-        tmp_path_factory,
-        'pkg-sources',
         env={
             'VIBE_SELLER_MIRROR': '',
             'VIBE_PYPI_INDEXES': f'{dead_url()},{relay.url}',

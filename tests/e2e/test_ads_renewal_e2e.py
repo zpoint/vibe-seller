@@ -37,14 +37,12 @@ SERVICE: FakeAdsStores | None = None
 
 
 @pytest.fixture(scope='module', autouse=True)
-def own_stack(tmp_path_factory):
+def own_stack():
     global SERVICE
     SERVICE = FakeAdsStores(pick_free_port())
     SERVICE.start()
     try:
         with owned_agent_stack(
-            tmp_path_factory,
-            'ads-renewal',
             env={
                 'VIBE_ADS_SERVICE_URL': SERVICE.url,
                 'VIBE_SKIP_FRONTEND_BUILD': '1',

@@ -35,15 +35,13 @@ SERVER = None
 
 
 @pytest.fixture(scope='module', autouse=True)
-def own_stack(tmp_path_factory):
+def own_stack():
     """This module's server, pointed at a stand-in this module controls."""
     global SERVICE, SERVER
     SERVICE = FakeAdsStores(pick_free_port())
     SERVICE.start()
     try:
         with owned_agent_stack(
-            tmp_path_factory,
-            'ads-panel-store-check',
             env={
                 'VIBE_ADS_SERVICE_URL': SERVICE.url,
                 # The checkout's build is already there; a second build

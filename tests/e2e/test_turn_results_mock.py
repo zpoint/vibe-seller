@@ -54,10 +54,8 @@ def _report(tag: str) -> str:
 
 
 @pytest.fixture(scope='module')
-def turn_server(tmp_path_factory):
-    with owned_agent_stack(
-        tmp_path_factory, 'turn-results-mock', env={'MOCK_CLI': MOCK_CLI}
-    ) as server:
+def turn_server():
+    with owned_agent_stack(env={'MOCK_CLI': MOCK_CLI}) as server:
         yield server
 
 

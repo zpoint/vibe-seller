@@ -23,7 +23,12 @@ import httpx
 import pytest
 
 from tests.e2e.e2e_helpers import login_client
-from tests.e2e.own_server import AGENT_SERVER_ENV, OwnServer, pick_free_port
+from tests.e2e.own_server import (
+    AGENT_SERVER_ENV,
+    OwnServer,
+    neutral_home,
+    pick_free_port,
+)
 
 pytestmark = [pytest.mark.e2e]
 
@@ -69,7 +74,7 @@ def _start_store_browser(base_url: str, name: str) -> dict:
 
 
 class TestTwoServersOwnProxyPorts:
-    def test_server_2_binds_its_own_port_and_wrapper_follows(self, tmp_path):
+    def test_server_2_binds_its_own_port_and_wrapper_follows(self):
         # Two OWNED servers: dedicated ports, dedicated homes, headless
         # browsers (CI=true forces it), no outside calls. The shared
         # per-instance base keeps the run deterministic (nothing else
@@ -81,12 +86,9 @@ class TestTwoServersOwnProxyPorts:
             'CI': 'true',
             'VIBE_CDP_PROXY_BASE': '9500',
         }
-        server1 = OwnServer(
-            port=pick_free_port(), home=tmp_path / 'home1', env=env
-        )
-        server2 = OwnServer(
-            port=pick_free_port(), home=tmp_path / 'home2', env=env
-        )
+        server1 = OwnServer(port=pick_free_port(), home=neutral_home(), env=env)
+        home2 = neutral_home()
+        server2 = OwnServer(port=pick_free_port(), home=home2, env=env)
         server1.start()
         server2.start()
         try:
@@ -102,7 +104,7 @@ class TestTwoServersOwnProxyPorts:
 
             # Server 2's wrapper bakes server 2's port + id, so its
             # agents can only ever attach to server 2's proxy.
-            wrapper = tmp_path / 'home2' / 'bin' / 'c1-e2e-two' / 'browser-use'
+            wrapper = home2 / 'bin' / 'c1-e2e-two' / 'browser-use'
             assert wrapper.is_file()
             text = wrapper.read_text(encoding='utf-8')
             assert f'PROXY_PORT={s2["proxy_port"]}' in text

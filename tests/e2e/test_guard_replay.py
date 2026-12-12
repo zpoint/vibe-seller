@@ -142,10 +142,8 @@ def canary_setup(tmp_path_factory):
 
 
 @pytest.fixture(scope='module')
-def guard_server(tmp_path_factory, canary_setup):
+def guard_server(canary_setup):
     with owned_agent_stack(
-        tmp_path_factory,
-        'guard-replay',
         env={
             'MOCK_CLI': MOCK_CLI,
             'VIBE_FAKE_VENDOR_HOME': canary_setup['home'],

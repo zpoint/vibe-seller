@@ -39,7 +39,7 @@ BASE_URL = ''
 
 
 @pytest.fixture(scope='module', autouse=True)
-def own_stack(tmp_path_factory):
+def own_stack():
     """A server of this module's own, in fake-vision mode.
 
     The fake mode is no longer something the module probes and hopes the
@@ -47,9 +47,7 @@ def own_stack(tmp_path_factory):
     gate below is a check on what it built, not a race with a stranger.
     """
     global BASE_URL
-    with owned_agent_stack(
-        tmp_path_factory, 'vision-ui', env={'VISION_FAKE': '1'}
-    ) as server:
+    with owned_agent_stack(env={'VISION_FAKE': '1'}) as server:
         BASE_URL = server.base_url
         # Skip the whole module unless the server carries the vision
         # route AND runs in VISION_FAKE mode. The fake-mode gate is the

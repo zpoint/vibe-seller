@@ -26,7 +26,12 @@ import httpx
 import pytest
 
 from tests.e2e import fake_ads_service
-from tests.e2e.own_server import SYNC_SWITCHES_ON, OwnServer, pick_free_port
+from tests.e2e.own_server import (
+    SYNC_SWITCHES_ON,
+    OwnServer,
+    neutral_home,
+    pick_free_port,
+)
 from tests.fixtures.fake_github import FakeGitHub
 
 pytestmark = pytest.mark.e2e
@@ -154,7 +159,7 @@ def utcnow() -> str:
 
 
 @pytest.fixture(scope='module', autouse=True)
-def owned_stack(tmp_path_factory):
+def owned_stack():
     """THIS suite's own fake GitHub, ads fake and server.
 
     Everything the tests touch lives here: the fake GitHub serves on
@@ -172,7 +177,7 @@ def owned_stack(tmp_path_factory):
     ads = fake_ads_service.serve(port=0)
     ads_url = fake_ads_service.url_of(ads)
 
-    home = tmp_path_factory.mktemp('sync-mirror-home')
+    home = neutral_home()
     server = OwnServer(
         port=pick_free_port(),
         home=home,

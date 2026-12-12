@@ -48,14 +48,14 @@ BASE_URL = ''
 
 
 @pytest.fixture(scope='module', autouse=True)
-def own_stack(tmp_path_factory):
+def own_stack():
     """A server of this module's own, holding a real kie.ai key.
 
     Started only once the credit gate below has been passed, so an
     ordinary run boots nothing and spends nothing.
     """
     global BASE_URL
-    with owned_agent_stack(tmp_path_factory, 'vision-live') as server:
+    with owned_agent_stack() as server:
         BASE_URL = server.base_url
         client = _login()
         try:

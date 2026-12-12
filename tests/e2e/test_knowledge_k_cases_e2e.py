@@ -84,10 +84,10 @@ TINY_FILES = {
 
 
 @pytest.fixture(scope='module', autouse=True)
-def own_stack(tmp_path_factory):
+def own_stack():
     """One fanout over both case stores, on a server of this module's."""
     global BASE_URL, HOME, STORES_DIR
-    with owned_agent_stack(tmp_path_factory, 'knowledge-k-cases') as server:
+    with owned_agent_stack() as server:
         BASE_URL = server.base_url
         HOME = server.home
         STORES_DIR = HOME / 'stores'

@@ -55,10 +55,8 @@ def _slow(seconds: int) -> str:
 
 
 @pytest.fixture(scope='module')
-def server(tmp_path_factory):
+def server():
     with owned_agent_stack(
-        tmp_path_factory,
-        'schedule-draft-lifecycle',
         env={'MOCK_CLI': MOCK_CLI, 'VIBE_PLAN_REVIEW_TIMEOUT_S': '5'},
     ) as srv:
         yield srv

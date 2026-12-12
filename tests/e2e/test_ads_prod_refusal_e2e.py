@@ -42,7 +42,7 @@ _PROD_KEPT_LOCAL = {
 
 
 @pytest.fixture(scope='module', autouse=True)
-def own_stack(tmp_path_factory):
+def own_stack():
     """This module's server, with every ads override forgotten.
 
     Started in two phases. The first boot is a normal owned server
@@ -55,7 +55,7 @@ def own_stack(tmp_path_factory):
     dead local proxy — nothing left to bootstrap, nothing that can
     leave for it.
     """
-    with owned_agent_stack(tmp_path_factory, 'ads-prod-refusal') as server:
+    with owned_agent_stack() as server:
         server.start(
             env={
                 'VIBE_DEMO_MODE': '',

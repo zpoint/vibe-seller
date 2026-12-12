@@ -55,11 +55,11 @@ DB_PATH: Path = Path()
 
 
 @pytest.fixture(scope='module', autouse=True)
-def own_stack(tmp_path_factory):
+def own_stack():
     """Two syncs, and the settings rows between them, on a server of
     this module's own."""
     global BASE_URL, STORES_DIR, DB_PATH
-    with owned_agent_stack(tmp_path_factory, 'knowledge-cleanup') as server:
+    with owned_agent_stack() as server:
         BASE_URL = server.base_url
         STORES_DIR = server.home / 'stores'
         DB_PATH = server.home / 'data' / 'vibe_seller.db'

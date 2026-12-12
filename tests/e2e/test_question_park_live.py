@@ -43,10 +43,8 @@ def shop():
 
 
 @pytest.fixture(scope='module')
-def park_server(tmp_path_factory):
+def park_server():
     with owned_agent_stack(
-        tmp_path_factory,
-        'question-park-live',
         env={
             'MAX_AGENT_CONCURRENCY': '1',
             'VIBE_QUESTION_ANSWER_TIMEOUT_S': str(TIMEOUT_S),
