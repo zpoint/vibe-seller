@@ -280,6 +280,44 @@ def get_messages(client: httpx.Client, task_id: str) -> list[dict]:
     return resp.json()
 
 
+def agent_bash_commands(log_text: str, task_prefix: str) -> list[str]:
+    """The Bash commands one task's agent RAN, from the AGENT_DEBUG log.
+
+    Parses the structured assistant events (``AGENT_DEBUG [<prefix>]
+    event={...}`` — :mod:`app.ai.claude_backend_stream`) and collects
+    the ``command`` of every ``Bash`` ``tool_use`` block, in order.
+    Everything else on a log line — the agent's thinking prose (which
+    may spell ``pip install …`` while its hands type ``uv pip
+    install``), tool results, prompt echoes — is never a command, so a
+    check on "what did the agent run" must go through here, never a
+    substring scan of raw lines.
+    """
+    marker = f'AGENT_DEBUG [{task_prefix}] event='
+    commands: list[str] = []
+    for line in log_text.splitlines():
+        if marker not in line:
+            continue
+        try:
+            event = json.loads(line.split(marker, 1)[1])
+        except ValueError:
+            continue
+        content = event.get('message', {}).get('content', [])
+        if not isinstance(content, list):
+            continue
+        for block in content:
+            if not isinstance(block, dict):
+                continue
+            if block.get('type') != 'tool_use' or block.get('name') != 'Bash':
+                continue
+            tool_input = block.get('input')
+            if not isinstance(tool_input, dict):
+                continue
+            command = tool_input.get('command')
+            if isinstance(command, str):
+                commands.append(command)
+    return commands
+
+
 def run_tag() -> str:
     """A suffix for a store name that no other xdist worker can produce.
 
