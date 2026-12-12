@@ -39,6 +39,7 @@ on the event loop (:func:`decide_model_path_async`).
 from __future__ import annotations
 
 import asyncio
+import base64
 from collections.abc import Mapping
 import concurrent.futures
 import dataclasses
@@ -234,6 +235,33 @@ def class_rank(status: int | None) -> int:
     return 1
 
 
+class _ForcedProxyHandler(urllib.request.ProxyHandler):
+    """A ProxyHandler that never bypasses the proxy it was given.
+
+    urllib consults ``proxy_bypass`` even for an explicit handler — on
+    macOS with no ``no_proxy`` env var that is the SYSTEM bypass list
+    (ClashX lists localhost), so probing a localhost endpoint "through
+    the proxy" would silently go direct. The probe must test the path
+    AS GIVEN. (The stdlib body, minus the bypass check.)"""
+
+    def proxy_open(self, req, proxy, type):  # noqa: A003 — stdlib shape
+        orig_type = req.type
+        proxy_type, user, password, hostport = urllib.request._parse_proxy(
+            proxy
+        )
+        if proxy_type is None:
+            proxy_type = orig_type
+        if user and password:
+            creds = base64.b64encode(f'{user}:{password}'.encode()).decode(
+                'ascii'
+            )
+            req.add_header('Proxy-authorization', f'Basic {creds}')
+        req.set_proxy(urllib.request.unquote(hostport), proxy_type)
+        if orig_type == proxy_type or orig_type == 'https':
+            return None
+        return self.parent.open(req, timeout=req.timeout)
+
+
 def _probe_one(
     base_url: str, headers: dict[str, str], proxy: str | None
 ) -> tuple[int | None, str]:
@@ -244,8 +272,14 @@ def _probe_one(
     path did not answer) and the (truncated) body for error messages.
     """
     url = base_url.rstrip('/') + '/v1/models'
-    handlers = {'http': proxy, 'https': proxy} if proxy else {}
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler(handlers))
+    if proxy:
+        handler: urllib.request.ProxyHandler = _ForcedProxyHandler({
+            'http': proxy,
+            'https': proxy,
+        })
+    else:
+        handler = urllib.request.ProxyHandler({})
+    opener = urllib.request.build_opener(handler)
     request = urllib.request.Request(
         url, headers={**headers, 'anthropic-version': _ANTHROPIC_VERSION}
     )
@@ -314,7 +348,14 @@ def decide_model_path(
     if _proxy_off(env):
         return ModelPathDecision(None, forced=True)
     headers = auth_headers(env)
-    key = (base_url, _credential_fingerprint(headers))
+    # Keyed on the network fingerprint too (``system_proxy``): a proxy
+    # switched off or on while the server runs re-decides on the next
+    # use, instead of serving the cached answer until the window ends.
+    key = (
+        base_url,
+        _credential_fingerprint(headers),
+        system_proxy.network_fingerprint(),
+    )
     now = time.monotonic()
     hit = _decision_cache.get(key)
     if hit is not None and now - hit[0] < _CACHE_TTL_S:
