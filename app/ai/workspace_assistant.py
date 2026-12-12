@@ -15,6 +15,7 @@ import logging
 import os
 import sys
 
+from app import download_sources
 from app.ai.agent_proxy import (
     drop_dead_proxy,
     launch_settings,
@@ -404,6 +405,8 @@ class WorkspaceAgentSession(AgentSession):
         if venv_bin.is_dir():
             prepend_to_path(env, venv_bin)
             env['VIRTUAL_ENV'] = str(VIBE_SELLER_DIR / '.venv')
+        # Its own `uv pip install` gets the quickest package sources.
+        await asyncio.to_thread(download_sources.apply_agent_sources, env)
 
         self._proc = await asyncio.create_subprocess_exec(
             *cmd,

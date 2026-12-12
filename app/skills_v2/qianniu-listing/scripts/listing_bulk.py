@@ -32,7 +32,7 @@ import sys
 try:
     import openpyxl
 except ImportError:
-    sys.exit('error: openpyxl is required (pip install openpyxl)')
+    sys.exit('error: openpyxl is required (uv pip install openpyxl)')
 
 
 # Tokens that identify the header row and the per-商品 identity column.

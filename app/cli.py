@@ -718,7 +718,7 @@ def _upgrade_package(args: argparse.Namespace) -> int:
         print(f'vibe-seller {current} is already up to date.')
         return 0
     print(f'==> {" ".join(cmd)}')
-    return subprocess.run(cmd, env=uv_tool.index_env()).returncode
+    return uv_tool.run_from_index(cmd)
 
 
 def _upgrade_from_test_pypi(version: str | None) -> int:
@@ -767,7 +767,7 @@ def _upgrade_from_test_pypi(version: str | None) -> int:
         cmd = ['uv', 'tool', 'install', '--force', wheel_path]
         print(f'==> {" ".join(cmd)}')
         # The dependencies still come from the index.
-        return subprocess.run(cmd, env=uv_tool.index_env()).returncode
+        return uv_tool.run_from_index(cmd)
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 

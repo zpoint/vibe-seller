@@ -77,7 +77,7 @@ def main():
     if RapidOCR is None:
         sys.exit(
             'error: rapidocr-onnxruntime + pillow are required '
-            '(pip install rapidocr-onnxruntime pillow)'
+            '(uv pip install rapidocr-onnxruntime pillow)'
         )
 
     ocr = RapidOCR()

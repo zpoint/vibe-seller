@@ -4,13 +4,17 @@ These shell out to the real `install.sh` — they pin invariants that
 are only expressible at the script level, not in the Python package.
 """
 
+import io
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import zipfile
 
 import pytest
+
+from tests.fake_pypi_index import FakeIndex, dead_url
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 INSTALL_SH = REPO_ROOT / 'install.sh'
@@ -1189,3 +1193,266 @@ def test_a_failed_registry_hands_over_to_the_other(tmp_path):
         'https://registry.npmjs.org/',
         'https://registry.npmmirror.com/',
     ]
+
+
+# ── Package sources: quickest index wins, exports for the rest ──────
+#
+# setup_package_sources times pypi.org against the mainland mirrors
+# (VIBE_PYPI_INDEXES points the bash at local fake indexes instead of
+# the real ones) and exports UV_DEFAULT_INDEX + PIP_INDEX_URL for the
+# rest of the script; npmmirror's python-build-standalone copy gets
+# UV_PYTHON_INSTALL_MIRROR when it answers quicker than GitHub. Same
+# rules as app/download_sources.py.
+
+
+def _run_sources(tmp_path, call, fakes=(), **env):
+    """Source install.sh (no main) and run `call`, real curl on PATH."""
+    return _run_sourced(tmp_path, call, fakes=fakes, env=env)
+
+
+def _print_sources_env():
+    return (
+        'echo "IDX=[${UV_DEFAULT_INDEX:-}] PIP=[${PIP_INDEX_URL:-}] '
+        'PY=[${UV_PYTHON_INSTALL_MIRROR:-}]"'
+    )
+
+
+@pytest.mark.unit
+def test_the_quickest_index_is_exported(tmp_path):
+    """A slow mirror and a quick one: the quick one feeds uv and pip."""
+    slow = FakeIndex(mode='slow', rate=400 * 1024).start()
+    fast = FakeIndex(mode='ok').start()
+    try:
+        result = _run_sources(
+            tmp_path,
+            f'setup_package_sources; {_print_sources_env()}',
+            VIBE_PYPI_INDEXES=f'{slow.url},{fast.url}',
+            VIBE_PYTHON_BUILD_MIRRORS='http://127.0.0.1:9/a,http://127.0.0.1:9/b',
+        )
+    finally:
+        slow.stop()
+        fast.stop()
+    assert result.returncode == 0, result.stderr
+    assert f'IDX=[{fast.url}] PIP=[{fast.url}] PY=[]' in result.stdout, (
+        result.stdout + result.stderr
+    )
+
+
+@pytest.mark.unit
+def test_the_official_index_exports_nothing(tmp_path):
+    """The first candidate counts as the official one: when it is also
+    the quickest, uv and pip keep their own default."""
+    official = FakeIndex(mode='ok').start()
+    slow = FakeIndex(mode='slow', rate=400 * 1024).start()
+    try:
+        result = _run_sources(
+            tmp_path,
+            f'setup_package_sources; {_print_sources_env()}',
+            VIBE_PYPI_INDEXES=f'{official.url},{slow.url}',
+            VIBE_PYTHON_BUILD_MIRRORS='http://127.0.0.1:9/a,http://127.0.0.1:9/b',
+        )
+    finally:
+        official.stop()
+        slow.stop()
+    assert result.returncode == 0, result.stderr
+    assert 'IDX=[] PIP=[]' in result.stdout, result.stdout + result.stderr
+
+
+@pytest.mark.unit
+def test_a_users_own_index_is_used_alone(tmp_path):
+    """An exported index var wins unprobed: no request reaches the
+    candidates at all."""
+    idx = FakeIndex(mode='ok').start()
+    try:
+        result = _run_sources(
+            tmp_path,
+            f'setup_package_sources; {_print_sources_env()}',
+            VIBE_PYPI_INDEXES=idx.url,
+            PIP_INDEX_URL='https://corp.example/simple/',
+        )
+        assert result.returncode == 0, result.stderr
+        # Nothing was added — the user's own index stays as it was.
+        assert 'IDX=[] PIP=[https://corp.example/simple/]' in (result.stdout), (
+            result.stdout + result.stderr
+        )
+        assert idx.requests == [], idx.requests
+    finally:
+        idx.stop()
+
+
+@pytest.mark.unit
+def test_mirror_off_leaves_the_env_alone(tmp_path):
+    idx = FakeIndex(mode='ok').start()
+    try:
+        result = _run_sources(
+            tmp_path,
+            f'setup_package_sources; {_print_sources_env()}',
+            VIBE_PYPI_INDEXES=idx.url,
+            VIBE_SELLER_MIRROR='off',
+        )
+        assert result.returncode == 0, result.stderr
+        assert 'IDX=[] PIP=[] PY=[]' in result.stdout, (
+            result.stdout + result.stderr
+        )
+        assert idx.requests == [], idx.requests
+    finally:
+        idx.stop()
+
+
+@pytest.mark.unit
+def test_no_index_answering_exports_nothing(tmp_path):
+    """Every candidate down: no export, and the script carries on —
+    the installs still try the tools' own default."""
+    result = _run_sources(
+        tmp_path,
+        f'setup_package_sources; {_print_sources_env()}',
+        VIBE_PYPI_INDEXES=f'{dead_url()},{dead_url()}',
+        VIBE_PYTHON_BUILD_MIRRORS='http://127.0.0.1:9/a,http://127.0.0.1:9/b',
+    )
+    assert result.returncode == 0, result.stderr
+    assert 'IDX=[] PIP=[] PY=[]' in result.stdout, result.stdout + result.stderr
+
+
+# `curl -w '%{time_total}'` for the python-builds probe: the mirror
+# answers in FAKE_T_CN seconds, GitHub in FAKE_T_GH. Any other URL
+# (the PyPI candidates) also "answers", with no wheel links in the
+# body, so those probes simply fail and export nothing.
+_FAKE_SOURCES_CURL = """#!/bin/bash
+url=""
+for a in "$@"; do
+  case "$a" in http*) url=$a ;; esac
+done
+case "$url" in
+  *cn.test*) printf '%s' "${FAKE_T_CN:-1}" ;;
+  *) printf '%s' "${FAKE_T_GH:-1}" ;;
+esac
+"""
+
+
+@pytest.mark.unit
+def test_the_python_mirror_when_it_answers_quicker(tmp_path):
+    result = _run_sources(
+        tmp_path,
+        f'setup_package_sources; {_print_sources_env()}',
+        fakes=(('curl', _FAKE_SOURCES_CURL),),
+        VIBE_PYTHON_BUILD_MIRRORS='https://gh.test/builds,https://cn.test/builds',
+        FAKE_T_CN='0.2',
+        FAKE_T_GH='5.0',
+    )
+    assert result.returncode == 0, result.stderr
+    assert 'IDX=[] PIP=[] PY=[https://cn.test/builds]' in result.stdout, (
+        result.stdout + result.stderr
+    )
+
+
+@pytest.mark.unit
+def test_no_python_mirror_when_github_is_quicker(tmp_path):
+    result = _run_sources(
+        tmp_path,
+        f'setup_package_sources; {_print_sources_env()}',
+        fakes=(('curl', _FAKE_SOURCES_CURL),),
+        VIBE_PYTHON_BUILD_MIRRORS='https://gh.test/builds,https://cn.test/builds',
+        FAKE_T_CN='5.0',
+        FAKE_T_GH='0.2',
+    )
+    assert result.returncode == 0, result.stderr
+    assert 'PY=[]' in result.stdout, result.stdout + result.stderr
+
+
+# ── uv from a mirror's wheel ─────────────────────────────────────────
+#
+# When a mirror won the index race, install_uv takes uv's wheel from it
+# (the binary ships inside uv-<ver>-py3-none-<plat>.whl) instead of the
+# astral.sh installer, which fetches from GitHub — the host the mirror
+# just beat.
+
+
+def _uv_platform_tag() -> str:
+    """The wheel tag pattern bash will pick here, asked from bash
+    itself (so the test and the installer cannot disagree)."""
+    out = subprocess.run(
+        [
+            shutil.which('bash'),
+            '-c',
+            f'source "{INSTALL_SH}"; echo "$(_uv_wheel_plat)"',
+        ],
+        env={
+            'PATH': '/usr/bin:/bin',
+            'HOME': '/tmp',
+            'VIBE_SELLER_INSTALL_SH_NO_MAIN': '1',
+        },
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        timeout=60,
+    )
+    assert out.returncode == 0, out.stderr
+    return out.stdout.strip()
+
+
+@pytest.mark.unit
+def test_install_uv_from_the_mirror_wheel(tmp_path):
+    plat = _uv_platform_tag()
+    assert plat, 'no wheel tag for this machine'
+    tag = plat.replace('.*', '11_0')
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_STORED) as zf:
+        zf.writestr(
+            'uv-0.10.4.data/scripts/uv',
+            '#!/bin/sh\necho "uv-stub 0.10.4"\n',
+        )
+        zf.writestr(
+            'uv-0.10.4.data/scripts/uvx',
+            '#!/bin/sh\necho "uvx-stub"\n',
+        )
+    name = f'uv-0.10.4-py3-none-{tag}.whl'
+    idx = FakeIndex(mode='ok', extra={'uv': {name: buf.getvalue()}}).start()
+    try:
+        result = _run_sources(
+            tmp_path,
+            'install_uv; echo "UV=$($HOME/.local/bin/uv 2>/dev/null)"',
+            UV_DEFAULT_INDEX=idx.url,
+        )
+    finally:
+        idx.stop()
+    assert result.returncode == 0, result.stderr
+    assert 'uv installed (from ' in result.stdout, result.stdout + result.stderr
+    assert 'UV=uv-stub 0.10.4' in result.stdout, result.stdout + result.stderr
+    home = tmp_path / 'home'
+    assert (home / '.local' / 'bin' / 'uvx').exists()
+
+
+@pytest.mark.unit
+def test_install_uv_falls_back_to_the_official_installer(tmp_path):
+    """A mirror with no uv wheel must not break the install: the
+    astral.sh installer runs instead (curl is faked to capture it)."""
+    idx = FakeIndex(mode='ok').start()  # no uv project on it
+    # What `curl … astral.sh/…/install.sh | sh` gets: an installer that
+    # lays down a runnable uv stub. Anything else is logged only.
+    curl = (
+        '#!/bin/bash\n'
+        'echo "curl $*" >> "$FAKE_LOG"\n'
+        'case "$*" in *astral.sh*) cat <<\'EOS\'\n'
+        'mkdir -p "$HOME/.local/bin"\n'
+        'printf \'#!/bin/sh\\necho uv-official\\n\' > "$HOME/.local/bin/uv"\n'
+        'chmod +x "$HOME/.local/bin/uv"\n'
+        'EOS\n'
+        ';; esac\n'
+    )
+    log = tmp_path / 'curl.log'
+    try:
+        result = _run_sources(
+            tmp_path,
+            'install_uv',
+            fakes=(('curl', curl),),
+            FAKE_LOG=str(log),
+            UV_DEFAULT_INDEX=idx.url,
+        )
+    finally:
+        idx.stop()
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert '[ok] uv installed' in result.stdout, result.stdout + result.stderr
+    assert any(
+        'astral.sh/uv' in c
+        for c in log.read_text(encoding='utf-8').splitlines()
+    )

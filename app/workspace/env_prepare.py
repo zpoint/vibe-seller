@@ -44,10 +44,11 @@ from __future__ import annotations
 import asyncio
 import logging
 from pathlib import Path
+import shutil
 import time
 
+from app import download_sources
 from app.platform import venv_executable, venv_python
-from app.system_proxy import checked_download_env_async, pypi_target
 from app.workspace import proc_guard
 from app.workspace.manager import workspace_manager
 from app.workspace.skills_sync import skills_sync
@@ -165,40 +166,46 @@ class EnvPrepare:
         rest.sort(key=lambda p: (p[0] in HEAVY_SKILLS, p[0]))
         return requested + rest
 
-    async def _spawn_download(self, cmd: list[str]):
-        """Spawn an install child whose env ALWAYS comes from the
-        system-proxy decision (``checked_download_env_async``) — no
-        download child may inherit the server env and ignore a dead
-        OS proxy. That is the one proxy rule the whole upgrade path
-        already follows (pip_update, uv_tool, claude_cli_install,
-        cli_integrations); the chain adds no proxy logic of its own
-        and no mirror."""
+    async def _spawn_download(self, cmd: list[str], env: dict[str, str]):
+        """Spawn an install child with the *env* the shared source
+        layer built (``download_sources``: the quickest index and the
+        proxy decided for it) — no download child inherits the server
+        env, and the chain adds no source or proxy logic of its own."""
         return await asyncio.create_subprocess_exec(
             *cmd,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
-            env=await checked_download_env_async((pypi_target(),)),
+            env=env,
         )
 
     async def _install_one(self, skill_name: str, req_path) -> bool:
-        """One guarded install child; records the hash on success."""
+        """One skill's install: the quickest index, then the next one
+        if it fails; records the hash on success."""
+        ok = await download_sources.run_pypi_install_async(
+            lambda env: self._install_from(skill_name, req_path, env)
+        )
+        if not ok:
+            skills_sync.note_dep_failed(skill_name)
+            return False
+        skills_sync.record_dep_installed(skill_name, req_path)
+        skills_sync.clear_dep_failed(skill_name)
+        return True
+
+    async def _install_from(self, skill_name: str, req_path, env) -> bool:
+        """One guarded install child (uv when the venv has it)."""
         venv = workspace_manager.venv_dir
         py = venv_python(venv)
         uv_bin = venv_executable(venv, 'uv')
-        if uv_bin.exists():
-            cmd = [
-                str(uv_bin),
-                'pip',
-                'install',
-                '-r',
-                str(req_path),
-                '--python',
-                str(py),
-            ]
+        # uv first (many times faster than pip): the venv's own, else
+        # the one the server runs with; pip only when there is no uv.
+        uv = str(uv_bin) if uv_bin.exists() else shutil.which('uv')
+        if uv:
+            cmd = [uv, 'pip', 'install', '-r', str(req_path)]
+            cmd += ['--python', str(py)]
         else:
             cmd = [str(py), '-m', 'pip', 'install', '-r', str(req_path)]
         try:
-            proc = await self._spawn_download(cmd)
+            proc = await self._spawn_download(cmd, env)
         except OSError as e:
             logger.warning(
                 'env prepare: cannot start install for %s: %s', skill_name, e
@@ -207,12 +214,7 @@ class EnvPrepare:
         timed_out, _output = await proc_guard.run_guarded(
             proc, what=f'dep install for {skill_name}'
         )
-        if timed_out or proc.returncode != 0:
-            skills_sync.note_dep_failed(skill_name)
-            return False
-        skills_sync.record_dep_installed(skill_name, req_path)
-        skills_sync.clear_dep_failed(skill_name)
-        return True
+        return not timed_out and proc.returncode == 0
 
     # ── the Skill-hook join ───────────────────────────────
 

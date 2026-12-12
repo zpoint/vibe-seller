@@ -28,6 +28,7 @@ from unittest.mock import patch
 import psutil
 import pytest
 
+from app import system_proxy
 import app.ai.claude_backend_hooks as hooks_mod
 from app.ai.skill_env_wait import await_skill_env
 from app.workspace import env_prepare as ep_mod
@@ -209,31 +210,38 @@ async def test_every_download_child_uses_checked_proxy_env(
     env, sync_mgr, monkeypatch
 ):
     """No download child may inherit the server env: its env ALWAYS
-    comes from the system-proxy decision (checked_download_env_async).
+    comes from the shared decision — the quickest index and the proxy
+    decided for it (``download_sources.pypi_install_env`` →
+    ``system_proxy.checked_download_env``), asking about the index the
+    install actually uses. Sources off = the official index alone, so
+    the ranking probes nothing; the proxy probe is pinned below.
     Negative control: on origin/main the uv-venv spawn passed no env
     at all (see test_workspace/test_venv_bootstrap.py)."""
     _make_skill(sync_mgr, 'proxied')
-    seen = {}
+    monkeypatch.setenv('VIBE_SELLER_MIRROR', 'off')
+    monkeypatch.setattr(system_proxy.urllib.request, 'getproxies', dict)
+    monkeypatch.setattr(system_proxy, '_platform_proxies', dict)
+    asked = []
 
-    async def _checked(targets):
-        seen['targets'] = targets
-        return {'PATH': '/proxied'}
+    def reaches(url, proxy):
+        asked.append(url)
+        return True
+
+    monkeypatch.setattr(system_proxy, 'reaches', reaches)
+    monkeypatch.setenv('HTTPS_PROXY', 'http://127.0.0.1:7890')
+    seen = {}
 
     async def _fake_exec(*args, **kw):
         seen['env'] = kw.get('env')
         return _FakeProc(returncode=0)
 
-    with (
-        patch('app.workspace.env_prepare.checked_download_env_async', _checked),
-        patch('asyncio.create_subprocess_exec', side_effect=_fake_exec),
-    ):
+    with patch('asyncio.create_subprocess_exec', side_effect=_fake_exec):
         await env.run_once()
-    assert seen['env'] == {'PATH': '/proxied'}
-    assert (
-        'pypi' in str(seen['targets'][0])
-        or 'index' in str(seen['targets']).lower()
-        or seen['targets']
-    )  # the configured index, not hardcoded
+    # The child got the decided env, not the server's: the exported
+    # proxy it carries is the one the decision probed for the index.
+    assert seen['env'] is not None
+    assert seen['env'].get('HTTPS_PROXY') == 'http://127.0.0.1:7890'
+    assert asked == [system_proxy.PYPI], asked
 
 
 # ── the no-progress guard ────────────────────────────────

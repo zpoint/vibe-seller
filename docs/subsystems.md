@@ -987,15 +987,19 @@ admin clicks "重启并更新" in the UI.
   no `--prerelease allow` — same rule as `app/cli.py`). Progress is
   indeterminate there; the proof of a warm cache is an offline rerun
   (`UV_OFFLINE=1`, `tests/releases/test_auto_update.sh` step 5).
-- **Every hop takes a network path that works** (`app/system_proxy.py`):
+- **Every hop takes a network path that works** (`app/system_proxy.py`)
+  and **the quickest package source** (`app/download_sources.py`):
   the version check and release notes (httpx, `update_check.release_client`),
-  the uv prefetch (`pip_update._run`), the apply (`uv_tool.index_env`,
+  the uv prefetch (`pip_update._run`), the apply (`uv_tool.run_from_index`,
   also `vibe-seller upgrade`) and the Windows release check + installer
   download (`system_proxy.urlopen`). Each asks first whether the
   exported proxy, then the OS proxy, reaches the host; the first that
   does is used, none → direct. uv on its own never sees the OS proxy a
   CN user switches on, and every client used to die on a stale
-  `HTTPS_PROXY`. The `--offline` dry run probes nothing.
+  `HTTPS_PROXY`. The uv hops also get the quickest PyPI index (the
+  official one or a mainland mirror, timed with a small read) and one
+  retry on the next index — a mirror can lag a just-published release.
+  The `--offline` dry run probes nothing.
   `tests/workflow/test_wf_update_network.py` drives each hop over a
   local HTTPS origin and a counting CONNECT proxy, for every network
   shape.

@@ -159,6 +159,58 @@ def test_neither_proxy_working_goes_direct_naming_both(monkeypatch):
     assert 'http://h:7890' in decision.describe()
 
 
+# -- direct also tells OS-proxy readers to stay off it -----------------
+#
+# uv (reqwest) and pip read the macOS/Windows system proxy themselves
+# when the env carries no proxy var: a "direct" decision handed to
+# them as a bare env would be quietly overridden, and the download
+# would go through the very proxy the decision just rejected.
+
+
+def test_direct_with_an_os_proxy_names_no_proxy(monkeypatch):
+    """Both proxies rejected while the OS has one: the direct env must
+    carry NO_PROXY='*', or a child that reads the OS proxy itself
+    takes it anyway (measured: a bare uv install with no env proxy
+    showed up in the proxy's live connections)."""
+    monkeypatch.setenv('HTTPS_PROXY', 'http://127.0.0.1:1')
+    monkeypatch.setattr(sp, '_platform_proxies', lambda: {'https': 'h:7890'})
+    _decide(monkeypatch, lambda url, proxy: False)
+    env = sp.checked_download_env((sp.GITHUB,))
+    assert _proxy_vars(env) == {}
+    assert env['NO_PROXY'] == '*'
+    assert env['no_proxy'] == '*'
+
+
+def test_direct_with_no_os_proxy_adds_no_no_proxy(monkeypatch):
+    """Nothing for a child to pick up on its own: the env is just the
+    proxy vars stripped — the plain behaviour."""
+    monkeypatch.setenv('HTTPS_PROXY', 'http://127.0.0.1:1')
+    monkeypatch.setattr(sp, '_platform_proxies', lambda: {})
+    _decide(monkeypatch, lambda url, proxy: False)
+    env = sp.checked_download_env((sp.GITHUB,))
+    assert _proxy_vars(env) == {}
+    assert 'NO_PROXY' not in env
+    assert 'no_proxy' not in env
+
+
+def test_the_off_switch_forces_direct_without_probing(monkeypatch):
+    """VIBE_SELLER_PROXY=off: no probe (a live proxy is not even
+    asked), every proxy var stripped, and NO_PROXY='*' so OS-proxy
+    readers go direct too."""
+    monkeypatch.setenv('VIBE_SELLER_PROXY', 'off')
+    monkeypatch.setenv('https_proxy', 'http://ignored:7890')
+    monkeypatch.setattr(sp, '_platform_proxies', lambda: {'https': 'h:7890'})
+
+    def boom(url, proxy):
+        raise AssertionError('probed with the proxy switched off')
+
+    _decide(monkeypatch, boom)
+    env = sp.checked_download_env((sp.GITHUB,))
+    assert _proxy_vars(env) == {}
+    assert env['NO_PROXY'] == '*'
+    assert env['no_proxy'] == '*'
+
+
 def test_a_socks_proxy_is_trusted_unprobed(monkeypatch):
     """urllib cannot speak SOCKS, so the answer would be a false no."""
     monkeypatch.setenv('all_proxy', 'socks5://127.0.0.1:7891')

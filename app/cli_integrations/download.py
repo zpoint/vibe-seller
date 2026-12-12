@@ -25,7 +25,7 @@ import urllib.error
 import urllib.request
 import zipfile
 
-from app import system_proxy
+from app import download_sources, system_proxy
 
 TIMEOUT_S = 60.0
 MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
@@ -125,10 +125,13 @@ NPMMIRROR = 'https://registry.npmmirror.com'
 
 
 def npm_registries() -> list[str]:
-    """npm registries to ask, in order: the one the user configured (a
-    corporate mirror), npmjs, then npmmirror (reachable from China)."""
-    configured = system_proxy.npm_target().rstrip('/')
-    return list(dict.fromkeys([configured, NPMJS, NPMMIRROR]))
+    """npm registries to ask, in order: the shared source layer's pick
+    (``app/download_sources.py`` — the one the user configured, else
+    the quicker of npmjs and npmmirror), then every other one as a
+    fallback. Blocking (it may time the registries): callers already
+    run in a thread. The checksum, not the host, is what is trusted."""
+    first = [r.rstrip('/') for r in download_sources.npm_registries()]
+    return list(dict.fromkeys([*first, NPMJS, NPMMIRROR]))
 
 
 def strip_v(tag: str) -> str:

@@ -10,7 +10,7 @@ import sys
 try:
     import openpyxl
 except ImportError:
-    sys.exit('error: openpyxl is required (pip install openpyxl)')
+    sys.exit('error: openpyxl is required (uv pip install openpyxl)')
 
 from ads_schema import (  # noqa: E402  (sibling module, script dir)
     COLUMN_IDS,

@@ -132,6 +132,9 @@ _proxy_alive() {
 
 setup_proxy() {
     if [[ "${VIBE_SELLER_PROXY:-}" == off ]]; then
+        # Same rule as the app's system_proxy: children that read the
+        # OS proxy themselves (uv, pip) must go direct too.
+        export NO_PROXY='*' no_proxy='*'
         return 0
     fi
     local env_proxy="${https_proxy:-${HTTPS_PROXY:-${all_proxy:-${ALL_PROXY:-}}}}"
@@ -154,6 +157,140 @@ setup_proxy() {
     export no_proxy="${no_proxy:+$no_proxy,}$local_hosts"
     export NO_PROXY="$no_proxy"
     _success "Using your system proxy for downloads: $proxy"
+}
+
+# -- Package sources: official or mirror, whichever is quicker --------
+# setup_proxy decides the network PATH (proxy or direct); this decides
+# the SOURCE. From mainland China pypi.org's file host serves wheels at
+# tens of KB/s while a mainland mirror carries the same wheels at
+# 10 MB/s+; abroad it is the other way round. Nothing is guessed: every
+# candidate is timed on one small read (the pip project page plus the
+# first 256 KB of a wheel it links — for pypi.org that second read
+# lands on files.pythonhosted.org, the slow part), and the quickest is
+# exported for the rest of the script as UV_DEFAULT_INDEX + PIP_INDEX_URL,
+# the vars uv and pip read. uv's managed-Python downloads come from
+# GitHub by default; when npmmirror's copy of the same
+# python-build-standalone releases answers quicker,
+# UV_PYTHON_INSTALL_MIRROR is exported too. The installed app applies
+# the same rules in app/download_sources.py.
+#
+# Already-set index vars win (the user chose them). Opt out with
+# VIBE_SELLER_MIRROR=off. VIBE_PYPI_INDEXES / VIBE_PYTHON_BUILD_MIRRORS
+# replace the candidate lists (the first entry counts as the official
+# one — the test suite points them at a local fake index).
+
+PYPI_SIMPLE="https://pypi.org/simple/"
+PYPI_SOURCE_MIRRORS=(
+    "https://mirrors.aliyun.com/pypi/simple/"
+    "https://mirrors.cloud.tencent.com/pypi/simple/"
+    "https://pypi.tuna.tsinghua.edu.cn/simple/"
+)
+PYTHON_BUILDS_GITHUB="https://github.com/astral-sh/python-build-standalone/releases/download"
+PYTHON_BUILDS_MIRROR="https://registry.npmmirror.com/-/binary/python-build-standalone"
+# A published release tag whose checksum list the python-builds probe reads.
+PYTHON_BUILDS_PROBE_TAG="20251014"
+SOURCE_PROBE_BYTES=262144  # 256 KB
+SOURCE_PROBE_MAX_S=10
+
+# Echo the seconds one install's worth of probing *index* costs (the
+# pip project page, then the first bytes of a wheel that page links —
+# the index's FILE host, the slow part from China), or fail when
+# either read does. Mirrors' pages link wheels with ../../packages/…
+# paths on their own host; pypi.org links files.pythonhosted.org
+# absolutely.
+_pypi_probe_time() {
+    local index="$1" out page t href wheel
+    out="$(curl -fsSL --connect-timeout 5 \
+        --max-time "$SOURCE_PROBE_MAX_S" -w '\n%{time_total}' \
+        "${index%/}/pip/")" || return 1
+    t="${out##*$'\n'}"
+    page="${out%$'\n'*}"
+    href="$(printf '%s\n' "$page" \
+        | grep -o 'href="[^"#]*\.whl' | tail -n1 | sed 's/^href="//')" || true
+    [ -n "$href" ] || return 1
+    case "$href" in
+        http*) wheel="$href" ;;
+        ../*) wheel="${index%simple/}${href#../../}" ;;
+        *) return 1 ;;
+    esac
+    curl -fsS -r "0-$((SOURCE_PROBE_BYTES - 1))" -o /dev/null \
+        --connect-timeout 5 --max-time "$SOURCE_PROBE_MAX_S" \
+        -w '%{time_total}' "$wheel" \
+        | awk -v t="$t" '{ printf "%.3f", t + $1 }'
+}
+
+# Echo the quickest usable index of the candidates, or nothing. All
+# probes run at once — nobody waits for the slow host's answer.
+_pick_pypi_index() {
+    local tmp cand best="" best_t="" t
+    tmp="$(mktemp -d -t vibe-seller-src-XXXXXX)"
+    for cand in "$@"; do
+        (
+            t="$(_pypi_probe_time "$cand")" \
+                && printf '%s %s\n' "$t" "$cand" >> "$tmp/probes"
+        ) &
+    done
+    wait
+    if [ -s "$tmp/probes" ]; then
+        while read -r t cand; do
+            if [ -z "$best_t" ] \
+                || awk -v a="$t" -v b="$best_t" 'BEGIN { exit !(a < b) }'; then
+                best="$cand" best_t="$t"
+            fi
+        done < "$tmp/probes"
+    fi
+    rm -rf "$tmp"
+    echo "$best"
+}
+
+# npmmirror mirrors python-build-standalone; when it answers quicker
+# than GitHub, uv's Python downloads go there.
+_setup_python_mirror() {
+    [[ -n "${UV_PYTHON_INSTALL_MIRROR:-}" ]] && return 0
+    local gh="$PYTHON_BUILDS_GITHUB/$PYTHON_BUILDS_PROBE_TAG/SHA256SUMS"
+    local cn="$PYTHON_BUILDS_MIRROR/$PYTHON_BUILDS_PROBE_TAG/SHA256SUMS"
+    if [[ -n "${VIBE_PYTHON_BUILD_MIRRORS:-}" ]]; then
+        local -a cands
+        IFS=',' read -r -a cands <<< "$VIBE_PYTHON_BUILD_MIRRORS"
+        [ "${#cands[@]}" -ge 2 ] || return 0
+        gh="$(echo "${cands[0]}" | tr -d ' ')/$PYTHON_BUILDS_PROBE_TAG/SHA256SUMS"
+        cn="$(echo "${cands[1]}" | tr -d ' ')/$PYTHON_BUILDS_PROBE_TAG/SHA256SUMS"
+    fi
+    local t_cn t_gh
+    t_cn="$(curl -fsSL -o /dev/null --connect-timeout 5 \
+        --max-time "$SOURCE_PROBE_MAX_S" -w '%{time_total}' "$cn")" \
+        || return 0
+    t_gh="$(curl -fsSL -o /dev/null --connect-timeout 5 \
+        --max-time "$SOURCE_PROBE_MAX_S" -w '%{time_total}' "$gh")" \
+        || return 0
+    if awk -v a="$t_cn" -v b="$t_gh" 'BEGIN { exit !(a < b) }'; then
+        export UV_PYTHON_INSTALL_MIRROR="${cn%/$PYTHON_BUILDS_PROBE_TAG/SHA256SUMS}"
+        _success "Downloading uv's Pythons from $UV_PYTHON_INSTALL_MIRROR"
+    fi
+}
+
+setup_package_sources() {
+    if [[ "${VIBE_SELLER_MIRROR:-}" == off ]]; then
+        return 0
+    fi
+    # A source the user chose is used alone, unprobed.
+    if [[ -n "${UV_DEFAULT_INDEX:-}${UV_INDEX_URL:-}${PIP_INDEX_URL:-}" ]]; then
+        return 0
+    fi
+    _check curl || return 0
+    local -a cands
+    if [[ -n "${VIBE_PYPI_INDEXES:-}" ]]; then
+        IFS=',' read -r -a cands <<< "$(echo "$VIBE_PYPI_INDEXES" | tr -d ' ')"
+    else
+        cands=("$PYPI_SIMPLE" "${PYPI_SOURCE_MIRRORS[@]}")
+    fi
+    local best
+    best="$(_pick_pypi_index "${cands[@]}")"
+    if [[ -n "$best" && "$best" != "${cands[0]}" ]]; then
+        export UV_DEFAULT_INDEX="$best" PIP_INDEX_URL="$best"
+        _success "Using the package index $best (quickest of the ${#cands[@]} probed)"
+    fi
+    _setup_python_mirror
 }
 
 # -- Oldest supported OS: refuse before downloading anything ---------
@@ -180,12 +317,124 @@ check_os_version() {
     fi
 }
 
+# ============================================================
+# Dependency: uv
+# ============================================================
+# Defined before the early-run block below: the --dev bootstrap (which
+# runs before main()) installs uv too, and it must get the same
+# mirror-aware install end users do.
+check_uv() {
+    if _check uv; then
+        _success "uv $(uv --version 2>/dev/null | awk '{print $2}')"
+        return 0
+    fi
+    return 1
+}
+
+# Pin uv version. uv 0.11.x has a regression where
+# `uv tool install --index-url <testpypi-url> vibe-seller==X.Y.devZ`
+# claims "no version of vibe-seller==X.Y.devZ" even when the
+# version is present in the simple index (--prerelease=allow and
+# --refresh don't help). 0.10.4 resolves the same spec correctly.
+# Bump this once a uv release fixes the regression.
+UV_VERSION="0.10.4"
+
+# The wheel-tag pattern uv publishes for this machine
+# (uv-<ver>-py3-none-<tag>.whl), or '' when unknown — then the
+# official installer picks instead. musl (Alpine) is left to it too:
+# the manylinux wheels a tag match would pick do not run there.
+_uv_wheel_plat() {
+    [ -f /etc/alpine-release ] && return 0
+    case "$(uname -s):$(uname -m)" in
+        Darwin:arm64)      echo 'macosx_.*_arm64' ;;
+        Darwin:*)          echo 'macosx_.*_x86_64' ;;
+        *:arm64|*:aarch64) echo 'manylinux_.*_aarch64' ;;
+        *:x86_64)          echo 'manylinux_.*_x86_64' ;;
+    esac
+    return 0
+}
+
+# Install uv from a PyPI mirror's wheel (the binary ships inside
+# uv-<ver>-py3-none-<plat>.whl) when a mirror won the index race —
+# astral.sh's installer fetches from GitHub, the host the mirror just
+# beat. Best effort: any miss returns 1 and the caller falls back to
+# the official installer.
+_install_uv_wheel() {  # $1 = index root (…/simple/)
+    local index="$1" plat page wheel_url tmp dir bin
+    plat="$(_uv_wheel_plat)"
+    [ -n "$plat" ] || return 1
+    page="$(curl -fsSL --connect-timeout 5 --max-time 30 "${index%/}/uv/")" \
+        || return 1
+    wheel_url="$(printf '%s\n' "$page" \
+        | grep -o "href=\"[^\"]*uv-$UV_VERSION-py3-none-[^\"]*\.whl" \
+        | sed 's/^href="//' | grep -E "$plat" | sort -V | head -n1 || true)"
+    [ -n "$wheel_url" ] || return 1
+    case "$wheel_url" in
+        http*) : ;;
+        ../*) wheel_url="${index%simple/}${wheel_url#../../}" ;;
+        *) return 1 ;;
+    esac
+    tmp="$(mktemp -d -t vibe-seller-uv-XXXXXX)"
+    _info "Downloading uv $UV_VERSION from $index"
+    curl -fsSL --connect-timeout 10 -o "$tmp/uv.whl" "$wheel_url" \
+        || { rm -rf "$tmp"; return 1; }
+    # A wheel is a zip; the binaries sit in uv-<ver>.data/scripts/.
+    dir="$tmp/x"
+    mkdir -p "$dir"
+    if _check unzip; then
+        unzip -q "$tmp/uv.whl" -d "$dir" || { rm -rf "$tmp"; return 1; }
+    elif ! tar -xf "$tmp/uv.whl" -C "$dir" 2>/dev/null; then
+        # bsdtar (macOS) reads zip; GNU tar does not — fall back to
+        # python3's zipfile when there is a python3.
+        _check python3 && python3 -m zipfile -e "$tmp/uv.whl" "$dir" \
+            || { rm -rf "$tmp"; return 1; }
+    fi
+    bin="$dir/uv-$UV_VERSION.data/scripts/uv"
+    [ -f "$bin" ] || { rm -rf "$tmp"; return 1; }
+    mkdir -p "$HOME/.local/bin"
+    cp "$bin" "$HOME/.local/bin/uv"
+    chmod +x "$HOME/.local/bin/uv"
+    if [ -f "$dir/uv-$UV_VERSION.data/scripts/uvx" ]; then
+        cp "$dir/uv-$UV_VERSION.data/scripts/uvx" "$HOME/.local/bin/uvx"
+        chmod +x "$HOME/.local/bin/uvx"
+    fi
+    rm -rf "$tmp"
+    return 0
+}
+
+install_uv() {
+    _info "Installing uv..."
+    # When a mirror won the index race, take uv's wheel from it instead
+    # of astral.sh (GitHub). Any miss falls through to the official
+    # installer below.
+    local index="${UV_DEFAULT_INDEX:-}"
+    if [ -n "$index" ] && [ "$index" != "$PYPI_SIMPLE" ] \
+        && _install_uv_wheel "$index"; then
+        export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+        if _check uv; then
+            _success "uv installed (from $index)"
+            return 0
+        fi
+        _warn "uv from the mirror wheel does not run — using the official installer"
+    fi
+    curl -LsSf "https://astral.sh/uv/$UV_VERSION/install.sh" | sh
+    # Reload PATH so uv is available immediately
+    export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+    if ! _check uv; then
+        _error "uv install succeeded but binary not found on PATH"
+        _warn "Add ~/.local/bin or ~/.cargo/bin to your PATH and re-run"
+        exit 1
+    fi
+    _success "uv installed"
+}
+
 # Not on a pure query (--print-path, --help), and not when tests source
 # this file for its functions.
 if [[ "$PRINT_PATH" != true && "$HELP" != true \
     && "${VIBE_SELLER_INSTALL_SH_NO_MAIN:-}" != 1 ]]; then
     check_os_version
     setup_proxy
+    setup_package_sources
 fi
 
 # -- Dev-mode bootstrap: clone repo if not already in one --
@@ -221,16 +470,10 @@ if [ "$DEV" = true ] && ! _is_vibe_seller_checkout "$SCRIPT_DIR"; then
     fi
     if ! command -v uv >/dev/null 2>&1; then
         printf "==> Installing uv (Python toolchain)\n"
-        # Pin uv version — see install_uv() below for rationale.
-        curl -LsSf https://astral.sh/uv/0.10.4/install.sh | sh
-        # uv installer drops the binary in ~/.local/bin or ~/.cargo/bin
-        # depending on platform/shell init — try both.
-        export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
-        if ! command -v uv >/dev/null 2>&1; then
-            echo "Error: uv install succeeded but binary not on PATH." >&2
-            echo "  Add ~/.local/bin or ~/.cargo/bin to your PATH and re-run." >&2
-            exit 1
-        fi
+        # Mirror-aware (see install_uv above): setup_package_sources has
+        # already run by this point, so a mirror that won the index race
+        # also serves uv's wheel.
+        install_uv
     fi
 
     if [ -d "$INSTALL_DIR/.git" ]; then
@@ -550,36 +793,6 @@ install_git() {
         _pkg_install git
     fi
     _success "git installed"
-}
-
-# ============================================================
-# Dependency: uv
-# ============================================================
-check_uv() {
-    if _check uv; then
-        _success "uv $(uv --version 2>/dev/null | awk '{print $2}')"
-        return 0
-    fi
-    return 1
-}
-
-install_uv() {
-    _info "Installing uv..."
-    # Pin uv version. uv 0.11.x has a regression where
-    # `uv tool install --index-url <testpypi-url> vibe-seller==X.Y.devZ`
-    # claims "no version of vibe-seller==X.Y.devZ" even when the
-    # version is present in the simple index (--prerelease=allow and
-    # --refresh don't help). 0.10.4 resolves the same spec correctly.
-    # Bump this once a uv release fixes the regression.
-    curl -LsSf https://astral.sh/uv/0.10.4/install.sh | sh
-    # Reload PATH so uv is available immediately
-    export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
-    if ! _check uv; then
-        _error "uv install succeeded but binary not found on PATH"
-        _warn "Add ~/.local/bin or ~/.cargo/bin to your PATH and re-run"
-        exit 1
-    fi
-    _success "uv installed"
 }
 
 # ============================================================

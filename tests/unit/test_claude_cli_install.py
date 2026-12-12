@@ -15,7 +15,7 @@ import subprocess
 
 import pytest
 
-from app import claude_cli_install
+from app import claude_cli_install, download_sources
 
 pytestmark = [
     pytest.mark.unit,
@@ -129,15 +129,17 @@ def test_the_quicker_registry_goes_first(monkeypatch):
     monkeypatch.setenv('VIBE_SELLER_MIRROR', '')
     monkeypatch.delenv('npm_config_registry', raising=False)
     monkeypatch.delenv('NPM_CONFIG_REGISTRY', raising=False)
+    download_sources.reset_for_tests()
     monkeypatch.setattr(
-        claude_cli_install.upstream,
-        'rank',
-        lambda urls, **kw: sorted(urls, key=lambda u: 'npmmirror' not in u),
+        download_sources,
+        'race',
+        lambda urls, probe: sorted(urls, key=lambda u: 'npmmirror' not in u),
     )
     assert claude_cli_install.registries() == [
-        claude_cli_install.NPMMIRROR,
+        download_sources.NPMMIRROR,
         'https://registry.npmjs.org/',
     ]
+    download_sources.reset_for_tests()
 
 
 def test_a_failed_install_is_tried_on_the_next_registry(monkeypatch):

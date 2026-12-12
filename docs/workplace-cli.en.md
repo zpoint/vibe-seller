@@ -142,9 +142,11 @@ Who it can message directly: see [Who the AI can message](#who-the-ai-can-messag
 <details markdown="1" id="download-failed"><summary><b>The download failed?</b></summary>
 
 The Settings page says what to do next; open **Details** to see why
-each address failed. Vibe Seller tries the official address first,
-then mirrors in China, and picks whichever proxy or direct connection
-works. The addresses each platform uses:
+each address failed. For the npm registry Vibe Seller times the
+official one against the China mirror (one small read each) and uses
+the quicker; every other address is retried in official-first order
+on failure, and the network path (proxy or direct) is chosen
+automatically. The addresses each platform uses:
 
 | Platform | Version and program | Official skills |
 |---|---|---|

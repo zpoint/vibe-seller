@@ -26,7 +26,7 @@ import tempfile
 try:
     import markdown
 except ImportError:
-    print('ERROR: python-markdown missing (pip install markdown)')
+    print('ERROR: python-markdown missing (uv pip install markdown)')
     sys.exit(1)
 
 _LIST_START = re.compile(r'^ {0,3}([-*+]|\d+\.) ')

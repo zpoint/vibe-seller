@@ -27,13 +27,10 @@ import re
 import shutil
 import signal
 
+from app import download_sources
+from app.download_sources import PYPI_KIND
 from app.platform import IS_WINDOWS, venv_python
-from app.system_proxy import (
-    GITHUB,
-    Decision,
-    decide_download_env_async,
-    pypi_target,
-)
+from app.system_proxy import GITHUB, Decision, decide_download_env_async
 from app.workspace.manager import VIBE_SELLER_DIR
 
 logger = logging.getLogger(__name__)
@@ -204,15 +201,26 @@ async def ensure_ticktick_mcp() -> str:
         # A directory here that is not "installed" is an interrupted
         # run's leftover; cloning into it would fail on it.
         await _remove_tree()
-        decision = await decide_download_env_async((GITHUB, pypi_target()))
-        env = {
-            **decision.env,
-            **_GIT_LOW_SPEED,
-            # A credential prompt would wait on a terminal nobody has.
-            'GIT_TERMINAL_PROMPT': '0',
-        }
+        # Sources come from the shared layer (app/download_sources.py):
+        # the quickest index, and the next one if the install fails.
+        indexes = (await download_sources.order_async(PYPI_KIND))[:2]
+
+        async def step_for(index: str) -> dict:
+            decision = await decide_download_env_async((GITHUB, index))
+            sources = await asyncio.to_thread(
+                download_sources.source_env, index
+            )
+            env = {
+                **decision.env,
+                **sources,
+                **_GIT_LOW_SPEED,
+                # A credential prompt would wait on a terminal nobody has.
+                'GIT_TERMINAL_PROMPT': '0',
+            }
+            return {'decision': decision, 'env': env}
+
         venv = root / '.venv'
-        step = {'decision': decision, 'env': env}
+        step = await step_for(indexes[0])
         try:
             logger.info('Cloning ticktick-mcp to %s', root)
             await _run_step(
@@ -227,20 +235,31 @@ async def ensure_ticktick_mcp() -> str:
                 what='Creating the ticktick-mcp environment (uv venv)',
                 **step,
             )
-            await _run_step(
-                [
-                    'uv',
-                    'pip',
-                    'install',
-                    '-e',
-                    str(root),
-                    '--python',
-                    str(venv_python(venv)),
-                ],
-                timeout=left(DEPS_TIMEOUT_S),
-                what='Installing ticktick-mcp dependencies (uv pip install)',
-                **step,
-            )
+            install = [
+                'uv',
+                'pip',
+                'install',
+                '-e',
+                str(root),
+                '--python',
+                str(venv_python(venv)),
+            ]
+            what = 'Installing ticktick-mcp dependencies (uv pip install)'
+            try:
+                await _run_step(
+                    install, timeout=left(DEPS_TIMEOUT_S), what=what, **step
+                )
+            except TickTickInstallError:
+                if len(indexes) < 2:
+                    raise
+                download_sources.forget(PYPI_KIND)
+                logger.warning('ticktick-mcp install failed; next index')
+                await _run_step(
+                    install,
+                    timeout=left(DEPS_TIMEOUT_S),
+                    what=what,
+                    **await step_for(indexes[1]),
+                )
             await asyncio.to_thread((root / INSTALL_MARKER).write_text, 'ok\n')
         except BaseException:
             await _remove_tree()
