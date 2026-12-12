@@ -17,7 +17,7 @@ import sys
 
 from app import download_sources
 from app.ai.agent_proxy import (
-    drop_dead_proxy,
+    apply_model_path,
     launch_settings,
 )
 from app.ai.claude_backend import AgentSession
@@ -326,13 +326,14 @@ class WorkspaceAgentSession(AgentSession):
             cmd.extend(setting_sources_flags(self.profile_id))
         # ONE --settings file per launch (auto-mode classifier off, see
         # app.ai.agent_proxy.launch_settings, plus the config isolation),
-        # dead-proxy blanks merged into the same payload.
+        # the model-path landing merged into the same payload.
         settings = {
             **launch_settings(),
             **isolation_settings(VIBE_SELLER_DIR, env),
         }
-        # A proxy that refuses connections fails every model call (#168).
-        await drop_dead_proxy(
+        # The model connection takes the shared proxy decision
+        # (#168 and the S3 dead-ALL_PROXY follow-up).
+        await apply_model_path(
             env,
             self.task_id,
             settings,

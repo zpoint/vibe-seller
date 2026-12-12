@@ -113,12 +113,17 @@ def test_a_task_installs_its_package_through_the_chosen_source(
     )
     logger.info('fetched through the relay: %s', sorted(new_pages))
 
-    # The agent installed with uv, not bare pip. AGENT_DEBUG puts the
-    # agent's tool calls in the server log.
-    log = server.log.read_text(encoding='utf-8', errors='replace')
-    installs = [ln for ln in log.splitlines() if 'pip install' in ln]
+    # The agent installed with uv, not bare pip — judged on the
+    # COMMANDS it ran (the structured tool_use blocks AGENT_DEBUG
+    # logs), never on raw log lines: the agent's thinking prose may
+    # spell `pip install …` while its hands type `uv pip install`.
+    commands = e2e_helpers.agent_bash_commands(
+        server.log.read_text(encoding='utf-8', errors='replace'),
+        task['id'][:8],
+    )
+    installs = [c for c in commands if 'pip install' in c]
     assert installs, (
         f'no install command in the agent transcript ({server.log})'
     )
-    bare = [ln for ln in installs if 'uv pip install' not in ln]
+    bare = [c for c in installs if 'uv pip install' not in c]
     assert not bare, f'the agent used bare pip: {bare[:3]}'

@@ -331,8 +331,18 @@ async def auto_run_task(task_id: str, store: Store | None):
                 reorg=cleanup_pending is not None,
             )
 
-        # 7. Terminal transition (shared with follow-up path).
-        await _finalize_terminal_state(task_id, my_session)
+        # 7. Terminal transition (shared with follow-up path). The
+        # rotation says this run owns a catalog tier: the finalizer
+        # marks it reviewed JUST BEFORE the COMPLETED write, so any
+        # reader that sees the status sees the marked catalog (the
+        # nightly sync reads it right after — a file the run edited
+        # after its catalog must not read as newer).
+        await _finalize_terminal_state(
+            task_id,
+            my_session,
+            catalog_rotation=catalog_rotation,
+            catalog_root=workspace_manager.root,
+        )
 
     except Exception as e:
         logger.exception('Auto-run pipeline failed for task %s: %s', task_id, e)

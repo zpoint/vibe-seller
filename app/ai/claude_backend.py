@@ -29,7 +29,7 @@ import time
 import uuid
 
 from app.ai.agent_proxy import (
-    drop_dead_proxy,
+    apply_model_path,
     launch_settings,
 )
 from app.ai.claude_backend_hooks import _HookMixin
@@ -343,13 +343,15 @@ class AgentSession(
         # backend-owned settings (the CLI's auto-mode classifier off —
         # claude_backend_hooks are the ONE permission authority), the
         # config isolation (no user CLAUDE.md, auto memory locked off)
-        # and gains the dead-proxy blanks when one is dropped.
+        # and gains the model-path landing (chosen proxy, or NO_PROXY
+        # naming the model host) in the same payload.
         settings = {
             **launch_settings(),
             **isolation_settings(VIBE_SELLER_DIR, env),
         }
-        # A proxy that refuses connections fails every model call (#168).
-        await drop_dead_proxy(
+        # The model connection takes the shared proxy decision
+        # (#168 and the S3 dead-ALL_PROXY follow-up).
+        await apply_model_path(
             env,
             self.task_id,
             settings,

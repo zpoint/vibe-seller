@@ -192,7 +192,9 @@ no-op global run fires no store runs. The prompt
 (`CATALOG_TIDY_PROMPT_L2/L3`) points at "Keeping knowledge correct" in
 the base prompt — the one statement of where knowledge goes — and the
 agent decides: it removes run logs, results and notes on this app's own
-checks, moves passages to the file for their topic, merges duplicates,
+checks, moves passages to the file for their topic, merges duplicates
+(a merged duplicate keeps its words — one copy survives unchanged;
+rewording is for shortening a long passage, not for merging),
 shortens, and deletes a file left with nothing of its own
 (`vibe_seller_delete_workspace_file`; never a directory or a system
 file). A passage is judged by what it says, not by its file: a rule the
@@ -381,7 +383,9 @@ injection, the UI knowledge tab, agent knowledge writes):
 What goes there and how it is laid out is the agent's call; the system
 prompt (`design_system.md`) states only the general contract: look there
 before collecting data again, `touch` a file you relied on without
-rewriting it, and keep one current copy (update in place, no old versions
+rewriting it (relied on = the result rests on what the file says — a
+file merely examined while searching stays old and is swept), and keep
+one current copy (update in place, no old versions
 beside it). Skills may name their own folders under it.
 
 **Not in git.** `store-data` is one of the runtime dirs

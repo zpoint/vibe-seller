@@ -41,6 +41,7 @@ import dataclasses
 import http.client
 import logging
 import os
+import socket
 import ssl
 import sys
 import time
@@ -69,6 +70,56 @@ _NEGATIVE_TTL_S = 10.0
 
 # (proxy or None, url) -> (when, reached). Process-wide, small.
 _reach_cache: dict[tuple[str | None, str], tuple[float, bool]] = {}
+
+# A proxy host:port -> (when, answers TCP). For the network
+# fingerprint below; process-wide, small.
+_alive_cache: dict[str, tuple[float, bool]] = {}
+_ALIVE_TTL_S = 10.0
+_ALIVE_TIMEOUT_S = 2.0
+
+
+def _answers_tcp(url: str) -> bool:
+    """Whether the proxy's port accepts a TCP connection — a fast
+    liveness check, not a reachability probe (see :func:`reaches` for
+    that). Never raises: an unparseable or unconnectable proxy is
+    simply not answering."""
+    parts = urlsplit(url if '://' in url else f'http://{url}')
+    host = parts.hostname
+    if not host:
+        return False
+    try:
+        port = parts.port or {'http': 80, 'https': 443}.get(parts.scheme, 80)
+    except ValueError:
+        return False
+    try:
+        with socket.create_connection((host, port), timeout=_ALIVE_TIMEOUT_S):
+            return True
+    except OSError:
+        return False
+
+
+def network_fingerprint() -> str:
+    """The effective proxy setting AND whether it is alive, as one key
+    piece — no credentials.
+
+    Both the package-source ranking (``app/download_sources.py``) and
+    the model-path decision (``app/ai/model_path.py``) cache on this:
+    a proxy switched off (or on) while the server runs changes the
+    fingerprint, and the very next use re-decides instead of serving
+    the cached answer until its window expires. The liveness answer is
+    remembered for ~10 s, so keying on it stays cheap. Blocking (one
+    TCP connect at most per 10 s): both callers already run in a
+    thread."""
+    proxy = _env_proxy() or _system_proxy()
+    if not proxy:
+        return 'direct'
+    key = redact_proxy_url(proxy)
+    now = time.monotonic()
+    hit = _alive_cache.get(key)
+    if hit is None or now - hit[0] > _ALIVE_TTL_S:
+        hit = (now, _answers_tcp(proxy))
+        _alive_cache[key] = hit
+    return f'{key}:{"up" if hit[1] else "down"}'
 
 
 def redact_proxy_url(url: str) -> str:
@@ -122,6 +173,13 @@ def _system_proxy() -> str | None:
     if not proxy:
         return None
     return proxy if '://' in proxy else 'http://' + proxy
+
+
+def os_proxy() -> str | None:
+    """``_system_proxy`` for the model-path decision
+    (``app/ai/model_path.py``): the OS proxy is a candidate path for a
+    model endpoint even when the CLI itself would never read it."""
+    return _system_proxy()
 
 
 def download_env() -> dict[str, str]:
@@ -201,16 +259,18 @@ def reaches(url: str, proxy: str | None) -> bool:
     """``_probe`` of *url*'s host, remembered.
 
     A yes for a minute; a no only briefly, so a retry after the proxy
-    came up (or a one-off stall) asks again.
+    came up (or a one-off stall) asks again. Keyed on the network
+    fingerprint too: a proxy that DIED (or came back) changes it, and
+    a yes the dead proxy earned is not served past that moment.
     """
-    key = (proxy, _origin(url))
+    key = (proxy, _origin(url), network_fingerprint())
     hit = _reach_cache.get(key)
     now = time.monotonic()
     if hit is not None and now - hit[0] < (
         _CACHE_TTL_S if hit[1] else _NEGATIVE_TTL_S
     ):
         return hit[1]
-    ok = _probe(key[1], proxy)
+    ok = _probe(_origin(url), proxy)
     _reach_cache[key] = (now, ok)
     return ok
 
@@ -344,12 +404,22 @@ def urlopen(request: str | urllib.request.Request, timeout: float):
     the env has none, and never asks whether either works: a stale
     ``HTTPS_PROXY`` sinks the request, and so does a system proxy that
     cannot reach the host. When there is nothing to correct this IS
-    the plain ``urlopen`` (same opener, same handlers).
+    the plain ``urlopen`` (same opener, same handlers). When the
+    DECIDED proxy is the one the env already names, it is still named
+    EXPLICITLY: plain ``urlopen`` would use the process-global opener,
+    built once from whatever ``getproxies()`` said at an arbitrary
+    earlier moment — an in-process read after that must not silently
+    bypass the proxy the decision just made (proven on CI: the global
+    opener was cached proxyless under a hermetic test, and the next
+    download went direct over a live exported proxy).
     """
     url = request if isinstance(request, str) else request.full_url
-    proxies = decide_download_env((url,)).client_proxies
+    decision = decide_download_env((url,))
+    proxies = decision.client_proxies
     if proxies is None:
-        return urllib.request.urlopen(request, timeout=timeout)  # noqa: S310
+        if decision.proxy is None:
+            return urllib.request.urlopen(request, timeout=timeout)  # noqa: S310
+        proxies = {'http': decision.proxy, 'https': decision.proxy}
     opener = urllib.request.build_opener(urllib.request.ProxyHandler(proxies))
     return opener.open(request, timeout=timeout)
 

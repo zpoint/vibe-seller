@@ -1135,3 +1135,37 @@ no-false-positive corpus), `tests/unit/test_task_reaper.py`,
 `tests/unit/test_stop_sh.py`, the tier-1 replay
 `tests/e2e/test_guard_replay.py`, and
 `tests/workflow/test_wf_stop_as_failed_reap.py`.
+
+## Model connection network path
+
+Which network path a **model** connection takes is ONE decision shared
+by everything that talks to a model endpoint — task agents, the
+workspace assistant, the AI setup check (`ai_readiness`) and the
+profile check (`profile_validation`) — instead of each consumer
+inheriting whatever proxy state the machine happened to be in.
+`app/ai/model_path.py` makes the decision, `app/ai/agent_proxy.py`
+lands it on a launch; the module reference (probe design, answer-class
+ranking, caching) is in
+[backend.md](backend.md#model-connection-network-path-aimodel_pathpy-aiagent_proxypy).
+
+Why a decision at all, next to `system_proxy` (which does the same for
+downloads): a model endpoint can answer DIFFERENTLY per path — native
+Claude from mainland China answers 403 direct but 401 through a proxy
+(measured) — so "is the key valid?" and "which path works?" are the
+same question, asked once. Every candidate path (the proxy Claude Code
+would use, the OS proxy, direct) is probed with the key check's own
+request, answers are ranked by class, and the chosen path's answer
+becomes the key check's verdict — one request, no second round.
+
+For **launches** (`apply_model_path`), the chosen path is expressed in
+both places the CLI reads: the spawn env and the launch `--settings`
+`env` block (which outranks the user's settings file). A chosen proxy
+is written into every proxy var; a chosen direct strips the vars and
+appends the model host to `NO_PROXY`, so the agent's OTHER traffic
+(web fetches, its own installs) keeps its own path. When nothing
+answered, the old #168 rule applies — a refusing proxy is stripped
+over all six keys (`ALL_PROXY` included) and the task is told.
+
+`VIBE_SELLER_PROXY=off` forces the model path direct too, unprobed.
+Tests: `tests/unit/test_model_path.py`,
+`tests/unit/test_agent_proxy.py`.

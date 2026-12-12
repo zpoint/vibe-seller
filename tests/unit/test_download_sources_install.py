@@ -124,11 +124,15 @@ def test_an_index_that_breaks_after_the_race_falls_back(
 ):
     winner, other = indexes('ok'), indexes('ok')
     monkeypatch.setenv('VIBE_PYPI_INDEXES', f'{other.url},{winner.url}')
-    ds._ranked['pypi'] = (
-        ds.time.monotonic(),
-        (other.url, winner.url),
-        [winner.url, other.url],
+    # Seed the cache THROUGH the product path (never hand-build the
+    # entry): a race that picks the winner, one order() call to store
+    # it with whatever shape and fingerprint the module uses.
+    real_race = ds.race
+    monkeypatch.setattr(
+        ds, 'race', lambda cands, probe: [winner.url, other.url]
     )
+    assert ds.pypi_indexes() == [winner.url, other.url]
+    monkeypatch.setattr(ds, 'race', real_race)
     winner.mode = 'broken'  # the network changed under the cached pick
     done = ds.run_pypi_install(uv_install(venv, 'vs-probe-pkg'))
     assert done.returncode == 0, done.stderr

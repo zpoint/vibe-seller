@@ -255,7 +255,12 @@ def _lock(kind: Kind) -> threading.Lock:
 
 def _rank_now(kind: Kind, cands: list[str]) -> list[str]:
     order = race(cands, kind.probe)
-    _ranked[kind.name] = (time.monotonic(), tuple(cands), order)
+    _ranked[kind.name] = (
+        time.monotonic(),
+        tuple(cands),
+        system_proxy.network_fingerprint(),
+        order,
+    )
     return order
 
 
@@ -276,24 +281,28 @@ def order(kind: Kind) -> list[str]:
     A ranking is reused while fresh; once stale it is still returned,
     and a background thread ranks again for the next caller — so a
     network that changes (a proxy switched off) is noticed without
-    making an install wait on probes.
+    making an install wait on probes. A changed NETWORK FINGERPRINT
+    (``system_proxy``: the effective proxy setting and whether it
+    answers) is stronger than staleness: the very next call re-ranks,
+    never serving a decision made on a network that no longer exists.
     """
     cands = candidates(kind)
     if len(cands) == 1:
         return cands
+    fingerprint = system_proxy.network_fingerprint()
     hit = _ranked.get(kind.name)
-    if hit is not None and hit[1] == tuple(cands):
-        when, _, ranked = hit
+    if hit is not None and hit[1] == tuple(cands) and hit[2] == fingerprint:
+        when = hit[0]
         if time.monotonic() - when > FRESH_S and kind.name not in _refreshing:
             _refreshing.add(kind.name)
             threading.Thread(
                 target=_refresh, args=(kind, cands), daemon=True
             ).start()
-        return list(ranked)
+        return list(hit[3])
     with _lock(kind):
         hit = _ranked.get(kind.name)
-        if hit is not None and hit[1] == tuple(cands):
-            return list(hit[2])
+        if hit is not None and hit[1] == tuple(cands) and hit[2] == fingerprint:
+            return list(hit[3])
         return _rank_now(kind, cands)
 
 

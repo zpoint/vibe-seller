@@ -89,11 +89,13 @@ def _full_catalog(root, slug):
     return HEADER + ''.join(_row(slug, n) for n in names)
 
 
-async def _run(override_async_session, store, admin_user, during_run, fake):
+async def _run(
+    override_async_session, store, admin_user, during_run, fake, tid=None
+):
     fake.default_scenario = FakeAgentScenario(
         result='Tidied and cataloged', skip_plan=True, during_run=during_run
     )
-    tid = str(uuid.uuid4())
+    tid = tid or str(uuid.uuid4())
     async with override_async_session() as db:
         db.add(
             Task(
@@ -573,3 +575,77 @@ async def test_the_index_is_whole_before_the_task_says_completed(
     data = await wait_for_task(admin_client, tid, timeout=10)
     assert data['status'] == 'completed', data
     assert drift(mock_workspace.root, shop['slug']) == ([], [])
+
+
+async def test_the_catalog_is_marked_before_the_run_reads_completed(
+    admin_client,
+    install_fake_agent,
+    override_async_session,
+    mock_workspace,
+    catalog_schedule,
+    shop,
+    admin_user,
+    monkeypatch,
+):
+    """Any reader that sees COMPLETED must see the marked catalog. The
+    marking runs JUST BEFORE the COMPLETED status is written (inside
+    the terminal-state writer) — observed here at the exact instant
+    the status becomes visible (the task_update event), not after a
+    sleep: a poller (the UI, the next night's staleness check) reads
+    the moment the status flips, and a file the run edited after its
+    catalog must not read as newer in that window.
+    """
+    from app.events import bus as bus_mod  # noqa: PLC0415 — test-local
+    from app.task_states import TaskStatus  # noqa: PLC0415
+
+    slug = shop['slug']
+    root = mock_workspace.root
+
+    async def edits_after_catalog(tid):
+        await admin_client.put(
+            f'/api/workspace/file?path=stores/{slug}/CATALOG.md&task_id={tid}',
+            json={'content': _full_catalog(root, slug)},
+        )
+        await asyncio.sleep(0.05)
+        r = await admin_client.post(
+            f'/api/workspace/file/edit?path=stores/{slug}/ads.md&task_id={tid}',
+            json={
+                'old_string': 'Enough words to be real.',
+                'new_string': 'Enough words, shortened.',
+            },
+        )
+        assert r.status_code == 200, r.text
+
+    observed = {}
+    real_emit = bus_mod.event_bus.emit
+
+    async def spy_emit(event, payload):
+        if (
+            event == 'task_update'
+            and payload.get('status') == TaskStatus.COMPLETED
+            and observed.get('tid') == payload.get('task_id')
+        ):
+            d = root / 'stores' / slug
+            observed['catalog'] = (d / 'CATALOG.md').stat().st_mtime
+            observed['newest'] = max(
+                p.stat().st_mtime for p in d.iterdir() if p.name != 'CATALOG.md'
+            )
+        return await real_emit(event, payload)
+
+    monkeypatch.setattr(bus_mod.event_bus, 'emit', spy_emit)
+
+    tid = str(uuid.uuid4())
+    observed['tid'] = tid
+    await _run(
+        override_async_session,
+        shop,
+        admin_user,
+        edits_after_catalog,
+        install_fake_agent,
+        tid=tid,
+    )
+    data = await wait_for_task(admin_client, tid, timeout=15)
+    assert data['status'] == 'completed'
+    assert observed['catalog'] >= observed['newest'], (
+        'the catalog was not marked when COMPLETED became visible'
+    )

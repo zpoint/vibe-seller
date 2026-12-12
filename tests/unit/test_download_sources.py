@@ -167,23 +167,32 @@ def test_a_stale_ranking_is_served_and_refreshed_behind(indexes, monkeypatch):
     a, b = indexes('ok'), indexes('ok')
     monkeypatch.setenv('VIBE_PYPI_INDEXES', f'{a.url},{b.url}')
     old = [b.url, a.url]
-    ds._ranked['pypi'] = (
-        time.monotonic() - ds.FRESH_S - 1,
-        (a.url, b.url),
-        old,
-    )
+    real_race = ds.race
+    # Seed the cache THROUGH the product path (never hand-build the
+    # entry — its layout is the module's own business): a race that
+    # picks the slow index, one order() call to store it.
+    monkeypatch.setattr(ds, 'race', lambda cands, probe: list(old))
+    assert ds.pypi_indexes() == old
+    monkeypatch.setattr(ds, 'race', real_race)
+    # The entry is now stale — NEGATIVE, not zero: the staleness
+    # check is ``delta > FRESH_S``, and Windows' monotonic clock ticks
+    # at ~15.6 ms, so a fresh zero delta is not ``> 0`` within one
+    # tick (observed as "no background refresh" on windows-latest).
+    monkeypatch.setattr(ds, 'FRESH_S', -1.0)
     refreshed = threading.Event()
+    seen = []
     real = ds._rank_now
 
     def spy(kind, cands):
         out = real(kind, cands)
+        seen.append(out)
         refreshed.set()
         return out
 
     monkeypatch.setattr(ds, '_rank_now', spy)
     assert ds.pypi_indexes() == old  # served at once, stale
     assert refreshed.wait(10), 'no background refresh'
-    assert ds._ranked['pypi'][0] > time.monotonic() - 10
+    assert seen and set(seen[0]) == {a.url, b.url}
 
 
 def test_a_changed_candidate_list_is_ranked_again(indexes, monkeypatch):
@@ -437,6 +446,26 @@ def test_an_install_tries_two_indexes_at_most(monkeypatch):
     ran = []
     assert ds.run_pypi_install(lambda env: ran.append(env) or 7) == 7
     assert len(ran) == 2
+
+
+def test_a_timeout_on_the_first_index_propagates_at_once(monkeypatch):
+    """A hung index is the caller's timeout, not a failed install: the
+    ``TimeoutExpired`` from ``subprocess.run`` propagates immediately —
+    a second index would burn the same wall-clock budget again and the
+    update cycle's own failure handling takes over."""
+    import subprocess  # noqa: PLC0415 — mirrors the product import
+
+    _fixed(monkeypatch, pypi=['https://a.test/s/', 'https://b.test/s/'])
+    monkeypatch.setattr(system_proxy, 'checked_download_env', lambda t: {})
+    ran = []
+
+    def run(env):
+        ran.append(env.get('UV_DEFAULT_INDEX'))
+        raise subprocess.TimeoutExpired(cmd='uv pip install', timeout=900)
+
+    with pytest.raises(subprocess.TimeoutExpired):
+        ds.run_pypi_install(run)
+    assert ran == ['https://a.test/s/']  # no second try
 
 
 def test_the_proxy_is_decided_for_the_index_actually_used(monkeypatch):

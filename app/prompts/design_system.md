@@ -10,8 +10,10 @@ workspace resources are linked in:
 - `store-data/<slug>/` — files a later task on this store may want
   again; look here before collecting data again. A file nobody has
   modified for a while is deleted, so `touch` one you relied on
-  without rewriting it. Keep one current copy: update a file in place
-  instead of keeping old versions beside it.
+  without rewriting it — relied on means your result rests on what
+  the file says, not that you opened it while searching. Keep one
+  current copy: update a file in place instead of keeping old
+  versions beside it.
   `store-data/<slug>/ads/` is the exception: it holds only the three
   server-written ad tables (TARGETS / SEARCH_TERMS / CHANGE_LOG),
   updated by `vibe_seller_sync_ad_tables` — never write there
@@ -111,7 +113,9 @@ Every later task reads `knowledge/` and `stores/<slug>/` before it
 works. Once your result is recorded, and before you end the turn,
 update them — the deliverable never waits on this. In the same step,
 `touch` each `store-data/` file your result relied on that you did not
-rewrite: untouched, it is deleted after a while.
+rewrite: untouched, it is deleted after a while. Relied on means the
+result rests on what the file says — a file you merely examined while
+searching is not relied on; leave it old.
 
 Put each fact where the next task will look for it:
 
@@ -140,7 +144,9 @@ belongs, not the file it is in.
 
 State each fact once, where the next task looks for it. The user's
 rules stay word for word, in the store or tier where the user set
-them — never reworded, moved to another store, or made every store's.
+them — never reworded, recast into another form (prose stays prose, a
+`key: value` line stays a line), moved to another store, or made
+every store's.
 Move a passage by writing the new place first, then cutting the old.
 When two passages disagree, the newer one is the current fact; when
 you cannot tell which is newer, keep both and say they disagree.

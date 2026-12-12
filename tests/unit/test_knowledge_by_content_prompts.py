@@ -64,3 +64,36 @@ def test_no_prompt_sends_a_fact_into_notes_md():
         if t['name'] == 'vibe_seller_append_workspace_file'
     )
     assert 'notes.md' not in append['description']
+
+
+@pytest.mark.parametrize(
+    'prompt', [CATALOG_TIDY_PROMPT_L2, CATALOG_TIDY_PROMPT_L3]
+)
+def test_a_merged_duplicate_keeps_its_words(prompt):
+    """A merge removes copies; it never rewords the fact. A flash tidy
+    run paraphrased a sentence while merging six duplicate notes
+    ("receives" -> "are received", k-cases e2e) — the fact survived,
+    but a merge that rewords is neither asked for nor checked by
+    anything except the copies already agreeing."""
+    assert 'A merged duplicate keeps its words' in prompt
+    assert 'one survives unchanged' in prompt
+    assert 'rewording is for shortening a long passage' in prompt
+
+
+@pytest.mark.parametrize(
+    'prompt', [CATALOG_TIDY_PROMPT_L2, CATALOG_TIDY_PROMPT_L3]
+)
+def test_a_user_rule_keeps_the_form_the_user_gave_it(prompt):
+    """A flash tidy run judged the user's lesson a rule (right) and
+    then recast the prose into `daily_ad_cap: 45` — the substance
+    survived, the user's own words did not. "Word for word" covers
+    the words; the FORM needs saying too: the prompt describes rules
+    as "often a `key: value` line", which invites the recast."""
+    assert 'in the form the user gave it' in prompt
+    assert 'prose stays prose' in prompt
+    assert 'never recast a rule into the other form' in prompt
+
+
+def test_the_base_prompt_forbids_recasting_a_rule():
+    assert 'recast into another form' in DESIGN_SYSTEM_PROMPT
+    assert 'prose stays prose' in DESIGN_SYSTEM_PROMPT
