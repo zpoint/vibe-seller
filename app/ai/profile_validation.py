@@ -305,6 +305,14 @@ async def verify_key_via_models(
         )
     if client is None:
         decision = await decide_model_path_async(base_url, env)
+        if decision.status is None and decision.forced:
+            # No probe was made (VIBE_SELLER_PROXY=off, or a socks
+            # proxy trusted unprobed): the key check still needs an
+            # answer — make today's single request over the env as it
+            # stands, exactly as this function did before the
+            # decision existed.
+            async with httpx.AsyncClient(timeout=_TIMEOUT_SECONDS) as c:
+                return await verify_key_via_models(base_url, env, client=c)
         if decision.status is None:
             logger.debug('Key probe to %s failed: no path answered', base_url)
             return ProfileValidationResult(

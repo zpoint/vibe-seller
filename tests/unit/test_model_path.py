@@ -367,3 +367,39 @@ def test_proxy_keys_include_all_proxy():
     # every lookup.
     assert 'all_proxy' in model_path.PROXY_KEYS
     assert 'ALL_PROXY' in model_path.PROXY_KEYS
+
+
+async def test_off_switch_validation_still_probes_direct(
+    clean_env, monkeypatch
+):
+    # S4 of the A/B matrix: with the decision switched off (or a socks
+    # proxy trusted unprobed) the key check still needs an answer — it
+    # makes today's single request over the env as it stands, instead
+    # of reporting "unreachable" for a key it never asked about.
+    import http.server  # noqa: PLC0415 — local to this test
+    import threading  # noqa: PLC0415
+
+    import app.ai.profile_validation as pv  # noqa: PLC0415
+
+    class KeyCheck(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            body = b'{"error":{"message":"invalid x-api-key"}}'
+            self.send_response(401)
+            self.send_header('content-type', 'application/json')
+            self.send_header('content-length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), KeyCheck)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f'http://127.0.0.1:{srv.server_address[1]}'
+    try:
+        env = {**_env(), 'ANTHROPIC_BASE_URL': base, 'VIBE_SELLER_PROXY': 'off'}
+        result = await pv.verify_key_via_models(base, env)
+    finally:
+        srv.shutdown()
+    assert result.code == 'auth'  # today's verdict, not 'unreachable'
+    assert 'invalid x-api-key' in result.error
