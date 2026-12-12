@@ -209,13 +209,34 @@ Every launch, whatever the profile, carries in its one `--settings` payload (whi
 
 **Load global MCP** (`load_global_mcp`) with the user source off: Vibe Seller reads the user-scope servers itself (`mcpServers` in the CLI's global config — `$CLAUDE_CONFIG_DIR/.claude.json`, else `~/.claude.json`, or a legacy `<config home>/.config.json`) inside the launch-artifact thread hop, writes them to a per-launch file and passes it with `--mcp-config` (never with `--strict-mcp-config`). A missing or malformed file means no user servers, never a failed launch. On `default` the CLI loads them itself.
 
-The model connection's path is decided before spawn (`ai/model_path.py`, landed by `ai/agent_proxy.py`'s `apply_model_path` — see the Modules table above). The user settings file's proxy counts as a candidate only when the user source is on, exactly like this isolation rule.
+The model connection's path is decided before spawn — see [Model connection network path](#model-connection-network-path-aimodel_pathpy-aiagent_proxypy) below. The user settings file's proxy counts as a candidate only when the user source is on, exactly like this isolation rule.
 
 ### Test surface
 
 - `tests/unit/test_claude_config_isolation.py` — flag/settings composition per profile kind for the task and assistant launches, `CLAUDE_CONFIG_DIR`, the global-config path rule, malformed/missing `.claude.json`, the global-MCP toggle.
 - `tests/workflow/test_wf_profile_config_isolation.py` — a non-default profile is created, made default and runs while a cc-switch `settings.json` exists.
 - `tests/integration/test_claude_cli_config_isolation.py` — the real CLI against a fake Anthropic endpoint: which endpoint/model each profile kind reaches, that no user `CLAUDE.md` / rule / `~/CLAUDE.md` reaches the provider while the workspace `CLAUDE.md` does, and the global-MCP toggle.
+
+## Model connection network path (`ai/model_path.py`, `ai/agent_proxy.py`)
+
+`app/system_proxy.py` decides the network path for **downloads**; `ai/model_path.py` makes the same decision for the **model endpoint** — the base URL a task agent, the workspace assistant, the AI setup check (`ai_readiness`) and the profile check (`profile_validation`) talk to. The two differ in one decisive way: a model endpoint can answer **differently per path** (native Claude from mainland China answers 403 direct but 401 through a proxy — measured), and a leftover dead proxy kills every model call (#168; a dead `ALL_PROXY` that survived the older four-key strip was the S3 follow-up).
+
+`decide_model_path(base_url, env)` probes **every candidate path** — the proxy Claude Code itself would use (the exported `*_proxy` vars, else the user settings file's `env` block; `PROXY_KEYS` is Claude Code's own lookup order and includes `ALL_PROXY`/`all_proxy`, first non-empty wins), the OS proxy if it differs, and direct — in parallel, each with the SAME request the key check makes (a model-free `GET <base>/v1/models` carrying the profile's own auth headers; the key is never logged, only a SHA-256 fingerprint enters the cache key). Answers are ranked by **class** only (`class_rank`): 2xx > any other HTTP answer except 403 (401/404/405 — reached and serving) > 403 > 5xx > no answer; the fastest within the best class wins. No provider-, status-body- or message-specific branch anywhere:
+
+- paths **disagree** (direct 403, proxy 200) ⇒ the difference was the network, and the better path is chosen;
+- every path answers the **same class** ⇒ it is about the key or the endpoint; the fastest path is used and every consumer reports exactly what it reported before — no new codes or copy.
+
+The chosen path's own answer ships with the decision (`status`/`body`), so the key checks take their verdict from it with no second request. The decision is cached **180 s**, keyed per (endpoint, credential fingerprint, network fingerprint) — a proxy switched on or off while the server runs re-decides on the next use instead of serving the stale answer. `VIBE_SELLER_PROXY=off` (the download switch) forces direct without probing; a socks proxy cannot be probed with urllib and is trusted as set, exactly like `system_proxy` trusts one. Probes make real requests and run in the caller's thread (`decide_model_path_async` wraps `asyncio.to_thread`) — never on the event loop.
+
+`ai/agent_proxy.py` **lands** the decision on one launch: `apply_model_path(env, task_id, settings, notify)`. It replaced the old `drop_dead_proxy` (which only stripped a refusing proxy) with the full decision:
+
+- **proxy chosen** ⇒ every proxy var (all six keys) in the spawn env AND in the launch `--settings` `env` block — which outranks every settings file the CLI loads, so a user-settings proxy can never step in — names that proxy, and any `NO_PROXY` entry that would bypass it (`*` or the model host) is dropped while the user's other entries are kept;
+- **direct chosen** ⇒ every proxy var leaves the spawn env, and the model host is **appended** to `NO_PROXY`/`no_proxy` in both places — a per-host entry outranks a user-settings proxy, and no empty-string blanks are written (proven live); the agent's other traffic (web fetches, its own installs) keeps its own path;
+- **no path answered** ⇒ the pre-decision #168 rule, now over all six keys: a proxy whose port actively refuses a TCP connection is stripped from the env and blanked in the launch settings, and the task is told; a timeout or DNS failure is not proof of death, so the env is kept as it is.
+
+Whenever the chosen path differs from what the CLI itself would have done, the task gets a one-sentence `system` notice explaining it (never carrying credentials; proxy URLs are redacted). Neither the user's own files nor their env is ever edited. The two consumers — `claude_backend.py` (task agents) and `workspace_assistant.py` — merge the landing into their ONE `--settings` payload (`launch_settings()`, a fresh dict every call) and pass a single `--settings` flag.
+
+Test surface: `tests/unit/test_model_path.py` (the design's coverage table — every answer-class combination, caching per endpoint+credential, socks and the off switch, every landing rule incl. the user-settings outrank and credential-free notices) and `tests/unit/test_agent_proxy.py` (the six-key strip, the launch-settings blanks, Claude Code's lookup order incl. `ALL_PROXY` and lowercase-first).
 
 ## Vendor private-data guard (`ai/vendor_guard.py`, `ai/agent_lateral_guard.py`, `ai/output_tripwire.py`, `task_reaper.py`)
 
