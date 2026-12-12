@@ -177,7 +177,16 @@ def test_row8_all_paths_same_class_is_about_the_key(clean_env, monkeypatch):
 
 
 def test_row11_no_path_answered_is_not_usable(clean_env, monkeypatch):
-    _install(monkeypatch, ProbeStub({ENV_PROXY: (None, ''), None: (None, '')}))
+    # Direct is deliberately SLOWER: the fastest no-answer path is the
+    # proxy, so the pinned rule ("must NOT be landed") is exercised
+    # deterministically, not by thread-timing luck (a CI run saw the
+    # proxy's no-answer measured 6 µs faster and land as the decision).
+    _install(
+        monkeypatch,
+        ProbeStub(
+            {ENV_PROXY: (None, ''), None: (None, '')}, delay={None: 0.001}
+        ),
+    )
     decision = decide_model_path(BASE, {**_env(), 'HTTPS_PROXY': ENV_PROXY})
     assert not decision.usable
     # The fastest no-answer path must NOT be landed as a proxy.

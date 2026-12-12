@@ -19,7 +19,9 @@ ONE decision, used everywhere:
   own auth headers; the key is never logged). Each answer is ranked by
   CLASS only: 2xx > any other HTTP answer except 403 (401/404/405 —
   reached and serving) > 403 > 5xx > no answer. The best class wins,
-  the fastest within it. No provider-, status-body- or
+  the fastest within it; a path that did not answer is never the
+  chosen path, and when NOTHING answered there is no chosen path
+  (``usable`` False, the landing keeps today's strip rule). No provider-, status-body- or
   message-specific branch anywhere.
 - When paths DISAGREE (direct 403, proxy 200/401) the difference was
   the network and the better path is chosen. When every path answers
@@ -208,6 +210,8 @@ class ModelPathDecision:
         if self.forced and self.proxy is None:
             return 'direct (proxy decision switched off)'
         if self.proxy is None:
+            if self.answers and not self.usable:
+                return 'no path answered'
             return 'direct'
         via = f'proxy {system_proxy.redact_proxy_url(self.proxy)}'
         if self.forced:
@@ -401,13 +405,22 @@ def decide_model_path(
         ]:
             future.result()
     answers = [probes[label][0] for label, _ in paths]
-    best = min(answers, key=lambda a: (class_rank(a.status), a.elapsed))
-    decision = ModelPathDecision(
-        proxy=best.proxy,
-        answers=tuple(answers),
-        status=best.status,
-        body=probes[best.label][1],
-    )
+    # Only a path that ANSWERED can be the chosen path: when nothing
+    # answered there is no chosen path (``usable`` False, the landing
+    # keeps today's strip rule) — a no-answer proxy measured a hair
+    # faster than no-answer direct must never land as the decision's
+    # proxy.
+    answered = [a for a in answers if a.status is not None]
+    if answered:
+        best = min(answered, key=lambda a: (class_rank(a.status), a.elapsed))
+        decision = ModelPathDecision(
+            proxy=best.proxy,
+            answers=tuple(answers),
+            status=best.status,
+            body=probes[best.label][1],
+        )
+    else:
+        decision = ModelPathDecision(None, answers=tuple(answers))
     _decision_cache[key] = (now, decision)
     logger.info(
         'model path for %s: %s (%s)',
