@@ -167,23 +167,28 @@ def test_a_stale_ranking_is_served_and_refreshed_behind(indexes, monkeypatch):
     a, b = indexes('ok'), indexes('ok')
     monkeypatch.setenv('VIBE_PYPI_INDEXES', f'{a.url},{b.url}')
     old = [b.url, a.url]
-    ds._ranked['pypi'] = (
-        time.monotonic() - ds.FRESH_S - 1,
-        (a.url, b.url),
-        old,
-    )
+    real_race = ds.race
+    # Seed the cache THROUGH the product path (never hand-build the
+    # entry — its layout is the module's own business): a race that
+    # picks the slow index, one order() call to store it.
+    monkeypatch.setattr(ds, 'race', lambda cands, probe: list(old))
+    assert ds.pypi_indexes() == old
+    monkeypatch.setattr(ds, 'race', real_race)
+    monkeypatch.setattr(ds, 'FRESH_S', 0.0)  # the entry is now stale
     refreshed = threading.Event()
+    seen = []
     real = ds._rank_now
 
     def spy(kind, cands):
         out = real(kind, cands)
+        seen.append(out)
         refreshed.set()
         return out
 
     monkeypatch.setattr(ds, '_rank_now', spy)
     assert ds.pypi_indexes() == old  # served at once, stale
     assert refreshed.wait(10), 'no background refresh'
-    assert ds._ranked['pypi'][0] > time.monotonic() - 10
+    assert seen and set(seen[0]) == {a.url, b.url}
 
 
 def test_a_changed_candidate_list_is_ranked_again(indexes, monkeypatch):
