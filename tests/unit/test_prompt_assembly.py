@@ -1261,6 +1261,19 @@ class TestSideDutiesNeverPrecedeTheDeliverable:
             assert 'Once your result is recorded' in flat
             assert 'write nothing and end the turn' in flat
 
+    async def test_the_touch_rule_separates_relied_on_from_examined(
+        self,
+    ):
+        """``relied on`` was the model's call, and a flash run touched
+        every store-data file it had READ while exploring — an old run
+        log survived the age cleanup the design says takes it
+        (run-data-reuse e2e). The prompt defines the word; a file
+        merely examined while searching stays old."""
+        for prompt in (DESIGN_SYSTEM_PROMPT, DESIGN_SYSTEM_PROMPT_AUTO):
+            flat = ' '.join(prompt.split())
+            assert 'Relied on means the result rests on what the' in flat
+            assert 'a file you merely examined while searching' in flat
+
 
 class TestStoreTaskKnowledge:
     @pytest.mark.asyncio

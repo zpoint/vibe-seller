@@ -383,7 +383,9 @@ injection, the UI knowledge tab, agent knowledge writes):
 What goes there and how it is laid out is the agent's call; the system
 prompt (`design_system.md`) states only the general contract: look there
 before collecting data again, `touch` a file you relied on without
-rewriting it, and keep one current copy (update in place, no old versions
+rewriting it (relied on = the result rests on what the file says — a
+file merely examined while searching stays old and is swept), and keep
+one current copy (update in place, no old versions
 beside it). Skills may name their own folders under it.
 
 **Not in git.** `store-data` is one of the runtime dirs
