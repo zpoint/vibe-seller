@@ -19,9 +19,12 @@ SCHEDULE_DRAFT_TOOLS = [
         **_ALWAYS_LOADED,
         'description': (
             'Turn the work in this conversation into a schedule the USER '
-            'saves. Call it when the user wants this work to repeat — '
+            "saves. Call it when the user's words in this conversation "
+            'ask for the work to repeat — '
             '"make this a scheduled task", "do this every Monday", '
-            '"把这个创建成定时任务", "每天自动跑一次". You never create a '
+            '"把这个创建成定时任务", "每天自动跑一次". A recurring-sounding '
+            'title or a cadence you infer from the work is not a request: '
+            'do the work, and let them ask. You never create a '
             "schedule yourself: this opens the app's create-schedule form "
             'for the user, prefilled with your draft; they choose when it '
             'runs and press Create.\n\n'
@@ -134,8 +137,12 @@ SCHEDULE_DRAFT_TOOLS = [
                     'type': 'string',
                     'enum': ['store', 'all_stores', 'each_store'],
                     'description': (
-                        'Where the runs work: one store, one run across '
-                        'all stores, or once for every store.'
+                        'The scope the user asked for: one store, one run '
+                        'across all stores, or once for every store. Never '
+                        'narrow their ask to what this conversation can '
+                        'draft — the server refuses a scope that cannot be '
+                        'made here, and its refusal is what you tell the '
+                        'user.'
                     ),
                 },
                 'store_id': {
