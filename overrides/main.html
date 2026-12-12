@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{#
+  Fetchply docs assistant. The agent, colours and replies are set in the
+  Fetchply dashboard (Widget Customizer); the launcher and its starter
+  questions in the page's language are ours (javascripts/ask-ai.js,
+  "Ask AI" in stylesheets/extra.css). data-active-screen="chat" opens
+  straight into the conversation: the welcome screen holds one
+  dashboard-wide language.
+#}
+{% block scripts %}
+  {{ super() }}
+  <script src="https://fetchply.com/widget.js?v=0.1.0" data-chatbot-id="c0dd43d1-b4bc-4dba-99db-0353a9d57b52" data-active-screen="chat" defer></script>
+{% endblock %}

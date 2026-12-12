@@ -91,8 +91,10 @@ extra_css:
   - stylesheets/extra.css
 
 # Opens a folded FAQ entry a link targets, Chinese ids included.
+# ask-ai.js draws the docs assistant's launcher (overrides/main.html).
 extra_javascript:
   - javascripts/open-details.js
+  - javascripts/ask-ai.js
 
 plugins:
   - search

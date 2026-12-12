@@ -871,3 +871,113 @@ body:not(.mdx-home) .md-typeset figcaption {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ------------------------------------------------------------------ *
+ * Ask AI (Fetchply docs assistant; docs/javascripts/ask-ai.js)
+ *
+ * Fetchply's own launcher and starter bubbles are hidden — not removed:
+ * the chat window positions itself from the launcher, and the launcher
+ * keeps the open state ask-ai.js reads. Ours sits in the same corner,
+ * drawn like the site's chips: hairline border, no drop shadow, the
+ * brand indigo only on hover. Starter questions appear on hover/focus
+ * so they never sit over the TOC.
+ * ------------------------------------------------------------------ */
+
+#fp-widget-bubble,
+#fp-widget-morph-avatar,
+#fp-pills-card {
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.vs-ask {
+  position: fixed;
+  right: 1.2rem;
+  bottom: 1.2rem;
+  z-index: 4;
+  display: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: .4rem;
+  font-family: var(--md-text-font-family);
+}
+
+.vs-ask--ready {
+  display: flex;
+}
+
+.vs-ask__launcher,
+.vs-ask__question {
+  font: inherit;
+  cursor: pointer;
+  color: var(--md-default-fg-color);
+  background-color: var(--md-default-bg-color);
+  border: 1px solid var(--vs-hairline);
+  border-radius: .4rem;
+  transition: color .15s, border-color .15s, background-color .15s;
+}
+
+.vs-ask__launcher {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .4rem .7rem;
+  font-size: .7rem;
+  font-weight: 600;
+  box-shadow: 0 .1rem .4rem rgba(0, 0, 0, .06);
+}
+
+.vs-ask__launcher svg {
+  color: var(--vs-brand);
+}
+
+.vs-ask__launcher:hover,
+.vs-ask__launcher:focus-visible,
+.vs-ask__question:hover,
+.vs-ask__question:focus-visible {
+  color: var(--vs-brand);
+  border-color: var(--vs-brand);
+  background-color: var(--md-accent-fg-color--transparent);
+  outline: none;
+}
+
+.vs-ask__questions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: .3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(.2rem);
+  transition: opacity .15s, transform .15s, visibility .15s;
+}
+
+.vs-ask__question {
+  max-width: 15rem;
+  padding: .3rem .6rem;
+  line-height: 1.4;
+  font-size: .65rem;
+  text-align: left;
+  background-color: var(--vs-chip-bg);
+  border-color: var(--vs-chip-border);
+}
+
+/* A solid fill behind the translucent chip, so page text never shows
+ * through when the questions float over content. */
+.vs-ask__questions li {
+  background-color: var(--md-default-bg-color);
+  border-radius: .4rem;
+}
+
+@media (hover: hover) {
+  .vs-ask:hover .vs-ask__questions,
+  .vs-ask:focus-within .vs-ask__questions {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+  }
+}
