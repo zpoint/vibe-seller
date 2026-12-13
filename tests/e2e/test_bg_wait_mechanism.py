@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from pathlib import Path
 import re
 import time
@@ -736,6 +737,17 @@ def test_detached_job_without_notice_still_completes(stack):
     _no_reap(stack)
 
 
+#: Cases (c) and (d) are LOCAL-ONLY for now: the review gate requires
+#: 3/3 passing runs per provider before they join the release e2e pass,
+#: and that evidence is not yet collected. Set VIBE_E2E_LOCAL_ONLY=1 to
+#: run them by hand.
+_LOCAL_ONLY = pytest.mark.skipif(
+    not os.environ.get('VIBE_E2E_LOCAL_ONLY'),
+    reason='local-only: not yet 3/3 across providers (review gate)',
+)
+
+
+@_LOCAL_ONLY
 def test_hanging_job_is_detected_and_completed(stack):
     """(c) The job wedges (alive, no output): detected, killed, rerun.
 
@@ -769,6 +781,7 @@ def test_hanging_job_is_detected_and_completed(stack):
     _no_reap(stack)
 
 
+@_LOCAL_ONLY
 def test_bad_output_is_not_shipped_as_success(stack):
     """(d) The job "succeeds" but three rows are corrupted.
 
