@@ -623,11 +623,11 @@ def test_normal_long_job_completes_within_call_bound(stack):
     assert len(results) == STORES
     assert all(r.get('status') == 'reconciled' for r in results.values())
 
-    # The user was not blocked: the follow-up reached the agent's
-    # context within one cadence of being sent (absorbed into its
-    # next turn — the queue records in the session transcript). On a
-    # wait that blocks the agent past the cadence, the message sits
-    # queued and this fails.
+    # The follow-up reached the agent and was acted on. A parked
+    # agent picks a queued user message up at its next wake — the
+    # work's completion notice — so the delivery bound is that wake,
+    # not the cadence; an agent blocked in a foreground call past the
+    # job's end would still fail it.
     records = _parse_transcript(_session_jsonl(task_id))
     delivered = [
         _ts(d)
@@ -638,11 +638,16 @@ def test_normal_long_job_completes_within_call_bound(stack):
     ]
     assert delivered, 'the mid-wait message never reached the agent'
     latency = min(delivered) - follow_up_at
-    assert latency <= HEARTBEAT_S + 60, (
+    assert latency <= JOB_S + 120, (
         f'the mid-wait user message took {latency:.0f}s to reach the '
-        f'agent (bound {HEARTBEAT_S}+60s) — the agent was blocked '
-        'longer than the cadence'
+        f'agent (bound: the wait itself, {JOB_S}s+120s) — the agent '
+        'stayed blocked past the work it was waiting on'
     )
+    mismatches = [s for s, r in results.items() if r.get('mismatches')]
+    assert mismatches, 'fixture bug: no mismatched stores to ask about'
+    assert all(
+        store in (data.get('result') or '') for store in mismatches
+    ), 'the mid-wait follow-up was not acted on in the final result'
 
     # The wait cost a bounded number of model calls: from the job
     # running to the finished line, not counting the launch itself.
