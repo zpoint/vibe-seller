@@ -34,9 +34,8 @@ PENDING = 'research-agent'
     'cmd',
     [
         'sleep 200; ls report.md',
-        'sleep 30',
-        'cd /tmp && sleep 45 && cat x',
-        'sleep 1m',
+        'sleep 121',
+        'sleep 3m',
         'sleep 0.5h',
     ],
 )
@@ -50,7 +49,9 @@ def test_long_sleep_denied_while_work_pending(cmd):
     'cmd',
     [
         'sleep 20',  # a short poll between page checks
-        'sleep 29.9',
+        'sleep 60',  # a wait at the cadence, not an unbounded sleep
+        'sleep 115',
+        'sleep 2m',  # exactly the cadence: a delay up to it is by design
         'echo "sleep 300"',  # not in command position
         'grep sleep notes.md',
         'until test -f x; do sleep 5; done',
@@ -101,21 +102,24 @@ def test_hook_lets_sleep_through_once_nothing_is_pending():
     assert out.get('permissionDecision') != 'deny'
 
 
-def test_wait_rule_prescribes_bounded_background_wait():
-    """The wait rule names the primitive, its cap and the health check.
+def test_wait_rule_states_cadence_and_judgement_not_a_tool():
+    """The wait rule names the cadence and the judgement, never a tool.
 
     Pins the shipped text the Bash deny and the Stop gate hand every
-    agent: it must prescribe the bounded ``run_in_background`` wait with
-    the heartbeat timeout, and must NOT advise short-step checks — that
-    advice was the polling this rule exists to prevent (measured on real
-    runs: a per-minute model call for the whole duration of a background
-    job). Prompt-snapshot precedent: shipped guidance text is product
-    behaviour.
+    agent: it renders the configured cadence, tells the agent to judge
+    real progress from evidence, and neither names a mechanism (the
+    agent picks whatever its runtime offers) nor advises short-step
+    checks — that advice was the polling this rule exists to prevent
+    (measured on real runs: a per-minute model call for the whole
+    duration of a background job). Prompt-snapshot precedent: shipped
+    guidance text is product behaviour.
     """
-    assert 'run_in_background: true' in WAIT_FOR_BACKGROUND
-    assert str(HEARTBEAT_TIMEOUT_MS) in WAIT_FOR_BACKGROUND
-    assert 'heartbeat' in WAIT_FOR_BACKGROUND
+    assert str(HEARTBEAT_TIMEOUT_MS // 1000) in WAIT_FOR_BACKGROUND
+    assert 'never spend a model call every few seconds' in WAIT_FOR_BACKGROUND
+    assert 'its return IS the wait' in WAIT_FOR_BACKGROUND
     assert 'short steps' not in WAIT_FOR_BACKGROUND
+    assert 'TaskOutput' not in WAIT_FOR_BACKGROUND
+    assert 'run_in_background' not in WAIT_FOR_BACKGROUND
 
 
 def test_heartbeat_default_and_test_override(monkeypatch):
@@ -126,7 +130,7 @@ def test_heartbeat_default_and_test_override(monkeypatch):
     reloaded = importlib.reload(bw)
     try:
         assert reloaded.HEARTBEAT_TIMEOUT_MS == 45000
-        assert '45000' in reloaded.WAIT_FOR_BACKGROUND
+        assert str(45000 // 1000) in reloaded.WAIT_FOR_BACKGROUND
     finally:
         monkeypatch.delenv('VIBE_BG_WAIT_HEARTBEAT_MS')
         importlib.reload(bw)
