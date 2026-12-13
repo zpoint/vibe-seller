@@ -62,8 +62,9 @@ Some marketplaces render in Arabic or Spanish; extract by structure
 ## One run, one wait
 
 A full sweep grinds for tens of minutes, and the loop is not you — it is
-a collector script or `browser-harness` workers. Launch it, arm exactly
-one wait that stays silent until the run ends, and stop. Every poll,
+a collector script or `browser-harness` workers. Launch it, spend
+exactly one call on a wait that blocks until the run ends, and spend no
+other turns on it while it is in flight. Every poll,
 progress peek or intermediate-milestone watcher is a full model turn at
 your whole context size; a run watched that way costs hundreds of turns,
 enough to exhaust a provider's token quota mid-batch and fail sibling

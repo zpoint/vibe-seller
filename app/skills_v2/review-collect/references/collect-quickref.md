@@ -286,7 +286,7 @@ rating and a handful of reviews, not the history.
 
 However the sweep is driven — your own `browser-use` calls, a collector
 script, or the workers above — the run takes minutes to an hour, and
-every model turn spent watching it re-sends your whole context. One run
+every model turn spent watching it re-reads your whole context. One run
 gets exactly **one** wait; spend no turns on it while it is in flight.
 
 - **A leg that fits in ten minutes** (a handful of products): run it in
@@ -294,12 +294,16 @@ gets exactly **one** wait; spend no turns on it while it is in flight.
   tool's maximum timeout, which is exactly why anything longer goes to
   the background instead — and let the script print its own summary:
   one call, one turn.
-- **Anything longer**: launch it in the background, then arm a single
-  watcher for its terminal state and end your turn. The completion
-  notification is the only thing that wakes you. The collector's contract
-  is a log it writes itself, ending in a terminal line (`finished: …`),
-  plus its pid. An example of that contract (adapt the names to your own
-  script — don't copy these filenames):
+- **Anything longer**: launch the collector in the background (it must
+  outlive the Bash timeout), then spend exactly one call on the wait:
+  a single foreground `until` loop that blocks until the terminal line
+  or the collector's death, with `timeout: 600000` and a short sleep
+  inside the loop. If it times out with the run still going, re-arm it
+  once — each re-arm is one turn per ten minutes of waiting, which is
+  the budget. The collector's contract is a log it writes itself,
+  ending in a terminal line (`finished: …`), plus its pid. An example
+  of that contract (adapt the names to your own script — don't copy
+  these filenames):
 
   ```bash
   # example: your script writes progress to its log; "finished:" ends it
@@ -308,21 +312,27 @@ gets exactly **one** wait; spend no turns on it while it is in flight.
   ```
 
   ```bash
-  # example — Bash, run_in_background: true — the ONLY wait for this run
+  # example — Bash, timeout: 600000 — the ONLY wait for this run
   until grep -q '^finished:' my_collector.log; do
     kill -0 "$(cat my_collector.pid)" 2>/dev/null || { echo "collector process died"; break; }
-    sleep 60
+    sleep 30
   done
   tail -15 my_collector.log
   ```
 
   The `kill -0` arm matters: a collector that crashed or was stopped must
-  end the wait too, or you sleep beside a dead process. A `Monitor` arm
-  works the same way, with the same rule — its command prints nothing
-  until the terminal line, because an event per product or a heartbeat
-  every few minutes is the same mistake as polling, each event a
-  full-context turn. If a 30-minute Monitor arm expires, re-arm it once;
-  don't switch to polling.
+  end the wait too, or you sleep beside a dead process. Do not end your
+  turn while the run is in flight — the runtime's stop gate refuses it
+  (stopping would orphan the watcher and finalize the task around a
+  live collector), and its "wait in short steps" advice is polling by
+  another name; the blocking loop above is the sanctioned single wait.
+  A `run_in_background` watcher or a `Monitor` arm costs the same one
+  call and its completion notice arrives between your tool calls — arm
+  one only when you have real work to fill the time, and its command
+  must print nothing until the terminal line, because an event per
+  product or a heartbeat every few minutes is the same mistake as
+  polling, each event a full-context turn. If a 30-minute Monitor arm
+  expires, re-arm it once; don't switch to polling.
 - **Subagent workers** already notify you when each returns its result —
   that is the wait. Don't also watch their output files.
 
