@@ -240,7 +240,9 @@ def parked_user_text(client: httpx.Client, task_id: str, task: dict) -> str:
                 str(q.get(k) or '') for k in ('header', 'question')
             )
             for opt in q.get('options') or []:
-                text += ' ' + str(opt.get('label') or opt if isinstance(opt, dict) else opt)
+                text += ' ' + str(
+                    opt.get('label') or opt if isinstance(opt, dict) else opt
+                )
     return text.strip()
 
 
