@@ -53,11 +53,7 @@ import json
 import logging
 import time
 
-from app.ai.claude_backend_turn_hold import (
-    REDRIVE_INSTRUCTION,
-    _TurnHoldMixin,
-    open_work_banner,
-)
+from app.ai.claude_backend_turn_hold import _TurnHoldMixin
 from app.env_options import Options
 from app.errors import is_credential_error_result
 from app.telemetry_tasks import accumulate_run_usage
@@ -219,15 +215,25 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
                 await self._force_kill()
             return
         idle = now - self._last_activity_at
-        # 2. Hard idle: total stream silence overrides hold/async holds
-        #    (a live subagent streams events through the parent; this
-        #    long with nothing at all means the work is dead). Pending
-        #    AskUserQuestion still blocks — that idle is legitimate.
+        # 2. Hard idle: total stream silence overrides the
+        #    no-accepted-result hold (this long with nothing at all
+        #    means nothing is coming). Pending AskUserQuestion still
+        #    blocks — that idle is legitimate. Tracked background
+        #    work does NOT: a background shell job is silent for its
+        #    whole run (a live subagent streams events through the
+        #    parent; a Bash task does not), so closing here would
+        #    finalize the task around a live job — the parked session
+        #    stays parked, bounded by the work's own timeout, which
+        #    stops it and notifies. Detached work the CLI cannot see
+        #    is not tracked; for that the agent's own watcher is the
+        #    wake, and silence past this bound ends the turn as
+        #    before.
         hard = Options.TURN_HARD_IDLE_S.get_float()
         if (
             hard > 0
             and idle >= hard
             and not self._pending_questions
+            and not self._async_agents
             and not (self.mode == 'plan_then_execute' and not self._executing)
         ):
             await self._close_stdin(f'hard_idle_{int(idle)}s')
@@ -397,28 +403,25 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
                 await self.send_user_message(EMPTY_TURN_CONTINUE)
                 return
             hold_reason = self._async_agents_pending_reason()
-            if hold_reason and not self._hold_exhausted():
-                self._note_hold_redrive()
-                await self._emit_message(
-                    'agent_event',
-                    json.dumps({
-                        'event': 'open_work_redrive',
-                        'iter': self._hold_redrive_count,
-                    }),
-                )
-                await self.send_user_message(REDRIVE_INSTRUCTION + hold_reason)
-                return
             if hold_reason:
-                self._note_hold_failed_open()
+                # PARK, don't redrive. The Stop gate already refused
+                # the first stop of this wait with the wait rule (one
+                # round, like every gate); re-driving here on every
+                # turn end built the stop→deny→text→stop loop that
+                # rule exists to prevent. The premature result is
+                # still intercepted — it never becomes a result card,
+                # stdin stays open so the pending work's approvals
+                # keep flowing — and the quiescence watchdog is the
+                # single owner of "parked with background work": it
+                # holds the session until the work's completion
+                # notice (or its own timeout, which stops it and
+                # notifies) wakes the agent. No instruction is
+                # injected; nothing is spent from the hold budget.
                 await self._emit_message(
                     'agent_event',
-                    json.dumps({
-                        'event': 'open_work_failed_open',
-                        'iter': self._hold_redrive_count,
-                        'budget': self._hold_budget_note(),
-                    }),
+                    json.dumps({'event': 'open_work_parked'}),
                 )
-                text = open_work_banner(hold_reason) + (text or '')
+                return
         if event.get('subtype') == 'success' and not is_error:
             self._agent_success = True
         # A result message is the "turn ended" signal downstream

@@ -90,11 +90,12 @@ class _SubagentMixin:
         return (
             f'{len(pending)} background task(s) you launched this turn '
             f'are still running ({ids}) — async subagents and/or '
-            'backgrounded shell commands. A turn must not end while they '
-            "run: once you stop, a subagent's remaining tool calls are "
-            'denied and a background command is orphaned, so any "it will '
-            'report later" claim would be false. Wait for each one to '
-            'finish and incorporate its result before finishing. '
+            'backgrounded shell commands. This refusal is the only one: '
+            'after it you may end your turn and park — the session stays '
+            "open, and each task's completion notice (or its own "
+            'timeout, which stops it and notifies) wakes you to '
+            'incorporate the result. Never claim the work is finished '
+            'while it still runs. '
             f'{WAIT_FOR_BACKGROUND} If one is no longer needed, tell the '
             'user what you launched and why you are abandoning it, and '
             'stop it (TaskStop) before finishing.'

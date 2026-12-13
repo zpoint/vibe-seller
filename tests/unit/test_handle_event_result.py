@@ -438,14 +438,15 @@ class TestAQuestionAboutAnAdTaskEndsTheTurn:
         assert ('result', 'The report is at store-data/acme/ads/...') in emitted
 
 
-class TestTurnHoldRedrive:
+class TestTurnHoldParks:
     """A result while the turn's own work is still open (here: an async
-    subagent still running) must NOT end the turn: keep
-    the control channel open and re-drive the agent instead of closing
-    stdin (which would silently deny the tool calls that finish it). See
-    app/ai/claude_backend_stream result branch."""
+    subagent still running) must NOT end the turn: keep the control
+    channel open and PARK — no instruction is injected, no budget is
+    spent — until the work's completion notice wakes the agent. Closing
+    stdin would silently deny the tool calls that finish it. See the
+    result branch in app/ai/claude_backend_turns."""
 
-    async def test_unsatisfied_hold_redrives_instead_of_emitting(self):
+    async def test_unsatisfied_hold_parks_instead_of_emitting(self):
         session = _make_session('auto')
         session.task_dir = '/tmp/fake-task'
         emitted: list[tuple[str, str]] = []
@@ -474,17 +475,23 @@ class TestTurnHoldRedrive:
         # The placeholder result was NOT finalized as the turn's result.
         assert session._turn_result_seen is False
         assert session._result_text == ''
-        # The agent was re-driven with the gate's deny reason.
-        assert len(sent) == 1
-        assert 'background subagent still running' in sent[0]
-        assert session._hold_redrive_count == 1
-        # A structured re-drive marker was emitted (not the result card).
-        assert any(r == 'agent_event' for r, _ in emitted)
+        # Parked: NOTHING was injected (the wake is the work's own
+        # completion notice), and no hold budget was spent.
+        assert sent == []
+        assert session._hold_redrive_count == 0
+        # A structured park marker was emitted (not the result card).
+        assert any(
+            r == 'agent_event' and 'open_work_parked' in c for r, c in emitted
+        )
         assert not any(r == 'result' for r, _ in emitted)
 
-    async def test_redrive_is_bounded(self):
-        """After TURN_HOLD_MAX re-drives, the turn is allowed to end
-        so unsatisfiable open work cannot wedge the session forever."""
+    async def test_park_is_not_bounded_by_the_hold_budget(self):
+        """The wedge bound is no longer the hold budget: a parked turn
+        waits for the work's own completion (its timeout stops it and
+        notifies), not for a redrive budget to run out. Even with the
+        budget fully spent, a result under open work still parks — the
+        turn must never end, banner or not, while the work is live.
+        """
         session = _make_session('auto')
         session.task_dir = '/tmp/fake-task'
         for _ in range(TURN_HOLD_MAX):
@@ -507,31 +514,20 @@ class TestTurnHoldRedrive:
                 'result': 'Final answer',
             })
 
-        # Bound hit → the turn still ends (no wedge), but the result is
-        # banner-marked so open work is never mistaken for finished work.
-        roles = [r for r, _ in emitted]
-        assert roles == ['agent_event', 'result']
-        # The fail-open is on the record. It was diagnosed once from a
-        # single log line; a transcript event is what makes the next
-        # post-mortem possible without server logs.
-        assert 'open_work_failed_open' in emitted[0][1]
-        content = emitted[1][1]
-        assert content.endswith('Final answer')
-        assert 'Ended with open work' in content and 'still gaps' in content
-        assert session._turn_result_seen is True
-        # …and the turn is now TERMINAL. See
-        # test_failed_open_turn_stops_waiting_on_async_work.
-        assert session._hold_failed_open is True
+        # Still parked — no result card, no banner, no fail-open.
+        assert not any(r == 'result' for r, _ in emitted)
+        assert any(
+            r == 'agent_event' and 'open_work_parked' in c for r, c in emitted
+        )
+        assert session._turn_result_seen is False
+        assert session._hold_failed_open is False
 
-    async def test_the_clock_can_exhaust_the_budget_before_the_attempts(self):
-        """A gate may run out of TIME with attempts to spare.
-
-        The defect: five attempts at 100-150s/turn outlast any deadline
-        a caller holds a run open for, so the gate spent the whole clock
-        and the run was killed holding a finished result. One re-drive
-        has happened here — four attempts left — but the evidence says
-        the next turn cannot fit, so the gate fails open now, while
-        there is still time to land COMPLETED.
+    async def test_clock_pressure_does_not_end_a_parked_turn(self):
+        """The hold clock no longer ends the turn: park waits for the
+        work's own completion, however long the wait has already been.
+        (The old fail-open — spend the clock, land COMPLETED with a
+        banner — shipped results around live work; the work's own
+        timeout is the bound now.)
         """
         session = _make_session('auto')
         session.task_dir = '/tmp/fake-task'
@@ -562,12 +558,12 @@ class TestTurnHoldRedrive:
                 'result': 'Final answer',
             })
 
-        assert session._hold_redrive_count < TURN_HOLD_MAX, (
-            'attempts were NOT the binding constraint — that is the point'
+        assert sent == [], 'no instruction was injected'
+        assert session._hold_failed_open is False
+        assert session._turn_result_seen is False
+        assert any(
+            r == 'agent_event' and 'open_work_parked' in c for r, c in emitted
         )
-        assert sent == [], 'no further re-drive was issued'
-        assert session._hold_failed_open is True
-        assert 'Ended with open work' in emitted[-1][1]
 
     async def test_satisfied_gate_ends_turn_normally(self):
         """Gate satisfied (helpers return None) → result finalizes."""
@@ -725,7 +721,7 @@ class TestAsyncAgentTurnHold:
             },
         ]
 
-    async def test_result_with_running_async_agent_redrives(self):
+    async def test_result_with_running_async_agent_parks(self):
         session = _make_session('auto')
         session.task_dir = '/tmp/fake-task'
         emitted, sent = [], []
@@ -748,8 +744,11 @@ class TestAsyncAgentTurnHold:
             })
 
         assert session._turn_result_seen is False
-        assert len(sent) == 1 and 'still running' in sent[0]
-        assert session._hold_redrive_count == 1
+        assert sent == [], 'park injects nothing'
+        assert session._hold_redrive_count == 0
+        assert any(
+            r == 'agent_event' and 'open_work_parked' in c for r, c in emitted
+        )
 
     async def test_sync_spawn_does_not_hold_turn(self):
         # A sync Task tool blocks the main agent; its tool_result is the
