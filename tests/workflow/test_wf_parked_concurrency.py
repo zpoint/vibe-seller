@@ -33,9 +33,7 @@ async def _states():
     from app.database import async_session  # noqa: PLC0415
 
     async with async_session() as db:
-        rows = (
-            await db.execute(select(Task.id, Task.status))
-        ).fetchall()
+        rows = (await db.execute(select(Task.id, Task.status))).fetchall()
         return {row[0]: row[1] for row in rows}
 
 
@@ -71,9 +69,7 @@ class TestParkedSlotAccounting:
 
             await asyncio.sleep(0.3)
             states = await _states()
-            running = [
-                t for t, s in states.items() if s == 'running'
-            ]
+            running = [t for t, s in states.items() if s == 'running']
             assert len(running) == 1, (
                 f'one slot means one running task — got {running}'
             )
@@ -110,9 +106,7 @@ class TestParkedSlotAccounting:
             second = await _create(admin_client, 'waiting behind')
             await asyncio.sleep(0.3)
 
-            resp = await admin_client.post(
-                f'/api/tasks/{first}/agent/stop'
-            )
+            resp = await admin_client.post(f'/api/tasks/{first}/agent/stop')
             resp.raise_for_status()
 
             state = None
@@ -148,9 +142,7 @@ class TestParkedSlotAccounting:
         a = await _create(admin_client, 'parked a')
         b = await _create(admin_client, 'parked b')
         await asyncio.sleep(0.4)
-        running = {
-            t for t, s in (await _states()).items() if s == 'running'
-        }
+        running = {t for t, s in (await _states()).items() if s == 'running'}
         assert {a, b} <= running, (
             f'two slots, two parked tasks — both must hold their own '
             f'slot (running: {running})'

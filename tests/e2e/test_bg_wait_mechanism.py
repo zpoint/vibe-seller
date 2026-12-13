@@ -697,12 +697,8 @@ def test_normal_long_job_completes_within_call_bound(stack):
     )
     all_calls = _call_starts(records)
     for i, hb in enumerate(heartbeats):
-        next_hb = (
-            heartbeats[i + 1] if i + 1 < len(heartbeats) else finished_ts
-        )
-        per_wake = [
-            c for c in all_calls if hb < c <= next_hb
-        ]
+        next_hb = heartbeats[i + 1] if i + 1 < len(heartbeats) else finished_ts
+        per_wake = [c for c in all_calls if hb < c <= next_hb]
         assert len(per_wake) <= 3, (
             f'{len(per_wake)} model calls in heartbeat wake {i + 1} '
             '(cap 3) — the agent is over-checking on each wake'
