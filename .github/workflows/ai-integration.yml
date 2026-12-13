@@ -26,13 +26,34 @@ jobs:
       # tree before anything installs or builds from it: the last stable
       # release's pair, or the newest with BUNDLE_FULL_UPGRADE=true.
       # calling release passes its own (scripts/resolve_bundle_pins.py).
+      # The id captures the resolved pair as step outputs.
       - name: Use the bundled claude / Playwright
+        id: bundle-pins
         shell: bash
         env:
           BUNDLE_CLAUDE_VERSION: ${{ vars.BUNDLE_CLAUDE_VERSION }}
           BUNDLE_PLAYWRIGHT_VERSION: ${{ vars.BUNDLE_PLAYWRIGHT_VERSION }}
           BUNDLE_FULL_UPGRADE: ${{ vars.BUNDLE_FULL_UPGRADE }}
         run: uv run --no-project --python 3.11 python scripts/resolve_bundle_pins.py
+
+      # The claude CLI that tests/ai drives (test_claude_backend,
+      # test_stop_failure): the same pinned version the step above
+      # resolved — never a hardcoded one — installed project-local
+      # under ~/.vibe-seller exactly like install.sh's install_claude(),
+      # and put on PATH for this job (the daemon's own resolver also
+      # prefers this copy over any global claude).
+      - name: Install the bundled claude CLI
+        shell: bash
+        env:
+          CLAUDE_VERSION: ${{ steps.bundle-pins.outputs.claude }}
+        run: |
+          if [ -z "$CLAUDE_VERSION" ]; then
+            echo "::error::the bundle-pins step produced no claude version"
+            exit 1
+          fi
+          npm install --prefix "$HOME/.vibe-seller" --no-save \
+            "@anthropic-ai/claude-code@$CLAUDE_VERSION"
+          echo "$HOME/.vibe-seller/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Create virtual environment
         run: uv venv
