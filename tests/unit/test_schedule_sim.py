@@ -64,11 +64,16 @@ MEASURED: dict[str, tuple[int, int]] = {
     ),
     'test_llm_follows_instructions': (13, 0),
     'test_llm_responds': (0, 289),
-    # Phase-1-only observations from the 2026-11-10 h5 run (lower
-    # bounds: the approval + execute phases add on top). 775s =
-    # a completed audit (task 429b2070); 1206s = the phase budget
-    # expiring mid-audit (task 408d6ed3, agent stopped by the test).
-    'test_audit_then_apply_exactly_what_was_approved': (775, 1206),
+    # The split of the old three-phase test: each test measured
+    # alone on a local side server (deepseek, minimax). The audit's
+    # rumination draws run far longer (a 1191s MiniMax draw observed
+    # 2026-12-13) — the poll ceiling, not these figures, is what the
+    # step budget must survive.
+    'test_an_audit_enumerates_every_campaign_and_changes_nothing': (
+        188,
+        201,
+    ),
+    'test_an_approved_change_is_applied_exactly': (142, 176),
     'test_profile_switch_preserves_context_via_history_file': (197, 45),
     'test_profile_switch_retry': (0, 51),
     'test_question_answer_completes': (359, 178),
@@ -98,7 +103,8 @@ RECORDED_MARKERS = {
     'test_llm_responds',
     'test_two_browser_tasks_both_complete',
     'test_question_answer_completes',
-    'test_audit_then_apply_exactly_what_was_approved',
+    'test_an_audit_enumerates_every_campaign_and_changes_nothing',
+    'test_an_approved_change_is_applied_exactly',
     'test_task_installs_directory',
     'test_url_install_lists_as_imported',
     'test_first_catalog_sync_after_upgrade_tidies_without_losing_knowledge',

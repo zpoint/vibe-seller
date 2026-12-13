@@ -490,3 +490,379 @@ def test_the_cli_exit_code_and_output(tmp_path, capsys):
     assert ads_tsv.main(['validate', str(bad)]) == 1
     out = capsys.readouterr().out
     assert 'problem(s)' in out
+
+
+# ── summary: the audit's arithmetic, with provenance ────────────────
+#
+# The numbers an audit decides on come from the script, so the tests
+# pin the three things that make it trustworthy: the threshold
+# parsing PARSES EXACTLY WHAT THE SERVER PARSES (a corpus, pinned
+# equal), every resolved value carries a provenance that names where
+# to change it, and bad input fails loudly instead of inventing.
+
+from app.ai.stop_gates import ad_rules  # noqa: E402
+
+# Notes shapes the corpus runs through: the override forms the server
+# accepts (plain, list item, code span, bold, dash/paren explanation,
+# `=` and space spellings, trailing %) and the mentions it refuses
+# (prose, unseparated trailing words). All wording is generic.
+_NOTES_CORPUS = [
+    '',
+    'acos_no_lower: 20\n',
+    '- cpc_floor_multiplier: 1.0\n',
+    '`scale_roas`: 6 — our own bar\n',
+    '**change_cooldown_days** = 14 (tune monthly)\n',
+    'acos no lower: 30%\n',
+    'reconcile_tolerance=0.2\n',
+    # A mention inside prose is not a standard; unseparated words are
+    # neither. Neither line moves anything.
+    'we once tried noon_reconcile_floor: 0 and it failed\n'
+    'acos_no_lower: 20 or so\n',
+    # Duplicates: the LAST line is the standard since.
+    'acos_no_lower: 20\nacos_no_lower: 30\n',
+    'margin: 40 — the owner said so\n',
+    '# a heading\n\nacos_no_lower: 18\n- margin: 35\n',
+]
+
+
+@pytest.mark.parametrize('notes', _NOTES_CORPUS)
+def test_threshold_parsing_matches_the_server(notes):
+    """Every rule key resolves to the same value the server's checks
+    would resolve — the script and the server must never disagree."""
+    got = ads_tsv.resolve_thresholds(Path('stores/x/notes.md'), notes, [])
+    server = ad_rules.resolve_rules(notes)
+    for key, value in server.items():
+        assert got[key][0] == value, (key, notes)
+    # margin is the script's own row, absent from the server's rules.
+    assert got['margin'][0] == (
+        35.0
+        if '- margin: 35' in notes
+        else 40.0
+        if 'margin: 40' in notes
+        else 25.0
+    )
+
+
+def test_the_rule_defaults_match_the_server():
+    for key, value in ad_rules.DEFAULT_RULES.items():
+        assert ads_tsv.THRESHOLDS[key] == value, key
+
+
+def _summary_dir(tmp_path, *, targets=None, campaigns=None, terms=None):
+    """A task dir with the three drilled tables (contract-shaped)."""
+    campaigns = (
+        campaigns
+        if campaigns is not None
+        else [
+            {
+                'platform': 'amazon',
+                'country': 'US',
+                'campaign_id': 'A1234567',
+                'name': 'widget-006 manual',
+                'type': 'manual',
+                'state': 'live',
+                'currency': 'USD',
+                'window_start': '2026-11-07',
+                'window_end': '2026-12-06',
+                'spend': '200.00',
+                'clicks': '200',
+                'orders': '20',
+                'sales': '600.00',
+                'drill_status': 'drilled',
+                'note': '',
+            }
+        ]
+    )
+    targets = (
+        targets
+        if targets is not None
+        else [
+            {
+                'platform': 'amazon',
+                'country': 'US',
+                'campaign_id': 'A1234567',
+                'ad_group': '',
+                'target': 'widget red',
+                'match_type': 'exact',
+                'state': 'enabled',
+                'bid': '1.50',
+                'currency': 'USD',
+                'clicks': '100',
+                'spend': '120.00',
+                'orders': '12',
+                'sales': '360.00',
+                'acos': '33.33',
+                'roas': '3.00',
+            },
+            {
+                'platform': 'amazon',
+                'country': 'US',
+                'campaign_id': 'A1234567',
+                'ad_group': '',
+                'target': 'widget blue',
+                'match_type': 'exact',
+                'state': 'enabled',
+                'bid': '1.00',
+                'currency': 'USD',
+                'clicks': '100',
+                'spend': '80.00',
+                'orders': '8',
+                'sales': '240.00',
+                'acos': '33.33',
+                'roas': '3.00',
+            },
+        ]
+    )
+    terms = (
+        terms
+        if terms is not None
+        else [
+            {
+                'platform': 'amazon',
+                'country': 'US',
+                'campaign_id': 'A1234567',
+                'ad_group': '',
+                'search_term': 'red widget',
+                'source_target': 'widget red',
+                'match_type': 'exact',
+                'currency': 'USD',
+                'clicks': '100',
+                'spend': '120.00',
+                'orders': '12',
+                'sales': '360.00',
+                'roas': '3.00',
+            },
+            {
+                'platform': 'amazon',
+                'country': 'US',
+                'campaign_id': 'A1234567',
+                'ad_group': '',
+                'search_term': 'blue widget',
+                'source_target': 'widget blue',
+                'match_type': 'exact',
+                'currency': 'USD',
+                'clicks': '100',
+                'spend': '80.00',
+                'orders': '8',
+                'sales': '240.00',
+                'roas': '3.00',
+            },
+        ]
+    )
+    d = tmp_path / 'task'
+    d.mkdir()
+    (d / 'CAMPAIGNS.tsv').write_text(
+        _tsv(ads_tsv.CAMPAIGN_COLUMNS, campaigns), encoding='utf-8'
+    )
+    (d / 'TARGETS.tsv').write_text(
+        _tsv(ads_tsv.TARGET_COLUMNS, targets), encoding='utf-8'
+    )
+    (d / 'SEARCH_TERMS.tsv').write_text(
+        _tsv(ads_tsv.TERM_COLUMNS, terms), encoding='utf-8'
+    )
+    return d
+
+
+def test_defaults_when_notes_lack_a_key(tmp_path):
+    d = _summary_dir(tmp_path)
+    lines, ok = ads_tsv.summary(None, [], cwd=d)
+    assert ok
+    assert 'acos_no_lower = 25  [default]' in '\n'.join(lines)
+    assert 'margin = 25  [default]' in '\n'.join(lines)
+
+
+def test_a_notes_override_carries_its_line(tmp_path):
+    d = _summary_dir(tmp_path)
+    notes = tmp_path / 'notes.md'
+    notes.write_text(
+        '# store notes\n\nacos_no_lower: 20\n- margin: 40 — the owner '
+        'said so\n',
+        encoding='utf-8',
+    )
+    lines, ok = ads_tsv.summary(notes, [], cwd=d)
+    assert ok
+    text = '\n'.join(lines)
+    assert 'acos_no_lower = 20  [notes line ' in text
+    assert 'margin = 40  [notes line ' in text
+    assert ':3]' in text and ':4]' in text  # the real line numbers
+
+
+def test_a_deleted_line_falls_back_to_the_default(tmp_path):
+    """The override line removed → the default returns, provenance and
+    all — a store dropping its own standard must not keep the number."""
+    d = _summary_dir(tmp_path)
+    notes = tmp_path / 'notes.md'
+    notes.write_text('acos_no_lower: 20\n', encoding='utf-8')
+    _, ok1 = ads_tsv.summary(notes, [], cwd=d)
+    assert ok1
+    notes.write_text('nothing about ads here\n', encoding='utf-8')
+    lines, ok2 = ads_tsv.summary(notes, [], cwd=d)
+    assert ok2
+    assert 'acos_no_lower = 25  [default]' in '\n'.join(lines)
+
+
+def test_a_task_value_beats_the_notes(tmp_path):
+    d = _summary_dir(tmp_path)
+    notes = tmp_path / 'notes.md'
+    notes.write_text('margin: 40\n', encoding='utf-8')
+    lines, ok = ads_tsv.summary(
+        notes, [('margin', 50.0, 'the user said 50% this run')], cwd=d
+    )
+    assert ok
+    text = '\n'.join(lines)
+    assert 'margin = 50  [this task (the user said 50% this run)]' in text
+    assert 'break-even ACOS = margin = 50%' in text
+
+
+def test_a_missing_table_fails_loudly(tmp_path):
+    d = _summary_dir(tmp_path)
+    (d / 'SEARCH_TERMS.tsv').unlink()
+    lines, ok = ads_tsv.summary(None, [], cwd=d)
+    assert not ok
+    assert 'missing: SEARCH_TERMS.tsv' in '\n'.join(lines)
+
+
+def test_a_bad_cell_fails_naming_file_line_and_column(tmp_path):
+    d = _summary_dir(tmp_path)
+    targets = _tsv(
+        ads_tsv.TARGET_COLUMNS,
+        [
+            {
+                'platform': 'amazon',
+                'country': 'US',
+                'campaign_id': 'A1234567',
+                'ad_group': '',
+                'target': 'widget red',
+                'match_type': 'exact',
+                'state': 'enabled',
+                'bid': '1.50',
+                'currency': 'USD',
+                'clicks': 'SAR 100',
+                'spend': '120.00',
+                'orders': '12',
+                'sales': '360.00',
+                'acos': '',
+                'roas': '',
+            }
+        ],
+    )
+    (d / 'TARGETS.tsv').write_text(targets, encoding='utf-8')
+    lines, ok = ads_tsv.summary(None, [], cwd=d)
+    assert not ok
+    text = '\n'.join(lines)
+    assert 'TARGETS.tsv:2' in text and 'clicks' in text
+
+
+def test_the_arithmetic_and_the_bid_floor(tmp_path):
+    d = _summary_dir(tmp_path)
+    lines, ok = ads_tsv.summary(None, [], cwd=d)
+    assert ok
+    text = '\n'.join(lines)
+    assert 'AOV (sales/orders): 30.00' in text
+    # widget red: ACOS 120/360, ROAS 3, CPC 1.20, floor 1.32
+    assert '\t33.3\t3.00\t1.20\t1.32' in text
+    # widget blue: CPC 0.80, floor 0.88
+    assert '\t0.80\t0.88' in text
+
+
+def test_a_row_with_spend_and_no_clicks_has_no_floor(tmp_path):
+    d = _summary_dir(
+        tmp_path,
+        targets=[
+            {
+                'platform': 'amazon',
+                'country': 'US',
+                'campaign_id': 'A1234567',
+                'ad_group': '',
+                'target': 'widget red',
+                'match_type': 'exact',
+                'state': 'enabled',
+                'bid': '1.50',
+                'currency': 'USD',
+                'clicks': '',
+                'spend': '120.00',
+                'orders': '12',
+                'sales': '360.00',
+                'acos': '',
+                'roas': '',
+            }
+        ],
+    )
+    lines, ok = ads_tsv.summary(None, [], cwd=d)
+    assert ok
+    text = '\n'.join(lines)
+    assert 'spend but no clicks — no CPC, so no bid floor' in text
+
+
+def test_reconciliation_verdicts(tmp_path):
+    # Terms cover half the targeting spend — below the 0.85 floor.
+    d = _summary_dir(
+        tmp_path,
+        terms=[
+            {
+                'platform': 'amazon',
+                'country': 'US',
+                'campaign_id': 'A1234567',
+                'ad_group': '',
+                'search_term': 'red widget',
+                'source_target': 'widget red',
+                'match_type': 'exact',
+                'currency': 'USD',
+                'clicks': '50',
+                'spend': '100.00',
+                'orders': '6',
+                'sales': '180.00',
+                'roas': '1.80',
+            }
+        ],
+    )
+    lines, ok = ads_tsv.summary(None, [], cwd=d)
+    assert ok  # out-of-range is REPORTED, not fatal: it is a finding
+    text = '\n'.join(lines)
+    assert 'x0.50' in text and 'OUT OF RANGE' in text
+
+
+def test_a_campaign_spend_disagreement_is_reported(tmp_path):
+    campaigns = [
+        {
+            'platform': 'amazon',
+            'country': 'US',
+            'campaign_id': 'A1234567',
+            'name': 'widget-006 manual',
+            'type': 'manual',
+            'state': 'live',
+            'currency': 'USD',
+            'window_start': '2026-11-07',
+            'window_end': '2026-12-06',
+            'spend': '500.00',
+            'clicks': '200',
+            'orders': '20',
+            'sales': '600.00',
+            'drill_status': 'drilled',
+            'note': '',
+        }
+    ]
+    d = _summary_dir(tmp_path, campaigns=campaigns)
+    lines, ok = ads_tsv.summary(None, [], cwd=d)
+    assert ok
+    assert 'DISAGREES' in '\n'.join(lines)
+
+
+def test_the_cli_summary_and_exit_codes(tmp_path, capsys, monkeypatch):
+    d = _summary_dir(tmp_path)
+    monkeypatch.chdir(d)
+    rc = ads_tsv.main([
+        'summary',
+        '--set',
+        'margin=40',
+        '--because',
+        'user said 40%',
+    ])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert 'margin = 40  [this task (user said 40%)]' in out
+    assert 'break-even ACOS = margin = 40%' in out
+    (d / 'TARGETS.tsv').unlink()
+    rc = ads_tsv.main(['summary'])
+    assert rc == 1
+    assert 'missing: TARGETS.tsv' in capsys.readouterr().out

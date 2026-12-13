@@ -35,11 +35,14 @@ order it needs them:
 | report written, TSVs checked | `vibe_seller_set_task_result(result_file=...)` |
 
 Before submitting, check every TSV you wrote in one round instead of
-re-reading them by hand:
+re-reading them by hand, and get the audit's arithmetic from the
+summary rather than re-deriving it:
 
 ```bash
 python3 .claude/skills/amazon-ads/scripts/ads_tsv.py validate \
   CAMPAIGNS.tsv TARGETS.tsv SEARCH_TERMS.tsv CHANGES.tsv
+python3 .claude/skills/amazon-ads/scripts/ads_tsv.py summary \
+  [--set margin=40 --because "the user's words for this task"]
 ```
 
 1. [Declare, then read the menu](#1-declare-then-read-the-menu)
@@ -198,7 +201,38 @@ held, with the date in its `reason`.
 
 ## 5. Decide → CHANGES.tsv
 
-Apply [`tuning-recommendation-format.md`](tuning-recommendation-format.md)
+**The arithmetic is the script's; the judgment and the numbers you
+report are yours.** After drilling and the sync, run the summary —
+it prints the window, store totals, AOV, each row's ACOS / ROAS / CPC
+with its minimum bid, the reconciliation ratios, and the resolved
+thresholds, so step 5 works from printed numbers instead of
+re-deriving them by hand:
+
+```bash
+python3 .claude/skills/amazon-ads/scripts/ads_tsv.py summary \
+  [--set margin=40 --because "the user's own words"]
+```
+
+A value the user stated for THIS task goes in with `--set`, carrying
+their words. Save the summary's output beside the TSVs as
+`SUMMARY.txt` — every number in the report then has an artifact to
+answer from. Every threshold and the margin in the output carries
+where it came from — a default, a line in the store's notes, or this
+task. When the user questions a number, answer from that provenance
+and offer to change it where it lives: for this task only, or — when
+they state it as their standard — as a `key: value` line in
+`stores/<slug>/notes.md` through the workspace file tools
+([`data-contract.md`](data-contract.md) § Store rules).
+
+If the summary fails or its output contradicts the data, find out why
+before using it: re-read the input it names, or fix the script for
+this run and record what was wrong in `knowledge/skills/amazon-ads.md`
+— the shipped skill tree is read-only, and that correction file is
+where this install records corrections to it (the system context
+names the ones that exist). Never paper over a failing script with
+hand-computed numbers.
+
+Then apply [`tuning-recommendation-format.md`](tuning-recommendation-format.md)
 to every drilled row, using the store's thresholds
 ([`tuning-thresholds.md`](tuning-thresholds.md), overrides in
 `stores/<slug>/notes.md`) and what the user said for this task (a

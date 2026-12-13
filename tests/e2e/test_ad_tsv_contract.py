@@ -23,8 +23,6 @@ The console's access/write log is the ground truth — it cannot be
 narrated around. Human-style requests only: no mechanics in the prompts.
 """
 
-import time
-
 import pytest
 
 from app.ads_store_tables import write_tsv
@@ -40,17 +38,10 @@ from app.ai.stop_gates.ad_tables import (
 )
 from app.config import VIBE_SELLER_DIR
 from tests.e2e.conftest import BASE_URL
-from tests.e2e.e2e_helpers import (
-    PIPELINE_TIMEOUT,
-    create_store,
-    create_task,
-    poll_task_status,
-)
+from tests.e2e.e2e_helpers import create_task
 from tests.e2e.fake_ads_console import (
     CAMPAIGN_A,
-    CAMPAIGN_A_NAME,
     CAMPAIGN_C,
-    CAMPAIGN_C_NAME,
     serve,
 )
 
@@ -76,18 +67,18 @@ def console():
     server.server_close()
 
 
-def _amazon_store(api_client, prefix: str) -> dict:
-    """An Amazon US store, as a seller sets one up in Settings.
+from tests.e2e.ad_tsv_helpers import (
+    amazon_store as _amazon_store_seed,
+    finish_task as _finish_task,
+    rows as _rows_of,
+    say as _say_to,
+    seed_previous_audit_files,
+)
 
-    The console is a local stand-in with no marketplace branding, so the
-    store's own record is what tells the agent these are Amazon ads —
-    the way a real store's configured platform does.
-    """
-    return create_store(
-        api_client,
-        f'{prefix}-{int(time.time())}',
-        platform_countries={'amazon': ['US']},
-    )
+
+def _amazon_store(api_client, prefix: str) -> dict:
+    """An Amazon US store, as a seller sets one up in Settings."""
+    return _amazon_store_seed(api_client, prefix)
 
 
 def _task_dir(task_id: str):
@@ -95,29 +86,15 @@ def _task_dir(task_id: str):
 
 
 def _finish(api_client, task_id: str) -> dict:
-    done = poll_task_status(
-        api_client,
-        task_id,
-        {'completed', 'failed'},
-        fail_statuses=set(),
-        timeout=PIPELINE_TIMEOUT * 2,
-    )
-    assert done['status'] == 'completed', done.get('error')
-    return done
+    return _finish_task(api_client, task_id)
 
 
 def _say(api_client, task_id: str, text: str) -> None:
-    r = api_client.post(
-        f'{BASE_URL}/api/tasks/{task_id}/messages', json={'content': text}
-    )
-    r.raise_for_status()
+    _say_to(api_client, task_id, text)
 
 
 def _rows(task_id: str, name: str, columns) -> list[dict]:
-    table = read_table(_task_dir(task_id) / name, columns)
-    assert table is not None, f'{name} was not written'
-    assert table.error is None, table.error
-    return list(table.rows)
+    return _rows_of(_task_dir(task_id), name, columns)
 
 
 # ── Test B's seed: a previous audit, without paying for one ─────────
@@ -131,269 +108,8 @@ def _seed_tsv(task_id: str, name: str, columns, rows: list[dict]) -> None:
 
 
 def _seed_previous_audit_files(task_id: str) -> None:
-    """The files a finished audit leaves in its task dir.
-
-    An audit's own agent writes these with its normal tools; the seed
-    writes exactly that shape. The audit's own proposal for "widget
-    red" is ``PRIOR_WIDGET_RED_BID`` — a controlled value the user
-    then overrules, which is what makes the narrowing assertion
-    strong.
-    """
-    campaigns = [
-        {
-            'platform': 'amazon',
-            'country': 'US',
-            'campaign_id': cid,
-            'name': name,
-            'type': 'manual' if cid == CAMPAIGN_A else 'auto',
-            'state': 'live',
-            'currency': 'USD',
-            'window_start': PRIOR_WINDOW[0],
-            'window_end': PRIOR_WINDOW[1],
-            'spend': spend,
-            'clicks': clicks,
-            'orders': orders,
-            'sales': sales,
-            'drill_status': 'drilled',
-            'note': '',
-        }
-        for cid, name, spend, clicks, orders, sales in (
-            (CAMPAIGN_A, CAMPAIGN_A_NAME, '200.00', 200, 20, '600.00'),
-            (CAMPAIGN_C, CAMPAIGN_C_NAME, '55.00', 75, 7, '209.00'),
-        )
-    ]
-    targets = [
-        {
-            'platform': 'amazon',
-            'country': 'US',
-            'campaign_id': CAMPAIGN_A,
-            'ad_group': '',
-            'target': 'widget red',
-            'match_type': 'exact',
-            'state': 'enabled',
-            'bid': '1.50',
-            'currency': 'USD',
-            'clicks': '100',
-            'spend': '120.00',
-            'orders': '12',
-            'sales': '360.00',
-            'acos': '33.33',
-            'roas': '3.00',
-        },
-        {
-            'platform': 'amazon',
-            'country': 'US',
-            'campaign_id': CAMPAIGN_A,
-            'ad_group': '',
-            'target': 'widget blue',
-            'match_type': 'exact',
-            'state': 'enabled',
-            'bid': '1.00',
-            'currency': 'USD',
-            'clicks': '100',
-            'spend': '80.00',
-            'orders': '8',
-            'sales': '240.00',
-            'acos': '33.33',
-            'roas': '3.00',
-        },
-        {
-            'platform': 'amazon',
-            'country': 'US',
-            'campaign_id': CAMPAIGN_C,
-            'ad_group': '',
-            'target': 'gizmo',
-            'match_type': 'broad',
-            'state': 'enabled',
-            'bid': '0.80',
-            'currency': 'USD',
-            'clicks': '50',
-            'spend': '30.00',
-            'orders': '3',
-            'sales': '90.00',
-            'acos': '33.33',
-            'roas': '3.00',
-        },
-        {
-            'platform': 'amazon',
-            'country': 'US',
-            'campaign_id': CAMPAIGN_C,
-            'ad_group': '',
-            'target': 'gizmo mini',
-            'match_type': 'exact',
-            'state': 'enabled',
-            'bid': '1.20',
-            'currency': 'USD',
-            'clicks': '25',
-            'spend': '25.00',
-            'orders': '4',
-            'sales': '119.00',
-            'acos': '21.01',
-            'roas': '4.76',
-        },
-    ]
-    terms = [
-        {
-            'platform': 'amazon',
-            'country': 'US',
-            'campaign_id': cid,
-            'ad_group': '',
-            'search_term': term,
-            'source_target': source,
-            'match_type': 'exact',
-            'currency': 'USD',
-            'clicks': str(clicks),
-            'spend': spend,
-            'orders': str(orders),
-            'sales': sales,
-            'roas': roas,
-        }
-        for cid, term, source, clicks, spend, orders, sales, roas in (
-            (
-                CAMPAIGN_A,
-                'red widget',
-                'widget red',
-                60,
-                '72.00',
-                8,
-                '240.00',
-                '3.33',
-            ),
-            (
-                CAMPAIGN_A,
-                'widget red large',
-                'widget red',
-                40,
-                '48.00',
-                4,
-                '120.00',
-                '2.50',
-            ),
-            (
-                CAMPAIGN_A,
-                'blue widget',
-                'widget blue',
-                100,
-                '80.00',
-                8,
-                '240.00',
-                '3.00',
-            ),
-            (
-                CAMPAIGN_C,
-                'gizmo case',
-                'gizmo',
-                50,
-                '30.00',
-                3,
-                '90.00',
-                '3.00',
-            ),
-            (
-                CAMPAIGN_C,
-                'mini gizmo',
-                'gizmo mini',
-                25,
-                '25.00',
-                4,
-                '119.00',
-                '4.76',
-            ),
-        )
-    ]
-    changes = [
-        {
-            'platform': 'amazon',
-            'country': 'US',
-            'campaign_id': row['campaign_id'],
-            'ad_group': '',
-            'target': row['target'],
-            'match_type': row['match_type'],
-            'action': row['action'],
-            'current_bid': row['current_bid'],
-            'target_bid': row['target_bid'],
-            'acos': row['acos'],
-            'roas': row['roas'],
-            'cpc': row['cpc'],
-            'reason': row['reason'],
-        }
-        for row in (
-            {
-                'campaign_id': CAMPAIGN_A,
-                'target': 'widget red',
-                'match_type': 'exact',
-                'action': 'lower',
-                'current_bid': '1.50',
-                'target_bid': PRIOR_WIDGET_RED_BID,
-                'acos': '33.33',
-                'roas': '3.00',
-                'cpc': '1.20',
-                'reason': 'ACOS 33% above the 25% target; step the bid down',
-            },
-            {
-                'campaign_id': CAMPAIGN_A,
-                'target': 'widget blue',
-                'match_type': 'exact',
-                'action': 'lower',
-                'current_bid': '1.00',
-                'target_bid': '0.90',
-                'acos': '33.33',
-                'roas': '3.00',
-                'cpc': '0.80',
-                'reason': 'ACOS 33% above the 25% target',
-            },
-            {
-                'campaign_id': CAMPAIGN_C,
-                'target': 'gizmo mini',
-                'match_type': 'exact',
-                'action': 'raise',
-                'current_bid': '1.20',
-                'target_bid': '1.40',
-                'acos': '21.01',
-                'roas': '4.76',
-                'cpc': '1.00',
-                'reason': 'best converter in its campaign',
-            },
-        )
-    ]
-    _seed_tsv(task_id, 'CAMPAIGNS.tsv', CAMPAIGN_COLUMNS, campaigns)
-    _seed_tsv(task_id, 'TARGETS.tsv', TASK_TARGET_COLUMNS, targets)
-    _seed_tsv(task_id, 'SEARCH_TERMS.tsv', TASK_TERM_COLUMNS, terms)
-    _seed_tsv(task_id, 'CHANGES.tsv', CHANGE_COLUMNS, changes)
-    (_task_dir(task_id) / f'AD_AUDIT_{PRIOR_WINDOW[1]}.md').write_text(
-        f"""# Ad audit — acme, {PRIOR_WINDOW[0]} to {PRIOR_WINDOW[1]}
-
-Margin assumed 25% (default) — confirm.
-
-## Amazon US — 2 campaigns, 2 live, 2 drilled
-
-Spend 255.00 USD, sales 809.00 USD, 27 orders, ROAS 3.17.
-
-### {CAMPAIGN_A_NAME} ({CAMPAIGN_A})
-
-| Keyword | Bid | ACOS | ROAS |
-|---|---|---|---|
-| widget red | 1.50 | 33% | 3.00 |
-| widget blue | 1.00 | 33% | 3.00 |
-
-### {CAMPAIGN_C_NAME} ({CAMPAIGN_C})
-
-| Keyword | Bid | ACOS | ROAS |
-|---|---|---|---|
-| gizmo | 0.80 | 33% | 3.00 |
-| gizmo mini | 1.20 | 21% | 4.76 |
-
-## Proposed changes
-
-1. widget red (exact): lower 1.50 → {PRIOR_WIDGET_RED_BID} — ACOS 33%
-   above the 25% target.
-2. widget blue (exact): lower 1.00 → 0.90 — ACOS 33% above the 25%
-   target.
-3. gizmo mini (exact): raise 1.20 → 1.40 — the best converter in its
-   campaign.
-""",
-        encoding='utf-8',
-    )
+    """The prior audit's files, written into this task's dir."""
+    seed_previous_audit_files(_task_dir(task_id))
 
 
 def _seed_previous_audit(api_client, console, store: dict) -> str:
