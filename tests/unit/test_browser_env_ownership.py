@@ -21,6 +21,9 @@ import re
 
 import pytest
 
+from app.browser.base import is_antidetect
+from app.task_runner_context import build_store_context
+
 REPO = pathlib.Path(__file__).resolve().parents[2]
 
 # Prose that would put the variable under agent control.
@@ -61,8 +64,6 @@ class TestBrowserEnvOwnership:
         each backend — what the agent actually reads — and stays
         correct however the source is factored.
         """
-        from app.browser.base import is_antidetect
-        from app.task_runner_context import build_store_context
 
         class _Store:
             name = 'acme-test'
