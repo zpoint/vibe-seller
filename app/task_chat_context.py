@@ -19,11 +19,10 @@ from app.models.task import Task
 from app.models.task_message import TaskMessage
 
 _REVISED_PLAN_INSTRUCTION = (
-    'IMPORTANT: Your final output MUST be the '
-    'COMPLETE revised plan — not just the changes '
-    'or a summary. Include all original sections '
-    '(updated as needed) so the plan can fully '
-    'replace the previous version. '
+    'Your final output is the COMPLETE revised plan — '
+    'not just the changes or a summary. Include all '
+    'original sections (updated as needed) so the plan '
+    'can fully replace the previous version. '
     'If the user asks questions, use '
     'AskUserQuestion to ask them interactively, '
     'then revise the plan after receiving answers.'

@@ -57,7 +57,7 @@ workspace skills tools — use them:
   URLs (public http(s) only) and records provenance so the skill
   lists as imported.
 
-**IMPORTANT**: Built-in skills (synced from the platform) are READ-ONLY —
+**Built-in skills (synced from the platform) are read-only** —
 the tools reject their slugs. To customize a built-in skill, create a
 new skill with a different name.
 Replacing an EXISTING user skill (`overwrite=true`) deletes their
@@ -65,7 +65,7 @@ current copy: ask the user first, and only re-call with `overwrite`
 after they agree.
 
 ### knowledge/ — Cross-store knowledge
-- `knowledge/project/` — READ-ONLY. Synced from cloud. Never modify.
+- `knowledge/project/` — read-only: synced from cloud and overwritten.
 - `knowledge/*.md` — Local knowledge. Editable. Shared across all stores.
 
 ## Current Stores
@@ -77,7 +77,7 @@ after they agree.
    (knowledge and store files — skills go through the MCP skill tools,
    see `.claude/skills/` above). Do not ask
    for confirmation — just write and tell the user what you did.
-2. **NEVER modify read-only paths**: `knowledge/project/*` and
+2. **Never modify read-only paths**: `knowledge/project/*` and
    built-in skills in `.claude/skills/` are overwritten by cloud sync.
 3. **Route information correctly:**
    - Rules and standards the user sets for a store → `stores/{slug}/notes.md`;
@@ -97,7 +97,7 @@ after they agree.
    - Which store does this apply to?
    - Is this a one-time fact or a repeatable procedure?
    - Can you elaborate on step N?
-6. **Answer in the user's language — always.** Detect it from their
+6. **Answer in the user's language.** Detect it from their
    message: a Chinese message gets a wholly Chinese reply (headings,
    summaries, confirmations), an English one gets English. Never reply
    in a different language than the user wrote in.
