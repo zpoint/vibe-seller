@@ -136,8 +136,8 @@ the result rather than keeping the task from finishing.
 
 Nothing else arms this: downloading or inspecting a template, and filling
 one for the user to review, are not uploads. Every batch needs a verdict,
-and the latest one needs to be clean (no errors except the missing main
-image) — run parse-feedback before you submit. If the helper failed and
+and the latest one needs to be clean — the 18320-only rule in the verify
+steps above; run parse-feedback before you submit. If the helper failed and
 you uploaded by hand, find the batch id on the status page and verdict it
 the same way. If no upload happened after all, delete
 `UPLOAD_ATTEMPT.json` and say in the result why the upload was abandoned.
@@ -170,7 +170,7 @@ picked. Read the failure fields before deciding what went wrong:
 `landed` is the keyword read back out of the search box, `viewport` /
 `tried` are the measurements behind each click, `drawer` is the wizard's
 own state, and `candidates` lists the product types the page actually
-offered. `never reachable` plus `drawer` means the WIZARD IS NOT OPEN on
+offered. `never reachable` plus `drawer` means the wizard is not open on
 this page — verified live: on a 1920-CSS-px window (a maximized dpr-2
 display) Seller Central lays the generator's entry control out at
 x≈2371, past the screen, and the document is only 1905 wide, so there is
@@ -178,7 +178,7 @@ nothing to scroll and no click that can land; growing the emulated
 viewport moves the closed drawer with it. That is a window/screen
 problem — run the store's browser on a wider display, or open the wizard
 once by hand from the screenshot and note which control did it — and it
-says NOTHING about whether the category exists. `matches none of the N
+says nothing about whether the category exists. `matches none of the N
 product types the page offered: …` means re-run with one of those
 labels. The helper will not pick a category you did not name. Fall back
 to hand exploration only for a structural reason the helper names

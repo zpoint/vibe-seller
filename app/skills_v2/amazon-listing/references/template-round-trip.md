@@ -342,55 +342,33 @@ stale or other-marketplace report.
 
 > **"Parent live, children N/A" (e.g. `1/8`) is a content rejection of the
 > children**, not a browser problem (the file uploaded fine). Read the
-> per-child reasons and fix those fields; a brand-new family often needs a
-> second pass (parent first, children on re-upload).
+> per-child reasons and fix those fields; a brand-new family needs the
+> two-pass treatment noted above (parent first, children on re-upload).
 
-**Done = the family is in inventory, not "0 errors".** Verify with
-`bh_listing_status.py` (SKILL.md, helper step 4): each SKU has its ASIN and
-the parent row carries the family's parent ASIN. The feed count
-under-reports — records with errors still create stubs, and later
-re-uploads can complete them. See `verification.md`.
+**Done = the family is in inventory, not "0 errors"** — verify with
+`bh_listing_status.py`; the feed count under-reports.
+[`verification.md`](verification.md) § "Trust inventory, not the feed
+count" owns why.
 
 ### First-upload gotchas (priors, not a checklist)
 
 - **`recommended_browse_nodes`** is a **gated set** per category — a
   guessed id is rejected. Pick one from the template's `Browse data`
   sheet. Put it on **every** row (parent + children).
-- **Enum case is exact** (`apparel_size_system` = `UAE/KSA`, not
-  `uae/ksa`). `fill` canonicalises to the template's casing, but if you
-  hand-edit, match the Valid Values sheet exactly.
-- **Compound attributes arrive as a set.** Apparel Size needs
-  `apparel_size_class` + `apparel_size_system` + `apparel_body_type` +
-  `apparel_height_type` together — a partial set errors 99001/99022.
-- **`8560` on a buyable child ("doesn't match any ASINs … include
-  standard_product_id")** — Amazon won't mint a new ASIN. Decide by
-  whether that child's ASIN already exists:
-  - **Exists** (re-submit, or a prior create left a catalog ASIN — a
-    `delete` removes the SKU/offer, **not** the catalog ASIN): **match**
-    it — `operation: create`, `external_product_id` = the ASIN,
-    `external_product_id_type: asin`. This is what lets a stuck variation
-    child join its family (verified fix).
-  - **Genuinely new, GTIN-exempt brand:** leave `external_product_id`
-    blank + set `brand_name`, and fill the **key defining attributes the
-    report names as missing** (e.g. `material_type`, `pattern_name`) so
-    the ASIN can be minted. The exemption alone is not enough. Exemptions
-    are per brand+category+**marketplace**.
-  Set `update_delete` on every row, children included.
+- **Enum case is exact, compound attributes come as a set** —
+  [`error-priors.md`](error-priors.md) § Required fields and enums owns
+  both (a partial Apparel Size set errors 99001/99022).
+- **`8560` on a buyable child** — Amazon won't mint a new ASIN; the
+  exists-vs-genuinely-new decision and its two fixes are
+  [`error-priors.md`](error-priors.md) § 8560. Set `update_delete` on
+  every row, children included.
 - **Offer/price is per-marketplace; verify in that marketplace's Pricing
-  view.** Fill one offer block —
-  `purchasable_offer[marketplace_id=<MKT>]#1.our_price#1.schedule#1.value_with_tax`
-  (`our_price` is the only price column that matters) + a bare `quantity`
-  for stock. **Stock is per-marketplace but not bracketed** — each
-  `fulfillment_availability#N` group is tied by *position* to one
-  marketplace's offer block, so don't hand-pick `#1`; use bare `quantity`
-  and `fill` routes it to the group adjacent to the target offer. The feed
-  count doesn't reflect price; quantity can apply while Pricing shows `--`
-  if you set a different marketplace's column. On a bundled
-  multi-marketplace template, fill only the intended marketplace's block.
-- **`main_image_url`:** by default not uploaded here (seller adds images)
-  — a `18320` image error is *expected*, not a blocker. Never hotlink a
-  supplier CDN URL (1688/alibaba `cbu01.alicdn.com`, tmall) — Amazon
-  can't fetch a referer-protected image, so the listing is suppressed.
+  view** — one offer block per marketplace, bare `quantity` for stock;
+  [`error-priors.md`](error-priors.md) § Offer, stock and price owns the
+  bracketing/routing detail.
+- **`main_image_url`:** by default not uploaded here — a `18320` image
+  error is *expected*, not a blocker, and a supplier CDN URL must not be
+  hotlinked into it ([`error-priors.md`](error-priors.md) § Images).
 - Many **battery / lithium / hazmat** fields are marked Required but are
   only *conditionally* required — leave them blank for a non-battery
   product (set `batteries_required: No`, `are_batteries_included: No`).

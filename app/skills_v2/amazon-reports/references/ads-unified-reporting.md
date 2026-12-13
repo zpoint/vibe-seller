@@ -66,7 +66,8 @@ Below: saved/generated reports with columns **报告名称** (name), **报告状
 
 **报告状态**: 排队/正在处理 (Queued/Processing) → **已完成** (Completed,
 downloadable) → 失败 (Failed). Before building a new report, check whether a
-completed one already covers the date range.
+completed one already covers the date range (the skill's
+"Reuse before you request").
 
 ## Templates
 

@@ -25,7 +25,8 @@ Left-sidebar report links carry `id=report-nav-link-url`:
 
 Each report page has a **Download** tab with a history table: Report Type |
 Date Range Covered | Date Requested | File Format | Report Status. Reuse a
-row that already covers the requested range.
+row that already covers the requested range (the skill's
+"Reuse before you request").
 
 Flow:
 
