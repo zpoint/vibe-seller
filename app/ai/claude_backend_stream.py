@@ -40,6 +40,16 @@ logger = logging.getLogger(__name__)
 # stopped (see ``_StreamMixin._on_credential_rejected``).
 AUTH_REJECTIONS_BEFORE_STOP = 2
 
+# Consecutive status-less api_retry events tolerated before the run is
+# stopped as a dead endpoint (see
+# ``_StreamMixin._on_endpoint_unreachable``). Five, from the pinned
+# CLI's measured backoff (2.1.x: ~0.5s, 1s, 2s, 4.5s, 9s, 19s, …):
+# five attempts span ~17s — enough for a short blip (a wifi roam, a
+# DNS refresh) to clear — while attempt six alone waits ~19s and the
+# full ten-attempt schedule sums to ~10 minutes of a "running" task
+# that cannot succeed.
+CONNECTION_FAILURES_BEFORE_STOP = 5
+
 # How long to wait on a single `stdout.readline()` before issuing
 # a stall-reaper heartbeat bump. The model can take minutes to
 # generate a multi-KB tool input on slow providers; we need to
@@ -57,6 +67,7 @@ class _StreamMixin(_TripwireMixin):
     # CLI's last result, which after an interrupt says nothing useful).
     _fatal_error: str | None = None
     _credential_rejections = 0
+    _connection_failures = 0
 
     def _on_credential_rejected(self):
         """End the run once the provider has rejected the credential twice.
@@ -87,6 +98,46 @@ class _StreamMixin(_TripwireMixin):
             self.task_id[:8],
             self.profile_id,
             self._credential_rejections,
+        )
+        asyncio.create_task(self.stop())
+
+    def _on_endpoint_unreachable(self):
+        """End the run once retries stop reaching the endpoint at all.
+
+        An ``api_retry`` with no ``error_status`` is a request that
+        never got an HTTP answer — connection refused, DNS failure,
+        unreachable (the pinned CLI reports ``error: "unknown"`` with
+        ``error_status: null``; measured live against both a refused
+        and an unresolvable endpoint). Unlike a 429/5xx, where the
+        endpoint ANSWERED and the CLI's backoff is doing its job, a
+        run that cannot reach its endpoint only rides out a backoff
+        designed for a reachable service — ~10 minutes of a "running"
+        task on the pinned CLI's schedule — and then fails anyway.
+        Same shape as the credential-rejection stop: a short blip
+        recovers within the first few attempts; past
+        ``CONNECTION_FAILURES_BEFORE_STOP`` consecutive status-less
+        retries the run fails with its category.
+        """
+        self._connection_failures += 1
+        if self._connection_failures < CONNECTION_FAILURES_BEFORE_STOP:
+            return
+        if self._fatal_error:
+            return
+        self._fatal_error = (
+            f'The AI service of profile "{self.profile_id}" could not '
+            f'be reached after {CONNECTION_FAILURES_BEFORE_STOP} '
+            f'consecutive attempts — stopped instead of retrying. '
+            f'Check the service address in Settings → AI and the '
+            f'network, then retry.'
+        )
+        self._is_error_result = True
+        self._error_category = 'connection_failed'
+        logger.warning(
+            'Task %s: endpoint of profile %s unreachable after %d '
+            'consecutive connection failures — stopping the run',
+            self.task_id[:8],
+            self.profile_id,
+            self._connection_failures,
         )
         asyncio.create_task(self.stop())
 
@@ -328,6 +379,9 @@ class _StreamMixin(_TripwireMixin):
             err_type = event.get('error')
             if err_type and not self._error_category:
                 self._error_category = STREAM_ERROR_MAP.get(err_type, err_type)
+            # An assistant message is a COMPLETED request: the endpoint
+            # answered, so any connection-failure streak is over.
+            self._connection_failures = 0
             content = event.get('message', {}).get('content', [])
             for block in content:
                 if block.get('type') == 'text':
@@ -497,6 +551,15 @@ class _StreamMixin(_TripwireMixin):
                     )
                 if err_type == 'authentication_failed':
                     self._on_credential_rejected()
+                elif event.get('error_status') is None:
+                    # No HTTP status at all: the request never reached
+                    # an endpoint (refused / DNS / unreachable).
+                    self._on_endpoint_unreachable()
+                else:
+                    # The endpoint ANSWERED (429/5xx/...): the CLI's
+                    # own retry policy stands, and any connection
+                    # streak from before it did is over.
+                    self._connection_failures = 0
 
         else:
             await self._emit_message(

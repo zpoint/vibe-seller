@@ -99,6 +99,10 @@ export const DOCS_HELP = {
     zh: 'https://docs.vibe-sellers.com/llm-keys/#auth-failed',
     en: 'https://docs.vibe-sellers.com/en/llm-keys/#auth-failed',
   },
+  aiConnectionFailed: {
+    zh: 'https://docs.vibe-sellers.com/llm-keys/#connection-failed',
+    en: 'https://docs.vibe-sellers.com/en/llm-keys/#connection-failed',
+  },
   /** Native Claude with no usable credential at all: the fix is to
    *  set up any provider (or log Claude Code in), not "check a key".
    *  zh links the DeepSeek section — the fix the zh sentence names
@@ -325,6 +329,7 @@ export const MCP_REASON_HELP: Partial<Record<string, DocsHelpTopic>> = {
 /** A failed task's error categories (app/errors.py) that the docs explain. */
 const TASK_ERROR_HELP: Partial<Record<string, DocsHelpTopic>> = {
   auth_failed: 'aiAuthFailed',
+  connection_failed: 'aiConnectionFailed',
   claude_not_logged_in: 'aiClaudeNotLoggedIn',
   billing_error: 'aiBalanceOrQuota',
   rate_limit: 'aiBalanceOrQuota',

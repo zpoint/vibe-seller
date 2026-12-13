@@ -168,7 +168,7 @@ constraint. Wrap the constrained type instead —
 
 ## Things the backend tells the user itself
 
-Two failures the backend can see before the model answers, so it says so
+Three failures the backend can see before the model answers, so it says so
 instead of leaving a "running" task with nothing on screen:
 
 - **A rejected API key** (`_StreamMixin._on_credential_rejected`,
@@ -182,6 +182,17 @@ instead of leaving a "running" task with nothing on screen:
   task fails with that reason (the UI banner is `tasks.error_auth_failed`),
   and `_is_resume_failure` never relaunches such a run fresh into the same
   401.
+- **An unreachable endpoint** (`_StreamMixin._on_endpoint_unreachable`, the
+  parallel of the credential stop in the same file). An `api_retry` with no
+  `error_status` is a request that never got an HTTP answer (refused / DNS /
+  unreachable — the CLI reports `error: "unknown"` with a null status);
+  `CONNECTION_FAILURES_BEFORE_STOP` (5) consecutive ones end the run as
+  `connection_failed` instead of riding out the CLI's ~10-minute backoff. A
+  retry carrying a status (429/5xx: the endpoint answered) or any assistant
+  event (a completed request) resets the streak, so a short blip still
+  recovers. Same recording path as auth: `_fatal_error` +
+  `error_category='connection_failed'` (banner
+  `tasks.error_connection_failed`).
 - **Images the model cannot see** (`ai/unseen_images.py`). When the run's
   model is labelled text-only in the catalog (`profiles.model_sees_images`
   is `False`), attached images are announced with a `notice` transcript row

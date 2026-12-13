@@ -72,6 +72,12 @@ export const CATEGORY_SETTINGS_LINKS: Partial<
     tab: 'aiAgent',
     labelKey: 'aiSetup.prompt.goToSettings',
   },
+  // Same one-click-closer for the unreachable-endpoint sentence, which
+  // says "check the service address in Settings → AI".
+  connection_failed: {
+    tab: 'aiAgent',
+    labelKey: 'aiSetup.prompt.goToSettings',
+  },
 }
 
 /** The Settings button an error category carries, if any. */

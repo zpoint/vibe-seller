@@ -354,6 +354,13 @@ Vibe Seller 的「设置 → AI」里，找到使用这个 Key 的配置，点�
 
 </details>
 
+<details markdown="1" id="connection-failed">
+<summary><b>任务失败，提示「连不上 AI 服务」</b></summary>
+
+连不上 AI 服务。请到「设置 → AI」检查服务地址，或检查网络后点「重试」。
+
+</details>
+
 <details markdown="1" id="balance-or-quota">
 <summary><b>报余额不足（402）/ 配额用完（429）</b></summary>
 
