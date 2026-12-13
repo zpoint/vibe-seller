@@ -36,6 +36,7 @@ def _run(
         ['bash', str(SCRIPT), *args],
         capture_output=True,
         text=True,
+        encoding='utf-8',
         env=full,
     )
 
