@@ -189,6 +189,9 @@ class _SubagentMixin:
                 if bg:
                     self._async_agents[bg.group(1)] = f'shell {bg.group(1)}'
                     self._had_async_spawns = True
+                    # New work = a new wait episode: the Stop gate may
+                    # teach the park rule once for it.
+                    self._stop_refused_episode = False
                 # Async subagent launch ack (Agent/Task spawns only).
                 tid = block.get('tool_use_id')
                 if tid in self._agent_spawn_ids and 'Async agent launched' in (
@@ -237,6 +240,10 @@ class _SubagentMixin:
         ]
         for k in matched:
             del self._async_agents[k]
+        if matched and not self._async_agents:
+            # Episode over: nothing pending — the next wait episode's
+            # Stop may be refused once again.
+            self._stop_refused_episode = False
         return bool(matched)
 
     # ── Stop-hook deny chain ────────────────────────────────────────
@@ -246,6 +253,16 @@ class _SubagentMixin:
     async def _deny_stop_if_async_agents_running(self, request_id) -> bool:
         """Deny Stop while background subagents launched this turn are
         still running; return True if denied.
+
+        ONE refusal per wait EPISODE, not per wake: the refusal exists
+        to teach the rule once ("you may park; the work's notice or
+        the heartbeat will wake you"), and a heartbeat wake is part of
+        the same episode, not a new one — refusing again after every
+        heartbeat forced the agent into an extra reply per wake
+        (measured live: one third of a parked Qwen run's calls were
+        stop-refusal echoes). ``_stop_refused_episode`` is set by the
+        first denial and cleared when the pending set empties (episode
+        over) or new work is launched (new episode).
 
         Bounded like every turn hold: past the re-drive
         budget the hook stands down so a lost completion notification
@@ -259,6 +276,9 @@ class _SubagentMixin:
         deny = self._async_agents_pending_reason()
         if not deny:
             return False
+        if getattr(self, '_stop_refused_episode', False):
+            return False  # already taught this episode; let it park
+        self._stop_refused_episode = True
         logger.info(
             'Stop denied %s — %d async subagent(s) still running',
             self.task_id[:8],

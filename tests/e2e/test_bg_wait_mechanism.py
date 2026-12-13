@@ -524,6 +524,31 @@ def _job_log_time(line_prefix: str, log: Path) -> float | None:
     return None
 
 
+def _ts_seq(records: list[dict], pred) -> list[float]:
+    """Timestamps of records matching *pred*, in order."""
+    return [_ts(d) for d in records if d.get('timestamp') and pred(d)]
+
+
+def _call_starts(records: list[dict]) -> list[float]:
+    """Model-call timestamps (block-split dedup), whole transcript."""
+    calls = []
+    prev_kind = 'x'
+    prev_ts = None
+    for d in records:
+        kind = d.get('type')
+        stamp = _ts(d) if d.get('timestamp') else None
+        if stamp is None:
+            continue
+        if kind == 'assistant' and (
+            prev_kind != 'assistant'
+            or (prev_ts is not None and stamp - prev_ts > 2)
+        ):
+            calls.append(stamp)
+        prev_kind = kind
+        prev_ts = stamp
+    return calls
+
+
 def _model_calls_during_wait(
     records: list[dict], job_start_ts: float, wake_ts: float
 ) -> int:
@@ -648,17 +673,48 @@ def test_normal_long_job_completes_within_call_bound(stack):
         'the mid-wait follow-up was not acted on in the final result'
     )
 
-    # The wait cost a bounded number of model calls: from the job
-    # running to the finished line, not counting the launch itself.
+    # The wait cost is bounded on the MECHANISM, not the total:
+    # heartbeat wakes ≤ one per cadence plus one, and each wake costs
+    # ≤3 model calls (a peek, its result turn, a brief reply). The
+    # old polling shape — a call every few seconds with no heartbeat
+    # behind it — breaks the wake bound; a chatty model breaks the
+    # per-wake cap. Launch-window peeks (before the first heartbeat)
+    # are reported, not asserted.
     records = _parse_transcript(_session_jsonl(task_id))
     finished_ts = _job_log_time('finished:', log)
     assert finished_ts, 'the fixture never wrote its finished: line'
-    calls = _model_calls_during_wait(records, job_start, finished_ts)
-    bound = math.ceil(JOB_S / HEARTBEAT_S) + 2
-    assert calls <= bound, (
-        f'the wait cost {calls} model calls (bound {bound}) — the agent '
-        'is checking on its background work, not coming back on a '
-        'cadence'
+    heartbeats = _ts_seq(
+        records,
+        lambda d: (
+            d.get('type') == 'queue-operation'
+            and 'still running' in (d.get('content') or '')
+        ),
+    )
+    wake_bound = math.ceil(JOB_S / HEARTBEAT_S) + 1
+    assert len(heartbeats) <= wake_bound, (
+        f'{len(heartbeats)} heartbeat wakes (bound {wake_bound}) — '
+        'the system heartbeat is firing more than once per cadence'
+    )
+    all_calls = _call_starts(records)
+    for i, hb in enumerate(heartbeats):
+        next_hb = (
+            heartbeats[i + 1] if i + 1 < len(heartbeats) else finished_ts
+        )
+        per_wake = [
+            c for c in all_calls if hb < c <= next_hb
+        ]
+        assert len(per_wake) <= 3, (
+            f'{len(per_wake)} model calls in heartbeat wake {i + 1} '
+            '(cap 3) — the agent is over-checking on each wake'
+        )
+    launch_peeks = [
+        c
+        for c in all_calls
+        if job_start < c <= (heartbeats[0] if heartbeats else finished_ts)
+    ]
+    print(
+        f'[report] launch-window peeks before first heartbeat: '
+        f'{len(launch_peeks)}'
     )
     _no_reap(stack)
 

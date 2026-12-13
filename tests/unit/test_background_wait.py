@@ -321,3 +321,36 @@ def test_no_stray_cadence_literals_outside_background_wait():
         line for line in out.splitlines() if 'background_wait.py' not in line
     ]
     assert not stray, f'stray cadence literals: {stray}'
+
+
+def test_stop_refusal_is_once_per_wait_episode():
+    """The Stop gate refuses once per EPISODE, not per wake.
+
+    A heartbeat wake is part of the same wait episode: refusing again
+    after every heartbeat forced one extra model call per wake
+    (measured live — a third of a parked Qwen run's calls were
+    stop-refusal echoes). The session-level unit pins the mixin's
+    memory directly: deny once, then approve until the work set
+    empties; new work re-arms the refusal.
+    """
+    s = AgentSession(task_id='t-ep', prompt='t', mode='auto')
+    s._async_agents = {'tu1': 'shell x'}
+    sent: list[dict] = []
+
+    async def _mock_send(rid, out):
+        sent.append(out)
+
+    async def _run():
+        with patch.object(s, '_send_hook_response', _mock_send):
+            first = await s._deny_stop_if_async_agents_running('r1')
+            second = await s._deny_stop_if_async_agents_running('r2')
+            return first, second
+
+    first, second = asyncio.run(_run())
+    assert first is True and len(sent) == 1
+    assert second is False, 'a heartbeat wake must not re-arm the refusal'
+    # Episode over (the release empties the set) → the flag clears;
+    # a new episode may refuse once.
+    s._release_async({'tu1'})
+    assert not s._async_agents
+    assert s._stop_refused_episode is False
