@@ -26,13 +26,34 @@ jobs:
       # tree before anything installs or builds from it: the last stable
       # release's pair, or the newest with BUNDLE_FULL_UPGRADE=true.
       # calling release passes its own (scripts/resolve_bundle_pins.py).
+      # The id captures the resolved pair as step outputs.
       - name: Use the bundled claude / Playwright
+        id: bundle-pins
         shell: bash
         env:
           BUNDLE_CLAUDE_VERSION: ${{ vars.BUNDLE_CLAUDE_VERSION }}
           BUNDLE_PLAYWRIGHT_VERSION: ${{ vars.BUNDLE_PLAYWRIGHT_VERSION }}
           BUNDLE_FULL_UPGRADE: ${{ vars.BUNDLE_FULL_UPGRADE }}
         run: uv run --no-project --python 3.11 python scripts/resolve_bundle_pins.py
+
+      # The claude CLI that tests/ai drives (test_claude_backend,
+      # test_stop_failure): the same pinned version the step above
+      # resolved — never a hardcoded one — installed project-local
+      # under ~/.vibe-seller exactly like install.sh's install_claude(),
+      # and put on PATH for this job (the daemon's own resolver also
+      # prefers this copy over any global claude).
+      - name: Install the bundled claude CLI
+        shell: bash
+        env:
+          CLAUDE_VERSION: ${{ steps.bundle-pins.outputs.claude }}
+        run: |
+          if [ -z "$CLAUDE_VERSION" ]; then
+            echo "::error::the bundle-pins step produced no claude version"
+            exit 1
+          fi
+          npm install --prefix "$HOME/.vibe-seller" --no-save \
+            "@anthropic-ai/claude-code@$CLAUDE_VERSION"
+          echo "$HOME/.vibe-seller/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Create virtual environment
         run: uv venv
@@ -42,20 +63,52 @@ jobs:
           uv pip install -e ".[dev]"
           uv pip install pytest pytest-asyncio
 
+      # Which LLM providers the live tests probe is repository
+      # configuration, never code: the AI_TEST_PROVIDERS variable names
+      # the presets, and these two steps carry exactly those providers'
+      # secrets through generic slots (scripts/llm_provider_env.sh is
+      # the single implementation; no provider name exists in YAML).
+      - name: Resolve the LLM providers from the repo variable
+        id: llm_providers
+        shell: bash
+        env:
+          AI_TEST_PROVIDERS: ${{ vars.AI_TEST_PROVIDERS }}
+        # An assignment (not ``echo "$( ... )"``, which would swallow
+        # the script's exit code): under the runner's ``bash -e`` a
+        # resolve failure — unset variable, malformed name — fails
+        # this step with its ``::error::``.
+        run: |
+          slots=$(bash scripts/llm_provider_env.sh resolve \
+            AI_TEST_PROVIDERS "$AI_TEST_PROVIDERS")
+          echo "slots=$slots" >> "$GITHUB_OUTPUT"
+
+      - name: Pass the named providers' secrets to the job
+        shell: bash
+        env:
+          AI_TEST_PROVIDERS: ${{ vars.AI_TEST_PROVIDERS }}
+          LLM_SLOT0_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[0])] }}
+          LLM_SLOT0_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[0])] }}
+          LLM_SLOT0_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[0])] }}
+          LLM_SLOT1_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[1])] }}
+          LLM_SLOT1_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[1])] }}
+          LLM_SLOT1_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[1])] }}
+          LLM_SLOT2_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[2])] }}
+          LLM_SLOT2_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[2])] }}
+          LLM_SLOT2_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[2])] }}
+          LLM_SLOT3_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[3])] }}
+          LLM_SLOT3_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[3])] }}
+          LLM_SLOT3_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[3])] }}
+          LLM_SLOT4_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[4])] }}
+          LLM_SLOT4_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[4])] }}
+          LLM_SLOT4_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[4])] }}
+          LLM_SLOT5_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[5])] }}
+          LLM_SLOT5_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[5])] }}
+          LLM_SLOT5_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[5])] }}
+        run: bash scripts/llm_provider_env.sh export "$AI_TEST_PROVIDERS"
+
       - name: Run AI tests
         env:
-          MINIMAX_API_KEY: ${{ secrets.MINIMAX_API_KEY }}
-          MINIMAX_BASE_URL: ${{ secrets.MINIMAX_BASE_URL }}
-          MINIMAX_MODEL: ${{ secrets.MINIMAX_MODEL }}
-          GLM_API_KEY: ${{ secrets.GLM_API_KEY }}
-          GLM_BASE_URL: ${{ secrets.GLM_BASE_URL }}
-          GLM_MODEL: ${{ secrets.GLM_MODEL }}
-          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
-          DEEPSEEK_MODEL: ${{ secrets.DEEPSEEK_MODEL }}
-          KIMI_API_KEY: ${{ secrets.KIMI_API_KEY }}
-          KIMI_BASE_URL: ${{ secrets.KIMI_BASE_URL }}
-          KIMI_MODEL: ${{ secrets.KIMI_MODEL }}
+          AI_TEST_PROVIDERS: ${{ vars.AI_TEST_PROVIDERS }}
         run: |
           if [ -n "${{ github.event.inputs.test_task }}" ]; then
             uv run pytest tests/ai/${{ github.event.inputs.test_task }} -v

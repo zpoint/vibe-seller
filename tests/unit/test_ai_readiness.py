@@ -108,8 +108,8 @@ async def test_another_ai_added_is_ready_without_login(env, tmp_path):
     _use_cli(env, tmp_path, LOGGED_OUT)
     assert await _after_startup_check() is False
     ProfileManager.create_profile(
-        'deepseek',
-        'DeepSeek',
+        'test-profile',
+        'Test Profile',
         {
             'ANTHROPIC_BASE_URL': 'https://example.invalid/anthropic',
             'ANTHROPIC_AUTH_TOKEN': 'sk-test',

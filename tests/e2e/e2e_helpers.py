@@ -236,9 +236,9 @@ def build_profile_env(
 def get_distinct_providers() -> tuple[str, str]:
     """Return two distinct provider names from E2E_PROVIDER_MAP.
 
-    E.g. ``deepseek,deepseek,minimax`` → ``('deepseek', 'minimax')``.
-    Raises ``ValueError`` when the map is unset or contains fewer
-    than 2 distinct providers.
+    E.g. ``<providerA>,<providerA>,<providerB>`` → the first two
+    distinct names. Raises ``ValueError`` when the map is unset or
+    contains fewer than 2 distinct providers.
     """
     raw = os.environ.get('E2E_PROVIDER_MAP', '')
     seen: list[str] = []

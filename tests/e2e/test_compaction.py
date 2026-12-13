@@ -6,8 +6,8 @@ new agent can recover context from it.
 
 Requires: running server with TWO different LLM provider credentials.
 Providers are derived from the first two distinct values in
-E2E_PROVIDER_MAP (e.g. ``deepseek,deepseek,minimax`` → A=deepseek,
-B=minimax).
+E2E_PROVIDER_MAP (e.g. ``<providerA>,<providerA>,<providerB>`` →
+A/B are those two distinct providers).
 
 Marked with @pytest.mark.e2e so they run only on demand.
 """

@@ -445,10 +445,24 @@ skip the gate. Mock CLI e2e (`e2e-mock-cli`) never needs approval.
 Which models CI runs on is repository configuration, not code. The
 repo variable `E2E_PROVIDER_MAP` names one preset per worker, and CI runs
 one worker per entry; `E2E_SMOKE_PROVIDER` names the one preset the
-single-provider smoke tests use (Windows installer, release). Each
+single-provider smoke tests use (Windows installer, release);
+`AI_TEST_PROVIDERS` names the presets the live profile-validation
+probes run against (`tests/ai/`, the AI-integration workflow). Each
 preset's key and model are the secrets `{NAME}_API_KEY` /
 `{NAME}_MODEL` (optionally `{NAME}_BASE_URL`), e.g. `QWEN_TOKEN_MODEL`.
 Change them under Settings → Secrets and variables → Actions.
+
+No workflow names a provider. GitHub Actions expressions cannot split
+a comma-separated variable, so each consuming job resolves the
+variable's distinct names once (`scripts/llm_provider_env.sh resolve`
+→ a padded JSON array output) and passes exactly those providers'
+secrets through a fixed set of generic slots (`LLM_SLOT<i>_<FIELD>`,
+each a `secrets[format('{0}_API_KEY', ...)]` lookup keyed on the
+resolved name; `scripts/llm_provider_env.sh export` turns them back
+into the `{NAME}_*` env vars the tests read). Adding a provider to a
+variable therefore needs no code change — only the matching secrets;
+`tests/unit/test_workflow_e2e_provider_keys.py` and
+`tests/unit/test_llm_provider_env_script.py` pin the wiring.
 
 ### Shared Helpers (`tests/e2e/e2e_helpers.py`)
 
@@ -569,7 +583,7 @@ Tests that use `api_client` get question handling automatically — no per-test 
 E2E tests run in parallel via `pytest-xdist`, one worker per `E2E_PROVIDER_MAP` entry:
 
 ```bash
-E2E_PROVIDER_MAP=minimax,glm pytest tests/e2e/ --e2e -n 2 --dist load --maxschedchunk 1 -v
+E2E_PROVIDER_MAP=<providerA>,<providerB> pytest tests/e2e/ --e2e -n 2 --dist load --maxschedchunk 1 -v
 ```
 
 - **`--dist load --maxschedchunk 1`, and longest test first.** The controller hands the head of the collection to whichever worker frees up (xdist still keeps two tests pending per worker), so collection order is start order — and `tests/e2e/conftest.py` sorts the tier by the measured seconds in `tests/e2e/durations.json`, longest first. A 6-worker run measured 4880s of work in 1344s of wall time (four workers idle for the last ~600s) because two ~400s tests started at 910s; ordered longest-first the same durations finish in ~814s, the floor. Regenerate the file after a green CI run:
@@ -588,7 +602,7 @@ E2E_PROVIDER_MAP=minimax,glm pytest tests/e2e/ --e2e -n 2 --dist load --maxsched
 
 | Variable | Layer | Default | Purpose |
 |---|---|---|---|
-| `E2E_PROVIDER_MAP` | Test runner | (empty) | Comma-separated provider per worker (e.g., `kimi,kimi,minimax`); the number of entries is the number of xdist workers (CI and the Docker runner pass `-n` from it). Each worker creates a profile for its assigned provider so tasks are spread across APIs. |
+| `E2E_PROVIDER_MAP` | Test runner | (empty) | Comma-separated provider per worker (e.g., `<providerA>,<providerA>,<providerB>`); the number of entries is the number of xdist workers (CI and the Docker runner pass `-n` from it). Each worker creates a profile for its assigned provider so tasks are spread across APIs. |
 | `MAX_AGENT_CONCURRENCY` | Server (`app/ai/claude_backend.py`) | 2 | Max simultaneous Claude CLI agent subprocesses. Semaphore gate — exceeding this blocks new tasks until a slot opens. |
 
 **Relationship**: `MAX_AGENT_CONCURRENCY` must be ≥ 2× the number of `E2E_PROVIDER_MAP` entries to avoid test timeouts from semaphore contention. CI runs one worker per `E2E_PROVIDER_MAP` entry (a repo variable) with `MAX_AGENT_CONCURRENCY=16`; tests that need two models (profile switch, compaction) take the first two *distinct* providers from the map.

@@ -66,7 +66,7 @@ pytest-playwright for the browser fixtures (CI installs it separately):
 
   # Agent-send leg (spends credits — needs a provider profile):
     E2E_BASE_URL=http://127.0.0.1:7798 \\
-    E2E_PROVIDER_MAP=minimax \\
+    E2E_PROVIDER_MAP=<provider> \\
     E2E_SLACK_WEBHOOK='https://hooks.slack.com/services/…' \\
     .venv/bin/python -m pytest --e2e tests/e2e/test_chat_bots_live.py -v \\
         -k agent_send

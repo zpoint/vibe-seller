@@ -5,16 +5,17 @@
 #   docker compose run --rm app bash              # interactive shell
 #   docker compose run --rm app ./start.sh        # run server
 #
-# E2E tests — mirrors CI (3 workers, multiple providers):
-#   MINIMAX_API_KEY=sk-... KIMI_API_KEY=sk-... \
+# E2E tests — mirrors CI (multiple workers, multiple providers):
+#   <PROVIDER_A>_API_KEY=sk-... <PROVIDER_B>_API_KEY=sk-... \
+#     E2E_PROVIDER_MAP=<providerA>,<providerA>,<providerB> \
 #     docker compose run --rm e2e
 #
 # E2E tests — single provider (simpler, for quick local runs):
-#   MINIMAX_API_KEY=sk-... E2E_PROVIDER_MAP=minimax \
+#   <PROVIDER>_API_KEY=sk-... E2E_PROVIDER_MAP=<provider> \
 #     docker compose run --rm e2e
 #
 # Run a specific test:
-#   MINIMAX_API_KEY=sk-... E2E_PROVIDER_MAP=minimax \
+#   <PROVIDER>_API_KEY=sk-... E2E_PROVIDER_MAP=<provider> \
 #     docker compose run --rm e2e \
 #     uv run pytest tests/e2e/test_task_execution.py -v --e2e
 #
