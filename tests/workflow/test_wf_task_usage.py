@@ -46,11 +46,10 @@ async def models_dev(tmp_path, monkeypatch):
         seen.append(str(request.url))
         return httpx.Response(200, json=_models_dev(state['rate']))
 
-    monkeypatch.setattr(
-        mps,
-        '_client_factory',
-        lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler)),
-    )
+    async def fake_release_client(*sources):
+        return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+    monkeypatch.setattr(mps, 'release_client', fake_release_client)
     monkeypatch.setattr(mp, 'cache_path', lambda: tmp_path / 'mp.json')
     mp.reset()
     sync_scheduler.reset()

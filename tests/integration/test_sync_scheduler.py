@@ -106,7 +106,7 @@ def skills_mgr(tmp_path, monkeypatch, fake):
         'http://fake/raw/app/skills_v2',
     )
     monkeypatch.setattr('app.sync.github.GITHUB_API_BASE', 'http://fake/api')
-    monkeypatch.setattr(sync_jobs, '_client_factory', fake.client)
+    _patch_release_client(monkeypatch, sync_jobs, fake.client)
     manager = SkillsSyncManager()
     manager._dest_dir = tmp_path / '.claude' / 'skills'
     return manager
@@ -200,6 +200,16 @@ def _client_with(handler):
     return httpx.AsyncClient(transport=httpx.MockTransport(handler))
 
 
+def _patch_release_client(monkeypatch, target, build):
+    """Stand in for ``release_client`` with a MockTransport client
+    (same intention the old ``_client_factory`` seam had)."""
+
+    async def fake_release_client(*sources):
+        return build()
+
+    monkeypatch.setattr(target, 'release_client', fake_release_client)
+
+
 async def test_a_task_workspace_copy_never_sees_a_partial_skill(
     clean_state, fake, skills_mgr, monkeypatch, tmp_path
 ):
@@ -228,9 +238,7 @@ async def test_a_task_workspace_copy_never_sees_a_partial_skill(
             shutil.copytree(dest.parent, snapshot / 'claude')
         return fake.handler(request)
 
-    monkeypatch.setattr(
-        sync_jobs, '_client_factory', lambda: _client_with(handler)
-    )
+    _patch_release_client(monkeypatch, sync_jobs, lambda: _client_with(handler))
     fake.add_tree(
         'app/skills_v2',
         {

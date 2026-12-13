@@ -31,6 +31,7 @@ import httpx
 from app import vision_catalog
 from app.config import VIBE_SELLER_DIR
 from app.events.bus import event_bus
+from app.update_check import release_client
 
 logger = logging.getLogger(__name__)
 
@@ -423,7 +424,9 @@ async def generate_image(
         raise RuntimeError('kie.ai API key not configured')
     m = get_model(model)
 
-    async with httpx.AsyncClient(timeout=120) as client:
+    # The decided network path for the kie.ai hosts (release_client,
+    # like every other outbound request); per-request timeouts below.
+    async with await release_client(_KIE_BASE, _KIE_UPLOAD_BASE) as client:
         if resume_task_id:
             # Resume: the job is already created (and already billed).
             kie_task = resume_task_id
@@ -453,6 +456,7 @@ async def generate_image(
                 f'{_KIE_BASE}/api/v1/jobs/createTask',
                 headers={'Authorization': f'Bearer {api_key}'},
                 json={'model': m.slug, 'input': image_input},
+                timeout=120,
             )
             cbody = create.json()
             kie_task = (cbody.get('data') or {}).get('taskId')
@@ -469,6 +473,7 @@ async def generate_image(
                 f'{_KIE_BASE}/api/v1/jobs/recordInfo',
                 params={'taskId': kie_task},
                 headers={'Authorization': f'Bearer {api_key}'},
+                timeout=120,
             )
             data = info.json().get('data') or {}
             state = data.get('state')
@@ -485,7 +490,7 @@ async def generate_image(
         if not result_url:
             raise GenerationTimeout(kie_task, budget_s, m.id)
 
-        img = await client.get(result_url)
+        img = await client.get(result_url, timeout=120)
         return img.content
 
 

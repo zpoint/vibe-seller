@@ -16,6 +16,7 @@ import httpx
 
 from app.ai import model_pricing
 from app.env_options import Options
+from app.update_check import release_client
 
 logger = logging.getLogger(__name__)
 
@@ -23,8 +24,6 @@ DEFAULT_URL = 'https://models.dev/api.json'
 HTTP_TIMEOUT_S = 60.0
 #: models.dev is ~6 MB today; the cap only bounds a runaway body.
 MAX_BODY_BYTES = 48 * 1024 * 1024
-
-_client_factory = httpx.AsyncClient
 
 
 def _source_url() -> str:
@@ -71,7 +70,9 @@ async def fetch_once(client: httpx.AsyncClient | None = None) -> dict:
         if client is not None:
             result = await _fetch_with(client, url)
         else:
-            async with _client_factory() as own:
+            # The decided network path for this source (system_proxy
+            # under release_client), like every other outbound request.
+            async with await release_client(url) as own:
                 result = await _fetch_with(own, url)
     except Exception as e:  # noqa: BLE001 — a sync must fail soft
         logger.warning('Model pricing sync failed: %s', e)

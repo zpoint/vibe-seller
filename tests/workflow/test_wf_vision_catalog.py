@@ -76,11 +76,11 @@ class FakeNet:
 @pytest.fixture
 async def net(tmp_path, monkeypatch):
     fake = FakeNet()
-    monkeypatch.setattr(
-        sync_jobs,
-        '_client_factory',
-        lambda: httpx.AsyncClient(transport=httpx.MockTransport(fake)),
-    )
+
+    async def fake_release_client(*sources):
+        return httpx.AsyncClient(transport=httpx.MockTransport(fake))
+
+    monkeypatch.setattr(sync_jobs, 'release_client', fake_release_client)
     monkeypatch.setattr(vision, 'VISION_CONFIG_PATH', tmp_path / 'vision.json')
     monkeypatch.setattr(
         vc, '_cache_path', lambda: tmp_path / 'cache' / 'vision_catalog.json'

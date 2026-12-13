@@ -21,6 +21,21 @@ from app.workspace.skills_sync import SkillsSyncManager
 from tests.fixtures.fake_github import FakeGitHub
 from tests.fixtures.fake_sync_state import FakeState
 
+
+def _patch_release_client(monkeypatch, target, build):
+    """Stand in for ``release_client`` with a MockTransport client.
+
+    The syncs build their clients through the decided-path helper now;
+    tests inject the transport here (same intention the old
+    ``_client_factory`` seam had).
+    """
+
+    async def fake_release_client(*sources):
+        return build()
+
+    monkeypatch.setattr(target, 'release_client', fake_release_client)
+
+
 pytestmark = pytest.mark.unit
 
 SKILLS_RAW = 'http://fake/raw/app/skills_v2'
@@ -49,7 +64,7 @@ def skills_mgr(tmp_path, monkeypatch):
 @pytest.fixture
 def wired(monkeypatch, fake, skills_mgr):
     """Point the jobs' client factory at ``fake``."""
-    monkeypatch.setattr(sync_jobs, '_client_factory', fake.client)
+    _patch_release_client(monkeypatch, sync_jobs, fake.client)
     return fake
 
 
@@ -314,9 +329,9 @@ async def test_a_tree_is_read_through_the_mirror_at_the_probed_commit(
             return httpx.Response(200, text='# widget\n')
         return httpx.Response(404)
 
-    monkeypatch.setattr(
+    _patch_release_client(
+        monkeypatch,
         sync_jobs,
-        '_client_factory',
         lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler)),
     )
     manager = SkillsSyncManager()

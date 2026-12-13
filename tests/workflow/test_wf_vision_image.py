@@ -14,6 +14,7 @@ import json
 import shutil
 import uuid
 
+import httpx
 import pytest
 
 from app import vision
@@ -578,3 +579,35 @@ def test_image_kind_is_reported_from_a_fixed_set(kind, sent):
     props = vision_router._image_props('nano-banana-pro-2k', kind)
     assert props['kind'] == sent
     assert 'model' not in props
+
+
+async def test_ref_proxy_rides_the_decided_path(admin_client, monkeypatch):
+    """The reference-image fetch goes through release_client.
+
+    Fails on the pre-fix code, where the route built a bare
+    ``httpx.AsyncClient`` (env-proxy only, no decided path).
+    """
+    calls: list = []
+
+    async def fake_release_client(*sources):
+        calls.append(sources)
+
+        def handler(request):
+            return httpx.Response(
+                200,
+                content=b'\x89PNG\r\n\x1a\n',
+                headers={'content-type': 'image/png'},
+            )
+
+        return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+    monkeypatch.setattr(vision_router, 'release_client', fake_release_client)
+    # The SSRF host check (which resolves DNS) has its own negative
+    # test above; stub it here so this test stays about the client.
+    monkeypatch.setattr(vision_router, '_is_public_host', lambda host: True)
+    r = await admin_client.get(
+        '/api/vision/ref-proxy', params={'url': 'https://example.com/x.png'}
+    )
+    assert r.status_code == 200
+    assert r.content.startswith(b'\x89PNG')
+    assert calls == [('https://example.com/x.png',)]

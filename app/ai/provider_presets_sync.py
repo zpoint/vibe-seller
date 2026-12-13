@@ -70,6 +70,7 @@ from app.ai.model_windows import valid_window, with_bundled_windows
 from app.ai.provider_presets import PROVIDER_MODELS, PROVIDER_PRESETS
 from app.env_options import Options
 from app.sync import state as sync_state
+from app.update_check import release_client
 from app.workspace.manager import VIBE_SELLER_DIR
 
 logger = logging.getLogger(__name__)
@@ -625,11 +626,6 @@ def _source_url() -> str:
     return Options.PROVIDER_PRESETS_URL.get().strip() or DEFAULT_PRESETS_URL
 
 
-# Injectable so tests can hand fetch_once a MockTransport-backed
-# client without patching httpx globally.
-_client_factory = httpx.AsyncClient
-
-
 def _declared_length(resp: httpx.Response) -> int | None:
     """The response's own Content-Length, or ``None`` if absent/odd."""
     try:
@@ -773,7 +769,10 @@ async def fetch_once(
         if client is not None:
             result = await _fetch_with(client, url, force=force)
         else:
-            async with _client_factory() as own:
+            # The decided network path for this source — the same
+            # helper every other outbound request uses (system_proxy
+            # under it), so the OS-proxy user reaches GitHub too.
+            async with await release_client(url) as own:
                 result = await _fetch_with(own, url, force=force)
     except Exception as e:
         # A sync must never crash the caller or the loop.

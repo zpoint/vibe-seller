@@ -9,7 +9,6 @@ from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
-import httpx
 from pydantic import BaseModel
 
 from app import telemetry, ticktick_mcp_install
@@ -22,6 +21,7 @@ from app.ticktick_mcp_install import (
     ensure_ticktick_mcp,
     ticktick_mcp_installed,
 )
+from app.update_check import release_client
 from app.utils.crypto import decrypt_password, encrypt_password
 from app.workspace.manager import VIBE_SELLER_DIR
 
@@ -126,13 +126,14 @@ async def refresh_token_if_needed() -> bool:
         return False
 
     try:
-        async with httpx.AsyncClient(timeout=15) as client:
+        async with await release_client(token_url) as client:
             resp = await client.post(
                 token_url,
                 data={
                     'grant_type': 'refresh_token',
                     'refresh_token': refresh_token,
                 },
+                timeout=15,
                 auth=(client_id, client_secret),
             )
             resp.raise_for_status()
@@ -320,7 +321,7 @@ async def oauth_callback(
 
     # Exchange code for tokens via Basic Auth
     try:
-        async with httpx.AsyncClient(timeout=15) as client:
+        async with await release_client(token_url) as client:
             resp = await client.post(
                 token_url,
                 data={
@@ -329,6 +330,7 @@ async def oauth_callback(
                     'redirect_uri': callback_url,
                 },
                 auth=(client_id, client_secret),
+                timeout=15,
             )
             resp.raise_for_status()
             tokens = resp.json()
@@ -375,10 +377,11 @@ async def list_projects(
     base_url = config.get('base_url', 'https://api.ticktick.com/open/v1')
 
     try:
-        async with httpx.AsyncClient(timeout=15) as client:
+        async with await release_client(base_url) as client:
             resp = await client.get(
                 f'{base_url}/project',
                 headers={'Authorization': f'Bearer {access_token}'},
+                timeout=15,
             )
             if resp.status_code == 401:
                 # Token might be stale, try refresh

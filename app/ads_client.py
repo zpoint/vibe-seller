@@ -55,6 +55,7 @@ from app.config import DEMO_MODE
 from app.loop_lock import LoopLock
 from app.models.app_settings import AppSettings
 from app.models.store import Store
+from app.update_check import release_client
 from app.utils.crypto import decrypt_password, encrypt_password
 
 logger = logging.getLogger(__name__)
@@ -332,7 +333,11 @@ async def _mint(session) -> str:
     """Register with the service and store the key. Hold _REGISTERING."""
     _refuse_production(SERVICE_URL)
     details = _registration_details(os.environ.get('VIBE_TEST_RUN_ID'))
-    async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
+    # The decided network path for the service host (release_client,
+    # like every other outbound request): the production service rides
+    # the user's working proxy, the local stand-in's loopback drops
+    # every proxy candidate and goes direct.
+    async with await release_client(SERVICE_URL) as client:
         try:
             response = await client.post(
                 f'{SERVICE_URL}/installations',
@@ -342,6 +347,7 @@ async def _mint(session) -> str:
                     'installation_id': telemetry.stable_install_id(),
                     **details,
                 },
+                timeout=DEFAULT_TIMEOUT,
             )
         except httpx.RequestError as exc:
             raise AdsServiceError(
@@ -483,8 +489,12 @@ async def call(
     if not path.startswith('/'):
         path = '/' + path
 
-    async def send(key: str) -> httpx.Response:
-        async with httpx.AsyncClient(timeout=timeout) as client:
+    # One client on the decided path for this host, shared by the
+    # send and the one reregistered retry below (see _mint for the
+    # loopback/proxy reasoning).
+    async with await release_client(host) as client:
+
+        async def send(key: str) -> httpx.Response:
             try:
                 response = await client.request(
                     method.upper(),
@@ -492,20 +502,22 @@ async def call(
                     params=params,
                     json=json_body,
                     headers={'X-Api-Key': key},
+                    timeout=timeout,
                 )
             except httpx.RequestError as exc:
                 raise AdsServiceError(
                     f'Could not reach the ads service at {host}: {exc}'
                 )
-        # Before the status is acted on: an answer this module is about
-        # to turn into an exception is still an answer from the service.
-        _note_skill_version(path, response.headers)
-        return response
+            # Before the status is acted on: an answer this module is
+            # about to turn into an exception is still an answer from
+            # the service.
+            _note_skill_version(path, response.headers)
+            return response
 
-    response = await send(api_key)
-    reregistered = _is_dead_key(response)
-    if reregistered:
-        response = await send(await _replace_dead_key(session, api_key))
+        response = await send(api_key)
+        reregistered = _is_dead_key(response)
+        if reregistered:
+            response = await send(await _replace_dead_key(session, api_key))
 
     if response.status_code >= 400:
         note = f' {_REREGISTERED_NOTE}' if reregistered else ''
