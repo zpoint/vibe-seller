@@ -14,6 +14,7 @@ import app.ai.background_wait as bw
 from app.ai.background_wait import (
     HEARTBEAT_TIMEOUT_MS,
     WAIT_FOR_BACKGROUND,
+    bash_timeout_deny,
     check_blocking_sleep,
 )
 from app.ai.claude_backend import AgentSession
@@ -174,4 +175,55 @@ def test_heartbeat_stays_under_every_silence_bound():
     assert heartbeat_s * 2 <= reaper_s, (
         f'heartbeat {heartbeat_s}s x2 exceeds the stall reaper bound '
         f'{reaper_s}s'
+    )
+
+
+def _timeout_hook(
+    command, pending, timeout=None, background=False, already_refused=False
+):
+    """Run one Bash call through the deny guard directly."""
+    s = AgentSession(task_id='test-task', prompt='test', mode='auto')
+    s._async_agents = dict(pending)
+    tool_input = {'command': command}
+    if timeout is not None:
+        tool_input['timeout'] = timeout
+    if background:
+        tool_input['run_in_background'] = True
+    return bash_timeout_deny(tool_input, s._async_agents, already_refused)
+
+
+def test_over_cadence_foreground_timeout_refused_once_while_bg_pending():
+    """The declared bound is the ONLY thing judged — never the command."""
+    deny = _timeout_hook(
+        'python3 build_step.py', {'tu1': 'agent-a'}, timeout=360000
+    )
+    assert deny is not None
+    label, reason = deny
+    assert label == 'wait-cadence'
+    assert '360000' in reason and WAIT_FOR_BACKGROUND in reason
+    # One round: the same call shape passes after the first refusal.
+    assert (
+        _timeout_hook(
+            'python3 build_step.py',
+            {'tu1': 'agent-a'},
+            timeout=360000,
+            already_refused=True,
+        )
+        is None
+    )
+
+
+def test_cadence_or_default_bound_allowed_while_bg_pending():
+    """At most the cadence passes; an absent timeout means the CLI's
+    own default, which sits exactly at the production cadence."""
+    assert _timeout_hook('x', {'tu1': 'a'}, timeout=120000) is None
+    assert _timeout_hook('x', {'tu1': 'a'}, timeout=45000) is None
+    assert _timeout_hook('x', {'tu1': 'a'}) is None  # absent = default
+
+
+def test_over_cadence_timeout_allowed_without_bg_work_or_in_background():
+    assert _timeout_hook('x', {}, timeout=360000) is None
+    assert (
+        _timeout_hook('x', {'tu1': 'a'}, timeout=360000, background=True)
+        is None
     )

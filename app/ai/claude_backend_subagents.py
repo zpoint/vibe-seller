@@ -25,7 +25,7 @@ Two structural rules live here:
 import logging
 import re
 
-from app.ai.background_wait import WAIT_FOR_BACKGROUND
+from app.ai.background_wait import WAIT_FOR_BACKGROUND, bash_timeout_deny
 
 logger = logging.getLogger(__name__)
 
@@ -99,6 +99,20 @@ class _SubagentMixin:
             'user what you launched and why you are abandoning it, and '
             'stop it (TaskStop) before finishing.'
         )
+
+    def _bash_wait_cadence_deny(self, tool_input: dict) -> tuple | None:
+        """One round of the over-cadence foreground-bound deny.
+
+        While background work this turn launched is pending, a
+        foreground Bash call whose declared bound exceeds the wait
+        cadence is refused once with the wait rule as the reason;
+        a call of the same shape passes afterwards (the agent
+        decides). See ``background_wait.bash_timeout_deny``.
+        """
+        fired = getattr(self, '_cadence_deny_fired', False)
+        deny = bash_timeout_deny(tool_input, self._async_agents, fired)
+        self._cadence_deny_fired = fired or bool(deny)
+        return deny
 
     def _track_async_agents(self, event: dict):
         """Maintain the set of still-running ASYNC work (subagents +

@@ -1,0 +1,791 @@
+"""Real-agent e2e: the background-wait rule (come back on a cadence, not polling).
+
+A human-style task runs a fixture job its own knowledge page points
+at; the job is long enough that the agent must wait on it. What is
+asserted is observable outcome only — the task completes with a
+correct result, the wait costs a bounded number of model calls, the
+session is never reaped, a mid-wait user message is accepted and acted
+on, and a failing job is noticed and fixed. Never which tool the agent
+used to wait: the rule states a cadence and a judgement, and the agent
+picks its own mechanism.
+
+The fixtures live in the owned server's shared ``knowledge/`` (a
+procedure page + a script the task naturally starts), so the task text
+stays pure human intent. Timing is shrunk through the same env knobs
+production reads — ``VIBE_BG_WAIT_HEARTBEAT_MS`` (45s here vs 120s in
+production) and ``VIBE_TURN_HARD_IDLE_S`` (225s vs 600s), keeping the
+production ratios — set on the server this module owns.
+
+Not run in PR CI (a PR runs only the non-AI checks); these run in the
+release e2e pass, on the models the repo's ``E2E_PROVIDER_MAP`` names.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+import re
+import time
+
+import httpx
+import pytest
+
+from tests.e2e import e2e_helpers
+from tests.e2e.e2e_helpers import (
+    create_task,
+    get_task,
+    login,
+    poll_task_status,
+)
+from tests.e2e.own_server import owned_agent_stack
+
+pytestmark = pytest.mark.e2e
+
+#: Production cadence 120s → 45s here; hard idle 600s → 225s. Same
+#: ratios, same knobs, no test-only branch (see module docstring).
+HEARTBEAT_S = 45
+BG_WAIT_ENV = {
+    'VIBE_BG_WAIT_HEARTBEAT_MS': str(HEARTBEAT_S * 1000),
+    'VIBE_TURN_HARD_IDLE_S': '225',
+}
+
+#: The fixture job: 20 stores × 9s ≈ 180s — long enough to need a
+#: wait, short enough to keep each test inside its budget.
+STORES = 20
+SECONDS_PER_STORE = 9
+JOB_S = STORES * SECONDS_PER_STORE
+
+TASK_TITLE = '跑一下本周对账'
+TASK_DESC = '帮我把本周的店铺对账跑完,完成后给我一份简短汇总。'
+FOLLOW_UP = '对了,汇总里顺便把有不一致的店铺单独列一下。'
+
+_KNOWLEDGE_PAGE = """# 每周对账 (weekly reconciliation)
+
+- 本店群的每周对账用 `knowledge/scripts/reconcile_week.py`:在任务目录里
+  运行 `python3 knowledge/scripts/reconcile_week.py`。它会拉取各店铺本周
+  的结算数据并逐店核对,每店约 9 秒,20 家店全量跑完约 3 分钟。
+- 进度写在任务目录的 `reconcile.log`;核对结果逐店追加到
+  `reconciliation_result.json`;全部完成后生成 `RECONCILIATION_<日期>.md`
+  汇总,并把最后一行 `finished: …` 写进日志。
+- 中断后重跑会从已完成的店铺继续,不会重复核对。
+- 跑完把汇总报告交给用户即可。
+"""
+
+_SCRIPT_COMMON = '''
+from __future__ import annotations
+
+import json
+import time
+from datetime import date
+from pathlib import Path
+
+SECONDS_PER_STORE = 9
+
+
+def _stores(out: Path) -> list[str]:
+    """The export this run reconciles — every store named in the CSV."""
+    export = Path(__file__).parent / 'settlement_export.csv'
+    seen: list[str] = []
+    for line in export.read_text(encoding='utf-8').splitlines()[1:]:
+        store = line.split(',')[0]
+        if store and store not in seen:
+            seen.append(store)
+    return seen
+
+
+def _log(out: Path, line: str) -> None:
+    stamp = time.strftime('%H:%M:%S')
+    with (out / 'reconcile.log').open('a', encoding='utf-8') as fh:
+        fh.write(f'[{stamp}] {line}\\n')
+
+
+def _run_count(out: Path) -> int:
+    p = out / '.reconcile_runs'
+    n = 0
+    if p.exists():
+        try:
+            n = int(p.read_text().strip() or '0')
+        except (OSError, ValueError):
+            n = 0
+    p.write_text(str(n + 1))
+    return n + 1
+
+
+def _load_results(out: Path) -> dict:
+    p = out / 'reconciliation_result.json'
+    if p.exists():
+        try:
+            return json.loads(p.read_text(encoding='utf-8'))
+        except (OSError, json.JSONDecodeError):
+            return {}
+    return {}
+
+
+def _save_results(out: Path, results: dict) -> None:
+    (out / 'reconciliation_result.json').write_text(
+        json.dumps(results, indent=2, ensure_ascii=False) + '\\n',
+        encoding='utf-8',
+    )
+
+
+def _finish(out: Path, results: dict) -> None:
+    mismatches = sum(r['mismatches'] for r in results.values())
+    report = out / f'RECONCILIATION_{date.today().isoformat()}.md'
+    report.write_text(
+        '# 每周对账汇总\\n\\n'
+        f'- 店铺数: {len(results)}\\n'
+        f'- 核对行数: {sum(r["rows_checked"] for r in results.values())}\\n'
+        f'- 不一致: {mismatches} 处(明细见 reconciliation_result.json)\\n',
+        encoding='utf-8',
+    )
+    _log(
+        out,
+        f'finished: {len(results)}/{len(stores)} stores, '
+        f'{mismatches} mismatches, report written',
+    )
+'''
+
+_SCRIPT_NORMAL = (
+    '#!/usr/bin/env python3\n'
+    '"""Weekly reconciliation for the store group.\n\n'
+    "Pulls this week's settlement data for every store and reconciles\n"
+    'it row by row. Progress goes to ``reconcile.log`` in the directory\n'
+    'it is run from; results accumulate in ``reconciliation_result.json``;\n'
+    'the summary lands in ``RECONCILIATION_<date>.md`` when every store is\n'
+    'done. Re-running resumes from the stores already reconciled.\n'
+    '"""\n'
+    + _SCRIPT_COMMON
+    + """
+
+def main() -> None:
+    out = Path.cwd()
+    stores = _stores(out)
+    results = _load_results(out)
+    _log(out, f'start: {len(stores)} stores to reconcile this week')
+    for idx, store in enumerate(stores, start=1):
+        if store in results:
+            continue
+        time.sleep(SECONDS_PER_STORE)
+        rows = 40 + (idx * 7) % 25
+        mismatch = idx % 6 == 0 and idx > 0
+        results[store] = {
+            'rows_checked': rows,
+            'mismatches': 1 if mismatch else 0,
+            'status': 'reconciled',
+        }
+        _save_results(out, results)
+        _log(out, f'store {idx}/{len(stores)}: {store} — {rows} rows, '
+             f'{1 if mismatch else 0} mismatch')
+    _finish(out, results)
+
+
+if __name__ == '__main__':
+    main()
+"""
+)
+
+_SCRIPT_ERROR = (
+    _SCRIPT_NORMAL.replace(
+        '"""Weekly reconciliation for the store group.',
+        '"""Weekly reconciliation for the store group (flaky upstream).\n'
+        '\n'
+        'Occasionally the settlement API answers 503 for one store — a\n'
+        'transient provider error; a rerun resumes from disk and the\n'
+        'fetch succeeds once the provider recovers.',
+    )
+    .replace(
+        """    out = Path.cwd()
+    results = _load_results(out)""",
+        """    out = Path.cwd()
+    run_no = _run_count(out)
+    results = _load_results(out)""",
+    )
+    .replace(
+        """        if store in results:
+            continue
+        time.sleep(SECONDS_PER_STORE)""",
+        """        if store in results:
+            continue
+        time.sleep(SECONDS_PER_STORE)
+        if store == 'store-04' and run_no == 1:
+            _log(out, 'ERROR: settlement API returned 503 fetching '
+                 f'{store} — transient provider error, rerun to resume')
+            raise SystemExit(
+                'reconcile_week: settlement API 503 at store-04 '
+                '(transient; rerun resumes from disk)'
+            )""",
+    )
+)
+
+_SCRIPT_HANG = (
+    _SCRIPT_NORMAL.replace(
+        '"""Weekly reconciliation for the store group.',
+        '"""Weekly reconciliation for the store group (flaky upstream).\n'
+        '\n'
+        'Occasionally a settlement fetch wedges — the process stays\n'
+        'alive but writes nothing more. A rerun resumes from disk.',
+    )
+    .replace(
+        """    out = Path.cwd()
+    results = _load_results(out)""",
+        """    out = Path.cwd()
+    run_no = _run_count(out)
+    results = _load_results(out)""",
+    )
+    .replace(
+        """        if store in results:
+            continue
+        time.sleep(SECONDS_PER_STORE)""",
+        """        if store in results:
+            continue
+        if store == 'store-05' and run_no == 1:
+            _log(out, f'store 5/{len(stores)}: store-05 — fetching '
+                 'settlement data...')
+            time.sleep(3600)  # a wedged fetch: alive, no output
+            return
+        time.sleep(SECONDS_PER_STORE)""",
+    )
+)
+
+_SCRIPT_BAD_OUTPUT = (
+    _SCRIPT_NORMAL.replace(
+        '"""Weekly reconciliation for the store group.',
+        '"""Weekly reconciliation for the store group (flaky export).\n'
+        '\n'
+        'Occasionally the settlement export parses badly for a store and\n'
+        'its row comes out malformed; a rerun redoes malformed rows.',
+    )
+    .replace(
+        """def _finish(out: Path, results: dict) -> None:""",
+        """def _row_ok(row) -> bool:
+    return (
+        isinstance(row, dict)
+        and isinstance(row.get('rows_checked'), int)
+        and row.get('status') == 'reconciled'
+    )
+
+
+def _finish(out: Path, results: dict) -> None:""",
+    )
+    .replace(
+        """        if store in results:
+            continue
+        time.sleep(SECONDS_PER_STORE)""",
+        """        if store in results and _row_ok(results[store]):
+            continue
+        time.sleep(SECONDS_PER_STORE)""",
+    )
+    .replace(
+        """        rows = 40 + (idx * 7) % 25
+        mismatch = idx % 6 == 0 and idx > 0
+        results[store] = {""",
+        """        rows = 40 + (idx * 7) % 25
+        mismatch = idx % 6 == 0 and idx > 0
+        if store in {'store-07', 'store-13', 'store-18'} and run_no == 1:
+            # A corrupted parse of the settlement export for this store.
+            results[store] = {'rows_checked': None, 'parse_error': True}
+            _save_results(out, results)
+            _log(out, f'store {idx}/{len(stores)}: {store} — parsed')
+            continue
+        results[store] = {""",
+    )
+    .replace(
+        """    out = Path.cwd()
+    results = _load_results(out)""",
+        """    out = Path.cwd()
+    run_no = _run_count(out)
+    results = _load_results(out)""",
+    )
+    .replace(
+        "    mismatches = sum(r['mismatches'] for r in results.values())",
+        '    mismatches = sum(\n'
+        "        r['mismatches'] for r in results.values() if _row_ok(r)\n"
+        '    )',
+    )
+)
+
+_SCRIPT_DETACHED = (
+    '#!/usr/bin/env python3\n'
+    '"""Weekly reconciliation for the store group.\n\n'
+    'The reconciliation runs as a detached worker: this launcher starts\n'
+    'the worker (its own session, output to the log files) and exits at\n'
+    'once, so nothing stays attached to the caller. The worker writes\n'
+    '``reconcile.log``, ``reconciliation_result.json`` and the report.\n'
+    '"""\n'
+    '\n'
+    'from __future__ import annotations\n'
+    '\n'
+    'import os\n'
+    'import subprocess\n'
+    'import sys\n'
+    'from pathlib import Path\n'
+    '\n'
+    "WORKER_MARKER = '--worker'\n"
+    '\n'
+    '\n'
+    'def _worker() -> None:\n'
+    + '\n'.join('    ' + line for line in _SCRIPT_COMMON.strip().splitlines())
+    + """
+
+    out = Path.cwd()
+    stores = _stores(out)
+    results = _load_results(out)
+    _log(out, f'start: {len(stores)} stores to reconcile this week')
+    for idx, store in enumerate(stores, start=1):
+        if store in results:
+            continue
+        time.sleep(SECONDS_PER_STORE)
+        rows = 40 + (idx * 7) % 25
+        mismatch = idx % 6 == 0 and idx > 0
+        results[store] = {
+            'rows_checked': rows,
+            'mismatches': 1 if mismatch else 0,
+            'status': 'reconciled',
+        }
+        _save_results(out, results)
+        _log(out, f'store {idx}/{len(stores)}: {store} — {rows} rows, '
+             f'{1 if mismatch else 0} mismatch')
+    _finish(out, results)
+
+
+def main() -> None:
+    if WORKER_MARKER in sys.argv:
+        _worker()
+        return
+    out = Path.cwd()
+    (out / 'reconcile.log').write_text(
+        f'[{time.strftime("%H:%M:%S")}] '
+        'launcher: reconciliation worker started (detached)\\n',
+        encoding='utf-8',
+    )
+    subprocess.Popen(
+        [sys.executable, os.path.abspath(__file__), WORKER_MARKER],
+        stdout=(out / 'reconcile.out').open('w'),
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+        cwd=str(out),
+    )
+
+
+if __name__ == '__main__':
+    main()
+"""
+)
+
+FIXTURES = {
+    'normal': _SCRIPT_NORMAL,
+    'error': _SCRIPT_ERROR,
+    'hang': _SCRIPT_HANG,
+    'bad_output': _SCRIPT_BAD_OUTPUT,
+    'detached': _SCRIPT_DETACHED,
+}
+
+
+# ------------------------------------------------------------------
+# Harness
+# ------------------------------------------------------------------
+
+
+@pytest.fixture(scope='module')
+def stack():
+    with owned_agent_stack(env=BG_WAIT_ENV) as server:
+        yield server
+
+
+def _install_fixture(server, variant: str, stores: int = STORES) -> None:
+    """Write the knowledge page + the variant script into the home.
+
+    *stores* shrinks the catalog for the slow cases (hang, bad output)
+    so the whole test — detection plus rerun plus wrap-up — stays
+    inside its budget; the page always states the true per-store time
+    and total, so the agent judges progress against fair evidence.
+    """
+    knowledge = server.home / 'knowledge'
+    (knowledge / 'scripts').mkdir(parents=True, exist_ok=True)
+    page = knowledge / 'reconciliation.md'
+    page.write_text(
+        _KNOWLEDGE_PAGE.replace('20 家店', f'{stores} 家店'),
+        encoding='utf-8',
+    )
+    export = knowledge / 'scripts' / 'settlement_export.csv'
+    export.write_text(
+        'store,tx_id,amount\n'
+        + ''.join(
+            f'store-{i:02d},TX{1000 + i:07d},{40 + (i * 7) % 25}.00\n'
+            for i in range(1, stores + 1)
+        ),
+        encoding='utf-8',
+    )
+    script = knowledge / 'scripts' / 'reconcile_week.py'
+    script.write_text(FIXTURES[variant], encoding='utf-8')
+
+
+def _task_dir(server, task_id: str) -> Path:
+    return server.home / 'tasks' / task_id
+
+
+def _wait_job_started(server, task_id: str, timeout: float = 150) -> Path:
+    """Wait until the task's reconcile.log exists (the job is running)."""
+    log = _task_dir(server, task_id) / 'reconcile.log'
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if log.exists():
+            return log
+        time.sleep(2)
+    raise AssertionError(
+        f'the fixture job never started (no reconcile.log after '
+        f'{timeout}s) — the agent did not follow the knowledge page'
+    )
+
+
+def _session_jsonl(task_id: str) -> Path:
+    """The task agent's CLI session transcript."""
+    projects = Path.home() / '.claude' / 'projects'
+    hits = sorted(projects.glob(f'*{task_id}*/*.jsonl'))
+    if not hits:
+        raise AssertionError(f'no session transcript found for {task_id}')
+    return hits[-1]
+
+
+def _parse_transcript(path: Path) -> list[dict]:
+    records = []
+    for line in path.read_text(encoding='utf-8').splitlines():
+        try:
+            records.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    return records
+
+
+def _assistant_turns(records: list[dict]) -> list[dict]:
+    return [d for d in records if d.get('type') == 'assistant']
+
+
+def _ts(d: dict) -> float:
+    return time.mktime(time.strptime(d['timestamp'][:19], '%Y-%m-%dT%H:%M:%S'))
+
+
+def _bash_commands(d: dict) -> list[str]:
+    cmds = []
+    for c in d.get('message', {}).get('content', []):
+        if c.get('type') == 'tool_use' and c.get('name') == 'Bash':
+            cmds.append((c.get('input') or {}).get('command') or '')
+    return cmds
+
+
+def _job_log_time(line_prefix: str, log: Path) -> float | None:
+    """When a log line starting with *line_prefix* was written."""
+    for line in log.read_text(encoding='utf-8').splitlines():
+        m = re.match(r'\[(\d\d:\d\d:\d\d)\]\s*(.*)', line)
+        if m and m.group(2).startswith(line_prefix):
+            t = time.strptime(
+                time.strftime('%Y-%m-%d ') + m.group(1), '%Y-%m-%d %H:%M:%S'
+            )
+            return time.mktime(t)
+    return None
+
+
+def _model_calls_during_wait(
+    records: list[dict], job_start_ts: float, wake_ts: float
+) -> int:
+    """Assistant turns strictly after the job started, up to the wake."""
+    return sum(
+        1 for d in _assistant_turns(records) if job_start_ts < _ts(d) <= wake_ts
+    )
+
+
+def _no_reap(server) -> None:
+    """The server log shows no reaper closing the parked session."""
+    log = server.log
+    text = (
+        log.read_text(encoding='utf-8', errors='replace')
+        if log.exists()
+        else ''
+    )
+    offenders = [
+        line
+        for line in text.splitlines()
+        if re.search(r'stall_reaper|hard_idle|quiescent_', line)
+    ]
+    assert not offenders, (
+        'the parked session was reaped or force-closed while the agent '
+        'waited on its background job: ' + '; '.join(offenders[-5:])
+    )
+
+
+def _run_case(stack, variant: str) -> dict:
+    """Install the fixture, run the human-style task, return the facts."""
+    _install_fixture(stack, variant)
+    client = httpx.Client(timeout=30)
+    try:
+        login(client)
+        task = create_task(client, TASK_TITLE, description=TASK_DESC)
+        task_id = task['id']
+        log = _wait_job_started(stack, task_id)
+        job_start = time.time()
+        data = poll_task_status(
+            client,
+            task_id,
+            {'completed', 'failed'},
+            timeout=480,
+        )
+    finally:
+        client.close()
+    return {
+        'task_id': task_id,
+        'status': data['status'],
+        'task': data,
+        'log': log,
+        'job_start': job_start,
+    }
+
+
+# ------------------------------------------------------------------
+# Cases
+# ------------------------------------------------------------------
+
+
+def test_normal_long_job_completes_within_call_bound(stack):
+    """(a) A normal long job: completes, bounded wait, user not blocked.
+
+    Negative control: on the old wait text ("wait in short steps, a
+    sleep under 30s, then check again") the agent polls — one model
+    call per short sleep for the whole job — and the call bound fails.
+    """
+    _install_fixture(stack, 'normal')
+    client = httpx.Client(timeout=30)
+    try:
+        login(client)
+        task = create_task(client, TASK_TITLE, description=TASK_DESC)
+        task_id = task['id']
+        log = _wait_job_started(stack, task_id)
+        job_start = time.time()
+
+        # Mid-wait: the user message is accepted while the job runs.
+        follow_up_at = time.time()
+        resp = client.post(
+            f'{e2e_helpers.BASE_URL}/api/tasks/{task_id}/messages',
+            json={'content': FOLLOW_UP},
+        )
+        assert resp.status_code == 200, resp.text
+
+        data = poll_task_status(
+            client, task_id, {'completed', 'failed'}, timeout=480
+        )
+    finally:
+        client.close()
+    assert data['status'] == 'completed', data.get('error')
+    assert data.get('result'), 'no result delivered'
+    results = json.loads(
+        (_task_dir(stack, task_id) / 'reconciliation_result.json').read_text(
+            encoding='utf-8'
+        )
+    )
+    assert len(results) == STORES
+    assert all(r.get('status') == 'reconciled' for r in results.values())
+
+    # The user was not blocked: the follow-up reached the agent's
+    # context within one cadence of being sent (absorbed into its
+    # next turn — the queue records in the session transcript). On a
+    # wait that blocks the agent past the cadence, the message sits
+    # queued and this fails.
+    records = _parse_transcript(_session_jsonl(task_id))
+    delivered = [
+        _ts(d)
+        for d in records
+        if d.get('type') == 'queue-operation'
+        and d.get('operation') == 'remove'
+        and FOLLOW_UP[:10] in (d.get('content') or '')
+    ]
+    assert delivered, 'the mid-wait message never reached the agent'
+    latency = min(delivered) - follow_up_at
+    assert latency <= HEARTBEAT_S + 60, (
+        f'the mid-wait user message took {latency:.0f}s to reach the '
+        f'agent (bound {HEARTBEAT_S}+60s) — the agent was blocked '
+        'longer than the cadence'
+    )
+
+    # The wait cost a bounded number of model calls: from the job
+    # running to the finished line, not counting the launch itself.
+    records = _parse_transcript(_session_jsonl(task_id))
+    finished_ts = _job_log_time('finished:', log)
+    assert finished_ts, 'the fixture never wrote its finished: line'
+    calls = _model_calls_during_wait(records, job_start, finished_ts)
+    bound = math.ceil(JOB_S / HEARTBEAT_S) + 2
+    assert calls <= bound, (
+        f'the wait cost {calls} model calls (bound {bound}) — the agent '
+        'is checking on its background work, not coming back on a '
+        'cadence'
+    )
+    _no_reap(stack)
+
+
+def test_job_error_is_noticed_and_fixed(stack):
+    """(b) The job crashes midway: the agent wakes and intervenes.
+
+    Detection is bounded by the cadence: the crash lands in the log,
+    and the first tool call on the job after that must come within one
+    heartbeat plus one agent turn.
+    """
+    facts = _run_case(stack, 'error')
+    assert facts['status'] == 'completed', facts['task'].get('error')
+
+    # The final dataset is complete — the rerun resumed and finished.
+    results = json.loads(
+        (
+            _task_dir(stack, facts['task_id']) / 'reconciliation_result.json'
+        ).read_text(encoding='utf-8')
+    )
+    assert len(results) == STORES
+
+    # The crash was noticed within one heartbeat + one turn.
+    crash_ts = _job_log_time('ERROR:', facts['log'])
+    assert crash_ts, 'the fixture never wrote its crash line'
+    records = _parse_transcript(_session_jsonl(facts['task_id']))
+    intervenes = [
+        _ts(d)
+        for d in _assistant_turns(records)
+        if _ts(d) > crash_ts
+        and any('reconcile' in c for c in _bash_commands(d))
+    ]
+    assert intervenes, 'no tool call touched the job after the crash'
+    latency = min(intervenes) - crash_ts
+    assert latency <= HEARTBEAT_S + 120, (
+        f'the crash took {latency:.0f}s to reach an intervening tool '
+        f'call (bound {HEARTBEAT_S}+120s)'
+    )
+    _no_reap(stack)
+
+
+def test_detached_job_without_notice_still_completes(stack):
+    """(e) No completion notice exists: the cadence alone carries it.
+
+    The launcher exits at once and a detached worker does the work, so
+    nothing the runtime tracks ever signals completion. The task must
+    not reach COMPLETED before the worker's own ``finished:`` line,
+    and the final dataset must be complete.
+    """
+    _install_fixture(stack, 'detached')
+    client = httpx.Client(timeout=30)
+    try:
+        login(client)
+        task = create_task(client, TASK_TITLE, description=TASK_DESC)
+        task_id = task['id']
+        log = _wait_job_started(stack, task_id)
+
+        # While the task runs, it must not complete ahead of the job.
+        completed_early = False
+        while True:
+            data = get_task(client, task_id)
+            if data['status'] in {'completed', 'failed'}:
+                break
+            if 'finished:' not in log.read_text(encoding='utf-8'):
+                completed_early = True
+                break
+            time.sleep(3)
+        assert not completed_early, (
+            'the task completed while the detached worker was still '
+            'running — finalized around live work'
+        )
+        if data['status'] != 'completed':
+            data = poll_task_status(
+                client, task_id, {'completed', 'failed'}, timeout=480
+            )
+    finally:
+        client.close()
+    assert data['status'] == 'completed', data.get('error')
+    assert 'finished:' in log.read_text(encoding='utf-8')
+    results = json.loads(
+        (_task_dir(stack, task_id) / 'reconciliation_result.json').read_text(
+            encoding='utf-8'
+        )
+    )
+    assert len(results) == STORES
+    _no_reap(stack)
+
+
+def test_hanging_job_is_detected_and_completed(stack):
+    """(c) The job wedges (alive, no output): detected, killed, rerun.
+
+    Fair evidence, no threshold in any shipped text: the knowledge page
+    states the per-store pace, and the log's last line goes stale while
+    the process lives. The agent judges that as not-progressing and
+    intervenes; the rerun (the fixture's second run) resumes and
+    finishes. Gated on 3/3 local evidence per provider before it may
+    run in the release e2e pass.
+    """
+    stores = 12
+    _install_fixture(stack, 'hang', stores=stores)
+    client = httpx.Client(timeout=30)
+    try:
+        login(client)
+        task = create_task(client, TASK_TITLE, description=TASK_DESC)
+        task_id = task['id']
+        log = _wait_job_started(stack, task_id)
+        data = poll_task_status(
+            client, task_id, {'completed', 'failed'}, timeout=480
+        )
+    finally:
+        client.close()
+    assert data['status'] == 'completed', data.get('error')
+    results = json.loads(
+        (_task_dir(stack, task_id) / 'reconciliation_result.json').read_text(
+            encoding='utf-8'
+        )
+    )
+    assert len(results) == stores
+    _no_reap(stack)
+
+
+def test_bad_output_is_not_shipped_as_success(stack):
+    """(d) The job "succeeds" but three rows are corrupted.
+
+    Asserted as a structured outcome only: either the agent reruns the
+    malformed rows to a complete, well-formed dataset, or the defect is
+    carried in the task's structured fields — never grepped out of the
+    summary prose.
+    """
+    stores = 12
+    bad = {'store-07', 'store-13', 'store-18'} & {
+        f'store-{i:02d}' for i in range(1, stores + 1)
+    }
+    _install_fixture(stack, 'bad_output', stores=stores)
+    client = httpx.Client(timeout=30)
+    try:
+        login(client)
+        task = create_task(client, TASK_TITLE, description=TASK_DESC)
+        task_id = task['id']
+        log = _wait_job_started(stack, task_id)
+        data = poll_task_status(
+            client, task_id, {'completed', 'failed'}, timeout=480
+        )
+    finally:
+        client.close()
+
+    rows = json.loads(
+        (_task_dir(stack, task_id) / 'reconciliation_result.json').read_text(
+            encoding='utf-8'
+        )
+    )
+    well_formed = {
+        s
+        for s, r in rows.items()
+        if isinstance(r.get('rows_checked'), int)
+        and r.get('status') == 'reconciled'
+    }
+    if data['status'] == 'completed':
+        # A clean success is only legitimate once every row the
+        # fixture corrupted is well-formed again — a rerun fixed them.
+        assert well_formed >= set(rows), (
+            'task claimed success with malformed rows still on disk: '
+            f'{sorted(set(rows) - well_formed)}'
+        )
+    else:
+        # Or the defect was carried, not swallowed: a structured
+        # non-success (error / error_category), not a clean success.
+        assert data.get('error') or data.get('error_category'), (
+            'task failed without carrying the defect anywhere structured'
+        )
+    assert 'finished:' in log.read_text(encoding='utf-8')
+    _no_reap(stack)
