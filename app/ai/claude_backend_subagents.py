@@ -102,17 +102,21 @@ class _SubagentMixin:
         )
 
     def _bash_wait_cadence_deny(self, tool_input: dict) -> tuple | None:
-        """One round of the over-cadence foreground-bound deny.
+        """One round per call shape of the over-cadence foreground deny.
 
-        While background work this turn launched is pending, a
-        foreground Bash call whose declared bound exceeds the wait
-        cadence is refused once with the wait rule as the reason;
-        a call of the same shape passes afterwards (the agent
-        decides). See ``background_wait.bash_timeout_deny``.
+        An over-cadence foreground Bash call is refused once with the
+        wait rule as the reason; resubmitting the same command passes
+        (the agent decides), while a different over-cadence command
+        later gets its own one refusal — a refusal spent early must
+        not open the door to every later blocking wait. See
+        ``background_wait.bash_timeout_deny``.
         """
-        fired = getattr(self, '_cadence_deny_fired', False)
-        deny = bash_timeout_deny(tool_input, self._async_agents, fired)
-        self._cadence_deny_fired = fired or bool(deny)
+        shapes = getattr(self, '_cadence_denied_shapes', None)
+        if shapes is None:
+            shapes = self._cadence_denied_shapes = set()
+        deny = bash_timeout_deny(tool_input, self._async_agents, shapes)
+        if deny is not None:
+            shapes.add(tool_input.get('command') or '')
         return deny
 
     def _track_async_agents(self, event: dict):

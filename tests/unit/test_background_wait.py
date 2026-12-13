@@ -181,9 +181,7 @@ def test_heartbeat_stays_under_every_silence_bound():
     )
 
 
-def _timeout_hook(
-    command, pending, timeout=None, background=False, already_refused=False
-):
+def _timeout_hook(command, pending, timeout=None, background=False, refused=()):
     """Run one Bash call through the deny guard directly."""
     s = AgentSession(task_id='test-task', prompt='test', mode='auto')
     s._async_agents = dict(pending)
@@ -192,7 +190,7 @@ def _timeout_hook(
         tool_input['timeout'] = timeout
     if background:
         tool_input['run_in_background'] = True
-    return bash_timeout_deny(tool_input, s._async_agents, already_refused)
+    return bash_timeout_deny(tool_input, s._async_agents, set(refused))
 
 
 def test_over_cadence_foreground_timeout_refused_once_while_bg_pending():
@@ -204,16 +202,31 @@ def test_over_cadence_foreground_timeout_refused_once_while_bg_pending():
     label, reason = deny
     assert label == 'wait-cadence'
     assert '360000' in reason and WAIT_FOR_BACKGROUND in reason
-    # One round: the same call shape passes after the first refusal.
+    assert 'declared timeout' in reason  # the teaching line
+    # One round: resubmitting the SAME command passes.
     assert (
         _timeout_hook(
             'python3 build_step.py',
             {'tu1': 'agent-a'},
             timeout=360000,
-            already_refused=True,
+            refused=('python3 build_step.py',),
         )
         is None
     )
+
+
+def test_a_different_over_cadence_call_is_refused_again():
+    """The refusal is per call shape, not one per session: a refusal
+    spent early must not open the door to a later blocking wait."""
+    first = _timeout_hook('tail -f build.log', {}, timeout=600000)
+    assert first is not None
+    second = _timeout_hook(
+        'until grep -q done out.log; do sleep 5; done',
+        {},
+        timeout=400000,
+        refused=('tail -f build.log',),
+    )
+    assert second is not None and second[0] == 'wait-cadence'
 
 
 def test_cadence_or_default_bound_allowed_while_bg_pending():
@@ -234,7 +247,7 @@ def test_over_cadence_timeout_refused_even_with_nothing_pending():
         _timeout_hook('x', {'tu1': 'a'}, timeout=360000, background=True)
         is None
     )
-    assert _timeout_hook('x', {}, timeout=360000, already_refused=True) is None
+    assert _timeout_hook('x', {}, timeout=360000, refused=('x',)) is None
 
 
 class TestParkedHeartbeat:

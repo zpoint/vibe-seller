@@ -146,7 +146,7 @@ def long_sleep_deny(tool_input: dict, async_agents) -> tuple | None:
 
 
 def bash_timeout_deny(
-    tool_input: dict, async_agents, already_refused: bool
+    tool_input: dict, async_agents, refused_shapes
 ) -> tuple | None:
     """``(label, reason)`` when a FOREGROUND Bash call declares a
     bound longer than the wait cadence — unconditionally, whether or
@@ -158,13 +158,17 @@ def bash_timeout_deny(
     run in a way that keeps the agent reachable, coming back about
     every heartbeat. Judged ONLY on the declared bound —
     ``tool_input.timeout``, with the CLI's own default standing in
-    when it is absent — never on the command text. One round, like
-    every gate: the first such call is refused with the wait rule as
-    the reason, and the agent then decides (a call of the same shape
-    passes afterwards; ``already_refused`` is the session's memory of
-    the first refusal).
+    when it is absent — never on the command text. One round per
+    CALL SHAPE, like every gate: each over-cadence foreground call
+    is refused once with the wait rule as the reason, and the agent
+    then decides — resubmitting the same command passes, while a
+    different over-cadence command later gets its own one refusal
+    (``refused_shapes`` is the session's memory of refused commands;
+    a refusal spent early must not open the door to every later
+    blocking wait).
     """
-    if already_refused or tool_input.get('run_in_background'):
+    command = tool_input.get('command') or ''
+    if command in refused_shapes or tool_input.get('run_in_background'):
         return None
     timeout = tool_input.get('timeout')
     try:
@@ -190,5 +194,8 @@ def bash_timeout_deny(
         'waits for a foreground call to return, so while you wait, a '
         'foreground bound must stay at about the wait cadence '
         f'({heartbeat_ms()}ms) — or run the call in the '
-        'background. ' + WAIT_FOR_BACKGROUND,
+        'background. A long declared bound belongs only on work you '
+        'expect to run that long: an ordinary command needs no '
+        'declared timeout (the default already sits at the cadence), '
+        'and long work goes to the background. ' + WAIT_FOR_BACKGROUND,
     )
