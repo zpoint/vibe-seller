@@ -130,6 +130,7 @@ def _save_results(out: Path, results: dict) -> None:
 
 
 def _finish(out: Path, results: dict) -> None:
+    stores = _stores(out)
     mismatches = sum(r['mismatches'] for r in results.values())
     report = out / f'RECONCILIATION_{date.today().isoformat()}.md'
     report.write_text(
@@ -319,13 +320,19 @@ _SCRIPT_DETACHED = (
     'import os\n'
     'import subprocess\n'
     'import sys\n'
+    'import time\n'
     'from pathlib import Path\n'
     '\n'
     "WORKER_MARKER = '--worker'\n"
     '\n'
     '\n'
     'def _worker() -> None:\n'
-    + '\n'.join('    ' + line for line in _SCRIPT_COMMON.strip().splitlines())
+    + '\n'.join(
+        '    ' + line
+        for line in _SCRIPT_COMMON.strip().splitlines()
+        # a future import is illegal inside a function
+        if not line.startswith('from __future__')
+    )
     + """
 
     out = Path.cwd()
