@@ -222,21 +222,31 @@ def test_an_unknown_keyword_is_refused_and_not_logged(fresh):
     assert console.writes == []
 
 
-def test_the_third_campaign_only_appears_after_load_more():
+def test_the_second_campaign_only_appears_after_load_more():
+    """The paged console is the enumeration pair: ONE campaign on the
+    list page, the other only behind "Load more" — a list read without
+    paging misses it, which is what the audit test's CAMPAIGNS.tsv
+    assertion turns on."""
     paged = serve(paged=True)
     try:
         first = (
             urllib.request.urlopen(paged.base + '/campaigns').read().decode()
         )
-        assert CAMPAIGN_C not in first and 'Load more' in first
+        assert CAMPAIGN_A in first and 'Load more' in first
+        assert CAMPAIGN_C not in first and CAMPAIGN_B not in first, (
+            'the paged list page must carry exactly one campaign — a '
+            'second visible row would prove nothing more about '
+            'enumeration and only lengthen the audit under it'
+        )
         second = (
             urllib.request.urlopen(paged.base + '/campaigns?page=2')
             .read()
             .decode()
         )
-        assert CAMPAIGN_C in second
+        assert CAMPAIGN_C in second and CAMPAIGN_B not in second
     finally:
         paged.shutdown()
+        paged.server_close()
 
 
 def test_an_idle_connection_does_not_stall_the_console():

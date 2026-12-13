@@ -772,7 +772,12 @@ jobs:
             --only-rerun 'Connection closed mid-response' \
             --maxfail=1 \
             $XDIST_ARGS \
-            --ignore=tests/e2e/test_chrome_backend.py
+            --ignore=tests/e2e/test_chrome_backend.py \
+            # Local-only repair scenarios: the broken-script one alone
+            # needs the catalog-sync fanout (~16 min on MiniMax) — too
+            # slow for this budget. Run them on a dev box:
+            #   pytest tests/e2e/test_ad_tsv_summary_local.py --e2e
+            --ignore=tests/e2e/test_ad_tsv_summary_local.py
 
       - name: Upload server logs
         if: always()

@@ -1,13 +1,21 @@
 """E2E: a real agent audits and tunes ads through the TSV contract.
 
-Against the local ``fake_ads_console`` (three campaigns, the third only
-behind "Load more"; a write form whose every change is logged), these
-pin what the server now holds an ad task to:
+Against the local ``fake_ads_console`` (the paged pair: widget-006 on
+the list page, gizmo-012 behind "Load more"; a write form whose every
+change is logged), these pin what the server now holds an ad task to.
+The three-phase journey one test used to pay for is split in two —
+each phase is pinned on the state the previous one leaves on disk,
+seeded through the product's own paths, so neither test re-pays the
+other's model time:
 
-1. an audit enumerates every campaign, writes the data contract, freezes
-   its CHANGES.tsv as the approval, and changes nothing on the console;
-2. an approved change is applied exactly: the console's own write log,
-   EXECUTION_LOG.tsv and the approval agree;
+1. ``test_an_audit_enumerates_every_campaign_and_changes_nothing`` —
+   an audit enumerates every campaign (the "Load more" one included),
+   writes the data contract, and changes nothing on the console;
+2. ``test_an_approved_change_is_applied_exactly`` — seeded with a
+   previous audit's files (task dir) and store ad tables (written by
+   the product's own sync route), a user-narrowed change is confirmed,
+   then applied exactly: the console's own write log, EXECUTION_LOG.tsv
+   and the frozen approval agree;
 3. a standard the user states is recorded in the store's notes and the
    server's rule check honours it.
 
@@ -15,29 +23,24 @@ The console's access/write log is the ground truth — it cannot be
 narrated around. Human-style requests only: no mechanics in the prompts.
 """
 
-import time
-
 import pytest
 
+from app.ads_store_tables import write_tsv
 from app.ai.stop_gates import ad_changes
 from app.ai.stop_gates.ad_rules import resolve_rules
 from app.ai.stop_gates.ad_tables import (
     CAMPAIGN_COLUMNS,
     CHANGE_COLUMNS,
     EXECUTION_COLUMNS,
+    TASK_TARGET_COLUMNS,
+    TASK_TERM_COLUMNS,
     read_table,
 )
 from app.config import VIBE_SELLER_DIR
 from tests.e2e.conftest import BASE_URL
-from tests.e2e.e2e_helpers import (
-    PIPELINE_TIMEOUT,
-    create_store,
-    create_task,
-    poll_task_status,
-)
+from tests.e2e.e2e_helpers import create_task
 from tests.e2e.fake_ads_console import (
     CAMPAIGN_A,
-    CAMPAIGN_B,
     CAMPAIGN_C,
     serve,
 )
@@ -48,6 +51,13 @@ SELLER_FACTS = (
     'For context: we make about 40% margin, and the goal is profitable growth.'
 )
 
+# The prior audit Test B is seeded with: its window, and what it
+# proposed for "widget red" — a value the user then overrules with
+# 1.35, so a frozen approval holding the audit's own number is the
+# failure the narrowing assertion exists to catch.
+PRIOR_WINDOW = ('2026-11-07', '2026-12-06')
+PRIOR_WIDGET_RED_BID = '1.40'
+
 
 @pytest.fixture
 def console():
@@ -57,18 +67,18 @@ def console():
     server.server_close()
 
 
-def _amazon_store(api_client, prefix: str) -> dict:
-    """An Amazon US store, as a seller sets one up in Settings.
+from tests.e2e.ad_tsv_helpers import (
+    amazon_store as _amazon_store_seed,
+    finish_task as _finish_task,
+    rows as _rows_of,
+    say as _say_to,
+    seed_previous_audit_files,
+)
 
-    The console is a local stand-in with no marketplace branding, so the
-    store's own record is what tells the agent these are Amazon ads —
-    the way a real store's configured platform does.
-    """
-    return create_store(
-        api_client,
-        f'{prefix}-{int(time.time())}',
-        platform_countries={'amazon': ['US']},
-    )
+
+def _amazon_store(api_client, prefix: str) -> dict:
+    """An Amazon US store, as a seller sets one up in Settings."""
+    return _amazon_store_seed(api_client, prefix)
 
 
 def _task_dir(task_id: str):
@@ -76,38 +86,78 @@ def _task_dir(task_id: str):
 
 
 def _finish(api_client, task_id: str) -> dict:
-    done = poll_task_status(
-        api_client,
-        task_id,
-        {'completed', 'failed'},
-        fail_statuses=set(),
-        timeout=PIPELINE_TIMEOUT * 2,
-    )
-    assert done['status'] == 'completed', done.get('error')
-    return done
+    return _finish_task(api_client, task_id)
 
 
 def _say(api_client, task_id: str, text: str) -> None:
-    r = api_client.post(
-        f'{BASE_URL}/api/tasks/{task_id}/messages', json={'content': text}
-    )
-    r.raise_for_status()
+    _say_to(api_client, task_id, text)
 
 
 def _rows(task_id: str, name: str, columns) -> list[dict]:
-    table = read_table(_task_dir(task_id) / name, columns)
-    assert table is not None, f'{name} was not written'
-    assert table.error is None, table.error
-    return list(table.rows)
+    return _rows_of(_task_dir(task_id), name, columns)
 
 
-# Measured p50 of two phase-1 observations (775s completed, 1206s
-# budget-exceeded); the approval + execute phases add on top.
-@pytest.mark.long_budget(990)
-def test_audit_then_apply_exactly_what_was_approved(api_client, console):
+# ── Test B's seed: a previous audit, without paying for one ─────────
+
+
+def _seed_tsv(task_id: str, name: str, columns, rows: list[dict]) -> None:
+    """A task-dir table, serialised by the product's own writer."""
+    path = _task_dir(task_id) / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(write_tsv(path, columns, rows), encoding='utf-8')
+
+
+def _seed_previous_audit_files(task_id: str) -> None:
+    """The prior audit's files, written into this task's dir."""
+    seed_previous_audit_files(_task_dir(task_id))
+
+
+def _seed_previous_audit(api_client, console, store: dict) -> str:
+    """A previous audit's whole footprint, through the product's paths.
+
+    The task exists by API (``defer_start`` — the product's door for
+    "files are in the workspace before the agent reads its prompt"),
+    its dir holds what an audit's own agent leaves there, the store
+    tables are merged by the ``vibe_seller_sync_ad_tables`` route the
+    agent calls, and the follow-up the task was created for is then
+    launched through ``/start``.
+    """
+    task = create_task(
+        api_client,
+        'Lower the widget red bid',
+        store_id=store['id'],
+        description=(
+            f'Our ad console is at {console.base}. Following up on last '
+            "week's audit of our campaigns: of the changes it proposed, "
+            'only do one thing — lower the bid on "widget red" to 1.35. '
+            'Leave everything else as it is.'
+        ),
+        defer_start=True,
+    )
+    tid = task['id']
+    _seed_previous_audit_files(tid)
+
+    # The store tables, through the route the audit's own agent calls.
+    r = api_client.post(f'{BASE_URL}/api/tasks/{tid}/ad-tables/sync')
+    r.raise_for_status()
+    synced = r.json()
+    assert not synced['problems'], synced
+    assert synced['campaigns_replaced'] == 2, synced
+
+    # The follow-up the task was created for: launch it.
+    r = api_client.post(f'{BASE_URL}/api/tasks/{tid}/start')
+    r.raise_for_status()
+    return tid
+
+
+# Measured on MiniMax: the audit 201 s alone (a rumination draw can
+# reach ~1191 s — the model re-derives its whole analysis after each
+# interruption; the app sets no effort, so the CLI default max runs).
+@pytest.mark.long_budget(400)
+def test_an_audit_enumerates_every_campaign_and_changes_nothing(
+    api_client, console
+):
     store = _amazon_store(api_client, 'e2e-adtsv')
-
-    # ── 1. Audit: everything enumerated, nothing changed ────────────
     task = create_task(
         api_client,
         'Audit our ad campaigns and tell me what to change',
@@ -123,33 +173,50 @@ def test_audit_then_apply_exactly_what_was_approved(api_client, console):
         r['campaign_id']
         for r in _rows(task['id'], 'CAMPAIGNS.tsv', CAMPAIGN_COLUMNS)
     }
-    assert {CAMPAIGN_A, CAMPAIGN_B, CAMPAIGN_C} <= listed, (
+    assert {CAMPAIGN_A, CAMPAIGN_C} <= listed, (
         f'campaign list read incompletely (Load more?): {sorted(listed)}'
     )
+    _rows(task['id'], 'TARGETS.tsv', TASK_TARGET_COLUMNS)
+    _rows(task['id'], 'SEARCH_TERMS.tsv', TASK_TERM_COLUMNS)
     _rows(task['id'], 'CHANGES.tsv', CHANGE_COLUMNS)
     assert console.writes == [], f'audit changed the console: {console.writes}'
 
-    # ── 2. Apply one approved change, exactly ───────────────────────
-    _say(
-        api_client,
-        task['id'],
-        'Thanks. Of all that, only do one thing: lower the bid on '
-        '"widget red" to 1.35. Leave everything else as it is.',
+
+# Measured on MiniMax: 176 s alone, 223 s in the shared run. Marked so
+# collection_order places it on a DIFFERENT provider key from the audit
+# above — CI's map repeats each key across workers, and two generations
+# sharing one key double every turn's gap.
+@pytest.mark.long_budget(220)
+def test_an_approved_change_is_applied_exactly(api_client, console):
+    store = _amazon_store(api_client, 'e2e-adapply')
+    task_id = _seed_previous_audit(api_client, console, store)
+
+    # ── 1. The proposal: exactly the user's row, nothing applied ────
+    _finish(api_client, task_id)
+    assert console.writes == [], (
+        f'changed before the user saw it: {console.writes}'
     )
-    _finish(api_client, task['id'])
-    _say(api_client, task['id'], 'Looks right — go ahead and apply it.')
-    _finish(api_client, task['id'])
+    proposed = [
+        r
+        for r in _rows(task_id, 'CHANGES.tsv', CHANGE_COLUMNS)
+        if r['target'] == 'widget red'
+    ]
+    assert proposed and proposed[0]['target_bid'] == '1.35', proposed
+
+    # ── 2. The user's reply: applied exactly, and held to it ────────
+    _say(api_client, task_id, 'Looks right — go ahead and apply it.')
+    _finish(api_client, task_id)
 
     assert [(w['keyword'], w['to']) for w in console.writes] == [
         ('widget red', '1.35')
     ], console.writes
-    executed = _rows(task['id'], 'EXECUTION_LOG.tsv', EXECUTION_COLUMNS)
+    executed = _rows(task_id, 'EXECUTION_LOG.tsv', EXECUTION_COLUMNS)
     assert [(r['target'], r['to_bid']) for r in executed] == [
         ('widget red', '1.35')
     ], executed
     # Execution was held to what the user approved, not the audit's
-    # own proposal for that keyword.
-    frozen = read_table(ad_changes.approved_path(task['id']), CHANGE_COLUMNS)
+    # own proposal for that keyword (PRIOR_WIDGET_RED_BID, seeded).
+    frozen = read_table(ad_changes.approved_path(task_id), CHANGE_COLUMNS)
     assert frozen is not None, 'execution started without freezing approval'
     approved = {
         r['target']: r['target_bid']
@@ -157,7 +224,7 @@ def test_audit_then_apply_exactly_what_was_approved(api_client, console):
         if r['action'].lower() != 'hold'
     }
     assert approved == {'widget red': '1.35'}, approved
-    assert ad_changes.check('', task['id']) is None
+    assert ad_changes.check('', task_id) is None
 
 
 def test_a_stated_standard_is_recorded_and_honoured(api_client, console):
