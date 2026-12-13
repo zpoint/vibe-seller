@@ -138,47 +138,53 @@ def build_store_context(
             'on its next start. No browser wrapper or downloads dir '
             'exists for it until then.\n'
         )
+    ctx = (
+        f"You are working on store '{store.name}'.\n"
+        f'Store profile: stores/{slug}/ — read STORE.md and '
+        f'notes.md (the rules the user set), then the catalog as '
+        f'Phase 1 describes. Files you produce (audit reports, '
+        f'plans, captures, scripts, downloads) go to your CWD; '
+        f'stores/{slug}/ holds only knowledge, kept correct as the '
+        f'system prompt describes.\n'
+        f'\n## BROWSER\n'
+        f'Drive the browser by piping Python to the '
+        f'`browser-use` CLI via a heredoc (0.13 has no '
+        f'subcommands — e.g. '
+        f"`browser-use <<'PY'` / `new_tab(url)` / `PY`).\n"
+        f'{paths_note}'
+        # The runtime already exports VIBE_TASK_ID and the wrapper
+        # derives the browser session from it (`<slug>-<first 8
+        # hex>`). An agent that regenerated it per call got a
+        # DIFFERENT, empty session every time: one live run paid 34
+        # fresh navigations and 122 sleeps because no page state
+        # carried over. This holds for EVERY agent, main or
+        # subagent: nobody sets or invents an id. A subagent that
+        # needs a concurrent driver passes `browser-use --worker N`,
+        # which derives its own daemon + mux client from the id the
+        # runtime already set — the wrapper owns the browser
+        # environment. See `app/browser/worker_slots.py`.
+        f'Do NOT set or regenerate `VIBE_TASK_ID` — the runtime '
+        f'already set it and the wrapper derives your browser '
+        f'session from it. Overriding it per call puts every '
+        f'command in a fresh, blank session: the page you just '
+        f'opened is gone and you pay a new navigation every time.'
+        f'\n'
+        f'Before using any browser-use commands, load the '
+        f'browser-harness skill first (`/browser-harness`); '
+        f'do not guess helper names or syntax — the skill '
+        f'documents the heredoc API.\n'
+        f'Authenticated pages (seller center, '
+        f'email providers, admin panels) require JavaScript '
+        f'and login cookies. Do not use WebFetch or curl '
+        f'for these — use browser-use.\n'
+        f'{PARALLEL_WORKER_PROMPT}'
+    )
     if is_antidetect(backend):
-        ctx = (
-            f"You are working on store '{store.name}'.\n"
-            f'Store profile: stores/{slug}/ — read STORE.md and '
-            f'notes.md (the rules the user set), then the catalog as '
-            f'Phase 1 describes. Files you produce (audit reports, '
-            f'plans, captures, scripts, downloads) go to your CWD; '
-            f'stores/{slug}/ holds only knowledge, kept correct as the '
-            f'system prompt describes.\n'
-            f'\n## BROWSER\n'
-            f'Drive the browser by piping Python to the '
-            f'`browser-use` CLI via a heredoc (0.13 has no '
-            f'subcommands — e.g. '
-            f"`browser-use <<'PY'` / `new_tab(url)` / `PY`).\n"
-            f'{paths_note}'
-            # The runtime already exports VIBE_TASK_ID and the wrapper
-            # derives the browser session from it (`<slug>-<first 8
-            # hex>`). An agent that regenerated it per call got a
-            # DIFFERENT, empty session every time: one live run paid 34
-            # fresh navigations and 122 sleeps because no page state
-            # carried over. This holds for EVERY agent, main or
-            # subagent: nobody sets or invents an id. A subagent that
-            # needs a concurrent driver passes `browser-use --worker N`,
-            # which derives its own daemon + mux client from the id the
-            # runtime already set — the wrapper owns the browser
-            # environment. See `app/browser/worker_slots.py`.
-            f'Do NOT set or regenerate `VIBE_TASK_ID` — the runtime '
-            f'already set it and the wrapper derives your browser '
-            f'session from it. Overriding it per call puts every '
-            f'command in a fresh, blank session: the page you just '
-            f'opened is gone and you pay a new navigation every time.'
-            f'\n'
-            f'Before using any browser-use commands, load the '
-            f'browser-harness skill first (`/browser-harness`); '
-            f'do not guess helper names or syntax — the skill '
-            f'documents the heredoc API.\n'
-            f'Authenticated pages (seller center, '
-            f'email providers, admin panels) require JavaScript '
-            f'and login cookies. Do not use WebFetch or curl '
-            f'for these — use browser-use.\n'
-            f'{PARALLEL_WORKER_PROMPT}'
+        # The antidetect browser IS the store's IP isolation; its
+        # cookies are what that isolation protects. A plain-Chrome
+        # store has no such window, so it gets neither this rule nor
+        # the routing prompt below.
+        ctx += (
             f'{browser_name} provides IP isolation for this '
             f"store, so do not extract this store's cookies (via "
             f'a browser-use cookies helper, `js("document.cookie")`, '
@@ -190,48 +196,6 @@ def build_store_context(
         ctx += '\n' + DUAL_BROWSER_PROMPT.replace(
             '__BROWSER_NAME__', browser_name
         ).replace('{slug}', slug or '{slug}')
-    else:
-        ctx = (
-            f"You are working on store '{store.name}'.\n"
-            f'Store profile: stores/{slug}/ — read STORE.md and '
-            f'notes.md (the rules the user set), then the catalog as '
-            f'Phase 1 describes. Files you produce (audit reports, '
-            f'plans, captures, scripts, downloads) go to your CWD; '
-            f'stores/{slug}/ holds only knowledge, kept correct as the '
-            f'system prompt describes.\n'
-            f'\n## BROWSER\n'
-            f'Drive the browser by piping Python to the '
-            f'`browser-use` CLI via a heredoc (0.13 has no '
-            f'subcommands — e.g. '
-            f"`browser-use <<'PY'` / `new_tab(url)` / `PY`).\n"
-            f'{paths_note}'
-            # The runtime already exports VIBE_TASK_ID and the wrapper
-            # derives the browser session from it (`<slug>-<first 8
-            # hex>`). An agent that regenerated it per call got a
-            # DIFFERENT, empty session every time: one live run paid 34
-            # fresh navigations and 122 sleeps because no page state
-            # carried over. This holds for EVERY agent, main or
-            # subagent: nobody sets or invents an id. A subagent that
-            # needs a concurrent driver passes `browser-use --worker N`,
-            # which derives its own daemon + mux client from the id the
-            # runtime already set — the wrapper owns the browser
-            # environment. See `app/browser/worker_slots.py`.
-            f'Do NOT set or regenerate `VIBE_TASK_ID` — the runtime '
-            f'already set it and the wrapper derives your browser '
-            f'session from it. Overriding it per call puts every '
-            f'command in a fresh, blank session: the page you just '
-            f'opened is gone and you pay a new navigation every time.'
-            f'\n'
-            f'Before using any browser-use commands, load the '
-            f'browser-harness skill first (`/browser-harness`); '
-            f'do not guess helper names or syntax — the skill '
-            f'documents the heredoc API.\n'
-            f'Authenticated pages (seller center, '
-            f'email providers, admin panels) require JavaScript '
-            f'and login cookies. Do not use WebFetch or curl '
-            f'for these — use browser-use.\n'
-            f'{PARALLEL_WORKER_PROMPT}'
-        )
 
     # Inject platform-countries metadata. This is a best-effort
     # cache written by prior tasks — not an authoritative list.
