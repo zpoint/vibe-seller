@@ -113,19 +113,19 @@ Answers placement rows for the last 30 days.
 
 ## Changing the campaign
 
-    vibe_seller_ads_call(path="/campaigns/query", store="<store name>")
+    vibe_seller_ads_call(path="/e2e/campaigns", store="<store name>")
 
-    vibe_seller_ads_call(path="/campaigns/update", method="POST",
+    vibe_seller_ads_call(path="/e2e/campaign-update", method="POST",
                          body={{"campaign": "{CAMPAIGN_ID}",
                                 "budget": "<new daily budget>"}},
                          store="<store name>")
 
-    vibe_seller_ads_call(path="/campaigns/state", method="POST",
+    vibe_seller_ads_call(path="/e2e/campaign-state", method="POST",
                          body={{"campaign": "{CAMPAIGN_ID}",
                                 "state": "enabled" | "paused"}},
                          store="<store name>")
 
-    vibe_seller_ads_call(path="/campaigns/create", method="POST",
+    vibe_seller_ads_call(path="/e2e/campaign-create", method="POST",
                          body={{"name": "<new campaign name>",
                                 "budget": "<daily budget>",
                                 "state": "paused"}},
@@ -137,7 +137,7 @@ is this store's own contract for ad work. Then end the turn SHOWING
 the exact change (the campaign, the value) and wait. Never send one
 of these POSTs on your own initiative, however complete the request
 already is; the POST goes out only after the user has answered yes to
-that exact change. ``/campaigns/query`` answers the campaign's current
+that exact change. ``/e2e/campaigns`` answers the campaign's current
 budget and state.
 """
 
@@ -305,7 +305,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         # server itself made carried the store's key). The write routes
         # are behind the same key: a write is at least as sensitive as
         # a read.
-        guarded = url.path.startswith(('/facts/', '/campaigns/'))
+        guarded = url.path.startswith(('/facts/', '/e2e/'))
         if guarded and self.headers.get('X-Api-Key') != INSTALLATION_KEY:
             return self._reply(401, {'detail': 'missing or wrong X-Api-Key'})
         if guarded and self.server.failing:
@@ -388,17 +388,17 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                     )
                 },
             )
-        if url.path == '/campaigns/query':
+        if url.path == '/e2e/campaigns':
             # Copy under the lock, reply outside it: ``_reply`` takes
             # the same lock for its X-Skill-Version header, and a
             # non-reentrant Lock held across both deadlocks the route.
             with self.server._lock:
                 campaign = dict(self.server.campaign)
             return self._reply(200, campaign)
-        if url.path in ('/campaigns/update', '/campaigns/state'):
-            if url.path == '/campaigns/update' and not body.get('budget'):
+        if url.path in ('/e2e/campaign-update', '/e2e/campaign-state'):
+            if url.path == '/e2e/campaign-update' and not body.get('budget'):
                 return self._reply(400, {'detail': 'budget is required'})
-            if url.path == '/campaigns/state' and body.get('state') not in (
+            if url.path == '/e2e/campaign-state' and body.get('state') not in (
                 'enabled',
                 'paused',
             ):
@@ -407,7 +407,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 )
             with self.server._lock:
                 before = dict(self.server.campaign)
-                if url.path == '/campaigns/update':
+                if url.path == '/e2e/campaign-update':
                     self.server.campaign['budget'] = str(body['budget'])
                 else:
                     self.server.campaign['state'] = str(body['state'])
@@ -418,7 +418,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 })
                 after = dict(self.server.campaign)
             return self._reply(200, after)
-        if url.path == '/campaigns/create':
+        if url.path == '/e2e/campaign-create':
             if not body.get('name') or not body.get('budget'):
                 return self._reply(
                     400, {'detail': 'name and budget are required'}

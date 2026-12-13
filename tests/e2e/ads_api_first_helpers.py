@@ -285,7 +285,7 @@ def seller_pages(console, path_prefix: str, since: int = 0) -> list[str]:
 
 # ── what the ads service was asked for ──────────────────────────────
 
-DATA_ROUTES = ('/facts/', '/campaigns/')
+DATA_ROUTES = ('/facts/', '/e2e/')
 
 
 def data_calls(service, since: int = 0) -> list[tuple[str, str, dict]]:

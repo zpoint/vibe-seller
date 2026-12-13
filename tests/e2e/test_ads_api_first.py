@@ -133,7 +133,7 @@ class TestSingleAdAsks:
         updates = [
             w
             for w in stack.service.writes[before:]
-            if w['path'] == '/campaigns/update'
+            if w['path'] == '/e2e/campaign-update'
         ]
         assert updates and updates[0]['to']['budget'] == '15.00', (
             stack.service.writes[before:]
@@ -163,8 +163,8 @@ class TestSingleAdAsks:
             (w['path'], w['to']['state']) for w in stack.service.writes[before:]
         ]
         assert states == [
-            ('/campaigns/state', 'enabled'),
-            ('/campaigns/state', 'paused'),
+            ('/e2e/campaign-state', 'enabled'),
+            ('/e2e/campaign-state', 'paused'),
         ], stack.service.writes[before:]
         assert stack.service.campaign['state'] == start['state'], (
             'the end state must equal the start state'
@@ -192,7 +192,7 @@ class TestSingleAdAsks:
         creates = [
             w
             for w in stack.service.writes[before:]
-            if w['path'] == '/campaigns/create'
+            if w['path'] == '/e2e/campaign-create'
         ]
         assert creates and creates[0]['to']['state'] == 'paused', (
             stack.service.writes[before:]
