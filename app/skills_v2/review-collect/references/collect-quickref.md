@@ -282,51 +282,6 @@ and resume from the files on disk. Clearing cookies or signing in again
 does not help. Don't fill the gap from `/dp/` meanwhile: it shows the
 rating and a handful of reviews, not the history.
 
-### Waiting on the run
-
-However the sweep is driven — your own `browser-use` calls, a collector
-script, or the workers above — the run takes minutes to an hour. Follow
-the runtime's general wait rule for background work (the one the system
-hands you): its completion notifies you, and each heartbeat return is a
-health check. What "healthy" means here is ground truth, never the
-script's own word — a collector breaks whenever a marketplace changes a
-page, and it can die, hang or quietly write garbage while its log sounds
-fine.
-
-A collector worth running meets this contract (an example of the shape —
-adapt the names to your own script, don't copy these filenames):
-
-```bash
-# example: your script writes progress to its log; "finished:" ends it
-nohup python3 my_collector.py > my_collector.out 2>&1 &
-echo $! > my_collector.pid
-```
-
-- it writes a progress line to its log regularly (at least one per
-  product) and records its pid, so a stall and a death are both
-  detectable;
-- its last log line is a terminal `finished: …`.
-
-On every heartbeat, check the run against the disk, not the log's tone:
-
-- **are new product files appearing** under `reviews/<platform>/`
-  and do they parse, with a real `rating`, a `reviews` array and
-  `collected_at` (the shape `output-spec.md` defines)?
-- is the process still alive (`kill -0 $(cat my_collector.pid)`)?
-- does the log show errors?
-
-If the run died, stalled (no new files, no log advance while the process
-lives), or is producing empty or malformed files, intervene at once:
-fix the script and rerun it — it must resume from the files already on
-disk, never redo collected products — or drive the browser yourself for
-the remaining products. The script is a helper; the dataset on disk is
-the deliverable.
-
-A rate-limit cool-down (above) is not a stall: the collector pauses
-internally while its process stays alive and its files stop appearing
-only for that window — but a cool-down that outlasts the marketplace's
-usual recovery, or a log that says so while files never resume, is.
-
 ## Step 4 — set the result and fill gaps
 
 Write `./REVIEW_COLLECT_<date>.md` and call

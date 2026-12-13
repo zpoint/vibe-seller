@@ -59,20 +59,6 @@ narrows it. That file, not the DB `countries` column, is current.
 Some marketplaces render in Arabic or Spanish; extract by structure
 (stars, dates, counts), not by English labels.
 
-## Waiting on a long sweep
-
-A full sweep grinds for tens of minutes, and the loop is not you — it is
-a collector script or `browser-harness` workers. While it runs, follow
-the runtime's general wait rule (the one the system hands you for any
-background work): completion notifies you, and between heartbeats you
-verify the run against what is actually on disk. Collectors break
-whenever a marketplace changes a page, so never trust the script's word
-over the ground truth — a run is healthy only while well-formed product
-files keep appearing and its log keeps advancing; if it died, stalled or
-started producing garbage, intervene at once: fix the script and rerun
-it (it resumes from the files on disk), or drive the browser yourself
-for the remaining products.
-
 ## Ratings are read, never inferred
 
 - Each file's `rating` and `rating_count` come from that product's own
