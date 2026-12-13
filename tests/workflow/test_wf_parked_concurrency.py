@@ -128,24 +128,39 @@ class TestParkedSlotAccounting:
         one slot concurrently and neither starves the other. (The
         fake agent has no real AgentSession, so per-session heartbeat
         independence is pinned at unit level; what this pins is the
-        limiter accounting under two concurrent parked waits.)"""
+        limiter accounting under two concurrent parked waits.)
+
+        Both sessions are held RUNNING by a gate — the parked shape:
+        the session stays alive while background work is pending —
+        and the test waits on each session's own start event, the way
+        the other fake-agent tests do. A fixed sleep here raced the
+        second task's startup (workspace setup plus slot acquire)
+        on a loaded CI runner, which is environment latency, not
+        slot accounting."""
         from app.ai.claude_backend_manager import (  # noqa: PLC0415
             agent_manager,
         )
 
         agent_manager.set_max_concurrent(2)
-
-        agent_manager.set_max_concurrent(2)
-        install_fake_agent.default_scenario = FakeAgentScenario(
-            complete_delay=1.0
-        )
-        a = await _create(admin_client, 'parked a')
-        b = await _create(admin_client, 'parked b')
-        await asyncio.sleep(0.4)
-        running = {t for t, s in (await _states()).items() if s == 'running'}
-        assert {a, b} <= running, (
-            f'two slots, two parked tasks — both must hold their own '
-            f'slot (running: {running})'
-        )
+        gate = asyncio.Event()
+        try:
+            install_fake_agent.default_scenario = FakeAgentScenario(gate=gate)
+            a = await _create(admin_client, 'parked a')
+            b = await _create(admin_client, 'parked b')
+            # If the limiter serialized the two, the second session
+            # would never start while the first is gated — the
+            # wait_started timeout IS the starvation signal.
+            await install_fake_agent.wait_started(a)
+            await install_fake_agent.wait_started(b)
+            running = {
+                t for t, s in (await _states()).items() if s == 'running'
+            }
+            assert {a, b} <= running, (
+                f'two slots, two parked tasks — both must hold their '
+                f'own slot (running: {running})'
+            )
+        finally:
+            gate.set()
+            agent_manager.set_max_concurrent(2)
         states = await _wait_terminal(a, b)
         assert states[a] == 'completed' and states[b] == 'completed'

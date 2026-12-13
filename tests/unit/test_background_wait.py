@@ -316,6 +316,7 @@ def test_no_stray_cadence_literals_outside_background_wait():
         ['grep', '-rn', '-I', '-E', r'\b120[_]?000\b', 'app/ai/'],
         capture_output=True,
         text=True,
+        encoding='utf-8',
     ).stdout
     stray = [
         line for line in out.splitlines() if 'background_wait.py' not in line
