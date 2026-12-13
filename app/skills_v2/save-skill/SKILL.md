@@ -31,7 +31,7 @@ tools is discarded when the task ends.
   intact) without passing through you. When the user points at a
   skill they already have, use this instead of retyping its files
   into `save_skill`. An existing user skill is refused unless
-  `overwrite=true` — ASK THE USER FIRST (it deletes their current
+  `overwrite=true` — ask the user first (it deletes their current
   copy), then re-call with `overwrite=true`.
 
 ## Only user-space skills are writable

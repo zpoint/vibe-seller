@@ -67,29 +67,23 @@ Some marketplaces render in Arabic or Spanish; extract by structure
   disk. Whether noon shares ratings across variants or countries changes
   over time, so copying one across silently ships a wrong number.
 - **A page you couldn't read is a gap, not a zero.** Write no file for it
-  and leave it out of `collected`. A blank `rating: 0` file looks exactly
-  like a genuine zero and overwrites a real rating downstream. A genuine
-  zero (the right product rendered with no rating summary) is
-  `rating: 0, rating_count: 0, no_ratings: true`.
+  and leave it out of `collected` — a blank `rating: 0` file looks
+  exactly like a genuine zero and overwrites a real rating downstream
+  (the genuine-zero shape is `output-spec.md` § `rating`).
 - **noon's identity is noon's own:** `product_id` is the noon product id
-  and every noon file carries that variant's `seller_sku`. Don't resolve
-  noon products to Amazon ASINs, and never let two noon variants share
-  one identity.
+  and every noon file carries that variant's `seller_sku`
+  (`output-spec.md` § File layout).
 - noon's header shows "N Ratings" and "M reviews": `rating_count` = N;
-  the `reviews` array holds the M written reviews. If the page shows
-  M > 0 but you extracted none, the extraction failed — retry.
+  the `reviews` array holds the M written reviews.
 
 ## Finishing
 
 Write each product's file and update the manifest before moving on —
 the files on disk, not your memory, are the record. When you set the
-result, the server checks `reviews/` against the manifest: for every
-`expected` id there must be a valid file (non-null `rating`, a `reviews`
-array, `collected_at`, and `seller_sku` for noon). If anything is short
-it replies with the missing combos and malformed files; keep the files
-you have, collect just those, and set the result again. Partial progress
-is fine between rounds; the task is done when every enumerated product
-is collected.
+result, the server checks `reviews/` against the manifest and replies
+with anything short; keep the files you have, collect just the gaps,
+and set the result again — the loop is
+[`collect-quickref.md`](references/collect-quickref.md) § Step 4.
 
 Afterwards, write today's ISO date to `last_review_collect_date` with
 `vibe_seller_set_schedule_state`. It is for cross-run reporting only and

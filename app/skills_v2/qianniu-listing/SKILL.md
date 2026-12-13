@@ -87,8 +87,8 @@ python3 $S/listing_bulk.py inspect "$VIBE_STORE_DOWNLOADS/<export>.xlsx"
 For a one-off change with no bulk column, use the UI: 商品管理 → the row's
 编辑, or 发布商品 for a new 商品 (a multi-step wizard). Locate controls and
 read state from the DOM (`js(...)` + `click_at_xy`, per `browser-harness`);
-a screenshot is fine to confirm the wizard step you're on. It is still a
-write, so get the user's review first.
+a screenshot is fine to confirm the wizard step you're on. It is still
+the live store — the go-ahead rule above applies.
 
 ## What this skill is NOT
 
