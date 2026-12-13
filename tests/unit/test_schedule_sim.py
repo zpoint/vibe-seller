@@ -41,6 +41,17 @@ MEASURED: dict[str, tuple[int, int]] = {
     'test_different_platforms_run_concurrently': (0, 70),
     'test_different_stores_fully_independent': (0, 2),
     'test_each_store_reads_its_ads_its_own_way': (608, 496),
+    # The ads-API-first e2e (PR #488) — local wall-time p50s from the
+    # author's runs, one observation each (the marker budget comments
+    # carry the same numbers); a second observation fills the pair.
+    'test_a4_a_console_budget_change_goes_over_the_api': (480, 0),
+    'test_a5_enable_then_pause_leaves_the_state_as_it_was': (300, 0),
+    'test_a6_a_console_create_goes_over_the_api': (780, 0),
+    'test_b1_a_read_ladder_ends_in_the_console': (360, 0),
+    'test_c2_search_terms_and_a_listing_read': (300, 0),
+    'test_c3_ad_spend_and_the_business_report': (240, 0),
+    'test_d2_an_unbound_stores_ad_ask_uses_the_console': (240, 0),
+    'test_e2_a_down_service_invents_nothing_and_keeps_the_yes': (360, 0),
     'test_full_pipeline_completes': (0, 4),
     # The plan-B knowledge e2e (PR #419) — measured from LOCAL runs
     # on the gateways of the providers the CI variable then named,
@@ -119,6 +130,14 @@ RECORDED_MARKERS = {
     'test_task_installs_directory',
     'test_url_install_lists_as_imported',
     'test_first_catalog_sync_after_upgrade_tidies_without_losing_knowledge',
+    'test_a4_a_console_budget_change_goes_over_the_api',
+    'test_a5_enable_then_pause_leaves_the_state_as_it_was',
+    'test_a6_a_console_create_goes_over_the_api',
+    'test_b1_a_read_ladder_ends_in_the_console',
+    'test_c2_search_terms_and_a_listing_read',
+    'test_c3_ad_spend_and_the_business_report',
+    'test_d2_an_unbound_stores_ad_ask_uses_the_console',
+    'test_e2_a_down_service_invents_nothing_and_keeps_the_yes',
 }
 
 DEFAULT = 30
