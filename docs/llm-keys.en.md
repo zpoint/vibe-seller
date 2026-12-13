@@ -416,6 +416,14 @@ Check in this order:
 
 </details>
 
+<details markdown="1" id="connection-failed">
+<summary><b>A task failed with "Can't reach the AI service"</b></summary>
+
+Can't reach the AI service. Check the service address in Settings → AI, or
+check your network and click Retry.
+
+</details>
+
 <details markdown="1" id="balance-or-quota">
 <summary><b>Insufficient balance (402) / quota exhausted (429)</b></summary>
 

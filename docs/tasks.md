@@ -109,7 +109,15 @@ overloads arrive as `server_error`) while streaming; at the end
 `terminal_error_category` lets the final error text decide over those two
 generic labels, so a 400 "context window exceeds limit" ends as
 `context_limit`, not `unknown`. A specific label from the stream still
-stands. `task_failed` telemetry carries the provider's HTTP status as a
+stands. A stream of retries that never reach the endpoint at all is
+its own terminal category: `CONNECTION_FAILURES_BEFORE_STOP` (5)
+consecutive `api_retry` events with **no `error_status`** — the request
+never got an HTTP answer (refused / DNS / unreachable) — ends the run as
+`connection_failed` instead of riding out the CLI's ~10-minute backoff
+schedule (the sibling of the credential-rejection stop; a retry whose
+endpoint *answered* — 429/5xx — or any completed request resets the
+streak, so a short network blip still recovers). `task_failed` telemetry
+carries the provider's HTTP status as a
 number (`http_status`), never the error text. A Stop during the launch's
 pre-spawn waits unwinds it and releases its agent slot
 (`ai/claude_backend_manager.py`), so a stopped cold-start never wedges
