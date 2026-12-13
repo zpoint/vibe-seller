@@ -644,9 +644,9 @@ def test_normal_long_job_completes_within_call_bound(stack):
     )
     mismatches = [s for s, r in results.items() if r.get('mismatches')]
     assert mismatches, 'fixture bug: no mismatched stores to ask about'
-    assert all(
-        store in (data.get('result') or '') for store in mismatches
-    ), 'the mid-wait follow-up was not acted on in the final result'
+    assert all(store in (data.get('result') or '') for store in mismatches), (
+        'the mid-wait follow-up was not acted on in the final result'
+    )
 
     # The wait cost a bounded number of model calls: from the job
     # running to the finished line, not counting the launch itself.
