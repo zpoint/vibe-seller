@@ -24,7 +24,7 @@ vi.mock('../lib/telemetry', async (orig) => ({
 }))
 
 import { AmazonAdsPanel } from '../components/settings/AmazonAdsPanel'
-import { ADS_AUTH_EVENT, ADS_CONSENT_EVENT, NEW_TASK_EVENT, type AdsAuthInfo } from '../lib/adsAuth'
+import { ADS_AUTH_EVENT, ADS_CONSENT_EVENT, ADS_RECHECK_EVENT, NEW_TASK_EVENT, type AdsAuthInfo } from '../lib/adsAuth'
 
 const tr = i18n.createInstance()
 tr.use(initReactI18next).init({
@@ -313,5 +313,27 @@ describe('AmazonAdsPanel renewal', () => {
     renderPanel()
     await screen.findByTestId('ads-auth-link')
     expect(mockApi.get).toHaveBeenCalledWith('/api/ads/stores/s1/auth-url')
+  })
+
+  it('does not re-check on the page\'s reconnect nudge — only on the server\'s word', async () => {
+    renderPanel()
+    await screen.findByTestId('ads-stores')
+    const syncs = () =>
+      mockApi.post.mock.calls.filter(c => String(c[0]) === '/api/ads/stores/sync').length
+    const before = syncs()
+
+    // The page could not hear the server and can again (useSSE's
+    // reconnect catch-up fires this nudge). That is not the server
+    // saying anything changed, and a check is a call to the ads
+    // service — an outage must not set one off from every open panel.
+    await act(async () => {
+      window.dispatchEvent(new Event(ADS_RECHECK_EVENT))
+      await new Promise(r => setTimeout(r, 0))
+    })
+    expect(syncs()).toBe(before)
+
+    // The server's own word still re-checks.
+    await look()
+    expect(syncs()).toBeGreaterThan(before)
   })
 })

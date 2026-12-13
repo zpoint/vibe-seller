@@ -31,6 +31,7 @@ function asked(fetchMock: FetchMock) {
   return {
     waitingTasks: n('/api/tasks/attention'),
     waitingSchedules: n('/api/schedules/attention'),
+    adsAttention: n('/api/ads/attention'),
     schedules: n('/api/schedules'),
   }
 }
@@ -59,6 +60,7 @@ describe('after the connection comes back', () => {
     const after = asked(fetchMock)
     expect(after.waitingTasks).toBeGreaterThan(before.waitingTasks)
     expect(after.waitingSchedules).toBeGreaterThan(before.waitingSchedules)
+    expect(after.adsAttention).toBeGreaterThan(before.adsAttention)
     expect(after.schedules).toBeGreaterThan(before.schedules)
   })
 
@@ -86,6 +88,7 @@ describe('after the connection comes back', () => {
 
     const after = asked(fetchMock)
     expect(after.waitingTasks).toBeGreaterThan(before.waitingTasks)
+    expect(after.adsAttention).toBeGreaterThan(before.adsAttention)
     expect(after.schedules).toBeGreaterThan(before.schedules)
   })
 })
