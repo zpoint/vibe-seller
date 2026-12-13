@@ -29,6 +29,12 @@ export interface AdsAttentionItem {
 /** Fired (from the server's SSE) when a store's authorization changed or
  *  a consent finished — every view showing the state re-reads it. */
 export const ADS_AUTH_EVENT = 'vibe:ads-auth'
+/** Fired (by the page's own reconnect catch-up, useSSE's resync) when the
+ *  server is answering again after an outage: views showing the server's
+ *  own records re-ask them. The server said nothing — a view that would
+ *  call the ads service for a fresh answer (the settings panel) must not
+ *  take this as its word; only ADS_AUTH_EVENT is that. */
+export const ADS_RECHECK_EVENT = 'vibe:ads-recheck'
 /** Fired (from the server's SSE) when the consent tab moved. */
 export const ADS_CONSENT_EVENT = 'vibe:ads-consent'
 /** Asks the app to open New Task for a store with a prompt filled in. */

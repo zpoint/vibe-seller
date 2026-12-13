@@ -222,7 +222,10 @@ their words. Save the summary's output beside the TSVs as
 `SUMMARY.txt` — every number in the report then has an artifact to
 answer from. Every threshold and the margin in the output carries
 where it came from — a default, a line in the store's notes, or this
-task. When the user questions a number, answer from that provenance
+task. A figure that rests on a default or an assumption is said as
+such in the report, together with where the store's real value lives
+(the `key: value` line and its notes file), so the person can set it.
+When the user questions a number, answer from that provenance
 and offer to change it where it lives: for this task only, or — when
 they state it as their standard — as a `key: value` line in
 `stores/<slug>/notes.md` through the workspace file tools

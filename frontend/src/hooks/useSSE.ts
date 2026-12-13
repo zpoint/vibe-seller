@@ -9,7 +9,7 @@ import { parseAdApply } from '../lib/adApply'
 import { ATTENTION_EVENT } from './useScheduleAttention'
 import { addLiveResult, appendTurnFiles, refreshLatestResult } from '../lib/conversation'
 import { FILES_ROLE } from '../lib/turnFiles'
-import { ADS_AUTH_EVENT, ADS_CONSENT_EVENT } from '../lib/adsAuth'
+import { ADS_AUTH_EVENT, ADS_CONSENT_EVENT, ADS_RECHECK_EVENT } from '../lib/adsAuth'
 import { INTEGRATION_ATTENTION_EVENT } from './useIntegrationAttention'
 import { CONNECTION_RESTORED_EVENT, noteStreamAlive, reportReachable, reportTrouble } from '../lib/serverConnection'
 
@@ -107,13 +107,17 @@ export function useSSE({
     es.onerror = () => { if (active) reportTrouble() }
     es.onopen = () => { if (active) { reportReachable(); noteStreamAlive() } }
     // Whatever happened while the page could not hear the server never
-    // arrives as an event: ask the lists again once it answers.
+    // arrives as an event: ask the lists again once it answers. The ads
+    // nudge is the page's own (ADS_RECHECK_EVENT), not the server's
+    // ADS_AUTH_EVENT — that one means the server says something changed,
+    // and the settings panel answers it with a call to the ads service,
+    // which a mere reconnect must not set off.
     const resync = () => {
       loadTasksRef.current?.()
       loadSchedulesRef.current?.()
       window.dispatchEvent(new Event(ATTENTION_EVENT))
       window.dispatchEvent(new Event(INTEGRATION_ATTENTION_EVENT))
-      window.dispatchEvent(new Event(ADS_AUTH_EVENT))
+      window.dispatchEvent(new Event(ADS_RECHECK_EVENT))
     }
     window.addEventListener(CONNECTION_RESTORED_EVENT, resync)
     es.onmessage = (e) => {

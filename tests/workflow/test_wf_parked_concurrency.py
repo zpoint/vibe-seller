@@ -60,14 +60,21 @@ class TestParkedSlotAccounting:
         )
 
         agent_manager.set_max_concurrent(1)
+        gate = asyncio.Event()
         try:
-            install_fake_agent.default_scenario = FakeAgentScenario(
-                complete_delay=1.0
-            )
+            install_fake_agent.default_scenario = FakeAgentScenario(gate=gate)
             first = await _create(admin_client, 'parked one')
             second = await _create(admin_client, 'queued two')
 
-            await asyncio.sleep(0.3)
+            # The first session's own start event, not a fixed sleep:
+            # startup (dispatch, workspace setup, slot acquire) is
+            # environment latency, not slot accounting — on a loaded
+            # CI runner it outlived the old 0.3s sleep and the assert
+            # read zero running tasks (PR #479 CI), the same race its
+            # sibling below documents. The session is held by a gate —
+            # the parked shape — so the slot is observably held for as
+            # long as the assert needs it.
+            await install_fake_agent.wait_started(first)
             states = await _states()
             running = [t for t, s in states.items() if s == 'running']
             assert len(running) == 1, (
@@ -80,12 +87,14 @@ class TestParkedSlotAccounting:
                 f'(state: {second_state})'
             )
 
+            gate.set()
             states = await _wait_terminal(first, second)
             assert states[first] == 'completed'
             assert states[second] == 'completed', (
                 'the queued task must start once the parked one finishes'
             )
         finally:
+            gate.set()
             agent_manager.set_max_concurrent(2)
 
     async def test_cancel_frees_the_slot(
