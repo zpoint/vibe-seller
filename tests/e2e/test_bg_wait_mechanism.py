@@ -741,11 +741,37 @@ def test_normal_long_job_completes_within_call_bound(stack):
             return ' '.join(x.get('text', '') for x in c if isinstance(x, dict))
         return ''
 
-    delivered = [
-        _ts(d)
-        for d in records
-        if d.get('type') == 'user' and FOLLOW_UP[:10] in _text_of(d)
-    ]
+    def _delivered_at(records) -> list[float]:
+        """When the follow-up reached the agent, in EITHER delivery
+        shape. The CLI delivers a queued message one of two ways:
+        flushed at the turn boundary (a ``user`` record carries it), or
+        absorbed mid-turn into the model's context — a
+        ``queue-operation`` ``remove`` with ``reason: absorbed_mid_turn``
+        and NO user record (observed on Qwen, CLI 2.1.345: the agent
+        answered the message all the same, so absence of the user
+        record is not absence of delivery). Both shapes record the
+        hand-over as a queue-operation: a remove carrying the content,
+        or the dequeue right after the follow-up's enqueue.
+        """
+        out = []
+        pending = False
+        for d in records:
+            if d.get('type') == 'user':
+                if FOLLOW_UP[:10] in _text_of(d):
+                    out.append(_ts(d))
+            elif d.get('type') == 'queue-operation':
+                content = d.get('content') or ''
+                if (
+                    d.get('operation') == 'enqueue'
+                    and FOLLOW_UP[:10] in content
+                ):
+                    pending = True
+                elif pending and d.get('operation') in ('dequeue', 'remove'):
+                    out.append(_ts(d))
+                    pending = False
+        return out
+
+    delivered = _delivered_at(records)
     assert delivered, 'the mid-wait message never reached the agent'
     latency = min(delivered) - follow_up_at
     assert latency <= HEARTBEAT_S + 60, (
