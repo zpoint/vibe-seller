@@ -55,22 +55,35 @@ class TestBrowserEnvOwnership:
         literal 2; upstream then added the rule to unrelated
         worker-parallelism guidance and this failed for being out of
         date rather than for a missing rule. What matters is that BOTH
-        branches that hand an agent the wrapper — single store and
-        all-stores — carry it.
+        paths that hand an agent the wrapper — antidetect and
+        plain-Chrome stores — carry it. The paths share one assembled
+        block now, so the assertion runs on the RENDERED context of
+        each backend — what the agent actually reads — and stays
+        correct however the source is factored.
         """
-        src = (REPO / 'app' / 'task_runner_context.py').read_text(
-            encoding='utf-8'
-        )
-        marker = 'def build_store_context('
-        assert marker in src, 'build_store_context moved — update this test'
-        body = src[src.index(marker) :]
-        rule = body.count('Do NOT set or regenerate `VIBE_TASK_ID`')
-        assert rule >= 2, (
-            'both the single-store and all-stores context blocks must '
-            f'carry the "do not set VIBE_TASK_ID" rule; found {rule}. An '
-            'agent reading the uncovered one rotates the id and gets a '
-            'fresh, logged-out browser.'
-        )
+        from app.browser.base import is_antidetect
+        from app.task_runner_context import build_store_context
+
+        class _Store:
+            name = 'acme-test'
+            slug = 'acme-test'
+            platform_countries = None
+            browser_oauth = None
+
+        backends = ('ziniao', 'chrome', 'yuehulian')
+        for backend in backends:
+            store = _Store()
+            store.browser_backend = backend
+            ctx = build_store_context(store)
+            assert 'Do NOT set or regenerate `VIBE_TASK_ID`' in ctx, (
+                f'the {backend} store context lost the "do not set '
+                'VIBE_TASK_ID" rule; an agent reading it rotates the id '
+                'and gets a fresh, logged-out browser.'
+            )
+        # The loop must have covered at least one antidetect and one
+        # plain-Chrome backend, or it proved nothing.
+        kinds = {is_antidetect(b) for b in backends}
+        assert kinds == {True, False}
 
     def test_the_wrapper_still_derives_session_and_client_from_it(self):
         """The rule only holds because the wrapper does the work."""
