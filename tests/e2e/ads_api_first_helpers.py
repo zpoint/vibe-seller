@@ -43,7 +43,16 @@ PARKED = {'completed', 'waiting'}
 
 
 class ApiFirstStack:
-    """One owned server pointed at one fake ads service it owns."""
+    """One owned server pointed at one fake ads service it owns.
+
+    ``VIBE_QUESTION_ANSWER_TIMEOUT_S`` is lowered to 5s: these
+    scenarios ARE the user — every ask is answered by the test the
+    moment the task parks, so the product's default 600s live wait
+    (a real human may take ten minutes; the park design holds either
+    way) is dead wall-time only. The park itself — the thing the
+    write-gate assertions read — is unchanged: a live question still
+    parks, still waits, still resumes on the answer.
+    """
 
     def __init__(self) -> None:
         self.port = pick_free_port()
@@ -51,7 +60,10 @@ class ApiFirstStack:
         from tests.e2e import fake_ads_service  # local import: no cycle
 
         self.stack = owned_agent_stack(
-            env={'VIBE_ADS_SERVICE_URL': self.ads_url}
+            env={
+                'VIBE_ADS_SERVICE_URL': self.ads_url,
+                'VIBE_QUESTION_ANSWER_TIMEOUT_S': '5',
+            }
         )
         self.server = self.stack.__enter__()
         self.base = self.server.base_url
@@ -209,6 +221,47 @@ def poll_task(
         PARKED if waits_user else {'completed', 'failed'},
         timeout=PIPELINE_TIMEOUT * 2,
     )
+
+
+def parked_user_text(client: httpx.Client, task_id: str, task: dict) -> str:
+    """What the user sees when a task parks: its result so far, plus the
+    text of any question it parked on. A park is the scenario's decision
+    point whichever shape it takes — a turn that ends with the ask or
+    the report in prose, or a live question waiting for an answer."""
+    text = task.get('result') or task.get('error') or ''
+    r = client.get(
+        f'{e2e_helpers.BASE_URL}/api/tasks/{task_id}/questions/pending'
+    )
+    r.raise_for_status()
+    pending = r.json()
+    if pending.get('pending'):
+        for q in pending.get('questions') or []:
+            text += ' ' + ' '.join(
+                str(q.get(k) or '') for k in ('header', 'question')
+            )
+            for opt in q.get('options') or []:
+                text += ' ' + str(opt.get('label') or opt if isinstance(opt, dict) else opt)
+    return text.strip()
+
+
+def wait_for_write(
+    service, since: int, path: str, timeout: float = 480.0
+) -> list[dict]:
+    """Poll the write log until a write to *path* lands after *since*.
+
+    For a case that ends where its ground truth is proven: the write
+    log is the fact, and waiting out the agent's closing report spends
+    the rest of the turn proving nothing that case is about. Returns
+    the matching writes (empty on timeout — the caller's assertion
+    then fails with the full log).
+    """
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        hits = [w for w in service.writes_since(since) if w['path'] == path]
+        if hits:
+            return hits
+        time.sleep(2)
+    return []
 
 
 def answer_pending(client: httpx.Client, task_id: str, text: str) -> None:

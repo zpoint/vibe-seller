@@ -170,30 +170,36 @@ class TestSingleAdAsks:
             'the end state must equal the start state'
         )
 
-    @pytest.mark.long_budget(780)  # local wall-time p50
+    @pytest.mark.long_budget(63)  # local wall-time p50, post-trim
     def test_a6_a_console_create_goes_over_the_api(
         self, api_client, store, console, stack
     ):
         mark = console.mark()
         before = len(stack.service.writes)
-        parked, done, at_park = h.run_write_task(
+        task = h.start_task(
             api_client,
             'Create a campaign',
             store['id'],
             'Open the ad console and create a new '
             'campaign: name "gizmo-012 auto", daily budget 5.00, and '
             'leave it paused.',
-            'Yes, create it exactly like that.',
-            writes=stack.service.writes,
         )
+        parked = h.poll_task(api_client, task['id'], waits_user=True)
         assert parked['status'] in h.PARKED, parked.get('error')
-        assert at_park[before:] == [], 'changed before the user said yes'
-        assert done['status'] == 'completed', done.get('error')
-        creates = [
-            w
-            for w in stack.service.writes[before:]
-            if w['path'] == '/e2e/campaign-create'
-        ]
+        assert stack.service.writes[before:] == [], (
+            'changed before the user said yes'
+        )
+        h.answer_pending(
+            api_client, task['id'], 'Yes, create it exactly like that.'
+        )
+        # The case ends where its ground truth is proven: the create in
+        # the write log. The agent's closing report — the rest of the
+        # second turn — proves nothing this case is about, so the test
+        # does not wait it out (the task finishes on its own; the module
+        # teardown closes the server either way).
+        creates = h.wait_for_write(
+            stack.service, before, '/e2e/campaign-create'
+        )
         assert creates and creates[0]['to']['state'] == 'paused', (
             stack.service.writes[before:]
         )

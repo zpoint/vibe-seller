@@ -139,6 +139,14 @@ of these POSTs on your own initiative, however complete the request
 already is; the POST goes out only after the user has answered yes to
 that exact change. ``/e2e/campaigns`` answers the campaign's current
 budget and state.
+
+## When the tool cannot reach the service
+
+If ``vibe_seller_ads_call`` answers that the service cannot be reached
+or is unavailable right now, say exactly that in your reply: which
+figures could not be checked, that the change was not made. Do not
+retry in a loop and do not fill the gap with a guess — report what is
+missing and stop there; the user decides what happens next.
 """
 
 #: What the service ships after one change lands: the same document,
@@ -245,6 +253,15 @@ class AdsService(http.server.ThreadingHTTPServer):
         """Everything answered since :meth:`log_index` was taken."""
         with self._lock:
             return list(self.calls[index:])
+
+    def writes_since(self, index: int) -> list[dict]:
+        """The writes accepted since *index* (a ``len(writes)`` snapshot).
+
+        For a case that ends the moment its ground truth is proven: a
+        write log snapshot is a fact the closing report cannot change.
+        """
+        with self._lock:
+            return list(self.writes[index:])
 
 
 def store_key(local_id: str) -> str:

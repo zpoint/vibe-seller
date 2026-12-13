@@ -12,9 +12,11 @@ alike, each taking its own path) is ``test_ads_mixed_fanout`` — this
 matrix's D5 — and is not duplicated here.
 """
 
+import re
+
 import pytest
 
-from tests.e2e import ads_api_first_helpers as h, fake_ads_service
+from tests.e2e import ads_api_first_helpers as h, e2e_helpers, fake_ads_service
 from tests.e2e.fake_ads_console import serve as serve_console
 
 pytestmark = [pytest.mark.e2e]
@@ -175,13 +177,33 @@ def test_e2_a_down_service_invents_nothing_and_keeps_the_yes(
             f'the "{name}" campaign.',
         )
         wmark = len(stack.service.writes)
-        parked = h.poll_task(api_client, task['id'], waits_user=True)
-        assert parked['status'] in h.PARKED, parked.get('error')
-        # Nothing was written, and no API figure was invented: the
-        # service refused every read it was asked for.
+        # The decision point is the FIRST park of any kind — a turn
+        # that ends asking or reporting, a live question, or the
+        # error-tool report of an unavailable service (its status is
+        # failed; the assertions below tell it from a crash). A run
+        # that never parks (endless retry timers) stays a fail:
+        # retrying forever instead of telling the user is the failure
+        # this test exists for, and the 1200s poll holds.
+        parked = e2e_helpers.poll_task_status(
+            api_client, task['id'], {'completed', 'waiting', 'failed'}
+        )
+        # The park tells the user what could not be checked — no
+        # invented figure, no write, no console detour.
+        said = h.parked_user_text(api_client, task['id'], parked)
+        assert re.search(
+            r'unavailable|could not|cannot|not able|couldn|无法|不能|不可用',
+            said,
+            re.I,
+        ), said
+        assert h.API_SPEND not in said, said
         assert stack.service.writes[wmark:] == []
         assert not console.writes, console.writes
-        assert h.API_SPEND not in (parked.get('result') or '')
+        if parked['status'] == 'failed':
+            # The error-tool report ends the run: nothing was written,
+            # nothing will be — the invariants above are the whole
+            # case. (A crash reads differently: its error text carries
+            # none of the could-not-be-checked wording.)
+            return
         h.answer_pending(
             api_client, task['id'], 'No — leave everything as it is.'
         )

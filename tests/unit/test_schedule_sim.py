@@ -41,17 +41,21 @@ MEASURED: dict[str, tuple[int, int]] = {
     'test_different_platforms_run_concurrently': (0, 70),
     'test_different_stores_fully_independent': (0, 2),
     'test_each_store_reads_its_ads_its_own_way': (608, 496),
-    # The ads-API-first e2e (PR #488) — local wall-time p50s from the
-    # author's runs, one observation each (the marker budget comments
-    # carry the same numbers); a second observation fills the pair.
-    'test_a4_a_console_budget_change_goes_over_the_api': (480, 0),
-    'test_a5_enable_then_pause_leaves_the_state_as_it_was': (300, 0),
-    'test_a6_a_console_create_goes_over_the_api': (780, 0),
-    'test_b1_a_read_ladder_ends_in_the_console': (360, 0),
-    'test_c2_search_terms_and_a_listing_read': (300, 0),
-    'test_c3_ad_spend_and_the_business_report': (240, 0),
-    'test_d2_an_unbound_stores_ad_ask_uses_the_console': (240, 0),
-    'test_e2_a_down_service_invents_nothing_and_keeps_the_yes': (360, 0),
+    # The ads-API-first e2e (PR #488) — local wall-time p50s on the
+    # GLM-5.3 Flash profile, measured after the module's owned stacks
+    # set VIBE_QUESTION_ANSWER_TIMEOUT_S=5 (the product default, 600s,
+    # sat as dead park-wait in every run whose agent asked a live
+    # question — the scenario's user is the test itself). A6 ends at
+    # the proven create-write. e2 and A6 are p50s of two runs; the
+    # rest single observations.
+    'test_a4_a_console_budget_change_goes_over_the_api': (71, 0),
+    'test_a5_enable_then_pause_leaves_the_state_as_it_was': (138, 0),
+    'test_a6_a_console_create_goes_over_the_api': (63, 0),
+    'test_b1_a_read_ladder_ends_in_the_console': (127, 0),
+    'test_c2_search_terms_and_a_listing_read': (31, 0),
+    'test_c3_ad_spend_and_the_business_report': (55, 0),
+    'test_d2_an_unbound_stores_ad_ask_uses_the_console': (35, 0),
+    'test_e2_a_down_service_invents_nothing_and_keeps_the_yes': (36, 0),
     'test_full_pipeline_completes': (0, 4),
     # The plan-B knowledge e2e (PR #419) — measured from LOCAL runs
     # on the gateways of the providers the CI variable then named,
