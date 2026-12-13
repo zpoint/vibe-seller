@@ -282,6 +282,57 @@ and resume from the files on disk. Clearing cookies or signing in again
 does not help. Don't fill the gap from `/dp/` meanwhile: it shows the
 rating and a handful of reviews, not the history.
 
+### Waiting on the run
+
+However the sweep is driven — your own `browser-use` calls, a collector
+script, or the workers above — the run takes minutes to an hour, and
+every model turn spent watching it re-sends your whole context. One run
+gets exactly **one** wait; while it is in flight you have no turns at
+all.
+
+- **A leg that fits in ten minutes** (a handful of products): run it in
+  the foreground with Bash `timeout: 600000` and let the script print its
+  own summary — one call, one turn.
+- **Anything longer**: launch it in the background, then arm a single
+  watcher for its terminal state and end your turn. The completion
+  notification is the only thing that wakes you. The collector's contract
+  is a log it writes itself, ending in a terminal line (`finished: …`),
+  plus its pid:
+
+  ```bash
+  # it writes its progress to collector.log; "finished:" is the last line
+  nohup python3 collector.py > collector.out 2>&1 &
+  echo $! > collector.pid
+  ```
+
+  ```bash
+  # Bash, run_in_background: true — the ONLY wait for this run
+  until grep -q '^finished:' collector.log; do
+    kill -0 "$(cat collector.pid)" 2>/dev/null || { echo "collector process died"; break; }
+    sleep 60
+  done
+  tail -15 collector.log
+  ```
+
+  The `kill -0` arm matters: a collector that crashed or was stopped must
+  end the wait too, or you sleep beside a dead process. A `Monitor` arm
+  works the same way, with the same rule — its command prints nothing
+  until the terminal line, because an event per product or a heartbeat
+  every few minutes is the same mistake as polling, each event a
+  full-context turn. If a 30-minute Monitor arm expires, re-arm it once;
+  don't switch to polling.
+- **Subagent workers** already notify you when each returns its result —
+  that is the wait. Don't also watch their output files.
+
+While a run is in flight, do not `tail` its log, count files with
+`find | wc -l`, or arm a watcher per milestone ("at 20 files…", "at
+30…"): a watcher per milestone is a wake-up per milestone. Progress
+lives in the log and the files on disk; you read them once, when the run
+is over. A rate-limit cool-down (above) is covered by the same single
+wait — the collector pauses internally while its process stays alive, so
+the watcher holds; only an "is it back yet?" probe of your own spends
+turns.
+
 ## Step 4 — set the result and fill gaps
 
 Write `./REVIEW_COLLECT_<date>.md` and call

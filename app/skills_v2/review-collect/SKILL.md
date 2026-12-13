@@ -59,6 +59,18 @@ narrows it. That file, not the DB `countries` column, is current.
 Some marketplaces render in Arabic or Spanish; extract by structure
 (stars, dates, counts), not by English labels.
 
+## One run, one wait
+
+A full sweep grinds for tens of minutes, and the loop is not you — it is
+a collector script or `browser-harness` workers. Launch it, arm exactly
+one wait that stays silent until the run ends, and stop. Every poll,
+progress peek or intermediate-milestone watcher is a full model turn at
+your whole context size; a run watched that way costs hundreds of turns,
+enough to exhaust a provider's token quota mid-batch and fail sibling
+tasks with 429s. The wait patterns are in
+[`references/collect-quickref.md`](references/collect-quickref.md)
+§ Waiting on the run.
+
 ## Ratings are read, never inferred
 
 - Each file's `rating` and `rating_count` come from that product's own
