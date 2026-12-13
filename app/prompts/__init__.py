@@ -126,10 +126,13 @@ CATALOG_TIDY_PROMPT_L2: str = _tidy_prompt(
     'for every store — the same platform fact several stores each '
     'learned, in whatever words and whatever file, or one that every '
     'store on that platform needs — moves to the file for its topic '
-    'under `knowledge/`. A rule the user set never moves: it stays with '
-    'its store, even when several stores carry the same one. You '
-    "never change a store's files; each store's own run removes its "
-    'copy once `knowledge/` states the fact.',
+    'under `knowledge/`, never `knowledge/notes.md`: that file is the '
+    "user's rules for every store, and a fact filed there reads as a "
+    'rule to every later run, so each store keeps its copy and the '
+    'promotion never completes. A rule the user set never moves: it '
+    'stays with its store, even when several stores carry the same '
+    "one. You never change a store's files; each store's own run "
+    'removes its copy once `knowledge/` states the fact.',
 )
 CATALOG_TIDY_PROMPT_L3: str = _tidy_prompt(
     'stores/<slug>/',
@@ -139,8 +142,12 @@ CATALOG_TIDY_PROMPT_L3: str = _tidy_prompt(
     "files (`Bash(\"find -L knowledge -name '*.md' ! -path "
     "'knowledge/project/*' ! -name CATALOG.md\")`) and read the ones "
     "on this store's topics: a passage they state, in any words, is "
-    'removed here, not moved. A rule the user set never leaves this '
-    'store, whatever `knowledge/` or another store says.\n'
+    'removed here, not moved. The `knowledge/` file that states it '
+    "does not make this store's copy a rule — `knowledge/notes.md` "
+    "is the user's rules for every store, and a platform fact "
+    'misfiled into it is still a fact. A rule the user set never '
+    'leaves this store, whatever `knowledge/` or another store '
+    'says.\n'
     '- `notes.md` keeps only the rules the user set, word for word. '
     'Any other passage in it — a fact about this store, a run log, a '
     'result — is judged like a passage in any other file: a fact moves '

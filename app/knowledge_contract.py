@@ -34,7 +34,12 @@ logger = logging.getLogger(__name__)
 #   4 — a passage is judged by what it says, not the file it is in:
 #       facts and logs that older versions wrote into notes.md leave
 #       it; an every-store fact is promoted from any file.
-KNOWLEDGE_CONTRACT = 4
+#   5 — a promoted every-store fact goes to its topic file, never
+#       knowledge/notes.md (the user's rules for every store): filed
+#       there it reads as a rule, so each store keeps its copy and the
+#       promotion never completes. One more pass moves it and the
+#       store copies go.
+KNOWLEDGE_CONTRACT = 5
 
 FLOOR_KEY = 'knowledge_contract:floor'
 L2_SCOPE = 'knowledge'
