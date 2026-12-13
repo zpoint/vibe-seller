@@ -14,6 +14,7 @@ import pytest
 
 import app.ai.background_wait as bw
 from app.ai.background_wait import (
+    DEFAULT_FOREGROUND_TIMEOUT_MS,
     HEARTBEAT_TIMEOUT_MS,
     WAIT_FOR_BACKGROUND,
     bash_timeout_deny,
@@ -230,11 +231,33 @@ def test_a_different_over_cadence_call_is_refused_again():
 
 
 def test_cadence_or_default_bound_allowed_while_bg_pending():
-    """At most the cadence passes; an absent timeout means the CLI's
-    own default, which sits exactly at the production cadence."""
+    """At most the cadence passes — and an ABSENT timeout always
+    passes: the agent declared no wait, so the CLI's own default is
+    not its declared bound."""
     assert _timeout_hook('x', {'tu1': 'a'}, timeout=120000) is None
     assert _timeout_hook('x', {'tu1': 'a'}, timeout=45000) is None
-    assert _timeout_hook('x', {'tu1': 'a'}) is None  # absent = default
+    assert _timeout_hook('x', {'tu1': 'a'}) is None  # absent passes
+
+
+def test_absent_timeout_passes_at_any_cadence(monkeypatch):
+    """A shrunk cadence (test server) never makes the CLI default a
+    refusal: the guard judges only the DECLARED bound, so a trivial
+    command with no timeout passes even at 45s — the behaviour
+    production has at 120s by construction."""
+    monkeypatch.setattr(bw, 'HEARTBEAT_TIMEOUT_MS', 45000)
+    assert _timeout_hook('cat reconcile.log', {'tu1': 'a'}) is None
+    deny = _timeout_hook('x', {'tu1': 'a'}, timeout=46000)
+    assert deny is not None and deny[0] == 'wait-cadence'
+
+
+def test_cli_default_foreground_bound_stays_within_the_cadence():
+    """An absent timeout always passes, so the pinned CLI default
+    must never exceed the production cadence — a future CLI default
+    above 120s would let an undeclared call outlive the heartbeat.
+    When this pin breaks, re-examine the CLI contract (do not make
+    the guard refuse undeclared calls)."""
+    assert bw.HEARTBEAT_TIMEOUT_MS == 120000  # production default
+    assert DEFAULT_FOREGROUND_TIMEOUT_MS <= bw.HEARTBEAT_TIMEOUT_MS
 
 
 def test_over_cadence_timeout_refused_even_with_nothing_pending():

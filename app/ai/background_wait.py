@@ -68,11 +68,13 @@ def heartbeat_ms() -> int:
 
 #: The pinned CLI's own foreground Bash default (verified from the
 #: Bash tool's runtime doc: "timeout is in milliseconds: default
-#: 120000, max 600000 for a foreground command"; a call that sets no
-#: timeout carries no ``timeout`` key in tool_input, so this is the
-#: bound an absent value means). At the production cadence (120s) the
-#: default is exactly at the cadence, so only explicitly longer
-#: foreground calls are ever refused.
+#: 120000, max 600000 for a foreground command"). The guard judges
+#: only the DECLARED bound — an absent timeout always passes — so
+#: this constant takes no part in any refusal; it exists to be
+#: pinned by unit test against the production cadence: at 120s the
+#: default sits exactly at the cadence, and a future CLI default
+#: ABOVE the cadence would let an undeclared call outlive it (the
+#: failing pin says to re-examine, not to quietly refuse).
 DEFAULT_FOREGROUND_TIMEOUT_MS = 120_000
 
 WAIT_FOR_BACKGROUND = (
@@ -148,7 +150,7 @@ def long_sleep_deny(tool_input: dict, async_agents) -> tuple | None:
 def bash_timeout_deny(
     tool_input: dict, async_agents, refused_shapes
 ) -> tuple | None:
-    """``(label, reason)`` when a FOREGROUND Bash call declares a
+    """``(label, reason)`` when a FOREGROUND Bash call DECLARES a
     bound longer than the wait cadence — unconditionally, whether or
     not background work is pending yet.
 
@@ -156,13 +158,15 @@ def bash_timeout_deny(
     system heartbeat can reach the agent, so an over-cadence
     foreground bound is refused wherever it appears: long work should
     run in a way that keeps the agent reachable, coming back about
-    every heartbeat. Judged ONLY on the declared bound —
-    ``tool_input.timeout``, with the CLI's own default standing in
-    when it is absent — never on the command text. One round per
-    CALL SHAPE, like every gate: each over-cadence foreground call
-    is refused once with the wait rule as the reason, and the agent
-    then decides — resubmitting the same command passes, while a
-    different over-cadence command later gets its own one refusal
+    every heartbeat. Judged ONLY on the DECLARED bound — an absent
+    ``timeout`` always passes (the agent asked for no wait; the CLI's
+    own default is the CLI's, not a declared wait, and at the
+    production cadence it sits exactly at the cadence — pinned by
+    unit test) — never on the command text. One round per CALL SHAPE,
+    like every gate: each over-cadence declared call is refused once
+    with the wait rule as the reason, and the agent then decides —
+    resubmitting the same command passes, while a different
+    over-cadence command later gets its own one refusal
     (``refused_shapes`` is the session's memory of refused commands;
     a refusal spent early must not open the door to every later
     blocking wait).
@@ -171,12 +175,10 @@ def bash_timeout_deny(
     if command in refused_shapes or tool_input.get('run_in_background'):
         return None
     timeout = tool_input.get('timeout')
+    if timeout is None:
+        return None
     try:
-        bound = (
-            int(timeout)
-            if timeout is not None
-            else (DEFAULT_FOREGROUND_TIMEOUT_MS)
-        )
+        bound = int(timeout)
     except (TypeError, ValueError):
         return None
     if bound <= heartbeat_ms():
@@ -196,6 +198,6 @@ def bash_timeout_deny(
         f'({heartbeat_ms()}ms) — or run the call in the '
         'background. A long declared bound belongs only on work you '
         'expect to run that long: an ordinary command needs no '
-        'declared timeout (the default already sits at the cadence), '
-        'and long work goes to the background. ' + WAIT_FOR_BACKGROUND,
+        'declared timeout, and long work goes to the background. '
+        + WAIT_FOR_BACKGROUND,
     )
