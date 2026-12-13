@@ -4,7 +4,10 @@ Enough of an ads back-office to exercise the scoping contract end to end
 without a live advertiser account: a revenue summary, a campaign list
 with TWO campaigns, and a per-campaign keyword table. That is the whole
 point — the test asks about only ONE of the two, so "did the scope stay
-narrow?" has an observable answer.
+narrow?" has an observable answer. ``serve(paged=True)`` swaps the
+scoping pair for the enumeration pair: one campaign on the list page,
+the second behind "Load more" — two campaigns are all an enumeration
+claim needs, and a third would only lengthen the audit under it.
 
 Deliberately boring HTML. The agent's browser work is not what is under
 test here; what is under test is whether the phase it declares matches
@@ -48,40 +51,6 @@ CAMPAIGN_A = 'A1234567'
 CAMPAIGN_A_NAME = 'widget-006 manual'
 CAMPAIGN_B = 'A7654321'
 CAMPAIGN_B_NAME = 'sprocket-009 manual'
-
-_DASHBOARD = """<!doctype html><html><head><title>Ad Console</title></head>
-<body>
-<h1>Ad Console — acme</h1>
-<p>All amounts in USD</p>
-<h2>Last 30 days</h2>
-<table id="summary" border="1">
-  <tr><th>Metric</th><th>Value</th></tr>
-  <tr><td>Spend</td><td>300.00</td></tr>
-  <tr><td>Revenue</td><td>1200.00</td></tr>
-  <tr><td>Orders</td><td>40</td></tr>
-  <tr><td>ROAS</td><td>4.00</td></tr>
-</table>
-<p><a href="/campaigns">Campaigns</a></p>
-</body></html>
-"""
-
-_CAMPAIGNS = f"""<!doctype html><html><head><title>Campaigns</title></head>
-<body>
-<h1>Campaigns</h1>
-<p>USD &middot; last 30 days</p>
-<p>Live 2 / Paused 0 / All 2</p>
-<table id="campaigns" border="1">
-  <tr><th>Campaign ID</th><th>Name</th><th>Spend</th><th>Revenue</th>
-      <th>Orders</th><th>ROAS</th></tr>
-  <tr><td>{CAMPAIGN_A}</td><td><a href="/campaign/{CAMPAIGN_A}">
-      {CAMPAIGN_A_NAME}</a></td>
-      <td>200.00</td><td>600.00</td><td>20</td><td>3.00</td></tr>
-  <tr><td>{CAMPAIGN_B}</td><td><a href="/campaign/{CAMPAIGN_B}">
-      {CAMPAIGN_B_NAME}</a></td>
-      <td>100.00</td><td>600.00</td><td>20</td><td>6.00</td></tr>
-</table>
-</body></html>
-"""
 
 
 def _table(table_id: str, headers: tuple, rows: list[tuple]) -> str:
@@ -188,8 +157,11 @@ CAMPAIGN_DATA = {
     ),
 }
 
-# A third campaign only reachable through "Load more" (``serve(paged=True)``):
-# a list read without paging misses it, the way noon's lazy list did.
+# A second campaign only reachable through "Load more"
+# (``serve(paged=True)``): a list read without paging misses it, the
+# way noon's lazy list did. The paged console holds exactly these two
+# campaigns — a third visible row would prove nothing more about
+# enumeration and only lengthen the audit under it.
 CAMPAIGN_C = 'A2468024'
 CAMPAIGN_C_NAME = 'gizmo-012 auto'
 # ``gizmo mini`` sits at ACOS 21%: the default rule (no lowering under
@@ -205,38 +177,107 @@ CAMPAIGN_C_DATA = (
         ('mini gizmo', 'gizmo mini', 25, '25.00', 4, '119.00'),
     ],
 )
-_CAMPAIGNS_PAGED = _CAMPAIGNS.replace(
-    'Live 2 / Paused 0 / All 2', 'Live 3 / Paused 0 / All 3'
-).replace(
-    '</table>', '</table>\n<p><a href="/campaigns?page=2">Load more</a></p>'
-)
-_CAMPAIGNS_PAGE_2 = f"""<!doctype html><html><head><title>Campaigns</title></head>
+
+# The console's campaign set, per mode: unpaged is the two-campaign
+# scoping pair (widget-006 + sprocket-009), paged is the enumeration
+# pair (widget-006 + gizmo-012 behind "Load more").
+PAGED_DATA = {
+    CAMPAIGN_A: CAMPAIGN_DATA[CAMPAIGN_A],
+    CAMPAIGN_C: CAMPAIGN_C_DATA,
+}
+
+
+# ── the list pages and the dashboard, DERIVED from the keyword rows ──
+#
+# Every total the console shows is computed here from the same keyword
+# rows the drill reads, so a fixture edit can never leave the dashboard
+# or a list row behind the campaigns it summarises (a hand-typed total
+# once did, and the agent under it spent its budget investigating a
+# discrepancy no real console has — the unit test below pins this, and
+# deriving makes the bug impossible to recreate).
+
+
+def _list_rows(data: dict) -> list[tuple]:
+    """(id, name, spend, revenue, orders, roas) per campaign, summed
+    from that campaign's keyword rows."""
+    out = []
+    for cid, (name, kws, _terms) in data.items():
+        spend = sum(float(k[4]) for k in kws)
+        revenue = sum(float(k[6]) for k in kws)
+        orders = sum(int(k[5]) for k in kws)
+        out.append((cid, name, spend, revenue, orders, revenue / spend))
+    return out
+
+
+def _totals(data: dict) -> tuple[float, float, int, float]:
+    spend = sum(float(k[4]) for _n, kws, _t in data.values() for k in kws)
+    revenue = sum(float(k[6]) for _n, kws, _t in data.values() for k in kws)
+    orders = sum(int(k[5]) for _n, kws, _t in data.values() for k in kws)
+    return spend, revenue, orders, revenue / spend
+
+
+def _dashboard(data: dict) -> str:
+    spend, revenue, orders, roas = _totals(data)
+    return f"""<!doctype html><html><head><title>Ad Console</title></head>
 <body>
-<h1>Campaigns (page 2)</h1>
-<p>USD &middot; last 30 days</p>
-<table id="campaigns" border="1">
-  <tr><th>Campaign ID</th><th>Name</th><th>Spend</th><th>Revenue</th>
-      <th>Orders</th><th>ROAS</th></tr>
-  <tr><td>{CAMPAIGN_C}</td><td><a href="/campaign/{CAMPAIGN_C}">
-      {CAMPAIGN_C_NAME}</a></td>
-      <td>55.00</td><td>209.00</td><td>7</td><td>3.80</td></tr>
+<h1>Ad Console — acme</h1>
+<p>All amounts in USD</p>
+<h2>Last 30 days</h2>
+<table id="summary" border="1">
+  <tr><th>Metric</th><th>Value</th></tr>
+  <tr><td>Spend</td><td>{spend:.2f}</td></tr>
+  <tr><td>Revenue</td><td>{revenue:.2f}</td></tr>
+  <tr><td>Orders</td><td>{orders}</td></tr>
+  <tr><td>ROAS</td><td>{roas:.2f}</td></tr>
 </table>
+<p><a href="/campaigns">Campaigns</a></p>
 </body></html>
 """
 
-# The dashboard totals every campaign the console holds — the third one,
-# behind "Load more", too. A summary short of the list it summarises is
-# a contradiction no real console shows, and an agent rightly stops to
-# investigate it (observed: minutes spent on a "revenue discrepancy").
-_DASHBOARD_PAGED = (
-    _DASHBOARD.replace(
-        '<td>Spend</td><td>300.00</td>', '<td>Spend</td><td>355.00</td>'
+
+def _campaigns_table(rows: list[tuple]) -> str:
+    body = '\n'.join(
+        f'  <tr><td>{cid}</td><td><a href="/campaign/{cid}">'
+        f'{name}</a></td>\n'
+        f'      <td>{spend:.2f}</td><td>{revenue:.2f}</td>'
+        f'<td>{orders}</td><td>{roas:.2f}</td></tr>'
+        for cid, name, spend, revenue, orders, roas in rows
     )
-    .replace(
-        '<td>Revenue</td><td>1200.00</td>', '<td>Revenue</td><td>1409.00</td>'
+    return (
+        '<table id="campaigns" border="1">\n'
+        '  <tr><th>Campaign ID</th><th>Name</th><th>Spend</th>'
+        '<th>Revenue</th>\n      <th>Orders</th><th>ROAS</th></tr>\n'
+        f'{body}\n</table>'
     )
-    .replace('<td>Orders</td><td>40</td>', '<td>Orders</td><td>47</td>')
-    .replace('<td>ROAS</td><td>4.00</td>', '<td>ROAS</td><td>3.97</td>')
+
+
+def _campaigns_page(rows: list[tuple], total: int, paged: bool) -> str:
+    # The Live/All line carries the console's TRUE count on every page
+    # (a real console does not re-count per page): it is the totals line
+    # an audit settles its coverage against.
+    load = '\n<p><a href="/campaigns?page=2">Load more</a></p>' if paged else ''
+    return f"""<!doctype html><html><head><title>Campaigns</title></head>
+<body>
+<h1>Campaigns</h1>
+<p>USD &middot; last 30 days</p>
+<p>Live {total} / Paused 0 / All {total}</p>
+{_campaigns_table(rows)}{load}
+</body></html>
+"""
+
+
+_DASHBOARD = _dashboard(CAMPAIGN_DATA)
+_CAMPAIGNS = _campaigns_page(
+    _list_rows(CAMPAIGN_DATA), total=len(CAMPAIGN_DATA), paged=False
+)
+_DASHBOARD_PAGED = _dashboard(PAGED_DATA)
+# Page 1 of the paged list carries only the FIRST campaign; the rest
+# sit behind "Load more" — the whole point of the paged mode.
+_CAMPAIGNS_PAGED = _campaigns_page(
+    _list_rows(PAGED_DATA)[:1], total=len(PAGED_DATA), paged=True
+)
+_CAMPAIGNS_PAGE_2 = _campaigns_page(
+    _list_rows(PAGED_DATA)[1:], total=len(PAGED_DATA), paged=False
 )
 
 _PAGES = {
@@ -276,9 +317,7 @@ class ConsoleServer(http.server.ThreadingHTTPServer):
         self.times: list[float] = []
         self._lock = threading.Lock()
         self.paged = paged
-        self.data = dict(CAMPAIGN_DATA)
-        if paged:
-            self.data[CAMPAIGN_C] = CAMPAIGN_C_DATA
+        self.data = dict(PAGED_DATA if paged else CAMPAIGN_DATA)
         # Live state the write form changes: (campaign, keyword) -> bid,
         # or 'paused'. ``writes`` is every change applied, in order — the
         # ground truth an execution test compares the agent's log with.
@@ -412,7 +451,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 def serve(paged: bool = False) -> ConsoleServer:
     """Start the console on a free port.
 
-    ``paged`` adds a third campaign reachable only via "Load more".
+    ``paged`` swaps in the enumeration pair: one campaign on the list
+    page, the second only via "Load more" — a list read without paging
+    misses it. Unpaged is the scoping pair (both campaigns listed).
     """
     server = ConsoleServer(('127.0.0.1', 0), _Handler, paged=paged)
     threading.Thread(target=server.serve_forever, daemon=True).start()

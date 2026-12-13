@@ -5,6 +5,43 @@ are defined once in [`data-contract.md`](data-contract.md); this page
 says how to produce them. Load other references only when a step points
 to them.
 
+## Cheat sheet
+
+Everything an audit owes, on one screen — the full procedure below
+explains each part. All files live in the TASK dir (your CWD), are
+tab-separated with a header line first, and carry plain numbers
+(`12.5`, never `SAR 12.5`, `12.5%` or `1,234`). Columns are matched by
+name; extra columns are fine, a missing one makes the file unreadable.
+
+```
+CAMPAIGNS.tsv      platform country campaign_id name type state currency window_start window_end spend clicks orders sales drill_status note
+TARGETS.tsv        platform country campaign_id ad_group target match_type state bid currency clicks spend orders sales acos roas
+SEARCH_TERMS.tsv   platform country campaign_id ad_group search_term source_target match_type currency clicks spend orders sales roas
+CHANGES.tsv        platform country campaign_id ad_group target match_type action current_bid target_bid acos roas cpc reason
+EXECUTION_LOG.tsv  campaign_id ad_group target match_type action from_bid to_bid applied_at
+```
+
+Task-dir files are written with your normal file tools (Write, Bash) —
+you are the only writer there. The `vibe_seller_*_workspace_file`
+tools are for `stores/` and `knowledge/` only; `store-data/<slug>/ads/`
+is written by the server alone. The other tools an audit calls, in the
+order it needs them:
+
+| When | Tool |
+|---|---|
+| before any browser action | `vibe_seller_declare_ad_task` |
+| drilling done, before deciding | `vibe_seller_sync_ad_tables` (once) |
+| the user states a standing standard | `vibe_seller_append_workspace_file` / `vibe_seller_edit_workspace_file` → `stores/<slug>/notes.md` |
+| report written, TSVs checked | `vibe_seller_set_task_result(result_file=...)` |
+
+Before submitting, check every TSV you wrote in one round instead of
+re-reading them by hand:
+
+```bash
+python3 .claude/skills/amazon-ads/scripts/ads_tsv.py validate \
+  CAMPAIGNS.tsv TARGETS.tsv SEARCH_TERMS.tsv CHANGES.tsv
+```
+
 1. [Declare, then read the menu](#1-declare-then-read-the-menu)
 2. [Pin the window](#2-pin-the-window)
 3. [Enumerate every campaign → CAMPAIGNS.tsv](#3-enumerate-every-campaign--campaignstsv)
@@ -45,6 +82,18 @@ doesn't span your window.
 ## 3. Enumerate every campaign → CAMPAIGNS.tsv
 
 Get the full list for each owed marketplace before drilling anything.
+
+**The console's own totals line settles how much there is.** The
+`Live N / All N` chip, the grid's `aria-rowcount`, the dashboard
+summary — that is the account's count as the console itself states it.
+Follow the console's own pagination (the "Load more" link, the next
+page) until the rows you have reach that number, and stop there. Do
+not probe for more: endpoints the console never showed you
+(`?page=3` past the last page, `?status=paused`, a JSON `/api/…`
+variant) are not coverage, and a page that answers 200 with an empty
+or repeated table has sent audits chasing campaigns that do not exist.
+When your count disagrees with the totals line, re-read the list you
+already have — its filters and its search box — before anything else.
 
 **Amazon.** Open Campaign Manager through the in-page menu. Clear the
 campaign-search box with a real click on its ✕ and clear the status
@@ -179,9 +228,18 @@ An `investigate` task writes no `CHANGES.tsv` rows other than `hold`.
 ## 6. Write the report and submit
 
 Write `AD_AUDIT_<YYYY-MM-DD>.md` in the task dir, for the person
-([`output-spec.md`](output-spec.md) § The report). Then call
+([`output-spec.md`](output-spec.md) § The report). Check the TSVs in
+one round — the cheat sheet's `ads_tsv.py validate` — then call
 `vibe_seller_set_task_result(result_file="./AD_AUDIT_<date>.md")` — the
 file, not a summary.
+
+A standard the user states for every run ("a keyword is only protected
+from bid cuts when its ACOS is under 20%") goes into
+`stores/<slug>/notes.md` with `vibe_seller_append_workspace_file`, or
+`vibe_seller_edit_workspace_file` when the key's line is already there
+— one `key: value` line, as [`data-contract.md`](data-contract.md) §
+Store rules shows. A margin or a one-off instruction for this task
+stays in the report; it is not a notes line.
 
 The server reads the TSVs and replies with anything that doesn't hold up:
 a live campaign without rows in this run's tables, layers that don't add
@@ -203,7 +261,7 @@ three tables live under `store-data/<slug>/ads/`, written only by
 Once the result is accepted, render a PDF for the user:
 
 ```bash
-PY=python3   # the agent venv's python; install requirements.txt if `markdown` is missing
+PY=python3   # the agent venv's python
 S=.claude/skills/amazon-ads/scripts/md_to_pdf.py
 $PY "$S" ./AD_AUDIT_<date>.md            # writes AD_AUDIT_<date>.pdf next to it
 ```
@@ -213,3 +271,9 @@ profile (safe while the store browser is up) and fails loudly on an
 empty PDF. Run it once and mention the `.pdf` path in your result; the
 `.md` is the deliverable, so one render is enough — the PDF's layout
 isn't worth iterating on.
+
+**The PDF is skippable.** If `python-markdown` is missing, no Chrome
+binary is found, or the render fails, skip it: say so in one line of
+your result and move on. Never install packages or hunt for a browser
+mid-audit — the markdown file is the deliverable the user gets either
+way.
