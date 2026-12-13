@@ -137,6 +137,20 @@ class _FakeResp:
         return self._p
 
 
+def _patch_kie_client(monkeypatch, cls) -> None:
+    """Stand in for ``release_client`` with a fake kie client.
+
+    Same intention the old ``httpx.AsyncClient`` patch had; patching
+    the helper (not httpx) keeps the decided-path probing out of the
+    test.
+    """
+
+    async def fake_release_client(*sources):
+        return cls()
+
+    monkeypatch.setattr(vision, 'release_client', fake_release_client)
+
+
 class _FakeKieClient:
     """Records the createTask body and returns a successful poll +
     a stub image download, so ``generate_image`` runs end-to-end offline."""
@@ -152,11 +166,13 @@ class _FakeKieClient:
     async def __aexit__(self, *a):
         return False
 
-    async def post(self, url, headers=None, json=None):
+    async def post(self, url, headers=None, json=None, **kwargs):
+        # **kwargs: per-request options (timeout, follow_redirects)
+        # the real client accepts.
         _FakeKieClient.last_body = json
         return _FakeResp({'data': {'taskId': 'x'}})
 
-    async def get(self, url, params=None, headers=None):
+    async def get(self, url, params=None, headers=None, **kwargs):
         if 'recordInfo' in url:
             return _FakeResp({
                 'data': {
@@ -172,7 +188,7 @@ async def test_generate_image_builds_per_model_input(monkeypatch, tmp_path):
     an array field for nano/gpt/seedream/flux, a single string for qwen/
     ideogram — so a non-nano model actually receives its references
     instead of silently dropping them."""
-    monkeypatch.setattr(vision.httpx, 'AsyncClient', _FakeKieClient)
+    _patch_kie_client(monkeypatch, _FakeKieClient)
     monkeypatch.setattr(vision, 'get_kie_api_key', lambda: 'k')
 
     async def _no_sleep(*a, **k):
@@ -287,7 +303,7 @@ class _StuckKieClient(_FakeKieClient):
     """createTask succeeds, but the job never leaves ``waiting`` — the
     shape that produced the real 4m17s timeout."""
 
-    async def get(self, url, params=None, headers=None):
+    async def get(self, url, params=None, headers=None, **kwargs):
         if 'recordInfo' in url:
             _StuckKieClient.polled_task = (params or {}).get('taskId')
             return _FakeResp({'data': {'state': 'waiting'}})
@@ -300,7 +316,7 @@ async def test_timeout_carries_the_kie_task_id(monkeypatch, tmp_path):
     So the taskId must survive the exception, or the retry pays twice for
     an image the first call already bought.
     """
-    monkeypatch.setattr(vision.httpx, 'AsyncClient', _StuckKieClient)
+    _patch_kie_client(monkeypatch, _StuckKieClient)
     monkeypatch.setattr(vision, 'get_kie_api_key', lambda: 'k')
 
     async def _no_sleep(*a, **k):
@@ -328,7 +344,7 @@ async def test_resume_polls_existing_job_without_recreating(
 ):
     """The resume path must NOT call createTask — that is the second
     charge it exists to avoid."""
-    monkeypatch.setattr(vision.httpx, 'AsyncClient', _FakeKieClient)
+    _patch_kie_client(monkeypatch, _FakeKieClient)
     monkeypatch.setattr(vision, 'get_kie_api_key', lambda: 'k')
 
     async def _no_sleep(*a, **k):
