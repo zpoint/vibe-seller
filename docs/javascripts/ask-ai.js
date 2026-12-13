@@ -12,37 +12,20 @@
  * The questions live in /ask-ai/questions.json (docs/ask-ai/, copied
  * into the built site verbatim by mkdocs) — a page maps to a question
  * set there. Editing that file on main changes every page on the next
- * deploy; no release needed. The hard-coded lists below remain only as
- * the fallback when that file cannot be fetched or parsed.
+ * deploy; no release needed. That file is the ONE source of questions:
+ * when it cannot be fetched or parsed, no starter questions are shown
+ * and the launcher alone opens the chat (its own input box).
  */
 (function () {
   'use strict';
 
   var QUESTIONS_URL = '/ask-ai/questions.json';
 
-  // Fallback only: used when the JSON cannot be loaded. One list per
-  // language, page-agnostic (the pre-per-page behaviour).
+  // Launcher copy only — never questions: questions.json is their one
+  // source, and a load failure shows none rather than stale ones.
   var COPY = {
-    zh: {
-      label: '问 AI',
-      title: '向 AI 提问文档内容',
-      questions: [
-        '支持哪些平台？国内店铺能用吗？',
-        '如何绑定亚马逊 Ads API？和没绑定有什么区别？',
-        '支持多店铺同时操作吗？',
-        '和直接用紫鸟 CLI 有什么区别？',
-      ],
-    },
-    en: {
-      label: 'Ask AI',
-      title: 'Ask AI about these docs',
-      questions: [
-        'Which seller platforms are supported? ' +
-          'Does it support the Amazon Ads API?',
-        'Can it operate multiple stores at the same time?',
-        'Can I use DeepSeek as the model?',
-      ],
-    },
+    zh: { label: '问 AI', title: '向 AI 提问文档内容' },
+    en: { label: 'Ask AI', title: 'Ask AI about these docs' },
   };
 
   var ICON =
@@ -161,13 +144,12 @@
 
   function build(questions) {
     var copy = COPY[lang()];
-    var list = questions || copy.questions;
     var root = document.createElement('div');
     root.className = 'vs-ask';
 
     var ul = document.createElement('ul');
     ul.className = 'vs-ask__questions';
-    list.forEach(function (q) {
+    (questions || []).forEach(function (q) {
       var li = document.createElement('li');
       var b = document.createElement('button');
       b.type = 'button';
@@ -193,7 +175,7 @@
       else w.open();
     });
 
-    root.appendChild(ul);
+    if (ul.firstChild) root.appendChild(ul);
     root.appendChild(launcher);
     document.body.appendChild(root);
 
