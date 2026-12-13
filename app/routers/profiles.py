@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import telemetry
 from app.ai import ai_readiness
 from app.ai.context_window import window_missing
+from app.ai.model_sources import MODEL_SOURCES, ModelSourceError, list_models
 from app.ai.profile_validation import validate_profile_env
 from app.ai.profiles import (
     DEFAULT_PROFILE_ID,
@@ -192,3 +193,28 @@ async def get_provider_presets(
 ):
     """Get hardcoded provider presets (DeepSeek, MiniMax, etc.)."""
     return {'presets': ProfileManager.get_provider_presets()}
+
+
+@router.get('/model-sources/{source}/models')
+async def get_model_source_models(
+    source: str,
+    _user: User = Depends(get_current_user),
+):
+    """A preset's live model list (``model_source`` in the catalog).
+
+    Serves the picker for presets that carry a whole vendor catalog
+    (OpenRouter): the models that vendor serves on its
+    Anthropic-compatible endpoint, fetched from the vendor's public
+    list, disk-cached, and refreshed past its TTL. The free-text model
+    field accepts any id regardless — this is a convenience list, and
+    the save-time probe remains the gate.
+    """
+    if source not in MODEL_SOURCES:
+        raise HTTPException(status_code=404, detail='Unknown model source')
+    try:
+        models = await list_models(source)
+    except ModelSourceError as e:
+        # The picker falls back to the preset's static shortlist; the
+        # reason travels for the UI to hint at.
+        raise HTTPException(status_code=502, detail=str(e)) from e
+    return {'models': models}

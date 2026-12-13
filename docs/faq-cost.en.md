@@ -49,3 +49,16 @@ failed run costs more than doing it right once with a better model. For simple
 tasks the choice barely matters, so save the money.
 
 How to get each provider's key and which one to pick: [Configure AI Models](llm-keys.md).
+
+<details markdown="1" id="openrouter-or-custom">
+<summary><b>Can I use OpenRouter, or a provider that has no preset?</b></summary>
+
+Yes. OpenRouter has a preset: one international account and key, and you can
+call hundreds of models (Claude, GPT, Gemini, DeepSeek, Kimi, MiniMax, GLM,
+Qwen, MiMo) at their per-token prices — pick from the live searchable list in
+the create dialog, or type any model id. See
+[Configure AI Models · OpenRouter](llm-keys.md#openrouter). Any other
+Anthropic-protocol provider works too, via a Custom profile — see
+[Configure AI Models · A provider with no preset](llm-keys.md#a-provider-with-no-preset).
+
+</details>

@@ -173,6 +173,7 @@ if not _E2E_RUN:
         'VIBE_SELLER_NIGHTLY_RELEASES_URL',
         'VIBE_SELLER_PYPI_JSON_URL',
         'VIBE_SELLER_GITHUB_RELEASES_URL',
+        'VIBE_OPENROUTER_MODELS_URL',
     ):
         os.environ.setdefault(_service_url, 'http://127.0.0.1:9')
 # A URL a test names is the URL it reads: never the dl.vibe-sellers.com

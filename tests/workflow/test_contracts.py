@@ -239,6 +239,18 @@ class TestProfileContracts:
         for _name, preset in data['presets'].items():
             assert {'name', 'env'} <= set(preset.keys())
 
+    async def test_model_source_models_shape(self, admin_client, monkeypatch):
+        async def fake(source_id, *, client=None):
+            return [{'id': 'a/model', 'name': 'A Model'}]
+
+        monkeypatch.setattr('app.routers.profiles.list_models', fake)
+        r = await admin_client.get(
+            '/api/profiles/model-sources/openrouter/models'
+        )
+        assert r.status_code == 200
+        for m in r.json()['models']:
+            assert {'id', 'name'} <= set(m.keys())
+
     async def test_readiness_shape(self, admin_client, monkeypatch):
         monkeypatch.setenv('MOCK_CLI', 'mock.py')  # no real CLI probe
         r = await admin_client.get('/api/profiles/readiness')

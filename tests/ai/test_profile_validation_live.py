@@ -32,6 +32,22 @@ from app.ai.provider_presets import PROVIDER_PRESETS
 pytestmark = pytest.mark.ai
 
 
+@pytest.fixture(autouse=True)
+def _no_model_path_probes():
+    """Override (tests/conftest.py): the LIVE suite probes for real.
+
+    The autouse stub keeps ordinary tests offline by neutering the
+    model-path decision, which pins every live probe to a DIRECT
+    connection. That changes the verdict itself for providers whose
+    models are region-blocked by the caller's IP (OpenRouter serves
+    Anthropic/OpenAI ids 403 to mainland-China addresses — measured
+    2026-12-13: same key+model 200 through a proxy, 403 direct, while
+    Chinese-vendor ids answer either way). The UI saves through the
+    DECIDED path, so the live matrix must too.
+    """
+    yield
+
+
 def _load_matrix() -> tuple[list[str], str | None]:
     """The provider matrix, only from ``AI_TEST_PROVIDERS``.
 

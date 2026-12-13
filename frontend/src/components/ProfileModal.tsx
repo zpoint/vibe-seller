@@ -5,11 +5,13 @@ import { ApiKeyEyeButton } from './ApiKeyEyeButton'
 import { ProfileModalAdvanced } from './ProfileModalAdvanced'
 import { ProfileModalLinks } from './ProfileModalLinks'
 import { ProfileModalMcpAdvanced } from './ProfileModalMcpAdvanced'
+import { ProfileModalModel } from './ProfileModalModel'
 import { ProfileModalPresets } from './ProfileModalPresets'
+import { useModelSourceModels } from '../hooks/useModelSourceModels'
+import type { DynamicModel } from '../hooks/useModelSourceModels'
 import {
   MAX_CONTEXT_KEY,
   WINDOW_KEY,
-  effectiveWindowLabel,
   mainModel,
   modelWindow,
   windowMissing,
@@ -48,6 +50,9 @@ interface ProviderPreset {
   variant?: string
   purchase_url?: string
   guide_url?: Record<string, string>
+  // Name of a registered live model-list source (app/ai/model_sources)
+  // whose catalog replaces the static chips with a searchable picker.
+  model_source?: string
   // Per-language display text from the catalog ({zh: {name, ...}}).
   i18n?: Record<string, Partial<Record<'name' | 'group' | 'variant', string>>>
 }
@@ -245,6 +250,17 @@ function ProfileForm({
   const modelOptions = matchedPreset?.models ?? []
   const currentModel = getEnvValue(MODEL_KEY)
 
+  // A preset with a `model_source` serves its model list live (the
+  // searchable picker). Until it resolves the static chips stay (they
+  // are the same preset's shortlist), and a failed load falls back to
+  // them for good — the free-text field takes any id either way, so
+  // the picker is a convenience, never a gate.
+  const modelSource = matchedPreset?.model_source
+  const {
+    models: dynamicModels,
+    failed: dynamicFailed,
+  } = useModelSourceModels(modelSource)
+
   const applyAutoName = (modelLabel: string) => {
     if (nameEdited) return
     const provider = matchedPreset?.name
@@ -256,14 +272,15 @@ function ProfileForm({
   // provider whose slots are all-the-same stays coherent. Each model
   // has its own context window, so the window follows the model: the
   // catalog's value for a known id (1M for a `[1m]` id), else blank
-  // for the user to fill. The max-context row is cleared rather than
+  // for the user to fill. A picker that already knows the model's
+  // window (a live-catalog entry carries its context_length) passes
+  // it explicitly. The max-context row is cleared rather than
   // copied — it sizes every tier, and the server sets it only when
   // every tier holds the window.
-  const syncModel = (newModel: string) => {
-    const window = modelWindow(
-      newModel,
-      Object.values(rawPresets).map((p) => p.models),
-    )
+  const syncModel = (newModel: string, windowOverride?: number) => {
+    const window =
+      windowOverride ??
+      modelWindow(newModel, Object.values(rawPresets).map((p) => p.models))
     setEnvVars((prev) => {
       const oldModel = prev.find((e) => e.key === MODEL_KEY)?.value ?? ''
       let found = false
@@ -313,6 +330,15 @@ function ProfileForm({
   const chooseModel = (opt: ModelOption) => {
     syncModel(opt.id)
     applyAutoName(opt.label)
+  }
+
+  // A live-catalog pick: same effect as a chip, but the window comes
+  // from the catalog entry itself (its context_length), and the auto
+  // name drops the vendor prefix OpenRouter puts in display names
+  // ("Anthropic: Claude Sonnet Latest" -> "Claude Sonnet Latest").
+  const chooseDynamic = (m: DynamicModel) => {
+    syncModel(m.id, m.context_length)
+    applyAutoName(m.name.replace(/^[^:]+:\s*/, '') || m.id)
   }
 
   const applyPreset = (presetId: string) => {
@@ -600,91 +626,23 @@ function ProfileForm({
             />
           </div>
 
-          {/* Model — always an editable text field; the chips (with
-              context/vision badges) are quick-fill shortcuts. Clicking a
-              chip fills the field; typing your own value clears the chip
-              highlight. */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              {t('profiles.model')}
-            </label>
-            {modelOptions.length > 0 && (
-              <div className="flex flex-wrap gap-2 mb-2">
-                {modelOptions.map((m) => {
-                  const active = currentModel === m.id
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => chooseModel(m)}
-                      className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
-                        active
-                          ? 'bg-indigo-600 text-white'
-                          : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                      }`}
-                    >
-                      <span>{m.label}</span>
-                      {(() => {
-                        const win = effectiveWindowLabel(
-                          m.id,
-                          m.context,
-                          getEnvValue(MAX_CONTEXT_KEY),
-                        )
-                        return (
-                          win && (
-                            <span
-                              title={t('profiles.contextBadgeTitle')}
-                              data-testid={`context-badge-${m.id}`}
-                              className={`text-[10px] px-1 rounded ${
-                                active ? 'bg-indigo-500' : 'bg-gray-200 text-gray-600'
-                              }`}
-                            >
-                              {win}
-                            </span>
-                          )
-                        )
-                      })()}
-                      {m.vision === true && (
-                        <span
-                          className={`text-[10px] px-1 rounded ${
-                            active
-                              ? 'bg-indigo-500'
-                              : 'bg-emerald-100 text-emerald-700'
-                          }`}
-                        >
-                          {t('profiles.vision')}
-                        </span>
-                      )}
-                      {m.vision === false && (
-                        <span
-                          className={`text-[10px] px-1 rounded ${
-                            active ? 'bg-indigo-500' : 'bg-gray-200 text-gray-500'
-                          }`}
-                        >
-                          {t('profiles.textOnly')}
-                        </span>
-                      )}
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-            {modelOptions.length > 0 && (
-              <p className="text-xs text-gray-500 mb-2">
-                {t('profiles.contextBadgeHint')}
-              </p>
-            )}
-            <input
-              type="text"
-              value={currentModel}
-              onChange={(e) => {
-                syncModel(e.target.value)
-                applyAutoName(e.target.value)
-              }}
-              className="w-full px-3 py-2 border rounded-lg text-sm font-mono focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-              placeholder={t('profiles.modelPlaceholder')}
-            />
-          </div>
+          {/* Model — always an editable text field; above it the live
+              searchable picker (a preset that serves a catalog) or the
+              quick-fill chips. The section lives in ProfileModalModel
+              (extracted for the 800-line limit). */}
+          <ProfileModalModel
+            currentModel={currentModel}
+            onType={(v) => {
+              syncModel(v)
+              applyAutoName(v)
+            }}
+            onPickChip={chooseModel}
+            onPickDynamic={chooseDynamic}
+            chipOptions={modelOptions}
+            dynamicModels={dynamicModels}
+            dynamicFailed={dynamicFailed}
+            maxContextValue={getEnvValue(MAX_CONTEXT_KEY)}
+          />
 
           {/* Base URL — turns red with a hint while an unfilled
               {placeholder} (e.g. {WorkspaceId}) is still in it. */}

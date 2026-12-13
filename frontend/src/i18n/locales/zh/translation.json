@@ -753,7 +753,11 @@
     "purchaseLink": "前往官网购买 / 获取 Key",
     "guideLink": "查看获取教程",
     "contextBadgeTitle": "AI 一次能记住的内容量。1M 适合长任务；200K 更省钱，内容多了会更早压缩前面的对话。",
-    "contextBadgeHint": "1M / 200K 是 AI 一次能记住的内容量。1M 适合长任务；200K 更省钱，内容多了会更早压缩前面的对话。"
+    "contextBadgeHint": "1M / 200K 是 AI 一次能记住的内容量。1M 适合长任务；200K 更省钱，内容多了会更早压缩前面的对话。",
+    "modelSearchPlaceholder": "搜索模型…",
+    "modelSearchHint": "来自服务商的实时目录——其 Anthropic 兼容接口支持的全部模型。也可以直接在下方输入任意模型 ID。",
+    "modelSearchFailed": "在线模型列表加载失败——可点下面的快捷选项，或直接输入模型 ID。",
+    "modelSearchNoMatches": "没有匹配的模型——可在下方输入完整模型 ID。"
   },
   "status": {
     "pending": "待处理",

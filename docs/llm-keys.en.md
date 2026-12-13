@@ -1,5 +1,5 @@
 ---
-description: Configure AI models — where to sign up, where to click to create a key, pay-as-you-go vs. plan, and which Vibe Seller preset to pick for DeepSeek, Kimi, MiniMax, GLM, Qwen, Xiaomi MiMo and Claude.
+description: Configure AI models — where to sign up, where to click to create a key, pay-as-you-go vs. plan, and which Vibe Seller preset to pick for OpenRouter, DeepSeek, Kimi, MiniMax, GLM, Qwen, Xiaomi MiMo and Claude.
 ---
 
 # Configure AI Models
@@ -17,11 +17,17 @@ This page covers three things for each provider: **where to sign up, where to
 click to create the key, and which preset to pick in Vibe Seller**. New to all
 this? Start with "Which provider?" below.
 
+One rule behind everything on this page: **any provider that speaks the
+Anthropic Messages protocol works** — the presets are just shortcuts that
+fill in the address and model for you. A provider with no preset, or a model
+no dropdown lists, is [one Custom profile away](#a-provider-with-no-preset).
+
 **Contents**
 
 - [Which provider?](#which-provider)
 - [The general flow](#the-general-flow)
 - Getting a key, provider by provider:
+    - [OpenRouter](#openrouter) — one key, hundreds of models
     - [DeepSeek](#deepseek)
     - [Kimi](#kimi)
     - [MiniMax](#minimax)
@@ -29,16 +35,17 @@ this? Start with "Which provider?" below.
     - [Qwen (Alibaba Cloud Model Studio)](#qwen-alibaba-cloud-model-studio)
     - [Xiaomi MiMo](#xiaomi-mimo)
     - [Claude](#claude)
+- [A provider with no preset](#a-provider-with-no-preset)
 - [FAQ](#faq)
 
 ## Which provider?
 
 | Your situation | Suggestion |
 |---|---|
-| First time, just want to try it | **DeepSeek**: sign up, top up a few dollars, pay per use, no monthly fee |
+| First time, just want to try it | **OpenRouter**: one key for hundreds of models (Claude, GPT, Gemini, DeepSeek, …), pay per use — or **DeepSeek** if you prefer a single vendor |
 | Claude Code on this machine is already signed in to a Claude subscription | **No key needed** — reuse it, see [Claude](#claude) |
 | Running every day, heavy usage, want it cheaper | Buy a **plan** (Token Plan / Coding Plan / M Plan) from one provider |
-| Your account is outside mainland China | Kimi, MiniMax, GLM, Qwen and MiMo all have international versions — just pick the "International" option (for MiMo: Singapore / Europe) |
+| Your account is outside mainland China | Kimi, MiniMax, GLM, Qwen and MiMo all have international versions — just pick the "International" option (for MiMo: Singapore / Europe) — or use [OpenRouter](#openrouter) with one international account |
 
 ### Pay-as-you-go vs. a plan
 
@@ -84,6 +91,7 @@ Which option goes with which key:
 
 | Provider | Pay-as-you-go key → pick | Plan key → pick |
 |---|---|---|
+| OpenRouter | `OpenRouter` | (no plan — you top up credits) |
 | DeepSeek | `DeepSeek` | (no plan) |
 | Kimi (China) | `Kimi › Pay-as-you-go (China)` | `Kimi › Kimi Code (membership)` |
 | Kimi (international) | `Kimi › Pay-as-you-go (International)` | `Kimi › Kimi Code (membership)` |
@@ -95,6 +103,96 @@ Which option goes with which key:
 | Qwen (international) | `Alibaba Cloud › Pay-as-you-go (International)` | `Alibaba Cloud › Coding Plan (International)` or `Token Plan (International)` |
 | Xiaomi MiMo | `MiMo › Pay-as-you-go` | `MiMo › Token Plan (China cluster)`; Singapore / Europe accounts pick `Singapore cluster` / `Europe cluster` |
 | Claude | the built-in `Claude` profile | the built-in `Claude` profile |
+
+## OpenRouter
+
+**One key, hundreds of models — including the models the other sections of
+this page are about.** OpenRouter is a router: you buy credits on one
+account, and the same key calls Claude, GPT, Gemini and the Chinese
+providers' models at their per-token prices. That makes it the simplest
+first stop outside mainland China: one international sign-up (Google,
+GitHub or email), a card payment, no per-vendor accounts.
+
+There is no plan and no subscription — you top up credits and pay per
+token.
+
+**Getting a key:**
+
+1. Sign up at [openrouter.ai](https://openrouter.ai/) (Google / GitHub /
+   email).
+2. Add credits on the [Credits page](https://openrouter.ai/credits)
+   (card; a few dollars is plenty to start — a small task costs cents).
+3. Open [Keys](https://openrouter.ai/settings/keys), click **Create
+   Key**, name it (e.g. `vibe-seller`), and **copy it right away** — it
+   starts with `sk-or-v1-` and is shown in full only once. A key can
+   carry its own spending limit, which is a tidy way to cap spend.
+4. In Vibe Seller pick the **OpenRouter** preset, paste the key, create.
+
+**Picking a model.** The preset fills in everything except the model
+itself. The model box comes with a **live, searchable list of every
+OpenRouter model that works here** (loaded from OpenRouter when you open
+the dialog), and you can equally type any model id. One protocol note,
+once: Vibe Seller talks the Anthropic Messages protocol, so a model must
+be served on OpenRouter's Anthropic-compatible endpoint to work. Most of
+the catalog is (the in-app list only shows those), but a few models
+aren't — a popular model missing from that list cannot be used.
+
+Which model? The table below is OpenRouter's own usage leaderboard
+([rankings](https://openrouter.ai/rankings), week to Dec 10 2026, CC BY
+4.0) — what developers actually run — filtered to what we verified on
+the Anthropic endpoint with a real tool-using task (Dec 13 2026; every
+model below passed, called the tool, and we found no top-ranked model
+that fails over this protocol):
+
+| Model id to fill | What it is | Context | Vision |
+|---|---|---|---|
+| `deepseek/deepseek-v4.1-flash-1017` | DeepSeek V4.1 Flash (1017 build) — the most-used model on OpenRouter; its sibling id `deepseek/deepseek-v4.1-flash` ranks too | 1M | ✅ |
+| `z-ai/glm-5.3-flash` | GLM 5.3 Flash | 1M | ✅ |
+| `anthropic/claude-opus-5.5` | Claude Opus 5.5 — also the top model by coding spend share | 1M | ✅ |
+| `openai/gpt-6-luna` | GPT-6 Luna | 1M | ✅ |
+| `tencent/hy4-flash` | Tencent Hy4 Flash | 1M | ✅ |
+| `moonshotai/kimi-k3.1-pro` | Kimi K3.1 Pro | 1M | ✅ |
+| `minimax/minimax-m3.1-flash` | MiniMax M3.1 Flash | 1M | ✅ |
+| `google/gemini-4-neon` | Gemini 4 Neon — #2 by coding spend share | 1M | ✅ |
+| `anthropic/claude-sonnet-5.5` | Claude Sonnet 5.5 — the balanced Claude tier; `~anthropic/claude-sonnet-latest` (the preset's default) always resolves to the newest one | 1M | ✅ |
+
+The `~`-prefixed ids are OpenRouter's "latest" aliases — they silently
+move to the newest version, so they never go stale. Ids ending in
+`:free` are free variants of paid models; they are heavily rate-limited
+(50 requests/day unless you have bought at least 10 credits, then
+1000/day) and not worth running tasks on.
+
+**Also available through the same key** (ranking further down, or
+text-only): `z-ai/glm-5.3` (text-only), `qwen/qwen4-max` and
+`qwen/qwen3.8-flash`, `xiaomi/mimo-v2.6-flash`, and the rest of
+[openrouter.ai/models](https://openrouter.ai/models) — type any id, the
+create-time connection test checks it before saving.
+
+**Pitfalls:**
+
+- **401**: the key was deleted, disabled, or copied incompletely. Keys
+  are managed on the [Keys page](https://openrouter.ai/settings/keys).
+- **402 / "insufficient credits"**: your credits ran out — top up on the
+  [Credits page](https://openrouter.ai/credits).
+- **404 / "no endpoints found"**: the model id is wrong, or that model
+  is not served on the Anthropic-compatible endpoint — pick it from the
+  in-dialog list instead (everything there works).
+- **429**: rate limit — most often a `:free` variant; switch to the paid
+  id.
+- **403 "This model is not available in your region"**: the model's
+  vendor restricts it by the caller's IP (Anthropic and OpenAI ids,
+  from mainland-China addresses for example; DeepSeek / GLM / Kimi /
+  MiniMax / Qwen / MiMo ids answer either way). Connect through a
+  proxy — Vibe Seller's connection test and the agent both follow the
+  machine's proxy — or pick a model from a vendor without the
+  restriction.
+- Privacy: OpenRouter's account settings let you disallow routing to
+  providers that may train on your data (separate toggles for paid and
+  free models) — relevant if your store data is sensitive.
+
+Official docs: [Claude Code integration](https://openrouter.ai/docs/cookbook/coding-agents/claude-code-integration)
+(the endpoint Vibe Seller uses), [API keys](https://openrouter.ai/settings/keys),
+[rate limits](https://openrouter.ai/docs/api_reference/limits).
 
 ## DeepSeek
 
@@ -371,6 +469,27 @@ Signing in:
 Official docs: [Claude Code authentication](https://code.claude.com/docs/en/authentication),
 [Claude API overview](https://platform.claude.com/docs/en/api/overview).
 
+## A provider with no preset
+
+The presets are shortcuts, not a list of what works. **Any provider that
+offers an Anthropic-compatible API works**, including every model
+OpenRouter serves on its Anthropic endpoint (hundreds — see
+[OpenRouter](#openrouter)) and any other relay or vendor with a
+Messages-protocol endpoint:
+
+1. `Settings → AI` → **Create Profile** → **Custom**.
+2. Paste the provider's **Anthropic-compatible base URL** into
+   `ANTHROPIC_BASE_URL` — the address of its `/v1/messages` endpoint,
+   without the `/v1/messages` part. (A vendor's "OpenAI-compatible" URL
+   will not work.)
+3. Paste your key into **API Key**, and the model id into **Model**.
+4. Fill the context window: in **Advanced**, set
+   `CLAUDE_CODE_AUTO_COMPACT_WINDOW` to the model's context size in
+   tokens (e.g. `1000000`). Without it long tasks fail once the
+   conversation outgrows what Claude Code assumes.
+5. Click **Create** — the connection test makes one real request, so a
+   wrong address, key or model id is caught here, not on a task.
+
 ## FAQ
 
 <details markdown="1">
@@ -449,5 +568,18 @@ wrong one.
 The key stays inside Vibe Seller on your own machine, encrypted, and is never
 uploaded anywhere; your machine sends it straight to the provider when calling
 the model.
+
+</details>
+
+<details markdown="1">
+<summary><b>My provider / model isn't in the preset list or the model
+picker — can I still use it?</b></summary>
+
+Usually yes. Presets and dropdown lists are shortcuts, not limits: any
+provider with an Anthropic-compatible endpoint is one
+[Custom profile](#a-provider-with-no-preset) away, and on OpenRouter any
+model id can be typed into the model field even if you don't find it in the
+search list — the connection test on save checks it against the real
+endpoint.
 
 </details>
