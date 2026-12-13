@@ -59,8 +59,9 @@ platform country campaign_id ad_group search_term source_target match_type curre
 ```
 
 Each file covers all drilled campaigns of this run, with the locating
-columns on every row. Write rows as you finish each campaign — a long
-audit gets compacted, and only what is on disk survives — and call
+columns on every row. Write rows as you finish each campaign (the
+quickref's §4 rule: only what is on disk survives compaction) — and
+call
 `vibe_seller_sync_ad_tables` once when drilling is done, before
 deciding.
 
@@ -89,9 +90,10 @@ An `investigate` task proposes nothing: no `CHANGES.tsv` rows other than
 `hold`.
 
 A `change` task (the user named the row and its value) writes this file
-and nothing else. One row per change they named — no `CAMPAIGNS.tsv`, no
-per-campaign drill. Fill `platform`, `country`, `campaign_id`, `target`,
-`match_type`, `action` and their `target_bid`, and `current_bid` from the
+and nothing else — one row per change they named; the skill's kind
+table owns what else that omits. Fill `platform`, `country`,
+`campaign_id`, `target`, `match_type`, `action` and their
+`target_bid`, and `current_bid` from the
 console page you read the row on; `acos` / `roas` / `cpc` may be left
 empty, because the rules below do not judge a value the user wrote. The
 locating columns still have to be exact: they are how the frozen

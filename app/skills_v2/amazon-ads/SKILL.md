@@ -129,19 +129,16 @@ or before a live change whose approval is unclear (which row, which
 value, or no audit to execute against — see
 [`execution.md`](references/execution.md)).
 
-- **The export is ground truth; the grid is fragile.** Amazon's grids
-  are virtualized (about 13 of hundreds of rows exist in the DOM), so
-  read campaigns, keywords and search terms from the Bulk Operations
-  export or a Search Terms CSV. If you catch yourself scrolling and
-  re-reading a grid, export instead.
-- **The grid's own Export button is page-scoped.** Campaign Manager's
-  inline "导出 / Export → 当前表格数据 / current table data" dumps only
-  the ~50 rows on the current page, and the grid's Next Page control
-  often refuses to advance. Enumerate from the Bulk Operations download
-  ([`mechanics-reading.md`](references/mechanics-reading.md) §2; reuse the newest
-  `bulk-*.xlsx` whose window covers yours). After any download, compare
-  its campaign-row count with the grid's `aria-rowcount`; a file with
-  about 50 rows is the page, not the account.
+- **The export is ground truth; the grid is fragile** — Amazon's grids
+  virtualize (about 13 of hundreds of rows exist in the DOM), so read
+  campaigns, keywords and search terms from an export, not a grid.
+  ([`mechanics-reading.md`](references/mechanics-reading.md) opens with
+  the rule and its why.)
+- **The grid's own Export button is page-scoped** — it dumps only the
+  ~50 rows on the current page. Enumerate from the Bulk Operations
+  download instead, reusing the newest `bulk-*.xlsx` whose window covers
+  yours ([`mechanics-reading.md`](references/mechanics-reading.md) §2
+  owns the detail and the row-count check).
 - **A persisted search filter hides campaigns.** The campaign-search box
   keeps the last term in the browser profile. Clearing it takes a real
   coordinate click on its ✕ (`aria-label="Clear search terms"`); the
@@ -205,10 +202,10 @@ value, or no audit to execute against — see
   them with `key: value` lines in `stores/<slug>/notes.md`. The tuning
   references are defaults for what the user left open: a margin, goal or
   standard the user states applies to this task. A notes line changes
-  what the server checks on every later run, so add one (append it with
-  `vibe_seller_append_workspace_file`, or change an existing key's line
-  with `vibe_seller_edit_workspace_file`) only when the user states it
-  as their standard for every run.
+  what the server checks on every later run, so add one only when the
+  user states it as their standard for every run — the how and the
+  test live in [`data-contract.md`](references/data-contract.md) §
+  Store rules.
 - **Check the field's valid range before proposing a value** (e.g.
   placement modifiers are 0% to +900%, increase-only).
 - **By default, what drives orders is protected from cuts** — see

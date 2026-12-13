@@ -8,7 +8,7 @@ to them.
 ## Quick reference
 
 Everything an audit owes, on one screen — the full procedure below
-explains each part. All files live in the TASK dir (your CWD), are
+explains each part. All files live in the task dir (your CWD), are
 tab-separated with a header line first, and carry plain numbers
 (`12.5`, never `SAR 12.5`, `12.5%` or `1,234`). Columns are matched by
 name; extra columns are fine, a missing one makes the file unreadable.
@@ -71,8 +71,9 @@ else its currency) under this skill's platform. Leave store settings and
 
 ## 2. Pin the window
 
-Default: last 30 days, unless the user named another. Write down the
-exact start and end dates and use them on every page and export; they go
+Default: last 30 days, unless the user named another (the skill's
+"Pin the window" rule owns the every-page part). Write down the exact
+start and end dates; they go
 into `window_start` / `window_end`.
 
 Check an export's window before trusting its metrics. Amazon's bulk file
@@ -149,9 +150,9 @@ one file per run covering every campaign you drilled — write them with
 your normal tools. Write rows right after drilling each campaign, before
 the next — a long audit gets compacted, and only what is on disk
 survives. When drilling is done, before deciding, call
-`vibe_seller_sync_ad_tables` ONCE: it merges this run's tables into the
-store's. Never write into `store-data/<slug>/ads/` yourself: it holds
-only the three server-written tables and refuses your writes.
+`vibe_seller_sync_ad_tables` once: it merges this run's tables into the
+store's. The dir holds only the three server-written tables and
+refuses your writes (see the top of this file).
 
 How to fill the columns (paused targets included, `ad_group`,
 `source_target`, zero-sales rows, missing clicks): [`output-spec.md`](output-spec.md)
@@ -217,7 +218,7 @@ python3 .claude/skills/amazon-ads/scripts/ads_tsv.py summary \
   [--set margin=40 --because "the user's own words"]
 ```
 
-A value the user stated for THIS task goes in with `--set`, carrying
+A value the user stated for this task goes in with `--set`, carrying
 their words. Save the summary's output beside the TSVs as
 `SUMMARY.txt` — every number in the report then has an artifact to
 answer from. Every threshold and the margin in the output carries
@@ -279,8 +280,8 @@ from bid cuts when its ACOS is under 20%") goes into
 `stores/<slug>/notes.md` with `vibe_seller_append_workspace_file`, or
 `vibe_seller_edit_workspace_file` when the key's line is already there
 — one `key: value` line, as [`data-contract.md`](data-contract.md) §
-Store rules shows. A margin or a one-off instruction for this task
-stays in the report; it is not a notes line.
+Store rules shows (that section owns the this-task-or-standard
+distinction).
 
 The server reads the TSVs and replies with anything that doesn't hold up:
 a live campaign without rows in this run's tables, layers that don't add

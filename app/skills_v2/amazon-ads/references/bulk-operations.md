@@ -78,7 +78,7 @@ $PY "$S" clone-campaign "$EXPORT" \
 $PY "$S" bid-update "$EXPORT" --from-changes path/to/CHANGES.tsv \
     --out $VIBE_STORE_DOWNLOADS/bulk_bid_update.xlsx
 
-# --scale / --set-bid move EVERY keyword in the campaign: use them only
+# --scale / --set-bid move every keyword in the campaign: use them only
 # when the user approved exactly that ("cut all of campaign X by 15%").
 $PY "$S" bid-update "$EXPORT" \
     --campaign "acme widgets 004 manual keyword US" --scale 0.85 \

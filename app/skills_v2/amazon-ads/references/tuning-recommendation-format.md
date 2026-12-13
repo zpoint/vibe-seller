@@ -46,9 +46,10 @@ matched to that row's own data rather than a template:
 
 ## Zero-sales rows
 
-When `spend > 0` and `sales = 0`, Amazon prints ACOS 0.00 (and ROAS 0).
-That is the worst case — every unit of spend wasted, effective ACOS
-infinite — not a healthy row under the ACOS threshold. The ACOS-based
+When `spend > 0` and `sales = 0`, Amazon prints ACOS 0.00 — every
+unit of spend wasted, effective ACOS infinite — not a healthy row under
+the ACOS threshold (the output spec owns the TSV shape for a zero-sales
+row). The ACOS-based
 rules below apply only to rows with at least one order; a zero-sales row
 with material spend is a candidate for pause or for negating the queries
 that spent. In the TSVs, leave `acos` empty and write `roas` `0`.
