@@ -20,7 +20,7 @@ Python FastAPI backend serving the REST API, managing browser sessions, and exec
 | `schemas/` | Pydantic request/response schemas |
 | `routers/` | FastAPI route handlers (API endpoints) |
 | `browser/` | Pluggable browser backends + session management |
-| `ai/` | AI agent abstraction (Claude Code CLI backend); provider-preset catalog (`provider_presets.py`) and its auto-sync from `main` (`provider_presets_sync.py`, cache `~/.vibe-seller/cache/provider_presets.json`, env `PROVIDER_PRESETS_URL`; see [Auto-synced preset catalog](#auto-synced-preset-catalog-aiprovider_presets_syncpy)); per-model token prices + context windows for the usage meter (`model_pricing.py`, generated `model_pricing_snapshot.py`, `model_pricing_sync.py`) and the per-call meter itself (`usage_meter.py`; see [Model pricing & usage meter](#model-pricing--usage-meter-aimodel_pricingpy)); the "is any AI set up?" check behind the set-up-AI prompt (`ai_readiness.py`; see [AI setup check](#ai-setup-check-aiai_readinesspy)); the auto-compact window every non-Claude profile must carry, and its boot upgrade (`context_window.py`, `model_windows.py`; see [Context window of a non-Claude profile](#context-window-of-a-non-claude-profile-aicontext_windowpy)) |
+| `ai/` | AI agent abstraction (Claude Code CLI backend); provider-preset catalog (`provider_presets.py`) and its auto-sync from `main` (`provider_presets_sync.py`, cache `~/.vibe-seller/cache/provider_presets.json`, env `PROVIDER_PRESETS_URL`; see [Auto-synced preset catalog](#auto-synced-preset-catalog-aiprovider_presets_syncpy)); per-model token prices + context windows for the usage meter (`model_pricing.py`, generated `model_pricing_snapshot.py`, `model_pricing_sync.py`) and the per-call meter itself (`usage_meter.py`; see [Model pricing & usage meter](#model-pricing--usage-meter-aimodel_pricingpy)); the "is any AI set up?" check behind the set-up-AI prompt (`ai_readiness.py`; see [AI setup check](#ai-setup-check-aiai_readinesspy)); the auto-compact window every non-Claude profile must carry, and its boot upgrade (`context_window.py`, `model_windows.py`; see [Context window of a non-Claude profile](#context-window-of-a-non-claude-profile-aicontext_windowpy)); the wait cadence for background work (`background_wait.py`; see [Turn Lifecycle](#turn-lifecycle-process-per-turn-model)) |
 | `vision.py` / `vision_catalog.py` / `vision_catalog_sync.py` / `vision_models.py` | Image generation via kie.ai: config + client + confirm registry (`vision.py`); the curated model catalog as literal data (`vision_models.py`); the served catalog — validation + served state (`vision_catalog.py`) and the network steps of its `vision_catalog` sync job (`vision_catalog_sync.py`) — catalog from `main` (literal parse + schema validation), live per-tier prices from kie.ai's public pricing table, availability via `GET /api/v1/models` (deny-list), cache `~/.vibe-seller/cache/vision_catalog.json`, env `VISION_CATALOG_URL`; runs only with a kie.ai key. See [vision.md § Kept current](vision.md#kept-current-by-the-vision_catalog-sync-job) |
 | `executor/` | Legacy browser task runner (deprecated — browser automation now via browser-use CLI) |
 | `events/` | SSE event bus for real-time streaming |
@@ -548,7 +548,33 @@ branch).
 
 **Never** while a question is pending or plan approval is parked.
 
-**A process hosts many turns** (open-work redrives, `<task-notification>`
+**Stop with open work: refused once, then parked.** A Stop while
+tracked background work is pending is refused **once per wait
+episode** — the refusal says what happens next: the agent may end its
+turn and park, the session stays open, and each task's completion
+notice (or its own timeout, which stops it and notifies) wakes it. A
+wait episode ends when the pending set empties; launching new work
+starts a fresh episode with its own one refusal
+(`_stop_refused_episode`). A premature `result` with work still open
+is intercepted — it never becomes a result card, and stdin stays open
+so the pending work's approvals keep flowing — but nothing is
+injected and no hold budget is spent (`open_work_parked`): the
+quiescence watchdog is the single owner of "parked with background
+work". The work's completion notice, or its own timeout, wakes the
+agent; the deliverable is the post-work result (last-wins).
+
+**System heartbeat while parked.** A parked session with tracked
+background work can be silent for the work's whole run (a background
+shell job emits nothing to the stream), so the watchdog sends a short
+system note about every wait cadence (`heartbeat_ms()`, default 120s):
+"Your background work is still running. Check on it briefly and keep
+waiting, or step in if it is not moving." It goes over the same stdin
+channel every harness message uses — a system message, never the
+user's. Any other wake (completion notice, user message) resets the
+timer; the heartbeat stops when no work is pending and never fires
+while a question or a plan approval is pending.
+
+**A process hosts many turns** (parked-work wakes, `<task-notification>`
 continuations, injected follow-ups): every accepted execute-phase
 result event is a turn boundary that emits its own `role='result'`
 card, and the LAST non-empty one is the deliverable (`task.result`;
@@ -560,26 +586,33 @@ forced errors (circuit breaker, rc≠0) stay FAILED.
 **Backstops**:
 - hard idle — total stream silence for `VIBE_TURN_HARD_IDLE_S` closes
   regardless of the turn hold (a live *subagent* streams events
-  through the parent, so silence that long means the work is dead);
+  through the parent, so silence that long means the work is dead) —
+  but never while tracked background work is pending: a background
+  shell job is silent for its whole run, and closing would finalize
+  the task around a live job. A parked session stays parked, bounded
+  by the work's own timeout (which stops it and notifies); detached
+  work the CLI cannot see is not tracked — the agent's own watcher is
+  the wake, and silence past the bound ends the turn as before;
 - post-close kill escalation — a process still alive ~120s after any
   close is `_force_kill()`ed and its stall-reaper heartbeat stops
   (bounds the GLM stall-after-result wedge).
 
-**Runaway background command backstop.** The hard-idle "silence = dead"
-premise holds for subagents (they stream) but NOT for background shell
-commands (a `sleep`/`find` emits nothing to the stream, so its liveness
-is invisible). A background command that never completes is therefore
-force-closed by hard idle *while still running* and killed with no
-completion record. Resuming that session on the next follow-up would
-make the CLI inject a reconciliation `<task-notification>` that collides
-with the follow-up and aborts the turn's tool calls (`CANCEL_MESSAGE`) —
-a confirm-gated `generate_image` then dies before its gate. So a
-follow-up starts a **fresh session** (compacted history, not `--resume`)
-when the prior session has an orphaned background task
-(`workspace/manager.py::session_has_orphaned_bg_task`, wired in
-`routers/tasks_conversation.py::send_task_message`). Two layers: the
-turn-level wait prevents orphans for commands that finish; this contains
-the orphan a genuine runaway still leaves.
+**Runaway background command backstop.** The hard-idle "silence =
+dead" premise holds for subagents (they stream) but NOT for background
+shell commands (a `sleep`/`find` emits nothing to the stream), which
+is why tracked work exempts a parked session from hard idle — bounded
+instead by the work's own timeout (the CLI stops it and notifies).
+What still slips through — a background task left with no completion
+record — is contained at the next follow-up: resuming that session
+would make the CLI inject a reconciliation `<task-notification>` that
+collides with the follow-up and aborts the turn's tool calls
+(`CANCEL_MESSAGE`) — a confirm-gated `generate_image` then dies before
+its gate. So a follow-up starts a **fresh session** (compacted
+history, not `--resume`) when the prior session has an orphaned
+background task (`workspace/manager.py::session_has_orphaned_bg_task`,
+wired in `routers/tasks_conversation.py::send_task_message`). Two
+layers: the park keeps the session with its work; this contains the
+orphan a genuine runaway still leaves.
 
 **Follow-up delivery**: `send_user_message` returns a delivery bool
 and opens a new turn; on a missed write (the message raced the turn
@@ -587,11 +620,49 @@ terminator) the conversation router falls through to the
 resume/fresh-session spawn, so the message is re-routed, never
 silently dropped.
 
+### Waiting on background work (the wait cadence)
+
+`ai/background_wait.py` owns the one number every wait behaviour
+derives from: `HEARTBEAT_TIMEOUT_MS` (env `VIBE_BG_WAIT_HEARTBEAT_MS`,
+default `120000`), read only through its accessor `heartbeat_ms()` —
+no other literal for the cadence lives in `app/`. It drives the parked
+system heartbeat, the foreground-bound refusal threshold and the
+long-sleep deny threshold, and is rendered into the wait-rule text.
+
+- **The wait rule** (`WAIT_FOR_BACKGROUND`) — the text the Bash sleep
+  deny and the Stop refusal both hand the agent: background work
+  reports back on its own, so settle into ONE wait that returns about
+  every cadence or the moment the work finishes, judge real progress
+  from the evidence that fits the work, and step in when it isn't
+  real. No tool is named — the agent picks whatever mechanism its
+  runtime offers.
+- **Foreground declared bound** — a foreground Bash call that DECLARES
+  a `timeout` above the cadence is refused **once per call shape**,
+  with or without work pending (a mid-wait user message waits for a
+  foreground call to return, so its bound must respect the cadence).
+  Judged only on the declared value — an absent timeout always passes;
+  the pinned CLI's own default (120000) sits exactly at the production
+  cadence, pinned by unit test so a future CLI default above it is
+  caught. Resubmitting the same command passes; a different
+  over-cadence command later gets its own one refusal.
+- **Long-sleep deny** — only a `sleep` longer than the cadence, in
+  command position, in a foreground call, while tracked work is
+  pending. A delay up to the cadence is by design: the completion
+  notice may wait for the current call to return.
+- **Invariant** — the cadence must stay under every silence bound that
+  could reap a parked session: the CLI stream-idle watchdog
+  (`CLAUDE_STREAM_IDLE_TIMEOUT_MS`, 420s), `VIBE_TURN_HARD_IDLE_S`
+  (600s) and the stall reaper's silence bound (780s). Pinned by unit
+  test with a 2x margin. A test server shrinks the cadence via
+  `VIBE_BG_WAIT_HEARTBEAT_MS` together with those bounds, keeping the
+  ratios — a timing value only, never behaviour.
+
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `VIBE_TURN_LINGER_S` | `60` | Soft-linger window (s) when async work (subagents or background shell commands) was launched this process. `0` = close at the result event (legacy behavior) |
 | `VIBE_TURN_LINGER_QUIET_S` | `5` | Soft-linger window (s) for processes with no async work |
-| `VIBE_TURN_HARD_IDLE_S` | `600` | Close after this much total stream silence regardless of holds. `0` = disabled |
+| `VIBE_TURN_HARD_IDLE_S` | `600` | Close after this much total stream silence regardless of holds — but never while tracked background work is pending (a parked session is bounded by the work's own timeout). `0` = disabled |
+| `VIBE_BG_WAIT_HEARTBEAT_MS` | `120000` | The wait cadence (ms) for background work — the parked system-heartbeat interval, the foreground declared-bound refusal threshold and the long-sleep deny threshold (`ai/background_wait.py`). Must stay under every silence bound that could reap a parked session (pinned by unit test, 2x margin); test servers shrink it together with those bounds |
 | `VIBE_PLAN_REVIEW_TIMEOUT_S` | `600` | The same bound for a plan waiting for Confirm. Past it the agent stops and frees its slot; the task stays PLANNED with its plan, and Confirm (or feedback) resumes the session (`app/ai/plan_park.py`). `0` = wait forever |
 | `VIBE_QUESTION_ANSWER_TIMEOUT_S` | `600` | How long an `AskUserQuestion` waits for an answer while its agent holds a slot. Past it the agent is stopped and the task parks in WAITING with the question; answering resumes it ([tasks.md](tasks.md#waiting-with-a-pending-question)). `0` = wait forever |
 

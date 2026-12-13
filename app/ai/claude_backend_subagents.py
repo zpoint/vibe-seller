@@ -25,7 +25,7 @@ Two structural rules live here:
 import logging
 import re
 
-from app.ai.background_wait import WAIT_FOR_BACKGROUND
+from app.ai.background_wait import WAIT_FOR_BACKGROUND, bash_timeout_deny
 
 logger = logging.getLogger(__name__)
 
@@ -90,15 +90,34 @@ class _SubagentMixin:
         return (
             f'{len(pending)} background task(s) you launched this turn '
             f'are still running ({ids}) — async subagents and/or '
-            'backgrounded shell commands. A turn must not end while they '
-            "run: once you stop, a subagent's remaining tool calls are "
-            'denied and a background command is orphaned, so any "it will '
-            'report later" claim would be false. Wait for each one to '
-            'finish and incorporate its result before finishing. '
+            'backgrounded shell commands. This refusal is the only one: '
+            'after it you may end your turn and park — the session stays '
+            "open, and each task's completion notice (or its own "
+            'timeout, which stops it and notifies) wakes you to '
+            'incorporate the result. Never claim the work is finished '
+            'while it still runs. '
             f'{WAIT_FOR_BACKGROUND} If one is no longer needed, tell the '
             'user what you launched and why you are abandoning it, and '
             'stop it (TaskStop) before finishing.'
         )
+
+    def _bash_wait_cadence_deny(self, tool_input: dict) -> tuple | None:
+        """One round per call shape of the over-cadence foreground deny.
+
+        An over-cadence foreground Bash call is refused once with the
+        wait rule as the reason; resubmitting the same command passes
+        (the agent decides), while a different over-cadence command
+        later gets its own one refusal — a refusal spent early must
+        not open the door to every later blocking wait. See
+        ``background_wait.bash_timeout_deny``.
+        """
+        shapes = getattr(self, '_cadence_denied_shapes', None)
+        if shapes is None:
+            shapes = self._cadence_denied_shapes = set()
+        deny = bash_timeout_deny(tool_input, self._async_agents, shapes)
+        if deny is not None:
+            shapes.add(tool_input.get('command') or '')
+        return deny
 
     def _track_async_agents(self, event: dict):
         """Maintain the set of still-running ASYNC work (subagents +
@@ -174,6 +193,9 @@ class _SubagentMixin:
                 if bg:
                     self._async_agents[bg.group(1)] = f'shell {bg.group(1)}'
                     self._had_async_spawns = True
+                    # New work = a new wait episode: the Stop gate may
+                    # teach the park rule once for it.
+                    self._stop_refused_episode = False
                 # Async subagent launch ack (Agent/Task spawns only).
                 tid = block.get('tool_use_id')
                 if tid in self._agent_spawn_ids and 'Async agent launched' in (
@@ -222,6 +244,10 @@ class _SubagentMixin:
         ]
         for k in matched:
             del self._async_agents[k]
+        if matched and not self._async_agents:
+            # Episode over: nothing pending — the next wait episode's
+            # Stop may be refused once again.
+            self._stop_refused_episode = False
         return bool(matched)
 
     # ── Stop-hook deny chain ────────────────────────────────────────
@@ -231,6 +257,16 @@ class _SubagentMixin:
     async def _deny_stop_if_async_agents_running(self, request_id) -> bool:
         """Deny Stop while background subagents launched this turn are
         still running; return True if denied.
+
+        ONE refusal per wait EPISODE, not per wake: the refusal exists
+        to teach the rule once ("you may park; the work's notice or
+        the heartbeat will wake you"), and a heartbeat wake is part of
+        the same episode, not a new one — refusing again after every
+        heartbeat forced the agent into an extra reply per wake
+        (measured live: one third of a parked Qwen run's calls were
+        stop-refusal echoes). ``_stop_refused_episode`` is set by the
+        first denial and cleared when the pending set empties (episode
+        over) or new work is launched (new episode).
 
         Bounded like every turn hold: past the re-drive
         budget the hook stands down so a lost completion notification
@@ -244,6 +280,9 @@ class _SubagentMixin:
         deny = self._async_agents_pending_reason()
         if not deny:
             return False
+        if getattr(self, '_stop_refused_episode', False):
+            return False  # already taught this episode; let it park
+        self._stop_refused_episode = True
         logger.info(
             'Stop denied %s — %d async subagent(s) still running',
             self.task_id[:8],

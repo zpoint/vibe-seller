@@ -231,6 +231,8 @@ class _HookMixin:
                     first_bash_deny, cmd, self.task_dir, self._catalog_read
                 )
                 deny = deny or long_sleep_deny(inner_input, self._async_agents)
+                if deny is None:
+                    deny = self._bash_wait_cadence_deny(inner_input)
                 if deny:
                     label, deny_reason = deny
                     logger.warning(

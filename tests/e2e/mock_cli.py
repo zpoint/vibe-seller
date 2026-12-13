@@ -376,23 +376,26 @@ def run_async_subagent():
 
 
 def run_premature_result():
-    """Backstop flow: result emitted while the subagent still runs.
-    The backend must REDRIVE (not end the turn); on the redrive
-    message the mock completes the subagent's work and finishes properly."""
+    """Park flow: result emitted while the subagent still runs.
+    The backend must PARK (not end the turn, not inject anything);
+    the session stays open and the subagent's own completion
+    notification — not an injected instruction — carries the turn."""
     emit_system()
     time.sleep(DELAY)
     emit_async_spawn()
     time.sleep(DELAY)
     emit_result('premature: subagent still running in the background')
-    # The backend's redrive arrives as a user message on stdin.
-    redrive = wait_for_user_message(timeout=60.0)
-    if 'subagent' not in redrive:
-        emit_text(f'ERROR: expected a redrive, got: {redrive[:120]!r}')
-        emit_result('mock error: no redrive received')
+    # Park means silence: no redrive instruction may arrive. A short
+    # window proves none did (a real CLI's background task simply
+    # finishes on its own schedule).
+    injected = wait_for_user_message(timeout=5.0)
+    if injected:
+        emit_text(f'ERROR: park must be silent, got: {injected[:120]!r}')
+        emit_result('mock error: instruction injected during park')
         return
     emit_subagent_activity_and_notification()
     time.sleep(DELAY)
-    final = f'{RESULT} (finished after the redrive + subagent)'
+    final = f'{RESULT} (finished after the park + subagent)'
     emit_text(final)
     emit_result(final)
 

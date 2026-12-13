@@ -711,7 +711,7 @@ told once, like every check).
 
 ### Why at the MCP tool call, not the Stop hook
 
-Some backends (notably DeepSeek under certain compaction conditions) never emit a `Stop` event, so a Stop-hook-only gate would be silently skipped. `set_task_result` is the one tool every successful task path calls, so the gate fires there. The Stop hook (every session) only refuses to end a turn while async subagents are still running.
+Some backends (notably DeepSeek under certain compaction conditions) never emit a `Stop` event, so a Stop-hook-only gate would be silently skipped. `set_task_result` is the one tool every successful task path calls, so the gate fires there. The Stop hook (every session) only refuses to end a turn while async subagents or background shell commands are still running — once per wait episode, after which the turn parks under the quiescence watchdog (see [backend.md § Turn Lifecycle](backend.md#turn-lifecycle-process-per-turn-model)).
 
 ### Adding a gate
 

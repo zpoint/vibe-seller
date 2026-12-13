@@ -9,10 +9,11 @@ in the task description (see mock_cli.py):
   the ``<task-notification>`` before its final result. Must complete
   with NO ``open_work_redrive`` — the notification loop, not the
   redrive backstop, carries it.
-- ``[[MOCK_PREMATURE_RESULT]]`` — the backstop: a result emitted while
-  the subagent still runs must be intercepted (redrive), then the
-  completed subagent work + final result finish the task; the final text is
-  the deliverable (last-wins).
+- ``[[MOCK_PREMATURE_RESULT]]`` — the park: a result emitted while
+  the subagent still runs must be intercepted (parked — no result card,
+  no injected instruction, stdin stays open), then the subagent's own
+  completion notification + final result finish the task; the final text
+  is the deliverable (last-wins).
 - ``[[MOCK_LINGER_WAIT]]`` — the mock emits its result and stays alive
   until stdin EOF, exactly like the real CLI: the quiescence watchdog
   must close the turn (``turn_idle_close`` event) and the task must
@@ -109,8 +110,8 @@ class TestAsyncSubagentFlow:
         assert 'subagent confirmed' in results[0]['content']
 
 
-class TestPrematureResultBackstop:
-    def test_result_under_running_subagent_is_redriven(self, api, store_id):
+class TestPrematureResultParks:
+    def test_result_under_running_subagent_is_parked(self, api, store_id):
         task = create_task(
             api,
             'premature result turn test',
@@ -130,14 +131,16 @@ class TestPrematureResultBackstop:
         assert data['status'] == 'completed'
 
         msgs = get_messages(api, task['id'])
-        # The premature result was intercepted by the redrive...
-        assert _events(msgs, 'open_work_redrive')
-        # ...so it never became a result card; only the post-subagent
-        # final result did (last-wins deliverable).
+        # The premature result was intercepted by parking: no result
+        # card for it, no instruction injected (the wake is the
+        # subagent's own completion notice), and the post-subagent
+        # final result is the deliverable (last-wins).
+        assert _events(msgs, 'open_work_parked')
+        assert not _events(msgs, 'open_work_redrive')
         results = [m for m in msgs if m.get('role') == 'result']
         assert len(results) == 1
-        assert 'finished after the redrive' in results[0]['content']
-        assert 'finished after the redrive' in (data.get('result') or '')
+        assert 'finished after the park' in results[0]['content']
+        assert 'finished after the park' in (data.get('result') or '')
 
 
 class TestLingerWatchdogTerminatesTurn:
