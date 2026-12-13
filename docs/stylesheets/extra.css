@@ -883,9 +883,13 @@ body:not(.mdx-home) .md-typeset figcaption {
  * so they never sit over the TOC.
  * ------------------------------------------------------------------ */
 
+/* The pills card hides WITH its descendants: the vendor's own CSS
+   re-enables pointer-events/visibility on .fp-pill children, and a
+   popped card sat over the launcher and swallowed its clicks. */
 #fp-widget-bubble,
 #fp-widget-morph-avatar,
-#fp-pills-card {
+#fp-pills-card,
+#fp-pills-card * {
   visibility: hidden !important;
   opacity: 0 !important;
   pointer-events: none !important;

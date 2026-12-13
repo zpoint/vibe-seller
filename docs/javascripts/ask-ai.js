@@ -5,13 +5,23 @@
  * Fetchply's own launcher and starter bubbles are hidden (extra.css,
  * "Ask AI"): its bubbles hold one dashboard-wide question list, so a
  * Chinese page showed English questions. This draws a launcher in the
- * site's own style instead, with starter questions in the page's
- * language, and drives the chat through Fetchply's public API
+ * site's own style instead, with starter questions PER PAGE in the
+ * page's language, and drives the chat through Fetchply's public API
  * (window.FetchplyWidget.open / close; open(text) opens and sends it).
+ *
+ * The questions live in /ask-ai/questions.json (docs/ask-ai/, copied
+ * into the built site verbatim by mkdocs) — a page maps to a question
+ * set there. Editing that file on main changes every page on the next
+ * deploy; no release needed. The hard-coded lists below remain only as
+ * the fallback when that file cannot be fetched or parsed.
  */
 (function () {
   'use strict';
 
+  var QUESTIONS_URL = '/ask-ai/questions.json';
+
+  // Fallback only: used when the JSON cannot be loaded. One list per
+  // language, page-agnostic (the pre-per-page behaviour).
   var COPY = {
     zh: {
       label: '问 AI',
@@ -60,25 +70,114 @@
     return !!b && b.getAttribute('aria-expanded') === 'true';
   }
 
-  function build() {
+  // ── Question data ──────────────────────────────────────────────
+
+  // The page's key in questions.json's "pages" map: the first path
+  // segment, with the /en/ prefix dropped; '' and '/' are the index.
+  function pageKey() {
+    var path = location.pathname.replace(/^\/en(\/|$)/, '/');
+    var seg = path.split('/').filter(Boolean)[0] || 'index';
+    return seg.replace(/\.html$/, '');
+  }
+
+  function fromData(data, l) {
+    if (!data || !data.sets || !data.pages) return null;
+    var setName = data.pages[pageKey()] || 'beginner';
+    var list = data.sets[setName];
+    if (!list || !list.length) return null;
+    var seen = {};
+    var questions = [];
+    list.forEach(function (item) {
+      var text = item && item.q && item.q[l];
+      if (text && !seen[text]) {
+        seen[text] = true;
+        questions.push(text);
+      }
+    });
+    return questions.length ? questions : null;
+  }
+
+  function fetchQuestions(l, cb) {
+    if (!window.fetch) return cb(null);
+    fetch(QUESTIONS_URL, { credentials: 'omit' })
+      .then(function (r) {
+        return r.ok ? r.json() : null;
+      })
+      .then(function (data) {
+        cb(fromData(data, l));
+      })
+      .catch(function () {
+        cb(null);
+      });
+  }
+
+  // ── Send: never drop an early click ────────────────────────────
+
+  // open(text) that arrives before the chat iframe's app finished
+  // booting is swallowed by the widget (verified: a click ~1.5s after
+  // page load loses the message; the same click at 6s goes through).
+  // Until the iframe fires its load event, the text is queued and sent
+  // the moment it does.
+  var chatBooted = false;
+  var queued = null;
+
+  function armChatBoot() {
+    var timer = 0;
+    var tries = 0;
+    (function check() {
+      var iframe = document.getElementById('fp-widget-iframe');
+      if (iframe) {
+        iframe.addEventListener(
+          'load',
+          function () {
+            chatBooted = true;
+            if (queued) {
+              var text = queued;
+              queued = null;
+              var w = api();
+              if (w) w.open(text);
+            }
+          },
+          { once: true },
+        );
+        return;
+      }
+      if (tries++ < 100) timer = setTimeout(check, 300);
+    })();
+  }
+
+  function ask(text) {
+    var w = api();
+    if (!w) return;
+    if (chatBooted) {
+      w.open(text);
+    } else {
+      queued = text;
+      w.open();
+    }
+  }
+
+  // ── Launcher ───────────────────────────────────────────────────
+
+  function build(questions) {
     var copy = COPY[lang()];
+    var list = questions || copy.questions;
     var root = document.createElement('div');
     root.className = 'vs-ask';
 
-    var list = document.createElement('ul');
-    list.className = 'vs-ask__questions';
-    copy.questions.forEach(function (q) {
+    var ul = document.createElement('ul');
+    ul.className = 'vs-ask__questions';
+    list.forEach(function (q) {
       var li = document.createElement('li');
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'vs-ask__question';
       b.textContent = q;
       b.addEventListener('click', function () {
-        var w = api();
-        if (w) w.open(q);
+        ask(q);
       });
       li.appendChild(b);
-      list.appendChild(li);
+      ul.appendChild(li);
     });
 
     var launcher = document.createElement('button');
@@ -94,7 +193,7 @@
       else w.open();
     });
 
-    root.appendChild(list);
+    root.appendChild(ul);
     root.appendChild(launcher);
     document.body.appendChild(root);
 
@@ -104,6 +203,7 @@
     (function ready() {
       if (api() && document.getElementById('fp-widget-bubble')) {
         root.classList.add('vs-ask--ready');
+        armChatBoot();
       } else if (tries++ < 100) {
         setTimeout(ready, 150);
       }
@@ -111,8 +211,14 @@
   }
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', build);
+    document.addEventListener('DOMContentLoaded', function () {
+      fetchQuestions(lang(), function (questions) {
+        build(questions);
+      });
+    });
   } else {
-    build();
+    fetchQuestions(lang(), function (questions) {
+      build(questions);
+    });
   }
 })();
