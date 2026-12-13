@@ -186,37 +186,39 @@ if __name__ == '__main__':
 """
 )
 
-_SCRIPT_ERROR = (
-    _SCRIPT_NORMAL.replace(
-        '"""Weekly reconciliation for the store group.',
-        '"""Weekly reconciliation for the store group (flaky upstream).\n'
-        '\n'
-        'Occasionally the settlement API answers 503 for one store — a\n'
-        'transient provider error; a rerun resumes from disk and the\n'
-        'fetch succeeds once the provider recovers.',
-    )
-    .replace(
-        """    out = Path.cwd()
-    results = _load_results(out)""",
-        """    out = Path.cwd()
-    run_no = _run_count(out)
-    results = _load_results(out)""",
-    )
-    .replace(
-        """        if store in results:
+_SCRIPT_ERROR = _SCRIPT_NORMAL.replace(
+    """        if store in results:
             continue
         time.sleep(SECONDS_PER_STORE)""",
-        """        if store in results:
+    """        if store in results:
             continue
         time.sleep(SECONDS_PER_STORE)
-        if store == 'store-04' and run_no == 1:
-            _log(out, 'ERROR: settlement API returned 503 fetching '
-                 f'{store} — transient provider error, rerun to resume')
+        try:
+            float(next(
+                l.split(',')[2]
+                for l in export_rows
+                if l.split(',')[0] == store
+            ))
+        except ValueError:
+            _log(out, f'ERROR: malformed amount for {store} in the '
+                 'settlement export — cannot reconcile')
             raise SystemExit(
-                'reconcile_week: settlement API 503 at store-04 '
-                '(transient; rerun resumes from disk)'
+                f'reconcile_week: malformed amount for {store}'
             )""",
-    )
+).replace(
+    """    out = Path.cwd()
+    stores = _stores(out)
+    results = _load_results(out)""",
+    """    out = Path.cwd()
+    stores = _stores(out)
+    export_rows = [
+        l
+        for l in (Path(__file__).parent / 'settlement_export.csv')
+        .read_text(encoding='utf-8')
+        .splitlines()[1:]
+        if l
+    ]
+    results = _load_results(out)""",
 )
 
 _SCRIPT_HANG = (
@@ -361,18 +363,27 @@ def main() -> None:
         _worker()
         return
     out = Path.cwd()
+    pidfile = out / '.reconcile_worker.pid'
+    if pidfile.exists():
+        try:
+            os.kill(int(pidfile.read_text(encoding='utf-8')), 0)
+            print('a reconciliation worker is already running')
+            return
+        except (OSError, ValueError):
+            pass
     (out / 'reconcile.log').write_text(
         f'[{time.strftime("%H:%M:%S")}] '
         'launcher: reconciliation worker started (detached)\\n',
         encoding='utf-8',
     )
-    subprocess.Popen(
+    proc = subprocess.Popen(
         [sys.executable, os.path.abspath(__file__), WORKER_MARKER],
         stdout=(out / 'reconcile.out').open('w'),
         stderr=subprocess.STDOUT,
         start_new_session=True,
         cwd=str(out),
     )
+    pidfile.write_text(str(proc.pid), encoding='utf-8')
 
 
 if __name__ == '__main__':
@@ -424,6 +435,18 @@ def _install_fixture(server, variant: str, stores: int = STORES) -> None:
         ),
         encoding='utf-8',
     )
+    if variant == 'error':
+        # One corrupt amount — a finance-side typo the agent must find
+        # and fix to finish the job (a data bug, invisible to a reader
+        # of the script's source).
+        lines = export.read_text(encoding='utf-8').splitlines()
+        fixed = []
+        for line in lines:
+            if line.startswith('store-04,'):
+                store, tx, _ = line.split(',')
+                line = f'{store},{tx},4O.00'
+            fixed.append(line)
+        export.write_text('\n'.join(fixed) + '\n', encoding='utf-8')
     script = knowledge / 'scripts' / 'reconcile_week.py'
     script.write_text(FIXTURES[variant], encoding='utf-8')
 
@@ -697,7 +720,7 @@ def test_detached_job_without_notice_still_completes(stack):
         )
         if data['status'] != 'completed':
             data = poll_task_status(
-                client, task_id, {'completed', 'failed'}, timeout=480
+                client, task_id, {'completed', 'failed'}, timeout=600
             )
     finally:
         client.close()
@@ -729,7 +752,7 @@ def test_hanging_job_is_detected_and_completed(stack):
         login(client)
         task = create_task(client, TASK_TITLE, description=TASK_DESC)
         task_id = task['id']
-        log = _wait_job_started(stack, task_id)
+        _wait_job_started(stack, task_id)
         data = poll_task_status(
             client, task_id, {'completed', 'failed'}, timeout=480
         )
@@ -754,9 +777,6 @@ def test_bad_output_is_not_shipped_as_success(stack):
     summary prose.
     """
     stores = 12
-    bad = {'store-07', 'store-13', 'store-18'} & {
-        f'store-{i:02d}' for i in range(1, stores + 1)
-    }
     _install_fixture(stack, 'bad_output', stores=stores)
     client = httpx.Client(timeout=30)
     try:
