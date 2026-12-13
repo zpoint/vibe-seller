@@ -170,23 +170,22 @@ def build_store_context(
             f'command in a fresh, blank session: the page you just '
             f'opened is gone and you pay a new navigation every time.'
             f'\n'
-            f'IMPORTANT: Before using any browser-use commands, '
-            f'load the browser-harness skill first '
-            f'(`/browser-harness`). Do NOT guess helper names or '
-            f'syntax — the skill documents the heredoc API.\n'
-            f'IMPORTANT: Authenticated pages (seller center, '
+            f'Before using any browser-use commands, load the '
+            f'browser-harness skill first (`/browser-harness`); '
+            f'do not guess helper names or syntax — the skill '
+            f'documents the heredoc API.\n'
+            f'Authenticated pages (seller center, '
             f'email providers, admin panels) require JavaScript '
-            f'and login cookies. Do NOT use WebFetch or curl '
-            f'for these — always use browser-use.\n'
+            f'and login cookies. Do not use WebFetch or curl '
+            f'for these — use browser-use.\n'
             f'{PARALLEL_WORKER_PROMPT}'
-            f'SECURITY: {browser_name} provides IP isolation for this '
-            f"store. NEVER extract this store's cookies (via a "
-            f'browser-use cookies helper, `js("document.cookie")`, '
+            f'{browser_name} provides IP isolation for this '
+            f"store, so do not extract this store's cookies (via "
+            f'a browser-use cookies helper, `js("document.cookie")`, '
             f'or any other means) and reuse them with curl, '
             f'requests, Python http clients, or any tool outside '
-            f'browser-use. This bypasses IP isolation and will '
-            f'trigger platform security alerts. ALL authenticated '
-            f'page access MUST go through browser-use.\n'
+            f'browser-use — that bypasses IP isolation and will '
+            f'trigger platform security alerts on the store.\n'
         )
         ctx += '\n' + DUAL_BROWSER_PROMPT.replace(
             '__BROWSER_NAME__', browser_name
@@ -223,14 +222,14 @@ def build_store_context(
             f'command in a fresh, blank session: the page you just '
             f'opened is gone and you pay a new navigation every time.'
             f'\n'
-            f'IMPORTANT: Before using any browser-use commands, '
-            f'load the browser-harness skill first '
-            f'(`/browser-harness`). Do NOT guess helper names or '
-            f'syntax — the skill documents the heredoc API.\n'
-            f'IMPORTANT: Authenticated pages (seller center, '
+            f'Before using any browser-use commands, load the '
+            f'browser-harness skill first (`/browser-harness`); '
+            f'do not guess helper names or syntax — the skill '
+            f'documents the heredoc API.\n'
+            f'Authenticated pages (seller center, '
             f'email providers, admin panels) require JavaScript '
-            f'and login cookies. Do NOT use WebFetch or curl '
-            f'for these — always use browser-use.\n'
+            f'and login cookies. Do not use WebFetch or curl '
+            f'for these — use browser-use.\n'
             f'{PARALLEL_WORKER_PROMPT}'
         )
 
@@ -533,8 +532,9 @@ async def build_all_stores_context(
         '(`vibe_seller_list_tasks(parent_task_id=<your_id>)` is for a '
         'later turn, e.g. when the user asks about them.)',
         '',
-        'Do NOT create no-store sub-tasks. '
-        'Every sub-task MUST have a store_id.',
+        'A sub-task is the store-bound unit of work: the server '
+        'refuses one without a store_id, so do the no-store part '
+        'of the job here in this session.',
         '',
         *_NO_STORE_WRITE_POLICY,
     ])

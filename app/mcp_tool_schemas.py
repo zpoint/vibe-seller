@@ -249,9 +249,9 @@ TOOLS = [
                         'must be the `next_watermark` from '
                         'vibe_seller_get_new_emails, written verbatim — '
                         'the server rejects a hand-derived value or one '
-                        'below the floor that tool established. NEVER '
-                        'pass null or an empty string — if you have '
-                        'nothing to persist, do not call this tool.'
+                        'below the floor that tool established. Null '
+                        'and empty are rejected the same way — if you '
+                        'have nothing to persist, do not call this tool.'
                     ),
                     'minLength': 1,
                 },
