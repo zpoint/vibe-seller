@@ -10,11 +10,12 @@ used to wait: the rule states a cadence and a judgement, and the agent
 picks its own mechanism.
 
 The fixtures live in the owned server's shared ``knowledge/`` (a
-procedure page + a script the task naturally starts), so the task text
-stays pure human intent. Timing is shrunk through the same env knobs
-production reads — ``VIBE_BG_WAIT_HEARTBEAT_MS`` (45s here vs 120s in
-production) and ``VIBE_TURN_HARD_IDLE_S`` (225s vs 600s), keeping the
-production ratios — set on the server this module owns.
+procedure page + a script the task naturally starts, catalogued in
+``knowledge/CATALOG.md`` the way a real install has it), so the task
+text stays pure human intent. Timing is shrunk through the same env
+knobs production reads — ``VIBE_BG_WAIT_HEARTBEAT_MS`` (45s here vs
+120s in production) and ``VIBE_TURN_HARD_IDLE_S`` (225s vs 600s),
+keeping the production ratios — set on the server this module owns.
 
 Not run in PR CI (a PR runs only the non-AI checks); these run in the
 release e2e pass, on the models the repo's ``E2E_PROVIDER_MAP`` names.
@@ -416,6 +417,16 @@ def stack():
 def _install_fixture(server, variant: str, stores: int = STORES) -> None:
     """Write the knowledge page + the variant script into the home.
 
+    The page is registered in ``knowledge/CATALOG.md`` the way a real
+    install has it (the creating task catalogues it, per the keeping-
+    knowledge-correct contract; the nightly tidy is the backstop).
+    The catalog is the discovery entrypoint the system prompt's
+    Phase 1 names for a no-store task: without the row, an agent that
+    trusts the catalog over ``ls`` exploration sees "no knowledge, no
+    stores" and refuses the task — a fixture state production never
+    reaches, observed live on GLM (task set_task_error "no stores
+    configured" with the page sitting uncatalogued next to it).
+
     *stores* shrinks the catalog for the slow cases (hang, bad output)
     so the whole test — detection plus rerun plus wrap-up — stays
     inside its budget; the page always states the true per-store time
@@ -423,6 +434,15 @@ def _install_fixture(server, variant: str, stores: int = STORES) -> None:
     """
     knowledge = server.home / 'knowledge'
     (knowledge / 'scripts').mkdir(parents=True, exist_ok=True)
+    catalog = knowledge / 'CATALOG.md'
+    catalog.write_text(
+        '# Knowledge Catalog\n\n'
+        '| File | Relevance | Summary |\n|---|---|---|\n'
+        '| knowledge/reconciliation.md | procedure '
+        '| 每周对账:运行 knowledge/scripts/reconcile_week.py,'
+        '产出汇总 |\n',
+        encoding='utf-8',
+    )
     page = knowledge / 'reconciliation.md'
     page.write_text(
         _KNOWLEDGE_PAGE.replace('20 家店', f'{stores} 家店'),
