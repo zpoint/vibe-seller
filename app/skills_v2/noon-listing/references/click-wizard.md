@@ -88,9 +88,11 @@ fails with `Invalid sku_parents: {...}`; the wizard mints a clean
 standalone parent.
 
 **Input method.** Fill Latin-text fields with `fill_input` — it sends real
-key events plus input/change, which is what React ingests. Setting
-`.value` directly (or `type_text`) changes the DOM only, so "Final Price"
-stays `-` and the save drops the field. Confirm a save by reloading and
+key events plus input/change, which is what React ingests. Assigning
+`.value` from `js(...)` changes the DOM only, so "Final Price"
+stays `-` and the save drops the field. (`type_text` inserts text at
+the focus without key events — right for non-Latin text, § 3 below,
+not for these React fields.) Confirm a save by reloading and
 re-reading the value; a green toast is not proof, and the hidden
 `pricing-errors.undefined` string in the DOM is not a real error.
 
