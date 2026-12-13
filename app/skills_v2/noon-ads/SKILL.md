@@ -446,10 +446,9 @@ switcher, not the URL — read the flag first (`noon-shared` § 2).
   overrides them with `key: value` lines in `stores/<slug>/notes.md`.
   A margin or goal the user states applies to this task's
   recommendations. A notes line changes what the server checks on every
-  later run, so add one (append it with
-  `vibe_seller_append_workspace_file`, or change an existing key's line
-  with `vibe_seller_edit_workspace_file`) when the user states it as
-  their standard for every run.
+  later run, so add one only when the user states it as their standard
+  for every run — the how and the test live in the data contract §
+  Store rules.
 - **Negative keyword limits**: 100 Exact + 100 Phrase per campaign — read
   the `N/100 … Selected` counter rather than trusting a number here.
 - **Top-of-search boost**: 0–900%.

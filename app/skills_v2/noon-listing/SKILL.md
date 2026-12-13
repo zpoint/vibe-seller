@@ -47,9 +47,9 @@ whether an import actually creates anything:
 - Each product is a **parent row plus at least one child row** sharing a
   `parent_group_key`; a lone parent creates nothing. One child per size.
   Price/stock imports key on the child `seller_sku`.
-- **Leave fields blank unless the task gave the value.** A value set in
-  error is hard to undo on noon (a blank cell in a later update means "no
-  change"), so ask the user rather than inventing one.
+- **Leave fields blank unless the task gave the value** — a value set
+  in error is hard to undo on noon; `nis-import.md` § 2 owns the why
+  and the ask-don't-infer rule.
 - Delete the template's sample row, fill both halves of each bilingual
   pair, then run `validate_nis.py` before uploading.
 - Evidence of creation is the import's **Report File** with a
