@@ -306,7 +306,8 @@ See [references/cancel.md](references/cancel.md). In short: a
 Shipping Queue; an **unconfirmed draft** cannot be reliably voided — the
 void dialog redirects as if it worked while the draft stays alive — so
 don't claim you voided one and don't spend a run trying. Cancelling a
-confirmed shipment is irreversible: confirm with the user first.
+confirmed shipment is irreversible — the go-ahead rule at the top of
+this skill applies.
 
 ## 5. Reporting
 
