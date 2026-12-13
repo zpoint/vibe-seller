@@ -6,7 +6,9 @@ PreToolUse hook (``claude_backend_hooks._handle_hook_callback``).
 
 import asyncio
 import importlib
-from unittest.mock import AsyncMock
+import subprocess
+import time
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -16,6 +18,7 @@ from app.ai.background_wait import (
     WAIT_FOR_BACKGROUND,
     bash_timeout_deny,
     check_blocking_sleep,
+    heartbeat_ms,
 )
 from app.ai.claude_backend import AgentSession
 from app.ai.claude_backend_utils import AUTO_APPROVE_CALLBACK
@@ -221,9 +224,100 @@ def test_cadence_or_default_bound_allowed_while_bg_pending():
     assert _timeout_hook('x', {'tu1': 'a'}) is None  # absent = default
 
 
-def test_over_cadence_timeout_allowed_without_bg_work_or_in_background():
-    assert _timeout_hook('x', {}, timeout=360000) is None
+def test_over_cadence_timeout_refused_even_with_nothing_pending():
+    """Unconditional: inside a foreground call neither the user's
+    message nor the system heartbeat can reach the agent, so an
+    over-cadence foreground bound is refused wherever it appears."""
+    deny = _timeout_hook('x', {}, timeout=360000)
+    assert deny is not None and deny[0] == 'wait-cadence'
     assert (
         _timeout_hook('x', {'tu1': 'a'}, timeout=360000, background=True)
         is None
     )
+    assert _timeout_hook('x', {}, timeout=360000, already_refused=True) is None
+
+
+class TestParkedHeartbeat:
+    """The system heartbeat: one wake per cadence while parked with
+    tracked open work, never during a question wait, never for a
+    session that isn't parked."""
+
+    def _session(self):
+        s = AgentSession(task_id='test-task', prompt='test', mode='auto')
+        s._async_agents = {'tu1': 'shell x'}
+        s._parked_with_open_work = True
+        return s
+
+    def _tick(self, s, idle_s):
+        async def _run():
+            s._last_activity_at = time.monotonic() - idle_s
+            await s._maybe_close_idle_turn()
+
+        asyncio.run(_run())
+
+    def test_fires_only_when_parked_with_pending_work(self):
+        s = self._session()
+        sent = []
+
+        async def _mock(msg):
+            sent.append(msg)
+
+        with patch.object(s, 'send_user_message', _mock):
+            self._tick(s, heartbeat_ms() / 1000 + 1)
+        assert len(sent) == 1 and 'still running' in sent[0]
+
+        # Not parked → silence (a live turn has its own wakes).
+        s2 = AgentSession(task_id='t2', prompt='t', mode='auto')
+        s2._async_agents = {'tu1': 'shell x'}
+        with patch.object(s2, 'send_user_message', _mock):
+            self._tick(s2, heartbeat_ms() / 1000 + 1)
+        assert len(sent) == 1
+
+        # Parked but no pending work → silence.
+        s3 = self._session()
+        s3._async_agents = {}
+        with patch.object(s3, 'send_user_message', _mock):
+            self._tick(s3, heartbeat_ms() / 1000 + 1)
+        assert len(sent) == 1
+
+    def test_a_question_wait_is_never_poked(self):
+        s = self._session()
+        s._pending_questions = {'q1': {'question': 'which?'}}
+        sent = []
+
+        async def _mock(msg):
+            sent.append(msg)
+
+        with patch.object(s, 'send_user_message', _mock):
+            self._tick(s, heartbeat_ms() / 1000 + 1)
+        assert sent == []
+
+    def test_other_wakes_reset_the_timer(self):
+        s = self._session()
+        sent = []
+
+        async def _mock(msg):
+            sent.append(msg)
+
+        with patch.object(s, 'send_user_message', _mock):
+            # A recent wake (idle under the cadence) → no heartbeat.
+            self._tick(s, heartbeat_ms() / 1000 - 10)
+            assert sent == []
+            # Silence past the cadence → exactly one.
+            self._tick(s, heartbeat_ms() / 1000 + 1)
+            assert len(sent) == 1
+
+
+def test_no_stray_cadence_literals_outside_background_wait():
+    """The cadence lives in ONE place: every other module derives from
+    the accessor, so no literal 120000/120_000 for this concept may
+    appear elsewhere in app/."""
+    out = subprocess.run(
+        ['grep', '-rn', '-I', '-E', r'\b120[_]?000\b', 'app/ai/'],
+        capture_output=True,
+        text=True,
+    ).stdout
+    stray = [
+        line for line in out.splitlines() if 'background_wait.py' not in line
+    ]
+    assert not stray, f'stray cadence literals: {stray}'

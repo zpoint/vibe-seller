@@ -53,6 +53,7 @@ import json
 import logging
 import time
 
+from app.ai.background_wait import heartbeat_ms
 from app.ai.claude_backend_turn_hold import _TurnHoldMixin
 from app.env_options import Options
 from app.errors import is_credential_error_result
@@ -190,6 +191,31 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
             return 'async_work_running'  # subagents and/or bg shells
         return None
 
+    async def _send_parked_heartbeat(self) -> None:
+        """One system heartbeat to a session parked on open work.
+
+        Principle-level, no tool names, no counts — the agent decides
+        what "check briefly" means for the work it knows it launched.
+        Marked as a system note (the same stdin channel every harness
+        message uses) so it never reads as the user typing.
+        """
+        logger.info(
+            'Parked heartbeat for %s (%d background task(s) pending)',
+            self.task_id[:8],
+            len(self._async_agents),
+        )
+        await self._emit_message(
+            'agent_event',
+            json.dumps({'event': 'parked_heartbeat'}),
+        )
+        await self.send_user_message(
+            'Your background work is still running. Check on it '
+            'briefly and keep waiting, or step in if it is not moving.'
+        )
+        # The write itself is stream activity: the timer resets even
+        # if the agent's reply takes a moment to start.
+        self._last_activity_at = time.monotonic()
+
     async def _maybe_close_idle_turn(self):
         """Watchdog tick — called from the stream readline-timeout branch.
 
@@ -215,6 +241,26 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
                 await self._force_kill()
             return
         idle = now - self._last_activity_at
+        # 1.5 Parked-work heartbeat: while the session is parked with
+        #     tracked background work pending, silence can otherwise
+        #     last the work's whole run (a background shell job is
+        #     silent; so is a parked CLI), and neither the user nor
+        #     the harness can reach the agent. The park owner (this
+        #     watchdog) wakes it about every heartbeat with a short
+        #     system note — this is what proves liveness and keeps a
+        #     user message pick-up to seconds. Any other wake
+        #     (completion notice, user message) refreshes
+        #     ``_last_activity_at`` and resets the timer; the
+        #     heartbeat stops when the work is done.
+        if (
+            getattr(self, '_parked_with_open_work', False)
+            and self._async_agents
+            and not self._pending_questions
+            and idle >= heartbeat_ms() / 1000
+            and not self._stdin_closed_at
+        ):
+            await self._send_parked_heartbeat()
+            return
         # 2. Hard idle: total stream silence overrides the
         #    no-accepted-result hold (this long with nothing at all
         #    means nothing is coming). Pending AskUserQuestion still
@@ -417,6 +463,7 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
                 # notice (or its own timeout, which stops it and
                 # notifies) wakes the agent. No instruction is
                 # injected; nothing is spent from the hold budget.
+                self._parked_with_open_work = True
                 await self._emit_message(
                     'agent_event',
                     json.dumps({'event': 'open_work_parked'}),

@@ -40,18 +40,31 @@ import re
 
 from app.ai.shell_patterns import COMMAND_PREFIX
 
-#: The wait cadence: roughly how often an agent waiting on background
-#: work should come back to it (production cap 2 minutes — a blocking
-#: wait can hold a mid-wait user message until it returns, so the cap is
-#: what keeps the user unblocked; a 30-minute job then costs ~15 model
-#: calls, not one per few seconds). Doubles as the foreground-sleep deny
-#: threshold: a notice may wait for the current call to return, so
-#: delays up to the cadence are fine and only longer sleeps are denied.
-#: Must stay well under every silence bound that could reap a parked
-#: session — see the module docstring; pinned by unit test.
+#: THE wait cadence — the one number every wait behaviour derives
+#: from: the system heartbeat that wakes a session parked on open
+#: work, the over-cadence foreground-Bash refusal threshold, the
+#: long-sleep deny threshold, and the cadence rendered into the wait
+#: rule text and the refusal texts. Production default 2 minutes: a
+#: blocking wait can hold a mid-wait user message until it returns,
+#: so the cadence is what keeps the user unblocked (a 30-minute job
+#: then costs ~15 model calls, not one per few seconds). INVARIANT:
+#: the cadence must stay well under every silence bound that could
+#: reap a parked session — the CLI stream-idle watchdog (420s), the
+#: quiescence watchdog's hard idle (600s) and the stall reaper's
+#: silence bound (780s); pinned by unit test with a 2x margin. Test
+#: servers shrink it via ``VIBE_BG_WAIT_HEARTBEAT_MS`` together with
+#: those bounds, keeping the ratios. Timing value only, never
+#: behaviour. No other literal for this concept lives anywhere in
+#: ``app/`` — everything reads :func:`heartbeat_ms`.
 HEARTBEAT_TIMEOUT_MS = int(
     os.environ.get('VIBE_BG_WAIT_HEARTBEAT_MS', '120000')
 )
+
+
+def heartbeat_ms() -> int:
+    """The one accessor for the wait cadence (see HEARTBEAT_TIMEOUT_MS)."""
+    return HEARTBEAT_TIMEOUT_MS
+
 
 #: The pinned CLI's own foreground Bash default (verified from the
 #: Bash tool's runtime doc: "timeout is in milliseconds: default
@@ -92,7 +105,7 @@ _SLEEP_UNIT_S = {'': 1, 's': 1, 'm': 60, 'h': 3600, 'd': 86400}
 
 def _sleep_deny_threshold_s() -> float:
     """Foreground sleeps longer than the wait cadence are denied."""
-    return HEARTBEAT_TIMEOUT_MS / 1000
+    return heartbeat_ms() / 1000
 
 
 def check_blocking_sleep(command: str, pending: str | None) -> str | None:
@@ -135,13 +148,16 @@ def long_sleep_deny(tool_input: dict, async_agents) -> tuple | None:
 def bash_timeout_deny(
     tool_input: dict, async_agents, already_refused: bool
 ) -> tuple | None:
-    """``(label, reason)`` while background work is pending and a
-    FOREGROUND Bash call declares a bound longer than the wait cadence.
+    """``(label, reason)`` when a FOREGROUND Bash call declares a
+    bound longer than the wait cadence — unconditionally, whether or
+    not background work is pending yet.
 
-    A mid-wait user message waits for a foreground call to return, so
-    the cadence is only real if foreground bounds respect it while the
-    agent waits on background work. Judged ONLY on the declared bound
-    — ``tool_input.timeout``, with the CLI's own default standing in
+    Inside a foreground call neither the user's message nor the
+    system heartbeat can reach the agent, so an over-cadence
+    foreground bound is refused wherever it appears: long work should
+    run in a way that keeps the agent reachable, coming back about
+    every heartbeat. Judged ONLY on the declared bound —
+    ``tool_input.timeout``, with the CLI's own default standing in
     when it is absent — never on the command text. One round, like
     every gate: the first such call is refused with the wait rule as
     the reason, and the agent then decides (a call of the same shape
@@ -149,8 +165,6 @@ def bash_timeout_deny(
     the first refusal).
     """
     if already_refused or tool_input.get('run_in_background'):
-        return None
-    if not async_agents:
         return None
     timeout = tool_input.get('timeout')
     try:
@@ -161,16 +175,20 @@ def bash_timeout_deny(
         )
     except (TypeError, ValueError):
         return None
-    if bound <= HEARTBEAT_TIMEOUT_MS:
+    if bound <= heartbeat_ms():
         return None
     pending = ', '.join(v or k for k, v in (async_agents or {}).items())
+    scope = (
+        f' while background work you launched is still running ({pending})'
+        if pending
+        else ''
+    )
     return (
         'wait-cadence',
         'Blocked: a foreground Bash call bounded at '
-        f'{bound}ms while background work you launched is still '
-        f'running ({pending}). A user message that arrives mid-wait '
+        f'{bound}ms{scope}. A user message that arrives mid-wait '
         'waits for a foreground call to return, so while you wait, a '
         'foreground bound must stay at about the wait cadence '
-        f'({HEARTBEAT_TIMEOUT_MS}ms) — or run the call in the '
+        f'({heartbeat_ms()}ms) — or run the call in the '
         'background. ' + WAIT_FOR_BACKGROUND,
     )
