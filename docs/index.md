@@ -141,7 +141,7 @@ Vibe Seller 是一个 **AI 自动化框架**，浏览器只是它的工具之一
 
 - **MCP 接入**——在 Claude、Codex、WorkBuddy、Qoder、Hermes Agent、Pi 等 AI 工具里直接指挥 Vibe Seller，[接入步骤](mcp.md)
     - 反过来也行：把西柚洞察这类外部 MCP 服务接进 Vibe Seller，任务里的 AI 直接用它的工具，[添加自定义 MCP](mcp-custom.md)
-- **Amazon Ads API**——广告任务直连接口，不再逐页操作卖家后台；实测同一个任务从 147 分钟缩短到 11 分钟，[绑定步骤和实测对比](ads-api.md)
+- **Amazon Ads API**——广告任务默认直连接口，不再逐页操作卖家后台（说「打开广告后台」也一样拿到结果）；实测同一个任务从 147 分钟缩短到 11 分钟，[绑定步骤和实测对比](ads-api.md)
 - **邮件**（IMAP/SMTP）——读取绑定的店铺邮箱，分类、整理、起草并发送回复，支持 163、QQ、Gmail 等，[接入步骤](email.md)
 - **群机器人**（企业微信、钉钉、飞书、Slack）——让 AI 把结果、报表、提醒直接发到群里，企业微信还支持发送文件，[接入步骤](chat-bots.md)
 - **企业微信 / 飞书 / 钉钉**——用三家的官方程序，AI 直接写文档和表格、发消息、排日程、建待办，扫码或授权就能开通，[开通步骤](workplace-cli.md)
