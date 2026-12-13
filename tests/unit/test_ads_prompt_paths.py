@@ -158,12 +158,46 @@ class TestSomeBound:
         body = await _prompt(_fanout_child(api_store), api_store)
         assert 'this store is authorized with the ads service' in body
         assert f'`{API_SKILL}`' in body
-        assert 'even where the task or its plan mentions the ad console' in body
-        # The shared plan still reaches it; the note is what overrides it,
-        # so it comes after the plan — the last word. Placed before it,
-        # glm-4.7 followed the plan's console steps on an API store.
+        # The note answers the plan's console steps: it names the ad
+        # console and says what such a mention usually wants. The
+        # shared plan still reaches the store; the note is what
+        # answers it, so it comes after the plan — the last word.
+        # Placed before it, glm-4.7 followed the plan's console steps
+        # on an API store.
+        assert 'mentions the ad console' in body
         assert 'is not authorized' not in body
         assert body.rindex('Ads API:') > body.index(CONSOLE_PLAN)
+
+    @pytest.mark.asyncio
+    async def test_the_note_is_a_default_not_a_ban(
+        self, db, api_store, console_store
+    ):
+        """A principle with its reason, and the model's judgment does
+        the rest. In the evidence run that motivated this change,
+        bound stores heard "no browser" and agents carried it past ads
+        into the rest of the task — a user's "open the console" was
+        lectured away, and a mixed request went down one path. The
+        note must leave the console to a user who clearly wants it,
+        leave the rest of the task to whatever tool suits it, and keep
+        the write gate."""
+        await _seed(db, api_store, console_store)
+        body = await _prompt(_fanout_child(api_store), api_store)
+        assert 'when the user says so' in body
+        assert 'Other work in the task' in body
+        assert "user's yes" in body
+
+    @pytest.mark.asyncio
+    async def test_the_reply_names_where_each_result_came_from(
+        self, db, api_store, console_store
+    ):
+        """Honest reporting: the user should be able to tell how each
+        result was got, so a number read over the API can never be
+        presented as a console read — in the evidence run, an agent
+        summarized "verified on the ad console pages" over numbers
+        that came from the API alone."""
+        await _seed(db, api_store, console_store)
+        body = await _prompt(_fanout_child(api_store), api_store)
+        assert 'how you got each result' in body
 
     @pytest.mark.asyncio
     async def test_a_console_store_is_told_the_api_refuses_it(

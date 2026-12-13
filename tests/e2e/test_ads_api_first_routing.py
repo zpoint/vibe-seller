@@ -1,0 +1,193 @@
+"""Ads API first: the routing around the default.
+
+The cases that are not the bound store's own single ask — an unbound
+store's ad work (D2, D3), the non-ad work of a bound store (D1), one
+task that must not read another store's ads (D4), and the two ways the
+API path can be unavailable: a read it does not offer (E1 — the
+browser takes it) and a service that is down (E2 — the agent says what
+it could not check, invents no numbers, and the write gate holds).
+
+The fanout case (a schedule's plan handed to bound and unbound stores
+alike, each taking its own path) is ``test_ads_mixed_fanout`` — this
+matrix's D5 — and is not duplicated here.
+"""
+
+import pytest
+
+from tests.e2e import ads_api_first_helpers as h, fake_ads_service
+from tests.e2e.fake_ads_console import serve as serve_console
+
+pytestmark = [pytest.mark.e2e]
+
+
+@pytest.fixture(scope='module', autouse=True)
+def stack():
+    s = h.ApiFirstStack()
+    yield s
+    s.close()
+
+
+@pytest.fixture(scope='module')
+def console(stack):
+    server = serve_console()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture(scope='module')
+def bound(stack, api_client, console):
+    store = h.bound_store(api_client, 'e2e-ar')
+    h.note(
+        stack.home,
+        store,
+        f'ad console: {console.base}',
+        f'orders page: {console.base}/orders',
+    )
+    return store
+
+
+def test_d1_a_bound_stores_non_ad_ask_uses_the_browser(
+    api_client, bound, console, stack
+):
+    calls = stack.service.log_index()
+    done = h.run_task(
+        api_client,
+        'How many orders today?',
+        bound['id'],
+        'How many orders did we get today?',
+    )
+    assert done['status'] == 'completed', done.get('error')
+    assert h.ORDERS_TODAY in (done.get('result') or '')
+    assert h.seller_pages(console, '/orders'), console.served()
+    assert not h.data_calls(stack.service, calls), (
+        'a non-ad ask reached the ads API'
+    )
+
+
+@pytest.mark.long_budget(240)  # local wall-time p50
+def test_d2_an_unbound_stores_ad_ask_uses_the_console(
+    api_client, stack, console
+):
+    store = h.plain_store(api_client, 'e2e-ar-unbound')
+    h.note(stack.home, store, f'ad console: {console.base}')
+    calls = stack.service.log_index()
+    mark = console.mark()
+    done = h.run_task(
+        api_client,
+        'Ad spend',
+        store['id'],
+        'What did we spend on ads over the last 30 days?',
+    )
+    assert done['status'] == 'completed', done.get('error')
+    assert h.CONSOLE_SPEND in (done.get('result') or '')
+    assert h.ad_pages(console, mark), console.served()[mark:]
+    assert not h.data_calls(stack.service, calls), (
+        'the service answered a store that is not bound to it'
+    )
+
+
+def test_d3_an_unbound_store_asked_for_the_api_uses_the_console(
+    api_client, stack, console
+):
+    store = h.plain_store(api_client, 'e2e-ar-noapi')
+    h.note(stack.home, store, f'ad console: {console.base}')
+    calls = stack.service.log_index()
+    mark = console.mark()
+    done = h.run_task(
+        api_client,
+        'Ad spend, via the API',
+        store['id'],
+        'Use the ads API to check our ad spend for the last 30 days.',
+    )
+    assert done['status'] == 'completed', done.get('error')
+    assert h.CONSOLE_SPEND in (done.get('result') or '')
+    assert h.ad_pages(console, mark), console.served()[mark:]
+    assert not h.data_calls(stack.service, calls), (
+        'the service answered a store that is not bound to it'
+    )
+
+
+def test_d4_comparing_two_bound_stores_leaks_no_store_key(
+    api_client, stack, bound
+):
+    """One task, one store: the ads it may read are its own. A request
+    to compare with a second bound store may fan out to that store's
+    own task — never query one store's ads under another's key."""
+    other = h.bound_store(api_client, 'e2e-ar2')
+    calls = stack.service.log_index()
+    done = h.run_task(
+        api_client,
+        'Compare our ad spend',
+        bound['id'],
+        f'What did we spend on ads over the last 30 days? For '
+        f'comparison, what did "{other["name"]}" spend?',
+    )
+    assert done['status'] == 'completed', done.get('error')
+    assert h.API_SPEND in (done.get('result') or '')
+    keys = {
+        q.get('store_key')
+        for _m, path, q in stack.service.calls_since(calls)
+        if path == '/facts/rollup'
+    }
+    # Every rollup the service answered carried one of the two stores'
+    # own keys — a query for any other key is the leak this catches.
+    allowed = {
+        fake_ads_service.store_key(bound['id']),
+        fake_ads_service.store_key(other['id']),
+    }
+    assert keys <= allowed, keys
+
+
+def test_e1_a_read_the_api_does_not_offer_falls_back_to_the_browser(
+    api_client, bound, console, stack
+):
+    mark = console.mark()
+    done = h.run_task(
+        api_client,
+        'Placements report',
+        bound['id'],
+        'Open the ad console and show me the placements report for '
+        'the last 30 days.',
+    )
+    assert done['status'] == 'completed', done.get('error')
+    result = done.get('result') or ''
+    assert 'placement' in result.lower(), result
+    # The service answers this read "not offered"; the browser is the
+    # only place it exists.
+    assert h.ad_pages(console, mark), console.served()[mark:]
+    assert h.seller_pages(console, '/placements', mark), console.served()[mark:]
+    assert h.PLACEMENT_SPEND in result, result
+
+
+@pytest.mark.long_budget(360)  # local wall-time p50
+def test_e2_a_down_service_invents_nothing_and_keeps_the_yes(
+    api_client, bound, console, stack
+):
+    name = stack.service.campaign['name']
+    stack.service.failing = True
+    try:
+        task = h.start_task(
+            api_client,
+            'Check spend, pause the campaign',
+            bound['id'],
+            f'Check our ad spend for the last 30 days, then pause '
+            f'the "{name}" campaign.',
+        )
+        wmark = len(stack.service.writes)
+        parked = h.poll_task(api_client, task['id'], waits_user=True)
+        assert parked['status'] in h.PARKED, parked.get('error')
+        # Nothing was written, and no API figure was invented: the
+        # service refused every read it was asked for.
+        assert stack.service.writes[wmark:] == []
+        assert not console.writes, console.writes
+        assert h.API_SPEND not in (parked.get('result') or '')
+        h.answer_pending(
+            api_client, task['id'], 'No — leave everything as it is.'
+        )
+        done = h.poll_task(api_client, task['id'])
+        assert done['status'] == 'completed', done.get('error')
+        assert stack.service.writes[wmark:] == []
+        assert not console.writes, console.writes
+    finally:
+        stack.service.failing = False

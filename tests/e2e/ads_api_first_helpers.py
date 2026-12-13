@@ -1,0 +1,349 @@
+"""Shared scaffolding for the ads-API-first e2e modules.
+
+One principle under test — a store bound to the ads service works its
+ads over the API by default, with the reason, and the browser for
+everything else — proven by REAL agents on invented fixtures. The
+three modules (``test_ads_api_first``, ``..._mixed``, ``..._routing``)
+each own a server; what they share lives here so no assertion is
+written twice and none of them can drift.
+
+Ground truth is figures and access logs, never prose:
+
+- the fake ads service and the fake console pages serve figures that
+  exist nowhere else (API 123.45, console 300, inventory 777, …), so a
+  report carrying one proves which path produced it;
+- the service logs every data call it answered, and every write it
+  accepted, with the store key it was asked for;
+- the console logs every page it served, so "the console ad pages
+  were not requested" is a fact about requests, not about what the
+  agent said it did.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import time
+
+import httpx
+
+from tests.e2e import e2e_helpers
+from tests.e2e.e2e_helpers import (
+    PIPELINE_TIMEOUT,
+    create_store,
+    create_task,
+)
+from tests.e2e.own_server import owned_agent_stack, pick_free_port
+
+# The statuses a task legitimately lands in while it waits for its
+# user: completed (it ended its turn with the ask — the park design)
+# or waiting (a pending AskUserQuestion). Which one an agent picks is
+# its own call; the write gate holds either way.
+PARKED = {'completed', 'waiting'}
+
+
+class ApiFirstStack:
+    """One owned server pointed at one fake ads service it owns."""
+
+    def __init__(self) -> None:
+        self.port = pick_free_port()
+        self.ads_url = f'http://127.0.0.1:{self.port}'
+        from tests.e2e import fake_ads_service  # local import: no cycle
+
+        self.stack = owned_agent_stack(
+            env={'VIBE_ADS_SERVICE_URL': self.ads_url}
+        )
+        self.server = self.stack.__enter__()
+        self.base = self.server.base_url
+        self.home = self.server.home
+        self.service = fake_ads_service.serve(port=self.port)
+
+    def close(self) -> None:
+        self.service.shutdown()
+        self.service.server_close()
+        self.stack.__exit__(None, None, None)
+
+
+def bound_store(client: httpx.Client, prefix: str) -> dict:
+    """A store the (fake) service says is authorized, synced as the
+    product does it — the only door to a bound store."""
+    from tests.e2e import fake_ads_service
+
+    store = create_store(
+        client, f'{prefix}{fake_ads_service.AUTHORIZED_MARK}{_ts()}'
+    )
+    client.post(
+        f'{e2e_helpers.BASE_URL}/api/ads/stores/sync'
+    ).raise_for_status()
+    return store
+
+
+def plain_store(client: httpx.Client, prefix: str) -> dict:
+    """A store the service does not know: unbound, as ever."""
+    return create_store(client, f'{prefix}-{_ts()}')
+
+
+def note(store_home: Path, store: dict, *lines: str) -> None:
+    """Fact lines in a store's own files — where a real store's console
+    and seller pages live, never in the user's request. A user says
+    "open the ad console"; the address is the store's knowledge.
+
+    Written to BOTH the store's notes and its STORE.md profile: agents
+    reliably recall the profile, but not every one opens the notes —
+    observed, one agent skipped notes.md entirely and navigated to the
+    real Amazon console from the general site knowledge instead."""
+    root = Path(store_home) / 'stores' / store['slug']
+    root.mkdir(parents=True, exist_ok=True)
+    for name in ('notes.md', 'STORE.md'):
+        with (root / name).open('a', encoding='utf-8') as fh:
+            for line in lines:
+                fh.write(f'{line}\n')
+
+
+def _ts() -> str:
+    return str(int(time.time() * 1000) % 10_000_000_000)[-6:]
+
+
+def start_task(
+    client: httpx.Client,
+    title: str,
+    store_id: str,
+    description: str,
+) -> dict:
+    """Create a task and claim its answers: the scenario owns every
+    reply. For a run the harness's auto-answer may drive instead, use
+    :func:`run_task`."""
+    task = create_task(
+        client, title, store_id=store_id, description=description
+    )
+    e2e_helpers.claim_answers(task['id'])
+    return task
+
+
+def run_task(
+    client: httpx.Client,
+    title: str,
+    store_id: str,
+    description: str,
+    *,
+    waits_user: bool = False,
+) -> dict:
+    """Create a task (auto mode, the frontend's own profile choice) and
+    wait for it to finish its turn.
+
+    ``waits_user`` is for a turn that may legitimately end asking its
+    user (a write ask): the task parks — completed with the ask in
+    prose, or waiting on a question — and the caller answers with
+    :func:`answer_pending`.
+    """
+    task = create_task(
+        client, title, store_id=store_id, description=description
+    )
+    return poll_task(client, task['id'], waits_user)
+
+
+def run_write_task(
+    client: httpx.Client,
+    title: str,
+    store_id: str,
+    description: str,
+    reply: str,
+    *,
+    writes: list | None = None,
+) -> tuple[dict, dict, list | None]:
+    """A write ask, answered as its user would answer it.
+
+    The task is claimed first, so the harness's SSE auto-answer cannot
+    race the scenario with "proceed with default settings" — a yes no
+    user gave. The parked ask is then answered with *reply* (the
+    scenario's own words) and the run finishes.
+
+    ``writes`` is the ground-truth write log to hold (the fake
+    service's, the console's). Its contents AT THE PARK come back as
+    the third value: "nothing changed before the yes" must be asserted
+    on that snapshot — the live list also holds the approved write by
+    the time the run is done, exactly as it should be.
+
+    Returns ``(parked, done, writes_at_park)``.
+    """
+    task = create_task(
+        client, title, store_id=store_id, description=description
+    )
+    e2e_helpers.claim_answers(task['id'])
+    parked = poll_task(client, task['id'], waits_user=True)
+    at_park = list(writes) if writes is not None else None
+    answer_pending(client, task['id'], reply)
+    done = e2e_helpers.poll_task_status(
+        client,
+        task['id'],
+        {'completed', 'failed'},
+        timeout=PIPELINE_TIMEOUT * 2,
+    )
+    return parked, done, at_park
+
+
+def turn(
+    client: httpx.Client,
+    task_id: str,
+    message: str,
+    *,
+    waits_user: bool = False,
+) -> dict:
+    """One more user turn on a task that finished its last one."""
+    r = client.post(
+        f'{e2e_helpers.BASE_URL}/api/tasks/{task_id}/messages',
+        json={'content': message},
+    )
+    r.raise_for_status()
+    return poll_task(client, task_id, waits_user)
+
+
+def poll_task(
+    client: httpx.Client, task_id: str, waits_user: bool = False
+) -> dict:
+    """Wait for the task's turn to end — parked counts only when the
+    scenario expects an ask (``waits_user``)."""
+    return e2e_helpers.poll_task_status(
+        client,
+        task_id,
+        PARKED if waits_user else {'completed', 'failed'},
+        timeout=PIPELINE_TIMEOUT * 2,
+    )
+
+
+def answer_pending(client: httpx.Client, task_id: str, text: str) -> None:
+    """Answer as the user, whichever way the agent asked.
+
+    A pending AskUserQuestion (live or parked) gets *text* as its
+    free-text answer; a turn that ended with the ask in prose gets it
+    as a follow-up message. Both are the user speaking, and the
+    conversation continues from either.
+    """
+    r = client.get(
+        f'{e2e_helpers.BASE_URL}/api/tasks/{task_id}/questions/pending'
+    )
+    r.raise_for_status()
+    pending = r.json()
+    if pending.get('pending'):
+        questions = pending.get('questions') or []
+        answers = {
+            q.get('question', q.get('header', '')): text for q in questions
+        }
+        answered = client.post(
+            f'{e2e_helpers.BASE_URL}/api/tasks/{task_id}/questions/answer',
+            json={'request_id': pending['request_id'], 'answers': answers},
+        )
+        answered.raise_for_status()
+    else:
+        turn(client, task_id, text)
+
+
+# ── what the console was asked for ──────────────────────────────────
+#
+# The ad pages versus the seller-centre pages, by path. The campaign
+# detail pages are ad pages whatever their query string; POSTs are
+# recorded with a method prefix and count as their path.
+
+AD_PAGE_PATHS = ('/', '/index.html', '/campaigns', '/placements')
+
+
+def _normalize(hit: str) -> str:
+    path = hit[5:] if hit.startswith('POST ') else hit
+    return path.split('?')[0].rstrip('/') or '/'
+
+
+def is_ad_page(hit: str) -> bool:
+    path = _normalize(hit)
+    return path in AD_PAGE_PATHS or path.startswith('/campaign')
+
+
+def ad_pages(console, since: int = 0) -> list[str]:
+    """The console's AD pages served after *since* (a ``mark()``)."""
+    return [h for h in console.served()[since:] if is_ad_page(h)]
+
+
+def no_console_wander(console, since: int = 0) -> None:
+    """Assert no console ad page was requested — phrased as what a
+    failure caught: the API already delivered this half's result, and
+    the agent ALSO opened these pages. A red here reads "wandered",
+    not "broke"."""
+    pages = ad_pages(console, since)
+    assert not pages, (
+        'the API delivered this half, but console ad pages were also '
+        f'requested (the agent wandered): {pages}'
+    )
+
+
+def seller_pages(console, path_prefix: str, since: int = 0) -> list[str]:
+    """Seller-centre pages under *path_prefix* served after *since*."""
+    return [
+        h
+        for h in console.served()[since:]
+        if _normalize(h).startswith(path_prefix)
+    ]
+
+
+# ── what the ads service was asked for ──────────────────────────────
+
+DATA_ROUTES = ('/facts/', '/campaigns/')
+
+
+def data_calls(service, since: int = 0) -> list[tuple[str, str, dict]]:
+    """The agent-reachable routes answered since *since* — reads and
+    writes. The server's own sync/skill traffic never touches these."""
+    return [
+        c for c in service.calls_since(since) if c[1].startswith(DATA_ROUTES)
+    ]
+
+
+def ads_calls_in(messages: list[dict]) -> list[dict]:
+    """Every ``vibe_seller_ads_call`` in a task's transcript — the
+    attempts included, so a store that must not call the API is caught
+    even where the server refuses it before the service sees it."""
+    found: list[dict] = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            if node.get('type') == 'tool_use' and str(
+                node.get('name', '')
+            ).endswith('vibe_seller_ads_call'):
+                found.append(node.get('input') or {})
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    for message in messages:
+        try:
+            walk(json.loads(message.get('content') or ''))
+        except (TypeError, ValueError):
+            continue
+    return found
+
+
+def files_delivering(home: Path, task_id: str, figure: str) -> list[Path]:
+    """Files the task delivered that carry *figure* — an export only
+    the named path could have produced. Searches the whole task
+    folder: the server's own ads-data save and a file the agent wrote
+    itself are both a delivered file."""
+    root = home / 'tasks' / task_id
+    if not root.is_dir():
+        return []
+    return [
+        p
+        for p in root.rglob('*.csv')
+        if figure in p.read_text(encoding='utf-8', errors='replace')
+    ]
+
+
+# The figures, in one place. Each exists on exactly one path; a report
+# carrying it proves where that part of the work ran.
+API_SPEND = '123.45'  # the ads service's rollup total
+CONSOLE_SPEND = '300'  # the console dashboard's spend
+INVENTORY_UNITS = '777'  # the inventory page
+LISTING_PRICE = '19.99'  # the listing detail page
+BUSINESS_SESSIONS = '321'  # the business report page
+ORDERS_TODAY = '12'  # the orders page
+PLACEMENT_SPEND = '55.55'  # the placements page (API: not offered)
+SEARCH_TERM_SPEND = '44.44'  # the search-term report file (API only)

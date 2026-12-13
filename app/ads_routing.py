@@ -1,9 +1,14 @@
 """Which ads skill a task gets.
 
-A store bound to an ads service does its advertising over an API; an
-unbound one still drives the seller console in a browser. The two need
-different instructions, and shipping both into one task would let an
-agent pick — so the choice is made here, from the store's binding state,
+A store bound to an ads service works its ads over an API by default;
+an unbound one drives the seller console in a browser. The routing
+sets that DEFAULT — it is not a ban. A bound store still uses the
+browser for ad work the API cannot do, and for everything in its task
+that is not advertising; what the notes below add is the reason the API
+comes first (faster, exact, no console pages to break), so an agent
+hears a default it can explain rather than a wall. Shipping both
+skills into one task would leave the choice of path to the agent
+mid-run, so the default is fixed here, from the store's binding state,
 before the agent sees anything.
 
 Both skills are copied only when a task genuinely spans both kinds of
@@ -131,9 +136,10 @@ def refusal(skill: str, *, storeless: bool = False) -> str:
             'skill: its advertising is worked in the seller console.'
         )
     return (
-        f'`{skill}` drives the seller console in a browser, and this '
-        f"task's store is authorized with the ads service. Use the "
-        f'`{API_SKILL}` skill and the `vibe_seller_ads_call` tool instead.'
+        f'`{skill}` is the console manual for stores without the ads '
+        f"service; this store's ad work goes through `{API_SKILL}` and "
+        '`vibe_seller_ads_call`. When the console itself is needed, use '
+        '`browser-harness`.'
     )
 
 
@@ -192,16 +198,19 @@ def label(authorized: bool) -> str:
 ORCHESTRATOR_NOTE = (
     'Ads API: stores marked `ads: API` are authorized with the ads service '
     '— their ad data and changes go through the `vibe_seller_ads_call` tool '
-    f'(the `{API_SKILL}` skill), never a browser. The API refuses every '
-    'other store; those work advertising the way they always have. Each '
-    "store's own task is told whether it is authorized, so a plan or "
-    'sub-task for ad work says WHAT to get (e.g. spend and ad sales for the '
-    'last 30 days) and leaves HOW to the store.'
+    f'(the `{API_SKILL}` skill), usually the best path even when a request '
+    'names the ad console: the same result, faster and exact. Everything '
+    'in a request that is not advertising uses the tools it always did, '
+    'and a request that spans both is split rather than sent down one '
+    'path. The API refuses every other store; those work advertising the '
+    "way they always have. Each store's own task is told whether it is "
+    'authorized, so a plan or sub-task for ad work says WHAT to get (e.g. '
+    'spend and ad sales for the last 30 days) and leaves HOW to the store.'
 )
 
 
 def store_note(authorized: bool) -> str:
-    """The one line a store task gets about the ads API.
+    """The note a store task gets about the ads API.
 
     An unbound store hears a fact, not a procedure: which skill fits its
     advertising is its own task's call, as it was before any store was
@@ -209,10 +218,18 @@ def store_note(authorized: bool) -> str:
     """
     if authorized:
         return (
-            'Ads API: this store is authorized with the ads service. Do its '
-            f'Amazon ad work through the `{API_SKILL}` skill and the '
-            '`vibe_seller_ads_call` tool, not a browser — even where the '
-            'task or its plan mentions the ad console.'
+            'Ads API: this store is authorized with the ads service, so '
+            f'its Amazon ad work goes through the `{API_SKILL}` skill and '
+            'the `vibe_seller_ads_call` tool — usually the best path: '
+            'faster and exact, with no console pages to depend on. A task '
+            'or plan that mentions the ad console usually wants the '
+            'result, not the clicks: "open the console and show / export '
+            '/ change X" asks for X, and the API gets it. The console '
+            'itself is the point only when the user says so — they want '
+            'to see the page, or still want it after being told the API '
+            'did it. Other work in the task uses whatever tool suits it. '
+            "Changes need the user's yes, and the user should be able to "
+            'tell how you got each result.'
         )
     return (
         'Ads API: this store is not authorized with the ads service, so '
