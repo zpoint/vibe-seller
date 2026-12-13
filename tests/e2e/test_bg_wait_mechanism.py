@@ -22,6 +22,7 @@ release e2e pass, on the models the repo's ``E2E_PROVIDER_MAP`` names.
 
 from __future__ import annotations
 
+import calendar
 import json
 import math
 import os
@@ -494,7 +495,13 @@ def _assistant_turns(records: list[dict]) -> list[dict]:
 
 
 def _ts(d: dict) -> float:
-    return time.mktime(time.strptime(d['timestamp'][:19], '%Y-%m-%dT%H:%M:%S'))
+    # The transcript writes UTC ISO stamps; parse them as UTC
+    # (timegm), never as local time — a log-clock timestamp parsed
+    # with mktime is in local time, and mixing the two shifts every
+    # comparison by the machine's UTC offset.
+    return calendar.timegm(
+        time.strptime(d['timestamp'][:19], '%Y-%m-%dT%H:%M:%S')
+    )
 
 
 def _bash_commands(d: dict) -> list[str]:
