@@ -194,13 +194,13 @@ like `STR{project_id}-N{CC}` reuses the same numeric value with
 `STR` prefix and country suffix. Direct URL navigation works for
 most pages; sidebar only for Support/Help.
 
-> ⚠️ **Two different country mechanisms — do not assume one from the
-> other.** Portals whose path carries `/en-{cc}/` (Ad Manager, FBN) are
+> ⚠️ Two different country mechanisms — do not assume one from the
+> other. Portals whose path carries `/en-{cc}/` (Ad Manager, FBN) are
 > country-scoped **by URL**: navigate and you are in that country.
 > Portals whose path is only `/en/` (**My Catalog, Imports, Exports,
 > Sales, Transaction View, Vantage**) are scoped by a **sidebar store
 > switcher** that persists across sessions — the URL is identical for
-> every country, so a page can silently show a DIFFERENT market than the
+> every country, so a page can silently show a different market than the
 > one you were just working in.
 >
 > **Read the flag before trusting any `/en/` page**, and say which
@@ -328,7 +328,7 @@ the `code=` param you need** for each row's detail page — collect
 
 > **One page per `browser-use` invocation.** The store wrapper kills any
 > single invocation at **120 s** and counts it as a wedge strike (see
-> browser-harness § "Budget every invocation"). A render poll can burn
+> browser-harness § "Budget each invocation"). A render poll can burn
 > ~45 s on one page, so three pages in one heredoc overruns the limit and
 > gets read as a broken browser. Loop pages in the **shell**, one
 > invocation each, appending to a file.
@@ -423,20 +423,19 @@ PY
   store has a bound email account matching the Noon login email,
   fetch the OTP yourself (Case A). Only ask when no binding applies.
 - **Project ID is required** in the URL: `?project=PRJ{project_id}`.
-- **Country switching varies by page** — portals whose path carries
-  `/en-{cc}/` (Ad Manager, FBN) are country-scoped by URL; the `/en/`
-  portals (Catalog, Sales, Transaction View, Vantage) are scoped by the
-  sidebar store switcher — read the flag (§ 2).
-- **Save changes before navigating** — warning modal can silently
-  lose data if you click Discard.
+- **Country switching varies by page** — the two mechanisms and the
+  read-the-flag rule are § 2's callout.
+- **Save changes before navigating** — § 4's warning-modal rule.
 - **`fill_input(sel, text)` vs `type_text(text)`.** `fill_input`
   targets an element by CSS selector and sets its value; `type_text`
   types into whatever is currently focused. They are not
   interchangeable — pick `fill_input` when you have a selector, and
-  `type_text` (usually after a click/focus) when you don't.
-- **`AskUserQuestion` needs 2+ options** — a single-option call
-  fails schema validation; always give at least a confirm and a
-  "didn't work" option.
+  `type_text` (usually after a click/focus) when you don't — except
+  non-Latin text (Arabic), where `fill_input`'s per-character key
+  events cannot map the glyphs and `type_text` is the working call
+  (see `noon-listing` click-wizard § 3).
+- **`AskUserQuestion` needs 2+ options** — § 2.1's handoff shows the
+  shape.
 - **Captures → your task directory (CWD).** Per-run live data stays in the task
   directory, never under `knowledge/`.
 

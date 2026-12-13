@@ -24,8 +24,8 @@ printing and per-SKU fee reports for noon's fulfilment service.
   country × service month, each opened and checked against its filename
   (`country_code`, `service_month`), and `scripts/check_fee_rows.py` has
   classified any empty ones. An empty monthly-storage file means the
-  month is not published yet — report it as pending, not as a figure, and
-  don't regenerate it (a retry returns the same empty file).
+  month is not published yet — report it as pending, not as a figure
+  (§ 1's empty-file note owns the don't-regenerate part).
 - **Reconciliation:** `references/fee-reports.md` § 4 closes — the four
   reports for service month M−1 × (1 + VAT) equal month M's Transaction
   View `balance_transfer`.
@@ -180,21 +180,16 @@ these four — **RTV Report - Shipments / RTV Report - Requests**
 FBN Inventory Detail Report** — each row with its parameters
 (Country, date window) and a per-row **Download**.
 
-Four things that will bite you, each covered in the reference:
+Four things that will bite you — headlines only, the detail is the
+reference's:
 
-1. **No country field in the modal** — country comes from the
-   `en-{cc}` URL segment. The report *list* is project-wide, so you
-   only switch URL to generate, not to download.
-2. **Downloads are named by report type only** (no country, no month) —
-   rename each file as it arrives (`monthly_storage_<cc>_<YYYY-MM>.csv`,
-   lowercase country code) or SA/AE overwrite each other.
-3. **`charged_amount` is ex-VAT and the settlement lags by one month** —
-   month M's settlement is service month M−1, grossed up by VAT
-   (SA 15% / AE 5%).
-4. **RTV Removal has no `sku`** — join `barcode` → the storage reports'
-   `pbarcode` → `sku`. And FBN/ads SKUs are noon-internal
-   (`Z…Z-<n>`), NOT the seller codes in the Transaction View's
-   `Partner SKUs`; that export's `SKUs` column is the bridge.
+1. **No country field in the modal** — country comes from the `en-{cc}`
+   URL segment, and the report *list* is project-wide.
+2. **Downloads are named by report type only** — rename each file as it
+   arrives or SA/AE overwrite each other (the naming pattern is § 1).
+3. **`charged_amount` is ex-VAT and the settlement lags by one month.**
+4. **RTV Removal has no `sku`** — the barcode → `pbarcode` join and the
+   noon-internal SKU keyspace are § 5's first topic.
 
 Read `references/fee-reports.md` before generating or downloading
 anything here — it has the generation flow, the download/rename pattern,
@@ -205,9 +200,9 @@ reconciliation formula and the join keys.
 
 - **"Agree & Proceed" on an ASN commits inbound quota** — only when the
   user intends to ship.
-- **A country can be missing a fee report entirely.** Reconcile (see
-  the reference § 4); if the sum doesn't close, generate the missing
-  report rather than assuming rounding.
+- **A country can be missing a fee report entirely** — reconcile (the
+  reference § 4) and generate what is missing rather than assuming
+  rounding.
 
 ## See also
 
