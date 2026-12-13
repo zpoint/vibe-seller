@@ -67,15 +67,21 @@ WAIT_FOR_BACKGROUND = (
     'arrives between your tool calls, so keep working on anything else '
     'left to do, and never spend a model call every few seconds '
     'checking on it. A subagent needs no wait of yours — its return IS '
-    'the wait; never poll one. When nothing else is left, wait in a way '
-    f'that brings you back about every {HEARTBEAT_TIMEOUT_MS // 1000} '
-    'seconds, or the moment the work finishes, whichever comes first — '
-    'however you best arrange that with the tools you have. Each time '
-    'you come back, you know what this work should be producing: look '
-    'at whatever evidence fits it (its output files, its log, the page, '
-    'the process) and judge whether it is genuinely moving forward. If '
-    "it isn't, or a notice you expected never came, step in — restart "
-    'the work, fix it, or take it over yourself.'
+    'the wait; never poll one. When nothing else is left, settle into '
+    'ONE wait that brings you back about every '
+    f'{HEARTBEAT_TIMEOUT_MS // 1000} seconds — or the moment the work '
+    'finishes, whichever comes first — and no oftener: every return '
+    'costs a model call, so do not peek between returns and do not '
+    'stack watchers on the same work — one thing watching is one '
+    'thing waking you. However you best arrange that with the tools '
+    'you have. Each time you come back, you know what this work '
+    'should be producing: look at whatever evidence fits it (its '
+    'output files, its log, the page, the process) and judge whether '
+    "it is genuinely moving forward. If it isn't, or a notice you "
+    'expected never came, step in — restart the work, fix it, or '
+    'take it over yourself. On each return, say briefly how it is '
+    'going and go back to waiting — save the full account for when '
+    'the work is done.'
 )
 
 _SLEEP_INVOCATION = re.compile(
