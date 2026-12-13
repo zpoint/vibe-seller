@@ -653,12 +653,19 @@ def test_normal_long_job_completes_within_call_bound(stack):
     # holds the message until the call returns — the CLI queues
     # mid-turn input — which is exactly the blocking this bounds.)
     records = _parse_transcript(_session_jsonl(task_id))
+
+    def _text_of(d):
+        c = d.get('message', {}).get('content')
+        if isinstance(c, str):
+            return c
+        if isinstance(c, list):
+            return ' '.join(x.get('text', '') for x in c if isinstance(x, dict))
+        return ''
+
     delivered = [
         _ts(d)
         for d in records
-        if d.get('type') == 'queue-operation'
-        and d.get('operation') == 'remove'
-        and FOLLOW_UP[:10] in (d.get('content') or '')
+        if d.get('type') == 'user' and FOLLOW_UP[:10] in _text_of(d)
     ]
     assert delivered, 'the mid-wait message never reached the agent'
     latency = min(delivered) - follow_up_at
