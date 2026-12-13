@@ -5,7 +5,7 @@ are defined once in [`data-contract.md`](data-contract.md); this page
 says how to produce them. Load other references only when a step points
 to them.
 
-## Cheat sheet
+## Quick reference
 
 Everything an audit owes, on one screen — the full procedure below
 explains each part. All files live in the TASK dir (your CWD), are
@@ -86,17 +86,21 @@ doesn't span your window.
 
 Get the full list for each owed marketplace before drilling anything.
 
-**The console's own totals line settles how much there is.** The
-`Live N / All N` chip, the grid's `aria-rowcount`, the dashboard
-summary — that is the account's count as the console itself states it.
-Follow the console's own pagination (the "Load more" link, the next
-page) until the rows you have reach that number, and stop there. Do
-not probe for more: endpoints the console never showed you
-(`?page=3` past the last page, `?status=paused`, a JSON `/api/…`
-variant) are not coverage, and a page that answers 200 with an empty
-or repeated table has sent audits chasing campaigns that do not exist.
-When your count disagrees with the totals line, re-read the list you
-already have — its filters and its search box — before anything else.
+**The console's own ALL count settles how much there is.** An audit
+owes every campaign — paused and archived ones included — so the
+number to reach is the `All N` of the `Live N / All N` chip, or the
+grid's `aria-rowcount` with no status filter applied; a `Live N` alone
+is a filtered view that under-counts what you owe. Follow the
+console's own pagination (the "Load more" link, the next page) until
+the rows you have reach the ALL count, and stop there. Do not probe
+for more: endpoints the console never showed you (`?page=3` past the
+last page, `?status=paused`, a JSON `/api/…` variant) are not
+coverage, and a page that answers 200 with an empty or repeated table
+has sent audits chasing campaigns that do not exist. When your count
+disagrees with the totals line, re-read the list you already have with
+its filters cleared — the campaign-search box and the status filter,
+exactly how in [`mechanics-reading.md`](mechanics-reading.md) §1 —
+before anything else.
 
 **Amazon.** Open Campaign Manager through the in-page menu. Clear the
 campaign-search box with a real click on its ✕ and clear the status
@@ -263,7 +267,7 @@ An `investigate` task writes no `CHANGES.tsv` rows other than `hold`.
 
 Write `AD_AUDIT_<YYYY-MM-DD>.md` in the task dir, for the person
 ([`output-spec.md`](output-spec.md) § The report). Check the TSVs in
-one round — the cheat sheet's `ads_tsv.py validate` — then call
+one round — the quick reference's `ads_tsv.py validate` — then call
 `vibe_seller_set_task_result(result_file="./AD_AUDIT_<date>.md")` — the
 file, not a summary.
 

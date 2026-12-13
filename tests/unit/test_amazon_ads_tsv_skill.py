@@ -866,3 +866,61 @@ def test_the_cli_summary_and_exit_codes(tmp_path, capsys, monkeypatch):
     rc = ads_tsv.main(['summary'])
     assert rc == 1
     assert 'missing: TARGETS.tsv' in capsys.readouterr().out
+
+
+# ── the quick reference's header block cannot drift from the server ─
+#
+# audit-quickref.md prints the five TSV headers on one screen so an
+# audit reads them once. Those lines restate the contract the server
+# reads (app/ai/stop_gates/ad_tables) — a column added or renamed on
+# one side and not the other would make the doc teach every audit the
+# wrong shape. This parses the block out of the markdown and pins each
+# line equal to the server's tuples.
+
+_QUICKREF = (
+    Path(__file__).resolve().parents[2]
+    / 'app'
+    / 'skills_v2'
+    / 'amazon-ads'
+    / 'references'
+    / 'audit-quickref.md'
+)
+
+
+def _quickref_headers() -> dict[str, list[str]]:
+    """{table name: columns} from the quick reference's code block."""
+    text = _QUICKREF.read_text(encoding='utf-8')
+    block = text.split('## Quick reference', 1)[1].split('```', 2)[1]
+    out: dict[str, list[str]] = {}
+    for line in block.strip().splitlines():
+        name, _, columns = line.strip().partition(' ')
+        out[name] = columns.split()
+    return out
+
+
+@pytest.mark.parametrize(
+    ('doc_name', 'server_columns'),
+    [
+        ('CAMPAIGNS.tsv', 'CAMPAIGN_COLUMNS'),
+        ('TARGETS.tsv', 'TASK_TARGET_COLUMNS'),
+        ('SEARCH_TERMS.tsv', 'TASK_TERM_COLUMNS'),
+        ('CHANGES.tsv', 'CHANGE_COLUMNS'),
+        ('EXECUTION_LOG.tsv', 'EXECUTION_COLUMNS'),
+    ],
+)
+def test_the_quick_reference_headers_match_the_server(doc_name, server_columns):
+    """Every header line in the doc names exactly the columns the
+    server reads — same names, same order, nothing extra or missing."""
+    headers = _quickref_headers()
+    assert doc_name in headers, sorted(headers)
+    assert headers[doc_name] == list(getattr(ad_tables, server_columns))
+
+
+def test_the_quick_reference_covers_exactly_the_five_tables():
+    assert sorted(_quickref_headers()) == sorted([
+        'CAMPAIGNS.tsv',
+        'TARGETS.tsv',
+        'SEARCH_TERMS.tsv',
+        'CHANGES.tsv',
+        'EXECUTION_LOG.tsv',
+    ])

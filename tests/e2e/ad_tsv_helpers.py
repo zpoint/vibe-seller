@@ -32,6 +32,7 @@ from tests.e2e.fake_ads_console import (
     CAMPAIGN_A_NAME,
     CAMPAIGN_C as _C,
     CAMPAIGN_C_NAME as _C_NAME,
+    serve,
 )
 
 # The prior audit the seed writes: its window, and what it proposed
@@ -364,3 +365,65 @@ def create_audit_task(
         api_client, title, store_id=store_id, description=description
     )
     return task['id']
+
+
+# ── the summary modules' owned-server fixtures ─────────────────────
+#
+# Both summary modules (the CI one and the local-only one) run their
+# scenarios against a server the module owns: scenario 5 plants a bug
+# in the shared skill tree of the server's home and triggers the
+# global catalog sync — both server-global, so neither may touch a
+# server anyone else uses. The state lives HERE (not in app.config)
+# because the owned home is created at runtime.
+
+import pytest  # noqa: E402
+
+from tests.e2e.own_server import owned_agent_stack  # noqa: E402
+
+OWNED_BASE_URL = ''
+OWNED_HOME: Path = Path()
+
+
+@pytest.fixture(scope='module')
+def own_summary_stack():
+    """One server THIS module owns, for the summary scenarios."""
+    global OWNED_BASE_URL, OWNED_HOME
+    with owned_agent_stack() as server:
+        OWNED_BASE_URL = server.base_url
+        OWNED_HOME = server.home
+        yield server
+
+
+@pytest.fixture(scope='module')
+def summary_api_client(own_summary_stack) -> httpx.Client:
+    client = httpx.Client(timeout=30)
+    e2e_helpers.login_client(client, OWNED_BASE_URL)
+    yield client
+    client.close()
+
+
+@pytest.fixture
+def paged_console():
+    """The enumeration pair console, fresh per test."""
+    server = serve(paged=True)
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+def summary_task_dir(task_id: str) -> Path:
+    return OWNED_HOME / 'tasks' / task_id
+
+
+def store_notes(store: dict) -> Path:
+    return OWNED_HOME / 'stores' / store['slug'] / 'notes.md'
+
+
+def summary_text(task_id: str) -> str:
+    """The summary the audit saved beside its TSVs."""
+    path = summary_task_dir(task_id) / 'SUMMARY.txt'
+    assert path.is_file(), (
+        f'the summary was not saved beside the TSVs (expected '
+        f'{path.name} in the task dir)'
+    )
+    return path.read_text(encoding='utf-8')

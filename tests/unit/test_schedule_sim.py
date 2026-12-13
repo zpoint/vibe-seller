@@ -74,6 +74,14 @@ MEASURED: dict[str, tuple[int, int]] = {
         201,
     ),
     'test_an_approved_change_is_applied_exactly': (142, 176),
+    # The summary scenarios (local side server, MiniMax): the two
+    # follow-up ones span two agent turns.
+    'test_a_missing_margin_is_assumed_and_said': (117, 179),
+    'test_a_user_set_threshold_moves_the_numbers_and_is_traceable': (
+        200,
+        432,
+    ),
+    'test_a_margin_follow_up_lands_in_notes_and_recomputes': (169, 340),
     'test_profile_switch_preserves_context_via_history_file': (197, 45),
     'test_profile_switch_retry': (0, 51),
     'test_question_answer_completes': (359, 178),
@@ -105,6 +113,9 @@ RECORDED_MARKERS = {
     'test_question_answer_completes',
     'test_an_audit_enumerates_every_campaign_and_changes_nothing',
     'test_an_approved_change_is_applied_exactly',
+    'test_a_missing_margin_is_assumed_and_said',
+    'test_a_user_set_threshold_moves_the_numbers_and_is_traceable',
+    'test_a_margin_follow_up_lands_in_notes_and_recomputes',
     'test_task_installs_directory',
     'test_url_install_lists_as_imported',
     'test_first_catalog_sync_after_upgrade_tidies_without_losing_knowledge',
