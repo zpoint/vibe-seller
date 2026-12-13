@@ -42,10 +42,10 @@ MEASURED: dict[str, tuple[int, int]] = {
     'test_different_stores_fully_independent': (0, 2),
     'test_each_store_reads_its_ads_its_own_way': (608, 496),
     'test_full_pipeline_completes': (0, 4),
-    # The plan-B knowledge e2e (PR #419) — measured on the CI
-    # providers' gateways from LOCAL runs (DeepSeek, MiniMax), not CI
-    # observations; the budget they produced was raised to 50 min by
-    # the owner on that evidence.
+    # The plan-B knowledge e2e (PR #419) — measured from LOCAL runs
+    # on the gateways of the providers the CI variable then named,
+    # not CI observations; the budget they produced was raised to
+    # 50 min by the owner on that evidence.
     'test_first_catalog_sync_after_upgrade_tidies_without_losing_knowledge': (
         195,
         440,
@@ -55,8 +55,9 @@ MEASURED: dict[str, tuple[int, int]] = {
         204,
     ),
     'test_one_sync_tidies_both_case_stores_to_the_design': (271, 171),
-    # The content-based tidy e2e — measured from LOCAL runs on the CI
-    # providers' gateways (DeepSeek 161-202s, MiniMax 285-701s).
+    # The content-based tidy e2e — measured from LOCAL runs on the
+    # gateways of the providers the CI variable then named
+    # (161-202s / 285-701s).
     'test_one_tidy_sorts_a_half_messy_install_by_what_each_passage_says': (
         190,
         330,

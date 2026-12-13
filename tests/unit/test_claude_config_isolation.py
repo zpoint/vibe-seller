@@ -52,8 +52,8 @@ class TestSettingSources:
         assert setting_sources_flags('default') == []
 
     def test_non_default_drops_the_user_source(self):
-        assert not uses_user_settings('deepseek')
-        assert setting_sources_flags('deepseek') == [
+        assert not uses_user_settings('test-profile')
+        assert setting_sources_flags('test-profile') == [
             '--setting-sources',
             'project,local',
         ]
@@ -278,7 +278,7 @@ class TestTaskLaunch:
         self, monkeypatch, tmp_path, claude_home
     ):
         argv = _patch_launch(monkeypatch, tmp_path, claude_home, False)
-        await _start('deepseek', tmp_path)
+        await _start('test-profile', tmp_path)
 
         assert _flag_value(argv, '--setting-sources') == 'project,local'
         payload = json.loads(
@@ -312,7 +312,7 @@ class TestTaskLaunch:
         self, monkeypatch, tmp_path, claude_home
     ):
         argv = _patch_launch(monkeypatch, tmp_path, claude_home, True)
-        await _start('deepseek', tmp_path)
+        await _start('test-profile', tmp_path)
 
         assert '--strict-mcp-config' not in argv
         configs = _mcp_configs(argv)
@@ -324,7 +324,7 @@ class TestTaskLaunch:
         self, monkeypatch, tmp_path, claude_home
     ):
         argv = _patch_launch(monkeypatch, tmp_path, claude_home, False)
-        await _start('deepseek', tmp_path)
+        await _start('test-profile', tmp_path)
 
         for cfg in _mcp_configs(argv):
             assert 'marker' not in Path(cfg).read_text(encoding='utf-8')
@@ -343,7 +343,7 @@ class TestTaskLaunch:
     ):
         (claude_home / '.claude.json').write_text('{oops', encoding='utf-8')
         argv = _patch_launch(monkeypatch, tmp_path, claude_home, True)
-        await _start('deepseek', tmp_path)
+        await _start('test-profile', tmp_path)
         assert argv, 'the agent must still spawn'
         assert _mcp_configs(argv) == []
 
@@ -362,7 +362,7 @@ class TestTaskLaunch:
         )
 
         argv = _patch_launch(monkeypatch, tmp_path, claude_home, False)
-        await _start('deepseek', tmp_path)
+        await _start('test-profile', tmp_path)
         payload = json.loads(
             Path(_flag_value(argv, '--settings')).read_text(encoding='utf-8')
         )
@@ -380,7 +380,7 @@ class TestTaskLaunch:
 
 
 class TestAssistantLaunch:
-    @pytest.mark.parametrize('profile_id', ['default', 'deepseek'])
+    @pytest.mark.parametrize('profile_id', ['default', 'test-profile'])
     async def test_assistant_follows_the_same_contract(
         self, monkeypatch, tmp_path, claude_home, profile_id
     ):

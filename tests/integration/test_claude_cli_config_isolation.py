@@ -286,7 +286,7 @@ def test_non_default_profile_ignores_cc_switch_and_user_memory(
         ANTHROPIC_AUTH_TOKEN='profile-token',
         ANTHROPIC_MODEL='profile-model',
     )
-    _run(machine, 'deepseek', env, load_global=False)
+    _run(machine, 'test-profile', env, load_global=False)
 
     assert _messages(endpoints['cc_switch']) == []
     sent = _messages(endpoints['profile'])
@@ -313,7 +313,7 @@ def test_global_mcp_toggle_with_the_user_source_off(
         ANTHROPIC_AUTH_TOKEN='profile-token',
         ANTHROPIC_MODEL='profile-model',
     )
-    _run(machine, 'deepseek', env, load_global=load_global)
+    _run(machine, 'test-profile', env, load_global=load_global)
 
     sent = _messages(endpoints['profile'])
     tools = {t.get('name') for b in sent for t in b.get('tools') or []}

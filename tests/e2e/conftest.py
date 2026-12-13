@@ -243,7 +243,7 @@ def _setup_worker_profile():
     """Assign each xdist worker a provider profile ON THE SHARED SERVER.
 
     Controlled by E2E_PROVIDER_MAP env var (comma-separated
-    provider names, one per worker).  Example: kimi,kimi,minimax
+    provider names, one per worker).  Example: <providerA>,<providerA>,<providerB>
 
     Spreads rate-limit load across providers so parallel workers
     don't all hammer the same API. The profile itself — its env, its

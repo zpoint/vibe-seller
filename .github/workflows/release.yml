@@ -495,6 +495,50 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Which LLM provider the smoke below runs on is repository
+      # configuration, never code: the E2E_SMOKE_PROVIDER variable
+      # names the preset, and these two steps carry exactly that
+      # provider's secrets through generic slots
+      # (scripts/llm_provider_env.sh is the single implementation; no
+      # provider name exists in YAML).
+      - name: Resolve the LLM providers from the repo variable
+        id: llm_providers
+        shell: bash
+        env:
+          E2E_PROVIDER_MAP: ${{ vars.E2E_SMOKE_PROVIDER }}
+        # An assignment (not ``echo "$( ... )"``, which would swallow
+        # the script's exit code): under the runner's ``bash -e`` a
+        # resolve failure — unset variable, malformed name — fails
+        # this step with its ``::error::``.
+        run: |
+          slots=$(bash scripts/llm_provider_env.sh resolve \
+            E2E_SMOKE_PROVIDER "$E2E_PROVIDER_MAP")
+          echo "slots=$slots" >> "$GITHUB_OUTPUT"
+
+      - name: Pass the named providers' secrets to the job
+        shell: bash
+        env:
+          E2E_PROVIDER_MAP: ${{ vars.E2E_SMOKE_PROVIDER }}
+          LLM_SLOT0_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[0])] }}
+          LLM_SLOT0_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[0])] }}
+          LLM_SLOT0_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[0])] }}
+          LLM_SLOT1_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[1])] }}
+          LLM_SLOT1_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[1])] }}
+          LLM_SLOT1_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[1])] }}
+          LLM_SLOT2_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[2])] }}
+          LLM_SLOT2_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[2])] }}
+          LLM_SLOT2_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[2])] }}
+          LLM_SLOT3_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[3])] }}
+          LLM_SLOT3_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[3])] }}
+          LLM_SLOT3_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[3])] }}
+          LLM_SLOT4_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[4])] }}
+          LLM_SLOT4_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[4])] }}
+          LLM_SLOT4_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[4])] }}
+          LLM_SLOT5_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[5])] }}
+          LLM_SLOT5_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[5])] }}
+          LLM_SLOT5_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[5])] }}
+        run: bash scripts/llm_provider_env.sh export "$E2E_PROVIDER_MAP"
+
       # wait_for_index.sh asks uv itself to resolve the version before it
       # lets the install run (a page that lists the wheel is not proof
       # the edge uv reaches does).
@@ -543,31 +587,13 @@ jobs:
       - name: Run agent smoke against installed daemon
         env:
           E2E_BASE_URL: http://127.0.0.1:7777
-          # One provider, a repo variable (see docs/testing.md).
+          # One provider, a repo variable (see docs/testing.md); its
+          # secrets were passed by the llm_providers steps above.
           E2E_PROVIDER_MAP: ${{ vars.E2E_SMOKE_PROVIDER }}
-          MINIMAX_API_KEY: ${{ secrets.MINIMAX_API_KEY }}
-          MINIMAX_BASE_URL: ${{ secrets.MINIMAX_BASE_URL }}
-          MINIMAX_MODEL: ${{ secrets.MINIMAX_MODEL }}
-          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
-          DEEPSEEK_MODEL: ${{ secrets.DEEPSEEK_MODEL }}
-          KIMI_API_KEY: ${{ secrets.KIMI_API_KEY }}
-          KIMI_BASE_URL: ${{ secrets.KIMI_BASE_URL }}
-          KIMI_MODEL: ${{ secrets.KIMI_MODEL }}
-          GLM_API_KEY: ${{ secrets.GLM_API_KEY }}
-          GLM_BASE_URL: ${{ secrets.GLM_BASE_URL }}
-          GLM_MODEL: ${{ secrets.GLM_MODEL }}
-          QWEN_TOKEN_API_KEY: ${{ secrets.QWEN_TOKEN_API_KEY }}
-          QWEN_TOKEN_BASE_URL: ${{ secrets.QWEN_TOKEN_BASE_URL }}
-          QWEN_TOKEN_MODEL: ${{ secrets.QWEN_TOKEN_MODEL }}
           API_TIMEOUT_MS: '3000000'
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
           VIBE_SELLER_TELEMETRY: '0'
         run: |
-          if [ -z "$E2E_PROVIDER_MAP" ]; then
-            echo "::error::repo variable E2E_SMOKE_PROVIDER is not set"
-            exit 1
-          fi
           export PATH="$(uv tool dir)/vibe-seller/bin:$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
           pytest \
             tests/e2e/test_llm_browser.py::TestLLMBrowserAPI::test_agent_reads_homepage \
@@ -594,6 +620,50 @@ jobs:
       SIMPLE_INDEX: https://test.pypi.org/simple/vibe-seller/
     steps:
       - uses: actions/checkout@v4
+
+      # Which LLM provider the smoke below runs on is repository
+      # configuration, never code: the E2E_SMOKE_PROVIDER variable
+      # names the preset, and these two steps carry exactly that
+      # provider's secrets through generic slots
+      # (scripts/llm_provider_env.sh is the single implementation; no
+      # provider name exists in YAML).
+      - name: Resolve the LLM providers from the repo variable
+        id: llm_providers
+        shell: bash
+        env:
+          E2E_PROVIDER_MAP: ${{ vars.E2E_SMOKE_PROVIDER }}
+        # An assignment (not ``echo "$( ... )"``, which would swallow
+        # the script's exit code): under the runner's ``bash -e`` a
+        # resolve failure — unset variable, malformed name — fails
+        # this step with its ``::error::``.
+        run: |
+          slots=$(bash scripts/llm_provider_env.sh resolve \
+            E2E_SMOKE_PROVIDER "$E2E_PROVIDER_MAP")
+          echo "slots=$slots" >> "$GITHUB_OUTPUT"
+
+      - name: Pass the named providers' secrets to the job
+        shell: bash
+        env:
+          E2E_PROVIDER_MAP: ${{ vars.E2E_SMOKE_PROVIDER }}
+          LLM_SLOT0_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[0])] }}
+          LLM_SLOT0_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[0])] }}
+          LLM_SLOT0_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[0])] }}
+          LLM_SLOT1_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[1])] }}
+          LLM_SLOT1_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[1])] }}
+          LLM_SLOT1_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[1])] }}
+          LLM_SLOT2_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[2])] }}
+          LLM_SLOT2_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[2])] }}
+          LLM_SLOT2_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[2])] }}
+          LLM_SLOT3_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[3])] }}
+          LLM_SLOT3_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[3])] }}
+          LLM_SLOT3_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[3])] }}
+          LLM_SLOT4_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[4])] }}
+          LLM_SLOT4_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[4])] }}
+          LLM_SLOT4_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[4])] }}
+          LLM_SLOT5_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[5])] }}
+          LLM_SLOT5_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[5])] }}
+          LLM_SLOT5_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[5])] }}
+        run: bash scripts/llm_provider_env.sh export "$E2E_PROVIDER_MAP"
 
       # wait_for_index.sh asks uv itself to resolve the version before it
       # lets the install run (a page that lists the wheel is not proof
@@ -679,6 +749,50 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Which LLM provider the smoke below runs on is repository
+      # configuration, never code: the E2E_SMOKE_PROVIDER variable
+      # names the preset, and these two steps carry exactly that
+      # provider's secrets through generic slots
+      # (scripts/llm_provider_env.sh is the single implementation; no
+      # provider name exists in YAML).
+      - name: Resolve the LLM providers from the repo variable
+        id: llm_providers
+        shell: bash
+        env:
+          E2E_PROVIDER_MAP: ${{ vars.E2E_SMOKE_PROVIDER }}
+        # An assignment (not ``echo "$( ... )"``, which would swallow
+        # the script's exit code): under the runner's ``bash -e`` a
+        # resolve failure — unset variable, malformed name — fails
+        # this step with its ``::error::``.
+        run: |
+          slots=$(bash scripts/llm_provider_env.sh resolve \
+            E2E_SMOKE_PROVIDER "$E2E_PROVIDER_MAP")
+          echo "slots=$slots" >> "$GITHUB_OUTPUT"
+
+      - name: Pass the named providers' secrets to the job
+        shell: bash
+        env:
+          E2E_PROVIDER_MAP: ${{ vars.E2E_SMOKE_PROVIDER }}
+          LLM_SLOT0_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[0])] }}
+          LLM_SLOT0_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[0])] }}
+          LLM_SLOT0_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[0])] }}
+          LLM_SLOT1_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[1])] }}
+          LLM_SLOT1_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[1])] }}
+          LLM_SLOT1_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[1])] }}
+          LLM_SLOT2_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[2])] }}
+          LLM_SLOT2_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[2])] }}
+          LLM_SLOT2_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[2])] }}
+          LLM_SLOT3_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[3])] }}
+          LLM_SLOT3_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[3])] }}
+          LLM_SLOT3_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[3])] }}
+          LLM_SLOT4_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[4])] }}
+          LLM_SLOT4_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[4])] }}
+          LLM_SLOT4_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[4])] }}
+          LLM_SLOT5_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[5])] }}
+          LLM_SLOT5_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[5])] }}
+          LLM_SLOT5_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[5])] }}
+        run: bash scripts/llm_provider_env.sh export "$E2E_PROVIDER_MAP"
+
       # wait_for_index.sh asks uv itself to resolve the version before it
       # lets the install run (a page that lists the wheel is not proof
       # the edge uv reaches does).
@@ -725,31 +839,13 @@ jobs:
       - name: Run agent smoke against installed daemon
         env:
           E2E_BASE_URL: http://127.0.0.1:7777
-          # One provider, a repo variable (see docs/testing.md).
+          # One provider, a repo variable (see docs/testing.md); its
+          # secrets were passed by the llm_providers steps above.
           E2E_PROVIDER_MAP: ${{ vars.E2E_SMOKE_PROVIDER }}
-          MINIMAX_API_KEY: ${{ secrets.MINIMAX_API_KEY }}
-          MINIMAX_BASE_URL: ${{ secrets.MINIMAX_BASE_URL }}
-          MINIMAX_MODEL: ${{ secrets.MINIMAX_MODEL }}
-          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
-          DEEPSEEK_MODEL: ${{ secrets.DEEPSEEK_MODEL }}
-          KIMI_API_KEY: ${{ secrets.KIMI_API_KEY }}
-          KIMI_BASE_URL: ${{ secrets.KIMI_BASE_URL }}
-          KIMI_MODEL: ${{ secrets.KIMI_MODEL }}
-          GLM_API_KEY: ${{ secrets.GLM_API_KEY }}
-          GLM_BASE_URL: ${{ secrets.GLM_BASE_URL }}
-          GLM_MODEL: ${{ secrets.GLM_MODEL }}
-          QWEN_TOKEN_API_KEY: ${{ secrets.QWEN_TOKEN_API_KEY }}
-          QWEN_TOKEN_BASE_URL: ${{ secrets.QWEN_TOKEN_BASE_URL }}
-          QWEN_TOKEN_MODEL: ${{ secrets.QWEN_TOKEN_MODEL }}
           API_TIMEOUT_MS: '3000000'
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
           VIBE_SELLER_TELEMETRY: '0'
         run: |
-          if [ -z "$E2E_PROVIDER_MAP" ]; then
-            echo "::error::repo variable E2E_SMOKE_PROVIDER is not set"
-            exit 1
-          fi
           export PATH="$(uv tool dir)/vibe-seller/bin:$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
           pytest \
             tests/e2e/test_llm_browser.py::TestLLMBrowserAPI::test_agent_reads_homepage \

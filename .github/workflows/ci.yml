@@ -548,6 +548,51 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      # Which LLM providers this job may use is repository
+      # configuration, never code: the E2E_PROVIDER_MAP variable names
+      # the presets, and these two steps carry exactly those providers'
+      # secrets through generic slots (scripts/llm_provider_env.sh is
+      # the single implementation; no provider name exists in YAML).
+      # Resolve first so an unset variable fails in seconds, before
+      # the long setup below.
+      - name: Resolve the LLM providers from the repo variable
+        id: llm_providers
+        shell: bash
+        env:
+          E2E_PROVIDER_MAP: ${{ vars.E2E_PROVIDER_MAP }}
+        # An assignment (not ``echo "$( ... )"``, which would swallow
+        # the script's exit code): under the runner's ``bash -e`` a
+        # resolve failure — unset variable, malformed name — fails
+        # this step with its ``::error::``.
+        run: |
+          slots=$(bash scripts/llm_provider_env.sh resolve \
+            E2E_PROVIDER_MAP "$E2E_PROVIDER_MAP")
+          echo "slots=$slots" >> "$GITHUB_OUTPUT"
+
+      - name: Pass the named providers' secrets to the job
+        shell: bash
+        env:
+          E2E_PROVIDER_MAP: ${{ vars.E2E_PROVIDER_MAP }}
+          LLM_SLOT0_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[0])] }}
+          LLM_SLOT0_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[0])] }}
+          LLM_SLOT0_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[0])] }}
+          LLM_SLOT1_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[1])] }}
+          LLM_SLOT1_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[1])] }}
+          LLM_SLOT1_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[1])] }}
+          LLM_SLOT2_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[2])] }}
+          LLM_SLOT2_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[2])] }}
+          LLM_SLOT2_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[2])] }}
+          LLM_SLOT3_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[3])] }}
+          LLM_SLOT3_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[3])] }}
+          LLM_SLOT3_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[3])] }}
+          LLM_SLOT4_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[4])] }}
+          LLM_SLOT4_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[4])] }}
+          LLM_SLOT4_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[4])] }}
+          LLM_SLOT5_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[5])] }}
+          LLM_SLOT5_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[5])] }}
+          LLM_SLOT5_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[5])] }}
+        run: bash scripts/llm_provider_env.sh export "$E2E_PROVIDER_MAP"
+
       - name: Kill leftover server
         run: lsof -ti:7777 | xargs kill -9 2>/dev/null || true
 
@@ -671,33 +716,16 @@ jobs:
         env:
           API_TIMEOUT_MS: 3000000
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: 1
-          MINIMAX_API_KEY: ${{ secrets.MINIMAX_API_KEY }}
-          MINIMAX_BASE_URL: ${{ secrets.MINIMAX_BASE_URL }}
-          MINIMAX_MODEL: ${{ secrets.MINIMAX_MODEL }}
-          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
-          DEEPSEEK_MODEL: ${{ secrets.DEEPSEEK_MODEL }}
-          KIMI_API_KEY: ${{ secrets.KIMI_API_KEY }}
-          KIMI_BASE_URL: ${{ secrets.KIMI_BASE_URL }}
-          KIMI_MODEL: ${{ secrets.KIMI_MODEL }}
-          GLM_API_KEY: ${{ secrets.GLM_API_KEY }}
-          GLM_BASE_URL: ${{ secrets.GLM_BASE_URL }}
-          GLM_MODEL: ${{ secrets.GLM_MODEL }}
-          QWEN_TOKEN_API_KEY: ${{ secrets.QWEN_TOKEN_API_KEY }}
-          QWEN_TOKEN_BASE_URL: ${{ secrets.QWEN_TOKEN_BASE_URL }}
-          QWEN_TOKEN_MODEL: ${{ secrets.QWEN_TOKEN_MODEL }}
           # Which provider each worker runs on — a repo variable, so the
           # mix AND the worker count change without a code change
           # (Settings → Variables): one entry per worker, named after a
-          # preset whose {NAME}_API_KEY / _MODEL secrets are above. The two-model tests (profile switch,
-          # compaction) take the first two DISTINCT entries.
+          # preset whose {NAME}_API_KEY / _MODEL secrets the
+          # llm_providers steps above passed from the same variable.
+          # The two-model tests (profile switch, compaction) take the
+          # first two DISTINCT entries.
           E2E_PROVIDER_MAP: ${{ vars.E2E_PROVIDER_MAP }}
           VIBE_ADS_SERVICE_URL: http://127.0.0.1:7791
         run: |
-          if [ -z "$E2E_PROVIDER_MAP" ]; then
-            echo "::error::repo variable E2E_PROVIDER_MAP is not set"
-            exit 1
-          fi
           # One worker per map entry.
           E2E_N=$(printf '%s' "$E2E_PROVIDER_MAP" | tr ',' '\n' | grep -c .)
           XDIST_ARGS=""

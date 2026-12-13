@@ -38,7 +38,7 @@ def _retry(error: str, status: int) -> dict:
 def session(monkeypatch):
     monkeypatch.setattr(stream_mod, 'meter_event', AsyncMock())
     s = AgentSession(
-        task_id='task-cred', prompt='hi', mode='auto', profile_id='deepseek'
+        task_id='task-cred', prompt='hi', mode='auto', profile_id='test-profile'
     )
     s.stop = AsyncMock()
     return s
@@ -58,7 +58,7 @@ async def test_second_rejection_stops_the_run(session):
     session.stop.assert_awaited_once()
     assert session._is_error_result is True
     assert session._error_category == 'auth_failed'
-    assert 'deepseek' in session._fatal_error
+    assert 'test-profile' in session._fatal_error
     assert '401' in session._fatal_error
 
     # Later retries do not stop it twice.
