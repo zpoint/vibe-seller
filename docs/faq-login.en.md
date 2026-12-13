@@ -1,5 +1,5 @@
 ---
-description: Login and accounts — setting up the login password, and getting back in if you forget it.
+description: Login and accounts — the login password, getting back in, and listing products through an ERP.
 ---
 
 # Login & Accounts
@@ -39,3 +39,13 @@ Installed with the Windows installer? Run this line in PowerShell:
 ```powershell
 & "$env:LOCALAPPDATA\Programs\VibeSeller\.venv\Scripts\vibe-seller.exe" reset-auth password
 ```
+
+## Can I list products through my ERP? { #erp }
+
+Yes. The AI can work in any web-based system, an ERP included. You handle the login:
+
+1. Create a task under the store and say what to do, e.g. "Open https://erp.example.com and list WIDGET-006 on the US site";
+2. When the AI opens the ERP it stops and asks you to log in. Type your username, password and any verification code in the browser window it opened;
+3. Once you're in, reply "Logged in, go ahead" in the chat and the AI carries on.
+
+The browser usually remembers the login, so you won't need to sign in every time. If it expires, just log in again the same way. The AI never searches the computer for your password.

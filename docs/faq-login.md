@@ -1,5 +1,5 @@
 ---
-description: 登录与账号：登录密码怎么设置，忘了怎么找回。
+description: 登录与账号：登录密码怎么设置，忘了怎么找回；能不能用 ERP 上架。
 ---
 
 # 登录与账号
@@ -32,3 +32,13 @@ Windows 安装包装的，在 PowerShell 里运行这一行：
 ```powershell
 & "$env:LOCALAPPDATA\Programs\VibeSeller\.venv\Scripts\vibe-seller.exe" reset-auth password
 ```
+
+## 能用 ERP 上架吗？ { #erp }
+
+可以。AI 能操作任何网页上的系统，ERP 也一样。需要登录的部分由你来做：
+
+1. 在这家店铺下新建任务，写清楚要做什么，比如「打开 https://erp.example.com ，把 WIDGET-006 上架到美国站」；
+2. AI 打开 ERP 后，会停下来请你登录。你在它打开的浏览器窗口里自己输入账号密码，验证码也由你来填；
+3. 登录好后，在对话框里回复「已登录，继续」，AI 就接着操作。
+
+浏览器通常会记住登录状态，下次不用再登。过期了就按上面的步骤再登录一次。AI 不会去电脑上找你的密码。
