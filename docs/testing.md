@@ -22,6 +22,22 @@ pytest --e2e                  # Everything including e2e
 
 E2E tests are **deselected by default** — `pytest tests/` only runs unit+workflow. Pass `--e2e` to include them. When `--e2e` is passed, missing LLM secrets cause hard failures (no silent skip).
 
+## Static gates
+
+Two analyzers run as ordinary unit tests (so a violation fails CI like
+any test) and standalone:
+
+- `scripts/check_blocking_async.py` — gate
+  `tests/unit/test_no_blocking_in_async.py`: no blocking I/O inside an
+  `async def` in `app/`, transitively through helpers;
+  `# blocking-ok: <reason>` on the call line is the reasoned hatch.
+- `scripts/check_bare_http_clients.py` — gate
+  `tests/unit/test_no_bare_http_clients.py`: no bare
+  `httpx`/`urllib`/`requests` clients in `app/` — every outbound
+  request rides the decided network path (see CLAUDE.md); loopback-only
+  modules are an explicit allowlist, and `# bare-client-ok: <reason>`
+  on the construction line is the reasoned hatch.
+
 ## Test-home isolation
 
 The test process never uses the developer's real `~/.vibe-seller` as
