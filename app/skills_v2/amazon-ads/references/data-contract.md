@@ -69,7 +69,9 @@ same window, and `CAMPAIGNS.tsv`'s spend to the targeting total.
 
 `ad_group` is the ad group's name as the console shows it, the same in
 every file. Leave it blank when the console shows none: a blank names
-the keyword while it sits in one ad group of the campaign.
+the keyword while it sits in one ad group of the campaign. noon has no
+ad groups — its export groups by SKU — so on a noon store `ad_group`
+carries the SKU (see the `noon-ads` skill).
 
 ## CHANGES.tsv — what you propose
 

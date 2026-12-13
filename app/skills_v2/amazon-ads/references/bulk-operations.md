@@ -189,7 +189,7 @@ enum) hold identically in zh_CN and en_US.
 |---|---|
 | The bulk page component | custom element `<bulk-storm-dashboard>` |
 | Upload vs Download buttons | the dashboard's two header buttons, in fixed order: 1st = Upload, 2nd = Download. Confirm by the modal each opens (Upload → a file input; Download → a date-range picker + checkboxes). |
-| Upload file picker | `input[type=file][accept=.xlsx]` inside the upload modal — fully language-independent; `upload <idx> <file>` sets it. |
+| Upload file picker | `input[type=file][accept=.xlsx]` inside the upload modal — fully language-independent; `upload_file('input[type=file][accept=.xlsx]', path)` sets it (stage the file under `$VIBE_STORE_DOWNLOADS/` first, per browser-harness "Uploading a file"). |
 | Modal submit / cancel | the modal's two footer buttons, order: 1st = Cancel, 2nd = submit (Upload/Download). Click the 2nd. |
 | Download-modal checkboxes | fixed order: Terminated, Paused, Zero-impression, Placement, SP, SB, SB-multi-adgroup, SD, SP-guide, SP-search-terms, SB-search-terms, Budget-rules. Select by position, not label. (Check *Zero-impression* to include a paused new campaign; *Terminated* to include an archived one.) |
 | History table | column headers and the `Status` enum render in English in every locale — match `Success` / `Failed` / `File not uploaded` / `Downloading` by that English text. |

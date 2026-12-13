@@ -315,6 +315,5 @@ isn't worth iterating on.
 
 **The PDF is skippable.** If `python-markdown` is missing, no Chrome
 binary is found, or the render fails, skip it: say so in one line of
-your result and move on. Never install packages or hunt for a browser
-mid-audit — the markdown file is the deliverable the user gets either
-way.
+your result and move on — the markdown file is the deliverable the
+user gets either way.

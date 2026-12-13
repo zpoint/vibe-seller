@@ -60,7 +60,7 @@ marketplace as `amazon-shared` describes). The per-country rules are in
 ### 1. Open the order
 
 Navigate by direct URL: `<seller-central-base>/orders-v3/order/<orderId>`
-(base from `knowledge/common/amazon-sites.md`). It covers FBA and
+(base from `knowledge/project/common/amazon-sites.md`). It covers FBA and
 seller-fulfilled orders; "we can't find this order" (`MYO0002`) means
 there is no such order on that marketplace — check you are on the right
 marketplace's domain rather than falling back to the Manage Orders
