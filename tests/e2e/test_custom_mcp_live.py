@@ -38,8 +38,8 @@ SKU = 'WIDGET-006'
 
 
 @pytest.fixture(scope='module', autouse=True)
-def own_stack(tmp_path_factory):
-    with owned_agent_stack(tmp_path_factory, 'custom-mcp') as server:
+def own_stack():
+    with owned_agent_stack() as server:
         yield server
 
 

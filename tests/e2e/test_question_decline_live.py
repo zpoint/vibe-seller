@@ -42,10 +42,8 @@ def shop():
 
 
 @pytest.fixture(scope='module')
-def decline_server(tmp_path_factory):
+def decline_server():
     with owned_agent_stack(
-        tmp_path_factory,
-        'question-decline-live',
         env={
             'MAX_AGENT_CONCURRENCY': '1',
             'VIBE_QUESTION_ANSWER_TIMEOUT_S': '86400',

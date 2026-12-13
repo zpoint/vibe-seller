@@ -28,7 +28,12 @@ from playwright.sync_api import Page, expect
 import pytest
 
 from tests.e2e.e2e_helpers import admin_credentials
-from tests.e2e.own_server import AGENT_SERVER_ENV, OwnServer, pick_free_port
+from tests.e2e.own_server import (
+    AGENT_SERVER_ENV,
+    OwnServer,
+    neutral_home,
+    pick_free_port,
+)
 
 pytestmark = [pytest.mark.e2e]
 
@@ -63,12 +68,12 @@ BASE = ''
 
 
 @pytest.fixture(scope='module', autouse=True)
-def own_stack(tmp_path_factory):
+def own_stack():
     """Own server, stub CLI in place BEFORE start (the check runs once,
     at boot), and no provider model: any added AI would count as set
     up, so the plain ``OwnServer`` is used, not ``owned_agent_stack``."""
     global BASE
-    home = tmp_path_factory.mktemp('ai-setup')
+    home = neutral_home()
     cli = home / 'node_modules' / '.bin' / 'claude'
     cli.parent.mkdir(parents=True, exist_ok=True)
     cli.write_text(STUB, encoding='utf-8')

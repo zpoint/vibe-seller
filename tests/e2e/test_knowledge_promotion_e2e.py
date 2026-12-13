@@ -68,11 +68,11 @@ ORPHAN_BODY = (
 
 
 @pytest.fixture(scope='module', autouse=True)
-def own_stack(tmp_path_factory):
+def own_stack():
     """One promoting fanout, and the quiet one after it, on a server
     of this module's own."""
     global BASE_URL, HOME, KNOWLEDGE_DIR, STORES_DIR
-    with owned_agent_stack(tmp_path_factory, 'knowledge-promotion') as server:
+    with owned_agent_stack() as server:
         BASE_URL = server.base_url
         HOME = server.home
         KNOWLEDGE_DIR = HOME / 'knowledge'

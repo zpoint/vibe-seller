@@ -81,14 +81,12 @@ LONG = (
 
 
 @pytest.fixture(scope='module', autouse=True)
-def own_stack(tmp_path_factory):
+def own_stack():
     """A server of this module's own, pointed at a fake it owns too."""
     global BASE_URL, ADS_URL
     port = pick_free_port()
     ADS_URL = f'http://127.0.0.1:{port}'
     with owned_agent_stack(
-        tmp_path_factory,
-        'ads-skill-refresh',
         env={
             'VIBE_ADS_SERVICE_URL': ADS_URL,
             # A released client pulls from outside; this test is about

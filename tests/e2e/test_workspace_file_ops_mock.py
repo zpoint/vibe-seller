@@ -31,10 +31,8 @@ SEED = '# Shared workspace notes\n\n## Gotchas\n\nmargin: 40\n'
 
 
 @pytest.fixture(scope='module')
-def server(tmp_path_factory):
+def server():
     with owned_agent_stack(
-        tmp_path_factory,
-        'workspace-file-ops',
         env={'MOCK_CLI': MOCK_CLI},
         auto_answer=False,
     ) as srv:

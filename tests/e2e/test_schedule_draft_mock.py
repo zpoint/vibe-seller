@@ -62,10 +62,8 @@ def _ask(scope: str = '') -> str:
 
 
 @pytest.fixture(scope='module')
-def server(tmp_path_factory):
-    with owned_agent_stack(
-        tmp_path_factory, 'schedule-draft-mock', env={'MOCK_CLI': MOCK_CLI}
-    ) as srv:
+def server():
+    with owned_agent_stack(env={'MOCK_CLI': MOCK_CLI}) as srv:
         yield srv
 
 

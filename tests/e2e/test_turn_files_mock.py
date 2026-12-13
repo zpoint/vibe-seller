@@ -66,10 +66,8 @@ def turn_csv(tag: str) -> str:
 
 
 @pytest.fixture(scope='module')
-def files_server(tmp_path_factory):
-    with owned_agent_stack(
-        tmp_path_factory, 'turn-files-mock', env={'MOCK_CLI': MOCK_CLI}
-    ) as server:
+def files_server():
+    with owned_agent_stack(env={'MOCK_CLI': MOCK_CLI}) as server:
         yield server
 
 

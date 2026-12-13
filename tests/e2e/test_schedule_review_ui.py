@@ -38,10 +38,8 @@ PLAN = '## Weekly check\n1. Open the dashboard\n2. Report anything odd'
 
 
 @pytest.fixture(scope='module', autouse=True)
-def own_stack(tmp_path_factory):
+def own_stack():
     with owned_agent_stack(
-        tmp_path_factory,
-        'schedule-review-ui',
         env={
             'MOCK_CLI': MOCK_CLI,
             'MOCK_CLI_SCENARIO': (

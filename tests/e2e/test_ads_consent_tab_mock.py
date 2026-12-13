@@ -49,14 +49,12 @@ SERVICE: FakeAdsStores | None = None
 
 
 @pytest.fixture(scope='module')
-def server(tmp_path_factory):
+def server():
     global SERVICE
     SERVICE = FakeAdsStores(pick_free_port())
     SERVICE.start()
     try:
         with owned_agent_stack(
-            tmp_path_factory,
-            'ads-consent-tab',
             env={
                 'MOCK_CLI': MOCK_CLI,
                 'VIBE_ADS_SERVICE_URL': SERVICE.url,

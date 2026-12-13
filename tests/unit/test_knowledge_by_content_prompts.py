@@ -97,3 +97,28 @@ def test_a_user_rule_keeps_the_form_the_user_gave_it(prompt):
 def test_the_base_prompt_forbids_recasting_a_rule():
     assert 'recast into another form' in DESIGN_SYSTEM_PROMPT
     assert 'prose stays prose' in DESIGN_SYSTEM_PROMPT
+
+
+def test_a_promoted_fact_never_lands_in_knowledge_notes_md():
+    """The global run promoted an every-store fact into
+    `knowledge/notes.md` — the user's rules for every store — and the
+    store run then took both files at their word: its own copy was "a
+    rule the user set", so it stayed, and the promotion never
+    completed (test_knowledge_promotion_e2e, PR #474 CI). Where a
+    promoted fact goes needs saying: "the file for its topic" did not
+    name the one file whose contract contradicts it."""
+    assert 'never `knowledge/notes.md`' in CATALOG_TIDY_PROMPT_L2
+    assert 'reads as a rule to every later run' in CATALOG_TIDY_PROMPT_L2
+    assert 'the promotion never completes' in CATALOG_TIDY_PROMPT_L2
+
+
+def test_the_knowledge_file_stating_a_passage_does_not_make_it_a_rule():
+    """The store run kept its copy of a fact `knowledge/` already
+    stated because the stating file was `knowledge/notes.md`: a file
+    named for rules turned the passage into one. Judging by content
+    holds on the knowledge side too — the file a passage sits in says
+    nothing about what it is, there as anywhere."""
+    assert "does not make this store's copy a rule" in (CATALOG_TIDY_PROMPT_L3)
+    assert 'a platform fact misfiled into it is still a fact' in (
+        CATALOG_TIDY_PROMPT_L3
+    )

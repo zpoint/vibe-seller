@@ -17,6 +17,7 @@ import git as gitlib
 
 from app.config import VIBE_SELLER_DIR
 from app.text_utils import sanitize_text
+from app.utils.json_file import is_atomic_write_tmp
 from app.workspace import skills_tree, task_links, venv_bootstrap
 from app.workspace.actor import current_actor
 from app.workspace.fs_walk import safe_stat, tolerant_rglob
@@ -535,7 +536,14 @@ class WorkspaceManager(StructuredListingMixin, SkillsMixin):
                 # (app/workspace/skills_sync.py): it must never travel
                 # into a task workspace, where Claude Code would find a
                 # second, partial copy of a skill.
+                # An atomic-write tmp (is_atomic_write_tmp) is the
+                # skills sync writing .sync_meta.json from an install
+                # worker thread — OUTSIDE the skills-tree lock, which
+                # thread code cannot take. It is renamed onto its
+                # target the instant it lands, so copying it races that
+                # replace; a crash leftover never travels either.
                 if name in ('__pycache__', '.venv', '.sync-staging')
+                or is_atomic_write_tmp(name)
             }
             if omit and directory == skills_root:
                 drop |= {name for name in contents if name in omit}

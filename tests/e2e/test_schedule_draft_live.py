@@ -92,13 +92,11 @@ USER_REPLY = (
 
 
 @pytest.fixture(scope='module', autouse=True)
-def own_stack(tmp_path_factory):
+def own_stack():
     """A server of this module's own. The first test asserts that no
     schedule appears while the agent drafts one, and on the shared
     server other workers' tests create schedules at the same time."""
     with owned_agent_stack(
-        tmp_path_factory,
-        'schedule-draft',
         # The WeCom stub is a loopback webhook, as on the shared server.
         env={'VIBE_ALLOW_LOOPBACK_WEBHOOKS': '1'},
     ) as server:

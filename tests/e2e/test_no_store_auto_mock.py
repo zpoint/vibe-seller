@@ -52,10 +52,8 @@ TERMINAL_S = 120
 
 
 @pytest.fixture(scope='module')
-def auto_server(tmp_path_factory):
+def auto_server():
     with owned_agent_stack(
-        tmp_path_factory,
-        'no-store-auto-mock',
         env={'MOCK_CLI': MOCK_CLI},
     ) as server:
         yield server

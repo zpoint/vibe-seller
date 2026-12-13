@@ -55,14 +55,12 @@ _PNG = b'\x89PNG\r\n\x1a\n' + b'\x00\x01\x02fake-png-body' * 8
 
 
 @pytest.fixture(scope='module', autouse=True)
-def own_stack(tmp_path_factory):
+def own_stack():
     """This module turns the server-wide auth switch on, so it owns its
     server (see ``test_agent_mcp.own_stack``). Fake vision is part of
     it: without ``VISION_FAKE=1`` the image gate's generate call would
     reach a real image API and hang, not fail."""
     with owned_agent_stack(
-        tmp_path_factory,
-        'agent-mcp-files',
         env={'MOCK_CLI': MOCK_CLI, 'VISION_FAKE': '1'},
     ) as server:
         yield server

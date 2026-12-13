@@ -52,10 +52,8 @@ BARS = (
 
 
 @pytest.fixture(scope='module')
-def server(tmp_path_factory):
+def server():
     with owned_agent_stack(
-        tmp_path_factory,
-        'waiting-banner-mock',
         env={
             'MOCK_CLI': MOCK_CLI,
             'MAX_AGENT_CONCURRENCY': '4',

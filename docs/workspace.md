@@ -210,7 +210,10 @@ from the file history; there is no deletion-only rule and no restore.
 `knowledge/project/`) and is the only run that sees every store: after
 tidying `knowledge/` it compares the stores' files — every file,
 `notes.md` included — for a FACT that holds for every store, in
-whatever words, and promotes it to `knowledge/<topic>.md`. It starts
+whatever words, and promotes it to `knowledge/<topic>.md` — never
+`knowledge/notes.md`, the user's rules for every store: a fact filed
+there reads as a rule to the store runs, which then keep their copies
+(observed: a promotion stalled exactly there). It starts
 from `find -L stores …` (`stores/` is a symlink in the task workspace),
 reads small files whole and searches large ones — production holds
 hundreds of KB across stores. It never edits store files, and never
@@ -288,6 +291,9 @@ judges each passage by what it says, not by its file: facts and logs
 an older version left in `notes.md` move or go, the user's rules stay
 word for word, and an every-store fact is promoted from any file — so
 an install already tidied under contract 3 gets one more pass.
+Contract 5 moves a promoted fact out of `knowledge/notes.md` (where it
+read as a rule and stalled the promotion) to its topic file, and the
+store copies then leave.
 
 ## Skills System
 

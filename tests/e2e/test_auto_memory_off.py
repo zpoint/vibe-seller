@@ -45,10 +45,10 @@ HOME: Path = Path()
 
 
 @pytest.fixture(scope='module', autouse=True)
-def own_stack(tmp_path_factory):
+def own_stack():
     """Auth switch, assistant session and memory dir: all of them ours."""
     global BASE_URL, HOME
-    with owned_agent_stack(tmp_path_factory, 'auto-memory') as server:
+    with owned_agent_stack() as server:
         BASE_URL = server.base_url
         HOME = server.home
         yield server

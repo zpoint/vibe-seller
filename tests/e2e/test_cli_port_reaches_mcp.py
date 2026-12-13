@@ -23,6 +23,8 @@ import time
 import httpx
 import pytest
 
+from tests.e2e.own_server import neutral_home
+
 pytestmark = [pytest.mark.e2e]
 
 REPO = Path(__file__).resolve().parents[2]
@@ -48,9 +50,9 @@ def _cli(env: dict, *args: str) -> subprocess.CompletedProcess:
 
 
 @pytest.fixture
-def cli_server(tmp_path):
+def cli_server():
     port = _free_port()
-    home = tmp_path / 'home'
+    home = neutral_home()
     env = {k: v for k, v in os.environ.items() if k != 'BACKEND_PORT'}
     env.update(
         VIBE_HOME=str(home),

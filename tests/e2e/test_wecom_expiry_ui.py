@@ -47,10 +47,8 @@ BARS = (
 
 
 @pytest.fixture(scope='module')
-def server(tmp_path_factory):
-    with owned_agent_stack(
-        tmp_path_factory, 'wecom-expiry-ui', env={'MOCK_CLI': MOCK_CLI}
-    ) as owned:
+def server():
+    with owned_agent_stack(env={'MOCK_CLI': MOCK_CLI}) as owned:
         yield owned
 
 

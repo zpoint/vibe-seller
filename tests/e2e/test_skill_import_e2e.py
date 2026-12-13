@@ -64,13 +64,11 @@ NOTES = b'the method, in text\n'
 
 
 @pytest.fixture(scope='module', autouse=True)
-def own_stack(tmp_path_factory):
+def own_stack():
     """One server this module owns: its workspace home is on disk here,
     and loopback URL fetches are enabled for the assistant test."""
     global BASE, SKILLS_DIR
     with owned_agent_stack(
-        tmp_path_factory,
-        'skill-import',
         env={'VIBE_ALLOW_LOOPBACK_WEBHOOKS': '1'},
     ) as server:
         BASE = server.base_url

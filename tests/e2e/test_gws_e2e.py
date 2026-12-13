@@ -73,13 +73,13 @@ HOME: Path = Path()
 
 
 @pytest.fixture(scope='module', autouse=True)
-def own_stack(tmp_path_factory):
+def own_stack():
     global HOME
     if os.environ.get('E2E_DEDICATED_SERVER') == '1':
         HOME = Path(os.environ['VIBE_HOME'])
         yield None
         return
-    with owned_agent_stack(tmp_path_factory, 'gws', env=PERSONAL_ENV) as s:
+    with owned_agent_stack(env=PERSONAL_ENV) as s:
         HOME = s.home
         yield s
 
