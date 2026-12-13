@@ -287,31 +287,33 @@ rating and a handful of reviews, not the history.
 However the sweep is driven — your own `browser-use` calls, a collector
 script, or the workers above — the run takes minutes to an hour, and
 every model turn spent watching it re-sends your whole context. One run
-gets exactly **one** wait; while it is in flight you have no turns at
-all.
+gets exactly **one** wait; spend no turns on it while it is in flight.
 
 - **A leg that fits in ten minutes** (a handful of products): run it in
-  the foreground with Bash `timeout: 600000` and let the script print its
-  own summary — one call, one turn.
+  the foreground with Bash `timeout: 600000` — 600000 ms is the Bash
+  tool's maximum timeout, which is exactly why anything longer goes to
+  the background instead — and let the script print its own summary:
+  one call, one turn.
 - **Anything longer**: launch it in the background, then arm a single
   watcher for its terminal state and end your turn. The completion
   notification is the only thing that wakes you. The collector's contract
   is a log it writes itself, ending in a terminal line (`finished: …`),
-  plus its pid:
+  plus its pid. An example of that contract (adapt the names to your own
+  script — don't copy these filenames):
 
   ```bash
-  # it writes its progress to collector.log; "finished:" is the last line
-  nohup python3 collector.py > collector.out 2>&1 &
-  echo $! > collector.pid
+  # example: your script writes progress to its log; "finished:" ends it
+  nohup python3 my_collector.py > my_collector.out 2>&1 &
+  echo $! > my_collector.pid
   ```
 
   ```bash
-  # Bash, run_in_background: true — the ONLY wait for this run
-  until grep -q '^finished:' collector.log; do
-    kill -0 "$(cat collector.pid)" 2>/dev/null || { echo "collector process died"; break; }
+  # example — Bash, run_in_background: true — the ONLY wait for this run
+  until grep -q '^finished:' my_collector.log; do
+    kill -0 "$(cat my_collector.pid)" 2>/dev/null || { echo "collector process died"; break; }
     sleep 60
   done
-  tail -15 collector.log
+  tail -15 my_collector.log
   ```
 
   The `kill -0` arm matters: a collector that crashed or was stopped must
