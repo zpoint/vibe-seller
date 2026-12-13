@@ -5,13 +5,25 @@ PreToolUse hook (``claude_backend_hooks._handle_hook_callback``).
 """
 
 import asyncio
+import importlib
 from unittest.mock import AsyncMock
 
 import pytest
 
-from app.ai.background_wait import WAIT_FOR_BACKGROUND, check_blocking_sleep
+import app.ai.background_wait as bw
+from app.ai.background_wait import (
+    HEARTBEAT_TIMEOUT_MS,
+    WAIT_FOR_BACKGROUND,
+    check_blocking_sleep,
+)
 from app.ai.claude_backend import AgentSession
 from app.ai.claude_backend_utils import AUTO_APPROVE_CALLBACK
+from app.ai.profiles import (
+    DEFAULT_STREAM_IDLE_TIMEOUT_MS,
+    effective_stream_idle_timeout_ms,
+)
+from app.env_options import Options
+from app.scheduler import stall_reaper
 
 pytestmark = pytest.mark.unit
 
@@ -87,3 +99,75 @@ def test_hook_lets_a_backgrounded_sleep_through():
 def test_hook_lets_sleep_through_once_nothing_is_pending():
     out = _bash_hook('sleep 200', {})
     assert out.get('permissionDecision') != 'deny'
+
+
+def test_wait_rule_prescribes_bounded_background_wait():
+    """The wait rule names the primitive, its cap and the health check.
+
+    Pins the shipped text the Bash deny and the Stop gate hand every
+    agent: it must prescribe the bounded ``run_in_background`` wait with
+    the heartbeat timeout, and must NOT advise short-step checks — that
+    advice was the polling this rule exists to prevent (measured on real
+    runs: a per-minute model call for the whole duration of a background
+    job). Prompt-snapshot precedent: shipped guidance text is product
+    behaviour.
+    """
+    assert 'run_in_background: true' in WAIT_FOR_BACKGROUND
+    assert str(HEARTBEAT_TIMEOUT_MS) in WAIT_FOR_BACKGROUND
+    assert 'heartbeat' in WAIT_FOR_BACKGROUND
+    assert 'short steps' not in WAIT_FOR_BACKGROUND
+
+
+def test_heartbeat_default_and_test_override(monkeypatch):
+    """Production cap 2 minutes; ``VIBE_BG_WAIT_HEARTBEAT_MS`` shrinks it
+    for a test server (timing only — the rule text follows the value)."""
+    assert bw.HEARTBEAT_TIMEOUT_MS == 120000
+    monkeypatch.setenv('VIBE_BG_WAIT_HEARTBEAT_MS', '45000')
+    reloaded = importlib.reload(bw)
+    try:
+        assert reloaded.HEARTBEAT_TIMEOUT_MS == 45000
+        assert '45000' in reloaded.WAIT_FOR_BACKGROUND
+    finally:
+        monkeypatch.delenv('VIBE_BG_WAIT_HEARTBEAT_MS')
+        importlib.reload(bw)
+
+
+def test_heartbeat_stays_under_every_silence_bound():
+    """Production invariant: the heartbeat must never outlive a bound
+    that would reap a parked-but-healthy session.
+
+    The bounds, in firing order for a session parked on a bounded
+    background wait:
+
+    1. the CLI stream-idle watchdog — ``CLAUDE_STREAM_IDLE_TIMEOUT_MS``
+       as ``ensure_stream_liveness_env`` defaults it (420s);
+    2. the quiescence watchdog's hard idle — ``VIBE_TURN_HARD_IDLE_S``
+       (600s of total stream silence closes stdin,
+       ``claude_backend_turns._maybe_close_idle_turn``);
+    3. the stall reaper's silence bound — the watchdog value plus
+       ``_RECOVERY_HEADROOM`` (360s) = 780s
+       (``scheduler.stall_reaper._stream_silence_bound``).
+
+    Each heartbeat return is stream activity, so the requirement is
+    heartbeat + one agent turn < every bound; pinned here with a 2x
+    margin on the tightest bound. A regression that raises the
+    heartbeat past a bound fails here before it can wedge a real task.
+    """
+    heartbeat_s = HEARTBEAT_TIMEOUT_MS / 1000
+    stream_idle_s = effective_stream_idle_timeout_ms({}) / 1000
+    assert stream_idle_s == DEFAULT_STREAM_IDLE_TIMEOUT_MS / 1000
+    hard_idle_s = Options.TURN_HARD_IDLE_S.get_float()
+    reaper_s = stream_idle_s + stall_reaper._RECOVERY_HEADROOM.total_seconds()
+
+    assert heartbeat_s * 2 <= stream_idle_s, (
+        f'heartbeat {heartbeat_s}s x2 exceeds the stream-idle watchdog '
+        f'{stream_idle_s}s'
+    )
+    assert heartbeat_s * 2 <= hard_idle_s, (
+        f'heartbeat {heartbeat_s}s x2 exceeds the hard-idle close '
+        f'{hard_idle_s}s'
+    )
+    assert heartbeat_s * 2 <= reaper_s, (
+        f'heartbeat {heartbeat_s}s x2 exceeds the stall reaper bound '
+        f'{reaper_s}s'
+    )

@@ -285,65 +285,47 @@ rating and a handful of reviews, not the history.
 ### Waiting on the run
 
 However the sweep is driven — your own `browser-use` calls, a collector
-script, or the workers above — the run takes minutes to an hour, and
-every model turn spent watching it re-reads your whole context. One run
-gets exactly **one** wait; spend no turns on it while it is in flight.
+script, or the workers above — the run takes minutes to an hour. Follow
+the runtime's general wait rule for background work (the one the system
+hands you): its completion notifies you, and each heartbeat return is a
+health check. What "healthy" means here is ground truth, never the
+script's own word — a collector breaks whenever a marketplace changes a
+page, and it can die, hang or quietly write garbage while its log sounds
+fine.
 
-- **A leg that fits in ten minutes** (a handful of products): run it in
-  the foreground with Bash `timeout: 600000` — 600000 ms is the Bash
-  tool's maximum timeout, which is exactly why anything longer goes to
-  the background instead — and let the script print its own summary:
-  one call, one turn.
-- **Anything longer**: launch the collector in the background (it must
-  outlive the Bash timeout), then spend exactly one call on the wait:
-  a single foreground `until` loop that blocks until the terminal line
-  or the collector's death, with `timeout: 600000` and a short sleep
-  inside the loop. If it times out with the run still going, re-arm it
-  once — each re-arm is one turn per ten minutes of waiting, which is
-  the budget. The collector's contract is a log it writes itself,
-  ending in a terminal line (`finished: …`), plus its pid. An example
-  of that contract (adapt the names to your own script — don't copy
-  these filenames):
+A collector worth running meets this contract (an example of the shape —
+adapt the names to your own script, don't copy these filenames):
 
-  ```bash
-  # example: your script writes progress to its log; "finished:" ends it
-  nohup python3 my_collector.py > my_collector.out 2>&1 &
-  echo $! > my_collector.pid
-  ```
+```bash
+# example: your script writes progress to its log; "finished:" ends it
+nohup python3 my_collector.py > my_collector.out 2>&1 &
+echo $! > my_collector.pid
+```
 
-  ```bash
-  # example — Bash, timeout: 600000 — the ONLY wait for this run
-  until grep -q '^finished:' my_collector.log; do
-    kill -0 "$(cat my_collector.pid)" 2>/dev/null || { echo "collector process died"; break; }
-    sleep 30
-  done
-  tail -15 my_collector.log
-  ```
+- it writes a progress line to its log regularly (at least one per
+  product) and records its pid, so a stall and a death are both
+  detectable;
+- its last log line is a terminal `finished: …`.
 
-  The `kill -0` arm matters: a collector that crashed or was stopped must
-  end the wait too, or you sleep beside a dead process. Do not end your
-  turn while the run is in flight — the runtime's stop gate refuses it
-  (stopping would orphan the watcher and finalize the task around a
-  live collector), and its "wait in short steps" advice is polling by
-  another name; the blocking loop above is the sanctioned single wait.
-  A `run_in_background` watcher or a `Monitor` arm costs the same one
-  call and its completion notice arrives between your tool calls — arm
-  one only when you have real work to fill the time, and its command
-  must print nothing until the terminal line, because an event per
-  product or a heartbeat every few minutes is the same mistake as
-  polling, each event a full-context turn. If a 30-minute Monitor arm
-  expires, re-arm it once; don't switch to polling.
-- **Subagent workers** already notify you when each returns its result —
-  that is the wait. Don't also watch their output files.
+On every heartbeat, check the run against the disk, not the log's tone:
 
-While a run is in flight, do not `tail` its log, count files with
-`find | wc -l`, or arm a watcher per milestone ("at 20 files…", "at
-30…"): a watcher per milestone is a wake-up per milestone. Progress
-lives in the log and the files on disk; you read them once, when the run
-is over. A rate-limit cool-down (above) is covered by the same single
-wait — the collector pauses internally while its process stays alive, so
-the watcher holds; only an "is it back yet?" probe of your own spends
-turns.
+- **are new product files appearing** under `reviews/<platform>/`
+  and do they parse, with a real `rating`, a `reviews` array and
+  `collected_at` (the shape `output-spec.md` defines)?
+- is the process still alive (`kill -0 $(cat my_collector.pid)`)?
+- does the log show errors?
+
+If the run died, stalled (no new files, no log advance while the process
+lives), or is producing empty or malformed files, intervene at once:
+fix the script and rerun it — it must resume from the files already on
+disk, never redo collected products — or drive the browser yourself for
+the remaining products. The script is a helper; the dataset on disk is
+the deliverable.
+
+A rate-limit cool-down (above) is not a stall: the collector pauses
+internally while its process stays alive and its files stop appearing
+only for that window — but a cool-down that outlasts the marketplace's
+usual recovery, or a log that says so while files never resume, is.
 
 ## Step 4 — set the result and fill gaps
 
