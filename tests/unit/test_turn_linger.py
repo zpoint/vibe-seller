@@ -166,10 +166,18 @@ class TestWatchdogTick:
             await s._maybe_close_idle_turn()
         assert s._input_closed is False
 
-    async def test_hard_idle_overrides_async_hold(self, monkeypatch):
-        # Total stream silence for the hard window means the subagents
-        # are dead, not slow — a live subagent streams events through
-        # the parent. Close despite the async hold.
+    async def test_hard_idle_holds_a_parked_session_with_work(
+        self, monkeypatch
+    ):
+        # Tracked background work is NOT dead weight the hard-idle
+        # rule may cut: a background shell job is silent for its
+        # whole run (unlike a subagent, which streams events through
+        # the parent), so closing at the hard bound would finalize
+        # the task around a live job. The parked session stays
+        # parked, bounded by the work's own timeout — and the parked
+        # heartbeat (not the hard-idle close) is what proves
+        # liveness. Silence past the bound with NOTHING tracked
+        # still closes (test below).
         _tiers(monkeypatch, hard='600')
         s = _session()
         s._turn_result_seen = True
@@ -181,7 +189,7 @@ class TestWatchdogTick:
 
         with patch.object(s, '_emit_message', _noop):
             await s._maybe_close_idle_turn()
-        assert s._input_closed is True
+        assert s._input_closed is False
 
     async def test_hard_idle_respects_pending_question(self, monkeypatch):
         _tiers(monkeypatch, hard='600')
