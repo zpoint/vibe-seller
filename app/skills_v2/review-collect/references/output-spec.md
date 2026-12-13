@@ -21,9 +21,9 @@ reviews/<platform>/<country>/<product_id>.json  # one per product
 Paths are relative to the task CWD
 (`reviews/` inside it). A retry wipes the task
 workspace, so every run starts from an empty `reviews/` and every file in
-it was written this run. Write them with the built-in **Write** tool;
-`vibe_seller_write_workspace_file` targets the shared `stores/` /
-`knowledge/` / `store-data/` trees, which `reviews/` is not part of.
+it was written this run. Write them with the built-in **Write** tool —
+`reviews/` is task-local (the skill's "What you produce" says why
+`vibe_seller_write_workspace_file` is the wrong tool here).
 
 - `platform` ∈ `amazon`, `noon`. `country` is the lowercase marketplace
   code (`us`, `eg`, `uk`, …).

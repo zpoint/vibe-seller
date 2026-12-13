@@ -291,8 +291,6 @@ with the under-collected combos (with missing ids) and malformed files.
 
 - Keep the existing files and manifest; open only the products listed,
   write them, add them to `collected`, and set the result again.
-- Don't rebuild the dataset from memory — the files on disk are the
-  record.
 - The gap is almost always quantity (`collected < expected`), which only
   collecting more products closes; editing the cover doesn't.
 
