@@ -93,8 +93,9 @@ No. The analysis only produces the list; to change anything, you reply in the
 task naming the rows.
 
 **What does one run cost?**
-With the Ads API authorized, a run can cost a few cents; without it, driving the
-browser, a run can cost a few yuan. More campaigns and search terms cost more —
+With the Ads API authorized, a run can cost about a cent; without it, driving
+the browser, a run can cost half a dollar or so. More campaigns and search
+terms cost more —
 see the [Measured comparison](ads-api.md#measured-comparison).
 
 **Want the result as an Excel file?**

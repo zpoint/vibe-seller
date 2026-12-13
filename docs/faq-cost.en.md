@@ -11,17 +11,17 @@ directly to the AI provider you pick (DeepSeek or Qwen, for example).
 
 ### What one run of a common task costs
 
-The table below is real usage from two computers running store tasks in October 2026, averaged per task type. Prices are for Qwen.
+The table below is real usage from two computers running store tasks in October 2026, averaged per task type. Prices are for Qwen, converted to USD at ≈6.7 CNY/USD — providers bill in their own currency.
 
 | Task | Tokens per run | Token Plan | Pay-as-you-go API |
 |---|---|---|---|
-| Check today's orders and revenue | ~1.2M | ~¥0.03 | ~¥0.3 |
-| Check 4 stores' email, push exceptions to WeCom | ~6.3M | ~¥0.2 | ~¥1.6 |
-| Download one store's report for last month | ~5.8M | ~¥0.2 | ~¥1 |
-| Collect reviews and ratings for all of one store's products (~80 products) | ~11M | ~¥0.3 | ~¥2.8 |
-| Rewrite one product's full listing copy (4 marketplaces, verifying each) | ~23M | ~¥0.5 | ~¥11 |
-| Export one store's quarterly tax report and work out the figures | ~7.2M | ~¥0.2 | ~¥4 |
-| Review one store's ads and suggest changes (2 marketplaces, ~70 campaigns) | ~60–80M | ~¥2 | ~¥11–14 |
+| Check today's orders and revenue | ~1.2M | ~$0.004 | ~$0.04 |
+| Check 4 stores' email, push exceptions to WeCom | ~6.3M | ~$0.03 | ~$0.24 |
+| Download one store's report for last month | ~5.8M | ~$0.03 | ~$0.15 |
+| Collect reviews and ratings for all of one store's products (~80 products) | ~11M | ~$0.04 | ~$0.42 |
+| Rewrite one product's full listing copy (4 marketplaces, verifying each) | ~23M | ~$0.07 | ~$1.6 |
+| Export one store's quarterly tax report and work out the figures | ~7.2M | ~$0.03 | ~$0.6 |
+| Review one store's ads and suggest changes (2 marketplaces, ~70 campaigns) | ~60–80M | ~$0.3 | ~$1.6–2 |
 
 **For reference only.** Real cost changes with each provider's pricing and with
 the store: more ads cost more — with only 10 campaigns, a run is roughly a tenth
@@ -29,7 +29,7 @@ of the figure above.
 
 The biggest saving is authorizing the Amazon Ads API for a store: ad tasks no
 longer have the AI click through Seller Central page by page, so a run can cost
-a few cents and is much faster — see [Amazon Ads API setup](ads-api.en.md).
+about a cent and is much faster — see [Amazon Ads API setup](ads-api.en.md).
 
 ## Which AI model should I pick?
 
