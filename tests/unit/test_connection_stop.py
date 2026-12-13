@@ -25,6 +25,7 @@ import pytest
 
 from app.ai.claude_backend import AgentSession
 import app.ai.claude_backend_stream as stream_mod
+from app.ai.claude_backend_stream import CONNECTION_FAILURES_BEFORE_STOP
 
 pytestmark = pytest.mark.unit
 
@@ -61,8 +62,6 @@ def session(monkeypatch):
 
 
 async def test_streak_stops_the_run(session):
-    from app.ai.claude_backend_stream import CONNECTION_FAILURES_BEFORE_STOP
-
     for _ in range(CONNECTION_FAILURES_BEFORE_STOP - 1):
         await session._handle_event(_retry('unknown', None))
     session.stop.assert_not_awaited()
@@ -83,8 +82,6 @@ async def test_streak_stops_the_run(session):
 
 
 async def test_an_answered_retry_resets_the_streak(session):
-    from app.ai.claude_backend_stream import CONNECTION_FAILURES_BEFORE_STOP
-
     for _ in range(CONNECTION_FAILURES_BEFORE_STOP - 1):
         await session._handle_event(_retry('unknown', None))
     # The endpoint answered: the CLI's own retry policy stands and the
@@ -99,8 +96,6 @@ async def test_an_answered_retry_resets_the_streak(session):
 
 
 async def test_a_completed_request_resets_the_streak(session):
-    from app.ai.claude_backend_stream import CONNECTION_FAILURES_BEFORE_STOP
-
     for _ in range(CONNECTION_FAILURES_BEFORE_STOP - 1):
         await session._handle_event(_retry('unknown', None))
     # An assistant message is a completed request: reachable again.
