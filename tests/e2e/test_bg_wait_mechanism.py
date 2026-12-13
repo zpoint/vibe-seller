@@ -704,14 +704,15 @@ def test_detached_job_without_notice_still_completes(stack):
         task_id = task['id']
         log = _wait_job_started(stack, task_id)
 
-        # While the task runs, it must not complete ahead of the job.
+        # While the task runs, it must not complete ahead of the job:
+        # reaching a terminal state before the worker's finished: line
+        # means the task was finalized around live work.
         completed_early = False
         while True:
             data = get_task(client, task_id)
             if data['status'] in {'completed', 'failed'}:
-                break
-            if 'finished:' not in log.read_text(encoding='utf-8'):
-                completed_early = True
+                if 'finished:' not in log.read_text(encoding='utf-8'):
+                    completed_early = True
                 break
             time.sleep(3)
         assert not completed_early, (
