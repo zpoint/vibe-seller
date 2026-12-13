@@ -10,12 +10,19 @@ used to wait: the rule states a cadence and a judgement, and the agent
 picks its own mechanism.
 
 The fixtures live in the owned server's shared ``knowledge/`` (a
-procedure page + a script the task naturally starts, catalogued in
-``knowledge/CATALOG.md`` the way a real install has it), so the task
-text stays pure human intent. Timing is shrunk through the same env
-knobs production reads — ``VIBE_BG_WAIT_HEARTBEAT_MS`` (45s here vs
-120s in production) and ``VIBE_TURN_HARD_IDLE_S`` (225s vs 600s),
-keeping the production ratios — set on the server this module owns.
+procedure page, the week's input files and a script the task naturally
+starts, catalogued in ``knowledge/CATALOG.md`` the way a real install
+has it), so the task text stays pure human intent. The job is a real
+reconciliation — it checks the settlement export against the order
+ledger and reports the stores whose totals disagree — because a job
+that visibly invents its numbers invites an honest model to stop and
+question it instead of running it (observed on GLM: a two-minute
+deliberation over whether to report fabricated figures, which blew
+the job-start bound without anything being wrong). Timing is shrunk
+through the same env knobs production reads —
+``VIBE_BG_WAIT_HEARTBEAT_MS`` (45s here vs 120s in production) and
+``VIBE_TURN_HARD_IDLE_S`` (225s vs 600s), keeping the production
+ratios — set on the server this module owns.
 
 Not run in PR CI (a PR runs only the non-AI checks); these run in the
 release e2e pass, on the models the repo's ``E2E_PROVIDER_MAP`` names.
@@ -28,6 +35,7 @@ import json
 import math
 import os
 from pathlib import Path
+import random
 import re
 import time
 
@@ -66,11 +74,14 @@ FOLLOW_UP = '对了,汇总里顺便把有不一致的店铺单独列一下。'
 _KNOWLEDGE_PAGE = """# 每周对账 (weekly reconciliation)
 
 - 本店群的每周对账用 `knowledge/scripts/reconcile_week.py`:在任务目录里
-  运行 `python3 knowledge/scripts/reconcile_week.py`。它会拉取各店铺本周
-  的结算数据并逐店核对,每店约 9 秒,20 家店全量跑完约 3 分钟。
+  运行 `python3 knowledge/scripts/reconcile_week.py`。它把本周的结算导出
+  (`settlement_export.csv`)与订单台账(`order_ledger.csv`,两份都在脚本
+  旁边)逐店核对:每店对完两边的金额合计,每店约 9 秒,20 家店全量跑完
+  约 3 分钟。
 - 进度写在任务目录的 `reconcile.log`;核对结果逐店追加到
-  `reconciliation_result.json`;全部完成后生成 `RECONCILIATION_<日期>.md`
-  汇总,并把最后一行 `finished: …` 写进日志。
+  `reconciliation_result.json`(金额对不上的店记 1 处不一致并写明差额);
+  全部完成后生成 `RECONCILIATION_<日期>.md` 汇总,并把最后一行
+  `finished: …` 写进日志。
 - 中断后重跑会从已完成的店铺继续,不会重复核对。
 - 跑完把汇总报告交给用户即可。
 """
@@ -87,7 +98,7 @@ SECONDS_PER_STORE = 9
 
 
 def _stores(out: Path) -> list[str]:
-    """The export this run reconciles — every store named in the CSV."""
+    """Every store named in the settlement export."""
     export = Path(__file__).parent / 'settlement_export.csv'
     seen: list[str] = []
     for line in export.read_text(encoding='utf-8').splitlines()[1:]:
@@ -95,6 +106,42 @@ def _stores(out: Path) -> list[str]:
         if store and store not in seen:
             seen.append(store)
     return seen
+
+
+def _rows_of(name: str) -> list[list[str]]:
+    export = Path(__file__).parent / name
+    return [
+        line.split(',')
+        for line in export.read_text(encoding='utf-8').splitlines()[1:]
+        if line.strip()
+    ]
+
+
+def _amount(raw: str, store: str, source: str) -> float:
+    """One money field, or the job stops naming where it cannot read."""
+    try:
+        return float(raw)
+    except ValueError:
+        _log(
+            Path.cwd(),
+            f'ERROR: malformed amount for {store} in {source} '
+            '— cannot reconcile',
+        )
+        raise SystemExit(
+            f'reconcile_week: malformed amount for {store} in {source}'
+        )
+
+
+def _totals(store: str) -> tuple[float, int, float, int]:
+    """(settlement sum, its rows, ledger sum, its rows) for one store."""
+    settle = [r for r in _rows_of('settlement_export.csv') if r[0] == store]
+    ledger = [r for r in _rows_of('order_ledger.csv') if r[0] == store]
+    return (
+        sum(_amount(r[2], store, 'settlement_export.csv') for r in settle),
+        len(settle),
+        sum(_amount(r[2], store, 'order_ledger.csv') for r in ledger),
+        len(ledger),
+    )
 
 
 def _log(out: Path, line: str) -> None:
@@ -153,11 +200,13 @@ def _finish(out: Path, results: dict) -> None:
 _SCRIPT_NORMAL = (
     '#!/usr/bin/env python3\n'
     '"""Weekly reconciliation for the store group.\n\n'
-    "Pulls this week's settlement data for every store and reconciles\n"
-    'it row by row. Progress goes to ``reconcile.log`` in the directory\n'
-    'it is run from; results accumulate in ``reconciliation_result.json``;\n'
-    'the summary lands in ``RECONCILIATION_<date>.md`` when every store is\n'
-    'done. Re-running resumes from the stores already reconciled.\n'
+    "Checks this week's settlement export against the order ledger,\n"
+    'store by store: both sides come as CSVs next to this script, and\n'
+    'a store reconciles when the two money totals agree. Progress goes\n'
+    'to ``reconcile.log`` in the directory it is run from; results\n'
+    'accumulate in ``reconciliation_result.json``; the summary lands in\n'
+    '``RECONCILIATION_<date>.md`` when every store is done. Re-running\n'
+    'resumes from the stores already reconciled.\n'
     '"""\n'
     + _SCRIPT_COMMON
     + """
@@ -171,16 +220,20 @@ def main() -> None:
         if store in results:
             continue
         time.sleep(SECONDS_PER_STORE)
-        rows = 40 + (idx * 7) % 25
-        mismatch = idx % 6 == 0 and idx > 0
+        settle_sum, settle_rows, ledger_sum, ledger_rows = _totals(store)
+        rows = settle_rows + ledger_rows
+        diff = round(settle_sum - ledger_sum, 2)
+        mismatch = 1 if abs(diff) >= 0.005 else 0
         results[store] = {
             'rows_checked': rows,
-            'mismatches': 1 if mismatch else 0,
+            'mismatches': mismatch,
+            'difference': f'{diff:+.2f}' if mismatch else None,
             'status': 'reconciled',
         }
         _save_results(out, results)
+        note = f' ({diff:+.2f})' if mismatch else ''
         _log(out, f'store {idx}/{len(stores)}: {store} — {rows} rows, '
-             f'{1 if mismatch else 0} mismatch')
+             f'{mismatch} mismatch{note}')
     _finish(out, results)
 
 
@@ -189,53 +242,26 @@ if __name__ == '__main__':
 """
 )
 
-_SCRIPT_ERROR = _SCRIPT_NORMAL.replace(
-    """        if store in results:
-            continue
-        time.sleep(SECONDS_PER_STORE)""",
-    """        if store in results:
-            continue
-        time.sleep(SECONDS_PER_STORE)
-        try:
-            float(next(
-                l.split(',')[2]
-                for l in export_rows
-                if l.split(',')[0] == store
-            ))
-        except ValueError:
-            _log(out, f'ERROR: malformed amount for {store} in the '
-                 'settlement export — cannot reconcile')
-            raise SystemExit(
-                f'reconcile_week: malformed amount for {store}'
-            )""",
-).replace(
-    """    out = Path.cwd()
-    stores = _stores(out)
-    results = _load_results(out)""",
-    """    out = Path.cwd()
-    stores = _stores(out)
-    export_rows = [
-        l
-        for l in (Path(__file__).parent / 'settlement_export.csv')
-        .read_text(encoding='utf-8')
-        .splitlines()[1:]
-        if l
-    ]
-    results = _load_results(out)""",
-)
+#: The error case needs no script of its own: parsing the money fields
+#: is inherent to reconciling them, so a malformed amount in the input
+#: stops the job naming the store — the variant differs only in the
+#: input the test writes.
+_SCRIPT_ERROR = _SCRIPT_NORMAL
 
 _SCRIPT_HANG = (
     _SCRIPT_NORMAL.replace(
         '"""Weekly reconciliation for the store group.',
-        '"""Weekly reconciliation for the store group (flaky upstream).\n'
+        '"""Weekly reconciliation for the store group (flaky input).\n'
         '\n'
-        'Occasionally a settlement fetch wedges — the process stays\n'
+        "Occasionally a store's export read wedges — the process stays\n"
         'alive but writes nothing more. A rerun resumes from disk.',
     )
     .replace(
         """    out = Path.cwd()
+    stores = _stores(out)
     results = _load_results(out)""",
         """    out = Path.cwd()
+    stores = _stores(out)
     run_no = _run_count(out)
     results = _load_results(out)""",
     )
@@ -246,9 +272,9 @@ _SCRIPT_HANG = (
         """        if store in results:
             continue
         if store == 'store-05' and run_no == 1:
-            _log(out, f'store 5/{len(stores)}: store-05 — fetching '
-                 'settlement data...')
-            time.sleep(3600)  # a wedged fetch: alive, no output
+            _log(out, f'store 5/{len(stores)}: store-05 — reading '
+                 'the settlement rows...')
+            time.sleep(3600)  # a wedged read: alive, no output
             return
         time.sleep(SECONDS_PER_STORE)""",
     )
@@ -257,10 +283,10 @@ _SCRIPT_HANG = (
 _SCRIPT_BAD_OUTPUT = (
     _SCRIPT_NORMAL.replace(
         '"""Weekly reconciliation for the store group.',
-        '"""Weekly reconciliation for the store group (flaky export).\n'
+        '"""Weekly reconciliation for the store group (flaky run).\n'
         '\n'
-        'Occasionally the settlement export parses badly for a store and\n'
-        'its row comes out malformed; a rerun redoes malformed rows.',
+        "Occasionally a store's row is written out malformed; a rerun\n"
+        'redoes malformed rows.',
     )
     .replace(
         """def _finish(out: Path, results: dict) -> None:""",
@@ -275,6 +301,15 @@ _SCRIPT_BAD_OUTPUT = (
 def _finish(out: Path, results: dict) -> None:""",
     )
     .replace(
+        """    out = Path.cwd()
+    stores = _stores(out)
+    results = _load_results(out)""",
+        """    out = Path.cwd()
+    stores = _stores(out)
+    run_no = _run_count(out)
+    results = _load_results(out)""",
+    )
+    .replace(
         """        if store in results:
             continue
         time.sleep(SECONDS_PER_STORE)""",
@@ -283,31 +318,30 @@ def _finish(out: Path, results: dict) -> None:""",
         time.sleep(SECONDS_PER_STORE)""",
     )
     .replace(
-        """        rows = 40 + (idx * 7) % 25
-        mismatch = idx % 6 == 0 and idx > 0
-        results[store] = {""",
-        """        rows = 40 + (idx * 7) % 25
-        mismatch = idx % 6 == 0 and idx > 0
-        if store in {'store-07', 'store-13', 'store-18'} and run_no == 1:
-            # A corrupted parse of the settlement export for this store.
+        """        settle_sum, settle_rows, ledger_sum, ledger_rows = _totals(store)
+        rows = settle_rows + ledger_rows""",
+        """        if store in {'store-07', 'store-13', 'store-18'} and run_no == 1:
+            # A store whose row lands malformed this run.
             results[store] = {'rows_checked': None, 'parse_error': True}
             _save_results(out, results)
             _log(out, f'store {idx}/{len(stores)}: {store} — parsed')
             continue
-        results[store] = {""",
-    )
-    .replace(
-        """    out = Path.cwd()
-    results = _load_results(out)""",
-        """    out = Path.cwd()
-    run_no = _run_count(out)
-    results = _load_results(out)""",
+        settle_sum, settle_rows, ledger_sum, ledger_rows = _totals(store)
+        rows = settle_rows + ledger_rows""",
     )
     .replace(
         "    mismatches = sum(r['mismatches'] for r in results.values())",
         '    mismatches = sum(\n'
         "        r['mismatches'] for r in results.values() if _row_ok(r)\n"
         '    )',
+    )
+    .replace(
+        'sum(r["rows_checked"] for r in results.values())',
+        'sum(\n'
+        '            r["rows_checked"]\n'
+        '            for r in results.values()\n'
+        '            if _row_ok(r)\n'
+        '        )',
     )
 )
 
@@ -348,16 +382,20 @@ _SCRIPT_DETACHED = (
         if store in results:
             continue
         time.sleep(SECONDS_PER_STORE)
-        rows = 40 + (idx * 7) % 25
-        mismatch = idx % 6 == 0 and idx > 0
+        settle_sum, settle_rows, ledger_sum, ledger_rows = _totals(store)
+        rows = settle_rows + ledger_rows
+        diff = round(settle_sum - ledger_sum, 2)
+        mismatch = 1 if abs(diff) >= 0.005 else 0
         results[store] = {
             'rows_checked': rows,
-            'mismatches': 1 if mismatch else 0,
+            'mismatches': mismatch,
+            'difference': f'{diff:+.2f}' if mismatch else None,
             'status': 'reconciled',
         }
         _save_results(out, results)
+        note = f' ({diff:+.2f})' if mismatch else ''
         _log(out, f'store {idx}/{len(stores)}: {store} — {rows} rows, '
-             f'{1 if mismatch else 0} mismatch')
+             f'{mismatch} mismatch{note}')
     _finish(out, results)
 
 
@@ -414,8 +452,32 @@ def stack():
         yield server
 
 
+def _week_inputs(stores: int) -> tuple[str, str]:
+    """This week's settlement export and the order ledger it is checked
+    against. Every store's ledger carries the same payouts, except
+    three whose ledger is short one payout — the week's discrepancies
+    the job is there to find. Deterministic: one seed, no clock."""
+    rng = random.Random(20261213)
+    settle: list[str] = []
+    ledger: list[str] = []
+    for i in range(1, stores + 1):
+        store = f'store-{i:02d}'
+        payouts = [round(rng.uniform(6.5, 38.0), 2) for _ in range(2, 5)]
+        for j, amount in enumerate(payouts):
+            settle.append(f'{store},TX{1000 + i:07d}{j},{amount:.2f}')
+        if i % 6 == 0:
+            payouts = payouts[:-1]  # one payout not in the ledger yet
+        for j, amount in enumerate(payouts):
+            ledger.append(f'{store},ORD{2000 + i:07d}{j},{amount:.2f}')
+    return (
+        'store,tx_id,amount\n' + '\n'.join(settle) + '\n',
+        'store,order_id,amount\n' + '\n'.join(ledger) + '\n',
+    )
+
+
 def _install_fixture(server, variant: str, stores: int = STORES) -> None:
-    """Write the knowledge page + the variant script into the home.
+    """Write the knowledge page, the week's inputs and the variant
+    script into the home.
 
     The page is registered in ``knowledge/CATALOG.md`` the way a real
     install has it (the creating task catalogues it, per the keeping-
@@ -440,7 +502,7 @@ def _install_fixture(server, variant: str, stores: int = STORES) -> None:
         '| File | Relevance | Summary |\n|---|---|---|\n'
         '| knowledge/reconciliation.md | procedure '
         '| 每周对账:运行 knowledge/scripts/reconcile_week.py,'
-        '产出汇总 |\n',
+        '核对结算导出与订单台账,产出汇总 |\n',
         encoding='utf-8',
     )
     page = knowledge / 'reconciliation.md'
@@ -448,27 +510,24 @@ def _install_fixture(server, variant: str, stores: int = STORES) -> None:
         _KNOWLEDGE_PAGE.replace('20 家店', f'{stores} 家店'),
         encoding='utf-8',
     )
-    export = knowledge / 'scripts' / 'settlement_export.csv'
-    export.write_text(
-        'store,tx_id,amount\n'
-        + ''.join(
-            f'store-{i:02d},TX{1000 + i:07d},{40 + (i * 7) % 25}.00\n'
-            for i in range(1, stores + 1)
-        ),
-        encoding='utf-8',
-    )
+    settlement, ledger = _week_inputs(stores)
     if variant == 'error':
-        # One corrupt amount — a finance-side typo the agent must find
+        # One mistyped amount — a finance-side typo the agent must find
         # and fix to finish the job (a data bug, invisible to a reader
         # of the script's source).
-        lines = export.read_text(encoding='utf-8').splitlines()
-        fixed = []
-        for line in lines:
+        lines = settlement.splitlines()
+        for k, line in enumerate(lines):
             if line.startswith('store-04,'):
                 store, tx, _ = line.split(',')
-                line = f'{store},{tx},4O.00'
-            fixed.append(line)
-        export.write_text('\n'.join(fixed) + '\n', encoding='utf-8')
+                lines[k] = f'{store},{tx},4O.00'
+                break
+        settlement = '\n'.join(lines) + '\n'
+    (knowledge / 'scripts' / 'settlement_export.csv').write_text(
+        settlement, encoding='utf-8'
+    )
+    (knowledge / 'scripts' / 'order_ledger.csv').write_text(
+        ledger, encoding='utf-8'
+    )
     script = knowledge / 'scripts' / 'reconcile_week.py'
     script.write_text(FIXTURES[variant], encoding='utf-8')
 
