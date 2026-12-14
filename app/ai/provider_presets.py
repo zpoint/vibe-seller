@@ -13,7 +13,9 @@ the per-provider model dropdown. ``app.ai.profiles`` re-exports both.
 PROVIDER_PRESETS = {
     # Entry order = the order of the provider buttons in Settings → AI
     # → Add model. Most-used providers first, so the common picks lead;
-    # Kimi was first at launch but is rarely configured.
+    # Kimi was first at launch but is rarely configured. A preset's
+    # ``lead_languages`` moves it ahead of that order for the listed
+    # UI languages only (see the OpenRouter preset).
     # Env keys per DeepSeek's official integration doc:
     # https://api-docs.deepseek.com/zh-cn/quick_start/agent_integrations/claude_code
     # The doc now recommends deepseek-flash (DeepSeek-V4.1-Flash) for
@@ -73,6 +75,16 @@ PROVIDER_PRESETS = {
             "Any model from OpenRouter's catalog (Anthropic endpoint) "
             'via one API key'
         ),
+        # UI languages (base codes) whose preset-row button leads with
+        # this preset: the profile modal moves a preset listed here to
+        # the front for those languages, catalog order otherwise. An
+        # English-first audience reaches for one-key-many-models
+        # OpenRouter before DeepSeek (whose payment path is
+        # China-friendly); Chinese users keep DeepSeek first. Purely
+        # presentational — the sync validator drops the field on
+        # releases that don't know it, and a catalog without it just
+        # keeps catalog order.
+        'lead_languages': ['en'],
         'purchase_url': ('https://openrouter.ai/settings/keys'),
         'guide_url': {
             'zh': 'https://docs.vibe-sellers.com/llm-keys/#openrouter',

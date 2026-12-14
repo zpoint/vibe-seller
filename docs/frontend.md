@@ -294,8 +294,11 @@ catalog update changes what users see without a frontend release. Each preset
 carries `i18n: {zh: {name, group, variant}}` and each model `i18n: {zh: {label}}`.
 `components/presetI18n.ts` only picks the current language's text and falls
 back to the English fields. `group` stays the stable grouping key; its display
-text goes in `groupLabel`. The frontend keeps no preset translation table, and
-`presetI18n.test.ts` pins that.
+text goes in `groupLabel`. A preset's optional `lead_languages` (base
+UI-language codes) moves its button to the front of the row for those
+languages — catalog order otherwise, so English can lead with OpenRouter
+while Chinese leads with DeepSeek. The frontend keeps no preset translation
+table, and `presetI18n.test.ts` pins that.
 
 ## Errors link their docs section
 
