@@ -919,6 +919,30 @@ class TestCatalogSync:
         sys = bundle.system_extra.lower()
         assert 'do not launch subagents or create skills' in sys
 
+    @pytest.mark.asyncio
+    async def test_a_merge_of_disagreeing_passages_keeps_the_newer(
+        self, _patch_async_session, catalog_task, store, catalog_l2_task
+    ):
+        """The tidy's merge instruction says what happens when passages
+        disagree: the newer one's words survive, the older value goes.
+        The newness rule lives in the base prompt, but the merge is
+        the operation the agent is running when it folds a stale line
+        into the passage it keeps."""
+        for task, task_store in (
+            (catalog_task, store),
+            (catalog_l2_task, None),
+        ):
+            bundle = await build_system_extra(
+                task,
+                task_store,
+                header=TaskHeader.AUTO,
+                store_emails=TEST_EMAILS,
+            )
+            assert (
+                'the newer one is the current fact: keep its words '
+                'and let the older value go entirely' in bundle.system_extra
+            ), f'not in the {"L3" if task_store else "L2"} tidy prompt'
+
 
 class TestCatalogSyncL2:
     """L2 (no-store) catalog sync tidies shared knowledge."""

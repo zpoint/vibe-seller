@@ -84,10 +84,20 @@ export function useModelEnvSync({
   // explicitly. The max-context row is cleared rather than copied — it
   // sizes every tier, and the server sets it only when every tier
   // holds the window.
+  //
+  // ``onlyIfBlank`` serves the pending default: when the model row
+  // already holds a model AT UPDATE TIME the whole write is skipped —
+  // the user typed or picked one first. The check reads the state the
+  // functional update sees (``prev``), never the render's closure: a
+  // pending-default effect can carry a closure from before the user's
+  // edit landed, and a render-time read would let it overwrite the
+  // typed model (observed once in CI; see
+  // modelEnvSyncPendingDefault.test.tsx).
   const syncModel = (
     newModel: string,
     windowOverride?: number,
     liveModels?: DynamicModel[] | null,
+    opts?: { onlyIfBlank?: boolean },
   ) => {
     const window =
       windowOverride ??
@@ -97,7 +107,8 @@ export function useModelEnvSync({
           ? [liveModels.map((m) => ({ id: m.id, window: m.context_length }))]
           : []),
       ])
-    setEnvVars((prev) => {
+    // The next env rows for a model switch, pure in its inputs.
+    const nextVars = (prev: EnvRow[]): EnvRow[] => {
       const oldModel = prev.find((e) => e.key === MODEL_KEY)?.value ?? ''
       let found = false
       let next = prev.map((row) => {
@@ -147,6 +158,15 @@ export function useModelEnvSync({
         }
       }
       return next
+    }
+    if (!opts?.onlyIfBlank) {
+      setEnvVars(nextVars)
+      return
+    }
+    setEnvVars((prev) => {
+      const current = prev.find((e) => e.key === MODEL_KEY)?.value ?? ''
+      if (current !== '') return prev
+      return nextVars(prev)
     })
   }
 
@@ -165,6 +185,13 @@ export function useModelEnvSync({
     applyAutoName(m.name.replace(/^[^:]+:\s*/, '') || m.id)
   }
 
+  // The auto name the pending resolution wants, waiting for its model
+  // write's verdict (the effect below applies it). Null = none.
+  const [pendingRename, setPendingRename] = useState<{
+    id: string
+    label: string
+  } | null>(null)
+
   // Resolve a live-catalog preset's default once its list settles: the
   // catalog entry the seeded alias points at (its id minus any Claude
   // Code bracket suffix) fills the field as if picked — a real catalog
@@ -172,21 +199,49 @@ export function useModelEnvSync({
   // or a failed load, falls back to the raw alias (it still works
   // server-side). Anything the user typed or picked first wins — never
   // overwrite them — and editing an existing profile never runs this:
-  // applyPreset is the only thing that arms it.
+  // applyPreset is the only thing that arms it. The blank check runs
+  // at WRITE time (onlyIfBlank): this effect's closure can predate the
+  // user's edit, and the render-time check below is only a fast path.
   useEffect(() => {
     if (!pendingModel || dynamicLoading) return
     setPendingModel(null)
     if (getEnvValue(MODEL_KEY) !== '') return
     const entry = findCatalogEntry(dynamicModels, pendingModel)
     if (entry) {
-      chooseDynamic(entry)
+      syncModel(entry.id, entry.context_length, undefined, {
+        onlyIfBlank: true,
+      })
+      // The rename follows the write, not the call: whether the write
+      // landed is only knowable at the commit both schedule together,
+      // where the effect below compares the field against this id.
+      setPendingRename({
+        id: entry.id,
+        label: entry.name.replace(/^[^:]+:\s*/, '') || entry.id,
+      })
       return
     }
-    syncModel(pendingModel)
+    syncModel(pendingModel, undefined, undefined, { onlyIfBlank: true })
     // The closures above are recreated every render; only the pending
     // default and the list's arrival may re-arm resolution.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingModel, dynamicLoading, dynamicModels])
+
+  // Apply the pending resolution's auto name only when its model write
+  // landed: the field, at the commit this rename arrived with, must
+  // hold the id the write resolved to. A typed model left the write
+  // skipped (the field holds the typed id instead), so the name the
+  // typing gave stays. (A user typing AFTER the write landed renames
+  // in their own event, which runs after this — their name wins.)
+  useEffect(() => {
+    if (!pendingRename) return
+    setPendingRename(null)
+    if (getEnvValue(MODEL_KEY) === pendingRename.id) {
+      applyAutoName(pendingRename.label)
+    }
+    // The closures above are recreated every render; only the pending
+    // rename may re-arm this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingRename])
 
   return {
     pendingModel,
