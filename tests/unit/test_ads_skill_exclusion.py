@@ -192,3 +192,21 @@ class TestStorelessTask:
             'store-task', 'Skill', {'skill': 'amazon-ads-api'}
         )
         assert reason and "this task's store is not" in reason
+
+    def test_with_a_bound_store_it_reads_both_skills(self):
+        """The mixed / all-bound planner: nothing is barred, however the
+        load is reached — its calls are refused instead (tool_call_guards),
+        so the definitions have to be readable or it rebuilds them from
+        indirect sources (observed: a release-run planner spent ten
+        minutes doing exactly that)."""
+        ads_routing.remember('fanout-planner', set(), has_store=False)
+        for tool, tool_input in (
+            ('Skill', {'skill': 'amazon-ads-api'}),
+            ('Read', {'file_path': f'{SHARED}/amazon-ads-api/SKILL.md'}),
+            ('Bash', {'command': f'cat {SHARED}/amazon-ads-api/SKILL.md'}),
+            ('Read', {'file_path': f'{SHARED}/amazon-ads/SKILL.md'}),
+        ):
+            assert (
+                ads_routing.refusal_for('fanout-planner', tool, tool_input)
+                is None
+            ), (tool, tool_input)

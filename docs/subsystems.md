@@ -827,7 +827,10 @@ the service holds the Amazon authorization and does the calls.
 - **File answers**: the service answers a large list as CSV; it is saved
   to `tasks/<id>/ads-data/` and the agent gets the path and row count.
 - **Skill routing**: an authorized store's task sees `amazon-ads-api`
-  only, any other task the browser `amazon-ads`. See
+  only, any other store's task the browser `amazon-ads`. A task with no
+  store sees both while any store is bound (it writes for both kinds)
+  and the browser one while none is; its ads calls are refused at the
+  hook in every mode. See
   [workspace.md § Ads skill routing](workspace.md#ads-skill-routing),
   which also covers how the service-shipped skill is synced.
 

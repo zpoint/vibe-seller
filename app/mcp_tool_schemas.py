@@ -53,11 +53,10 @@ TOOLS = [
             'advertising read or write on an API-authorized store: '
             'performance roll-ups, drill-downs, historical bids and '
             'states, negatives, suggestions, the category pool, and '
-            'applying approved changes. A task of an API-authorized '
-            'store has the amazon-ads-api skill loaded, which documents '
-            'the paths and parameters; a task without such a store has '
-            "no such skill and leaves ad reads to each store's task. "
-            'Name the '
+            'applying approved changes. The amazon-ads-api skill '
+            'documents the paths and parameters; a task with no store '
+            'may read that skill to plan, but the calls belong to each '
+            "store's own task — this tool refuses them there. Name the "
             'store the way a person would; never pass an API key or a '
             'store_key — both are supplied server-side.'
         ),

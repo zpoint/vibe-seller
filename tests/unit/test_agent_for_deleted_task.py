@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.pool import StaticPool
 
+from app import ads_routing
 from app.ai import (
     claude_backend_manager as mgr_mod,
     claude_backend_persist as persist_mod,
@@ -70,7 +71,7 @@ async def test_a_stop_during_the_launch_cancels_it(monkeypatch, tmp_path):
         return d
 
     monkeypatch.setattr(mgr_mod, 'AgentSession', _Session)
-    monkeypatch.setattr(mgr_mod, '_ads_skill_exclusions', _no_exclusions)
+    monkeypatch.setattr(ads_routing, 'task_exclusions', _no_exclusions)
     monkeypatch.setattr(
         mgr_mod.workspace_manager, 'prepare_task_workspace', _workspace
     )

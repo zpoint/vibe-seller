@@ -4,7 +4,8 @@ One entry point so the hook (at its line budget) chains a single call:
 a subagent submitting or failing the task, a vibe-seller MCP call
 missing required arguments (``mcp_args_guard``), any tool reaching into
 vibe-seller's own source (``source_guard``), an execution-only tool
-called while planning, a shell command that calls the ads service
+called while planning, an ads call from a task with no store
+(``storeless_ads_deny``), a shell command that calls the ads service
 around its tool, and one that deletes or clobbers a workspace system
 file (``system_file_guard``).
 """
@@ -16,6 +17,7 @@ from urllib.parse import urlsplit
 
 from sqlalchemy import select
 
+from app import ads_routing
 from app.ads_client import SERVICE_URL
 from app.ai.mcp_args_guard import missing_args_deny
 from app.ai.shell_patterns import COMMAND_PREFIX
@@ -59,6 +61,40 @@ def planning_deny(session, tool_name: str) -> str | None:
     if planning and tool_name in _EXECUTION_ONLY:
         return _PLANNING_DENY.format(tool=tool_name)
     return None
+
+
+# Ads calls and declarations, for a task with no store. Planning already
+# refuses them (``_EXECUTION_ONLY``); the gap was AUTO mode, where a
+# no-store orchestrator could call the API on any store's behalf — the
+# server resolves whatever store the call names for a storeless task.
+_STORELESS_ADS_TOOLS = frozenset({
+    'mcp__vibe-seller__vibe_seller_ads_call',
+    'mcp__vibe-seller__vibe_seller_declare_ad_task',
+})
+
+_STORELESS_ADS_DENY = (
+    "Blocked: `{tool}` reads and writes one store's advertising, and "
+    "this task has no store — the data belongs to each store's own "
+    'task. You may read the `amazon-ads-api` skill to plan; put the '
+    "call in the plan or sub-task the store's task runs."
+)
+
+
+def storeless_ads_deny(session, tool_name: str) -> str | None:
+    """Refuse an ads call from a no-store task, in every mode.
+
+    A fanout planner or an all-stores orchestrator writes WHAT every
+    store should get; the calls themselves are each store's to make
+    (its task is told its path, and the declaration belongs to the task
+    doing the ad work). Keyed off ``ads_routing.is_storeless``, recorded
+    when the task's workspace was prepared, so a task the routing never
+    saw (a unit call, an unknown task) is left alone.
+    """
+    if tool_name not in _STORELESS_ADS_TOOLS:
+        return None
+    if not ads_routing.is_storeless(getattr(session, 'task_id', None)):
+        return None
+    return _STORELESS_ADS_DENY.format(tool=tool_name)
 
 
 def _service_hosts() -> tuple[str, ...]:
@@ -187,6 +223,7 @@ def tool_call_deny(
         or missing_args_deny(tool_name, tool_input)
         or source_access_deny(tool_name, tool_input, mailbox_files)
         or planning_deny(session, tool_name)
+        or storeless_ads_deny(session, tool_name)
         or ads_service_deny(tool_name, tool_input)
         or system_file_shell_deny(tool_name, tool_input)
         or vendor_guard_deny(
