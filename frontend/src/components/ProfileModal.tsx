@@ -254,14 +254,16 @@ function ProfileForm({
   const currentModel = getEnvValue(MODEL_KEY)
 
   // A preset with a `model_source` serves its model list live (the
-  // searchable picker). Until it resolves the static chips stay (they
-  // are the same preset's shortlist), and a failed load falls back to
-  // them for good — the free-text field takes any id either way, so
-  // the picker is a convenience, never a gate.
+  // searchable picker). While it loads the picker renders its own
+  // disabled control — never the static chips, which show only for a
+  // FAILED load (or a preset with no source) — and a failed load
+  // falls back to them for good. The free-text field takes any id
+  // either way, so the picker is a convenience, never a gate.
   const modelSource = matchedPreset?.model_source
   const {
     models: dynamicModels,
     failed: dynamicFailed,
+    loading: dynamicLoading,
   } = useModelSourceModels(modelSource)
 
   const applyAutoName = (modelLabel: string) => {
@@ -644,6 +646,7 @@ function ProfileForm({
             chipOptions={modelOptions}
             dynamicModels={dynamicModels}
             dynamicFailed={dynamicFailed}
+            dynamicLoading={dynamicLoading}
             maxContextValue={getEnvValue(MAX_CONTEXT_KEY)}
           />
 

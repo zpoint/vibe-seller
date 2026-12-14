@@ -2,10 +2,13 @@
  * Frontend tests for the live model picker (presets with a
  * ``model_source``, e.g. OpenRouter).
  *
+ * - While the list loads, the picker renders its own disabled control
+ *   — never the static chips (they are the FAILED fallback).
  * - A preset that declares a source renders the searchable picker
  *   instead of the static chips once its list loads.
  * - Picking a model fills the id, carries the model's context_length
- *   as the window, and auto-names the profile.
+ *   as the window, auto-names the profile, and keeps its
+ *   context/vision badges visible under the id field.
  * - A failed load falls back to the static chips with a hint.
  */
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
@@ -53,12 +56,19 @@ const SOURCE_MODELS = [
 
 function mockFetchRoutes(
   presets: Record<string, unknown>,
-  sources: Record<string, { ok: boolean; body?: unknown }> = {},
+  sources: Record<
+    string,
+    { ok: boolean; body?: unknown; pending?: boolean }
+  > = {},
 ) {
   ;(global.fetch as unknown) = vi.fn().mockImplementation((url: string) => {
     if (url.startsWith('/api/profiles/model-sources/')) {
       const key = url.split('/')[4]
       const route = sources[key]
+      if (route?.pending) {
+        // Never settles: the picker must stay in its loading state.
+        return new Promise(() => {})
+      }
       if (!route || !route.ok) {
         return Promise.resolve({ ok: false, status: 502 })
       }
@@ -85,6 +95,30 @@ beforeEach(() => {
 })
 
 describe('ProfileModal live model picker', () => {
+  it('renders the disabled picker, never the chips, while the list loads', async () => {
+    mockFetchRoutes({ openrouter: OPENROUTER_PRESET }, {
+      openrouter: { ok: true, pending: true },
+    })
+    renderModal()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter' }))
+    // First paint: the dropdown control itself, disabled with a
+    // loading placeholder — the chips never flash in between.
+    const search = await screen.findByPlaceholderText(
+      'Loading the model list…',
+    )
+    expect(search).toBeDisabled()
+    expect(search).toHaveAttribute('placeholder', 'Loading the model list…')
+    expect(screen.queryByText('Claude Sonnet Latest')).not.toBeInTheDocument()
+    // The free-text model id field stays usable throughout.
+    const field = screen.getByPlaceholderText('e.g., deepseek-flash[1m]')
+    expect(field).toBeEnabled()
+    fireEvent.change(field, { target: { value: 'z-ai/glm-5.3' } })
+    expect(field).toHaveValue('z-ai/glm-5.3')
+    // No details while the list hasn't loaded — never guess.
+    expect(screen.queryByTestId('model-details')).not.toBeInTheDocument()
+  })
+
   it('renders the searchable picker instead of chips for a model_source preset', async () => {
     mockFetchRoutes({ openrouter: OPENROUTER_PRESET }, {
       openrouter: { ok: true, body: { models: SOURCE_MODELS } },
@@ -92,7 +126,7 @@ describe('ProfileModal live model picker', () => {
     renderModal()
 
     fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter' }))
-    const search = await screen.findByTestId('model-search-input')
+    const search = await screen.findByPlaceholderText('Search models…')
     expect(search).toBeInTheDocument()
     // The static chips are replaced by the live list.
     expect(screen.queryByText('Claude Sonnet Latest')).not.toBeInTheDocument()
@@ -112,7 +146,7 @@ describe('ProfileModal live model picker', () => {
     const { onSave } = renderModal()
 
     fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter' }))
-    const search = await screen.findByTestId('model-search-input')
+    const search = await screen.findByPlaceholderText('Search models…')
     fireEvent.focus(search)
     fireEvent.change(search, { target: { value: 'glm' } })
     fireEvent.click(await screen.findByRole('option', { name: /GLM 5.3/ }))
@@ -134,6 +168,45 @@ describe('ProfileModal live model picker', () => {
     // The picker knew the model's context_length, so the window came
     // with it — no manual fill needed for a non-Claude id.
     expect(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe('1048576')
+  })
+
+  it('keeps the picked model\'s details visible after the dropdown closes', async () => {
+    mockFetchRoutes({ openrouter: OPENROUTER_PRESET }, {
+      openrouter: { ok: true, body: { models: SOURCE_MODELS } },
+    })
+    renderModal()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter' }))
+    const search = await screen.findByPlaceholderText('Search models…')
+    fireEvent.focus(search)
+    fireEvent.change(search, { target: { value: 'glm' } })
+    fireEvent.click(await screen.findByRole('option', { name: /GLM 5.3/ }))
+
+    // The dropdown collapsed, but the model's context + text-only
+    // badges show under the id field — same badges as the rows had.
+    expect(screen.queryByTestId('model-search-list')).not.toBeInTheDocument()
+    const details = screen.getByTestId('model-details')
+    expect(details.textContent).toContain('1.0M')
+    expect(details.textContent).toContain('Text only')
+  })
+
+  it('shows a typed known id\'s details, and nothing for an unknown id', async () => {
+    mockFetchRoutes({ openrouter: OPENROUTER_PRESET }, {
+      openrouter: { ok: true, body: { models: SOURCE_MODELS } },
+    })
+    renderModal()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter' }))
+    await screen.findByPlaceholderText('Search models…')
+    // A hand-typed id from the live list gets its badges too.
+    const field = screen.getByPlaceholderText('e.g., deepseek-flash[1m]')
+    fireEvent.change(field, { target: { value: 'openai/gpt-5.2' } })
+    const details = screen.getByTestId('model-details')
+    expect(details.textContent).toContain('400K')
+    expect(details.textContent).toContain('Vision')
+    // An id the list doesn't know shows no details — never guess.
+    fireEvent.change(field, { target: { value: 'unknown/model-x' } })
+    expect(screen.queryByTestId('model-details')).not.toBeInTheDocument()
   })
 
   it('falls back to the static chips when the source list fails to load', async () => {

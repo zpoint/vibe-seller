@@ -3,10 +3,14 @@ import { useEffect, useState } from 'react'
 /** A preset's live model list (its ``model_source``), for the picker.
  *
  *  Loads ``/api/profiles/model-sources/{source}/models`` for the source
- *  a preset declares. ``null`` = not loaded (or no source): the static
- *  chips stay. An empty array = loaded but empty; ``failed`` = the
- *  request errored (chips again, with a hint). The free-text model
- *  field accepts any id regardless — the picker is a convenience.
+ *  a preset declares. ``loading`` is true while that request is in
+ *  flight — the picker renders its disabled placeholder, never the
+ *  static chips (they are the FAILED fallback, not a loading state).
+ *  ``null`` models with ``loading: false`` = no source declared: the
+ *  static chips are that preset's intended picker. An empty array =
+ *  loaded but empty; ``failed`` = the request errored (chips again,
+ *  with a hint). The free-text model field accepts any id regardless —
+ *  the picker is a convenience.
  */
 export interface DynamicModel {
   id: string
@@ -19,7 +23,7 @@ type Loaded = { source: string; models: DynamicModel[] | null; failed: boolean }
 
 export function useModelSourceModels(
   modelSource: string | undefined,
-): { models: DynamicModel[] | null; failed: boolean } {
+): { models: DynamicModel[] | null; failed: boolean; loading: boolean } {
   // State is keyed by the source it belongs to; while it lags the
   // current source (a switch, or no source at all) the hook reports
   // "not loaded" — derived at render, never via a sync setState.
@@ -57,7 +61,10 @@ export function useModelSourceModels(
   }, [modelSource])
 
   if (loaded.source !== modelSource || !modelSource) {
-    return { models: null, failed: false }
+    // A declared source whose result hasn't arrived yet (for this
+    // source) is LOADING — not "no source". Only the latter means the
+    // static chips are the intended picker.
+    return { models: null, failed: false, loading: !!modelSource }
   }
-  return { models: loaded.models, failed: loaded.failed }
+  return { models: loaded.models, failed: loaded.failed, loading: false }
 }

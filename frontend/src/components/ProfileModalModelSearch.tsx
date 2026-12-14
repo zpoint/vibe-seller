@@ -1,35 +1,31 @@
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DynamicModel } from '../hooks/useModelSourceModels'
+import { ModelBadges } from './ModelBadges'
 
 /** Searchable model picker for presets that serve a live catalog.
  *
  *  Rendered instead of the quick-fill chips when the selected/matched
  *  preset declares a ``model_source`` and its list loaded — a catalog
- *  of hundreds of models cannot be chips. The free-text model field
- *  below stays as-is: any id can be typed, with or without this list.
+ *  of hundreds of models cannot be chips. While that list loads the
+ *  same control renders disabled with a loading placeholder, so the
+ *  picker never flashes a different shape (the chips are the FAILED
+ *  fallback, not a loading state). The free-text model field below
+ *  stays as-is: any id can be typed, with or without this list.
  */
 
 const MAX_SHOWN = 50
-
-/** 1,000,000 -> "1M"; 400,000 -> "400K". */
-function formatContext(tokens?: number): string {
-  if (!tokens || tokens <= 0) return ''
-  if (tokens >= 1_000_000) {
-    const m = tokens / 1_000_000
-    return `${Number.isInteger(m) ? m : m.toFixed(1)}M`
-  }
-  return `${Math.round(tokens / 1000)}K`
-}
 
 export function ProfileModalModelSearch({
   models,
   value,
   onPick,
+  loading = false,
 }: {
   models: DynamicModel[]
   value: string
   onPick: (model: DynamicModel) => void
+  loading?: boolean
 }) {
   const { t } = useTranslation()
   const [query, setQuery] = useState('')
@@ -64,8 +60,10 @@ export function ProfileModalModelSearch({
         type="text"
         role="combobox"
         aria-expanded={open}
+        aria-busy={loading}
         aria-label={t('profiles.modelSearchPlaceholder')}
         value={query}
+        disabled={loading}
         onChange={(e) => {
           setQuery(e.target.value)
           setOpen(true)
@@ -75,8 +73,12 @@ export function ProfileModalModelSearch({
           setOpen(true)
         }}
         onBlur={scheduleClose}
-        className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-        placeholder={t('profiles.modelSearchPlaceholder')}
+        className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 disabled:bg-gray-50 disabled:text-gray-400"
+        placeholder={
+          loading
+            ? t('profiles.modelSearchLoading')
+            : t('profiles.modelSearchPlaceholder')
+        }
         data-testid="model-search-input"
       />
       {open && (
@@ -125,24 +127,7 @@ export function ProfileModalModelSearch({
                       </span>
                     </span>
                     <span className="flex items-center gap-1 shrink-0">
-                      {m.context_length ? (
-                        <span
-                          className="text-[10px] px-1 rounded bg-gray-100 text-gray-600"
-                          title={t('profiles.contextBadgeTitle')}
-                        >
-                          {formatContext(m.context_length)}
-                        </span>
-                      ) : null}
-                      {m.vision === true && (
-                        <span className="text-[10px] px-1 rounded bg-emerald-100 text-emerald-700">
-                          {t('profiles.vision')}
-                        </span>
-                      )}
-                      {m.vision === false && (
-                        <span className="text-[10px] px-1 rounded bg-gray-100 text-gray-500">
-                          {t('profiles.textOnly')}
-                        </span>
-                      )}
+                      <ModelBadges model={m} />
                     </span>
                   </button>
                 </li>
