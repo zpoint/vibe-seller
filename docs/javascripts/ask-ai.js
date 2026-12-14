@@ -143,19 +143,21 @@
   // ── Placement: over the right TOC column ──────────────────────
   //
   // On wide screens the launcher and its questions sit at the bottom
-  // of the right TOC column (.md-sidebar--secondary): the block takes
-  // the column's left edge and width, LEFT-aligned like the TOC's own
-  // text, so it reads as part of the page instead of jammed into the
-  // viewport corner. Material lays that column out inside its centered
-  // grid, so its box is measured from JS (after build, on load, and on
-  // resize); where the column is absent or hidden — narrow viewports,
-  // a page without a TOC — the corner placement in extra.css stands.
+  // of the right TOC column (.md-sidebar--secondary): the block starts
+  // at the TOC TEXT's left edge (the first link's — the column box
+  // sits ~18px left of the text) and spans to the column's right
+  // edge, LEFT-aligned like the TOC's own entries, so it reads as
+  // part of the page instead of jammed into the viewport corner.
+  // Material lays that column out inside its centered grid, so its
+  // box is measured from JS (after build, on load, and on resize);
+  // where the column is absent or hidden — narrow viewports, a page
+  // without a TOC — the corner placement in extra.css stands.
   //
-  // The expanded questions must not cover the TOC or the edit link
-  // under it, so the list is capped to the free space between the
-  // column's content and the launcher and scrolls inside. With no
-  // room for even a row the cap is dropped — the list may then
-  // overlap, as it did before — but it is never hidden.
+  // The expanded questions must not cover the TOC, so the list is
+  // capped to the free space between the TOC list's bottom and the
+  // launcher and scrolls inside. With no room for even a row the cap
+  // is dropped — the list may then overlap, as it did before — but it
+  // is never hidden.
   function place(root) {
     var toc = document.querySelector('.md-sidebar--secondary');
     var box =
@@ -166,9 +168,11 @@
     var launcher = root.querySelector('.vs-ask__launcher');
     if (box && box.width > 1) {
       root.classList.add('vs-ask--intoc');
-      root.style.left = box.left + 'px';
+      var link = toc.querySelector('.md-nav__list .md-nav__link');
+      var left = link ? link.getBoundingClientRect().left : box.left;
+      root.style.left = left + 'px';
       root.style.right = 'auto';
-      root.style.width = box.width + 'px';
+      root.style.width = box.right - left + 'px';
       var nav = toc.querySelector('.md-nav');
       if (list && launcher && nav) {
         var free =

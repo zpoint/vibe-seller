@@ -13,7 +13,6 @@ site_description: >-
   Chrome to run ad tuning, listings, reports and audits.
 
 repo_url: https://github.com/zpoint/vibe-seller
-edit_uri: edit/main/docs/
 
 docs_dir: docs
 site_dir: site
@@ -35,9 +34,11 @@ hooks:
 theme:
   name: material
   language: zh
-  # overrides/partials/{toc,content}.html move the "Edit on GitHub" link
-  # from beside the title into the right-hand column (SkyPilot's layout)
-  # and give that column a labelled header. Everything else is Material's.
+  # overrides/partials/{toc,content}.html give the right-hand column a
+  # labelled header (SkyPilot's layout). Everything else is Material's.
+  # No "Edit on GitHub" link anywhere: content.action.edit is off and
+  # actions.html is not included — the repo link in the top bar
+  # (repo_url above) is the one way to reach GitHub.
   custom_dir: overrides
   font: false  # system fonts: the audience includes users behind the GFW
   # Same mark as the app (frontend/public/vibe-seller.svg): header logo
@@ -52,7 +53,6 @@ theme:
     # a reader who picks "macOS" on Install sees the macOS tab in
     # Quickstart too, and an MCP page's "界面操作" choice carries to the next.
     - content.tabs.link
-    - content.action.edit
     - content.tooltips
     - navigation.tracking
     - navigation.top
