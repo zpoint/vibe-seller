@@ -297,7 +297,10 @@ back to the English fields. `group` stays the stable grouping key; its display
 text goes in `groupLabel`. A preset's optional `lead_languages` (base
 UI-language codes) moves its button to the front of the row for those
 languages — catalog order otherwise, so English can lead with OpenRouter
-while Chinese leads with DeepSeek. The frontend keeps no preset translation
+while Chinese leads with DeepSeek. A live-catalog preset's optional
+`default_models_by_language` (base UI-language code → model id) picks the
+default its Model field resolves to per language, falling back to the
+preset's `ANTHROPIC_MODEL`. The frontend keeps no preset translation
 table, and `presetI18n.test.ts` pins that.
 
 ## Errors link their docs section

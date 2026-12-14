@@ -413,6 +413,71 @@ def test_unusable_lead_languages_is_dropped_not_fatal(lead_languages):
     assert 'lead_languages' not in result[0]['acme_test']
 
 
+def test_default_models_by_language_is_served():
+    preset = make_preset(
+        default_models_by_language={
+            'en': '~acme/sonnet-latest',
+            'zh': 'acme/deepseek-flash',
+        }
+    )
+    result = sync.validate({'acme_test': preset}, {'acme_test': make_models()})
+    assert result is not None
+    assert result[0]['acme_test']['default_models_by_language'] == {
+        'en': '~acme/sonnet-latest',
+        'zh': 'acme/deepseek-flash',
+    }
+
+
+@pytest.mark.parametrize(
+    'defaults',
+    [
+        'en',
+        7,
+        {'en': 7},
+        {'en': ''},
+        {'ENGLISH': 'acme-1'},
+        {
+            'en': 'acme-1',
+            'zh': 'acme-2',
+            'fr': 'acme-3',
+            'de': 'acme-4',
+            'ja': 'acme-5',
+            'ko': 'acme-6',
+            'es': 'acme-7',
+            'pt': 'acme-8',
+            'ru': 'acme-9',
+            'it': 'acme-10',
+            'ar': 'acme-11',
+            'hi': 'acme-12',
+            'th': 'acme-13',
+            'vi': 'acme-14',
+            'id': 'acme-15',
+            'tr': 'acme-16',
+            'nl': 'acme-17',
+        },
+        {},
+    ],
+    ids=[
+        'not-a-map',
+        'int',
+        'bad-model',
+        'empty-model',
+        'bad-lang-code',
+        'too-many',
+        'empty',
+    ],
+)
+def test_unusable_default_models_by_language_is_dropped_not_fatal(defaults):
+    """The per-language default is presentational: a bad value only
+    loses the language pick (the modal falls back to the preset's
+    ANTHROPIC_MODEL), never the preset — and an older release that
+    doesn't know the field drops it like any unknown one."""
+    preset = make_preset(default_models_by_language=defaults)
+    result = sync.validate({'acme_test': preset}, {'acme_test': make_models()})
+    assert result is not None
+    assert 'default_models_by_language' not in result[0]['acme_test']
+
+
 def test_bundled_openrouter_preset_leads_for_english():
     """The one shipped preset that declares a lead language stays
     intact through the parse→validate pipeline (the modal's English
@@ -420,6 +485,18 @@ def test_bundled_openrouter_preset_leads_for_english():
     presets, models = sync.parse_presets_source(BUNDLED_SOURCE)
     served, _ = sync.resolve_catalog(presets, models)
     assert served['openrouter']['lead_languages'] == ['en']
+
+
+def test_bundled_openrouter_preset_serves_its_language_defaults():
+    """The one shipped preset that declares per-language default
+    models stays intact through the parse→validate pipeline (the
+    modal's resolved default depends on it)."""
+    presets, models = sync.parse_presets_source(BUNDLED_SOURCE)
+    served, _ = sync.resolve_catalog(presets, models)
+    assert served['openrouter']['default_models_by_language'] == {
+        'en': '~anthropic/claude-sonnet-latest',
+        'zh': 'deepseek/deepseek-v4.1-flash',
+    }
 
 
 @pytest.mark.parametrize(

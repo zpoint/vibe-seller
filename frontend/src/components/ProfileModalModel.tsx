@@ -17,9 +17,9 @@ import { effectiveWindowLabel } from './contextWindow'
  *    same editable field; the dropdown shows a loading row), LOADED
  *    (the filtered list) and FAILED (a plain free-text field with the
  *    failed hint — never chips). Under the field, the CURRENT
- *    model's context/vision badges show whenever its id is in the
- *    loaded list — picked, typed or pasted — so the details survive
- *    choosing.
+ *    model's display name + context/vision badges show whenever its
+ *    id is in the loaded list — picked, typed or pasted — so the
+ *    details survive choosing.
  *
  *  - a preset with a short static list keeps the quick-fill chips
  *    with context/vision badges above an editable text field.
@@ -95,6 +95,11 @@ export function ProfileModalModel({
             className="flex items-center gap-1.5 mt-1"
             data-testid="model-details"
           >
+            {/* The display name makes the id recognisable — the whole
+                point of the detail line — before the badges. */}
+            <span className="text-xs text-gray-500 truncate">
+              {currentDetails.name}
+            </span>
             <ModelBadges model={currentDetails} />
           </div>
         )}
