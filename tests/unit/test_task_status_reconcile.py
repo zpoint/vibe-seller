@@ -54,6 +54,17 @@ class TestReconcileStreamingRunStatus:
             assert reconcile_streaming_run_status(t) is None
             assert t.status == s
 
+    def test_stopping_session_never_reconciles(self):
+        """A session told to stop streams residue of an ended turn; a
+        QUEUED row at that moment belongs to a NEW turn (a follow-up
+        posted while the old agent dies) whose launch CAS requires
+        QUEUED. Reconciling would drop the queued message."""
+        for status in (TaskStatus.QUEUED, TaskStatus.PENDING):
+            t = _task(status)
+            assert reconcile_streaming_run_status(t, stopping=True) is None
+            assert t.status == status
+            assert t.started_at is None
+
 
 class TestQaFollowupNeedsInput:
     def test_asked_and_no_tool_since_answer_needs_input(self):

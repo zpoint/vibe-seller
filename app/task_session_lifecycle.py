@@ -153,6 +153,16 @@ def _is_resume_failure(session) -> bool:
     # meet again (e.g. a rejected API key): not a resume failure.
     if getattr(session, '_fatal_error', None):
         return False
+    # Stopped on purpose (the user's Stop, a profile switch, server
+    # shutdown): the stop is final. Such a session dies non-zero with
+    # no result via the interrupt→signal escalation, which matches
+    # this heuristic's shape — but retrying would resurrect the exact
+    # turn somebody ended. The relaunch paths that follow a purposeful
+    # stop spawn their own fresh agent (the /messages handler for a
+    # profile switch, boot recovery for a shutdown); none comes
+    # through here.
+    if getattr(session, '_stopping', False):
+        return False
     # Stopped on purpose to park on an unanswered question: the
     # orchestrator parks it; starting it over would lose its place.
     if getattr(session, '_question_park', None) is not None:
