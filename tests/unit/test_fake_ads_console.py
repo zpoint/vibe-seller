@@ -315,3 +315,24 @@ def test_every_total_the_console_shows_agrees(paged):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_the_placements_table_names_its_rows(console):
+    """The placements page's rows carry their placement names.
+
+    The e2e that reads this page proves a fallback path: a read the
+    API does not offer is answered from the browser. It can only do
+    that when the page is a readable placements report — a table whose
+    header promises `Placement | Spend | Orders` must have a name in
+    every row, or the agent reading it sees a broken feed and reports
+    nothing. The fixture once sliced the name column off (every other
+    table kept it), and a release run failed exactly that way.
+    """
+    cells = _cells(console, '/placements')
+    assert cells[:3] == ['Placement', 'Spend', 'Orders'], cells
+    # Every data row starts with a name, not a bare number pair.
+    names = ('Top of search', 'Rest of search')
+    body = cells[3:]
+    for name in names:
+        i = body.index(name)
+        assert body[i + 1] == '33.33' or body[i + 1] == '22.22', body

@@ -359,7 +359,7 @@ _PAGES['/placements'] = (
     + _table(
         'placements',
         PLACEMENT_ROWS[0],
-        [r[1:] for r in PLACEMENT_ROWS[1:]],
+        [r for r in PLACEMENT_ROWS[1:]],
     )
     + '\n</body></html>\n'
 )

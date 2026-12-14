@@ -39,6 +39,13 @@ spends no money the user did not name.
    `execute` again before changing anything; the user sees the list in
    the conversation.
 3. Execute exactly the approved rows at exactly their `target_bid`.
+   A change row is a write even when its `target_bid` equals the live
+   bid — the approved table is what goes out, whole, not filtered by
+   what execution judges worth writing. `hold` is a marking the
+   approved `CHANGES.tsv` itself carries; a row it left as a change
+   stays a change, and re-judging it at execution time (deciding a
+   no-op-looking row "needs no write") is exactly the silent deviation
+   the frozen copy exists to catch.
 
 Applying ad changes spends the user's money and is hard to undo, so
 only the approved rows are applied, at the approved bid. The server
