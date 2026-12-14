@@ -293,11 +293,15 @@ def _validate_preset(preset_id: object, preset: object) -> dict | None:
     # modal resolves per base UI-language code, falling back to the
     # preset's ANTHROPIC_MODEL — same drop-not-fatal contract.
     defaults = preset.get('default_models_by_language')
-    if isinstance(defaults, dict) and 0 < len(defaults) <= 16 and all(
-        isinstance(code, str)
-        and _LEAD_LANG_RE.match(code)
-        and _text_ok(model, _MAX_LABEL)
-        for code, model in defaults.items()
+    if (
+        isinstance(defaults, dict)
+        and 0 < len(defaults) <= 16
+        and all(
+            isinstance(code, str)
+            and _LEAD_LANG_RE.match(code)
+            and _text_ok(model, _MAX_LABEL)
+            for code, model in defaults.items()
+        )
     ):
         out['default_models_by_language'] = {
             code: model.strip() for code, model in defaults.items()
