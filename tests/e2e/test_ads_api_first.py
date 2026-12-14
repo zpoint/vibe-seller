@@ -106,7 +106,7 @@ class TestSingleAdAsks:
     def test_a3_a_console_export_is_delivered_as_an_api_file(
         self, api_client, store, console, stack
     ):
-        mark = console.mark()
+        calls = stack.service.log_index()
         done = h.run_task(
             api_client,
             'Export the search-term report',
@@ -115,7 +115,15 @@ class TestSingleAdAsks:
             'search-term report for the last 30 days, please.',
         )
         assert done['status'] == 'completed', done.get('error')
-        h.no_console_wander(console, mark)
+        # The user's words name the console, so a look at it is not a
+        # wrong path (a2's precedent: the ban punished the honest
+        # agent that checked the surface it was pointed at). What the
+        # contract "a console export is delivered as an API file" pins
+        # is proven positively: the API served the export (the
+        # service's own log) and the delivered file carries the API's
+        # figures. a1 keeps its wander check — its ask names no
+        # console, so browsing one there is the wrong path.
+        assert h.data_calls(stack.service, calls), 'no API read happened'
         delivered = h.files_delivering(
             stack.home, done['id'], h.SEARCH_TERM_SPEND
         )
