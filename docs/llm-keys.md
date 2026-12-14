@@ -31,7 +31,7 @@ Vibe Seller 本身免费，执行任务的 AI 模型需要使用你自己的 **A
     - [通义千问（阿里云百炼）](#通义千问阿里云百炼)
     - [小米 MiMo](#小米-mimo)
     - [Claude](#claude)
-    - [OpenRouter](#openrouter)——一把 Key 用几百个模型
+    - [OpenRouter](#openrouter)——一个 API Key 调用几百个模型
 - [没有预设的供应商](#没有预设的供应商)
 - [常见问题](#常见问题)
 
@@ -43,7 +43,7 @@ Vibe Seller 本身免费，执行任务的 AI 模型需要使用你自己的 **A
 | 这台电脑上的 Claude Code 已登录 Claude 订阅 | **无需单独申请 Key**，直接复用现有登录，见 [Claude](#claude) |
 | 每天都在持续使用、量大，想省钱 | 购买一家的**套餐**（Token Plan / Coding Plan / M Plan），见下文各家说明 |
 | 公司或账号在海外 | Kimi、MiniMax、GLM、通义、MiMo 都有国际入口，在预设中选对应的「国际」子选项（MiMo 按集群选「新加坡集群」或「欧洲集群」子选项） |
-| 想用一把 Key 调用多家模型（Claude、GPT、Gemini、国产模型） | **OpenRouter**：一个国际账号充值，同一个 Key 调用几百个模型，按 token 计费，见下文 |
+| 想用一个 API Key 调用多家模型（Claude、GPT、Gemini、国产模型） | **OpenRouter**：一个国际账号充值，同一个 Key 调用几百个模型，按 token 计费，见下文 |
 
 ### 按量付费还是套餐
 
@@ -333,7 +333,7 @@ MiMo 两种都有，**两把 Key 不通用、连接地址也不同**；Token Pla
 
 ## OpenRouter
 
-**一把 Key 调用几百个模型**——包括本页其他章节讲到的各家模型。OpenRouter
+**一个 API Key 调用几百个模型**——包括本页其他章节讲到的各家模型。OpenRouter
 是模型聚合路由：在一个国际账号里充值，同一个 Key 就能按各家自己的
 token 单价调用 Claude、GPT、Gemini 和国产模型。没有月费套餐，充值
 （Credits）按量扣。

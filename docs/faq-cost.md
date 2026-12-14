@@ -49,7 +49,7 @@ Vibe Seller 本身开源免费。要花钱的只有 AI 模型的费用，直接�
 <details markdown="1" id="openrouter-or-custom">
 <summary><b>想用 OpenRouter，或者一家没有预设的模型供应商，可以吗？</b></summary>
 
-可以。OpenRouter 有现成预设：一个国际账号充值后，同一把 Key 按各家单价
+可以。OpenRouter 有现成预设：一个国际账号充值后，用一个 API Key 按各家单价
 调用几百个模型（Claude、GPT、Gemini、DeepSeek、Kimi、MiniMax、GLM、
 通义、MiMo 都在列），模型在弹窗的在线列表里选、也可手动输入 ID，见
 [配置 AI 模型 · OpenRouter](llm-keys.md#openrouter)。其他任何兼容

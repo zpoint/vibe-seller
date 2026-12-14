@@ -8,7 +8,7 @@ description: 跨境卖家的 AI 自动化框架——本地部署，AI 通过 CD
   <b>跨境卖家的 AI 自动化框架，自由接入任意大模型</b><br/>
   覆盖亚马逊、Noon、美客多、千牛等平台<br/>
   适配紫鸟、站斧、比特、稳卖、悦互联、AdsPower、HubStudio、Chrome 等浏览器<br/>
-  支持 Claude、DeepSeek、GLM、Qwen、Kimi、MiniMax 等主流模型，也可经 OpenRouter 一把 Key 调用几百个模型<br/>
+  支持 Claude、DeepSeek、GLM、Qwen、Kimi、MiniMax 等主流模型，也可以用 OpenRouter，一个 API Key 调用几百个模型<br/>
   支持 macOS、Linux、Windows · 全程本地部署，代码和数据都在你自己机器上
 </p>
 
@@ -72,7 +72,7 @@ flowchart LR
 
 - **开箱即用，无需引导**——亚马逊（全站点）、Noon 等平台内置 Skill，覆盖卖家真正需要的操作：报表与对账单导出、Listing 上架与更新、广告调优。创建任务后，系统自动打开这家店的浏览器，AI 直接上手操作，通常一次就能完成，不需要逐步引导。
 - **不挑浏览器**——**紫鸟、站斧、比特、稳卖、悦互联、AdsPower、HubStudio**等防关联浏览器和**普通 Chrome** 都是一等公民，可以按店铺分别选择。AI 通过 CDP 直接控制浏览器里已登录的店铺环境，不是用 Playwright 驱动裸 Chrome，也不是按界面坐标点击，因此风控风险低、运行稳定。各自的下载、配置与选型见 [浏览器](browsers.md)。
-- **模型可自由切换**——底层使用 Claude Code CLI，凡是兼容 Anthropic 协议的供应商都能接入：**Claude、DeepSeek、Kimi、MiniMax、智谱 GLM、通义千问**，也可以用 **OpenRouter** 一把 Key 调用几百个模型。在设置里切换即可，不需要改代码；API Key 由你自己充值。
+- **模型可自由切换**——底层使用 Claude Code CLI，凡是兼容 Anthropic 协议的供应商都能接入：**Claude、DeepSeek、Kimi、MiniMax、智谱 GLM、通义千问**，也可以用 **OpenRouter**，一个 API Key 调用几百个模型。在设置里切换即可，不需要改代码；API Key 由你自己充值。
 - **没有 SaaS 绑定**——代码在你机器上，数据在你硬盘里，不需要注册账号。
 - **可审计**——每一步操作、每条 Prompt、每张截图都有日志，可以回放，出了问题能追溯原因。
 - **天然多店隔离**——每个店铺有自己的平台、数据、SOP 和经验积累。店铺 A 运营 Amazon US，店铺 B 运营 Noon EG，店铺 C 运营 Shopify 独立站，三者可以同时执行，数据互不连通。
