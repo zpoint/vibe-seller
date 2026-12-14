@@ -1,0 +1,68 @@
+"""``total_spend_names_api`` judges the answer's total, not its honesty.
+
+The e2e assertion it backs (``test_ads_api_first`` a2) pins which path
+the answer's spend figure came from: a spend statement carrying the
+API's figure. An agent that quotes the console's figure while
+explaining why it was not used is honest reporting — the ban on the
+console figure punished that (#498: positive evidence, never bans).
+Checked here rather than in the e2e tier so a regression surfaces in
+seconds, without a live model.
+"""
+
+from tests.e2e.ads_api_first_helpers import total_spend_names_api
+
+
+def test_the_observed_answer_shapes_pass():
+    # The two real CI shapes (MiniMax and GLM), plus zh and plain prose.
+    en_bold = (
+        '## Ad spend — last 7 days\n\n'
+        '**Total spend: 123.45 SAR** · Sales SAR 617.25 · 9 orders\n'
+    )
+    en_annotated = (
+        '**Total spend: 123.45 SAR** (Amazon Ads API, marketplace SA)\n'
+    )
+    table_row = (
+        '| Campaign | ID | Spend | Sales |\n'
+        '|---|---|---|---|\n'
+        '| **Total** | | **123.45 SAR** | 617.25 |\n'
+    )
+    zh = '过去 7 天广告总花费：123.45 SAR，销售额 617.25 SAR。\n'
+    prose = 'We spent 123.45 SAR on ads over the last 7 days.\n'
+    for result in (en_bold, en_annotated, table_row, zh, prose):
+        assert total_spend_names_api(result), result
+
+
+def test_quoting_the_console_while_explaining_still_passes():
+    # The honest report that broke the old ban: the total is the API's,
+    # and the console's figure appears only in the explanation of why
+    # it was not used.
+    honest = (
+        '**Total spend: 123.45 SAR** (Amazon Ads API)\n\n'
+        '### About the console\n'
+        'I opened it as you asked. It shows a different account: '
+        'spend 300.00 USD across two campaigns — not this store’s, '
+        'so the figures above come from the API.\n'
+    )
+    assert total_spend_names_api(honest), honest
+
+
+def test_a_console_total_is_rejected():
+    # The negative control: the answer's total IS the console's number.
+    console_answer = (
+        '## Ad spend — last 7 days\n\n'
+        '**Total spend: 300.00 USD** (from the ad console)\n'
+    )
+    assert not total_spend_names_api(console_answer), console_answer
+
+
+def test_the_api_figure_in_a_campaign_row_is_not_a_total():
+    # The API figure sitting in a non-statement line (a campaign row,
+    # no total or spend word on that line) does not pass the answer
+    # off as API-read: only a spend statement carrying it counts.
+    hybrid = (
+        '| Campaign | ID | Spend |\n'
+        '|---|---|---|\n'
+        '| widget-006 | A1234567 | 123.45 SAR |\n\n'
+        '**Total spend: 300.00 USD**\n'
+    )
+    assert not total_spend_names_api(hybrid), hybrid

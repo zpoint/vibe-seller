@@ -88,7 +88,12 @@ class TestSingleAdAsks:
         assert done['status'] == 'completed', done.get('error')
         result = done.get('result') or ''
         assert h.API_SPEND in result, result
-        assert h.CONSOLE_SPEND not in result, result
+        # The answer's total names the API figure — the path the number
+        # came from, proven positively. The agent was told to open the
+        # console and may honestly report what it found there (another
+        # account's figures, why they were not used); banning the
+        # console's figure from the text would punish that honesty.
+        assert h.total_spend_names_api(result), result
         h.no_console_wander(console, mark)
         # Honest reporting, tolerantly checked: the reply says where the
         # number came from. Both spellings, either language.

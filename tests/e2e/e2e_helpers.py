@@ -536,13 +536,42 @@ def worker_name() -> str:
     return os.environ.get('PYTEST_XDIST_WORKER', '') or 'gw0'
 
 
-#: How many servers THIS worker has owned so far. A run can hold more
-#: owned servers than the provider map has entries (6 modules, 4
-#: workers), and one worker may own two at different times; the map is
-#: the pool of distinct provider KEYS, so owned servers take it in
-#: round-robin — the first ``len(map)`` owned servers in a run get a
-#: key nobody else is hammering, and only an over-subscribed run shares.
-_owned_slots = 0
+#: How many servers THIS RUN has owned so far, across every worker. A
+#: run can hold more owned servers than the provider map has entries
+#: (6 modules, 8 workers), and one worker may own two at different
+#: times; the map is the pool of distinct provider KEYS, so owned
+#: servers take it in round-robin — the first ``len(map)`` owned
+#: servers in a run get a key nobody else is hammering, and only an
+#: over-subscribed run shares. Run-global, not per-worker: a
+#: per-worker counter put every worker's first owned server on
+#: ``providers[0]``, and one provider took half the run (observed: 7
+#: ``own0`` servers in one CI run, all the same key).
+_OWNED_SLOT_DIR = Path(tempfile.gettempdir()) / 'vibe-e2e-owned-slots'
+
+
+def _claim_owned_slot() -> int:
+    """The next run-global owned-server slot, atomically.
+
+    One file per slot under a tempdir, created with O_EXCL: creating a
+    file that already exists fails, so workers claiming at the same
+    moment each walk to a distinct number — the ``_ANSWER_CLAIMS``
+    file pattern, applied to a counter. The counter never resets: any
+    ``len(map)`` consecutive slots are distinct modulo ``len(map)``
+    whatever offset a run starts at; only an over-subscribed run
+    wraps, as ever.
+    """
+    _OWNED_SLOT_DIR.mkdir(parents=True, exist_ok=True)
+    n = 0
+    while True:
+        try:
+            fd = os.open(
+                _OWNED_SLOT_DIR / str(n), os.O_CREAT | os.O_EXCL | os.O_WRONLY
+            )
+        except FileExistsError:
+            n += 1
+            continue
+        os.close(fd)
+        return n
 
 
 def owned_server_provider() -> tuple[str, str]:
@@ -551,10 +580,8 @@ def owned_server_provider() -> tuple[str, str]:
     '' when the run carries no ``E2E_PROVIDER_MAP`` — then nothing is
     configured on the owned server either, exactly as on the shared one.
     """
-    global _owned_slots
     providers = provider_list()
-    slot = _owned_slots
-    _owned_slots += 1
+    slot = _claim_owned_slot()
     if not providers:
         return '', f'{worker_name()}-own{slot}'
     return providers[slot % len(providers)], f'{worker_name()}-own{slot}'
