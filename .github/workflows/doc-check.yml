@@ -90,6 +90,14 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Install Python 3.11
+        run: uv python install 3.11
+
       - name: Install dependencies
         run: pip install requests
 
