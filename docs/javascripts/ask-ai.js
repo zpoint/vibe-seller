@@ -140,6 +140,33 @@
     }
   }
 
+  // ── Placement: over the right TOC column ──────────────────────
+  //
+  // On wide screens the launcher and its questions sit at the bottom
+  // of the right TOC column (.md-sidebar--secondary): same left edge
+  // and width as the column, so the block reads as part of the page
+  // instead of jammed into the viewport corner. Material lays that
+  // column out inside its centered grid, so its box is measured from
+  // JS (after build, on load, and on resize); where the column is
+  // absent or hidden — narrow viewports, a page without a TOC — the
+  // corner placement in extra.css stands untouched.
+  function place(root) {
+    var toc = document.querySelector('.md-sidebar--secondary');
+    var box =
+      toc && getComputedStyle(toc).display !== 'none'
+        ? toc.getBoundingClientRect()
+        : null;
+    if (box && box.width > 1) {
+      root.style.left = box.left + 'px';
+      root.style.right = 'auto';
+      root.style.width = box.width + 'px';
+    } else {
+      root.style.left = '';
+      root.style.right = '';
+      root.style.width = '';
+    }
+  }
+
   // ── Launcher ───────────────────────────────────────────────────
 
   function build(questions) {
@@ -178,6 +205,17 @@
     if (ul.firstChild) root.appendChild(ul);
     root.appendChild(launcher);
     document.body.appendChild(root);
+
+    // Follow the TOC column: measured now, again once the layout has
+    // settled (fonts), and on every resize. Full page loads between
+    // docs pages rebuild this, so the listeners live one page.
+    place(root);
+    window.addEventListener('load', function () {
+      place(root);
+    });
+    window.addEventListener('resize', function () {
+      place(root);
+    });
 
     // Show the launcher once Fetchply has mounted, so it never offers a
     // chat that cannot open (blocked script, display rules).

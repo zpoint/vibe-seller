@@ -877,10 +877,16 @@ body:not(.mdx-home) .md-typeset figcaption {
  *
  * Fetchply's own launcher and starter bubbles are hidden — not removed:
  * the chat window positions itself from the launcher, and the launcher
- * keeps the open state ask-ai.js reads. Ours sits in the same corner,
- * drawn like the site's chips: hairline border, no drop shadow, the
- * brand indigo only on hover. Starter questions appear on hover/focus
- * so they never sit over the TOC.
+ * keeps the open state ask-ai.js reads. Ours is drawn like the site's
+ * chips: hairline border, no drop shadow, the brand indigo only on
+ * hover. Starter questions appear on hover/focus so they never sit
+ * over the TOC.
+ *
+ * Placement: the fixed corner below is the FALLBACK (narrow viewports,
+ * pages without a TOC). On wide screens ask-ai.js measures the right
+ * TOC column (.md-sidebar--secondary) and overrides left/width so the
+ * launcher sits at the bottom of that column, aligned with it — the
+ * chat panel itself keeps its own corner position.
  * ------------------------------------------------------------------ */
 
 /* The pills card hides WITH its descendants: the vendor's own CSS
