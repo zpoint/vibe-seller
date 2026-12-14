@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { ProfileModalModelCombobox } from './ProfileModalModelCombobox'
 import type { ModelListStatus } from './ProfileModalModelCombobox'
 import { ModelBadges } from './ModelBadges'
+import { DocsHelpLink } from './ui/DocsHelpLink'
 import type { DynamicModel } from '../hooks/useModelSourceModels'
 import { effectiveWindowLabel } from './contextWindow'
 
@@ -102,11 +103,16 @@ export function ProfileModalModel({
             status === 'failed' ? 'text-amber-600' : 'text-gray-500'
           }`}
         >
-          {status === 'loading'
-            ? t('profiles.modelSearchLoading')
-            : status === 'failed'
-              ? t('profiles.modelSearchFailed')
-              : t('profiles.modelSearchHint')}
+          {status === 'loading' ? (
+            t('profiles.modelSearchLoading')
+          ) : status === 'failed' ? (
+            <>
+              {t('profiles.modelSearchFailed')}{' '}
+              <DocsHelpLink topic="modelPickerFailed" />
+            </>
+          ) : (
+            t('profiles.modelSearchHint')
+          )}
         </p>
       </div>
     )

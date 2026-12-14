@@ -147,7 +147,7 @@ describe('ProfileModal model field (live catalog preset)', () => {
     renderModal()
 
     fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter' }))
-    await screen.findByText(/Live from the provider's catalog/)
+    await screen.findByText("The provider's live model list")
     expect(screen.queryByText('Claude Sonnet Latest')).not.toBeInTheDocument()
 
     const field = modelField()
@@ -166,7 +166,7 @@ describe('ProfileModal model field (live catalog preset)', () => {
     const { onSave } = renderModal()
 
     fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter' }))
-    await screen.findByText(/Live from the provider's catalog/)
+    await screen.findByText("The provider's live model list")
     const field = modelField()
     fireEvent.focus(field)
     fireEvent.change(field, { target: { value: 'glm' } })
@@ -203,7 +203,7 @@ describe('ProfileModal model field (live catalog preset)', () => {
     renderModal()
 
     fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter' }))
-    await screen.findByText(/Live from the provider's catalog/)
+    await screen.findByText("The provider's live model list")
     const field = modelField()
     fireEvent.change(field, { target: { value: 'unknown/model-x' } })
     expect(field).toHaveValue('unknown/model-x')
@@ -221,6 +221,11 @@ describe('ProfileModal model field (live catalog preset)', () => {
     // shortlist is backend data, not a UI fallback.
     await screen.findByText(/Couldn't load the live model list/)
     expect(screen.queryByText('Claude Sonnet Latest')).not.toBeInTheDocument()
+    // The failed hint links the docs section on picking a model.
+    expect(screen.getByTestId('docs-help-link')).toHaveAttribute(
+      'href',
+      'https://docs.vibe-sellers.com/en/llm-keys/#openrouter',
+    )
     const field = modelField()
     fireEvent.change(field, { target: { value: 'z-ai/glm-5.3' } })
     expect(field).toHaveValue('z-ai/glm-5.3')
@@ -262,7 +267,7 @@ describe('ProfileModal model field (live catalog preset)', () => {
       scroller.setAttribute('data-modal', 'scroll')
 
       fireEvent.click(screen.getByRole('button', { name: 'OpenRouter' }))
-      await screen.findByText(/Live from the provider's catalog/)
+      await screen.findByText("The provider's live model list")
       fireEvent.focus(modelField())
       // 650 - 500 - 8 = 142px of space: the list is capped to it.
       const list = await screen.findByTestId('model-search-list')

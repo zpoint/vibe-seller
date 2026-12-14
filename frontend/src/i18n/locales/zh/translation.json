@@ -755,7 +755,7 @@
     "contextBadgeTitle": "AI 一次能记住的内容量。1M 适合长任务；200K 更省钱，内容多了会更早压缩前面的对话。",
     "contextBadgeHint": "1M / 200K 是 AI 一次能记住的内容量。1M 适合长任务；200K 更省钱，内容多了会更早压缩前面的对话。",
     "modelSearchLoading": "正在加载模型列表…",
-    "modelSearchHint": "来自服务商的实时目录——其 Anthropic 兼容接口支持的全部模型。输入即可筛选，也可直接输入任意模型 ID。",
+    "modelSearchHint": "服务商实时提供的模型列表",
     "modelSearchFailed": "在线模型列表加载失败——直接输入任意模型 ID 即可。",
     "modelSearchNoMatches": "没有匹配的模型——可直接输入完整模型 ID。"
   },

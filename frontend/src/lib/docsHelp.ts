@@ -119,6 +119,14 @@ export const DOCS_HELP = {
     zh: 'https://docs.vibe-sellers.com/llm-keys/#常见问题',
     en: 'https://docs.vibe-sellers.com/en/llm-keys/#faq',
   },
+  /** The profile modal's live model list failed to load: how to pick
+   *  a model anyway (from the list once it loads, or an id typed by
+   *  hand) — the OpenRouter section, whose "picking a model" part
+   *  every live-catalog preset follows. */
+  modelPickerFailed: {
+    zh: 'https://docs.vibe-sellers.com/llm-keys/#openrouter',
+    en: 'https://docs.vibe-sellers.com/en/llm-keys/#openrouter',
+  },
 
   // ── Email ──
   emailLoginFailed: {

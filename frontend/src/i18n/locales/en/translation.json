@@ -754,7 +754,7 @@
     "contextBadgeTitle": "How much the AI can keep in mind at once. 1M suits long tasks; 200K costs less but starts condensing earlier parts of the conversation sooner.",
     "contextBadgeHint": "1M / 200K is how much the AI can keep in mind at once. 1M suits long tasks; 200K costs less but starts condensing earlier parts of the conversation sooner.",
     "modelSearchLoading": "Loading the model list…",
-    "modelSearchHint": "Live from the provider's catalog — every model it serves on its Anthropic-compatible endpoint. Typing filters the list; any model id is accepted.",
+    "modelSearchHint": "The provider's live model list",
     "modelSearchFailed": "Couldn't load the live model list — typing any model id still works.",
     "modelSearchNoMatches": "No matching model — you can still type the full model id."
   },
