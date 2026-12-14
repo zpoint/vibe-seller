@@ -194,8 +194,11 @@ the base prompt — the one statement of where knowledge goes — and the
 agent decides: it removes run logs, results and notes on this app's own
 checks, moves passages to the file for their topic, merges duplicates
 (a merged duplicate keeps its words — one copy survives unchanged;
-rewording is for shortening a long passage, not for merging),
-shortens, and deletes a file left with nothing of its own
+rewording is for shortening a long passage, not for merging; passages
+that disagree are settled by newness — the newer one's words stay and
+the older value goes entirely, so a skimming reader cannot pick up a
+value named only as gone), shortens, and deletes a file left with
+nothing of its own
 (`vibe_seller_delete_workspace_file`; never a directory or a system
 file). A passage is judged by what it says, not by its file: a rule the
 user set (an instruction, limit, standard or preference, often a
