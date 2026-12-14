@@ -885,8 +885,11 @@ body:not(.mdx-home) .md-typeset figcaption {
  * Placement: the fixed corner below is the FALLBACK (narrow viewports,
  * pages without a TOC). On wide screens ask-ai.js measures the right
  * TOC column (.md-sidebar--secondary) and overrides left/width so the
- * launcher sits at the bottom of that column, aligned with it — the
- * chat panel itself keeps its own corner position.
+ * launcher block sits at the bottom of that column, LEFT-aligned to
+ * the column's text edge (vs-ask--intoc) — the chat panel itself
+ * keeps its own corner position. In that mode the question list is
+ * also capped (JS) to the space between the TOC's content and the
+ * launcher, so it never covers the TOC or the edit link under it.
  * ------------------------------------------------------------------ */
 
 /* The pills card hides WITH its descendants: the vendor's own CSS
@@ -908,7 +911,7 @@ body:not(.mdx-home) .md-typeset figcaption {
   z-index: 4;
   display: none;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: .4rem;
   font-family: var(--md-text-font-family);
 }
@@ -955,7 +958,7 @@ body:not(.mdx-home) .md-typeset figcaption {
 .vs-ask__questions {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: .3rem;
   margin: 0;
   padding: 0;
@@ -964,6 +967,14 @@ body:not(.mdx-home) .md-typeset figcaption {
   visibility: hidden;
   transform: translateY(.2rem);
   transition: opacity .15s, transform .15s, visibility .15s;
+}
+
+/* Aligned to the TOC column (ask-ai.js gives the block the column's
+ * left edge and width): a bubble starts at the column's left and
+ * follows its text, up to the column's width. The corner fallback
+ * keeps the fixed 15rem cap below. */
+.vs-ask--intoc .vs-ask__question {
+  max-width: 100%;
 }
 
 .vs-ask__question {

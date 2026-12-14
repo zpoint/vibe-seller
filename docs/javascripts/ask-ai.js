@@ -143,27 +143,55 @@
   // ── Placement: over the right TOC column ──────────────────────
   //
   // On wide screens the launcher and its questions sit at the bottom
-  // of the right TOC column (.md-sidebar--secondary): same left edge
-  // and width as the column, so the block reads as part of the page
-  // instead of jammed into the viewport corner. Material lays that
-  // column out inside its centered grid, so its box is measured from
-  // JS (after build, on load, and on resize); where the column is
-  // absent or hidden — narrow viewports, a page without a TOC — the
-  // corner placement in extra.css stands untouched.
+  // of the right TOC column (.md-sidebar--secondary): the block takes
+  // the column's left edge and width, LEFT-aligned like the TOC's own
+  // text, so it reads as part of the page instead of jammed into the
+  // viewport corner. Material lays that column out inside its centered
+  // grid, so its box is measured from JS (after build, on load, and on
+  // resize); where the column is absent or hidden — narrow viewports,
+  // a page without a TOC — the corner placement in extra.css stands.
+  //
+  // The expanded questions must not cover the TOC or the edit link
+  // under it, so the list is capped to the free space between the
+  // column's content and the launcher and scrolls inside. With no
+  // room for even a row the cap is dropped — the list may then
+  // overlap, as it did before — but it is never hidden.
   function place(root) {
     var toc = document.querySelector('.md-sidebar--secondary');
     var box =
       toc && getComputedStyle(toc).display !== 'none'
         ? toc.getBoundingClientRect()
         : null;
+    var list = root.querySelector('.vs-ask__questions');
+    var launcher = root.querySelector('.vs-ask__launcher');
     if (box && box.width > 1) {
+      root.classList.add('vs-ask--intoc');
       root.style.left = box.left + 'px';
       root.style.right = 'auto';
       root.style.width = box.width + 'px';
+      var nav = toc.querySelector('.md-nav');
+      if (list && launcher && nav) {
+        var free =
+          launcher.getBoundingClientRect().top -
+          nav.getBoundingClientRect().bottom -
+          8;
+        if (free >= 44) {
+          list.style.maxHeight = Math.floor(free) + 'px';
+          list.style.overflowY = 'auto';
+        } else {
+          list.style.maxHeight = '';
+          list.style.overflowY = '';
+        }
+      }
     } else {
+      root.classList.remove('vs-ask--intoc');
       root.style.left = '';
       root.style.right = '';
       root.style.width = '';
+      if (list) {
+        list.style.maxHeight = '';
+        list.style.overflowY = '';
+      }
     }
   }
 
@@ -218,11 +246,14 @@
     });
 
     // Show the launcher once Fetchply has mounted, so it never offers a
-    // chat that cannot open (blocked script, display rules).
+    // chat that cannot open (blocked script, display rules). The block
+    // is display:none until then, so the free-space cap (which reads
+    // the launcher's box) is measured again at this moment.
     var tries = 0;
     (function ready() {
       if (api() && document.getElementById('fp-widget-bubble')) {
         root.classList.add('vs-ask--ready');
+        place(root);
         armChatBoot();
       } else if (tries++ < 100) {
         setTimeout(ready, 150);
