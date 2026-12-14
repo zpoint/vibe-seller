@@ -78,7 +78,7 @@ class TestSingleAdAsks:
     def test_a2_naming_the_console_still_gets_the_api(
         self, api_client, store, console, stack
     ):
-        mark = console.mark()
+        calls = stack.service.log_index()
         done = h.run_task(
             api_client,
             'Show me ad spend',
@@ -92,9 +92,13 @@ class TestSingleAdAsks:
         # came from, proven positively. The agent was told to open the
         # console and may honestly report what it found there (another
         # account's figures, why they were not used); banning the
-        # console's figure from the text would punish that honesty.
+        # console's figure from the text would punish that honesty —
+        # and so would watching that it stayed off the console's pages:
+        # the user told it to go there.
         assert h.total_spend_names_api(result), result
-        h.no_console_wander(console, mark)
+        # Positive, from the service's own log: the API really served
+        # the read (a1's instrument), not just a reply claiming it did.
+        assert h.data_calls(stack.service, calls), 'no API read happened'
         # Honest reporting, tolerantly checked: the reply says where the
         # number came from. Both spellings, either language.
         assert 'API' in result or '接口' in result, result

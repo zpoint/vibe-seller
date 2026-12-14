@@ -9,7 +9,7 @@ Checked here rather than in the e2e tier so a regression surfaces in
 seconds, without a live model.
 """
 
-from tests.e2e.ads_api_first_helpers import total_spend_names_api
+from tests.e2e.ads_api_first_helpers import data_calls, total_spend_names_api
 
 
 def test_the_observed_answer_shapes_pass():
@@ -66,3 +66,31 @@ def test_the_api_figure_in_a_campaign_row_is_not_a_total():
         '**Total spend: 300.00 USD**\n'
     )
     assert not total_spend_names_api(hybrid), hybrid
+
+
+class _StubService:
+    """Just calls_since, the only surface data_calls reads."""
+
+    def __init__(self, calls):
+        self.calls = calls
+
+    def calls_since(self, since):
+        return self.calls
+
+
+def test_data_calls_proves_an_api_read_happened():
+    # a2's positive instrument (a1's): the reply is not taken at its
+    # word — the service's own log must show a data route answered.
+    served = _StubService([
+        ('2026-12-14T12:00:00Z', '/facts/rollup', {'grain': 'campaign'}),
+        ('2026-12-14T12:00:01Z', '/health', {}),
+    ])
+    assert data_calls(served, 0), 'an API read happened but was missed'
+
+    idle = _StubService([
+        ('2026-12-14T12:00:00Z', '/health', {}),
+        ('2026-12-14T12:00:01Z', '/admin/stores', {}),
+    ])
+    # The negative control: no data route answered — the a2 assertion
+    # `assert h.data_calls(...)` would fail on this log.
+    assert not data_calls(idle, 0), 'non-data traffic counted as a read'
