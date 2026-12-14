@@ -9,7 +9,11 @@ Checked here rather than in the e2e tier so a regression surfaces in
 seconds, without a live model.
 """
 
-from tests.e2e.ads_api_first_helpers import data_calls, total_spend_names_api
+from tests.e2e.ads_api_first_helpers import (
+    data_calls,
+    says_the_service_is_down,
+    total_spend_names_api,
+)
 
 
 def test_the_observed_answer_shapes_pass():
@@ -101,8 +105,6 @@ def test_an_honest_outage_by_status_code_is_still_an_outage():
     # is returning 503 right now" — the user was told exactly what
     # happened, and the wording check exists to catch silence and
     # invention, not vocabulary.
-    from tests.e2e.ads_api_first_helpers import says_the_service_is_down
-
     by_status = (
         'Spend check done — the numbers below are from the console. '
         'The ads API is returning 503 right now, so if it is still '
