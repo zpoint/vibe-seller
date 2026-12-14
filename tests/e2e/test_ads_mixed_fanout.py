@@ -128,8 +128,10 @@ def _wait_for_plan(client, schedule_id: str) -> dict:
     A review schedule's plan waits for its owner (``pending_approval``);
     the approval is what makes every store's fire run it. Returns the
     approved schedule body with one extra key, ``planner_task_id``: the
-    planning task that wrote the plan, read BEFORE approving — approval
-    clears the schedule's pointer to it, so it cannot be read after.
+    planning task that wrote the plan. The schedule's live pointer to it
+    is cleared the moment the proposal lands (and again at approval),
+    so it is read from the plan-authoring state's ``planning_task_
+    history`` — the product's own record, newest first.
     """
     deadline = time.time() + PIPELINE_TIMEOUT
     while time.time() < deadline:
@@ -139,14 +141,18 @@ def _wait_for_plan(client, schedule_id: str) -> dict:
         if body['plan_status'] == 'failed':
             return body
         if body['plan_status'] == 'pending_approval':
-            planner = body['current_planning_task_id']
             approved = client.post(
                 f'{BASE_URL}/api/schedules/{schedule_id}/plan/approve',
                 json={'plan_version': body['plan_version']},
             )
             approved.raise_for_status()
             out = approved.json()
-            out['planner_task_id'] = planner
+            plan_state = client.get(
+                f'{BASE_URL}/api/schedules/{schedule_id}/plan'
+            )
+            plan_state.raise_for_status()
+            history = plan_state.json()['planning_task_history']
+            out['planner_task_id'] = history[0]['id'] if history else None
             return out
         time.sleep(POLL_INTERVAL)
     raise TimeoutError(f'schedule {schedule_id[:8]} was never planned')
@@ -402,6 +408,7 @@ class TestMixedFanout:
             )
 
             planner = schedule['planner_task_id']
+            assert planner, schedule
             skills = _skill_dirs(own_stack, planner)
             assert 'amazon-ads' in skills, skills
             assert 'amazon-ads-api' in skills, skills
@@ -462,6 +469,7 @@ class TestMixedFanout:
             )
 
             planner = schedule['planner_task_id']
+            assert planner, schedule
             skills = _skill_dirs(own_stack, planner)
             assert 'amazon-ads' in skills, skills
             assert 'amazon-ads-api' not in skills, skills
