@@ -27,6 +27,7 @@ def _session(
     rc: int | None,
     resume_id: str | None,
     result_text: str = '',
+    stopping: bool = False,
 ):
     """Build a stand-in session that exposes only the attributes
     `_is_resume_failure` reads. No full AgentSession needed.
@@ -39,6 +40,7 @@ def _session(
         _proc=proc,
         resume_session_id=resume_id,
         _result_text=result_text,
+        _stopping=stopping,
     )
 
 
@@ -82,6 +84,15 @@ def test_is_resume_failure_match():
     """The exact pattern: rc!=0, resume was attempted, no result."""
     s = _session(rc=1, resume_id='abc')
     assert lifecycle._is_resume_failure(s) is True
+
+
+def test_is_resume_failure_stopped_session():
+    """A purposeful stop is not a resume failure. The stopped session
+    dies non-zero with no result via the interrupt→signal escalation —
+    the same shape as a rejected --resume — but retrying would
+    resurrect the exact turn the user ended."""
+    s = _session(rc=-2, resume_id='abc', stopping=True)
+    assert lifecycle._is_resume_failure(s) is False
 
 
 # ── _maybe_retry_without_resume ─────────────────────────

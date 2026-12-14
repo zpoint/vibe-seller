@@ -697,10 +697,15 @@ class _StreamMixin(_TripwireMixin):
                         # Reconcile once (see task_status_reconcile) so a
                         # missed on_start transition can't strand the
                         # task — which disables the input bar AND blinds
-                        # the RUNNING-only stall reaper.
+                        # the RUNNING-only stall reaper. A session that
+                        # was told to stop passes ``_stopping``: its
+                        # late events are residue of an ended turn and
+                        # must not flip a row queued for a NEW one.
                         if not self._status_reconciled:
                             self._status_reconciled = True
-                            reconciled_to = reconcile_streaming_run_status(task)
+                            reconciled_to = reconcile_streaming_run_status(
+                                task, stopping=self._stopping
+                            )
                             if reconciled_to:
                                 logger.warning(
                                     'Task %s streamed while not RUNNING — '

@@ -22,7 +22,9 @@ from datetime import UTC, datetime
 from app.task_states import TaskStatus, can_transition
 
 
-def reconcile_streaming_run_status(task) -> str | None:
+def reconcile_streaming_run_status(
+    task, *, stopping: bool = False
+) -> str | None:
     """If ``task`` is still QUEUED/PENDING while its session streams,
     advance it to the live status and return that status; else None.
 
@@ -30,7 +32,18 @@ def reconcile_streaming_run_status(task) -> str | None:
     → RUNNING (also stamps ``started_at`` if unset). Returns None when
     no change is warranted (already RUNNING/DESIGNING, or the transition
     isn't valid), so the caller only emits an SSE update on a real flip.
+
+    ``stopping`` — the session was told to stop — never reconciles.
+    A stopping session's late events are residue of a turn somebody
+    ended, not liveness of whatever the task row describes now: the
+    row may already be QUEUED for a NEW turn (a follow-up posted
+    while the old agent dies), and reconciling it to RUNNING breaks
+    that turn's launch CAS (``transition_if`` from QUEUED), dropping
+    the queued message. The reconcile exists for a LIVE session that
+    missed its ``on_start`` — a dying one has nothing to rescue.
     """
+    if stopping:
+        return None
     if task.status not in (TaskStatus.QUEUED, TaskStatus.PENDING):
         return None
     target = TaskStatus.DESIGNING if task.plan_mode else TaskStatus.RUNNING
