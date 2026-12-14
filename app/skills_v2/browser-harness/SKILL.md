@@ -378,8 +378,11 @@ PY
 A slot is its own daemon and tab on the **same logged-in browser** — same
 cookies, same downloads dir, no second login.
 
-- The parent assigns slot numbers (1, 2, 3) because only it knows how many
-  subagents it is launching; don't reuse a number while its subagent runs.
+- The parent assigns slot numbers because only it knows how many
+  subagents it is launching; the VALID range is per-server and is
+  stated in the task's store context ("this server's parallel slots
+  are 1..N") — assign only within it, and don't reuse a number while
+  its subagent runs.
 - `--worker` and `--session` are mutually exclusive; slots live on the main
   store browser, not on `-aux`. Out-of-range or non-numeric slots are
   rejected.
