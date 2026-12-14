@@ -16,13 +16,21 @@ from unittest.mock import patch
 
 import pytest
 
-from app import claude_cli_install, cli, pip_update, system_proxy, uv_tool
+from app import (
+    claude_cli_install,
+    cli,
+    download_sources,
+    pip_update,
+    system_proxy,
+    uv_tool,
+)
 from app.platform import venv_bin_dir, venv_python
 from app.workspace import env_prepare as ep, skills_sync, venv_bootstrap
 
 pytestmark = pytest.mark.unit
 
 _PROXY = 'http://127.0.0.1:7890'
+_PYPI_INSTALL = [system_proxy.PYPI, 'https://files.pythonhosted.org/']
 
 
 class _Asked(list):
@@ -48,6 +56,19 @@ def network(request, monkeypatch):
         return ok
 
     monkeypatch.setattr(system_proxy, 'reaches', reaches)
+
+    def pypi_download_env(targets):
+        for target in targets:
+            reaches(target, _PROXY)
+        if ok:
+            return {'HTTPS_PROXY': _PROXY, 'HTTP_PROXY': _PROXY}
+        return {'NO_PROXY': '*', 'no_proxy': '*'}
+
+    # Fake the source dispatcher's own boundary. The tests still assert
+    # exactly which sites each install visits and which env the child gets.
+    monkeypatch.setattr(
+        download_sources.system_proxy, 'checked_download_env', pypi_download_env
+    )
     asked.proxied = ok
     return asked
 
@@ -96,7 +117,7 @@ async def test_venv_tool_bootstrap_asks_about_the_index(network, monkeypatch):
     seen = _capture_async(monkeypatch)
     await venv_bootstrap.bootstrap_venv_tools(Path('/venv'))
     _assert_env(seen['env'], network)
-    assert [u for u, _ in network] == [system_proxy.PYPI]
+    assert [u for u, _ in network] == _PYPI_INSTALL
 
 
 async def test_venv_tool_bootstrap_probes_a_configured_mirror(
@@ -142,7 +163,7 @@ async def test_skill_requirements_install(network, monkeypatch, tmp_path):
     assert ok is True
     assert 'pip' in seen['cmd'], 'the install did not run'
     _assert_env(seen['env'], network)
-    assert [u for u, _ in network] == [system_proxy.PYPI]
+    assert [u for u, _ in network] == _PYPI_INSTALL
 
 
 def test_claude_cli_install_step_asks_no_network(monkeypatch, tmp_path):
@@ -210,7 +231,7 @@ def test_the_update_prefetch_asks_about_the_index(
     step()
     assert seen['cmd'][:3] == ['/usr/bin/uv', 'tool', 'run']
     _assert_env(seen['env'], network)
-    assert [u for u, _ in network] == [system_proxy.PYPI]
+    assert [u for u, _ in network] == _PYPI_INSTALL
 
 
 def test_the_offline_check_asks_no_network(monkeypatch, uv_tool_install):
@@ -235,7 +256,7 @@ def test_the_apply_asks_about_the_index(network, monkeypatch, tmp_path):
     assert uv_tool.install_exactly('9.9.9') == 0
     assert seen['cmd'][-1] == 'vibe-seller==9.9.9'
     _assert_env(seen['env'], network)
-    assert [u for u, _ in network] == [system_proxy.PYPI]
+    assert [u for u, _ in network] == _PYPI_INSTALL
 
 
 def test_a_plain_upgrade_asks_about_the_index(network, monkeypatch):
@@ -247,7 +268,7 @@ def test_a_plain_upgrade_asks_about_the_index(network, monkeypatch):
     )
     assert seen['cmd'] == ['uv', 'tool', 'upgrade', 'vibe-seller']
     _assert_env(seen['env'], network)
-    assert [u for u, _ in network] == [system_proxy.PYPI]
+    assert [u for u, _ in network] == _PYPI_INSTALL
 
 
 def test_the_pypi_release_list_takes_the_decided_path(network, monkeypatch):
