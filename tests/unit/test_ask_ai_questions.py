@@ -81,8 +81,8 @@ def test_every_anchor_resolves(data) -> None:
 
 
 def test_beginner_set_carries_the_user_picked_questions(data) -> None:
-    """Round-2/3 review: the beginner set (index/quickstart/concepts
-    and the fallback) carries the Ads-API and ERP guides."""
+    """Round-2/3 review: the beginner set (quickstart/concepts and the
+    fallback) carries the Ads-API and ERP guides."""
     texts = [item['q']['zh'] for item in data['sets']['beginner']]
     assert '怎么绑定亚马逊广告 API？' in texts
     assert '能用 ERP 上架吗？' in texts
@@ -97,6 +97,23 @@ def test_task_set_order_is_the_user_reviewed_one(data) -> None:
     ]
 
 
-def test_the_index_page_maps_to_beginner(data) -> None:
+def test_the_index_page_maps_to_the_home_set(data) -> None:
     # ask-ai.js derives '' and '/' as the 'index' key.
-    assert data['pages']['index'] == 'beginner'
+    assert data['pages']['index'] == 'home'
+
+
+def test_home_set_is_the_user_picked_four_in_order(data) -> None:
+    """The homepage's set: exactly these four questions, in this
+    order (the same four the Fetchply dashboard shows)."""
+    assert [item['q']['zh'] for item in data['sets']['home']] == [
+        '支持哪些平台？国内店铺能用吗？',
+        '支持多店铺同时操作吗？',
+        '和直接用紫鸟 CLI 有什么区别？',
+        '如何绑定亚马逊 Ads API？和没绑定有什么区别？',
+    ]
+    assert [item['q']['en'] for item in data['sets']['home']] == [
+        'Which platforms are supported? Can I use it for stores in China?',
+        'Can it operate multiple stores at the same time?',
+        'How is it different from using the Ziniao CLI directly?',
+        'How do I bind the Amazon Ads API, and what difference does it make?',
+    ]

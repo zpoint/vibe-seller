@@ -94,50 +94,23 @@
       });
   }
 
-  // ── Send: never drop an early click ────────────────────────────
-
-  // open(text) that arrives before the chat iframe's app finished
-  // booting is swallowed by the widget (verified: a click ~1.5s after
-  // page load loses the message; the same click at 6s goes through).
-  // Until the iframe fires its load event, the text is queued and sent
-  // the moment it does.
-  var chatBooted = false;
-  var queued = null;
-
-  function armChatBoot() {
-    var timer = 0;
-    var tries = 0;
-    (function check() {
-      var iframe = document.getElementById('fp-widget-iframe');
-      if (iframe) {
-        iframe.addEventListener(
-          'load',
-          function () {
-            chatBooted = true;
-            if (queued) {
-              var text = queued;
-              queued = null;
-              var w = api();
-              if (w) w.open(text);
-            }
-          },
-          { once: true },
-        );
-        return;
-      }
-      if (tries++ < 100) timer = setTimeout(check, 300);
-    })();
-  }
-
+  // ── Send ───────────────────────────────────────────────────────
+  //
+  // The text is ALWAYS handed to open(text). The widget itself holds
+  // it (its pendingStarterQuestion) until the chat iframe's app has
+  // booted and reports fp-widget-ready, and sends it then — an early
+  // click is queued by the widget, not by us.
+  //
+  // Our own earlier gate was the bug that made every click only OPEN
+  // the chat: it held the text back until it saw the iframe's load
+  // event, but that fires ~15ms after the iframe is inserted, while
+  // the listener attached on the next 150ms poll of the ready() loop
+  // — after the event. chatBooted stayed false forever, ask() called
+  // open() with no text, and the question never reached the chat
+  // (which then opened on the dashboard's starter list instead).
   function ask(text) {
     var w = api();
-    if (!w) return;
-    if (chatBooted) {
-      w.open(text);
-    } else {
-      queued = text;
-      w.open();
-    }
+    if (w) w.open(text);
   }
 
   // ── Placement: over the right TOC column ──────────────────────
@@ -258,7 +231,6 @@
       if (api() && document.getElementById('fp-widget-bubble')) {
         root.classList.add('vs-ask--ready');
         place(root);
-        armChatBoot();
       } else if (tries++ < 100) {
         setTimeout(ready, 150);
       }
