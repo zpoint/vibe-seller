@@ -53,6 +53,9 @@ interface ProviderPreset {
   // Name of a registered live model-list source (app/ai/model_sources)
   // whose catalog replaces the static chips with a searchable picker.
   model_source?: string
+  // Base UI-language codes whose preset-row button leads with this
+  // preset (presetI18n.localizePresets orders the row by it).
+  lead_languages?: string[]
   // Per-language display text from the catalog ({zh: {name, ...}}).
   i18n?: Record<string, Partial<Record<'name' | 'group' | 'variant', string>>>
 }

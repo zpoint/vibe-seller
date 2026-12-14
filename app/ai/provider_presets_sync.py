@@ -102,6 +102,7 @@ _MAX_PRESETS = 100
 _MAX_MODELS = 50
 
 _PRESET_ID_RE = re.compile(r'^[a-z0-9_]{1,40}$')
+_LEAD_LANG_RE = re.compile(r'^[a-z]{2,3}$')  # base UI-language code
 _CONTROL_RE = re.compile(r'[\x00-\x1f\x7f]')
 
 # RFC 7232 entity-tag: ``[W/] DQUOTE *etagc DQUOTE`` where ``etagc``
@@ -155,15 +156,12 @@ def _text_ok(value: object, max_len: int) -> bool:
 def _sane_etag(value: object) -> str | None:
     """The ETag to store/send verbatim, or ``None`` if unusable.
 
-    RFC 7232's entity-tag and nothing else: ``[W/] "*etagc*"`` with
-    ``etagc = %x21 / %x23-7E`` (visible ASCII minus the quote), via
-    :data:`_ETAG_RE`, plus the length cap. The grammar is ASCII-only
-    on purpose: httpx DECODES response headers leniently (ascii, then
-    utf-8, then latin-1) but ASCII-ENCODES request headers strictly,
-    so a non-ASCII validator that got stored would raise on the very
-    next ``If-None-Match`` — and, with the bad etag never cleared,
-    wedge every later fetch. Anything outside the grammar is treated
-    as absent: not stored, never sent.
+    RFC 7232's entity-tag and nothing else (``_ETAG_RE``), plus the
+    length cap. ASCII-only on purpose: httpx decodes response headers
+    leniently but ASCII-encodes request headers strictly, so a stored
+    non-ASCII validator would raise on the next ``If-None-Match`` —
+    and, never clearing, wedge every later fetch. Anything outside
+    the grammar is treated as absent: not stored, never sent.
     """
     if not isinstance(value, str) or len(value) > _MAX_ETAG:
         return None
@@ -421,6 +419,13 @@ def _validate_preset(preset_id: object, preset: object) -> dict | None:
     source = preset.get('model_source')
     if isinstance(source, str) and source in MODEL_SOURCES:
         out['model_source'] = source
+    # ``lead_languages``: base UI-language codes whose preset button
+    # leads the row for them (a bad value, or an older release that
+    # doesn't know the field, drops it — never the preset).
+    lead = preset.get('lead_languages')
+    if isinstance(lead, list | tuple) and 0 < len(lead) <= 8:
+        if all(isinstance(c, str) and _LEAD_LANG_RE.match(c) for c in lead):
+            out['lead_languages'] = list(lead)
     if not _validate_links(preset, out):
         return None
     if 'i18n' in preset:
@@ -536,9 +541,8 @@ async def _save_bookkeeping(**fields) -> dict:
 def _load_cache() -> tuple[dict, dict] | None:
     """Cached catalog, re-validated; ``None`` on any doubt.
 
-    The cache is re-validated on every load: a corrupt, truncated or
-    hand-edited file is treated as a miss (bundled data wins), never
-    as a source of endpoint config.
+    A corrupt, truncated or hand-edited cache file is a miss (bundled
+    data wins), never a source of endpoint config.
     """
     blob = _read_cache_blob()
     if not blob:
@@ -643,9 +647,9 @@ def _declared_length(resp: httpx.Response) -> int | None:
 async def _read_capped(resp: httpx.Response) -> bytes | None:
     """Read at most :data:`MAX_BODY_BYTES` of the response body.
 
-    Streams and stops the moment the cap is crossed (the response is
-    closed by the caller's context manager, ending the download) — a
-    hostile body never gets fully buffered. ``None`` = too big.
+    Stops the moment the cap is crossed (the caller's context manager
+    closes the response, ending the download) — a hostile body is
+    never fully buffered. ``None`` = too big.
     """
     raw = bytearray()
     async for chunk in resp.aiter_bytes():
@@ -761,11 +765,10 @@ async def fetch_once(
 ) -> dict:
     """One fetch → validate → cache → serve cycle.
 
-    ``force`` skips the conditional GET (a manual sync run wants a
-    real body, not a 304). Never raises: every failure keeps the
-    currently served data and is reported in the returned
-    ``{'status': ...}`` dict (``updated`` / ``unchanged`` /
-    ``rejected`` / ``failed``).
+    ``force`` skips the conditional GET (a manual sync wants a real
+    body, not a 304). Never raises: every failure keeps the served
+    data and is reported in ``{'status': ...}`` (``updated`` /
+    ``unchanged`` / ``rejected`` / ``failed``).
     """
     url = _source_url()
     try:
@@ -792,8 +795,5 @@ async def fetch_once(
     return result
 
 
-# The ``while True: fetch; sleep(48h)`` loop that used to live here is
-# gone. How often the catalog is pulled is no longer a per-module env
-# var: it is the ``presets`` job of the central sync scheduler
-# (app/sync/jobs.py), whose next run comes from the ``sync_state``
-# table.
+# The fetch loop that used to live here is gone: cadence is the
+# ``presets`` job of the central sync scheduler (app/sync/jobs.py).

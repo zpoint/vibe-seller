@@ -376,6 +376,52 @@ def test_bundled_openrouter_preset_serves_its_model_source():
     assert served['openrouter']['model_source'] == 'openrouter'
 
 
+def test_lead_languages_is_served():
+    preset = make_preset(lead_languages=['en'])
+    result = sync.validate({'acme_test': preset}, {'acme_test': make_models()})
+    assert result is not None
+    assert result[0]['acme_test']['lead_languages'] == ['en']
+
+
+@pytest.mark.parametrize(
+    'lead_languages',
+    [
+        'en',
+        7,
+        ['en', 'ENGLISH'],
+        ['en', 7],
+        [],
+        [f'l{i}' for i in range(9)],
+    ],
+    ids=[
+        'not-a-list',
+        'int',
+        'not-a-lang-code',
+        'bad-entry',
+        'empty',
+        'too-many',
+    ],
+)
+def test_unusable_lead_languages_is_dropped_not_fatal(lead_languages):
+    """Ordering is presentational: a bad value only loses the reorder,
+    never the preset — and an older release that doesn't know the
+    field drops it like any unknown one, so a newer ``main`` catalog
+    never breaks an older client."""
+    preset = make_preset(lead_languages=lead_languages)
+    result = sync.validate({'acme_test': preset}, {'acme_test': make_models()})
+    assert result is not None
+    assert 'lead_languages' not in result[0]['acme_test']
+
+
+def test_bundled_openrouter_preset_leads_for_english():
+    """The one shipped preset that declares a lead language stays
+    intact through the parse→validate pipeline (the modal's English
+    row order depends on it)."""
+    presets, models = sync.parse_presets_source(BUNDLED_SOURCE)
+    served, _ = sync.resolve_catalog(presets, models)
+    assert served['openrouter']['lead_languages'] == ['en']
+
+
 @pytest.mark.parametrize(
     'models',
     [

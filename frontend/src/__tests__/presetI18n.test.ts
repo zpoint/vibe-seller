@@ -59,3 +59,39 @@ describe('localizePresets', () => {
     expect(profiles.presetTerms).toBeUndefined()
   })
 })
+
+describe('localizePresets ordering', () => {
+  // Catalog order (DeepSeek first) as the server serves it; the
+  // OpenRouter entry asks to lead for English.
+  const CATALOG = {
+    deepseek: { name: 'DeepSeek' },
+    openrouter: { name: 'OpenRouter', lead_languages: ['en'] },
+    minimax: { name: 'MiniMax (China)' },
+  }
+
+  it('leads with OpenRouter in the English UI', () => {
+    const out = localizePresets(CATALOG, 'en')
+    expect(Object.keys(out)).toEqual([
+      'openrouter',
+      'deepseek',
+      'minimax',
+    ])
+  })
+
+  it('keeps catalog order (DeepSeek first) in the Chinese UI', () => {
+    const out = localizePresets(CATALOG, 'zh-CN')
+    expect(Object.keys(out)).toEqual(['deepseek', 'openrouter', 'minimax'])
+  })
+
+  it('keeps catalog order when no preset declares a lead language', () => {
+    // An older cached catalog without the field must render unchanged.
+    const older = {
+      deepseek: { name: 'DeepSeek' },
+      openrouter: { name: 'OpenRouter' },
+    }
+    expect(Object.keys(localizePresets(older, 'en'))).toEqual([
+      'deepseek',
+      'openrouter',
+    ])
+  })
+})
