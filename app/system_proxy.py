@@ -65,6 +65,10 @@ PYPI = 'https://pypi.org/simple/'
 NPM = 'https://registry.npmjs.org/'
 
 PROBE_TIMEOUT_S = 6.0
+_PROBE_CHUNK = 64 * 1024
+_PROBE_SMALL = 64 * 1024
+_PROBE_BLOCK = 256 * 1024
+_PROBE_MIN_BPS = 16 * 1024
 _CACHE_TTL_S = 60.0
 _NEGATIVE_TTL_S = 10.0
 
@@ -225,22 +229,29 @@ _PROXY_GATEWAY_ERRORS = (502, 503, 504)
 def _probe(url: str, proxy: str | None) -> bool:
     """Whether *url* answers through *proxy* (None = direct).
 
-    Any HTTP answer from the server counts, a 403 or 404 included: it
-    was reached. Not reached: a connection that fails or stalls, or a
-    proxy saying it could not get there. Reached although urllib fails:
-    a proxy asking for auth (407; the download's own client may do
-    NTLM/Kerberos) and a certificate this Python does not trust (a
-    TLS-inspecting corporate proxy — the download has its own CA store).
-    A handshake that is cut off is NOT a certificate problem; that is
-    what a blocked connection looks like.
+    A small complete answer from the server counts, a 403 or 404
+    included: its speed measures round-trip, not throughput. A larger
+    read must move at least 16 KB/s; a route that answers but crawls is
+    not a path for an MB-scale download. The read itself is bounded and
+    must finish inside PROBE_TIMEOUT_S. Not reached: a connection that
+    fails or stalls, or a proxy saying it could not get there. Reached
+    although urllib fails: a proxy asking for auth (407; the download's
+    own client may do NTLM/Kerberos) and a certificate this Python does
+    not trust (a TLS-inspecting corporate proxy — the download has its
+    own CA store). A handshake that is cut off is NOT a certificate
+    problem; that is what a blocked connection looks like.
     """
     handlers = {'http': proxy, 'https': proxy} if proxy else {}
     opener = urllib.request.build_opener(urllib.request.ProxyHandler(handlers))
-    request = urllib.request.Request(url, method='HEAD')
+    headers = {'Range': f'bytes=0-{_PROBE_BLOCK - 1}'}
+    request = urllib.request.Request(url, headers=headers)
+    started = time.monotonic()
     try:
-        opener.open(request, timeout=PROBE_TIMEOUT_S).close()
+        response = opener.open(request, timeout=PROBE_TIMEOUT_S)
     except urllib.error.HTTPError as e:
-        return not (proxy and e.code in _PROXY_GATEWAY_ERRORS)
+        if proxy and e.code in _PROXY_GATEWAY_ERRORS:
+            return False
+        response = e
     except urllib.error.URLError as e:
         return isinstance(e.reason, ssl.SSLCertVerificationError) or (
             bool(proxy) and ' 407' in str(e.reason)
@@ -252,7 +263,20 @@ def _probe(url: str, proxy: str | None) -> bool:
         return bool(proxy) and ' 407' in str(e)
     except (http.client.HTTPException, ValueError):
         return False
-    return True
+    try:
+        with response:
+            size = 0
+            while size < _PROBE_BLOCK:
+                chunk = response.read(min(_PROBE_CHUNK, _PROBE_BLOCK - size))
+                if not chunk:
+                    break
+                size += len(chunk)
+    except (OSError, http.client.HTTPException, ValueError):
+        return False
+    elapsed = time.monotonic() - started
+    if elapsed > PROBE_TIMEOUT_S:
+        return False
+    return size < _PROBE_SMALL or size / max(elapsed, 0.001) >= _PROBE_MIN_BPS
 
 
 def reaches(url: str, proxy: str | None) -> bool:
