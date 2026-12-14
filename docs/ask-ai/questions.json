@@ -1,11 +1,11 @@
 {
   "version": 1,
   "sets": {
-    "home": [
+    "beginner": [
       {
         "q": {
-          "zh": "支持哪些平台？国内店铺能用吗？",
-          "en": "Which platforms are supported? Can I use it for stores in China?"
+          "zh": "支持哪些平台？",
+          "en": "Which platforms are supported?"
         },
         "anchor": {
           "zh": "https://docs.vibe-sellers.com/#支持的平台",
@@ -24,84 +24,22 @@
       },
       {
         "q": {
-          "zh": "和直接用紫鸟 CLI 有什么区别？",
-          "en": "How is it different from using the Ziniao CLI directly?"
+          "zh": "这个软件是免费的吗？",
+          "en": "How much does it cost?"
         },
         "anchor": {
-          "zh": "https://docs.vibe-sellers.com/ziniao/#和直接用紫鸟-cli-有什么区别",
-          "en": "https://docs.vibe-sellers.com/en/ziniao/#how-is-this-different-from-using-the-ziniao-cli-directly"
+          "zh": "https://docs.vibe-sellers.com/faq-cost/",
+          "en": "https://docs.vibe-sellers.com/en/faq-cost/"
         }
       },
       {
         "q": {
           "zh": "如何绑定亚马逊 Ads API？和没绑定有什么区别？",
-          "en": "How do I bind the Amazon Ads API, and what difference does it make?"
+          "en": "How do I connect the Amazon Ads API, and what difference does it make?"
         },
         "anchor": {
           "zh": "https://docs.vibe-sellers.com/ads-api/#前提与绑定步骤4-步",
           "en": "https://docs.vibe-sellers.com/en/ads-api/#prerequisites-and-binding-4-steps"
-        }
-      }
-    ],
-    "beginner": [
-      {
-        "q": {
-          "zh": "我需要先设置什么才能用？",
-          "en": "What do I need to set up before I can use it?"
-        },
-        "anchor": {
-          "zh": "https://docs.vibe-sellers.com/quickstart/#准备两样东西",
-          "en": "https://docs.vibe-sellers.com/en/quickstart/#have-two-things-ready"
-        }
-      },
-      {
-        "q": {
-          "zh": "任务列表、定时任务和常规任务什么区别？",
-          "en": "What's the difference between a schedule and a normal task?"
-        },
-        "anchor": {
-          "zh": "https://docs.vibe-sellers.com/concepts/#定时任务",
-          "en": "https://docs.vibe-sellers.com/en/concepts/#schedule"
-        }
-      },
-      {
-        "q": {
-          "zh": "全部店铺和普通店铺建的有什么区别？",
-          "en": "What's the difference between creating a task under All Stores and under one store?"
-        },
-        "anchor": {
-          "zh": "https://docs.vibe-sellers.com/using-tasks/#任务的两种范围在哪里创建决定了它能做什么",
-          "en": "https://docs.vibe-sellers.com/en/using-tasks/#two-scopes-where-you-create-a-task-decides-what-it-can-do"
-        }
-      },
-      {
-        "q": {
-          "zh": "怎么写任务？有没有例子可以照着抄？",
-          "en": "How should I write a task? Are there examples to copy?"
-        },
-        "anchor": {
-          "zh": "https://docs.vibe-sellers.com/examples/",
-          "en": "https://docs.vibe-sellers.com/en/examples/"
-        }
-      },
-      {
-        "q": {
-          "zh": "怎么绑定亚马逊广告 API？",
-          "en": "How do I connect the Amazon Ads API?"
-        },
-        "anchor": {
-          "zh": "https://docs.vibe-sellers.com/ads-api/#前提与绑定步骤4-步",
-          "en": "https://docs.vibe-sellers.com/en/ads-api/#prerequisites-and-binding-4-steps"
-        }
-      },
-      {
-        "q": {
-          "zh": "能用 ERP 上架吗？",
-          "en": "Can I list products through my ERP?"
-        },
-        "anchor": {
-          "zh": "https://docs.vibe-sellers.com/faq-login/#erp",
-          "en": "https://docs.vibe-sellers.com/en/faq-login/#erp"
         }
       }
     ],
@@ -138,32 +76,12 @@
       },
       {
         "q": {
-          "zh": "AI 做出来的文件在哪里看？",
-          "en": "Where do I find the files the AI made?"
-        },
-        "anchor": {
-          "zh": "https://docs.vibe-sellers.com/knowledge/#任务文件",
-          "en": "https://docs.vibe-sellers.com/en/knowledge/#task-files"
-        }
-      },
-      {
-        "q": {
           "zh": "跑一个任务要花多少钱？",
           "en": "What does a task cost to run?"
         },
         "anchor": {
           "zh": "https://docs.vibe-sellers.com/faq-cost/",
           "en": "https://docs.vibe-sellers.com/en/faq-cost/"
-        }
-      },
-      {
-        "q": {
-          "zh": "中途能换一个 AI 模型吗？",
-          "en": "Can I switch to a different AI model midway?"
-        },
-        "anchor": {
-          "zh": "https://docs.vibe-sellers.com/llm-keys/#常见问题",
-          "en": "https://docs.vibe-sellers.com/en/llm-keys/#faq"
         }
       }
     ],
@@ -190,16 +108,6 @@
       },
       {
         "q": {
-          "zh": "时间按哪个时区算？",
-          "en": "Which timezone does it run in?"
-        },
-        "anchor": {
-          "zh": "https://docs.vibe-sellers.com/schedules/#频率与时区",
-          "en": "https://docs.vibe-sellers.com/en/schedules/#frequency-and-timezone"
-        }
-      },
-      {
-        "q": {
           "zh": "下次运行会记得上次的结果吗？",
           "en": "Does it remember what happened last time?"
         },
@@ -216,16 +124,6 @@
         "anchor": {
           "zh": "https://docs.vibe-sellers.com/schedules/#要不要先审核方案",
           "en": "https://docs.vibe-sellers.com/en/schedules/#review-the-plan-first-optional"
-        }
-      },
-      {
-        "q": {
-          "zh": "「立即执行」会打乱原来的时间吗？",
-          "en": "Does \"Run Now\" mess up the schedule?"
-        },
-        "anchor": {
-          "zh": "https://docs.vibe-sellers.com/schedules/#暂停恢复与立即执行",
-          "en": "https://docs.vibe-sellers.com/en/schedules/#pause-resume-run-now"
         }
       }
     ],
@@ -258,16 +156,6 @@
         "anchor": {
           "zh": "https://docs.vibe-sellers.com/knowledge/#skill让-ai-学会你的流程",
           "en": "https://docs.vibe-sellers.com/en/knowledge/#skills-teach-the-ai-your-procedures"
-        }
-      },
-      {
-        "q": {
-          "zh": "每家店的广告标准写在哪里？",
-          "en": "Where do I write each store's ad rules?"
-        },
-        "anchor": {
-          "zh": "https://docs.vibe-sellers.com/knowledge/#店铺的广告标准",
-          "en": "https://docs.vibe-sellers.com/en/knowledge/#a-stores-ad-standards"
         }
       },
       {
@@ -321,16 +209,6 @@
           "zh": "https://docs.vibe-sellers.com/schedules/#ai-配置",
           "en": "https://docs.vibe-sellers.com/en/schedules/#ai-profile"
         }
-      },
-      {
-        "q": {
-          "zh": "让 AI 画商品图要怎么开？",
-          "en": "How do I turn on AI image generation?"
-        },
-        "anchor": {
-          "zh": "https://docs.vibe-sellers.com/vision/",
-          "en": "https://docs.vibe-sellers.com/vision/"
-        }
       }
     ],
     "integrations": [
@@ -372,26 +250,6 @@
         "anchor": {
           "zh": "https://docs.vibe-sellers.com/chat-bots/#选择你的平台",
           "en": "https://docs.vibe-sellers.com/en/chat-bots/#choose-your-platform"
-        }
-      },
-      {
-        "q": {
-          "zh": "开通企业微信/飞书/钉钉有什么用？",
-          "en": "What does enabling WeCom/Feishu/DingTalk do?"
-        },
-        "anchor": {
-          "zh": "https://docs.vibe-sellers.com/workplace-cli/#先看效果",
-          "en": "https://docs.vibe-sellers.com/en/workplace-cli/#see-it-work"
-        }
-      },
-      {
-        "q": {
-          "zh": "自定义 MCP 是干嘛的？",
-          "en": "What are custom MCP servers for?"
-        },
-        "anchor": {
-          "zh": "https://docs.vibe-sellers.com/mcp-custom/#先分清两个方向",
-          "en": "https://docs.vibe-sellers.com/en/mcp-custom/#two-directions--dont-mix-them-up"
         }
       }
     ],
@@ -477,21 +335,11 @@
           "zh": "https://docs.vibe-sellers.com/stores/#登录状态会保留",
           "en": "https://docs.vibe-sellers.com/en/stores/#logins-stick-around"
         }
-      },
-      {
-        "q": {
-          "zh": "一个「店铺」里面都装了什么？",
-          "en": "What belongs to a store?"
-        },
-        "anchor": {
-          "zh": "https://docs.vibe-sellers.com/stores/#一个店铺有什么",
-          "en": "https://docs.vibe-sellers.com/en/stores/#what-belongs-to-a-store"
-        }
       }
     ]
   },
   "pages": {
-    "index": "home",
+    "index": "beginner",
     "quickstart": "beginner",
     "concepts": "beginner",
     "using-tasks": "task",
