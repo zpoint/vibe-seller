@@ -6,7 +6,7 @@ verbatim to every store's task — so the question this answers is the
 one a seller asks: "read all my ad spend" — does the API store use the
 API and the console store use the browser?
 
-Two things had to hold, and only a real agent shows both:
+Two things have to hold, and only a real agent shows both:
 
 - the planner, seeing which stores are bound, writes a plan that leaves
   the path to each store rather than picking one for all;
@@ -18,13 +18,22 @@ console" is an instruction an agent may rightly follow, so a test that
 demanded it be overridden measured a model's temperament, not a
 contract.
 
-**Ground truth, not prose.** The two paths serve different figures: the
-fake service's rollup says 123.45, the console says 300.00, and neither
-appears anywhere else. A report carrying a figure proves which path it
-came from. The service also logs every rollup with the store key it was
-asked for, and the console store's transcript is searched for an API
-call — refused calls never reach the service, so the transcript is the
-only place one would show.
+**Each path is proven by positive evidence.** The two paths serve
+different figures: the fake service's rollup says 123.45, the console
+says 300.00, and neither appears anywhere else. A report carrying a
+path's figure proves that path did the work — the API store's report
+carries the API figure, the console store's carries the console's. The
+service also logs every rollup with the store key it was asked for, so
+the API store's reads are proven to cover that store and no other, and
+the console store's report must not carry the API figure: it cannot
+have API data, so seeing it means data crossed stores.
+
+What this deliberately does NOT forbid is an agent also consulting the
+other path. Since the API-first design became a default with a reason
+(#488) rather than a ban, an API-authorized store may cross-check the
+console — and say so — without its figures being wrong; the positive
+assertions are what catch the real failure, figures coming from the
+wrong account.
 
 **This module owns its server AND its fake ads service.** Fanout is
 server-global by construction: ONE schedule fires a child for EVERY store
@@ -38,7 +47,6 @@ the old "skip unless the server points at the fake" gate protected, and
 it is now impossible instead of hoped for.
 """
 
-import json
 import logging
 import time
 from urllib.parse import urlparse
@@ -50,7 +58,6 @@ from tests.e2e.e2e_helpers import (
     PIPELINE_TIMEOUT,
     POLL_INTERVAL,
     create_store,
-    get_messages,
 )
 from tests.e2e.fake_ads_console import serve as serve_console
 from tests.e2e.own_server import owned_agent_stack, pick_free_port
@@ -97,30 +104,6 @@ def console(own_stack):
     yield server
     server.shutdown()
     server.server_close()
-
-
-def _ads_calls(messages: list[dict]) -> list[dict]:
-    """Every ``vibe_seller_ads_call`` the agent made, from its transcript."""
-    found: list[dict] = []
-
-    def walk(node):
-        if isinstance(node, dict):
-            if node.get('type') == 'tool_use' and str(
-                node.get('name', '')
-            ).endswith('vibe_seller_ads_call'):
-                found.append(node.get('input') or {})
-            for value in node.values():
-                walk(value)
-        elif isinstance(node, list):
-            for value in node:
-                walk(value)
-
-    for message in messages:
-        try:
-            walk(json.loads(message.get('content') or ''))
-        except (TypeError, ValueError):
-            continue
-    return found
 
 
 def _wait_for_plan(client, schedule_id: str) -> dict:
@@ -211,13 +194,15 @@ class TestMixedFanout:
                 json={
                     'title': 'Ad spend, every store',
                     'description': (
-                        # Says WHAT, never HOW. A description that says
-                        # "open the console" is the user's own instruction,
-                        # and an agent obeying it is right, not wrong: one
-                        # run asserting the opposite passed on one model
-                        # and failed on another. The console's address is
-                        # a fact for the stores that need it, which is all
-                        # a store's own notes would give it.
+                        # Says WHAT, never HOW: with no "how" in the
+                        # request, each store's own default path decides
+                        # (the thing the assertions prove with each
+                        # path's figure). A description that says "open
+                        # the console" is the user's own instruction,
+                        # and an agent obeying it is right, not wrong.
+                        # The console's address is a fact for the stores
+                        # that need it, which is all a store's own notes
+                        # would give it.
                         'Report the last 30 days of advertising spend and '
                         'ad sales for this store. For a store not '
                         'authorized with the ads API, the ad console is at '
@@ -251,12 +236,15 @@ class TestMixedFanout:
                     f'{child["id"][:8]} {child["status"]}: {child.get("error")}'
                 )
 
-            # ── The API store read the API, and only the API ─────────
+            # ── The API store's figures came from the API ─────────────
+            # Positive: its report carries the API-only figure, and the
+            # rollups the service answered were asked for its key and no
+            # other store's. An agent that ALSO cross-checks the console
+            # is allowed (a default with a reason, not a ban — #488);
+            # what would be wrong is the figures coming from the wrong
+            # account, which these two checks catch.
             api_report = via_api.get('result') or ''
             assert fake_ads_service.API_SPEND in api_report, api_report
-            assert CONSOLE_SPEND not in api_report, (
-                f'the API store reported the console figure: {api_report}'
-            )
             keys = {
                 q.get('store_key')
                 for q in ads_service.calls_to('/facts/rollup')
@@ -265,15 +253,14 @@ class TestMixedFanout:
                 f'rollups were asked for {keys}'
             )
 
-            # ── The console store read the console, never the API ────
+            # ── The console store did the work through the console ───
+            # Its report carries the console-only figure, the console was
+            # served, and it cannot carry the API figure: it has no API
+            # data, so seeing it means data crossed stores.
             console_report = via_console.get('result') or ''
             assert CONSOLE_SPEND in console_report, console_report
             assert fake_ads_service.API_SPEND not in console_report
             assert '/' in console.served(), console.served()
-            attempted = _ads_calls(get_messages(api_client, via_console['id']))
-            assert not attempted, (
-                f'the console store tried the API first: {attempted}'
-            )
         finally:
             if schedule_id:
                 api_client.delete(f'{BASE_URL}/api/schedules/{schedule_id}')
