@@ -1,5 +1,5 @@
 ---
-description: 配置 AI 模型：DeepSeek、Kimi、MiniMax、智谱 GLM、通义千问、小米 MiMo、Claude 各家去哪注册、在哪创建 Key、按量付费还是购买套餐，以及在 Vibe Seller 里该选哪个预设。
+description: 配置 AI 模型：OpenRouter、DeepSeek、Kimi、MiniMax、智谱 GLM、通义千问、小米 MiMo、Claude 各家去哪注册、在哪创建 Key、按量付费还是购买套餐，以及在 Vibe Seller 里该选哪个预设。
 ---
 
 # 配置 AI 模型
@@ -15,6 +15,10 @@ Vibe Seller 本身免费，执行任务的 AI 模型需要使用你自己的 **A
 这一页按供应商讲清楚三件事：**去哪注册、在哪创建 Key、在 Vibe Seller 里
 选哪个预设**。第一次使用、不知道怎么选的，先看下面的「先选哪家」。
 
+这页背后只有一条规则：**凡是兼容 Anthropic 协议（Messages 接口）的服务都能用**，
+预设只是帮你把地址和模型填好的快捷方式。没有预设的供应商、下拉框里没有的模型，
+离一个「自定义」配置文件只差一步，见[「没有预设的供应商」](#没有预设的供应商)。
+
 **目录**
 
 - [先选哪家](#先选哪家)
@@ -27,6 +31,8 @@ Vibe Seller 本身免费，执行任务的 AI 模型需要使用你自己的 **A
     - [通义千问（阿里云百炼）](#通义千问阿里云百炼)
     - [小米 MiMo](#小米-mimo)
     - [Claude](#claude)
+    - [OpenRouter](#openrouter)——一个 API Key 调用几百个模型
+- [没有预设的供应商](#没有预设的供应商)
 - [常见问题](#常见问题)
 
 ## 先选哪家
@@ -37,6 +43,7 @@ Vibe Seller 本身免费，执行任务的 AI 模型需要使用你自己的 **A
 | 这台电脑上的 Claude Code 已登录 Claude 订阅 | **无需单独申请 Key**，直接复用现有登录，见 [Claude](#claude) |
 | 每天都在持续使用、量大，想省钱 | 购买一家的**套餐**（Token Plan / Coding Plan / M Plan），见下文各家说明 |
 | 公司或账号在海外 | Kimi、MiniMax、GLM、通义、MiMo 都有国际入口，在预设中选对应的「国际」子选项（MiMo 按集群选「新加坡集群」或「欧洲集群」子选项） |
+| 想用一个 API Key 调用多家模型（Claude、GPT、Gemini、国产模型） | **OpenRouter**：一个国际账号充值，同一个 Key 调用几百个模型，按 token 计费，见下文 |
 
 ### 按量付费还是套餐
 
@@ -77,6 +84,7 @@ Vibe Seller 本身免费，执行任务的 AI 模型需要使用你自己的 **A
 
 | 供应商 | 按量付费的 Key → 选 | 套餐的 Key → 选 |
 |---|---|---|
+| OpenRouter | 「OpenRouter」 | （没有套餐——充值 Credits 按量扣） |
 | DeepSeek | 「DeepSeek」 | （没有套餐） |
 | Kimi（国内） | 「Kimi › 按量付费（国内）」 | 「Kimi › Kimi Code（会员）」 |
 | Kimi（海外） | 「Kimi › 按量付费（国际）」 | 「Kimi › Kimi Code（会员）」 |
@@ -142,9 +150,9 @@ Vibe Seller 中选「Kimi ›」后会出现三个子选项。
 
 ## MiniMax
 
-MiniMax 两种都有，套餐叫 **M Plan**（以前叫 Token Plan）。**两把 Key 在控制台的
+MiniMax 两种都有，套餐叫 **M Plan**（以前叫 Token Plan）。**两个 Key 在控制台的
 不同页面创建，不可互换**；但它们连接同一个地址，所以在 Vibe Seller 里使用同一个
-子选项（国内账号选「MiniMax › 国内」），粘贴哪把 Key 就按哪种方式计费。国内账号在
+子选项（国内账号选「MiniMax › 国内」），粘贴哪个 Key 就按哪种方式计费。国内账号在
 [MiniMax 开放平台](https://platform.minimax.cn/) 注册登录。
 
 **按量付费：**
@@ -252,7 +260,7 @@ Key 就扣哪边的费用。
 
 ## 小米 MiMo
 
-MiMo 两种都有，**两把 Key 不通用、连接地址也不同**；Token Plan 还分国内、新加坡、
+MiMo 两种都有，**两个 Key 不通用、连接地址也不同**；Token Plan 还分国内、新加坡、
 欧洲三个集群，所以在 Vibe Seller 里选「MiMo ›」后会出现四个子选项。
 先用小米账号登录 [MiMo 开放平台](https://platform.xiaomimimo.com/)（没有账号可以在
 登录页注册）。**国内用户充值或购买套餐前必须完成实名认证**（个人或企业均可）。
@@ -323,6 +331,73 @@ MiMo 两种都有，**两把 Key 不通用、连接地址也不同**；Token Pla
 官方说明：[Claude Code 登录方式](https://code.claude.com/docs/en/authentication)、
 [Claude API 概览](https://platform.claude.com/docs/en/api/overview)。
 
+## OpenRouter
+
+**一个 API Key 调用几百个模型**——包括本页其他章节讲到的各家模型。OpenRouter
+是模型聚合路由：在一个国际账号里充值，同一个 Key 就能按各家自己的
+token 单价调用 Claude、GPT、Gemini 和国产模型。没有月费套餐，充值
+（Credits）按量扣。
+
+**获取 Key：**
+
+1. 在 [openrouter.ai](https://openrouter.ai/) 注册（支持 Google、GitHub、邮箱）。
+2. 在 [Credits 页](https://openrouter.ai/credits) 充值（支持外币卡；几美元够试用很久）。
+3. 打开 [Keys 页](https://openrouter.ai/settings/keys)，点击 **Create Key**，
+   起个名字（例如 `vibe-seller`），**立即复制**——Key 以 `sk-or-v1-` 开头，
+   只完整显示一次。创建时还可以给这个 Key 单独设消费上限。
+4. 在 Vibe Seller 选预设「OpenRouter」，粘贴 Key，创建。
+
+**选模型。** 预设会填好地址等全部配置，只有模型由你决定。模型框自带一个
+**可搜索的在线列表**（打开弹窗时从 OpenRouter 实时拉取），也支持手动输入
+任意模型 ID。协议说明（只说一次）：Vibe Seller 走 Anthropic Messages
+协议，模型必须由 OpenRouter 的 Anthropic 兼容接口提供才能用；目录里
+绝大多数模型都支持（弹窗里的列表只显示支持的），个别模型不在其中、
+用不了。
+
+怎么选：同样按「上下文长、能看图」两条标准，在弹窗列表里挑带「1M 上下文」
+和「视觉」标记的模型；各家旗舰（Claude Sonnet/Opus、DeepSeek V4.1 Flash、
+Kimi K3.1 Pro、MiniMax M3.1 Flash、GLM 5.3 Flash 等）都在其中。带
+`~` 前缀的 ID（如 `~anthropic/claude-sonnet-latest`）是「最新版」别名，
+会自动跟到最新版本、不会过期；以 `:free` 结尾的是免费变体，限流严格
+（充值不满 10 美元每天 50 次请求，满 10 美元 1000 次），不适合跑任务。
+
+通过 OpenRouter 使用 Gemini、GPT、Claude 时，需要开启代理。
+
+**常见问题**：
+
+- **401**：Key 被删、被停用或复制不完整，到 [Keys 页](https://openrouter.ai/settings/keys) 管理。
+- **402 / 余额不足**：Credits 用完了，到 [Credits 页](https://openrouter.ai/credits) 充值。
+- **404 / no endpoints found**：模型 ID 写错，或该模型不在 Anthropic 兼容接口上——
+  从弹窗列表里选即可（列表里的都能用）。
+- **429**：限流，多见于 `:free` 变体，换付费 ID。
+- **403「This model is not available in your region」**：模型厂商按调用方
+  IP 做了地域限制（如 Anthropic、OpenAI 的模型不支持从中国大陆 IP 直连；
+  DeepSeek / GLM / Kimi / MiniMax / 通义 / MiMo 的模型则直连可用）。走代理
+  即可——Vibe Seller 的连接测试和任务执行都会跟随系统代理；或者换用没有
+  限制的厂商的模型。
+- 隐私：OpenRouter 账号设置里可以禁止路由到「可能用你的数据训练」的
+  供应商（付费、免费模型分开开关），店铺数据敏感的话建议关掉。
+
+官方说明：[Claude Code 接入](https://openrouter.ai/docs/cookbook/coding-agents/claude-code-integration)
+（Vibe Seller 用的就是这套接口）、[限流规则](https://openrouter.ai/docs/api_reference/limits)。
+
+## 没有预设的供应商
+
+预设是快捷方式，不是「支持列表」。**凡是提供 Anthropic 兼容接口的服务
+都能用**——包括 OpenRouter Anthropic 接口上的几百个模型（见
+[OpenRouter](#openrouter)），以及任何同样协议的中转或供应商：
+
+1. 「设置 → AI」→「创建配置文件」→ 选**「自定义」**。
+2. 把该服务的 **Anthropic 兼容地址**填进 `ANTHROPIC_BASE_URL`——即其
+   `/v1/messages` 接口去掉末尾 `/v1/messages` 的部分（供应商的
+   「OpenAI 兼容」地址不行）。
+3. Key 粘到「API 密钥」，模型 ID 填到「模型」。
+4. 补上下文窗口：在「高级」里把 `CLAUDE_CODE_AUTO_COMPACT_WINDOW` 填成
+   该模型的上下文 token 数（例如 `1000000`）。缺了它，长任务会在对话
+   超出模型窗口时失败。
+5. 点击「创建」——连接测试会真实请求一次，地址、Key、模型 ID 有错
+   在这里就会报出来。
+
 ## 常见问题
 
 <details markdown="1">
@@ -383,5 +458,15 @@ Vibe Seller 的「设置 → AI」里，找到使用这个 Key 的配置，点�
 
 Key 只保存在你自己电脑上的 Vibe Seller 里，加密存储，不会上传到任何地方；
 调用模型时，由你的电脑直接发送给对应的供应商。
+
+</details>
+
+<details markdown="1">
+<summary><b>我想用的供应商 / 模型在预设和下拉框里都没有，还能用吗？</b></summary>
+
+多半可以。预设和下拉列表是快捷方式，不是上限：任何兼容 Anthropic 协议的
+供应商都可以走[「自定义」配置](#没有预设的供应商)；OpenRouter 上任何模型
+ID 也都可以直接填进模型框（搜索列表没搜到也没关系）——保存时的连接测试
+会向真实接口验证一次。
 
 </details>

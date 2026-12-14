@@ -2,6 +2,7 @@
 
 import pytest
 
+from app.ai.model_sources import ModelSourceError
 from app.ai.profile_validation import ProfileValidationResult
 from app.ai.profiles import ProfileManager
 from tests.workflow.conftest import wait_for_task
@@ -636,3 +637,55 @@ class TestProfileValidateEndpoint:
             ]
         }
         assert before == after
+
+
+class TestModelSourceEndpoint:
+    """The live model list behind a preset's searchable picker."""
+
+    async def test_unknown_source_is_404(self, admin_client):
+        r = await admin_client.get(
+            '/api/profiles/model-sources/no-such-source/models'
+        )
+        assert r.status_code == 404
+
+    async def test_openrouter_models_shape(self, admin_client, monkeypatch):
+        async def fake(source_id, *, client=None):
+            assert source_id == 'openrouter'
+            return [
+                {
+                    'id': 'vendor/vision',
+                    'name': 'Vendor: Vision',
+                    'context_length': 400000,
+                    'vision': True,
+                }
+            ]
+
+        monkeypatch.setattr('app.routers.profiles.list_models', fake)
+        r = await admin_client.get(
+            '/api/profiles/model-sources/openrouter/models'
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert [m['id'] for m in body['models']] == ['vendor/vision']
+        assert body['models'][0]['vision'] is True
+
+    async def test_openrouter_list_failure_is_502(
+        self, admin_client, monkeypatch
+    ):
+        async def fake(source_id, *, client=None):
+            raise ModelSourceError('could not list models')
+
+        monkeypatch.setattr('app.routers.profiles.list_models', fake)
+        r = await admin_client.get(
+            '/api/profiles/model-sources/openrouter/models'
+        )
+        assert r.status_code == 502
+
+    async def test_openrouter_preset_declares_its_source(self, admin_client):
+        r = await admin_client.get('/api/profiles/presets')
+        presets = r.json()['presets']
+        assert presets['openrouter']['model_source'] == 'openrouter'
+        assert (
+            presets['openrouter']['env']['ANTHROPIC_BASE_URL']
+            == 'https://openrouter.ai/api'
+        )

@@ -8,7 +8,7 @@ description: AI automation framework for cross-border sellers — locally deploy
   <b>AI automation framework for cross-border sellers — freely connect any LLM.</b><br/>
   Works with Amazon, Noon, Mercado Libre, Qianniu and other marketplaces<br/>
   Supports Ziniao, AdsPower, HubStudio, Zhanfu, BitBrowser, Wenmai, Yuehulian, Chrome and other browsers<br/>
-  Compatible with Claude, DeepSeek, GLM, Qwen, Kimi, MiniMax — any Anthropic-compatible provider<br/>
+  Compatible with Claude, GPT, Gemini, DeepSeek, Kimi, MiniMax, GLM, Qwen — any Anthropic-compatible provider, or hundreds of models via OpenRouter<br/>
   Runs on macOS, Linux, or Windows · Local-first — code on your machine, data on your disk
 </p>
 
@@ -100,9 +100,11 @@ scratch.
   stay stable. Downloads, setup and how to choose:
   [Browsers](browsers.en.md).
 - **Multi-LLM by design.** Built on top of the Claude Code CLI, so
-  any Anthropic-compatible provider works — **Claude, DeepSeek, Kimi,
-  MiniMax, GLM, Qwen**. Switch in Settings, no code changes. Your key,
-  your bill.
+  any Anthropic-compatible provider works — and via **OpenRouter** one
+  key runs the most-used models there: **DeepSeek V4.1 Flash, GLM 5.3
+  Flash, Claude Opus 5.5, GPT-6 Luna, Kimi K3.1 Pro, MiniMax M3.1
+  Flash, Gemini 4 Neon**. Switch in Settings, no code changes. Your
+  key, your bill.
 - **No SaaS lock-in.** Code on your machine, data on your disk, no
   account required.
 - **Auditable.** Every step, every prompt, every screenshot is logged
@@ -142,8 +144,9 @@ Once it's installed, three steps get your first task running; the
 illustrated walkthrough is the [Quickstart](quickstart.en.md):
 
 1. **Set up AI**: in **Settings → AI**, click **Add Model**, pick a
-   provider, paste its API key and click **Create**. No key yet? DeepSeek
-   is the easiest first choice; how to get one from each provider:
+   provider, paste its API key and click **Create**. No key yet?
+   **OpenRouter** (one key, most major models) or **DeepSeek** is the
+   easiest start; how to get one from each provider:
    [Configure AI Models](llm-keys.en.md);
 2. **Add a store**: click **+ New Store**. If your store uses Ziniao,
    AdsPower, HubStudio, Zhanfu, BitBrowser, Wenmai or Yuehulian, pick that browser; otherwise pick Chrome. Using Ziniao? Its

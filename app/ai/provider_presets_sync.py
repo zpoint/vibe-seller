@@ -31,9 +31,9 @@ Fetch → parse → validate → cache → serve:
   ``$VIBE_SELLER_DIR/cache/provider_presets.json`` (atomic write),
   keyed by the sha256 of the raw fetched bytes, so an unchanged body
   is a no-op. The response's ETag is stored beside it and sent back as
-  ``If-None-Match``, so an unchanged upstream costs a 304 instead of a
-  download (the sha256 comparison stays as the fallback for servers
-  without an ETag). The cache is re-validated on load: a corrupt or
+  ``If-None-Match``, so an unchanged upstream costs a 304 (sha256 stays
+  the fallback for servers without an ETag). The cache is re-validated
+  on load: a corrupt or
   hand-edited cache is a miss, never a source of config.
 * **Serve** through :func:`current_presets` / :func:`current_models`,
   which back ``GET /api/profiles/presets``, the telemetry
@@ -66,6 +66,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from app import upstream
+from app.ai.model_sources import MODEL_SOURCES
 from app.ai.model_windows import valid_window, with_bundled_windows
 from app.ai.provider_presets import PROVIDER_MODELS, PROVIDER_PRESETS
 from app.env_options import Options
@@ -311,10 +312,9 @@ def _validate_models(entries: object, default_id: str) -> list | None:
     return out
 
 
+#: Guide-link languages; and the UI languages a catalog entry may
+#: carry translations for (English is the entry's own text).
 _GUIDE_LANGS = ('zh', 'en')
-
-#: UI languages a catalog entry may carry translations for (English is
-#: the entry's own text).
 _I18N_LANGS = ('zh',)
 
 
@@ -414,6 +414,12 @@ def _validate_preset(preset_id: object, preset: object) -> dict | None:
         if not _text_ok(value, cap):
             return None
         out[field] = value
+    # A ``model_source`` this release cannot serve (one a newer
+    # ``main`` knows) is dropped like any unknown field — the preset
+    # works, minus the live picker.
+    source = preset.get('model_source')
+    if isinstance(source, str) and source in MODEL_SOURCES:
+        out['model_source'] = source
     if not _validate_links(preset, out):
         return None
     if 'i18n' in preset:
@@ -514,11 +520,10 @@ def _read_cache_blob() -> dict:
     return blob if isinstance(blob, dict) else {}
 
 
-# The fetch bookkeeping (body sha256, response validator, source URL)
-# lives in the ``sync_state`` row of the ``presets`` job — beside every
-# other sync job's state — and NOT in the cache file, which is catalog
-# data and nothing else. Behind two module-level coroutines so a unit
-# test can substitute an in-memory store without a database.
+# Fetch bookkeeping (sha256, etag, source URL) lives in the
+# ``sync_state`` row of the ``presets`` job, not in the cache file
+# (catalog data only); module-level coroutines so tests can swap the
+# store.
 async def _load_bookkeeping() -> dict:
     return await sync_state.load_bookkeeping('presets')
 
@@ -660,12 +665,10 @@ async def _fetch_with(
     meta = await _load_bookkeeping()
     cached_etag = _sane_etag(meta.get('etag'))
     # A conditional GET only when the cached validator applies to
-    # what is being served: the cache holds a sane etag, it IS what
-    # the accessors serve, and it was fetched from THIS url. Anything
-    # else gets a full body — that is what repairs a corrupt cache or
-    # retargets a changed source. ``force`` (a manual sync run) also
-    # takes the full body: the point of pressing the button is to stop
-    # trusting what we already have.
+    # what is being served (a sane etag, cache == served, fetched from
+    # THIS url). Anything else — repairing a corrupt cache, retargeting
+    # a changed source, or ``force`` (a manual sync wants a real body,
+    # not a 304) — takes the full download.
     conditional = (
         not force
         and cached_etag is not None

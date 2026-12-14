@@ -160,6 +160,14 @@ class Options(enum.Enum):
     ENSURE_BROWSER_ENGINE = ('VIBE_ENSURE_BROWSER_ENGINE', 'true')
 
     PROVIDER_PRESETS_URL = ('PROVIDER_PRESETS_URL', '')
+    # Where the OpenRouter preset's live model list comes from (default:
+    # OpenRouter's public /api/v1/models, no key needed). tests/conftest.py
+    # points it at a dead local port like every other outside service.
+    # See app/ai/model_sources.py.
+    OPENROUTER_MODELS_URL = (
+        'VIBE_OPENROUTER_MODELS_URL',
+        'https://openrouter.ai/api/v1/models?limit=1000',
+    )
     # Where the vision_catalog sync reads app/vision_models.py from
     # (default: main on GitHub). See app/vision_catalog.py.
     VISION_CATALOG_URL = ('VISION_CATALOG_URL', '')

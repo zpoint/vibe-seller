@@ -20,7 +20,7 @@ Python FastAPI backend serving the REST API, managing browser sessions, and exec
 | `schemas/` | Pydantic request/response schemas |
 | `routers/` | FastAPI route handlers (API endpoints) |
 | `browser/` | Pluggable browser backends + session management |
-| `ai/` | AI agent abstraction (Claude Code CLI backend); provider-preset catalog (`provider_presets.py`) and its auto-sync from `main` (`provider_presets_sync.py`, cache `~/.vibe-seller/cache/provider_presets.json`, env `PROVIDER_PRESETS_URL`; see [Auto-synced preset catalog](#auto-synced-preset-catalog-aiprovider_presets_syncpy)); per-model token prices + context windows for the usage meter (`model_pricing.py`, generated `model_pricing_snapshot.py`, `model_pricing_sync.py`) and the per-call meter itself (`usage_meter.py`; see [Model pricing & usage meter](#model-pricing--usage-meter-aimodel_pricingpy)); the "is any AI set up?" check behind the set-up-AI prompt (`ai_readiness.py`; see [AI setup check](#ai-setup-check-aiai_readinesspy)); the auto-compact window every non-Claude profile must carry, and its boot upgrade (`context_window.py`, `model_windows.py`; see [Context window of a non-Claude profile](#context-window-of-a-non-claude-profile-aicontext_windowpy)); the wait cadence for background work (`background_wait.py`; see [Turn Lifecycle](#turn-lifecycle-process-per-turn-model)) |
+| `ai/` | AI agent abstraction (Claude Code CLI backend); provider-preset catalog (`provider_presets.py`) and its auto-sync from `main` (`provider_presets_sync.py`, cache `~/.vibe-seller/cache/provider_presets.json`, env `PROVIDER_PRESETS_URL`; see [Auto-synced preset catalog](#auto-synced-preset-catalog-aiprovider_presets_syncpy)); live model lists for presets that serve a whole vendor catalog (`model_sources.py`; see [Live model sources](#live-model-sources-aimodel_sourcespy)); per-model token prices + context windows for the usage meter (`model_pricing.py`, generated `model_pricing_snapshot.py`, `model_pricing_sync.py`) and the per-call meter itself (`usage_meter.py`; see [Model pricing & usage meter](#model-pricing--usage-meter-aimodel_pricingpy)); the "is any AI set up?" check behind the set-up-AI prompt (`ai_readiness.py`; see [AI setup check](#ai-setup-check-aiai_readinesspy)); the auto-compact window every non-Claude profile must carry, and its boot upgrade (`context_window.py`, `model_windows.py`; see [Context window of a non-Claude profile](#context-window-of-a-non-claude-profile-aicontext_windowpy)); the wait cadence for background work (`background_wait.py`; see [Turn Lifecycle](#turn-lifecycle-process-per-turn-model)) |
 | `vision.py` / `vision_catalog.py` / `vision_catalog_sync.py` / `vision_models.py` | Image generation via kie.ai: config + client + confirm registry (`vision.py`); the curated model catalog as literal data (`vision_models.py`); the served catalog — validation + served state (`vision_catalog.py`) and the network steps of its `vision_catalog` sync job (`vision_catalog_sync.py`) — catalog from `main` (literal parse + schema validation), live per-tier prices from kie.ai's public pricing table, availability via `GET /api/v1/models` (deny-list), cache `~/.vibe-seller/cache/vision_catalog.json`, env `VISION_CATALOG_URL`; runs only with a kie.ai key. See [vision.md § Kept current](vision.md#kept-current-by-the-vision_catalog-sync-job) |
 | `executor/` | Legacy browser task runner (deprecated — browser automation now via browser-use CLI) |
 | `events/` | SSE event bus for real-time streaming |
@@ -411,6 +411,7 @@ a failure — the install keeps what it serves.
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `PROVIDER_PRESETS_URL` | raw.githubusercontent copy of `app/ai/provider_presets.py` on `main` | Where the catalog is fetched from (a mirror or a local test server) |
+| `VIBE_OPENROUTER_MODELS_URL` | `https://openrouter.ai/api/v1/models?limit=1000` | Where the OpenRouter preset's live model list comes from (a local test stand-in) |
 | `VIBE_GITHUB_MAIN_SYNC` | `on` | `off` stops the scheduled pulls from the project's GitHub `main` (skills, knowledge, presets, vision catalog) — for a dev checkout, a branch or CI, whose tree is ahead of `main` |
 | `VIBE_EXTERNAL_SYNC` | `on` | `off` stops scheduled calls to other outside hosts (model pricing, the ads service, kie.ai) — for CI tests. A plugin's sync job counts as one unless it declares otherwise. Mail polling and the daemon reaper have no switch |
 | `VIBE_SYNC_DISABLED` | — | Retired; ignored. Setting it logs one boot warning naming the two switches above |
@@ -441,6 +442,37 @@ project's own `main`, i.e. the same trust as a release — and presets
 only ever seed **newly created** profiles, never retargeting saved ones
 (the one exception is the boot upgrade filling a missing window, see
 [Context window of a non-Claude profile](#context-window-of-a-non-claude-profile-aicontext_windowpy)).
+
+### Live model sources (`ai/model_sources.py`)
+
+A curated `PROVIDER_MODELS` dropdown is right for a provider with a
+handful of ids and wrong for a catalog of hundreds that rev weekly. A
+preset may instead declare a **`model_source`**: the name of a
+registered source whose model list is fetched **live** and offered as
+a searchable picker in the profile modal (the static shortlist stays
+as the no-network fallback, and the free-text model field keeps
+accepting any id — the save-time probe remains the gate, so nothing
+about the save contract changes). The **OpenRouter** preset is the
+first to carry one: its list is the public
+`GET /api/v1/models` (no credentials), filtered to the models whose
+`endpoints` include the Anthropic Messages endpoint — only those can
+back an Anthropic-protocol profile — and mapped to
+`{id, name, context_length, vision}` for the picker's badges.
+
+The list is disk-cached at
+`~/.vibe-seller/cache/model_sources/<source>.json` with a **24 h**
+TTL; past it the next request refreshes, and a **failed refresh
+serves the stale list** rather than an error (models rarely disappear
+within a day, and save-time validation catches the ones that do) —
+only a refresh failure with no cache at all surfaces as one. The
+fetch carries **no credential** and rides the decided network path
+(`update_check.release_client` → `system_proxy`), like every other
+outbound request, so an OS-proxy user reaches the catalog too.
+Requests go through
+`GET /api/profiles/model-sources/{source}/models`; the presets sync
+validator keeps a `model_source` it knows and drops an unknown one
+(the preset keeps working, minus the live picker), so an older
+release is never broken by a newer `main`.
 
 ### Test surface
 

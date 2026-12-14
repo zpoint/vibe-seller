@@ -50,6 +50,58 @@ PROVIDER_PRESETS = {
             'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '786432',
         },
     },
+    # OpenRouter: one key for a catalog of hundreds of models, all
+    # served on its Anthropic-compatible endpoint. Per OpenRouter's own
+    # Claude Code integration doc: base URL is ``https://openrouter.ai/
+    # api`` — NOT ``/api/v1`` (Claude Code appends /v1/messages) — and
+    # the key authenticates as a bearer token, so it goes in
+    # ``ANTHROPIC_AUTH_TOKEN`` (the row the config modal seeds); their
+    # doc also blanks ``ANTHROPIC_API_KEY``, which no preset here sets
+    # in the first place. Tier slots mirror their documented block
+    # (``~``-prefixed auto-updating aliases; ``[1m]`` is their own
+    # documented suffix for the 1M window). The window is set
+    # explicitly rather than trusting Claude Code to size an alias it
+    # has never heard of: without it a ``[1m]`` name is never compacted
+    # (app/ai/context_window.py) and the session grows until the
+    # provider refuses it. Any OTHER model id — including every
+    # non-Anthropic one — is typed free-text or picked from the live
+    # list (``model_source``); the save-time probe checks it.
+    # https://openrouter.ai/docs/cookbook/coding-agents/claude-code-integration
+    'openrouter': {
+        'name': 'OpenRouter',
+        'description': (
+            "Any model from OpenRouter's catalog (Anthropic endpoint) "
+            'via one API key'
+        ),
+        'purchase_url': ('https://openrouter.ai/settings/keys'),
+        'guide_url': {
+            'zh': 'https://docs.vibe-sellers.com/llm-keys/#openrouter',
+            'en': 'https://docs.vibe-sellers.com/en/llm-keys/#openrouter',
+        },
+        'i18n': {
+            'zh': {
+                'name': 'OpenRouter',
+            },
+        },
+        'load_global_mcp': False,
+        # The profile modal offers a searchable picker fed by this
+        # source's live model list (public endpoint, no key) instead of
+        # relying on the static shortlist below.
+        'model_source': 'openrouter',
+        'env': {
+            'ANTHROPIC_BASE_URL': 'https://openrouter.ai/api',
+            'API_TIMEOUT_MS': '3000000',
+            'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1',
+            'ANTHROPIC_MODEL': '~anthropic/claude-sonnet-latest[1m]',
+            'ANTHROPIC_DEFAULT_FABLE_MODEL': '~anthropic/claude-fable'
+            '-latest[1m]',
+            'ANTHROPIC_DEFAULT_OPUS_MODEL': '~anthropic/claude-opus-latest[1m]',
+            'ANTHROPIC_DEFAULT_SONNET_MODEL': '~anthropic/claude-sonnet'
+            '-latest[1m]',
+            'ANTHROPIC_DEFAULT_HAIKU_MODEL': '~anthropic/claude-haiku-latest',
+            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1000000',
+        },
+    },
     # MiniMax M3.1-Flash per MiniMax's Claude Code doc (all tier slots
     # use the 1M-context id; thinking is always on and tuned via
     # ``effort``). The auto-compact window is the model's full 1M — the
@@ -1064,6 +1116,49 @@ PROVIDER_MODELS = {
             'i18n': {'zh': {'label': 'V4 Pro（200K 上下文）'}},
             'context': '1M',
             'vision': False,
+        },
+    ],
+    # OpenRouter's catalog is hundreds of models that rev weekly — the
+    # modal's real picker is the LIVE list from ``model_source``. This
+    # shortlist is only the no-network fallback (and the floor an older
+    # release serves), so it sticks to ids that cannot go stale: the
+    # ``~``-prefixed auto-updating Anthropic aliases OpenRouter itself
+    # documents for Claude Code, and their router. Context windows and
+    # vision are from the public /api/v1/models catalog (checked
+    # 2026-12-13); labels are OpenRouter's own model names minus the
+    # "Anthropic: " vendor prefix.
+    'openrouter': [
+        {
+            'id': '~anthropic/claude-sonnet-latest[1m]',
+            'window': 1000000,
+            'label': 'Claude Sonnet Latest',
+            'i18n': {'zh': {'label': 'Claude Sonnet（最新）'}},
+            'context': '1M',
+            'vision': True,
+        },
+        {
+            'id': '~anthropic/claude-opus-latest[1m]',
+            'window': 1000000,
+            'label': 'Claude Opus Latest',
+            'i18n': {'zh': {'label': 'Claude Opus（最新）'}},
+            'context': '1M',
+            'vision': True,
+        },
+        {
+            'id': '~anthropic/claude-fable-latest[1m]',
+            'window': 1000000,
+            'label': 'Claude Fable Latest',
+            'i18n': {'zh': {'label': 'Claude Fable（最新）'}},
+            'context': '1M',
+            'vision': True,
+        },
+        {
+            'id': 'openrouter/auto',
+            'window': 2000000,
+            'label': 'Auto Router',
+            'i18n': {'zh': {'label': '自动路由'}},
+            'context': '2M',
+            'vision': True,
         },
     ],
     # Qwen (live-verified earlier on the pay-go endpoint): qwen3.7-max

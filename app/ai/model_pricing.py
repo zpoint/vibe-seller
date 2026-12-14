@@ -59,6 +59,7 @@ PRESET_PROVIDERS: dict[str, str] = {
     'qwen_token': 'alibaba-token-plan-cn',
     'qwen_token_intl': 'alibaba-token-plan',
     'mimo': 'xiaomi',
+    'openrouter': 'openrouter',
     'mimo_token': 'xiaomi-token-plan-cn',
     'mimo_token_sgp': 'xiaomi-token-plan-sgp',
     'mimo_token_ams': 'xiaomi-token-plan-ams',
@@ -292,14 +293,23 @@ def reset() -> None:
 
 
 def _model_keys(model: str) -> list[str]:
-    """Candidate catalog ids for a model id the provider reported."""
-    m = model.strip()
-    m = m.rsplit('/', 1)[-1]  # 'anthropic/claude-x' → 'claude-x'
-    m = _BRACKET_SUFFIX.sub('', m)  # 'glm-5.3[1m]' → 'glm-5.3'
-    keys = [m]
-    undated = _DATE_SUFFIX.sub('', m)
-    if undated != m:
-        keys.append(undated)
+    """Candidate catalog ids for a model id the provider reported.
+
+    The full id first (a catalog keyed by vendor-prefixed ids —
+    OpenRouter's ``anthropic/claude-…``, ``~anthropic/…-latest`` —
+    matches it exactly), then its last path segment (a relay-reported
+    ``anthropic/claude-x`` against an unprefixed catalog), each also
+    undated. More specific first, so a catalog holding both shapes
+    answers with its own key.
+    """
+    full = _BRACKET_SUFFIX.sub('', model.strip())  # 'glm-5.3[1m]'→'glm-5.3'
+    keys: list[str] = []
+    for key in (full, full.rsplit('/', 1)[-1]):
+        if key and key not in keys:
+            keys.append(key)
+        undated = _DATE_SUFFIX.sub('', key)
+        if undated != key and undated not in keys:
+            keys.append(undated)
     return keys
 
 

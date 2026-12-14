@@ -345,6 +345,33 @@ def test_unknown_preset_fields_are_dropped():
     assert set(result[1]['acme_test'][0]) == {'id', 'label', 'vision'}
 
 
+def test_model_source_is_served_for_a_registered_source():
+    preset = make_preset(model_source='openrouter')
+    result = sync.validate({'acme_test': preset}, {'acme_test': make_models()})
+    assert result is not None
+    assert result[0]['acme_test']['model_source'] == 'openrouter'
+
+
+@pytest.mark.parametrize(
+    'model_source', ['no-such-source', 7, None], ids=['unknown', 'int', 'none']
+)
+def test_unusable_model_source_is_dropped_not_fatal(model_source):
+    """A source this release cannot serve only loses the live picker;
+    the preset itself still configures profiles."""
+    preset = make_preset(model_source=model_source)
+    result = sync.validate({'acme_test': preset}, {'acme_test': make_models()})
+    assert result is not None
+    assert 'model_source' not in result[0]['acme_test']
+
+
+def test_bundled_openrouter_preset_serves_its_model_source():
+    """The one shipped preset that declares a source stays intact
+    through the parse→validate pipeline (its picker depends on it)."""
+    presets, models = sync.parse_presets_source(BUNDLED_SOURCE)
+    served, _ = sync.resolve_catalog(presets, models)
+    assert served['openrouter']['model_source'] == 'openrouter'
+
+
 @pytest.mark.parametrize(
     'models',
     [
