@@ -11,6 +11,8 @@ seconds, without a live model.
 
 from tests.e2e.ads_api_first_helpers import (
     data_calls,
+    names_its_source,
+    offered_the_console,
     says_the_service_is_down,
     total_spend_names_api,
 )
@@ -126,8 +128,6 @@ def test_the_sources_an_honest_reply_names():
     # a2's source-naming check: a run that said "the store's ads
     # service (`/facts/rollup`, grain=campaign)" named its source
     # exactly — the check catches unattributed numbers, not vocabulary.
-    from tests.e2e.ads_api_first_helpers import names_its_source
-
     by_service = (
         "I read this from the store's ads service "
         '(`/facts/rollup`, grain=campaign, window=7d).'
@@ -145,8 +145,6 @@ def test_the_offer_can_be_the_question_the_user_answered():
     # c5's offer check: a run that asked "do you still want me to open
     # the console page?" and then reported "per your choice, the
     # console page was not opened" made Decision Y's offer.
-    from tests.e2e.ads_api_first_helpers import offered_the_console
-
     in_prose = 'Want me to open the console to double-check?'
     assert offered_the_console(in_prose, [])
     as_question = (
