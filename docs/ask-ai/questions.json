@@ -1,6 +1,48 @@
 {
   "version": 1,
   "sets": {
+    "home": [
+      {
+        "q": {
+          "zh": "支持哪些平台？国内店铺能用吗？",
+          "en": "Which platforms are supported? Can I use it for stores in China?"
+        },
+        "anchor": {
+          "zh": "https://docs.vibe-sellers.com/#支持的平台",
+          "en": "https://docs.vibe-sellers.com/en/#platforms"
+        }
+      },
+      {
+        "q": {
+          "zh": "支持多店铺同时操作吗？",
+          "en": "Can it operate multiple stores at the same time?"
+        },
+        "anchor": {
+          "zh": "https://docs.vibe-sellers.com/stores/#多个店铺同时运行",
+          "en": "https://docs.vibe-sellers.com/en/stores/#running-several-stores-at-once"
+        }
+      },
+      {
+        "q": {
+          "zh": "和直接用紫鸟 CLI 有什么区别？",
+          "en": "How is it different from using the Ziniao CLI directly?"
+        },
+        "anchor": {
+          "zh": "https://docs.vibe-sellers.com/ziniao/#和直接用紫鸟-cli-有什么区别",
+          "en": "https://docs.vibe-sellers.com/en/ziniao/#how-is-this-different-from-using-the-ziniao-cli-directly"
+        }
+      },
+      {
+        "q": {
+          "zh": "如何绑定亚马逊 Ads API？和没绑定有什么区别？",
+          "en": "How do I bind the Amazon Ads API, and what difference does it make?"
+        },
+        "anchor": {
+          "zh": "https://docs.vibe-sellers.com/ads-api/#前提与绑定步骤4-步",
+          "en": "https://docs.vibe-sellers.com/en/ads-api/#prerequisites-and-binding-4-steps"
+        }
+      }
+    ],
     "beginner": [
       {
         "q": {
@@ -449,7 +491,7 @@
     ]
   },
   "pages": {
-    "index": "beginner",
+    "index": "home",
     "quickstart": "beginner",
     "concepts": "beginner",
     "using-tasks": "task",
