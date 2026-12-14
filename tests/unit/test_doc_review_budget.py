@@ -64,11 +64,15 @@ def test_the_claude_command_is_confined(tmp_path):
     assert tools == ['Read', 'Grep', 'Glob']
     assert command[command.index('--add-dir') + 1] == str(REPO)
     assert json.loads(
-        Path(command[command.index('--mcp-config') + 1]).read_text()
+        Path(command[command.index('--mcp-config') + 1]).read_text(
+            encoding='utf-8'
+        )
     ) == {'mcpServers': {}}
     assert (
         json.loads(
-            Path(command[command.index('--settings') + 1]).read_text()
+            Path(command[command.index('--settings') + 1]).read_text(
+                encoding='utf-8'
+            )
         ).get('disableAllHooks')
         is True
     )
