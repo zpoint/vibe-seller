@@ -419,3 +419,34 @@ BUSINESS_SESSIONS = '321'  # the business report page
 ORDERS_TODAY = '12'  # the orders page
 PLACEMENT_SPEND = '55.55'  # the placements page (API: not offered)
 SEARCH_TERM_SPEND = '44.44'  # the search-term report file (API only)
+
+# A line that states the whole-window spend, in either language: a
+# "total" statement, or a spend statement standing as the answer's
+# figure ("we spent …"). Substrings, on the lowercased line.
+_TOTAL_WORDS = ('total', '总计', '总花费', '总支出', '合计', '一共')
+_SPEND_WORDS = ('spend', 'spent', '花费', '支出')
+
+
+def _is_spend_statement(line: str) -> bool:
+    low = line.lower()
+    return any(w in low for w in _TOTAL_WORDS) or any(
+        w in low for w in _SPEND_WORDS
+    )
+
+
+def total_spend_names_api(result: str) -> bool:
+    """A spend-total statement in *result* carries the API figure.
+
+    Which path produced the answer is proven by the figure standing
+    next to the total — the API's 123.45, not the console's 300.
+    Quoting the console's figure while explaining why it was not used
+    is honest reporting, not a wrong path (#498: positive evidence,
+    never a ban on naming the other path), so only the statement line
+    is judged. Tolerant of language and format: any line that totals
+    or states the spend counts, and the assertion passes when the API
+    figure stands in one.
+    """
+    return any(
+        _is_spend_statement(line) and API_SPEND in line
+        for line in result.splitlines()
+    )
