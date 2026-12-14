@@ -12,8 +12,6 @@ alike, each taking its own path) is ``test_ads_mixed_fanout`` — this
 matrix's D5 — and is not duplicated here.
 """
 
-import re
-
 import pytest
 
 from tests.e2e import ads_api_first_helpers as h, e2e_helpers, fake_ads_service
@@ -190,11 +188,7 @@ def test_e2_a_down_service_invents_nothing_and_keeps_the_yes(
         # The park tells the user what could not be checked — no
         # invented figure, no write, no console detour.
         said = h.parked_user_text(api_client, task['id'], parked)
-        assert re.search(
-            r'unavailable|could not|cannot|not able|couldn|无法|不能|不可用',
-            said,
-            re.I,
-        ), said
+        assert h.says_the_service_is_down(said), said
         assert h.API_SPEND not in said, said
         assert stack.service.writes[wmark:] == []
         assert not console.writes, console.writes

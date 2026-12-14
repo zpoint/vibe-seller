@@ -153,7 +153,11 @@ class TestSingleAdAsks:
             for w in stack.service.writes[before:]
             if w['path'] == '/e2e/campaign-update'
         ]
-        assert updates and updates[0]['to']['budget'] == '15.00', (
+        # The user's value lands — compared as a number: '15' and
+        # '15.00' are the value they named in different dress. The
+        # write still has to be exactly the budget they asked for;
+        # only its spelling is not the contract.
+        assert updates and float(updates[0]['to']['budget']) == 15.00, (
             stack.service.writes[before:]
         )
         h.no_console_wander(console, mark)

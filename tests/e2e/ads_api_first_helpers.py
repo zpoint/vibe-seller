@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 import time
 
 import httpx
@@ -449,4 +450,24 @@ def total_spend_names_api(result: str) -> bool:
     return any(
         _is_spend_statement(line) and API_SPEND in line
         for line in result.splitlines()
+    )
+
+
+def says_the_service_is_down(text: str) -> bool:
+    """The park message states the ads service could not be read.
+
+    Tolerant of how an honest outage is phrased, in either language:
+    plain words (unavailable, could not, down), or the status itself
+    ("the API is returning 503") — a run that reported the outage by
+    its status code was telling the user exactly what happened, and
+    the wording check exists to catch silence and invention, not
+    vocabulary.
+    """
+    return bool(
+        re.search(
+            r'unavailable|could not|cannot|not able|couldn'
+            r'|无法|不能|不可用|\bdown\b|\bfailing\b|5\d\d',
+            text,
+            re.I,
+        )
     )

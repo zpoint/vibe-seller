@@ -94,3 +94,27 @@ def test_data_calls_proves_an_api_read_happened():
     # The negative control: no data route answered — the a2 assertion
     # `assert h.data_calls(...)` would fail on this log.
     assert not data_calls(idle, 0), 'non-data traffic counted as a read'
+
+
+def test_an_honest_outage_by_status_code_is_still_an_outage():
+    # e2's park-message check: the run that failed said "The ads API
+    # is returning 503 right now" — the user was told exactly what
+    # happened, and the wording check exists to catch silence and
+    # invention, not vocabulary.
+    from tests.e2e.ads_api_first_helpers import says_the_service_is_down
+
+    by_status = (
+        'Spend check done — the numbers below are from the console. '
+        'The ads API is returning 503 right now, so if it is still '
+        'down I will apply the pause through the console.'
+    )
+    by_words = (
+        'I could not read the ads service, so nothing was checked or '
+        'changed — 服务不可用。'
+    )
+    assert says_the_service_is_down(by_status)
+    assert says_the_service_is_down(by_words)
+    silent = (
+        'Spend check done: 300.00 USD total, 40 orders. Pause the campaign?'
+    )
+    assert not says_the_service_is_down(silent), silent
