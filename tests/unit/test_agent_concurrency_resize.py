@@ -17,6 +17,7 @@ import asyncio
 
 import pytest
 
+from app import ads_routing
 from app.ai import claude_backend_manager as mgr_mod
 from app.ai.concurrency import ResizableLimiter
 
@@ -63,7 +64,7 @@ def manager(monkeypatch):
         return set()
 
     monkeypatch.setattr(mgr_mod, 'AgentSession', _HeldSession)
-    monkeypatch.setattr(mgr_mod, '_ads_skill_exclusions', _no_exclusions)
+    monkeypatch.setattr(ads_routing, 'task_exclusions', _no_exclusions)
     monkeypatch.setattr(
         mgr_mod.workspace_manager, 'prepare_task_workspace', _none
     )
