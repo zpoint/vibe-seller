@@ -49,6 +49,7 @@ from app.task_runner import (
     TaskHeader,
     build_system_extra,
 )
+from app.task_runner_context import parallel_worker_prompt
 
 pytestmark = pytest.mark.unit
 
@@ -1335,3 +1336,45 @@ class TestStoreTaskKnowledge:
             task, store, header=TaskHeader.AUTO, store_emails=TEST_EMAILS
         )
         assert 'Respond in' not in bundle.system_extra
+
+
+class TestParallelWorkerSlots:
+    """The server's own slot range reaches the parent BEFORE it
+    dispatches concurrent subagents.
+
+    A release e2e run had a parent assign `--worker 4` on a 3-slot
+    server: the prompt said "N = 1, 2, 3 …" (an open count) and the
+    skill "(1, 2, 3)" (a fixed range), so the parent learned the real
+    bound only from the wrapper's rejection, mid-task. The range is
+    per-server config, so it is filled at task-context build time and
+    pointed at from the skill — never spelled as a fixed list.
+    """
+
+    def test_the_range_follows_the_server_config(self, monkeypatch):
+        monkeypatch.setenv('VIBE_BROWSER_WORKER_SLOTS', '3')
+        assert 'parallel slots are 1..3' in parallel_worker_prompt()
+        monkeypatch.setenv('VIBE_BROWSER_WORKER_SLOTS', '5')
+        assert 'parallel slots are 1..5' in parallel_worker_prompt()
+
+    def test_out_of_range_is_named_as_rejected(self, monkeypatch):
+        monkeypatch.setenv('VIBE_BROWSER_WORKER_SLOTS', '3')
+        assert 'rejects a slot outside that range' in parallel_worker_prompt()
+
+    def test_disabled_means_run_subagents_sequentially(self, monkeypatch):
+        monkeypatch.setenv('VIBE_BROWSER_WORKER_SLOTS', '0')
+        prompt = parallel_worker_prompt()
+        assert 'DISABLED' in prompt
+        assert '--worker' not in prompt
+
+    @pytest.mark.asyncio
+    async def test_the_store_context_carries_the_range(
+        self, _patch_async_session, task, store, monkeypatch
+    ):
+        monkeypatch.setenv('VIBE_BROWSER_WORKER_SLOTS', '3')
+        bundle = await build_system_extra(
+            task,
+            store,
+            header=TaskHeader.AUTO,
+            store_emails=TEST_EMAILS,
+        )
+        assert 'parallel slots are 1..3' in bundle.system_extra

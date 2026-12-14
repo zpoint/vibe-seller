@@ -13,6 +13,7 @@ from app.ai.unseen_images import agent_note, profile_model, unseen_images
 from app.browser.base import antidetect_display_name, is_antidetect
 from app.browser.bookmarks import read_bookmarks, read_ziniao_bookmarks
 from app.browser.downloads import store_downloads_dir
+from app.browser.worker_slots import max_worker_slots
 from app.config import BROWSER_USE_BIN_DIR
 from app.database import async_session
 from app.email.access import (
@@ -49,20 +50,48 @@ logger = logging.getLogger(__name__)
 # picking its own slot would collide exactly as often as two subagents
 # inventing their own ids. Included in BOTH store-context variants so
 # the rule reaches every store task, Ziniao or Chrome.
-PARALLEL_WORKER_PROMPT = (
-    'PARALLEL SUBAGENTS: your subagents share your environment, so by '
-    'default they share your browser session and drive YOUR tab. That '
-    'is correct for a subagent you wait on (it sees the page you left, '
-    'and calls serialise), and WRONG for subagents you run at the same '
-    'time as yourself or as each other — they interleave on one tab and '
-    'silently return the wrong page. If you launch concurrent '
-    'browser-driving subagents, give EACH ONE a distinct slot in its '
-    'prompt and have it call `browser-use --worker N` (N = 1, 2, 3 …); '
-    'that hands it its own tab on the same logged-in browser. Assign '
-    'the numbers yourself and never reuse one while its subagent is '
-    'still running. Do NOT set or regenerate `VIBE_TASK_ID`, and do not '
-    'invent session names — the wrapper owns those.\n'
-)
+def parallel_worker_prompt() -> str:
+    """The concurrent-subagent browser rule, with THIS server's slot
+    range filled in.
+
+    The wrapper bakes the same bound into itself at generation time
+    (:func:`app.browser.worker_slots.max_worker_slots`); stating it
+    here is what lets a parent assign slots INSIDE the range instead
+    of learning it from a rejection mid-task (a release e2e run had a
+    parent assign slot 4 on a 3-slot server, and its subagent's
+    recovery read as a slot hop). The count is per-server config
+    (``VIBE_BROWSER_WORKER_SLOTS``), so it is resolved here at
+    task-context build time — never spelled as a fixed range in skill
+    text, which every server would have to agree with.
+    """
+    slots = max_worker_slots()
+    if slots <= 0:
+        return (
+            'PARALLEL SUBAGENTS: your subagents share your environment, '
+            'so they share your browser session and drive YOUR tab. '
+            'Parallel worker slots are DISABLED on this server '
+            '(VIBE_BROWSER_WORKER_SLOTS=0): run browser-driving '
+            'subagents one at a time and wait on each. Do NOT set or '
+            'regenerate `VIBE_TASK_ID`, and do not invent session '
+            'names — the wrapper owns those.\n'
+        )
+    return (
+        'PARALLEL SUBAGENTS: your subagents share your environment, so by '
+        'default they share your browser session and drive YOUR tab. That '
+        'is correct for a subagent you wait on (it sees the page you left, '
+        'and calls serialise), and WRONG for subagents you run at the same '
+        'time as yourself or as each other — they interleave on one tab and '
+        'silently return the wrong page. If you launch concurrent '
+        'browser-driving subagents, give EACH ONE a distinct slot in its '
+        f'prompt and have it call `browser-use --worker N` — this '
+        f"server's parallel slots are 1..{slots}, and the wrapper "
+        'rejects a slot outside that range, so assign only within it. '
+        'That hands each subagent its own tab on the same logged-in '
+        'browser. Assign the numbers yourself and never reuse one while '
+        'its subagent is still running. Do NOT set or regenerate '
+        '`VIBE_TASK_ID`, and do not invent session names — the wrapper '
+        'owns those.\n'
+    )
 
 
 # ── Context builders ────────────────────────────────────────
@@ -177,7 +206,7 @@ def build_store_context(
         f'email providers, admin panels) require JavaScript '
         f'and login cookies. Do not use WebFetch or curl '
         f'for these — use browser-use.\n'
-        f'{PARALLEL_WORKER_PROMPT}'
+        f'{parallel_worker_prompt()}'
     )
     if is_antidetect(backend):
         # The antidetect browser IS the store's IP isolation; its
