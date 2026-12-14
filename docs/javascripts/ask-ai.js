@@ -140,6 +140,65 @@
     }
   }
 
+  // ── Placement: over the right TOC column ──────────────────────
+  //
+  // On wide screens the launcher and its questions sit at the bottom
+  // of the right TOC column (.md-sidebar--secondary): the block starts
+  // at the TOC TEXT's left edge (the first link's — the column box
+  // sits ~18px left of the text) and spans to the column's right
+  // edge, LEFT-aligned like the TOC's own entries, so it reads as
+  // part of the page instead of jammed into the viewport corner.
+  // Material lays that column out inside its centered grid, so its
+  // box is measured from JS (after build, on load, and on resize);
+  // where the column is absent or hidden — narrow viewports, a page
+  // without a TOC — the corner placement in extra.css stands.
+  //
+  // The expanded questions must not cover the TOC, so the list is
+  // capped to the free space between the TOC list's bottom and the
+  // launcher and scrolls inside. With no room for even a row the cap
+  // is dropped — the list may then overlap, as it did before — but it
+  // is never hidden.
+  function place(root) {
+    var toc = document.querySelector('.md-sidebar--secondary');
+    var box =
+      toc && getComputedStyle(toc).display !== 'none'
+        ? toc.getBoundingClientRect()
+        : null;
+    var list = root.querySelector('.vs-ask__questions');
+    var launcher = root.querySelector('.vs-ask__launcher');
+    if (box && box.width > 1) {
+      root.classList.add('vs-ask--intoc');
+      var link = toc.querySelector('.md-nav__list .md-nav__link');
+      var left = link ? link.getBoundingClientRect().left : box.left;
+      root.style.left = left + 'px';
+      root.style.right = 'auto';
+      root.style.width = box.right - left + 'px';
+      var nav = toc.querySelector('.md-nav');
+      if (list && launcher && nav) {
+        var free =
+          launcher.getBoundingClientRect().top -
+          nav.getBoundingClientRect().bottom -
+          8;
+        if (free >= 44) {
+          list.style.maxHeight = Math.floor(free) + 'px';
+          list.style.overflowY = 'auto';
+        } else {
+          list.style.maxHeight = '';
+          list.style.overflowY = '';
+        }
+      }
+    } else {
+      root.classList.remove('vs-ask--intoc');
+      root.style.left = '';
+      root.style.right = '';
+      root.style.width = '';
+      if (list) {
+        list.style.maxHeight = '';
+        list.style.overflowY = '';
+      }
+    }
+  }
+
   // ── Launcher ───────────────────────────────────────────────────
 
   function build(questions) {
@@ -179,12 +238,26 @@
     root.appendChild(launcher);
     document.body.appendChild(root);
 
+    // Follow the TOC column: measured now, again once the layout has
+    // settled (fonts), and on every resize. Full page loads between
+    // docs pages rebuild this, so the listeners live one page.
+    place(root);
+    window.addEventListener('load', function () {
+      place(root);
+    });
+    window.addEventListener('resize', function () {
+      place(root);
+    });
+
     // Show the launcher once Fetchply has mounted, so it never offers a
-    // chat that cannot open (blocked script, display rules).
+    // chat that cannot open (blocked script, display rules). The block
+    // is display:none until then, so the free-space cap (which reads
+    // the launcher's box) is measured again at this moment.
     var tries = 0;
     (function ready() {
       if (api() && document.getElementById('fp-widget-bubble')) {
         root.classList.add('vs-ask--ready');
+        place(root);
         armChatBoot();
       } else if (tries++ < 100) {
         setTimeout(ready, 150);

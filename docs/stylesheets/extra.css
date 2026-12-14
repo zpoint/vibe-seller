@@ -620,11 +620,11 @@ body:not(.mdx-home) .md-typeset figcaption {
 }
 
 /* ------------------------------------------------------------------ *
- * Right TOC ("On this page" + Edit on GitHub)
+ * Right TOC ("On this page")
  * ------------------------------------------------------------------ */
 
-/* Header, items and the edit link are rendered by
- * overrides/partials/toc.html; this is their look. */
+/* Header and items are rendered by overrides/partials/toc.html;
+ * this is their look. */
 .md-sidebar--secondary .md-nav--secondary > label.md-nav__title {
   display: flex;
   gap: .45rem;
@@ -636,8 +636,8 @@ body:not(.mdx-home) .md-typeset figcaption {
   color: var(--vs-nav-fg);
 }
 
-/* Icons in the TOC header and the edit link (see the note in
- * overrides/partials/toc.html for why they are not .md-nav__icon). */
+/* Icons in the TOC header (see the note in
+ * overrides/partials/toc.html for why it is not .md-nav__icon). */
 .mdx-toc-icon {
   display: inline-flex;
   flex-shrink: 0;
@@ -671,23 +671,6 @@ body:not(.mdx-home) .md-typeset figcaption {
 
 .md-sidebar--secondary .md-nav--secondary > .md-nav__list {
   margin-bottom: 0;
-}
-
-.md-toc-edit {
-  display: flex;
-  gap: .45rem;
-  align-items: center;
-  padding: .3rem .9rem;
-  margin: 1.4rem 0 0;
-  font-size: .72rem;
-  line-height: 1.5;
-  color: var(--md-typeset-a-color);
-}
-
-.md-toc-edit:hover {
-  color: var(--vs-brand);
-  text-decoration: underline;
-  text-underline-offset: .12em;
 }
 
 /* ------------------------------------------------------------------ *
@@ -877,10 +860,19 @@ body:not(.mdx-home) .md-typeset figcaption {
  *
  * Fetchply's own launcher and starter bubbles are hidden — not removed:
  * the chat window positions itself from the launcher, and the launcher
- * keeps the open state ask-ai.js reads. Ours sits in the same corner,
- * drawn like the site's chips: hairline border, no drop shadow, the
- * brand indigo only on hover. Starter questions appear on hover/focus
- * so they never sit over the TOC.
+ * keeps the open state ask-ai.js reads. Ours is drawn like the site's
+ * chips: hairline border, no drop shadow, the brand indigo only on
+ * hover. Starter questions appear on hover/focus so they never sit
+ * over the TOC.
+ *
+ * Placement: the fixed corner below is the FALLBACK (narrow viewports,
+ * pages without a TOC). On wide screens ask-ai.js measures the right
+ * TOC column (.md-sidebar--secondary) and places the block at the
+ * column's TEXT left edge, spanning to the column's right edge,
+ * LEFT-aligned (vs-ask--intoc) — the chat panel itself keeps its own
+ * corner position. In that mode the question list is also capped (JS)
+ * to the space between the TOC's content and the launcher, so it
+ * never covers the TOC.
  * ------------------------------------------------------------------ */
 
 /* The pills card hides WITH its descendants: the vendor's own CSS
@@ -902,7 +894,7 @@ body:not(.mdx-home) .md-typeset figcaption {
   z-index: 4;
   display: none;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: .4rem;
   font-family: var(--md-text-font-family);
 }
@@ -949,7 +941,7 @@ body:not(.mdx-home) .md-typeset figcaption {
 .vs-ask__questions {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: .3rem;
   margin: 0;
   padding: 0;
@@ -958,6 +950,14 @@ body:not(.mdx-home) .md-typeset figcaption {
   visibility: hidden;
   transform: translateY(.2rem);
   transition: opacity .15s, transform .15s, visibility .15s;
+}
+
+/* Aligned to the TOC column (ask-ai.js gives the block the column's
+ * left edge and width): a bubble starts at the column's left and
+ * follows its text, up to the column's width. The corner fallback
+ * keeps the fixed 15rem cap below. */
+.vs-ask--intoc .vs-ask__question {
+  max-width: 100%;
 }
 
 .vs-ask__question {
