@@ -128,14 +128,11 @@ token.
    carry its own spending limit, which is a tidy way to cap spend.
 4. In Vibe Seller pick the **OpenRouter** preset, paste the key, create.
 
-**Picking a model.** The preset fills in everything except the model
-itself. The model box comes with a **live, searchable list of every
-OpenRouter model that works here** (loaded from OpenRouter when you open
-the dialog), and you can equally type any model id. One protocol note,
-once: Vibe Seller talks the Anthropic Messages protocol, so a model must
-be served on OpenRouter's Anthropic-compatible endpoint to work. Most of
-the catalog is (the in-app list only shows those), but a few models
-aren't — a popular model missing from that list cannot be used.
+**Picking a model.** The preset fills in everything except the model itself.
+
+The model box has a live, searchable list, loaded from OpenRouter when you open the dialog; you can also type any model id.
+
+Vibe Seller talks the Anthropic Messages protocol, so it can only use models that OpenRouter serves on its Anthropic-compatible endpoint. Most models are; the in-app list shows only those, and a model missing from it can't be used.
 
 Which model? The table below is OpenRouter's own usage leaderboard
 ([rankings](https://openrouter.ai/rankings), week to Dec 10 2026, CC BY
