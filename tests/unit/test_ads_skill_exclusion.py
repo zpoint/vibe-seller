@@ -58,6 +58,17 @@ class TestAuthorizedStore:
         assert 'amazon-ads-api' in out['permissionDecisionReason']
         assert out['recorded'] == [], 'a refused load must bind no gates'
 
+    def test_the_refusal_leaves_a_console_way_out(self):
+        """The routing sets the store's DEFAULT path, not a ban: an
+        agent refused the console manual must still hear where console
+        work goes — `browser-harness`. A refusal without the way out
+        is what turned a routed-away skill into "no browser at all"."""
+        out = _decision(AUTHORIZED, 'Skill', {'skill': 'amazon-ads'})
+        assert out['permissionDecision'] == 'deny'
+        reason = out['permissionDecisionReason']
+        assert 'browser-harness' in reason
+        assert 'console itself' in reason
+
     @pytest.mark.parametrize(
         'path',
         [

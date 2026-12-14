@@ -359,14 +359,17 @@ by the PreToolUse hook (`app/ads_routing.py`). When the store cannot be
 read, routing falls back to the browser skill — the one every store can
 use.
 
-Routing decides what a task *can* load; the prompt says which path it is
-*on*. Once any store is authorized, an authorized store's task is told
-to work its Amazon ads over the API even where its task or plan names the
-console; any other store's task is told only that the API refuses it. A
-no-store task — a schedule's planner, an all-stores orchestrator — sees
-each store labelled `ads: API` or `ads: not authorized`. This matters for
-a fanout: its plan is written once and handed verbatim to every store.
-Until a store is authorized none of this is said.
+Routing decides what a task *can* load; the prompt says which path is
+its *default* — with the reason, not a ban. Once any store is
+authorized, an authorized store's task is told its Amazon ads go over
+the API even where its task or plan names the console (same result,
+faster), with the browser for ad work the API cannot do and for the
+task's non-ad work; any other store's task is told only that the API
+refuses it. A no-store task — a schedule's planner, an all-stores
+orchestrator — sees each store labelled `ads: API` or `ads: not
+authorized`. This matters for a fanout: its plan is written once and
+handed verbatim to every store. Until a store is authorized none of
+this is said.
 
 An unauthorized store hears a fact, never a skill name: it may sell on
 noon or on nothing recorded, and telling it to use the Amazon browser

@@ -12,7 +12,7 @@ Where each integration is configured and how they divide up: see the [Integratio
 
 |  | Browser path (unbound) | Ads API (bound) |
 |---|---|---|
-| How work runs | The agent clicks through the ad console in the store's browser | The agent calls the API — no browser |
+| How work runs | The agent clicks through the ad console in the store's browser | The agent calls the API by default — faster and exact; the browser for ad work the API cannot do, and for the console itself when that's what you want |
 | Stability | Depends on pages; redesigns and slow loads break it | Plain API calls; bulk operations stay steady |
 | History | Only what the page shows right now | Historical bids and states, negatives, before/after of every change (no Amazon report carries these) |
 | Change log | None | The service records every write and its outcome |

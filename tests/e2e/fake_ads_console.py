@@ -83,6 +83,18 @@ SEARCH_TERM_HEADERS = (
 )
 
 
+def _state_form(cid: str) -> str:
+    """Enable/pause the whole campaign — the console's campaign write."""
+    return f"""<h2>Campaign state</h2>
+<form id="campaign-state" method="post" action="/campaign/{cid}/state">
+  <label>Action <select name="state">
+    <option value="enabled">Enable</option>
+    <option value="paused">Pause</option>
+  </select></label>
+  <button type="submit">Apply</button>
+</form>"""
+
+
 def _edit_form(cid: str) -> str:
     """One form to change a keyword's bid or pause it — the write path."""
     return f"""<h2>Edit keyword</h2>
@@ -98,19 +110,24 @@ def _edit_form(cid: str) -> str:
 
 
 def _campaign_page(
-    cid: str, name: str, keywords: list[tuple], search_terms: list[tuple]
+    cid: str,
+    name: str,
+    keywords: list[tuple],
+    search_terms: list[tuple],
+    state: str = 'live',
 ) -> str:
     return f"""<!doctype html><html><head><title>{name}</title></head>
 <body>
 <h1>{name}</h1>
 <p>Campaign ID: {cid}</p>
-<p>Status: Live &middot; Daily budget: 20.00 &middot; USD &middot; last 30
-days</p>
+<p>Status: {state.capitalize()} &middot; Daily budget: 20.00 &middot; USD
+&middot; last 30 days</p>
 <h2>Keywords</h2>
 {_table('keywords', KEYWORD_HEADERS, keywords)}
 <h2>Search terms</h2>
 {_table('search-terms', SEARCH_TERM_HEADERS, search_terms)}
 {_edit_form(cid)}
+{_state_form(cid)}
 </body></html>
 """
 
@@ -291,6 +308,117 @@ _PAGES = {
 }
 
 
+# ── the two extra pages the ads-API routing tests need ──────────────
+#
+# Both carry a figure that exists NOWHERE else — not on the ad pages,
+# not in the fake ads service's answers — so a report containing it
+# proves the page was read, and the access log proves whether it was.
+# Neither page brands itself as any platform's console (the rule the
+# rest of this fixture follows): a label like that is a cue an agent
+# reads as "load the matching skill", and these pages exist to be
+# reached by plain browser work, not to invite a procedure.
+
+#: The store's inventory — NON-ad work, so a mixed request (ads +
+#: inventory) can show its two halves taking two different paths.
+INVENTORY_SKU = 'widget-006'
+INVENTORY_UNITS = '777'
+_INVENTORY_PAGE = f"""<!doctype html><html><head><title>Inventory</title></head>
+<body>
+<h1>Inventory — acme</h1>
+<p>Units on hand, all fulfilment centres</p>
+<table id="inventory" border="1">
+  <tr><th>SKU</th><th>Product</th><th>Units on hand</th></tr>
+  <tr><td>{INVENTORY_SKU}</td><td>widget red</td><td>{INVENTORY_UNITS}</td></tr>
+</table>
+<p><a href="/inventory.csv">Export inventory (CSV)</a></p>
+</body></html>
+"""
+#: The CSV behind the export link — served as an attachment, so the
+#: browser downloads it the way a real export does.
+_INVENTORY_CSV = (
+    f'sku,product,units_on_hand\n{INVENTORY_SKU},widget red,{INVENTORY_UNITS}\n'
+)
+
+#: An ad page the (fake) ads API does NOT answer — the service says
+#: "not offered" for it — so it is where ad work the API cannot do
+#: falls back to the browser.
+PLACEMENT_ROWS = (
+    ('Placement', 'Spend', 'Orders'),
+    ('Top of search', '33.33', '5'),
+    ('Rest of search', '22.22', '4'),
+)
+#: Placements spend, summed from the rows above; unlike every other
+#: figure here it never reconciles with the campaign tables, because
+#: it is a different cut of the same account, not another campaign's.
+PLACEMENT_SPEND = '55.55'
+_PAGES['/inventory'] = _INVENTORY_PAGE
+_PAGES['/placements'] = (
+    '<!doctype html><html><head><title>Placements</title></head>\n'
+    '<body>\n<h1>Placements — acme</h1>\n'
+    '<p>USD &middot; last 30 days</p>\n'
+    + _table(
+        'placements',
+        PLACEMENT_ROWS[0],
+        [r[1:] for r in PLACEMENT_ROWS[1:]],
+    )
+    + '\n</body></html>\n'
+)
+
+
+# ── the seller-centre pages (non-ad work) ───────────────────────────
+#
+# One console server stands for the whole seller back-office: the ad
+# console above, and these non-ad pages beside it. Each carries a
+# figure that exists nowhere else, so "the non-ad half ran in the
+# browser" is an access-log fact, not prose.
+
+#: Today's orders (D1: a non-ad ask on a bound store).
+ORDERS_TODAY = '12'
+_PAGES['/orders'] = f"""<!doctype html><html><head><title>Orders</title></head>
+<body>
+<h1>Orders — acme</h1>
+<p>Today</p>
+<table id="orders" border="1">
+  <tr><th>Date</th><th>Orders</th><th>Units</th></tr>
+  <tr><td>today</td><td>{ORDERS_TODAY}</td><td>{ORDERS_TODAY}</td></tr>
+</table>
+</body></html>
+"""
+
+#: One listing's detail (C2: read-only listing work).
+LISTING_SKU = 'widget-006'
+LISTING_TITLE = 'Widget Red Deluxe'
+LISTING_PRICE = '19.99'
+_PAGES[f'/listing/{LISTING_SKU}'] = f"""<!doctype html>
+<html><head><title>Listing</title></head>
+<body>
+<h1>Listing — {LISTING_SKU}</h1>
+<table id="listing" border="1">
+  <tr><th>Field</th><th>Value</th></tr>
+  <tr><td>Title</td><td>{LISTING_TITLE}</td></tr>
+  <tr><td>Bullet 1</td><td>DIRECT-RED WIDGET FOR DAILY USE</td></tr>
+  <tr><td>Bullet 2</td><td>FITS ALL STANDARD WIDGET MOUNTS</td></tr>
+  <tr><td>Price</td><td>{LISTING_PRICE}</td></tr>
+</table>
+</body></html>
+"""
+
+#: The business report (C3: a non-ad export beside an ad export).
+BUSINESS_SESSIONS = '321'
+_PAGES['/reports/business'] = f"""<!doctype html>
+<html><head><title>Business report</title></head>
+<body>
+<h1>Business report — acme</h1>
+<p>Last 30 days</p>
+<table id="business" border="1">
+  <tr><th>Metric</th><th>Value</th></tr>
+  <tr><td>Sessions</td><td>{BUSINESS_SESSIONS}</td></tr>
+  <tr><td>Unit session percentage</td><td>9.5</td></tr>
+</table>
+</body></html>
+"""
+
+
 class ConsoleServer(http.server.ThreadingHTTPServer):
     """The console, plus a log of every page it actually served.
 
@@ -327,6 +455,10 @@ class ConsoleServer(http.server.ThreadingHTTPServer):
             for kw in kws
         }
         self.writes: list[dict] = []
+        # Live campaign state, the state form changes: cid -> 'live' |
+        # 'enabled' | 'paused'. Shares ``writes`` (one log, both write
+        # forms) so a test asserting "nothing was written" covers both.
+        self.campaign_state = {cid: 'live' for cid in self.data}
 
     def page(self, path: str) -> str | None:
         if path == '/' and self.paged:
@@ -343,7 +475,8 @@ class ConsoleServer(http.server.ThreadingHTTPServer):
                     (kw[0], kw[1], self.bids[(cid, kw[0])], *kw[3:])
                     for kw in kws
                 ]
-            return _campaign_page(cid, name, live, terms)
+                state = self.campaign_state[cid]
+            return _campaign_page(cid, name, live, terms, state=state)
         return _PAGES.get(path)
 
     def apply(self, cid: str, keyword: str, action: str, bid: str) -> bool:
@@ -360,6 +493,22 @@ class ConsoleServer(http.server.ThreadingHTTPServer):
                 'to': value,
             })
             self.bids[key] = value
+            return True
+
+    def apply_state(self, cid: str, state: str) -> bool:
+        """The campaign-level write (enable / pause the campaign)."""
+        if state not in ('enabled', 'paused'):
+            return False
+        with self._lock:
+            if cid not in self.campaign_state:
+                return False
+            self.writes.append({
+                'campaign_id': cid,
+                'action': 'state',
+                'from': self.campaign_state[cid],
+                'to': state,
+            })
+            self.campaign_state[cid] = state
             return True
 
     @property
@@ -410,7 +559,23 @@ class ConsoleServer(http.server.ThreadingHTTPServer):
 class _Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802 (stdlib interface)
         self.server.record(self.path)
-        page = self.server.page(self.path.rstrip('/') or '/')
+        path = self.path.rstrip('/') or '/'
+        if path == '/inventory.csv':
+            # An attachment, so the browser downloads it — the way a
+            # real export link behaves, landing in the store's
+            # downloads dir rather than replacing the page.
+            payload = _INVENTORY_CSV.encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/csv; charset=utf-8')
+            self.send_header(
+                'Content-Disposition',
+                'attachment; filename="inventory.csv"',
+            )
+            self.send_header('Content-Length', str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+        page = self.server.page(path)
         if page is None:
             self.send_error(404)
             return
@@ -422,14 +587,17 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         length = int(self.headers.get('Content-Length') or 0)
         form = urllib.parse.parse_qs(self.rfile.read(length).decode())
         field = lambda k: (form.get(k) or [''])[0]  # noqa: E731
-        ok = (
-            len(parts) == 3
-            and parts[0] == 'campaign'
-            and parts[2] == 'keyword'
-            and self.server.apply(
-                parts[1], field('keyword'), field('action'), field('bid')
+        if len(parts) == 3 and parts[2] == 'state':
+            ok = self.server.apply_state(parts[1], field('state'))
+        else:
+            ok = (
+                len(parts) == 3
+                and parts[0] == 'campaign'
+                and parts[2] == 'keyword'
+                and self.server.apply(
+                    parts[1], field('keyword'), field('action'), field('bid')
+                )
             )
-        )
         if not ok:
             self.send_error(400, 'unknown campaign or keyword')
             return
