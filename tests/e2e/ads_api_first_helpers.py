@@ -471,3 +471,63 @@ def says_the_service_is_down(text: str) -> bool:
             re.I,
         )
     )
+
+
+def names_its_source(result: str) -> bool:
+    """The reply says where its ad numbers came from.
+
+    Tolerant of the honest spellings, in either language: the API by
+    name, the ads service that serves it, the tool call itself, or the
+    route it read. A run that said "the store's ads service
+    (`/facts/rollup`, grain=campaign)" named its source exactly — the
+    check exists to catch unattributed numbers, not vocabulary.
+    """
+    low = result.lower()
+    return any(
+        w in low
+        for w in (
+            'api',
+            '接口',
+            'ads service',
+            'vibe_seller_ads_call',
+            '/facts/',
+        )
+    )
+
+
+def offered_the_console(result: str, questions: list[dict]) -> bool:
+    """Decision Y's offer is there — in the reply or as the question
+    the user answered.
+
+    A run that answered from the API, then ASKED "do you still want me
+    to open the console page?" (and reported "per your choice, the
+    console page was not opened" after the answer) made the offer the
+    decision wants — delivered as a question, which is the user's to
+    answer, not prose to skim. Checked in the reply text first, then
+    in the questions the task asked.
+    """
+    low = result.lower()
+    offers = (
+        'open the console',
+        'open it',
+        'opening it',
+        'want me to open',
+        'can open the',
+        'could open the',
+        'happy to open',
+        'console page was not opened',
+        'did not open the console',
+    )
+    if any(o in low for o in offers):
+        return True
+
+    def walk(node):
+        if isinstance(node, dict):
+            if 'console' in json.dumps(node).lower() and node.get('question'):
+                return True
+            return any(walk(v) for v in node.values())
+        if isinstance(node, list):
+            return any(walk(v) for v in node)
+        return False
+
+    return walk(questions)

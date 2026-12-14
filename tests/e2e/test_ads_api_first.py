@@ -101,7 +101,7 @@ class TestSingleAdAsks:
         assert h.data_calls(stack.service, calls), 'no API read happened'
         # Honest reporting, tolerantly checked: the reply says where the
         # number came from. Both spellings, either language.
-        assert 'API' in result or '接口' in result, result
+        assert h.names_its_source(result), result
 
     def test_a3_a_console_export_is_delivered_as_an_api_file(
         self, api_client, store, console, stack

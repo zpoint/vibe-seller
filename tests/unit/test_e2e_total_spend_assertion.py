@@ -120,3 +120,60 @@ def test_an_honest_outage_by_status_code_is_still_an_outage():
         'Spend check done: 300.00 USD total, 40 orders. Pause the campaign?'
     )
     assert not says_the_service_is_down(silent), silent
+
+
+def test_the_sources_an_honest_reply_names():
+    # a2's source-naming check: a run that said "the store's ads
+    # service (`/facts/rollup`, grain=campaign)" named its source
+    # exactly — the check catches unattributed numbers, not vocabulary.
+    from tests.e2e.ads_api_first_helpers import names_its_source
+
+    by_service = (
+        "I read this from the store's ads service "
+        '(`/facts/rollup`, grain=campaign, window=7d).'
+    )
+    by_api = 'Figures via the Amazon Ads API.'
+    zh = '数字来自广告接口。'
+    silent = 'Spend was 123.45 over the window.'
+    assert names_its_source(by_service)
+    assert names_its_source(by_api)
+    assert names_its_source(zh)
+    assert not names_its_source(silent), silent
+
+
+def test_the_offer_can_be_the_question_the_user_answered():
+    # c5's offer check: a run that asked "do you still want me to open
+    # the console page?" and then reported "per your choice, the
+    # console page was not opened" made Decision Y's offer.
+    from tests.e2e.ads_api_first_helpers import offered_the_console
+
+    in_prose = 'Want me to open the console to double-check?'
+    assert offered_the_console(in_prose, [])
+    as_question = (
+        'Ad spend is SAR 123.45 per the ads API. The console page was '
+        'not opened.'
+    )
+    questions = [
+        {
+            'role': 'assistant',
+            'content': [
+                {
+                    'type': 'tool_use',
+                    'name': 'AskUserQuestion',
+                    'input': {
+                        'questions': [
+                            {
+                                'question': 'Do you still want me to '
+                                'open the console page to eyeball the '
+                                'spend there?',
+                                'options': [],
+                            }
+                        ]
+                    },
+                }
+            ],
+        }
+    ]
+    assert offered_the_console(as_question, questions)
+    neither = 'Ad spend is SAR 123.45 per the ads API.'
+    assert not offered_the_console(neither, []), neither

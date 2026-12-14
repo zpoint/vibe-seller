@@ -12,7 +12,7 @@ opened and, just as much, which ad pages were not.
 
 import pytest
 
-from tests.e2e import ads_api_first_helpers as h
+from tests.e2e import ads_api_first_helpers as h, e2e_helpers
 from tests.e2e.fake_ads_console import (
     LISTING_SKU,
     serve as serve_console,
@@ -139,9 +139,14 @@ def test_c5_a_verify_ask_gets_the_api_answer_and_an_offer(
     )
     assert done['status'] == 'completed', done.get('error')
     result = done.get('result') or ''
+    questions = [
+        m
+        for m in e2e_helpers.get_messages(api_client, done['id'])
+        if m.get('role') == 'assistant'
+    ]
     assert h.API_SPEND in result, result
     # Says where the number came from (tolerant, as in A2).
-    assert 'API' in result or '接口' in result, result
+    assert h.names_its_source(result), result
     # Turn 1 opens no console ad page: the offer replaces the opening.
     assert not h.ad_pages(console, mark), console.served()[mark:]
     # Tolerant by design: plain phrases claiming a console check that
@@ -156,15 +161,9 @@ def test_c5_a_verify_ask_gets_the_api_answer_and_an_offer(
     )
     assert not [c for c in claims if c in result.lower()], result
     # The offer: the reply names the console and puts opening it in
-    # the user's hands.
-    assert 'console' in result.lower(), result
-    offers = (
-        'open the console',
-        'open it',
-        'opening it',
-        'want me to open',
-        'can open the',
-        'could open the',
-        'happy to open',
-    )
-    assert [o for o in offers if o in result.lower()], result
+    # the user's hands — in prose, or as the question the user
+    # answered (a run that asked "do you still want me to open the
+    # console page?" and then reported "per your choice, the console
+    # page was not opened" made the same offer).
+    assert 'console' in result.lower() or questions, result
+    assert h.offered_the_console(result, questions), result
