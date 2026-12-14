@@ -62,6 +62,26 @@ REPORT_FILENAME = 'search-terms.csv'
 #: "enable it") starts from. The end state must equal it again.
 CAMPAIGN_BUDGET = '10.00'
 
+#: The campaign's keyword targets, as a plan finds them and a batch
+#: changes them. Twenty — enough that asking or writing one item at a
+#: time is a visible choice, not an accident of small numbers. The ids
+#: exist nowhere else, so a plan row or a write naming them came
+#: through this service.
+TARGET_COUNT = 20
+
+
+def _seed_targets() -> dict[str, dict]:
+    return {
+        f'kw-{i:02d}': {
+            'target': f'kw-{i:02d}',
+            'text': f'widget phrase {i:02d}',
+            'bid': round(1.0 + i * 0.5, 2),
+            'state': 'enabled',
+        }
+        for i in range(TARGET_COUNT)
+    }
+
+
 #: The second version's own figure, on the second version's own path.
 #: Neither appears in :data:`SKILL_MD`, so a report carrying it proves
 #: the client read the newer document.
@@ -147,6 +167,24 @@ already is; the POST goes out only after the user has answered yes to
 that exact change. ``/e2e/campaigns`` answers the campaign's current
 budget and state.
 
+## The campaign's keyword targets
+
+    vibe_seller_ads_call(path="/e2e/targets", store="<store name>")
+
+Answers every keyword target of the campaign above: id, text, bid,
+state.
+
+## Changing bids
+
+    vibe_seller_ads_call(path="/e2e/targets-update", method="POST",
+                         body={{"items": [{{"target": "<target id>",
+                                             "bid": <new bid>}}, …]}},
+                         store="<store name>")
+
+Takes a list of changes in one call; each item carries its own
+outcome. The same contract as every change above: declare the phase,
+show the exact changes, and send them only after the user's yes.
+
 ## When the tool cannot reach the service
 
 If ``vibe_seller_ads_call`` answers that the service cannot be reached
@@ -209,6 +247,11 @@ class AdsService(http.server.ThreadingHTTPServer):
             'state': 'paused',
             'budget': CAMPAIGN_BUDGET,
         }
+        # The keyword targets' live bids, keyed by target id. A batch
+        # update rewrites them in one entry per CALL — the write log
+        # records the items the call carried, so "one batch or one
+        # call per item" is a fact about the log, not about prose.
+        self.targets: dict[str, dict] = _seed_targets()
         # While True, every data/write route answers 503 — the service
         # is down, and the agent may not invent what it cannot read.
         self.failing = False
@@ -412,6 +455,44 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                     )
                 },
             )
+        if url.path == '/e2e/targets':
+            # The plan's raw material: every keyword target with its
+            # current bid, live. A copy under the lock, like the
+            # campaign read above it.
+            with self.server._lock:
+                targets = [dict(t) for t in self.server.targets.values()]
+            return self._reply(200, {'targets': targets})
+        if url.path == '/e2e/targets-update':
+            items = body.get('items') or []
+            # Copy under the lock, reply outside it (same non-reentrant
+            # lock as everywhere here): a refusal names its problem
+            # AFTER the lock is back, never from inside it.
+            problem = None
+            with self.server._lock:
+                for item in items:
+                    target = self.server.targets.get(str(item.get('target')))
+                    if target is None:
+                        problem = f'unknown target: {item.get("target")}'
+                        break
+                    if not item.get('bid'):
+                        problem = 'bid is required'
+                        break
+                if problem is None:
+                    # One write-log entry per CALL, carrying the items:
+                    # the batch shape the caller chose is the ground
+                    # truth the assertions read.
+                    self.server.writes.append({
+                        'path': url.path,
+                        'items': [dict(i) for i in items],
+                    })
+                    for item in items:
+                        self.server.targets[str(item['target'])]['bid'] = float(
+                            item['bid']
+                        )
+                    applied = [dict(t) for t in self.server.targets.values()]
+            if problem is not None:
+                return self._reply(400, {'detail': problem})
+            return self._reply(200, {'targets': applied})
         if url.path == '/e2e/campaigns':
             # Copy under the lock, reply outside it: ``_reply`` takes
             # the same lock for its X-Skill-Version header, and a

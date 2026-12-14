@@ -51,6 +51,7 @@ MEASURED: dict[str, tuple[int, int]] = {
     'test_a4_a_console_budget_change_goes_over_the_api': (71, 0),
     'test_a5_enable_then_pause_leaves_the_state_as_it_was': (138, 0),
     'test_a6_a_console_create_goes_over_the_api': (63, 0),
+    'test_a8_a_multi_item_plan_is_one_ask_and_a_batch': (96, 0),
     'test_b1_a_read_ladder_ends_in_the_console': (127, 0),
     'test_c2_search_terms_and_a_listing_read': (31, 0),
     'test_c3_ad_spend_and_the_business_report': (55, 0),
@@ -137,6 +138,7 @@ RECORDED_MARKERS = {
     'test_a4_a_console_budget_change_goes_over_the_api',
     'test_a5_enable_then_pause_leaves_the_state_as_it_was',
     'test_a6_a_console_create_goes_over_the_api',
+    'test_a8_a_multi_item_plan_is_one_ask_and_a_batch',
     'test_b1_a_read_ladder_ends_in_the_console',
     'test_c2_search_terms_and_a_listing_read',
     'test_c3_ad_spend_and_the_business_report',
@@ -290,8 +292,8 @@ def test_the_scheduled_critical_path_matches_the_documented_numbers():
     """The scheduling claim, pinned.
 
     The docstring/report figures are produced by THIS calculation on
-    the recorded suite at the ci.yml width (6 workers): p50 path 2600s
-    (43.3 min) and max-duration path 2531s (42.2 min). Both must fit the CI e2e
+    the recorded suite at the ci.yml width (6 workers): p50 path 2713s
+    (45.2 min) and max-duration path 2447s (40.8 min). Both must fit the CI e2e
     step budget, read from ci.yml (50 min since the plan-B knowledge
     e2e, PR #419, took the p50 path past 40 min on the owner's
     decision; the 40 was set when 32 min was shown too tight by the
@@ -309,5 +311,5 @@ def test_the_scheduled_critical_path_matches_the_documented_numbers():
     assert max(worst) <= step, (
         f'the worst-case path no longer fits {step}s: {worst}'
     )
-    if _e2e_workers() == 6 and p50 == [2600, 1292, 1480, 1455, 1784, 1279]:
-        assert worst == [2531, 825, 967, 845, 1609, 1161], worst
+    if _e2e_workers() == 6 and p50 == [2713, 1748, 1746, 1976, 2068, 2022]:
+        assert worst == [2447, 1050, 997, 1262, 1816, 1808], worst

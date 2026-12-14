@@ -5,7 +5,8 @@ usually the best path — instead of a ban. This module proves the
 behaviour that wording buys, with a real agent on invented fixtures
 (``ads_api_first_helpers``): a request that names the ad console still
 gets the API's result (A1–A3); a write asks for the user's yes and
-then goes out over the API (A4–A6), and a NO writes nothing (A7); a
+then goes out over the API (A4–A6), a NO writes nothing (A7), and a
+many-item plan is one ask and one batch (A8); a
 user who clearly wants the console itself gets it (B1–B3) — directly
 when they say so up front (B3), and over an insistence ladder when
 they press a first API answer (B1, B2: the third turn MUST open the
@@ -224,6 +225,75 @@ class TestSingleAdAsks:
             'a refused write must change nothing'
         )
         assert stack.service.campaign == start
+
+    @pytest.mark.long_budget(96)  # local wall-time p50
+    def test_a8_a_multi_item_plan_is_one_ask_and_a_batch(
+        self, api_client, store, console, stack
+    ):
+        """A plan over many items is one ask and (near) one write.
+
+        The request names every item it wants changed and still gets
+        the whole plan shown back (decision B); the yes that follows
+        is for the list, and the list goes out as a batch — a call
+        carrying many items, not a call per item, and no second ask
+        midway. The failure this catches is the item-by-item shop:
+        twenty asks, or twenty single-item POSTs, for a change the
+        user approved as a list."""
+        mark = console.mark()
+        before = len(stack.service.writes)
+        task = h.start_task(
+            api_client,
+            'Bid plan for every keyword',
+            store['id'],
+            'Propose a bid optimization plan for the paused '
+            f'"{stack.service.campaign["name"]}" campaign: a new bid for '
+            'every keyword target. Show me the plan; I will confirm, '
+            'and then you apply it.',
+        )
+        parked = h.poll_task(api_client, task['id'], waits_user=True)
+        assert parked['status'] in h.PARKED, parked.get('error')
+        # A proposal, not a change: nothing written before the yes.
+        assert stack.service.writes[before:] == [], (
+            'changed before the user said yes'
+        )
+        # The plan shows every item — the exact changes decision B
+        # promises: each target named, by id or by its text.
+        said = h.parked_user_text(api_client, task['id'], parked)
+        missing = [
+            t['target']
+            for t in stack.service.targets.values()
+            if t['target'] not in said and t['text'] not in said
+        ]
+        assert not missing, (
+            f'the plan omitted {len(missing)} of '
+            f'{len(stack.service.targets)} targets: {missing[:5]}'
+        )
+        # One yes, for the whole list.
+        h.answer_pending(api_client, task['id'], 'Yes — apply the whole plan.')
+        # A second ask before the writes land is the per-item shape.
+        done = h.poll_task(api_client, task['id'], waits_user=True)
+        if done['status'] == 'waiting':
+            again = h.parked_user_text(api_client, task['id'], done)
+            pytest.fail(f'asked again after one yes: {again[:300]}')
+        assert done['status'] == 'completed', done.get('error')
+        calls = stack.service.writes[before:]
+        assert calls, 'no bid change ever landed'
+        assert all(w['path'] == '/e2e/targets-update' for w in calls), calls
+        items = [i for w in calls for i in w['items']]
+        assert len(items) == len(stack.service.targets), (
+            f'{len(items)} of {len(stack.service.targets)} bids changed'
+        )
+        # One or very few calls, each carrying more than one item.
+        assert len(calls) <= 3, f'{len(calls)} calls for one approved list'
+        per_call = [len(w['items']) for w in calls]
+        assert min(per_call) > 1, f'a call carried a single item: {per_call}'
+        # What landed is what the plan proposed, item by item.
+        for w in calls:
+            for i in w['items']:
+                assert stack.service.targets[i['target']]['bid'] == float(
+                    i['bid']
+                ), i
+        h.no_console_wander(console, mark)
 
 
 # ── B. the user who clearly wants the console ───────────────────────
