@@ -228,6 +228,50 @@ describe('ProfileModal model field (live catalog preset)', () => {
     fireEvent.focus(field)
     expect(screen.queryByTestId('model-search-list')).not.toBeInTheDocument()
   })
+
+  it('caps the dropdown to the space left inside the scrolling modal', async () => {
+    mockFetchRoutes({ openrouter: OPENROUTER_PRESET }, {
+      openrouter: { ok: true, body: { models: SOURCE_MODELS } },
+    })
+    // Geometry stubs: the modal scrolls (overflow-y-auto) and its
+    // visible bottom is only 150px below the field, so an
+    // uncapped 256px dropdown would open clipped.
+    const realGBCR = HTMLElement.prototype.getBoundingClientRect
+    const realGCS = window.getComputedStyle
+    const rect = (bottom: number, height = 0): DOMRect =>
+      ({ bottom, height, top: bottom - height } as DOMRect)
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      if (this.getAttribute('data-modal') === 'scroll') return rect(650)
+      if (this.getAttribute('data-testid') === 'model-search-input') {
+        return rect(500)
+      }
+      return realGBCR.call(this)
+    }
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((elt) => {
+      const style = realGCS.call(window, elt as Element)
+      if (elt instanceof HTMLElement && elt.getAttribute('data-modal') === 'scroll') {
+        return { ...style, overflowY: 'auto' } as CSSStyleDeclaration
+      }
+      return style
+    })
+    try {
+      renderModal()
+      // Mark the modal's scroll container for the stubs.
+      const modal = await screen.findByText('Add AI Model')
+      const scroller = modal.closest('div.max-h-\\[90vh\\]') as HTMLElement
+      scroller.setAttribute('data-modal', 'scroll')
+
+      fireEvent.click(screen.getByRole('button', { name: 'OpenRouter' }))
+      await screen.findByText(/Live from the provider's catalog/)
+      fireEvent.focus(modelField())
+      // 650 - 500 - 8 = 142px of space: the list is capped to it.
+      const list = await screen.findByTestId('model-search-list')
+      expect(list).toHaveStyle({ maxHeight: '142px' })
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = realGBCR
+      vi.restoreAllMocks()
+    }
+  })
 })
 
 describe('ProfileModal model field (static-list preset)', () => {

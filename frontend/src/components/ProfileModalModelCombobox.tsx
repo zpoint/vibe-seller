@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DynamicModel } from '../hooks/useModelSourceModels'
 import { ModelBadges } from './ModelBadges'
@@ -16,6 +16,36 @@ import { ModelBadges } from './ModelBadges'
  */
 
 const MAX_SHOWN = 50
+
+const DESIGN_MAX_HEIGHT = 256
+const MIN_MAX_HEIGHT = 120
+
+/** The nearest ancestor that scrolls vertically, if any. */
+function findScrollParent(el: HTMLElement): HTMLElement | null {
+  let node = el.parentElement
+  while (node) {
+    const overflowY = getComputedStyle(node).overflowY
+    if (overflowY === 'auto' || overflowY === 'scroll') return node
+    node = node.parentElement
+  }
+  return null
+}
+
+/** The max height the dropdown may take. The modal scrolls
+ *  (``max-h-[90vh] overflow-y-auto``), and an absolutely-positioned
+ *  dropdown below the field is clipped at its visible bottom edge —
+ *  so on a short viewport the list is capped to the space actually
+ *  left, floored so a tiny gap still yields a usable list and capped
+ *  at the design height when space is plentiful. */
+function dropdownMaxHeight(input: HTMLElement): number {
+  const scroller = findScrollParent(input)
+  if (!scroller) return DESIGN_MAX_HEIGHT
+  const space =
+    scroller.getBoundingClientRect().bottom -
+    input.getBoundingClientRect().bottom -
+    8
+  return Math.max(MIN_MAX_HEIGHT, Math.min(DESIGN_MAX_HEIGHT, space))
+}
 
 export type ModelListStatus = 'loading' | 'ready' | 'failed'
 
@@ -37,6 +67,8 @@ export function ProfileModalModelCombobox({
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const listRef = useRef<HTMLUListElement | null>(null)
 
   // The field's own text is the query — a picked id re-filters to
   // itself, a partial id filters as you type.
@@ -66,9 +98,20 @@ export function ProfileModalModelCombobox({
   // to offer, so the control is just the free-text field.
   const listOpen = open && status !== 'failed'
 
+  // Cap the dropdown to the space left inside the scrolling modal
+  // before paint, so it never opens clipped (see dropdownMaxHeight).
+  useLayoutEffect(() => {
+    if (!listOpen) return
+    const input = inputRef.current
+    const list = listRef.current
+    if (!input || !list) return
+    list.style.maxHeight = `${dropdownMaxHeight(input)}px`
+  }, [listOpen])
+
   return (
     <div className="relative" data-testid="model-search">
       <input
+        ref={inputRef}
         id={inputId}
         type="text"
         role="combobox"
@@ -96,6 +139,7 @@ export function ProfileModalModelCombobox({
             aria-hidden="true"
           />
           <ul
+            ref={listRef}
             role="listbox"
             data-testid="model-search-list"
             className="absolute z-20 left-0 right-0 mt-1 max-h-64 overflow-y-auto bg-white border rounded-lg shadow-lg"
