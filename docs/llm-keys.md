@@ -150,9 +150,9 @@ Vibe Seller 中选「Kimi ›」后会出现三个子选项。
 
 ## MiniMax
 
-MiniMax 两种都有，套餐叫 **M Plan**（以前叫 Token Plan）。**两把 Key 在控制台的
+MiniMax 两种都有，套餐叫 **M Plan**（以前叫 Token Plan）。**两个 Key 在控制台的
 不同页面创建，不可互换**；但它们连接同一个地址，所以在 Vibe Seller 里使用同一个
-子选项（国内账号选「MiniMax › 国内」），粘贴哪把 Key 就按哪种方式计费。国内账号在
+子选项（国内账号选「MiniMax › 国内」），粘贴哪个 Key 就按哪种方式计费。国内账号在
 [MiniMax 开放平台](https://platform.minimax.cn/) 注册登录。
 
 **按量付费：**
@@ -260,7 +260,7 @@ Key 就扣哪边的费用。
 
 ## 小米 MiMo
 
-MiMo 两种都有，**两把 Key 不通用、连接地址也不同**；Token Plan 还分国内、新加坡、
+MiMo 两种都有，**两个 Key 不通用、连接地址也不同**；Token Plan 还分国内、新加坡、
 欧洲三个集群，所以在 Vibe Seller 里选「MiMo ›」后会出现四个子选项。
 先用小米账号登录 [MiMo 开放平台](https://platform.xiaomimimo.com/)（没有账号可以在
 登录页注册）。**国内用户充值或购买套餐前必须完成实名认证**（个人或企业均可）。
@@ -344,7 +344,7 @@ token 单价调用 Claude、GPT、Gemini 和国产模型。没有月费套餐，
 2. 在 [Credits 页](https://openrouter.ai/credits) 充值（支持外币卡；几美元够试用很久）。
 3. 打开 [Keys 页](https://openrouter.ai/settings/keys)，点击 **Create Key**，
    起个名字（例如 `vibe-seller`），**立即复制**——Key 以 `sk-or-v1-` 开头，
-   只完整显示一次。创建时还可以给这把 Key 单独设消费上限。
+   只完整显示一次。创建时还可以给这个 Key 单独设消费上限。
 4. 在 Vibe Seller 选预设「OpenRouter」，粘贴 Key，创建。
 
 **选模型。** 预设会填好地址等全部配置，只有模型由你决定。模型框自带一个
