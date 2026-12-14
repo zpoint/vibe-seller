@@ -22,6 +22,7 @@ from urllib.parse import urljoin
 
 import httpx
 
+from app.update_check import release_client
 from app.url_redact import mask_url
 
 PROTOCOL_VERSION = '2025-06-18'
@@ -129,7 +130,13 @@ def _http_error(resp: httpx.Response) -> ProbeError:
 async def _http_call(
     client: httpx.AsyncClient, url: str, headers: dict, msg: dict
 ) -> tuple[dict | None, httpx.Response]:
-    resp = await client.post(url, headers=headers, json=msg)
+    resp = await client.post(
+        url,
+        headers=headers,
+        json=msg,
+        timeout=PROBE_TIMEOUT_S,
+        follow_redirects=True,
+    )
     if resp.status_code == 202 or 'id' not in msg:
         if resp.status_code >= 400:
             raise _http_error(resp)
@@ -157,9 +164,11 @@ async def _probe_http(config: dict) -> dict:
         **config.get('headers', {}),
         'Accept': 'application/json, text/event-stream',
     }
-    async with httpx.AsyncClient(
-        timeout=PROBE_TIMEOUT_S, follow_redirects=True
-    ) as client:
+    # The decided network path for THIS server's URL: a loopback
+    # server drops every proxy candidate (none can reach it) and goes
+    # direct, a remote one rides the user's working proxy — decided
+    # per URL, like every other outbound request.
+    async with await release_client(url) as client:
         init_msg, resp = await _http_call(client, url, headers, _INITIALIZE)
         init = _result(init_msg or {}, 'initialize')
         session = resp.headers.get('mcp-session-id')
@@ -185,12 +194,15 @@ async def _probe_sse(config: dict) -> dict:
     answers come back on the stream."""
     url = config['url']
     headers = dict(config.get('headers', {}))
+    # Decided per URL, like the stream probe above: loopback servers
+    # drop every proxy candidate; remote ones ride the working proxy.
     async with (
-        httpx.AsyncClient(timeout=PROBE_TIMEOUT_S) as client,
+        await release_client(url) as client,
         client.stream(
             'GET',
             url,
             headers={**headers, 'Accept': 'text/event-stream'},
+            timeout=PROBE_TIMEOUT_S,
         ) as stream,
     ):
         if stream.status_code >= 400:

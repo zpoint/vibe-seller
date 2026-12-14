@@ -61,6 +61,7 @@ from app.skill_uploads import (
     MAX_ARCHIVE_UPLOAD_BYTES,
     entry_name,
 )
+from app.update_check import release_client
 from app.workspace.skills_manager import (
     MAX_SKILL_FILE_BYTES,
     MAX_SKILL_FILES,
@@ -237,7 +238,14 @@ def _api_headers(api_root: str) -> dict:
 async def _get_json(client: httpx.AsyncClient, url: str) -> dict:
     await guard_url(url)
     try:
-        resp = await client.get(url, headers=_api_headers(_api_root_of(url)))
+        resp = await client.get(
+            url,
+            headers={
+                **_api_headers(_api_root_of(url)),
+                'Accept-Encoding': 'identity',
+            },
+            timeout=FETCH_TIMEOUT,
+        )
     except httpx.HTTPError as exc:
         # connect refused / DNS / timeout: a CLEAN refusal, never a
         # 500 out of the route (observed: ConnectError escaping as
@@ -404,7 +412,12 @@ async def _open_guarded(client: httpx.AsyncClient, url: str) -> httpx.Response:
     current = url
     for _ in range(MAX_REDIRECTS + 1):
         await guard_url(current)
-        request = client.build_request('GET', current)
+        request = client.build_request(
+            'GET',
+            current,
+            headers={'Accept-Encoding': 'identity'},
+            timeout=FETCH_TIMEOUT,
+        )
         try:
             resp = await client.send(request, stream=True)
         except httpx.HTTPError as exc:
@@ -474,12 +487,11 @@ async def open_archive_stream(url: str) -> AsyncIterator[bytes]:
     # host); the address guard runs per hop on the URLs actually
     # requested.
     _check_literal_host(url)
-    client = httpx.AsyncClient(
-        timeout=FETCH_TIMEOUT,
-        follow_redirects=False,
-        headers={'Accept-Encoding': 'identity'},
-        trust_env=False,
-    )
+    # The decided network path for this archive's host (release_client,
+    # like every other outbound request) — the former bare client was
+    # worse than bare: trust_env=False forced everything direct, so a
+    # user behind the GFW could not fetch from GitHub at all.
+    client = await release_client(url)
     try:
         target = parse_github_source(url)
         if target is None:

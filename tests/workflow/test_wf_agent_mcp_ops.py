@@ -1365,12 +1365,15 @@ class TestManageTicktick:
             async def __aexit__(self, *a):
                 return False
 
-            async def get(self, url, headers=None):
+            async def get(self, url, headers=None, **kwargs):
                 return _Resp()
 
+        async def _fake_release_client(*sources):
+            return _Client()
+
         monkeypatch.setattr(
-            'app.routers.dida365_oauth.httpx',
-            SimpleNamespace(AsyncClient=_Client),
+            'app.routers.dida365_oauth.release_client',
+            _fake_release_client,
         )
         projects, _ = await call_tool(
             admin_client, 'manage_ticktick', {'action': 'projects'}

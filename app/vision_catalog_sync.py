@@ -14,6 +14,7 @@ import httpx
 
 from app import upstream
 from app.env_options import Options
+from app.update_check import release_client
 from app.vision_catalog import (
     CatalogSourceError,
     bundled_fingerprint,
@@ -42,8 +43,6 @@ MAX_CATALOG_BYTES = 256 * 1024
 # bounds a misbehaving ``total``.
 _PRICING_PAGE_SIZE = 100
 _PRICING_MAX_PAGES = 20
-
-_client_factory = httpx.AsyncClient
 
 
 # ── Fetch steps ──────────────────────────────────────────────────
@@ -230,6 +229,10 @@ async def sync_once(
     if client is not None:
         await _run(client)
     else:
-        async with _client_factory() as own:
+        # One client on the decided network path for every host this
+        # sync reads (the repo catalog and kie.ai) — release_client,
+        # the same helper every other outbound request uses.
+        targets = (_catalog_url(), PRICING_URL, MODELS_URL)
+        async with await release_client(*targets) as own:
             await _run(own)
     return out

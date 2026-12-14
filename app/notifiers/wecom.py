@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 
 from app.notifiers import base
+from app.update_check import release_client
 
 logger = logging.getLogger(__name__)
 
@@ -122,7 +123,9 @@ async def send_file_webhook(
     filename = p.name
 
     try:
-        async with httpx.AsyncClient(timeout=UPLOAD_TIMEOUT) as client:
+        # The decided network path for the WeCom host (release_client,
+        # like every other outbound request).
+        async with await release_client(upload_url) as client:
             # Read the body off-loop: a multipart file object is read
             # by the transport on the event loop, chunk by chunk.
             payload = await asyncio.to_thread(p.read_bytes)
@@ -132,6 +135,7 @@ async def send_file_webhook(
                 files={
                     'media': (filename, payload, 'application/octet-stream')
                 },
+                timeout=UPLOAD_TIMEOUT,
             )
             up.raise_for_status()
             up_data = up.json()

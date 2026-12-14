@@ -31,6 +31,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 
+from app.update_check import release_client
+
 logger = logging.getLogger(__name__)
 
 WEBHOOK_TIMEOUT = 30
@@ -392,12 +394,15 @@ async def post(
     message returned to callers stays generic.
     """
     try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
+        # The decided network path for this webhook's host
+        # (release_client, like every other outbound request).
+        async with await release_client(url) as client:
             resp = await client.post(
                 url,
                 json=json_payload,
                 content=content,
                 headers=headers,
+                timeout=timeout,
             )
         return resp, ''
     except httpx.HTTPError:

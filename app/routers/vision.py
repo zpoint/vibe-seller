@@ -43,6 +43,7 @@ from app.sync.jobs import VISION_JOB
 from app.sync.scheduler import REASON_EVENT, sync_scheduler, timers_armed
 from app.telemetry_events import TelemetryEvent
 from app.text_utils import sanitize_json
+from app.update_check import release_client
 from app.uploads import save_upload
 from app.workspace.manager import VIBE_SELLER_DIR
 
@@ -594,8 +595,16 @@ async def ref_proxy(url: str, current_user: User = Depends(get_current_user)):
     if not _is_public_host(parsed.hostname):
         raise HTTPException(status_code=400, detail='Host not allowed')
     try:
-        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as c:
-            resp = await c.get(url, headers={'User-Agent': 'Mozilla/5.0'})
+        # The decided network path for this URL (release_client, like
+        # every other outbound request) — supplier CDNs behind the GFW
+        # need the user's proxy; loopback is already refused above.
+        async with await release_client(url) as c:
+            resp = await c.get(
+                url,
+                headers={'User-Agent': 'Mozilla/5.0'},
+                timeout=20,
+                follow_redirects=True,
+            )
     except httpx.HTTPError:
         raise HTTPException(status_code=502, detail='Fetch failed')
     ctype = resp.headers.get('content-type', '')

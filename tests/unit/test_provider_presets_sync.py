@@ -98,13 +98,17 @@ def write_cache(raw: str) -> None:
 
 
 def install_transport(monkeypatch, handler) -> None:
-    """Point the sync's HTTP client at ``handler`` (no real network)."""
+    """Point the sync's HTTP client at ``handler`` (no real network).
+
+    The sync builds its client through ``release_client`` (the decided
+    network path); the spy here stands in for that helper.
+    """
     transport = httpx.MockTransport(handler)
-    monkeypatch.setattr(
-        sync,
-        '_client_factory',
-        lambda: httpx.AsyncClient(transport=transport),
-    )
+
+    async def fake_release_client(*sources):
+        return httpx.AsyncClient(transport=transport)
+
+    monkeypatch.setattr(sync, 'release_client', fake_release_client)
 
 
 @pytest.fixture(autouse=True)

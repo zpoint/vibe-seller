@@ -21,8 +21,6 @@ from __future__ import annotations
 import asyncio
 import logging
 
-import httpx
-
 from app import ads_client, ads_skill, ads_stores, vision, vision_catalog_sync
 from app.ai import model_pricing_sync, provider_presets_sync
 from app.browser.daemon_reaper import reap_orphaned_daemons
@@ -30,10 +28,11 @@ from app.cli_integrations import (
     manager as cli_manager,
     registry as cli_registry,
 )
+from app.config import KNOWLEDGE_REPO_URL, SKILLS_REPO_URL
 from app.database import async_session
 from app.plugins import registered_sync_jobs
 from app.scheduler.email_sync import sync_all_email_accounts
-from app.sync import state as sync_state
+from app.sync import github as _github, state as sync_state
 from app.sync.scheduler import (
     SOURCE_EXTERNAL,
     SOURCE_GITHUB_MAIN,
@@ -50,6 +49,7 @@ from app.sync.state import (
     STATUS_UNCHANGED,
     STATUS_UPDATED,
 )
+from app.update_check import release_client
 from app.workspace import env_prepare
 from app.workspace.knowledge_sync import knowledge_sync
 from app.workspace.skills_sync import skills_sync
@@ -74,10 +74,6 @@ WORKPLACE_CLIS_JOB = 'workplace_clis'
 #: decision: their content is not something a user opts out of.
 SKILLS_TOGGLE_KEY = 'skills_auto_sync_enabled'
 
-#: Injectable so tests can hand a job a MockTransport-backed client
-#: without patching httpx globally.
-_client_factory = httpx.AsyncClient
-
 
 # ── skills / knowledge: probe, then pull what moved ────────────────
 
@@ -95,7 +91,13 @@ async def _run_tree(ctx: SyncContext, name: str, manager) -> SyncResult:
     etag = row.etag if row is not None else None
     known = row.version if row is not None else None
 
-    async with _client_factory() as client:
+    # One client on the decided network path for every host this sync
+    # reads (the GitHub API and the repo's raw files) — release_client,
+    # the same helper every other outbound request uses.
+    repo_url = SKILLS_REPO_URL if name == SKILLS_JOB else KNOWLEDGE_REPO_URL
+    async with await release_client(
+        _github.GITHUB_API_BASE, repo_url
+    ) as client:
         probe = await manager.probe_remote(client, etag=etag)
         if not ctx.force:
             if probe['not_modified']:
@@ -234,7 +236,11 @@ async def _run_vision(ctx: SyncContext) -> SyncResult:
     api_key = vision.get_kie_api_key()
     if not api_key:
         return SyncResult.skipped('precondition')
-    async with _client_factory() as client:
+    async with await release_client(
+        vision_catalog_sync._catalog_url(),
+        vision_catalog_sync.PRICING_URL,
+        vision_catalog_sync.MODELS_URL,
+    ) as client:
         steps = await vision_catalog_sync.sync_once(
             api_key, client, force=ctx.force
         )
