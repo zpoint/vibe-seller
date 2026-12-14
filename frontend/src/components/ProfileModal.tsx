@@ -253,12 +253,12 @@ function ProfileForm({
   const modelOptions = matchedPreset?.models ?? []
   const currentModel = getEnvValue(MODEL_KEY)
 
-  // A preset with a `model_source` serves its model list live (the
-  // searchable picker). While it loads the picker renders its own
-  // disabled control — never the static chips, which show only for a
-  // FAILED load (or a preset with no source) — and a failed load
-  // falls back to them for good. The free-text field takes any id
-  // either way, so the picker is a convenience, never a gate.
+  // A preset with a `model_source` serves its model list live, and its
+  // Model field is ONE combobox (the field itself filters the live
+  // list; any free-typed id is accepted). While it loads the same
+  // field stays editable (a loading row in the dropdown), and a failed
+  // load leaves it a plain free-text field with the failed hint —
+  // never the static chips, which belong to short-list presets only.
   const modelSource = matchedPreset?.model_source
   const {
     models: dynamicModels,
@@ -631,10 +631,11 @@ function ProfileForm({
             />
           </div>
 
-          {/* Model — always an editable text field; above it the live
-              searchable picker (a preset that serves a catalog) or the
-              quick-fill chips. The section lives in ProfileModalModel
-              (extracted for the 800-line limit). */}
+          {/* Model — a live-catalog preset (model_source) gets ONE
+              combobox (the field itself filters the live list);
+              short-list presets keep the quick-fill chips. The
+              section lives in ProfileModalModel (extracted for the
+              800-line limit). */}
           <ProfileModalModel
             currentModel={currentModel}
             onType={(v) => {
@@ -644,6 +645,7 @@ function ProfileForm({
             onPickChip={chooseModel}
             onPickDynamic={chooseDynamic}
             chipOptions={modelOptions}
+            dynamicSource={!!modelSource}
             dynamicModels={dynamicModels}
             dynamicFailed={dynamicFailed}
             dynamicLoading={dynamicLoading}

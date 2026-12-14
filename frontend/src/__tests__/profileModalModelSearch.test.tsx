@@ -1,15 +1,20 @@
 /**
- * Frontend tests for the live model picker (presets with a
- * ``model_source``, e.g. OpenRouter).
+ * Frontend tests for the Model field of the AI profile modal.
  *
- * - While the list loads, the picker renders its own disabled control
- *   — never the static chips (they are the FAILED fallback).
- * - A preset that declares a source renders the searchable picker
- *   instead of the static chips once its list loads.
- * - Picking a model fills the id, carries the model's context_length
- *   as the window, auto-names the profile, and keeps its
- *   context/vision badges visible under the id field.
- * - A failed load falls back to the static chips with a hint.
+ * A preset that declares a ``model_source`` (a live catalog, e.g.
+ * OpenRouter) gets ONE combobox — the model field itself:
+ *
+ * - No quick-fill chips in any state (loading / loaded / failed).
+ * - Typing filters the live list in the dropdown; picking fills the
+ *   field, carries the model's context_length as the window,
+ *   auto-names the profile, and keeps its context/vision badges
+ *   visible under the field.
+ * - A free-typed unknown id is accepted, with no badges.
+ * - While the list loads the field stays editable (loading row in
+ *   the dropdown); a failed load leaves a plain free-text field with
+ *   the failed hint.
+ *
+ * A preset with a short static list keeps the chips + plain field.
  */
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -46,6 +51,18 @@ const OPENROUTER_PRESET = {
   },
   models: [
     { id: '~anthropic/claude-sonnet-latest[1m]', label: 'Claude Sonnet Latest', window: 1000000, context: '1M', vision: true },
+  ],
+}
+
+const DEEPSEEK_PRESET = {
+  name: 'DeepSeek',
+  description: 'Value models',
+  env: {
+    ANTHROPIC_BASE_URL: 'https://api.deepseek.com',
+    ANTHROPIC_MODEL: 'deepseek-v4-pro',
+  },
+  models: [
+    { id: 'deepseek-v4-pro', label: 'V4 Pro', window: 200000, context: '200K', vision: false },
   ],
 }
 
@@ -89,56 +106,59 @@ function renderModal() {
   return { onSave, onClose }
 }
 
+/** The merged model field (the combobox IS the id field). */
+const modelField = () => screen.getByTestId('model-search-input')
+
 beforeEach(() => {
   vi.clearAllMocks()
   mockFetchRoutes({})
 })
 
-describe('ProfileModal live model picker', () => {
-  it('renders the disabled picker, never the chips, while the list loads', async () => {
+describe('ProfileModal model field (live catalog preset)', () => {
+  it('stays one editable combobox with no chips while the list loads', async () => {
     mockFetchRoutes({ openrouter: OPENROUTER_PRESET }, {
       openrouter: { ok: true, pending: true },
     })
     renderModal()
 
     fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter' }))
-    // First paint: the dropdown control itself, disabled with a
-    // loading placeholder — the chips never flash in between.
-    const search = await screen.findByPlaceholderText(
-      'Loading the model list…',
-    )
-    expect(search).toBeDisabled()
-    expect(search).toHaveAttribute('placeholder', 'Loading the model list…')
-    expect(screen.queryByText('Claude Sonnet Latest')).not.toBeInTheDocument()
-    // The free-text model id field stays usable throughout.
-    const field = screen.getByPlaceholderText('e.g., deepseek-flash[1m]')
+    // One control — the model field itself — pre-filled, editable,
+    // with the loading hint. The static chips never render.
+    const field = modelField()
     expect(field).toBeEnabled()
+    expect(field).toHaveValue('~anthropic/claude-sonnet-latest[1m]')
+    expect(screen.queryByText('Claude Sonnet Latest')).not.toBeInTheDocument()
+    expect(await screen.findByText('Loading the model list…')).toBeInTheDocument()
+    // Typing an id still works while loading.
     fireEvent.change(field, { target: { value: 'z-ai/glm-5.3' } })
     expect(field).toHaveValue('z-ai/glm-5.3')
-    // No details while the list hasn't loaded — never guess.
+    // No badges before the list loads — never guess.
     expect(screen.queryByTestId('model-details')).not.toBeInTheDocument()
+    // The dropdown opens with a single loading row.
+    fireEvent.focus(field)
+    const list = await screen.findByTestId('model-search-list')
+    expect(list.textContent).toContain('Loading the model list…')
   })
 
-  it('renders the searchable picker instead of chips for a model_source preset', async () => {
+  it('typing in the field filters the live list; no chips when loaded', async () => {
     mockFetchRoutes({ openrouter: OPENROUTER_PRESET }, {
       openrouter: { ok: true, body: { models: SOURCE_MODELS } },
     })
     renderModal()
 
     fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter' }))
-    const search = await screen.findByPlaceholderText('Search models…')
-    expect(search).toBeInTheDocument()
-    // The static chips are replaced by the live list.
+    await screen.findByText(/Live from the provider's catalog/)
     expect(screen.queryByText('Claude Sonnet Latest')).not.toBeInTheDocument()
 
-    fireEvent.focus(search)
-    fireEvent.change(search, { target: { value: 'gpt' } })
+    const field = modelField()
+    fireEvent.focus(field)
+    fireEvent.change(field, { target: { value: 'gpt' } })
     const list = await screen.findByTestId('model-search-list')
     expect(list.textContent).toContain('openai/gpt-5.2')
     expect(list.textContent).not.toContain('z-ai/glm-5.3')
   })
 
-  it('picking a model fills id + window and auto-names the profile', async () => {
+  it('picking a model fills the field and keeps its badges after the dropdown closes', async () => {
     mockFetchRoutes({ openrouter: OPENROUTER_PRESET }, {
       openrouter: { ok: true, body: { models: SOURCE_MODELS } },
     })
@@ -146,14 +166,20 @@ describe('ProfileModal live model picker', () => {
     const { onSave } = renderModal()
 
     fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter' }))
-    const search = await screen.findByPlaceholderText('Search models…')
-    fireEvent.focus(search)
-    fireEvent.change(search, { target: { value: 'glm' } })
+    await screen.findByText(/Live from the provider's catalog/)
+    const field = modelField()
+    fireEvent.focus(field)
+    fireEvent.change(field, { target: { value: 'glm' } })
     fireEvent.click(await screen.findByRole('option', { name: /GLM 5.3/ }))
 
-    expect(screen.getByPlaceholderText('e.g., deepseek-flash[1m]')).toHaveValue(
-      'z-ai/glm-5.3',
-    )
+    // The dropdown collapsed, but the field holds the id and the
+    // model's context + text-only badges show under it.
+    expect(screen.queryByTestId('model-search-list')).not.toBeInTheDocument()
+    expect(field).toHaveValue('z-ai/glm-5.3')
+    const details = screen.getByTestId('model-details')
+    expect(details.textContent).toContain('1.0M')
+    expect(details.textContent).toContain('Text only')
+    // Auto-name + save carry the pick (id, window, display name).
     expect(screen.getByPlaceholderText('e.g., MiniMax')).toHaveValue(
       'OpenRouter - GLM 5.3',
     )
@@ -170,56 +196,50 @@ describe('ProfileModal live model picker', () => {
     expect(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe('1048576')
   })
 
-  it('keeps the picked model\'s details visible after the dropdown closes', async () => {
+  it('accepts a free-typed unknown id, with no badges', async () => {
     mockFetchRoutes({ openrouter: OPENROUTER_PRESET }, {
       openrouter: { ok: true, body: { models: SOURCE_MODELS } },
     })
     renderModal()
 
     fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter' }))
-    const search = await screen.findByPlaceholderText('Search models…')
-    fireEvent.focus(search)
-    fireEvent.change(search, { target: { value: 'glm' } })
-    fireEvent.click(await screen.findByRole('option', { name: /GLM 5.3/ }))
-
-    // The dropdown collapsed, but the model's context + text-only
-    // badges show under the id field — same badges as the rows had.
-    expect(screen.queryByTestId('model-search-list')).not.toBeInTheDocument()
-    const details = screen.getByTestId('model-details')
-    expect(details.textContent).toContain('1.0M')
-    expect(details.textContent).toContain('Text only')
-  })
-
-  it('shows a typed known id\'s details, and nothing for an unknown id', async () => {
-    mockFetchRoutes({ openrouter: OPENROUTER_PRESET }, {
-      openrouter: { ok: true, body: { models: SOURCE_MODELS } },
-    })
-    renderModal()
-
-    fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter' }))
-    await screen.findByPlaceholderText('Search models…')
-    // A hand-typed id from the live list gets its badges too.
-    const field = screen.getByPlaceholderText('e.g., deepseek-flash[1m]')
-    fireEvent.change(field, { target: { value: 'openai/gpt-5.2' } })
-    const details = screen.getByTestId('model-details')
-    expect(details.textContent).toContain('400K')
-    expect(details.textContent).toContain('Vision')
-    // An id the list doesn't know shows no details — never guess.
+    await screen.findByText(/Live from the provider's catalog/)
+    const field = modelField()
     fireEvent.change(field, { target: { value: 'unknown/model-x' } })
+    expect(field).toHaveValue('unknown/model-x')
     expect(screen.queryByTestId('model-details')).not.toBeInTheDocument()
   })
 
-  it('falls back to the static chips when the source list fails to load', async () => {
+  it('falls back to a plain free-text field with a hint when the load fails', async () => {
     mockFetchRoutes({ openrouter: OPENROUTER_PRESET }, {
       openrouter: { ok: false },
     })
     renderModal()
 
     fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter' }))
-    // Chips (the preset's own shortlist) still offer the default.
-    await screen.findByText('Claude Sonnet Latest')
-    expect(
-      await screen.findByText(/Couldn't load the live model list/),
-    ).toBeInTheDocument()
+    // No chips in the failed state either — the preset's static
+    // shortlist is backend data, not a UI fallback.
+    await screen.findByText(/Couldn't load the live model list/)
+    expect(screen.queryByText('Claude Sonnet Latest')).not.toBeInTheDocument()
+    const field = modelField()
+    fireEvent.change(field, { target: { value: 'z-ai/glm-5.3' } })
+    expect(field).toHaveValue('z-ai/glm-5.3')
+    // A failed load has no rows to offer: focusing opens no dropdown.
+    fireEvent.focus(field)
+    expect(screen.queryByTestId('model-search-list')).not.toBeInTheDocument()
+  })
+})
+
+describe('ProfileModal model field (static-list preset)', () => {
+  it('keeps the quick-fill chips and the plain model field', async () => {
+    mockFetchRoutes({ deepseek: DEEPSEEK_PRESET })
+    renderModal()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'DeepSeek' }))
+    // Chips + the plain text field; no combobox.
+    expect(await screen.findByText('V4 Pro')).toBeInTheDocument()
+    const field = screen.getByPlaceholderText('e.g., deepseek-flash[1m]')
+    expect(field).toHaveValue('deepseek-v4-pro')
+    expect(screen.queryByTestId('model-search-input')).not.toBeInTheDocument()
   })
 })

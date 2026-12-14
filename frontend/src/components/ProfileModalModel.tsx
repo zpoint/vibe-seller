@@ -1,23 +1,31 @@
 import { useTranslation } from 'react-i18next'
-import { ProfileModalModelSearch } from './ProfileModalModelSearch'
+import { ProfileModalModelCombobox } from './ProfileModalModelCombobox'
+import type { ModelListStatus } from './ProfileModalModelCombobox'
 import { ModelBadges } from './ModelBadges'
 import type { DynamicModel } from '../hooks/useModelSourceModels'
 import { effectiveWindowLabel } from './contextWindow'
 
 /** The Model field of the AI profile modal.
  *
- *  Always an editable text field; above it, one of two quick-fill
- *  layers — the live searchable picker when the preset serves a
- *  catalog (``model_source``), else the preset's quick-fill chips with
- *  context/vision badges. A preset that declares a source has three
- *  explicit picker states: LOADING (the dropdown control itself,
- *  disabled, same size and position — never the chips, which are the
- *  FAILED fallback), LOADED (the dropdown) and FAILED (chips + hint).
- *  Under the id field, the CURRENT model's context/vision badges show
- *  whenever its id is in the loaded live list — picked, typed or
- *  pasted — so the details survive choosing. Extracted from
- *  ProfileModal.tsx to keep that file under the 800-line limit (same
- *  reason ProfileModalPresets / Links / Advanced were extracted).
+ *  Two shapes, by preset:
+ *
+ *  - a preset that declares a ``model_source`` (a live catalog, e.g.
+ *    OpenRouter) gets ONE combobox — the model field itself. Typing
+ *    filters the live list in a dropdown, picking fills the field,
+ *    any free-typed id is accepted. Its three states: LOADING (the
+ *    same editable field; the dropdown shows a loading row), LOADED
+ *    (the filtered list) and FAILED (a plain free-text field with the
+ *    failed hint — never chips). Under the field, the CURRENT
+ *    model's context/vision badges show whenever its id is in the
+ *    loaded list — picked, typed or pasted — so the details survive
+ *    choosing.
+ *
+ *  - a preset with a short static list keeps the quick-fill chips
+ *    with context/vision badges above an editable text field.
+ *
+ *  Extracted from ProfileModal.tsx to keep that file under the
+ *  800-line limit (same reason ProfileModalPresets / Links /
+ *  Advanced were extracted).
  */
 
 export interface ChipModelOption {
@@ -27,12 +35,15 @@ export interface ChipModelOption {
   vision?: boolean
 }
 
+const MODEL_INPUT_ID = 'profile-model-input'
+
 export function ProfileModalModel({
   currentModel,
   onType,
   onPickChip,
   onPickDynamic,
   chipOptions,
+  dynamicSource,
   dynamicModels,
   dynamicFailed,
   dynamicLoading,
@@ -43,52 +54,70 @@ export function ProfileModalModel({
   onPickChip: (option: ChipModelOption) => void
   onPickDynamic: (model: DynamicModel) => void
   chipOptions: ChipModelOption[]
+  dynamicSource: boolean
   dynamicModels: DynamicModel[] | null
   dynamicFailed: boolean
   dynamicLoading: boolean
   maxContextValue: string
 }) {
   const { t } = useTranslation()
-  const dynamicReady = dynamicModels !== null && dynamicModels.length > 0
   // The current model's live-catalog entry — matched by id, so it
   // covers picked, typed and pasted ids alike. Not in the list (or
   // the list hasn't loaded/failed)? No details — never guess.
   const currentDetails =
     dynamicModels?.find((m) => m.id === currentModel) ?? null
 
+  if (dynamicSource) {
+    const status: ModelListStatus = dynamicLoading
+      ? 'loading'
+      : dynamicFailed
+        ? 'failed'
+        : 'ready'
+    return (
+      <div>
+        <label
+          htmlFor={MODEL_INPUT_ID}
+          className="block text-sm font-medium text-gray-700 mb-1"
+        >
+          {t('profiles.model')}
+        </label>
+        <ProfileModalModelCombobox
+          value={currentModel}
+          onChange={onType}
+          models={dynamicModels ?? []}
+          status={status}
+          onPick={onPickDynamic}
+          inputId={MODEL_INPUT_ID}
+        />
+        {currentDetails && (
+          <div
+            className="flex items-center gap-1.5 mt-1"
+            data-testid="model-details"
+          >
+            <ModelBadges model={currentDetails} />
+          </div>
+        )}
+        <p
+          className={`text-xs mt-1 ${
+            status === 'failed' ? 'text-amber-600' : 'text-gray-500'
+          }`}
+        >
+          {status === 'loading'
+            ? t('profiles.modelSearchLoading')
+            : status === 'failed'
+              ? t('profiles.modelSearchFailed')
+              : t('profiles.modelSearchHint')}
+        </p>
+      </div>
+    )
+  }
+
   return (
     <div>
       <label className="block text-sm font-medium text-gray-700 mb-1">
         {t('profiles.model')}
       </label>
-      {dynamicLoading && (
-        <div className="mb-2">
-          <ProfileModalModelSearch
-            models={[]}
-            value={currentModel}
-            onPick={onPickDynamic}
-            loading
-          />
-        </div>
-      )}
-      {dynamicReady && (
-        <div className="mb-2">
-          <ProfileModalModelSearch
-            models={dynamicModels!}
-            value={currentModel}
-            onPick={onPickDynamic}
-          />
-          <p className="text-xs text-gray-500 mt-1">
-            {t('profiles.modelSearchHint')}
-          </p>
-        </div>
-      )}
-      {dynamicFailed && (
-        <p className="text-xs text-amber-600 mb-2">
-          {t('profiles.modelSearchFailed')}
-        </p>
-      )}
-      {chipOptions.length > 0 && !dynamicReady && !dynamicLoading && (
+      {chipOptions.length > 0 && (
         <div className="flex flex-wrap gap-2 mb-2">
           {chipOptions.map((m) => {
             const active = currentModel === m.id
@@ -116,7 +145,9 @@ export function ProfileModalModel({
                         title={t('profiles.contextBadgeTitle')}
                         data-testid={`context-badge-${m.id}`}
                         className={`text-[10px] px-1 rounded ${
-                          active ? 'bg-indigo-500' : 'bg-gray-200 text-gray-600'
+                          active
+                            ? 'bg-indigo-500'
+                            : 'bg-gray-200 text-gray-600'
                         }`}
                       >
                         {win}
@@ -149,7 +180,7 @@ export function ProfileModalModel({
           })}
         </div>
       )}
-      {chipOptions.length > 0 && !dynamicReady && !dynamicLoading && (
+      {chipOptions.length > 0 && (
         <p className="text-xs text-gray-500 mb-2">
           {t('profiles.contextBadgeHint')}
         </p>
@@ -161,14 +192,6 @@ export function ProfileModalModel({
         className="w-full px-3 py-2 border rounded-lg text-sm font-mono focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
         placeholder={t('profiles.modelPlaceholder')}
       />
-      {currentDetails && (
-        <div
-          className="flex items-center gap-1.5 mt-1"
-          data-testid="model-details"
-        >
-          <ModelBadges model={currentDetails} />
-        </div>
-      )}
     </div>
   )
 }
