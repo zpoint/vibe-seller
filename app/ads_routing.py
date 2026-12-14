@@ -17,6 +17,15 @@ honest answer there is "both", but it is also a reason to prefer
 store-scoped sub-tasks: with both present, the union of their exit gates
 applies, and the browser skill's gates ask an API-path result to prove it
 read a page it never opened.
+
+A task with no store (a fanout planner, an all-stores orchestrator) gets
+"both" on purpose whenever any store is bound: it writes instructions
+for bound stores and unbound ones alike, so it may READ either skill
+(:func:`storeless_exclusions`) — while the calls themselves stay with
+each store's own task, refused at call level in every mode
+(:func:`is_storeless` feeds the guard in ``app.ai.tool_call_guards``).
+With no store bound there is nothing API-shaped to write, and the API
+skill stays out as before.
 """
 
 from __future__ import annotations
@@ -35,9 +44,9 @@ API_SKILL = 'amazon-ads-api'
 #: task id -> skills routed away from it, recorded as its workspace is
 #: prepared. Keyed by task so a retried session keeps the routing.
 _excluded: dict[str, frozenset[str]] = {}
-#: Tasks with no store: planners and orchestrators. They are refused the
-#: API skill for a different reason than an unbound store, and must be
-#: told that reason (see ``refusal``).
+#: Tasks with no store: planners and orchestrators. Their ads CALLS are
+#: refused at call level in every mode (``tool_call_guards``); what they
+#: may read is decided by :func:`storeless_exclusions`.
 _storeless: set[str] = set()
 
 
@@ -49,6 +58,16 @@ def remember(
         _storeless.discard(task_id)
     else:
         _storeless.add(task_id)
+
+
+def is_storeless(task_id: str | None) -> bool:
+    """Whether *task_id* is a no-store task (planner or orchestrator).
+
+    The call-level ads guards key off this: such a task writes WHAT every
+    store should get, and the data itself belongs to each store's own
+    task.
+    """
+    return (task_id or '') in _storeless
 
 
 def excluded(task_id: str | None) -> frozenset[str]:
@@ -144,22 +163,20 @@ def refusal(skill: str, *, storeless: bool = False) -> str:
 
 
 def skills_to_exclude(authorized_flags: Iterable[bool]) -> set[str]:
-    """Skill directories to leave out of a task workspace.
+    """Skill directories to leave out of a STORE task's workspace.
 
     Args:
         authorized_flags: one flag per Amazon store the task covers —
-            True when that store is bound to an ads service. Empty for a
-            task with no store.
+            True when that store is bound to an ads service.
 
     Returns:
-        Skill directory names to omit.
+        Skill directory names to omit. An empty input (a task that
+        covers no store) falls back to the API skill staying out — the
+        no-store decision itself lives in :func:`storeless_exclusions`.
     """
     flags = list(authorized_flags)
 
     if not flags:
-        # No store means no binding to use the API skill with. The
-        # browser skill stays: a no-store task still has the store-less
-        # web browser for neutral public work.
         return {API_SKILL}
 
     if all(flags):
@@ -170,6 +187,23 @@ def skills_to_exclude(authorized_flags: Iterable[bool]) -> set[str]:
     # Mixed. Both are needed and neither can be dropped without leaving
     # some store in the task unable to work.
     return set()
+
+
+def storeless_exclusions(any_bound: bool) -> set[str]:
+    """Skill directories to leave out of a NO-STORE task's workspace.
+
+    A planner or an orchestrator writes for every store, bound ones
+    included: with any store bound it may read BOTH skills, so it can
+    write the API path for the bound stores and the console path for
+    the rest without reconstructing either from indirect sources
+    (observed: a release-run planner, refused the skill, spent ten
+    minutes rebuilding the contract from mechanics docs and git
+    objects). What it may not do is CALL — that is refused at call
+    level in every mode, so handing it the definitions does not hand it
+    the data. With no store bound there is no API path to write for,
+    and the API skill stays out as before.
+    """
+    return set() if any_bound else {API_SKILL}
 
 
 # ── What a task is told ─────────────────────────────────────────────
@@ -205,7 +239,11 @@ ORCHESTRATOR_NOTE = (
     'path. The API refuses every other store; those work advertising the '
     "way they always have. Each store's own task is told whether it is "
     'authorized, so a plan or sub-task for ad work says WHAT to get (e.g. '
-    'spend and ad sales for the last 30 days) and leaves HOW to the store.'
+    'spend and ad sales for the last 30 days) and leaves HOW to the store. '
+    f'To write that accurately you may READ the `{API_SKILL}` skill (the '
+    'API paths and parameters) — but never call `vibe_seller_ads_call` '
+    'from this task: with no store of its own it is refused, and the '
+    "data belongs to each store's task."
 )
 
 

@@ -353,8 +353,12 @@ first read, `sync_bundle` and `remove` after that) is what makes one
 header cost no database read.
 
 Each task sees one ads skill: `amazon-ads-api` for a store authorized on
-the service, `amazon-ads` (browser) for any other store or no store, both
-for a task spanning both. Claude Code discovers skills up to the git
+the service, `amazon-ads` (browser) for any other store, both
+for a task spanning both. A task with no store — a schedule's planner,
+an all-stores orchestrator — also gets both while any store is bound:
+it writes instructions for bound stores and unbound ones alike, so it
+may read either skill, while none is bound it gets the browser skill
+only, as before. Claude Code discovers skills up to the git
 root, so each task folder is made its own git repo
 (`_make_skill_root`) and gets only its routed skills; `CLAUDE.md` is
 still read from parents. A routed-away skill is also refused at load time
@@ -373,6 +377,13 @@ orchestrator — sees each store labelled `ads: API` or `ads: not
 authorized`. This matters for a fanout: its plan is written once and
 handed verbatim to every store. Until a store is authorized none of
 this is said.
+
+A no-store task may read the skills but never call: every
+`vibe_seller_ads_call` (and `vibe_seller_declare_ad_task`) it attempts
+is refused by the PreToolUse hook in every mode
+(`storeless_ads_deny` in `app/ai/tool_call_guards.py`) — the data
+belongs to each store's own task, and in auto mode the server would
+otherwise resolve whatever store a storeless call names.
 
 An unauthorized store hears a fact, never a skill name: it may sell on
 noon or on nothing recorded, and telling it to use the Amazon browser

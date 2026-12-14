@@ -7,6 +7,8 @@ import json
 import logging
 import shutil
 
+from sqlalchemy import select
+
 from app import ads_routing, task_owners
 from app.ai.base import AIAgentBackend
 from app.ai.claude_backend import AgentSession
@@ -783,14 +785,22 @@ async def _ads_skill_exclusions(task_id: str, no_store: bool) -> set[str]:
     When the store's binding cannot be read, the task gets the browser
     skill only — the path every store had before an ads service existed.
     Handing it both would leave the choice of path to the agent.
+
+    A task with no store may read BOTH skills while any store is bound
+    (it writes for bound stores and unbound ones alike); its calls are
+    refused elsewhere, at call level.
     """
-    if no_store:
-        return ads_routing.skills_to_exclude([])
     try:
         async with async_session() as db:
+            if no_store:
+                return ads_routing.storeless_exclusions(
+                    await _any_store_bound(db)
+                )
             task = await db.get(Task, task_id)
             if task is None or not task.store_id:
-                return ads_routing.skills_to_exclude([])
+                return ads_routing.storeless_exclusions(
+                    await _any_store_bound(db)
+                )
             store = await db.get(Store, task.store_id)
             if store is None:
                 return ads_routing.skills_to_exclude([False])
@@ -798,3 +808,16 @@ async def _ads_skill_exclusions(task_id: str, no_store: bool) -> set[str]:
     except Exception:
         logger.exception('ads skill routing failed for task %s', task_id)
         return ads_routing.skills_to_exclude([False])
+
+
+async def _any_store_bound(db) -> bool:
+    """Whether any store is authorized with the ads service.
+
+    The no-store routing's one question: is there an API path to write
+    instructions for? An unreadable answer reads as "no" — the safe
+    direction is the API skill staying out.
+    """
+    found = await db.execute(
+        select(Store.id).where(Store.ads_authorized.is_(True)).limit(1)
+    )
+    return found.first() is not None
