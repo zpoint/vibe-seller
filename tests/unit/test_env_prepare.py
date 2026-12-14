@@ -212,8 +212,9 @@ async def test_every_download_child_uses_checked_proxy_env(
     """No download child may inherit the server env: its env ALWAYS
     comes from the shared decision — the quickest index and the proxy
     decided for it (``download_sources.pypi_install_env`` →
-    ``system_proxy.checked_download_env``), asking about the index the
-    install actually uses. Sources off = the official index alone, so
+    ``system_proxy.checked_download_env``), asking about the index and
+    file host the install actually uses. Sources off = the official
+    index alone, so
     the ranking probes nothing; the proxy probe is pinned below.
     Negative control: on origin/main the uv-venv spawn passed no env
     at all (see test_workspace/test_venv_bootstrap.py)."""
@@ -241,7 +242,10 @@ async def test_every_download_child_uses_checked_proxy_env(
     # proxy it carries is the one the decision probed for the index.
     assert seen['env'] is not None
     assert seen['env'].get('HTTPS_PROXY') == 'http://127.0.0.1:7890'
-    assert asked == [system_proxy.PYPI], asked
+    assert asked == [
+        system_proxy.PYPI,
+        'https://files.pythonhosted.org/',
+    ], asked
 
 
 # ── the no-progress guard ────────────────────────────────

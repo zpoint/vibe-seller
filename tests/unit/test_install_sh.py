@@ -868,6 +868,64 @@ def test_proxy_detection_can_be_switched_off(tmp_path):
     assert calls == '', calls
 
 
+# Emulates the -w contract _proxy_alive reads: "<code> <size> <speed>".
+# A proxy that answers but moved a substantial read at a crawl.
+_FAKE_PROXY_CURL_SLOW = """#!/bin/bash
+echo "curl $*" >> "$FAKE_LOG"
+if [ "$FAKE_PROXY_ALIVE" = 1 ]; then printf '200 131072 7000'; exit 0; fi
+printf '000 0 0'; exit 7
+"""
+
+# A small page that answers at once — its speed says nothing about
+# throughput, so it must not be judged by the floor.
+_FAKE_PROXY_CURL_SMALL = """#!/bin/bash
+echo "curl $*" >> "$FAKE_LOG"
+if [ "$FAKE_PROXY_ALIVE" = 1 ]; then printf '200 2048 999999'; exit 0; fi
+printf '000 0 0'; exit 7
+"""
+
+
+def _proxy_run_with_curl(tmp_path, scutil, curl_body, alive=True):
+    log = tmp_path / 'calls.log'
+    log.write_text('', encoding='utf-8')
+    result = _run_sourced(
+        tmp_path,
+        f'setup_proxy; {_PRINT_PROXY_ENV}',
+        fakes=(('scutil', scutil), ('curl', curl_body)),
+        env={
+            'FAKE_LOG': str(log),
+            'FAKE_PROXY_ALIVE': '1' if alive else '0',
+        },
+    )
+    assert result.returncode == 0, result.stderr
+    return result
+
+
+@pytest.mark.unit
+def test_a_slow_proxy_is_rejected_like_a_dead_one(tmp_path):
+    """A proxy that answers but moves 7 KB/s is not a usable path for
+    an install that downloads hundreds of MB — the probe reads a
+    bounded block and rejects it as not answering, and the install
+    goes over the direct network."""
+    result = _proxy_run_with_curl(
+        tmp_path, _SCUTIL_HTTP_AND_SOCKS, _FAKE_PROXY_CURL_SLOW
+    )
+    assert 'https_proxy= HTTPS_PROXY=' in result.stdout, result
+    assert 'not answering' in result.stderr, result
+
+
+@pytest.mark.unit
+def test_a_small_fast_answer_still_counts_as_alive(tmp_path):
+    """A proxy whose probe page is small (an error page, a redirect)
+    answered at once is a working proxy — the speed floor only
+    judges substantial reads."""
+    result = _proxy_run_with_curl(
+        tmp_path, _SCUTIL_HTTP_AND_SOCKS, _FAKE_PROXY_CURL_SMALL
+    )
+    assert 'https_proxy=http://127.0.0.1:7890' in result.stdout, result
+    assert 'Using your system proxy' in result.stdout, result
+
+
 @pytest.mark.unit
 def test_print_path_never_probes_a_proxy(tmp_path):
     """--print-path is captured by start.sh; a probe would slow every
@@ -1311,6 +1369,82 @@ def test_no_index_answering_exports_nothing(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     assert 'IDX=[] PIP=[] PY=[]' in result.stdout, result.stdout + result.stderr
+
+
+_PRINT_SOURCES_PROXY_ENV = (
+    'echo "IDX=[${UV_DEFAULT_INDEX:-}] NP=[${no_proxy:-}] '
+    'NPU=[${NO_PROXY:-}] PP=[${https_proxy:-}]"'
+)
+
+
+@pytest.mark.unit
+def test_the_race_tries_direct_when_the_proxy_path_is_dead(tmp_path):
+    """The reported China case: a proxy is in effect (fine for its
+    other routes) but its route to every package index is dead. The
+    race must probe the indexes DIRECT as well — not only through the
+    exported proxy — pick the mirror it finds there, and hand uv both
+    halves of the decision: the index, and a no_proxy that routes the
+    installers around the proxy for it."""
+    mirror = FakeIndex(mode='ok').start()
+    try:
+        result = _run_sources(
+            tmp_path,
+            f'setup_package_sources; {_PRINT_SOURCES_PROXY_ENV}',
+            VIBE_PYPI_INDEXES=f'{dead_url()},{mirror.url}',
+            VIBE_PYTHON_BUILD_MIRRORS='http://127.0.0.1:9/a,http://127.0.0.1:9/b',
+            https_proxy='http://127.0.0.1:9',
+        )
+    finally:
+        mirror.stop()
+    assert result.returncode == 0, result.stderr
+    assert f'IDX=[{mirror.url}]' in result.stdout, result.stdout
+    host = mirror.url.split('//', 1)[1].split('/', 1)[0]
+    assert f'NP=[{host}]' in result.stdout, result.stdout
+    assert f'NPU=[{host}]' in result.stdout, result.stdout
+    # The proxy itself stays exported — everything else keeps it.
+    assert 'PP=[http://127.0.0.1:9]' in result.stdout, result.stdout
+
+
+@pytest.mark.unit
+def test_the_official_index_won_direct_and_bypasses_the_proxy(tmp_path):
+    """When the official index itself is quickest over the direct
+    network, no index var is exported (the tools' default) — but the
+    direct path must still be handed to uv and pip via no_proxy,
+    naming the official index's own host and its file host."""
+    official = FakeIndex(mode='ok').start()
+    slow = FakeIndex(mode='slow', rate=400 * 1024).start()
+    try:
+        result = _run_sources(
+            tmp_path,
+            f'setup_package_sources; {_PRINT_SOURCES_PROXY_ENV}',
+            VIBE_PYPI_INDEXES=f'{official.url},{slow.url}',
+            VIBE_PYTHON_BUILD_MIRRORS='http://127.0.0.1:9/a,http://127.0.0.1:9/b',
+            https_proxy='http://127.0.0.1:9',
+        )
+    finally:
+        official.stop()
+        slow.stop()
+    assert result.returncode == 0, result.stderr
+    assert 'IDX=[]' in result.stdout, result.stdout
+    host = official.url.split('//', 1)[1].split('/', 1)[0]
+    assert f'NP=[{host}]' in result.stdout, result.stdout
+
+
+@pytest.mark.unit
+def test_no_index_answering_says_so(tmp_path):
+    """Every candidate dead on every path: the tools' own default is
+    tried, and the user is told — not left wondering why nothing was
+    chosen."""
+    result = _run_sources(
+        tmp_path,
+        f'setup_package_sources; {_print_sources_env()}',
+        VIBE_PYPI_INDEXES=f'{dead_url()},{dead_url()}',
+        VIBE_PYTHON_BUILD_MIRRORS='http://127.0.0.1:9/a,http://127.0.0.1:9/b',
+        https_proxy='http://127.0.0.1:9',
+    )
+    assert result.returncode == 0, result.stderr
+    assert 'IDX=[] PIP=[] PY=[]' in result.stdout, result.stdout
+    assert 'No package index answered' in result.stderr, result.stderr
 
 
 # `curl -w '%{time_total}'` for the python-builds probe: the mirror

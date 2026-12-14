@@ -330,6 +330,37 @@ def test_pypi_orgs_file_host_is_named_too(monkeypatch):
     assert 'pypi.org' in env['NO_PROXY']
 
 
+def test_the_install_env_probes_the_file_host_too(monkeypatch):
+    """The proxy decision for an install from pypi.org must ask about
+    files.pythonhosted.org as well — a proxy that reaches the index
+    but not the host the wheels live on is no path for the install.
+    A mirror serves files itself: its own URL is the whole question."""
+    seen = []
+    monkeypatch.setattr(
+        system_proxy,
+        'checked_download_env',
+        lambda targets: seen.append(targets) or {},
+    )
+    ds.pypi_install_env(ds.PYPI)
+    assert seen == [(ds.PYPI, 'https://files.pythonhosted.org/')]
+    ds.pypi_install_env(ds.PYPI_MIRRORS[0])
+    assert seen[-1] == (ds.PYPI_MIRRORS[0],)
+
+
+def test_the_agent_decision_asks_about_the_file_host(monkeypatch):
+    """The OS-proxy decision behind the agent's NO_PROXY naming is
+    made against the file host too, not just the index."""
+    _fixed(monkeypatch, pypi=[ds.PYPI], npm=[ds.NPM], python=[ds.PYTHON_BUILDS])
+    seen = []
+    _os_proxy(
+        monkeypatch,
+        lambda targets: seen.append(targets)
+        or system_proxy.Decision({}, 'http://os:7890'),
+    )
+    ds.apply_agent_sources({})
+    assert 'https://files.pythonhosted.org/' in seen[0]
+
+
 def test_no_no_proxy_when_the_sources_take_the_proxy(monkeypatch):
     mirror = ds.PYPI_MIRRORS[0]
     _fixed(monkeypatch, pypi=[mirror], npm=[ds.NPMMIRROR])

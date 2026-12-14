@@ -348,8 +348,8 @@ def source_env(index: str | None = None) -> dict[str, str]:
 
 def pypi_install_env(index: str) -> dict[str, str]:
     """``env=`` for a uv/pip install from *index*: the whole process
-    env, the proxy decided for that host, and the source vars."""
-    env = system_proxy.checked_download_env((index,))
+    env, the proxy decided for its index AND file hosts, and sources."""
+    env = system_proxy.checked_download_env(_pypi_download_targets(index))
     env.update(source_env(index))
     return env
 
@@ -408,6 +408,14 @@ def _file_host_of(index: str) -> str | None:
     return None
 
 
+def _pypi_download_targets(index: str) -> tuple[str, ...]:
+    """Both hosts an install must reach: its index and its files."""
+    file_host = _file_host_of(index)
+    if file_host:
+        return (index, f'https://{file_host}/')
+    return (index,)
+
+
 def _keep_agent_installs_direct(
     env: dict[str, str], index: str | None, npm: str | None
 ) -> None:
@@ -421,7 +429,9 @@ def _keep_agent_installs_direct(
     if not system_proxy._platform_proxies():  # noqa: SLF001 — same pkg
         return  # nothing for an installer to pick up on its own
     off = os.environ.get('VIBE_SELLER_PROXY', '').lower() == 'off'
-    targets = [u for u in (index, npm) if u]
+    targets = list(_pypi_download_targets(index)) if index else []
+    if npm:
+        targets.append(npm)
     py_mirror = env.get('UV_PYTHON_INSTALL_MIRROR')
     if py_mirror:
         targets.append(f'{py_mirror.rstrip("/")}/{_PYTHON_PROBE_TAG}/')
@@ -432,10 +442,6 @@ def _keep_agent_installs_direct(
         if decision.proxy is not None:
             return  # the sources go through the proxy — nothing to bypass
     hosts = {urlsplit(u).hostname for u in targets if urlsplit(u).hostname}
-    if index:
-        file_host = _file_host_of(index)
-        if file_host:
-            hosts.add(file_host)
     for key in ('NO_PROXY', 'no_proxy'):
         current = [p for p in env.get(key, '').split(',') if p]
         env[key] = ','.join([*current, *(h for h in hosts if h not in current)])

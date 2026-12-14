@@ -18,6 +18,7 @@ import threading
 import pytest
 
 from app import system_proxy as sp
+from tests.fake_pypi_index import PIP_WHEEL, FakeIndex
 from tests.fixtures.tls import self_signed
 
 pytestmark = pytest.mark.unit
@@ -184,6 +185,10 @@ def test_direct_with_an_os_proxy_names_no_proxy(monkeypatch):
 def test_direct_with_no_os_proxy_adds_no_no_proxy(monkeypatch):
     """Nothing for a child to pick up on its own: the env is just the
     proxy vars stripped — the plain behaviour."""
+    # The assertion is about what the decision ADDS; a no_proxy the
+    # machine itself exports must not answer for it.
+    monkeypatch.delenv('no_proxy', raising=False)
+    monkeypatch.delenv('NO_PROXY', raising=False)
     monkeypatch.setenv('HTTPS_PROXY', 'http://127.0.0.1:1')
     monkeypatch.setattr(sp, '_platform_proxies', lambda: {})
     _decide(monkeypatch, lambda url, proxy: False)
@@ -322,6 +327,9 @@ class _Origin(BaseHTTPRequestHandler):
         self.send_response(type(self).status)
         self.end_headers()
 
+    # The probe GETs (it reads a body to measure throughput); the
+    # fixture answers every method with the configured status.
+    do_GET = do_HEAD
     # As a proxy for an https URL: the answer to the tunnel request.
     do_CONNECT = do_HEAD  # noqa: N815
 
@@ -448,6 +456,55 @@ def test_credentials_in_a_mirror_url_do_not_fail_the_probe(server):
     as a bad port; the host is what is asked."""
     url = server.url.replace('http://', 'http://me:t0ken@') + '/simple/'
     assert sp.reaches(url, None) is True
+
+
+# -- the probe judges throughput, not just answers ---------------------
+
+
+@pytest.fixture
+def index():
+    """A local fake PyPI index (``tests.fake_pypi_index``) whose padded
+    pip wheel is big enough that reading it measures throughput."""
+    idx = FakeIndex().start()
+    yield idx
+    idx.stop()
+
+
+def _wheel_url(index):
+    root = index.url.rsplit('/simple/', 1)[0]
+    return f'{root}/files/{PIP_WHEEL}'
+
+
+def test_a_crawling_path_is_not_reached(index, monkeypatch):
+    """The reported China case: a route that connects and answers but
+    carries bytes at a crawl (2 KB/s to PyPI behind a rule-based
+    proxy) is no path for an MB-scale download. The probe reads a
+    bounded block and counts it as not reached."""
+    slow = FakeIndex(mode='slow', rate=2 * 1024).start()
+    try:
+        # Shrink the probe so the crawl is proven in ~1 s, not 6.
+        monkeypatch.setattr(sp, 'PROBE_TIMEOUT_S', 1.0)
+        monkeypatch.setattr(sp, '_PROBE_CHUNK', 256)
+        monkeypatch.setattr(sp, '_PROBE_SMALL', 512)
+        monkeypatch.setattr(sp, '_PROBE_BLOCK', 4096)
+        assert sp._probe(_wheel_url(slow), None) is False
+    finally:
+        slow.stop()
+
+
+def test_a_quick_path_is_reached(index):
+    assert sp._probe(_wheel_url(index), None) is True
+
+
+def test_a_small_answer_is_taken_at_face_value(monkeypatch):
+    """A short page answered at once — an error page, a redirect — is
+    a working path; its speed measures round-trip, not throughput."""
+    slow = FakeIndex(mode='slow', rate=1 * 1024).start()
+    try:
+        monkeypatch.setattr(sp, 'PROBE_TIMEOUT_S', 3.0)
+        assert sp._probe(slow.url + 'pip/', None) is True
+    finally:
+        slow.stop()
 
 
 def test_only_http_proxy_exported_decides_nothing_for_https(monkeypatch):
