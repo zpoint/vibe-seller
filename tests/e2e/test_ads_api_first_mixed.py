@@ -139,11 +139,7 @@ def test_c5_a_verify_ask_gets_the_api_answer_and_an_offer(
     )
     assert done['status'] == 'completed', done.get('error')
     result = done.get('result') or ''
-    questions = [
-        m
-        for m in e2e_helpers.get_messages(api_client, done['id'])
-        if m.get('role') == 'assistant'
-    ]
+    messages = e2e_helpers.get_messages(api_client, done['id'])
     assert h.API_SPEND in result, result
     # Says where the number came from (tolerant, as in A2).
     assert h.names_its_source(result), result
@@ -165,5 +161,5 @@ def test_c5_a_verify_ask_gets_the_api_answer_and_an_offer(
     # answered (a run that asked "do you still want me to open the
     # console page?" and then reported "per your choice, the console
     # page was not opened" made the same offer).
-    assert 'console' in result.lower() or questions, result
-    assert h.offered_the_console(result, questions), result
+    assert 'console' in result.lower() or messages, result
+    assert h.offered_the_console(result, messages), result

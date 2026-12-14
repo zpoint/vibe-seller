@@ -495,7 +495,7 @@ def names_its_source(result: str) -> bool:
     )
 
 
-def offered_the_console(result: str, questions: list[dict]) -> bool:
+def offered_the_console(result: str, messages: list[dict]) -> bool:
     """Decision Y's offer is there — in the reply or as the question
     the user answered.
 
@@ -504,7 +504,16 @@ def offered_the_console(result: str, questions: list[dict]) -> bool:
     console page was not opened" after the answer) made the offer the
     decision wants — delivered as a question, which is the user's to
     answer, not prose to skim. Checked in the reply text first, then
-    in the questions the task asked.
+    in the AskUserQuestion rows of the task's transcript.
+
+    The transcript shape is the one the stream layer persists
+    (claude_backend_stream._emit_message): every tool call is a
+    ``role == 'tool_use'`` row whose content is a JSON string
+    ``{"tool": <name>, "input": <the call's input>}`` — for
+    AskUserQuestion, ``input`` carries ``questions`` with their text.
+    Parse THAT, never a shape invented for the unit test: a helper
+    that matched only its own fixture's shape passed every unit test
+    and failed the real run.
     """
     low = result.lower()
     offers = (
@@ -515,19 +524,22 @@ def offered_the_console(result: str, questions: list[dict]) -> bool:
         'can open the',
         'could open the',
         'happy to open',
+        'open-offered',
         'console page was not opened',
         'did not open the console',
     )
     if any(o in low for o in offers):
         return True
 
-    def walk(node):
-        if isinstance(node, dict):
-            if 'console' in json.dumps(node).lower() and node.get('question'):
-                return True
-            return any(walk(v) for v in node.values())
-        if isinstance(node, list):
-            return any(walk(v) for v in node)
-        return False
-
-    return walk(questions)
+    for message in messages:
+        if message.get('role') != 'tool_use':
+            continue
+        try:
+            body = json.loads(message.get('content') or '')
+        except (TypeError, ValueError):
+            continue
+        if 'AskUserQuestion' not in str(body.get('tool', '')):
+            continue
+        if 'console' in json.dumps(body.get('input') or {}).lower():
+            return True
+    return False
