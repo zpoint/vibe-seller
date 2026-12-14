@@ -8,6 +8,7 @@ store with two marketplaces reports one market's spend as another's.
 
 import pytest
 
+from app import ads_routing as routing
 from app.ads_client import AdsServiceError, resolve_store_key, store_keys
 from app.ads_routing import (
     API_SKILL,
@@ -15,7 +16,6 @@ from app.ads_routing import (
     skills_to_exclude,
     storeless_exclusions,
 )
-from app.ai import claude_backend_manager as manager
 
 pytestmark = pytest.mark.unit
 
@@ -109,8 +109,8 @@ class TestRoutingWhenTheStoreCannotBeRead:
         def broken_session():
             raise RuntimeError('database is locked')
 
-        monkeypatch.setattr(manager, 'async_session', broken_session)
-        excluded = await manager._ads_skill_exclusions('t-1', no_store=False)
+        monkeypatch.setattr(routing, 'async_session', broken_session)
+        excluded = await routing.task_exclusions('t-1', no_store=False)
         assert excluded == {API_SKILL}
 
 
@@ -140,22 +140,20 @@ class _Session:
         return _Row(self._bound)
 
 
-class TestStorelessRoutingInTheManager:
+class TestStorelessRoutingAtLaunch:
     """The launch-side question for a no-store task: is any store bound?"""
 
     async def test_a_bound_store_somewhere_reads_both(self, monkeypatch):
         monkeypatch.setattr(
-            manager, 'async_session', lambda: _Session(bound=True)
+            routing, 'async_session', lambda: _Session(bound=True)
         )
-        assert await manager._ads_skill_exclusions('t-2', no_store=True) == (
-            set()
-        )
+        assert await routing.task_exclusions('t-2', no_store=True) == set()
 
     async def test_no_bound_store_keeps_the_api_skill_out(self, monkeypatch):
         monkeypatch.setattr(
-            manager, 'async_session', lambda: _Session(bound=False)
+            routing, 'async_session', lambda: _Session(bound=False)
         )
-        assert await manager._ads_skill_exclusions('t-3', no_store=True) == {
+        assert await routing.task_exclusions('t-3', no_store=True) == {
             API_SKILL
         }
 
@@ -163,7 +161,7 @@ class TestStorelessRoutingInTheManager:
         def broken_session():
             raise RuntimeError('database is locked')
 
-        monkeypatch.setattr(manager, 'async_session', broken_session)
-        assert await manager._ads_skill_exclusions('t-4', no_store=True) == {
+        monkeypatch.setattr(routing, 'async_session', broken_session)
+        assert await routing.task_exclusions('t-4', no_store=True) == {
             API_SKILL
         }

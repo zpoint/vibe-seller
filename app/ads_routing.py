@@ -31,9 +31,17 @@ skill stays out as before.
 from __future__ import annotations
 
 from collections.abc import Iterable
+import logging
 import re
 
+from sqlalchemy import select
+
 from app.ai.shell_patterns import COMMAND_PREFIX
+from app.database import async_session
+from app.models.store import Store
+from app.models.task import Task
+
+logger = logging.getLogger(__name__)
 
 #: The browser skill, for stores with no ads service binding.
 BROWSER_SKILL = 'amazon-ads'
@@ -204,6 +212,53 @@ def storeless_exclusions(any_bound: bool) -> set[str]:
     and the API skill stays out as before.
     """
     return set() if any_bound else {API_SKILL}
+
+
+# ── The launch-time question ────────────────────────────────────────
+#
+# Everything above is a decision on facts; this is where the facts are
+# read. It lives with the decisions it feeds so the routing contract
+# has one home, and it is what a task's workspace preparation calls
+# (app/ai/claude_backend_manager.py — kept out of there by the module
+# line limit, and out of the pure functions above by its database use).
+
+
+async def task_exclusions(task_id: str, no_store: bool) -> set[str]:
+    """Skill dirs to leave out of *task_id*'s workspace, from the DB.
+
+    A store task is routed by its store's binding; a task with no store
+    (or one whose row cannot be read) by whether ANY store is bound.
+    When nothing can be read, the task gets the browser skill only —
+    the path every store had before an ads service existed, and for a
+    no-store task the safe direction: the API skill stays out.
+    """
+    try:
+        async with async_session() as db:
+            if no_store:
+                return storeless_exclusions(await _any_store_bound(db))
+            task = await db.get(Task, task_id)
+            if task is None or not task.store_id:
+                return storeless_exclusions(await _any_store_bound(db))
+            store = await db.get(Store, task.store_id)
+            if store is None:
+                return skills_to_exclude([False])
+            return skills_to_exclude([bool(store.ads_authorized)])
+    except Exception:
+        logger.exception('ads skill routing failed for task %s', task_id)
+        return skills_to_exclude([False])
+
+
+async def _any_store_bound(db) -> bool:
+    """Whether any store is authorized with the ads service.
+
+    The no-store routing's one question: is there an API path to write
+    instructions for? An unreadable answer reads as "no" — the safe
+    direction is the API skill staying out.
+    """
+    found = await db.execute(
+        select(Store.id).where(Store.ads_authorized.is_(True)).limit(1)
+    )
+    return found.first() is not None
 
 
 # ── What a task is told ─────────────────────────────────────────────
