@@ -1,17 +1,82 @@
 #!/usr/bin/env python3
 """
-Documentation Review Script - Uses GLM API (Anthropic-compatible) to review PR docs.
+Documentation Review Script - drives Claude Code headless to review PR docs.
 Posts line-by-line comments using GitHub's Pull Request Reviews API.
+
+Until 2026-12-14 the model was GLM, called through the Anthropic SDK
+with the repo's doc files inlined into one prompt (each cut at 8k
+characters) and a max_tokens budget that had to cover GLM's thinking
+as well as its answer. The review now runs as ONE headless
+``claude -p`` call with ``Read``/``Grep``/``Glob`` as its only tools:
+Claude Code reads the doc files itself, whole, so the 8k truncation
+(and the thinking-budget arithmetic) is gone with the SDK call.
+
+The job's shape follows the repo's own ``ai-integration.yml``: the
+pinned claude CLI (``scripts/resolve_bundle_pins.py`` over the
+``BUNDLE_CLAUDE_VERSION`` variable) and the provider-slot pattern for
+credentials — the ``DOC_REVIEW_PROVIDERS`` variable names provider
+presets, ``scripts/llm_provider_env.sh`` maps the job's
+``LLM_SLOTn_*`` secrets onto provider-named variables, and this
+script maps the FIRST named provider onto Claude Code's own
+``ANTHROPIC_*`` environment. No provider name exists in the workflow
+YAML.
+
+The PR head is data, never code: CI checks out the default branch (the
+trusted script) beside the PR head and passes the latter as ``--root``.
+The claude process is confined so a PR cannot reach the job's secrets
+even through Claude Code's own configuration surface: it runs
+``--restricted`` (ignores user, project and local settings — a
+PR-planted ``.claude/settings.json`` with hooks loads nothing), with
+``--strict-mcp-config`` over an empty MCP config, ``--allowedTools
+"Read Grep Glob"`` (no tool that runs code), a working directory that
+is an empty scratch dir with the PR checkout reachable only through
+``--add-dir`` (no ``CLAUDE.md`` of the PR loads as project memory),
+and a fresh ``CLAUDE_CONFIG_DIR`` (no user config, no stored login —
+the provider credentials arrive through the environment only).
+
+What survived the model change, because it was never about the model:
+
+- a comment is posted only on a line the diff actually shows on its
+  RIGHT side (``review_comments``): GitHub refuses a whole review
+  (422) when one comment points outside the diff, and the old
+  position-counted comments landed a line low;
+- a 406 from the diff API (a diff too large to generate) skips the
+  review instead of failing it;
+- the answer is parsed defensively (fenced JSON, embedded JSON,
+  meta-commentary stripped) and a failed call is retried once, then
+  raised — the job's semantics are unchanged.
+
+Environment: ``DOC_REVIEW_PROVIDERS`` plus the provider's
+``{NAME}_API_KEY`` / ``{NAME}_BASE_URL`` / ``{NAME}_MODEL``
+``--root PATH`` reviews another checkout (CI: the script runs from the
+default branch, the pull request is data it reads). ``--diff PATH``
+reviews a diff from a file instead of the GitHub API (with
+``GITHUB_TOKEN`` / ``PR_NUMBER`` unset, nothing is posted).
 """
 
+import argparse
 from dataclasses import dataclass
 import json
 import os
+from pathlib import Path
 import re
-import traceback
+import shlex
+import shutil
+import subprocess
+import tempfile
 
-from anthropic import Anthropic
 import requests
+
+ROOT = Path(__file__).resolve().parents[2]
+
+#: The repository variable (through the job's env) that names the
+#: provider presets — the same value ``scripts/llm_provider_env.sh``
+#: resolves. The review runs on the first named provider.
+PROVIDERS_ENV = 'DOC_REVIEW_PROVIDERS'
+
+#: One claude call, bounded: the job's ``timeout-minutes`` must stay
+#: above this plus checkout, the CLI install and the review post.
+CLAUDE_TIMEOUT_SECONDS = 600
 
 
 @dataclass
@@ -134,10 +199,12 @@ def build_line_to_position_map(
 SYSTEM_PROMPT = """\
 You review PRs for missing or stale documentation. Respond ONLY with JSON.
 
-IMPORTANT: You will be given the PR diff AND the current contents \
-of existing doc files. Do NOT claim a file is missing if its \
-contents are provided below. Only flag genuinely missing sections \
-within files that are part of the diff.
+You are given the PR diff. The repository at the diff's head is \
+checked out at the path the user message names; read the doc files \
+yourself, whole, with your read-only tools (Read, Grep, Glob) before \
+judging them. Do NOT claim a file is missing if you can read it \
+there. Only flag genuinely missing sections within files that are \
+part of the diff.
 
 ## Documentation Structure
 
@@ -175,8 +242,8 @@ new function, changed behavior), check that the RELEVANT \
 docs/ file is updated (not just CLAUDE.md or README.md).
 2. If a PR adds a new API endpoint, flag if docs/api.md is not \
 updated.
-3. If a PR changes task status flow, flag if docs/tasks.md is \
-not updated.
+3. If a PR changes task status flow, flag if docs/tasks.md is not \
+updated.
 4. CLAUDE.md should NOT grow beyond 300 lines. If a PR adds \
 subsystem details to CLAUDE.md, suggest moving to docs/.
 5. Skip: self-documenting code, minor refactors, internal helpers. \
@@ -197,47 +264,15 @@ JSON format:
 The "summary" field MUST be GitHub-flavored markdown with clear \
 sections. Use ### headings and bullet points. Structure it as:
 1. **What changed** — 2-4 bullets summarizing the doc-relevant \
-   changes in this PR.
+changes in this PR.
 2. **Verdict** — one sentence: docs are adequate, or list what \
-   is missing/stale.
+is missing/stale.
 
 Do NOT write a wall of text. Keep it scannable.
 
 Rules: line numbers from NEW file only. \
 Empty comments if docs are adequate. JSON only, no other text.
 """
-
-
-DOC_FILES = [
-    'README.md',
-    'CLAUDE.md',
-    'DESIGN.md',
-    'docs/tasks.md',
-    'docs/workspace.md',
-    'docs/api.md',
-    'docs/subsystems.md',
-    'docs/frontend.md',
-    'docs/backend.md',
-    'docs/testing.md',
-    'docs/browser.md',
-    'docs/events.md',
-]
-
-
-def get_existing_docs() -> str:
-    """Read existing doc files from the repo checkout."""
-    sections = []
-    for filename in DOC_FILES:
-        if os.path.isfile(filename):
-            with open(filename, encoding='utf-8') as f:
-                content = f.read()
-            # Truncate large files to avoid blowing up the prompt
-            if len(content) > 8000:
-                content = content[:8000] + '\n... (truncated)'
-            sections.append(f'=== {filename} (exists) ===\n{content}')
-        else:
-            sections.append(f'=== {filename} (does not exist) ===')
-    return '\n\n'.join(sections)
 
 
 def get_pr_diff(repo: str, pr_number: str, token: str) -> str:
@@ -265,67 +300,230 @@ def get_pr_diff(repo: str, pr_number: str, token: str) -> str:
     return response.text
 
 
-# Output budget for the review call. The reviewer model (GLM) thinks
-# before answering and its thinking is billed against max_tokens, so
-# the budget must cover thinking AND the JSON answer. At 4096 a
-# docs-heavy PR spent ~3.9k tokens on thinking alone and the answer was
-# cut off ("no text block (stop_reason=max_tokens)") on every large PR.
-# Measured on a 1k-line docs PR: ~3.6k tokens total, so 16k leaves ~4x
-# headroom.
-OUTPUT_TOKEN_BUDGET = 16384
+def provider_env(env: dict[str, str]) -> dict[str, str]:
+    """Map the first named provider's slot variables onto Claude Code's
+    own ``ANTHROPIC_*`` environment.
+
+    ``DOC_REVIEW_PROVIDERS`` holds the same comma-separated preset ids
+    ``scripts/llm_provider_env.sh`` resolves; the job's export step has
+    already written that provider's ``{NAME}_API_KEY`` /
+    ``{NAME}_BASE_URL`` / ``{NAME}_MODEL`` into the environment. A
+    provider with a ``BASE_URL`` is a gateway — its key travels as
+    ``ANTHROPIC_AUTH_TOKEN`` (``Authorization: Bearer``, which the
+    Anthropic-compatible gateways take); without one it is first-party
+    Anthropic and travels as ``ANTHROPIC_API_KEY`` (``x-api-key``).
+    Variables already in the environment win, so a local run's own
+    ``ANTHROPIC_*`` is never overwritten; with the variable unset
+    nothing maps at all.
+    """
+    raw = env.get(PROVIDERS_ENV, '')
+    first = raw.split(',')[0].strip() if raw.strip() else ''
+    if not first:
+        return {}
+    if not re.fullmatch(r'[a-z][a-z0-9_]*', first):
+        raise SystemExit(
+            f'{PROVIDERS_ENV} names {first!r}, not a lowercase preset id'
+        )
+    upper = first.upper()
+    key = env.get(f'{upper}_API_KEY', '').strip()
+    base = env.get(f'{upper}_BASE_URL', '').strip()
+    model = env.get(f'{upper}_MODEL', '').strip()
+    mapped: dict[str, str] = {}
+    if key:
+        mapped['ANTHROPIC_AUTH_TOKEN' if base else 'ANTHROPIC_API_KEY'] = key
+    if base:
+        mapped['ANTHROPIC_BASE_URL'] = base
+    if model:
+        # A Claude Code suffix such as "[1m]" is not part of the API's
+        # name — a gateway rejects the suffixed id — so the model id
+        # travels bare.
+        mapped['ANTHROPIC_MODEL'] = re.sub(r'\[[^\]]*\]$', '', model)
+    return mapped
 
 
-def call_llm_api(
-    client: Anthropic, model: str, diff: str, existing_docs: str
-) -> dict:
-    """Call LLM API and return parsed JSON response."""
-    full_prompt = (
-        f'{SYSTEM_PROMPT}\n\n'
-        'Here are the current doc files in the repo:\n\n'
-        f'{existing_docs}\n\n'
-        'Review this PR diff for documentation completeness:\n\n'
-        f'```diff\n{diff[:24000]}\n```\n\n'
-        'Remember: Your response must be '
-        'ONLY valid JSON, no other text.'
+def claude_command(root: Path, scratch: Path, system_file: Path) -> list[str]:
+    """The headless claude invocation that reviews one checkout.
+
+    Every flag is confinement: ``--restricted`` ignores user, project
+    and local settings (a PR-planted settings file with hooks loads
+    nothing) and drops the code-running tools; ``--strict-mcp-config``
+    over an empty config means a PR-planted ``.mcp.json`` defines no
+    servers; ``--allowedTools`` leaves read-only tools only; the
+    working directory is an empty scratch dir with the checkout
+    reachable solely through ``--add-dir``, so no ``CLAUDE.md`` of the
+    PR loads as project memory. The settings file carries
+    ``disableAllHooks`` as well — belt and braces under ``--settings``,
+    which ``--restricted`` still honours.
+    """
+    binary = shutil.which('claude') or str(Path.home() / '.local/bin/claude')
+    empty_mcp = scratch / 'mcp.json'
+    empty_mcp.write_text('{"mcpServers": {}}\n', encoding='utf-8')
+    settings = scratch / 'settings.json'
+    settings.write_text('{"disableAllHooks": true}\n', encoding='utf-8')
+    return [
+        binary,
+        '-p',
+        '--output-format',
+        'json',
+        '--append-system-prompt-file',
+        str(system_file),
+        '--allowedTools',
+        'Read',
+        'Grep',
+        'Glob',
+        '--restricted',
+        '--strict-mcp-config',
+        '--mcp-config',
+        str(empty_mcp),
+        '--settings',
+        str(settings),
+        '--add-dir',
+        str(root),
+    ]
+
+
+def run_claude(prompt: str, root: Path) -> str:
+    """One headless claude call over the *root* checkout; its answer.
+
+    The subprocess runs from an empty scratch directory with a fresh
+    ``CLAUDE_CONFIG_DIR`` (no user config, no stored login — the
+    credentials arrive through the environment), confined by
+    :func:`claude_command`. ``--output-format json`` answers with one
+    JSON object whose ``result`` is the final message; a timeout, a
+    non-zero exit or an unparseable answer raises, and the caller
+    retries once, then fails the job as before.
+    """
+    scratch = Path(tempfile.mkdtemp(prefix='doc-review-'))
+    try:
+        system_file = scratch / 'system.txt'
+        system_file.write_text(SYSTEM_PROMPT, encoding='utf-8')
+        command = claude_command(root, scratch, system_file)
+        env = dict(os.environ)
+        for name, value in provider_env(env).items():
+            env.setdefault(name, value)
+        # A gateway provider serves one model; claude's background
+        # calls (titles, digests) would otherwise ask it for a claude
+        # model id it does not know.
+        if env.get('ANTHROPIC_MODEL'):
+            env.setdefault('ANTHROPIC_SMALL_FAST_MODEL', env['ANTHROPIC_MODEL'])
+        env['CLAUDE_CONFIG_DIR'] = str(scratch / 'claude-config')
+        (scratch / 'claude-config').mkdir()
+        (scratch / 'work').mkdir()
+        print(f'claude: {shlex.join(command)}')
+        try:
+            done = subprocess.run(
+                command,
+                input=prompt,
+                cwd=scratch / 'work',
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=CLAUDE_TIMEOUT_SECONDS,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError(
+                f'claude did not answer within {CLAUDE_TIMEOUT_SECONDS}s'
+            ) from exc
+        if done.returncode != 0:
+            raise RuntimeError(
+                f'claude exited {done.returncode}: '
+                f'{done.stderr.strip()[-500:] or done.stdout.strip()[-500:]}'
+            )
+        try:
+            answer = json.loads(done.stdout)
+        except ValueError as exc:
+            raise RuntimeError(
+                f'claude answered no JSON: {done.stdout[:300]!r}'
+            ) from exc
+        result = answer.get('result')
+        if not isinstance(result, str) or not result.strip():
+            raise RuntimeError(f'claude answer has no result: {answer!r}'[:500])
+        print(
+            f'claude: {answer.get("num_turns", "?")} turns, '
+            f'{len(result)} characters of answer'
+        )
+        return result
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+def review_prompt(diff: str) -> str:
+    """The one user message: the diff, and where the checkout is."""
+    return (
+        'Review the pull request below for documentation completeness.\n\n'
+        '```diff\n'
+        f'{diff}\n'
+        '```\n\n'
+        f'The repository at this diff’s head is checked out at:\n\n'
+        f'    {ROOT}\n\n'
+        'Read the doc files you need there with Read, Grep and Glob — '
+        'the root-level files and the docs/ deep-dives the rules name. '
+        'Respond ONLY with the JSON the rules define.\n'
     )
 
-    message = client.messages.create(
-        model=model,
-        max_tokens=OUTPUT_TOKEN_BUDGET,
-        messages=[
-            {
-                'role': 'user',
-                'content': full_prompt,
-            }
-        ],
-    )
 
-    # Handle different content block types
-    if not message.content:
-        raise RuntimeError(
-            f'LLM returned empty content '
-            f'(stop_reason={getattr(message, "stop_reason", "?")})'
-        )
-    # The answer is the TEXT blocks only. Thinking is the model's
-    # scratchpad: it echoes the prompt's JSON template and drafts prose,
-    # and parsing it as the answer is what made a well-formed review
-    # fail as "not valid JSON".
-    response_text = ''.join(
-        block.text
-        for block in message.content
-        if getattr(block, 'type', None) == 'text'
-    )
-    if getattr(message, 'stop_reason', None) == 'max_tokens':
-        raise RuntimeError(
-            f'LLM hit the {OUTPUT_TOKEN_BUDGET}-token output budget before '
-            'finishing its answer (thinking counts against it) — raise '
-            'OUTPUT_TOKEN_BUDGET rather than retrying at the same budget'
-        )
-    if not response_text.strip():
-        raise RuntimeError(
-            'LLM returned no text block '
-            f'(stop_reason={getattr(message, "stop_reason", "?")})'
-        )
+def _balanced_objects(text: str) -> list[str]:
+    """Every balanced ``{...}`` span of *text*, in order.
+
+    A depth walk that knows about strings, so a brace inside a JSON
+    string never opens or closes a span, and a nested object never
+    starts one of its own.
+    """
+    spans: list[str] = []
+    depth = 0
+    start: int | None = None
+    in_string = False
+    escaped = False
+    for index, char in enumerate(text):
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == '\\':
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+        if char == '"':
+            in_string = True
+        elif char == '{':
+            if depth == 0:
+                start = index
+            depth += 1
+        elif char == '}' and depth:
+            depth -= 1
+            if depth == 0 and start is not None:
+                spans.append(text[start : index + 1])
+    return spans
+
+
+def extract_json(text: str) -> dict:
+    """The answer's JSON object, wherever the model put it.
+
+    A model that narrates around its JSON — prose, a fenced block, an
+    example schema whose keys it did not quote — must not break the
+    parse. The whole text is tried first, then each fenced block, then
+    every balanced ``{...}`` span, last first: a narrating model emits
+    its answer at the end.
+    """
+    candidates = [text.strip()]
+    candidates += [
+        match.group(1).strip()
+        for match in re.finditer(r'```(?:json)?\s*(.*?)\s*```', text, re.S)
+    ]
+    candidates += _balanced_objects(text)
+    for candidate in reversed(candidates):
+        try:
+            parsed = json.loads(candidate)
+        except ValueError:
+            continue
+        if isinstance(parsed, dict):
+            return parsed
+    raise ValueError('no JSON object in the answer')
+
+
+def call_llm_api(diff: str) -> dict:
+    """Run the review with claude and return the parsed JSON response."""
+    response_text = run_claude(review_prompt(diff), ROOT)
 
     # Clean up meta-commentary that some models add
     meta_phrases = [
@@ -343,28 +541,7 @@ def call_llm_api(
 
     # Parse JSON response
     try:
-        # Try to extract JSON if wrapped in markdown code blocks
-        if '```json' in response_text:
-            json_match = re.search(
-                r'```json\s*(.*?)\s*```', response_text, re.DOTALL
-            )
-            if json_match:
-                response_text = json_match.group(1)
-        elif response_text.strip().startswith('```'):
-            json_match = re.search(
-                r'```\s*(.*?)\s*```', response_text, re.DOTALL
-            )
-            if json_match:
-                response_text = json_match.group(1)
-
-        # Look for JSON object pattern if still not valid
-        json_pattern = re.search(
-            r'\{[\s\S]*"summary"[\s\S]*"comments"[\s\S]*\}', response_text
-        )
-        if json_pattern:
-            response_text = json_pattern.group(0)
-
-        result = json.loads(response_text.strip())
+        result = extract_json(response_text)
 
         # Clean up the summary if it still has meta-commentary
         summary = result.get('summary', '')
@@ -489,25 +666,33 @@ def create_pr_review(
 
 
 def main():
-    # Get LLM configuration
-    llm_base_url = os.environ['GLM_BASE_URL']
-    llm_api_key = os.environ['GLM_API_KEY']
-    # GLM_MODEL may carry Claude Code's ``[1m]`` 1M-context tag (e.g.
-    # ``glm-5.3[1m]``). That tag is client-side only; Z.AI rejects the
-    # suffixed id with ``[1211] Unknown Model``, so send the bare id,
-    # as app/ai/profile_validation.py does.
-    llm_model = re.sub(
-        r'\[1m\]$', '', os.environ['GLM_MODEL'], flags=re.IGNORECASE
+    global ROOT
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        '--diff',
+        help="review this diff file instead of the GitHub API's",
     )
+    parser.add_argument(
+        '--root',
+        help="review this checkout instead of the script's own repository"
+        ' (CI: the script runs from the default branch, the pull request'
+        ' is data it reads)',
+    )
+    args = parser.parse_args()
+    if args.root:
+        ROOT = Path(args.root).resolve()
 
     # Get GitHub configuration
-    repo = os.environ['REPO']
-    pr_number = os.environ['PR_NUMBER']
-    token = os.environ['GITHUB_TOKEN']
-    commit_sha = os.environ['COMMIT_SHA']
+    repo = os.environ.get('REPO', '')
+    pr_number = os.environ.get('PR_NUMBER', '')
+    token = os.environ.get('GITHUB_TOKEN', '')
+    commit_sha = os.environ.get('COMMIT_SHA', '')
 
     # Get PR diff
-    diff = get_pr_diff(repo, pr_number, token)
+    if args.diff:
+        diff = Path(args.diff).read_text(encoding='utf-8')
+    else:
+        diff = get_pr_diff(repo, pr_number, token)
 
     if not diff.strip():
         print('No diff to review')
@@ -519,22 +704,12 @@ def main():
     line_map = build_line_to_position_map(files)
     print(f'Found {len(files)} files with {len(line_map)} mappable lines')
 
-    # Read existing doc files for context
-    existing_docs = get_existing_docs()
-    print(f'Loaded existing doc context ({len(existing_docs)} chars)')
-
-    # Call LLM API
-    client = Anthropic(
-        base_url=llm_base_url,
-        api_key=llm_api_key,
-        timeout=300.0,
-    )
-
+    # Call the model
     max_retries = 2
     review_data = None
     for attempt in range(1, max_retries + 1):
         try:
-            review_data = call_llm_api(client, llm_model, diff, existing_docs)
+            review_data = call_llm_api(diff)
             break
         except RuntimeError as e:
             print(f'Attempt {attempt}/{max_retries} failed: {e}')
@@ -542,10 +717,6 @@ def main():
                 print('ERROR: All retries exhausted.')
                 raise
             print('Retrying...')
-        except Exception as e:
-            print(f'ERROR: Failed to get review from LLM API: {e}')
-            traceback.print_exc()
-            raise
 
     # Extract review components
     summary = review_data.get('summary', 'No summary provided')
@@ -564,6 +735,14 @@ def main():
 
     # Validate and convert comments to GitHub format
     github_comments = review_comments(comments_data, line_map)
+
+    if not (repo and pr_number and token and commit_sha):
+        print(
+            'GITHUB_TOKEN / PR_NUMBER / REPO / COMMIT_SHA not all set — '
+            'not posting; the parsed review:'
+        )
+        print(json.dumps(review_data, indent=2, ensure_ascii=False))
+        return
 
     # Create the PR review with line-by-line comments
     create_pr_review(

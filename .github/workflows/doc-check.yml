@@ -28,6 +28,10 @@ jobs:
         contains(github.event.comment.body, '/doc-review')
       )
     runs-on: ubuntu-latest
+    # Above the script's own bound — one claude call shares the
+    # script's CLAUDE_TIMEOUT_SECONDS; checkout, the CLI install and
+    # the review post fit beside it.
+    timeout-minutes: 20
     permissions:
       contents: read
       pull-requests: write
@@ -36,20 +40,24 @@ jobs:
         id: pr
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO_FULL: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_PR: ${{ github.event.inputs.pr_number }}
+          ISSUE_PR: ${{ github.event.issue.number }}
+          PULL_PR: ${{ github.event.pull_request.number }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            PR_NUMBER="${{ github.event.inputs.pr_number }}"
-          elif [ "${{ github.event_name }}" = "issue_comment" ]; then
-            PR_NUMBER="${{ github.event.issue.number }}"
-          else
-            PR_NUMBER="${{ github.event.pull_request.number }}"
-          fi
-          PR_JSON=$(gh api repos/${{ github.repository }}/pulls/${PR_NUMBER})
+          case "$EVENT_NAME" in
+            workflow_dispatch) PR_NUMBER="$INPUT_PR" ;;
+            issue_comment) PR_NUMBER="$ISSUE_PR" ;;
+            *) PR_NUMBER="$PULL_PR" ;;
+          esac
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]] || { echo "not a PR number: '$PR_NUMBER'"; exit 1; }
+          PR_JSON=$(gh api "repos/$REPO_FULL/pulls/$PR_NUMBER")
           HEAD_SHA=$(echo "$PR_JSON" | jq -r '.head.sha')
           HEAD_REF=$(echo "$PR_JSON" | jq -r '.head.ref')
-          echo "number=${PR_NUMBER}" >> $GITHUB_OUTPUT
-          echo "sha=${HEAD_SHA}" >> $GITHUB_OUTPUT
-          echo "ref=${HEAD_REF}" >> $GITHUB_OUTPUT
+          echo "number=${PR_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "sha=${HEAD_SHA}" >> "$GITHUB_OUTPUT"
+          echo "ref=${HEAD_REF}" >> "$GITHUB_OUTPUT"
 
       - name: React to comment
         if: github.event_name == 'issue_comment'
@@ -59,10 +67,22 @@ jobs:
           gh api repos/${{ github.repository }}/issues/comments/${{ github.event.comment.id }}/reactions \
             -f content='eyes' --silent
 
-      - name: Checkout PR head
+      # The script runs from the default branch: these triggers can
+      # fire on a PR head, and a pull request must not get to run its
+      # own code with this job's token.
+      - name: Checkout default branch (the trusted script)
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: trusted
+
+      # The PR head is data the script reads (--root), never code it
+      # executes.
+      - name: Checkout PR head (the data)
         uses: actions/checkout@v6
         with:
           ref: ${{ steps.pr.outputs.ref }}
+          path: pr
           fetch-depth: 0
 
       - name: Setup Python
@@ -71,15 +91,85 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install anthropic requests httpx[socks]
+        run: pip install requests
 
-      - name: Run Doc Review with GLM
+      # The claude CLI the review drives: the same pinned install
+      # ai-integration.yml uses — the version the bundle-pins step
+      # resolved (BUNDLE_CLAUDE_VERSION variable, or the last stable
+      # release's bundle), never a hardcoded one — installed
+      # project-local under ~/.vibe-seller exactly like
+      # install.sh's install_claude(), and put on PATH for this job.
+      - name: Use the bundled claude / Playwright
+        id: bundle-pins
+        shell: bash
         env:
-          GLM_API_KEY: ${{ secrets.GLM_API_KEY }}
-          GLM_BASE_URL: ${{ secrets.GLM_BASE_URL }}
-          GLM_MODEL: ${{ secrets.GLM_MODEL }}
+          BUNDLE_CLAUDE_VERSION: ${{ vars.BUNDLE_CLAUDE_VERSION }}
+          BUNDLE_PLAYWRIGHT_VERSION: ${{ vars.BUNDLE_PLAYWRIGHT_VERSION }}
+          BUNDLE_FULL_UPGRADE: ${{ vars.BUNDLE_FULL_UPGRADE }}
+        run: uv run --no-project --python 3.11 python trusted/scripts/resolve_bundle_pins.py
+
+      - name: Install the bundled claude CLI
+        shell: bash
+        env:
+          CLAUDE_VERSION: ${{ steps.bundle-pins.outputs.claude }}
+        run: |
+          if [ -z "$CLAUDE_VERSION" ]; then
+            echo "::error::the bundle-pins step produced no claude version"
+            exit 1
+          fi
+          npm install --prefix "$HOME/.vibe-seller" --no-save \
+            "@anthropic-ai/claude-code@$CLAUDE_VERSION"
+          echo "$HOME/.vibe-seller/node_modules/.bin" >> "$GITHUB_PATH"
+
+      # Which LLM provider the review runs on is repository
+      # configuration, never code: the DOC_REVIEW_PROVIDERS variable
+      # names the presets, and these two steps carry exactly those
+      # providers' secrets through generic slots
+      # (scripts/llm_provider_env.sh is the single implementation; no
+      # provider name exists in YAML).
+      - name: Resolve the LLM provider from the repo variable
+        id: llm_providers
+        shell: bash
+        env:
+          DOC_REVIEW_PROVIDERS: ${{ vars.DOC_REVIEW_PROVIDERS }}
+        # An assignment (not ``echo "$( ... )"``, which would swallow
+        # the script's exit code): under the runner's ``bash -e`` a
+        # resolve failure — unset variable, malformed name — fails
+        # this step with its ``::error::``.
+        run: |
+          slots=$(bash trusted/scripts/llm_provider_env.sh resolve \
+            DOC_REVIEW_PROVIDERS "$DOC_REVIEW_PROVIDERS")
+          echo "slots=$slots" >> "$GITHUB_OUTPUT"
+
+      - name: Pass the named provider's secrets to the job
+        shell: bash
+        env:
+          DOC_REVIEW_PROVIDERS: ${{ vars.DOC_REVIEW_PROVIDERS }}
+          LLM_SLOT0_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[0])] }}
+          LLM_SLOT0_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[0])] }}
+          LLM_SLOT0_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[0])] }}
+          LLM_SLOT1_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[1])] }}
+          LLM_SLOT1_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[1])] }}
+          LLM_SLOT1_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[1])] }}
+          LLM_SLOT2_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[2])] }}
+          LLM_SLOT2_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[2])] }}
+          LLM_SLOT2_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[2])] }}
+          LLM_SLOT3_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[3])] }}
+          LLM_SLOT3_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[3])] }}
+          LLM_SLOT3_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[3])] }}
+          LLM_SLOT4_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[4])] }}
+          LLM_SLOT4_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[4])] }}
+          LLM_SLOT4_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[4])] }}
+          LLM_SLOT5_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[5])] }}
+          LLM_SLOT5_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[5])] }}
+          LLM_SLOT5_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[5])] }}
+        run: bash trusted/scripts/llm_provider_env.sh export "$DOC_REVIEW_PROVIDERS"
+
+      - name: Run Doc Review with claude
+        env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ steps.pr.outputs.number }}
           REPO: ${{ github.repository }}
           COMMIT_SHA: ${{ steps.pr.outputs.sha }}
-        run: python .github/scripts/doc_review.py
+          DOC_REVIEW_PROVIDERS: ${{ vars.DOC_REVIEW_PROVIDERS }}
+        run: python trusted/.github/scripts/doc_review.py --root pr

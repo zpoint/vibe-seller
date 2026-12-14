@@ -1,9 +1,10 @@
 """The LLM a workflow run uses comes from a variable, its secrets
 from generic slots — never a provider name in YAML.
 
-The provider an agent e2e / AI-integration run uses is repository
-configuration (``E2E_PROVIDER_MAP`` / ``E2E_SMOKE_PROVIDER`` /
-``AI_TEST_PROVIDERS``), changed in Settings without a code change.
+The provider an agent e2e / AI-integration / doc-review run uses is
+repository configuration (``E2E_PROVIDER_MAP`` / ``E2E_SMOKE_PROVIDER``
+/ ``AI_TEST_PROVIDERS`` / ``DOC_REVIEW_PROVIDERS``), changed in
+Settings without a code change.
 GitHub Actions expressions cannot split a comma-separated variable
 and a step's ``env`` cannot loop, so each consuming job resolves the
 distinct names once (``scripts/llm_provider_env.sh resolve`` → a
@@ -23,10 +24,10 @@ This test pins that design from the workflow files:
   dynamic lookups, and no pytest step with the provider env runs
   before the export.
 
-``doc-check.yml`` is excluded from the secrets check: the doc-review
-bot is an operator tool, not a test run, and still names its LLM in
-workflow config (a deliberate exception — variablizing it needs its
-own repo variable).
+``doc-check.yml`` used to be excluded: the doc-review bot named its
+LLM (GLM) in workflow config. Since 2026-12-14 it drives Claude Code
+headless through the same pinned install and the same
+``DOC_REVIEW_PROVIDERS`` variable, so the exclusion is gone.
 """
 
 from pathlib import Path
@@ -44,10 +45,13 @@ SCRIPT = REPO / 'scripts' / 'llm_provider_env.sh'
 
 RESOLVE_ID = 'llm_providers'
 FIELDS = ('API_KEY', 'BASE_URL', 'MODEL')
-# Workflows that may keep naming an LLM outside the test-provider
-# contract (see the module docstring).
-EXCLUDED = {'doc-check.yml'}
-PROVIDER_VARS = ('E2E_PROVIDER_MAP', 'E2E_SMOKE_PROVIDER', 'AI_TEST_PROVIDERS')
+EXCLUDED: set[str] = set()
+PROVIDER_VARS = (
+    'E2E_PROVIDER_MAP',
+    'E2E_SMOKE_PROVIDER',
+    'AI_TEST_PROVIDERS',
+    'DOC_REVIEW_PROVIDERS',
+)
 
 _LITERAL_SECRET = re.compile(
     r'secrets\.[A-Z][A-Z0-9_]*_(?:API_KEY|BASE_URL|MODEL)\b'
