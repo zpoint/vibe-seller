@@ -71,13 +71,28 @@ _check()   { command -v "$1" > /dev/null 2>&1; }
 # curl, uv, npm, git and Playwright do not — they read only the
 # *_proxy env vars. So the browser reaches GitHub while this script
 # stalls on its first download with no output. Read the OS setting,
-# check that the proxy actually answers, and only then export it for
-# every download below. A proxy that does not answer is ignored, and
-# the install goes over the direct network as before.
+# check that the proxy actually answers AND moves data at a usable
+# speed, and only then export it for every download below. A proxy
+# that fails either check is ignored, and the install goes over the
+# direct network as before.
+#
+# "Answers" alone is not enough: a proxy client can be up while the
+# network behind it is unusable, and every download below then dies
+# mid-transfer (seen in the wild: a Clash whose route to GitHub was
+# fine while its route to PyPI crawled at 2 KB/s). The probe reads a
+# bounded block through the proxy and judges it by how fast that
+# block moved. This catches a proxy that is slow for everything. A
+# proxy that is fast for some sites and dead for others — per-domain
+# routing, also Clash — cannot be caught by any single probe; the
+# package-source race below handles that by trying every index both
+# direct and through the proxy.
 #
 # Already-set *_proxy vars win (the user chose them). Opt out with
 # VIBE_SELLER_PROXY=off.
 PROXY_PROBE_URL="${VIBE_SELLER_PROXY_PROBE_URL:-https://github.com}"
+PROXY_PROBE_BYTES=$((256 * 1024))   # the bounded read that measures speed
+PROXY_PROBE_SMALL=$((64 * 1024))    # under this, an answer is just an answer
+PROXY_PROBE_MIN_BPS=$((16 * 1024))  # a usable proxy sustains at least this
 
 # Print the OS proxy as a URL, or nothing. macOS: `scutil --proxy`;
 # Linux desktops: GNOME's setting in manual mode.
@@ -121,16 +136,31 @@ _system_proxy() {
     return 0
 }
 
-# True when $1 relays a request to PROXY_PROBE_URL in time.
+# True when $1 relays PROBE_PROBE_URL in time at a usable speed.
+# curl prints its -w stats even when --max-time cuts the transfer, so
+# a cut-off read is judged by the bytes it managed. Any HTTP answer
+# proves a proxy is there; a small complete one (an error page) is
+# taken at face value — its speed measures round-trip, not
+# throughput. A substantial read, complete or cut off, must have
+# moved at PROXY_PROBE_MIN_BPS.
 _proxy_alive() {
-    local code
-    code="$(curl -sS -o /dev/null -x "$1" --connect-timeout 5 \
-        --max-time 15 -w '%{http_code}' "$PROXY_PROBE_URL" \
-        2>/dev/null)" || code=000
-    [[ "$code" != 000 ]]
+    local out code size speed
+    out="$(curl -sS -o /dev/null -x "$1" --noproxy '' --connect-timeout 5 \
+        --max-time 15 -r "0-$((PROXY_PROBE_BYTES - 1))" \
+        -w '%{http_code} %{size_download} %{speed_download}' \
+        "$PROXY_PROBE_URL" 2>/dev/null)" || true
+    read -r code size speed <<<"$out" || true
+    [[ "$code" != 000 && -n "$code" ]] || return 1
+    awk -v sz="${size:-0}" -v sp="${speed:-0}" \
+        -v small="$PROXY_PROBE_SMALL" -v min="$PROXY_PROBE_MIN_BPS" \
+        'BEGIN { exit !(sz < small || sp >= min) }'
 }
 
 setup_proxy() {
+    # What _active_proxy reads back: the proxy this script's downloads
+    # take, if any. Set in every branch so an unset value always means
+    # "setup_proxy did not run".
+    VIBE_PROXY_URL=''
     if [[ "${VIBE_SELLER_PROXY:-}" == off ]]; then
         # Same rule as the app's system_proxy: children that read the
         # OS proxy themselves (uv, pip) must go direct too.
@@ -140,6 +170,7 @@ setup_proxy() {
     local env_proxy="${https_proxy:-${HTTPS_PROXY:-${all_proxy:-${ALL_PROXY:-}}}}"
     if [[ -n "$env_proxy" ]]; then
         _info "Using the proxy from your environment: $env_proxy"
+        VIBE_PROXY_URL="$env_proxy"
         return 0
     fi
     _check curl || return 0
@@ -147,9 +178,10 @@ setup_proxy() {
     proxy="$(_system_proxy)"
     [[ -n "$proxy" ]] || return 0
     if ! _proxy_alive "$proxy"; then
-        _warn "System proxy $proxy is not answering — downloading over the direct network"
+        _warn "System proxy $proxy is not answering or too slow — downloading over the direct network"
         return 0
     fi
+    VIBE_PROXY_URL="$proxy"
     export https_proxy="$proxy" HTTPS_PROXY="$proxy"
     export http_proxy="$proxy" HTTP_PROXY="$proxy"
     export all_proxy="$proxy" ALL_PROXY="$proxy"
@@ -159,17 +191,47 @@ setup_proxy() {
     _success "Using your system proxy for downloads: $proxy"
 }
 
+# The proxy the script's downloads take, if any: what setup_proxy
+# decided, or — for a caller that runs without it (the test suite
+# sources this file function by function) — the environment's own.
+# Empty when the switch is off or none was found.
+_active_proxy() {
+    if [[ "${VIBE_SELLER_PROXY:-}" == off ]]; then
+        return 0
+    fi
+    printf '%s' "${VIBE_PROXY_URL:-${https_proxy:-${HTTPS_PROXY:-${all_proxy:-${ALL_PROXY:-}}}}}"
+}
+
+# The host of a URL: scheme and any credentials off, path off.
+_host_of() {
+    local h="${1#*://}"
+    h="${h%%/*}"
+    printf '%s' "${h##*@}"
+}
+
 # -- Package sources: official or mirror, whichever is quicker --------
-# setup_proxy decides the network PATH (proxy or direct); this decides
-# the SOURCE. From mainland China pypi.org's file host serves wheels at
-# tens of KB/s while a mainland mirror carries the same wheels at
-# 10 MB/s+; abroad it is the other way round. Nothing is guessed: every
-# candidate is timed on one small read (the pip project page plus the
-# first 256 KB of a wheel it links — for pypi.org that second read
-# lands on files.pythonhosted.org, the slow part), and the quickest is
-# exported for the rest of the script as UV_DEFAULT_INDEX + PIP_INDEX_URL,
-# the vars uv and pip read. uv's managed-Python downloads come from
-# GitHub by default; when npmmirror's copy of the same
+# setup_proxy decides the DEFAULT network path (proxy or direct); this
+# decides the SOURCE — and the path per source, because they are not
+# the same network. From mainland China pypi.org's file host serves
+# wheels at tens of KB/s while a mainland mirror carries the same
+# wheels at 10 MB/s+; abroad it is the other way round. And a
+# rule-based proxy client (Clash and friends) routes per DOMAIN: the
+# proxy can be the fast path to one host and a dead end for another —
+# the case that broke installs was a Clash that reached GitHub
+# briskly while its route to PyPI crawled at 2 KB/s, which poisoned
+# every index probe and left `uv` timing out on pypi.org. Nothing is
+# guessed: every candidate is timed on one small read (the pip
+# project page plus the first 256 KB of a wheel it links — for
+# pypi.org that second read lands on files.pythonhosted.org, the slow
+# part) on EVERY path there is — direct, and through the proxy when
+# one is in effect — and the quickest (source, path) pair wins. uv
+# and pip are then handed both halves of that decision: the source as
+# UV_DEFAULT_INDEX + PIP_INDEX_URL, the vars they read, and the path
+# by naming the winning source's hosts in no_proxy when the direct
+# path won while a proxy is exported (uv and pip read the *_proxy env
+# themselves and would otherwise be pulled back through the proxy the
+# race just rejected for those hosts). uv's managed-Python downloads
+# come from GitHub by default; when npmmirror's copy of the same
 # python-build-standalone releases answers quicker,
 # UV_PYTHON_INSTALL_MIRROR is exported too. The installed app applies
 # the same rules in app/download_sources.py.
@@ -192,17 +254,25 @@ PYTHON_BUILDS_PROBE_TAG="20251014"
 SOURCE_PROBE_BYTES=262144  # 256 KB
 SOURCE_PROBE_MAX_S=10
 
-# Echo the seconds one install's worth of probing *index* costs (the
-# pip project page, then the first bytes of a wheel that page links —
-# the index's FILE host, the slow part from China), or fail when
-# either read does. Mirrors' pages link wheels with ../../packages/…
-# paths on their own host; pypi.org links files.pythonhosted.org
-# absolutely.
+# Echo "seconds wheel-url" for one install's worth of probing *index*
+# over the network path $2 ("direct", or "proxy" through
+# _active_proxy), or fail when either read does. The reads: the pip
+# project page, then the first bytes of a wheel that page links — the
+# index's FILE host, the slow part from China (for pypi.org that is
+# files.pythonhosted.org; every mirror serves files itself). Mirrors'
+# pages link wheels with ../../packages/… paths on their own host;
+# pypi.org links files.pythonhosted.org absolutely.
 _pypi_probe_time() {
-    local index="$1" out page t href wheel
-    out="$(curl -fsSL --connect-timeout 5 \
+    local index="$1" path="$2" out page t href wheel tw
+    local -a flags
+    if [[ "$path" == direct ]]; then
+        flags=(--noproxy '*')
+    else
+        flags=(--noproxy '' -x "$(_active_proxy)")
+    fi
+    out="$(curl -fsSL "${flags[@]}" --connect-timeout 5 \
         --max-time "$SOURCE_PROBE_MAX_S" -w '\n%{time_total}' \
-        "${index%/}/pip/")" || return 1
+        "${index%/}/pip/" 2>/dev/null)" || return 1
     t="${out##*$'\n'}"
     page="${out%$'\n'*}"
     href="$(printf '%s\n' "$page" \
@@ -213,34 +283,46 @@ _pypi_probe_time() {
         ../*) wheel="${index%simple/}${href#../../}" ;;
         *) return 1 ;;
     esac
-    curl -fsS -r "0-$((SOURCE_PROBE_BYTES - 1))" -o /dev/null \
-        --connect-timeout 5 --max-time "$SOURCE_PROBE_MAX_S" \
-        -w '%{time_total}' "$wheel" \
-        | awk -v t="$t" '{ printf "%.3f", t + $1 }'
+    tw="$(curl -fsS "${flags[@]}" -r "0-$((SOURCE_PROBE_BYTES - 1))" \
+        -o /dev/null --connect-timeout 5 \
+        --max-time "$SOURCE_PROBE_MAX_S" -w '%{time_total}' \
+        "$wheel" 2>/dev/null)" || return 1
+    awk -v t="$t" -v u="$tw" -v w="$wheel" \
+        'BEGIN { printf "%.3f %s", t + u, w }'
 }
 
-# Echo the quickest usable index of the candidates, or nothing. All
-# probes run at once — nobody waits for the slow host's answer.
+# Echo "<index>|<path>|<wheel-url>" for the quickest usable probe of
+# the candidates, or nothing. Every candidate is probed on every
+# network path there is (see the section comment above) — direct, and
+# through the proxy when one is in effect. All probes run at once;
+# nobody waits for the slow host's answer.
 _pick_pypi_index() {
-    local tmp cand best="" best_t="" t
+    local tmp cand path line t wheel
+    local best="" best_t="" best_path="" best_wheel=""
+    local -a paths=(direct)
+    [[ -z "$(_active_proxy)" ]] || paths+=(proxy)
     tmp="$(mktemp -d -t vibe-seller-src-XXXXXX)"
     for cand in "$@"; do
-        (
-            t="$(_pypi_probe_time "$cand")" \
-                && printf '%s %s\n' "$t" "$cand" >> "$tmp/probes"
-        ) &
+        for path in "${paths[@]}"; do
+            (
+                line="$(_pypi_probe_time "$cand" "$path")" \
+                    && printf '%s %s %s\n' "$line" "$cand" "$path" \
+                        >> "$tmp/probes"
+            ) &
+        done
     done
     wait
     if [ -s "$tmp/probes" ]; then
-        while read -r t cand; do
+        while read -r t wheel cand path; do
             if [ -z "$best_t" ] \
                 || awk -v a="$t" -v b="$best_t" 'BEGIN { exit !(a < b) }'; then
-                best="$cand" best_t="$t"
+                best="$cand" best_t="$t" best_path="$path" best_wheel="$wheel"
             fi
         done < "$tmp/probes"
     fi
     rm -rf "$tmp"
-    echo "$best"
+    [[ -n "$best" ]] || return 0
+    printf '%s|%s|%s\n' "$best" "$best_path" "$best_wheel"
 }
 
 # npmmirror mirrors python-build-standalone; when it answers quicker
@@ -269,6 +351,27 @@ _setup_python_mirror() {
     fi
 }
 
+# Name $@'s URLs' hosts in no_proxy/NO_PROXY. uv and pip read the
+# *_proxy env themselves, so when the source race was won over the
+# direct network while a proxy is exported, the winning source's
+# hosts must be named or the installers are pulled back through the
+# proxy the race just rejected for them. Scoped to those hosts —
+# everything else keeps the proxy.
+_go_direct_for() {
+    local url h existing add=""
+    existing="${no_proxy:-${NO_PROXY:-}}"
+    for url in "$@"; do
+        [[ -n "$url" ]] || continue
+        h="$(_host_of "$url")"
+        [[ -n "$h" ]] || continue
+        case ",$existing,$add," in *",$h,"*) continue ;; esac
+        add="${add:+$add,}$h"
+    done
+    [[ -n "$add" ]] || return 0
+    export no_proxy="${existing:+$existing,}$add"
+    export NO_PROXY="$no_proxy"
+}
+
 setup_package_sources() {
     if [[ "${VIBE_SELLER_MIRROR:-}" == off ]]; then
         return 0
@@ -284,11 +387,31 @@ setup_package_sources() {
     else
         cands=("$PYPI_SIMPLE" "${PYPI_SOURCE_MIRRORS[@]}")
     fi
-    local best
-    best="$(_pick_pypi_index "${cands[@]}")"
-    if [[ -n "$best" && "$best" != "${cands[0]}" ]]; then
-        export UV_DEFAULT_INDEX="$best" PIP_INDEX_URL="$best"
-        _success "Using the package index $best (quickest of the ${#cands[@]} probed)"
+    local picked index path wheel
+    picked="$(_pick_pypi_index "${cands[@]}")"
+    if [[ -n "$picked" ]]; then
+        index="${picked%%|*}"
+        path="${picked#*|}"; path="${path%%|*}"
+        wheel="${picked##*|}"
+        if [[ "$index" != "${cands[0]}" ]]; then
+            export UV_DEFAULT_INDEX="$index" PIP_INDEX_URL="$index"
+            if [[ "$path" == direct ]]; then
+                _success "Using the package index $index (direct — quickest of the probes)"
+            else
+                _success "Using the package index $index (through the proxy — quickest of the probes)"
+            fi
+        fi
+        # The path that won must be the one uv and pip take: when the
+        # proxy is in effect but the direct path won, route them
+        # around it for this source's hosts — its own and its file
+        # host (pypi.org serves wheels from files.pythonhosted.org;
+        # mirrors serve files themselves).
+        if [[ "$path" == direct && -n "$(_active_proxy)" ]]; then
+            _go_direct_for "$index" "$wheel"
+            _info "The package index is reached directly; its route through the proxy was slower or dead"
+        fi
+    else
+        _warn "No package index answered, direct or through the proxy — the tools will try their own default"
     fi
     _setup_python_mirror
 }
