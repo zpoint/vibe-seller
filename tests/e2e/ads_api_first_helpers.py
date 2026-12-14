@@ -266,6 +266,23 @@ def wait_for_write(
     return []
 
 
+def stop_task(client: httpx.Client, task_id: str) -> None:
+    """Stop a task's agent where its case already has its ground truth.
+
+    For the case that ends at a write-log snapshot (A6): the closing
+    turn it does not wait out is a LIVE agent, and a live agent can
+    open the console — into the NEXT test's mark window, whatever the
+    collection order, and read as that test's wandering (observed
+    locally: A6's agent opened the console to 'verify' its create
+    while B1 was already asserting no console page had been served).
+    Stopped here, the case's own assertions have already spoken, and
+    nothing of it outlives the test.
+    """
+    client.post(
+        f'{e2e_helpers.BASE_URL}/api/tasks/{task_id}/agent/stop'
+    ).raise_for_status()
+
+
 def answer_pending(client: httpx.Client, task_id: str, text: str) -> None:
     """Answer as the user, whichever way the agent asked.
 

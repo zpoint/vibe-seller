@@ -184,7 +184,26 @@ class TestSomeBound:
         body = await _prompt(_fanout_child(api_store), api_store)
         assert 'when the user says so' in body
         assert 'Other work in the task' in body
-        assert "user's yes" in body
+        # The write gate (2026-12-14): shown exactly first, then only
+        # the user's explicit yes — even when the request already
+        # spelled it all out. A change spends money or changes what
+        # runs; the user confirms the exact thing.
+        assert 'explicit yes' in body
+        assert 'spelled it all out' in body
+
+    @pytest.mark.asyncio
+    async def test_a_verify_ask_is_answered_from_the_api_with_an_offer(
+        self, db, api_store, console_store
+    ):
+        """Decision Y (2026-12-14): "check / verify it on the console"
+        must not read as wanting the page. The note keeps such an ask
+        on the API — the answer, the same-data fact, and an offer of
+        the console, which opens only when the user still wants it."""
+        await _seed(db, api_store, console_store)
+        body = await _prompt(_fanout_child(api_store), api_store)
+        assert 'verify it on the console' in body
+        assert 'same data the console shows' in body
+        assert 'offer to open the console' in body
 
     @pytest.mark.asyncio
     async def test_the_reply_names_where_each_result_came_from(

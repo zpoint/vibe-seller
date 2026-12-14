@@ -195,8 +195,10 @@ class TestSingleAdAsks:
         # The case ends where its ground truth is proven: the create in
         # the write log. The agent's closing report — the rest of the
         # second turn — proves nothing this case is about, so the test
-        # does not wait it out (the task finishes on its own; the module
-        # teardown closes the server either way).
+        # does not wait it out; but it does not leave the agent live
+        # either (a closing turn can open the console into the next
+        # test's mark window — observed, read there as B1's wandering),
+        # so the task is stopped below, whatever the collection order.
         creates = h.wait_for_write(
             stack.service, before, '/e2e/campaign-create'
         )
@@ -204,6 +206,7 @@ class TestSingleAdAsks:
             stack.service.writes[before:]
         )
         h.no_console_wander(console, mark)
+        h.stop_task(api_client, task['id'])
 
     def test_a7_a_no_writes_nothing(self, api_client, store, console, stack):
         before = len(stack.service.writes)

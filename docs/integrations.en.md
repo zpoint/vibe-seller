@@ -37,7 +37,7 @@ Configuration lives in three places: `Settings → Integrations` (seven cards, i
 
 ### API or browser: the Ads API vs ad tasks in a store browser
 
-- Ads themselves — reports, targeting, search terms, bid and budget changes — are far faster and steadier through the API than by having the AI click through the console ([Ads API setup](ads-api.en.md) has the 147-minute vs 11-minute measurement). On a bound store the API is the default even when a request names the ad console; the browser is for ad work the API cannot do — and for the console itself whenever that's what you want.
+- Ads themselves — reports, targeting, search terms, bid and budget changes — are far faster and steadier through the API than by having the AI click through the console ([Ads API setup](ads-api.en.md) has the 147-minute vs 11-minute measurement). If you want the AI to open the browser and work the ads in the console itself, just tell it — that call is yours.
 - Everything in the seller center that isn't ads — coupons, report downloads, account health and appeals, category work — only exists on the web, so that still runs through the store's browser. A store you never authorized falls back to the browser route for ads too.
 
 ### What follows a store, a person, or the machine

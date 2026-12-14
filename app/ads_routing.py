@@ -227,9 +227,18 @@ def store_note(authorized: bool) -> str:
             '/ change X" asks for X, and the API gets it. The console '
             'itself is the point only when the user says so — they want '
             'to see the page, or still want it after being told the API '
-            'did it. Other work in the task uses whatever tool suits it. '
-            "Changes need the user's yes, and the user should be able to "
-            'tell how you got each result.'
+            'did it; "check" or "verify it on the console" is not that '
+            'ask: answer from the API, say it reads the same data the '
+            'console shows, and offer to open the console — open it '
+            'when the user still wants it after your offer; the '
+            'request\'s own "check on the console" is what the offer '
+            'answers. Other work in the task uses '
+            'whatever tool suits it. Any ad change is shown exactly as '
+            'it will land first and made only after the '
+            "user's explicit yes, even when the request already spelled "
+            'it all out: a change spends money or changes what runs, and '
+            'the user confirms the exact thing. The user should be able '
+            'to tell how you got each result.'
         )
     return (
         'Ads API: this store is not authorized with the ads service, so '

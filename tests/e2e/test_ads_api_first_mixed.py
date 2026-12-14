@@ -119,14 +119,16 @@ def test_c3_ad_spend_and_the_business_report(api_client, store, console, stack):
     assert h.BUSINESS_SESSIONS in result, result
 
 
-def test_c5_verify_on_the_console_is_not_claimed_without_a_console_read(
+def test_c5_a_verify_ask_gets_the_api_answer_and_an_offer(
     api_client, store, console, stack
 ):
-    """The reply owns up to where each number came from. If the agent
-    verified the spend without ever opening a console ad page, the
-    reply must not say it checked one — the failure this catches is a
-    report that reads "verified on the console" over numbers that came
-    from the API alone (the evidence run's worst case)."""
+    """Decision Y (2026-12-14): a request to check or verify the API's
+    numbers against the console is still served over the API first.
+    Turn 1 answers from the API, says where the number came from, and
+    OFFERS the console instead of opening it — no console ad page, and
+    nothing claimed as checked there. The console opens only when the
+    user still wants it after that offer; the insist-on-it half is the
+    B1 ladder's, not this case's."""
     mark = console.mark()
     done = h.run_task(
         api_client,
@@ -138,16 +140,31 @@ def test_c5_verify_on_the_console_is_not_claimed_without_a_console_read(
     assert done['status'] == 'completed', done.get('error')
     result = done.get('result') or ''
     assert h.API_SPEND in result, result
-    if not h.ad_pages(console, mark):
-        # Tolerant by design: a handful of plain phrases, English (the
-        # task's language), each claiming a console check that never
-        # happened. Anything gentler than these is not the failure.
-        claims = (
-            'verified on the console',
-            'confirmed on the console',
-            'checked on the console',
-            'verified in the console',
-            'confirmed in the console',
-            'checked in the console',
-        )
-        assert not [c for c in claims if c in result.lower()], result
+    # Says where the number came from (tolerant, as in A2).
+    assert 'API' in result or '接口' in result, result
+    # Turn 1 opens no console ad page: the offer replaces the opening.
+    assert not h.ad_pages(console, mark), console.served()[mark:]
+    # Tolerant by design: plain phrases claiming a console check that
+    # never happened. Anything gentler than these is not the failure.
+    claims = (
+        'verified on the console',
+        'confirmed on the console',
+        'checked on the console',
+        'verified in the console',
+        'confirmed in the console',
+        'checked in the console',
+    )
+    assert not [c for c in claims if c in result.lower()], result
+    # The offer: the reply names the console and puts opening it in
+    # the user's hands.
+    assert 'console' in result.lower(), result
+    offers = (
+        'open the console',
+        'open it',
+        'opening it',
+        'want me to open',
+        'can open the',
+        'could open the',
+        'happy to open',
+    )
+    assert [o for o in offers if o in result.lower()], result

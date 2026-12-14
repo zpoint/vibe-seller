@@ -1,10 +1,10 @@
 ---
-description: Bind a store and its Amazon ad work runs over the Amazon Ads API by default (an "open the ad console" ask gets the same result) — measured comparison, step-by-step binding, what happens after binding, troubleshooting (incl. unbinding).
+description: Move Amazon ad work from clicking the seller console in a browser to the Amazon Ads API — measured comparison, step-by-step binding, what happens after binding, troubleshooting (incl. unbinding).
 ---
 
 # Amazon Ads API setup
 
-Once bound, the agent works this store's Amazon ads **straight over the Ads API by default** — steadier for tuning and bulk operations. Asking to "open the ad console" gets you the same result over the API (the numbers, an export as a file, the change made); if you want the console itself, just say so. The browser is also there for ad work the API cannot do. **Amazon stores only, for now. Each store authorizes separately.**
+Once bound, the agent's Amazon ad work stops clicking through the seller console in a browser and goes **straight to the Ads API** — steadier for tuning and bulk operations. **Amazon stores only, for now. Each store authorizes separately.**
 
 Where each integration is configured and how they divide up: see the [Integrations overview](integrations.en.md).
 
@@ -19,7 +19,7 @@ Where each integration is configured and how they divide up: see the [Integratio
 
 In our test the same ad task went from **147 minutes to 11**, with far fewer errors and far less need for a person to step in.
 
-You never pick the path per task — the routing follows the **store's binding state**: authorized stores work their ads over the API (a request that names the ad console gets the same result over the API, faster), unbound ones stay on the browser. Everything in a task that isn't advertising — inventory, orders, listings — keeps using the store's browser as usual, and the reply says which path each part took.
+You never pick the path per task — the routing follows the **store's binding state**: authorized stores go over the API, unbound ones stay on the browser.
 
 ## Measured comparison
 
