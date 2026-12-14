@@ -424,8 +424,14 @@ describe('ProfileModal preset default (live catalog)', () => {
     expect(details.textContent).toContain('DeepSeek: DeepSeek V4.1 Flash')
     expect(details.textContent).toContain('1.0M')
     expect(details.textContent).toContain('视觉')
-    expect(screen.getByPlaceholderText('例如 MiniMax')).toHaveValue(
-      'OpenRouter - DeepSeek V4.1 Flash',
+    // The NAME field derives from the resolved model — a second state
+    // update that can land a tick after the model field's own value
+    // (observed in CI: read here as the previous resolution, "Claude
+    // Sonnet Latest"). Same assertion, waited for like the model field.
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText('例如 MiniMax')).toHaveValue(
+        'OpenRouter - DeepSeek V4.1 Flash',
+      ),
     )
     fireEvent.click(
       screen.getByRole('button', { name: /高级环境变量/ }),

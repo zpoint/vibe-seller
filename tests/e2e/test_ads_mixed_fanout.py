@@ -126,7 +126,10 @@ def _wait_for_plan(client, schedule_id: str) -> dict:
     """Wait for the shared plan, then approve it as the user would.
 
     A review schedule's plan waits for its owner (``pending_approval``);
-    the approval is what makes every store's fire run it.
+    the approval is what makes every store's fire run it. Returns the
+    approved schedule body with one extra key, ``planner_task_id``: the
+    planning task that wrote the plan, read BEFORE approving — approval
+    clears the schedule's pointer to it, so it cannot be read after.
     """
     deadline = time.time() + PIPELINE_TIMEOUT
     while time.time() < deadline:
@@ -136,12 +139,15 @@ def _wait_for_plan(client, schedule_id: str) -> dict:
         if body['plan_status'] == 'failed':
             return body
         if body['plan_status'] == 'pending_approval':
+            planner = body['current_planning_task_id']
             approved = client.post(
                 f'{BASE_URL}/api/schedules/{schedule_id}/plan/approve',
                 json={'plan_version': body['plan_version']},
             )
             approved.raise_for_status()
-            return approved.json()
+            out = approved.json()
+            out['planner_task_id'] = planner
+            return out
         time.sleep(POLL_INTERVAL)
     raise TimeoutError(f'schedule {schedule_id[:8]} was never planned')
 
@@ -310,7 +316,7 @@ class TestMixedFanout:
             # Mixed bindings: BOTH skills sit in its workspace (the API
             # paths for the bound store, the console manual for the
             # other), and any ads call it attempted was refused.
-            planner = schedule['current_planning_task_id']
+            planner = schedule['planner_task_id']
             assert planner, schedule
             skills = _skill_dirs(own_stack, planner)
             assert 'amazon-ads' in skills, skills
@@ -395,7 +401,7 @@ class TestMixedFanout:
                 'plan_error'
             )
 
-            planner = schedule['current_planning_task_id']
+            planner = schedule['planner_task_id']
             skills = _skill_dirs(own_stack, planner)
             assert 'amazon-ads' in skills, skills
             assert 'amazon-ads-api' in skills, skills
@@ -455,7 +461,7 @@ class TestMixedFanout:
                 'plan_error'
             )
 
-            planner = schedule['current_planning_task_id']
+            planner = schedule['planner_task_id']
             skills = _skill_dirs(own_stack, planner)
             assert 'amazon-ads' in skills, skills
             assert 'amazon-ads-api' not in skills, skills
