@@ -347,12 +347,11 @@ token 单价调用 Claude、GPT、Gemini 和国产模型。没有月费套餐，
    只完整显示一次。创建时还可以给这个 Key 单独设消费上限。
 4. 在 Vibe Seller 选预设「OpenRouter」，粘贴 Key，创建。
 
-**选模型。** 预设会填好地址等全部配置，只有模型由你决定。模型框自带一个
-**可搜索的在线列表**（打开弹窗时从 OpenRouter 实时拉取），也支持手动输入
-任意模型 ID。协议说明（只说一次）：Vibe Seller 走 Anthropic Messages
-协议，模型必须由 OpenRouter 的 Anthropic 兼容接口提供才能用；目录里
-绝大多数模型都支持（弹窗里的列表只显示支持的），个别模型不在其中、
-用不了。
+**选模型。** 预设会填好地址等全部配置，只有模型由你决定。
+
+模型框里有一个可搜索的在线列表，打开弹窗时从 OpenRouter 实时加载；也可以直接输入任意模型 ID。
+
+Vibe Seller 使用 Anthropic Messages 协议，只能用 OpenRouter 通过 Anthropic 兼容接口提供的模型。绝大多数模型都支持，弹窗列表里只会显示能用的模型；不在列表里的个别模型用不了。
 
 怎么选：同样按「上下文长、能看图」两条标准，在弹窗列表里挑带「1M 上下文」
 和「视觉」标记的模型；各家旗舰（Claude Sonnet/Opus、DeepSeek V4.1 Flash、

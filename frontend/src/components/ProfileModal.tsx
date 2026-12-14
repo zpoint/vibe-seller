@@ -8,15 +8,14 @@ import { ProfileModalMcpAdvanced } from './ProfileModalMcpAdvanced'
 import { ProfileModalModel } from './ProfileModalModel'
 import { ProfileModalPresets } from './ProfileModalPresets'
 import { useModelSourceModels } from '../hooks/useModelSourceModels'
-import type { DynamicModel } from '../hooks/useModelSourceModels'
+import { useModelEnvSync } from '../hooks/useModelEnvSync'
 import {
   MAX_CONTEXT_KEY,
   WINDOW_KEY,
   mainModel,
-  modelWindow,
   windowMissing,
 } from './contextWindow'
-import { localizePresets } from './presetI18n'
+import { baseLang, localizePresets } from './presetI18n'
 import { SecretReveal } from './SecretReveal'
 import { validationFailureMessage } from '../lib/validationSentence'
 
@@ -56,6 +55,10 @@ interface ProviderPreset {
   // Base UI-language codes whose preset-row button leads with this
   // preset (presetI18n.localizePresets orders the row by it).
   lead_languages?: string[]
+  // The default model the modal resolves for the preset, by base
+  // UI-language code, falling back to env.ANTHROPIC_MODEL (catalog
+  // data, validated like lead_languages on the server).
+  default_models_by_language?: Record<string, string>
   // Per-language display text from the catalog ({zh: {name, ...}}).
   i18n?: Record<string, Partial<Record<'name' | 'group' | 'variant', string>>>
 }
@@ -80,20 +83,6 @@ const BASE_URL_KEY = 'ANTHROPIC_BASE_URL'
 const MODEL_KEY = 'ANTHROPIC_MODEL'
 // Claude Code accepts either token env var; presets seed AUTH_TOKEN.
 const API_KEY_CANDIDATES = ['ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY']
-// The per-tier model aliases a preset points at the flagship. When the
-// user switches the main model, every slot that mirrored the previous
-// main value follows it (so e.g. Kimi's all-same slots stay coherent),
-// while a distinct fast/haiku tier (e.g. deepseek-flash) is left be.
-// ANTHROPIC_SMALL_FAST_MODEL is legacy but kept so editing an older
-// profile that still sets it stays coherent.
-const MODEL_TIER_KEYS = [
-  'ANTHROPIC_DEFAULT_OPUS_MODEL',
-  'ANTHROPIC_DEFAULT_SONNET_MODEL',
-  'ANTHROPIC_DEFAULT_HAIKU_MODEL',
-  'ANTHROPIC_DEFAULT_FABLE_MODEL',
-  'ANTHROPIC_SMALL_FAST_MODEL',
-  'CLAUDE_CODE_SUBAGENT_MODEL',
-]
 // For a from-scratch (Custom) profile the Advanced section is otherwise
 // empty; we seed it with the keys presets commonly set so the user only
 // fills values. Blank rows are dropped on save, so leaving any untouched
@@ -266,85 +255,25 @@ function ProfileForm({
     loading: dynamicLoading,
   } = useModelSourceModels(modelSource)
 
-  const applyAutoName = (modelLabel: string) => {
-    if (nameEdited) return
-    const provider = matchedPreset?.name
-    if (provider && modelLabel) setName(`${provider} - ${modelLabel}`)
-  }
-
-  // Switch the main model, dragging along any per-tier alias that
-  // mirrored the previous main value (see MODEL_TIER_KEYS) so a
-  // provider whose slots are all-the-same stays coherent. Each model
-  // has its own context window, so the window follows the model: the
-  // catalog's value for a known id (1M for a `[1m]` id), else blank
-  // for the user to fill. A picker that already knows the model's
-  // window (a live-catalog entry carries its context_length) passes
-  // it explicitly. The max-context row is cleared rather than
-  // copied — it sizes every tier, and the server sets it only when
-  // every tier holds the window.
-  const syncModel = (newModel: string, windowOverride?: number) => {
-    const window =
-      windowOverride ??
-      modelWindow(newModel, Object.values(rawPresets).map((p) => p.models))
-    setEnvVars((prev) => {
-      const oldModel = prev.find((e) => e.key === MODEL_KEY)?.value ?? ''
-      let found = false
-      let next = prev.map((row) => {
-        if (row.key === MODEL_KEY) {
-          found = true
-          return { ...row, value: newModel }
-        }
-        if (
-          MODEL_TIER_KEYS.includes(row.key) &&
-          oldModel !== '' &&
-          row.value === oldModel
-        ) {
-          return { ...row, value: newModel }
-        }
-        return row
-      })
-      if (!found) next.push({ key: MODEL_KEY, value: newModel })
-      if (newModel !== oldModel) {
-        // The max-context row sizes every tier at once, so a value the
-        // picked model does not hold must go. But when the picked
-        // model's window EQUALS it — a provider whose models all share
-        // one window (e.g. Qwen's 983616) — the value is exactly right:
-        // keep it, and with it the context badge the preset showed
-        // (the badge reads MAX_CONTEXT, never AUTO_COMPACT).
-        const currentMax = parseInt(
-          (next.find((row) => row.key === MAX_CONTEXT_KEY)?.value ?? '').trim(),
-          10,
-        )
-        if (!Number.isInteger(currentMax) || currentMax !== window) {
-          next = next.filter((row) => row.key !== MAX_CONTEXT_KEY)
-        }
-        const value = window ? String(window) : ''
-        if (next.some((row) => row.key === WINDOW_KEY)) {
-          next = next.map((row) =>
-            row.key === WINDOW_KEY ? { ...row, value } : row,
-          )
-        } else {
-          next.push({ key: WINDOW_KEY, value })
-        }
-      }
-      return next
-    })
-  }
-
-  // Chips are a quick-fill for the always-editable model text field.
-  const chooseModel = (opt: ModelOption) => {
-    syncModel(opt.id)
-    applyAutoName(opt.label)
-  }
-
-  // A live-catalog pick: same effect as a chip, but the window comes
-  // from the catalog entry itself (its context_length), and the auto
-  // name drops the vendor prefix OpenRouter puts in display names
-  // ("Anthropic: Claude Sonnet Latest" -> "Claude Sonnet Latest").
-  const chooseDynamic = (m: DynamicModel) => {
-    syncModel(m.id, m.context_length)
-    applyAutoName(m.name.replace(/^[^:]+:\s*/, '') || m.id)
-  }
+  // The model row's bookkeeping (main + tier slots + the window that
+  // follows the model, and a live-catalog preset's deferred default)
+  // lives in useModelEnvSync, extracted for the 800-line limit.
+  const {
+    setPendingModel,
+    syncModel,
+    chooseModel,
+    chooseDynamic,
+    applyAutoName,
+  } = useModelEnvSync({
+    envVars,
+    setEnvVars,
+    staticCatalogs: Object.values(rawPresets).map((p) => p.models),
+    dynamicModels,
+    dynamicLoading,
+    nameEdited,
+    setName,
+    providerName: matchedPreset?.name,
+  })
 
   const applyPreset = (presetId: string) => {
     const preset = presets[presetId]
@@ -360,6 +289,24 @@ function ProfileForm({
     // Fill all env vars from preset + empty ANTHROPIC_AUTH_TOKEN row
     const vars = Object.entries(preset.env).map(([k, v]) => ({ key: k, value: v }))
     vars.push({ key: 'ANTHROPIC_AUTH_TOKEN', value: '' })
+    // A live-catalog preset's default resolves against the list once it
+    // loads (the effect in useModelEnvSync): the field starts EMPTY,
+    // because the preset's raw alias would read as a chosen model,
+    // match no catalog id (the `[1m]` suffix is not part of one) and
+    // filter the dropdown to nothing. The default itself is the
+    // preset's per-language pick when it has one, else its seeded
+    // alias. Fixed presets seed their default directly, as ever.
+    if (preset.model_source) {
+      const modelRow = vars.find((v) => v.key === MODEL_KEY)
+      if (modelRow) modelRow.value = ''
+      setPendingModel(
+        preset.default_models_by_language?.[baseLang(i18n.language)] ??
+          preset.env.ANTHROPIC_MODEL ??
+          '',
+      )
+    } else {
+      setPendingModel(null)
+    }
     setEnvVars(vars)
 
     // Auto-name "Provider - <default model label>".
@@ -380,6 +327,8 @@ function ProfileForm({
     setNameEdited(false)
     setLoadGlobalMcp(false)
     setError('')
+    // Custom has no catalog to resolve a default against.
+    setPendingModel(null)
     // Seed the common env keys (empty) so Advanced isn't blank — the
     // user just fills values; blanks are dropped on save. Reveal it.
     setEnvVars([
@@ -424,12 +373,22 @@ function ProfileForm({
 
   const apiKeyMissing = !getEnvValue(apiKeyName).trim()
   const windowRowMissing = windowMissing(buildEnv())
+  // A live-catalog preset whose default hasn't resolved yet (the list
+  // is still loading and the user hasn't typed): the save would be
+  // refused by the server's missing-model check anyway, so keep the
+  // button closed and point at the loading state instead.
+  const modelPending =
+    !!modelSource && dynamicLoading && !getEnvValue(MODEL_KEY).trim()
   // A preset base URL can ship a {Placeholder} (e.g. Alibaba's
   // {WorkspaceId}); it must be replaced before the profile is usable.
   const basePlaceholder = getEnvValue(BASE_URL_KEY).match(/\{[^}]+\}/)?.[0] ?? ''
   const baseHasPlaceholder = !!basePlaceholder
   const canSubmit =
-    !!name.trim() && !apiKeyMissing && !baseHasPlaceholder && !validating
+    !!name.trim() &&
+    !apiKeyMissing &&
+    !baseHasPlaceholder &&
+    !validating &&
+    !modelPending
   // Why the Create/Save button is disabled — surfaced as a tooltip so a
   // disabled button is never a dead end the user can't explain.
   const submitHint = !name.trim()
@@ -438,7 +397,9 @@ function ProfileForm({
       ? t('profiles.apiKeyRequired')
       : baseHasPlaceholder
         ? t('profiles.baseUrlPlaceholder', { placeholder: basePlaceholder })
-        : ''
+        : modelPending
+          ? t('profiles.modelSearchLoading')
+          : ''
 
   const handleSave = async () => {
     setError('')
@@ -448,6 +409,12 @@ function ProfileForm({
     }
     if (apiKeyMissing) {
       setError(t('profiles.apiKeyRequired') || 'API key is required')
+      return
+    }
+    // Ctrl/⌘+Enter can submit while the button is disabled — same
+    // guard as modelPending, so the missing-model refusal is ours.
+    if (modelPending) {
+      setError(t('profiles.modelSearchLoading'))
       return
     }
     if (baseHasPlaceholder) {
@@ -639,7 +606,7 @@ function ProfileForm({
           <ProfileModalModel
             currentModel={currentModel}
             onType={(v) => {
-              syncModel(v)
+              syncModel(v, undefined, dynamicModels)
               applyAutoName(v)
             }}
             onPickChip={chooseModel}

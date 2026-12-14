@@ -85,6 +85,18 @@ PROVIDER_PRESETS = {
         # releases that don't know it, and a catalog without it just
         # keeps catalog order.
         'lead_languages': ['en'],
+        # The default model the profile modal resolves for the preset,
+        # by base UI-language code (falling back to the
+        # ANTHROPIC_MODEL above). The modal shows the catalog entry
+        # the id resolves to — badges, window, display name — so the
+        # pick reads as a model, not an alias. English-first users
+        # reach for a Claude flagship; Chinese users get DeepSeek's
+        # flash, which works direct from mainland China (no proxy)
+        # and costs a fraction.
+        'default_models_by_language': {
+            'en': '~anthropic/claude-sonnet-latest',
+            'zh': 'deepseek/deepseek-v4.1-flash',
+        },
         'purchase_url': ('https://openrouter.ai/settings/keys'),
         'guide_url': {
             'zh': 'https://docs.vibe-sellers.com/llm-keys/#openrouter',

@@ -21,6 +21,19 @@ export interface DynamicModel {
 
 type Loaded = { source: string; models: DynamicModel[] | null; failed: boolean }
 
+/** The live-catalog entry a preset's seeded default resolves to: its
+ *  id with any Claude Code bracket suffix (``[1m]``) stripped — the
+ *  suffix is a client-side context hint, never part of a catalog id —
+ *  or null when the list holds no such model. */
+export function findCatalogEntry(
+  models: DynamicModel[] | null,
+  id: string,
+): DynamicModel | null {
+  const want = id.trim().replace(/\[[^\]]*\]$/, '')
+  if (!want) return null
+  return models?.find((m) => m.id === want) ?? null
+}
+
 export function useModelSourceModels(
   modelSource: string | undefined,
 ): { models: DynamicModel[] | null; failed: boolean; loading: boolean } {

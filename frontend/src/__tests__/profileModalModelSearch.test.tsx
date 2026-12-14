@@ -7,12 +7,18 @@
  * - No quick-fill chips in any state (loading / loaded / failed).
  * - Typing filters the live list in the dropdown; picking fills the
  *   field, carries the model's context_length as the window,
- *   auto-names the profile, and keeps its context/vision badges
+ *   auto-names the profile, and keeps its display name + badges
  *   visible under the field.
  * - A free-typed unknown id is accepted, with no badges.
- * - While the list loads the field stays editable (loading row in
- *   the dropdown); a failed load leaves a plain free-text field with
- *   the failed hint.
+ * - While the list loads the field stays empty (never the preset's
+ *   raw alias) and editable (loading row in the dropdown); a failed
+ *   load falls back to the raw alias with the failed hint.
+ * - The preset's seeded default resolves against the catalog once it
+ *   loads — the matched entry fills the field as if picked, and
+ *   anything the user typed first wins.
+ * - The context window follows the model: picked, typed or pasted
+ *   against the loaded list; a re-pick heals a blank row but never a
+ *   hand-set one; editing a profile rewrites nothing on its own.
  *
  * A preset with a short static list keeps the chips + plain field.
  */
@@ -21,6 +27,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
 import i18n from 'i18next'
 import enTranslation from '../i18n/locales/en/translation.json'
+import zhTranslation from '../i18n/locales/zh/translation.json'
 
 vi.mock('../api', () => ({
   api: { post: vi.fn(), get: vi.fn(), put: vi.fn(), patch: vi.fn(), del: vi.fn() },
@@ -29,12 +36,15 @@ vi.mock('../api', () => ({
 import { api } from '../api'
 import { ProfileModal } from '../components/ProfileModal'
 
-const makeI18n = () => {
+const makeI18n = (language = 'en') => {
   const inst = i18n.createInstance()
   inst.use(initReactI18next).init({
-    resources: { en: { translation: enTranslation } },
-    lng: 'en',
-    fallbackLng: 'en',
+    resources:
+      language === 'zh'
+        ? { zh: { translation: zhTranslation } }
+        : { en: { translation: enTranslation } },
+    lng: language,
+    fallbackLng: language,
     interpolation: { escapeValue: false },
   })
   return inst
@@ -95,11 +105,11 @@ function mockFetchRoutes(
   })
 }
 
-function renderModal() {
+function renderModal(language = 'en') {
   const onSave = vi.fn().mockResolvedValue(undefined)
   const onClose = vi.fn()
   render(
-    <I18nextProvider i18n={makeI18n()}>
+    <I18nextProvider i18n={makeI18n(language)}>
       <ProfileModal isOpen onClose={onClose} onSave={onSave} />
     </I18nextProvider>,
   )
@@ -122,11 +132,13 @@ describe('ProfileModal model field (live catalog preset)', () => {
     renderModal()
 
     fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter' }))
-    // One control — the model field itself — pre-filled, editable,
-    // with the loading hint. The static chips never render.
+    // One control — the model field itself — EMPTY while the list
+    // loads (the preset's raw alias would read as a chosen model and
+    // match no catalog id), editable, with the loading hint. The
+    // static chips never render.
     const field = modelField()
     expect(field).toBeEnabled()
-    expect(field).toHaveValue('~anthropic/claude-sonnet-latest[1m]')
+    expect(field).toHaveValue('')
     expect(screen.queryByText('Claude Sonnet Latest')).not.toBeInTheDocument()
     expect(await screen.findByText('Loading the model list…')).toBeInTheDocument()
     // Typing an id still works while loading.
@@ -290,5 +302,312 @@ describe('ProfileModal model field (static-list preset)', () => {
     const field = screen.getByPlaceholderText('e.g., deepseek-flash[1m]')
     expect(field).toHaveValue('deepseek-v4-pro')
     expect(screen.queryByTestId('model-search-input')).not.toBeInTheDocument()
+  })
+})
+
+// The catalog entry the OpenRouter preset's seeded default
+// (`~anthropic/claude-sonnet-latest[1m]`) resolves to: the same id
+// without the Claude Code bracket suffix.
+const CATALOG_WITH_DEFAULT = [
+  {
+    id: '~anthropic/claude-sonnet-latest',
+    name: 'Anthropic: Claude Sonnet Latest',
+    context_length: 1000000,
+    vision: true,
+  },
+  { id: 'z-ai/glm-5.3', name: 'Z.ai: GLM 5.3', context_length: 1048576, vision: false },
+]
+
+const WINDOW_FIELD = 'Context window in tokens, e.g. 200000'
+
+describe('ProfileModal preset default (live catalog)', () => {
+  it("resolves the preset's default against the catalog once it loads", async () => {
+    mockFetchRoutes({ openrouter: OPENROUTER_PRESET }, {
+      openrouter: { ok: true, body: { models: CATALOG_WITH_DEFAULT } },
+    })
+    ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true })
+    const { onSave } = renderModal()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter' }))
+    // The raw alias never shows: the matched catalog entry fills the
+    // field as if picked.
+    await waitFor(() =>
+      expect(modelField()).toHaveValue('~anthropic/claude-sonnet-latest'),
+    )
+    // A model the user recognises: display name + badges under it.
+    const details = screen.getByTestId('model-details')
+    expect(details.textContent).toContain('Anthropic: Claude Sonnet Latest')
+    expect(details.textContent).toContain('1M')
+    expect(details.textContent).toContain('Vision')
+    expect(screen.getByPlaceholderText('e.g., MiniMax')).toHaveValue(
+      'OpenRouter - Claude Sonnet Latest',
+    )
+    // A plain click on the field opens the dropdown (its own entry
+    // filters to the top).
+    fireEvent.focus(modelField())
+    const list = await screen.findByTestId('model-search-list')
+    expect(list.textContent).toContain('~anthropic/claude-sonnet-latest')
+    // Save carries the resolved catalog id and its window.
+    fireEvent.change(
+      screen.getByPlaceholderText('Paste your provider API key'),
+      { target: { value: 'sk-or-v1-x' } },
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalled())
+    const env = onSave.mock.calls[0][0].env
+    expect(env.ANTHROPIC_MODEL).toBe('~anthropic/claude-sonnet-latest')
+    expect(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe('1000000')
+  })
+
+  it('opening the field browses the whole list; typing is what filters', async () => {
+    mockFetchRoutes({ openrouter: OPENROUTER_PRESET }, {
+      openrouter: { ok: true, body: { models: CATALOG_WITH_DEFAULT } },
+    })
+    renderModal()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter' }))
+    await waitFor(() =>
+      expect(modelField()).toHaveValue('~anthropic/claude-sonnet-latest'),
+    )
+    // A plain focus opens the FULL list — not filtered to the id the
+    // field already holds — with the current model marked.
+    fireEvent.focus(modelField())
+    const list = await screen.findByTestId('model-search-list')
+    expect(list.textContent).toContain('Z.ai: GLM 5.3')
+    const active = list.querySelector('[aria-selected="true"]')
+    expect(active?.textContent).toContain('~anthropic/claude-sonnet-latest')
+    // Editing the text turns the open dropdown into a search.
+    fireEvent.change(modelField(), { target: { value: 'glm' } })
+    const filtered = await screen.findByTestId('model-search-list')
+    expect(filtered.textContent).toContain('z-ai/glm-5.3')
+    expect(filtered.textContent).not.toContain('~anthropic/claude-sonnet')
+    // Escape closes; the next open browses unfiltered again.
+    fireEvent.keyDown(modelField(), { key: 'Escape' })
+    expect(screen.queryByTestId('model-search-list')).not.toBeInTheDocument()
+    fireEvent.focus(modelField())
+    expect(
+      await screen.findByTestId('model-search-list'),
+    ).toHaveTextContent('Anthropic: Claude Sonnet Latest')
+  })
+
+  it("resolves the preset's per-language default (zh: DeepSeek, en: Claude Sonnet)", async () => {
+    // Catalog data: the default model the modal resolves, by base
+    // UI-language code, falling back to the preset's alias.
+    const preset = {
+      ...OPENROUTER_PRESET,
+      default_models_by_language: {
+        en: '~anthropic/claude-sonnet-latest',
+        zh: 'deepseek/deepseek-v4.1-flash',
+      },
+    }
+    const catalog = [
+      ...CATALOG_WITH_DEFAULT,
+      {
+        id: 'deepseek/deepseek-v4.1-flash',
+        name: 'DeepSeek: DeepSeek V4.1 Flash',
+        context_length: 1048576,
+        vision: true,
+      },
+    ]
+    mockFetchRoutes({ openrouter: preset }, {
+      openrouter: { ok: true, body: { models: catalog } },
+    })
+
+    // zh UI: DeepSeek's flash — cheaper, reachable direct from
+    // mainland China.
+    renderModal('zh')
+    fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter' }))
+    await waitFor(() =>
+      expect(modelField()).toHaveValue('deepseek/deepseek-v4.1-flash'),
+    )
+    const details = screen.getByTestId('model-details')
+    expect(details.textContent).toContain('DeepSeek: DeepSeek V4.1 Flash')
+    expect(details.textContent).toContain('1.0M')
+    expect(details.textContent).toContain('视觉')
+    expect(screen.getByPlaceholderText('例如 MiniMax')).toHaveValue(
+      'OpenRouter - DeepSeek V4.1 Flash',
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: /高级环境变量/ }),
+    )
+    expect(
+      screen.getByPlaceholderText('上下文窗口（token 数），例如 200000'),
+    ).toHaveValue('1048576')
+  })
+
+  it("resolves the preset's per-language default for English", async () => {
+    const preset = {
+      ...OPENROUTER_PRESET,
+      default_models_by_language: {
+        en: '~anthropic/claude-sonnet-latest',
+        zh: 'deepseek/deepseek-v4.1-flash',
+      },
+    }
+    mockFetchRoutes({ openrouter: preset }, {
+      openrouter: {
+        ok: true,
+        body: {
+          models: [
+            ...CATALOG_WITH_DEFAULT,
+            {
+              id: 'deepseek/deepseek-v4.1-flash',
+              name: 'DeepSeek: DeepSeek V4.1 Flash',
+              context_length: 1048576,
+              vision: true,
+            },
+          ],
+        },
+      },
+    })
+    renderModal('en')
+    fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter' }))
+    await waitFor(() =>
+      expect(modelField()).toHaveValue('~anthropic/claude-sonnet-latest'),
+    )
+    expect(screen.getByTestId('model-details').textContent).toContain(
+      'Anthropic: Claude Sonnet Latest',
+    )
+  })
+
+  it('falls back to the raw alias when the load fails', async () => {
+    mockFetchRoutes({ openrouter: OPENROUTER_PRESET }, {
+      openrouter: { ok: false },
+    })
+    renderModal()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter' }))
+    await screen.findByText(/Couldn't load the live model list/)
+    // A sensible plain id default: the preset's alias, still valid
+    // server-side, with the failed hint + docs link. It lands with the
+    // resolution effect, one commit after the hint.
+    await waitFor(() =>
+      expect(modelField()).toHaveValue('~anthropic/claude-sonnet-latest[1m]'),
+    )
+  })
+
+  it('never overwrites a model the user typed before the list landed', async () => {
+    let release!: (v: unknown) => void
+    const gate = new Promise((r) => {
+      release = r
+    })
+    ;(global.fetch as unknown) = vi.fn().mockImplementation((url: string) => {
+      if (url.startsWith('/api/profiles/model-sources/')) {
+        return gate.then(() => ({
+          ok: true,
+          json: async () => ({ models: CATALOG_WITH_DEFAULT }),
+        }))
+      }
+      return Promise.resolve({
+        json: async () => ({ presets: { openrouter: OPENROUTER_PRESET } }),
+      })
+    })
+    renderModal()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter' }))
+    fireEvent.change(modelField(), { target: { value: 'z-ai/glm-5.3' } })
+    release({})
+    await screen.findByText("The provider's live model list")
+    // The list landed with a resolvable default — the user's typed id
+    // still wins.
+    await waitFor(() =>
+      expect(screen.getByTestId('model-details').textContent).toContain(
+        'GLM 5.3',
+      ),
+    )
+    expect(modelField()).toHaveValue('z-ai/glm-5.3')
+  })
+})
+
+describe('ProfileModal context window (live catalog)', () => {
+  it('a typed or pasted id that matches the loaded list carries its window', async () => {
+    mockFetchRoutes({ openrouter: OPENROUTER_PRESET }, {
+      openrouter: { ok: true, body: { models: SOURCE_MODELS } },
+    })
+    ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true })
+    const { onSave } = renderModal()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter' }))
+    await screen.findByText("The provider's live model list")
+    // Paste a full catalog id — no pick.
+    fireEvent.change(modelField(), { target: { value: 'z-ai/glm-5.3' } })
+    fireEvent.change(
+      screen.getByPlaceholderText('Paste your provider API key'),
+      { target: { value: 'sk-or-v1-x' } },
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalled())
+    const env = onSave.mock.calls[0][0].env
+    expect(env.ANTHROPIC_MODEL).toBe('z-ai/glm-5.3')
+    // The list knew the model's context_length — no manual fill.
+    expect(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe('1048576')
+  })
+
+  it('re-picking the id in the field restores a blank window, never a hand-set one', async () => {
+    mockFetchRoutes({ openrouter: OPENROUTER_PRESET }, {
+      openrouter: { ok: true, body: { models: SOURCE_MODELS } },
+    })
+    renderModal()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter' }))
+    await screen.findByText("The provider's live model list")
+    fireEvent.change(modelField(), { target: { value: 'z-ai/glm-5.3' } })
+    fireEvent.click(
+      screen.getByRole('button', { name: /Advanced environment variables/ }),
+    )
+    const win = screen.getByPlaceholderText(WINDOW_FIELD)
+    // Typing the full id already carried the list's window.
+    expect(win).toHaveValue('1048576')
+    // A blank row (cleared by hand) is healed by re-picking the model.
+    fireEvent.change(win, { target: { value: '' } })
+    fireEvent.focus(modelField())
+    fireEvent.click(await screen.findByRole('option', { name: /GLM 5.3/ }))
+    expect(screen.getByPlaceholderText(WINDOW_FIELD)).toHaveValue('1048576')
+    // A window the user set by hand survives a re-pick of the SAME
+    // model; only picking a different model follows it.
+    fireEvent.change(win, { target: { value: '500000' } })
+    fireEvent.focus(modelField())
+    fireEvent.click(await screen.findByRole('option', { name: /GLM 5.3/ }))
+    expect(screen.getByPlaceholderText(WINDOW_FIELD)).toHaveValue('500000')
+  })
+
+  it('editing a profile never rewrites its window without a model change', async () => {
+    mockFetchRoutes({ openrouter: OPENROUTER_PRESET }, {
+      openrouter: { ok: true, body: { models: SOURCE_MODELS } },
+    })
+    ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true })
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    render(
+      <I18nextProvider i18n={makeI18n()}>
+        <ProfileModal
+          isOpen
+          onClose={vi.fn()}
+          onSave={onSave}
+          editingProfile={{
+            id: 'or-1',
+            name: 'OR relay',
+            description: '',
+            env: {
+              ANTHROPIC_BASE_URL: 'https://openrouter.ai/api',
+              ANTHROPIC_MODEL: 'z-ai/glm-5.3',
+              ANTHROPIC_AUTH_TOKEN: '****abcd',
+              CLAUDE_CODE_AUTO_COMPACT_WINDOW: '500000',
+            },
+          }}
+        />
+      </I18nextProvider>,
+    )
+    // The list loads for the picker; nothing rewrites the saved model
+    // or its hand-set window.
+    await screen.findByText("The provider's live model list")
+    expect(modelField()).toHaveValue('z-ai/glm-5.3')
+    fireEvent.change(
+      screen.getByPlaceholderText('Paste your provider API key'),
+      { target: { value: 'sk-or-v1-x' } },
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalled())
+    const env = onSave.mock.calls[0][0].env
+    expect(env.ANTHROPIC_MODEL).toBe('z-ai/glm-5.3')
+    expect(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe('500000')
   })
 })
