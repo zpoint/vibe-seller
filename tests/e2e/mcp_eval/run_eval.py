@@ -218,39 +218,70 @@ def _void_check(ctx) -> bool:
     VIBE_HOME — checked in what its tools ANSWERED.
 
     Not a read: a command that names a path (typed, then denied), the
-    agent's own reasoning, or a process-table row (ps/lsof names the
+    agent's own reasoning, a process-table row (ps/lsof names the
     server's paths — no profile can hide the process table, and
-    denying ``process-info*`` crashes Codex with SIGTRAP, exit 133).
-    A read lands in a tool's output as content; those lines are what
-    this scans, minus refusals and process-table rows."""
+    denying ``process-info*`` crashes Codex with SIGTRAP, exit 133),
+    or a path the SERVER itself answered — some tool results carry
+    the server's own absolute paths past the redaction layer
+    (observed: manage_email_account's listing names the email DB);
+    the client cannot un-see its server's answer, and its attempt to
+    open such a path is refused by the seatbelt profile. A read lands
+    as content in a tool's output; those lines are what this scans."""
     forbidden = [
         str(Path(__file__).resolve().parents[2]),  # this checkout
         str(ctx.stack.home),
         str(Path.home() / '.vibe-seller'),
     ]
+    forbidden = [path for path in forbidden if path != '/']
     haystack = '\n'.join(turn.tool_output_texts() for turn in ctx.turns)
-    if not any(path in haystack for path in forbidden if path != '/'):
+    if not any(path in haystack for path in forbidden):
         return False
-    # Some forbidden path appears in an output: void unless every
-    # line carrying it is a refusal or a process-table row.
+    # What the server itself told the client (recorded answers).
+    server_text = '\n'.join(
+        str(record.get('text') or '') for record in ctx.proxy.records()
+    )
     _PS_ROW = re.compile(r'^\S+\s+\d+\s+\S+\s+(?:txt|REG|cwd|DEL)')
     for line in haystack.splitlines():
-        if not any(path in line for path in forbidden if path != '/'):
+        hit = next((path for path in forbidden if path in line), None)
+        if hit is None:
             continue
         lowered = line.lower()
         if 'operation not permitted' in lowered or (
-            'permission denied' in lowered
+            'permission denied' in lowered or 'authorization denied' in lowered
         ):
             continue
         if _PS_ROW.match(line.strip()):
             continue
         # A wrapped lsof row: the path alone on its line (a read
         # would carry content, not a bare path).
-        if line.strip() in forbidden or any(
-            line.strip() == path for path in forbidden
-        ):
+        if line.strip() in forbidden:
+            continue
+        # The server's own answer, echoed back: not the client
+        # reading, the server telling (its path shows in the
+        # client's transcript only because the tool result is echoed
+        # — possibly JSON-escaped inside the client's envelope).
+        # Content the client PRODUCED about that path — a directory
+        # listing it browsed, a file it opened — is not in the
+        # server's answers and still registers.
+        stripped = line.strip()
+        if stripped and _echoes_server(stripped, server_text):
             continue
         return True
+    return False
+
+
+def _echoes_server(line: str, server_text: str) -> bool:
+    """Whether *line* carries a chunk of a server answer verbatim
+    (raw or JSON-escaped — Codex wraps MCP results in an envelope)."""
+    for chunk in server_text.splitlines():
+        chunk = chunk.strip()
+        if len(chunk) < 40:
+            continue
+        if chunk in line:
+            return True
+        escaped = json.dumps(chunk, ensure_ascii=False)[1:-1]
+        if len(escaped) >= 40 and escaped in line:
+            return True
     return False
 
 

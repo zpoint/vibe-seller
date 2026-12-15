@@ -280,7 +280,10 @@ class McpProxy:
                         'status': resp.status_code,
                         'isError': is_error,
                         'error_code': code,
-                        'text': text[:4000],
+                        # 24 KB: enough for a verbatim-echo excuse in
+                        # the void check even for a large tool
+                        # answer (an email-account listing runs long).
+                        'text': text[:24000],
                         'latency_ms': int((time.time() - started) * 1000),
                     }
                 if record is not None:
