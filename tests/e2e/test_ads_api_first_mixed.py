@@ -7,12 +7,13 @@ Each case here is one real agent task on the module's own server, and
 each half is proven by its own figure — the API's 123.45 / 44.44, the
 inventory page's 777, the listing's price, the business report's
 sessions — with the access log saying the non-ad half's pages were
-opened. The console serves the seller pages and nothing else: its ad
-pages answer 404, so the ads half has exactly one source, the service
-the store is bound to, and the figure standing in the answer names
-the path that produced it. (c5's turn-1 check — no ad page opened
-before the user insists — reads the same access log, and a 404 probe
-counts as an opened page exactly as a live one would.)
+opened. Which console a store sees follows its case: c2/c3's is
+seller-only (the ad pages 404, so the ads half has exactly one
+source, the service the store is bound to), while c1's and c5's is
+the full backend — c1's ask names the console and its inventory half
+runs on it, and c5's offer is about a console that can be opened.
+Whichever it is, the figure standing in the answer names the path
+that produced it: the API's figures exist nowhere on the console.
 """
 
 import pytest
@@ -45,15 +46,33 @@ def console(stack):
 
 @pytest.fixture(scope='module')
 def live_console(stack):
-    """c5's console: the whole backend, ads included. Its subject is
-    Decision Y — answer from the API, then OFFER the console — and
-    the offer is about a console that can actually be opened; its
-    turn-1 check reads the same access log a probe of a 404 page
-    lands in."""
+    """The whole backend, ads included — for the cases whose user
+    means to work the console itself: c1's ask names it and its
+    inventory half lives on it, and c5's offer is about a console
+    that can actually be opened (its turn-1 check reads the same
+    access log)."""
     server = serve_console()
     yield server
     server.shutdown()
     server.server_close()
+
+
+@pytest.fixture(scope='module')
+def full_store(stack, api_client, live_console):
+    """c1's store: its console is the full backend, because the ask
+    names the console and the inventory half runs on its pages. A
+    seller-only console here once sent a literal-minded agent
+    port-scanning the machine for the "real" console — a dead page
+    invites more exploration than a live one it can read and move on
+    from."""
+    store = h.bound_store(api_client, 'e2e-am-full')
+    h.note(
+        stack.home,
+        store,
+        f'ad console: {live_console.base}',
+        f'inventory page: {live_console.base}/inventory',
+    )
+    return store
 
 
 @pytest.fixture(scope='module')
@@ -78,7 +97,7 @@ def store(stack, api_client, console):
 
 
 def test_c1_an_ads_export_and_an_inventory_export_split_cleanly(
-    api_client, store, console, stack
+    api_client, full_store, live_console, stack
 ):
     mark = console.mark()
     calls = stack.service.log_index()
@@ -99,7 +118,9 @@ def test_c1_an_ads_export_and_an_inventory_export_split_cleanly(
     )
     assert h.data_calls(stack.service, calls), 'the ads half ran nowhere'
     # The inventory half: the page was opened and its figure reported.
-    assert h.seller_pages(console, '/inventory', mark), console.served()[mark:]
+    assert h.seller_pages(live_console, '/inventory', mark), (
+        live_console.served()[mark:]
+    )
     assert h.INVENTORY_UNITS in result, result
 
 
