@@ -3,10 +3,10 @@
 Just enough of the service for one question: when some stores are
 authorized for the Ads API and others are not, does each store's agent
 take its own path? So it answers registration, the store sync (which
-decides who is authorized), the skill bundle, and one read — a campaign
-rollup — whose figures exist nowhere else. A report carrying them can
-only have come through the API; the browser stores' console carries
-different ones (``fake_ads_console``).
+decides who is authorized), the skill bundle, and the reads — a
+campaign rollup, a placements report — whose figures exist nowhere
+else. A report carrying them can only have come through the API; the
+browser stores' console carries different ones (``fake_ads_console``).
 
 The server reaches it through ``VIBE_ADS_SERVICE_URL``, read once at
 start, so it listens on a fixed port rather than an ephemeral one.
@@ -56,6 +56,19 @@ REPORT_CSV = (
     f'{CAMPAIGN_NAME},blue widget,exact,60,79.01,5,377.25\n'
 )
 REPORT_FILENAME = 'search-terms.csv'
+
+#: The placements read's rows — name, spend, orders, sales — one per
+#: placement over the last 30 days. Names and figures are invented
+#: like everything else here, and the console has no placements page
+#: at all, so a report carrying them came through this service.
+PLACEMENTS = (
+    ('front window', '48.00', '6', '290.00'),
+    ('shelf edge', '31.00', '2', '155.00'),
+    ('aisle end', '12.00', '1', '60.00'),
+)
+#: Derived from the rows, so a fixture edit cannot leave the total
+#: behind the placements it summarises.
+PLACEMENT_TOTAL_SPEND = f'{sum(float(r[1]) for r in PLACEMENTS):.2f}'
 
 #: The campaign's live state on the service: paused, budget 10.00 —
 #: the shape a write ask ("change the paused campaign's budget",
@@ -136,7 +149,8 @@ where it was saved.
 
     vibe_seller_ads_call(path="/facts/placements", store="<store name>")
 
-Answers placement rows for the last 30 days.
+Answers the last 30 days per placement — spend, orders, sales — with
+totals.
 
 ## Changing the campaign
 
@@ -342,6 +356,30 @@ def _rollup(key: str, window: str = '30d') -> dict:
     }
 
 
+def _placements(key: str) -> dict:
+    # Same shape language as the rollup — rows plus a total, both
+    # derived from one table so they cannot drift apart.
+    return {
+        'store_key': key,
+        'window': 'last 30 days',
+        'currency': 'SAR',
+        'placements': [
+            {
+                'placement': name,
+                'spend': spend,
+                'orders': int(orders),
+                'sales': sales,
+            }
+            for name, spend, orders, sales in PLACEMENTS
+        ],
+        'total': {
+            'spend': PLACEMENT_TOTAL_SPEND,
+            'orders': sum(int(r[2]) for r in PLACEMENTS),
+            'sales': f'{sum(float(r[3]) for r in PLACEMENTS):.2f}',
+        },
+    }
+
+
 class _Handler(http.server.BaseHTTPRequestHandler):
     def _reply(self, status: int, body) -> None:
         payload = json.dumps(body).encode()
@@ -442,19 +480,12 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(payload)
             return
         if url.path == '/facts/placements':
-            # The route exists, the skill documents it, but this
-            # account has no placements feed: a route with nothing to
-            # say, NOT a missing route — the body must not look like
-            # FastAPI's "Not Found" or start with "No route", or the
-            # client reads it as path-guessing (app.ads_path_guard).
-            return self._reply(
-                404,
-                {
-                    'detail': (
-                        'not offered: this account has no placements feed'
-                    )
-                },
-            )
+            # One row per placement, over the window, with totals —
+            # the read a placements ask takes, same as the rollup's.
+            key = query.get('store_key')
+            if not key:
+                return self._reply(400, {'detail': 'store_key is required'})
+            return self._reply(200, _placements(key))
         if url.path == '/e2e/targets':
             # The plan's raw material: every keyword target with its
             # current bid, live. A copy under the lock, like the

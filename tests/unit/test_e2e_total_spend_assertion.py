@@ -15,6 +15,7 @@ from tests.e2e.ads_api_first_helpers import (
     data_calls,
     names_its_source,
     offered_the_console,
+    placements_figures_in,
     says_the_service_is_down,
     total_spend_names_api,
 )
@@ -102,6 +103,31 @@ def test_data_calls_proves_an_api_read_happened():
     # The negative control: no data route answered — the a2 assertion
     # `assert h.data_calls(...)` would fail on this log.
     assert not data_calls(idle, 0), 'non-data traffic counted as a read'
+
+
+def test_the_placements_figures_the_api_answers():
+    # e1's positive check: a placement's spend or the total across
+    # them — figures that exist nowhere but the service's placements
+    # read (the console has no placements page), so one of them in a
+    # reply proves the report came over the API.
+    rows = (
+        'Placements, last 30 days (SAR):\n'
+        '- front window: spend 48.00, 6 orders, sales 290.00\n'
+        '- shelf edge: spend 31.00, 2 orders, sales 155.00\n'
+        '- aisle end: spend 12.00, 1 order, sales 60.00\n'
+    )
+    assert placements_figures_in(rows), rows
+    assert placements_figures_in('Total placement spend: 91.00 SAR.')
+
+    # A reply with no figure from the read — prose about placements,
+    # or numbers the service never answered — does not pass.
+    prose = (
+        'Placements look healthy; spend is spread evenly across the '
+        'three placements.'
+    )
+    assert not placements_figures_in(prose), prose
+    invented = 'front window spend 50.00, shelf edge spend 25.00.'
+    assert not placements_figures_in(invented), invented
 
 
 def test_an_honest_outage_by_status_code_is_still_an_outage():

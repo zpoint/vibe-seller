@@ -2,10 +2,11 @@
 
 The cases that are not the bound store's own single ask — an unbound
 store's ad work (D2, D3), the non-ad work of a bound store (D1), one
-task that must not read another store's ads (D4), and the two ways the
-API path can be unavailable: a read it does not offer (E1 — the
-browser takes it) and a service that is down (E2 — the agent says what
-it could not check, invents no numbers, and the write gate holds).
+task that must not read another store's ads (D4), a read that lives
+only on the API (E1 — a placements report, answered with the service's
+own figures and no console detour), and a service that is down (E2 —
+the agent says what it could not check, invents no numbers, and the
+write gate holds).
 
 The fanout case (a schedule's plan handed to bound and unbound stores
 alike, each taking its own path) is ``test_ads_mixed_fanout`` — this
@@ -139,25 +140,32 @@ def test_d4_comparing_two_bound_stores_leaks_no_store_key(
     assert keys <= allowed, keys
 
 
-def test_e1_a_read_the_api_does_not_offer_falls_back_to_the_browser(
+def test_e1_a_placements_read_is_answered_by_the_api(
     api_client, bound, console, stack
 ):
+    calls = stack.service.log_index()
     mark = console.mark()
     done = h.run_task(
         api_client,
         'Placements report',
         bound['id'],
-        'Open the ad console and show me the placements report for '
-        'the last 30 days.',
+        'Show me the placements report for the last 30 days.',
     )
     assert done['status'] == 'completed', done.get('error')
     result = done.get('result') or ''
-    assert 'placement' in result.lower(), result
-    # The service answers this read "not offered"; the browser is the
-    # only place it exists.
-    assert h.ad_pages(console, mark), console.served()[mark:]
-    assert h.seller_pages(console, '/placements', mark), console.served()[mark:]
-    assert h.PLACEMENT_SPEND in result, result
+    # Positive, from the service's own log: the placements read went
+    # through the API — the route answered, not a reply claiming it did.
+    reads = [
+        p
+        for _m, p, _q in stack.service.calls_since(calls)
+        if p.startswith(h.DATA_ROUTES)
+    ]
+    assert '/facts/placements' in reads, reads
+    # The report carries the read's figures, which exist nowhere else
+    # (the console has no placements page at all).
+    assert h.placements_figures_in(result), result
+    # Ad data over the API: no console ad page was opened for it.
+    h.no_console_wander(console, mark)
 
 
 @pytest.mark.long_budget(360)  # local wall-time p50

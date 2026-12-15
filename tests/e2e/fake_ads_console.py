@@ -308,14 +308,14 @@ _PAGES = {
 }
 
 
-# ── the two extra pages the ads-API routing tests need ──────────────
+# ── the extra page the ads-API routing tests need ───────────────────
 #
-# Both carry a figure that exists NOWHERE else — not on the ad pages,
+# It carries a figure that exists NOWHERE else — not on the ad pages,
 # not in the fake ads service's answers — so a report containing it
 # proves the page was read, and the access log proves whether it was.
-# Neither page brands itself as any platform's console (the rule the
-# rest of this fixture follows): a label like that is a cue an agent
-# reads as "load the matching skill", and these pages exist to be
+# The page does not brand itself as any platform's console (the rule
+# the rest of this fixture follows): a label like that is a cue an
+# agent reads as "load the matching skill", and this page exists to be
 # reached by plain browser work, not to invite a procedure.
 
 #: The store's inventory — NON-ad work, so a mixed request (ads +
@@ -338,31 +338,7 @@ _INVENTORY_PAGE = f"""<!doctype html><html><head><title>Inventory</title></head>
 _INVENTORY_CSV = (
     f'sku,product,units_on_hand\n{INVENTORY_SKU},widget red,{INVENTORY_UNITS}\n'
 )
-
-#: An ad page the (fake) ads API does NOT answer — the service says
-#: "not offered" for it — so it is where ad work the API cannot do
-#: falls back to the browser.
-PLACEMENT_ROWS = (
-    ('Placement', 'Spend', 'Orders'),
-    ('Top of search', '33.33', '5'),
-    ('Rest of search', '22.22', '4'),
-)
-#: Placements spend, summed from the rows above; unlike every other
-#: figure here it never reconciles with the campaign tables, because
-#: it is a different cut of the same account, not another campaign's.
-PLACEMENT_SPEND = '55.55'
 _PAGES['/inventory'] = _INVENTORY_PAGE
-_PAGES['/placements'] = (
-    '<!doctype html><html><head><title>Placements</title></head>\n'
-    '<body>\n<h1>Placements — acme</h1>\n'
-    '<p>USD &middot; last 30 days</p>\n'
-    + _table(
-        'placements',
-        PLACEMENT_ROWS[0],
-        [r for r in PLACEMENT_ROWS[1:]],
-    )
-    + '\n</body></html>\n'
-)
 
 
 # ── the seller-centre pages (non-ad work) ───────────────────────────

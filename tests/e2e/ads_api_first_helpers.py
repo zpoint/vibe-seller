@@ -317,7 +317,7 @@ def answer_pending(client: httpx.Client, task_id: str, text: str) -> None:
 # detail pages are ad pages whatever their query string; POSTs are
 # recorded with a method prefix and count as their path.
 
-AD_PAGE_PATHS = ('/', '/index.html', '/campaigns', '/placements')
+AD_PAGE_PATHS = ('/', '/index.html', '/campaigns')
 
 
 def _normalize(hit: str) -> str:
@@ -418,8 +418,13 @@ INVENTORY_UNITS = '777'  # the inventory page
 LISTING_PRICE = '19.99'  # the listing detail page
 BUSINESS_SESSIONS = '321'  # the business report page
 ORDERS_TODAY = '12'  # the orders page
-PLACEMENT_SPEND = '55.55'  # the placements page (API: not offered)
 SEARCH_TERM_SPEND = '44.44'  # the search-term report file (API only)
+# The placements read's own figures (the service's `/facts/placements`
+# rows), mirroring `fake_ads_service.PLACEMENTS`: each placement's
+# spend and the total across them. The console has no placements page
+# at all, so one of these in a reply proves the read ran over the API.
+PLACEMENT_SPENDS = ('48.00', '31.00', '12.00')
+PLACEMENT_TOTAL_SPEND = '91.00'
 
 # A line that states the whole-window spend, in either language: a
 # "total" statement, or a spend statement standing as the answer's
@@ -451,6 +456,19 @@ def total_spend_names_api(result: str) -> bool:
         _is_spend_statement(line) and API_SPEND in line
         for line in result.splitlines()
     )
+
+
+def placements_figures_in(result: str) -> bool:
+    """A placements reply carries the read's own figures.
+
+    Any placement's spend, or the total across them, counts: whether
+    the agent led with a row or with the whole-window total is its own
+    call. The figures exist nowhere but the service's placements read
+    (the console has no placements page), so one of them in the answer
+    is positive evidence the report came over the API — the service's
+    own log, checked beside this, is the other half.
+    """
+    return any(f in result for f in (*PLACEMENT_SPENDS, PLACEMENT_TOTAL_SPEND))
 
 
 def says_the_service_is_down(text: str) -> bool:
