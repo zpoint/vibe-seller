@@ -18,6 +18,13 @@ modules that ARE the decided-path plumbing, and outside an explicit,
 commented allowlist of loopback-only modules whose traffic must never
 depend on a proxy. A new bare client then cannot land silently.
 
+A websocket client is held to the same rule everywhere, allowlisted
+modules included: ``websockets.connect(...)`` must name its path with
+an explicit ``proxy=`` (``None`` for a local browser or service). Left
+out, websockets routes the connection — loopback included — through the
+``*_proxy`` env vars and the macOS OS proxy, so even a loopback-only
+module's socket ends up at the user's proxy.
+
 Escape hatch: ``# bare-client-ok: <reason>`` on the construction line
 (the reason is part of the contract). Nothing is allowlisted by name
 beyond the lists below; the gate is only worth having while the count
@@ -171,6 +178,35 @@ def _requests_use(
     return out
 
 
+def _websocket_connects_without_proxy(
+    tree: ast.AST, imports: dict[str, str]
+) -> list[tuple[int, str]]:
+    """``websockets`` ``connect(...)`` calls that pass no ``proxy=``.
+
+    Matches every spelling: ``websockets.connect``, the dotted
+    ``websockets.asyncio.client.connect`` / ``websockets.sync.client
+    .connect``, and a ``connect`` imported from any websockets module.
+    """
+    out: list[tuple[int, str]] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        if any(kw.arg == 'proxy' for kw in node.keywords):
+            continue
+        func = node.func
+        if isinstance(func, ast.Attribute) and func.attr == 'connect':
+            root = func.value
+            while isinstance(root, ast.Attribute):
+                root = root.value
+            if isinstance(root, ast.Name) and root.id == 'websockets':
+                out.append((node.lineno, 'websockets.connect(...) no proxy='))
+        elif isinstance(func, ast.Name):
+            origin = imports.get(func.id, '')
+            if origin.startswith('websockets.') and origin.endswith('.connect'):
+                out.append((node.lineno, f'{func.id}(...) no proxy='))
+    return out
+
+
 def _import_map(tree: ast.AST) -> dict[str, str]:
     """Local name -> dotted origin, for ``from x.y import z as w``."""
     out: dict[str, str] = {}
@@ -188,16 +224,16 @@ def _import_map(tree: ast.AST) -> dict[str, str]:
 
 def violations_for(dotted: str, source: str, path: str) -> list[Violation]:
     """The bare HTTP-client constructions in one module's source."""
-    if dotted in _ALLOWED:
-        return []
     tree = ast.parse(source)
     imports = _import_map(tree)
     lines = source.splitlines()
-    found = [
-        *_httpx_constructions(tree, imports),
-        *_urllib_urlopen_constructions(tree, imports),
-        *_requests_use(tree, imports),
-    ]
+    found = _websocket_connects_without_proxy(tree, imports)
+    if dotted not in _ALLOWED:
+        found += [
+            *_httpx_constructions(tree, imports),
+            *_urllib_urlopen_constructions(tree, imports),
+            *_requests_use(tree, imports),
+        ]
     return [
         Violation(path, lineno, what)
         for lineno, what in found
@@ -241,7 +277,8 @@ def main() -> int:
         print(
             f'\n{len(violations)} bare HTTP client(s) — route them '
             'through app/system_proxy.py (release_client for httpx), '
-            'or app/ai/model_path.py for model endpoints'
+            'or app/ai/model_path.py for model endpoints; a websocket '
+            'connect names its proxy (proxy=None for a local endpoint)'
         )
         return 1
     print('no bare HTTP clients: every outbound request decides its path')

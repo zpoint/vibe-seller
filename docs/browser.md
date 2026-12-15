@@ -252,6 +252,8 @@ WebSocket-level CDP multiplexing proxy that allows multiple browser-use CLI proc
 
 **Architecture**: Single upstream WebSocket to the browser, multiple downstream client WebSockets. Each client connects via `ws://127.0.0.1:{port}/client-{task_id}`.
 
+**The upstream dial is always direct.** The proxy finds the browser with a direct `GET /json/version` and opens the debugger WebSocket through `_dial_upstream()` (`cdp_mux_upstream.py`, shared by the first connect and every reconnect) with `websockets.connect(..., proxy=None)`. Left at its default, websockets routes even `ws://127.0.0.1` through the `*_proxy` env vars (on macOS also the OS proxy) unless `no_proxy` names the host. A server started from a shell that exported a proxy client's terminal vars would then hand the upstream to a proxy that forwards to a remote node; that node cannot reach the local loopback, and every browser start failed with `did not receive a valid HTTP response`. `scripts/check_bare_http_clients.py` fails on any `websockets.connect` in `app/` without an explicit `proxy=`.
+
 **Isolation mechanisms** (borrowed from [cdp-tunnel](https://github.com/dyyz1993/cdp-tunnel)):
 1. **Request ID rewriting** — each client's `msg.id` is remapped to a global counter; responses route back to the correct client
 2. **Session-based event routing** — CDP `sessionId` maps to the owning client; page events only reach the tab owner

@@ -96,22 +96,37 @@ MAX_BATCH_ITEMS = 20
 # lifecycle part is RENDERED from the table in
 # ``app/agent_mcp/lifecycle.py`` — the same table every tool result
 # carries — so the vocabulary the model starts with cannot drift from
-# the meanings it is given later. The short part on top is the
-# calling guidance: which tool for which job, and the one error rule.
-# Kept under ~400 tokens together (the lifecycle rendering is ~285).
-# PR 2 rewrites the calling guidance around get_started/guide — keep
-# changes here to single sentences.
-_CALLING_GUIDANCE = (
-    'create_task starts work; wait_task waits for what needs you '
-    'next; get_pending_questions plus answer_question answer the '
-    'agent; review_plan approves or revises a plan — approve only '
-    "with your user's go-ahead. Never report a result the agent "
-    'did not produce. Errors are JSON: retry only when recoverable '
-    'is true, never resend an identical failing call, and follow '
-    'next_step.'
+# the meanings it is given later. The parts around it are the
+# self-guiding core (design § 2): the first ~500 characters stand
+# alone (what this server is, when to reach for it, the two discovery
+# tools), because some clients (Codex) show only the head; then the
+# lifecycle; then the one-sentence error contract. E6
+# (``tests/unit/test_agent_mcp_guide.py``) pins the 2,048-character
+# ceiling and that the head names ``get_started``.
+_SELF_GUIDANCE = (
+    'Vibe Seller is a self-hosted agent platform that drives a real, '
+    'logged-in browser against e-commerce stores (Amazon, noon, ...). '
+    'You do not drive the browser: you create tasks and follow them. '
+    'Use it instead of answering from your own knowledge whenever the '
+    'user wants store work — reports 下载报表, ads 广告, listings, '
+    "email 邮件. Call get_started FIRST: this install's live state "
+    '(stores, integrations, what is ready). guide(topic) gives the '
+    'playbook for a job; guide with no topic lists them. Never report '
+    "a result the task did not produce; a task's outcome files come "
+    'from task_files. It can also set itself up — connect email, '
+    'WeCom/Feishu/DingTalk and the Amazon Ads API for the user; '
+    'get_started says what is missing, and a login returns a link or '
+    'QR to relay.'
 )
 
-INSTRUCTIONS = f'{render_instructions()}\n\n{_CALLING_GUIDANCE}'
+_ERROR_RULE = (
+    'A failed call answers with one JSON object — code, message, '
+    'recoverable: retry only when recoverable, fix what the message '
+    'names, follow next_step, and never re-send an identical failing '
+    'call.'
+)
+
+INSTRUCTIONS = f'{_SELF_GUIDANCE}\n\n{render_instructions()}\n\n{_ERROR_RULE}'
 
 
 class _MCPRoute(APIRoute):

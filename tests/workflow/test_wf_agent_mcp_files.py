@@ -183,6 +183,22 @@ class TestTaskFiles:
             names = [f['name'] for f in listed['files']]
             assert 'report.txt' in names
             assert 'image.png' in names
+            # The deliverable is the COMMAND, not the link: every file
+            # entry (and the result itself) carries save_to_disk — a
+            # ready-to-run fetch under the file's own name — because a
+            # live agent twice handed the url over and called the file
+            # downloaded. The command quotes the name and the url, and
+            # the result says what delivering means.
+            assert listed['deliver']
+            for entry in listed['files']:
+                # A fetch under the file's own name, url quoted.
+                assert entry['save_to_disk'].startswith('curl -fsSL -o ')
+                assert entry['name'] in entry['save_to_disk']
+                assert f"'{entry['url']}'" in entry['save_to_disk']
+                assert entry['save_to_disk_windows'].startswith(
+                    'Invoke-WebRequest -Uri '
+                )
+                assert entry['name'] in entry['save_to_disk_windows']
 
             text_read, _ = await call_tool(
                 admin_client,
@@ -195,6 +211,16 @@ class TestTaskFiles:
             )
             assert text_read['encoding'] == 'text'
             assert 'quarterly numbers' in text_read['content']
+            # An inline text read also carries the signed URL, its
+            # save_to_disk command, and the reading-is-not-downloading
+            # note pointing at it: the hint rides the result so it
+            # reaches agents that never read the playbook.
+            assert text_read['url'].startswith('http')
+            assert text_read['save_to_disk'].startswith('curl -fsSL -o ')
+            assert 'report.txt' in text_read['save_to_disk']
+            assert f"'{text_read['url']}'" in text_read['save_to_disk']
+            assert 'save_to_disk' in text_read['note']
+            assert 'url_expires_at' in text_read
 
             # An image answers with a URL and is SHOWN as an image
             # content block (which carries the bytes — no JSON blob).
@@ -247,6 +273,12 @@ class TestTaskFiles:
                 .endswith(f'/api/tasks/{task_id}/files-zip')
             )
             assert 'sig=' in zipped['url']
+            # The ZIP carries its own save_to_disk (under a named file)
+            # and the same deliver line as the listing.
+            assert zipped['save_to_disk'].startswith('curl -fsSL -o ')
+            assert f'{task_id}-files.zip' in zipped['save_to_disk']
+            assert f"'{zipped['url']}'" in zipped['save_to_disk']
+            assert zipped['deliver']
             zip_rel = zipped['url'].split('/api/', 1)[1]
             zip_resp = await admin_client.get(f'/api/{zip_rel}')
             assert zip_resp.status_code == 200

@@ -94,7 +94,13 @@ async def upload_file(ctx: McpContext, args: dict) -> dict:
 
 @tool(
     'create_task',
-    'Create a task and start it. The task runs the same way it would '
+    'Store work (reports, ads, listings, orders) is done by creating '
+    'a Vibe Seller task, not by scripting it yourself. '
+    'Start a job (下载报表 download a report, 查广告 check ads, 调价 '
+    'change a price, any store work). The work loop is: create_task '
+    '→ wait_task (call it in a loop — it returns the moment the task '
+    'needs you or finishes) → task_files (the files the run '
+    'produced). The task runs the same way it would '
     'if a person created it in the UI: the description is the '
     'instruction to the agent (and when only a title is given, the '
     'title is the instruction), and the agent may ask questions, '
