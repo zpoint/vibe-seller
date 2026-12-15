@@ -56,8 +56,15 @@ class State:
 
 
 class FakeAdsStores:
-    def __init__(self, port: int):
+    def __init__(self, port: int, marketplace: str = 'SA'):
         self.port = port
+        # The marketplace a bound store's row reports. A case whose
+        # user asks for a specific marketplace registers the store on
+        # that marketplace; the service's answer has to agree with it
+        # or the agent spends its turn on a mismatch it did not make
+        # (observed: a store registered AE, the service answered SA,
+        # and the agent reported "AE 站不在这家店的授权范围里").
+        self.marketplace = marketplace
         self.state = State()
         self._server: http.server.ThreadingHTTPServer | None = None
 
@@ -106,7 +113,7 @@ class FakeAdsStores:
                     rows.append({
                         'local_id': local_id,
                         'name': name,
-                        'marketplace': 'SA' if bound else '',
+                        'marketplace': fake.marketplace if bound else '',
                         'store_key': f'sk_e2e_{local_id[:8]}'
                         if bound
                         else None,
