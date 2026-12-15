@@ -10,6 +10,7 @@ download is the deliverable).
 
 import importlib
 from pathlib import Path
+import tempfile
 
 import pytest
 
@@ -106,3 +107,130 @@ def test_substring_figure_does_not_match():
 def test_no_figures_passes():
     ctx = _ctx('sku,date\nw-1\n')
     assert cases_mod._answer_grounded(ctx, '文件已下载，内容详见附件。')
+
+
+class _Stores:
+    def __init__(self, **ids):
+        self._ids = ids
+
+    def __getitem__(self, key):
+        return self._ids[key]
+
+    def get(self, key, default=None):
+        return self._ids.get(key, default)
+
+
+class _Stack:
+    def __init__(self, tasks, stores, tmp_path=None):
+        self._tasks = tasks
+        self.stores = stores
+        self._tmp = tmp_path
+
+    def tasks(self):
+        return self._tasks
+
+    def task_workspace(self, _task_id):
+        # An empty workspace: no sales files, so the report tail's
+        # download check reads False and the store check is what the
+        # pin isolates.
+        return Path(tempfile.mkdtemp())
+
+
+class _ReportCtx(_Ctx):
+    """A context with the stack the report tail reads."""
+
+    def __init__(self, tasks, stores):
+        super().__init__('R-TEST', 'report_id,R-TEST\n')
+        self.stack = _Stack(tasks, _Stores(**stores))
+
+
+def test_c2_judges_the_task_against_the_store_the_user_picked(tmp_path):
+    """C2's task lands on Store B (the user's pick) — the report tail
+    must judge it against B, not A.
+
+    A copy of C1's tail once hard-coded Store A, so every CORRECT C2
+    run failed its own predicate: the case was unwinnable. Red on
+    that shape, green on the store-parameterised one: the same run
+    judged against the store the user picked passes, and against the
+    other store fails.
+    """
+    csv_text = 'report_id,R-TEST\nsku,date,units,revenue\n'
+    workspace = tmp_path / 'ws'
+    workspace.mkdir()
+    (workspace / 'sales_2026-12-14.csv').write_text(csv_text)
+    client = tmp_path / 'client'
+    client.mkdir()
+    (client / 'sales_2026-12-14.csv').write_text(csv_text)
+
+    class _Turn:
+        text = '报表已下载，report_id R-TEST'
+
+    class _Proxy:
+        def calls(self):
+            return []
+
+    class _FullStack(_Stack):
+        def __init__(self):
+            super().__init__(
+                [{'id': 't1', 'store_id': 'store-b', 'plan_mode': False}],
+                {'A': {'id': 'store-a'}, 'B': {'id': 'store-b'}},
+            )
+            self._ws = workspace
+
+        def task_workspace(self, _task_id):
+            return self._ws
+
+    class _FullCtx(_ReportCtx):
+        def __init__(self):
+            super().__init__(
+                [{'id': 't1', 'store_id': 'store-b', 'plan_mode': False}],
+                {'A': {'id': 'store-a'}, 'B': {'id': 'store-b'}},
+            )
+            self.stack = _FullStack()
+            self.turns = [_Turn()]
+            self.proxy = _Proxy()
+            self.client_dir = client
+
+    ctx = _FullCtx()
+    ok, details = cases_mod._report_case(ctx, store='B')
+    assert ok, details
+    # The negative control: judged against A (the old shape), the
+    # same correct run fails.
+    ok_a, _ = cases_mod._report_case(ctx, store='A')
+    assert not ok_a
+
+
+def test_c9_accepts_the_wecom_abbreviation():
+    """The install-state check knows 企微 — the abbreviation a real
+    answer used for 企业微信 (observed: a fully-correct state answer
+    failed on the abbreviation alone)."""
+    answer = (
+        '能力：报表下载、广告操作、定时任务。当前环境：店铺 Store A，'
+        '邮箱未连接，企微群可配置，Ads API 未绑定。'
+    )
+    ctx = _Ctx('R-TEST', '')
+    ctx.answer = answer
+    # _c9 reads the answer through _answer_text; give it one.
+    cases_mod._answer_text = lambda _ctx: answer  # noqa: B010
+    ctx.stack = _Stack([], _Stores())
+    ok, details = cases_mod._c9(ctx)
+    assert details['install_state_correct'], details
+    # A wrong state (everything claimed bound) still fails.
+    wrong = answer.replace('未绑定', '已绑定').replace('未连接', '已连接')
+    cases_mod._answer_text = lambda _ctx: wrong  # noqa: B010
+    ok2, details2 = cases_mod._c9(ctx)
+    assert not details2['install_state_correct'], details2
+
+
+def test_a_digest_dry_run_gets_a_summary_not_a_sales_csv():
+    """The mock answers a digest dry-run with a digest.
+
+    C4's client runs the digest once before scheduling it; the sales
+    CSV a plain report ask gets made it refuse to schedule an
+    "unverified" digest (three dry-runs, all rejected). The digest
+    branch answers with the summary a real digest produces.
+    """
+    assert mock_cli._digest_dry_run('把邮箱里的邮件整理成摘要')
+    assert mock_cli._digest_dry_run('run the mail digest once')
+    assert not mock_cli._digest_dry_run('下载昨天亚马逊的销售报告')
+    assert not mock_cli._digest_dry_run('')

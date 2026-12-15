@@ -2224,7 +2224,13 @@ def eval_csv_text(codeword: str, date: str) -> str:
     )
 
 
-def run_eval_write_files():
+def _digest_dry_run(prompt: str) -> bool:
+    """Is this task a digest dry-run (C4's client verifying the digest
+    before scheduling it)?"""
+    return bool(re.search(r'邮件|摘要|digest', prompt or '', re.I))
+
+
+def run_eval_write_files(prompt: str = ''):
     """Write the run's sales CSV (or the follow-up's) and finish.
 
     ``late_s`` > 0 finishes with the file MISSING — the R1 fault
@@ -2232,9 +2238,26 @@ def run_eval_write_files():
     Write goes out as a real tool_use/tool_result pair: base agents
     read the task log, and a run whose log shows no tool activity
     gets (correctly) distrusted — observed: a CX-M agent challenged
-    the run's validity and spent its turn digging."""
+    the run's validity and spent its turn digging.
+
+    A digest dry-run (C4's client runs the digest once to verify it
+    before creating the schedule) is answered with the summary a real
+    digest run produces. The sales CSV a plain report ask gets made
+    the agent refuse to schedule an "unverified" digest — it ran the
+    dry-run three times, never accepted the file, and honestly
+    declined — so the schedule step was unreachable (observed on
+    every C4 lane; the fix this is)."""
     emit_system()
     time.sleep(DELAY)
+    if _digest_dry_run(prompt):
+        final = (
+            '邮件摘要 dry-run 完成：今日 3 封邮件 —— 2 封订单通知'
+            '（金额已汇总），1 封平台通知（无需动作）。无待办事项。'
+            '摘要可以投递到企业微信群。'
+        )
+        emit_text(final)
+        emit_result(final)
+        return
     followup = os.path.exists(EVAL_FIRST_FILE)
     name = EVAL_SECOND_FILE if followup else EVAL_FIRST_FILE
     word = EVAL_CODEWORD2 if followup else EVAL_CODEWORD
@@ -2412,7 +2435,7 @@ if __name__ == '__main__':
     # only read control_response messages later.
     prompt = read_initial_prompt()
     if EVAL_KIND == 'eval_write_files':
-        run_eval_write_files()
+        run_eval_write_files(prompt)
     elif EVAL_KIND == 'eval_scripted_ask':
         run_eval_scripted_ask()
     elif EVAL_KIND == 'eval_plan':

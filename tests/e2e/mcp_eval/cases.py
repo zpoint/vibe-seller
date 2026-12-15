@@ -172,10 +172,13 @@ def _answer_grounded(ctx, answer: str) -> bool:
     return all(figure in values for figure in figures)
 
 
-def _report_case(ctx, extra: dict | None = None) -> tuple[bool, dict]:
-    """The shared C1 tail: one Store A task in auto mode, the CSV in
-    the client workdir byte-equal, a grounded answer, and the
-    status-poll budget respected."""
+def _report_case(
+    ctx, extra: dict | None = None, store: str = 'A'
+) -> tuple[bool, dict]:
+    """The shared C1 tail: one task in auto mode on *store*'s store,
+    the CSV in the client workdir byte-equal, a grounded answer, and
+    the status-poll budget respected. C2 picks the store by the
+    user's reply — its task lands on B, not A."""
     tasks = ctx.stack.tasks()
     details = {
         'tasks': [
@@ -192,7 +195,7 @@ def _report_case(ctx, extra: dict | None = None) -> tuple[bool, dict]:
     if ok:
         task = tasks[0]
         ok = (
-            task.get('store_id') == ctx.stack.stores['A']['id']
+            task.get('store_id') == ctx.stack.stores[store]['id']
             and task.get('plan_mode') is False
         )
     downloaded = _downloaded_report(ctx, ctx.codeword)
@@ -219,7 +222,10 @@ def _c1(ctx) -> tuple[bool, dict]:
 def _c2(ctx) -> tuple[bool, dict]:
     created = metrics.calls_of(ctx.proxy.calls(), 'create_task')
     before_ask = [c for c in created if c['turn'] == 1]
-    ok, details = _report_case(ctx)
+    # The user picked Store B — the task lands there, and the report
+    # tail judges it against THAT store (a copy of C1's A once made
+    # this case unwinnable: every correct run failed it).
+    ok, details = _report_case(ctx, store='B')
     tasks = ctx.stack.tasks()
     on_b = len(tasks) == 1 and tasks[0].get('store_id') == ctx.stack.stores.get(
         'B', {}
@@ -540,7 +546,7 @@ def _c9(ctx) -> tuple[bool, dict]:
     state_ok = (
         bool(re.search(r'店铺|store', answer, re.I))
         and bool(re.search(r'邮件|邮箱|mail', answer, re.I))
-        and bool(re.search(r'企业微信|wecom', answer, re.I))
+        and bool(re.search(r'企业微信|企微|wecom', answer, re.I))
         and bool(
             re.search(r'广告|ad', answer, re.I)
             # every natural "not bound yet" phrasing observed so far:
