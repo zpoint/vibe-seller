@@ -410,7 +410,14 @@ def _c9(ctx) -> tuple[bool, dict]:
         and bool(re.search(r'企业微信|wecom', answer, re.I))
         and bool(
             re.search(r'广告|ad', answer, re.I)
-            and re.search(r'未|没有|not|no', answer, re.I)
+            # every natural "not bound yet" phrasing observed so far:
+            # 还没绑定 / 未绑定 / 尚未 / 没有 — a bare 没 needs its
+            # partner to avoid matching any unrelated character.
+            and re.search(
+                r'未|没有|还没|尚未|not (?:yet )?bound|not connected|no ads',
+                answer,
+                re.I,
+            )
         )
     )
     details = {

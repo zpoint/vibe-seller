@@ -33,13 +33,19 @@ CASE_TIMEOUT_S = 12 * 60
 
 
 def ci_lane_factory() -> ProviderClaudeCodeLane:
-    """The CI client lane: Claude Code on this worker's provider."""
+    """The CI client lane: Claude Code on this run's provider.
+
+    The provider comes straight from ``E2E_PROVIDER_MAP`` — the
+    ``e2e_helpers.PROVIDER`` global is only set inside an owned stack
+    (``point_at_server``), which these tests do not enter before the
+    lane is built."""
     cli = agent_cli_path()
     assert cli, 'no Claude Code CLI found (install.sh puts one in CI)'
+    provider = e2e_helpers.provider_list()[0]
     with httpx.Client(timeout=30) as client:
         e2e_helpers.login_client(client)
         presets = e2e_helpers.fetch_presets(client)
-    profile_env = e2e_helpers.build_profile_env(e2e_helpers.PROVIDER, presets)
+    profile_env = e2e_helpers.build_profile_env(provider, presets)
     return ProviderClaudeCodeLane(profile_env, cli)
 
 
