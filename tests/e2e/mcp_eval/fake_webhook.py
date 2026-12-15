@@ -57,7 +57,14 @@ class FakeWebhookEndpoint:
     def url(self) -> str:
         if self._server is None:
             return ''
-        return f'http://127.0.0.1:{self._server.server_port}/wecom-hook'
+        # The WeCom prefix path: the product's webhook validation (and
+        # platform detection) reads the path, and with
+        # VIBE_ALLOW_LOOPBACK_WEBHOOKS=1 a loopback host with this
+        # prefix passes (app/notifiers/base.py detect_platform).
+        return (
+            f'http://127.0.0.1:{self._server.server_port}'
+            '/cgi-bin/webhook/send?key=e2e'
+        )
 
     def start(self) -> str:
         self._server = ThreadingHTTPServer(('127.0.0.1', 0), self._handler)

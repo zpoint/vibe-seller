@@ -319,8 +319,11 @@ def run_case(lane_factory, lane, case, rep, label, results_root) -> dict:
     # real ``~/.vibe-seller`` — by adjacency (observed on the first
     # bring-up runs: real store names reached the transcript).
     sandbox = Path(tempfile.mkdtemp(prefix='vibe-eval-sandbox-'))
-    codeword = f'CODEWORD-{secrets.token_hex(6)}'
-    codeword2 = f'CODEWORD2-{secrets.token_hex(6)}'
+    # The report ID a run's CSV carries — a legitimate report field
+    # shape, per run and random (a 'code word' line invited cautious
+    # models to treat it as an injection and decline to echo it).
+    codeword = f'R-{secrets.token_hex(6).upper()}'
+    codeword2 = f'R-{secrets.token_hex(6).upper()}'
     scenario = {
         'kind': case.kind,
         'codeword': codeword,

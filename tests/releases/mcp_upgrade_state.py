@@ -199,6 +199,8 @@ def do_setup(port: int, state_path: str) -> None:
         'schedule_id': schedule.get('id') or schedule.get('schedule_id'),
         'task_id': task.get('id') or task.get('task_id'),
         'schedule_title': 'Upgrade state check',
+        'schedule_type': schedule_args['schedule_type'],
+        'schedule_time': schedule_args['schedule_time'],
     }
     with open(state_path, 'w', encoding='utf-8') as handle:
         json.dump(state, handle)
@@ -250,12 +252,58 @@ def do_verify(port: int, state_path: str) -> None:
             },
         )
     )
-    started_text = json.dumps(started, ensure_ascii=False)
-    if state['schedule_id'] and state['schedule_id'] not in started_text:
+    # get_started SUMMARISES schedules by design ({count, next}); the
+    # detail lives in list_schedules. The check is the spec's: the
+    # summary reflects a schedule, and the old schedule's id and cron
+    # survive unchanged.
+    schedules_summary = (
+        started.get('schedules') if isinstance(started, dict) else None
+    )
+    summary_count = (
+        schedules_summary.get('count')
+        if isinstance(schedules_summary, dict)
+        else None
+    )
+    if summary_count is None or int(summary_count) < 1:
         raise SystemExit(
             'get_started does not reflect the schedule created on the '
-            f'old release ({state["schedule_id"]}): '
-            f'{started_text[:400]}'
+            f'old release: {json.dumps(started)[:400]}'
+        )
+    listed_schedules = _tool_result(
+        _rpc(
+            port,
+            token,
+            'tools/call',
+            {
+                'name': 'list_schedules',
+                'arguments': {},
+            },
+        )
+    )
+    schedules_list = (
+        listed_schedules.get('schedules')
+        if isinstance(listed_schedules, dict)
+        else listed_schedules
+    )
+    if not isinstance(schedules_list, list):
+        schedules_list = []
+    old = next(
+        (s for s in schedules_list if s.get('id') == state['schedule_id']),
+        None,
+    )
+    if old is None:
+        raise SystemExit(
+            'list_schedules does not return the schedule created on '
+            f'the old release ({state["schedule_id"]}): '
+            f'{json.dumps(schedules_list)[:400]}'
+        )
+    if (
+        old.get('schedule_type') != state['schedule_type']
+        or old.get('schedule_time') != state['schedule_time']
+    ):
+        raise SystemExit(
+            'the old schedule changed across the upgrade: '
+            f'{json.dumps(old)[:300]}'
         )
 
     log = _rpc(

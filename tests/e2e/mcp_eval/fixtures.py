@@ -73,6 +73,7 @@ class EvalStack:
         self.token_id: str | None = None
         self.admin: httpx.Client | None = None
         self.npm_registry = None
+        self._loopback_webhooks = False
         self.webhook = None
 
     # ── lifecycle ────────────────────────────────────────────────
@@ -104,8 +105,13 @@ class EvalStack:
 
             self.npm_registry = FakeNpmRegistry()
             env['NPM_CONFIG_REGISTRY'] = self.npm_registry.start()
+            self._loopback_webhooks = True
             self.webhook = FakeWebhookEndpoint(self.run_dir / 'webhook.jsonl')
             self.webhook.start()
+        if self._loopback_webhooks:
+            # The product's own offline-e2e switch: loopback webhooks
+            # with a vendor path prefix (app/notifiers/base.py).
+            env['VIBE_ALLOW_LOOPBACK_WEBHOOKS'] = '1'
         if self.fixture in ('F3', 'F5', 'C6', 'C7', 'C10'):
             # C6/C7/C10 fixtures are F1/F3/F5 shapes; the ads service
             # is up for the binding flows either way.
@@ -194,7 +200,8 @@ class EvalStack:
             # from hardcoded GitHub hosts no env can redirect, so the
             # agent drives LOGIN + ENABLE (the device URL it must
             # relay) against the fake, not the install. The webhook
-            # endpoint covers the amended either-route contract.
+            # endpoint covers the amended either-route contract; the
+            # loopback switch is set in start()'s env.
             from tests.e2e.mcp_eval.fake_webhook import (  # noqa: PLC0415
                 FakeWebhookEndpoint,
             )
@@ -202,6 +209,7 @@ class EvalStack:
             self.stores['A'] = self._create_store('Store A')
             self._start_mail_fakes()
             self._install_fake_lark()
+            self._loopback_webhooks = True
             self.webhook = FakeWebhookEndpoint(self.run_dir / 'webhook.jsonl')
             self.webhook.start()
             return
