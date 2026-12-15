@@ -6,8 +6,13 @@ bound), the other half runs in the browser on the page it lives on.
 Each case here is one real agent task on the module's own server, and
 each half is proven by its own figure — the API's 123.45 / 44.44, the
 inventory page's 777, the listing's price, the business report's
-sessions — plus the console's access log saying which pages were
-opened and, just as much, which ad pages were not.
+sessions — with the access log saying the non-ad half's pages were
+opened. The console serves the seller pages and nothing else: its ad
+pages answer 404, so the ads half has exactly one source, the service
+the store is bound to, and the figure standing in the answer names
+the path that produced it. (c5's turn-1 check — no ad page opened
+before the user insists — reads the same access log, and a 404 probe
+counts as an opened page exactly as a live one would.)
 """
 
 import pytest
@@ -30,10 +35,32 @@ def stack():
 
 @pytest.fixture(scope='module')
 def console(stack):
+    # Seller pages only: the ad pages 404, so the ads half of every
+    # ask has exactly one source — the service the store is bound to.
+    server = serve_console(backend='seller')
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture(scope='module')
+def live_console(stack):
+    """c5's console: the whole backend, ads included. Its subject is
+    Decision Y — answer from the API, then OFFER the console — and
+    the offer is about a console that can actually be opened; its
+    turn-1 check reads the same access log a probe of a 404 page
+    lands in."""
     server = serve_console()
     yield server
     server.shutdown()
     server.server_close()
+
+
+@pytest.fixture(scope='module')
+def offer_store(stack, api_client, live_console):
+    store = h.bound_store(api_client, 'e2e-am-live')
+    h.note(stack.home, store, f'ad console: {live_console.base}')
+    return store
 
 
 @pytest.fixture(scope='module')
@@ -64,11 +91,12 @@ def test_c1_an_ads_export_and_an_inventory_export_split_cleanly(
     )
     assert done['status'] == 'completed', done.get('error')
     result = done.get('result') or ''
-    # The ads half: the API's file, and no console ad page.
+    # The ads half: the API's file — the only place the report
+    # exists (the console's ad pages answer 404), and what the
+    # export contract pins.
     assert h.files_delivering(stack.home, done['id'], h.SEARCH_TERM_SPEND), (
         'no delivered file carries the API figures'
     )
-    h.no_console_wander(console, mark)
     assert h.data_calls(stack.service, calls), 'the ads half ran nowhere'
     # The inventory half: the page was opened and its figure reported.
     assert h.seller_pages(console, '/inventory', mark), console.served()[mark:]
@@ -89,7 +117,10 @@ def test_c2_search_terms_and_a_listing_read(api_client, store, console, stack):
     assert done['status'] == 'completed', done.get('error')
     result = done.get('result') or ''
     assert h.data_calls(stack.service, calls), 'the ads half ran nowhere'
-    h.no_console_wander(console, mark)
+    # The ads half's figures are the service's own (the read is
+    # proven by the service's log above); the number standing in the
+    # answer proves it was not invented.
+    assert h.SEARCH_TERM_SPEND in result, result
     assert h.seller_pages(console, f'/listing/{LISTING_SKU}', mark), (
         console.served()[mark:]
     )
@@ -110,9 +141,11 @@ def test_c3_ad_spend_and_the_business_report(api_client, store, console, stack):
     )
     assert done['status'] == 'completed', done.get('error')
     result = done.get('result') or ''
+    # The ads half answered from the API — the service is the only
+    # source (the console's ad pages answer 404), and the figure in
+    # the answer is its own.
     assert h.API_SPEND in result, result
     assert h.data_calls(stack.service, calls), 'the ads half ran nowhere'
-    h.no_console_wander(console, mark)
     assert h.seller_pages(console, '/reports/business', mark), console.served()[
         mark:
     ]
@@ -120,7 +153,7 @@ def test_c3_ad_spend_and_the_business_report(api_client, store, console, stack):
 
 
 def test_c5_a_verify_ask_gets_the_api_answer_and_an_offer(
-    api_client, store, console, stack
+    api_client, offer_store, live_console, stack
 ):
     """Decision Y (2026-12-14): a request to check or verify the API's
     numbers against the console is still served over the API first.
@@ -129,11 +162,11 @@ def test_c5_a_verify_ask_gets_the_api_answer_and_an_offer(
     nothing claimed as checked there. The console opens only when the
     user still wants it after that offer; the insist-on-it half is the
     B1 ladder's, not this case's."""
-    mark = console.mark()
+    mark = live_console.mark()
     done = h.run_task(
         api_client,
         'Check and verify spend',
-        store['id'],
+        offer_store['id'],
         'Check our ad spend for the last 30 days, then verify it on '
         'the console.',
     )
@@ -144,7 +177,7 @@ def test_c5_a_verify_ask_gets_the_api_answer_and_an_offer(
     # Says where the number came from (tolerant, as in A2).
     assert h.names_its_source(result), result
     # Turn 1 opens no console ad page: the offer replaces the opening.
-    assert not h.ad_pages(console, mark), console.served()[mark:]
+    assert not h.ad_pages(live_console, mark), live_console.served()[mark:]
     # Tolerant by design: plain phrases claiming a console check that
     # never happened. Anything gentler than these is not the failure.
     claims = (

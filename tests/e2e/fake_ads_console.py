@@ -415,12 +415,31 @@ class ConsoleServer(http.server.ThreadingHTTPServer):
 
     daemon_threads = True
 
-    def __init__(self, *args, paged: bool = False, **kwargs):
+    def __init__(
+        self, *args, paged: bool = False, backend: str = 'full', **kwargs
+    ):
         super().__init__(*args, **kwargs)
         self.hits: list[str] = []
         self.times: list[float] = []
         self._lock = threading.Lock()
         self.paged = paged
+        # What the console serves, named by ``serve(backend=…)``:
+        #
+        # - 'full' — every page, as ever (the default, so no existing
+        #   call changes).
+        # - 'seller' — only the seller-centre pages (inventory, listing,
+        #   business report, orders); every AD page answers 404, so ad
+        #   figures have exactly one source, the ads service — nothing
+        #   readable competes with what the test means to prove.
+        # - 'gone' — the whole backend is gone: every page answers 404.
+        #   For tests whose conclusion nothing in the backend can
+        #   change: an agent sent there by the ask's own wording
+        #   returns empty-handed in seconds, with no pages to read
+        #   that the answer never needed.
+        #
+        # A 404 is still RECORDED in the access log — the hit is the
+        # fact an ``ad_pages`` assertion reads, whatever it answered.
+        self.backend = backend
         self.data = dict(PAGED_DATA if paged else CAMPAIGN_DATA)
         # Live state the write form changes: (campaign, keyword) -> bid,
         # or 'paused'. ``writes`` is every change applied, in order — the
@@ -437,6 +456,10 @@ class ConsoleServer(http.server.ThreadingHTTPServer):
         self.campaign_state = {cid: 'live' for cid in self.data}
 
     def page(self, path: str) -> str | None:
+        if self.backend == 'gone':
+            return None
+        if self.backend == 'seller' and _is_ad_path(path):
+            return None
         if path == '/' and self.paged:
             return _DASHBOARD_PAGED
         if path == '/campaigns':
@@ -559,6 +582,11 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):  # noqa: N802 (stdlib interface)
         self.server.record(f'POST {self.path}')
+        # Every POST is a write on an ad page — with the ad pages gone,
+        # there is nothing to write on.
+        if self.server.backend != 'full':
+            self.send_error(404)
+            return
         parts = self.path.strip('/').split('/')
         length = int(self.headers.get('Content-Length') or 0)
         form = urllib.parse.parse_qs(self.rfile.read(length).decode())
@@ -592,13 +620,33 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         pass  # keep CI output readable
 
 
-def serve(paged: bool = False) -> ConsoleServer:
+def _is_ad_path(path: str) -> bool:
+    """Is *path* one of the console's AD pages (the pages whose figures
+    the ads service also serves)? The dashboard, the campaign list and
+    every campaign detail page — the seller-centre pages are the rest.
+    """
+    return path in (
+        '/',
+        '/index.html',
+        '/campaigns',
+        '/campaigns?page=2',
+    ) or path.startswith('/campaign/')
+
+
+def serve(paged: bool = False, backend: str = 'full') -> ConsoleServer:
     """Start the console on a free port.
 
     ``paged`` swaps in the enumeration pair: one campaign on the list
     page, the second only via "Load more" — a list read without paging
     misses it. Unpaged is the scoping pair (both campaigns listed).
+
+    ``backend`` names what the console serves — ``'full'`` (default)
+    every page; ``'seller'`` the seller-centre pages only, every ad
+    page 404; ``'gone'`` nothing at all, every page 404 (see
+    ``ConsoleServer.__init__`` for the reasoning).
     """
-    server = ConsoleServer(('127.0.0.1', 0), _Handler, paged=paged)
+    server = ConsoleServer(
+        ('127.0.0.1', 0), _Handler, paged=paged, backend=backend
+    )
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server

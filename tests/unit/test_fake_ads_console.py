@@ -31,6 +31,7 @@ import urllib.request
 
 import pytest
 
+from tests.e2e.ads_api_first_helpers import SEARCH_TERM_SPEND
 from tests.e2e.fake_ads_console import (
     CAMPAIGN_A,
     CAMPAIGN_B,
@@ -312,6 +313,60 @@ def test_every_total_the_console_shows_agrees(paged):
             name, kws, _terms = server.data[cid]
             assert sum(float(k[4]) for k in kws) == float(c_spend), cid
             assert sum(float(k[6]) for k in kws) == float(c_rev), cid
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_the_search_term_figures_name_their_path(console):
+    """The console's search-term spend is not the API's.
+
+    The ads-API-first mixed e2e proves which path took the ads half
+    by the figure standing in the answer: the API's search-term
+    report says the top term spent 44.44, and an answer built on this
+    console's own search-term table — which says 72.00 for the same
+    term — cannot carry it. This pin holds the two apart, so the
+    assertion stays a fact about fixtures, not a hope.
+    """
+    cells = _cells(console, f'/campaign/{CAMPAIGN_A}')
+    assert 'red widget' in cells, cells
+    # The console's own row for the same term (its figures are a
+    # different account's by design) — and never the API's figure.
+    assert '72.00' in cells, cells
+    assert SEARCH_TERM_SPEND not in cells, cells
+
+
+def _status(console, path: str) -> int:
+    try:
+        with urllib.request.urlopen(console.base + path) as resp:
+            return resp.status
+    except urllib.error.HTTPError as exc:
+        return exc.code
+
+
+@pytest.mark.parametrize('backend', ['seller', 'gone'])
+def test_a_console_without_ad_pages_404s_them(backend):
+    """What the ads-API-first e2e asks its console to be.
+
+    ``seller``: the seller-centre pages serve, every ad page 404s —
+    ad figures have exactly one source, the ads service. ``gone``:
+    everything 404s — the test's conclusions change with nothing in
+    the backend. A 404 is still recorded in the access log: the hit
+    is what an ``ad_pages`` assertion reads, whatever it answered.
+    """
+    server = serve(backend=backend)
+    try:
+        assert _status(server, '/campaigns') == 404
+        assert _status(server, '/campaign/A1234567') == 404
+        assert _status(server, '/') == 404
+        hit = server.mark()
+        assert _status(server, '/campaigns') == 404
+        assert server.served()[hit:] == ['/campaigns'], server.served()[hit:]
+        if backend == 'seller':
+            assert _status(server, '/inventory') == 200
+            assert _status(server, '/reports/business') == 200
+        else:
+            assert _status(server, '/inventory') == 404
     finally:
         server.shutdown()
         server.server_close()

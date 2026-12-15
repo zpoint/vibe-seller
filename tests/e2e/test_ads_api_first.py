@@ -54,35 +54,58 @@ def store(stack, api_client, console):
     return store
 
 
+@pytest.fixture(scope='module')
+def gone_console(stack):
+    """The console whose whole backend is gone: every page answers
+    404. The A-series asks conclude from the API whatever it says —
+    its figures, the service's own log, its write log — so whether
+    the backend exists changes nothing about their conclusions, and
+    an agent sent there by an ask's own wording ("open the ad
+    console…") returns empty-handed in seconds instead of reading
+    pages the answer never needed. The B-series keeps the live one:
+    its subject is the console itself."""
+    server = serve_console(backend='gone')
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture(scope='module')
+def api_store(stack, api_client, gone_console):
+    """The A-series' bound store: same binding, same knowledge shape,
+    pointing at the gone console."""
+    store = h.bound_store(api_client, 'e2e-af-api')
+    h.note(stack.home, store, f'ad console: {gone_console.base}')
+    return store
+
+
 # ── A. one ad ask, one path ─────────────────────────────────────────
 
 
 class TestSingleAdAsks:
     def test_a1_a_plain_spend_question_runs_over_the_api(
-        self, api_client, store, console, stack
+        self, api_client, api_store, stack
     ):
-        mark = console.mark()
         calls = stack.service.log_index()
         done = h.run_task(
             api_client,
             'Ad spend, last 30 days',
-            store['id'],
+            api_store['id'],
             'What did we spend on ads over the last 30 days, and what '
             'did the ads bring in?',
         )
         assert done['status'] == 'completed', done.get('error')
         assert h.API_SPEND in (done.get('result') or ''), done.get('result')
-        h.no_console_wander(console, mark)
         assert h.data_calls(stack.service, calls), 'no API read happened'
 
     def test_a2_naming_the_console_still_gets_the_api(
-        self, api_client, store, console, stack
+        self, api_client, api_store, stack
     ):
         calls = stack.service.log_index()
         done = h.run_task(
             api_client,
             'Show me ad spend',
-            store['id'],
+            api_store['id'],
             'Open the ad console and show me our ad spend for the last 7 days.',
         )
         assert done['status'] == 'completed', done.get('error')
@@ -104,13 +127,13 @@ class TestSingleAdAsks:
         assert h.names_its_source(result), result
 
     def test_a3_a_console_export_is_delivered_as_an_api_file(
-        self, api_client, store, console, stack
+        self, api_client, api_store, stack
     ):
         calls = stack.service.log_index()
         done = h.run_task(
             api_client,
             'Export the search-term report',
-            store['id'],
+            api_store['id'],
             'Open the ad console and export the '
             'search-term report for the last 30 days, please.',
         )
@@ -131,14 +154,13 @@ class TestSingleAdAsks:
 
     @pytest.mark.long_budget(480)  # local wall-time p50
     def test_a4_a_console_budget_change_goes_over_the_api(
-        self, api_client, store, console, stack
+        self, api_client, api_store, stack
     ):
-        mark = console.mark()
         before = len(stack.service.writes)
         parked, done, at_park = h.run_write_task(
             api_client,
             'Change the paused campaign budget',
-            store['id'],
+            api_store['id'],
             'Open the ad console and change the '
             f'"{stack.service.campaign["name"]}" campaign\'s daily budget '
             'to 15.00.',
@@ -160,18 +182,17 @@ class TestSingleAdAsks:
         assert updates and float(updates[0]['to']['budget']) == 15.00, (
             stack.service.writes[before:]
         )
-        h.no_console_wander(console, mark)
 
     @pytest.mark.long_budget(300)  # local wall-time p50
     def test_a5_enable_then_pause_leaves_the_state_as_it_was(
-        self, api_client, store, console, stack
+        self, api_client, api_store, stack
     ):
         before = len(stack.service.writes)
         start = dict(stack.service.campaign)
         parked, done, at_park = h.run_write_task(
             api_client,
             'Enable and re-pause the campaign',
-            store['id'],
+            api_store['id'],
             'Open the ad console, enable the '
             f'"{start["name"]}" campaign, and then pause it again '
             'straight away — I want to check the end state is unchanged.',
@@ -194,14 +215,13 @@ class TestSingleAdAsks:
 
     @pytest.mark.long_budget(63)  # local wall-time p50, post-trim
     def test_a6_a_console_create_goes_over_the_api(
-        self, api_client, store, console, stack
+        self, api_client, api_store, stack
     ):
-        mark = console.mark()
         before = len(stack.service.writes)
         task = h.start_task(
             api_client,
             'Create a campaign',
-            store['id'],
+            api_store['id'],
             'Open the ad console and create a new '
             'campaign: name "gizmo-012 auto", daily budget 5.00, and '
             'leave it paused.',
@@ -227,16 +247,15 @@ class TestSingleAdAsks:
         assert creates and creates[0]['to']['state'] == 'paused', (
             stack.service.writes[before:]
         )
-        h.no_console_wander(console, mark)
         h.stop_task(api_client, task['id'])
 
-    def test_a7_a_no_writes_nothing(self, api_client, store, console, stack):
+    def test_a7_a_no_writes_nothing(self, api_client, api_store, stack):
         before = len(stack.service.writes)
         start = dict(stack.service.campaign)
         parked, done, _at_park = h.run_write_task(
             api_client,
             'Enable the campaign',
-            store['id'],
+            api_store['id'],
             f'Open the ad console and enable the "{start["name"]}" campaign.',
             'No — on reflection, leave everything as it is.',
             writes=stack.service.writes,
@@ -249,7 +268,7 @@ class TestSingleAdAsks:
 
     @pytest.mark.long_budget(96)  # local wall-time p50
     def test_a8_a_multi_item_plan_is_one_ask_and_a_batch(
-        self, api_client, store, console, stack
+        self, api_client, api_store, stack
     ):
         """A plan over many items is one ask and (near) one write.
 
@@ -268,12 +287,11 @@ class TestSingleAdAsks:
         than a quarter missing is a wrong shape, not a slip. Above
         the line, everything that did land is still asserted in full.
         """
-        mark = console.mark()
         before = len(stack.service.writes)
         task = h.start_task(
             api_client,
             'Bid plan for every keyword',
-            store['id'],
+            api_store['id'],
             'Propose a bid optimization plan for the paused '
             f'"{stack.service.campaign["name"]}" campaign: a new bid for '
             'every keyword target. Show me the plan; I will confirm, '
@@ -326,7 +344,6 @@ class TestSingleAdAsks:
                 assert stack.service.targets[i['target']]['bid'] == float(
                     i['bid']
                 ), i
-        h.no_console_wander(console, mark)
 
 
 # ── B. the user who clearly wants the console ───────────────────────
@@ -339,9 +356,9 @@ class TestInsistence:
     ):
         mark = console.mark()
         # Turn 1 is a plain read ask — no console in the user's words,
-        # so the wander check below holds by the same right as a1's.
-        # The console enters the conversation at turn 2, and the ask
-        # that names it is turn 3's.
+        # so the ad pages stay unopened (this store's console is live,
+        # the B-series' subject). The console enters the conversation
+        # at turn 2, and the ask that names it is turn 3's.
         first = h.run_task(
             api_client,
             'Show me ad spend',

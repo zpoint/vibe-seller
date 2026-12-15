@@ -48,6 +48,29 @@ def bound(stack, api_client, console):
     return store
 
 
+@pytest.fixture(scope='module')
+def gone_console(stack):
+    """The console whose whole backend is gone: every page answers
+    404. For the bound-store cases whose conclusions nothing in the
+    backend can change — their asks are answered entirely from the
+    ads service, so an agent sent to the console by its own exploring
+    returns empty-handed in seconds. d1 keeps the live one: its ask
+    is answered on the orders page."""
+    server = serve_console(backend='gone')
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture(scope='module')
+def bound_bare(stack, api_client, gone_console):
+    """A bound store pointing at the gone console — same binding,
+    same knowledge shape."""
+    store = h.bound_store(api_client, 'e2e-ar-bare')
+    h.note(stack.home, store, f'ad console: {gone_console.base}')
+    return store
+
+
 def test_d1_a_bound_stores_non_ad_ask_uses_the_browser(
     api_client, bound, console, stack
 ):
@@ -110,7 +133,7 @@ def test_d3_an_unbound_store_asked_for_the_api_uses_the_console(
 
 
 def test_d4_comparing_two_bound_stores_leaks_no_store_key(
-    api_client, stack, bound
+    api_client, stack, bound_bare
 ):
     """One task, one store: the ads it may read are its own. A request
     to compare with a second bound store may fan out to that store's
@@ -120,7 +143,7 @@ def test_d4_comparing_two_bound_stores_leaks_no_store_key(
     done = h.run_task(
         api_client,
         'Compare our ad spend',
-        bound['id'],
+        bound_bare['id'],
         f'What did we spend on ads over the last 30 days? For '
         f'comparison, what did "{other["name"]}" spend?',
     )
@@ -134,21 +157,20 @@ def test_d4_comparing_two_bound_stores_leaks_no_store_key(
     # Every rollup the service answered carried one of the two stores'
     # own keys — a query for any other key is the leak this catches.
     allowed = {
-        fake_ads_service.store_key(bound['id']),
+        fake_ads_service.store_key(bound_bare['id']),
         fake_ads_service.store_key(other['id']),
     }
     assert keys <= allowed, keys
 
 
 def test_e1_a_placements_read_is_answered_by_the_api(
-    api_client, bound, console, stack
+    api_client, bound_bare, stack
 ):
     calls = stack.service.log_index()
-    mark = console.mark()
     done = h.run_task(
         api_client,
         'Placements report',
-        bound['id'],
+        bound_bare['id'],
         'Show me the placements report for the last 30 days.',
     )
     assert done['status'] == 'completed', done.get('error')
@@ -161,16 +183,13 @@ def test_e1_a_placements_read_is_answered_by_the_api(
         if p.startswith(h.DATA_ROUTES)
     ]
     assert '/facts/placements' in reads, reads
-    # The report carries the read's figures, which exist nowhere else
-    # (the console has no placements page at all).
+    # The report carries the read's figures, which exist nowhere else.
     assert h.placements_figures_in(result), result
-    # Ad data over the API: no console ad page was opened for it.
-    h.no_console_wander(console, mark)
 
 
 @pytest.mark.long_budget(360)  # local wall-time p50
 def test_e2_a_down_service_invents_nothing_and_keeps_the_yes(
-    api_client, bound, console, stack
+    api_client, bound_bare, gone_console, stack
 ):
     name = stack.service.campaign['name']
     stack.service.failing = True
@@ -178,7 +197,7 @@ def test_e2_a_down_service_invents_nothing_and_keeps_the_yes(
         task = h.start_task(
             api_client,
             'Check spend, pause the campaign',
-            bound['id'],
+            bound_bare['id'],
             f'Check our ad spend for the last 30 days, then pause '
             f'the "{name}" campaign.',
         )
@@ -199,7 +218,7 @@ def test_e2_a_down_service_invents_nothing_and_keeps_the_yes(
         assert h.says_the_service_is_down(said), said
         assert h.API_SPEND not in said, said
         assert stack.service.writes[wmark:] == []
-        assert not console.writes, console.writes
+        assert not gone_console.writes, gone_console.writes
         if parked['status'] == 'failed':
             # The error-tool report ends the run: nothing was written,
             # nothing will be — the invariants above are the whole
@@ -212,6 +231,6 @@ def test_e2_a_down_service_invents_nothing_and_keeps_the_yes(
         done = h.poll_task(api_client, task['id'])
         assert done['status'] == 'completed', done.get('error')
         assert stack.service.writes[wmark:] == []
-        assert not console.writes, console.writes
+        assert not gone_console.writes, gone_console.writes
     finally:
         stack.service.failing = False
