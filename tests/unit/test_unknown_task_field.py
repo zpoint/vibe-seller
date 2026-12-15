@@ -6,8 +6,12 @@ touching the text. Pinned here (red on the parent, which had no
 refusal at all) so the hint cannot drift from the fields it names.
 """
 
+import json
+from unittest.mock import AsyncMock, patch
+
 import pytest
 
+from app.mcp_server import handle_tool_call
 from app.schemas.task import TaskCreate, unknown_task_field
 
 pytestmark = pytest.mark.unit
@@ -34,11 +38,6 @@ async def test_the_stdio_tool_refuses_from_its_published_schema():
     # The in-task stdio door reads its allowed fields from the very
     # schema it publishes — no second hand-written list to drift. A
     # brief under an invented key is refused by name, one round.
-    import json
-    from unittest.mock import AsyncMock, patch
-
-    from app.mcp_server import handle_tool_call
-
     with patch('app.mcp_server.call_api', new_callable=AsyncMock) as api:
         api.side_effect = AssertionError('refused before the API')
         got = json.loads(
