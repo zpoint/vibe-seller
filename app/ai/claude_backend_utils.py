@@ -508,6 +508,12 @@ STOP_CALLBACK = 'stop'
 # the agent is repeating itself for nothing — that is the loop.
 MAX_REPEAT_TOOL_CALLS = Options.MAX_REPEAT_TOOL_CALLS.get_int()
 
+# The stop reason both hook surfaces send when the breaker kills the
+# session (the teaching deny carries its own, wait-rule text).
+BREAKER_LOOP_REASON = (
+    'Circuit breaker: agent stuck in degenerate tool call loop'
+)
+
 
 def check_tool_loop(
     recent_calls: list[dict],

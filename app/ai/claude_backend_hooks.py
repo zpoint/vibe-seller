@@ -289,27 +289,11 @@ class _HookMixin:
                 inner_name,
                 inner_input,
             ):
-                logger.warning(
-                    'Circuit breaker: agent %s stuck in loop (%s), stopping',
-                    self.task_id[:8],
+                await self._answer_tool_loop(
                     inner_name,
+                    inner_input,
+                    lambda reason: self._deny_pre_tool_use(request_id, reason),
                 )
-                await self._send_hook_response(
-                    request_id,
-                    {
-                        'hookSpecificOutput': {
-                            'hookEventName': 'PreToolUse',
-                            'permissionDecision': 'deny',
-                            'permissionDecisionReason': (
-                                'Circuit breaker: agent stuck'
-                                ' in degenerate tool call loop'
-                            ),
-                        },
-                    },
-                )
-                self._is_error_result = True
-                self._error_category = 'agent_loop'
-                asyncio.create_task(self.stop())
                 return
             # A skill that declares ``requires: [X]`` gets a hint to load
             # X too when it has not been loaded yet — advice, not a deny.
@@ -439,22 +423,13 @@ class _HookMixin:
                 tool_name,
                 tool_input,
             ):
-                logger.warning(
-                    'Circuit breaker: agent %s stuck in loop (%s), stopping',
-                    self.task_id[:8],
-                    tool_name,
-                )
-                await self._send_control_response(
-                    request_id,
-                    'deny',
-                    message=(
-                        'Circuit breaker: agent stuck in'
-                        ' degenerate tool call loop'
-                    ),
-                )
-                self._is_error_result = True
-                self._error_category = 'agent_loop'
-                asyncio.create_task(self.stop())
+
+                async def _deny(reason: str):
+                    await self._send_control_response(
+                        request_id, 'deny', message=reason
+                    )
+
+                await self._answer_tool_loop(tool_name, tool_input, _deny)
                 return
             # Auto-approve — include updatedInput so Claude Code's
             # z.union schema unambiguously matches the allow branch.
