@@ -573,6 +573,16 @@ async def get_next_seq(db, task_id: str) -> int:
 def parse_wait_condition(result_text: str) -> dict | None:
     """Extract a wait-condition block from agent result text.
 
+    Two accepted shapes, both carrying the same ``key: value`` body:
+
+    * fenced — a `````wait-condition````` code block anywhere in the
+      text (the documented form, shown in the waiting instruction);
+    * bare — the text ends with a line ``wait-condition`` followed by
+      the body lines. What a model reliably produces from the prose
+      instruction even when it drops the fence. Observed live: the
+      block was written, the parser read none of it, and the run
+      completed over a wait nobody was told was dropped.
+
     Returns a normalised dict or None if no valid block is found.
     """
     match = re.search(
@@ -580,10 +590,33 @@ def parse_wait_condition(result_text: str) -> dict | None:
         result_text,
         re.DOTALL,
     )
-    if not match:
-        return None
+    if match:
+        return _wait_condition_body(match.group(1))
+    body = _trailing_wait_condition_body(result_text)
+    if body is not None:
+        return _wait_condition_body(body)
+    return None
 
-    body = match.group(1)
+
+def _trailing_wait_condition_body(result_text: str) -> str | None:
+    """The body after the last bare ``wait-condition`` line, or None.
+
+    The bare shape is a trailing block: the marker line plus the lines
+    after it run to the end of the text (``结果末尾``). A marker with
+    nothing after it is not a block — None, so a broken signal stays
+    distinguishable from no signal (the caller owes the user a note
+    for the former).
+    """
+    lines = (result_text or '').splitlines()
+    for i in range(len(lines) - 1, -1, -1):
+        if lines[i].strip() == 'wait-condition':
+            body = '\n'.join(lines[i + 1 :]).strip('\n')
+            return body if body.strip() else None
+    return None
+
+
+def _wait_condition_body(body: str) -> dict | None:
+    """Normalise one wait-condition body (``key: value`` lines)."""
     condition: dict = {}
     for line in body.strip().splitlines():
         if ':' in line:

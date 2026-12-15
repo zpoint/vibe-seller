@@ -660,3 +660,61 @@ async def test_attended_task_still_parks_waiting_for_a_reply(
     )
     parked = await _wait_status(admin_client, task_id, 'waiting')
     assert json.loads(parked['wait_condition'])['check_strategy'] == 'manual'
+
+
+UNFENCED_WAIT_RESULT = (
+    'Nothing selected.\n\n## Open questions\n- Which shipping option?\n\n'
+    'wait-condition\nreason: waiting for your choice\n'
+    'check_strategy: manual'
+)
+
+BROKEN_WAIT_RESULT = (
+    'Delivered the report.\n\n```wait-condition\n'
+    'keywords: carrier reply, no reason line'
+)
+
+
+async def test_unfenced_wait_condition_parks_waiting(
+    admin_client, install_fake_agent
+):
+    """Observed live: the agent ended with a bare trailing
+    wait-condition block (no code fence) and the parser read none of
+    it — the run completed over a wait nobody was told was dropped.
+    The trailing block now parks the task exactly like the fenced
+    one."""
+    fake = install_fake_agent
+    store_id = await _store(admin_client, 'Unfenced Wait Store')
+    task_id = await _create(
+        admin_client,
+        fake,
+        store_id,
+        'Unfenced wait',
+        FakeAgentScenario(result=UNFENCED_WAIT_RESULT),
+    )
+    parked = await _wait_status(admin_client, task_id, 'waiting')
+    cond = json.loads(parked['wait_condition'])
+    assert cond['check_strategy'] == 'manual'
+    assert cond['reason'] == 'waiting for your choice'
+
+
+async def test_broken_wait_signal_completes_with_a_visible_caveat(
+    admin_client, install_fake_agent
+):
+    """A wait-condition the parser cannot read (unclosed fence, no
+    reason) still completes the task — but no longer silently: the
+    dropped wait is a caveat in the delivered result, where the user
+    and an external client both see it."""
+    fake = install_fake_agent
+    store_id = await _store(admin_client, 'Broken Wait Store')
+    task_id = await _create(
+        admin_client,
+        fake,
+        store_id,
+        'Broken wait',
+        FakeAgentScenario(result=BROKEN_WAIT_RESULT),
+    )
+    done = await _wait_status(admin_client, task_id, 'completed')
+    assert done['wait_condition'] is None
+    assert 'Delivered the report.' in done['result']
+    assert 'wait-condition 未生效' in done['result']
+    assert done['result'].count('wait-condition 未生效') == 1

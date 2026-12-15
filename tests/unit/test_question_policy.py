@@ -5,8 +5,10 @@ from types import SimpleNamespace
 import pytest
 
 from app.ai.question_policy import (
+    DROPPED_WAIT_MARK,
     agent_wait_condition,
     may_wait_on_a_person,
+    note_dropped_wait,
     policy_for,
     waits_on_a_person,
 )
@@ -74,3 +76,81 @@ def test_attended_task_keeps_its_wait_for_a_person():
     assert agent_wait_condition(task, MANUAL_WAIT)['check_strategy'] == (
         'manual'
     )
+
+
+# ── note_dropped_wait: a wait signal nobody could read ──────────
+
+BROKEN_WAIT = (
+    'Done what I could.\n\n```wait-condition\n'
+    'keywords: no reason line, unclosed shape'
+)
+UNRELATED_PROSE = (
+    'I decided not to end with a wait-condition because the user is '
+    'waiting right here.'
+)
+
+
+def _row(**extra):
+    """A task row shape resolve_outcome/apply_outcome can read."""
+    row = SimpleNamespace(
+        id='t' * 8,
+        accepted_result='Delivered report.',
+        submitted_result=None,
+        transcript_tail=None,
+        error=None,
+        error_category=None,
+        review_gaps=None,
+    )
+    for key, value in extra.items():
+        setattr(row, key, value)
+    return row
+
+
+class TestNoteDroppedWait:
+    def test_broken_signal_appends_one_visible_caveat(self):
+        """A wait-condition the parser cannot read must not vanish
+        with the run: the caveat lands in the rendered result, where
+        the user and an external client both read it."""
+        task = _row()
+        outcome = note_dropped_wait(task, BROKEN_WAIT)
+        assert outcome is not None
+        assert DROPPED_WAIT_MARK in task.result
+        assert '未完成项 / Unmet' in task.result
+        assert task.review_gaps is not None
+
+    def test_appends_once_across_repeated_finalizers(self):
+        """Finalizers run more than once; the caveat must not stack."""
+        task = _row()
+        assert note_dropped_wait(task, BROKEN_WAIT) is not None
+        assert note_dropped_wait(task, BROKEN_WAIT) is None
+        assert task.result.count(DROPPED_WAIT_MARK) == 1
+
+    def test_parsed_block_never_notes_a_drop(self):
+        """A wait the policy itself drops (a scheduled fire's manual
+        wait) parses fine — that drop is the policy's own, not a
+        broken signal, and is already logged there."""
+        task = _row()
+        assert note_dropped_wait(task, MANUAL_WAIT) is None
+        assert task.review_gaps is None
+
+    def test_prose_mentioning_a_wait_is_not_a_signal(self):
+        task = _row()
+        assert note_dropped_wait(task, UNRELATED_PROSE) is None
+        assert task.review_gaps is None
+
+    def test_existing_gaps_are_kept_not_replaced(self):
+        task = _row(review_gaps='["refused: needs approval"]')
+        note_dropped_wait(task, BROKEN_WAIT)
+        assert 'refused: needs approval' in task.result
+        assert DROPPED_WAIT_MARK in task.result
+
+    def test_unfenced_trailing_block_parses_so_no_note(self):
+        """The observed live shape: a bare trailing block. With the
+        unfenced parse it parks the task instead of being dropped, so
+        it must not produce a dropped-wait caveat."""
+        task = _row()
+        text = (
+            'Done.\n\nwait-condition\nreason: waiting for a person\n'
+            'check_strategy: manual'
+        )
+        assert note_dropped_wait(task, text) is None

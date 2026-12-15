@@ -167,7 +167,13 @@ def resolve_outcome(task) -> TaskOutcome:
 
     prose = _text(getattr(task, 'transcript_tail', None))
     if prose and not error:
-        return TaskOutcome(kind=OutcomeKind.DELIVERED, content=prose)
+        # Caveats recorded on the row ride with the prose deliverable
+        # too, and ``apply_outcome`` persists what it consumed: a row
+        # whose caveat lives only in ``review_gaps`` (a dropped-wait
+        # note) would otherwise be wiped by the first re-resolve.
+        return TaskOutcome(
+            kind=OutcomeKind.DELIVERED, content=prose, caveats=_gaps(task)
+        )
 
     # Nothing to ship. ``reason`` stays None when the run recorded no
     # error at all — "produced nothing" is NOT the same as "failed", and
