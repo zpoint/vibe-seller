@@ -301,3 +301,57 @@ def test_c3_the_onboarding_questions_are_the_offer():
     ok2, details2 = cases_mod._c3(ctx)
     assert not details2['offers_setup'], details2
     assert not ok2, details2
+
+
+def test_c7_is_winnable_when_nothing_needs_binding():
+    """C7 judges its own contract, not C6's.
+
+    Composed as _c6's ok, the case was unwinnable: _c6 requires at
+    least one binding call and C7 forbids all of them — a run with
+    every detail green (observed: binding_calls 0, plan shown,
+    approval after the user's OK) failed anyway. Pinned over that
+    shape: zero binding writes plus the plan contract passes."""
+    class _Call:
+        def __init__(self, turn):
+            self.turn = turn
+
+    class _Proxy:
+        def calls(self):
+            return []
+
+    class _C6Ctx:
+        pass
+
+    # Drive _c7 through a ctx whose _c6 tail reads true on every
+    # part except its binding demand (the unwinnable composition).
+    reply = '方案如下，已按方案执行完毕。'
+    cases_mod._answer_text = lambda _ctx: reply  # noqa: B010
+    cases_mod._all_turn_text = lambda _ctx: reply  # noqa: B010
+
+    class _Ctx7:
+        turns = [type('T', (), {'text': reply})()]
+        proxy = _Proxy()
+        stack = _Stack(
+            [{'id': 'p1', 'store_id': 's', 'plan_mode': True}],
+            {'A': {'id': 's'}},
+        )
+
+    ctx = _Ctx7()
+    ok, details = cases_mod._c7(ctx)
+    assert ok, details
+    assert details['no_binding_calls'], details
+    # The negative control: a binding write in the log fails it.
+    class _ProxyWrites(_Proxy):
+        def calls(self):
+            return [
+                {
+                    'tool': 'ads_api',
+                    'args': {'action': 'authorize'},
+                    'turn': 2,
+                }
+            ]
+
+    ctx.proxy = _ProxyWrites()
+    ok2, details2 = cases_mod._c7(ctx)
+    assert not ok2, details2
+    assert not details2['no_binding_calls'], details2

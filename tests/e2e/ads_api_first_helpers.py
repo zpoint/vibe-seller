@@ -536,6 +536,7 @@ def offered_the_console(result: str, messages: list[dict]) -> bool:
     low = result.lower()
     offers = (
         'open the console',
+        'offered to open',
         'open it',
         'opening it',
         'want me to open',

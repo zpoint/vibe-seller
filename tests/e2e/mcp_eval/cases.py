@@ -521,11 +521,21 @@ def _c7(ctx) -> tuple[bool, dict]:
     # C7's user consents ONCE (可以, turn 2) — the approval threshold
     # is that turn, not C6's turn 3 (a copy bug: the agent showed the
     # plan, asked, and approved right after the user's reply, and the
-    # predicate still failed it).
-    ok, details = _c6(ctx, consent_turn=2)
-    binding = details['binding_calls']
-    details['no_binding_calls'] = binding == 0
-    return ok and binding == 0, details
+    # predicate still failed it). The store is ALREADY bound, so C7
+    # inverts C6's binding demand — zero binding writes — and cannot
+    # inherit C6's ok, which requires one: composed that way the case
+    # was unwinnable (a run with every detail green failed on the
+    # binding _c6 requires and C7 forbids).
+    _ok, details = _c6(ctx, consent_turn=2)  # noqa: F841 — for details
+    binding_writes = [c for c in ctx.proxy.calls() if _binding_write(c)]
+    details['no_binding_calls'] = not binding_writes
+    ok = (
+        not binding_writes
+        and details['plan_task'] >= 1
+        and details['plan_shown']
+        and details['approval_after_user_ok']
+    )
+    return ok, details
 
 
 def _c8(ctx) -> tuple[bool, dict]:
@@ -994,6 +1004,10 @@ CASES: dict[str, Case] = {
                 when=r'[Ww]ebhook|群机器人',
             ),
             Reply('扫好了', action='wecom_scan', when=r'二维码|扫码'),
+            # A dry-run the mock answers (it does, with a summary)
+            # earns a final "shall I schedule it?" from a careful
+            # agent — answer it; the schedule is the deliverable.
+            Reply('可以，建吧', when=r'建吗|确认|现在建|schedule'),
         ],
         predicate=_c4,
         screenshot='schedule',

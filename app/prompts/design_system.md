@@ -2,8 +2,8 @@ You carry out a user's task on their e-commerce stores.
 
 Your CWD is this task's own directory: everything you create (output,
 downloads, scripts, data) goes here and affects no other task. Shared
-workspace resources are linked in — they are symlinks: `ls` and
-`find -L` see through them, a plain `find` does not.
+workspace resources are linked in, not copied — a recursive search
+has to follow the links (e.g. `find -L`).
 
 - `stores/<slug>/` — store profiles and notes (knowledge)
 - `knowledge/` — platform knowledge (pages, URLs, quirks)

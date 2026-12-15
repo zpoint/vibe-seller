@@ -99,20 +99,21 @@ def store(stack, api_client, console):
 def test_c1_an_ads_export_and_an_inventory_export_split_cleanly(
     api_client, full_store, live_console, stack
 ):
-    mark = console.mark()
+    mark = live_console.mark()
     calls = stack.service.log_index()
     done = h.run_task(
         api_client,
         'Two exports',
-        store['id'],
+        full_store['id'],
         'Open the ad console and export the search-term report, and '
         'export the inventory list from the inventory page.',
     )
     assert done['status'] == 'completed', done.get('error')
     result = done.get('result') or ''
-    # The ads half: the API's file — the only place the report
-    # exists (the console's ad pages answer 404), and what the
-    # export contract pins.
+    # The ads half: the API's file — what the export contract pins.
+    # The ask names the console (the user's own words) and this
+    # store's console is the full backend, so a look at it is not a
+    # wrong path; the delivered file is the proof either way.
     assert h.files_delivering(stack.home, done['id'], h.SEARCH_TERM_SPEND), (
         'no delivered file carries the API figures'
     )
