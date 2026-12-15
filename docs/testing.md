@@ -282,7 +282,7 @@ touch their surface.
 
 | Workflow | Script / steps | Proves |
 |----------|----------------|--------|
-| `cli-upgrade.yml` (ubuntu + macOS) | `tests/releases/test_cli_upgrade_restart.sh` | `vibe-seller upgrade` restarts the running server: builds the checkout as 99.0.1/99.0.2, `uv tool install`s the first, starts it, runs the real upgrade, and requires the command to report the server on 99.0.2, a **second boot** in the daemon log, and `vibe-seller stop` still working |
+| `cli-upgrade.yml` (ubuntu + macOS) | `tests/releases/test_cli_upgrade_restart.sh` | `vibe-seller upgrade` restarts the running server: builds the checkout as 99.0.1/99.0.2, `uv tool install`s the first, starts it, runs the real upgrade, and requires the command to report the server on 99.0.2, a **second boot** in the daemon log, and `vibe-seller stop` still working. Around the upgrade, `tests/releases/mcp_upgrade_state.py` mints a `vst_` token and creates a schedule and a task through `/api/mcp` on the OLD release, then verifies on the NEW one that the same token works, `tools/list` carries the current tool set, `get_started` reflects the schedule, an old-client call with a removed argument still succeeds (the one-release grace path), and the old task is readable |
 | `cli-upgrade.yml` (ubuntu + macOS) | `tests/releases/test_auto_update.sh` | In-app auto-update scenarios S1, S2, S5, S5b, S5c, S7 (one leg per job — see the table below) |
 | `sync-upgrade.yml` | `tests/releases/test_upgrade_sync_state.sh` | an older release's sync bookkeeping migrates into `sync_state` |
 | `windows-upgrade.yml` | inline pwsh | the native installer upgrades in place, including a silent upgrade over a running server that must come back on its own under a new PID |
@@ -582,6 +582,18 @@ Two layers, for two kinds of break:
   copy, and that no command of the client went into the server's home.
   This is what catches a client rejecting a schema, a config shape
   drifting, or a real model's argument spelling.
+- **Real one-sentence requests** — `test_mcp_agent_*.py` (gated
+  `e2e-test` job; shared scaffolding in `mcp_agent_helpers.py`): the
+  MCP-redesign behaviour cases (report download, ambiguous store,
+  mail→WeCom digest setup, ads binding with consent, the store-docs
+  import, late-file and browser-failure recovery), each run with the
+  Claude Code CLI on the worker's provider against a mock-CLI server
+  the test owns, asserted on ground truth — task rows, files on
+  disk, the recorded MCP traffic — never the model's prose. The full
+  case table, the other clients (Codex, Hermes) and the recording +
+  fault-injection proxy live in `tests/e2e/mcp_eval/` — a local-only
+  harness pytest never collects (no `test_*.py` names); see its
+  README for how to run it.
 
 ### `api_client` Fixture (conftest.py)
 
