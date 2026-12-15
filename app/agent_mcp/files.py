@@ -33,6 +33,7 @@ import io
 import logging
 from pathlib import Path
 import posixpath
+import shlex
 
 from fastapi import UploadFile
 from starlette.datastructures import Headers
@@ -561,3 +562,28 @@ def consume_upload_files(ctx: McpContext, upload_ids) -> list[tuple]:
     return [
         (item['filename'], item['mime_type'], item['data']) for item in staged
     ]
+
+
+def save_commands(name: str, url: str) -> dict:
+    """Ready-to-run shell commands that fetch *url* into *name*.
+
+    A signed URL sitting in a result is a trap twice observed: models
+    hand the link to the user and call the file delivered. The
+    COMMAND is the deliverable — run it and the file exists. Every
+    result that carries a signed download URL carries these beside
+    it, so the path of least resistance is the one that actually
+    delivers.
+
+    POSIX quoting is ``shlex``; the PowerShell form doubles embedded
+    single quotes (its only escaping rule inside single quotes).
+    """
+    ps_name = name.replace("'", "''")
+    ps_url = url.replace("'", "''")
+    return {
+        'save_to_disk': (
+            f'curl -fsSL -o {shlex.quote(name)} {shlex.quote(url)}'
+        ),
+        'save_to_disk_windows': (
+            f"Invoke-WebRequest -Uri '{ps_url}' -OutFile '{ps_name}'"
+        ),
+    }

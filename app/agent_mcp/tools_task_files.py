@@ -25,6 +25,7 @@ from app.agent_mcp.files import (
     MAX_PAGE_CHARS,
     absolute_url,
     file_result,
+    save_commands,
     validated_task_path,
 )
 from app.agent_mcp.paging import budgeted_page
@@ -181,20 +182,21 @@ def _workspace_exists(task_id: str) -> bool:
     'task_files',
     'The files a task produced — the OUTCOME of a download or export '
     'job: after wait_task reports the run finished, list them here, '
-    'and report figures only from what you read. action=list names '
-    'them, each with a short-lived SIGNED download URL — fetching '
-    'that URL with your shell (curl -o) is how the FILE reaches the '
-    "user's machine; action=read returns one file's CONTENT for "
+    'and report figures only from what you read. Every signed URL '
+    'comes with save_to_disk, the ready-to-run shell command that '
+    'fetches it — running save_to_disk is how the FILE reaches the '
+    "user's machine; the url itself is what save_to_disk fetches, "
+    'not something to hand the user as "downloaded". action=list '
+    'names the files (each with its url and save_to_disk); '
+    "action=read returns one file's CONTENT for "
     'analysing or quoting (text paged inline; an image is SHOWN as '
     'an image content block — a large one as a downscaled preview, '
     'with the original as base64 when it fits; other binaries as a '
     'signed download URL plus base64 when small) — reading is NOT '
-    'downloading: "downloaded" means the url was fetched (curl -o) '
-    "and the file exists on the user's machine; if you cannot save "
-    'files, hand over the short-lived url and say THAT, not '
-    '"downloaded"; action=zip_url returns a signed URL that '
-    'downloads everything as one ZIP — the channel for handing over '
-    'several files. The signed '
+    'downloading, and a link alone is not a download either; '
+    'action=zip_url returns a signed URL (with its own save_to_disk) '
+    'that downloads everything as one ZIP — the channel for handing '
+    'over several files. The signed '
     'URLs work with a plain GET — no token needed — and expire '
     '(~15 min); call task_files again for a fresh one. Download a '
     'document (PDF, docx, xlsx) and read it with your own tools; the '
@@ -270,16 +272,22 @@ async def task_files(ctx: McpContext, args: dict) -> dict:
             query, expires_at = signed_downloads.signed_download_path(
                 ctx.user.id, task_id, name
             )
+            url = absolute_url(
+                ctx, f'/api/tasks/{task_id}/files/{quote(name)}{query}'
+            )
             entries.append({
                 **entry,
-                'url': absolute_url(
-                    ctx, f'/api/tasks/{task_id}/files/{quote(name)}{query}'
-                ),
+                'url': url,
+                **save_commands(name, url),
             })
         return {
             'task_id': task_id,
             'files': entries,
             'url_expires_at': signed_downloads.expires_at_iso(expires_at),
+            'deliver': (
+                'To give the user these files, run each save_to_disk and '
+                'report the local paths; a link alone is not a download.'
+            ),
             'note': (
                 'Each url is signed for a plain GET (no token) until '
                 'url_expires_at; call task_files again for fresh ones.'
@@ -342,32 +350,31 @@ async def task_files(ctx: McpContext, args: dict) -> dict:
             download_path=download_path,
         )
         if isinstance(result, dict) and result.get('encoding') == 'url':
+            result.update(save_commands(path, result['url']))
             result['url_expires_at'] = signed_downloads.expires_at_iso(
                 expires_at
             )
             result['download_note'] = (
                 'The url is signed for a plain GET (no token) until '
-                'url_expires_at — download it and read it with your own '
-                'tools; call task_files(action=read) again for a fresh '
-                'one.'
+                'url_expires_at — run save_to_disk to deliver the file, '
+                'then read it with your own tools; call '
+                'task_files(action=read) again for a fresh one.'
             )
         elif isinstance(result, dict) and result.get('content') is not None:
-            # Reading is not downloading: a live agent once pasted this
+            # Reading is not downloading: live agents have pasted this
             # content into the chat, handed over the url, and reported
-            # the file as downloaded. The FILE reaches the user's
-            # machine only when something fetches the url — say so at
-            # the point of temptation, not only in the playbook.
+            # the file as downloaded — through two wordings. The note
+            # now points at the command the result carries beside it.
             result['url'] = absolute_url(ctx, download_path)
+            result.update(save_commands(path, result['url']))
             result['url_expires_at'] = signed_downloads.expires_at_iso(
                 expires_at
             )
             result['note'] = (
-                "This is the file's content, for reading and quoting. To "
-                'give the user the file itself, download the url with '
-                'your shell (curl -o) and tell them the local path. If '
-                'you cannot save files, give them the url to open NOW '
-                '(it is short-lived) — either way, do not call the file '
-                'downloaded unless it exists on their machine.'
+                'You have READ this file — the user still does not have '
+                'it. To deliver it, run save_to_disk and report the local '
+                'path; a link alone is not a download, so never say the '
+                "file is downloaded unless it exists on the user's machine."
             )
         return result
 
@@ -406,10 +413,16 @@ async def task_files(ctx: McpContext, args: dict) -> dict:
         query, expires_at = signed_downloads.signed_download_path(
             ctx.user.id, task_id, signed_downloads.ZIP_MARKER
         )
+        zip_url = absolute_url(ctx, f'/api/tasks/{task_id}/files-zip{query}')
         return {
             'task_id': task_id,
-            'url': absolute_url(ctx, f'/api/tasks/{task_id}/files-zip{query}'),
+            'url': zip_url,
+            **save_commands(f'{task_id}-files.zip', zip_url),
             'url_expires_at': signed_downloads.expires_at_iso(expires_at),
+            'deliver': (
+                'To give the user these files, run save_to_disk and '
+                'report the local path; a link alone is not a download.'
+            ),
             'note': (
                 'The url is signed for a plain GET (no token) until '
                 'url_expires_at; call task_files(action=zip_url) again '

@@ -19,6 +19,9 @@ running inside the Vibe Seller server.
   figures, ASINs, campaign ids or conclusions from your own knowledge of
   e-commerce. Report numbers only after reading them out of the task's
   result or its files (`task_files`).
+- This includes actions: never say you downloaded, sent, created or
+  changed something unless a tool result shows it happened — a link in
+  your reply is not a download, and the user cannot tell.
 - If `get_task` shows `failed`, report the failure and its error — do not
   rephrase it as a partial success. If an output is truncated, say so.
 
