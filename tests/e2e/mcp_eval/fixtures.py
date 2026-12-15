@@ -40,11 +40,11 @@ MAIL_USER = 'digest@example.test'
 MAIL_PASSWORD = 'AUTHCODE-e2e-standin'
 
 #: How long to wait for the server's consent watcher (10 s poll) to
-#: flip a store to authorized after the fake callback was hit. 90 s:
-#: under parallel load the watcher and the fixture's own sync poll
-#: can miss each other for several cycles (observed once in CI-port
-#: verification).
-CONSENT_WAIT_S = 90
+#: flip a store to authorized after the fake callback was hit. A
+#: deadline, not the mechanism: with the row match fixed (local_id),
+#: the flip is detected on the first sync after the watcher's next
+#: tick.
+CONSENT_WAIT_S = 45
 
 
 class EvalStack:
