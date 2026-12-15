@@ -16,6 +16,8 @@ only facts — a store's Ads API binding state — are shown to admins
 only, matching the routes that own them.
 """
 
+import json
+
 from sqlalchemy import select
 
 from app import ads_auth_state
@@ -90,6 +92,23 @@ def _intent(ready: bool, missing: list[str], next_step: dict) -> dict:
     return {'ready': ready, 'missing': missing, 'next_step': next_step}
 
 
+def _json_list(raw) -> list:
+    """A JSON-text column (``Store.platforms`` & co.) as a real list.
+
+    The row stores these as JSON text; the agent must never see the
+    encoding (a string where a list belongs reads as data, not
+    shape). Tolerant: empty, invalid or non-list values become [] —
+    one odd row must not fail the whole answer.
+    """
+    if not isinstance(raw, str) or not raw.strip():
+        return []
+    try:
+        value = json.loads(raw)
+    except ValueError:
+        return []
+    return value if isinstance(value, list) else []
+
+
 async def _store_blocks(ctx: McpContext, stores: list) -> list[dict]:
     is_admin = ctx.user.role == 'admin'
     return [
@@ -97,8 +116,8 @@ async def _store_blocks(ctx: McpContext, stores: list) -> list[dict]:
             'id': s.id,
             'name': s.name,
             'browser_backend': s.browser_backend,
-            'platforms': s.platforms,
-            'countries': s.countries,
+            'platforms': _json_list(s.platforms),
+            'countries': _json_list(s.countries),
             # The Settings ads table is admin-only; so is this.
             'ads_api': _ads_state(s) if is_admin else None,
         }

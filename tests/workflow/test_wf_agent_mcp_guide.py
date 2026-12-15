@@ -185,20 +185,46 @@ class TestGetStarted:
         assert 'an email account' in digest['missing']
         assert 'a chat destination' in digest['missing']
 
-    async def test_f1_one_store(self, admin_client):
+    async def test_f1_one_store(self, admin_client, override_async_session):
         """F1: a store exists → report/store work is ready; the Ads
-        API intent still offers the binding."""
-        await _create_store(admin_client, 'Store A')
+        API intent still offers the binding. The platforms/countries
+        columns are JSON TEXT on the row — get_started must decode
+        them to real lists (a real upgrade run once saw
+        ``"[\"amazon\"]"``)."""
+        store = await _create_store(admin_client, 'Store A')
+        async with override_async_session() as db:
+            row = await db.get(Store, store['id'])
+            row.platforms = '["amazon"]'
+            row.countries = '["US"]'
+            await db.commit()
         result, _ = await call_tool(admin_client, 'get_started', {})
         store = result['stores'][0]
         assert store['name'] == 'Store A'
         assert store['browser_backend'] == 'chrome'
+        assert store['platforms'] == ['amazon']
+        assert store['countries'] == ['US']
         assert store['ads_api'] == 'not_bound'
         assert _intent(result, 'download_reports')['ready'] is True
         assert _intent(result, 'ads_via_browser')['ready'] is True
         ads = _intent(result, 'ads_via_api')
         assert ads['ready'] is False
         assert 'ask_user' in ads['next_step']
+
+    async def test_store_columns_decode_tolerantly(
+        self, admin_client, override_async_session
+    ):
+        """A fresh store's columns are the model defaults ('[]'), and
+        a hand-mangled row must not fail the whole answer."""
+        created = await _create_store(admin_client, 'Store B')
+        async with override_async_session() as db:
+            row = await db.get(Store, created['id'])
+            row.platforms = 'not json'
+            row.countries = '{"not": "a list"}'
+            await db.commit()
+        result, _ = await call_tool(admin_client, 'get_started', {})
+        store = next(s for s in result['stores'] if s['name'] == 'Store B')
+        assert store['platforms'] == []
+        assert store['countries'] == []
 
     async def test_f3_store_bound(self, admin_client, override_async_session):
         store = await _create_store(admin_client, 'Store A')
