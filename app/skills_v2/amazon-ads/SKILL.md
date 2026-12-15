@@ -103,7 +103,7 @@ campaigns.
 | `audit` | `AD_AUDIT_<YYYY-MM-DD>.md` for the user, plus `CAMPAIGNS.tsv`, this run's `TARGETS.tsv` / `SEARCH_TERMS.tsv`, and `CHANGES.tsv` | [`audit-quickref.md`](references/audit-quickref.md) (procedure), [`data-contract.md`](references/data-contract.md) (files and columns) |
 | `change` | `CHANGES.tsv` with the rows the user named — the one file this kind needs — and the turn ends showing them | [`data-contract.md`](references/data-contract.md) (columns), [`execution.md`](references/execution.md) (what their reply opens) |
 | `execute` | Approved changes applied and verified, `EXECUTION_LOG.tsv`, each change synced with `vibe_seller_sync_ad_tables` | [`execution.md`](references/execution.md) |
-| `create` | New campaigns, verified live | [`bulk-operations.md`](references/bulk-operations.md), [`mechanics-create.md`](references/mechanics-create.md) |
+| `create` | New campaigns, verified live — show the draft, and apply it on the user's go-ahead; `execute` and its frozen approval are for the changes in `CHANGES.tsv`, not for a creation | [`bulk-operations.md`](references/bulk-operations.md), [`mechanics-create.md`](references/mechanics-create.md) |
 | `investigate` | The figures asked for, as the task result | this page, §0 |
 
 The server checks the TSVs, not the report's prose, so write the

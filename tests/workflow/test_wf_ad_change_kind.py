@@ -376,3 +376,48 @@ class TestTheMoneyGuardIsIntact:
         data = (await admin_client.get(f'/api/tasks/{task.id}')).json()
         assert not data.get('review_gaps'), data.get('review_gaps')
         assert ad_changes.check('', task.id) is None
+
+
+class TestExecuteAfterACreateNamesTheCreatePath:
+    async def test_execute_after_a_create_is_told_the_go_ahead_path(
+        self, admin_client, install_fake_agent, monkeypatch
+    ):
+        """D8a: a create is applied on the user's go-ahead — execute
+        and its frozen approval are for the changes in CHANGES.tsv,
+        and a campaign that does not exist yet has no row there. An
+        agent that declares execute after a create is told THAT path
+        once; steering it to kind="change" made the observed run
+        re-ask the user for a second yes (a6, 9d7f6d61)."""
+        task = await _running(
+            admin_client, install_fake_agent, monkeypatch, 'K9'
+        )
+        assert (
+            await _declare(admin_client, task, 'create', _THEIR_CAMPAIGN)
+        ).status_code == 200
+
+        r = await _declare(admin_client, task, 'execute')
+        assert r.status_code == 409, r.text
+        assert "user's go-ahead" in r.json()['detail'], r.json()
+        assert 'CHANGES.tsv' in r.json()['detail'], r.json()
+        assert 'Declare kind="change"' not in r.json()['detail'], r.json()
+        # One round only: the second declaration is recorded.
+        r = await _declare(admin_client, task, 'execute')
+        assert r.status_code == 200, r.text
+
+    async def test_execute_after_a_change_keeps_the_change_wording(
+        self, admin_client, install_fake_agent, monkeypatch
+    ):
+        """The branch is the latest declaration's kind: a change (or
+        audit) keeps the original refusal, which names the change
+        list the phase owes."""
+        task = await _running(
+            admin_client, install_fake_agent, monkeypatch, 'K10'
+        )
+        assert (
+            await _declare(admin_client, task, 'change', _THEIR_CAMPAIGN)
+        ).status_code == 200
+
+        r = await _declare(admin_client, task, 'execute')
+        assert r.status_code == 409, r.text
+        assert 'Declare kind="change"' in r.json()['detail'], r.json()
+        assert "user's go-ahead" not in r.json()['detail'], r.json()
