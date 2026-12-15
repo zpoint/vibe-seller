@@ -149,6 +149,14 @@ class McpProxy:
             def do_POST(self):  # noqa: N802 — BaseHTTPRequestHandler API
                 length = int(self.headers.get('Content-Length') or 0)
                 body = self.rfile.read(length) if length else b''
+                with proxy._lock:
+                    if not proxy.client_name:
+                        # Hermes's handshake rides its probe POST (no
+                        # initialize line lands in the log): the
+                        # User-Agent still names the client.
+                        agent = self.headers.get('User-Agent', '')
+                        if agent:
+                            proxy.client_name = agent.split('/')[0]
                 answer_status, answer_body = self._exchange(body)
                 self.send_response(answer_status)
                 self.send_header('Content-Type', 'application/json')
@@ -158,15 +166,34 @@ class McpProxy:
 
             def do_GET(self):  # noqa: N802 — the endpoint answers 405
                 resp = self._forward('GET', None)
-                data = resp.content
+                self._relay(resp, with_body=True)
+
+            def do_HEAD(self):  # noqa: N802 — the endpoint answers 404
+                # Forwarded unchanged, status and headers: a client's
+                # preflight probe must see exactly what the server
+                # answers. Without this, BaseHTTPRequestHandler's
+                # default answered 501 with an HTML body — which
+                # Hermes 0.19's preflight rightly rejected, and the
+                # session then ran with no MCP tools at all.
+                resp = self._forward('HEAD', None)
+                self._relay(resp, with_body=False)
+
+            def _relay(self, resp, with_body: bool) -> None:
+                """Answer with the server's status and headers as they
+                are — a transparent proxy asserts nothing of its own."""
                 self.send_response(resp.status_code)
-                self.send_header(
-                    'Content-Type',
-                    resp.headers.get('Content-Type', 'application/json'),
-                )
-                self.send_header('Content-Length', str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
+                for name in ('Content-Type', 'Allow', 'Cache-Control'):
+                    value = resp.headers.get(name)
+                    if value:
+                        self.send_header(name, value)
+                if with_body:
+                    data = resp.content
+                    self.send_header('Content-Length', str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                else:
+                    self.send_header('Content-Length', '0')
+                    self.end_headers()
 
             def _exchange(self, body: bytes) -> tuple[int, bytes]:
                 """One request/response pair: apply faults, record."""

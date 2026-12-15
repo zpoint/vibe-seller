@@ -147,6 +147,7 @@ def assert_isolation(profile: Path | None) -> None:
             ],
             capture_output=True,
             text=True,
+            encoding='utf-8',
             timeout=30,
             check=False,
         )
@@ -632,19 +633,13 @@ class HermesLane(Lane):
             'provider': f'custom:{provider["name"]}',
             'custom_providers': [provider],
             'mcp_servers': {
+                # Exactly the config a user copies from the docs: the
+                # proxy is transparent (it forwards HEAD/GET
+                # unchanged), so Hermes's own preflight sees the real
+                # endpoint's answers.
                 'vibe-seller': {
                     'url': mcp_url,
                     'headers': {'Authorization': f'Bearer {token}'},
-                    # This endpoint is stateless: GET answers 405 with
-                    # a plain JSON body, and hermes's content-type
-                    # preflight on that shape fails SILENTLY — the
-                    # session then runs without any MCP tools
-                    # (observed: HM-G runs after the first connected
-                    # to the model but made zero proxy calls).
-                    # skip_preflight is hermes's documented switch for
-                    # exactly this endpoint shape.
-                    'skip_preflight': True,
-                    'connect_timeout': 60,
                 }
             },
         }
