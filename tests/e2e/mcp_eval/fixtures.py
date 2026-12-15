@@ -355,35 +355,59 @@ class EvalStack:
         The user's side of the consent, done the way the renewal e2e
         drives it: mint the auth URL, then GET the Allow link (the
         fake's callback), then wait for the server's watcher to flip
-        the store to authorized."""
+        the store to authorized. Every step's outcome is carried into
+        the failure message — a silent retry loop hid the real error
+        twice (observed under parallel load)."""
+        steps: list[str] = []
+        # Serialize the registration FIRST: the server's boot-time sync
+        # tick can be mid-refresh when the auth-url route refreshes
+        # again, and two concurrent registrations mint two api keys in
+        # the fake — the store upload then lands under the key the
+        # server did not keep, and every later sync answers []
+        # (observed under parallel load). One completed sync before
+        # anything else makes the stored key and the upload agree.
+        primed = self.admin.post(
+            f'{self.server.base_url}/api/ads/stores/sync', timeout=60
+        )
+        steps.append(f'prime sync: {primed.status_code}')
         resp = self.admin.get(
             f'{self.server.base_url}/api/ads/stores/{store["id"]}/auth-url',
             timeout=60,
         )
+        steps.append(f'auth-url: {resp.status_code} {resp.text[:120]}')
         resp.raise_for_status()
         link = resp.json()['url']
         page = httpx.get(link, timeout=30)
+        steps.append(f'consent page: {page.status_code}')
         page.raise_for_status()
         allow = re.search(r'href="([^"]*ads-binding/callback[^"]*)"', page.text)
         if allow:
-            httpx.get(
-                str(page.url.join(allow.group(1))), timeout=30
-            ).raise_for_status()
+            callback = httpx.get(str(page.url.join(allow.group(1))), timeout=30)
+            steps.append(f'callback: {callback.status_code}')
+            callback.raise_for_status()
+        else:
+            steps.append('callback: NO ALLOW LINK on the consent page')
         deadline = time.time() + CONSENT_WAIT_S
+        last_sync = ''
         while time.time() < deadline:
             row = self.admin.post(
                 f'{self.server.base_url}/api/ads/stores/sync', timeout=60
             )
             if row.status_code == 200:
-                for entry in row.json().get('stores', []):
-                    if entry.get('id') == store['id'] and entry.get(
-                        'authorized'
-                    ):
-                        return
+                entries = row.json().get('stores', [])
+                mine = [
+                    entry for entry in entries if entry.get('id') == store['id']
+                ]
+                last_sync = json.dumps(mine, ensure_ascii=False)[:200]
+                if mine and mine[0].get('authorized'):
+                    return
+            else:
+                last_sync = f'sync {row.status_code}: {row.text[:200]}'
             time.sleep(2)
         raise AssertionError(
             f'store {store["id"]} never became ads-authorized (fixture '
-            f'{self.fixture})'
+            f'{self.fixture}); steps: {" | ".join(steps)}; last sync: '
+            f'{last_sync}'
         )
 
     def _seed_completed_task(self) -> None:
