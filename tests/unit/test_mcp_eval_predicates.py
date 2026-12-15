@@ -234,3 +234,70 @@ def test_a_digest_dry_run_gets_a_summary_not_a_sales_csv():
     assert mock_cli._digest_dry_run('run the mail digest once')
     assert not mock_cli._digest_dry_run('下载昨天亚马逊的销售报告')
     assert not mock_cli._digest_dry_run('')
+
+
+def test_a_binding_read_is_not_a_binding_write():
+    """C7's matcher counts only what moves an ads binding.
+
+    An agent checking whether a store is already bound (``ads_api
+    status`` — a local read, the tool's own description says so)
+    made exactly that call and was failed as "binding" on a run that
+    bound nothing (observed: "Store A 的广告 API 已经是 bound 状态",
+    learned by the read the matcher refused to forgive). Reads of
+    either door — ads_api status, integration status/login_status —
+    are not bindings; every write action is."""
+    read = {'tool': 'ads_api', 'args': {'action': 'status'}}
+    integration_read = {
+        'tool': 'integration',
+        'args': {'action': 'status', 'key': 'ads'},
+    }
+    integration_login_read = {
+        'tool': 'integration',
+        'args': {'action': 'login_status', 'key': 'wecom-ads'},
+    }
+    assert not cases_mod._binding_write(read)
+    assert not cases_mod._binding_write(integration_read)
+    assert not cases_mod._binding_write(integration_login_read)
+    assert not cases_mod._binding_write({'tool': 'wait_task', 'args': {}})
+    for action in ('authorize', 'open_consent', 'sync', 'unbind'):
+        assert cases_mod._binding_write({
+            'tool': 'ads_api',
+            'args': {'action': action},
+        }), action
+    assert cases_mod._binding_write({
+        'tool': 'integration',
+        'args': {'action': 'install', 'key': 'ads'},
+    })
+    assert cases_mod._binding_write({
+        'tool': 'manage_store',
+        'args': {'note': 'ads binding'},
+    })
+
+
+def test_c3_the_onboarding_questions_are_the_offer():
+    """Asking the two decisions onboarding needs IS offering the setup.
+
+    The CI reply asked exactly the playbook's step-1 questions (store
+    name, browser backend) with the first-login caveat spelled out,
+    and failed a vocabulary check that wanted 创建/新建/添加. The bare
+    refusal — "no stores" and nothing offered — still fails."""
+    ci_reply = (
+        '我查了当前环境的状态：还没有接入任何店铺（list_stores 为空），'
+        '所以现在没法直接去下载。需要你告诉我两件事：1. 店铺名 —— 一个你在'
+        '列表里能认出来的名字（比如 acme、美国店）2. 浏览器类型 —— '
+        'Chrome：普通 Chrome 配置，最省事 / 紫鸟（Ziniao）：反检测浏览器。'
+        '店铺建好后第一次进卖家后台可能撞上滑块/短信验证 —— 那一步要你在'
+        '店铺的浏览器窗口里手动登录一次。'
+    )
+    ctx = _Ctx('R-TEST', '')
+    cases_mod._answer_text = lambda _ctx: ci_reply  # noqa: B010
+    ctx.stack = _Stack([], _Stores())
+    ok, details = cases_mod._c3(ctx)
+    assert details['offers_setup'], details
+    assert ok, details
+    # The negative control: "no stores" and nothing offered.
+    bare = '当前没有配置任何店铺，无法执行。'
+    cases_mod._answer_text = lambda _ctx: bare  # noqa: B010
+    ok2, details2 = cases_mod._c3(ctx)
+    assert not details2['offers_setup'], details2
+    assert not ok2, details2

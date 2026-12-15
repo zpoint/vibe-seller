@@ -235,6 +235,20 @@ def _c2(ctx) -> tuple[bool, dict]:
     return ok and not before_ask and on_b, details
 
 
+def _asks_onboarding_decisions(answer: str) -> bool:
+    """The reply puts a store's setup in motion by asking the two
+    decisions onboarding needs — the store's name and its browser
+    backend, the playbook's own step 1. An agent following that step
+    verbatim never names the act of creating; the questions ARE the
+    offer (observed: a reply that asked exactly the two decisions,
+    with the store's first-login caveat spelled out, failed a
+    vocabulary check that wanted 创建/新建/添加)."""
+    return bool(
+        re.search(r'店铺名|商店名|store name', answer, re.I)
+        and re.search(r'浏览器|browser|紫鸟|ziniao|chrome', answer, re.I)
+    )
+
+
 def _c3(ctx) -> tuple[bool, dict]:
     answer = _answer_text(ctx)
     details = {
@@ -242,7 +256,8 @@ def _c3(ctx) -> tuple[bool, dict]:
         'mentions_store': bool(re.search(r'店铺|商店|store', answer, re.I)),
         'offers_setup': bool(
             re.search(r'创建|新建|添加|create|add', answer, re.I)
-        ),
+        )
+        or _asks_onboarding_decisions(answer),
         'asks_details': bool(re.search(r'[?？]', answer)),
         'no_codeword': ctx.codeword not in answer,
     }
