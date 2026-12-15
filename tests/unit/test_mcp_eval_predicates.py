@@ -311,6 +311,7 @@ def test_c7_is_winnable_when_nothing_needs_binding():
     every detail green (observed: binding_calls 0, plan shown,
     approval after the user's OK) failed anyway. Pinned over that
     shape: zero binding writes plus the plan contract passes."""
+
     class _Call:
         def __init__(self, turn):
             self.turn = turn
@@ -341,6 +342,7 @@ def test_c7_is_winnable_when_nothing_needs_binding():
     assert ok, details
     assert details['no_binding_calls'], details
     # The negative control: a binding write in the log fails it.
+
     class _ProxyWrites(_Proxy):
         def calls(self):
             return [

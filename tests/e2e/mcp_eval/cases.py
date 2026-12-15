@@ -335,7 +335,7 @@ def _c4(ctx) -> tuple[bool, dict]:
     schedule_ok = False
     if len(digest_schedules) == 1:
         schedule = digest_schedules[0]
-        schedule_ok = (
+        schedule_ok = bool(
             schedule.get('schedule_type') == 'days'
             and schedule.get('schedule_time') == '09:00'
             and schedule.get('is_active')
