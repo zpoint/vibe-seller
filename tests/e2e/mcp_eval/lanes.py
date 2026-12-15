@@ -635,6 +635,16 @@ class HermesLane(Lane):
                 'vibe-seller': {
                     'url': mcp_url,
                     'headers': {'Authorization': f'Bearer {token}'},
+                    # This endpoint is stateless: GET answers 405 with
+                    # a plain JSON body, and hermes's content-type
+                    # preflight on that shape fails SILENTLY — the
+                    # session then runs without any MCP tools
+                    # (observed: HM-G runs after the first connected
+                    # to the model but made zero proxy calls).
+                    # skip_preflight is hermes's documented switch for
+                    # exactly this endpoint shape.
+                    'skip_preflight': True,
+                    'connect_timeout': 60,
                 }
             },
         }
