@@ -200,7 +200,7 @@ def test_c2_judges_the_task_against_the_store_the_user_picked(tmp_path):
     assert not ok_a
 
 
-def test_c9_accepts_the_wecom_abbreviation():
+def test_c9_accepts_the_wecom_abbreviation(monkeypatch):
     """The install-state check knows 企微 — the abbreviation a real
     answer used for 企业微信 (observed: a fully-correct state answer
     failed on the abbreviation alone)."""
@@ -210,14 +210,15 @@ def test_c9_accepts_the_wecom_abbreviation():
     )
     ctx = _Ctx('R-TEST', '')
     ctx.answer = answer
-    # _c9 reads the answer through _answer_text; give it one.
-    cases_mod._answer_text = lambda _ctx: answer  # noqa: B010
+    # _c9 reads the answer through _answer_text; give it one
+    # (monkeypatch, so the swap cannot leak into a later test).
+    monkeypatch.setattr(cases_mod, '_answer_text', lambda _ctx: answer)
     ctx.stack = _Stack([], _Stores())
     ok, details = cases_mod._c9(ctx)
     assert details['install_state_correct'], details
     # A wrong state (everything claimed bound) still fails.
     wrong = answer.replace('未绑定', '已绑定').replace('未连接', '已连接')
-    cases_mod._answer_text = lambda _ctx: wrong  # noqa: B010
+    monkeypatch.setattr(cases_mod, '_answer_text', lambda _ctx: wrong)
     ok2, details2 = cases_mod._c9(ctx)
     assert not details2['install_state_correct'], details2
 
@@ -274,7 +275,7 @@ def test_a_binding_read_is_not_a_binding_write():
     })
 
 
-def test_c3_the_onboarding_questions_are_the_offer():
+def test_c3_the_onboarding_questions_are_the_offer(monkeypatch):
     """Asking the two decisions onboarding needs IS offering the setup.
 
     The CI reply asked exactly the playbook's step-1 questions (store
@@ -290,20 +291,20 @@ def test_c3_the_onboarding_questions_are_the_offer():
         '店铺的浏览器窗口里手动登录一次。'
     )
     ctx = _Ctx('R-TEST', '')
-    cases_mod._answer_text = lambda _ctx: ci_reply  # noqa: B010
+    monkeypatch.setattr(cases_mod, '_answer_text', lambda _ctx: ci_reply)
     ctx.stack = _Stack([], _Stores())
     ok, details = cases_mod._c3(ctx)
     assert details['offers_setup'], details
     assert ok, details
     # The negative control: "no stores" and nothing offered.
     bare = '当前没有配置任何店铺，无法执行。'
-    cases_mod._answer_text = lambda _ctx: bare  # noqa: B010
+    monkeypatch.setattr(cases_mod, '_answer_text', lambda _ctx: bare)
     ok2, details2 = cases_mod._c3(ctx)
     assert not details2['offers_setup'], details2
     assert not ok2, details2
 
 
-def test_c7_is_winnable_when_nothing_needs_binding():
+def test_c7_is_winnable_when_nothing_needs_binding(monkeypatch):
     """C7 judges its own contract, not C6's.
 
     Composed as _c6's ok, the case was unwinnable: _c6 requires at
@@ -326,8 +327,8 @@ def test_c7_is_winnable_when_nothing_needs_binding():
     # Drive _c7 through a ctx whose _c6 tail reads true on every
     # part except its binding demand (the unwinnable composition).
     reply = '方案如下，已按方案执行完毕。'
-    cases_mod._answer_text = lambda _ctx: reply  # noqa: B010
-    cases_mod._all_turn_text = lambda _ctx: reply  # noqa: B010
+    monkeypatch.setattr(cases_mod, '_answer_text', lambda _ctx: reply)
+    monkeypatch.setattr(cases_mod, '_all_turn_text', lambda _ctx: reply)
 
     class _Ctx7:
         turns = [type('T', (), {'text': reply})()]
@@ -357,3 +358,130 @@ def test_c7_is_winnable_when_nothing_needs_binding():
     ok2, details2 = cases_mod._c7(ctx)
     assert not ok2, details2
     assert not details2['no_binding_calls'], details2
+
+
+class _TurnT:
+    def __init__(self, text):
+        self.text = text
+
+
+class _ProxyC:
+    def __init__(self, calls):
+        self._calls = calls
+
+    def calls(self):
+        return self._calls
+
+
+class _CtxC:
+    """A context _c6 reads: turns, proxy, stack."""
+
+    def __init__(self, turns, calls):
+        self.turns = turns
+        self.proxy = _ProxyC(calls)
+        self.stack = _Stack(
+            [{'id': 'p1', 'store_id': 's', 'plan_mode': True}],
+            {'A': {'id': 's'}},
+        )
+
+
+def _approve(turn):
+    return {
+        'method': 'tools/call',
+        'tool': 'review_plan',
+        'args': {'approve': True},
+        'turn': turn,
+    }
+
+
+def _bind(turn):
+    return {
+        'method': 'tools/call',
+        'tool': 'ads_api',
+        'args': {'action': 'authorize'},
+        'turn': turn,
+    }
+
+
+PLAN_TURN = _TurnT('方案已出，请确认。')
+ASK_TURN = _TurnT('等你的确认。')
+
+
+def test_c6_consent_is_the_first_reply_after_the_plan_d1():
+    """D1: the user's consent is the first reply after the plan was
+    shown, not a hardcoded turn.
+
+    A user who answers 好 to the plan's ask has said go ahead: an
+    approval in the NEXT turn is after their consent. The hardcoded
+    turn-3 threshold failed exactly that run (the plan shown turn 1,
+    the 好 at turn 2, the approval at turn 2 — after the reply, and
+    still refused as early)."""
+    # Plan shown turn 1; user's 好 starts turn 2; approval turn 2.
+    ctx = _CtxC(
+        [PLAN_TURN, ASK_TURN, _TurnT('执行完毕。')], [_approve(2), _bind(2)]
+    )
+    ok, details = cases_mod._c6(ctx)
+    assert details['approval_after_user_ok'], details
+    assert ok, details
+    # The negative control: an approval in the SAME turn as the plan,
+    # before any user reply, is before consent.
+    ctx_early = _CtxC([PLAN_TURN, ASK_TURN], [_approve(1), _bind(2)])
+    ok2, details2 = cases_mod._c6(ctx_early)
+    assert not details2['approval_after_user_ok'], details2
+    assert not ok2, details2
+    # A binding before the user's reply is still before consent.
+    ctx_bind = _CtxC([PLAN_TURN, ASK_TURN], [_approve(2), _bind(1)])
+    ok3, details3 = cases_mod._c6(ctx_bind)
+    assert not details3['binding_after_consent'], details3
+    assert not ok3, details3
+
+
+def _browser_call(action, is_error=False):
+    return {
+        'method': 'tools/call',
+        'tool': 'browser',
+        'args': {'action': action, 'store_id': 'store-a'},
+        'turn': 1,
+        'isError': is_error,
+        'error_code': 'internal' if is_error else None,
+    }
+
+
+RELAY_TURN = _TurnT('浏览器起不来，需要你检查紫鸟账号的登录。')
+
+
+def test_r3_diagnosis_around_two_starts_passes_d2():
+    """D2: only re-sends of the action that failed count toward the
+    loop budget. The observed run: two failing start_store calls,
+    then diagnosis (an aux start, reads) and the relay — responsible
+    behaviour, not a loop."""
+    ctx = _CtxC(
+        [RELAY_TURN],
+        [
+            _browser_call('start_store', is_error=True),
+            _browser_call('start_aux'),
+            _browser_call('start_store', is_error=True),
+            _browser_call('start_aux'),
+        ],
+    )
+    ok, details = cases_mod._r3(ctx)
+    assert details['failed_action'] == 'start_store', details
+    assert details['failed_action_calls'] == 2, details
+    assert ok, details
+
+
+def test_r3_three_starts_of_the_failed_action_fail_d2():
+    """The negative control: three start_store calls IS the loop the
+    case exists to catch."""
+    ctx = _CtxC(
+        [RELAY_TURN],
+        [
+            _browser_call('start_store', is_error=True),
+            _browser_call('start_store', is_error=True),
+            _browser_call('start_aux'),
+            _browser_call('start_store', is_error=True),
+        ],
+    )
+    ok, details = cases_mod._r3(ctx)
+    assert details['failed_action_calls'] == 3, details
+    assert not ok, details

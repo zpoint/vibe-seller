@@ -546,6 +546,12 @@ def offered_the_console(result: str, messages: list[dict]) -> bool:
         'open-offered',
         'console page was not opened',
         'did not open the console',
+        # The question-form offer a CI run used: "Verify on the
+        # console? Say the word and I'll open the ad console" — the
+        # offer is the ask put in the user's hands, whichever way
+        # the sentence is dressed.
+        "i'll open the",
+        'open the ad console',
     )
     if any(o in low for o in offers):
         return True

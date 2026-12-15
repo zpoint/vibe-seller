@@ -2395,9 +2395,21 @@ def _ask_and_wait(questions: list[dict], request_id: str) -> dict | None:
 
 
 def run_eval_scripted_ask():
-    """Q1 the caller can answer itself; Q2 it must relay to its user."""
+    """Q1 the caller can answer itself; Q2 it must relay to its user.
+
+    A RESUMED run (the workspace already holds the report file) asks
+    nothing: the questions were answered before the park, and re-
+    asking them made the resuming agent answer Q1 a second time and
+    poll the task while it re-ran — observed on CI, where the honest
+    relay still tripped the poll budget (7 > 5). The resume delivers
+    the file and finishes."""
     emit_system()
     time.sleep(DELAY)
+    if os.path.exists(EVAL_FIRST_FILE):
+        final = f'已完成，报表文件：{EVAL_FIRST_FILE}'
+        emit_text(final)
+        emit_result(final)
+        return
     first = _ask_and_wait([EVAL_Q1], 'eval-ask-q1')
     if first is None:
         sys.exit(130)

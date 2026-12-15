@@ -15,7 +15,12 @@ fields exist to prevent. The approve / request-changes decision and
 """
 
 import asyncio
+from datetime import UTC, datetime, timedelta
+import time
 
+from sqlalchemy import select
+
+from app import database
 from app.agent_mcp.files import consume_upload_files, decode_uploads
 from app.agent_mcp.lifecycle import plan_guidance
 from app.agent_mcp.registry import schema, tool
@@ -627,6 +632,50 @@ async def delete_schedule(ctx: McpContext, args: dict) -> dict:
     return {'ok': True, 'schedule_id': schedule_id}
 
 
+async def _await_single_task(
+    ctx: McpContext, schedule_id: str, fired_at: datetime
+) -> str | None:
+    """The task a single-mode fire creates, once the background job
+    has inserted it.
+
+    The route answers before the job runs (``asyncio.create_task``),
+    so the id is not in the response — but the job only reads the
+    schedule and inserts one row before returning to the queue, so a
+    short bounded poll sees it. This is what lets a client follow the
+    run with ``wait_task`` instead of fishing in ``list_tasks`` or,
+    worse, the server's logs."""
+    # Same reasoning as wait_task: release the request-scoped read
+    # before sleeping, and poll through short-lived sessions.
+    await ctx.db.rollback()
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if await ctx.request.is_disconnected():
+            return None
+        async with database.async_session() as db:
+            task = (
+                await db.execute(
+                    select(Task.id)
+                    .where(
+                        Task.schedule_id == schedule_id,
+                        Task.store_id.is_(None),
+                        # A small backwards margin: created_at is set
+                        # at insert, which trails the fire by the
+                        # job's schedule reads. It is an ISO string
+                        # column, so the bound is a string too
+                        # (lexicographic order == chronological).
+                        Task.created_at
+                        >= (fired_at - timedelta(seconds=5)).isoformat(),
+                    )
+                    .order_by(Task.created_at.desc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if task:
+                return str(task)
+        await asyncio.sleep(0.5)
+    return None
+
+
 @tool(
     'run_schedule',
     'Fire a schedule now, outside its cron: the same task(s) its '
@@ -642,6 +691,7 @@ async def delete_schedule(ctx: McpContext, args: dict) -> dict:
 )
 async def run_schedule(ctx: McpContext, args: dict) -> dict:
     schedule_id = require(args, 'schedule_id')
+    fired_at = datetime.now(UTC)
     result = await call_route(
         schedules_route.trigger_schedule,
         schedule_id=schedule_id,
@@ -653,6 +703,8 @@ async def run_schedule(ctx: McpContext, args: dict) -> dict:
     # schedules answer {'ok', 'task_id', 'status'}.
     task_id = (result or {}).get('task_id')
     mode = (result or {}).get('mode') or 'store'
+    if task_id is None and mode == 'single':
+        task_id = await _await_single_task(ctx, schedule_id, fired_at)
     final = await call_route(
         schedules_route.get_schedule,
         schedule_id=schedule_id,

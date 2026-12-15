@@ -114,15 +114,17 @@ class EvalStack:
             env['VIBE_ALLOW_LOOPBACK_WEBHOOKS'] = '1'
         if self.fixture in ('F3', 'F5', 'C6', 'C7', 'C10'):
             # C6/C7/C10 fixtures are F1/F3/F5 shapes; the ads service
-            # is up for the binding flows either way. C6's user asks
-            # for the AE marketplace, so its store is REGISTERED on AE
-            # and the service answers AE — a store registered US (the
-            # default) put the request out of the store's scope, and
-            # the agent rightly stopped to ask instead of binding
-            # (observed: "AE 站不在这家店的授权范围里").
+            # is up for the binding flows either way. C6 and C7's
+            # users ask for the AE marketplace, so their stores are
+            # REGISTERED on AE and the service answers AE — a store
+            # registered US (the default) put the request out of the
+            # store's scope, and the agent rightly stopped to ask
+            # instead of binding (observed: "AE 站不在这家店的授权
+            # 范围里"; C7's service then refused the marketplace: "no
+            # authorized marketplace 'AE'. Authorized: SA.").
             self.ads_service = FakeAdsStores(
                 pick_free_port(),
-                marketplace='AE' if self.fixture == 'C6' else 'SA',
+                marketplace='AE' if self.fixture in ('C6', 'C7') else 'SA',
             )
             self.ads_service.start()
             env['VIBE_ADS_SERVICE_URL'] = self.ads_service.url
@@ -201,7 +203,13 @@ class EvalStack:
             self.stores['A'] = resp.json()
             return
         if self.fixture in ('F3', 'C7'):
-            self.stores['A'] = self._create_store('Store A')
+            # C7's user asks for the AE marketplace: its store is
+            # registered there and pre-bound (the service above
+            # answers AE) — the already-bound store its case wants,
+            # in scope of the request.
+            self.stores['A'] = self._create_store(
+                'Store A', ('AE',) if self.fixture == 'C7' else ('US',)
+            )
             self._bind_ads(self.stores['A'])
             return
         if self.fixture == 'C11':
