@@ -37,6 +37,10 @@ MARKETPLACE = 'SA'
 #: The API store's 30-day spend. Deliberately unlike the console's 300.00.
 API_SPEND = '123.45'
 API_SALES = '617.25'
+#: The campaign's 30-day orders — what the target table's rows and the
+#: search-term report's rows each sum to, so the three cuts of the same
+#: account reconcile.
+CAMPAIGN_ORDERS = 30
 
 #: The campaign both doors of the account know — the fake service and
 #: ``fake_ads_console`` carry the same id and name, so a write ask can
@@ -52,8 +56,8 @@ TERM_SPEND = '44.44'
 #: The report file the service answers for an export ask.
 REPORT_CSV = (
     'campaign,search_term,match,clicks,spend,orders,sales\n'
-    f'{CAMPAIGN_NAME},{SEARCH_TERM},exact,40,{TERM_SPEND},4,240.00\n'
-    f'{CAMPAIGN_NAME},blue widget,exact,60,79.01,5,377.25\n'
+    f'{CAMPAIGN_NAME},{SEARCH_TERM},exact,40,{TERM_SPEND},12,240.00\n'
+    f'{CAMPAIGN_NAME},blue widget,exact,60,79.01,18,377.25\n'
 )
 REPORT_FILENAME = 'search-terms.csv'
 
@@ -82,17 +86,44 @@ CAMPAIGN_BUDGET = '10.00'
 #: through this service.
 TARGET_COUNT = 20
 
+#: Each target's own last-30-day figures, in two halves of a ladder
+#: the tuning rules pull apart: the low-bid half are proven winners
+#: (ROAS 10, ACOS 10%) bidding just over their CPC — the rules raise
+#: them; the high-bid half burn money (ACOS 28%, above the 25%
+#: breakeven an unknown margin assumes) while bidding far over their
+#: CPC — the rules lower them. Every target is one a rule speaks to,
+#: so a plan following the skill's own decision rules proposes a new
+#: bid for each, instead of holding the list for want of evidence (a
+#: real run did exactly that: with no per-target figures, "no
+#: evidence to change" held 19 of 20 bids). Invented like every
+#: figure here; the halves sum to the campaign's clicks and orders,
+#: and to its spend and sales within the taught reconciliation
+#: tolerance.
+STAR_FIGURES = (4, '3.00', 2, '30.00')  # clicks, spend, orders, sales
+WASTE_FIGURES = (6, '9.00', 1, '32.00')
+
 
 def _seed_targets() -> dict[str, dict]:
-    return {
-        f'kw-{i:02d}': {
+    half = TARGET_COUNT // 2
+    rows: dict[str, dict] = {}
+    for i in range(TARGET_COUNT):
+        star = i < half
+        clicks, spend, orders, sales = STAR_FIGURES if star else WASTE_FIGURES
+        rows[f'kw-{i:02d}'] = {
             'target': f'kw-{i:02d}',
             'text': f'widget phrase {i:02d}',
-            'bid': round(1.0 + i * 0.5, 2),
+            # Winners bid just over their CPC (0.75); the waste half
+            # bids far over its CPC (1.50).
+            'bid': round(0.90 + i * 0.05, 2)
+            if star
+            else round(4.00 + (i - half) * 0.50, 2),
             'state': 'enabled',
+            'clicks': clicks,
+            'spend': spend,
+            'orders': orders,
+            'sales': sales,
         }
-        for i in range(TARGET_COUNT)
-    }
+    return rows
 
 
 #: The second version's own figure, on the second version's own path.
@@ -186,7 +217,7 @@ budget and state.
     vibe_seller_ads_call(path="/e2e/targets", store="<store name>")
 
 Answers every keyword target of the campaign above: id, text, bid,
-state.
+state, and its own last-30-day clicks, spend, orders and sales.
 
 ## Changing bids
 
@@ -349,10 +380,14 @@ def _rollup(key: str, window: str = '30d') -> dict:
                 'campaign_id': CAMPAIGN_ID,
                 'spend': API_SPEND,
                 'sales': API_SALES,
-                'orders': 9,
+                'orders': CAMPAIGN_ORDERS,
             }
         ],
-        'total': {'spend': API_SPEND, 'sales': API_SALES, 'orders': 9},
+        'total': {
+            'spend': API_SPEND,
+            'sales': API_SALES,
+            'orders': CAMPAIGN_ORDERS,
+        },
     }
 
 
@@ -488,8 +523,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             return self._reply(200, _placements(key))
         if url.path == '/e2e/targets':
             # The plan's raw material: every keyword target with its
-            # current bid, live. A copy under the lock, like the
-            # campaign read above it.
+            # current bid and its own figures, live. A copy under the
+            # lock, like the campaign read above it.
             with self.server._lock:
                 targets = [dict(t) for t in self.server.targets.values()]
             return self._reply(200, {'targets': targets})
