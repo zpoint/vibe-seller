@@ -190,16 +190,18 @@ def _ready_for(
 
 @tool(
     'get_started',
-    'What THIS Vibe Seller install can do right now, for your user: '
+    'Call this FIRST whenever the user asks anything about their '
+    'online stores, ads, reports, email or WeCom/Feishu/DingTalk '
+    'work: Vibe Seller does that work through its own logged-in '
+    'browsers and integrations; do not build your own scripts or '
+    'API clients for it. What THIS install can do right now, for '
+    'your user: '
     'stores (browser, marketplaces, Amazon Ads API binding), email '
     'accounts, chat bots and workplace CLIs (WeCom/Feishu/DingTalk), '
     'schedules, the AI profile, and for each common intent (download '
     'reports, ads, email digest to a chat group, scheduled jobs, '
     'filing store knowledge 整理资料) '
-    'whether it is ready and the next step when it is not. Call this '
-    'FIRST, before planning any work — a one-line request needs to '
-    'know which store and which integrations exist before its first '
-    'useful call. Read-only.',
+    'whether it is ready and the next step when it is not. Read-only.',
     schema({}),
     annotations={'readOnlyHint': True},
 )

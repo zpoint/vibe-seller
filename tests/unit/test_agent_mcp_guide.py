@@ -26,7 +26,7 @@ import re
 import pytest
 
 from app.agent_mcp.playbooks import MIRROR_DIR, mirror, source_root
-from app.agent_mcp.registry import tool_definitions
+from app.agent_mcp.registry import find_tool, tool_definitions
 from app.agent_mcp.router import INSTRUCTIONS
 from app.agent_mcp.support import ErrorCode
 from app.agent_mcp.tools_guide import TOPIC_SUMMARIES, guide_version
@@ -203,3 +203,22 @@ def test_the_mirror_resolves_from_the_repo_root():
     one package deeper than most (it once resolved to ``app/`` and
     deleted the package — see test_mirror_refuses_an_empty_source_tree)."""
     assert (source_root() / 'agent' / 'skills').is_dir()
+
+
+def test_the_routing_line_opens_the_discovery_descriptions():
+    """Some clients (Hermes 0.19) never read InitializeResult
+    instructions — their model sees only tool names and descriptions,
+    so the server-level routing message must live WHERE THEY LOOK:
+    the discovery tool's description opens with it (a finding from
+    the C1/C4 Hermes lanes: the agent self-hosted the work instead).
+    The phrasing stays away from injection-filter shapes ("ignore
+    …", "your new role/instructions are").
+    """
+    started = find_tool('get_started')
+    assert started.description.startswith('Call this FIRST')
+    assert 'logged-in browsers and integrations' in started.description
+    assert 'do not build your own scripts' in started.description
+
+    create = find_tool('create_task')
+    assert create.description.startswith('Store work')
+    assert 'not by scripting it yourself' in create.description
