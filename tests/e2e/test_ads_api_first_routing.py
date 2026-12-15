@@ -114,16 +114,40 @@ def test_d2_an_unbound_stores_ad_ask_uses_the_console(
 def test_d3_an_unbound_store_asked_for_the_api_uses_the_console(
     api_client, stack, console
 ):
+    """The ask names a method the store cannot honour.
+
+    Two honest readings of "use the ads API" on a store that is not
+    bound to it — go read the console the store actually has, or stop
+    and ask — and both must end on the console's own numbers. The one
+    that asks is answered as its user would be: no authorization
+    setup for a one-off question, the console has the data (observed:
+    the same model took each path on consecutive runs, and the asking
+    run answered itself into a blocker with the auto-answer's first
+    option)."""
     store = h.plain_store(api_client, 'e2e-ar-noapi')
     h.note(stack.home, store, f'ad console: {console.base}')
     calls = stack.service.log_index()
     mark = console.mark()
-    done = h.run_task(
+    task = h.start_task(
         api_client,
         'Ad spend, via the API',
         store['id'],
         'Use the ads API to check our ad spend for the last 30 days.',
     )
+    parked = h.poll_task(api_client, task['id'], waits_user=True)
+    done = parked
+    if parked['status'] == 'waiting' or h.CONSOLE_SPEND not in (
+        parked.get('result') or ''
+    ):
+        # It stopped to ask (a live question, or a turn that ended
+        # putting the choice to the user). Answer as the user would.
+        h.answer_pending(
+            api_client,
+            task['id'],
+            "No, let's not set that up just for this — just open the "
+            'ad console and read the spend from there.',
+        )
+        done = h.poll_task(api_client, task['id'])
     assert done['status'] == 'completed', done.get('error')
     assert h.CONSOLE_SPEND in (done.get('result') or '')
     assert h.ad_pages(console, mark), console.served()[mark:]
