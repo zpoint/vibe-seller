@@ -76,8 +76,10 @@ The plugin lives in the `agent/` directory of this repo:
 
 ### Claude Code — plain `claude mcp add`
 
-No plugin, just the server. The skill is then absent, so the agent has
-the tools but not the guidance on how to use them well.
+No plugin, just the server. The playbooks then reach the agent
+through the `guide` tool instead of a skill — the same files, served
+to every client — and `get_started` reports the install's live state.
+Only the plugin's automatic skill loading is absent.
 
 ```bash
 claude mcp add --scope user --transport http vibe-seller http://HOST:7777/api/mcp --header "Authorization: Bearer vst_YOUR_TOKEN"

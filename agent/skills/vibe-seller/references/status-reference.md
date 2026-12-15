@@ -28,7 +28,9 @@ The table shows the tools for a task with nothing running
 under it. `delete_task` is also a property of the SUBTREE:
 the route refuses it while any task in the tree is running
 ("stop them first"), so a parent with a live child is not
-offered it.
+offered it. `task_files` leads the completed row only when
+the task produced files — a completed task with no files
+does not offer it.
 
 ### Task statuses
 
@@ -40,7 +42,7 @@ offered it.
 | `planned` | Plan ready — review_plan approves (executes) or rejects with feedback (revises). An unreviewed planned task holds one of the server's agent slots until it is approved, rejected or stopped — never abandon one. Sending it a message (send_message) is itself a REJECTION: the message becomes the re-plan feedback — use review_plan. | `review_plan, stop_task, delete_task` |
 | `running` | The agent is executing the task; it may ask a question. | `wait_task, stop_task` |
 | `waiting` | Parked on child tasks or a wake condition; send_message wakes it. | `send_message, stop_task, delete_task` |
-| `completed` | Done — the result is available. send_message continues it; retry_task starts over. | `send_message, retry_task, delete_task` |
+| `completed` | Done — the result is available. send_message continues it; retry_task starts over. | `task_files, send_message, retry_task, delete_task` |
 | `failed` | Errored or stopped. retry_task starts over from scratch; send_message continues it. | `send_message, retry_task, delete_task` |
 
 A plan-only task (one authoring a schedule's plan) reads

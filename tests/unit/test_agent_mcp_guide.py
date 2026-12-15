@@ -136,23 +136,52 @@ def test_served_instructions_stay_within_the_design_budget():
 def test_every_guide_topic_named_by_an_error_is_served():
     """A ``ToolError(guide=...)`` names a playbook topic — the error
     contract's pointer into this tree. A name the ``guide`` tool does
-    not serve is a dead end, so every ``guide=`` string literal in
-    ``app/agent_mcp`` must be a real topic (AST, so a variable or a
-    typo cannot slip through as "probably fine").
+    not serve is a dead end, so every ``guide=`` value in
+    ``app/agent_mcp`` must be a real topic. Values reach the raise
+    two ways — a string literal, or a module constant (the shared
+    ``GUIDE_TROUBLESHOOTING``); both are resolved, so a variable or
+    a typo cannot slip through as "probably fine".
     """
     root = REPO_ROOT / 'app' / 'agent_mcp'
+    trees = {
+        path: ast.parse(path.read_text(encoding='utf-8'))
+        for path in sorted(root.rglob('*.py'))
+    }
+    # Module-level NAME = 'string' assignments a guide= Name can
+    # resolve to (GUIDE_TROUBLESHOOTING and any future sibling). The
+    # map spans the package: actions.py imports the constant from
+    # support.py, so one file's assignment answers another file's
+    # Name.
+    constants = {}
+    for tree in trees.values():
+        for node in tree.body:
+            if (
+                isinstance(node, ast.Assign)
+                and isinstance(node.targets[0], ast.Name)
+                and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, str)
+            ):
+                constants[node.targets[0].id] = node.value.value
     used = set()
-    for path in sorted(root.rglob('*.py')):
-        for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
+    for path, tree in trees.items():
+        for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
             for kw in node.keywords:
-                if (
-                    kw.arg == 'guide'
-                    and isinstance(kw.value, ast.Constant)
-                    and isinstance(kw.value.value, str)
+                if kw.arg != 'guide':
+                    continue
+                if isinstance(kw.value, ast.Constant) and isinstance(
+                    kw.value.value, str
                 ):
                     used.add(kw.value.value)
+                elif isinstance(kw.value, ast.Name):
+                    # An unresolvable Name is a bug too — a topic no
+                    # test can see. Guide it loudly.
+                    assert kw.value.id in constants, (
+                        f'{path.name}: guide={kw.value.id} resolves to '
+                        'no module-level string constant'
+                    )
+                    used.add(constants[kw.value.id])
     served = set(_playbook_texts())
     assert used <= served, (
         f'guide= values with no served topic: {sorted(used - served)}'
