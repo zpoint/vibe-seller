@@ -18,7 +18,7 @@ What each script is:
 | `win_gate_leg.ps1` | the release gate's Windows leg: the PREVIOUS published installer moving onto this commit's wheel |
 | `fabricate_bundle.py` | a release asset whose bundle names a DIFFERENT runtime (one pin moved, fingerprint recomputed) |
 | `twist.py` | injects one named bug into the checkout, so a guard can be shown capable of failing |
-| `test_cli_upgrade_restart.sh` | `vibe-seller upgrade` leaves the RUNNING server on the new version |
+| `test_cli_upgrade_restart.sh` | `vibe-seller upgrade` leaves the RUNNING server on the new version; around the upgrade, `mcp_upgrade_state.py` checks what an external MCP agent set up on the old release (token, schedule, task) survives and keeps working on the new one |
 | `test_upgrade_sync_state.sh` | an install that predates the sync scheduler still boots after the upgrade |
 | `verify_install.sh` | the release pipeline's post-install smoke check (health, stores, profiles) |
 
