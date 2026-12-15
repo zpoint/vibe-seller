@@ -52,6 +52,7 @@ from app.task_runner import (
 from app.task_runner_auto import auto_run_task
 from app.task_runner_exec import execute_planned_task
 from app.task_runner_followup import (
+    requeue_for_followup,
     spawn_followup_agent as _spawn_followup_agent,
 )
 from app.task_states import (
@@ -424,7 +425,10 @@ async def send_task_message(
 
         # Session died — start fresh plan_then_execute. Spawn off
         # the request path so a saturated agent semaphore doesn't
-        # block this POST past the client read timeout.
+        # block this POST past the client read timeout. The DESIGNING
+        # above was written on this launch's behalf: revert_from lets
+        # a launch that dies before starting undo it (back to
+        # PLANNED), without touching a newer message's write.
         await refresh_token_if_needed()
         asyncio.create_task(
             _spawn_followup_agent(
@@ -437,6 +441,7 @@ async def send_task_message(
                 auto_approve_plan=await _follow_up_auto_approve(task, db),
                 resume=has_resumable_session,
                 revert_status=TaskStatus.PLANNED,
+                revert_from=TaskStatus.DESIGNING,
             )
         )
         return {**accepted, 'profile_switched': is_profile_switch}
@@ -466,21 +471,7 @@ async def send_task_message(
             task.todos = None
             start_as = TaskStatus.RUNNING
             follow_up_mode = 'auto'
-        assert_transition(task.status, TaskStatus.QUEUED)
-        task.status = TaskStatus.QUEUED
-        task.wait_condition = json.dumps({
-            'woken_by': 'user',
-            'woken_at': datetime.now(UTC).isoformat(),
-            'trigger_data': content,
-        })
-        task.updated_at = datetime.now(UTC).isoformat()
-        await db.commit()
-        await event_bus.emit(
-            'task_update',
-            {'task_id': task_id, 'status': task.status},
-        )
-        # If this child was resumed, revert parent to WAITING
-        await reopen_parent_if_child_active(task, db)
+        launch_token = await requeue_for_followup(db, task, content)
         # Regenerate browser wrapper with fresh auth token so
         # the agent can auto-start the browser even if the
         # original token expired (e.g. follow-up next day).
@@ -504,6 +495,7 @@ async def send_task_message(
                 revert_error=prev_error,
                 revert_error_category=prev_error_category,
                 start_as=start_as,
+                launch_token=launch_token,
             )
         )
         return {**accepted, 'profile_switched': is_profile_switch}
@@ -525,7 +517,10 @@ async def send_task_message(
         # Spawn off the request path so the POST returns before
         # the agent semaphore wait. Tasks already in non-terminal
         # states have nothing to revert to on failure — leave
-        # status as-is and rely on the next user signal.
+        # status as-is and rely on the next user signal. (This
+        # caller's router writes nothing on the launch's behalf:
+        # no start_as, no token, no revert_from — the spawn's
+        # failure revert is a no-op by design.)
         asyncio.create_task(
             _spawn_followup_agent(
                 task_id,
