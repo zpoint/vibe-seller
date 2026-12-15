@@ -200,3 +200,64 @@ def test_bare_client_ok_with_reason_is_honored() -> None:
         """
     )
     assert not _check(**{'app.fetcher': source})
+
+
+# -- websocket clients name their proxy --------------------------
+
+
+def test_websocket_connect_without_proxy_is_flagged() -> None:
+    source = _src(
+        """
+        import websockets
+
+        async def attach(ws_url):
+            return await websockets.connect(ws_url, max_size=2**20)
+        """
+    )
+    violations = _check(**{'app.attacher': source})
+    assert len(violations) == 1
+    assert 'websockets.connect(...) no proxy=' in violations[0].format()
+
+
+def test_websocket_connect_naming_its_proxy_is_not_flagged() -> None:
+    source = _src(
+        """
+        import websockets
+
+        async def attach(ws_url):
+            return await websockets.connect(ws_url, proxy=None)
+        """
+    )
+    assert not _check(**{'app.attacher': source})
+
+
+def test_websocket_connect_spellings_are_all_flagged() -> None:
+    source = _src(
+        """
+        import websockets
+        import websockets.sync.client
+        from websockets.asyncio.client import connect
+
+        async def attach(ws_url):
+            await websockets.asyncio.client.connect(ws_url)
+            websockets.sync.client.connect(ws_url)
+            return await connect(ws_url)
+        """
+    )
+    violations = _check(**{'app.attacher': source})
+    assert sorted(v.line for v in violations) == [6, 7, 8]
+
+
+def test_websocket_rule_applies_to_loopback_only_modules() -> None:
+    # A loopback-only module may use an env-free HTTP client, but a
+    # websocket connect without proxy= still reads the env and OS proxy.
+    source = _src(
+        """
+        import websockets
+
+        async def attach(port):
+            return await websockets.connect(f'ws://127.0.0.1:{port}')
+        """
+    )
+    violations = _check(**{'app.mcp_server': source})
+    assert len(violations) == 1
