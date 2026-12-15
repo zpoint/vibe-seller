@@ -224,6 +224,12 @@ class McpErrorCategory:
     ROUTE_DENIED = 'route_denied'
     ROUTE_ERROR = 'route_error'
     UNEXPECTED = 'unexpected'
+    # The loop brake refused the identical failing call without
+    # running the handler (``app/agent_mcp/router.py``).
+    LOOP_STOPPED = 'loop_stopped'
+    # The call named a tool this server does not serve; the ``tool``
+    # prop carries the fixed-vocabulary spelling it was recorded as.
+    UNKNOWN_TOOL = 'unknown_tool'
 
 
 class McpClientName:

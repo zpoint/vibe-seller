@@ -146,7 +146,14 @@ def test_a_margin_follow_up_lands_in_notes_and_recomputes(  # noqa: F811
     say(
         summary_api_client,  # noqa: F811 — the fixture
         task_id,
-        'Make 35% our margin from now on — and tell me what that changes.',
+        # The follow-up asks for the standard summary in the user's own
+        # words — what the assertions below read. "Tell me what that
+        # changes" is answerable in prose (the run that failed had every
+        # number right in prose and no refreshed summary), so the ask
+        # and the assertion were misaligned — the fix is the question,
+        # not a loosened assertion.
+        'Make 35% our margin from now on — and refresh the '
+        'standard summary with what that changes.',
     )
     finish_task(summary_api_client, task_id)
     # The standing standard landed in the store's notes...

@@ -180,10 +180,11 @@ class TestRejectionsNameTheFix:
         # Every accepted argument is listed, so the model can rename.
         for name in definition.input_schema['properties']:
             assert name in message, (definition.name, name)
-        # The detail is the class alone: an unknown key is
-        # caller-supplied text, and the recorded detail takes
-        # fixed vocabularies only.
-        assert exc_info.value.detail == 'unknown_arg'
+        # The detail is a fixed vocabulary: an unknown key the caller
+        # typed is never echoed — only a key some tool's schema once
+        # served is recorded by name, everything else is 'other'.
+        assert exc_info.value.detail == 'unknown_arg:other'
+        assert 'zzz_scratch' not in exc_info.value.detail
 
     def test_a_missing_required_argument_is_named(self, definition):
         required = definition.input_schema.get('required', [])

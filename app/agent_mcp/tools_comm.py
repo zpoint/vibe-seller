@@ -32,6 +32,8 @@ from app.agent_mcp.actions import (
 from app.agent_mcp.redact import redact, restore_masked
 from app.agent_mcp.registry import tool
 from app.agent_mcp.support import (
+    GUIDE_TROUBLESHOOTING,
+    ErrorCode,
     McpContext,
     ToolError,
     call_route,
@@ -243,7 +245,14 @@ async def manage_email_account(ctx: McpContext, args: dict) -> dict:
         for account in accounts:
             if account.id == account_id:
                 return redact({'account': _email_row(account)})
-        raise ToolError(f'Email account not found: {account_id}')
+        raise ToolError(
+            f'Email account not found: {account_id}',
+            code=ErrorCode.NOT_FOUND,
+            next_step={
+                'tool': 'manage_email_account',
+                'args': {'action': 'list'},
+            },
+        )
 
     if action == 'create':
         data = EmailAccountCreate(
@@ -279,7 +288,9 @@ async def manage_email_account(ctx: McpContext, args: dict) -> dict:
         }
         if not fields:
             raise ToolError(
-                'update needs at least one of: ' + ', '.join(_EMAIL_EDIT_FIELDS)
+                'update needs at least one of: '
+                + ', '.join(_EMAIL_EDIT_FIELDS),
+                guide=GUIDE_TROUBLESHOOTING,
             )
         if 'password' in fields:
             # A masked password is an echo of the read side — keep
@@ -341,7 +352,10 @@ async def manage_email_account(ctx: McpContext, args: dict) -> dict:
         if isinstance(to, str):
             to = [to]
         if not to or not all(isinstance(item, str) for item in to):
-            raise ToolError('to is required (address or list of them)')
+            raise ToolError(
+                'to is required (address or list of them)',
+                guide=GUIDE_TROUBLESHOOTING,
+            )
         data = _SendEmailRequest(
             to=to,
             subject=require(args, 'subject'),
@@ -450,16 +464,26 @@ def _decode_send_file(args: dict) -> tuple[bytes, str]:
     cap. Returns (payload, safe filename) or raises ToolError."""
     raw = args.get('content_base64')
     if not isinstance(raw, str) or not raw:
-        raise ToolError('content_base64 is required for send_file')
+        raise ToolError(
+            'content_base64 is required for send_file',
+            guide=GUIDE_TROUBLESHOOTING,
+        )
     try:
         payload = base64.b64decode(raw, validate=True)
     except (binascii.Error, ValueError) as exc:
-        raise ToolError(f'content_base64 is not valid base64: {exc}') from exc
+        raise ToolError(
+            f'content_base64 is not valid base64: {exc}',
+            guide=GUIDE_TROUBLESHOOTING,
+        ) from exc
     if not payload:
-        raise ToolError('content_base64 decoded to an empty file')
+        raise ToolError(
+            'content_base64 decoded to an empty file',
+            guide=GUIDE_TROUBLESHOOTING,
+        )
     if len(payload) > _MAX_SEND_FILE_BYTES:
         raise ToolError(
-            f'File too large: {len(payload)} bytes (max {_MAX_SEND_FILE_BYTES})'
+            f'File too large: {len(payload)} bytes (max {_MAX_SEND_FILE_BYTES})',
+            guide=GUIDE_TROUBLESHOOTING,
         )
     filename = Path(require(args, 'filename')).name or 'file.bin'
     return payload, filename
@@ -607,7 +631,8 @@ async def manage_chat_bot(ctx: McpContext, args: dict) -> dict:
                 fields[key] = args[key]
         if not fields:
             raise ToolError(
-                'update needs at least one of: ' + ', '.join(_CHAT_EDIT_FIELDS)
+                'update needs at least one of: ' + ', '.join(_CHAT_EDIT_FIELDS),
+                guide=GUIDE_TROUBLESHOOTING,
             )
         # The get route holds the raw URL/secret (the edit form's
         # source); a masked echo means "keep it", so it is restored

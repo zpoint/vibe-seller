@@ -16,6 +16,7 @@ from app.agent_mcp.actions import (
 from app.agent_mcp.redact import redact, restore_masked
 from app.agent_mcp.registry import tool
 from app.agent_mcp.support import (
+    GUIDE_TROUBLESHOOTING,
     McpContext,
     ToolError,
     call_route,
@@ -133,7 +134,8 @@ async def manage_ticktick(ctx: McpContext, args: dict) -> dict:
         ):
             raise ToolError(
                 'project_id is required for configure '
-                '(empty string clears the choice)'
+                '(empty string clears the choice)',
+                guide=GUIDE_TROUBLESHOOTING,
             )
         result = await call_route(
             dida_route.configure,

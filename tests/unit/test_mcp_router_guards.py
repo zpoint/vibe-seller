@@ -282,8 +282,9 @@ class TestArgumentNormalisation:
         assert 'timeout' in message and 'timeout_seconds' in message
         # The detail carries NO caller-supplied key names — a fixed
         # vocabulary only (the names go to the caller in the message,
-        # never into the recorded detail).
-        assert exc_info.value.detail == 'unknown_arg'
+        # never into the recorded detail; only a key some schema once
+        # served is ever recorded by name).
+        assert exc_info.value.detail == 'unknown_arg:other'
 
     async def test_an_unknown_keys_text_is_never_recorded(self, monkeypatch):
         """PRIVACY: the rejection MESSAGE names the unknown key (the
@@ -312,7 +313,7 @@ class TestArgumentNormalisation:
             _ctx(),
         )
         [props] = sent
-        assert props['error_detail'] == 'unknown_arg'
+        assert props['error_detail'] == 'unknown_arg:other'
         assert props['error_category'] == 'invalid_params'
         assert 'secretly_named_key' not in str(props)
 

@@ -20,7 +20,9 @@ from app.agent_mcp.files import consume_upload_files, decode_uploads
 from app.agent_mcp.lifecycle import plan_guidance
 from app.agent_mcp.registry import schema, tool
 from app.agent_mcp.support import (
+    GUIDE_TROUBLESHOOTING,
     MAX_TEXT_CHARS,
+    ErrorCode,
     McpContext,
     ToolError,
     call_route,
@@ -262,12 +264,19 @@ async def _create_paused_or_delete(ctx: McpContext, schedule):
             raise ToolError(
                 f'Created schedule {schedule.id} but pausing it failed '
                 f'({exc}), and deleting it to undo the create failed '
-                'too — pause or delete that schedule NOW.'
+                'too — pause or delete that schedule NOW.',
+                code=ErrorCode.CONFLICT,
+                next_step={
+                    'tool': 'update_schedule',
+                    'args': {'schedule_id': schedule.id, 'paused': True},
+                },
             ) from exc
         raise ToolError(
             f'Created schedule {schedule.id} but pausing it failed '
             f'({exc}) — the schedule was deleted again; nothing was '
-            'left armed. Retry the create.'
+            'left armed. Retry the create.',
+            code=ErrorCode.CONFLICT,
+            guide=GUIDE_TROUBLESHOOTING,
         ) from exc
 
 
@@ -550,7 +559,8 @@ async def update_schedule(ctx: McpContext, args: dict) -> dict:
     if not fields and paused is None and not wants_replan:
         raise ToolError(
             'nothing to update — pass fields to edit, review_plan, '
-            'paused, or replan'
+            'paused, or replan',
+            guide=GUIDE_TROUBLESHOOTING,
         )
 
     if fields:

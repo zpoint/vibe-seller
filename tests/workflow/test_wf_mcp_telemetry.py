@@ -79,12 +79,16 @@ class TestMcpTelemetry:
             'duration_ms',
             'user_hash',
             'via',
+            # The anonymous session grouping the endpoint issues on
+            # initialize (a random id — never the token).
+            'session_id',
         }
         assert props['tool'] == 'list_tasks'
         assert props['outcome'] == 'ok'
         assert props['via'] == 'mcp'
         assert type(props['duration_ms']) is int
         assert isinstance(props['user_hash'], str) and props['user_hash']
+        assert isinstance(props['session_id'], str) and props['session_id']
         blob = json.dumps(props)
         assert 'canary' not in blob
         assert 'store_id' not in blob

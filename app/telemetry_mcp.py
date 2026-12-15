@@ -46,6 +46,7 @@ def send_mcp_tool_called(
     duration_ms: int,
     user_id: str | None,
     error_detail: str | None = None,
+    session_id: str | None = None,
 ) -> None:
     record_mcp_call()
     props = {
@@ -55,6 +56,11 @@ def send_mcp_tool_called(
         'user_hash': telemetry.user_hash(user_id),
         'via': 'mcp',
     }
+    # The anonymous session grouping (``router._session_id_for``): a
+    # random uuid the endpoint issued, or a digest — never the token
+    # or anything the caller supplied.
+    if session_id:
+        props['session_id'] = session_id
     if error_category:
         props['error_category'] = error_category
     if error_detail:

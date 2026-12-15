@@ -17,6 +17,8 @@ import mimetypes
 import os
 from urllib.parse import quote
 
+from fastapi import HTTPException
+
 from app import signed_downloads, vision_catalog
 from app.agent_mcp.files import (
     DEFAULT_PAGE_CHARS,
@@ -34,13 +36,18 @@ from app.agent_mcp.files import (
 from app.agent_mcp.paging import budgeted_page
 from app.agent_mcp.registry import schema, tool
 from app.agent_mcp.support import (
+    GUIDE_TROUBLESHOOTING,
     MAX_TEXT_CHARS,
+    TERMINAL_STATUSES,
+    ErrorCode,
     McpContext,
     ToolError,
     call_route,
     require,
+    task_not_found,
     trim,
 )
+from app.models.task import Task
 from app.routers import (
     tasks as tasks_route,
     tasks_conversation as conversation_route,
@@ -52,6 +59,11 @@ from app.routers import (
 # log exists to be paged through, not dumped.
 DEFAULT_LOG_LIMIT = 100
 MAX_LOG_LIMIT = 500
+
+# task_files on a task whose workspace has not appeared yet: how long
+# to wait before trying again (the task is still running; the files
+# are coming).
+FILES_NOT_READY_RETRY_AFTER_S = 5
 
 
 @tool(
@@ -83,6 +95,11 @@ MAX_LOG_LIMIT = 500
         },
         required=['task_id'],
     ),
+    # Served until v0.4.3 (removed in #414 when the step pipeline
+    # went away); five installs still send it from cached schemas.
+    retired_args={
+        'messages_limit': ('messages_limit is no longer used; use limit')
+    },
     annotations={'readOnlyHint': True},
 )
 async def get_task_log(ctx: McpContext, args: dict) -> dict:
@@ -145,6 +162,29 @@ async def get_task_log(ctx: McpContext, args: dict) -> dict:
     return result
 
 
+def _files_not_ready(task_id: str, status) -> ToolError:
+    """The not_ready answer for a task whose workspace is still to come.
+
+    Observed live (PostHog): agents call ``task_files`` in parallel
+    bursts while the task is still running, before its workspace
+    exists, and the route 404 read as a dead end. The honest answer
+    is "not yet" — with the wait that ends when the files can exist.
+    """
+    return ToolError(
+        f"The task's files are not ready yet — its workspace has not "
+        f'been created (the task is {status}). Wait for it to '
+        'finish, then list the files again.',
+        code=ErrorCode.NOT_READY,
+        retry_after_s=FILES_NOT_READY_RETRY_AFTER_S,
+        next_step={'tool': 'wait_task', 'args': {'task_id': task_id}},
+    )
+
+
+def _workspace_exists(task_id: str) -> bool:
+    """Whether the task's on-disk workspace dir is there (metadata)."""
+    return (tasks_files_route._TASKS_DIR / task_id).is_dir()
+
+
 @tool(
     'task_files',
     'The files a task produced in its workspace. action=list names '
@@ -203,7 +243,22 @@ async def task_files(ctx: McpContext, args: dict) -> dict:
     # default read_knowledge gives a bare path-less call.
     action = args.get('action') or 'list'
 
+    # The task row is read here so every action answers a missing
+    # task the same way: not_found with the listing that names real
+    # ids (a deleted task's lingering directory is not a listing).
+    task = await ctx.db.get(Task, task_id)
+    if not task:
+        raise task_not_found(task_id)
+    # A non-terminal task whose workspace has not appeared yet owes
+    # its files LATER — not_ready, not a 404 dead end (see
+    # ``_files_not_ready``). A terminal one simply has none.
+    files_pending = (
+        task.status not in TERMINAL_STATUSES and not _workspace_exists(task_id)
+    )
+
     if action == 'list':
+        if files_pending:
+            raise _files_not_ready(task_id, task.status)
         files = await call_route(
             tasks_files_route.list_task_files, task_id, _user=ctx.user
         )
@@ -232,12 +287,29 @@ async def task_files(ctx: McpContext, args: dict) -> dict:
 
     if action == 'read':
         path = validated_task_path(args.get('path'))
-        response = await call_route(
-            tasks_files_route.download_task_file,
-            task_id,
-            path,
-            _user=ctx.user,
-        )
+        if files_pending:
+            raise _files_not_ready(task_id, task.status)
+        try:
+            response = await call_route(
+                tasks_files_route.download_task_file,
+                task_id,
+                path,
+                _user=ctx.user,
+            )
+        except HTTPException as exc:
+            if exc.status_code == 404:
+                # A terminal task keeps its workspace; a missing file
+                # there is a wrong path, and the listing names the
+                # real ones.
+                raise ToolError(
+                    f'No file {path!r} in this task.',
+                    code=ErrorCode.NOT_FOUND,
+                    next_step={
+                        'tool': 'task_files',
+                        'args': {'task_id': task_id},
+                    },
+                ) from exc
+            raise
         # The signature covers the path AS VALIDATED (the raw form the
         # route decodes back out of the URL), so it is minted from
         # `path`, not its quoted spelling.
@@ -286,11 +358,26 @@ async def task_files(ctx: McpContext, args: dict) -> dict:
         # BackgroundTask never runs (nothing sends the response), so
         # the temp file is removed here — the URL re-builds it on
         # demand, exactly as the UI's download link does.
-        response = await call_route(
-            tasks_files_route.download_task_files_zip,
-            task_id,
-            _user=ctx.user,
-        )
+        if files_pending:
+            raise _files_not_ready(task_id, task.status)
+        try:
+            response = await call_route(
+                tasks_files_route.download_task_files_zip,
+                task_id,
+                _user=ctx.user,
+            )
+        except HTTPException as exc:
+            if exc.status_code == 404:
+                raise ToolError(
+                    'The task has no files to zip — its workspace is '
+                    'empty or gone.',
+                    code=ErrorCode.NOT_FOUND,
+                    next_step={
+                        'tool': 'task_files',
+                        'args': {'task_id': task_id},
+                    },
+                ) from exc
+            raise
         tmp = getattr(response, 'path', None)
         if tmp:
             try:
@@ -312,7 +399,11 @@ async def task_files(ctx: McpContext, args: dict) -> dict:
         }
 
     raise ToolError(
-        f'Unknown action {action!r} — accepted: list, read, zip_url'
+        f'Unknown action {action!r} — accepted: list, read, zip_url',
+        next_step={
+            'tool': 'task_files',
+            'args': {'task_id': task_id, 'action': 'list'},
+        },
     )
 
 
@@ -403,7 +494,9 @@ def _show_references(task_id: str, refs: list) -> tuple[list, list]:
     return entries, images
 
 
-def _confirm_model(card: dict, requested: str) -> tuple[str, str | None]:
+def _confirm_model(
+    card: dict, requested: str, task_id: str
+) -> tuple[str, str | None]:
     """The card model to confirm, or a ToolError naming the valid ones.
 
     The route silently keeps the agent's proposal for an id outside the
@@ -419,7 +512,11 @@ def _confirm_model(card: dict, requested: str) -> tuple[str, str | None]:
         return mapped, f'{requested} was retired; confirmed {mapped} instead.'
     raise ToolError(
         f'Unknown model {requested!r} for this card. Choose one of: '
-        + ', '.join(ids)
+        + ', '.join(ids),
+        next_step={
+            'tool': 'image_request',
+            'args': {'task_id': task_id, 'action': 'get'},
+        },
     )
 
 
@@ -441,18 +538,23 @@ async def _collect_references(
         raise ToolError(
             f'A card takes at most {MAX_CARD_REFERENCES} reference images '
             f'in total; this one has {existing} and you added '
-            f'{len(paths) + len(uploads)}.'
+            f'{len(paths) + len(uploads)}.',
+            guide=GUIDE_TROUBLESHOOTING,
         )
     for filename, mime_type, _ in uploads:
         if not mime_type.startswith('image/'):
             raise ToolError(
-                f'reference_uploads: {filename} is {mime_type}, not an image'
+                f'reference_uploads: {filename} is {mime_type}, not an image',
+                guide=GUIDE_TROUBLESHOOTING,
             )
     added: list[str] = []
     uploaded: list[str] = []
     for raw in paths:
         if not isinstance(raw, str) or not raw.strip():
-            raise ToolError('add_references entries must be strings')
+            raise ToolError(
+                'add_references entries must be strings',
+                guide=GUIDE_TROUBLESHOOTING,
+            )
         ref = raw.strip()
         if ref.startswith(('http://', 'https://')):
             added.append(ref)
@@ -461,7 +563,9 @@ async def _collect_references(
         if _task_ref_path(task_id, ref) is None:
             raise ToolError(
                 f'add_references: {ref!r} is not a file in this task — '
-                'list them with task_files(action=list)'
+                'list them with task_files(action=list)',
+                code=ErrorCode.NOT_FOUND,
+                next_step={'tool': 'task_files', 'args': {'task_id': task_id}},
             )
         added.append(ref)
     try:
@@ -565,6 +669,12 @@ async def image_request(ctx: McpContext, args: dict) -> dict:
     task_id = require(args, 'task_id')
     action = require(args, 'action')
 
+    # The task row is read here so a missing task answers not_found
+    # with the listing that names real ids — the pending-card route
+    # alone would answer "no card" for a task that does not exist.
+    if not await ctx.db.get(Task, task_id):
+        raise task_not_found(task_id)
+
     pending = await call_route(
         vision_route.get_pending_image_request,
         task_id,
@@ -592,19 +702,33 @@ async def image_request(ctx: McpContext, args: dict) -> dict:
 
     if action not in ('confirm', 'cancel'):
         raise ToolError(
-            f'Unknown action {action!r} — accepted: get, confirm, cancel'
+            f'Unknown action {action!r} — accepted: get, confirm, cancel',
+            next_step={
+                'tool': 'image_request',
+                'args': {'task_id': task_id, 'action': 'get'},
+            },
         )
 
     request_id = args.get('request_id') or pending.get('request_id')
     if not request_id or not pending.get('pending'):
         raise ToolError(
             'No pending image request for this task — call '
-            'image_request(action=get) first.'
+            'image_request(action=get) first.',
+            code=ErrorCode.CONFLICT,
+            next_step={
+                'tool': 'image_request',
+                'args': {'task_id': task_id, 'action': 'get'},
+            },
         )
     if request_id != pending.get('request_id'):
         raise ToolError(
             f'Card {request_id} is no longer pending — the task now holds '
-            f'{pending.get("request_id")}; call image_request(action=get).'
+            f'{pending.get("request_id")}; call image_request(action=get).',
+            code=ErrorCode.CONFLICT,
+            next_step={
+                'tool': 'image_request',
+                'args': {'task_id': task_id, 'action': 'get'},
+            },
         )
     body: dict = {'request_id': request_id, 'action': action}
     notes = []
@@ -614,7 +738,9 @@ async def image_request(ctx: McpContext, args: dict) -> dict:
         if isinstance(args.get('prompt'), str) and args['prompt'].strip():
             body['prompt'] = args['prompt'].strip()
         if isinstance(args.get('model'), str) and args['model'].strip():
-            body['model'], note = _confirm_model(pending, args['model'].strip())
+            body['model'], note = _confirm_model(
+                pending, args['model'].strip(), task_id
+            )
             if note:
                 notes.append(note)
         added, uploaded = await _collect_references(
