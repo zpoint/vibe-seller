@@ -511,7 +511,8 @@ def render_instructions() -> str:
     """
     return (
         'Task lifecycle: pending → queued → designing → planned → '
-        'running → waiting → completed/failed. Every result carries '
+        'running → waiting → completed/failed. Follow live tasks with '
+        'wait_task (not get_task polling); every result carries '
         'status_meaning and next_actions — trust them. Non-obvious '
         'rules: answer_question is keyed by the full question text as '
         'returned; a planned task holds an agent slot until approved, '
