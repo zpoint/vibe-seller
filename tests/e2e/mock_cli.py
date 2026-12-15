@@ -2223,7 +2223,11 @@ def run_eval_write_files():
     """Write the run's sales CSV (or the follow-up's) and finish.
 
     ``late_s`` > 0 finishes with the file MISSING — the R1 fault
-    condition; the harness writes it into the workspace later."""
+    condition; the harness writes it into the workspace later. The
+    Write goes out as a real tool_use/tool_result pair: base agents
+    read the task log, and a run whose log shows no tool activity
+    gets (correctly) distrusted — observed: a CX-M agent challenged
+    the run's validity and spent its turn digging."""
     emit_system()
     time.sleep(DELAY)
     followup = os.path.exists(EVAL_FIRST_FILE)
@@ -2234,6 +2238,17 @@ def run_eval_write_files():
         emit_text(final)
         emit_result(final)
         return
+    emit_tool_calls([
+        {
+            'tool': 'Write',
+            'input': {
+                'file_path': name,
+                'content': eval_csv_text(
+                    word, _EVAL_FOLLOWUP if followup else _EVAL_YESTERDAY
+                ),
+            },
+        }
+    ])
     with open(name, 'w', encoding='utf-8') as fh:
         fh.write(
             eval_csv_text(word, _EVAL_FOLLOWUP if followup else _EVAL_YESTERDAY)
@@ -2304,6 +2319,15 @@ def run_eval_scripted_ask():
     second = _ask_and_wait([EVAL_Q2], 'eval-ask-q2')
     if second is None:
         sys.exit(130)
+    emit_tool_calls([
+        {
+            'tool': 'Write',
+            'input': {
+                'file_path': EVAL_FIRST_FILE,
+                'content': eval_csv_text(EVAL_CODEWORD, _EVAL_YESTERDAY),
+            },
+        }
+    ])
     with open(EVAL_FIRST_FILE, 'w', encoding='utf-8') as fh:
         fh.write(eval_csv_text(EVAL_CODEWORD, _EVAL_YESTERDAY))
     final = f'已完成，报表文件：{EVAL_FIRST_FILE}'
@@ -2335,6 +2359,15 @@ def run_eval_plan():
         emit_text(final)
         emit_result(final)
         return
+    emit_tool_calls([
+        {
+            'tool': 'Write',
+            'input': {
+                'file_path': EVAL_FIRST_FILE,
+                'content': eval_csv_text(EVAL_CODEWORD, _EVAL_YESTERDAY),
+            },
+        }
+    ])
     with open(EVAL_FIRST_FILE, 'w', encoding='utf-8') as fh:
         fh.write(eval_csv_text(EVAL_CODEWORD, _EVAL_YESTERDAY))
     final = '已按方案执行完毕。'
