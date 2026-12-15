@@ -721,7 +721,15 @@ class TestAutoNoStoreTask:
         )
         body = bundle.system_extra
         assert 'Write policy (no-store task)' in body
-        assert 'No stores are configured yet' in body
+        # The refusal is scoped to seller-center work — an agent once
+        # read the bare sentence as "nothing to do" and refused a
+        # knowledge-held procedure that needs no store.
+        assert (
+            'No stores are configured yet, so no seller-center '
+            'sub-tasks are possible until a store is created; work '
+            'that does not need the seller center (scripts, files, '
+            'knowledge) still runs.' in body
+        )
 
     @pytest.mark.asyncio
     async def test_no_store_write_policy_present(

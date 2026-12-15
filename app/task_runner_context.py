@@ -442,7 +442,9 @@ async def build_all_stores_context(
             'into any store or platform account on it.',
             '',
             'No stores are configured yet, so no seller-center sub-tasks '
-            'are possible until a store is created.',
+            'are possible until a store is created; work that does not '
+            'need the seller center (scripts, files, knowledge) still '
+            'runs.',
             '',
             *_NO_STORE_WRITE_POLICY,
         ])
