@@ -52,3 +52,33 @@ async def test_a_refused_subtask_has_no_note():
         {'detail': 'a sub-task cannot create sub-tasks'},
     )
     assert 'next' not in got
+
+
+async def test_a_brief_under_an_invented_field_is_refused_not_dropped():
+    """An unknown create_task argument is named, not silently dropped.
+
+    An orchestrator once sent a child's whole brief under 'prompt' — a
+    key this tool never had — and the child ran on its title alone,
+    blind. The refusal names the field and where the brief belongs, so
+    one round fixes it; the API is never called.
+    """
+    called = AsyncMock()
+
+    async def _fail(*_a, **_k):  # pragma: no cover — must not be hit
+        raise AssertionError('the API was called with an invented field')
+
+    called.side_effect = _fail
+    with patch('app.mcp_server.call_api', new=AsyncMock()) as api:
+        api.side_effect = _fail
+        got = json.loads(
+            await handle_tool_call(
+                'vibe_seller_create_task',
+                {
+                    'title': 'Child work',
+                    'prompt': 'The whole brief, under a key nobody defined.',
+                },
+            )
+        )
+    assert 'error' in got, got
+    assert "unknown field 'prompt'" in got['error'], got
+    assert "goes in 'description'" in got['error'], got

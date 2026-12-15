@@ -37,6 +37,7 @@ from app import vision
 from app.config import BACKEND_PORT, LOCALHOST, VIBE_SELLER_DIR
 from app.mcp_tool_schemas import TOOLS
 from app.notifiers.base import PLATFORMS
+from app.schemas.task import unknown_task_field
 from app.skill_pack import pack_skill_dir
 from app.text_utils import sanitize_json
 
@@ -270,6 +271,23 @@ async def handle_tool_call(name: str, arguments: dict) -> str:
             path = f'/api/tasks?{qs}' if qs else '/api/tasks'
             result = await call_api('GET', path)
         elif name == 'vibe_seller_create_task':
+            # The tool's own fields. An argument outside them used to
+            # be dropped here and the task ran on its title alone
+            # (observed: an orchestrator sent the child's whole brief
+            # under 'prompt'); refused and named, one round fixes it.
+            unknown = [
+                k
+                for k in arguments
+                if k
+                not in (
+                    'title',
+                    'store_id',
+                    'parent_task_id',
+                    'description',
+                )
+            ]
+            if unknown:
+                return json.dumps({'error': unknown_task_field(unknown)})
             result = await call_api(
                 'POST',
                 '/api/tasks',

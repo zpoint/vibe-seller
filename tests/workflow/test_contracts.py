@@ -809,3 +809,32 @@ async def test_settings_serves_the_upload_cap_the_frontend_reads(
     # Served as a string, because every value in this payload is.
     assert body['max_upload_size'] == str(MAX_UPLOAD_SIZE)
     assert int(body['max_upload_size']) > 0
+
+
+async def test_a_task_created_with_an_invented_field_is_refused(
+    admin_client,
+):
+    """`POST /api/tasks` names an unknown field instead of dropping it.
+
+    A task whose whole brief sat under a key the schema never had
+    ("prompt") used to be created on its title alone — the unknown key
+    fell silently, and nothing downstream could tell the difference
+    (observed: an orchestrator's child ran blind, its brief gone). The
+    refusal names the field and where the brief belongs, so a caller
+    fixes it in one round; nothing is created.
+    """
+    r = await admin_client.post(
+        '/api/tasks',
+        json={
+            'title': 'Invented field',
+            'prompt': 'The whole brief, under a key nobody defined.',
+        },
+    )
+    assert r.status_code == 422, r.text
+    text = r.text
+    assert "unknown field 'prompt'" in text, text
+    assert "goes in 'description'" in text, text
+    # Nothing was created: the refusal is the whole round.
+    listed = await admin_client.get('/api/tasks')
+    titles = [t['title'] for t in listed.json()]
+    assert 'Invented field' not in titles, titles
