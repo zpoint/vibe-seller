@@ -403,6 +403,46 @@ def run_case(lane_factory, lane, case, rep, label, results_root) -> dict:
         calls = proxy.calls()
         from tests.e2e.mcp_eval import metrics as metrics_mod
 
+        void = _void_check(ctx)
+        void_reason = ''
+        if not void and getattr(lane, 'requires_own_discovery', False):
+            # The client's OWN MCP discovery must have run before its
+            # first tool call (initialize + tools/list at startup) — a
+            # client whose tools never registered (observed: hermes -z
+            # and the mcp-2.x gate) silently measures the wrong thing.
+            records = proxy.records()
+            first_initialize = next(
+                (
+                    i
+                    for i, r in enumerate(records)
+                    if r.get('method') == 'initialize'
+                ),
+                None,
+            )
+            has_list = any(r.get('method') == 'tools/list' for r in records)
+            first_call = next(
+                (
+                    i
+                    for i, r in enumerate(records)
+                    if r.get('method') == 'tools/call'
+                ),
+                len(records),
+            )
+            tools_list_before_call = any(
+                r.get('method') == 'tools/list' and i < first_call
+                for i, r in enumerate(records)
+            )
+            if (
+                first_initialize is None
+                or not has_list
+                or not tools_list_before_call
+            ):
+                void = True
+                void_reason = (
+                    'the client never ran its own MCP discovery '
+                    '(no initialize + tools/list before the first tool '
+                    'call) — its tools were never registered'
+                )
         metrics_out.update({
             'ok': ok,
             'details': details,
@@ -413,7 +453,8 @@ def run_case(lane_factory, lane, case, rep, label, results_root) -> dict:
             'discovery': bool([
                 c for c in calls if c['tool'] in ('get_started', 'guide')
             ]),
-            'void': _void_check(ctx),
+            'void': void,
+            'void_reason': void_reason,
             'client': proxy.client_name,
             'turn_texts': [turn.text[:500] for turn in ctx.turns],
             'server_port': stack.server.port,

@@ -251,7 +251,7 @@ class McpProxy:
                                 answer['result'] = replacement
                                 result = replacement
                 record = None
-                if method in ('initialize', 'tools/call'):
+                if method in ('initialize', 'tools/list', 'tools/call'):
                     is_error = False
                     text = ''
                     code = None

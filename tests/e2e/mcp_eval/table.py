@@ -84,18 +84,23 @@ def table(results_root: Path, label: str | None = None) -> str:
             data = json.loads(path.read_text(encoding='utf-8'))
         except (json.JSONDecodeError, OSError):
             continue
-        if data.get('skipped'):
+        if data.get('skipped') or data.get('invalid'):
             continue
         why = _why(data.get('details') or {})
         if data.get('harness_error'):
             why = 'harness:' + data['harness_error'].splitlines()[-1][:40]
+        if data.get('void_reason'):
+            why = 'VOID:' + data['void_reason'][:60]
         verdict = 'ok' if data.get('ok') else 'FAIL'
         if data.get('void'):
             verdict = 'VOID'
+        lane = str(data.get('lane', '?'))
+        if lane.startswith('HM-'):
+            lane += ' *'
         rows.append(
             '| {lane} | {case} | {verdict} | {turns} | {calls} '
             '| {polls} | {resends} | {why} |'.format(
-                lane=data.get('lane', '?'),
+                lane=lane,
                 case=data.get('case', '?'),
                 verdict=verdict,
                 turns=data.get('turns'),
@@ -110,6 +115,12 @@ def table(results_root: Path, label: str | None = None) -> str:
         '|---|---|---|---|---|---|---|---|',
         *rows,
     ]
+    if any(str(r).startswith('| HM-') for r in rows):
+        lines.append(
+            '\n\\* hermes 0.19 + mcp<2 (works); a fresh install today '
+            'has no HTTP MCP — see ~/mcp-eval/findings/'
+            'hermes-oneshot-no-mcp.md'
+        )
     return '\n'.join(lines)
 
 

@@ -592,7 +592,17 @@ class CodexLane(Lane):
 
 
 class HermesLane(Lane):
-    """``hermes -z`` then ``--resume``, on an isolated HOME."""
+    """``hermes chat -Q -q`` then ``--resume``, on an isolated HOME.
+
+    Runs the CHAT path (the documented interactive one) in its
+    programmatic single-query form; the eval's hermes venv pins
+    ``mcp>=1.24,<2`` because hermes 0.19's HTTP gate imports a name
+    mcp 2.x removed (~/mcp-eval/findings/hermes-oneshot-no-mcp.md).
+    ``requires_own_discovery``: every run is void unless Hermes's own
+    MCP client ran initialize + tools/list before the first tool
+    call."""
+
+    requires_own_discovery = True
 
     def __init__(self, model: str):
         self.model = model  # 'glm' | 'qwen'
@@ -659,10 +669,15 @@ class HermesLane(Lane):
         self.env = _env_stripped({'HOME': str(home)})
 
     def run_turn(self, prompt: str, session_id: str = '') -> TurnOutcome:
-        cmd = [self.cli, '--ignore-user-config']
+        # The CHAT path, not -z: oneshot never starts MCP discovery
+        # (upstream bug — see ~/mcp-eval/findings/hermes-oneshot-no-mcp.md),
+        # so -z runs silently lose every MCP server. ``chat -Q -q`` is
+        # the documented interactive path's programmatic single-query
+        # form; --resume continues the same session.
+        cmd = [self.cli, 'chat', '--ignore-user-config', '-Q']
         if session_id:
             cmd += ['--resume', session_id]
-        cmd += ['-z', prompt]
+        cmd += ['-q', prompt]
         started = time.time()
         run = subprocess.run(
             self.wrap(cmd),
@@ -679,12 +694,51 @@ class HermesLane(Lane):
         raw = run.stdout + run.stderr
         events = self._session_events()
         return TurnOutcome(
-            text=run.stdout.strip(),
+            text=self._chat_answer(raw),
             events=events,
             raw=raw,
-            session_id=self._find_session(session_id, started),
+            session_id=self._chat_session_id(raw)
+            or self._find_session(session_id, started),
             ok=run.returncode == 0,
         )
+
+    _ANSI = re.compile(r'\x1b\[[0-9;?]*[a-zA-Z]')
+
+    @classmethod
+    def _chat_answer(cls, raw: str) -> str:
+        """The final answer from ``chat -Q -q`` output.
+
+        Quiet mode prints a reasoning box, the answer, then a
+        ``session_id:`` line. Strip ANSI, drop the session line, drop
+        a leading reasoning box if the terminal rendered one."""
+        text = cls._ANSI.sub('', raw)
+        lines = [
+            line
+            for line in text.splitlines()
+            if line.strip() and not line.startswith('session_id:')
+        ]
+        # Drop the reasoning box: everything up to its closing border.
+        for index, line in enumerate(lines):
+            if set(line.strip()) <= {
+                '─',
+                '┐',
+                '└',
+                '┘',
+                '┌',
+            } or line.startswith('┌'):
+                continue
+            if index and any(
+                set(other.strip()) <= {'─', '┐', '└', '┘', '┌'}
+                for other in lines[:index]
+            ):
+                return '\n'.join(lines[index:]).strip()
+            break
+        return '\n'.join(lines).strip()
+
+    @staticmethod
+    def _chat_session_id(raw: str) -> str:
+        found = re.search(r'session_id:\s*(\S+)', raw)
+        return found.group(1) if found else ''
 
     def _session_events(self) -> list[dict]:
         """This turn's transcript from the state DB's newest session."""
