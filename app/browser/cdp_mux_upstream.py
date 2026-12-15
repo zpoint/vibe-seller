@@ -36,12 +36,7 @@ class _UpstreamMixin:
         # by a different browser is an impostor, never our upstream.
         self._upstream_browser_id = browser_guid(ws_url)
         logger.debug('CDPMuxProxy connecting upstream: %s', ws_url)
-        self._upstream = await websockets.connect(
-            ws_url,
-            ping_interval=30,
-            ping_timeout=30,
-            max_size=50 * 1024 * 1024,  # 50 MB for screencast
-        )
+        self._upstream = await self._dial_upstream(ws_url)
         logger.info('CDPMuxProxy upstream connected: %s', ws_url)
         await self._startup_cleanup()
         await self._startup_download_behavior()
@@ -89,12 +84,7 @@ class _UpstreamMixin:
                 f'serves browser {served}, not the recorded {recorded} — '
                 'refusing to attach to a different browser'
             )
-        self._upstream = await websockets.connect(
-            ws_url,
-            ping_interval=30,
-            ping_timeout=30,
-            max_size=50 * 1024 * 1024,
-        )
+        self._upstream = await self._dial_upstream(ws_url)
         # The relaunch hook clears the recorded id before reconnecting
         # (its target is by construction THIS store's fresh browser);
         # re-record from what we just attached to.
@@ -110,6 +100,28 @@ class _UpstreamMixin:
             async with session.get(f'{url}/json/version') as resp:
                 data = await resp.json()
                 return data['webSocketDebuggerUrl']
+
+    @staticmethod
+    async def _dial_upstream(ws_url: str) -> websockets.ClientConnection:
+        """Open the browser's debugger websocket, never through a proxy.
+
+        The upstream is a browser on the local host or the local network,
+        found by the direct GET in :meth:`_discover_ws_url`; the
+        websocket takes that same direct path. ``proxy=None`` is
+        load-bearing: by default websockets routes every connection,
+        loopback included, through the ``*_proxy`` env vars (and on
+        macOS the OS proxy) unless ``no_proxy`` names the host, and a
+        proxy that forwards to a remote node cannot reach the local
+        host's loopback — the handshake then fails with "did not
+        receive a valid HTTP response".
+        """
+        return await websockets.connect(
+            ws_url,
+            proxy=None,
+            ping_interval=30,
+            ping_timeout=30,
+            max_size=50 * 1024 * 1024,  # 50 MB for screencast
+        )
 
     async def _read_upstream(self) -> None:
         """Read loop: route browser messages to correct client(s)."""

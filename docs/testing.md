@@ -36,7 +36,9 @@ any test) and standalone:
   `httpx`/`urllib`/`requests` clients in `app/` — every outbound
   request rides the decided network path (see CLAUDE.md); loopback-only
   modules are an explicit allowlist, and `# bare-client-ok: <reason>`
-  on the construction line is the reasoned hatch.
+  on the construction line is the reasoned hatch. Every
+  `websockets.connect` in `app/`, allowlisted modules included, passes
+  an explicit `proxy=` (`None` for a local browser or service).
 
 ## Test-home isolation
 
