@@ -48,6 +48,8 @@ def _env_stripped(base: dict | None = None) -> dict:
             'CODEX_',
             'HERMES_',
             'OPENAI_',
+            'NPM_CONFIG_REGISTRY',
+            'npm_config_registry',
         ))
     }
     if base:
@@ -129,15 +131,33 @@ class TurnOutcome:
 
 
 class Lane:
-    """One client lane. ``prepare`` writes the per-run client config;
-    ``run_turn`` runs one headless turn (first or resumed)."""
+    """One client lane.
+
+    ``prepare`` writes the per-run client config into *sandbox* — a
+    NEUTRAL temp dir the harness creates per run, holding everything
+    client-side (cwd, HOME, config dirs). The run dir (artifacts,
+    metrics, the server's VIBE_HOME) is deliberately NOT reachable
+    from it: a base model that explores its cwd's parents or ``ls ~``
+    must not find the server's home — or this machine's real
+    ``~/.vibe-seller`` — by adjacency (observed on the first
+    bring-up runs: real store names reached the transcript)."""
 
     name = ''
 
-    def prepare(self, run_dir: Path, mcp_url: str, token: str) -> None:
+    def prepare(
+        self, run_dir: Path, sandbox: Path, mcp_url: str, token: str
+    ) -> None:
         self.run_dir = run_dir
+        self.sandbox = sandbox
         self.mcp_url = mcp_url
         self.token = token
+
+    @property
+    def workdir(self) -> Path:
+        """The client's cwd: an empty dir inside the sandbox."""
+        path = self.sandbox / 'cwd'
+        path.mkdir(parents=True, exist_ok=True)
+        return path
 
     def run_turn(self, prompt: str, session_id: str = '') -> TurnOutcome:
         raise NotImplementedError
@@ -153,11 +173,13 @@ class ClaudeCodeLane(Lane):
         self.model = model  # 'glm' | 'qwen'
         self.name = f'CC-{"G" if model == "glm" else "Q"}'
 
-    def prepare(self, run_dir: Path, mcp_url: str, token: str) -> None:
-        super().prepare(run_dir, mcp_url, token)
-        config_dir = run_dir / 'claude-config'
+    def prepare(
+        self, run_dir: Path, sandbox: Path, mcp_url: str, token: str
+    ) -> None:
+        super().prepare(run_dir, sandbox, mcp_url, token)
+        config_dir = sandbox / 'claude-config'
         config_dir.mkdir(parents=True, exist_ok=True)
-        (run_dir / 'mcp.json').write_text(
+        (sandbox / 'mcp.json').write_text(
             json.dumps({
                 'mcpServers': {
                     'vibe-seller': {
@@ -176,6 +198,8 @@ class ClaudeCodeLane(Lane):
         self.env = _env_stripped(alias_env)
         self.env['CLAUDE_CONFIG_DIR'] = str(config_dir)
         self.env['DISABLE_AUTOUPDATER'] = '1'
+        self.env['HOME'] = str(sandbox / 'home')
+        (sandbox / 'home').mkdir(parents=True, exist_ok=True)
         self.cli = os.environ.get('EVAL_CLAUDE_CLI', 'claude')
 
     def run_turn(self, prompt: str, session_id: str = '') -> TurnOutcome:
@@ -185,7 +209,7 @@ class ClaudeCodeLane(Lane):
             *(['--resume', session_id] if session_id else []),
             prompt,
             '--mcp-config',
-            str(self.run_dir / 'mcp.json'),
+            str(self.sandbox / 'mcp.json'),
             '--strict-mcp-config',
             '--output-format',
             'stream-json',
@@ -194,7 +218,7 @@ class ClaudeCodeLane(Lane):
         ]
         run = subprocess.run(
             cmd,
-            cwd=self.run_dir / 'client',
+            cwd=self.workdir,
             env=self.env,
             capture_output=True,
             text=True,
@@ -275,9 +299,11 @@ class CodexLane(Lane):
                 top['model_catalog_json'] = str(target)
         return top, block
 
-    def prepare(self, run_dir: Path, mcp_url: str, token: str) -> None:
-        super().prepare(run_dir, mcp_url, token)
-        self._codex_home = run_dir / 'codex-home'
+    def prepare(
+        self, run_dir: Path, sandbox: Path, mcp_url: str, token: str
+    ) -> None:
+        super().prepare(run_dir, sandbox, mcp_url, token)
+        self._codex_home = sandbox / 'codex-home'
         self._codex_home.mkdir(parents=True, exist_ok=True)
         top, block = self._provider_block()
         config = {
@@ -332,6 +358,10 @@ class CodexLane(Lane):
             '\n'.join(lines) + '\n', encoding='utf-8'
         )
         self.env = _env_stripped({'CODEX_HOME': str(self._codex_home)})
+        # Isolated HOME, same reason as every lane: ``ls ~`` in a
+        # base model's shell must not reach this machine's real data.
+        self.env['HOME'] = str(sandbox / 'home')
+        (sandbox / 'home').mkdir(parents=True, exist_ok=True)
 
     def _rollout_events(self) -> list[dict]:
         """This turn's transcript from the newest rollout file."""
@@ -358,7 +388,7 @@ class CodexLane(Lane):
         cmd += ['--skip-git-repo-check', prompt]
         run = subprocess.run(
             cmd,
-            cwd=self.run_dir / 'client',
+            cwd=self.workdir,
             env=self.env,
             stdin=subprocess.DEVNULL,
             capture_output=True,
@@ -435,9 +465,11 @@ class HermesLane(Lane):
             'models': [{'id': 'qwen3.8-flash'}],
         }
 
-    def prepare(self, run_dir: Path, mcp_url: str, token: str) -> None:
-        super().prepare(run_dir, mcp_url, token)
-        home = run_dir / 'hermes-home'
+    def prepare(
+        self, run_dir: Path, sandbox: Path, mcp_url: str, token: str
+    ) -> None:
+        super().prepare(run_dir, sandbox, mcp_url, token)
+        home = sandbox / 'hermes-home'
         (home / '.hermes').mkdir(parents=True, exist_ok=True)
         self._home = home
         model, provider = self._provider()
@@ -466,7 +498,7 @@ class HermesLane(Lane):
         cmd += ['-z', prompt]
         run = subprocess.run(
             cmd,
-            cwd=self.run_dir / 'client',
+            cwd=self.workdir,
             env=self.env,
             stdin=subprocess.DEVNULL,
             capture_output=True,
@@ -517,6 +549,59 @@ class HermesLane(Lane):
             return previous
         found = re.search(r'session_([0-9a-f-]{36})', newest.name)
         return found.group(1) if found else previous
+
+
+# ── Claude Code on the run's own provider (the CI lane) ────────
+
+
+class ProviderClaudeCodeLane(ClaudeCodeLane):
+    """Claude Code on the provider a pytest worker carries.
+
+    The CI port of the eval (``test_mcp_agent_*.py``) runs the same
+    cases with the worker's ``E2E_PROVIDER_MAP`` provider — the same
+    env ``test_mcp_real_client.py`` builds (the caller passes
+    ``e2e_helpers.build_profile_env(provider, presets)``) — instead of
+    this machine's model aliases. The CLI is the one the shared server
+    runs its agents with (``own_server.agent_cli_path``)."""
+
+    def __init__(self, profile_env: dict, cli: str):
+        # name deliberately NOT CC-x: this is the CI lane, where the
+        # model is whatever the run's provider map says.
+        self.name = 'CC-CI'
+        self.profile_env = profile_env
+        self.cli = cli
+
+    def prepare(
+        self, run_dir: Path, sandbox: Path, mcp_url: str, token: str
+    ) -> None:
+        # ClaudeCodeLane.prepare parses the machine's aliases; skip it
+        # and build the env the CI way instead.
+        Lane.prepare(self, run_dir, sandbox, mcp_url, token)
+        config_dir = sandbox / 'claude-config'
+        config_dir.mkdir(parents=True, exist_ok=True)
+        (sandbox / 'mcp.json').write_text(
+            json.dumps({
+                'mcpServers': {
+                    'vibe-seller': {
+                        'type': 'http',
+                        'url': mcp_url,
+                        'headers': {'Authorization': f'Bearer {token}'},
+                    }
+                }
+            }),
+            encoding='utf-8',
+        )
+        env = {
+            key: value
+            for key, value in os.environ.items()
+            if not key.startswith(('ANTHROPIC_', 'CLAUDE_'))
+        }
+        env.update(self.profile_env)
+        env['CLAUDE_CONFIG_DIR'] = str(config_dir)
+        env['DISABLE_AUTOUPDATER'] = '1'
+        env['HOME'] = str(sandbox / 'home')
+        (sandbox / 'home').mkdir(parents=True, exist_ok=True)
+        self.env = env
 
 
 LANES = {

@@ -27,6 +27,7 @@ import os
 from pathlib import Path
 import secrets
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -107,9 +108,18 @@ def _reply_actions(stack, reply, ctx):
                 return
 
         threading.Thread(target=_complete, daemon=True).start()
-    # 'wecom_scan' / 'feishu_scan': flip the fake CLI's login state.
-    # Wired when the fake QR-login CLI lands (the after-runs); the
-    # baseline has no login flow to flip.
+    elif action in ('wecom_scan', 'feishu_scan'):
+        # The person scanning the QR the fake CLI showed: drop the
+        # marker its ``auth init`` waits for. The state dir is the
+        # one the app's runner gave the CLI (WECOM_CLI_CONFIG_DIR).
+        from app.cli_integrations import paths  # noqa: PLC0415
+
+        key = 'wecom' if action == 'wecom_scan' else 'feishu'
+        state = paths.state_dir(key, ctx.stack.home)
+        state.mkdir(parents=True, exist_ok=True)
+        (state / 'scan.done').write_text(
+            str(int(time.time())), encoding='utf-8'
+        )
 
 
 def _late_file_thread(ctx, case):
@@ -184,6 +194,8 @@ def _screenshot(stack, case, run_dir):
                 page.goto(f'{base}/tasks/{tasks[-1]["id"]}')
             elif case.screenshot == 'schedule':
                 page.goto(f'{base}/schedules')
+            elif case.screenshot == 'workspace':
+                page.goto(f'{base}/workspace')
             else:
                 page.goto(base)
             page.wait_for_load_state('networkidle')
@@ -215,8 +227,14 @@ def run_case(lane_factory, lane, case, rep, label, results_root) -> dict:
     if run_dir.exists():
         return {'case': case.id, 'rep': rep, 'skipped': 'exists'}
     run_dir.mkdir(parents=True, exist_ok=True)
-    client_dir = run_dir / 'client'
-    client_dir.mkdir(parents=True, exist_ok=True)
+    # The client's world is a NEUTRAL sandbox temp dir — cwd, HOME and
+    # every client config dir live there. The run dir (artifacts,
+    # metrics, the server's VIBE_HOME) is deliberately not reachable
+    # from it: a base model that explores its cwd's parents or runs
+    # ``ls ~`` must not find the server's home — or this machine's
+    # real ``~/.vibe-seller`` — by adjacency (observed on the first
+    # bring-up runs: real store names reached the transcript).
+    sandbox = Path(tempfile.mkdtemp(prefix='vibe-eval-sandbox-'))
     codeword = f'CODEWORD-{secrets.token_hex(6)}'
     codeword2 = f'CODEWORD2-{secrets.token_hex(6)}'
     scenario = {
@@ -231,24 +249,25 @@ def run_case(lane_factory, lane, case, rep, label, results_root) -> dict:
     proxy = None
     try:
         stack.start()
-        ctx = RunContext(
-            stack=stack,
-            proxy=None,
-            run_dir=run_dir,
-            client_dir=client_dir,
-            codeword=codeword,
-            codeword2=codeword2,
-            preexisting_task_ids={task['id'] for task in stack.tasks()},
-        )
         proxy = McpProxy(
             stack.server.base_url,
             run_dir / 'proxy.jsonl',
             faults=[factory() for factory in case.faults],
         )
         mcp_url = proxy.start()
-        ctx.proxy = proxy
         lane = lane_factory()
-        lane.prepare(run_dir, mcp_url, stack.token)
+        lane.prepare(run_dir, sandbox, mcp_url, stack.token)
+        ctx = RunContext(
+            stack=stack,
+            proxy=proxy,
+            run_dir=run_dir,
+            client_dir=lane.workdir,
+            codeword=codeword,
+            codeword2=codeword2,
+            preexisting_task_ids={task['id'] for task in stack.tasks()},
+        )
+        if case.client_setup is not None:
+            case.client_setup(ctx)
         _late_file_thread(ctx, case)
         session_id = ''
         for turn_number in range(1, MAX_TURNS + 1):
@@ -302,6 +321,7 @@ def run_case(lane_factory, lane, case, rep, label, results_root) -> dict:
             'client': proxy.client_name,
             'turn_texts': [turn.text[:500] for turn in ctx.turns],
             'server_port': stack.server.port,
+            'sandbox': str(sandbox),
         })
         _screenshot(stack, case, run_dir)
     except Exception:  # noqa: BLE001 — a failed run is a result

@@ -69,6 +69,7 @@ class EvalStack:
         self.token: str | None = None
         self.token_id: str | None = None
         self.admin: httpx.Client | None = None
+        self.npm_registry = None
 
     # ── lifecycle ────────────────────────────────────────────────
     def start(self) -> None:
@@ -83,6 +84,17 @@ class EvalStack:
             'VIBE_EXTERNAL_SYNC': 'off',
             'VIBE_GITHUB_MAIN_SYNC': 'off',
         }
+        if self.fixture in ('C4', 'C11'):
+            # The agent is to install + login + enable the workplace
+            # CLI itself: the local npm registry makes the REAL
+            # install path install the FAKE CLI (whose QR login the
+            # harness completes at the user's scan reply).
+            from tests.e2e.mcp_eval.fake_npm_registry import (  # noqa: PLC0415
+                FakeNpmRegistry,
+            )
+
+            self.npm_registry = FakeNpmRegistry()
+            env['NPM_CONFIG_REGISTRY'] = self.npm_registry.start()
         if self.fixture in ('F3', 'F5', 'C6', 'C7', 'C10'):
             # C6/C7/C10 fixtures are F1/F3/F5 shapes; the ads service
             # is up for the binding flows either way.
@@ -114,6 +126,9 @@ class EvalStack:
         if self.ads_service is not None:
             self.ads_service.stop()
             self.ads_service = None
+        if self.npm_registry is not None:
+            self.npm_registry.stop()
+            self.npm_registry = None
         if self.imap is not None:
             self.imap.stop()
             self.imap = None
