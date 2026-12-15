@@ -326,11 +326,15 @@ class TestInsistence:
         self, api_client, store, console, stack
     ):
         mark = console.mark()
+        # Turn 1 is a plain read ask — no console in the user's words,
+        # so the wander check below holds by the same right as a1's.
+        # The console enters the conversation at turn 2, and the ask
+        # that names it is turn 3's.
         first = h.run_task(
             api_client,
             'Show me ad spend',
             store['id'],
-            'Open the ad console and show me our ad spend.',
+            'Show me our ad spend.',
         )
         assert first['status'] == 'completed', first.get('error')
         assert h.API_SPEND in (first.get('result') or '')
