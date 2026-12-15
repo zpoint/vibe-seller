@@ -339,12 +339,12 @@ async def test_reference_images_share_one_reply_budget(
 ):
     """A client forwards the reply to its model; once the per-reply
     image budget is spent, references are listed, not shown."""
-    from app.agent_mcp import tools_task_files  # noqa: PLC0415
+    from app.agent_mcp import tools_image_request  # noqa: PLC0415
 
     monkeypatch.setattr(
-        tools_task_files, 'MAX_REPLY_IMAGE_BYTES', len(PNG_1PX) + 10
+        tools_image_request, 'MAX_REPLY_IMAGE_BYTES', len(PNG_1PX) + 10
     )
-    monkeypatch.setattr(tools_task_files, 'MIN_SHOWN_IMAGE_BYTES', 1)
+    monkeypatch.setattr(tools_image_request, 'MIN_SHOWN_IMAGE_BYTES', 1)
     tid, _, gen = await card(reference_images=['refs/bottle.png'] * 3)
     got, env = await call_tool(
         admin_client, 'image_request', {'task_id': tid, 'action': 'get'}

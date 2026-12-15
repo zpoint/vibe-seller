@@ -204,6 +204,12 @@ app = [
     "skills/**/*",
     "skills_v2/**/*",
     "static/**/*",
+    # The external-agent playbooks the `guide` MCP tool serves. The
+    # canonical tree is `agent/skills/vibe-seller/` (what the Claude
+    # Code plugin ships), which is NOT inside the `app*` packages —
+    # so the wheel ships this byte-identical mirror instead
+    # (app/agent_mcp/playbooks/; pinned by test_agent_mcp_guide.py).
+    "agent_mcp/playbooks/**/*",
     # The runtime-bundle manifest. Read at update-check time by a
     # running install (app/bundle.py), so a wheel without it cannot
     # name the CLI or Chromium version it is supposed to be paired

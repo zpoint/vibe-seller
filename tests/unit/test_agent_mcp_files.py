@@ -299,3 +299,52 @@ class TestPreviewKeepsTheOriginal:
         assert out['shown_as_preview'] is True
         assert out[mcp_files.IMAGES_KEY][0]['mime_type'] == 'image/jpeg'
         assert base64.b64decode(out['blob']) == f.read_bytes()
+
+
+class TestSaveCommands:
+    """The deliverable command: safe names, quoted, option-proof.
+
+    The name comes from the task's own output and the command runs on
+    the USER's machine — every case here is an execution-safety rule.
+    """
+
+    def test_a_subfolder_path_downloads_under_its_final_component(self):
+        commands = mcp_files.save_commands(
+            'reports/sales.csv', 'http://h/x?sig=a-b'
+        )
+        assert commands['save_to_disk'] == (
+            "curl -fsSL -o ./sales.csv 'http://h/x?sig=a-b'"
+        )
+
+    def test_a_dotfile_path_never_becomes_a_dotfile_locally(self):
+        """``../../.zshrc`` must not land as ``./.zshrc`` — it would
+        overwrite the user's real dotfile."""
+        commands = mcp_files.save_commands('../../.zshrc', 'http://h/x?y=1')
+        target = commands['save_to_disk'].split(' ')[3]
+        assert target == './file-1'
+        assert '.zshrc' not in commands['save_to_disk']
+
+    def test_an_option_looking_name_is_not_passed_through(self):
+        commands = mcp_files.save_commands('-rf', 'http://h/x?y=1')
+        assert commands['save_to_disk'].split(' ')[3] == './file-1'
+
+    def test_quotes_and_substitutions_stay_literal(self):
+        commands = mcp_files.save_commands(
+            "a'; rm -rf ~; $(whoami).csv", 'http://h/x?y=1'
+        )
+        # shlex keeps the hostile name a single literal argv entry.
+        assert 'rm -rf ~; $(whoami).csv' in commands['save_to_disk']
+        assert commands['save_to_disk'].startswith('curl -fsSL -o ')
+
+    def test_two_subfolder_files_with_one_name_get_distinct_names(self):
+        taken: set = set()
+        first = mcp_files.save_commands('a/sales.csv', 'http://h/1?y=1', taken)
+        second = mcp_files.save_commands('b/sales.csv', 'http://h/2?y=1', taken)
+        assert './sales.csv' in first['save_to_disk']
+        assert './sales-2.csv' in second['save_to_disk']
+
+    def test_the_powershell_form_writes_into_the_current_folder(self):
+        commands = mcp_files.save_commands("it's.csv", "http://h/x'y")
+        assert commands['save_to_disk_windows'] == (
+            "Invoke-WebRequest -Uri 'http://h/x''y' -OutFile '.\\it''s.csv'"
+        )

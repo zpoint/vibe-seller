@@ -395,6 +395,7 @@ def _walker_cases(definition, base: dict) -> list[tuple[str, dict]]:
 # never executed.
 def _base_calls(task_id: str, store_id: str) -> dict:
     return {
+        'ads_api': {'action': 'status'},
         'answer_question': {'task_id': task_id, 'answers': {'q?': 'a'}},
         'app_settings': {'action': 'get'},
         'browser': {'action': 'start_store', 'store_id': store_id},
@@ -404,9 +405,12 @@ def _base_calls(task_id: str, store_id: str) -> dict:
         'delete_task': {'task_id': task_id},
         'get_attention': {},
         'get_pending_questions': {'task_id': task_id},
+        'get_started': {},
         'get_task': {'task_id': task_id},
         'get_task_log': {'task_id': task_id},
+        'guide': {},
         'image_request': {'task_id': task_id, 'action': 'get'},
+        'integration': {'action': 'status'},
         'list_schedules': {},
         'list_stores': {},
         'list_tasks': {'limit': 5},

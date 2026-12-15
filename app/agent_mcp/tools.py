@@ -38,8 +38,9 @@ limit — this file is the assembly point that makes the imports run):
 * ``tools_task_messages.py`` — ``send_message`` (text and files).
 * ``tools_task_create.py`` — ``create_task`` (with the UI's
   defer-create → upload-attachments → start chain).
-* ``tools_task_files.py`` — ``get_task_log``, ``task_files`` and the
-  image-confirm gate ``image_request``.
+* ``tools_task_files.py`` — ``get_task_log`` and ``task_files``
+  (``tools_image_request.py`` holds the image-confirm gate,
+  split from it at the 800-line limit).
 * ``tools_schedules.py`` — schedule CRUD + run, every result
   carrying the plan lifecycle (``lifecycle.plan_guidance``).
 * ``tools_schedule_review.py`` — ``get_attention`` (everything waiting
@@ -62,12 +63,17 @@ limit — this file is the assembly point that makes the imports run):
 
 # Importing the tool modules is what registers their tools.
 from app.agent_mcp import (
+    tools_ads,  # noqa: F401
     tools_assistant,  # noqa: F401
     tools_comm,  # noqa: F401
     tools_config,  # noqa: F401
+    tools_guide,  # noqa: F401
+    tools_image_request,  # noqa: F401
+    tools_integrations,  # noqa: F401
     tools_schedule_review,  # noqa: F401
     tools_schedules,  # noqa: F401
     tools_skills,  # noqa: F401
+    tools_start,  # noqa: F401
     tools_stores,  # noqa: F401
     tools_task_create,  # noqa: F401
     tools_task_files,  # noqa: F401

@@ -273,7 +273,9 @@ with a `text/plain` POST. `Sec-Fetch-Site: cross-site` is **403**. An
 allow-list, else **403** (non-browser clients send no `Origin` and are
 unaffected).
 
-Tools (`tools/call` → `params.name`, `params.arguments`): `list_stores`,
+Tools (`tools/call` → `params.name`, `params.arguments`): `get_started`
+(this install's live state + per-intent readiness), `guide` (the
+playbook tree — one topic per job), `list_stores`,
 `list_tasks`, `get_task`, `get_task_log`, `wait_task`, `create_task`,
 `upload_file`, `get_pending_questions`, `answer_question`,
 `review_plan`, `image_request`, `send_message`, `stop_task`,
@@ -283,7 +285,10 @@ Tools (`tools/call` → `params.name`, `params.arguments`): `list_stores`,
 `delete_schedule`, `run_schedule`, `get_attention`,
 `review_schedule_plan`, plus the Settings-page tools (`manage_store`,
 `browser`, `manage_ziniao_account`, `manage_profile`, `app_settings`,
-`manage_email_account`, `manage_chat_bot`, `manage_ticktick`) — one
+`manage_email_account`, `manage_chat_bot`, `manage_ticktick`,
+`integration` — the workplace CLIs — and `ads_api` — the Amazon Ads
+API binding; both admin-gated like their routes and answering
+`needs_user_action` for logins and consent links) — one
 tool per resource with an `action` enum, so the
 list stays usable in a client's context. `manage_store` advertises its
 `browser_backend` choices from the live vendor registry (including registered
@@ -475,7 +480,7 @@ guard (`app/task_delete.py`): the route refuses with 409 while any
 task in the tree is running, so the guidance drops `delete_task` for
 a parent whose child is still live — the query is the route's own.
 The same table is served as `initialize.instructions` and, generated,
-in the packaged skill's `references/flows.md`.
+in the packaged skill's `references/status-reference.md`.
 
 **Profile semantics (mirrors the web UI).** An omitted `profile_id` on
 `create_task` uses the owner's default profile (the route resolves it). On

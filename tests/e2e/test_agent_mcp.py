@@ -54,6 +54,7 @@ def own_stack():
 # The toolset the endpoint must expose. A literal, so a rename on the
 # server fails this test loudly instead of silently passing on a subset.
 EXPECTED_TOOLS = {
+    'ads_api',
     'answer_question',
     'app_settings',
     'browser',
@@ -63,9 +64,12 @@ EXPECTED_TOOLS = {
     'delete_task',
     'get_attention',
     'get_pending_questions',
+    'get_started',
     'get_task',
     'get_task_log',
+    'guide',
     'image_request',
+    'integration',
     'list_schedules',
     'list_stores',
     'list_tasks',

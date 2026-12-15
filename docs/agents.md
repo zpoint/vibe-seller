@@ -76,8 +76,10 @@ The plugin lives in the `agent/` directory of this repo:
 
 ### Claude Code — plain `claude mcp add`
 
-No plugin, just the server. The skill is then absent, so the agent has
-the tools but not the guidance on how to use them well.
+No plugin, just the server. The playbooks then reach the agent
+through the `guide` tool instead of a skill — the same files, served
+to every client — and `get_started` reports the install's live state.
+Only the plugin's automatic skill loading is absent.
 
 ```bash
 claude mcp add --scope user --transport http vibe-seller http://HOST:7777/api/mcp --header "Authorization: Bearer vst_YOUR_TOKEN"
@@ -229,6 +231,8 @@ reconnect) see the truth.
 
 | Tool | What it is for |
 | --- | --- |
+| `get_started` | The first call: this install's live state (stores, integrations, schedules, AI profile) and, per common intent, whether it is ready and the next step when it is not. |
+| `guide` | The playbook for a job — the whole flow as tool calls, when to ask the user, how to get the outcome. No topic lists the topics. |
 | `list_stores` | The stores the token can act on (you need the id before creating a task). |
 | `list_tasks` | What is already running, and what has been done. Filters: store, status, limit. |
 | `get_task` | One task in full: status, plan, result, error, pending question. To follow a running task, `wait_task` is the right call. |
@@ -262,6 +266,8 @@ reconnect) see the truth.
 | `manage_email_account` | Email accounts: CRUD, IMAP/SMTP test, real send, sync-now, store links, per-store mail DB info. |
 | `manage_chat_bot` | Chat-bot webhooks (WeCom/DingTalk/Feishu/Slack): CRUD, test, real send, small file send. |
 | `manage_ticktick` | TickTick/Dida365: status, OAuth start (URL for a human), projects, configure, disconnect. |
+| `integration` | The workplace CLIs (WeCom / Feishu / DingTalk / Google Workspace): status, install, login (QR or link, returned as a `needs_user_action` result), login_status, paste, enable, disable. Admin actions as on the Settings page. |
+| `ads_api` | The Amazon Ads API binding: per-store status, authorize (a consent link the person approves on Amazon), open_consent (in the store's own browser), sync, unbind. Admin, and confirm with the user before authorize/open_consent/unbind. |
 
 Every result that carries a task also carries `status`, `status_meaning`
 and `next_actions` — what the status means and which tools are valid in
@@ -272,8 +278,10 @@ it *right now*. Schedule results carry `plan_status`,
 
 `create_task` takes a `plan_mode` flag. In plan mode the task stops after
 writing a plan and waits for `review_plan` before it touches anything; in
-auto mode it starts working immediately. A task with **no store** is always
-plan mode — the server forces it.
+auto mode it starts working immediately. Omit the flag and the owner's
+default applies — for a task with a store and for one without alike
+(the web UI's「执行模式」default); the resolved value is echoed in the
+result.
 
 ### Schedules
 
