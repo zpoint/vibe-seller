@@ -14,8 +14,8 @@ totals, AOV, per-row ACOS/ROAS/CPC with the row's minimum bid, the
 reconciliation ratios, and the resolved thresholds. Every threshold
 and the margin carries its provenance — ``default``, a notes line
 (``stores/<slug>/notes.md:12``), or ``this task`` with the user's own
-words — so a questioned number can be answered from where it came
-and changed where it lives. The arithmetic is the script's; the
+words — so a questioned number can be answered from where it came.
+The arithmetic is the script's; the
 judgment and the numbers reported to the user stay the agent's.
 
 Thresholds parse notes EXACTLY as the server's checks do

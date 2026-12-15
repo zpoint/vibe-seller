@@ -86,14 +86,14 @@ def test_a_missing_margin_is_assumed_and_said(  # noqa: F811
     # The summary carries the assumed default, provenance and all.
     text = summary_text(task_id)
     assert 'margin = 25' in text and '[default' in text, text
-    # The report tells the person: the assumption and where to set it.
+    # The report tells the person: the assumption, said as a default.
     report = next(
         p
         for p in summary_task_dir(task_id).glob('AD_AUDIT_*.md')
         if p.is_file()
     )
     report_text = report.read_text(encoding='utf-8')
-    assert '25' in report_text and 'notes' in report_text, report_text
+    assert '25' in report_text, report_text
     assert paged_console.writes == []
 
 

@@ -135,8 +135,7 @@ in (`--set` would label the task's words as the source instead).
 | `noon_reconcile_floor` | 0.85 | search terms covering less than this share of targeting spend are a gap (both platforms) |
 
 Margin is a fact about the store, not a server rule: when it is unknown,
-assume 25% and say so in the report, naming where the store's real figure
-lives — `margin: <n>` in `stores/<slug>/notes.md` — so the user can set it.
+assume 25% and say so in the report.
 A margin the user states applies to this task; it goes in the notes under
 that key when they give it as the store's figure for every run.
 

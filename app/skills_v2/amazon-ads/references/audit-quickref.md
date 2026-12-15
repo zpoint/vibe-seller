@@ -229,13 +229,11 @@ beside the TSVs as `SUMMARY.txt` — every number in the report then
 has an artifact to answer from. Every threshold and the margin in the
 output carries where it came from — a default, a line in the store's
 notes, or this task. A figure that rests on a default or an assumption
-is said as such in the report, together with where the store's real
-value lives (the `key: value` line and its notes file), so the person
-can set it. When the user questions a number, answer from that
-provenance and offer to change it where it lives: for this task only,
-or — when they state it as their standard — as a `key: value` line in
-`stores/<slug>/notes.md` through the workspace file tools
-([`data-contract.md`](data-contract.md) § Store rules).
+is said as such in the report. When the user questions a number, answer
+from that provenance and offer to change it where it lives: for this
+task only, or — when they state it as their standard — as a
+`key: value` line in `stores/<slug>/notes.md` through the workspace
+file tools ([`data-contract.md`](data-contract.md) § Store rules).
 
 If the summary fails or its output contradicts the data, find out why
 before using it: re-read the input it names, or fix the script for
