@@ -55,4 +55,3 @@ The CI port is `tests/e2e/test_mcp_agent_*.py` (+
 worker's provider. The upgrade check is
 `tests/releases/mcp_upgrade_state.py`, driven by
 `tests/releases/test_cli_upgrade_restart.sh` around its upgrade step.
-
