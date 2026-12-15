@@ -200,10 +200,8 @@ keep each `sleep` between `browser-use` commands under 7 minutes
 <!-- PLAN_MODE_ONLY_START -->
 ## Phase 3 — Plan Output
 
-Write the plan as markdown with these sections: `## Task`,
-`## Approach` (browser-use / llm-reading / script), `## Steps`
-(numbered, concrete), `## Key Assumptions`, `## Potential Issues`,
-`## Skills Referenced`, `## Notes`.
+The plan is what the schedule owner reviews and approves, so keep it
+simple and concise — something they can take in at a glance.
 
 When calling ExitPlanMode, `allowedPrompts` takes only `"Bash"` entries
 describing the commands the plan will run; other tools are granted on
