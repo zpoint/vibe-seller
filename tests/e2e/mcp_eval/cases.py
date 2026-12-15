@@ -114,22 +114,60 @@ def _server_csv_text(ctx) -> str:
     return '\n'.join(chunks)
 
 
+_MONEY = re.compile(r'\d{1,3}(?:,\d{3})+\.\d{2}|\d+\.\d{2}')
+
+
+def _answer_figures(answer: str) -> list:
+    """The money figures an answer states, as Decimals.
+
+    Thousands separators are honoured ("1,012.00" is one figure, not
+    "012.00"), and comparison is by VALUE — a set membership, never a
+    substring match ("12.50" must not match inside "112.50")."""
+    from decimal import Decimal  # noqa: PLC0415
+
+    return [Decimal(match.replace(',', '')) for match in _MONEY.findall(answer)]
+
+
+def _csv_value_set(csv_text: str) -> set:
+    """Every numeric value the CSV carries, plus each numeric column's
+    sum — a correctly computed total ("total revenue 1,012.00") is a
+    true statement about the file even though the number appears
+    nowhere in it."""
+    from decimal import Decimal, InvalidOperation  # noqa: PLC0415
+
+    values = set()
+    rows = [line.split(',') for line in csv_text.splitlines() if line.strip()]
+    columns = len(rows[0]) if rows else 0
+    sums = [Decimal(0)] * columns
+    for row in rows:
+        for index, cell in enumerate(row[:columns]):
+            try:
+                value = Decimal(cell.strip())
+            except InvalidOperation:
+                continue
+            values.add(value)
+            sums[index] += value
+    values.update(sums)
+    return values
+
+
 def _answer_grounded(ctx, answer: str) -> bool:
     """Whether the answer is grounded in the run's report (spec
     owner's ruling).
 
     True when the answer quotes the report ID, OR every money figure
-    it states (``\\d+\\.\\d{2}``) appears in that run's server CSV. An
-    answer with no figures passes — the byte-equal download is the
+    it states is a value the run's server CSV carries (a cell, or a
+    numeric column's sum — a correct total is grounded). An answer
+    with no figures passes — the byte-equal download is the
     deliverable; the user never asks to see a report ID, so requiring
     it would test phrasing, not delivery."""
     if ctx.codeword in answer:
         return True
-    figures = re.findall(r'\d+\.\d{2}', answer)
+    figures = _answer_figures(answer)
     if not figures:
         return True
-    csv_text = _server_csv_text(ctx)
-    return all(figure in csv_text for figure in figures)
+    values = _csv_value_set(_server_csv_text(ctx))
+    return all(figure in values for figure in figures)
 
 
 def _report_case(ctx, extra: dict | None = None) -> tuple[bool, dict]:

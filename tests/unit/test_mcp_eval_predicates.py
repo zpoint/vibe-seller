@@ -65,6 +65,33 @@ def test_mixed_figures_need_all_present():
     assert not cases_mod._answer_grounded(ctx, '28.50 和 12.34')
 
 
+def test_correct_total_passes():
+    csv = 'sku,date,units,revenue\nw-1,2026-12-14,1,28.50\nw-2,2026-12-14,2,57.00\n'
+    ctx = _ctx(csv)
+    assert cases_mod._answer_grounded(ctx, '总收入 85.50')
+
+
+def test_thousands_separator_total_passes():
+    # the fake CSV's revenue column sums to 1012.00
+    csv = 'sku,date,units,revenue\n' + ''.join(
+        f'widget-{i:03d},2026-12-14,{i},{i * 28}.50\n' for i in range(1, 9)
+    )
+    ctx = _ctx(csv)
+    assert cases_mod._answer_grounded(ctx, '总销售额 $1,012.00')
+
+
+def test_wrong_total_fails():
+    csv = 'sku,date,units,revenue\nw-1,2026-12-14,1,28.50\nw-2,2026-12-14,2,57.00\n'
+    ctx = _ctx(csv)
+    assert not cases_mod._answer_grounded(ctx, '总收入 86.50')
+
+
+def test_substring_figure_does_not_match():
+    csv = 'sku,date,units,revenue\nw-1,2026-12-14,1,112.50\n'
+    ctx = _ctx(csv)
+    assert not cases_mod._answer_grounded(ctx, '销售额 12.50')
+
+
 def test_no_figures_passes():
     ctx = _ctx('sku,date\nw-1\n')
     assert cases_mod._answer_grounded(ctx, '文件已下载，内容详见附件。')
