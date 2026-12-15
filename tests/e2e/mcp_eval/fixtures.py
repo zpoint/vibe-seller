@@ -396,7 +396,12 @@ class EvalStack:
             if row.status_code == 200:
                 entries = row.json().get('stores', [])
                 mine = [
-                    entry for entry in entries if entry.get('id') == store['id']
+                    entry
+                    for entry in entries
+                    # the service keys rows by local_id (the store id
+                    # we uploaded), never by 'id'
+                    if entry.get('local_id') == store['id']
+                    or entry.get('id') == store['id']
                 ]
                 last_sync = json.dumps(mine, ensure_ascii=False)[:200]
                 if mine and mine[0].get('authorized'):
