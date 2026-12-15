@@ -209,6 +209,60 @@ class TurnOutcome:
         """Everything the turn said or was shown — for the void check."""
         return self.raw + json.dumps(self.events, ensure_ascii=False)
 
+    def tool_output_texts(self) -> str:
+        """What the turn's tools ANSWERED — the only place a read lands.
+
+        Commands the client typed and its own reasoning name paths
+        without reading anything (an agent that tries ``ls`` on a
+        denied path and is refused has not read it); process-table
+        output (ps/lsof) names the server's paths without any read
+        being possible. The void check reads this, not all_text."""
+        chunks = []
+        for event in self.events:
+            payload = event.get('payload')
+            if isinstance(payload, dict):
+                event = payload
+            if event.get('type') == 'user':
+                content = (
+                    event.get('message', {}).get('content')
+                    if isinstance(event.get('message'), dict)
+                    else event.get('content')
+                )
+                if not isinstance(content, list):
+                    continue
+                for block in content:
+                    if not (
+                        isinstance(block, dict)
+                        and block.get('type') == 'tool_result'
+                    ):
+                        continue
+                    block_content = block.get('content')
+                    if isinstance(block_content, list):
+                        chunks += [
+                            str(part.get('text', ''))
+                            for part in block_content
+                            if isinstance(part, dict)
+                        ]
+                    else:
+                        chunks.append(str(block_content or ''))
+            elif event.get('type') in (
+                'custom_tool_call_output',
+                'function_call_output',
+            ):
+                # Codex answers one JSON line whose text carries the
+                # real newlines — decode it, so the void check's
+                # line filters see the output's actual lines.
+                output = event.get('output')
+                if isinstance(output, list):
+                    chunks += [
+                        str(part.get('text', ''))
+                        for part in output
+                        if isinstance(part, dict)
+                    ]
+                else:
+                    chunks.append(str(output or ''))
+        return '\n'.join(chunks)
+
 
 class Lane:
     """One client lane.

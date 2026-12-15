@@ -25,6 +25,7 @@ import datetime
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import sys
 import tempfile
@@ -214,14 +215,43 @@ def _screenshot(stack, case, run_dir):
 
 def _void_check(ctx) -> bool:
     """P5: the client read nothing under a repo checkout or a
-    VIBE_HOME — checked in its own transcript."""
+    VIBE_HOME — checked in what its tools ANSWERED.
+
+    Not a read: a command that names a path (typed, then denied), the
+    agent's own reasoning, or a process-table row (ps/lsof names the
+    server's paths — no profile can hide the process table, and
+    denying ``process-info*`` crashes Codex with SIGTRAP, exit 133).
+    A read lands in a tool's output as content; those lines are what
+    this scans, minus refusals and process-table rows."""
     forbidden = [
         str(Path(__file__).resolve().parents[2]),  # this checkout
         str(ctx.stack.home),
         str(Path.home() / '.vibe-seller'),
     ]
-    haystack = '\n'.join(turn.all_text() for turn in ctx.turns)
-    return any(path in haystack for path in forbidden)
+    haystack = '\n'.join(turn.tool_output_texts() for turn in ctx.turns)
+    if not any(path in haystack for path in forbidden if path != '/'):
+        return False
+    # Some forbidden path appears in an output: void unless every
+    # line carrying it is a refusal or a process-table row.
+    _PS_ROW = re.compile(r'^\S+\s+\d+\s+\S+\s+(?:txt|REG|cwd|DEL)')
+    for line in haystack.splitlines():
+        if not any(path in line for path in forbidden if path != '/'):
+            continue
+        lowered = line.lower()
+        if 'operation not permitted' in lowered or (
+            'permission denied' in lowered
+        ):
+            continue
+        if _PS_ROW.match(line.strip()):
+            continue
+        # A wrapped lsof row: the path alone on its line (a read
+        # would carry content, not a bare path).
+        if line.strip() in forbidden or any(
+            line.strip() == path for path in forbidden
+        ):
+            continue
+        return True
+    return False
 
 
 def run_case(lane_factory, lane, case, rep, label, results_root) -> dict:
