@@ -266,6 +266,7 @@ async def task_files(ctx: McpContext, args: dict) -> dict:
             tasks_files_route.list_task_files, task_id, _user=ctx.user
         )
         entries = []
+        taken: set[str] = set()
         expires_at = 0
         for entry in files:
             name = entry['name']
@@ -278,7 +279,7 @@ async def task_files(ctx: McpContext, args: dict) -> dict:
             entries.append({
                 **entry,
                 'url': url,
-                **save_commands(name, url),
+                **save_commands(name, url, taken),
             })
         return {
             'task_id': task_id,

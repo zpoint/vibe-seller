@@ -31,7 +31,7 @@ import binascii
 import hashlib
 import io
 import logging
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import posixpath
 import shlex
 
@@ -564,8 +564,43 @@ def consume_upload_files(ctx: McpContext, upload_ids) -> list[tuple]:
     ]
 
 
-def save_commands(name: str, url: str) -> dict:
-    """Ready-to-run shell commands that fetch *url* into *name*.
+def safe_filename(raw: str, taken: set[str]) -> str:
+    """The local file name a task-produced path downloads under.
+
+    The name comes from the task's own output (untrusted), and the
+    command the client EXECUTES writes it on the user's machine:
+
+    * only the final path component — a subfolder path must not
+      create directories (or escape one);
+    * never option-looking (``-rf``) and never a dotfile
+      (``.zshrc`` would overwrite the user's real one) — a neutral
+      numbered name instead;
+    * unique within one result: two subfolders can each carry a
+      ``sales.csv``, and the second becomes ``sales-2.csv``.
+
+    *taken* is the set of names already handed out in this result;
+    the chosen name is added to it.
+    """
+    name = PurePosixPath(raw).name
+    if not name or name in ('.', '..') or name.startswith(('-', '.')):
+        # Untrusted and unsafe as a local target. A numbered neutral
+        # name — the fallback never keeps the original stem, so a
+        # hostile name cannot smuggle itself through the dedup path.
+        number = 1
+        while (name := f'file-{number}') in taken:
+            number += 1
+    elif name in taken:
+        stem = PurePosixPath(name).stem or 'file'
+        suffix = PurePosixPath(name).suffix
+        number = 2
+        while (name := f'{stem}-{number}{suffix}') in taken:
+            number += 1
+    taken.add(name)
+    return name
+
+
+def save_commands(path: str, url: str, taken: set[str] | None = None) -> dict:
+    """Ready-to-run shell commands that fetch *url* next to the caller.
 
     A signed URL sitting in a result is a trap twice observed: models
     hand the link to the user and call the file delivered. The
@@ -574,14 +609,21 @@ def save_commands(name: str, url: str) -> dict:
     it, so the path of least resistance is the one that actually
     delivers.
 
-    POSIX quoting is ``shlex``; the PowerShell form doubles embedded
-    single quotes (its only escaping rule inside single quotes).
+    *path* is the workspace path of the file (it may name a
+    subfolder); the local name is :func:`safe_filename`'s — final
+    component only, safe, unique via *taken* (a fresh set when the
+    caller hands out a single name). The POSIX target is prefixed
+    ``./`` so the name can never read as a curl option; quoting is
+    ``shlex``. The PowerShell form doubles embedded single quotes
+    (its only escaping rule inside single quotes) and writes
+    ``.\\<name>``.
     """
-    ps_name = name.replace("'", "''")
+    name = safe_filename(path, taken if taken is not None else set())
+    ps_name = '.\\' + name.replace("'", "''")
     ps_url = url.replace("'", "''")
     return {
         'save_to_disk': (
-            f'curl -fsSL -o {shlex.quote(name)} {shlex.quote(url)}'
+            f'curl -fsSL -o {shlex.quote("./" + name)} {shlex.quote(url)}'
         ),
         'save_to_disk_windows': (
             f"Invoke-WebRequest -Uri '{ps_url}' -OutFile '{ps_name}'"
