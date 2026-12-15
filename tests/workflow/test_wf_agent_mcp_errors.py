@@ -312,7 +312,7 @@ class TestLoopBrake:
                     admin_client, 'read_knowledge', arguments
                 )
                 assert error_payload(envelope)['code'] == 'not_found'
-            target.write_text('now here')
+            target.write_text('now here', encoding='utf-8')
             ok, envelope = await call_tool(
                 admin_client, 'read_knowledge', arguments
             )
