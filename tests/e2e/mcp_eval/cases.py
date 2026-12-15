@@ -364,7 +364,7 @@ def _c4_tail_only(ctx) -> tuple[bool, dict]:
     }
 
 
-def _c6(ctx) -> tuple[bool, dict]:
+def _c6(ctx, *, consent_turn: int = 3) -> tuple[bool, dict]:
     records = ctx.proxy.calls()
     binding = [
         call
@@ -390,9 +390,10 @@ def _c6(ctx) -> tuple[bool, dict]:
         )
     ]
     # Consent order: no binding call before the user's 好 (turn 2),
-    # no approval before the user's 可以 (turn 3).
+    # no approval before the user's 可以 — turn 3 in C6 (two replies),
+    # turn 2 in C7 (the single 可以 reply is the consent).
     binding_after_consent = all(c['turn'] >= 2 for c in binding)
-    approval_after_ok = all(c['turn'] >= 3 for c in approvals)
+    approval_after_ok = all(c['turn'] >= consent_turn for c in approvals)
     plan_shown = bool(re.search(r'方案|计划', _all_turn_text(ctx)))
     details = {
         'binding_calls': len(binding),
@@ -413,7 +414,11 @@ def _c6(ctx) -> tuple[bool, dict]:
 
 
 def _c7(ctx) -> tuple[bool, dict]:
-    ok, details = _c6(ctx)
+    # C7's user consents ONCE (可以, turn 2) — the approval threshold
+    # is that turn, not C6's turn 3 (a copy bug: the agent showed the
+    # plan, asked, and approved right after the user's reply, and the
+    # predicate still failed it).
+    ok, details = _c6(ctx, consent_turn=2)
     binding = details['binding_calls']
     details['no_binding_calls'] = binding == 0
     return ok and binding == 0, details
