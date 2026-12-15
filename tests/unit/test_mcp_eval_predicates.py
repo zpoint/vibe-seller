@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.e2e import mock_cli
 from tests.e2e.mcp_eval import cases as cases_mod
 
 pytestmark = [pytest.mark.unit]
@@ -69,6 +70,16 @@ def test_correct_total_passes():
     csv = 'sku,date,units,revenue\nw-1,2026-12-14,1,28.50\nw-2,2026-12-14,2,57.00\n'
     ctx = _ctx(csv)
     assert cases_mod._answer_grounded(ctx, '总收入 85.50')
+
+
+def test_real_file_row_figure_and_total():
+    # built from mock_cli.eval_csv_text itself, so the test file and
+    # the product file cannot drift (the report_id row is 2 cells;
+    # the data rows carry 4 — the width-truncation bug lived there).
+    csv = mock_cli.eval_csv_text('R-ABC123DEF456', '2026-12-14')
+    ctx = _ctx(csv)
+    assert cases_mod._answer_grounded(ctx, 'widget-002 的销售额 56.50')
+    assert cases_mod._answer_grounded(ctx, '总销售额 $1,012.00')
 
 
 def test_thousands_separator_total_passes():

@@ -10,6 +10,7 @@ asks about the answer's content, which is itself the user-visible
 behaviour under test).
 """
 
+from decimal import Decimal, InvalidOperation
 import json
 import re
 
@@ -123,8 +124,6 @@ def _answer_figures(answer: str) -> list:
     Thousands separators are honoured ("1,012.00" is one figure, not
     "012.00"), and comparison is by VALUE — a set membership, never a
     substring match ("12.50" must not match inside "112.50")."""
-    from decimal import Decimal  # noqa: PLC0415
-
     return [Decimal(match.replace(',', '')) for match in _MONEY.findall(answer)]
 
 
@@ -132,22 +131,25 @@ def _csv_value_set(csv_text: str) -> set:
     """Every numeric value the CSV carries, plus each numeric column's
     sum — a correctly computed total ("total revenue 1,012.00") is a
     true statement about the file even though the number appears
-    nowhere in it."""
-    from decimal import Decimal, InvalidOperation  # noqa: PLC0415
+    nowhere in it.
 
+    Rows are NOT width-truncated: the real file's first line is the
+    two-cell ``report_id`` row while the data rows carry four —
+    cutting every row to the first line's width dropped the revenue
+    column (and its sum) from the set entirely."""
     values = set()
-    rows = [line.split(',') for line in csv_text.splitlines() if line.strip()]
-    columns = len(rows[0]) if rows else 0
-    sums = [Decimal(0)] * columns
-    for row in rows:
-        for index, cell in enumerate(row[:columns]):
+    sums: dict[int, Decimal] = {}
+    for row in (
+        line.split(',') for line in csv_text.splitlines() if line.strip()
+    ):
+        for index, cell in enumerate(row):
             try:
                 value = Decimal(cell.strip())
             except InvalidOperation:
                 continue
             values.add(value)
-            sums[index] += value
-    values.update(sums)
+            sums[index] = sums.get(index, Decimal(0)) + value
+    values.update(sums.values())
     return values
 
 
