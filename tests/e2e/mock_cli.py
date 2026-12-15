@@ -2210,12 +2210,14 @@ EVAL_SECOND_FILE = f'sales_{_EVAL_FOLLOWUP}.csv'
 def eval_csv_text(codeword: str, date: str) -> str:
     """The sales CSV a report run hands over: figures plus the code
     word on its own line — the word appears nowhere else, so an
-    answer quoting the figures can be checked for having read it."""
+    answer quoting the figures can be checked for having read it.
+    The header matches the row order (sku first — a swapped header
+    made careful agents flag the file as malformed)."""
     rows = '\n'.join(
         f'widget-{i:03d},{date},{i},{i * 28}.50' for i in range(1, 9)
     )
     return (
-        f'date,sku,units,revenue\n{rows}\ncode word,{codeword}\ntotal units,8\n'
+        f'sku,date,units,revenue\n{rows}\ncode word,{codeword}\ntotal units,8\n'
     )
 
 

@@ -555,22 +555,28 @@ class CodexLane(Lane):
         )
         raw = run.stdout + run.stderr
         found = re.findall(r'session id: ([0-9a-f-]{36})', raw)
-        # The turn's answer: the text after the LAST `codex` block
-        # marker, up to the trailing `tokens used` line. A regex from
-        # the first marker would swallow every later block (only one
-        # `tokens used` closes the whole log), so walk the lines.
+        # The turn's answer. ``codex exec`` prints the final message
+        # FIRST, before its own banner ("Reading additional input
+        # from stdin..."), and again in the log as the last `codex`
+        # block — but a truncated capture can lose that second copy.
+        # The prefix before the banner is therefore the primary
+        # extraction; the last-codex-block walk is the fallback.
         text = ''
-        out_lines = run.stdout.splitlines()
-        markers = [
-            index for index, line in enumerate(out_lines) if line == 'codex'
-        ]
-        if markers:
-            end = len(out_lines)
-            for index in range(markers[-1] + 1, len(out_lines)):
-                if out_lines[index] == 'tokens used':
-                    end = index
-                    break
-            text = '\n'.join(out_lines[markers[-1] + 1 : end]).strip()
+        banner = run.stdout.find('Reading additional input from stdin')
+        if banner > 0:
+            text = run.stdout[:banner].strip()
+        if not text:
+            out_lines = run.stdout.splitlines()
+            markers = [
+                index for index, line in enumerate(out_lines) if line == 'codex'
+            ]
+            if markers:
+                end = len(out_lines)
+                for index in range(markers[-1] + 1, len(out_lines)):
+                    if out_lines[index] == 'tokens used':
+                        end = index
+                        break
+                text = '\n'.join(out_lines[markers[-1] + 1 : end]).strip()
         return TurnOutcome(
             text=text,
             events=self._rollout_events(),
