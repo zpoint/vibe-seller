@@ -28,6 +28,7 @@ import re
 import shlex
 import subprocess
 import sys
+import time
 import tomllib
 
 #: One client turn: a real agent run can take minutes (it waits on a
@@ -595,6 +596,7 @@ class HermesLane(Lane):
         if session_id:
             cmd += ['--resume', session_id]
         cmd += ['-z', prompt]
+        started = time.time()
         run = subprocess.run(
             self.wrap(cmd),
             cwd=self.workdir,
@@ -613,41 +615,40 @@ class HermesLane(Lane):
             text=run.stdout.strip(),
             events=events,
             raw=raw,
-            session_id=self._find_session(session_id),
+            session_id=self._find_session(session_id, started),
             ok=run.returncode == 0,
         )
 
     def _session_events(self) -> list[dict]:
-        """This turn's transcript from the newest session snapshot."""
-        root = self._home / '.hermes' / 'sessions'
-        files = sorted(
-            root.glob('session_*.json') if root.is_dir() else [],
-            key=lambda p: p.stat().st_mtime,
-        )
-        if not files:
+        """This turn's transcript from the state DB's newest session."""
+        rows = self._sessions_since(0)
+        return [{'session_id': row[0]} for row in rows]
+
+    def _sessions_since(self, started: float) -> list[tuple]:
+        """(id, started_at) for the sessions this HOME recorded, newest
+        first — hermes keeps them in ``.hermes/state.db``, not in
+        session files (the ``session_*.json`` glob found nothing)."""
+        import sqlite3  # noqa: PLC0415
+
+        db = self._home / '.hermes' / 'state.db'
+        if not db.is_file():
             return []
         try:
-            return [json.loads(files[-1].read_text(encoding='utf-8'))]
-        except (json.JSONDecodeError, OSError):
+            with sqlite3.connect(f'file:{db}?mode=ro', uri=True) as conn:
+                return conn.execute(
+                    'SELECT id, started_at FROM sessions '
+                    'WHERE started_at >= ? ORDER BY started_at DESC',
+                    (started,),
+                ).fetchall()
+        except sqlite3.Error:
             return []
 
-    def _find_session(self, previous: str) -> str:
-        """The newest session id hermes wrote under its HOME."""
-        root = self._home / '.hermes' / 'sessions'
-        if not root.is_dir():
-            return previous
-        newest = None
-        newest_mtime = 0.0
-        for path in root.iterdir():
-            try:
-                if path.stat().st_mtime > newest_mtime:
-                    newest, newest_mtime = path, path.stat().st_mtime
-            except OSError:
-                continue
-        if newest is None:
-            return previous
-        found = re.search(r'session_([0-9a-f-]{36})', newest.name)
-        return found.group(1) if found else previous
+    def _find_session(self, previous: str, started: float = 0.0) -> str:
+        """The newest session id hermes recorded under its HOME — the
+        id ``--resume`` needs (verified round-trip: a resumed run
+        recalls what the first was told)."""
+        rows = self._sessions_since(started - 1)
+        return rows[0][0] if rows else previous
 
 
 # ── Claude Code on the run's own provider (the CI lane) ────────
