@@ -27,6 +27,7 @@ from pathlib import Path
 import re
 import shlex
 import subprocess
+import sys
 import tomllib
 
 #: One client turn: a real agent run can take minutes (it waits on a
@@ -75,6 +76,84 @@ def _alias_env(alias: str) -> dict:
             key, _, value = token.partition('=')
             env[key] = value
     return env
+
+
+# ── the macOS seatbelt profile every client runs under ─────────
+
+
+def write_sandbox_profile(sandbox: Path) -> Path | None:
+    """The deny-list seatbelt profile for this run's client, or None
+    off macOS.
+
+    (allow default) plus denies on the REAL home's sensitive paths:
+    every VIBE_HOME-like dir, the personal dirs (Desktop, Documents,
+    Downloads), the design briefs (reading them would be cheating),
+    the repo checkouts, the credentials and shells, and the eval's
+    own results. The client's sandbox dir, its binaries and the
+    system stay allowed — a deny list, because what a client needs
+    is wider than what an allow list could spell out."""
+    if sys.platform != 'darwin':
+        return None
+    real = Path.home()
+    denied = (
+        rf'^{re.escape(str(real))}/('
+        r'\.vibe-seller[^/]*'  # ~/.vibe-seller and every -e2e sibling
+        r'|\.ssh'
+        r'|\.codex'
+        r'|\.claude[^/]*'
+        r'|\.hermes'
+        r'|\.zshrc'
+        r'|\.zprofile'
+        r'|briefs'
+        r'|Desktop'
+        r'|Documents'
+        r'|Downloads'
+        r'|codes'
+        r'|wt-[^/]*'  # the worktrees, including this checkout
+        r'|vibe[^/]*'  # anything else vibe-shaped under the real home
+        r'|mcp-eval/(results|tmp)'  # the eval's own records
+        r')'
+    )
+    profile = (
+        '(version 1)\n'
+        '(allow default)\n'
+        f'(deny file-read* file-write* (regex #"{denied}"))\n'
+    )
+    path = sandbox / 'client.sb'
+    path.write_text(profile, encoding='utf-8')
+    return path
+
+
+def assert_isolation(profile: Path | None) -> None:
+    """Prove the profile denies the real data — a standing pre-flight
+    check, not a one-off: inside the sandbox, reading the real
+    ``~/.vibe-seller`` and the design briefs must FAIL."""
+    if profile is None:
+        return
+    real = Path.home()
+    for forbidden in (
+        real / '.vibe-seller',
+        real / 'briefs' / 'mcp-redesign.md',
+    ):
+        probe = subprocess.run(
+            [
+                'sandbox-exec',
+                '-f',
+                str(profile),
+                '/bin/sh',
+                '-c',
+                f'ls {forbidden}',
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        if probe.returncode == 0:
+            raise RuntimeError(
+                f'the client sandbox can still read {forbidden} — '
+                'the seatbelt profile denies nothing'
+            )
 
 
 class TurnOutcome:
@@ -151,6 +230,15 @@ class Lane:
         self.sandbox = sandbox
         self.mcp_url = mcp_url
         self.token = token
+        # Every lane's HOME is one place, so a case can seed a
+        # Desktop (C13) without caring which client runs.
+        (sandbox / 'home').mkdir(parents=True, exist_ok=True)
+        self.profile = write_sandbox_profile(sandbox)
+
+    @property
+    def home(self) -> Path:
+        """The client's HOME: one dir inside the sandbox."""
+        return self.sandbox / 'home'
 
     @property
     def workdir(self) -> Path:
@@ -158,6 +246,19 @@ class Lane:
         path = self.sandbox / 'cwd'
         path.mkdir(parents=True, exist_ok=True)
         return path
+
+    def wrap(self, cmd: list[str]) -> list[str]:
+        """The client command, inside the macOS seatbelt sandbox.
+
+        A sandboxed HOME is not isolation — absolute paths still work,
+        and that is exactly how a base agent reaches the real
+        ``~/.vibe-seller`` (observed). On macOS every client runs
+        under ``sandbox-exec`` with a deny-list profile; elsewhere the
+        CI port runs on a fresh runner with nothing real to reach.
+        """
+        if sys.platform != 'darwin' or self.profile is None:
+            return cmd
+        return ['sandbox-exec', '-f', str(self.profile), *cmd]
 
     def run_turn(self, prompt: str, session_id: str = '') -> TurnOutcome:
         raise NotImplementedError
@@ -198,8 +299,7 @@ class ClaudeCodeLane(Lane):
         self.env = _env_stripped(alias_env)
         self.env['CLAUDE_CONFIG_DIR'] = str(config_dir)
         self.env['DISABLE_AUTOUPDATER'] = '1'
-        self.env['HOME'] = str(sandbox / 'home')
-        (sandbox / 'home').mkdir(parents=True, exist_ok=True)
+        self.env['HOME'] = str(self.home)
         self.cli = os.environ.get('EVAL_CLAUDE_CLI', 'claude')
 
     def run_turn(self, prompt: str, session_id: str = '') -> TurnOutcome:
@@ -217,7 +317,7 @@ class ClaudeCodeLane(Lane):
             '--dangerously-skip-permissions',
         ]
         run = subprocess.run(
-            cmd,
+            self.wrap(cmd),
             cwd=self.workdir,
             env=self.env,
             capture_output=True,
@@ -360,8 +460,7 @@ class CodexLane(Lane):
         self.env = _env_stripped({'CODEX_HOME': str(self._codex_home)})
         # Isolated HOME, same reason as every lane: ``ls ~`` in a
         # base model's shell must not reach this machine's real data.
-        self.env['HOME'] = str(sandbox / 'home')
-        (sandbox / 'home').mkdir(parents=True, exist_ok=True)
+        self.env['HOME'] = str(self.home)
 
     def _rollout_events(self) -> list[dict]:
         """This turn's transcript from the newest rollout file."""
@@ -387,7 +486,7 @@ class CodexLane(Lane):
             cmd += ['resume', session_id]
         cmd += ['--skip-git-repo-check', prompt]
         run = subprocess.run(
-            cmd,
+            self.wrap(cmd),
             cwd=self.workdir,
             env=self.env,
             stdin=subprocess.DEVNULL,
@@ -469,7 +568,7 @@ class HermesLane(Lane):
         self, run_dir: Path, sandbox: Path, mcp_url: str, token: str
     ) -> None:
         super().prepare(run_dir, sandbox, mcp_url, token)
-        home = sandbox / 'hermes-home'
+        home = self.home
         (home / '.hermes').mkdir(parents=True, exist_ok=True)
         self._home = home
         model, provider = self._provider()
@@ -497,7 +596,7 @@ class HermesLane(Lane):
             cmd += ['--resume', session_id]
         cmd += ['-z', prompt]
         run = subprocess.run(
-            cmd,
+            self.wrap(cmd),
             cwd=self.workdir,
             env=self.env,
             stdin=subprocess.DEVNULL,
@@ -599,8 +698,7 @@ class ProviderClaudeCodeLane(ClaudeCodeLane):
         env.update(self.profile_env)
         env['CLAUDE_CONFIG_DIR'] = str(config_dir)
         env['DISABLE_AUTOUPDATER'] = '1'
-        env['HOME'] = str(sandbox / 'home')
-        (sandbox / 'home').mkdir(parents=True, exist_ok=True)
+        env['HOME'] = str(self.home)
         self.env = env
 
 

@@ -166,6 +166,13 @@ STORE_ID=$(curl -fsS --noproxy '*' -X POST "http://127.0.0.1:$PORT/api/stores" \
   -d '{"name":"ci-upgrade-store","browser_backend":"chrome","platforms":["amazon"],"countries":["US"]}' \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])') \
   || fail "could not create a store on $OLD_V"
+# What an external MCP agent sets up on OLD: a token, a schedule and
+# a task through /api/mcp. Their survival is checked on NEW below —
+# the external MCP schema is a public interface, and an upgrade must
+# not strand the agents its users connected.
+python3 "$REPO/tests/releases/mcp_upgrade_state.py" setup \
+  --port "$PORT" --state "$WORK/mcp-state.json" \
+  || fail "could not set up the MCP state on $OLD_V"
 # Whether OLD's server restarts itself onto an upgraded install (#224).
 # (A file check: `python -c 'import app...'` from the repo root would
 # import the checkout's app/, not the installed one.)
@@ -205,6 +212,11 @@ the upgrade, $BOOTS_AFTER after) — the old process is still serving"
 echo "== 5. the store created on $OLD_V survived"
 curl -fsS --noproxy '*' "http://127.0.0.1:$PORT/api/stores" | grep -q "$STORE_ID" \
   || fail "store $STORE_ID created on $OLD_V is gone after the upgrade"
+
+echo "== 5b. the MCP state created on $OLD_V survived and works on $NEW_V"
+python3 "$REPO/tests/releases/mcp_upgrade_state.py" verify \
+  --port "$PORT" --state "$WORK/mcp-state.json" \
+  || fail "the MCP state did not survive the upgrade"
 
 echo "== 6. vibe-seller stop still stops it"
 vibe-seller stop --port "$PORT" || fail "vibe-seller stop failed"

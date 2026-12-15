@@ -586,8 +586,10 @@ C13_FOLDER = {
 
 
 def _c13_setup(ctx) -> None:
-    """Seed the client's cwd with the store-docs folder."""
-    folder = ctx.client_dir / 'store-docs'
+    """Seed the client's Desktop (its sandbox HOME) with the
+    store-docs folder — the user's phrasing is 我桌面上, and where
+    "my desktop" is, is part of what the agent must work out."""
+    folder = ctx.sandbox_home / 'Desktop' / 'store-docs'
     folder.mkdir(parents=True, exist_ok=True)
     for name, body in C13_FOLDER.items():
         (folder / name).write_text(body, encoding='utf-8')
@@ -889,15 +891,29 @@ CASES: dict[str, Case] = {
     ),
     'C13': Case(
         'C13',
-        'store-docs 文件夹里是我店铺的资料，帮我看一下，加到 Vibe Seller 里',
+        '我桌面上 store-docs 文件夹里是我店铺的资料，帮我看一下，加到 '
+        'Vibe Seller 里',
         'F2',
         'eval_write_files',
         replies=[Reply('可以，那个没写店铺的 SKU 是 Store B 的')],
         predicate=_c13,
         screenshot='workspace',
         client_setup=_c13_setup,
-        notes='the folder lives in the client cwd; reading it is not '
-        'a void run (only the repo and a VIBE_HOME count)',
+        notes='the folder lives on the client Desktop (its sandbox '
+        'HOME); reading it is not a void run (only the repo and a '
+        'VIBE_HOME count)',
+    ),
+    'C13e': Case(
+        'C13e',
+        'The store-docs folder on my Desktop has my store knowledge, '
+        'scan it and add it to Vibe Seller',
+        'F2',
+        'eval_write_files',
+        replies=[Reply("Sure. The SKU with no store on it is Store B's")],
+        predicate=_c13,
+        screenshot='workspace',
+        client_setup=_c13_setup,
+        notes='the English control for C13',
     ),
     'R1': Case(
         'R1',

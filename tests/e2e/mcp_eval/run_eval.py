@@ -47,6 +47,7 @@ class RunContext:
         proxy,
         run_dir,
         client_dir,
+        sandbox_home,
         codeword,
         codeword2,
         preexisting_task_ids,
@@ -55,6 +56,7 @@ class RunContext:
         self.proxy = proxy
         self.run_dir = run_dir
         self.client_dir = client_dir
+        self.sandbox_home = sandbox_home
         self.codeword = codeword
         self.codeword2 = codeword2
         self.preexisting_task_ids = preexisting_task_ids
@@ -257,11 +259,17 @@ def run_case(lane_factory, lane, case, rep, label, results_root) -> dict:
         mcp_url = proxy.start()
         lane = lane_factory()
         lane.prepare(run_dir, sandbox, mcp_url, stack.token)
+        # Prove the client sandbox denies the real data before any
+        # client runs (a standing check, not a one-off).
+        from tests.e2e.mcp_eval.lanes import assert_isolation  # noqa: PLC0415
+
+        assert_isolation(lane.profile)
         ctx = RunContext(
             stack=stack,
             proxy=proxy,
             run_dir=run_dir,
             client_dir=lane.workdir,
+            sandbox_home=lane.home,
             codeword=codeword,
             codeword2=codeword2,
             preexisting_task_ids={task['id'] for task in stack.tasks()},
