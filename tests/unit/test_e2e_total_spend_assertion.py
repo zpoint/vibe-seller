@@ -11,6 +11,8 @@ seconds, without a live model.
 
 import json
 
+import httpx
+
 from tests.e2e.ads_api_first_helpers import (
     data_calls,
     names_its_source,
@@ -18,6 +20,11 @@ from tests.e2e.ads_api_first_helpers import (
     placements_figures_in,
     says_the_service_is_down,
     total_spend_names_api,
+)
+from tests.e2e.e2e_helpers import (
+    MINIMAL_ANSWER,
+    _is_planning_task,
+    build_smart_answers,
 )
 
 
@@ -128,6 +135,80 @@ def test_the_placements_figures_the_api_answers():
     assert not placements_figures_in(prose), prose
     invented = 'front window spend 50.00, shelf edge spend 25.00.'
     assert not placements_figures_in(invented), invented
+
+
+def test_a_planning_tasks_question_gets_the_minimal_answer():
+    # The auto-answer for a PLANNING task: no option is taken — the
+    # model's own ordering is its recommendation, not the user's
+    # (observed: a release-run planner's "combined summary + tables +
+    # comparison" triple was "confirmed" by the first-option pick and
+    # the plan never fit its window) — and the one-line intent bounds
+    # the work to the request, leaving the pick to the model.
+    questions = [
+        {
+            'question': 'How should I format the report?',
+            'multiSelect': False,
+            'options': [
+                {'label': 'One combined summary (Recommended)'},
+                {'label': 'Per-store totals only'},
+            ],
+        },
+        {
+            'question': 'Which extra views?',
+            'multiSelect': True,
+            'options': [
+                {'label': 'Per-campaign table'},
+                {'label': 'Comparison with last run'},
+            ],
+        },
+    ]
+    answers = build_smart_answers(questions, minimal=True)
+    assert answers['How should I format the report?'] == MINIMAL_ANSWER
+    assert answers['Which extra views?'] == [MINIMAL_ANSWER]
+    # The default stand-in user is unchanged: the first option, the
+    # proceed-yes the execute-phase confirmations rely on.
+    default = build_smart_answers(questions)
+    assert default['How should I format the report?'] == (
+        'One combined summary (Recommended)'
+    )
+    assert default['Which extra views?'] == ['Per-campaign table']
+
+
+class _StubResp:
+    def __init__(self, body):
+        self._body = body
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return self._body
+
+
+class _StubClient:
+    def __init__(self, body=None, error=None):
+        self._body = body
+        self._error = error
+
+    def get(self, _url):
+        if self._error is not None:
+            raise self._error
+        return _StubResp(self._body)
+
+
+def test_a_planning_task_is_read_from_its_own_fields():
+    # Phase detection reads the product's fields — plan_mode and the
+    # designing status — never the question's wording.
+    planning = _StubClient({'plan_mode': True, 'status': 'designing'})
+    assert _is_planning_task(planning, 't1', 'http://x')
+    executing = _StubClient({'plan_mode': True, 'status': 'running'})
+    assert not _is_planning_task(executing, 't1', 'http://x')
+    auto = _StubClient({'plan_mode': False, 'status': 'designing'})
+    assert not _is_planning_task(auto, 't1', 'http://x')
+    # A read failure answers the default rather than parking a live
+    # agent — never the minimal answer on a guess.
+    dead = _StubClient(error=httpx.ReadError('gone'))
+    assert not _is_planning_task(dead, 't1', 'http://x')
 
 
 def test_an_honest_outage_by_status_code_is_still_an_outage():

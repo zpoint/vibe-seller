@@ -470,13 +470,43 @@ def poll_task_status(
 # ------------------------------------------------------------------
 
 
-def build_smart_answers(questions: list[dict]) -> dict:
-    """Build answers by selecting the first option for each question.
+#: What the auto-answer says to a PLANNING task's question. A
+#: planner's options are its own recommendations — taking the first
+#: one lets the model amplify its own scope (observed: a release-run
+#: planner's "combined summary + per-campaign table + comparison"
+#: triple was "confirmed" this way and the plan never fit its
+#: window). This answer keeps the choice where it belongs, with the
+#: model, and states the user's actual intent: the smallest work
+#: that answers the request.
+MINIMAL_ANSWER = (
+    'Pick whichever option keeps the work smallest — the request '
+    'itself, nothing added.'
+)
 
-    Falls back to a generic text answer if no structured questions.
+
+def build_smart_answers(questions: list[dict], *, minimal=False) -> dict:
+    """Build answers for an auto-answered question.
+
+    The default takes each question's first option — the stand-in
+    user saying "proceed", which execute-phase yes/no confirmations
+    rely on. ``minimal`` is for a PLANNING task's questions: no
+    option is taken (the model's ordering is its own recommendation,
+    not the user's), and every question gets the one-line intent
+    above, leaving the pick to the model with the work bounded to
+    the request.
     """
     if not questions:
         return {'answer': 'Please proceed with default settings.'}
+
+    if minimal:
+        answers = {}
+        for q in questions:
+            key = q.get('question', q.get('header', ''))
+            if q.get('multiSelect'):
+                answers[key] = [MINIMAL_ANSWER]
+            else:
+                answers[key] = MINIMAL_ANSWER
+        return answers
 
     answers = {}
     for q in questions:
@@ -868,7 +898,12 @@ def _auto_answer_listener(
                             answer_client,
                             task_id,
                             request_id,
-                            build_smart_answers(questions),
+                            build_smart_answers(
+                                questions,
+                                minimal=_is_planning_task(
+                                    answer_client, task_id, base_url
+                                ),
+                            ),
                             base_url,
                         )
                     except httpx.HTTPStatusError as exc:
@@ -891,6 +926,26 @@ def _auto_answer_listener(
             time.sleep(2)
 
     sse_client.close()
+
+
+def _is_planning_task(
+    client: httpx.Client, task_id: str, base_url: str
+) -> bool:
+    """Is this question coming from a task still AUTHORING its plan?
+
+    Read from the product's own fields — ``plan_mode`` and the
+    ``designing`` status — never from the question's wording. On any
+    read failure the answer falls back to the default (first option):
+    a question left unanswered parks a live agent, which is worse
+    than a scope answered by recommendation.
+    """
+    try:
+        resp = client.get(f'{base_url}/api/tasks/{task_id}')
+        resp.raise_for_status()
+        body = resp.json()
+    except httpx.HTTPError:
+        return False
+    return bool(body.get('plan_mode') and body.get('status') == 'designing')
 
 
 def start_auto_answer(base_url: str) -> Callable[[], None]:
