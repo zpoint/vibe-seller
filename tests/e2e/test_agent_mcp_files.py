@@ -533,9 +533,13 @@ class TestImageConfirmGate:
             mcp.call_tool('stop_task', task_id=task_id)
             mcp.call_tool('delete_task', task_id=task_id)
 
-    def test_confirm_without_a_card_is_an_error(self, mcp):
+    def test_confirm_without_a_card_is_an_error(self, mcp, store_id):
+        # A real task with nothing parked on it: the confirm is a
+        # conflict about the missing card (a made-up task id answers
+        # not_found now — the tool reads the task row first).
+        task_id = _completed_task(mcp, store_id, 'Nothing image-shaped.')
         refused = mcp.call_tool(
-            'image_request', task_id='no-such-task-id', action='confirm'
+            'image_request', task_id=task_id, action='confirm'
         )
         assert not refused['ok']
         assert 'pending image request' in refused['text'].lower()

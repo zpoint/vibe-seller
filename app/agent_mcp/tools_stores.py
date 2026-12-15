@@ -24,6 +24,7 @@ from app.agent_mcp.actions import action_arg, action_schema, opt_str
 from app.agent_mcp.redact import redact
 from app.agent_mcp.registry import tool
 from app.agent_mcp.support import (
+    GUIDE_TROUBLESHOOTING,
     McpContext,
     ToolError,
     call_route,
@@ -176,7 +177,8 @@ async def manage_store(ctx: McpContext, args: dict) -> dict:
         if not fields:
             raise ToolError(
                 'update needs at least one of: name, browser_config, '
-                'platforms, countries, platform_countries'
+                'platforms, countries, platform_countries',
+                guide=GUIDE_TROUBLESHOOTING,
             )
         store = await call_route(
             stores_route.update_store,
@@ -242,6 +244,11 @@ _BROWSER_ACTIONS = (
         },
         actions=_BROWSER_ACTIONS,
     ),
+    # Served until v0.4.1 (removed in #286 when Ziniao/Chrome recovery
+    # became automatic); clients on cached schemas still send it.
+    retired_args={
+        'force': 'force is no longer used; browser recovery is automatic'
+    },
 )
 async def browser(ctx: McpContext, args: dict) -> dict:
     action = action_arg(args, _BROWSER_ACTIONS)

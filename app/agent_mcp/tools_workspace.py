@@ -14,6 +14,8 @@ from app.agent_mcp.files import (
 from app.agent_mcp.paging import budgeted_page
 from app.agent_mcp.registry import schema, tool
 from app.agent_mcp.support import (
+    GUIDE_TROUBLESHOOTING,
+    ErrorCode,
     McpContext,
     ToolError,
     call_route,
@@ -59,15 +61,17 @@ def _validated_path(raw: object) -> str:
     one of the roots.
     """
     if not isinstance(raw, str) or not raw.strip():
-        raise ToolError('path must be a non-empty string')
+        raise ToolError(
+            'path must be a non-empty string', guide=GUIDE_TROUBLESHOOTING
+        )
     candidate = normalise_separators(raw)
     if candidate.startswith('/'):
-        raise ToolError(_PATH_RULE)
+        raise ToolError(_PATH_RULE, guide=GUIDE_TROUBLESHOOTING)
     if any(part == '..' for part in candidate.split('/')):
-        raise ToolError(_PATH_RULE)
+        raise ToolError(_PATH_RULE, guide=GUIDE_TROUBLESHOOTING)
     normalized = posixpath.normpath(candidate)
     if not normalized.startswith(_KNOWLEDGE_ROOTS):
-        raise ToolError(_PATH_RULE)
+        raise ToolError(_PATH_RULE, guide=GUIDE_TROUBLESHOOTING)
     return normalized
 
 
@@ -156,9 +160,16 @@ async def read_knowledge(ctx: McpContext, args: dict) -> dict:
         try:
             content = await workspace_manager.read_file(path)
         except FileNotFoundError as exc:
-            raise ToolError(f'File not found: {path}') from exc
+            raise ToolError(
+                f'File not found: {path}',
+                code=ErrorCode.NOT_FOUND,
+                next_step={
+                    'tool': 'workspace_file',
+                    'args': {'action': 'tree'},
+                },
+            ) from exc
         except ValueError as exc:
-            raise ToolError(str(exc)) from exc
+            raise ToolError(str(exc), guide=GUIDE_TROUBLESHOOTING) from exc
         # The same paging contract the file tools answer with.
         return paged_text(
             path,

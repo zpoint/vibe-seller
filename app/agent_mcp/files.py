@@ -38,7 +38,11 @@ from fastapi import UploadFile
 from starlette.datastructures import Headers
 
 from app import attachment_uploads
-from app.agent_mcp.support import McpContext, ToolError
+from app.agent_mcp.support import (
+    GUIDE_TROUBLESHOOTING,
+    McpContext,
+    ToolError,
+)
 from app.uploads import ATTACHMENT_MAX_UPLOAD_BYTES
 
 logger = logging.getLogger(__name__)
@@ -214,12 +218,19 @@ def validated_task_path(raw: object) -> str:
     :func:`normalise_separators`).
     """
     if not isinstance(raw, str) or not raw.strip():
-        raise ToolError('path must be a non-empty string')
+        raise ToolError(
+            'path must be a non-empty string', guide=GUIDE_TROUBLESHOOTING
+        )
     candidate = normalise_separators(raw)
     if candidate.startswith('/'):
-        raise ToolError('path must be relative (no leading /)')
+        raise ToolError(
+            'path must be relative (no leading /)',
+            guide=GUIDE_TROUBLESHOOTING,
+        )
     if any(part == '..' for part in candidate.split('/')):
-        raise ToolError('path may not contain ".."')
+        raise ToolError(
+            'path may not contain ".."', guide=GUIDE_TROUBLESHOOTING
+        )
     return posixpath.normpath(candidate)
 
 
@@ -388,25 +399,41 @@ def decode_upload(raw: object, *, what: str = 'attachment') -> tuple:
     if not isinstance(raw, dict):
         raise ToolError(
             f'each {what} must be an object with filename, '
-            'mime_type and content_base64'
+            'mime_type and content_base64',
+            guide=GUIDE_TROUBLESHOOTING,
         )
     filename = raw.get('filename')
     mime_type = raw.get('mime_type')
     encoded = raw.get('content_base64')
     if not isinstance(filename, str) or not filename.strip():
-        raise ToolError(f'{what} filename is required')
+        raise ToolError(
+            f'{what} filename is required', guide=GUIDE_TROUBLESHOOTING
+        )
     if not isinstance(mime_type, str) or not mime_type.strip():
-        raise ToolError(f'{what} mime_type is required')
+        raise ToolError(
+            f'{what} mime_type is required', guide=GUIDE_TROUBLESHOOTING
+        )
     if not isinstance(encoded, str) or not encoded.strip():
-        raise ToolError(f'{what} content_base64 is required')
+        raise ToolError(
+            f'{what} content_base64 is required', guide=GUIDE_TROUBLESHOOTING
+        )
     if len(encoded) > (MAX_UPLOAD_BYTES // 3 + 4) * 4:
-        raise ToolError(f'{what} {filename!r} exceeds the 10 MB upload limit')
+        raise ToolError(
+            f'{what} {filename!r} exceeds the 10 MB upload limit',
+            guide=GUIDE_TROUBLESHOOTING,
+        )
     try:
         data = base64.b64decode(encoded, validate=True)
     except (binascii.Error, ValueError) as exc:
-        raise ToolError(f'{what} {filename!r} is not valid base64') from exc
+        raise ToolError(
+            f'{what} {filename!r} is not valid base64',
+            guide=GUIDE_TROUBLESHOOTING,
+        ) from exc
     if len(data) > MAX_UPLOAD_BYTES:
-        raise ToolError(f'{what} {filename!r} exceeds the 10 MB upload limit')
+        raise ToolError(
+            f'{what} {filename!r} exceeds the 10 MB upload limit',
+            guide=GUIDE_TROUBLESHOOTING,
+        )
     declared_hash = raw.get('sha256')
     if isinstance(declared_hash, str) and declared_hash.strip():
         actual = hashlib.sha256(data).hexdigest()
@@ -417,7 +444,8 @@ def decode_upload(raw: object, *, what: str = 'attachment') -> tuple:
                 f'{declared_hash.strip()[:16]}… . The base64 was '
                 'likely altered or truncated in transit; when you '
                 'have a shell, upload_file (a signed PUT URL) is the '
-                'reliable channel'
+                'reliable channel',
+                guide=GUIDE_TROUBLESHOOTING,
             )
     return filename.strip(), mime_type.strip(), data
 
@@ -432,10 +460,12 @@ def decode_uploads(raw: object) -> list[tuple]:
     a tool that forgets this helper is still bounded.
     """
     if not isinstance(raw, list):
-        raise ToolError('attachments must be an array')
+        raise ToolError(
+            'attachments must be an array', guide=GUIDE_TROUBLESHOOTING
+        )
     problem = attachment_problem(raw)
     if problem:
-        raise ToolError(problem)
+        raise ToolError(problem, guide=GUIDE_TROUBLESHOOTING)
     return [decode_upload(item) for item in raw]
 
 
@@ -515,16 +545,19 @@ def consume_upload_files(ctx: McpContext, upload_ids) -> list[tuple]:
     path has.
     """
     if not isinstance(upload_ids, list):
-        raise ToolError('attachment_uploads must be an array')
+        raise ToolError(
+            'attachment_uploads must be an array', guide=GUIDE_TROUBLESHOOTING
+        )
     if len(upload_ids) > MAX_ATTACHMENTS_PER_CALL:
         raise ToolError(
             f'attachment_uploads accepts at most {MAX_ATTACHMENTS_PER_CALL} '
-            f'items (got {len(upload_ids)})'
+            f'items (got {len(upload_ids)})',
+            guide=GUIDE_TROUBLESHOOTING,
         )
     try:
         staged = attachment_uploads.consume_uploads(ctx.user.id, upload_ids)
     except attachment_uploads.UploadError as exc:
-        raise ToolError(exc.message) from exc
+        raise ToolError(exc.message, guide=GUIDE_TROUBLESHOOTING) from exc
     return [
         (item['filename'], item['mime_type'], item['data']) for item in staged
     ]

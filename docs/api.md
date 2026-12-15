@@ -256,7 +256,7 @@ Codex, …) can drive tasks over HTTP. See
 
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/api/mcp` | One JSON-RPC 2.0 message (or a batch) per call. Methods: `initialize`, `tools/list`, `tools/call`, `ping`, `notifications/initialized`. Stateless — no session id, one `application/json` document per call. A notification (no `id`) is answered with **202** and no body. |
+| POST | `/api/mcp` | One JSON-RPC 2.0 message (or a batch) per call. Methods: `initialize`, `tools/list`, `tools/call`, `ping`, `notifications/initialized`. `initialize` issues an `Mcp-Session-Id` response header (clients may echo it on later calls; there is no server-side session state — a DELETE or re-initialize just mints a new id). One `application/json` document per call; a notification (no `id`) is answered with **202** and no body. |
 | GET | `/api/mcp` | **405** — the endpoint is stateless and offers no server-to-client event stream. |
 
 Auth is the same dependency the REST API uses (`get_current_user`), so a
@@ -293,12 +293,26 @@ records only the platforms and countries it is given: leave them out
 and the store has none (there is no `amazon` / `US` default). Every mutating tool calls the
 REST route handlers, so the task state machine, the plan lifecycle and the
 launch path are the same code the web UI runs. A tool that fails answers
-`isError: true` with the reason. Arguments pass one schema-driven
-normaliser in the dispatcher (`app/agent_mcp/router.py`) before any
+`isError: true` whose one text content is a JSON error contract
+(`app/agent_mcp/errors.py`; the same object rides `structuredContent`):
+`code` (whose fault it is — `bad_arguments`, `not_found`, `conflict`,
+`not_ready`, `needs_user`, `forbidden`, `unavailable`, `loop_stopped`,
+`internal`), `message` (a complete sentence), `recoverable` (derived
+from the code; retry only when true), and wherever the fix is a known
+call a `next_step` (`{tool, args}` or `{ask_user}`) that is never the
+identical failing call, else a `guide` topic; `not_ready` also carries
+`retry_after_s`. Route `HTTPException`s map onto the same contract by
+status. The **loop brake** refuses the identical failing call past
+five failures in ten seconds with `loop_stopped` and a retry hint,
+without running the handler. Arguments pass one schema-driven
+normaliser in the dispatcher (`app/agent_mcp/errors.py`) before any
 tool runs: unambiguous spellings are coerced to the declared type (a
 number or boolean sent as a string, an integer-valued float, an array
 or object sent as JSON text), a value past a declared `maximum` is
-clamped and the result carries a `notes` entry, and what would change
+clamped and the result carries a `notes` entry, an argument a release
+once served is dropped with a `notes` entry naming its replacement
+(`retired_args` — the external schema is a public interface; e.g.
+`get_task_log`'s removed `messages_limit`), and what would change
 meaning (unknown or missing arguments, a type that cannot be coerced,
 an enum miss, a value below a `minimum`) answers `isError` naming the
 argument and the accepted values — see

@@ -24,6 +24,7 @@ from app.agent_mcp.support import (
     TERMINAL_STATUSES,
     WAIT_POLL_SECONDS,
     WAITING_STATUSES,
+    ErrorCode,
     McpContext,
     ToolError,
     call_route,
@@ -32,6 +33,8 @@ from app.agent_mcp.support import (
     pending_image_for,
     pending_question_for,
     require,
+    task_files_count,
+    task_not_found,
     task_summary,
     trim,
 )
@@ -167,6 +170,11 @@ async def get_task(ctx: McpContext, args: dict) -> dict:
     plan, plan_cut = trim(task.plan)
     result, result_cut = trim(task.result)
     description, desc_cut = trim(task.description)
+    # The output the task produced, counted through the task-files
+    # route's own walk: an agent that reads a COMPLETED task sees the
+    # files exist before deciding to fetch them (half of task-creating
+    # runs never did — the answer never pointed at the output).
+    files_count = await asyncio.to_thread(task_files_count, task.id)
     return {
         **guidance,
         'id': task.id,
@@ -180,6 +188,7 @@ async def get_task(ctx: McpContext, args: dict) -> dict:
         'result': result,
         'error': task.error,
         'error_category': task.error_category,
+        'files_count': files_count,
         'pending_question': (
             {
                 'request_id': pending.get('request_id'),
@@ -243,7 +252,7 @@ async def wait_task(ctx: McpContext, args: dict) -> dict:
     async with database.async_session() as db:
         task = await db.get(Task, task_id)
         if not task:
-            raise ToolError(f'Task not found: {task_id}')
+            raise task_not_found(task_id)
         start_status = task.status
 
     deadline = time.monotonic() + timeout
@@ -285,7 +294,7 @@ async def wait_task(ctx: McpContext, args: dict) -> dict:
         async with database.async_session() as db:
             task = await db.get(Task, task_id)
             if not task:
-                raise ToolError(f'Task not found: {task_id}')
+                raise task_not_found(task_id)
             status = task.status
         final_task = task
         pending = await pending_question_for(ctx, task)
@@ -395,7 +404,7 @@ async def _status_after_approval(ctx: McpContext, task_id: str) -> str:
         async with database.async_session() as db:
             task = await db.get(Task, task_id)
             if not task:
-                raise ToolError(f'Task not found: {task_id}')
+                raise task_not_found(task_id)
             status = task.status
         if status != TaskStatus.PLANNED or time.monotonic() >= deadline:
             return status
@@ -415,7 +424,7 @@ async def _status_after_approval(ctx: McpContext, task_id: str) -> str:
 async def get_pending_questions(ctx: McpContext, args: dict) -> dict:
     task_id = require(args, 'task_id')
     if not await ctx.db.get(Task, task_id):
-        raise ToolError(f'Task not found: {task_id}')
+        raise task_not_found(task_id)
     pending = await call_route(
         conversation_route.get_pending_questions,
         task_id,
@@ -463,11 +472,17 @@ async def answer_question(ctx: McpContext, args: dict) -> dict:
     task_id = require(args, 'task_id')
     raw_answers = args.get('answers')
     if not isinstance(raw_answers, dict) or not raw_answers:
-        raise ToolError('answers is required and must be a non-empty object')
+        raise ToolError(
+            'answers is required and must be a non-empty object',
+            next_step={
+                'tool': 'get_pending_questions',
+                'args': {'task_id': task_id},
+            },
+        )
 
     task = await ctx.db.get(Task, task_id)
     if not task:
-        raise ToolError(f'Task not found: {task_id}')
+        raise task_not_found(task_id)
 
     live = await call_route(
         conversation_route.get_pending_questions,
@@ -480,13 +495,24 @@ async def answer_question(ctx: McpContext, args: dict) -> dict:
     if not request_id:
         raise ToolError(
             'No pending question for this task — call '
-            'get_pending_questions first.'
+            'get_pending_questions first.',
+            code=ErrorCode.CONFLICT,
+            next_step={
+                'tool': 'get_pending_questions',
+                'args': {'task_id': task_id},
+            },
         )
 
     try:
         mapped = map_answers(raw_answers, questions)
     except UnknownQuestionKey as exc:
-        raise ToolError(str(exc)) from exc
+        raise ToolError(
+            str(exc),
+            next_step={
+                'tool': 'get_pending_questions',
+                'args': {'task_id': task_id},
+            },
+        ) from exc
 
     result = await call_route(
         conversation_route.answer_question,
@@ -543,7 +569,10 @@ async def review_plan(ctx: McpContext, args: dict) -> dict:
     task_id = require(args, 'task_id')
     approve = args.get('approve')
     if not isinstance(approve, bool):
-        raise ToolError('approve (true/false) is required')
+        raise ToolError(
+            'approve (true/false) is required',
+            next_step={'tool': 'get_task', 'args': {'task_id': task_id}},
+        )
     approved = approve
 
     if approved:
@@ -572,7 +601,10 @@ async def review_plan(ctx: McpContext, args: dict) -> dict:
 
     feedback = str(args.get('feedback') or '').strip()
     if not feedback:
-        raise ToolError('feedback is required when rejecting a plan')
+        raise ToolError(
+            'feedback is required when rejecting a plan',
+            next_step={'tool': 'get_task', 'args': {'task_id': task_id}},
+        )
     body: dict[str, Any] = {
         'content': feedback,
         'profile_id': (args.get('profile_id') or callers_default_profile(ctx)),
@@ -669,6 +701,14 @@ async def retry_task(ctx: McpContext, args: dict) -> dict:
 )
 async def delete_task(ctx: McpContext, args: dict) -> dict:
     task_id = require(args, 'task_id')
+    # The ROUTE is idempotent (``{ok: true}`` for a row that is
+    # already gone — the store-delete pattern), which is right for a
+    # person clicking delete twice and a LIE for an agent that typo'd
+    # an id: it would believe it deleted something. The tool answers
+    # not_found for a task that does not exist, with the listing that
+    # names the real ids.
+    if not await ctx.db.get(Task, task_id):
+        raise task_not_found(task_id)
     result = await call_route(
         tasks_route.delete_task, task_id, db=ctx.db, _user=ctx.user
     )

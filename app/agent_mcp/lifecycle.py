@@ -87,6 +87,10 @@ SEND_MESSAGE = 'send_message'
 STOP_TASK = 'stop_task'
 RETRY_TASK = 'retry_task'
 DELETE_TASK = 'delete_task'
+TASK_FILES = 'task_files'
+LIST_TASKS = 'list_tasks'
+LIST_STORES = 'list_stores'
+LIST_SCHEDULES = 'list_schedules'
 UPDATE_SCHEDULE = 'update_schedule'
 RUN_SCHEDULE = 'run_schedule'
 REVIEW_SCHEDULE_PLAN = 'review_schedule_plan'
@@ -253,6 +257,7 @@ def _task_next_actions(
     has_active_descendant: bool = False,
     has_pending_image: bool = False,
     schedule_fired: bool = False,
+    has_files: bool = False,
 ) -> list[str]:
     """The tools that make sense right now, best first.
 
@@ -263,8 +268,14 @@ def _task_next_actions(
     ``planned`` state offers wait_task (it moves on its own) instead
     of review_plan (the plan is already accepted — and rejecting it
     would swap in an auto-approved revision).
+    ``has_files`` resolves the one COMPLETED-task question that had
+    no answer before: whether there is output to fetch. When there
+    is, ``task_files`` leads — half of task-creating runs never
+    fetched the files, because nothing ever pointed at them.
     """
     actions: list[str] = []
+    if status is TaskStatus.COMPLETED and has_files:
+        actions.append(TASK_FILES)
     if has_pending_question:
         # answer_question 409s without one; the companion read is how
         # the caller gets the exact question text to key the answer.
@@ -328,6 +339,7 @@ def task_guidance(
     has_pending_question: bool,
     has_active_descendant: bool = False,
     has_pending_image: bool = False,
+    has_files: bool = False,
 ) -> dict:
     """Meaning + next actions for a task's current status.
 
@@ -345,6 +357,10 @@ def task_guidance(
     task in the tree is ACTIVE), so a parent whose child still runs
     must not be offered ``delete_task``. The tool layer resolves it
     with the route's own query.
+
+    ``has_files`` is the COMPLETED-task flag: the task produced
+    files, so ``task_files`` leads the next actions (the tool layer
+    resolves it with the task-files route's own walk).
 
     Two task shapes re-read a status through their own lens, both
     derived from the row (no extra flags): a PLAN-ONLY task
@@ -381,6 +397,7 @@ def task_guidance(
             has_active_descendant=has_active_descendant,
             has_pending_image=has_pending_image,
             schedule_fired=fired,
+            has_files=has_files,
         ),
     }
 
@@ -559,7 +576,9 @@ def render_status_reference() -> str:
         'under it. `delete_task` is also a property of the SUBTREE:',
         'the route refuses it while any task in the tree is running',
         '("stop them first"), so a parent with a live child is not',
-        'offered it.',
+        'offered it. `task_files` leads the completed row only when',
+        'the task produced files — a completed task with no files',
+        'does not offer it.',
         '',
         '### Task statuses',
         '',
@@ -569,7 +588,13 @@ def render_status_reference() -> str:
     for status in TaskStatus:
         actions = ', '.join(
             _task_next_actions(
-                status, has_pending_question=False, has_plan=True
+                status,
+                has_pending_question=False,
+                has_plan=True,
+                # The completed row shows the with-files shape: the
+                # files exist in the common case, and the note below
+                # says the tool appears only then.
+                has_files=status is TaskStatus.COMPLETED,
             )
         )
         lines.append(

@@ -14,6 +14,7 @@ from app.agent_mcp.files import (
 )
 from app.agent_mcp.registry import schema, tool
 from app.agent_mcp.support import (
+    GUIDE_TROUBLESHOOTING,
     McpContext,
     ToolError,
     call_route,
@@ -117,10 +118,12 @@ async def send_message(ctx: McpContext, args: dict) -> dict:
     content = content.strip()
     raw_attachments = args.get('attachments') or []
     if not isinstance(raw_attachments, list):
-        raise ToolError('attachments must be an array')
+        raise ToolError(
+            'attachments must be an array', guide=GUIDE_TROUBLESHOOTING
+        )
     raw_upload_ids = args.get('attachment_uploads') or []
     if not content and not raw_attachments and not raw_upload_ids:
-        raise ToolError('message is required')
+        raise ToolError('message is required', guide=GUIDE_TROUBLESHOOTING)
     uploads = [decode_upload(item) for item in raw_attachments]
     uploads.extend(consume_upload_files(ctx, raw_upload_ids))
 

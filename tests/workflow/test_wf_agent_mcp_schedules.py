@@ -60,6 +60,20 @@ async def call_tool(client, name, arguments=None):
     return (json.loads(text) if text else {}), False
 
 
+def _error_contract(refused) -> dict:
+    """The parsed error object of a refused call (the one text
+    content is the contract's JSON)."""
+    return json.loads(refused['error'])
+
+
+def _error_message(refused) -> str:
+    return _error_contract(refused)['message']
+
+
+def _error_code(refused) -> str:
+    return _error_contract(refused)['code']
+
+
 async def mcp_schedule(client, schedule_id):
     """One schedule from list_schedules."""
     result, is_error = await call_tool(
@@ -528,11 +542,12 @@ class TestRunSchedule:
             admin_client, 'run_schedule', {'schedule_id': result['id']}
         )
         assert is_error, refused
-        assert refused['error'] == (
+        assert _error_message(refused) == (
             'This schedule runs only an approved plan; its plan is being '
             'written now (plan_status=planning). Approve it once it is '
             'ready.'
         )
+        assert _error_code(refused) == 'conflict'
 
         # Let the planner finish before the test ends — a background
         # task outliving the test corrupts the next one's teardown.
@@ -742,11 +757,12 @@ class TestUpdateSchedule:
             {'schedule_id': schedule_id, 'paused': False},
         )
         assert is_error, refused
-        assert refused['error'] == (
+        assert _error_message(refused) == (
             'This schedule runs only an approved plan, and its plan is '
             'waiting for approval (plan_status=pending_approval). '
             'Approve it first.'
         )
+        assert _error_code(refused) == 'conflict'
 
         await approve_over_mcp(admin_client, schedule_id)
         resumed, is_error = await call_tool(
@@ -811,7 +827,8 @@ class TestDeleteSchedule:
             admin_client, 'delete_schedule', {'schedule_id': schedule_id}
         )
         assert is_error, again
-        assert again['error'] == 'Schedule not found'
+        assert _error_message(again) == 'Schedule not found'
+        assert _error_code(again) == 'not_found'
 
 
 async def _db_task(task_id):

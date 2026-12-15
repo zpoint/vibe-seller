@@ -195,7 +195,10 @@ async def review_schedule_plan(ctx: McpContext, args: dict) -> dict:
     schedule_id = require(args, 'schedule_id')
     approve = args.get('approve')
     if not isinstance(approve, bool):
-        raise ToolError('approve (true/false) is required')
+        raise ToolError(
+            'approve (true/false) is required',
+            next_step={'tool': 'get_attention', 'args': {}},
+        )
     version = args.get('plan_version')
     if approve:
         await call_route(
@@ -214,7 +217,8 @@ async def review_schedule_plan(ctx: McpContext, args: dict) -> dict:
         if not feedback:
             raise ToolError(
                 'feedback is required with approve=false — say what '
-                'should change.'
+                'should change.',
+                next_step={'tool': 'get_attention', 'args': {}},
             )
         await call_route(
             review_route.request_plan_changes,

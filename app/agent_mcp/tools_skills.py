@@ -21,7 +21,9 @@ import re
 from app import skill_fetch
 from app.agent_mcp.registry import schema, tool
 from app.agent_mcp.support import (
+    GUIDE_TROUBLESHOOTING,
     MAX_FILE_CHARS,
+    ErrorCode,
     McpContext,
     ToolError,
     call_route,
@@ -59,7 +61,9 @@ def _skill_dir(slug: str) -> str:
     route, exactly as it does for the UI.
     """
     if not slug or slug.startswith(('.', '/')) or '/' in slug:
-        raise ToolError(f'Invalid skill slug: {slug!r}')
+        raise ToolError(
+            f'Invalid skill slug: {slug!r}', guide=GUIDE_TROUBLESHOOTING
+        )
     return f'.claude/skills/{slug}'
 
 
@@ -67,7 +71,10 @@ def _skill_md_arg(args: dict, action: str) -> str:
     """The full SKILL.md for update / import."""
     skill_md = args.get('skill_md')
     if not isinstance(skill_md, str) or not skill_md.strip():
-        raise ToolError(f'skill_md is required for action={action}')
+        raise ToolError(
+            f'skill_md is required for action={action}',
+            guide=GUIDE_TROUBLESHOOTING,
+        )
     return skill_md
 
 
@@ -85,11 +92,20 @@ def _save_request(args: dict, skill_md: str, replace: bool) -> SkillSaveRequest:
     files_bin = args.get('files_bin') or {}
     executables = args.get('executables') or []
     if not isinstance(files, dict):
-        raise ToolError('files must be an object path -> content')
+        raise ToolError(
+            'files must be an object path -> content',
+            guide=GUIDE_TROUBLESHOOTING,
+        )
     if not isinstance(files_bin, dict):
-        raise ToolError('files_bin must be an object path -> base64')
+        raise ToolError(
+            'files_bin must be an object path -> base64',
+            guide=GUIDE_TROUBLESHOOTING,
+        )
     if not isinstance(executables, list):
-        raise ToolError('executables must be a list of skill file paths')
+        raise ToolError(
+            'executables must be a list of skill file paths',
+            guide=GUIDE_TROUBLESHOOTING,
+        )
     return SkillSaveRequest(
         skill_md=skill_md,
         files=files,
@@ -131,7 +147,8 @@ def _import_slug(args: dict, skill_md: str) -> str:
     if not slug:
         raise ToolError(
             'SKILL.md carries no frontmatter name to derive the '
-            'skill slug from — pass slug explicitly'
+            'skill slug from — pass slug explicitly',
+            guide=GUIDE_TROUBLESHOOTING,
         )
     return slug
 
@@ -142,7 +159,8 @@ def _no_inline_files(args: dict, source: str) -> None:
     if args.get('files') or args.get('files_bin'):
         raise ToolError(
             f'{source} imports the whole archive — do not also send '
-            'files / files_bin'
+            'files / files_bin',
+            guide=GUIDE_TROUBLESHOOTING,
         )
 
 
@@ -152,9 +170,9 @@ def _tool_refusal(exc: Exception, kind: str) -> ToolError:
     TYPE; ``kind`` keeps the door's context in the agent-facing text
     (messages otherwise are decided once in the pipeline)."""
     if isinstance(exc, UploadError):
-        return ToolError(exc.message)
+        return ToolError(exc.message, guide=GUIDE_TROUBLESHOOTING)
     _status, message = describe_refusal(exc)
-    return ToolError(f'{kind} refused: {message}')
+    return ToolError(f'{kind} refused: {message}', guide=GUIDE_TROUBLESHOOTING)
 
 
 async def _import_upload(ctx: McpContext, args: dict, upload_id: str) -> dict:
@@ -342,7 +360,8 @@ async def manage_skill(ctx: McpContext, args: dict) -> dict:
     action = require(args, 'action')
     if action not in _ACTIONS:
         raise ToolError(
-            f'Unknown action {action!r} — accepted: {", ".join(_ACTIONS)}'
+            f'Unknown action {action!r} — accepted: {", ".join(_ACTIONS)}',
+            next_step={'tool': 'manage_skill', 'args': {'action': 'list'}},
         )
 
     if action == 'list':
@@ -383,7 +402,10 @@ async def manage_skill(ctx: McpContext, args: dict) -> dict:
         upload_id = args.get('upload_id')
         url = args.get('url')
         if upload_id and url:
-            raise ToolError('import takes upload_id OR url, not both')
+            raise ToolError(
+                'import takes upload_id OR url, not both',
+                guide=GUIDE_TROUBLESHOOTING,
+            )
         if upload_id:
             return await _import_upload(ctx, args, upload_id)
         if url:
@@ -408,7 +430,11 @@ async def manage_skill(ctx: McpContext, args: dict) -> dict:
         )
         meta = next((s for s in skills if s.get('slug') == slug), None)
         if meta is None:
-            raise ToolError(f'Skill not found: {slug}')
+            raise ToolError(
+                f'Skill not found: {slug}',
+                code=ErrorCode.NOT_FOUND,
+                next_step={'tool': 'manage_skill', 'args': {'action': 'list'}},
+            )
         read = await call_route(
             workspace_route.read_file,
             path=f'{skill_dir}/{_SKILL_MD}',
@@ -447,4 +473,6 @@ async def manage_skill(ctx: McpContext, args: dict) -> dict:
             workspace_route.delete_skill, slug, _user=ctx.user
         )
 
-    raise ToolError(f'Unhandled action {action!r}')  # pragma: no cover
+    raise ToolError(
+        f'Unhandled action {action!r}', guide=GUIDE_TROUBLESHOOTING
+    )  # pragma: no cover

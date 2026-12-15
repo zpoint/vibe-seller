@@ -84,10 +84,11 @@ async def _seed_running_task(db_session, task_id: str):
 
 class TestSeeTheCard:
     async def test_get_returns_the_pending_card(
-        self, admin_client, monkeypatch
+        self, admin_client, monkeypatch, override_async_session
     ):
         monkeypatch.setenv('VISION_FAKE', '1')
         tid = str(uuid.uuid4())
+        await _seed_running_task(override_async_session, tid)
         task_dir = _TASKS_DIR / tid
         queue = event_bus.subscribe()
         try:
@@ -125,11 +126,17 @@ class TestSeeTheCard:
             event_bus.unsubscribe(queue)
             shutil.rmtree(task_dir, ignore_errors=True)
 
-    async def test_get_without_a_card_says_so(self, admin_client):
+    async def test_get_without_a_card_says_so(
+        self, admin_client, override_async_session
+    ):
+        # A real task row with no card parked on it: the tool reads
+        # the row (a made-up id answers not_found, not "no card").
+        tid = str(uuid.uuid4())
+        await _seed_running_task(override_async_session, tid)
         empty, _ = await call_tool(
             admin_client,
             'image_request',
-            {'task_id': str(uuid.uuid4()), 'action': 'get'},
+            {'task_id': tid, 'action': 'get'},
         )
         assert empty['pending'] is False
 
@@ -192,10 +199,11 @@ class TestWaitTaskSurfacesTheGate:
 
 class TestConfirmAndCancel:
     async def test_confirm_with_an_edited_prompt(
-        self, admin_client, monkeypatch
+        self, admin_client, monkeypatch, override_async_session
     ):
         monkeypatch.setenv('VISION_FAKE', '1')
         tid = str(uuid.uuid4())
+        await _seed_running_task(override_async_session, tid)
         task_dir = _TASKS_DIR / tid
         queue = event_bus.subscribe()
         try:
@@ -235,9 +243,12 @@ class TestConfirmAndCancel:
             event_bus.unsubscribe(queue)
             shutil.rmtree(task_dir, ignore_errors=True)
 
-    async def test_cancel_refuses_the_proposal(self, admin_client, monkeypatch):
+    async def test_cancel_refuses_the_proposal(
+        self, admin_client, monkeypatch, override_async_session
+    ):
         monkeypatch.setenv('VISION_FAKE', '1')
         tid = str(uuid.uuid4())
+        await _seed_running_task(override_async_session, tid)
         task_dir = _TASKS_DIR / tid
         queue = event_bus.subscribe()
         try:
@@ -264,11 +275,17 @@ class TestConfirmAndCancel:
             event_bus.unsubscribe(queue)
             shutil.rmtree(task_dir, ignore_errors=True)
 
-    async def test_confirm_without_a_card_is_an_error(self, admin_client):
+    async def test_confirm_without_a_card_is_an_error(
+        self, admin_client, override_async_session
+    ):
+        # A real task with nothing parked: the confirm is a conflict
+        # about the missing card, not a not_found about the task.
+        tid = str(uuid.uuid4())
+        await _seed_running_task(override_async_session, tid)
         _, envelope = await call_tool(
             admin_client,
             'image_request',
-            {'task_id': str(uuid.uuid4()), 'action': 'confirm'},
+            {'task_id': tid, 'action': 'confirm'},
         )
         assert envelope['isError'] is True
         assert 'no pending image request' in (

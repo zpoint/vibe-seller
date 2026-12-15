@@ -13,6 +13,8 @@ from app.agent_mcp.files import (
 )
 from app.agent_mcp.registry import schema, tool
 from app.agent_mcp.support import (
+    GUIDE_TROUBLESHOOTING,
+    ErrorCode,
     McpContext,
     ToolError,
     call_route,
@@ -69,7 +71,7 @@ async def upload_file(ctx: McpContext, args: dict) -> dict:
             str(ctx.request.base_url),
         )
     except attachment_uploads.UploadError as exc:
-        raise ToolError(exc.message) from exc
+        raise ToolError(exc.message, guide=GUIDE_TROUBLESHOOTING) from exc
     return {
         'upload_id': record['upload_id'],
         'put_url': record['put_url'],
@@ -214,12 +216,15 @@ async def create_task(ctx: McpContext, args: dict) -> dict:
         raise ToolError(
             'create_task needs a task instruction: pass description '
             '(what the agent should do) or title, at least one '
-            'non-blank'
+            'non-blank',
+            guide=GUIDE_TROUBLESHOOTING,
         )
     description = description or title
     raw_attachments = args.get('attachments') or []
     if not isinstance(raw_attachments, list):
-        raise ToolError('attachments must be an array')
+        raise ToolError(
+            'attachments must be an array', guide=GUIDE_TROUBLESHOOTING
+        )
     # Mirror the UI's create-with-files flow (frontend
     # submitCreateTask.ts): the task is created DEFERRED, the files
     # land in its workspace, and only then does it start — so the
@@ -285,12 +290,15 @@ async def create_task(ctx: McpContext, args: dict) -> dict:
                 f'Attachments upload/start failed ({exc}) and cleaning '
                 f'up the created task {task.id} failed too — it is '
                 'PENDING and will never start; stop/delete it before '
-                'retrying.'
+                'retrying.',
+                code=ErrorCode.CONFLICT,
+                next_step={'tool': 'stop_task', 'args': {'task_id': task.id}},
             ) from exc
         raise ToolError(
             f'Attachments upload/start failed ({exc}) — the task was '
             'deleted again; nothing half-created was left behind. '
-            'Retry the create.'
+            'Retry the create.',
+            guide=GUIDE_TROUBLESHOOTING,
         ) from exc
     fresh = await ctx.db.get(Task, task.id)
     return {
