@@ -475,7 +475,7 @@ guard (`app/task_delete.py`): the route refuses with 409 while any
 task in the tree is running, so the guidance drops `delete_task` for
 a parent whose child is still live — the query is the route's own.
 The same table is served as `initialize.instructions` and, generated,
-in the packaged skill's `references/flows.md`.
+in the packaged skill's `references/status-reference.md`.
 
 **Profile semantics (mirrors the web UI).** An omitted `profile_id` on
 `create_task` uses the owner's default profile (the route resolves it). On

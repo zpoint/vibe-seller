@@ -9,7 +9,7 @@ Three guards:
    from the SAME named groups in ``app/task_states.py`` /
    ``app/plan_states.py`` that the routes import (cited per test);
    nothing here re-encodes a status list by hand.
-3. **No drift** — ``agent/skills/vibe-seller/references/flows.md``
+3. **No drift** — ``agent/skills/vibe-seller/references/status-reference.md``
    carries exactly what ``render_status_reference()`` produces.
 """
 
@@ -442,7 +442,7 @@ def _flows_section(path: Path) -> str:
     return text[begin:end].strip()
 
 
-def test_flows_md_matches_the_table():
+def test_status_reference_matches_the_table():
     """The skill's status section is the table, byte for byte."""
     section = _flows_section(REPO_ROOT / FLOWS_PATH)
     assert section == render_status_reference().strip()
@@ -494,10 +494,17 @@ def test_wait_task_is_named_only_where_it_waits():
 
 
 def test_served_instructions_name_every_status_and_stay_short():
-    """What ``initialize`` actually serves, not just the renderer."""
-    assert len(INSTRUCTIONS) / 4 < 400, (
-        f'{len(INSTRUCTIONS)} chars ≈ {len(INSTRUCTIONS) // 4} tokens'
-    )
+    """What ``initialize`` actually serves, not just the renderer.
+
+    The ceiling is the self-guiding design's own bound (≤ 2,048
+    characters, head self-contained — PR 2): the instructions now
+    carry the what-this-server-is head on top of the lifecycle, and
+    the old ~400-token budget no longer describes the design.
+    """
+    assert len(INSTRUCTIONS) <= 2048, f'{len(INSTRUCTIONS)} chars'
+    # The first 512 characters stand alone (some clients show only
+    # the head) and name the discovery tool.
+    assert 'get_started' in INSTRUCTIONS[:512]
     for member in TaskStatus:
         assert member.value in INSTRUCTIONS, f'{member} missing'
 
@@ -556,7 +563,7 @@ def test_instructions_carry_both_facts():
 
 
 def test_ready_meaning_survives_into_the_generated_reference():
-    """The generated flows.md table is the manual's copy of the
+    """The generated status-reference table is the manual's copy of the
     meanings — the new wording must be in it, not only in code."""
     reference = render_status_reference()
     assert 'approved by a human' in reference

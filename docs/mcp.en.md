@@ -161,7 +161,7 @@ itself. Also check for a stray trailing slash.
 
 **It answers without creating a task**
 
-It answered from its own knowledge instead of running anything. The Claude
-plugin helps a lot here — it requires the agent to report only what the task
-really produced. You can also say outright “use vibe-seller to create a task
-for this”.
+It answered from its own knowledge instead of running anything. The
+server's connection instructions now steer agents to call `get_started`
+before doing anything, so this is rare; with a client that ignores them,
+saying “use vibe-seller to create a task for this” still works.

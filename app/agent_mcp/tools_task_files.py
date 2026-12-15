@@ -187,7 +187,10 @@ def _workspace_exists(task_id: str) -> bool:
 
 @tool(
     'task_files',
-    'The files a task produced in its workspace. action=list names '
+    'The files a task produced — the OUTCOME of a download or export '
+    'job: after wait_task reports the run finished, list and read '
+    'them here, and report figures only from what you read. '
+    'action=list names '
     'them, each with a short-lived SIGNED download URL; action=read '
     'returns one (text paged inline; an image is SHOWN as an image '
     'content block — a large one as a downscaled preview, with the '

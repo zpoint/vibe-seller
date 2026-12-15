@@ -11,7 +11,7 @@ next — in code, not prose. This module is that table:
 * :func:`render_instructions` — the compact rendering for
   ``initialize.instructions`` (kept under ~400 tokens);
 * :func:`render_status_reference` — the generated status section of
-  ``agent/skills/vibe-seller/references/flows.md``.
+  ``agent/skills/vibe-seller/references/status-reference.md``.
 
 The next-actions are DERIVED from the named groups in
 ``app/task_states.py`` (``STOPPABLE``, ``RETRIABLE``, ``WAKEABLE``,
@@ -539,7 +539,7 @@ def render_instructions() -> str:
 
 FLOWS_MARKER_BEGIN = '<!-- lifecycle:begin -->'
 FLOWS_MARKER_END = '<!-- lifecycle:end -->'
-FLOWS_PATH = Path('agent/skills/vibe-seller/references/flows.md')
+FLOWS_PATH = Path('agent/skills/vibe-seller/references/status-reference.md')
 
 
 def _plan_fires_note(schedule_active: bool, gate_open: bool) -> str:
@@ -549,7 +549,7 @@ def _plan_fires_note(schedule_active: bool, gate_open: bool) -> str:
 
 
 def render_status_reference() -> str:
-    """The generated status section for ``references/flows.md``.
+    """The generated status section for ``status-reference.md``.
 
     Regenerate with ``python -m app.agent_mcp.lifecycle``. A unit
     test compares the file against this rendering, so the skill
@@ -654,7 +654,7 @@ def render_status_reference() -> str:
 
 
 def regenerate_flows_section(repo_root: Path | None = None) -> Path:
-    """Rewrite the generated section of ``flows.md`` in place.
+    """Rewrite the generated section of ``status-reference.md`` in place.
 
     Returns the path written. The content between the markers is
     replaced wholesale; everything outside them is preserved.

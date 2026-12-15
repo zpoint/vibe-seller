@@ -209,7 +209,9 @@ async def get_task(ctx: McpContext, args: dict) -> dict:
 
 @tool(
     'wait_task',
-    'Wait for a task to need you. Returns as soon as the agent asks a '
+    'THE way to follow a running task — the loop is create_task → '
+    'wait_task (call it again on timeout) → task_files. Returns as '
+    'soon as the agent asks a '
     'question, a plan is ready for review, the task finishes '
     '(completed/failed), or it is left waiting — or when the timeout '
     'expires, whichever comes first. Poll with it instead of sleeping: '

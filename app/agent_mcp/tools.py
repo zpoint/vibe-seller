@@ -62,12 +62,16 @@ limit — this file is the assembly point that makes the imports run):
 
 # Importing the tool modules is what registers their tools.
 from app.agent_mcp import (
+    tools_ads,  # noqa: F401
     tools_assistant,  # noqa: F401
     tools_comm,  # noqa: F401
     tools_config,  # noqa: F401
+    tools_guide,  # noqa: F401
+    tools_integrations,  # noqa: F401
     tools_schedule_review,  # noqa: F401
     tools_schedules,  # noqa: F401
     tools_skills,  # noqa: F401
+    tools_start,  # noqa: F401
     tools_stores,  # noqa: F401
     tools_task_create,  # noqa: F401
     tools_task_files,  # noqa: F401
