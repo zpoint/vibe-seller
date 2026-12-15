@@ -271,21 +271,18 @@ async def handle_tool_call(name: str, arguments: dict) -> str:
             path = f'/api/tasks?{qs}' if qs else '/api/tasks'
             result = await call_api('GET', path)
         elif name == 'vibe_seller_create_task':
-            # The tool's own fields. An argument outside them used to
-            # be dropped here and the task ran on its title alone
-            # (observed: an orchestrator sent the child's whole brief
-            # under 'prompt'); refused and named, one round fixes it.
-            unknown = [
-                k
-                for k in arguments
-                if k
-                not in (
-                    'title',
-                    'store_id',
-                    'parent_task_id',
-                    'description',
-                )
-            ]
+            # The tool's own fields, read from the schema it publishes
+            # (never a second hand-written list to drift from it). An
+            # argument outside them used to be dropped here and the
+            # task ran on its title alone (observed: an orchestrator
+            # sent the child's whole brief under 'prompt'); refused
+            # and named, one round fixes it.
+            allowed = next(
+                tool['inputSchema']['properties']
+                for tool in TOOLS
+                if tool['name'] == 'vibe_seller_create_task'
+            )
+            unknown = [k for k in arguments if k not in allowed]
             if unknown:
                 return json.dumps({'error': unknown_task_field(unknown)})
             result = await call_api(

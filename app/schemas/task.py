@@ -22,20 +22,6 @@ _FIELD_HINTS = {
 }
 
 
-def unknown_task_field(unknown: list[str]) -> str:
-    """The refusal an unknown ``POST /api/tasks`` field gets: name the
-    field, and where the thing it probably carried belongs."""
-    first = unknown[0]
-    hint = _FIELD_HINTS.get(first)
-    if hint is None:
-        hint = (
-            "a task's fields are title, description, store_id, "
-            'parent_task_id, platform, country, plan_mode, profile_id, '
-            'schedule_id, defer_start'
-        )
-    return f'unknown field {first!r}; {hint}'
-
-
 class TaskCreate(BaseModel):
     # A task created with its brief under an invented key ("prompt")
     # used to run on its title alone: Pydantic's default drops unknown
@@ -68,6 +54,22 @@ class TaskCreate(BaseModel):
             if unknown:
                 raise ValueError(unknown_task_field(unknown))
         return data
+
+
+def unknown_task_field(unknown: list[str]) -> str:
+    """The refusal an unknown ``POST /api/tasks`` field gets: name the
+    field, and where the thing it probably carried belongs. The
+    fallback lists the schema's own fields — read from the model, so a
+    field added to :class:`TaskCreate` shows up without this text
+    being touched.
+    """
+    first = unknown[0]
+    hint = _FIELD_HINTS.get(first)
+    if hint is None:
+        hint = "a task's fields are " + ', '.join(
+            sorted(TaskCreate.model_fields)
+        )
+    return f'unknown field {first!r}; {hint}'
 
 
 class TaskResponse(BaseModel):
