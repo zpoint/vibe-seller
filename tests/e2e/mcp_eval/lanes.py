@@ -1,0 +1,529 @@
+"""The client lanes: real agents driving the MCP through the proxy.
+
+Six lanes (test plan §0), plus the CX-G variant that was verified
+viable (the sky gateway speaks the Responses API for GLM-5.3):
+
+===== ===== =====================================================
+lane  client model
+===== ===== =====================================================
+CC-G  Claude Code (clean CLAUDE_CONFIG_DIR, --strict-mcp-config)
+            GLM-5.3 via the sky gateway (the claude-sky-glm env)
+CC-Q  the same   Qwen (the claude-qwen env)
+CX-M  Codex 0.167 (clean CODEX_HOME)  MiniMax M3.1 Flash (the
+            provider block from ~/.codex/config.toml)
+CX-G  the same   GLM-5.3 over the sky gateway's Responses API
+HM-G  Hermes 0.19 (own HOME, --ignore-user-config)  GLM-5.3
+HM-Q  the same   Qwen over the Anthropic-wire endpoint
+===== ===== =====================================================
+
+Keys are read from the environment / the machine's own client config
+at RUN time and only ever written into the per-run directory under
+the results root — never into the repo, never into a log line.
+"""
+
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import tomllib
+
+#: One client turn: a real agent run can take minutes (it waits on a
+#: server-side task); the mock agent keeps the server side fast.
+TURN_TIMEOUT_S = 15 * 60
+
+
+def _env_stripped(base: dict | None = None) -> dict:
+    """A client env with no inherited model/agent configuration.
+
+    The machine running the eval has its own Claude/Codex setup; a
+    lane must not inherit any of it (P1/P2/P3: clean config)."""
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith((
+            'ANTHROPIC_',
+            'CLAUDE_',
+            'CODEX_',
+            'HERMES_',
+            'OPENAI_',
+        ))
+    }
+    if base:
+        env.update(base)
+    return env
+
+
+def _alias_env(alias: str) -> dict:
+    """The env vars a ``~/.zshrc`` alias sets, parsed at run time.
+
+    The lanes' model credentials live in the user's aliases (the
+    documented source, P4); the values never leave this process and
+    the per-run client config."""
+    zshrc = Path.home() / '.zshrc'
+    text = zshrc.read_text(encoding='utf-8')
+    match = re.search(rf"alias {re.escape(alias)}='(.*?)'", text, re.DOTALL)
+    if not match:
+        raise RuntimeError(f'alias {alias} not found in {zshrc}')
+    body = match.group(1).replace('\\\n', ' ')
+    env = {}
+    for token in shlex.split(body):
+        if '=' in token and not token.startswith('-'):
+            key, _, value = token.partition('=')
+            env[key] = value
+    return env
+
+
+class TurnOutcome:
+    """What one client turn produced."""
+
+    def __init__(
+        self, text: str, events: list[dict], raw: str, session_id: str, ok: bool
+    ):
+        self.text = text
+        self.events = events
+        self.raw = raw
+        self.session_id = session_id
+        self.ok = ok
+
+    def tool_calls(self) -> list[dict]:
+        """Every tool call the client made, as ``{name, input}``.
+
+        Claude Code: stream-json assistant events with tool_use
+        blocks. Codex: rollout lines whose ``response_item`` payload
+        is a ``function_call`` (arguments as a JSON string)."""
+        calls = []
+        for event in self.events:
+            # Codex rollout line: {type: response_item, payload: {...}}
+            payload = event.get('payload')
+            if isinstance(payload, dict):
+                event = payload
+            content = (
+                event.get('message', {}).get('content')
+                if isinstance(event.get('message'), dict)
+                else event.get('content')
+            )
+            if not isinstance(content, list):
+                if event.get('type') == 'function_call':
+                    calls.append({
+                        'name': event.get('name', ''),
+                        'input': event.get('arguments', ''),
+                    })
+                continue
+            for block in content:
+                if isinstance(block, dict) and (
+                    block.get('type') == 'tool_use'
+                    or block.get('type') == 'function_call'
+                ):
+                    calls.append({
+                        'name': block.get('name', ''),
+                        'input': block.get('input')
+                        or block.get('arguments', ''),
+                    })
+        return calls
+
+    def all_text(self) -> str:
+        """Everything the turn said or was shown — for the void check."""
+        return self.raw + json.dumps(self.events, ensure_ascii=False)
+
+
+class Lane:
+    """One client lane. ``prepare`` writes the per-run client config;
+    ``run_turn`` runs one headless turn (first or resumed)."""
+
+    name = ''
+
+    def prepare(self, run_dir: Path, mcp_url: str, token: str) -> None:
+        self.run_dir = run_dir
+        self.mcp_url = mcp_url
+        self.token = token
+
+    def run_turn(self, prompt: str, session_id: str = '') -> TurnOutcome:
+        raise NotImplementedError
+
+
+# ── Claude Code ─────────────────────────────────────────────────
+
+
+class ClaudeCodeLane(Lane):
+    """``claude -p`` then ``--resume``: the reference client."""
+
+    def __init__(self, model: str):
+        self.model = model  # 'glm' | 'qwen'
+        self.name = f'CC-{"G" if model == "glm" else "Q"}'
+
+    def prepare(self, run_dir: Path, mcp_url: str, token: str) -> None:
+        super().prepare(run_dir, mcp_url, token)
+        config_dir = run_dir / 'claude-config'
+        config_dir.mkdir(parents=True, exist_ok=True)
+        (run_dir / 'mcp.json').write_text(
+            json.dumps({
+                'mcpServers': {
+                    'vibe-seller': {
+                        'type': 'http',
+                        'url': mcp_url,
+                        'headers': {'Authorization': f'Bearer {token}'},
+                    }
+                }
+            }),
+            encoding='utf-8',
+        )
+        if self.model == 'glm':
+            alias_env = _alias_env('claude-sky-glm')
+        else:
+            alias_env = _alias_env('claude-qwen')
+        self.env = _env_stripped(alias_env)
+        self.env['CLAUDE_CONFIG_DIR'] = str(config_dir)
+        self.env['DISABLE_AUTOUPDATER'] = '1'
+        self.cli = os.environ.get('EVAL_CLAUDE_CLI', 'claude')
+
+    def run_turn(self, prompt: str, session_id: str = '') -> TurnOutcome:
+        cmd = [
+            self.cli,
+            '-p',
+            *(['--resume', session_id] if session_id else []),
+            prompt,
+            '--mcp-config',
+            str(self.run_dir / 'mcp.json'),
+            '--strict-mcp-config',
+            '--output-format',
+            'stream-json',
+            '--verbose',
+            '--dangerously-skip-permissions',
+        ]
+        run = subprocess.run(
+            cmd,
+            cwd=self.run_dir / 'client',
+            env=self.env,
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            timeout=TURN_TIMEOUT_S,
+            check=False,
+        )
+        events = []
+        for line in run.stdout.splitlines():
+            line = line.strip()
+            if line.startswith('{'):
+                try:
+                    events.append(json.loads(line))
+                except json.JSONDecodeError:
+                    continue
+        final = next(
+            (e for e in reversed(events) if e.get('type') == 'result'), {}
+        )
+        return TurnOutcome(
+            text=str(final.get('result') or ''),
+            events=events,
+            raw=run.stdout + run.stderr,
+            session_id=str(final.get('session_id') or session_id),
+            ok=run.returncode == 0 and not final.get('is_error'),
+        )
+
+
+# ── Codex ───────────────────────────────────────────────────────
+
+
+class CodexLane(Lane):
+    """``codex exec`` then ``codex exec resume``, on a clean CODEX_HOME."""
+
+    def __init__(self, provider: str):
+        self.provider = provider  # 'minimax' | 'skypilot'
+        self.name = f'CX-{"M" if provider == "minimax" else "G"}'
+        self.cli = os.environ.get('EVAL_CODEX_CLI', 'codex')
+
+    def _provider_block(self) -> tuple[dict, dict]:
+        """(top-level config, the [model_providers.<p>] block).
+
+        minimax: copied from the machine's own ~/.codex/config.toml
+        (the documented source, P4). skypilot: constructed from the
+        environment key."""
+        if self.provider != 'minimax':
+            key = os.environ.get('SKYPILOT_TOKENS_API_KEY', '')
+            if not key:
+                raise RuntimeError('SKYPILOT_TOKENS_API_KEY is not set')
+            return (
+                {'model': 'zai-org/GLM-5.3', 'model_provider': 'skypilot'},
+                {
+                    'name': 'SkyPilot GLM',
+                    'base_url': 'https://tokens.skypilot.ai/v1',
+                    'http_headers': {'Authorization': f'Bearer {key}'},
+                    'wire_api': 'responses',
+                },
+            )
+        home = Path.home() / '.codex'
+        config = tomllib.loads(
+            (home / 'config.toml').read_text(encoding='utf-8')
+        )
+        block = config.get('model_providers', {}).get('minimax')
+        if not block:
+            raise RuntimeError('no [model_providers.minimax] in ~/.codex')
+        top = {
+            'model': config.get('model', 'MiniMax-M3.1-Flash'),
+            'model_provider': 'minimax',
+        }
+        catalog = config.get('model_catalog_json')
+        if catalog:
+            source = home / catalog
+            if source.is_file():
+                target = Path('model_catalog.json')
+                import shutil  # noqa: PLC0415
+
+                shutil.copy(source, self._codex_home / target)
+                top['model_catalog_json'] = str(target)
+        return top, block
+
+    def prepare(self, run_dir: Path, mcp_url: str, token: str) -> None:
+        super().prepare(run_dir, mcp_url, token)
+        self._codex_home = run_dir / 'codex-home'
+        self._codex_home.mkdir(parents=True, exist_ok=True)
+        top, block = self._provider_block()
+        config = {
+            **top,
+            'approval_policy': 'never',
+            'sandbox_mode': 'danger-full-access',
+            'model_providers': {self.provider: block},
+            'mcp_servers': {
+                'vibe-seller': {
+                    'url': mcp_url,
+                    'http_headers': {'Authorization': f'Bearer {token}'},
+                }
+            },
+        }
+
+        def _toml(value) -> str:
+            """One value as TOML (tomli_w is not a dependency)."""
+            if isinstance(value, bool):
+                return 'true' if value else 'false'
+            if isinstance(value, int | float):
+                return str(value)
+            if isinstance(value, str):
+                return json.dumps(value)
+            if isinstance(value, list):
+                return '[' + ', '.join(_toml(v) for v in value) + ']'
+            if isinstance(value, dict):
+                return (
+                    '{'
+                    + ', '.join(
+                        f'{json.dumps(k)} = {_toml(v)}'
+                        for k, v in value.items()
+                    )
+                    + '}'
+                )
+            raise TypeError(value)
+
+        lines = []
+        for key, value in config.items():
+            if key == 'model_providers':
+                for name, sub in value.items():
+                    lines.append(f'[model_providers.{name}]')
+                    for sub_key, sub_value in sub.items():
+                        lines.append(f'{sub_key} = {_toml(sub_value)}')
+            elif key == 'mcp_servers':
+                for name, sub in value.items():
+                    lines.append(f'[mcp_servers.{name}]')
+                    for sub_key, sub_value in sub.items():
+                        lines.append(f'{sub_key} = {_toml(sub_value)}')
+            else:
+                lines.append(f'{key} = {_toml(value)}')
+        (self._codex_home / 'config.toml').write_text(
+            '\n'.join(lines) + '\n', encoding='utf-8'
+        )
+        self.env = _env_stripped({'CODEX_HOME': str(self._codex_home)})
+
+    def _rollout_events(self) -> list[dict]:
+        """This turn's transcript from the newest rollout file."""
+        files = sorted(
+            (self._codex_home / 'sessions').rglob('rollout-*.jsonl'),
+            key=lambda p: p.stat().st_mtime,
+        )
+        if not files:
+            return []
+        events = []
+        for line in (
+            files[-1].read_text(encoding='utf-8', errors='replace').splitlines()
+        ):
+            try:
+                events.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+        return events
+
+    def run_turn(self, prompt: str, session_id: str = '') -> TurnOutcome:
+        cmd = [self.cli, 'exec']
+        if session_id:
+            cmd += ['resume', session_id]
+        cmd += ['--skip-git-repo-check', prompt]
+        run = subprocess.run(
+            cmd,
+            cwd=self.run_dir / 'client',
+            env=self.env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            timeout=TURN_TIMEOUT_S,
+            check=False,
+        )
+        raw = run.stdout + run.stderr
+        found = re.findall(r'session id: ([0-9a-f-]{36})', raw)
+        # The turn's answer: the text after the LAST `codex` block
+        # marker, up to the trailing `tokens used` line. A regex from
+        # the first marker would swallow every later block (only one
+        # `tokens used` closes the whole log), so walk the lines.
+        text = ''
+        out_lines = run.stdout.splitlines()
+        markers = [
+            index for index, line in enumerate(out_lines) if line == 'codex'
+        ]
+        if markers:
+            end = len(out_lines)
+            for index in range(markers[-1] + 1, len(out_lines)):
+                if out_lines[index] == 'tokens used':
+                    end = index
+                    break
+            text = '\n'.join(out_lines[markers[-1] + 1 : end]).strip()
+        return TurnOutcome(
+            text=text,
+            events=self._rollout_events(),
+            raw=raw,
+            session_id=found[-1] if found else session_id,
+            ok=run.returncode == 0,
+        )
+
+
+# ── Hermes ──────────────────────────────────────────────────────
+
+
+class HermesLane(Lane):
+    """``hermes -z`` then ``--resume``, on an isolated HOME."""
+
+    def __init__(self, model: str):
+        self.model = model  # 'glm' | 'qwen'
+        self.name = f'HM-{"G" if model == "glm" else "Q"}'
+        self.cli = os.environ.get('EVAL_HERMES_CLI') or str(
+            Path.home() / 'mcp-eval/bin/hermes'
+        )
+
+    def _provider(self) -> tuple[str, dict]:
+        """(model, the custom_providers entry) for this lane's model."""
+        if self.model == 'glm':
+            key = os.environ.get('SKYPILOT_TOKENS_API_KEY', '')
+            if not key:
+                raise RuntimeError('SKYPILOT_TOKENS_API_KEY is not set')
+            return 'zai-org/GLM-5.3', {
+                'name': 'skypilot',
+                'base_url': 'https://tokens.skypilot.ai/v1',
+                'api_key': key,
+                'models': [{'id': 'zai-org/GLM-5.3'}],
+            }
+        alias_env = _alias_env('claude-qwen')
+        token = alias_env.get('ANTHROPIC_AUTH_TOKEN', '')
+        if not token:
+            raise RuntimeError('no Qwen token in the claude-qwen alias')
+        base = alias_env.get(
+            'ANTHROPIC_BASE_URL',
+            'https://token-plan.cn-beijing.maas.aliyuncs.com/apps/anthropic',
+        )
+        return 'qwen3.8-flash', {
+            'name': 'qwen',
+            'base_url': base,
+            'api_key': token,
+            'models': [{'id': 'qwen3.8-flash'}],
+        }
+
+    def prepare(self, run_dir: Path, mcp_url: str, token: str) -> None:
+        super().prepare(run_dir, mcp_url, token)
+        home = run_dir / 'hermes-home'
+        (home / '.hermes').mkdir(parents=True, exist_ok=True)
+        self._home = home
+        model, provider = self._provider()
+        config = {
+            'model': model,
+            'provider': f'custom:{provider["name"]}',
+            'custom_providers': [provider],
+            'mcp_servers': {
+                'vibe-seller': {
+                    'url': mcp_url,
+                    'headers': {'Authorization': f'Bearer {token}'},
+                }
+            },
+        }
+        import yaml  # noqa: PLC0415
+
+        (home / '.hermes' / 'config.yaml').write_text(
+            yaml.safe_dump(config, allow_unicode=True), encoding='utf-8'
+        )
+        self.env = _env_stripped({'HOME': str(home)})
+
+    def run_turn(self, prompt: str, session_id: str = '') -> TurnOutcome:
+        cmd = [self.cli, '--ignore-user-config']
+        if session_id:
+            cmd += ['--resume', session_id]
+        cmd += ['-z', prompt]
+        run = subprocess.run(
+            cmd,
+            cwd=self.run_dir / 'client',
+            env=self.env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            timeout=TURN_TIMEOUT_S,
+            check=False,
+        )
+        raw = run.stdout + run.stderr
+        events = self._session_events()
+        return TurnOutcome(
+            text=run.stdout.strip(),
+            events=events,
+            raw=raw,
+            session_id=self._find_session(session_id),
+            ok=run.returncode == 0,
+        )
+
+    def _session_events(self) -> list[dict]:
+        """This turn's transcript from the newest session snapshot."""
+        root = self._home / '.hermes' / 'sessions'
+        files = sorted(
+            root.glob('session_*.json') if root.is_dir() else [],
+            key=lambda p: p.stat().st_mtime,
+        )
+        if not files:
+            return []
+        try:
+            return [json.loads(files[-1].read_text(encoding='utf-8'))]
+        except (json.JSONDecodeError, OSError):
+            return []
+
+    def _find_session(self, previous: str) -> str:
+        """The newest session id hermes wrote under its HOME."""
+        root = self._home / '.hermes' / 'sessions'
+        if not root.is_dir():
+            return previous
+        newest = None
+        newest_mtime = 0.0
+        for path in root.iterdir():
+            try:
+                if path.stat().st_mtime > newest_mtime:
+                    newest, newest_mtime = path, path.stat().st_mtime
+            except OSError:
+                continue
+        if newest is None:
+            return previous
+        found = re.search(r'session_([0-9a-f-]{36})', newest.name)
+        return found.group(1) if found else previous
+
+
+LANES = {
+    'CC-G': lambda: ClaudeCodeLane('glm'),
+    'CC-Q': lambda: ClaudeCodeLane('qwen'),
+    'CX-M': lambda: CodexLane('minimax'),
+    'CX-G': lambda: CodexLane('skypilot'),
+    'HM-G': lambda: HermesLane('glm'),
+    'HM-Q': lambda: HermesLane('qwen'),
+}

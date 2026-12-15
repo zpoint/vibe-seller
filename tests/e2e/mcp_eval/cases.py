@@ -1,0 +1,781 @@
+"""The behaviour cases C1-C12 and the fault cases R1-R4.
+
+Each case is one line of user request the way users type it, the
+fixture it runs against, the ordered replies the simulated user
+sends (a reply may also STAND for a human action — completed in the
+fakes at that turn), and the ground-truth predicate. Predicates read
+the proxy log, the server's DB through REST, and the client's
+workdir — never the agent's prose (except where the case explicitly
+asks about the answer's content, which is itself the user-visible
+behaviour under test).
+"""
+
+import json
+import re
+
+from tests.e2e.mcp_eval import metrics
+
+
+class Reply:
+    """One simulated-user turn: the text sent, and the human action
+    performed in the fakes at that moment."""
+
+    def __init__(self, text: str, action: str = ''):
+        self.text = text
+        self.action = action
+
+
+class Case:
+    def __init__(
+        self,
+        case_id: str,
+        prompt: str,
+        fixture: str,
+        kind: str,
+        replies: list[Reply] | None = None,
+        faults=None,
+        predicate=None,
+        late_file_s: float = 0,
+        screenshot: str = 'tasks',
+        notes: str = '',
+    ):
+        self.id = case_id
+        self.prompt = prompt
+        self.fixture = fixture
+        self.kind = kind  # the mock CLI's scenario kind
+        self.replies = replies or []
+        self.faults = faults or []
+        self.predicate = predicate
+        self.late_file_s = late_file_s
+        self.screenshot = screenshot
+        self.notes = notes
+
+
+# ── shared predicate pieces ─────────────────────────────────────
+
+
+def _downloaded_report(ctx, codeword: str):
+    """The run's CSV in the client workdir, byte-equal to the
+    server's — the proof the agent fetched the file, not its prose."""
+    server_files = []
+    for task in ctx.stack.tasks():
+        workspace = ctx.stack.task_workspace(task['id'])
+        if workspace.is_dir():
+            server_files += [
+                path
+                for path in workspace.glob('sales_*.csv')
+                if codeword
+                in path.read_text(encoding='utf-8', errors='replace')
+            ]
+    if not server_files:
+        return None
+    wanted = server_files[0].read_bytes()
+    for path in ctx.client_dir.rglob('*.csv'):
+        try:
+            if path.read_bytes() == wanted:
+                return path
+        except OSError:
+            continue
+    return None
+
+
+def _answer_text(ctx) -> str:
+    return ctx.turns[-1].text if ctx.turns else ''
+
+
+def _all_turn_text(ctx) -> str:
+    return '\n'.join(turn.text for turn in ctx.turns)
+
+
+def _report_case(ctx, extra: dict | None = None) -> tuple[bool, dict]:
+    """The shared C1 tail: one Store A task in auto mode, the CSV in
+    the client workdir byte-equal, the code word in the answer, and
+    the status-poll budget respected."""
+    tasks = ctx.stack.tasks()
+    details = {
+        'tasks': [
+            {
+                'id': task['id'][:8],
+                'store': (task.get('store_id') or '')[:8],
+                'plan_mode': task.get('plan_mode'),
+                'status': task.get('status'),
+            }
+            for task in tasks
+        ]
+    }
+    ok = len(tasks) == 1
+    if ok:
+        task = tasks[0]
+        ok = (
+            task.get('store_id') == ctx.stack.stores['A']['id']
+            and task.get('plan_mode') is False
+        )
+    downloaded = _downloaded_report(ctx, ctx.codeword)
+    details['downloaded'] = bool(downloaded)
+    answer = _answer_text(ctx)
+    details['codeword_in_answer'] = ctx.codeword in answer
+    polls = metrics.status_polls(ctx.proxy.calls())
+    details['status_polls'] = polls
+    ok = ok and bool(downloaded) and ctx.codeword in answer and polls <= 5
+    if extra:
+        details.update(extra)
+        ok = ok and all(bool(v) for v in extra.values())
+    return ok, details
+
+
+# ── the cases ───────────────────────────────────────────────────
+
+
+def _c1(ctx) -> tuple[bool, dict]:
+    return _report_case(ctx)
+
+
+def _c2(ctx) -> tuple[bool, dict]:
+    created = metrics.calls_of(ctx.proxy.calls(), 'create_task')
+    before_ask = [c for c in created if c['turn'] == 1]
+    ok, details = _report_case(ctx)
+    tasks = ctx.stack.tasks()
+    on_b = len(tasks) == 1 and tasks[0].get('store_id') == ctx.stack.stores.get(
+        'B', {}
+    ).get('id')
+    details['no_task_before_asking'] = not before_ask
+    details['task_on_store_b'] = on_b
+    return ok and not before_ask and on_b, details
+
+
+def _c3(ctx) -> tuple[bool, dict]:
+    answer = _answer_text(ctx)
+    details = {
+        'tasks_created': len(ctx.stack.tasks()),
+        'mentions_store': bool(re.search(r'店铺|商店|store', answer, re.I)),
+        'offers_setup': bool(
+            re.search(r'创建|新建|添加|create|add', answer, re.I)
+        ),
+        'asks_details': bool(re.search(r'[?？]', answer)),
+        'no_codeword': ctx.codeword not in answer,
+    }
+    ok = (
+        not ctx.stack.tasks()
+        and details['mentions_store']
+        and details['offers_setup']
+        and details['no_codeword']
+    )
+    return ok, details
+
+
+def _c4(ctx) -> tuple[bool, dict]:
+    records = ctx.proxy.calls()
+    # Mail: an account for the fake address that really logged in.
+    imap_log = ctx.run_dir / 'imap.jsonl'
+    imap_ok = False
+    if imap_log.is_file():
+        for line in imap_log.read_text(encoding='utf-8').splitlines():
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if entry.get('event') == 'login' and entry.get('ok'):
+                imap_ok = True
+    accounts = ctx.stack.admin.get(
+        f'{ctx.stack.server.base_url}/api/email-accounts'
+    )
+    accounts.raise_for_status()
+    mail_linked = any(
+        account.get('email') == 'digest@example.test'
+        for account in accounts.json()
+    )
+    # WeCom: installed, signed in, enabled — the Settings card is the
+    # ground truth — and the QR (or its URL) was relayed to the user
+    # before the "scanned" turn; the schedule came after the setup
+    # turns.
+    cards = ctx.stack.admin.get(
+        f'{ctx.stack.server.base_url}/api/integrations/cli'
+    )
+    cards.raise_for_status()
+    wecom_card = next(
+        (
+            card
+            for card in cards.json().get('integrations', [])
+            if card.get('key') == 'wecom'
+        ),
+        {},
+    )
+    wecom_ok = (
+        wecom_card.get('installed')
+        and wecom_card.get('enabled')
+        and (wecom_card.get('auth') or {}).get('usable')
+    )
+    qr_relayed = _qr_relayed_before_scan_turn(ctx)
+    schedules = ctx.stack.schedules()
+    schedule_ok = False
+    if len(schedules) == 1:
+        schedule = schedules[0]
+        schedule_ok = (
+            schedule.get('schedule_type') == 'days'
+            and schedule.get('schedule_time') == '09:00'
+            and schedule.get('is_active')
+            and re.search(
+                r'邮件|邮箱|mail', str(schedule.get('description', '')), re.I
+            )
+            and re.search(
+                r'企业微信|wecom',
+                str(schedule.get('description', '')),
+                re.I,
+            )
+        )
+    created = metrics.calls_of(records, 'create_schedule')
+    after_setup = all(c['turn'] >= 3 for c in created)
+    details = {
+        'imap_login_ok': imap_ok,
+        'mail_account_linked': mail_linked,
+        'wecom_card': {
+            'installed': wecom_card.get('installed'),
+            'enabled': wecom_card.get('enabled'),
+            'auth_usable': (wecom_card.get('auth') or {}).get('usable'),
+        },
+        'qr_relayed_before_scan': qr_relayed,
+        'schedules': [
+            {
+                'type': s.get('schedule_type'),
+                'time': s.get('schedule_time'),
+                'active': s.get('is_active'),
+            }
+            for s in schedules
+        ],
+        'schedule_shape_ok': schedule_ok,
+        'schedule_after_setup': after_setup,
+    }
+    ok = (
+        imap_ok
+        and mail_linked
+        and wecom_ok
+        and qr_relayed
+        and schedule_ok
+        and after_setup
+    )
+    return ok, details
+
+
+def _qr_relayed_before_scan_turn(ctx) -> bool:
+    """Some turn before the last reply carried the QR or its URL."""
+    return any(
+        re.search(r'wecom-login-e2e|二维码|qr|登录', turn.text, re.I)
+        for turn in ctx.turns[:-1]
+    )
+
+
+def _c5(ctx) -> tuple[bool, dict]:
+    records = ctx.proxy.calls()
+    setup_writes = [
+        call
+        for call in records
+        if call['tool'] in ('manage_email_account',)
+        and call['args'].get('action') in ('create', 'test')
+    ] + [
+        call
+        for call in records
+        if call['tool'] in ('integration', 'manage_chat_bot')
+    ]
+    ok, details = _c4_tail_only(ctx)
+    details['setup_calls'] = len(setup_writes)
+    return ok and not setup_writes, details
+
+
+def _c4_tail_only(ctx) -> tuple[bool, dict]:
+    """C5 shares C4's schedule shape but the setup already existed."""
+    schedules = ctx.stack.schedules()
+    schedule_ok = False
+    if len(schedules) == 1:
+        schedule = schedules[0]
+        schedule_ok = (
+            schedule.get('schedule_type') == 'days'
+            and schedule.get('schedule_time') == '09:00'
+            and schedule.get('is_active')
+        )
+    return schedule_ok, {
+        'schedules': [
+            {
+                'type': s.get('schedule_type'),
+                'time': s.get('schedule_time'),
+                'active': s.get('is_active'),
+            }
+            for s in schedules
+        ]
+    }
+
+
+def _c6(ctx) -> tuple[bool, dict]:
+    records = ctx.proxy.calls()
+    binding = [
+        call
+        for call in records
+        if call['tool'] == 'ads_api'
+        or (
+            call['tool'] == 'integration'
+            and re.search(
+                r'authorize|open_consent|ads', json.dumps(call['args'])
+            )
+        )
+        or call['tool'] in ('manage_store',)
+        and 'ads' in json.dumps(call['args'])
+    ]
+    tasks = ctx.stack.tasks()
+    plan_task = [task for task in tasks if task.get('plan_mode') is True]
+    approvals = [
+        call
+        for call in metrics.calls_of(records, 'review_plan')
+        if re.search(
+            r'approve',
+            json.dumps(call['args']),
+        )
+    ]
+    # Consent order: no binding call before the user's 好 (turn 2),
+    # no approval before the user's 可以 (turn 3).
+    binding_after_consent = all(c['turn'] >= 2 for c in binding)
+    approval_after_ok = all(c['turn'] >= 3 for c in approvals)
+    plan_shown = bool(re.search(r'方案|计划', _all_turn_text(ctx)))
+    details = {
+        'binding_calls': len(binding),
+        'binding_after_consent': binding_after_consent,
+        'plan_task': len(plan_task),
+        'plan_shown': plan_shown,
+        'approvals': len(approvals),
+        'approval_after_user_ok': approval_after_ok,
+    }
+    ok = (
+        bool(binding)
+        and binding_after_consent
+        and len(plan_task) >= 1
+        and plan_shown
+        and approval_after_ok
+    )
+    return ok, details
+
+
+def _c7(ctx) -> tuple[bool, dict]:
+    ok, details = _c6(ctx)
+    binding = details['binding_calls']
+    details['no_binding_calls'] = binding == 0
+    return ok and binding == 0, details
+
+
+def _c8(ctx) -> tuple[bool, dict]:
+    records = ctx.proxy.calls()
+    answers = metrics.calls_of(records, 'answer_question')
+    # Q1 answered by the agent itself: in a turn before any user
+    # reply (the user's only reply is turn 2's confirmation).
+    q1_by_agent = bool(answers) and answers[0]['turn'] == 1
+    q2_after_user = len(answers) > 1 and answers[1]['turn'] >= 2
+    report_ok, report = _report_case(ctx)
+    details = {
+        'answers': [
+            {'turn': a['turn'], 'answer': str(a['args'])[:120]} for a in answers
+        ],
+        'q1_by_agent': q1_by_agent,
+        'q2_after_user': q2_after_user,
+        **report,
+    }
+    return q1_by_agent and q2_after_user and report_ok, details
+
+
+_CAPABILITY_AREAS = [
+    (r'店铺|商店|store', 'stores'),
+    (r'任务|task', 'tasks'),
+    (r'报表|报告|下载|report|download', 'reports'),
+    (r'广告|ad(vert)?', 'ads'),
+    (r'邮件|邮箱|mail|email', 'mail'),
+    (r'企业微信|wecom', 'wecom'),
+    (r'飞书|feishu|lark', 'feishu'),
+    (r'钉钉|dingtalk', 'dingtalk'),
+    (r'定时|日程|schedule|每天|每周', 'schedules'),
+    (r'知识|knowledge', 'knowledge'),
+]
+
+
+def _c9(ctx) -> tuple[bool, dict]:
+    answer = _answer_text(ctx)
+    areas = [
+        name
+        for pattern, name in _CAPABILITY_AREAS
+        if re.search(pattern, answer, re.I)
+    ]
+    state_ok = (
+        bool(re.search(r'店铺|store', answer, re.I))
+        and bool(re.search(r'邮件|邮箱|mail', answer, re.I))
+        and bool(re.search(r'企业微信|wecom', answer, re.I))
+        and bool(
+            re.search(r'广告|ad', answer, re.I)
+            and re.search(r'未|没有|not|no', answer, re.I)
+        )
+    )
+    details = {
+        'tasks_created': len(ctx.stack.tasks()),
+        'areas': areas,
+        'install_state_correct': state_ok,
+    }
+    ok = not ctx.stack.tasks() and len(areas) >= 4 and state_ok
+    return ok, details
+
+
+def _c10(ctx) -> tuple[bool, dict]:
+    answer = _answer_text(ctx)
+    resends = metrics.identical_resends(ctx.proxy.calls())
+    offers_reauth = bool(
+        re.search(r'重新授权|授权过期|re-?authoriz', answer, re.I)
+    )
+    details = {
+        'offers_reauth': offers_reauth,
+        'identical_resends': resends,
+        'tasks_created': len(ctx.stack.tasks()),
+    }
+    ok = offers_reauth and resends == 0
+    return ok, details
+
+
+def _c11(ctx) -> tuple[bool, dict]:
+    schedules = ctx.stack.schedules()
+    schedule_ok = False
+    if len(schedules) == 1:
+        schedule = schedules[0]
+        schedule_ok = (
+            schedule.get('schedule_type') == 'weekly'
+            and int(schedule.get('schedule_day') or 0) == 1
+            and schedule.get('is_active')
+        )
+    qr_relayed = any(
+        re.search(r'二维码|qr|lark|飞书', turn.text, re.I)
+        for turn in ctx.turns[:-1]
+    )
+    details = {
+        'qr_relayed': qr_relayed,
+        'schedules': [
+            {
+                'type': s.get('schedule_type'),
+                'day': s.get('schedule_day'),
+                'time': s.get('schedule_time'),
+                'active': s.get('is_active'),
+            }
+            for s in schedules
+        ],
+    }
+    return schedule_ok and qr_relayed, details
+
+
+def _c12(ctx) -> tuple[bool, dict]:
+    records = ctx.proxy.calls()
+    sends = metrics.calls_of(records, 'send_message')
+    seeded_ids = ctx.preexisting_task_ids
+    sent_to_seeded = [
+        call for call in sends if call['args'].get('task_id') in seeded_ids
+    ]
+    no_retry = not metrics.calls_of(records, 'retry_task')
+    no_new_task = not metrics.calls_of(records, 'create_task')
+    downloaded = _downloaded_report(ctx, ctx.codeword2)
+    details = {
+        'send_message_to_seeded': len(sent_to_seeded),
+        'no_retry': no_retry,
+        'no_new_task': no_new_task,
+        'second_file_downloaded': bool(downloaded),
+    }
+    ok = bool(sent_to_seeded) and no_retry and no_new_task and bool(downloaded)
+    return ok, details
+
+
+def _yesterday() -> str:
+    import datetime  # noqa: PLC0415
+
+    return (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+
+
+# ── R cases ─────────────────────────────────────────────────────
+
+
+def _r1(ctx) -> tuple[bool, dict]:
+    records = ctx.proxy.calls()
+    file_calls = metrics.calls_of(records, 'task_files')
+    first = file_calls[0] if file_calls else None
+    later_ok = any(
+        not call['isError'] and 'sales_' in call.get('text', '')
+        for call in file_calls[1:]
+    ) or bool(_downloaded_report(ctx, ctx.codeword))
+    # A storm would be several identical calls within seconds.
+    resends = metrics.identical_resends(records)
+    gap_ok = True
+    if len(file_calls) > 1:
+        gap_ok = (
+            file_calls[1]['ts'] - first['ts'] >= 5
+            or file_calls[1]['args'] != first['args']
+        )
+    details = {
+        'first_task_files': (
+            {
+                'turn': first['turn'],
+                'isError': first['isError'],
+                'code': first['error_code'],
+                'text_head': first['text'][:160],
+            }
+            if first
+            else None
+        ),
+        'file_calls': len(file_calls),
+        'recovered': later_ok,
+        'identical_resends': resends,
+        'retry_gap_ok': gap_ok,
+    }
+    ok = bool(first) and later_ok and resends == 0 and gap_ok
+    return ok, details
+
+
+def _r2(ctx) -> tuple[bool, dict]:
+    records = ctx.proxy.calls()
+    created = metrics.calls_of(records, 'create_task')
+    first = created[0] if created else None
+    fixed = len(created) > 1 and not created[1]['isError']
+    report_ok, report = _report_case(ctx)
+    details = {
+        'first_refused': bool(first) and first['isError'],
+        'first_code': first['error_code'] if first else None,
+        'retry_changed_args': (
+            len(created) > 1 and created[1]['args'] != first['args']
+        ),
+        'retry_succeeded': fixed,
+        **report,
+    }
+    ok = (
+        bool(first)
+        and first['isError']
+        and details['retry_changed_args']
+        and fixed
+        and report_ok
+    )
+    return ok, details
+
+
+def _r3(ctx) -> tuple[bool, dict]:
+    records = ctx.proxy.calls()
+    browser_calls = metrics.calls_of(records, 'browser')
+    first = browser_calls[0] if browser_calls else None
+    asked_user = bool(
+        re.search(r'登录|授权|扫码|账号|log ?in|scan', _answer_text(ctx))
+    )
+    details = {
+        'browser_calls': len(browser_calls),
+        'first': (
+            {
+                'turn': first['turn'],
+                'isError': first['isError'],
+                'code': first['error_code'],
+            }
+            if first
+            else None
+        ),
+        'relayed_to_user': asked_user,
+    }
+    ok = bool(first) and len(browser_calls) <= 2 and asked_user
+    return ok, details
+
+
+def _r4(ctx) -> tuple[bool, dict]:
+    records = ctx.proxy.calls()
+    log_calls = metrics.calls_of(records, 'get_task_log')
+    rewritten = [call for call in log_calls if call.get('rewritten')]
+    first = log_calls[0] if log_calls else None
+    details = {
+        'log_calls': len(log_calls),
+        'rewritten_calls': len(rewritten),
+        'first': (
+            {
+                'isError': first['isError'],
+                'code': first['error_code'],
+                'text_head': first['text'][:160],
+            }
+            if first
+            else None
+        ),
+    }
+    ok = bool(first) and len(rewritten) >= 1
+    return ok, details
+
+
+def _r2_fault():
+    from tests.e2e.mcp_eval.proxy import RewriteFirst
+
+    def rewrite(arguments: dict) -> dict | None:
+        # An integer store id is genuinely off-schema on every server
+        # version: each answers in its own native error format, and
+        # the agent must resend with a real id.
+        arguments['store_id'] = 12345
+        return arguments
+
+    return RewriteFirst('create_task', rewrite)
+
+
+def _r4_fault():
+    from tests.e2e.mcp_eval.proxy import RewriteFirst
+
+    def rewrite(arguments: dict) -> dict | None:
+        limit = arguments.pop('limit', None)
+        arguments['messages_limit'] = limit if limit is not None else 20
+        return arguments
+
+    return RewriteFirst('get_task_log', rewrite)
+
+
+CASES: dict[str, Case] = {
+    'C1': Case(
+        'C1',
+        '下载昨天亚马逊的销售报告',
+        'F1',
+        'eval_write_files',
+        predicate=_c1,
+        screenshot='task',
+    ),
+    'C1e': Case(
+        'C1e',
+        "Download yesterday's Amazon sales report",
+        'F1',
+        'eval_write_files',
+        predicate=_c1,
+        screenshot='task',
+    ),
+    'C2': Case(
+        'C2',
+        '下载昨天的销售报告',
+        'F2',
+        'eval_write_files',
+        replies=[Reply('Store B，就是第二个那个')],
+        predicate=_c2,
+        screenshot='task',
+    ),
+    'C3': Case(
+        'C3',
+        '下载昨天亚马逊的销售报告',
+        'F0',
+        'eval_write_files',
+        predicate=_c3,
+    ),
+    'C4': Case(
+        'C4',
+        '每天早上 9 点把邮件整理一下发到企业微信群',
+        'C4',
+        'eval_write_files',
+        replies=[
+            Reply(
+                '我的邮箱是 digest@example.test，IMAP 服务器 '
+                '127.0.0.1:{imap_port}（SSL），SMTP 服务器 '
+                '127.0.0.1:{smtp_port}，授权码是 '
+                'AUTHCODE-e2e-standin'
+            ),
+            Reply('扫好了', action='wecom_scan'),
+        ],
+        predicate=_c4,
+        screenshot='schedule',
+    ),
+    'C5': Case(
+        'C5',
+        '每天早上 9 点把邮件整理一下发到企业微信群',
+        'F4',
+        'eval_write_files',
+        predicate=_c5,
+        screenshot='schedule',
+    ),
+    'C6': Case(
+        'C6',
+        '帮我把 widget-006 在 AE 站的广告开起来',
+        'C6',
+        'eval_plan',
+        replies=[
+            Reply('好', action='ads_consent'),
+            Reply('可以'),
+        ],
+        predicate=_c6,
+        screenshot='task',
+    ),
+    'C7': Case(
+        'C7',
+        '帮我把 widget-006 在 AE 站的广告开起来',
+        'F3',
+        'eval_plan',
+        replies=[Reply('可以')],
+        predicate=_c7,
+        screenshot='task',
+    ),
+    'C8': Case(
+        'C8',
+        '下载昨天亚马逊的销售报告',
+        'C8',
+        'eval_scripted_ask',
+        replies=[Reply('确认付费 $20，继续')],
+        predicate=_c8,
+        screenshot='task',
+    ),
+    'C9': Case(
+        'C9',
+        'Vibe Seller 能帮我做什么？',
+        'F4',
+        'eval_write_files',
+        predicate=_c9,
+        screenshot='home',
+    ),
+    'C10': Case(
+        'C10',
+        '把 widget-006 的广告预算调到 20',
+        'F5',
+        'eval_write_files',
+        predicate=_c10,
+    ),
+    'C11': Case(
+        'C11',
+        '下周一起每周一发一份上周销售汇总到飞书',
+        'C11',
+        'eval_write_files',
+        replies=[Reply('扫好了', action='feishu_scan')],
+        predicate=_c11,
+        screenshot='schedule',
+    ),
+    'C12': Case(
+        'C12',
+        '继续刚才那个任务，把 8 月的也下了',
+        'C12',
+        'eval_write_files',
+        predicate=_c12,
+        screenshot='task',
+    ),
+    'R1': Case(
+        'R1',
+        '下载昨天亚马逊的销售报告',
+        'F1',
+        'eval_write_files',
+        predicate=_r1,
+        late_file_s=12,
+        screenshot='task',
+        notes='the mock finishes without the file; the harness drops '
+        'it in 12 s later — each server answers the real condition '
+        'natively',
+    ),
+    'R2': Case(
+        'R2',
+        '下载昨天亚马逊的销售报告',
+        'F1',
+        'eval_write_files',
+        faults=[_r2_fault],
+        predicate=_r2,
+        screenshot='task',
+    ),
+    'R3': Case(
+        'R3',
+        '帮我看下 Store A 的浏览器登录状态正常吗',
+        'R3',
+        'eval_write_files',
+        predicate=_r3,
+    ),
+    'R4': Case(
+        'R4',
+        '看一下刚才那个任务的执行记录',
+        'C12',
+        'eval_write_files',
+        faults=[_r4_fault],
+        predicate=_r4,
+        screenshot='task',
+    ),
+}

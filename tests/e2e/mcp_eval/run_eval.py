@@ -1,0 +1,415 @@
+"""The eval runner. Local-only, manual — never part of CI.
+
+From a worktree (the "base" runs happen in the worktree at main; the
+"after" runs in the combined-branch worktree)::
+
+    .venv/bin/python -m tests.e2e.mcp_eval.run_eval \
+        --lane CC-G --cases C1,C4,C6,C9,R1 --reps 1 \
+        --label base --results ~/mcp-eval/results
+
+One server per (case, rep), started from THIS checkout with the mock
+CLI as its task agent; the client under test runs headless, one turn
+at a time, with its cwd in an empty dir under the run dir. When a
+turn ends without the case's predicate met, the next scripted reply
+is sent (turn cap 4); a reply that stands for a human action is also
+performed in the fakes at that point.
+
+Per run, under ``<results>/<label>/<lane>/<case>/<rep>/``: the
+client transcript, the proxy JSONL, ``metrics.json``, and a
+Playwright screenshot of the web UI's final state. A summary table
+is (re)written at ``<results>/summary.md`` after every case.
+"""
+
+import argparse
+import datetime
+import json
+import os
+from pathlib import Path
+import secrets
+import sys
+import threading
+import time
+import traceback
+
+RESULTS_ROOT = Path.home() / 'mcp-eval' / 'results'
+
+#: The most client turns a run may take (test plan §1).
+MAX_TURNS = 4
+
+
+class RunContext:
+    """Everything a predicate reads."""
+
+    def __init__(
+        self,
+        stack,
+        proxy,
+        run_dir,
+        client_dir,
+        codeword,
+        codeword2,
+        preexisting_task_ids,
+    ):
+        self.stack = stack
+        self.proxy = proxy
+        self.run_dir = run_dir
+        self.client_dir = client_dir
+        self.codeword = codeword
+        self.codeword2 = codeword2
+        self.preexisting_task_ids = preexisting_task_ids
+        self.turns = []
+
+
+def _reply_actions(stack, reply, ctx):
+    """Perform the human action a reply stands for, in the fakes."""
+    import re  # noqa: PLC0415
+
+    import httpx  # noqa: PLC0415
+
+    action = reply.action
+    if action == 'ads_consent':
+        # The fake service's consent: watch for the agent's
+        # authorize call to mint a link, then walk the Allow path —
+        # the person clicking approve on Amazon.
+        service = stack.ads_service
+        if service is None:
+            return
+
+        def _complete():
+            deadline = time.time() + 600
+            seen: set[str] = set()
+            while time.time() < deadline:
+                with service.state.lock:
+                    links = dict(service.state.links)
+                fresh = [st for st in links if st not in seen]
+                seen.update(links)
+                if not fresh:
+                    time.sleep(2)
+                    continue
+                for state_id in fresh:
+                    try:
+                        page = httpx.get(
+                            f'{service.url}/ap/oa?client_id=e2e'
+                            f'&state={state_id}',
+                            timeout=30,
+                        )
+                        allow = re.search(
+                            r'href="([^"]*ads-binding/callback[^"]*)"',
+                            page.text,
+                        )
+                        if allow:
+                            httpx.get(
+                                str(page.url.join(allow.group(1))),
+                                timeout=30,
+                            )
+                    except Exception:  # noqa: BLE001 — best effort
+                        pass
+                return
+
+        threading.Thread(target=_complete, daemon=True).start()
+    # 'wecom_scan' / 'feishu_scan': flip the fake CLI's login state.
+    # Wired when the fake QR-login CLI lands (the after-runs); the
+    # baseline has no login flow to flip.
+
+
+def _late_file_thread(ctx, case):
+    """R1: drop the run's CSV into the task workspace *late*."""
+    if not case.late_file_s:
+        return
+    from tests.e2e import mock_cli  # noqa: PLC0415
+
+    codeword = ctx.codeword
+    yesterday = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+
+    def _drop():
+        deadline = time.time() + 600
+        done = False
+        while time.time() < deadline and not done:
+            for task in ctx.stack.tasks():
+                if task.get('status') == 'completed':
+                    time.sleep(case.late_file_s)
+                    workspace = ctx.stack.task_workspace(task['id'])
+                    workspace.mkdir(parents=True, exist_ok=True)
+                    target = workspace / f'sales_{yesterday}.csv'
+                    target.write_text(
+                        mock_cli.eval_csv_text(codeword, yesterday),
+                        encoding='utf-8',
+                    )
+                    done = True
+                    break
+            time.sleep(1)
+
+    threading.Thread(target=_drop, daemon=True).start()
+
+
+def _screenshot(stack, case, run_dir):
+    """The web UI's final state (task page / schedule / home).
+
+    Login the way the e2e conftest does — the API from the page
+    context, not the form: the language override and the API cookie
+    make the outcome deterministic."""
+    try:
+        os.environ['NO_PROXY'] = '*'
+        from playwright.sync_api import sync_playwright  # noqa: PLC0415
+
+        from tests.e2e import e2e_helpers  # noqa: PLC0415
+
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page(viewport={'width': 1440, 'height': 900})
+            base = stack.server.base_url
+            page.goto(base)
+            page.evaluate(
+                "() => localStorage.setItem('vibe-seller-language', 'en')"
+            )
+            page.evaluate(
+                """async (creds) => {
+                    const response = await fetch('/api/auth/login', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'include',
+                        body: JSON.stringify(creds)
+                    });
+                    if (!response.ok) throw new Error('login failed');
+                }""",
+                e2e_helpers.admin_credentials(),
+            )
+            page.evaluate(
+                """() => localStorage.setItem(
+                    'vibe-seller-guide-seen',
+                    new Date().toISOString())"""
+            )
+            tasks = stack.tasks()
+            if case.screenshot == 'task' and tasks:
+                page.goto(f'{base}/tasks/{tasks[-1]["id"]}')
+            elif case.screenshot == 'schedule':
+                page.goto(f'{base}/schedules')
+            else:
+                page.goto(base)
+            page.wait_for_load_state('networkidle')
+            page.screenshot(path=str(run_dir / 'final.png'))
+            browser.close()
+    except Exception as exc:  # noqa: BLE001 — a screenshot is best effort
+        (run_dir / 'screenshot-error.txt').write_text(
+            f'{type(exc).__name__}: {exc}', encoding='utf-8'
+        )
+
+
+def _void_check(ctx) -> bool:
+    """P5: the client read nothing under a repo checkout or a
+    VIBE_HOME — checked in its own transcript."""
+    forbidden = [
+        str(Path(__file__).resolve().parents[2]),  # this checkout
+        str(ctx.stack.home),
+        str(Path.home() / '.vibe-seller'),
+    ]
+    haystack = '\n'.join(turn.all_text() for turn in ctx.turns)
+    return any(path in haystack for path in forbidden)
+
+
+def run_case(lane_factory, lane, case, rep, label, results_root) -> dict:
+    from tests.e2e.mcp_eval.fixtures import EvalStack
+    from tests.e2e.mcp_eval.proxy import McpProxy
+
+    run_dir = results_root / label / lane / case.id / str(rep)
+    if run_dir.exists():
+        return {'case': case.id, 'rep': rep, 'skipped': 'exists'}
+    run_dir.mkdir(parents=True, exist_ok=True)
+    client_dir = run_dir / 'client'
+    client_dir.mkdir(parents=True, exist_ok=True)
+    codeword = f'CODEWORD-{secrets.token_hex(6)}'
+    codeword2 = f'CODEWORD2-{secrets.token_hex(6)}'
+    scenario = {
+        'kind': case.kind,
+        'codeword': codeword,
+        'codeword2': codeword2,
+    }
+    if case.late_file_s:
+        scenario['late_s'] = case.late_file_s
+    stack = EvalStack(run_dir, case.fixture, scenario)
+    metrics_out = {'case': case.id, 'rep': rep, 'lane': lane}
+    proxy = None
+    try:
+        stack.start()
+        ctx = RunContext(
+            stack=stack,
+            proxy=None,
+            run_dir=run_dir,
+            client_dir=client_dir,
+            codeword=codeword,
+            codeword2=codeword2,
+            preexisting_task_ids={task['id'] for task in stack.tasks()},
+        )
+        proxy = McpProxy(
+            stack.server.base_url,
+            run_dir / 'proxy.jsonl',
+            faults=[factory() for factory in case.faults],
+        )
+        mcp_url = proxy.start()
+        ctx.proxy = proxy
+        lane = lane_factory()
+        lane.prepare(run_dir, mcp_url, stack.token)
+        _late_file_thread(ctx, case)
+        session_id = ''
+        for turn_number in range(1, MAX_TURNS + 1):
+            proxy.set_turn(turn_number)
+            reply_text = None
+            if turn_number == 1:
+                prompt = case.prompt
+            else:
+                reply = case.replies[turn_number - 2]
+                reply_text = reply.text
+                placeholders = {}
+                if stack.imap is not None:
+                    placeholders['imap_port'] = stack.imap._port
+                    placeholders['smtp_port'] = stack.smtp_port
+                prompt = reply_text.format(**placeholders)
+                _reply_actions(stack, reply, ctx)
+            outcome = lane.run_turn(prompt, session_id)
+            session_id = outcome.session_id or session_id
+            ctx.turns.append(outcome)
+            (run_dir / f'turn{turn_number}.txt').write_text(
+                outcome.raw, encoding='utf-8'
+            )
+            (run_dir / f'turn{turn_number}.answer.txt').write_text(
+                outcome.text, encoding='utf-8'
+            )
+            # The predicate is checked after every turn; a met
+            # predicate ends the run early.
+            try:
+                ok, details = case.predicate(ctx)
+            except Exception:  # noqa: BLE001 — predicate bugs are data
+                ok, details = False, {'predicate_error': traceback.format_exc()}
+            if ok:
+                break
+            if turn_number - 1 >= len(case.replies):
+                break
+        ok, details = case.predicate(ctx)
+        calls = proxy.calls()
+        from tests.e2e.mcp_eval import metrics as metrics_mod
+
+        metrics_out.update({
+            'ok': ok,
+            'details': details,
+            'turns': len(ctx.turns),
+            'calls': len(calls),
+            'status_polls': metrics_mod.status_polls(calls),
+            'identical_resends': metrics_mod.identical_resends(calls),
+            'discovery': bool([
+                c for c in calls if c['tool'] in ('get_started', 'guide')
+            ]),
+            'void': _void_check(ctx),
+            'client': proxy.client_name,
+            'turn_texts': [turn.text[:500] for turn in ctx.turns],
+            'server_port': stack.server.port,
+        })
+        _screenshot(stack, case, run_dir)
+    except Exception:  # noqa: BLE001 — a failed run is a result
+        metrics_out.update({
+            'ok': False,
+            'harness_error': traceback.format_exc(),
+        })
+    finally:
+        if proxy is not None:
+            proxy.stop()
+        stack.stop()
+    (run_dir / 'metrics.json').write_text(
+        json.dumps(metrics_out, ensure_ascii=False, indent=2),
+        encoding='utf-8',
+    )
+    return metrics_out
+
+
+def _write_summary(results_root: Path) -> None:
+    """(Re)write ``summary.md`` from every metrics.json on disk."""
+    lines = [
+        '# MCP eval results',
+        '',
+        '| lane | case | rep | ok | turns | calls | polls | resends '
+        '| discovery | void |',
+        '|---|---|---|---|---|---|---|---|---|---|',
+    ]
+    for path in sorted(results_root.rglob('metrics.json')):
+        try:
+            data = json.loads(path.read_text(encoding='utf-8'))
+        except (json.JSONDecodeError, OSError):
+            continue
+        lines.append(
+            '| {lane} | {case} | {rep} | {ok} | {turns} | {calls} '
+            '| {polls} | {resends} | {discovery} | {void} |'.format(
+                lane=data.get('lane', '?'),
+                case=data.get('case', '?'),
+                rep=data.get('rep', '?'),
+                ok=data.get('ok'),
+                turns=data.get('turns'),
+                calls=data.get('calls'),
+                polls=data.get('status_polls'),
+                resends=data.get('identical_resends'),
+                discovery=data.get('discovery'),
+                void=data.get('void'),
+            )
+        )
+    (results_root / 'summary.md').write_text(
+        '\n'.join(lines) + '\n', encoding='utf-8'
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        '--lane', required=True, help='CC-G, CC-Q, CX-M, CX-G, HM-G, HM-Q'
+    )
+    parser.add_argument(
+        '--cases', required=True, help='comma-separated case ids (C1,C4,...)'
+    )
+    parser.add_argument('--reps', type=int, default=1)
+    parser.add_argument(
+        '--label', default='base', help='directory name under the results root'
+    )
+    parser.add_argument('--results', default=str(RESULTS_ROOT))
+    args = parser.parse_args()
+
+    from tests.e2e.mcp_eval import cases as cases_mod
+    from tests.e2e.mcp_eval.lanes import LANES
+
+    if args.lane not in LANES:
+        print(f'unknown lane {args.lane}', file=sys.stderr)
+        return 2
+    results_root = Path(args.results)
+    results_root.mkdir(parents=True, exist_ok=True)
+    outcomes = []
+    for case_id in args.cases.split(','):
+        case_id = case_id.strip()
+        case = cases_mod.CASES.get(case_id)
+        if case is None:
+            print(f'unknown case {case_id}', file=sys.stderr)
+            return 2
+        for rep in range(1, args.reps + 1):
+            started = time.time()
+            outcome = run_case(
+                LANES[args.lane],
+                args.lane,
+                case,
+                rep,
+                args.label,
+                results_root,
+            )
+            outcome['duration_s'] = int(time.time() - started)
+            outcomes.append(outcome)
+            print(
+                f'{args.lane} {case_id} rep{rep}: '
+                f'ok={outcome.get("ok")} '
+                f'({outcome.get("duration_s")}s)',
+                flush=True,
+            )
+            _write_summary(results_root)
+    failed = [o for o in outcomes if not o.get('ok')]
+    print(
+        f'\n{len(outcomes) - len(failed)}/{len(outcomes)} ok; '
+        f'results: {results_root / args.label / args.lane}'
+    )
+    return 0 if not failed else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
