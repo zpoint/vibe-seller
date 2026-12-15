@@ -195,6 +195,14 @@ class TestTaskFiles:
             )
             assert text_read['encoding'] == 'text'
             assert 'quarterly numbers' in text_read['content']
+            # An inline text read also carries the signed URL and the
+            # reading-is-not-downloading note: a live agent once read
+            # the content, pasted it, and reported the file as
+            # downloaded. The hint rides the result so it reaches
+            # agents that never read the playbook.
+            assert text_read['url'].startswith('http')
+            assert 'curl -o' in text_read['note']
+            assert 'url_expires_at' in text_read
 
             # An image answers with a URL and is SHOWN as an image
             # content block (which carries the bytes — no JSON blob).

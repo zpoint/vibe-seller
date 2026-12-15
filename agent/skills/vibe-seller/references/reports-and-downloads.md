@@ -36,11 +36,17 @@ auto mode (omit `plan_mode`).
 - `timed_out` — call `wait_task` again; the task is still running.
 
 **4. Get the outcome.** On `completed`: `get_task` for the result,
-then `task_files(action=list)`. Read text files inline
-(`action=read`, paging with `offset`); a PDF/xlsx answers with a
-signed download URL — fetch it with your own tools and read it there.
-Download what the user asked for and hand it over, with the task id
-(the web UI shows the rich view).
+then `task_files(action=list)`. When the user asked for the report or
+the file, "download" means **the file on their machine** — you almost
+always have a shell, so fetch each file's signed URL yourself
+(`curl -o <filename> '<url>'`; `zip_url` when there are several) and
+tell the user the local path. `action=read` is for reading and
+analysing — quoting figures, checking what a file holds — never a
+substitute for downloading. Only if you truly cannot save files: give
+the user the link, say it is short-lived and must be opened now — and
+do not say "已下载 / downloaded". Never claim a download that did not
+happen. A PDF/xlsx can only be read after downloading it. Report
+figures only from what you read.
 
 **5. Report only what the files say.** Figures you did not read out of
 the result or the files do not exist. If a step failed, say which part
@@ -63,9 +69,15 @@ me the store's name and which browser it uses.")
 
 ## Getting the outcome
 
-`wait_task` → `get_task` → `task_files` (list → read or download URL →
-`zip_url` for everything). Important exports the run stored on the
-store stay available later in the store's task files (`read_knowledge`).
+`wait_task` → `get_task` → `task_files`: `list` names the files with
+their signed URLs — fetching a URL with your shell is what delivers
+the file ("downloaded" = it exists on the user's machine); handing
+over the link instead is the fallback for a client that cannot save
+files, and is not a download. `action=read` gives the content for
+analysis, not delivery. Hand over the local path, with the task id
+(the web UI shows the rich view). Important exports the run stored
+on the store stay available later in the store's task files
+(`read_knowledge`).
 
 ## If it fails
 
@@ -87,5 +99,7 @@ User: "下载昨天亚马逊的销售报告"
 3. `wait_task` → `question` ("哪个站点？") — the request did not say;
    the store has US only, answer "US". `wait_task` → `terminal`,
    completed.
-4. `get_task` → result; `task_files(list)` → `sales_2026-12-14.csv`;
-   `task_files(read)` → relay the figures; hand over the file.
+4. `get_task` → result; `task_files(list)` → `sales_2026-12-14.csv`
+   with a signed URL → `curl -o sales_2026-12-14.csv '<url>'` →
+   "报表已下载到 sales_2026-12-14.csv"（figures relayed from
+   `task_files(read)`）。

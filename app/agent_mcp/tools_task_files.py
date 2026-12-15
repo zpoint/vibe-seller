@@ -188,15 +188,21 @@ def _workspace_exists(task_id: str) -> bool:
 @tool(
     'task_files',
     'The files a task produced — the OUTCOME of a download or export '
-    'job: after wait_task reports the run finished, list and read '
-    'them here, and report figures only from what you read. '
-    'action=list names '
-    'them, each with a short-lived SIGNED download URL; action=read '
-    'returns one (text paged inline; an image is SHOWN as an image '
-    'content block — a large one as a downscaled preview, with the '
-    'original as base64 when it fits; other binaries as a signed '
-    'download URL plus base64 when small); action=zip_url returns a '
-    'signed URL that downloads everything as one ZIP. The signed '
+    'job: after wait_task reports the run finished, list them here, '
+    'and report figures only from what you read. action=list names '
+    'them, each with a short-lived SIGNED download URL — fetching '
+    'that URL with your shell (curl -o) is how the FILE reaches the '
+    "user's machine; action=read returns one file's CONTENT for "
+    'analysing or quoting (text paged inline; an image is SHOWN as '
+    'an image content block — a large one as a downscaled preview, '
+    'with the original as base64 when it fits; other binaries as a '
+    'signed download URL plus base64 when small) — reading is NOT '
+    'downloading: "downloaded" means the url was fetched (curl -o) '
+    "and the file exists on the user's machine; if you cannot save "
+    'files, hand over the short-lived url and say THAT, not '
+    '"downloaded"; action=zip_url returns a signed URL that '
+    'downloads everything as one ZIP — the channel for handing over '
+    'several files. The signed '
     'URLs work with a plain GET — no token needed — and expire '
     '(~15 min); call task_files again for a fresh one. Download a '
     'document (PDF, docx, xlsx) and read it with your own tools; the '
@@ -319,6 +325,10 @@ async def task_files(ctx: McpContext, args: dict) -> dict:
         query, expires_at = signed_downloads.signed_download_path(
             ctx.user.id, task_id, path
         )
+        # Percent-encoded like the workspace branch: a filename with
+        # '?' or '#' would otherwise truncate the URL at the first
+        # delimiter. '/' stays a separator (quote's default safe set).
+        download_path = f'/api/tasks/{task_id}/files/{quote(path)}{query}'
         # File reads and an image preview's Pillow decode block: keep
         # them off the event loop (SSE streams share it).
         result = await asyncio.to_thread(
@@ -337,11 +347,7 @@ async def task_files(ctx: McpContext, args: dict) -> dict:
             # range; the defaults page the first window.
             offset=args.get('offset') or 0,
             limit=args.get('read_limit') or DEFAULT_PAGE_CHARS,
-            # Percent-encoded like the workspace branch: a filename
-            # with '?' or '#' would otherwise truncate the URL at the
-            # first delimiter. '/' stays a separator (quote's default
-            # safe set).
-            download_path=f'/api/tasks/{task_id}/files/{quote(path)}{query}',
+            download_path=download_path,
         )
         if isinstance(result, dict) and result.get('encoding') == 'url':
             result['url_expires_at'] = signed_downloads.expires_at_iso(
@@ -352,6 +358,24 @@ async def task_files(ctx: McpContext, args: dict) -> dict:
                 'url_expires_at — download it and read it with your own '
                 'tools; call task_files(action=read) again for a fresh '
                 'one.'
+            )
+        elif isinstance(result, dict) and result.get('content') is not None:
+            # Reading is not downloading: a live agent once pasted this
+            # content into the chat, handed over the url, and reported
+            # the file as downloaded. The FILE reaches the user's
+            # machine only when something fetches the url — say so at
+            # the point of temptation, not only in the playbook.
+            result['url'] = absolute_url(ctx, download_path)
+            result['url_expires_at'] = signed_downloads.expires_at_iso(
+                expires_at
+            )
+            result['note'] = (
+                "This is the file's content, for reading and quoting. To "
+                'give the user the file itself, download the url with '
+                'your shell (curl -o) and tell them the local path. If '
+                'you cannot save files, give them the url to open NOW '
+                '(it is short-lived) — either way, do not call the file '
+                'downloaded unless it exists on their machine.'
             )
         return result
 
