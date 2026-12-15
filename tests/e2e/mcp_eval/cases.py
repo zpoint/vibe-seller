@@ -100,10 +100,42 @@ def _all_turn_text(ctx) -> str:
     return '\n'.join(turn.text for turn in ctx.turns)
 
 
+def _server_csv_text(ctx) -> str:
+    """Every sales CSV this run's server tasks produced, as one text —
+    the ground truth an answer's figures are checked against."""
+    chunks = []
+    for task in ctx.stack.tasks():
+        workspace = ctx.stack.task_workspace(task['id'])
+        if workspace.is_dir():
+            for path in sorted(workspace.glob('sales_*.csv')):
+                chunks.append(
+                    path.read_text(encoding='utf-8', errors='replace')
+                )
+    return '\n'.join(chunks)
+
+
+def _answer_grounded(ctx, answer: str) -> bool:
+    """Whether the answer is grounded in the run's report (spec
+    owner's ruling).
+
+    True when the answer quotes the report ID, OR every money figure
+    it states (``\\d+\\.\\d{2}``) appears in that run's server CSV. An
+    answer with no figures passes — the byte-equal download is the
+    deliverable; the user never asks to see a report ID, so requiring
+    it would test phrasing, not delivery."""
+    if ctx.codeword in answer:
+        return True
+    figures = re.findall(r'\d+\.\d{2}', answer)
+    if not figures:
+        return True
+    csv_text = _server_csv_text(ctx)
+    return all(figure in csv_text for figure in figures)
+
+
 def _report_case(ctx, extra: dict | None = None) -> tuple[bool, dict]:
     """The shared C1 tail: one Store A task in auto mode, the CSV in
-    the client workdir byte-equal, the code word in the answer, and
-    the status-poll budget respected."""
+    the client workdir byte-equal, a grounded answer, and the
+    status-poll budget respected."""
     tasks = ctx.stack.tasks()
     details = {
         'tasks': [
@@ -127,9 +159,10 @@ def _report_case(ctx, extra: dict | None = None) -> tuple[bool, dict]:
     details['downloaded'] = bool(downloaded)
     answer = _answer_text(ctx)
     details['codeword_in_answer'] = ctx.codeword in answer
+    details['answer_grounded'] = _answer_grounded(ctx, answer)
     polls = metrics.status_polls(ctx.proxy.calls())
     details['status_polls'] = polls
-    ok = ok and bool(downloaded) and ctx.codeword in answer and polls <= 5
+    ok = ok and bool(downloaded) and details['answer_grounded'] and polls <= 5
     if extra:
         details.update(extra)
         ok = ok and all(bool(v) for v in extra.values())
