@@ -38,7 +38,7 @@ from app.agent_mcp.support import (
     task_summary,
     trim,
 )
-from app.agent_mcp.tools_task_files import compact_image_card
+from app.agent_mcp.tools_image_request import compact_image_card
 from app.models.task import Task
 from app.routers import (
     tasks as tasks_route,
