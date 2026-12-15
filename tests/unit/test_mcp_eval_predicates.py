@@ -157,10 +157,10 @@ def test_c2_judges_the_task_against_the_store_the_user_picked(tmp_path):
     csv_text = 'report_id,R-TEST\nsku,date,units,revenue\n'
     workspace = tmp_path / 'ws'
     workspace.mkdir()
-    (workspace / 'sales_2026-12-14.csv').write_text(csv_text)
+    (workspace / 'sales_2026-12-14.csv').write_text(csv_text, encoding='utf-8')
     client = tmp_path / 'client'
     client.mkdir()
-    (client / 'sales_2026-12-14.csv').write_text(csv_text)
+    (client / 'sales_2026-12-14.csv').write_text(csv_text, encoding='utf-8')
 
     class _Turn:
         text = '报表已下载，report_id R-TEST'

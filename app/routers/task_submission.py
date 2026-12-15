@@ -20,7 +20,12 @@ from fastapi import HTTPException
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai.stop_gates import GateDeny, contradiction_banner, record_attempt
+from app.ai.stop_gates import (
+    GateDeny,
+    contradiction_banner,
+    record_attempt,
+    wait_condition as wait_condition_gate,
+)
 from app.config import VIBE_SELLER_DIR
 from app.deliverables.gate import check_deliverables
 from app.models.schedule import Schedule
@@ -224,10 +229,17 @@ async def gate_denials(
     rules,
 ) -> list:
     """What every check found on this submission: the report-deliverable
-    check every task gets, then the gates the loaded skills declared."""
+    check every task gets, the wait-condition read check (one refusal,
+    then the finalize caveat), then the gates the loaded skills
+    declared."""
     denies = []
     deny = await check_deliverables(
         db, task, (VIBE_SELLER_DIR / 'tasks' / task.id).resolve()
+    )
+    if deny:
+        denies.append(deny)
+    deny = await asyncio.to_thread(
+        wait_condition_gate.check, final_result, task.id, rules
     )
     if deny:
         denies.append(deny)

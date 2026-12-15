@@ -1991,6 +1991,64 @@ async def _call_mcp_tools(entry: dict, calls: list[tuple[str, str, dict]]):
     return out
 
 
+# The wait-gate marker, ``[[MOCK_WAIT_GATE]]``: submit a result whose
+# trailing wait-condition is unreadable, take the gate's one refusal,
+# then submit the fenced block — the Stop roundtrip the wait gate
+# exists for, over the REAL in-task tool and the REAL route.
+WAIT_GATE_MARKER = '[[MOCK_WAIT_GATE]]'
+
+BROKEN_WAIT_RESULT = (
+    'Orders checked. Holding here.\n'
+    '```wait-condition\n'
+    'customer: the one who asked\n'
+    '```\n'
+)
+GOOD_WAIT_RESULT = (
+    'Orders checked. Holding here for your reply.\n'
+    '```wait-condition\n'
+    'reason: waiting for the customer to say go on\n'
+    '```\n'
+)
+
+
+def run_wait_gate():
+    """A broken wait, the gate's refusal, then the readable block.
+
+    The first submission carries a wait-condition without a
+    ``reason:`` — the shape the parser cannot read — and the gate
+    refuses it once (a 400 the tool reports back as text). The second
+    submission prefixes what the refusal said with the fenced block it
+    points at, so the ACCEPTED result itself carries the evidence of
+    both rounds; it parses, the turn ends, the task parks WAITING."""
+    emit_system()
+    time.sleep(DELAY)
+    entry = mcp_server_entry()
+
+    def _one(body):
+        return asyncio.run(
+            asyncio.wait_for(
+                _call_mcp_tools(
+                    entry,
+                    [('submit', 'vibe_seller_set_task_result', body)],
+                ),
+                timeout=60,
+            )
+        )[0][1]
+
+    try:
+        refusal = _one({'result': BROKEN_WAIT_RESULT})
+        fixed = (
+            'Refused once, retried as the fenced block. '
+            f'Refusal said: {refusal[:200]}\n' + GOOD_WAIT_RESULT
+        )
+        accepted = _one({'result': fixed})
+        closing = f'Wait retried; accepted: {accepted[:160]}'
+    except Exception as exc:  # noqa: BLE001 — report into the transcript
+        closing = f'{type(exc).__name__}: {exc}'
+    emit_text(closing)
+    emit_result(closing)
+
+
 # The schedule-draft marker, ``[[MOCK_DRAFT_SCHEDULE]]``: the user asked
 # for this chat to become a schedule, so the agent drafts one through the
 # REAL in-task tool (``vibe_seller_draft_schedule``) — the stdio MCP
@@ -2499,6 +2557,8 @@ if __name__ == '__main__':
         run_browse_loop(int(loop[-1]))
     elif slow := SLOW_RE.findall(prompt):
         run_slow(int(slow[-1]))
+    elif WAIT_GATE_MARKER in prompt:
+        run_wait_gate()
     elif DRAFT_SCHEDULE_MARKER in prompt:
         run_draft_schedule(prompt)
     elif mode == 'plan_then_execute':

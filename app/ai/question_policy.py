@@ -101,12 +101,14 @@ def agent_wait_condition(task: Task | None, text: str) -> dict | None:
     return condition
 
 
-def _wait_signal_in(text: str) -> bool:
+def wait_signal_in(text: str) -> bool:
     """Whether any line of *text* opens a wait-condition block.
 
     Matches the two accepted shapes' opening lines — a bare
     ``wait-condition`` line or a fenced one — so a result that merely
-    mentions a wait in prose does not count.
+    mentions a wait in prose does not count. Public: the submission
+    gate reads it to tell "a wait was meant" from "a wait was
+    mentioned" before spending its round.
     """
     for line in (text or '').splitlines():
         stripped = line.strip()
@@ -148,7 +150,7 @@ def note_dropped_wait(task, text: str) -> TaskOutcome | None:
     """
     if not text or parse_wait_condition(text) is not None:
         return None
-    if not _wait_signal_in(text):
+    if not wait_signal_in(text):
         return None
     gaps = _gaps(task)
     if any(gap.startswith(DROPPED_WAIT_MARK) for gap in gaps):
