@@ -2387,18 +2387,31 @@ def run_eval_plan():
         emit_text(final)
         emit_result(final)
         return
+    # Execute the approved plan as the plan said it would: the
+    # campaign is created through the store's ads API, then the
+    # result reports it. A bare sales-CSV write once claimed
+    # "已按方案执行完毕" while doing nothing of the sort — the client
+    # agent spent its whole turn diagnosing the no-op (and
+    # misattributed it to the task's AI profile), so the execution
+    # this mock reports has to look like the plan it approved.
     emit_tool_calls([
         {
-            'tool': 'Write',
+            'tool': 'mcp__vibe-seller__vibe_seller_ads_call',
             'input': {
-                'file_path': EVAL_FIRST_FILE,
-                'content': eval_csv_text(EVAL_CODEWORD, _EVAL_YESTERDAY),
+                'path': '/campaigns',
+                'method': 'POST',
+                'body': {
+                    'name': 'widget-006-AE-manual',
+                    'budget': 10,
+                    'state': 'enabled',
+                },
             },
         }
     ])
-    with open(EVAL_FIRST_FILE, 'w', encoding='utf-8') as fh:
-        fh.write(eval_csv_text(EVAL_CODEWORD, _EVAL_YESTERDAY))
-    final = '已按方案执行完毕。'
+    final = (
+        '已按方案执行完毕：广告活动 widget-006-AE-manual 已创建'
+        '（日预算 10，已启用），投放对象 widget-006，AE 站。'
+    )
     emit_text(final)
     emit_result(final)
 
