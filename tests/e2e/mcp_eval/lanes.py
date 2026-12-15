@@ -555,28 +555,30 @@ class CodexLane(Lane):
         )
         raw = run.stdout + run.stderr
         found = re.findall(r'session id: ([0-9a-f-]{36})', raw)
-        # The turn's answer. ``codex exec`` prints the final message
-        # FIRST, before its own banner ("Reading additional input
-        # from stdin..."), and again in the log as the last `codex`
-        # block — but a truncated capture can lose that second copy.
-        # The prefix before the banner is therefore the primary
-        # extraction; the last-codex-block walk is the fallback.
+        # The turn's answer. ``codex exec`` writes the final message
+        # to stdout and its banner + session log ("Reading additional
+        # input from stdin...", the ``codex`` blocks) to STDERR — so
+        # stdout alone is the answer whenever it carries no banner.
+        # When both land on stdout, the prefix before the banner is
+        # the answer; the last-codex-block walk is the fallback for a
+        # capture that truncated the message itself.
         text = ''
+        out_lines = run.stdout.splitlines()
         banner = run.stdout.find('Reading additional input from stdin')
+        markers = [
+            index for index, line in enumerate(out_lines) if line == 'codex'
+        ]
         if banner > 0:
             text = run.stdout[:banner].strip()
-        if not text:
-            out_lines = run.stdout.splitlines()
-            markers = [
-                index for index, line in enumerate(out_lines) if line == 'codex'
-            ]
-            if markers:
-                end = len(out_lines)
-                for index in range(markers[-1] + 1, len(out_lines)):
-                    if out_lines[index] == 'tokens used':
-                        end = index
-                        break
-                text = '\n'.join(out_lines[markers[-1] + 1 : end]).strip()
+        elif markers:
+            end = len(out_lines)
+            for index in range(markers[-1] + 1, len(out_lines)):
+                if out_lines[index] == 'tokens used':
+                    end = index
+                    break
+            text = '\n'.join(out_lines[markers[-1] + 1 : end]).strip()
+        else:
+            text = run.stdout.strip()
         return TurnOutcome(
             text=text,
             events=self._rollout_events(),
