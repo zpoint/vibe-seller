@@ -31,7 +31,18 @@ import time
 
 VERSION = '1.3.4-e2e'
 
-STATE = Path(os.environ.get('WECOM_CLI_CONFIG_DIR') or '.')
+#: Which CLI this script is: installed as ``wecom-cli`` it speaks
+#: WeCom's slice, as ``lark-cli`` Feishu's (the npm registry serves it
+#: under the first name; the C11 fixture pre-installs it as the
+#: second — lark-cli's real binary comes from hardcoded GitHub hosts
+#: no env can redirect).
+BINARY = Path(sys.argv[0]).name
+
+STATE = Path(
+    os.environ.get('WECOM_CLI_CONFIG_DIR')
+    or os.environ.get('LARKSUITE_CLI_CONFIG_DIR')
+    or '.'
+)
 
 
 def _qr_png() -> bytes:
@@ -66,11 +77,13 @@ def _expired() -> bool:
 
 
 def cmd_version() -> int:
-    print(f'wecom-cli {VERSION} (e2e stand-in)')
+    print(f'{BINARY} {VERSION} (e2e stand-in)')
     return 0
 
 
 def cmd_auth(args: list[str]) -> int:
+    if BINARY == 'lark-cli':
+        return _lark_auth(args)
     if args[:1] == ['show']:
         signed_in = (STATE / 'credentials.enc').exists()
         print(
@@ -111,6 +124,64 @@ def cmd_auth(args: list[str]) -> int:
     return 1
 
 
+def _lark_auth(args: list[str]) -> int:
+    """lark-cli's slice: ``auth status`` (JSON) and ``auth login
+    --recommend --json`` (the NDJSON device flow feishu.py parses)."""
+    if args[:1] == ['status']:
+        if not (STATE / 'credentials.enc').exists():
+            print('not configured', file=sys.stderr)
+            return 3
+        print(
+            json.dumps({
+                'appId': 'cli_e2e',
+                'brand': 'e2e',
+                'identities': {
+                    'user': {'status': 'active'},
+                    'bot': {'status': 'active'},
+                },
+            })
+        )
+        return 0
+    if args[:1] == ['login']:
+        marker = f'e2e-{os.getpid()}-{int(time.time())}'
+        print(
+            json.dumps({
+                'type': 'device_authorization',
+                'verification_uri_complete': (
+                    'https://open.feishu.cn/device-e2e'
+                    f'?feishu-login-e2e&key={marker}'
+                ),
+            })
+        )
+        deadline = time.time() + 650
+        STATE.mkdir(parents=True, exist_ok=True)
+        while time.time() < deadline:
+            if (STATE / 'scan.done').exists():
+                (STATE / 'credentials.enc').write_text(
+                    'e2e stand-in', encoding='utf-8'
+                )
+                print(json.dumps({'type': 'authorization_complete'}))
+                return 0
+            time.sleep(0.5)
+        print(
+            json.dumps({
+                'type': 'authorization_failed',
+                'error': 'login timed out',
+            })
+        )
+        return 1
+    print('{"error": {"message": "unsupported auth command"}}')
+    return 1
+
+
+def cmd_config(args: list[str]) -> int:
+    """lark-cli's ``config init --new``: a URL to show, then done."""
+    if args[:1] == ['init']:
+        print('https://open.feishu.cn/app-e2e/config')
+        return 0
+    return 0
+
+
 def cmd_mail() -> int:
     if _expired():
         print('{"errcode": 850003, "errmsg": "user authorization has expired"}')
@@ -126,6 +197,8 @@ def main(argv: list[str]) -> int:
         return cmd_version()
     if argv[:1] == ['auth']:
         return cmd_auth(argv[1:])
+    if argv[:1] == ['config']:
+        return cmd_config(argv[1:])
     if argv[:1] == ['mail']:
         return cmd_mail()
     # Anything else: a benign ok, like a CLI with nothing to report.

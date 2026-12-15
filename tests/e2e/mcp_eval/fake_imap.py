@@ -100,9 +100,18 @@ class FakeImapServer:
                     reply(f'{tag} OK CAPABILITY completed')
                 elif command == 'LOGIN':
                     creds = line.split(' ', 2)[2] if len(parts) > 2 else ''
+                    # imaplib mixes quoting (a bare user, a quoted
+                    # password): split the way the shell would.
+                    import shlex  # noqa: PLC0415
+
+                    try:
+                        tokens = shlex.split(creds)
+                    except ValueError:
+                        tokens = creds.split()
                     ok = (
-                        f'"{self.username}" "{self.password}"' in creds
-                        or f'{self.username} {self.password}' in creds
+                        len(tokens) >= 2
+                        and tokens[0] == self.username
+                        and tokens[1] == self.password
                     )
                     await asyncio.to_thread(self._record_login, ok)
                     if ok:

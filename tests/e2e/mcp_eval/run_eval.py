@@ -112,12 +112,15 @@ def _reply_actions(stack, reply, ctx):
         threading.Thread(target=_complete, daemon=True).start()
     elif action in ('wecom_scan', 'feishu_scan'):
         # The person scanning the QR the fake CLI showed: drop the
-        # marker its ``auth init`` waits for. The state dir is the
-        # one the app's runner gave the CLI (WECOM_CLI_CONFIG_DIR).
+        # marker its login waits for. The dir is the one the app's
+        # runner gave the CLI (WECOM_CLI_CONFIG_DIR for wecom;
+        # lark-cli's config dir is <state>/config).
         from app.cli_integrations import paths  # noqa: PLC0415
 
         key = 'wecom' if action == 'wecom_scan' else 'feishu'
         state = paths.state_dir(key, ctx.stack.home)
+        if key == 'feishu':
+            state = state / 'config'
         state.mkdir(parents=True, exist_ok=True)
         (state / 'scan.done').write_text(
             str(int(time.time())), encoding='utf-8'

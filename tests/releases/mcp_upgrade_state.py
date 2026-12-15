@@ -213,6 +213,23 @@ def do_verify(port: int, state_path: str) -> None:
         state = json.load(handle)
     token = state['token']
 
+    # The old task first: pure state survival, checkable on any tree.
+    task = _tool_result(
+        _rpc(
+            port,
+            token,
+            'tools/call',
+            {
+                'name': 'get_task',
+                'arguments': {'task_id': state['task_id']},
+            },
+        )
+    )
+    if task.get('id') != state['task_id']:
+        raise SystemExit(
+            f'get_task did not return the old task: {json.dumps(task)[:300]}'
+        )
+
     listed = _rpc(port, token, 'tools/list', {})
     names = {tool.get('name') for tool in listed.get('tools', [])}
     missing = [name for name in NEW_TOOLS if name not in names]
@@ -257,22 +274,6 @@ def do_verify(port: int, state_path: str) -> None:
         raise SystemExit(
             f'an old-client {REMOVED_ARG} call failed on the new '
             f'release: {json.dumps(log)[:400]}'
-        )
-
-    task = _tool_result(
-        _rpc(
-            port,
-            token,
-            'tools/call',
-            {
-                'name': 'get_task',
-                'arguments': {'task_id': state['task_id']},
-            },
-        )
-    )
-    if task.get('id') != state['task_id']:
-        raise SystemExit(
-            f'get_task did not return the old task: {json.dumps(task)[:300]}'
         )
     print(
         'mcp state across the upgrade: token works, new tools served, '

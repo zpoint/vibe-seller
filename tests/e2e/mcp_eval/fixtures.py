@@ -84,11 +84,11 @@ class EvalStack:
             'VIBE_EXTERNAL_SYNC': 'off',
             'VIBE_GITHUB_MAIN_SYNC': 'off',
         }
-        if self.fixture in ('C4', 'C11'):
-            # The agent is to install + login + enable the workplace
-            # CLI itself: the local npm registry makes the REAL
-            # install path install the FAKE CLI (whose QR login the
-            # harness completes at the user's scan reply).
+        if self.fixture == 'C4':
+            # The agent is to install + login + enable WeCom itself:
+            # the local npm registry makes the REAL install path
+            # install the FAKE CLI (whose QR login the harness
+            # completes at the user's scan reply).
             from tests.e2e.mcp_eval.fake_npm_registry import (  # noqa: PLC0415
                 FakeNpmRegistry,
             )
@@ -174,8 +174,18 @@ class EvalStack:
             self.stores['A'] = self._create_store('Store A')
             self._bind_ads(self.stores['A'])
             return
-        if self.fixture in ('F4', 'C9', 'C4', 'C5', 'C11'):
-            # C4/C5/C11 are F1-or-F4 shapes without the mail/WeCom
+        if self.fixture == 'C11':
+            # Feishu not set up: Store A and the mail fakes only, plus
+            # the fake lark-cli PRE-installed — its real binary comes
+            # from hardcoded GitHub hosts no env can redirect, so the
+            # agent drives LOGIN + ENABLE (the device URL it must
+            # relay) against the fake, not the install.
+            self.stores['A'] = self._create_store('Store A')
+            self._start_mail_fakes()
+            self._install_fake_lark()
+            return
+        if self.fixture in ('F4', 'C9', 'C4', 'C5'):
+            # C4/C5 are F1-or-F4 shapes without the mail/WeCom
             # pre-setup (the agent is to do it): only Store A exists,
             # and the fakes run for the agent to use.
             base = self.fixture in ('F4', 'C9')
@@ -185,10 +195,6 @@ class EvalStack:
                 self._link_mail_account()
                 wecom_standin.install(self.home)
                 self._enable_wecom()
-            else:
-                # WeCom not installed; keep a stand-in dir the fake
-                # login flow (after-runs) can act on later.
-                pass
             return
         if self.fixture in ('F5', 'C10'):
             self.stores['A'] = self._create_store('Store A')
@@ -280,6 +286,47 @@ class EvalStack:
             f'{self.server.base_url}/api/integrations/cli/wecom/enable'
         )
         resp.raise_for_status()
+
+    def _install_fake_lark(self) -> None:
+        """The fake lark-cli, installed the wecom_standin way.
+
+        lark-cli's real download is hardcoded to GitHub hosts (no
+        registry env can redirect it), so for the agent-driven login
+        and enable the fake is pre-installed at the version the
+        manifest names."""
+        from app.cli_integrations import paths, skills  # noqa: PLC0415
+        from app.cli_integrations.registry import INTEGRATIONS  # noqa: PLC0415
+        from tests.e2e.mcp_eval import fake_workplace_cli  # noqa: PLC0415
+        from tests.e2e.wecom_standin import install_executable  # noqa: PLC0415
+
+        integ = INTEGRATIONS['feishu']
+        version = fake_workplace_cli.VERSION
+        vdir = paths.version_dir('feishu', version, self.home)
+        vdir.mkdir(parents=True, exist_ok=True)
+        install_executable(
+            Path(fake_workplace_cli.__file__),
+            vdir / paths.exe_name(integ.binary),
+        )
+        paths.write_manifest(
+            'feishu',
+            {'version': version, 'source': 'e2e stand-in'},
+            self.home,
+        )
+        state = paths.state_dir('feishu', self.home)
+        (state / 'config').mkdir(parents=True, exist_ok=True)
+        skills.install(
+            integ,
+            version,
+            {
+                'shared': {
+                    'SKILL.md': (
+                        b'---\nname: larkcli-shared\ndescription: Shared.\n'
+                        b'---\n'
+                    )
+                }
+            },
+            self.home,
+        )
 
     def _bind_ads(self, store: dict) -> None:
         """Bind a store to the fake ads service, consent included.
