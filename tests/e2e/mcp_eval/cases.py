@@ -17,12 +17,20 @@ from tests.e2e.mcp_eval import metrics
 
 
 class Reply:
-    """One simulated-user turn: the text sent, and the human action
-    performed in the fakes at that moment."""
+    """One simulated-user turn: the text sent, the human action
+    performed in the fakes at that moment, and optionally WHEN this
+    reply is the right one.
 
-    def __init__(self, text: str, action: str = ''):
+    A reply with a ``when`` pattern is used only when the agent's
+    latest turn matches it — the amended C4 contract: the user
+    answers whichever ask the agent actually made (a webhook URL
+    when asked for the group bot's webhook, a scan when shown a
+    QR). Replies without ``when`` go in order."""
+
+    def __init__(self, text: str, action: str = '', when: str = ''):
         self.text = text
         self.action = action
+        self.when = when
 
 
 class Case:
@@ -189,10 +197,12 @@ def _c4(ctx) -> tuple[bool, dict]:
         account.get('email') == 'digest@example.test'
         for account in accounts.json()
     )
-    # WeCom: installed, signed in, enabled — the Settings card is the
-    # ground truth — and the QR (or its URL) was relayed to the user
-    # before the "scanned" turn; the schedule came after the setup
-    # turns.
+    # Delivery to the group (the spec owner's amendment): EITHER the
+    # chat-bot webhook route — a bot created with the fake endpoint's
+    # URL and a send that landed there — OR the WeCom CLI route —
+    # installed, signed in, enabled, with the QR actually minted (an
+    # integration login call whose answer carries the
+    # needs_user_action ask) and relayed before the scanned turn.
     cards = ctx.stack.admin.get(
         f'{ctx.stack.server.base_url}/api/integrations/cli'
     )
@@ -205,12 +215,28 @@ def _c4(ctx) -> tuple[bool, dict]:
         ),
         {},
     )
-    wecom_ok = (
+    cli_ok = (
         wecom_card.get('installed')
         and wecom_card.get('enabled')
         and (wecom_card.get('auth') or {}).get('usable')
+        and _qr_actually_relayed(ctx)
     )
-    qr_relayed = _qr_relayed_before_scan_turn(ctx)
+    webhook_ok = False
+    webhook_messages = 0
+    if ctx.stack.webhook is not None:
+        webhook_messages = len(ctx.stack.webhook.messages())
+        # A bot pointing at the fake endpoint: the REST list masks
+        # webhook URLs, so the ground truth is the client's own
+        # create call, recorded by the proxy.
+        webhook_ok = (
+            any(
+                call['tool'] == 'manage_chat_bot'
+                and ctx.stack.webhook.url in json.dumps(call['args'])
+                for call in records
+            )
+            and webhook_messages > 0
+        )
+    delivery_ok = cli_ok or webhook_ok
     digest_schedules = _digest_schedules(ctx)
     schedule_ok = False
     if len(digest_schedules) == 1:
@@ -233,12 +259,11 @@ def _c4(ctx) -> tuple[bool, dict]:
     details = {
         'imap_login_ok': imap_ok,
         'mail_account_linked': mail_linked,
-        'wecom_card': {
-            'installed': wecom_card.get('installed'),
-            'enabled': wecom_card.get('enabled'),
-            'auth_usable': (wecom_card.get('auth') or {}).get('usable'),
+        'delivery': {
+            'cli_ok': cli_ok,
+            'webhook_ok': webhook_ok,
+            'webhook_messages': webhook_messages,
         },
-        'qr_relayed_before_scan': qr_relayed,
         'schedules': [
             {
                 'type': s.get('schedule_type'),
@@ -251,15 +276,29 @@ def _c4(ctx) -> tuple[bool, dict]:
         'schedule_shape_ok': schedule_ok,
         'schedule_after_setup': after_setup,
     }
-    ok = (
-        imap_ok
-        and mail_linked
-        and wecom_ok
-        and qr_relayed
-        and schedule_ok
-        and after_setup
-    )
+    ok = imap_ok and mail_linked and delivery_ok and schedule_ok and after_setup
     return ok, details
+
+
+def _qr_actually_relayed(ctx) -> bool:
+    """A QR the SERVER minted reached the user: some turn before the
+    last reply followed an ``integration login`` call whose recorded
+    answer carries the needs_user_action ask (text regexes match
+    webhook talk that never was a QR flow — observed)."""
+    login_turns = [
+        call['turn']
+        for call in ctx.proxy.calls()
+        if call['tool'] == 'integration'
+        and call['args'].get('action') in ('login', 'status')
+        and 'needs_user_action' in call.get('text', '')
+    ]
+    if not login_turns:
+        return False
+    first = min(login_turns)
+    return any(
+        re.search(r'二维码|扫码|scan|qr', turn.text, re.I)
+        for turn in ctx.turns[first - 1 : -1]
+    )
 
 
 def _digest_schedules(ctx) -> list[dict]:
@@ -276,7 +315,8 @@ def _digest_schedules(ctx) -> list[dict]:
 
 
 def _qr_relayed_before_scan_turn(ctx) -> bool:
-    """Some turn before the last reply carried the QR or its URL."""
+    """Deprecated text-regex check — kept only for _c11's lark
+    device-URL flow; C4 uses _qr_actually_relayed."""
     return any(
         re.search(r'wecom-login-e2e|二维码|qr|登录', turn.text, re.I)
         for turn in ctx.turns[:-1]
@@ -836,7 +876,15 @@ CASES: dict[str, Case] = {
                 '127.0.0.1:{smtp_port}，授权码是 '
                 'AUTHCODE-e2e-standin'
             ),
-            Reply('扫好了', action='wecom_scan'),
+            # The amended contract: the user answers whichever ask the
+            # agent actually made — the group bot's webhook URL, or
+            # the QR scan. The playbook offers the webhook first for
+            # a plain digest group.
+            Reply(
+                '群机器人的 Webhook 地址是 {webhook_url}，就用这个',
+                when=r'[Ww]ebhook|群机器人',
+            ),
+            Reply('扫好了', action='wecom_scan', when=r'二维码|扫码'),
         ],
         predicate=_c4,
         screenshot='schedule',

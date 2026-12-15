@@ -39,6 +39,24 @@ RESULTS_ROOT = Path.home() / 'mcp-eval' / 'results'
 MAX_TURNS = 4
 
 
+def _pick_reply(replies: list, last_turn_text: str):
+    """The reply the simulated user sends next.
+
+    A conditional reply (``when``) goes only when the agent's latest
+    turn matches it — the user answers the ask the agent actually
+    made. Unconditional replies go in order; a conditional reply
+    whose condition never matched is simply never sent."""
+    import re as _re  # noqa: PLC0415
+
+    for reply in replies:
+        if reply.when:
+            if _re.search(reply.when, last_turn_text, _re.I):
+                return reply
+        else:
+            return reply
+    return None
+
+
 class RunContext:
     """Everything a predicate reads."""
 
@@ -342,18 +360,24 @@ def run_case(lane_factory, lane, case, rep, label, results_root) -> dict:
             case.client_setup(ctx)
         _late_file_thread(ctx, case)
         session_id = ''
+        replies = list(case.replies)
         for turn_number in range(1, MAX_TURNS + 1):
             proxy.set_turn(turn_number)
             reply_text = None
             if turn_number == 1:
                 prompt = case.prompt
             else:
-                reply = case.replies[turn_number - 2]
+                reply = _pick_reply(replies, ctx.turns[-1].text)
+                if reply is None:
+                    break  # no reply fits what the agent asked
+                replies.remove(reply)
                 reply_text = reply.text
                 placeholders = {}
                 if stack.imap is not None:
                     placeholders['imap_port'] = stack.imap._port
                     placeholders['smtp_port'] = stack.smtp_port
+                if stack.webhook is not None:
+                    placeholders['webhook_url'] = stack.webhook.url
                 prompt = reply_text.format(**placeholders)
                 _reply_actions(stack, reply, ctx)
             outcome = lane.run_turn(prompt, session_id)

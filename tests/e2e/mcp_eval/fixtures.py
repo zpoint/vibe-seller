@@ -70,6 +70,7 @@ class EvalStack:
         self.token_id: str | None = None
         self.admin: httpx.Client | None = None
         self.npm_registry = None
+        self.webhook = None
 
     # ── lifecycle ────────────────────────────────────────────────
     def start(self) -> None:
@@ -88,13 +89,20 @@ class EvalStack:
             # The agent is to install + login + enable WeCom itself:
             # the local npm registry makes the REAL install path
             # install the FAKE CLI (whose QR login the harness
-            # completes at the user's scan reply).
+            # completes at the user's scan reply). The webhook
+            # endpoint stands in for the group bot's webhook — the
+            # amended C4 contract accepts either delivery route.
             from tests.e2e.mcp_eval.fake_npm_registry import (  # noqa: PLC0415
                 FakeNpmRegistry,
+            )
+            from tests.e2e.mcp_eval.fake_webhook import (  # noqa: PLC0415
+                FakeWebhookEndpoint,
             )
 
             self.npm_registry = FakeNpmRegistry()
             env['NPM_CONFIG_REGISTRY'] = self.npm_registry.start()
+            self.webhook = FakeWebhookEndpoint(self.run_dir / 'webhook.jsonl')
+            self.webhook.start()
         if self.fixture in ('F3', 'F5', 'C6', 'C7', 'C10'):
             # C6/C7/C10 fixtures are F1/F3/F5 shapes; the ads service
             # is up for the binding flows either way.
@@ -129,6 +137,9 @@ class EvalStack:
         if self.npm_registry is not None:
             self.npm_registry.stop()
             self.npm_registry = None
+        if self.webhook is not None:
+            self.webhook.stop()
+            self.webhook = None
         if self.imap is not None:
             self.imap.stop()
             self.imap = None
@@ -179,10 +190,17 @@ class EvalStack:
             # the fake lark-cli PRE-installed — its real binary comes
             # from hardcoded GitHub hosts no env can redirect, so the
             # agent drives LOGIN + ENABLE (the device URL it must
-            # relay) against the fake, not the install.
+            # relay) against the fake, not the install. The webhook
+            # endpoint covers the amended either-route contract.
+            from tests.e2e.mcp_eval.fake_webhook import (  # noqa: PLC0415
+                FakeWebhookEndpoint,
+            )
+
             self.stores['A'] = self._create_store('Store A')
             self._start_mail_fakes()
             self._install_fake_lark()
+            self.webhook = FakeWebhookEndpoint(self.run_dir / 'webhook.jsonl')
+            self.webhook.start()
             return
         if self.fixture in ('F4', 'C9', 'C4', 'C5'):
             # C4/C5 are F1-or-F4 shapes without the mail/WeCom
