@@ -673,8 +673,11 @@ class HermesLane(Lane):
         # (upstream bug — see ~/mcp-eval/findings/hermes-oneshot-no-mcp.md),
         # so -z runs silently lose every MCP server. ``chat -Q -q`` is
         # the documented interactive path's programmatic single-query
-        # form; --resume continues the same session.
-        cmd = [self.cli, 'chat', '--ignore-user-config', '-Q']
+        # form; --resume continues the same session. No
+        # --ignore-user-config: it would skip the sandbox config's
+        # provider too ("No inference provider configured") — the
+        # sandboxed HOME already isolates the run.
+        cmd = [self.cli, 'chat', '-Q']
         if session_id:
             cmd += ['--resume', session_id]
         cmd += ['-q', prompt]
