@@ -12,7 +12,7 @@ answer is a tool error the agent can act on, never a 500.
 """
 
 from app.agent_mcp.registry import schema
-from app.agent_mcp.support import ToolError
+from app.agent_mcp.support import GUIDE_TROUBLESHOOTING, ToolError
 
 
 def action_arg(args: dict, allowed: tuple[str, ...]) -> str:
@@ -25,7 +25,12 @@ def action_arg(args: dict, allowed: tuple[str, ...]) -> str:
     value = args.get('action')
     if value not in allowed:
         raise ToolError(
-            f'action must be one of: {", ".join(allowed)} (got {value!r})'
+            f'action must be one of: {", ".join(allowed)} (got {value!r})',
+            # The message lists every accepted word; which one is
+            # right depends on what the caller meant, so no concrete
+            # corrected call exists here — the guide topic carries
+            # the rule.
+            guide=GUIDE_TROUBLESHOOTING,
         )
     return value
 
@@ -41,7 +46,7 @@ def opt_str(args: dict, key: str) -> str | None:
     if value is None or value == '':
         return None
     if not isinstance(value, str):
-        raise ToolError(f'{key} must be a string')
+        raise ToolError(f'{key} must be a string', guide=GUIDE_TROUBLESHOOTING)
     return value
 
 
@@ -51,7 +56,9 @@ def opt_int(args: dict, key: str) -> int | None:
     if value is None:
         return None
     if not isinstance(value, int) or isinstance(value, bool):
-        raise ToolError(f'{key} must be an integer')
+        raise ToolError(
+            f'{key} must be an integer', guide=GUIDE_TROUBLESHOOTING
+        )
     return value
 
 
@@ -68,7 +75,9 @@ def flag(args: dict, key: str, default: bool = False) -> bool:
     if value is None:
         return default
     if not isinstance(value, bool):
-        raise ToolError(f'{key} must be true or false')
+        raise ToolError(
+            f'{key} must be true or false', guide=GUIDE_TROUBLESHOOTING
+        )
     return value
 
 

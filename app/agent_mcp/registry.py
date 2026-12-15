@@ -37,12 +37,23 @@ class ToolDef:
         input_schema: dict | Callable[[], dict],
         handler: Callable[['McpContext', dict], Awaitable[Any]],
         annotations: dict | None = None,
+        retired_args: dict[str, str] | None = None,
     ):
         self.name = name
         self.description = description
         self._input_schema = input_schema
         self.handler = handler
         self.annotations = annotations or {}
+        # Argument names this tool ONCE served and no longer does,
+        # each mapped to the note that replaces it (``{name: note}``).
+        # The dispatcher DROPS a retired argument and answers its note
+        # in ``notes`` instead of rejecting the call: clients cache
+        # schemas and keep sending arguments they learned from an
+        # older release (``get_task_log``'s ``messages_limit``), and a
+        # refusal there taught them nothing. The external MCP schema
+        # is a public interface — a removed argument is accepted for
+        # one release cycle, never silently ignored without a note.
+        self.retired_args = dict(retired_args or {})
 
     @property
     def input_schema(self) -> dict:
@@ -60,6 +71,7 @@ def tool(
     description: str,
     input_schema: dict | Callable[[], dict],
     annotations: dict | None = None,
+    retired_args: dict[str, str] | None = None,
 ):
     """Register a tool: name, description and JSON Schema for its args.
 
@@ -68,6 +80,9 @@ def tool(
     assembly point that imports them all. A callable schema stays lazy
     until a schema is served or a call is validated. ``annotations``
     (optional) carries the MCP tool hints; see :class:`ToolDef`.
+    ``retired_args`` (optional) names arguments an older release
+    served; the dispatcher drops them and says so in ``notes`` — see
+    :class:`ToolDef`.
     """
 
     def decorator(func):
@@ -77,6 +92,7 @@ def tool(
             input_schema=input_schema,
             handler=func,
             annotations=annotations,
+            retired_args=retired_args,
         )
         TOOLS.append(definition)
         _TOOLS_BY_NAME[name] = definition

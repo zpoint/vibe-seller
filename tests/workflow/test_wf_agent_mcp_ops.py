@@ -357,8 +357,11 @@ class TestManageZiniaoAccount:
 
     async def test_there_is_no_restart_or_force_to_ask_for(self, admin_client):
         """The user's spec: Ziniao is always relaunched when it is not
-        answering, nobody asks. So an agent has no ``restart`` action and
-        no ``force`` switch to reach for — both are refused as unknown."""
+        answering, nobody asks. So an agent has no ``restart`` action
+        (refused as unknown) and no ``force`` switch — an old client
+        that still sends one from a cached schema has it dropped with
+        a note (the retired-args grace path), and the call proceeds
+        on its own merits: here it fails on the store, not on force."""
         r = await rpc(
             admin_client,
             'tools/call',
@@ -381,7 +384,11 @@ class TestManageZiniaoAccount:
                 },
             },
         )
-        assert 'force' in schema_refusal(r)
+        # force was accepted-and-dropped: the failure is the store's,
+        # and the error never names force as a problem.
+        refusal = schema_refusal(r)
+        assert 'Store not found' in refusal
+        assert 'force' not in refusal
 
 
 # ── manage_profile ────────────────────────────────────

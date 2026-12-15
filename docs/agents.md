@@ -562,6 +562,55 @@ server machine, and it is a developer tool, not an external-agent feature.
 
 ## 5. Troubleshooting
 
+**How errors are shaped.** Every failed tool call answers with `isError`
+whose one text content is a JSON object (the same object also rides
+`structuredContent`):
+
+```json
+{
+  "code": "not_found",
+  "message": "Task not found: 4f2c…",
+  "recoverable": true,
+  "next_step": {"tool": "list_tasks", "args": {}}
+}
+```
+
+- `code` says whose fault it is and what to do:
+
+  | code | meaning |
+  |---|---|
+  | `bad_arguments` | fix the call; never resend it unchanged |
+  | `not_found` | the id/name does not exist — list first |
+  | `conflict` | the state moved or is wrong; re-read, then act |
+  | `not_ready` | try again after `retry_after_s` seconds |
+  | `needs_user` | a person must act — relay, do not retry |
+  | `forbidden` | the token's role cannot do this |
+  | `unavailable` | server/dependency down; back off |
+  | `loop_stopped` | the identical failing call was repeated; stop |
+  | `internal` | the server broke — see its logs |
+
+- `recoverable` is derived from `code` (`true` for `bad_arguments`,
+  `not_found`, `conflict`, `not_ready`); retry only when it is true.
+- `next_step` is the concrete next call — the corrected arguments,
+  another tool (`list_tasks` for an unknown task id), or
+  `{"ask_user": "…"}` when a person must decide. It is never the
+  identical failing call. `guide` names a playbook topic when no
+  single call is the fix.
+
+**The same call starts answering `loop_stopped`.** The server refuses
+the identical failing call (same tool, same arguments) after five
+failures within ten seconds, and answers `loop_stopped` with
+`retry_after_s` without running the tool again. That is the loop
+brake: an agent that resends a failing call unchanged gets one clear
+refusal instead of an error storm. Fix the call as the previous error
+described, or wait and try a changed call.
+
+**An argument the tool no longer has is not an error.** Removed
+arguments are accepted for one release cycle, ignored, and answered
+with a note in `notes` (for example `messages_limit` on `get_task_log`
+— use `limit`). If your client caches tool schemas, this is the
+transition path: update when convenient, nothing breaks meanwhile.
+
 **401 Unauthorized.** The token is wrong, revoked, expired, or belongs to
 a deactivated user. Check the key's status in Settings → Integrations →
 API keys. A

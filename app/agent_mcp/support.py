@@ -8,6 +8,7 @@ limit. No tool is registered here.
 
 import asyncio
 from dataclasses import dataclass
+import enum
 import inspect
 
 import fastapi.params
@@ -19,6 +20,7 @@ from app.models.store import Store
 from app.models.user import User
 from app.routers import (
     tasks_conversation as conversation_route,
+    tasks_files as tasks_files_route,
     vision as vision_route,
 )
 from app.schemas.task import TaskResponse
@@ -91,6 +93,45 @@ def wait_task_instant(task) -> bool:
     return task.status in WAIT_TASK_INSTANT_STATUSES
 
 
+class ErrorCode(enum.StrEnum):
+    """Why a tool call failed, in terms of what the CALLER should do.
+
+    The split is vibe-ads' whose-fault rule: a code either names a
+    fix the caller can make (``bad_arguments``, ``not_found``,
+    ``conflict``, ``not_ready`` — the recoverable four), or names a
+    state the caller must not hammer (everything else). The wire form
+    carries ``recoverable`` derived from the code, never passed in:
+    one vocabulary, one truth.
+    """
+
+    BAD_ARGUMENTS = 'bad_arguments'  # fix the call; never resend unchanged
+    NOT_FOUND = 'not_found'  # the id/name does not exist (list first)
+    CONFLICT = 'conflict'  # state moved / wrong state; re-read, then act
+    NOT_READY = 'not_ready'  # try again after retry_after_s
+    NEEDS_USER = 'needs_user'  # a person must act; relay ask_user, no retry
+    FORBIDDEN = 'forbidden'  # the token's role cannot do this
+    UNAVAILABLE = 'unavailable'  # server/dependency down; back off
+    LOOP_STOPPED = 'loop_stopped'  # identical failing call repeated; stop
+    INTERNAL = 'internal'
+
+
+# The codes a caller may act on and retry: fixing the call, listing
+# what exists, re-reading moved state, or waiting. Everything else
+# (a person must act, the role cannot, the server is down, the loop
+# is stopped, the server is broken) must not be retried as-is.
+RECOVERABLE_CODES = frozenset({
+    ErrorCode.BAD_ARGUMENTS,
+    ErrorCode.NOT_FOUND,
+    ErrorCode.CONFLICT,
+    ErrorCode.NOT_READY,
+})
+
+# The guide topic every error without a concrete next call points
+# at. PR 2 serves the playbook; the name is fixed here so both PRs
+# agree on it.
+GUIDE_TROUBLESHOOTING = 'troubleshooting'
+
+
 class ToolError(Exception):
     """A tool-level failure.
 
@@ -98,18 +139,104 @@ class ToolError(Exception):
     ``isError: true`` — the tool ran, its answer is "this did not
     work". A JSON-RPC error is reserved for protocol problems
     (unknown tool, malformed arguments).
+
+    The answer is STRUCTURED (``app/agent_mcp/router.py`` renders it):
+    a code that says whose fault it is, a ``recoverable`` flag derived
+    from that code, and — wherever the fix is a known call — a
+    ``next_step`` that is DIFFERENT from the failing call (the
+    corrected arguments, another tool, or ``{'ask_user': …}`` to
+    relay). Where no concrete call exists, ``guide`` names the
+    playbook topic and the message names the exact fix; a raise site
+    must set one or the other, and the no-dead-ends walker
+    (``test_wf_agent_mcp_errors``) holds it to that.
     """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: ErrorCode = ErrorCode.BAD_ARGUMENTS,
+        next_step: dict | None = None,
+        retry_after_s: int | None = None,
+        guide: str | None = None,
+    ):
+        super().__init__(message)
+        self.message = message
+        self.code = ErrorCode(code)
+        # {'tool': str, 'args': dict} or {'ask_user': str} — never the
+        # identical failing call (the loop brake exists for clients
+        # that resend those).
+        self.next_step = next_step
+        self.retry_after_s = retry_after_s
+        self.guide = guide
+
+    @property
+    def recoverable(self) -> bool:
+        """Whether the caller may act on this error and try again."""
+        return self.code in RECOVERABLE_CODES
+
+    def wire(self) -> dict:
+        """The JSON object an error result carries (in insertion
+        order: code, message, recoverable, then the optional keys)."""
+        payload: dict = {
+            'code': self.code.value,
+            'message': self.message,
+            'recoverable': self.recoverable,
+        }
+        if self.next_step is not None:
+            payload['next_step'] = self.next_step
+        if self.retry_after_s is not None:
+            payload['retry_after_s'] = self.retry_after_s
+        if self.guide is not None:
+            payload['guide'] = self.guide
+        return payload
+
+
+def call_step(tool: str, args: dict | None = None) -> dict:
+    """A ``next_step`` that makes one concrete call."""
+    return {'tool': tool, 'args': dict(args or {})}
+
+
+def ask_user_step(text: str) -> dict:
+    """A ``next_step`` that relays one question to the user."""
+    return {'ask_user': text}
+
+
+def list_tasks_step() -> dict:
+    """The next step for a task id that does not resolve."""
+    return call_step('list_tasks')
+
+
+def task_not_found(task_id: str) -> ToolError:
+    """The one not-found every task tool raises — same shape everywhere."""
+    return ToolError(
+        f'Task not found: {task_id}',
+        code=ErrorCode.NOT_FOUND,
+        next_step=list_tasks_step(),
+    )
 
 
 @dataclass
 class McpContext:
     """What a tool needs: who is calling, a database session, and the
     HTTP request (a long-running tool checks ``request.is_disconnected``
-    so a dropped client ends the wait instead of polling on)."""
+    so a dropped client ends the wait instead of polling on).
+
+    ``user_id`` is captured AT CONSTRUCTION: the ORM user object is
+    expired by a mid-batch rollback (or a commit-expire), and reading
+    ``user.id`` after that is a synchronous lazy-load inside the event
+    loop. Callers that need the identity later — the dispatcher's
+    brake keys, session ids, telemetry — read the plain string.
+    """
 
     user: User
     db: AsyncSession
     request: Request
+    user_id: str | None = None
+
+    def __post_init__(self):
+        if self.user_id is None and self.user is not None:
+            self.user_id = self.user.id
 
 
 def trim(
@@ -131,7 +258,15 @@ def require(args: dict, key: str) -> str:
     """Read a required string argument."""
     value = args.get(key)
     if not isinstance(value, str) or not value.strip():
-        raise ToolError(f'{key} is required')
+        raise ToolError(
+            f'{key} is required',
+            # A task id is the one missing field with a concrete way
+            # forward: list the tasks and pick one. Every other field
+            # has no generic fix — the message names it, the guide
+            # topic carries the rule.
+            next_step=list_tasks_step() if key == 'task_id' else None,
+            guide=None if key == 'task_id' else GUIDE_TROUBLESHOOTING,
+        )
     return value.strip()
 
 
@@ -139,7 +274,11 @@ async def store_slug_for(ctx: McpContext, store_id: str) -> str:
     """The on-disk slug of a store (its ``stores/<slug>/`` folder)."""
     store = await ctx.db.get(Store, store_id)
     if not store:
-        raise ToolError(f'Store not found: {store_id}')
+        raise ToolError(
+            f'Store not found: {store_id}',
+            code=ErrorCode.NOT_FOUND,
+            next_step=call_step('list_stores'),
+        )
     return store.slug
 
 
@@ -278,6 +417,37 @@ async def pending_image_for(ctx: McpContext, task) -> dict | None:
     return pending if pending.get('pending') else None
 
 
+def iter_task_files(task_id: str):
+    """The task's user-visible workspace files (BLOCKING: to_thread).
+
+    The route's own walk (``app/routers/tasks_files.py``), so a tool
+    and the UI cannot disagree about what counts as a produced file —
+    dotfiles and infra names (``.claude``, ``CLAUDE.md``…) are not
+    files the task produced.
+    """
+    task_dir = tasks_files_route._TASKS_DIR / task_id
+    if not task_dir.is_dir():
+        return
+    yield from tasks_files_route._walk_task_files(task_dir)
+
+
+def task_files_count(task_id: str) -> int:
+    """How many files a task produced (BLOCKING: to_thread)."""
+    return sum(1 for _ in iter_task_files(task_id))
+
+
+def task_has_files(task_id: str) -> bool:
+    """Whether a task produced any file (BLOCKING: to_thread).
+
+    Early-exits at the first file — the flag ``guidance_for`` resolves
+    for every COMPLETED task in a listing, so it must not walk a whole
+    workspace to answer a yes/no question.
+    """
+    for _ in iter_task_files(task_id):
+        return True
+    return False
+
+
 async def subtree_has_active(ctx: McpContext, task) -> bool:
     """Whether ANY task in this task's subtree is ACTIVE.
 
@@ -308,9 +478,12 @@ async def guidance_for(ctx: McpContext, task) -> dict:
     ``status``, ``status_meaning`` and ``next_actions`` — the
     lifecycle table, with the pending-question flag resolved from
     the same source ``wait_task`` uses, the pending-image flag from
-    the vision route's own recover-card endpoint, and the
-    delete-allowed flag resolved with the delete route's own subtree
-    query.
+    the vision route's own recover-card endpoint, the delete-allowed
+    flag resolved with the delete route's own subtree query, and —
+    for a COMPLETED task — the produced-files flag from the task
+    files route's own walk (in a thread; the walk is blocking), so
+    ``task_files`` leads the next actions exactly when there is
+    something to fetch.
 
     A task that is gone (deleted mid-call) has no guidance to give:
     the empty block is the honest answer, and the callers that know
@@ -320,11 +493,15 @@ async def guidance_for(ctx: McpContext, task) -> dict:
         return {}
     pending = await pending_question_for(ctx, task)
     pending_image = await pending_image_for(ctx, task)
+    has_files = False
+    if task.status == TaskStatus.COMPLETED:
+        has_files = await asyncio.to_thread(task_has_files, task.id)
     return task_guidance(
         task,
         has_pending_question=pending is not None,
         has_active_descendant=await subtree_has_active(ctx, task),
         has_pending_image=pending_image is not None,
+        has_files=has_files,
     )
 
 

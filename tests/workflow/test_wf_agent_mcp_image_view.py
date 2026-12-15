@@ -18,6 +18,7 @@ Generation runs in ``VISION_FAKE`` mode (offline, deterministic).
 
 import asyncio
 import base64
+from datetime import UTC, datetime
 import json
 import shutil
 import uuid
@@ -26,6 +27,7 @@ import pytest
 
 from app import vision
 from app.events.bus import event_bus
+from app.models.task import Task
 from app.workspace.manager import VIBE_SELLER_DIR
 
 pytestmark = pytest.mark.workflow
@@ -71,13 +73,30 @@ async def _wait_card(queue):
 
 
 @pytest.fixture
-def card(admin_client, monkeypatch):
-    """Start a parked generation for a fresh task; yields a helper."""
+def card(admin_client, monkeypatch, override_async_session):
+    """Start a parked generation for a fresh task; yields a helper.
+
+    The task ROW is seeded too: image_request reads it (a made-up id
+    answers not_found), while the card itself is parked by the
+    vision route the way a live agent's run parks one."""
     monkeypatch.setenv('VISION_FAKE', '1')
     state = {'queue': event_bus.subscribe(), 'dirs': [], 'gens': []}
 
     async def open_card(**body):
         tid = str(uuid.uuid4())
+        now = datetime.now(UTC).isoformat()
+        async with override_async_session() as db:
+            db.add(
+                Task(
+                    id=tid,
+                    title='card host',
+                    created_by='system',
+                    status='running',
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            await db.commit()
         task_dir = _TASKS_DIR / tid
         state['dirs'].append(task_dir)
         (task_dir / 'refs').mkdir(parents=True)
@@ -340,7 +359,7 @@ async def test_reference_images_share_one_reply_budget(
 
 
 async def test_a_fresh_proposal_never_names_a_hidden_model(
-    admin_client, card, tmp_path, monkeypatch
+    admin_client, card, tmp_path, monkeypatch, override_async_session
 ):
     """A task's tool enum can predate the sync that hid a model. A NEW
     card must not propose it (the card lists and prices visible models
@@ -365,6 +384,19 @@ async def test_a_fresh_proposal_never_names_a_hidden_model(
         await asyncio.wait_for(gen, 10)
 
         tid2 = str(uuid.uuid4())
+        now = datetime.now(UTC).isoformat()
+        async with override_async_session() as db:
+            db.add(
+                Task(
+                    id=tid2,
+                    title='resume host',
+                    created_by='system',
+                    status='running',
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            await db.commit()
         vision_router._INFLIGHT[tid2] = ('kie-job-1', 'flux-3-klein-2k')
         try:
             queue = event_bus.subscribe()

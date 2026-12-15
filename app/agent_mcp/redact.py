@@ -66,7 +66,7 @@ from typing import NamedTuple
 
 from pydantic import BaseModel
 
-from app.agent_mcp.support import ToolError
+from app.agent_mcp.support import GUIDE_TROUBLESHOOTING, ToolError
 from app.config import VIBE_SELLER_DIR
 
 # Substring pattern on the lowercased field name. Substring, not
@@ -616,7 +616,8 @@ def restore_masked(
                         raise ToolError(
                             f'{key} arrives masked but no stored '
                             'secret exists to keep — send the real '
-                            'secret or omit the field'
+                            'secret or omit the field',
+                            guide=GUIDE_TROUBLESHOOTING,
                         )
                     out[key] = stored_value
                 elif (

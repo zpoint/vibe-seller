@@ -287,13 +287,36 @@ class TestTaskFiles:
     async def test_read_without_a_path_is_an_error(
         self, admin_client, install_fake_agent
     ):
+        store_id = await make_store(admin_client, 'No Path Store')
+        created = await admin_client.post(
+            '/api/tasks',
+            json={'title': 'No path', 'store_id': store_id},
+        )
+        task_id = created.json()['id']
+        try:
+            _, envelope = await call_tool(
+                admin_client,
+                'task_files',
+                {'task_id': task_id, 'action': 'read'},
+            )
+            assert envelope['isError'] is True
+            assert 'path' in envelope['content'][0]['text']
+        finally:
+            shutil.rmtree(_TASKS_DIR / task_id, ignore_errors=True)
+
+    async def test_a_task_that_does_not_exist_is_not_found(self, admin_client):
+        """The task row is read before anything else: a missing task
+        answers not_found with the listing that names real ids, not a
+        path complaint about a task that was never there."""
         _, envelope = await call_tool(
             admin_client,
             'task_files',
             {'task_id': 'any', 'action': 'read'},
         )
         assert envelope['isError'] is True
-        assert 'path' in envelope['content'][0]['text']
+        text = envelope['content'][0]['text']
+        assert 'Task not found' in text
+        assert '"code": "not_found"' in text
 
     async def test_unknown_action_is_rejected(
         self, admin_client, install_fake_agent

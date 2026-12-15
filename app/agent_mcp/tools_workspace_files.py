@@ -28,6 +28,7 @@ from app.agent_mcp.files import (
 )
 from app.agent_mcp.registry import schema, tool
 from app.agent_mcp.support import (
+    GUIDE_TROUBLESHOOTING,
     MAX_FILE_CHARS,
     McpContext,
     ToolError,
@@ -97,15 +98,17 @@ def _validated_workspace_path(raw: object) -> str:
     ``_safe_path`` / L1 guards stay as the second line.
     """
     if not isinstance(raw, str) or not raw.strip():
-        raise ToolError('path must be a non-empty string')
+        raise ToolError(
+            'path must be a non-empty string', guide=GUIDE_TROUBLESHOOTING
+        )
     candidate = normalise_separators(raw)
     if candidate.startswith('/'):
-        raise ToolError(_PATH_RULE)
+        raise ToolError(_PATH_RULE, guide=GUIDE_TROUBLESHOOTING)
     if any(part == '..' for part in candidate.split('/')):
-        raise ToolError(_PATH_RULE)
+        raise ToolError(_PATH_RULE, guide=GUIDE_TROUBLESHOOTING)
     normalized = posixpath.normpath(candidate)
     if not normalized.startswith(_EDITABLE_ROOTS):
-        raise ToolError(_PATH_RULE)
+        raise ToolError(_PATH_RULE, guide=GUIDE_TROUBLESHOOTING)
     return normalized
 
 
@@ -230,7 +233,8 @@ async def workspace_file(ctx: McpContext, args: dict) -> dict:
 
     if action not in _ACTIONS:
         raise ToolError(
-            f'Unknown action {action!r} — accepted: {", ".join(_ACTIONS)}'
+            f'Unknown action {action!r} — accepted: {", ".join(_ACTIONS)}',
+            next_step={'tool': 'workspace_file', 'args': {'action': 'tree'}},
         )
 
     if action == 'tree':
@@ -278,7 +282,7 @@ async def workspace_file(ctx: McpContext, args: dict) -> dict:
             # a ToolError instead of an opaque 422 from pydantic.
             validate_store_slug(slug)
         except ValueError as e:
-            raise ToolError(str(e)) from e
+            raise ToolError(str(e), guide=GUIDE_TROUBLESHOOTING) from e
         result = await call_route(
             workspace_route.create_store_profile,
             StoreProfileCreateRequest(
@@ -371,7 +375,10 @@ async def workspace_file(ctx: McpContext, args: dict) -> dict:
     if action == 'write':
         content = args.get('content')
         if not isinstance(content, str) or not content.strip():
-            raise ToolError('content is required for action=write')
+            raise ToolError(
+                'content is required for action=write',
+                guide=GUIDE_TROUBLESHOOTING,
+            )
         result = await call_route(
             workspace_route.write_file,
             path=path,
@@ -429,4 +436,6 @@ async def workspace_file(ctx: McpContext, args: dict) -> dict:
             _user=ctx.user,
         )
 
-    raise ToolError(f'Unhandled action {action!r}')  # pragma: no cover
+    raise ToolError(
+        f'Unhandled action {action!r}', guide=GUIDE_TROUBLESHOOTING
+    )  # pragma: no cover

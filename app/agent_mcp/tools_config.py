@@ -39,6 +39,8 @@ from app.agent_mcp.actions import (
 from app.agent_mcp.redact import redact, restore_masked
 from app.agent_mcp.registry import tool
 from app.agent_mcp.support import (
+    GUIDE_TROUBLESHOOTING,
+    ErrorCode,
     McpContext,
     ToolError,
     call_route,
@@ -206,7 +208,8 @@ async def manage_ziniao_account(ctx: McpContext, args: dict) -> dict:
         if not fields:
             raise ToolError(
                 'update needs at least one of: '
-                + ', '.join(_ZINIAO_EDIT_FIELDS)
+                + ', '.join(_ZINIAO_EDIT_FIELDS),
+                guide=GUIDE_TROUBLESHOOTING,
             )
         if 'password' in fields:
             fields['password'] = restore_masked(
@@ -363,7 +366,11 @@ async def manage_profile(ctx: McpContext, args: dict) -> dict:
         for profile in result.get('profiles', []):
             if profile.get('id') == profile_id:
                 return redact({'profile': profile})
-        raise ToolError(f'Profile not found: {profile_id}')
+        raise ToolError(
+            f'Profile not found: {profile_id}',
+            code=ErrorCode.NOT_FOUND,
+            next_step={'tool': 'manage_profile', 'args': {'action': 'list'}},
+        )
 
     if action == 'create':
         profile_id = require(args, 'profile_id')
@@ -404,7 +411,8 @@ async def manage_profile(ctx: McpContext, args: dict) -> dict:
         if not fields:
             raise ToolError(
                 'update needs at least one of: '
-                + ', '.join(_PROFILE_BODY_FIELDS)
+                + ', '.join(_PROFILE_BODY_FIELDS),
+                guide=GUIDE_TROUBLESHOOTING,
             )
         if 'env' in fields:
             fields['env'] = _merged_env(
@@ -474,13 +482,24 @@ async def _gws(ctx: McpContext, action: str) -> dict:
     if action == 'gws_status':
         return await cli_manager.status(integ)
     if ctx.user.role != 'admin':
-        raise ToolError('Admin access required')
+        raise ToolError(
+            'Admin access required',
+            code=ErrorCode.FORBIDDEN,
+            next_step={
+                'ask_user': (
+                    'Enabling or disabling a workplace CLI needs an '
+                    'admin — ask your user to do it in the Vibe Seller '
+                    'UI (Settings → Integrations), or reconnect with '
+                    'an admin token.'
+                )
+            },
+        )
     try:
         if action == 'gws_enable':
             return await cli_manager.enable(integ)
         return await cli_manager.disable(integ)
     except cli_manager.IntegrationError as e:
-        raise ToolError(f'{e.code}: {e}') from e
+        raise ToolError(f'{e.code}: {e}', guide=GUIDE_TROUBLESHOOTING) from e
 
 
 _SETTINGS_ACTIONS = (
@@ -544,7 +563,8 @@ async def app_settings(ctx: McpContext, args: dict) -> dict:
         if not isinstance(body, dict) or not body:
             raise ToolError(
                 'settings is required for update: an object of '
-                'setting key -> value'
+                'setting key -> value',
+                guide=GUIDE_TROUBLESHOOTING,
             )
         # The ROUTE silently drops unknown keys; an agent deserves a
         # name, not a silent no-op. The accepted set is the route's
@@ -555,7 +575,8 @@ async def app_settings(ctx: McpContext, args: dict) -> dict:
         if unknown:
             raise ToolError(
                 f'Unknown setting(s): {", ".join(unknown)}. Accepted: '
-                + ', '.join(sorted(settings_route.ALLOWED_KEYS))
+                + ', '.join(sorted(settings_route.ALLOWED_KEYS)),
+                guide=GUIDE_TROUBLESHOOTING,
             )
         result = await call_route(
             settings_route.update_settings,

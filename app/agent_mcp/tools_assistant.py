@@ -24,8 +24,10 @@ import time
 from app.agent_mcp.registry import schema, tool
 from app.agent_mcp.support import (
     DEFAULT_WAIT_SECONDS,
+    GUIDE_TROUBLESHOOTING,
     MAX_TEXT_CHARS,
     MAX_WAIT_SECONDS,
+    ErrorCode,
     McpContext,
     ToolError,
     call_route,
@@ -156,7 +158,11 @@ async def workspace_assistant(ctx: McpContext, args: dict) -> dict:
     action = require(args, 'action')
     if action not in _ACTIONS:
         raise ToolError(
-            f'Unknown action {action!r} — accepted: {", ".join(_ACTIONS)}'
+            f'Unknown action {action!r} — accepted: {", ".join(_ACTIONS)}',
+            next_step={
+                'tool': 'workspace_assistant',
+                'args': {'action': 'status'},
+            },
         )
     manager = assistant_route.ws_assistant_manager
     session_key = manager.session_key(ctx.user.id)
@@ -186,7 +192,10 @@ async def workspace_assistant(ctx: McpContext, args: dict) -> dict:
     # action == 'send'
     message = args.get('message')
     if not isinstance(message, str) or not message.strip():
-        raise ToolError('message is required for action=send')
+        raise ToolError(
+            'message is required for action=send',
+            guide=GUIDE_TROUBLESHOOTING,
+        )
     # The dispatcher clamps `wait_seconds` into the schema's declared
     # range, staying under the ~60 s client tool timeout.
     timeout = args.get('wait_seconds') or DEFAULT_WAIT_SECONDS
@@ -201,7 +210,12 @@ async def workspace_assistant(ctx: McpContext, args: dict) -> dict:
         raise ToolError(
             'Another workspace_assistant send for this user is still '
             'waiting for its reply — wait for it to finish (or poll '
-            'workspace_assistant(action=status)) before sending again.'
+            'workspace_assistant(action=status)) before sending again.',
+            code=ErrorCode.CONFLICT,
+            next_step={
+                'tool': 'workspace_assistant',
+                'args': {'action': 'status'},
+            },
         )
     async with lock:
         # Subscribe BEFORE sending: the answer can be fast, and there is
