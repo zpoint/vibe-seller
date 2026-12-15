@@ -499,39 +499,34 @@ def plan_guidance(
 
 
 def render_instructions() -> str:
-    """The ``initialize.instructions`` payload (< ~400 tokens).
+    """The ``initialize.instructions`` lifecycle block (< ~400 tokens).
 
-    Every task and plan status is named, so a client that shows the
-    instructions gives the model the whole vocabulary even if it
-    never reads a ``status_meaning`` field.
-
-    The budget is for the SERVED instructions — this renderer plus
-    the calling guidance the endpoint appends — so this text is kept
-    tight; the per-status meanings carry the detail.
+    The full status vocabulary is named, so a client that shows the
+    instructions gives the model every word even if it never reads a
+    ``status_meaning`` field — but the per-status detail is NOT
+    repeated here: every tool result carries ``status_meaning`` and
+    ``next_actions``, so this block keeps only the rules an agent
+    cannot learn from a result (the ones pinned by
+    ``test_agent_mcp_lifecycle.py``).
     """
     return (
-        'Task lifecycle: pending (not started) → queued (free-slot '
-        'wait) → designing (agent writes a plan) → planned (plan '
-        'ready; review_plan approves or rejects; a message is itself '
-        'a rejection) → running (executing) → waiting (parked on '
-        'children/conditions; send_message wakes it) → completed '
-        'or failed. A schedule-fired task auto-runs its frozen plan '
-        'at planned — never review or message it. A question can '
-        'arrive mid-run: wait_task reason='
-        'question → get_pending_questions → answer_question (key = '
-        'question text). An image proposal parks the agent: '
-        'needs_operator pending.kind=image_confirm → '
-        'image_request. Follow live tasks with wait_task; on '
-        'needs_operator act (planned: review_plan); read get_task '
-        'on terminal. failed: retry_task starts over. completed: '
-        'send_message continues, retry re-runs. A '
-        'planned task holds an agent slot until approved, rejected or '
-        'stopped — never abandon one. Schedules are auto by default '
-        '(plan none: fires run the prompt). review_plan=true: planning '
-        '→ pending_approval (waits for a human, never expires; show '
+        'Task lifecycle: pending → queued → designing → planned → '
+        'running → waiting → completed/failed. Every result carries '
+        'status_meaning and next_actions — trust them. Non-obvious '
+        'rules: answer_question is keyed by the full question text as '
+        'returned; a planned task holds an agent slot until approved, '
+        'rejected or stopped — never abandon one, and a message to it '
+        'is itself a rejection; a schedule-fired task auto-runs its '
+        'approved plan — never review or message it; retry_task '
+        'starts over (the workspace is wiped), send_message '
+        'continues. An image proposal parks the agent: '
+        'needs_operator pending.kind=image_confirm → image_request. '
+        'Schedules are auto by default (plan none: every fire runs '
+        'the prompt); review_plan=true adds planning → '
+        'pending_approval (waits for a human, never expires; show '
         'proposed_plan, then review_schedule_plan) → ready (fires); '
         'failed/stale: re-plan. get_attention lists what waits for a '
-        'human. Only an approved plan fires; a paused schedule never.'
+        'human.'
     )
 
 

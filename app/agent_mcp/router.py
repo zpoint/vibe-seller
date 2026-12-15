@@ -112,7 +112,11 @@ _SELF_GUIDANCE = (
     "email 邮件. Call get_started FIRST: this install's live state "
     '(stores, integrations, what is ready). guide(topic) gives the '
     'playbook for a job; guide with no topic lists them. Never report '
-    'a result the task did not produce.'
+    "a result the task did not produce; a task's outcome files come "
+    'from task_files. It can also set itself up — connect email, '
+    'WeCom/Feishu/DingTalk and the Amazon Ads API for the user; '
+    'get_started says what is missing, and a login returns a link or '
+    'QR to relay.'
 )
 
 _ERROR_RULE = (

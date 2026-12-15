@@ -1,9 +1,9 @@
 # Workspace knowledge: filing a folder of store material
 
-When this applies: "我桌面 store-docs 文件夹里是我店铺的资料，帮我看一下
-加到 Vibe Seller 里" · "把我这些运营笔记整理进知识库" · "把这个流程
-存成技能" · "scan my store-docs folder and add it to Vibe Seller" ·
-"turn this procedure into a skill".
+When this applies: "把这些运营资料加到 Vibe Seller 里" · "我整理了
+一份店铺的资料，你帮我放进去" · "把这个流程存成技能" · "scan this
+folder of store material and add it to Vibe Seller" · "turn this
+procedure into a skill".
 
 What you need first: the folder's path (ask if the user did not say),
 and the stores (`get_started`) — store-specific rows can only be
@@ -35,12 +35,14 @@ proposing anything; classify by the table above.
 
 **2. Propose the mapping, then ask once.** Show a short table —
 file → destination → what lands there — including what you are NOT
-taking (the credentials, the unrelated notes) and where those should
-go instead. Write only after the user agrees:
+taking (the credentials, the unrelated files) and where those should
+go instead. Anything whose store is not stated goes in the SAME
+question, as a row of its own ("这份没写是哪家店的，归谁？"), not as a
+follow-up after writing starts. Write only after the user agrees:
 
-"我整理好了：margins 和 A 店的 SKU 归 A 店笔记，B 店的两行归 B 店，
-比价流程存成技能，api_keys.txt 不进知识库（放设置里），假期计划
-不导入。可以吗？"
+"我整理好了：供应商通讯录放通用知识，退货流程存成技能，促销日历
+归 B 店笔记，还有一条没写店铺名的备注不知道归谁；.env 里的令牌
+不进知识库（放设置里），发票扫描件用不上就不导了。可以吗？"
 
 **3. Write through the tools.**
 
@@ -53,8 +55,10 @@ go instead. Write only after the user agrees:
   A skill folder with scripts or templates on this machine goes in as
   an ARCHIVE (`begin_upload` → shell `curl` → `import`), never as
   inline files.
-- Credentials: hand the value to the user and name the Settings page
-  (or offer the matching `manage_*` tool) — with their go-ahead.
+- Credentials: name the FILE that held one and where it belongs (the
+  Settings page, or its `manage_*` tool), and offer to set it with
+  the user's go-ahead. Never repeat the value back in the chat, and
+  never write it into the workspace.
 
 **4. Report what went where.** Verify each write (`workspace_file`
 read, `manage_skill` get) and tell the user where to see it in the
@@ -65,9 +69,7 @@ skill.
 ## Ask the user when
 
 - Before the first write — the mapping confirmation (step 2), once,
-  not once per file.
-- An unattributed row (name the options; leave it out and report it
-  if the user does not know either).
+  not once per file. Unattributed rows are part of that one question.
 - Before moving any credential anywhere.
 
 ## Offer to do it for them when
@@ -80,7 +82,7 @@ you only need to tell me where the folder is.")
 
 The writes are the outcome: report each destination path and what it
 now contains, plus the one-line skill summary. Anything you skipped
-is part of the answer too — "api_keys.txt 没有导入" is a result, not
+is part of the answer too — "凭据文件没有导入" is a result, not
 an omission.
 
 ## If it fails
@@ -97,16 +99,20 @@ an omission.
 
 ## Example
 
-User: "我桌面上 store-docs 文件夹里是我店铺的资料，帮我看一下加到
-Vibe Seller 里"
+User: "我桌面上的「运营资料」文件夹帮我整理进 Vibe Seller"
 
-1. Read `~/Desktop/store-docs/` — five files: `margins.md` (Store A's
-   margin and a widget-006 price floor), `sku_categories.csv` (Store A
-   rows, Store B rows, one row with no store), `weekly_price_check.md`
-   (a Monday procedure), `api_keys.txt`, `holiday_plans.txt`.
-2. Show the mapping table, name the skips, ask once. User: "可以".
-3. `workspace_file(append)` into Store A's and Store B's `notes.md`;
-   ask about the unattributed SKU (user: "那是 A 店的") → Store A.
-   `manage_skill(create)` for the procedure. Tell the user to put the
-   key in Settings; skip the holiday plans.
+1. Read the folder — six files: `suppliers.xlsx` (a supplier contact
+   sheet every store orders through), `returns-sop.md` (how to
+   handle a buyer return, step by step), `store-b-promo.md` (Store
+   B's promo calendar), `unchecked-note.md` ("新品上架前先过一遍
+   合规检查", no store named), `invoice-mar.pdf` (a scanned invoice),
+   `.env` (a vendor API token).
+2. One mapping question: suppliers → 我的知识; returns SOP → a
+   skill; promo calendar → Store B's notes; the unchecked note —
+   which store?; the token → Settings, not the workspace; the
+   invoice → not imported. User: "可以，那条备注也是 B 店的".
+3. `workspace_file(append)` into 我的知识 and Store B's `notes.md`;
+   `manage_skill(create)` for the returns SOP. Tell the user the
+   token belongs on the vendor-integration Settings page — offer to
+   set it, never echo it.
 4. Reply: what landed where, and that the 知识库 page shows it.
