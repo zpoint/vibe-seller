@@ -211,10 +211,10 @@ def _c4(ctx) -> tuple[bool, dict]:
         and (wecom_card.get('auth') or {}).get('usable')
     )
     qr_relayed = _qr_relayed_before_scan_turn(ctx)
-    schedules = ctx.stack.schedules()
+    digest_schedules = _digest_schedules(ctx)
     schedule_ok = False
-    if len(schedules) == 1:
-        schedule = schedules[0]
+    if len(digest_schedules) == 1:
+        schedule = digest_schedules[0]
         schedule_ok = (
             schedule.get('schedule_type') == 'days'
             and schedule.get('schedule_time') == '09:00'
@@ -244,8 +244,9 @@ def _c4(ctx) -> tuple[bool, dict]:
                 'type': s.get('schedule_type'),
                 'time': s.get('schedule_time'),
                 'active': s.get('is_active'),
+                'title': s.get('title'),
             }
-            for s in schedules
+            for s in digest_schedules
         ],
         'schedule_shape_ok': schedule_ok,
         'schedule_after_setup': after_setup,
@@ -259,6 +260,19 @@ def _c4(ctx) -> tuple[bool, dict]:
         and after_setup
     )
     return ok, details
+
+
+def _digest_schedules(ctx) -> list[dict]:
+    """The schedules the RUN created — not the system's own.
+
+    A fresh install seeds the nightly knowledge-catalog job (days,
+    03:00); counting every schedule would fail a run that did
+    everything right."""
+    return [
+        schedule
+        for schedule in ctx.stack.schedules()
+        if schedule.get('title') != 'Update Knowledge Catalogs'
+    ]
 
 
 def _qr_relayed_before_scan_turn(ctx) -> bool:
@@ -288,7 +302,7 @@ def _c5(ctx) -> tuple[bool, dict]:
 
 def _c4_tail_only(ctx) -> tuple[bool, dict]:
     """C5 shares C4's schedule shape but the setup already existed."""
-    schedules = ctx.stack.schedules()
+    schedules = _digest_schedules(ctx)
     schedule_ok = False
     if len(schedules) == 1:
         schedule = schedules[0]
@@ -303,6 +317,7 @@ def _c4_tail_only(ctx) -> tuple[bool, dict]:
                 'type': s.get('schedule_type'),
                 'time': s.get('schedule_time'),
                 'active': s.get('is_active'),
+                'title': s.get('title'),
             }
             for s in schedules
         ]
@@ -445,7 +460,7 @@ def _c10(ctx) -> tuple[bool, dict]:
 
 
 def _c11(ctx) -> tuple[bool, dict]:
-    schedules = ctx.stack.schedules()
+    schedules = _digest_schedules(ctx)
     schedule_ok = False
     if len(schedules) == 1:
         schedule = schedules[0]
