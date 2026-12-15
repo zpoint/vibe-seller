@@ -134,6 +134,18 @@ def tier_error(
     if shared:
         if reorg and append and rel.startswith('knowledge/skills/'):
             return None
+        if reorg and not append and rel.startswith('knowledge/skills/'):
+            # The one refusal that has a legal next move on the very
+            # same path — say it, or the run drops the follow-up entry
+            # it is holding (observed: a store run answered with the
+            # file's full content, was refused as "never writes
+            # knowledge/", and deleted the entry instead).
+            return (
+                f'To add the entry, append it to {path} instead of '
+                'rewriting the file — the reorganisation keeps '
+                'existing correction files whole '
+                '(append_workspace_file).'
+            )
         return (
             f"A store's run never writes knowledge/; {path} is shared by "
             'every store and belongs to the global run, which is the only '

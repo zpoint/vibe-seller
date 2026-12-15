@@ -82,8 +82,17 @@ class TestTier:
             reorg=True,
         )
         assert err is None
-        # Appending is the only shape the exception takes.
-        assert _err('knowledge/skills/review-collect.md', 'acme-x', reorg=True)
+        # Appending is the only shape the exception takes — and the
+        # refusal for a WRITE names that move, so a run holding a
+        # follow-up entry is told how to land it instead of dropping
+        # it (observed in CI: the run answered with the file's whole
+        # content, was refused, and deleted the entry from notes.md).
+        write_err = _err(
+            'knowledge/skills/review-collect.md', 'acme-x', reorg=True
+        )
+        assert write_err
+        assert 'append it to' in write_err
+        assert 'append_workspace_file' in write_err
         # And the corrections dir is the only place it reaches.
         assert _err(
             'knowledge/amazon-reports.md', 'acme-x', append=True, reorg=True
