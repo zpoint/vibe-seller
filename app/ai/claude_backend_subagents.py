@@ -23,7 +23,6 @@ Two structural rules live here:
 """
 
 import asyncio
-import json
 import logging
 import re
 
@@ -137,28 +136,31 @@ class _SubagentMixin:
         about once a second while its reconciliation walked 20 stores;
         one slow store held the last line still for six polls and the
         breaker killed a job that was three quarters done). So with
-        work pending, the FIRST firing per call shape denies with the
-        wait rule instead, and only a loop that keeps the identical
-        call after being told stops the session — there is no path
-        that allows the loop forever.
-        """
+        work pending, the FIRST firing denies with the wait rule
+        instead, and only a loop that continues after being told stops
+        the session — there is no path that allows the loop forever.
+
+        The teaching is once per TASK, not per call shape: the first
+        shape-hopping run (9bf45a21's job_error) spent its teaching
+        four times over — each rewritten command (``pwd && …``, a
+        ``sleep 40`` variant, ``cat``, a bare ``true``) got its own
+        "once" — and only the fifth firing killed a session whose
+        background reconciliation was still running. One teaching is
+        what the wait rule needs to be understood by; every firing
+        after that first one stops."""
         if not getattr(self, '_async_agents', None):
             return True, None
-        shapes = getattr(self, '_loop_taught_shapes', None)
-        if shapes is None:
-            shapes = self._loop_taught_shapes = set()
-        key = f'{tool_name}:{json.dumps(tool_input, sort_keys=True)}'
-        if key in shapes:
+        if getattr(self, '_loop_taught_task', False):
             return True, None
-        shapes.add(key)
+        self._loop_taught_task = True
         return False, (
             'Your background work is still running, and an answer '
             'that has not changed does not mean it is stuck — its '
             'progress can be slower than your checks. Wait in one '
             'move that returns when there is news (the completion '
             'notice arrives on its own) instead of checking every '
-            'few seconds. Continued identical rapid checks will stop '
-            'this session.'
+            'few seconds. Continued rapid checks will stop this '
+            'session.'
         )
 
     async def _answer_tool_loop(
