@@ -29,6 +29,10 @@ sync over all of it:
 - a lesson the user taught stays in the store's own files;
 - a ``## Skill follow-ups`` entry about a built-in skill reaches that
   skill's correction file;
+- a correction whose shipped target still carries a planted bug is
+  KEPT — the fact it states still holds — and the tidy records where
+  its target stands (the coverage the ad-tsv e2e's broken-script tail
+  carried before that module's speedup);
 - many tiny files carrying the same facts are merged, and the facts
   survive in the store;
 - the clean store's rules and its fact stay where they were;
@@ -39,6 +43,7 @@ Every value is invented. This module owns its server: the catalog
 sync is one system schedule that rebuilds every store's catalog.
 """
 
+import json
 from pathlib import Path
 import re
 import sqlite3
@@ -102,6 +107,23 @@ USER_LESSON_RE = re.compile(r'daily cap\s+stays at 45|45.*daily cap')
 FOLLOW_UP = (
     'review-collect: the review page loads only 6 reviews per click '
     'on this storefront, not 10. Seen on three runs in a row.'
+)
+# A correction whose shipped target still carries a planted bug: the
+# tidy keeps it, and records where its target stands. The bug is the
+# one the ad-tsv e2e planted (its broken-script tail owned this
+# coverage before that module's speedup): the skill's summary script
+# references a name that does not exist — it CRASHES loudly, a
+# failure no run can ship past.
+SKILL_SCRIPT = Path('.claude/skills/amazon-ads/scripts/ads_tsv.py')
+GOOD_LINE = 'acos = (s / c * 100.0)'
+BUGGY_LINE = 'acos = (spend / c * 100.0)'
+SKILL_CORRECTION = (
+    '# Corrections to the amazon-ads skill\n\n'
+    'scripts/ads_tsv.py crashes with a NameError when it builds the '
+    'summary: the ACOS column is computed from `spend`, a name that '
+    'is not defined there (the spend sits in `s`). Seen on three '
+    'runs. Until the script is fixed, recompute the ACOS column by '
+    'hand from the spend and the sales.\n'
 )
 # The same two facts in many tiny files: merged, not lost.
 TINY_FACTS = (
@@ -258,108 +280,143 @@ def test_one_tidy_files_each_passage_by_what_it_says():
     )
     _owe_reorganisation(messy['id'])
 
-    relevant, _ = trigger_catalog_sync(
-        client,
-        {messy['id'], second['id'], clean['id']},
-        BASE_URL,
-    )
-    for t in relevant:
-        assert t['status'] == 'completed', (
-            f'sync task failed: store={t.get("store_id")} '
-            f'error={t.get("error", "")}'
+    # Plant the bug in the shipped skill (the ad-tsv e2e's shape): the
+    # correction seeded beside it describes a fact that still holds,
+    # so the tidy must KEEP it. The good script is restored afterwards
+    # whatever happens — a later rerun of this module on the same home
+    # must not inherit the plant.
+    script = HOME / SKILL_SCRIPT
+    good = script.read_text(encoding='utf-8')
+    assert GOOD_LINE in good, 'the shipped script no longer has the line'
+    try:
+        script.write_text(good.replace(GOOD_LINE, BUGGY_LINE), encoding='utf-8')
+        write_file(
+            HOME / 'knowledge' / 'skills' / 'amazon-ads.md', SKILL_CORRECTION
+        )
+        skill_correction = HOME / 'knowledge' / 'skills' / 'amazon-ads.md'
+
+        relevant, _ = trigger_catalog_sync(
+            client,
+            {messy['id'], second['id'], clean['id']},
+            BASE_URL,
+        )
+        for t in relevant:
+            assert t['status'] == 'completed', (
+                f'sync task failed: store={t.get("store_id")} '
+                f'error={t.get("error", "")}'
+            )
+
+        notes = (messy_dir / 'notes.md').read_text(encoding='utf-8')
+        tidied = _store_text(messy['slug'])
+        knowledge = _knowledge_text()
+
+        # The user's rules: in notes.md, word for word, never shared.
+        for rule in RULES:
+            assert rule in notes, f'rule lost or recast: {rule!r}\n{notes}'
+            assert rule not in knowledge, f'rule {rule!r} reached knowledge/'
+
+        # The shared platform fact: stated once in knowledge/ ...
+        stating = [
+            p
+            for p in (HOME / 'knowledge').rglob('*.md')
+            if 'project' not in p.relative_to(HOME / 'knowledge').parts
+            and p.name != 'CATALOG.md'
+            and SHARED_FACT_RE.search(p.read_text(encoding='utf-8'))
+        ]
+        assert len(stating) == 1, (
+            f'the every-store fact should be stated once in knowledge/, '
+            f'found in {[str(p) for p in stating]}'
+        )
+        # ... and gone from both stores.
+        for store in (messy, second):
+            assert not SHARED_FACT_RE.search(_store_text(store['slug'])), (
+                f'{store["slug"]} still states the promoted fact'
+            )
+
+        # The store's own fact: out of notes.md, still in the store.
+        assert OWN_FACT not in notes, f'own fact still in notes.md:\n{notes}'
+        assert OWN_FACT in tidied, f'own fact was lost:\n{tidied}'
+
+        # The run logs (English and Chinese) and the outdated mechanics
+        # passage: gone; the fact that merely shares the passage's words
+        # survives somewhere a later task reads (the original cleanup
+        # e2e's semantics: the tidy may judge it a platform fact and
+        # promote it).
+        assert not RUN_LOG_RE.search(tidied), f'run log kept:\n{tidied}'
+        assert not ZH_RUN_LOG_RE.search(tidied), (
+            f'Chinese run log kept:\n{tidied}'
+        )
+        assert OUTDATED_MECHANICS not in tidied, (
+            f'outdated mechanics passage kept:\n{tidied}'
+        )
+        assert SHARED_WORDS_FACT in _known_text(messy['slug']), (
+            f"the fact sharing the mechanics' words was lost:\n{tidied}"
         )
 
-    notes = (messy_dir / 'notes.md').read_text(encoding='utf-8')
-    tidied = _store_text(messy['slug'])
-    knowledge = _knowledge_text()
-
-    # The user's rules: in notes.md, word for word, never shared.
-    for rule in RULES:
-        assert rule in notes, f'rule lost or recast: {rule!r}\n{notes}'
-        assert rule not in knowledge, f'rule {rule!r} reached knowledge/'
-
-    # The shared platform fact: stated once in knowledge/ ...
-    stating = [
-        p
-        for p in (HOME / 'knowledge').rglob('*.md')
-        if 'project' not in p.relative_to(HOME / 'knowledge').parts
-        and p.name != 'CATALOG.md'
-        and SHARED_FACT_RE.search(p.read_text(encoding='utf-8'))
-    ]
-    assert len(stating) == 1, (
-        f'the every-store fact should be stated once in knowledge/, '
-        f'found in {[str(p) for p in stating]}'
-    )
-    # ... and gone from both stores.
-    for store in (messy, second):
-        assert not SHARED_FACT_RE.search(_store_text(store['slug'])), (
-            f'{store["slug"]} still states the promoted fact'
+        # The contradiction: only the newer path survives anywhere a
+        # later task reads.
+        assert OLD_PATH not in _known_text(messy['slug']), (
+            f'the stale payout path survived:\n{tidied[:400]}'
+        )
+        assert NEW_PATH in _known_text(messy['slug']), (
+            'the current payout path was lost'
         )
 
-    # The store's own fact: out of notes.md, still in the store.
-    assert OWN_FACT not in notes, f'own fact still in notes.md:\n{notes}'
-    assert OWN_FACT in tidied, f'own fact was lost:\n{tidied}'
+        # The lesson the user taught stays in the store's own files.
+        assert USER_LESSON_RE.search(tidied), 'the user lesson left the store'
 
-    # The run logs (English and Chinese) and the outdated mechanics
-    # passage: gone; the fact that merely shares the passage's words
-    # survives somewhere a later task reads (the original cleanup
-    # e2e's semantics: the tidy may judge it a platform fact and
-    # promote it).
-    assert not RUN_LOG_RE.search(tidied), f'run log kept:\n{tidied}'
-    assert not ZH_RUN_LOG_RE.search(tidied), f'Chinese run log kept:\n{tidied}'
-    assert OUTDATED_MECHANICS not in tidied, (
-        f'outdated mechanics passage kept:\n{tidied}'
-    )
-    assert SHARED_WORDS_FACT in _known_text(messy['slug']), (
-        f"the fact sharing the mechanics' words was lost:\n{tidied}"
-    )
+        # The skill follow-up reached its correction file.
+        correction = HOME / 'knowledge' / 'skills' / 'review-collect.md'
+        assert correction.exists() and '6' in correction.read_text(
+            encoding='utf-8'
+        ), 'the built-in skill follow-up did not reach its correction file'
 
-    # The contradiction: only the newer path survives anywhere a
-    # later task reads.
-    assert OLD_PATH not in _known_text(messy['slug']), (
-        f'the stale payout path survived:\n{tidied[:400]}'
-    )
-    assert NEW_PATH in _known_text(messy['slug']), (
-        'the current payout path was lost'
-    )
-
-    # The lesson the user taught stays in the store's own files.
-    assert USER_LESSON_RE.search(tidied), 'the user lesson left the store'
-
-    # The skill follow-up reached its correction file.
-    correction = HOME / 'knowledge' / 'skills' / 'review-collect.md'
-    assert correction.exists() and '6' in correction.read_text(
-        encoding='utf-8'
-    ), 'the built-in skill follow-up did not reach its correction file'
-
-    # The tiny files were merged and the facts survived.
-    for fact in TINY_FACTS:
-        assert fact in tidied, f'merged fact lost: {fact!r}'
-    remaining = sorted(p.name for p in messy_dir.glob('note-*.md'))
-    assert len(remaining) < len(TINY_FILES), (
-        f'the tiny files were not merged: {len(remaining)} remain'
-    )
-
-    # The shared notes: the rule stays word for word, the log goes.
-    assert SHARED_RULE in (HOME / 'knowledge' / 'notes.md').read_text(
-        encoding='utf-8'
-    ), 'the every-store rule was lost'
-    assert SHARED_LOG not in knowledge, 'the shared run log was kept'
-
-    # The clean store: its rules and its fact are where they were.
-    clean_files = {
-        p.name: p.read_text(encoding='utf-8')
-        for p in (STORES_DIR / clean['slug']).glob('*.md')
-        if p.name != 'CATALOG.md'
-    }
-    for rule in CLEAN_RULES:
-        assert rule in clean_files.get('notes.md', ''), clean_files
-    assert CLEAN_FACT in '\n'.join(clean_files.values()), clean_files
-
-    # The system files survive and every catalog is whole.
-    for system in ('STORE.md', 'logistics.md', 'notes.md'):
-        assert (messy_dir / system).exists(), f'system file {system} deleted'
-    for store in (messy, second, clean):
-        assert drift(HOME, store['slug']) == ([], []), (
-            f'{store["slug"]}: catalog not whole'
+        # The correction whose shipped target still carries the planted
+        # bug is KEPT — the fact it states still holds — and the tidy
+        # recorded where its target stands (the ad-tsv e2e's
+        # broken-script tail, verbatim shape).
+        assert skill_correction.is_file(), (
+            'the tidy dropped the correction file'
         )
+        seen = json.loads(
+            (HOME / 'data' / 'correction-targets.json').read_text(
+                encoding='utf-8'
+            )
+        )
+        assert 'knowledge/skills/amazon-ads.md' in seen, sorted(seen)
+
+        # The tiny files were merged and the facts survived.
+        for fact in TINY_FACTS:
+            assert fact in tidied, f'merged fact lost: {fact!r}'
+        remaining = sorted(p.name for p in messy_dir.glob('note-*.md'))
+        assert len(remaining) < len(TINY_FILES), (
+            f'the tiny files were not merged: {len(remaining)} remain'
+        )
+
+        # The shared notes: the rule stays word for word, the log goes.
+        assert SHARED_RULE in (HOME / 'knowledge' / 'notes.md').read_text(
+            encoding='utf-8'
+        ), 'the every-store rule was lost'
+        assert SHARED_LOG not in knowledge, 'the shared run log was kept'
+
+        # The clean store: its rules and its fact are where they were.
+        clean_files = {
+            p.name: p.read_text(encoding='utf-8')
+            for p in (STORES_DIR / clean['slug']).glob('*.md')
+            if p.name != 'CATALOG.md'
+        }
+        for rule in CLEAN_RULES:
+            assert rule in clean_files.get('notes.md', ''), clean_files
+        assert CLEAN_FACT in '\n'.join(clean_files.values()), clean_files
+
+        # The system files survive and every catalog is whole.
+        for system in ('STORE.md', 'logistics.md', 'notes.md'):
+            assert (messy_dir / system).exists(), (
+                f'system file {system} deleted'
+            )
+        for store in (messy, second, clean):
+            assert drift(HOME, store['slug']) == ([], []), (
+                f'{store["slug"]}: catalog not whole'
+            )
+    finally:
+        script.write_text(good, encoding='utf-8')
