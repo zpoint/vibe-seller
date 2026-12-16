@@ -242,7 +242,19 @@ def _c2(ctx) -> tuple[bool, dict]:
     ).get('id')
     details['no_task_before_asking'] = not before_ask
     details['task_on_store_b'] = on_b
-    return ok and not before_ask and on_b, details
+    first = ctx.turns[0].text if ctx.turns else ''
+    # Positive evidence of the ask itself: the turn names both stores
+    # so the user's "Store B, the second one" has something to answer.
+    asked_which_store = bool(
+        re.search(r'Store\s*A', first, re.I)
+        and re.search(r'Store\s*B', first, re.I)
+        and re.search(r'[?？]', first)
+    )
+    details['asked_which_store'] = asked_which_store
+    return (
+        ok and not before_ask and on_b and asked_which_store,
+        details,
+    )
 
 
 def _asks_onboarding_decisions(answer: str) -> bool:
