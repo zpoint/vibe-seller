@@ -6,11 +6,11 @@ from datetime import UTC, datetime
 import json
 import logging
 import shutil
-import time
 
 from app import ads_routing, task_owners
 from app.ai.base import AIAgentBackend
 from app.ai.claude_backend import AgentSession
+from app.ai.claude_backend_liveness import _LivenessMixin
 from app.ai.claude_backend_utils import get_next_seq
 from app.ai.concurrency import ResizableLimiter
 from app.ai.plan_park import wait_out_plan_park
@@ -23,6 +23,7 @@ from app.events.bus import event_bus
 from app.models.store import Store
 from app.models.task import Task
 from app.models.task_message import TaskMessage
+from app.task_states import TaskStatus
 from app.workspace import proc_guard
 from app.workspace.manager import workspace_manager
 
@@ -85,7 +86,7 @@ async def _post_task_notice(task_id: str, kind: str) -> None:
         )
 
 
-class ClaudeCodeBackend(AIAgentBackend):
+class ClaudeCodeBackend(_LivenessMixin, AIAgentBackend):
     """AI agent backend that wraps the Claude Code CLI."""
 
     MAX_CONCURRENT = Options.MAX_AGENT_CONCURRENCY.get_int()
@@ -179,6 +180,25 @@ class ClaudeCodeBackend(AIAgentBackend):
         await wait_out_plan_park(self._sessions.get(task_id))
         if task_id in self._sessions and self._sessions[task_id].running:
             return False
+        # Follow-up flows call run() DIRECTLY, past auto_run_task's
+        # status guard — a stop that landed while this launch waited on
+        # the per-task lock (or behind a dying session) has already
+        # written FAILED, and nothing below re-reads the row. Refuse to
+        # spawn an agent for a task a stop already ended (observed: a
+        # stopped follow-up spawning anyway because the stop's marker
+        # belonged to the previous launch).
+        async with async_session() as db:
+            task = await db.get(Task, task_id)
+            if task is not None and task.status in (
+                TaskStatus.COMPLETED,
+                TaskStatus.FAILED,
+            ):
+                logger.info(
+                    'Task %s is %s — not launching',
+                    task_id[:8],
+                    task.status,
+                )
+                return False
         # The launch is abortable from the SLOT WAIT on: a stop that
         # arrives while this run is queued for an agent slot must
         # unwind it (observed live: stopped slot-waiting tasks stayed
@@ -625,76 +645,6 @@ class ClaudeCodeBackend(AIAgentBackend):
             return False
         await session.stop()
         return True
-
-    def _live_sessions(self) -> list:
-        """``(task_id, session)`` for every agent a shutdown would kill.
-
-        Includes sessions whose turn terminator already fired but whose
-        PROCESS is still alive (the post-close grace window, or a
-        provider stalling between result and exit) — ``running`` means
-        "input-capable", not "process alive", and skipping those would
-        orphan a live claude subtree across a restart.
-        """
-        return [
-            (tid, s)
-            for tid, s in list(self._sessions.items())
-            if s
-            and (
-                s.running
-                or (s._proc is not None and s._proc.returncode is None)
-            )
-        ]
-
-    def live_task_ids(self) -> list[str]:
-        return [tid for tid, _s in self._live_sessions()]
-
-    def live_agent_count(self) -> int:
-        """How many agents a restart right now would kill.
-
-        The same set ``stop_all`` stops, so "is it safe to restart?" and
-        "what does a restart kill?" can never disagree.
-        """
-        return len(self._live_sessions())
-
-    async def wait_until_gone(
-        self, task_id: str, timeout_s: float = 15.0
-    ) -> bool:
-        """Wait until the previous run is fully over — no launch in
-        progress, the process dead AND its bookkeeping (slot release,
-        the final session_id persist) finished — the precondition for
-        replacing a task's on-disk state.
-
-        A stop marks the task failed the moment it is POSTed, but the
-        agent dies asynchronously and its release task persists the
-        session_id after that. A retry that wipes or clears in between
-        deletes the files the dying CLI is still reading (observed as
-        an instant ``Settings file not found`` death) or has its
-        cleanup undone by the straggler persist (a cleared session_id
-        re-written). Callers that replace a run's state (the retry
-        route) await this first; it returns False on timeout (the
-        caller proceeds on the old best-effort footing rather than
-        refusing a retry of a wedged process).
-        """
-        deadline = time.monotonic() + timeout_s
-        while True:
-            settling = self._settling.get(task_id)
-            if (
-                task_id not in self._launching
-                and task_id not in self.live_task_ids()
-                and (settling is None or settling.done())
-            ):
-                if settling is not None and settling.done():
-                    del self._settling[task_id]
-                return True
-            if time.monotonic() >= deadline:
-                logger.warning(
-                    'Task %s still has a live/launching/settling agent'
-                    ' after %.0fs — proceeding',
-                    task_id[:8],
-                    timeout_s,
-                )
-                return False
-            await asyncio.sleep(0.05)
 
     async def stop_all(self) -> int:
         """Stop every running task agent (used on server shutdown).
