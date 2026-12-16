@@ -264,6 +264,13 @@ its rows are compared against the shared catalog's, so the next sync
 runs the store, whose catalog write assembles the current L2 rows.
 Only rows change; the model's summaries and tags stay.
 
+**A store catalog's reconcile is a re-assembly, not an append.** When
+a run reconciles a store's catalog, the store table goes through
+`assemble_store_catalog` again — the L2 rows verbatim in front, the
+store's own rows after — so a row the shared catalog gained after
+that store's catalog was written still lands in front of the store's
+rows, where every reader of "starts with the L2 rows" expects it.
+
 **Prompt.** A catalog run only reads and writes knowledge files: from
 the `build_system_extra` order it gets the base prompt (with the tidy
 in `{workspace_guidance}`), a one-line store note, the corrections block
