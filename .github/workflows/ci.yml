@@ -771,6 +771,11 @@ jobs:
             # because of any pin.
             XDIST_ARGS="-n $E2E_N --dist load --maxschedchunk 1"
           fi
+          # Local-only repair scenarios (real agents on a dev box;
+          # the correction bookkeeping they used to assert through
+          # the catalog-sync fanout is CI-covered by
+          # test_ad_tsv_summary_mock.py):
+          #   pytest tests/e2e/test_ad_tsv_summary_local.py --e2e
           uv run pytest tests/e2e --e2e -v --log-cli-level=INFO \
             --reruns 1 \
             --only-rerun 'API Error: 529' \
@@ -779,11 +784,6 @@ jobs:
             --only-rerun 'Connection closed mid-response' \
             $XDIST_ARGS \
             --ignore=tests/e2e/test_chrome_backend.py \
-            # Local-only repair scenarios (real agents on a dev box;
-            # the correction bookkeeping they used to assert through
-            # the catalog-sync fanout is CI-covered by
-            # test_ad_tsv_summary_mock.py):
-            #   pytest tests/e2e/test_ad_tsv_summary_local.py --e2e
             --ignore=tests/e2e/test_ad_tsv_summary_local.py
 
       - name: Upload server logs
