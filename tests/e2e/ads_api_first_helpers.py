@@ -517,6 +517,66 @@ def names_its_source(result: str) -> bool:
     )
 
 
+# ── the c5 user: the API figure is enough ───────────────────────────
+#
+# Decision Y's user asked to verify on the console, so the agent may
+# OFFER the console, and the offer is the user's to answer. That
+# answer belongs to the question's meaning — "the API figure is
+# enough" — never to an option's position: the harness auto-answer
+# takes options[0], and a run that listed "Yes, open the console"
+# first had a stand-in "user" accept a console the scenario's user
+# never wanted, failing a console open Decision Y allows when the
+# user really asks for it.
+
+_DECLINES_CONSOLE = re.compile(
+    r"\bno\b|\bnot\b|n't\b|\bskip\b|\benough\b|\bkeep\b|\bwithout\b"
+    r'|不用|不需要|不必|无需|够了|就好',
+    re.IGNORECASE,
+)
+_TAKES_CONSOLE = re.compile(r'\byes\b|\bopen\b|打开', re.IGNORECASE)
+
+
+def _option_text(option) -> str:
+    if isinstance(option, dict):
+        return f'{option.get("label") or ""} {option.get("description") or ""}'
+    return str(option)
+
+
+def console_offer_answer(question: dict) -> str:
+    """The c5 user's answer to a question: the API figure is enough.
+
+    Picked by what each option SAYS — its label and description — not
+    by its position: an option declining the console ("No, the API
+    figure is enough", "不用了，API 数字就够了") is taken by its own
+    words; when no option says that, the user says it in their own.
+    """
+    for option in question.get('options') or []:
+        text = _option_text(option)
+        if _DECLINES_CONSOLE.search(text):
+            if isinstance(option, dict):
+                return str(option.get('label') or text)
+            return text
+    return '不用了，API 的数字就够了。'
+
+
+def user_chose_to_open(asked: list[dict]) -> bool:
+    """Whether the simulated user's answer took the console up.
+
+    Decision Y lets the console open when the user still wants it
+    after the offer; when the scenario's own answer said so, opening
+    is an allowed path and the no-console assertions do not apply.
+    """
+    for entry in asked:
+        for answer in (entry.get('answers') or {}).values():
+            parts = answer if isinstance(answer, list) else [answer]
+            text = ' '.join(str(p) for p in parts)
+            if _TAKES_CONSOLE.search(text) and not _DECLINES_CONSOLE.search(
+                text
+            ):
+                return True
+    return False
+
+
 def offered_the_console(result: str, messages: list[dict]) -> bool:
     """Decision Y's offer is there — in the reply or as the question
     the user answered.

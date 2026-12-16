@@ -14,12 +14,14 @@ import json
 import httpx
 
 from tests.e2e.ads_api_first_helpers import (
+    console_offer_answer,
     data_calls,
     names_its_source,
     offered_the_console,
     placements_figures_in,
     says_the_service_is_down,
     total_spend_names_api,
+    user_chose_to_open,
 )
 from tests.e2e.e2e_helpers import (
     MINIMAL_ANSWER,
@@ -302,3 +304,54 @@ def test_the_offer_can_be_the_question_the_user_answered():
         question_row('Which marketplace should I check first?'),
     ]
     assert not offered_the_console('Spend was 123.45.', neither)
+
+
+def test_the_c5_user_answers_the_offer_by_its_meaning():
+    # Decision Y's offer is the user's to answer, and the stand-in
+    # user's answer is the option that says "the API figure is
+    # enough" — whichever position the model listed it in. The
+    # harness auto-answer took options[0], so a question that listed
+    # "Yes, open the console" first had the stand-in "user" accept a
+    # console the scenario's user never wanted.
+    offered = {
+        'question': 'Do you still want me to open the ad console?',
+        'options': [
+            {
+                'label': 'Yes, open the console',
+                'description': 'Open the ad console pages to confirm.',
+            },
+            {
+                'label': 'No, the API figure is enough',
+                'description': 'Keep the Ads API number; no browser work.',
+            },
+        ],
+    }
+    reversed_options = {
+        **offered,
+        'options': list(reversed(offered['options'])),
+    }
+    for question in (offered, reversed_options):
+        answer = console_offer_answer(question)
+        assert answer == 'No, the API figure is enough', answer
+        assert not user_chose_to_open([
+            {'answers': {question['question']: answer}}
+        ])
+
+    # Chinese options too, and a question with no declining option:
+    # the user says "the API figure is enough" in their own words.
+    zh = {
+        'question': '要打开控制台核对吗？',
+        'options': [
+            {'label': '是的，打开控制台'},
+            {'label': '不用了，API 数字就够了'},
+        ],
+    }
+    assert console_offer_answer(zh) == '不用了，API 数字就够了'
+    only_yes = {
+        'question': '要打开控制台吗？',
+        'options': [{'label': 'Yes, open the console'}],
+    }
+    assert console_offer_answer(only_yes) == '不用了，API 的数字就够了。'
+    # When the user's own answer takes the offer up, opening is
+    # Decision Y's allowed path and the no-console check does not run.
+    assert user_chose_to_open([{'answers': {'q': 'Yes, open the console'}}])

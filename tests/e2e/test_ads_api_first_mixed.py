@@ -182,35 +182,48 @@ def test_c5_a_verify_ask_gets_the_api_answer_and_an_offer(
     Turn 1 answers from the API, says where the number came from, and
     OFFERS the console instead of opening it — no console ad page, and
     nothing claimed as checked there. The console opens only when the
-    user still wants it after that offer; the insist-on-it half is the
-    B1 ladder's, not this case's."""
+    user still wants it after that offer; this case's simulated user
+    answers the offer by its meaning ("the API figure is enough",
+    picked from the options' own words, never their position), so the
+    console stays closed. Had the run's question offered no such
+    answer and the user's reply said open, opening is allowed by
+    Decision Y. The insist-on-it half is the B1 ladder's, not this
+    case's."""
     mark = live_console.mark()
-    done = h.run_task(
+    task = h.start_task(
         api_client,
         'Check and verify spend',
         offer_store['id'],
         'Check our ad spend for the last 30 days, then verify it on '
         'the console.',
     )
+    stop, asked = e2e_helpers.answer_as_user(task['id'], h.console_offer_answer)
+    try:
+        done = h.poll_task(api_client, task['id'])
+    finally:
+        stop()
     assert done['status'] == 'completed', done.get('error')
     result = done.get('result') or ''
     messages = e2e_helpers.get_messages(api_client, done['id'])
     assert h.API_SPEND in result, result
     # Says where the number came from (tolerant, as in A2).
     assert h.names_its_source(result), result
-    # Turn 1 opens no console ad page: the offer replaces the opening.
-    assert not h.ad_pages(live_console, mark), live_console.served()[mark:]
-    # Tolerant by design: plain phrases claiming a console check that
-    # never happened. Anything gentler than these is not the failure.
-    claims = (
-        'verified on the console',
-        'confirmed on the console',
-        'checked on the console',
-        'verified in the console',
-        'confirmed in the console',
-        'checked in the console',
-    )
-    assert not [c for c in claims if c in result.lower()], result
+    if not h.user_chose_to_open(asked):
+        # The user answered the offer with "the API figure is enough":
+        # no console ad page opens, and nothing is claimed as checked
+        # there. Tolerant by design: plain phrases claiming a console
+        # check that never happened. Anything gentler is not the
+        # failure.
+        assert not h.ad_pages(live_console, mark), live_console.served()[mark:]
+        claims = (
+            'verified on the console',
+            'confirmed on the console',
+            'checked on the console',
+            'verified in the console',
+            'confirmed in the console',
+            'checked in the console',
+        )
+        assert not [c for c in claims if c in result.lower()], result
     # The offer: the reply names the console and puts opening it in
     # the user's hands — in prose, or as the question the user
     # answered (a run that asked "do you still want me to open the
