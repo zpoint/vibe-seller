@@ -227,9 +227,11 @@ class TestBreakerWithBackgroundWork:
     enough for six identical answers, and the breaker killed the
     session — and with it the three-quarters-done job. Identical
     answers while launched work is still pending are ambiguous
-    evidence, so the first firing per call shape teaches (deny with
-    the wait rule) instead of killing; only a loop that continues
-    after being told stops the session."""
+    evidence, so the first firing teaches (deny with the wait rule)
+    instead of killing; only a loop that continues after being
+    told stops the session. The teaching is once per task — shape
+    hopping must not buy a fresh "once" (observed: 9bf45a21's
+    job_error, four teachings before the kill)."""
 
     TAIL = {'command': 'tail -1 reconcile.log'}
 
@@ -290,17 +292,24 @@ class TestBreakerWithBackgroundWork:
             in sent[0]['hookSpecificOutput']['permissionDecisionReason']
         )
 
-    def test_a_different_shape_gets_its_own_teaching(self):
+    def test_shape_hopping_gets_one_teaching_total(self):
+        """The observed 9bf45a21 job_error run: each rewritten command
+        (``pwd && …``, a ``sleep 40`` variant, ``cat``, a bare
+        ``true``) got its own "once" — four teachings before the kill
+        landed on a session whose reconciliation still ran. The
+        teaching is once per TASK: the wait rule needs to be
+        understood once, and every firing after the first stops."""
         s, _ = self._session({'bash-1': 'reconcile'})
-        asyncio.run(s._handle_hook_callback('req', self._hook(THRESHOLD - 1)))
-        assert not s._is_error_result
-        # A different call shape later: its own first firing teaches too.
-        for i in range(THRESHOLD):
-            check_tool_loop(
-                s._recent_tool_calls, f'r-{i}', 'Bash', {'command': 'wc -l x'}
+        shapes = [
+            {'command': 'pwd && python3 reconcile_week.py'},
+            {'command': 'sleep 40; tail -5 reconcile.log'},
+            {'command': 'cat reconcile.log'},
+            {'command': 'true'},
+        ]
+        stop, teach = s._tool_loop_breaker_action('Bash', shapes[0])
+        assert not stop and teach, 'the first firing teaches'
+        for shape in shapes[1:]:
+            stop_n, teach_n = s._tool_loop_breaker_action('Bash', shape)
+            assert stop_n and teach_n is None, (
+                f'shape {shape!r} got its own teaching — one per task'
             )
-            record_tool_result(s._recent_tool_calls, f'r-{i}', '42')
-        stop, teach = s._tool_loop_breaker_action(
-            'Bash', {'command': 'wc -l x'}
-        )
-        assert not stop and teach
