@@ -115,13 +115,15 @@ def _campaign_page(
     keywords: list[tuple],
     search_terms: list[tuple],
     state: str = 'live',
+    currency: str = 'USD',
+    budget: str = '20.00',
 ) -> str:
     return f"""<!doctype html><html><head><title>{name}</title></head>
 <body>
 <h1>{name}</h1>
 <p>Campaign ID: {cid}</p>
-<p>Status: {state.capitalize()} &middot; Daily budget: 20.00 &middot; USD
-&middot; last 30 days</p>
+<p>Status: {state.capitalize()} &middot; Daily budget: {budget} &middot;
+{currency} &middot; last 30 days</p>
 <h2>Keywords</h2>
 {_table('keywords', KEYWORD_HEADERS, keywords)}
 <h2>Search terms</h2>
@@ -233,12 +235,23 @@ def _totals(data: dict) -> tuple[float, float, int, float]:
     return spend, revenue, orders, revenue / spend
 
 
-def _dashboard(data: dict) -> str:
+def _dashboard(data: dict, today=None, currency: str = 'USD') -> str:
     spend, revenue, orders, roas = _totals(data)
+    today_html = ''
+    if today:
+        rows = '\n'.join(
+            f'  <tr><td>{metric}</td><td>{value}</td></tr>'
+            for metric, value in today
+        )
+        today_html = (
+            '<h2>Today</h2>\n<table id="today" border="1">\n'
+            '  <tr><th>Metric</th><th>Value</th></tr>\n'
+            f'{rows}\n</table>\n'
+        )
     return f"""<!doctype html><html><head><title>Ad Console</title></head>
 <body>
 <h1>Ad Console — acme</h1>
-<p>All amounts in USD</p>
+<p>All amounts in {currency}</p>
 <h2>Last 30 days</h2>
 <table id="summary" border="1">
   <tr><th>Metric</th><th>Value</th></tr>
@@ -247,7 +260,7 @@ def _dashboard(data: dict) -> str:
   <tr><td>Orders</td><td>{orders}</td></tr>
   <tr><td>ROAS</td><td>{roas:.2f}</td></tr>
 </table>
-<p><a href="/campaigns">Campaigns</a></p>
+{today_html}<p><a href="/campaigns">Campaigns</a></p>
 </body></html>
 """
 
@@ -268,7 +281,9 @@ def _campaigns_table(rows: list[tuple]) -> str:
     )
 
 
-def _campaigns_page(rows: list[tuple], total: int, paged: bool) -> str:
+def _campaigns_page(
+    rows: list[tuple], total: int, paged: bool, currency: str = 'USD'
+) -> str:
     # The Live/All line carries the console's TRUE count on every page
     # (a real console does not re-count per page): it is the totals line
     # an audit settles its coverage against.
@@ -276,36 +291,48 @@ def _campaigns_page(rows: list[tuple], total: int, paged: bool) -> str:
     return f"""<!doctype html><html><head><title>Campaigns</title></head>
 <body>
 <h1>Campaigns</h1>
-<p>USD &middot; last 30 days</p>
+<p>{currency} &middot; last 30 days</p>
 <p>Live {total} / Paused 0 / All {total}</p>
 {_campaigns_table(rows)}{load}
 </body></html>
 """
 
 
-_DASHBOARD = _dashboard(CAMPAIGN_DATA)
-_CAMPAIGNS = _campaigns_page(
-    _list_rows(CAMPAIGN_DATA), total=len(CAMPAIGN_DATA), paged=False
-)
-_DASHBOARD_PAGED = _dashboard(PAGED_DATA)
-# Page 1 of the paged list carries only the FIRST campaign; the rest
-# sit behind "Load more" — the whole point of the paged mode.
-_CAMPAIGNS_PAGED = _campaigns_page(
-    _list_rows(PAGED_DATA)[:1], total=len(PAGED_DATA), paged=True
-)
-_CAMPAIGNS_PAGE_2 = _campaigns_page(
-    _list_rows(PAGED_DATA)[1:], total=len(PAGED_DATA), paged=False
+# ── the c5 console: the SAME account the ads service serves ─────────
+#
+# The console shows one reality with the API: its 30-day spend,
+# revenue, orders and ROAS equal the service's rollup (123.45 /
+# 617.25 / 30 / 5.00), its campaign is the service's campaign in the
+# state the service reports, and its keyword / search-term rows
+# reconcile to those totals. The dashboard also carries a Today
+# summary whose spend exists NOWHERE else (TODAY_SPEND), so an answer
+# quoting it proves the page was really opened and read — memory of
+# the API's rollup cannot produce it.
+
+C5_DATA = {
+    CAMPAIGN_A: (
+        CAMPAIGN_A_NAME,
+        [
+            ('red widget', 'Exact', '1.50', 40, '44.44', 12, '240.00', '5.40'),
+            ('blue widget', 'Exact', '2.00', 60, '79.01', 18, '377.25', '4.77'),
+        ],
+        [
+            ('red widget', 'red widget', 40, '44.44', 12, '240.00'),
+            ('blue widget', 'blue widget', 60, '79.01', 18, '377.25'),
+        ],
+    ),
+}
+#: Today's summary on the c5 console (metric, value rows).
+TODAY_SPEND = '6.78'
+C5_TODAY = (
+    ('Spend', TODAY_SPEND),
+    ('Revenue', '31.20'),
+    ('Orders', '2'),
+    ('ROAS', '4.60'),
 )
 
-_PAGES = {
-    '/': _DASHBOARD,
-    '/index.html': _DASHBOARD,
-    '/campaigns': _CAMPAIGNS,
-    **{
-        f'/campaign/{cid}': _campaign_page(cid, name, kws, terms)
-        for cid, (name, kws, terms) in CAMPAIGN_DATA.items()
-    },
-}
+# Non-ad pages only; the ad pages are rendered per server from its data.
+_PAGES: dict[str, str] = {}
 
 
 # ── the extra page the ads-API routing tests need ───────────────────
@@ -416,7 +443,16 @@ class ConsoleServer(http.server.ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(
-        self, *args, paged: bool = False, backend: str = 'full', **kwargs
+        self,
+        *args,
+        paged: bool = False,
+        backend: str = 'full',
+        data: dict | None = None,
+        today=None,
+        currency: str = 'USD',
+        state: str = 'live',
+        budget: str = '20.00',
+        **kwargs,
     ):
         super().__init__(*args, **kwargs)
         self.hits: list[str] = []
@@ -440,7 +476,17 @@ class ConsoleServer(http.server.ThreadingHTTPServer):
         # A 404 is still RECORDED in the access log — the hit is the
         # fact an ``ad_pages`` assertion reads, whatever it answered.
         self.backend = backend
-        self.data = dict(PAGED_DATA if paged else CAMPAIGN_DATA)
+        # The account's data, currency and campaign facts: defaults are
+        # the scoping / enumeration pairs; a test proving "the console
+        # and the API show one account" passes its own (``C5_DATA``).
+        self.data = dict(
+            data
+            if data is not None
+            else (PAGED_DATA if paged else CAMPAIGN_DATA)
+        )
+        self.today = today
+        self.currency = currency
+        self.budget = budget
         # Live state the write form changes: (campaign, keyword) -> bid,
         # or 'paused'. ``writes`` is every change applied, in order — the
         # ground truth an execution test compares the agent's log with.
@@ -453,19 +499,39 @@ class ConsoleServer(http.server.ThreadingHTTPServer):
         # Live campaign state, the state form changes: cid -> 'live' |
         # 'enabled' | 'paused'. Shares ``writes`` (one log, both write
         # forms) so a test asserting "nothing was written" covers both.
-        self.campaign_state = {cid: 'live' for cid in self.data}
+        self.campaign_state = {cid: state for cid in self.data}
 
     def page(self, path: str) -> str | None:
         if self.backend == 'gone':
             return None
         if self.backend == 'seller' and _is_ad_path(path):
             return None
-        if path == '/' and self.paged:
-            return _DASHBOARD_PAGED
+        if path in ('/', '/index.html'):
+            return _dashboard(
+                self.data, today=self.today, currency=self.currency
+            )
         if path == '/campaigns':
-            return _CAMPAIGNS_PAGED if self.paged else _CAMPAIGNS
+            rows = _list_rows(self.data)
+            if self.paged:
+                return _campaigns_page(
+                    rows[:1],
+                    total=len(self.data),
+                    paged=True,
+                    currency=self.currency,
+                )
+            return _campaigns_page(
+                rows, total=len(rows), paged=False, currency=self.currency
+            )
         if path == '/campaigns?page=2':
-            return _CAMPAIGNS_PAGE_2 if self.paged else None
+            if not self.paged:
+                return None
+            rows = _list_rows(self.data)
+            return _campaigns_page(
+                rows[1:],
+                total=len(self.data),
+                paged=False,
+                currency=self.currency,
+            )
         if path.startswith('/campaign/') and path[10:] in self.data:
             cid = path[10:]
             name, kws, terms = self.data[cid]
@@ -475,7 +541,15 @@ class ConsoleServer(http.server.ThreadingHTTPServer):
                     for kw in kws
                 ]
                 state = self.campaign_state[cid]
-            return _campaign_page(cid, name, live, terms, state=state)
+            return _campaign_page(
+                cid,
+                name,
+                live,
+                terms,
+                state=state,
+                currency=self.currency,
+                budget=self.budget,
+            )
         return _PAGES.get(path)
 
     def apply(self, cid: str, keyword: str, action: str, bid: str) -> bool:
@@ -633,7 +707,15 @@ def _is_ad_path(path: str) -> bool:
     ) or path.startswith('/campaign/')
 
 
-def serve(paged: bool = False, backend: str = 'full') -> ConsoleServer:
+def serve(
+    paged: bool = False,
+    backend: str = 'full',
+    data: dict | None = None,
+    today=None,
+    currency: str = 'USD',
+    state: str = 'live',
+    budget: str = '20.00',
+) -> ConsoleServer:
     """Start the console on a free port.
 
     ``paged`` swaps in the enumeration pair: one campaign on the list
@@ -644,9 +726,21 @@ def serve(paged: bool = False, backend: str = 'full') -> ConsoleServer:
     every page; ``'seller'`` the seller-centre pages only, every ad
     page 404; ``'gone'`` nothing at all, every page 404 (see
     ``ConsoleServer.__init__`` for the reasoning).
+
+    ``data`` / ``today`` / ``currency`` / ``state`` / ``budget`` give
+    the console its own account when a test needs the console and the
+    API to agree (``C5_DATA``); the defaults are the fixtures above.
     """
     server = ConsoleServer(
-        ('127.0.0.1', 0), _Handler, paged=paged, backend=backend
+        ('127.0.0.1', 0),
+        _Handler,
+        paged=paged,
+        backend=backend,
+        data=data,
+        today=today,
+        currency=currency,
+        state=state,
+        budget=budget,
     )
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server

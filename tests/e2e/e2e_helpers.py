@@ -767,10 +767,10 @@ def answers_claimed(task_id: str) -> bool:
 
 def answer_as_user(
     task_id: str,
-    reply: str | Callable[[dict], str],
+    reply: str,
     base_url: str | None = None,
 ) -> tuple[Callable[[], None], list[dict]]:
-    """Answer every question *task_id* asks, as its user.
+    """Answer every question *task_id* asks with *reply*, as its user.
 
     *reply* is the test scenario in the user's own words, sent as the
     free-text answer (the "Other" box) to every question. The options a
@@ -779,14 +779,6 @@ def answer_as_user(
     neither; one statement of what the user wants answers every
     question the same way, so the run stays on the path the test
     expects.
-
-    A callable *reply* answers each question on its own terms instead:
-    it gets the question (its ``options`` included) and returns the
-    answer to send — for a user whose answer IS the meaning of an option
-    the agent offered ("no, the API figure is enough"), chosen by what
-    the option says, never by its position (the harness auto-answer
-    takes ``options[0]``, which made a stand-in user accept an offer
-    merely because the model listed "yes" first).
 
     Claims the task (the harness's auto-answer keeps off) and listens
     on SSE in the background. Returns ``(stop, log)``: *log* holds each
@@ -824,9 +816,7 @@ def answer_as_user(
                         continue
                     questions = event.get('questions', [])
                     answers = {
-                        q.get('question', q.get('header', '')): (
-                            reply(q) if callable(reply) else reply
-                        )
+                        q.get('question', q.get('header', '')): reply
                         for q in questions
                     }
                     log.append({'questions': questions, 'answers': answers})

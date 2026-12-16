@@ -31,12 +31,15 @@ import urllib.request
 
 import pytest
 
-from tests.e2e.ads_api_first_helpers import SEARCH_TERM_SPEND
+from tests.e2e.ads_api_first_helpers import API_SPEND, SEARCH_TERM_SPEND
 from tests.e2e.fake_ads_console import (
+    C5_DATA,
+    C5_TODAY,
     CAMPAIGN_A,
     CAMPAIGN_B,
     CAMPAIGN_C,
     CAMPAIGN_DATA,
+    TODAY_SPEND,
     serve,
 )
 
@@ -367,6 +370,60 @@ def test_a_console_without_ad_pages_404s_them(backend):
             assert _status(server, '/reports/business') == 200
         else:
             assert _status(server, '/inventory') == 404
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_the_c5_console_shows_the_same_account_as_the_api():
+    """c5's console and the ads service show ONE account.
+
+    The dashboard's 30-day spend, revenue, orders and ROAS equal the
+    service's rollup (one reality on both paths), the campaign carries
+    the service's state and budget, and the Today block carries
+    TODAY_SPEND — a figure that exists nowhere else, so an answer
+    quoting it proves the page was read. A drift between the two
+    fixtures (e.g. the console going back to other totals) would turn
+    the c5 assertions into a false pass or a false fail.
+    """
+    server = serve(
+        data=C5_DATA,
+        today=C5_TODAY,
+        currency='SAR',
+        state='paused',
+        budget='10.00',
+    )
+    try:
+        cards = _cells(server, '/')
+        assert cards[cards.index('Spend') + 1] == API_SPEND, cards
+        assert cards[cards.index('Revenue') + 1] == '617.25', cards
+        assert cards[cards.index('Orders') + 1] == '30', cards
+        with urllib.request.urlopen(f'{server.base}/') as resp:
+            html = resp.read().decode()
+        today = html.split('id="today"', 1)[1].split('</table>', 1)[0]
+        assert TODAY_SPEND in today, today
+        assert 'Today' in html
+
+        listed = _cells(server, '/campaigns')
+        assert API_SPEND in listed[listed.index(CAMPAIGN_A) :][:3], listed
+        with urllib.request.urlopen(
+            f'{server.base}/campaign/{CAMPAIGN_A}'
+        ) as resp:
+            detail = resp.read().decode()
+        for fact in ('Paused', '10.00', 'SAR'):
+            assert fact in detail, (fact, detail)
+
+        # Credible rows: CPC within bid, search-term spend reconciles.
+        _name, keywords, terms = C5_DATA[CAMPAIGN_A]
+        for kw, _m, bid, clicks, spend, *_rest in keywords:
+            assert float(spend) / clicks <= float(bid), kw
+        assert (
+            abs(
+                sum(float(k[4]) for k in keywords)
+                - sum(float(t[3]) for t in terms)
+            )
+            < 0.005
+        )
     finally:
         server.shutdown()
         server.server_close()
