@@ -443,6 +443,7 @@ jobs:
           tests/e2e/test_create_task_dialog.py
           tests/e2e/test_task_mode_switch.py
           tests/e2e/test_schedule_draft_mock.py
+          tests/e2e/test_knowledge_promotion_e2e.py
 
       - name: Run headed store browser E2E tests
         # Which tab a store's browser shows needs a real window: the
