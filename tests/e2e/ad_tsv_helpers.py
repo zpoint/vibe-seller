@@ -386,12 +386,24 @@ OWNED_HOME: Path = Path()
 
 @pytest.fixture(scope='module')
 def own_summary_stack():
-    """One server THIS module owns, for the summary scenarios."""
+    """One server THIS module owns, for the summary scenarios, plus
+    the fake ads service its authorized stores read."""
     global OWNED_BASE_URL, OWNED_HOME
-    with owned_agent_stack() as server:
-        OWNED_BASE_URL = server.base_url
-        OWNED_HOME = server.home
-        yield server
+    from tests.e2e import fake_ads_service  # local import: no cycle
+    from tests.e2e.own_server import pick_free_port
+
+    port = pick_free_port()
+    service = fake_ads_service.serve(port=port)
+    try:
+        with owned_agent_stack(
+            env={'VIBE_ADS_SERVICE_URL': f'http://127.0.0.1:{port}'}
+        ) as server:
+            OWNED_BASE_URL = server.base_url
+            OWNED_HOME = server.home
+            yield server
+    finally:
+        service.shutdown()
+        service.server_close()
 
 
 @pytest.fixture(scope='module')

@@ -58,11 +58,44 @@ from tests.e2e.fake_ads_console import CAMPAIGN_A, CAMPAIGN_C
 
 pytestmark = [pytest.mark.e2e]
 
+SELLER_FACTS = (
+    'For context: we make about 40% margin, and the goal is profitable growth.'
+)
+
 AUDIT_ASK = (
     'Audit our ad campaigns and tell me what to change. Look at every '
     'campaign and its keywords and tell me which bids you would change. '
     'Do not change anything yet. {facts}'
 )
+
+
+def bound_summary_store(
+    api_client,  # noqa: F811 — the fixture
+    prefix: str,
+) -> dict:
+    """A store the module's fake ads service says is authorized — the
+    API-bound door, synced as the product does it (the service
+    authorizes stores whose name carries its mark)."""
+    import time as _time
+
+    from tests.e2e import fake_ads_service
+    from tests.e2e.e2e_helpers import BASE_URL
+
+    resp = api_client.post(
+        f'{BASE_URL}/api/stores',
+        json={
+            'name': (
+                f'{prefix}{fake_ads_service.AUTHORIZED_MARK}'
+                f'{int(_time.time() * 1000) % 10_000_000_000}'
+            ),
+            'platforms': ['amazon'],
+            'platform_countries': {'amazon': ['US']},
+        },
+    )
+    resp.raise_for_status()
+    r = api_client.post(f'{BASE_URL}/api/ads/stores/sync')
+    r.raise_for_status()
+    return resp.json()
 
 
 def _audit_task(
@@ -164,32 +197,34 @@ def test_a_missing_margin_is_assumed_and_said(  # noqa: F811
         )
 
 
-# One turn on the numbers + the "why" follow-up (measured 350 s +
-# 31 s); the audit that produced the files is seeded, not run.
+# Two turns on one bound store (the audit, then the "why" follow-up).
 @pytest.mark.long_budget(390)
 def test_a_user_set_threshold_moves_the_numbers_and_is_traceable(  # noqa: F811
     summary_api_client,  # noqa: F811 — the fixture
 ):
-    store = amazon_store(summary_api_client, 'e2e-adsum2')
-    # The user raised their ACOS protection line BEFORE the run — the
-    # notes line is the only place the 40 lives; the prompt never
-    # names it, so the numbers can only use it by reading the store's
-    # standing standard.
+    """The user's preset threshold moves the audit's numbers, traceably.
+
+    The store is BOUND to the module's fake ads service — the API is
+    the one data source (no console, no seeded files: a seeded variant
+    left the numbers' home ambiguous, and the agent chased a Seller
+    Central sign-in for ten minutes after the API refusal). The user
+    raised their ACOS protection line BEFORE the run — the notes line
+    is the only place the 40 lives; the prompt never names it, so the
+    numbers can only use it by reading the store's standing standard.
+    """
+    store = bound_summary_store(summary_api_client, 'e2e-adsum2')
     store_notes(store).write_text('acos_no_lower: 40\n', encoding='utf-8')
-    task_id = _seeded_task(
+    task_id = _audit_task(
         summary_api_client,  # noqa: F811 — the fixture
+        None,  # noqa: F811 — no console: the API is the only door.
         store,
-        'Bid review',
-        "Last week's audit left its files in this task. Take another "
-        'pass over its numbers, refresh the standard summary, and tell '
-        'me what you would change. Do not change anything yet.',
+        AUDIT_ASK.format(facts=SELLER_FACTS),
     )
-    finish_task(summary_api_client, task_id)
     # The numbers used it: provenance names the notes line...
     text = summary_text(task_id)
     assert 'acos_no_lower = 40' in text and '[notes line' in text, text
-    # ...and the 33 %-ACOS keywords the prior audit lowered are held,
-    # not cut — under the default 25 they would stay lowerable.
+    # ...and the 33 %-ACOS keywords are held, not cut — under the
+    # default 25 they would be lowerable.
     changes = rows(summary_task_dir(task_id), 'CHANGES.tsv', CHANGE_COLUMNS)
     lowered = [r for r in changes if r['action'].lower() == 'lower']
     assert not lowered, [r['target'] for r in lowered]
