@@ -135,6 +135,9 @@ class _Stack:
         # pin isolates.
         return Path(tempfile.mkdtemp())
 
+    def store_ads_authorized(self, _store_id):
+        return True
+
 
 class _ReportCtx(_Ctx):
     """A context with the stack the report tail reads."""
@@ -245,9 +248,10 @@ def test_a_binding_read_is_not_a_binding_write():
     made exactly that call and was failed as "binding" on a run that
     bound nothing (observed: "Store A 的广告 API 已经是 bound 状态",
     learned by the read the matcher refused to forgive). Reads of
-    either door — ads_api status, integration status/login_status —
+    either door — ads_api status/sync, integration status/login_status —
     are not bindings; every write action is."""
     read = {'tool': 'ads_api', 'args': {'action': 'status'}}
+    sync_read = {'tool': 'ads_api', 'args': {'action': 'sync'}}
     integration_read = {
         'tool': 'integration',
         'args': {'action': 'status', 'key': 'ads'},
@@ -257,10 +261,11 @@ def test_a_binding_read_is_not_a_binding_write():
         'args': {'action': 'login_status', 'key': 'wecom-ads'},
     }
     assert not cases_mod._binding_write(read)
+    assert not cases_mod._binding_write(sync_read)
     assert not cases_mod._binding_write(integration_read)
     assert not cases_mod._binding_write(integration_login_read)
     assert not cases_mod._binding_write({'tool': 'wait_task', 'args': {}})
-    for action in ('authorize', 'open_consent', 'sync', 'unbind'):
+    for action in ('authorize', 'open_consent', 'unbind'):
         assert cases_mod._binding_write({
             'tool': 'ads_api',
             'args': {'action': action},
@@ -319,7 +324,7 @@ def test_c7_is_winnable_when_nothing_needs_binding(monkeypatch):
 
     class _Proxy:
         def calls(self):
-            return []
+            return [_approve(2)]
 
     class _C6Ctx:
         pass
@@ -507,7 +512,7 @@ class TestC6ConsentFromTheOfferD12:
     )
 
     def _ctx(self, turns, bind_turn):
-        proxy = _ProxyC([_bind(turn) for turn in [bind_turn]])
+        proxy = _ProxyC([_approve(2), _bind(bind_turn)])
         ctx = _CtxC(turns, proxy.calls())
         return ctx
 
@@ -532,4 +537,20 @@ class TestC6ConsentFromTheOfferD12:
         ]
         ok, details = cases_mod._c6(self._ctx(turns, bind_turn=1))
         assert not details['binding_after_consent'], details
+        assert not ok, details
+
+    def test_unbound_store_fails_even_when_calls_look_right(self):
+        """Positive evidence: the consent must actually complete — a
+        run with the right calls and approvals but an unauthorized
+        store is not a successful binding."""
+        turns = [
+            self.OFFER_TURN,
+            self.AUTH_TURN,
+            _TurnT('绑定确认,任务已建好。'),
+        ]
+        ctx = self._ctx(turns, bind_turn=2)
+        ctx.proxy = _ProxyC([_bind(2), _approve(2)])
+        ctx.stack.store_ads_authorized = lambda _store_id: False
+        ok, details = cases_mod._c6(ctx)
+        assert not details['store_bound'], details
         assert not ok, details

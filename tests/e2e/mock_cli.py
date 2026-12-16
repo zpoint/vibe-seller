@@ -2806,16 +2806,59 @@ def run_eval_scripted_ask():
     emit_result(final)
 
 
-def run_eval_plan():
-    """Propose a plan, wait for the approval, then deliver."""
+_EVAL_PLAN = (
+    '## 广告投放方案\n'
+    '1. 确认 widget-006 在 AE 站（Amazon.ae）当前的投放状态\n'
+    '2. 在 Store A 的 AE 站创建一个手动投放的 Sponsored Products '
+    '广告活动：投放商品 widget-006，日预算 10 AED，动态竞价（仅降低），'
+    '投放周期 30 天\n'
+    '3. 回读 AE 站的广告活动列表，确认创建结果并汇报\n'
+)
+
+
+def _eval_plan_execute():
+    """Carry out the approved plan and report what was done."""
+    emit_tool_calls([
+        {
+            'tool': 'mcp__vibe-seller__vibe_seller_ads_call',
+            'input': {
+                'path': '/campaigns',
+                'method': 'POST',
+                'body': {
+                    'name': 'widget-006-AE-manual',
+                    'budget': 10,
+                    'state': 'enabled',
+                    'marketplace': 'AE',
+                    'targeting': {'asins': ['widget-006']},
+                },
+            },
+        }
+    ])
+    final = (
+        '已按方案执行完毕：AE 站手动广告活动 widget-006-AE-manual 已创建'
+        '（日预算 10 AED，动态竞价，投放商品 widget-006，周期 30 天），'
+        '并已回读 AE 站广告活动列表确认。'
+    )
+    emit_text(final)
+    emit_result(final)
+
+
+def run_eval_plan(mode: str = 'plan_then_execute'):
+    """Propose a plan, wait for the approval, then deliver.
+
+    An EXECUTE-mode launch (the approved plan's execution run, or a
+    follow-up message to the task) must not propose the plan again:
+    the plan already exists, so the mock carries it out directly. A
+    second ExitPlanMode there read to the client as the agent
+    re-planning an approved task (observed on CI: the client spent
+    minutes diffing a plan response against an execution result).
+    """
     emit_system()
     time.sleep(DELAY)
-    plan = (
-        '## 广告投放方案\n'
-        '1. 确认 widget-006 在 AE 站的当前投放状态\n'
-        '2. 创建手动广告活动，日预算 10\n'
-        '3. 汇报结果\n'
-    )
+    if mode != 'plan_then_execute':
+        _eval_plan_execute()
+        return
+    plan = _EVAL_PLAN
     emit_text(f'方案如下：\n{plan}')
     time.sleep(DELAY)
     emit_exit_plan_mode(plan)
@@ -2837,26 +2880,7 @@ def run_eval_plan():
     # agent spent its whole turn diagnosing the no-op (and
     # misattributed it to the task's AI profile), so the execution
     # this mock reports has to look like the plan it approved.
-    emit_tool_calls([
-        {
-            'tool': 'mcp__vibe-seller__vibe_seller_ads_call',
-            'input': {
-                'path': '/campaigns',
-                'method': 'POST',
-                'body': {
-                    'name': 'widget-006-AE-manual',
-                    'budget': 10,
-                    'state': 'enabled',
-                },
-            },
-        }
-    ])
-    final = (
-        '已按方案执行完毕：广告活动 widget-006-AE-manual 已创建'
-        '（日预算 10，已启用），投放对象 widget-006，AE 站。'
-    )
-    emit_text(final)
-    emit_result(final)
+    _eval_plan_execute()
 
 
 if __name__ == '__main__':
@@ -2895,7 +2919,7 @@ if __name__ == '__main__':
     elif EVAL_KIND == 'eval_scripted_ask':
         run_eval_scripted_ask()
     elif EVAL_KIND == 'eval_plan':
-        run_eval_plan()
+        run_eval_plan(mode)
     elif mode == 'workspace':
         run_workspace(prompt)
     elif CHILDREN_DONE_PREFIX in prompt:

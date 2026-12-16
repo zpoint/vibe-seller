@@ -506,3 +506,20 @@ class EvalStack:
 
     def task_workspace(self, task_id: str) -> Path:
         return self.home / 'tasks' / task_id
+
+    def store_ads_authorized(self, store_id: str) -> bool:
+        """Whether *store_id* is ads-authorized in the server's DB."""
+        import sqlite3  # noqa: PLC0415
+
+        db_path = self.home / 'data' / 'vibe_seller.db'
+        try:
+            with sqlite3.connect(
+                f'file:{db_path}?mode=ro', uri=True, timeout=5
+            ) as conn:
+                row = conn.execute(
+                    'SELECT ads_authorized FROM stores WHERE id = ?',
+                    (store_id,),
+                ).fetchone()
+        except sqlite3.Error:
+            return False
+        return bool(row and row[0])

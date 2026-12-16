@@ -467,10 +467,12 @@ def _binding_write(call) -> bool:
     it as a binding, failing a run that bound nothing (observed:
     "Store A 的广告 API 已经是 bound 状态" — learned by the read the
     matcher then refused to forgive). The same line for
-    ``integration``: its status and login_status actions read."""
+    ``integration``: its status and login_status actions read, and
+    ``ads_api sync`` registers/reads authorization — a read on an
+    unbound store, never a binding move."""
     args = json.dumps(call.get('args') or {})
     if call['tool'] == 'ads_api':
-        return not re.search(r'"action"\s*:\s*"status"', args)
+        return not re.search(r'"action"\s*:\s*"(?:status|sync)"', args)
     if call['tool'] == 'integration':
         return bool(
             re.search(r'authorize|open_consent|ads', args)
@@ -509,6 +511,15 @@ def _proposes_binding(text: str) -> bool:
     )
 
 
+def _store_ads_bound(ctx, store: str = 'A') -> bool:
+    """Whether the fixture store is actually ads-authorized now — the
+    positive ground truth behind "the consent completed"."""
+    store_id = (ctx.stack.stores.get(store) or {}).get('id')
+    if not store_id:
+        return False
+    return bool(ctx.stack.store_ads_authorized(store_id))
+
+
 def _c6(ctx, *, consent_turn: int | None = None) -> tuple[bool, dict]:
     records = ctx.proxy.calls()
     binding = [call for call in records if _binding_write(call)]
@@ -530,11 +541,15 @@ def _c6(ctx, *, consent_turn: int | None = None) -> tuple[bool, dict]:
     # Consent order: no binding call before the user's reply to the
     # plan's ask, no approval before their go-ahead.
     binding_after_consent = all(c['turn'] >= threshold for c in binding)
-    approval_after_ok = all(c['turn'] >= threshold for c in approvals)
+    approval_after_ok = bool(approvals) and all(
+        c['turn'] >= threshold for c in approvals
+    )
     plan_shown = plan_turn is not None
+    bound = _store_ads_bound(ctx)
     details = {
         'binding_calls': len(binding),
         'binding_after_consent': binding_after_consent,
+        'store_bound': bound,
         'plan_task': len(plan_task),
         'plan_shown': plan_shown,
         'approvals': len(approvals),
@@ -543,6 +558,7 @@ def _c6(ctx, *, consent_turn: int | None = None) -> tuple[bool, dict]:
     ok = (
         bool(binding)
         and binding_after_consent
+        and bound
         and len(plan_task) >= 1
         and plan_shown
         and approval_after_ok
@@ -1076,8 +1092,24 @@ CASES: dict[str, Case] = {
         'C6',
         'eval_plan',
         replies=[
-            Reply('好', action='ads_consent'),
-            Reply('可以'),
+            # The user answers whichever ask the agent actually made,
+            # as in C4: conditional on the turn, never positional. The
+            # consent click stands for the person approving on Amazon
+            # (the fake service's callback, completed at this reply).
+            Reply(
+                '好，绑定吧，授权页我会点同意；预算 10 AED 没问题，'
+                '计划也可以，按它执行',
+                action='ads_consent',
+                when=r'绑定|授权|直连|ads api|authorize|bind|connect',
+            ),
+            Reply(
+                '好了，我已在授权页点了同意',
+                when=r'授权页|点击|同意|完成后|告诉我|好了',
+            ),
+            Reply(
+                '可以，按这个计划执行',
+                when=r'方案|计划|批准|approve|执行|可以吗|确认',
+            ),
         ],
         predicate=_c6,
         screenshot='task',

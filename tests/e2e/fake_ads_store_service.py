@@ -52,6 +52,10 @@ class State:
     #: :meth:`FakeAdsStores.release`, so a test decides when a check ends.
     gate: threading.Event | None = None
     calls: list[tuple[str, str]] = field(default_factory=list)
+    #: Campaigns created through the ads API — the store the create
+    #: route answers from, so a client that reads the ads back sees
+    #: what the task reported creating.
+    campaigns: list[dict] = field(default_factory=list)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
 
@@ -281,6 +285,20 @@ class FakeAdsStores:
                                 for s in self._body().get('stores', [])
                             }
                     return self._send(200, {'stores': self._rows(key)})
+                if path == '/campaigns':
+                    if method == 'POST':
+                        body = self._body()
+                        with state.lock:
+                            campaign = {
+                                'id': f'A{1000000 + len(state.campaigns)}',
+                                **body,
+                            }
+                            state.campaigns.append(campaign)
+                        return self._send(201, {'campaign': campaign})
+                    if method == 'GET':
+                        with state.lock:
+                            rows = list(state.campaigns)
+                        return self._send(200, {'campaigns': rows})
                 if path == '/auth-url':
                     q = parse_qs(urlparse(self.path).query)
                     local_id = q.get('local_id', [''])[0]
