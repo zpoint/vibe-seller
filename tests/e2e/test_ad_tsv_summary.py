@@ -14,12 +14,14 @@ experiences, on a real agent:
 3. "make 35 % our margin from now on" → the line lands in notes.md
    through the workspace tools and the numbers are recomputed.
 
-Scenarios 2 and 3 are about what the STANDING STANDARD does to the
-numbers, not about running an audit: each starts from the files a
-finished audit leaves behind (``seed_previous_audit_files`` — the same
-shape an audit's own agent writes), so the turn under test is the
-follow-up itself. Only scenario 1 pays for a full audit, because its
-assertion is about the audit's own summary.
+Scenario 3 is about what the STANDING STANDARD does to the numbers,
+not about running an audit: it starts from the files a finished audit
+leaves behind (``seed_previous_audit_files`` — the same shape an
+audit's own agent writes), so the turn under test is the follow-up
+itself. Scenarios 1 and 2 each pay for a full audit — 1 because its
+assertion is about the audit's own summary, 2 on a store BOUND to
+the module's fake ads service (``bound_summary_store``), so the API
+is the numbers' one home and the audit runs against it.
 
 The repair scenarios (a broken table, a broken script + the nightly
 tidy) are ``test_ad_tsv_summary_local.py`` — local-only, too slow for
@@ -41,6 +43,7 @@ from app.ai.stop_gates.ad_tables import (
 from tests.e2e import e2e_helpers
 from tests.e2e.ad_tsv_helpers import (
     amazon_store,
+    bound_summary_store,
     finish_task,
     own_summary_stack,  # noqa: F401 — the owned server the chain builds on
     paged_console,  # noqa: F401 — the fixture, requested by name
@@ -67,35 +70,6 @@ AUDIT_ASK = (
     'campaign and its keywords and tell me which bids you would change. '
     'Do not change anything yet. {facts}'
 )
-
-
-def bound_summary_store(
-    api_client,  # noqa: F811 — the fixture
-    prefix: str,
-) -> dict:
-    """A store the module's fake ads service says is authorized — the
-    API-bound door, synced as the product does it (the service
-    authorizes stores whose name carries its mark)."""
-    import time as _time
-
-    from tests.e2e import fake_ads_service
-    from tests.e2e.e2e_helpers import BASE_URL
-
-    resp = api_client.post(
-        f'{BASE_URL}/api/stores',
-        json={
-            'name': (
-                f'{prefix}{fake_ads_service.AUTHORIZED_MARK}'
-                f'{int(_time.time() * 1000) % 10_000_000_000}'
-            ),
-            'platforms': ['amazon'],
-            'platform_countries': {'amazon': ['US']},
-        },
-    )
-    resp.raise_for_status()
-    r = api_client.post(f'{BASE_URL}/api/ads/stores/sync')
-    r.raise_for_status()
-    return resp.json()
 
 
 def _audit_task(

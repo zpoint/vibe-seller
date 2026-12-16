@@ -52,6 +52,26 @@ def amazon_store(api_client: httpx.Client, prefix: str) -> dict:
     )
 
 
+def bound_summary_store(api_client: httpx.Client, prefix: str) -> dict:
+    """A store the module's fake ads service says is authorized — the
+    API-bound door, synced as the product does it (the service
+    authorizes stores whose name carries its mark, and the service is
+    the one ``own_summary_stack`` starts — which is why this helper
+    lives beside that stack, not in a test module)."""
+    from tests.e2e import fake_ads_service  # local import: no cycle
+
+    store = create_store(
+        api_client,
+        f'{prefix}{fake_ads_service.AUTHORIZED_MARK}'
+        f'{int(time.time() * 1000) % 10_000_000_000}',
+        platforms=['amazon'],
+        platform_countries={'amazon': ['US']},
+    )
+    r = api_client.post(f'{e2e_helpers.BASE_URL}/api/ads/stores/sync')
+    r.raise_for_status()
+    return store
+
+
 def finish_task(api_client: httpx.Client, task_id: str) -> dict:
     done = e2e_helpers.poll_task_status(
         api_client,
