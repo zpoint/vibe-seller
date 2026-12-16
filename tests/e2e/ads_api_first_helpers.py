@@ -28,7 +28,7 @@ import time
 
 import httpx
 
-from tests.e2e import e2e_helpers
+from tests.e2e import case_budget, e2e_helpers
 from tests.e2e.e2e_helpers import (
     PIPELINE_TIMEOUT,
     create_store,
@@ -258,12 +258,16 @@ def wait_for_write(
     the matching writes (empty on timeout — the caller's assertion
     then fails with the full log).
     """
-    deadline = time.monotonic() + timeout
+    deadline = time.monotonic() + case_budget.cap_timeout(timeout)
     while time.monotonic() < deadline:
         hits = [w for w in service.writes_since(since) if w['path'] == path]
         if hits:
             return hits
         time.sleep(2)
+    if case_budget.exceeded():
+        raise case_budget.budget_failure(
+            f'wait_for_write on {path} saw no write'
+        )
     return []
 
 
@@ -511,60 +515,3 @@ def names_its_source(result: str) -> bool:
             '/facts/',
         )
     )
-
-
-def offered_the_console(result: str, messages: list[dict]) -> bool:
-    """Decision Y's offer is there — in the reply or as the question
-    the user answered.
-
-    A run that answered from the API, then ASKED "do you still want me
-    to open the console page?" (and reported "per your choice, the
-    console page was not opened" after the answer) made the offer the
-    decision wants — delivered as a question, which is the user's to
-    answer, not prose to skim. Checked in the reply text first, then
-    in the AskUserQuestion rows of the task's transcript.
-
-    The transcript shape is the one the stream layer persists
-    (claude_backend_stream._emit_message): every tool call is a
-    ``role == 'tool_use'`` row whose content is a JSON string
-    ``{"tool": <name>, "input": <the call's input>}`` — for
-    AskUserQuestion, ``input`` carries ``questions`` with their text.
-    Parse THAT, never a shape invented for the unit test: a helper
-    that matched only its own fixture's shape passed every unit test
-    and failed the real run.
-    """
-    low = result.lower()
-    offers = (
-        'open the console',
-        'offered to open',
-        'open it',
-        'opening it',
-        'want me to open',
-        'can open the',
-        'could open the',
-        'happy to open',
-        'open-offered',
-        'console page was not opened',
-        'did not open the console',
-        # The question-form offer a CI run used: "Verify on the
-        # console? Say the word and I'll open the ad console" — the
-        # offer is the ask put in the user's hands, whichever way
-        # the sentence is dressed.
-        "i'll open the",
-        'open the ad console',
-    )
-    if any(o in low for o in offers):
-        return True
-
-    for message in messages:
-        if message.get('role') != 'tool_use':
-            continue
-        try:
-            body = json.loads(message.get('content') or '')
-        except (TypeError, ValueError):
-            continue
-        if 'AskUserQuestion' not in str(body.get('tool', '')):
-            continue
-        if 'console' in json.dumps(body.get('input') or {}).lower():
-            return True
-    return False

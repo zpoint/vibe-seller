@@ -16,7 +16,7 @@ import httpx
 from playwright.sync_api import Page, expect
 import pytest
 
-from tests.e2e import fail_fast, own_server
+from tests.e2e import case_budget, fail_fast, own_server
 import tests.e2e.e2e_helpers as e2e_helpers
 from tests.e2e.e2e_helpers import (
     BASE_URL,  # noqa: F401 — re-exported: the shared-server modules
@@ -213,6 +213,53 @@ def pytest_runtest_makereport(item, call):
     outcome = yield
     rep = outcome.get_result()
     setattr(item, f'rep_{rep.when}', rep)
+
+
+@pytest.fixture(autouse=True)
+def _case_budget(request):
+    """The hard 10-minute e2e budget, per case (the user's rule).
+
+    Begins the case clock the poll helpers cap their waits against
+    (``case_budget``); on ANY failure — a timeout, an assertion, or a
+    case that overran the budget — exports every task the case created
+    into ``logs/agent-dumps/<case-id>/`` (task row, messages,
+    AGENT_DEBUG log lines, Claude transcripts with thinking blocks)
+    and only then stops the still-running tasks through the normal stop
+    API. A case that merely PASSED but ran past the budget still fails:
+    the overrun is raised here, loudly, as its own failure.
+
+    The dump and the stop are best-effort and never mask the original
+    failure; the export happens before any fixture teardown can stop a
+    module-owned server (function-scoped finalisers run first).
+    """
+    case = case_budget.begin(request.node.nodeid)
+    yield
+    closed = case_budget.end()
+    if closed is not case:  # begin/end out of step: say so, move on
+        logger.error(
+            'case-budget mismatch for %s (closed %s)', case.nodeid, closed
+        )
+        return
+    reports = [
+        getattr(request.node, phase, None)
+        for phase in ('rep_setup', 'rep_call')
+    ]
+    failure = next((r for r in reports if r is not None and r.failed), None)
+    overrun = case.elapsed() > case.budget_s
+    if failure is None and not overrun:
+        return
+    if failure is not None:
+        outcome = f'{failure.outcome}: {str(failure.longrepr)[:4000]}'
+    else:
+        outcome = 'passed but overran the 10-minute e2e budget'
+    try:
+        case_budget.export_and_stop(case, outcome=outcome)
+    except Exception:  # noqa: BLE001 — evidence, never the verdict
+        logger.exception('case-budget dump failed for %s', case.nodeid)
+    if overrun and failure is None:
+        raise case_budget.budget_failure(
+            f'case finished after {case.elapsed():.0f}s'
+        )
 
 
 # ------------------------------------------------------------------

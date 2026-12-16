@@ -39,13 +39,23 @@ ALLOWED_MCP_SERVERS = {'vibe-seller', 'ticktick'}
 # (renamed from `browser-use`; see docs/browser-use-0.13-migration.md).
 EXPECTED_SKILLS = {'browser-harness', 'amazon-invoice'}
 
-# MCP servers injected by the CI model-provider GATEWAY (the GLM /
-# MiniMax proxy used so e2e doesn't need a real Claude key), NOT by our
-# project. They surface as `mcp__4_5v_mcp__*` / `mcp__web_reader__*`
-# tools the upstream proxy attaches to every session — our
-# `--strict-mcp-config` cannot remove provider-side tools. They are an
-# environment artifact, so we ignore them when checking for leaks.
-GATEWAY_INJECTED_SERVERS = {'4.5v_mcp', 'web_reader', 'fetch'}
+
+def _launch_mcp_servers(task_id: str) -> set[str]:
+    """The MCP servers this task's launch actually carried.
+
+    The server writes the task's ``.mcp.json`` — the ``--mcp-config``
+    payload the launch passes under ``--strict-mcp-config``, so the
+    CLI loads exactly these — before spawning it. The task's dir lives
+    under the server's home, which the root conftest points this test
+    process's ``app.config`` at (``E2E_VIBE_HOME`` / ``VIBE_HOME``;
+    ``~/.vibe-seller`` in CI).
+    """
+    from app.config import VIBE_SELLER_DIR
+
+    cfg = VIBE_SELLER_DIR / 'tasks' / task_id / '.mcp.json'
+    assert cfg.is_file(), f'no launch mcp config for this task at {cfg}'
+    servers = json.loads(cfg.read_text(encoding='utf-8')).get('mcpServers')
+    return set(servers or {})
 
 
 @pytest.fixture(scope='module')
@@ -164,31 +174,62 @@ class TestAgentSandbox:
         logger.info('MCP servers (raw): %s', raw_mcp)
         logger.info('Skills: %s', skills)
 
-        # Drop the CI gateway's own injected servers — they're an
-        # environment artifact, not part of our project's MCP config.
-        # Normalize separators ('.' and '-' → '_') on BOTH sides so the
-        # gateway server matches however the model renders it: `4.5v_mcp`,
+        # Compare against the server-side truth: the MCP servers THIS
+        # task's launch actually carried — the mcpServers keys of the
+        # --mcp-config payload written for the task. The agent's report
+        # is model prose about its tool list, which also carries tools
+        # the CI model-provider gateway attaches at the API layer
+        # (`mcp__fetch__fetch` and the like — never a server our launch
+        # loaded): a name snapshot of those goes stale whenever the
+        # gateway adds one, while the launch config cannot.
+        launch_mcp = _launch_mcp_servers(task_id)
+        logger.info('MCP servers (launch config): %s', launch_mcp)
+
+        # Normalize separators ('.' and '-' → '_') on BOTH sides so a
+        # name matches however the model renders it: `4.5v_mcp`,
         # `4.5v-mcp`, `mcp__4_5v_mcp__analyze_image` all reduce to the
-        # `4_5v_mcp` token. (The REQUIRED/leaked checks below already
-        # normalize '-'; this matcher must too, or a dash-rendered gateway
-        # name falsely counts as a leak.)
+        # `4_5v_mcp` token.
         def _norm(x: str) -> str:
             return x.lower().replace('.', '_').replace('-', '_')
 
-        def _is_gateway(name: str) -> bool:
-            n = _norm(name)
-            return any(_norm(g) in n for g in GATEWAY_INJECTED_SERVERS)
+        # ISOLATION: the launch carries only the project's own servers.
+        leaked = {
+            m
+            for m in launch_mcp
+            if not any(_norm(a) in _norm(m) for a in ALLOWED_MCP_SERVERS)
+        }
+        assert not leaked, (
+            f'The task launch carried MCP servers outside the allowed '
+            f'set: {leaked} (allowed: {ALLOWED_MCP_SERVERS}, launch '
+            f'config: {launch_mcp})'
+        )
 
-        project_mcp = {m for m in raw_mcp if not _is_gateway(m)}
-        logger.info('MCP servers (project, gateway-filtered): %s', project_mcp)
+        # The agent's report: a name that matches a launch server is
+        # ours; anything else the model saw in its tools (a gateway
+        # tool) is not a launch server. The report exists to show the
+        # launch's servers reached the agent.
+        project_mcp = {
+            m for m in raw_mcp if any(_norm(s) in _norm(m) for s in launch_mcp)
+        }
+        gateway_mcp = raw_mcp - project_mcp
+        logger.info('MCP servers (project, in the launch): %s', project_mcp)
+        logger.info(
+            'MCP servers (reported, not in the launch): %s', gateway_mcp
+        )
 
-        # REQUIRED: the project's vibe-seller MCP must be connected and
-        # visible to the agent (the WaitForMcpServers step ensures it
-        # finished its async connect before the agent reported).
-        # LLMs may report a tool name (vibe_seller_list_stores) instead
-        # of the server name (vibe-seller) — match by substring + _/-.
+        # REQUIRED: the project's vibe-seller MCP must be carried by the
+        # launch and visible to the agent (the WaitForMcpServers step
+        # ensures it finished its async connect before the agent
+        # reported). LLMs may report a tool name
+        # (vibe_seller_list_stores) instead of the server name
+        # (vibe-seller) — match by substring + _/-.
+        launch_text = ' '.join(_norm(m) for m in launch_mcp)
         all_mcp_text = ' '.join(project_mcp).lower()
         for required in REQUIRED_MCP_SERVERS:
+            assert _norm(required) in launch_text, (
+                f'Required MCP server {required!r} not in the launch '
+                f'config: {launch_mcp}'
+            )
             variants = {required, required.replace('-', '_')}
             found = any(v in all_mcp_text for v in variants)
             assert found, (
@@ -198,22 +239,6 @@ class TestAgentSandbox:
                 'to attach (check the init event mcp_servers) or the '
                 'model did not enumerate its mcp__<server>__ tools.'
             )
-
-        # ISOLATION: no project-level MCP server may leak in beyond the
-        # allowed set (gateway artifacts already filtered out above).
-        leaked = {
-            m
-            for m in project_mcp
-            if not any(
-                a in m.lower() or a.replace('-', '_') in m.lower()
-                for a in ALLOWED_MCP_SERVERS
-            )
-        }
-        assert not leaked, (
-            f'Unexpected MCP servers leaked into the agent sandbox: '
-            f'{leaked} (allowed: {ALLOWED_MCP_SERVERS}, '
-            f'gateway-ignored: {GATEWAY_INJECTED_SERVERS})'
-        )
 
         assert EXPECTED_SKILLS <= skills, (
             f'Skills missing: expected {EXPECTED_SKILLS} '

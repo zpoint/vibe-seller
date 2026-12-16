@@ -20,6 +20,8 @@ import uuid
 
 import httpx
 
+from tests.e2e import case_budget
+
 
 # ── The shared e2e server's address: ONE definition ────────────
 #
@@ -389,6 +391,7 @@ def create_task(
     resp = client.post(f'{BASE_URL}/api/tasks', json=payload)
     resp.raise_for_status()
     data = resp.json()
+    case_budget.register_task(data['id'], BASE_URL)
     log = _task_log(data['id'])
     log.info('created task %s: %s', data['id'][:8], title)
     return data
@@ -413,21 +416,33 @@ def poll_task_status(
         Task dict when a target or fail status is reached.
 
     Raises:
-        TimeoutError: if timeout expires without reaching target. The
-        task's agent is stopped first (the same endpoint the UI's stop
-        button uses) — a poll that gives up must relinquish the task,
-        or the agent keeps running against fixtures the failing test is
-        tearing down.
+        case_budget.E2EBudgetExceeded: the running e2e case passed its
+            10-minute budget while waiting here. The task is NOT
+            stopped first — the conftest fixture dumps the case's
+            evidence (transcripts included) and THEN stops the task
+            through this same endpoint, so the export happens while
+            the agent's transcript can still grow.
+        TimeoutError: if the caller's own timeout expires without
+            reaching target. The task's agent is stopped first (the
+            same endpoint the UI's stop button uses) — a poll that
+            gives up must relinquish the task, or the agent keeps
+            running against fixtures the failing test is tearing down.
 
     On fail_status: returns the task data (caller decides what to do).
     This matches the majority of existing callers.
+
+    The wait is capped by the running case's remaining budget
+    (``case_budget.cap_timeout``): a case whose polls add up past the
+    budget fails on the budget, not on this poll's own timeout.
     """
     log = _task_log(task_id)
+    case_budget.register_task(task_id, BASE_URL)
     start = time.time()
+    budgeted = case_budget.cap_timeout(timeout)
     last_status = ''
     data: dict = {}
 
-    while time.time() - start < timeout:
+    while time.time() - start < budgeted:
         data = get_task(client, task_id)
         status = data.get('status', '')
 
@@ -443,6 +458,14 @@ def poll_task_status(
             return data
 
         time.sleep(_poll_delay(time.time() - start))
+
+    # The case's 10-minute budget decided: fail loudly on the budget —
+    # no stop here, the fixture exports the case's evidence first.
+    if case_budget.exceeded():
+        raise case_budget.budget_failure(
+            f'poll on task {task_id[:8]} gave up after '
+            f'{time.time() - start:.0f}s (last status={last_status})'
+        )
 
     # Best-effort: a stop failure must not mask the TimeoutError.
     # Observed in CI (PR #181 e2e run 41162900220): the timed-out

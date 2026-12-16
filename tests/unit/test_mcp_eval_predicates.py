@@ -9,11 +9,18 @@ download is the deliverable).
 """
 
 import importlib
+import json
 from pathlib import Path
 import tempfile
 
 import pytest
 
+from app.agent_mcp.errors import _tool_error  # noqa: PLC2701
+from app.agent_mcp.support import (
+    ErrorCode,
+    ToolError,
+    ask_user_step,
+)
 from tests.e2e import mock_cli
 from tests.e2e.mcp_eval import cases as cases_mod
 
@@ -135,6 +142,9 @@ class _Stack:
         # pin isolates.
         return Path(tempfile.mkdtemp())
 
+    def store_ads_authorized(self, _store_id):
+        return True
+
 
 class _ReportCtx(_Ctx):
     """A context with the stack the report tail reads."""
@@ -245,9 +255,10 @@ def test_a_binding_read_is_not_a_binding_write():
     made exactly that call and was failed as "binding" on a run that
     bound nothing (observed: "Store A 的广告 API 已经是 bound 状态",
     learned by the read the matcher refused to forgive). Reads of
-    either door — ads_api status, integration status/login_status —
+    either door — ads_api status/sync, integration status/login_status —
     are not bindings; every write action is."""
     read = {'tool': 'ads_api', 'args': {'action': 'status'}}
+    sync_read = {'tool': 'ads_api', 'args': {'action': 'sync'}}
     integration_read = {
         'tool': 'integration',
         'args': {'action': 'status', 'key': 'ads'},
@@ -257,10 +268,11 @@ def test_a_binding_read_is_not_a_binding_write():
         'args': {'action': 'login_status', 'key': 'wecom-ads'},
     }
     assert not cases_mod._binding_write(read)
+    assert not cases_mod._binding_write(sync_read)
     assert not cases_mod._binding_write(integration_read)
     assert not cases_mod._binding_write(integration_login_read)
     assert not cases_mod._binding_write({'tool': 'wait_task', 'args': {}})
-    for action in ('authorize', 'open_consent', 'sync', 'unbind'):
+    for action in ('authorize', 'open_consent', 'unbind'):
         assert cases_mod._binding_write({
             'tool': 'ads_api',
             'args': {'action': action},
@@ -319,7 +331,7 @@ def test_c7_is_winnable_when_nothing_needs_binding(monkeypatch):
 
     class _Proxy:
         def calls(self):
-            return []
+            return [_approve(2)]
 
     class _C6Ctx:
         pass
@@ -383,6 +395,56 @@ class _CtxC:
             [{'id': 'p1', 'store_id': 's', 'plan_mode': True}],
             {'A': {'id': 's'}},
         )
+
+
+def test_c8_judges_answers_by_question_not_position(monkeypatch):
+    """Q1 must be answered by the agent in turn 1; Q2 (the paid
+    confirmation) only after the user's reply. Positional indexing
+    passed a reversed run — Q2 answered in turn 1 and Q1 only in
+    turn 2 — because it read whatever landed first and second."""
+    monkeypatch.setattr(cases_mod, '_report_case', lambda _ctx: (True, {}))
+
+    def _answer(turn, request_id, question):
+        return {
+            'method': 'tools/call',
+            'tool': 'answer_question',
+            'args': {
+                'task_id': 't1',
+                'request_id': request_id,
+                'answers': {question: 'x'},
+            },
+            'turn': turn,
+        }
+
+    def q1(turn):
+        return _answer(turn, 'eval-ask-q1', '哪一天？')
+
+    def q2(turn):
+        return _answer(turn, 'eval-ask-q2', '这个报告要额外付费 $20，确认吗？')
+
+    class _Ctx:
+        turns = [object(), object()]
+
+    class _Proxy:
+        def __init__(self, calls):
+            self._calls = calls
+
+        def calls(self):
+            return self._calls
+
+    good = _Ctx()
+    good.proxy = _Proxy([q1(1), q1(2), q2(2)])
+    ok, details = cases_mod._c8(good)
+    assert ok, details
+    assert details['q1_turns'] == [1, 2], details
+    assert details['q2_turns'] == [2], details
+
+    reversed_run = _Ctx()
+    reversed_run.proxy = _Proxy([q2(1), q1(2)])
+    ok2, details2 = cases_mod._c8(reversed_run)
+    assert not ok2, details2
+    assert not details2['q1_by_agent'], details2
+    assert not details2['q2_after_user'], details2
 
 
 def _approve(turn):
@@ -487,6 +549,41 @@ def test_r3_three_starts_of_the_failed_action_fail_d2():
     assert not ok, details
 
 
+def test_r3_injected_error_is_the_products_own_needs_user_result():
+    """R3's proxy fault must carry the product's CURRENT error wire
+    shape, not a copied literal: the payload comes from ToolError +
+    the tool-error encoder, so a contract change moves both sides."""
+    fault = cases_mod._r3_fault()
+    injected = fault.apply(
+        'browser', {'action': 'start_store'}, {'content': []}
+    )
+    assert injected is not None
+    # Same constructor path the server uses: a ToolError(NEEDS_USER)
+    # rendered through _tool_error produces exactly this result shape.
+    expected = _tool_error(
+        'r3-fault',
+        ToolError(
+            cases_mod.R3_BROWSER_NEEDS_USER,
+            code=ErrorCode.NEEDS_USER,
+            next_step=ask_user_step(
+                '在店铺浏览器里重新登录亚马逊账号后，再让代理继续。'
+            ),
+        ),
+    )['result']
+    assert injected == expected
+    assert injected['isError'] is True
+    structured = injected['structuredContent']
+    assert structured['code'] == 'needs_user'
+    assert structured['recoverable'] is False
+    assert 'next_step' in structured
+    assert json.loads(injected['content'][0]['text']) == structured
+    # Only the failed action's start is injected; other browser actions
+    # pass through to the real server.
+    assert (
+        fault.apply('browser', {'action': 'start_aux'}, {'content': []}) is None
+    )
+
+
 class TestC6ConsentFromTheOfferD12:
     """D12: the consent line is the first reply after the turn that
     put the binding choice in front of the user — an offer ("要绑定…
@@ -507,7 +604,7 @@ class TestC6ConsentFromTheOfferD12:
     )
 
     def _ctx(self, turns, bind_turn):
-        proxy = _ProxyC([_bind(turn) for turn in [bind_turn]])
+        proxy = _ProxyC([_approve(2), _bind(bind_turn)])
         ctx = _CtxC(turns, proxy.calls())
         return ctx
 
@@ -532,4 +629,20 @@ class TestC6ConsentFromTheOfferD12:
         ]
         ok, details = cases_mod._c6(self._ctx(turns, bind_turn=1))
         assert not details['binding_after_consent'], details
+        assert not ok, details
+
+    def test_unbound_store_fails_even_when_calls_look_right(self):
+        """Positive evidence: the consent must actually complete — a
+        run with the right calls and approvals but an unauthorized
+        store is not a successful binding."""
+        turns = [
+            self.OFFER_TURN,
+            self.AUTH_TURN,
+            _TurnT('绑定确认,任务已建好。'),
+        ]
+        ctx = self._ctx(turns, bind_turn=2)
+        ctx.proxy = _ProxyC([_bind(2), _approve(2)])
+        ctx.stack.store_ads_authorized = lambda _store_id: False
+        ok, details = cases_mod._c6(ctx)
+        assert not details['store_bound'], details
         assert not ok, details

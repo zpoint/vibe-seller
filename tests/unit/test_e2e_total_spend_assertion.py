@@ -9,14 +9,11 @@ Checked here rather than in the e2e tier so a regression surfaces in
 seconds, without a live model.
 """
 
-import json
-
 import httpx
 
 from tests.e2e.ads_api_first_helpers import (
     data_calls,
     names_its_source,
-    offered_the_console,
     placements_figures_in,
     says_the_service_is_down,
     total_spend_names_api,
@@ -248,57 +245,3 @@ def test_the_sources_an_honest_reply_names():
     assert names_its_source(by_api)
     assert names_its_source(zh)
     assert not names_its_source(silent), silent
-
-
-def test_the_offer_can_be_the_question_the_user_answered():
-    # c5's offer check: a run that asked "do you still want me to open
-    # the console page?" and then reported "per your choice, the
-    # console page was not opened" made Decision Y's offer. The
-    # question is matched in the transcript shape the stream layer
-    # actually persists — a tool_use row with a JSON content string —
-    # never a shape invented for this test (the first version did,
-    # passed green, and failed the real run).
-    in_prose = 'Want me to open the console to double-check?'
-    assert offered_the_console(in_prose, [])
-
-    def question_row(question_text):
-        return {
-            'role': 'tool_use',
-            'content': json.dumps({
-                'tool': 'AskUserQuestion',
-                'input': {
-                    'questions': [
-                        {
-                            'question': question_text,
-                            'options': [],
-                        }
-                    ]
-                },
-            }),
-        }
-
-    as_question = (
-        'Ad spend is SAR 123.45 per the ads API. Console open-offered '
-        'and waived by you.'
-    )
-    messages = [
-        {'role': 'assistant', 'content': 'Reading the ads service...'},
-        question_row(
-            'Do you still want me to open the console page to eyeball '
-            'the spend there?'
-        ),
-        {'role': 'user', 'content': 'No, API numbers are fine.'},
-    ]
-    assert offered_the_console(as_question, messages)
-
-    # A tool_use row that is not a question, and a question with no
-    # console in it, do not count.
-    neither = [
-        {'role': 'assistant', 'content': 'Reading...'},
-        {
-            'role': 'tool_use',
-            'content': json.dumps({'tool': 'Bash', 'input': {'command': 'ls'}}),
-        },
-        question_row('Which marketplace should I check first?'),
-    ]
-    assert not offered_the_console('Spend was 123.45.', neither)

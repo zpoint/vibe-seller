@@ -473,6 +473,7 @@ jobs:
           path: |
             logs/*.log
             tests/e2e/artifacts/evidence/
+            logs/agent-dumps/
           retention-days: 14
 
   integration-test:
@@ -770,6 +771,11 @@ jobs:
             # because of any pin.
             XDIST_ARGS="-n $E2E_N --dist load --maxschedchunk 1"
           fi
+          # Local-only repair scenarios (real agents on a dev box;
+          # the correction bookkeeping they used to assert through
+          # the catalog-sync fanout is CI-covered by
+          # test_ad_tsv_summary_mock.py):
+          #   pytest tests/e2e/test_ad_tsv_summary_local.py --e2e
           uv run pytest tests/e2e --e2e -v --log-cli-level=INFO \
             --reruns 1 \
             --only-rerun 'API Error: 529' \
@@ -778,11 +784,6 @@ jobs:
             --only-rerun 'Connection closed mid-response' \
             $XDIST_ARGS \
             --ignore=tests/e2e/test_chrome_backend.py \
-            # Local-only repair scenarios (real agents on a dev box;
-            # the correction bookkeeping they used to assert through
-            # the catalog-sync fanout is CI-covered by
-            # test_ad_tsv_summary_mock.py):
-            #   pytest tests/e2e/test_ad_tsv_summary_local.py --e2e
             --ignore=tests/e2e/test_ad_tsv_summary_local.py
 
       - name: Upload server logs
@@ -802,7 +803,12 @@ jobs:
           #     unset there and defaults to the checkout). Without this
           #     path an owned server's log is lost exactly when its test
           #     failed.
+          # logs/agent-dumps/ is the e2e case budget's evidence: every
+          # task a FAILED case created (row, messages, AGENT_DEBUG
+          # lines, Claude transcripts — thinking included), exported
+          # before the case's tasks are stopped (tests/e2e/case_budget.py).
           path: |
             ~/.vibe-seller/logs/*.log
             logs/*.log
+            logs/agent-dumps/
           retention-days: 14

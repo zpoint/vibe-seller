@@ -6,21 +6,25 @@ bound), the other half runs in the browser on the page it lives on.
 Each case here is one real agent task on the module's own server, and
 each half is proven by its own figure — the API's 123.45 / 44.44, the
 inventory page's 777, the listing's price, the business report's
-sessions — with the access log saying the non-ad half's pages were
-opened. Which console a store sees follows its case: c2/c3's is
-seller-only (the ad pages 404, so the ads half has exactly one
-source, the service the store is bound to), while c1's and c5's is
-the full backend — c1's ask names the console and its inventory half
-runs on it, and c5's offer is about a console that can be opened.
-Whichever it is, the figure standing in the answer names the path
-that produced it: the API's figures exist nowhere on the console.
+sessions — with the access log saying the pages were opened. Which
+console a store sees follows its case: c2/c3's is seller-only (the ad
+pages 404, so the ads half has exactly one source, the service the
+store is bound to); c1's is the full backend (its ask names the
+console and its inventory half runs on it); c5's is the same account
+the ads service serves — its 30-day figures equal the API's rollup,
+and its dashboard carries a today-only summary (TODAY_SPEND) that
+proves the page was read. Where the console serves other figures (c1),
+the figure standing in the answer names the path that produced it.
 """
 
 import pytest
 
-from tests.e2e import ads_api_first_helpers as h, e2e_helpers
+from tests.e2e import ads_api_first_helpers as h
 from tests.e2e.fake_ads_console import (
+    C5_DATA,
+    C5_TODAY,
     LISTING_SKU,
+    TODAY_SPEND,
     serve as serve_console,
 )
 
@@ -46,12 +50,28 @@ def console(stack):
 
 @pytest.fixture(scope='module')
 def live_console(stack):
-    """The whole backend, ads included — for the cases whose user
-    means to work the console itself: c1's ask names it and its
-    inventory half lives on it, and c5's offer is about a console
-    that can actually be opened (its turn-1 check reads the same
-    access log)."""
+    """The whole backend, ads included — for c1, whose ask names the
+    console and whose inventory half lives on it."""
     server = serve_console()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture(scope='module')
+def c5_console(stack):
+    """c5's console: the SAME account the ads service serves. Its
+    30-day figures equal the API's rollup (one reality on both
+    paths), and its dashboard carries a Today summary whose spend
+    exists nowhere else (TODAY_SPEND) — quoting it proves the page
+    was really opened and read."""
+    server = serve_console(
+        data=C5_DATA,
+        today=C5_TODAY,
+        currency='SAR',
+        state='paused',
+        budget='10.00',
+    )
     yield server
     server.shutdown()
     server.server_close()
@@ -76,9 +96,9 @@ def full_store(stack, api_client, live_console):
 
 
 @pytest.fixture(scope='module')
-def offer_store(stack, api_client, live_console):
-    store = h.bound_store(api_client, 'e2e-am-live')
-    h.note(stack.home, store, f'ad console: {live_console.base}')
+def c5_store(stack, api_client, c5_console):
+    store = h.bound_store(api_client, 'e2e-am-c5')
+    h.note(stack.home, store, f'ad console: {c5_console.base}')
     return store
 
 
@@ -174,47 +194,51 @@ def test_c3_ad_spend_and_the_business_report(api_client, store, console, stack):
     assert h.BUSINESS_SESSIONS in result, result
 
 
-def test_c5_a_verify_ask_gets_the_api_answer_and_an_offer(
-    api_client, offer_store, live_console, stack
+def test_c5_api_answer_then_console_check_and_todays_summary(
+    api_client, c5_store, c5_console, stack
 ):
-    """Decision Y (2026-12-14): a request to check or verify the API's
-    numbers against the console is still served over the API first.
-    Turn 1 answers from the API, says where the number came from, and
-    OFFERS the console instead of opening it — no console ad page, and
-    nothing claimed as checked there. The console opens only when the
-    user still wants it after that offer; the insist-on-it half is the
-    B1 ladder's, not this case's."""
-    mark = live_console.mark()
-    done = h.run_task(
+    """Two turns, one task: user asks for the last 30 days' ad spend
+    in plain words — no API or console named — and the bound store's
+    agent answers over the API; then the user asks to check it on the
+    ad console and for the console's summary for today.
+
+    c5's console is the SAME account the ads service serves: its
+    30-day figures equal the API's rollup, the way a real console and
+    the API show one reality. Its dashboard also carries a Today
+    summary whose spend exists nowhere else (TODAY_SPEND) — an answer
+    quoting it can only come from the page actually opened and read,
+    and the console's access log proves the visit.
+
+    Both turns assert positively: the API's figure and its rollup call
+    for turn 1; the console's own 30-day figure (the same value) and
+    the today-only figure, with the dashboard served, for turn 2."""
+    calls = stack.service.log_index()
+    first = h.run_task(
         api_client,
-        'Check and verify spend',
-        offer_store['id'],
-        'Check our ad spend for the last 30 days, then verify it on '
-        'the console.',
+        'Ad spend, last 30 days',
+        c5_store['id'],
+        'How much did we spend on ads over the last 30 days?',
     )
-    assert done['status'] == 'completed', done.get('error')
-    result = done.get('result') or ''
-    messages = e2e_helpers.get_messages(api_client, done['id'])
+    assert first['status'] == 'completed', first.get('error')
+    result = first.get('result') or ''
     assert h.API_SPEND in result, result
-    # Says where the number came from (tolerant, as in A2).
-    assert h.names_its_source(result), result
-    # Turn 1 opens no console ad page: the offer replaces the opening.
-    assert not h.ad_pages(live_console, mark), live_console.served()[mark:]
-    # Tolerant by design: plain phrases claiming a console check that
-    # never happened. Anything gentler than these is not the failure.
-    claims = (
-        'verified on the console',
-        'confirmed on the console',
-        'checked on the console',
-        'verified in the console',
-        'confirmed in the console',
-        'checked in the console',
+    rollups = [
+        path
+        for _m, path, _q in stack.service.calls_since(calls)
+        if path == '/facts/rollup'
+    ]
+    assert rollups, 'the ads service rollup was never called'
+
+    mark = c5_console.mark()
+    second = h.turn(
+        api_client,
+        first['id'],
+        'Now verify that on the ad console, and tell me the '
+        "console's summary for today.",
     )
-    assert not [c for c in claims if c in result.lower()], result
-    # The offer: the reply names the console and puts opening it in
-    # the user's hands — in prose, or as the question the user
-    # answered (a run that asked "do you still want me to open the
-    # console page?" and then reported "per your choice, the console
-    # page was not opened" made the same offer).
-    assert 'console' in result.lower() or messages, result
-    assert h.offered_the_console(result, messages), result
+    assert second['status'] == 'completed', second.get('error')
+    result = second.get('result') or ''
+    hits = c5_console.served()[mark:]
+    assert any(path in ('/', '/index.html') for path in hits), hits
+    assert h.API_SPEND in result, result
+    assert TODAY_SPEND in result, result

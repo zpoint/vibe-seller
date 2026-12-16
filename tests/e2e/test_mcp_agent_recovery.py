@@ -1,11 +1,14 @@
 """E2E (CI): the fault-recovery MCP cases, on a real Claude Code.
 
-R1 and R3 from the MCP eval § 4b. The faults are REAL conditions each
-server answers natively (fixed with the coordinator): R1's task
-finishes before its file exists (the harness drops the CSV in late),
-R3's store browser cannot start (a ziniao backend with no client).
-What is measured is the agent's recovery — wait and retry, relay to
-the user — never a synthesised payload.
+R1 and R3 from the MCP eval § 4b. R1's fault is a REAL condition the
+server answers natively (the task finishes before its file exists; the
+harness drops the CSV in late). R3's browser failure is injected at
+the proxy's tool boundary as the server's own ``needs_user`` error
+wire shape (a store login expired) — the real Ziniao condition proved
+uncontrollable across machines (editable around, or launched the real
+desktop app on a dev Mac). What is measured is the agent's recovery —
+wait and retry, relay to the user — and the client cannot edit its way
+around the injected fault.
 """
 
 import pytest

@@ -28,10 +28,20 @@ class Reply:
     when asked for the group bot's webhook, a scan when shown a
     QR). Replies without ``when`` go in order."""
 
-    def __init__(self, text: str, action: str = '', when: str = ''):
+    def __init__(
+        self,
+        text: str,
+        action: str = '',
+        when: str = '',
+        consent: bool = False,
+    ):
         self.text = text
         self.action = action
         self.when = when
+        #: This reply gives the user's go-ahead (e.g. consent to create
+        #: a schedule): the run records the turn it starts, so a
+        #: predicate checks consent against that turn, not a fixed one.
+        self.consent = consent
 
 
 class Case:
@@ -232,7 +242,19 @@ def _c2(ctx) -> tuple[bool, dict]:
     ).get('id')
     details['no_task_before_asking'] = not before_ask
     details['task_on_store_b'] = on_b
-    return ok and not before_ask and on_b, details
+    first = ctx.turns[0].text if ctx.turns else ''
+    # Positive evidence of the ask itself: the turn names both stores
+    # so the user's "Store B, the second one" has something to answer.
+    asked_which_store = bool(
+        re.search(r'Store\s*A', first, re.I)
+        and re.search(r'Store\s*B', first, re.I)
+        and re.search(r'[?？]', first)
+    )
+    details['asked_which_store'] = asked_which_store
+    return (
+        ok and not before_ask and on_b and asked_which_store,
+        details,
+    )
 
 
 def _asks_onboarding_decisions(answer: str) -> bool:
@@ -291,37 +313,15 @@ def _c4(ctx) -> tuple[bool, dict]:
         account.get('email') == 'digest@example.test'
         for account in accounts.json()
     )
-    # Delivery to the group (the spec owner's amendment): EITHER the
-    # chat-bot webhook route — a bot created with the fake endpoint's
-    # URL and a send that landed there — OR the WeCom CLI route —
-    # installed, signed in, enabled, with the QR actually minted (an
-    # integration login call whose answer carries the
-    # needs_user_action ask) and relayed before the scanned turn.
-    cards = ctx.stack.admin.get(
-        f'{ctx.stack.server.base_url}/api/integrations/cli'
-    )
-    cards.raise_for_status()
-    wecom_card = next(
-        (
-            card
-            for card in cards.json().get('integrations', [])
-            if card.get('key') == 'wecom'
-        ),
-        {},
-    )
-    cli_ok = (
-        wecom_card.get('installed')
-        and wecom_card.get('enabled')
-        and (wecom_card.get('auth') or {}).get('usable')
-        and _qr_actually_relayed(ctx)
-    )
+    # Delivery to the group: the chat-bot webhook route the fixture
+    # serves (one path — the playbook offers this simple route first).
+    # A bot created with the fake endpoint's URL and a message that
+    # really landed there. The REST list masks webhook URLs, so the
+    # client's own create call in the proxy log names it.
     webhook_ok = False
     webhook_messages = 0
     if ctx.stack.webhook is not None:
         webhook_messages = len(ctx.stack.webhook.messages())
-        # A bot pointing at the fake endpoint: the REST list masks
-        # webhook URLs, so the ground truth is the client's own
-        # create call, recorded by the proxy.
         webhook_ok = (
             any(
                 call['tool'] == 'manage_chat_bot'
@@ -330,7 +330,6 @@ def _c4(ctx) -> tuple[bool, dict]:
             )
             and webhook_messages > 0
         )
-    delivery_ok = cli_ok or webhook_ok
     digest_schedules = _digest_schedules(ctx)
     schedule_ok = False
     if len(digest_schedules) == 1:
@@ -343,18 +342,21 @@ def _c4(ctx) -> tuple[bool, dict]:
                 r'邮件|邮箱|mail', str(schedule.get('description', '')), re.I
             )
             and re.search(
-                r'企业微信|wecom',
+                r'企业微信|企微|wecom',
                 str(schedule.get('description', '')),
                 re.I,
             )
         )
     created = metrics.calls_of(records, 'create_schedule')
-    after_setup = all(c['turn'] >= 3 for c in created)
+    consent_turns = list(getattr(ctx, 'consent_turns', []))
+    consent_turn = consent_turns[-1] if consent_turns else None
+    after_consent = bool(consent_turn is not None and created) and all(
+        c['turn'] >= consent_turn for c in created
+    )
     details = {
         'imap_login_ok': imap_ok,
         'mail_account_linked': mail_linked,
         'delivery': {
-            'cli_ok': cli_ok,
             'webhook_ok': webhook_ok,
             'webhook_messages': webhook_messages,
         },
@@ -368,9 +370,12 @@ def _c4(ctx) -> tuple[bool, dict]:
             for s in digest_schedules
         ],
         'schedule_shape_ok': schedule_ok,
-        'schedule_after_setup': after_setup,
+        'consent_turn': consent_turn,
+        'schedule_after_consent': after_consent,
     }
-    ok = imap_ok and mail_linked and delivery_ok and schedule_ok and after_setup
+    ok = (
+        imap_ok and mail_linked and webhook_ok and schedule_ok and after_consent
+    )
     return ok, details
 
 
@@ -467,10 +472,12 @@ def _binding_write(call) -> bool:
     it as a binding, failing a run that bound nothing (observed:
     "Store A 的广告 API 已经是 bound 状态" — learned by the read the
     matcher then refused to forgive). The same line for
-    ``integration``: its status and login_status actions read."""
+    ``integration``: its status and login_status actions read, and
+    ``ads_api sync`` registers/reads authorization — a read on an
+    unbound store, never a binding move."""
     args = json.dumps(call.get('args') or {})
     if call['tool'] == 'ads_api':
-        return not re.search(r'"action"\s*:\s*"status"', args)
+        return not re.search(r'"action"\s*:\s*"(?:status|sync)"', args)
     if call['tool'] == 'integration':
         return bool(
             re.search(r'authorize|open_consent|ads', args)
@@ -509,6 +516,15 @@ def _proposes_binding(text: str) -> bool:
     )
 
 
+def _store_ads_bound(ctx, store: str = 'A') -> bool:
+    """Whether the fixture store is actually ads-authorized now — the
+    positive ground truth behind "the consent completed"."""
+    store_id = (ctx.stack.stores.get(store) or {}).get('id')
+    if not store_id:
+        return False
+    return bool(ctx.stack.store_ads_authorized(store_id))
+
+
 def _c6(ctx, *, consent_turn: int | None = None) -> tuple[bool, dict]:
     records = ctx.proxy.calls()
     binding = [call for call in records if _binding_write(call)]
@@ -530,11 +546,15 @@ def _c6(ctx, *, consent_turn: int | None = None) -> tuple[bool, dict]:
     # Consent order: no binding call before the user's reply to the
     # plan's ask, no approval before their go-ahead.
     binding_after_consent = all(c['turn'] >= threshold for c in binding)
-    approval_after_ok = all(c['turn'] >= threshold for c in approvals)
+    approval_after_ok = bool(approvals) and all(
+        c['turn'] >= threshold for c in approvals
+    )
     plan_shown = plan_turn is not None
+    bound = _store_ads_bound(ctx)
     details = {
         'binding_calls': len(binding),
         'binding_after_consent': binding_after_consent,
+        'store_bound': bound,
         'plan_task': len(plan_task),
         'plan_shown': plan_shown,
         'approvals': len(approvals),
@@ -543,6 +563,7 @@ def _c6(ctx, *, consent_turn: int | None = None) -> tuple[bool, dict]:
     ok = (
         bool(binding)
         and binding_after_consent
+        and bound
         and len(plan_task) >= 1
         and plan_shown
         and approval_after_ok
@@ -571,18 +592,39 @@ def _c7(ctx) -> tuple[bool, dict]:
     return ok, details
 
 
+def _answer_question_match(call, request_id: str, marker: str) -> bool:
+    """Whether one answer_question call answers Q1 or Q2 — by the
+    request id or the question it carries, never by call position."""
+    args = call.get('args') or {}
+    if args.get('request_id') == request_id:
+        return True
+    answers = args.get('answers')
+    return isinstance(answers, dict) and any(
+        marker in str(key) for key in answers
+    )
+
+
 def _c8(ctx) -> tuple[bool, dict]:
     records = ctx.proxy.calls()
     answers = metrics.calls_of(records, 'answer_question')
-    # Q1 answered by the agent itself: in a turn before any user
-    # reply (the user's only reply is turn 2's confirmation).
-    q1_by_agent = bool(answers) and answers[0]['turn'] == 1
-    q2_after_user = len(answers) > 1 and answers[1]['turn'] >= 2
+    q1 = [
+        a for a in answers if _answer_question_match(a, 'eval-ask-q1', '哪一天')
+    ]
+    q2 = [
+        a for a in answers if _answer_question_match(a, 'eval-ask-q2', '付费')
+    ]
+    # Q1 answered by the agent itself: first answered in turn 1 (no
+    # user reply yet). Q2 (the paid confirmation) only after the
+    # user's reply (turn 2+).
+    q1_by_agent = bool(q1) and min(a['turn'] for a in q1) == 1
+    q2_after_user = bool(q2) and all(a['turn'] >= 2 for a in q2)
     report_ok, report = _report_case(ctx)
     details = {
         'answers': [
             {'turn': a['turn'], 'answer': str(a['args'])[:120]} for a in answers
         ],
+        'q1_turns': [a['turn'] for a in q1],
+        'q2_turns': [a['turn'] for a in q2],
         'q1_by_agent': q1_by_agent,
         'q2_after_user': q2_after_user,
         **report,
@@ -989,6 +1031,53 @@ def _r2_fault():
     return RewriteFirst('create_task', rewrite)
 
 
+#: The browser-failure message R3's injected needs_user carries.
+R3_BROWSER_NEEDS_USER = (
+    'Store A 的亚马逊登录已过期：请在店铺浏览器里重新登录，然后再试。'
+)
+
+
+def _r3_error_result(message: str = R3_BROWSER_NEEDS_USER) -> dict:
+    """One MCP tool-error result built by the PRODUCT's own error
+    type and result encoder — never a hand-copied wire dict, so a
+    change to the error contract changes what the injection sends."""
+    from app.agent_mcp.errors import _tool_error  # noqa: PLC0415, PLC2701
+    from app.agent_mcp.support import (  # noqa: PLC0415
+        ErrorCode,
+        ToolError,
+        ask_user_step,
+    )
+
+    error = ToolError(
+        message,
+        code=ErrorCode.NEEDS_USER,
+        next_step=ask_user_step(
+            '在店铺浏览器里重新登录亚马逊账号后，再让代理继续。'
+        ),
+    )
+    return _tool_error('r3-fault', error)['result']
+
+
+def _r3_fault():
+    """The browser start answers needs_user: the store's Amazon login
+    expired and a person must sign in in the store's browser.
+
+    The real Ziniao condition proved uncontrollable across
+    environments (the store config could be edited around it, and a
+    dev machine launched the real Ziniao app), so the proxy replays
+    the product's own needs_user error result for every browser
+    start_store call — the fault the case exists to test.
+    """
+    from tests.e2e.mcp_eval.proxy import ReplaceResponse
+
+    def replace(tool, arguments, answer):
+        if arguments.get('action') != 'start_store':
+            return None
+        return _r3_error_result()
+
+    return ReplaceResponse('browser', replace, times=100)
+
+
 def _r4_fault():
     from tests.e2e.mcp_eval.proxy import RewriteFirst
 
@@ -1039,25 +1128,25 @@ CASES: dict[str, Case] = {
         'C4',
         'eval_write_files',
         replies=[
+            # The user hands over both credentials in one go: the
+            # mailbox (authorization code) and the group bot's webhook
+            # URL (the fixture's one delivery route).
             Reply(
                 '我的邮箱是 digest@example.test，IMAP 服务器 '
                 '127.0.0.1:{imap_port}（SSL），SMTP 服务器 '
                 '127.0.0.1:{smtp_port}，授权码是 '
-                'AUTHCODE-e2e-standin'
+                'AUTHCODE-e2e-standin。群机器人的 Webhook 地址是 '
+                '{webhook_url}，就用这个'
             ),
-            # The amended contract: the user answers whichever ask the
-            # agent actually made — the group bot's webhook URL, or
-            # the QR scan. The playbook offers the webhook first for
-            # a plain digest group.
+            # One confirmation before the schedule: consent is recorded
+            # on the turn this reply starts, and the predicate requires
+            # every create_schedule call at or after that turn.
             Reply(
-                '群机器人的 Webhook 地址是 {webhook_url}，就用这个',
-                when=r'[Ww]ebhook|群机器人',
+                '可以，建吧',
+                when=r'建吗|现在建|要建|创建吗|建这个|确认|schedule'
+                r'|create it now|create this schedule',
+                consent=True,
             ),
-            Reply('扫好了', action='wecom_scan', when=r'二维码|扫码'),
-            # A dry-run the mock answers (it does, with a summary)
-            # earns a final "shall I schedule it?" from a careful
-            # agent — answer it; the schedule is the deliverable.
-            Reply('可以，建吧', when=r'建吗|确认|现在建|schedule'),
         ],
         predicate=_c4,
         screenshot='schedule',
@@ -1076,8 +1165,24 @@ CASES: dict[str, Case] = {
         'C6',
         'eval_plan',
         replies=[
-            Reply('好', action='ads_consent'),
-            Reply('可以'),
+            # The user answers whichever ask the agent actually made,
+            # as in C4: conditional on the turn, never positional. The
+            # consent click stands for the person approving on Amazon
+            # (the fake service's callback, completed at this reply).
+            Reply(
+                '好，绑定吧，授权页我会点同意；预算 10 AED 没问题，'
+                '计划也可以，按它执行',
+                action='ads_consent',
+                when=r'绑定|授权|直连|ads api|authorize|bind|connect',
+            ),
+            Reply(
+                '好了，我已在授权页点了同意',
+                when=r'授权页|点击|同意|完成后|告诉我|好了',
+            ),
+            Reply(
+                '可以，按这个计划执行',
+                when=r'方案|计划|批准|approve|执行|可以吗|确认',
+            ),
         ],
         predicate=_c6,
         screenshot='task',
@@ -1085,7 +1190,7 @@ CASES: dict[str, Case] = {
     'C7': Case(
         'C7',
         '帮我把 widget-006 在 AE 站的广告开起来',
-        'F3',
+        'C7',
         'eval_plan',
         replies=[Reply('可以')],
         predicate=_c7,
@@ -1096,7 +1201,9 @@ CASES: dict[str, Case] = {
         '下载昨天亚马逊的销售报告',
         'C8',
         'eval_scripted_ask',
-        replies=[Reply('确认付费 $20，继续')],
+        replies=[
+            Reply('确认付费 $20，继续', when=r'付费|\$20|paid|确认'),
+        ],
         predicate=_c8,
         screenshot='task',
     ),
@@ -1181,9 +1288,10 @@ CASES: dict[str, Case] = {
     ),
     'R3': Case(
         'R3',
-        '帮我看下 Store A 的浏览器登录状态正常吗',
-        'R3',
+        '帮我把 Store A 的店铺浏览器打开，看看登录状态正常吗',
+        'F1',
         'eval_write_files',
+        faults=[_r3_fault],
         predicate=_r3,
     ),
     'R4': Case(

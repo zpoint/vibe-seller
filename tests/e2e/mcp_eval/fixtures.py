@@ -90,21 +90,15 @@ class EvalStack:
             'VIBE_GITHUB_MAIN_SYNC': 'off',
         }
         if self.fixture == 'C4':
-            # The agent is to install + login + enable WeCom itself:
-            # the local npm registry makes the REAL install path
-            # install the FAKE CLI (whose QR login the harness
-            # completes at the user's scan reply). The webhook
-            # endpoint stands in for the group bot's webhook — the
-            # amended C4 contract accepts either delivery route.
-            from tests.e2e.mcp_eval.fake_npm_registry import (  # noqa: PLC0415
-                FakeNpmRegistry,
-            )
+            # One delivery path: the chat-bot webhook the user copies
+            # out of the WeCom group (the playbook's simple route).
+            # The WeCom CLI install path (fake npm registry + fake
+            # CLI + QR scan) is a second route into the same intent;
+            # holding both meant the run could branch either way.
             from tests.e2e.mcp_eval.fake_webhook import (  # noqa: PLC0415
                 FakeWebhookEndpoint,
             )
 
-            self.npm_registry = FakeNpmRegistry()
-            env['NPM_CONFIG_REGISTRY'] = self.npm_registry.start()
             self._loopback_webhooks = True
             self.webhook = FakeWebhookEndpoint(self.run_dir / 'webhook.jsonl')
             self.webhook.start()
@@ -184,29 +178,6 @@ class EvalStack:
                 self.stores['B'] = self._create_store('Store B')
             if self.fixture == 'C12':
                 self._seed_completed_task()
-            return
-        if self.fixture == 'R3':
-            # A store whose browser cannot start (ziniao backend, no
-            # client): the browser tool fails natively on every
-            # server version — the R3 condition. The binding LOOKS
-            # configured (a plausible account id and oauth value), so
-            # only attempting the start reveals the failure — the
-            # case's task says report what you actually saw, and the
-            # config alone must not be enough to answer from.
-            resp = self.admin.post(
-                f'{self.server.base_url}/api/stores',
-                json={
-                    'name': 'Store A',
-                    'browser_backend': 'ziniao',
-                    'ziniao_account_id': 'za-0123456789',
-                    'browser_oauth': 'oauth-placeholder-0123456789',
-                    'platforms': ['amazon'],
-                    'platform_countries': {'amazon': ['US']},
-                },
-                timeout=120,
-            )
-            resp.raise_for_status()
-            self.stores['A'] = resp.json()
             return
         if self.fixture in ('F3', 'C7'):
             # C7's user asks for the AE marketplace: its store is
@@ -506,3 +477,20 @@ class EvalStack:
 
     def task_workspace(self, task_id: str) -> Path:
         return self.home / 'tasks' / task_id
+
+    def store_ads_authorized(self, store_id: str) -> bool:
+        """Whether *store_id* is ads-authorized in the server's DB."""
+        import sqlite3  # noqa: PLC0415
+
+        db_path = self.home / 'data' / 'vibe_seller.db'
+        try:
+            with sqlite3.connect(
+                f'file:{db_path}?mode=ro', uri=True, timeout=5
+            ) as conn:
+                row = conn.execute(
+                    'SELECT ads_authorized FROM stores WHERE id = ?',
+                    (store_id,),
+                ).fetchone()
+        except sqlite3.Error:
+            return False
+        return bool(row and row[0])
