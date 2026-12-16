@@ -119,7 +119,6 @@ MEASURED: dict[str, tuple[int, int]] = {
 }
 
 RECORDED_MARKERS = {
-    'test_a_narrow_follow_up_reviews_only_what_was_asked',
     'test_reviewing_everything_looks_at_everything',
     'test_each_store_reads_its_ads_its_own_way',
     'test_create_then_extend',
@@ -127,7 +126,6 @@ RECORDED_MARKERS = {
     'test_llm_responds',
     'test_two_browser_tasks_both_complete',
     'test_question_answer_completes',
-    'test_an_audit_enumerates_every_campaign_and_changes_nothing',
     'test_an_approved_change_is_applied_exactly',
     'test_a_missing_margin_is_assumed_and_said',
     'test_a_user_set_threshold_moves_the_numbers_and_is_traceable',
