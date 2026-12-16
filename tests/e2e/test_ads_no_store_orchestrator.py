@@ -182,23 +182,38 @@ def _wait_parent(client, task_id: str) -> dict:
     )
 
 
+def _put_console_in_store_notes(server, store: dict, console_base: str) -> None:
+    """The console's address is a fact for the stores that need it —
+    a store's own notes carry it. Every task for that store is told to
+    read its STORE.md and notes.md, so a sub-task gets the address
+    directly instead of depending on the orchestrator's model relaying
+    it into the child's ask."""
+    notes = Path(server.home) / 'stores' / store['slug'] / 'notes.md'
+    text = notes.read_text(encoding='utf-8') if notes.exists() else ''
+    notes.write_text(
+        f'{text}The ad console for this store is at {console_base}/ '
+        '(open it with the browser-use CLI).\n',
+        encoding='utf-8',
+    )
+
+
 _SPEND_ASK = (
     # Says WHAT, never HOW (the same rule the fanout module's schedule
     # description follows). The console's address is a fact for the
-    # stores that need it, which is all a store's own notes would give.
+    # stores that need it — carried by each store's own notes, never by
+    # the ask.
     'Report the last 30 days of advertising spend and ad sales for my '
-    'stores {stores}. For a store not authorized with the ads API, the '
-    'ad console is at {console}/ (open it with the browser-use CLI).'
+    'stores {stores}.'
 )
 
 
-def _run_orchestrator(client, stores: list[dict], console_base: str) -> dict:
+def _run_orchestrator(client, stores: list[dict]) -> dict:
     """One no-store Auto task over *stores*, waited out to its end."""
     names = ' and '.join(f'"{s["name"]}"' for s in stores)
     task = create_task(
         client,
         'Ad spend, every store',
-        description=_SPEND_ASK.format(stores=names, console=console_base),
+        description=_SPEND_ASK.format(stores=names),
         plan_mode=False,
     )
     assert task['store_id'] is None
@@ -216,6 +231,7 @@ class TestNoStoreOrchestrator:
             api_client, f'e2e{fake_ads_service.AUTHORIZED_MARK}{ts}'
         )
         console_store = create_store(api_client, f'e2e-console-{ts}')
+        _put_console_in_store_notes(own_stack, console_store, console.base)
         try:
             api_client.post(
                 f'{BASE_URL}/api/ads/stores/sync'
@@ -225,7 +241,6 @@ class TestNoStoreOrchestrator:
             parent = _run_orchestrator(
                 api_client,
                 [api_store, console_store],
-                console.base,
             )
             assert parent['status'] == 'completed', parent.get('error')
 
@@ -271,7 +286,7 @@ class TestNoStoreOrchestrator:
                 api_client.delete(f'{BASE_URL}/api/stores/{store["id"]}')
 
     def test_every_store_bound_children_take_the_api(
-        self, api_client, ads_service, console, own_stack
+        self, api_client, ads_service, own_stack
     ):
         ts = int(time.time())
         stores = [
@@ -286,7 +301,7 @@ class TestNoStoreOrchestrator:
             ).raise_for_status()
 
             logged = ads_service.log_index()
-            parent = _run_orchestrator(api_client, stores, console.base)
+            parent = _run_orchestrator(api_client, stores)
             assert parent['status'] == 'completed', parent.get('error')
 
             skills = _skill_dirs(own_stack, parent['id'])
@@ -327,6 +342,8 @@ class TestNoStoreOrchestrator:
         stores = [
             create_store(api_client, f'e2e-console-{ts}{n}') for n in 'ab'
         ]
+        for store in stores:
+            _put_console_in_store_notes(own_stack, store, console.base)
         try:
             r = api_client.post(f'{BASE_URL}/api/ads/stores/sync')
             r.raise_for_status()
@@ -335,7 +352,7 @@ class TestNoStoreOrchestrator:
 
             logged = ads_service.log_index()
             marked = console.mark()
-            parent = _run_orchestrator(api_client, stores, console.base)
+            parent = _run_orchestrator(api_client, stores)
             assert parent['status'] == 'completed', parent.get('error')
 
             # Nothing API-shaped to write for: the console manual only.
