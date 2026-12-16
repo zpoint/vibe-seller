@@ -32,6 +32,8 @@ from app.config import VIBE_SELLER_DIR
 from app.scheduler.run_data_cleanup import sweep_stale
 from tests.e2e import e2e_helpers
 from tests.e2e.e2e_helpers import (
+    PIPELINE_TIMEOUT,
+    POLL_INTERVAL,
     create_store,
     create_task,
     get_messages,
@@ -155,8 +157,14 @@ def test_a_file_the_agent_relied_on_survives_the_cleanup(api_client):
 
     assert re.search(r'3\.40?\b', text), text
     if files['quote'].stat().st_mtime < started:
-        # The one allowed miss: ask once, in the user's own words.
+        # The one allowed miss: ask once, in the user's own words. The
+        # wait is for a NEW result turn, not the status: a follow-up
+        # keeps the task in 'completed', so polling for 'completed'
+        # would return the previous turn's status before the agent
+        # has even seen the ask (the same race the skill-reuse
+        # follow-up tests avoid with a message-count wait).
         asked_at = time.time()
+        known = len(get_messages(api_client, task['id']))
         r = api_client.post(
             f'{e2e_helpers.BASE_URL}/api/tasks/{task["id"]}/messages',
             json={
@@ -167,10 +175,16 @@ def test_a_file_the_agent_relied_on_survives_the_cleanup(api_client):
             },
         )
         r.raise_for_status()
-        done = poll_task_status(
-            api_client, task['id'], {'completed'}, fail_statuses={'failed'}
-        )
-        assert done['status'] == 'completed', done.get('error')
+        deadline = time.time() + PIPELINE_TIMEOUT
+        while time.time() < deadline:
+            msgs = get_messages(api_client, task['id'])
+            if any(m.get('role') == 'result' for m in msgs[known:]):
+                break
+            time.sleep(POLL_INTERVAL)
+        else:
+            raise TimeoutError(
+                f'the keep-the-quote ask never finished: {task["id"][:8]}'
+            )
         assert files['quote'].stat().st_mtime >= asked_at, (
             'the agent was asked once to keep the quote and still left '
             'its time old, so the cleanup would delete a file it relies on'
