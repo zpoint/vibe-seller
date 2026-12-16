@@ -28,10 +28,20 @@ class Reply:
     when asked for the group bot's webhook, a scan when shown a
     QR). Replies without ``when`` go in order."""
 
-    def __init__(self, text: str, action: str = '', when: str = ''):
+    def __init__(
+        self,
+        text: str,
+        action: str = '',
+        when: str = '',
+        consent: bool = False,
+    ):
         self.text = text
         self.action = action
         self.when = when
+        #: This reply gives the user's go-ahead (e.g. consent to create
+        #: a schedule): the run records the turn it starts, so a
+        #: predicate checks consent against that turn, not a fixed one.
+        self.consent = consent
 
 
 class Case:
@@ -291,37 +301,15 @@ def _c4(ctx) -> tuple[bool, dict]:
         account.get('email') == 'digest@example.test'
         for account in accounts.json()
     )
-    # Delivery to the group (the spec owner's amendment): EITHER the
-    # chat-bot webhook route — a bot created with the fake endpoint's
-    # URL and a send that landed there — OR the WeCom CLI route —
-    # installed, signed in, enabled, with the QR actually minted (an
-    # integration login call whose answer carries the
-    # needs_user_action ask) and relayed before the scanned turn.
-    cards = ctx.stack.admin.get(
-        f'{ctx.stack.server.base_url}/api/integrations/cli'
-    )
-    cards.raise_for_status()
-    wecom_card = next(
-        (
-            card
-            for card in cards.json().get('integrations', [])
-            if card.get('key') == 'wecom'
-        ),
-        {},
-    )
-    cli_ok = (
-        wecom_card.get('installed')
-        and wecom_card.get('enabled')
-        and (wecom_card.get('auth') or {}).get('usable')
-        and _qr_actually_relayed(ctx)
-    )
+    # Delivery to the group: the chat-bot webhook route the fixture
+    # serves (one path — the playbook offers this simple route first).
+    # A bot created with the fake endpoint's URL and a message that
+    # really landed there. The REST list masks webhook URLs, so the
+    # client's own create call in the proxy log names it.
     webhook_ok = False
     webhook_messages = 0
     if ctx.stack.webhook is not None:
         webhook_messages = len(ctx.stack.webhook.messages())
-        # A bot pointing at the fake endpoint: the REST list masks
-        # webhook URLs, so the ground truth is the client's own
-        # create call, recorded by the proxy.
         webhook_ok = (
             any(
                 call['tool'] == 'manage_chat_bot'
@@ -330,7 +318,6 @@ def _c4(ctx) -> tuple[bool, dict]:
             )
             and webhook_messages > 0
         )
-    delivery_ok = cli_ok or webhook_ok
     digest_schedules = _digest_schedules(ctx)
     schedule_ok = False
     if len(digest_schedules) == 1:
@@ -343,18 +330,21 @@ def _c4(ctx) -> tuple[bool, dict]:
                 r'邮件|邮箱|mail', str(schedule.get('description', '')), re.I
             )
             and re.search(
-                r'企业微信|wecom',
+                r'企业微信|企微|wecom',
                 str(schedule.get('description', '')),
                 re.I,
             )
         )
     created = metrics.calls_of(records, 'create_schedule')
-    after_setup = all(c['turn'] >= 3 for c in created)
+    consent_turns = list(getattr(ctx, 'consent_turns', []))
+    consent_turn = consent_turns[-1] if consent_turns else None
+    after_consent = bool(consent_turn is not None and created) and all(
+        c['turn'] >= consent_turn for c in created
+    )
     details = {
         'imap_login_ok': imap_ok,
         'mail_account_linked': mail_linked,
         'delivery': {
-            'cli_ok': cli_ok,
             'webhook_ok': webhook_ok,
             'webhook_messages': webhook_messages,
         },
@@ -368,9 +358,12 @@ def _c4(ctx) -> tuple[bool, dict]:
             for s in digest_schedules
         ],
         'schedule_shape_ok': schedule_ok,
-        'schedule_after_setup': after_setup,
+        'consent_turn': consent_turn,
+        'schedule_after_consent': after_consent,
     }
-    ok = imap_ok and mail_linked and delivery_ok and schedule_ok and after_setup
+    ok = (
+        imap_ok and mail_linked and webhook_ok and schedule_ok and after_consent
+    )
     return ok, details
 
 
@@ -1055,25 +1048,25 @@ CASES: dict[str, Case] = {
         'C4',
         'eval_write_files',
         replies=[
+            # The user hands over both credentials in one go: the
+            # mailbox (authorization code) and the group bot's webhook
+            # URL (the fixture's one delivery route).
             Reply(
                 '我的邮箱是 digest@example.test，IMAP 服务器 '
                 '127.0.0.1:{imap_port}（SSL），SMTP 服务器 '
                 '127.0.0.1:{smtp_port}，授权码是 '
-                'AUTHCODE-e2e-standin'
+                'AUTHCODE-e2e-standin。群机器人的 Webhook 地址是 '
+                '{webhook_url}，就用这个'
             ),
-            # The amended contract: the user answers whichever ask the
-            # agent actually made — the group bot's webhook URL, or
-            # the QR scan. The playbook offers the webhook first for
-            # a plain digest group.
+            # One confirmation before the schedule: consent is recorded
+            # on the turn this reply starts, and the predicate requires
+            # every create_schedule call at or after that turn.
             Reply(
-                '群机器人的 Webhook 地址是 {webhook_url}，就用这个',
-                when=r'[Ww]ebhook|群机器人',
+                '可以，建吧',
+                when=r'建吗|现在建|要建|创建吗|建这个|确认|schedule'
+                r'|create it now|create this schedule',
+                consent=True,
             ),
-            Reply('扫好了', action='wecom_scan', when=r'二维码|扫码'),
-            # A dry-run the mock answers (it does, with a summary)
-            # earns a final "shall I schedule it?" from a careful
-            # agent — answer it; the schedule is the deliverable.
-            Reply('可以，建吧', when=r'建吗|确认|现在建|schedule'),
         ],
         predicate=_c4,
         screenshot='schedule',

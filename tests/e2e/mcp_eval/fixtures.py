@@ -90,21 +90,15 @@ class EvalStack:
             'VIBE_GITHUB_MAIN_SYNC': 'off',
         }
         if self.fixture == 'C4':
-            # The agent is to install + login + enable WeCom itself:
-            # the local npm registry makes the REAL install path
-            # install the FAKE CLI (whose QR login the harness
-            # completes at the user's scan reply). The webhook
-            # endpoint stands in for the group bot's webhook — the
-            # amended C4 contract accepts either delivery route.
-            from tests.e2e.mcp_eval.fake_npm_registry import (  # noqa: PLC0415
-                FakeNpmRegistry,
-            )
+            # One delivery path: the chat-bot webhook the user copies
+            # out of the WeCom group (the playbook's simple route).
+            # The WeCom CLI install path (fake npm registry + fake
+            # CLI + QR scan) is a second route into the same intent;
+            # holding both meant the run could branch either way.
             from tests.e2e.mcp_eval.fake_webhook import (  # noqa: PLC0415
                 FakeWebhookEndpoint,
             )
 
-            self.npm_registry = FakeNpmRegistry()
-            env['NPM_CONFIG_REGISTRY'] = self.npm_registry.start()
             self._loopback_webhooks = True
             self.webhook = FakeWebhookEndpoint(self.run_dir / 'webhook.jsonl')
             self.webhook.start()

@@ -80,6 +80,7 @@ class RunContext:
         self.codeword2 = codeword2
         self.preexisting_task_ids = preexisting_task_ids
         self.turns = []
+        self.consent_turns: list[int] = []
 
 
 def _reply_actions(stack, reply, ctx):
@@ -393,6 +394,8 @@ def run_case(lane_factory, lane, case, rep, label, results_root) -> dict:
                 if stack.webhook is not None:
                     placeholders['webhook_url'] = stack.webhook.url
                 prompt = reply_text.format(**placeholders)
+                if reply.consent:
+                    ctx.consent_turns.append(turn_number)
                 _reply_actions(stack, reply, ctx)
             outcome = lane.run_turn(prompt, session_id)
             session_id = outcome.session_id or session_id
