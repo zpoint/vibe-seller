@@ -371,15 +371,23 @@ class TestBindingTest:
 
     @pytest.mark.asyncio
     async def test_reports_the_servers_text(self):
-        """(c) a still-refused INBOX is ok: False with the text."""
+        """(c) a still-refused INBOX is ok: False with the text.
+
+        The exact string is pinned: it is what the Settings UI shows,
+        and it must carry the server's reason exactly once.
+        """
         server = FakeNetEaseImap(_one_message(), refuse_inbox_with_id=True)
         server.start()
         try:
             result = await self._test(server)
         finally:
             server.stop()
-        assert result['ok'] is False
-        assert 'Unsafe Login' in result['message']
+        assert result == {
+            'ok': False,
+            'message': 'The server refused to open INBOX: '
+            'EXAMINE Unsafe Login. Please contact kefu@example.com '
+            'for help',
+        }
 
     @pytest.mark.asyncio
     async def test_reports_login_failure_text(self):

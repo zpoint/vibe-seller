@@ -136,9 +136,12 @@ async def test_connection(
         try:
             select_readonly(mail, 'INBOX')
         except imaplib.IMAP4.error as e:
+            # The refusal's own message, once: it already names the
+            # folder and carries the server's text.
+            message = str(e)
             return {
                 'ok': False,
-                'message': f'IMAP refused to open INBOX: {e}',
+                'message': message[0].upper() + message[1:],
             }
         finally:
             try:
