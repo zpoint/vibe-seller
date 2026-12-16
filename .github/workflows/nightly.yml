@@ -1,8 +1,9 @@
 name: Nightly
 
-# Publishes a nightly build of `main` on manual dispatch only — an
-# automatic run would hold the release concurrency group (and a runner)
-# during a release. Only when `main` moved since the last nightly.
+# Publishes a nightly build of `main` on manual dispatch only, so a
+# nightly goes out when someone decides to — never on its own while
+# a release is being prepared. Only when `main` moved since the last
+# nightly.
 #
 # A nightly never reaches a stable install:
 #   - Version `<next patch>.dev<UTC YYYYMMDDHHMM>` (e.g. after v0.2.0:
