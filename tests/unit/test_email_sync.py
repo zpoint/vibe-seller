@@ -71,6 +71,10 @@ class MockIMAP:
             b'(\\HasNoChildren \\Sent) "/" "Sent"',
         ]
         self._current_folder = 'INBOX'
+        # imaplib exposes the connect-time CAPABILITY list; the opener
+        # (app.email.imap.open_mailbox) reads it to decide on RFC 2971
+        # ID. This mock advertises none, so no ID is sent.
+        self.capabilities = ('IMAP4REV1',)
 
     def login(self, user, password):
         return ('OK', [b'Logged in'])
