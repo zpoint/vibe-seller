@@ -639,6 +639,17 @@ async def retry_task(
     frozen plan (``plan_status='ready'``) and go straight to PLANNED
     → execute, matching the cron fire path.
     """
+    # BEFORE the task row is read: the task may already read FAILED
+    # (a stop marks it so the moment it is posted) while its agent is
+    # still dying — and that dying run still writes (the early
+    # session_id persist, the release-time persist). Reading the row
+    # first and "clearing" it after would clear a STALE object: the
+    # no-op None→None emits no UPDATE, and the straggler persist's
+    # value survives (observed locally: a retry that resumed a dead
+    # session because its cleared session_id was never written).
+    # Waiting first means every read below sees the run's final state.
+    await agent_manager.wait_until_gone(task_id)
+
     task = await db.get(Task, task_id)
     if not task:
         raise HTTPException(status_code=404, detail='Task not found')

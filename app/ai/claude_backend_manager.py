@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 import json
 import logging
 import shutil
+import time
 
 from app import ads_routing, task_owners
 from app.ai.base import AIAgentBackend
@@ -109,6 +110,12 @@ class ClaudeCodeBackend(AIAgentBackend):
         # One launch per task at a time (a stopped launch still unwinding
         # crashed the next message's launch in the same workspace).
         self._launch_locks: dict[str, asyncio.Lock] = {}
+        # The run's post-spawn bookkeeping (slot release, the final
+        # session_id persist) as a task per task, so a caller replacing
+        # the run's on-disk state can wait for it: a persist landing
+        # after the replacement undoes its cleanup (observed: a retry
+        # cleared session_id, the dying run's persist re-wrote it).
+        self._settling: dict[str, asyncio.Task] = {}
 
     @property
     def _in_flight(self) -> int:
@@ -139,7 +146,16 @@ class ClaudeCodeBackend(AIAgentBackend):
         )
 
     async def run(self, task_id: str, *args, **kwargs) -> bool:
-        """``_launch``, one at a time per task (until spawned or given up)."""
+        """``_launch``, one at a time per task (until spawned or given up).
+
+        A stop marker older than this launch can only refer to a run
+        that is over (the per-task lock serialises launches): the
+        previous launch's post-spawn check may have passed before the
+        stop landed, leaving the marker behind, and an immediate retry
+        would then be aborted — and its freshly prepared workspace
+        rmtree'd — for a stop aimed at a dead run (observed:
+        stop_retry e2e, 49662451268 attempt 2)."""
+        self._cancelled.discard(task_id)
         lock = self._launch_locks.setdefault(task_id, asyncio.Lock())
         async with lock:
             return await self._launch(task_id, *args, **kwargs)
@@ -381,7 +397,7 @@ class ClaudeCodeBackend(AIAgentBackend):
                     )
             self._slots.release()
 
-        asyncio.create_task(_release_on_done())
+        self._settling[task_id] = asyncio.create_task(_release_on_done())
         return True
 
     async def _ensure_venv_with_liveness(self, task_id: str):
@@ -639,6 +655,46 @@ class ClaudeCodeBackend(AIAgentBackend):
         "what does a restart kill?" can never disagree.
         """
         return len(self._live_sessions())
+
+    async def wait_until_gone(
+        self, task_id: str, timeout_s: float = 15.0
+    ) -> bool:
+        """Wait until the previous run is fully over — no launch in
+        progress, the process dead AND its bookkeeping (slot release,
+        the final session_id persist) finished — the precondition for
+        replacing a task's on-disk state.
+
+        A stop marks the task failed the moment it is POSTed, but the
+        agent dies asynchronously and its release task persists the
+        session_id after that. A retry that wipes or clears in between
+        deletes the files the dying CLI is still reading (observed as
+        an instant ``Settings file not found`` death) or has its
+        cleanup undone by the straggler persist (a cleared session_id
+        re-written). Callers that replace a run's state (the retry
+        route) await this first; it returns False on timeout (the
+        caller proceeds on the old best-effort footing rather than
+        refusing a retry of a wedged process).
+        """
+        deadline = time.monotonic() + timeout_s
+        while True:
+            settling = self._settling.get(task_id)
+            if (
+                task_id not in self._launching
+                and task_id not in self.live_task_ids()
+                and (settling is None or settling.done())
+            ):
+                if settling is not None and settling.done():
+                    del self._settling[task_id]
+                return True
+            if time.monotonic() >= deadline:
+                logger.warning(
+                    'Task %s still has a live/launching/settling agent'
+                    ' after %.0fs — proceeding',
+                    task_id[:8],
+                    timeout_s,
+                )
+                return False
+            await asyncio.sleep(0.05)
 
     async def stop_all(self) -> int:
         """Stop every running task agent (used on server shutdown).
