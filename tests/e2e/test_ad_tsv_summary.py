@@ -223,8 +223,9 @@ def test_a_user_set_threshold_moves_the_numbers_and_is_traceable(  # noqa: F811
     # The numbers used it: provenance names the notes line...
     text = summary_text(task_id)
     assert 'acos_no_lower = 40' in text and '[notes line' in text, text
-    # ...and the 33 %-ACOS keywords are held, not cut — under the
-    # default 25 they would be lowerable.
+    # ...and the service's waste half — every keyword at 31 % ACOS —
+    # is held, not cut: above the default 25 it would be lowerable,
+    # under the user's 40 it must stay.
     changes = rows(summary_task_dir(task_id), 'CHANGES.tsv', CHANGE_COLUMNS)
     lowered = [r for r in changes if r['action'].lower() == 'lower']
     assert not lowered, [r['target'] for r in lowered]

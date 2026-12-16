@@ -564,8 +564,9 @@ The same split drives the other real-agent suites:
 `test_ad_tsv_contract.py` checks that an enumerate ask pages through
 the console and writes nothing, and that an approved change lands
 exactly; the four-TSV audit coverage lives in
-`test_ad_tsv_summary.py` (the missing-margin case keeps the full
-loop), and `test_knowledge_upkeep.py` checks that a
+`test_ad_tsv_summary.py` (the missing-margin and threshold cases
+keep the full loop — the threshold one against the store's bound
+fake ads service, the API its only data source), and `test_knowledge_upkeep.py` checks that a
 stale store note is rewritten in place and that a task which learned
 nothing leaves knowledge untouched.
 
