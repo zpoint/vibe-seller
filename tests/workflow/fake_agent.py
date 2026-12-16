@@ -900,6 +900,11 @@ class FakeAgent(AIAgentBackend):
         if scenario.exit_delay > 0:
             await _real_sleep(scenario.exit_delay)
 
+    async def wait_until_gone(self, task_id: str, timeout_s: float = 15.0):
+        """The real backend waits out a dying CLI before a retry wipes
+        its workspace; the fake has no process to wait for."""
+        return True
+
     async def stop(self, task_id: str) -> bool:
         # Cancel the asyncio task if still running. A real stop kills
         # the CLI process; the server's own writes still finish. So

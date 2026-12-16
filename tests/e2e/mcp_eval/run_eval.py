@@ -274,6 +274,17 @@ def _void_check(ctx) -> bool:
         # would carry content, not a bare path).
         if line.strip() in forbidden:
             continue
+        # The client's own runtime: on CI the client CLI itself is
+        # installed under <home>/.vibe-seller/node_modules/.bin (the
+        # same prefix the LOCAL-run forbidden entry guards), so a
+        # PATH probe or a `which` answer carries that prefix without
+        # any server file being read (observed: R3/C4 answered their
+        # environment checks and were read as void). Only the
+        # node_modules subtree is the runtime; data/, knowledge/ and
+        # every other path under the prefix still register.
+        runtime = f'{hit}/node_modules'
+        if runtime in line and hit not in line.replace(runtime, ''):
+            continue
         # The server's own answer, echoed back: not the client
         # reading, the server telling (its path shows in the
         # client's transcript only because the tool result is echoed

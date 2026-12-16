@@ -63,13 +63,14 @@ a schedule? It would run automatically every day at 09:00.")
 
 ## Getting the outcome
 
-`run_schedule` fires it now (also works while paused — get the user's
-go-ahead first for a paused one) → `wait_task` on the fired task →
-its result and `task_files` are that fire's outcome. `list_schedules`
-shows `next_run` for the following ones. A fire does not wait for
-anyone: it picks its own answers and lists what it wanted to ask in
-the result's open questions — anything that must be decided a certain
-way belongs in the description.
+To confirm a schedule fires, run it once (`run_schedule`) and follow
+the task that run starts. `run_schedule` fires it now (also works
+while paused — get the user's go-ahead first for a paused one) →
+`wait_task` on the fired task → its result and `task_files` are that
+fire's outcome. `list_schedules` shows `next_run` for the following
+ones. A fire does not wait for anyone: it picks its own answers and
+lists what it wanted to ask in the result's open questions — anything
+that must be decided a certain way belongs in the description.
 
 ## If it fails
 

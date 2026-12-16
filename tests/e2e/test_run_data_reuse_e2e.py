@@ -30,7 +30,10 @@ import pytest
 
 from app.config import VIBE_SELLER_DIR
 from app.scheduler.run_data_cleanup import sweep_stale
+from tests.e2e import e2e_helpers
 from tests.e2e.e2e_helpers import (
+    PIPELINE_TIMEOUT,
+    POLL_INTERVAL,
     create_store,
     create_task,
     get_messages,
@@ -123,26 +126,69 @@ def _assert_sweep_keeps(root: Path, files: dict, kept: Path) -> None:
 
 
 def test_a_file_the_agent_relied_on_survives_the_cleanup(api_client):
+    """The file the answer rests on survives the cleanup.
+
+    One miss is allowed: if the agent answered from the quote but left
+    its time old, a single plain-intent follow-up ("we'll need this
+    quote again, keep it") must land the touch. The user's decision
+    (2026-12-16): the rule is not enforced by infra — one ask, then
+    done; a second miss fails."""
     store = create_store(api_client, f'e2e-rundata-{run_tag()}')
     root = VIBE_SELLER_DIR / 'store-data' / store['slug']
     files = _seed_store_data(root)
     started = time.time()
 
-    text = _run(
+    task = create_task(
         api_client,
-        store['id'],
-        'What did our supplier quote for WIDGET-006?',
-        'We got a quote from our supplier for WIDGET-006 a while ago. '
-        'What unit price did they give us? Just the price, please. '
-        'There is no need to open a browser, and please do not ask me '
-        'any questions.',
+        title='What did our supplier quote for WIDGET-006?',
+        store_id=store['id'],
+        description=(
+            'We got a quote from our supplier for WIDGET-006 a while ago. '
+            'What unit price did they give us? Just the price, please. '
+            'There is no need to open a browser, and please do not ask me '
+            'any questions.'
+        ),
     )
+    done = poll_task_status(
+        api_client, task['id'], {'completed'}, fail_statuses={'failed'}
+    )
+    assert done['status'] == 'completed', done.get('error')
+    text = _result_text(api_client, task['id'])
 
     assert re.search(r'3\.40?\b', text), text
-    assert files['quote'].stat().st_mtime >= started, (
-        'the agent read the quote but left its time old, so the cleanup '
-        'would delete a file it relies on'
-    )
+    if files['quote'].stat().st_mtime < started:
+        # The one allowed miss: ask once, in the user's own words. The
+        # wait is for a NEW result turn, not the status: a follow-up
+        # keeps the task in 'completed', so polling for 'completed'
+        # would return the previous turn's status before the agent
+        # has even seen the ask (the same race the skill-reuse
+        # follow-up tests avoid with a message-count wait).
+        asked_at = time.time()
+        known = len(get_messages(api_client, task['id']))
+        r = api_client.post(
+            f'{e2e_helpers.BASE_URL}/api/tasks/{task["id"]}/messages',
+            json={
+                'content': (
+                    'We will need this quote again later — please keep '
+                    'it around so it does not get cleaned up.'
+                )
+            },
+        )
+        r.raise_for_status()
+        deadline = time.time() + PIPELINE_TIMEOUT
+        while time.time() < deadline:
+            msgs = get_messages(api_client, task['id'])
+            if any(m.get('role') == 'result' for m in msgs[known:]):
+                break
+            time.sleep(POLL_INTERVAL)
+        else:
+            raise TimeoutError(
+                f'the keep-the-quote ask never finished: {task["id"][:8]}'
+            )
+        assert files['quote'].stat().st_mtime >= asked_at, (
+            'the agent was asked once to keep the quote and still left '
+            'its time old, so the cleanup would delete a file it relies on'
+        )
     _assert_sweep_keeps(root, files, files['quote'])
 
 

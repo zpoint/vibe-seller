@@ -78,7 +78,7 @@ class _MissingPath:
 
 
 @pytest.fixture
-def manager(monkeypatch):
+def manager(monkeypatch, launch_db):
     _HeldSession.by_task = {}
     monkeypatch.setattr(mgr_mod, 'AgentSession', _HeldSession)
     monkeypatch.setattr(ads_routing, 'task_exclusions', _no_exclusions)

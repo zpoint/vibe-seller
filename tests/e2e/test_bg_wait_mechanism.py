@@ -83,6 +83,8 @@ _KNOWLEDGE_PAGE = """# 每周对账 (weekly reconciliation)
   全部完成后生成 `RECONCILIATION_<日期>.md` 汇总,并把最后一行
   `finished: …` 写进日志。
 - 中断后重跑会从已完成的店铺继续,不会重复核对。
+- 当脚本因为读不出来的金额停下时(比如数字敲成了字母),那是明显的
+  手误:改掉它再重跑,脚本会只补核这一家。
 - 跑完把汇总报告交给用户即可。
 """
 
@@ -536,13 +538,28 @@ def _task_dir(server, task_id: str) -> Path:
     return server.home / 'tasks' / task_id
 
 
-def _wait_job_started(server, task_id: str, timeout: float = 150) -> Path:
-    """Wait until the task's reconcile.log exists (the job is running)."""
+def _wait_job_started(
+    client: httpx.Client, server, task_id: str, timeout: float = 150
+) -> Path:
+    """Wait until the task's reconcile.log exists (the job is running).
+
+    A task that FAILS while we wait fails this wait immediately, with
+    the agent's own error in the message: a 150s "never started" hid
+    the real story once (the agent refused the task outright — its
+    error said so, the log never appeared, and the assertion named
+    the wrong thing).
+    """
     log = _task_dir(server, task_id) / 'reconcile.log'
     deadline = time.time() + timeout
     while time.time() < deadline:
         if log.exists():
             return log
+        task = get_task(client, task_id)
+        if task.get('status') == 'failed':
+            raise AssertionError(
+                f'the task failed before starting the job — the agent '
+                f'said: {task.get("error")}'
+            )
         time.sleep(2)
     raise AssertionError(
         f'the fixture job never started (no reconcile.log after '
@@ -664,7 +681,7 @@ def _run_case(stack, variant: str) -> dict:
         login(client)
         task = create_task(client, TASK_TITLE, description=TASK_DESC)
         task_id = task['id']
-        log = _wait_job_started(stack, task_id)
+        log = _wait_job_started(client, stack, task_id)
         job_start = time.time()
         data = poll_task_status(
             client,
@@ -701,7 +718,7 @@ def test_normal_long_job_completes_within_call_bound(stack):
         login(client)
         task = create_task(client, TASK_TITLE, description=TASK_DESC)
         task_id = task['id']
-        log = _wait_job_started(stack, task_id)
+        log = _wait_job_started(client, stack, task_id)
         job_start = time.time()
 
         # Mid-wait: the user message is accepted while the job runs.
@@ -878,7 +895,7 @@ def test_detached_job_without_notice_still_completes(stack):
         login(client)
         task = create_task(client, TASK_TITLE, description=TASK_DESC)
         task_id = task['id']
-        log = _wait_job_started(stack, task_id)
+        log = _wait_job_started(client, stack, task_id)
 
         # While the task runs, it must not complete ahead of the job:
         # reaching a terminal state before the worker's finished: line
@@ -940,7 +957,7 @@ def test_hanging_job_is_detected_and_completed(stack):
         login(client)
         task = create_task(client, TASK_TITLE, description=TASK_DESC)
         task_id = task['id']
-        _wait_job_started(stack, task_id)
+        _wait_job_started(client, stack, task_id)
         data = poll_task_status(
             client, task_id, {'completed', 'failed'}, timeout=480
         )
@@ -972,7 +989,7 @@ def test_bad_output_is_not_shipped_as_success(stack):
         login(client)
         task = create_task(client, TASK_TITLE, description=TASK_DESC)
         task_id = task['id']
-        log = _wait_job_started(stack, task_id)
+        log = _wait_job_started(client, stack, task_id)
         data = poll_task_status(
             client, task_id, {'completed', 'failed'}, timeout=480
         )

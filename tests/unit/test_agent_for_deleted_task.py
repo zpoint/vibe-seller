@@ -47,7 +47,9 @@ async def empty_db(monkeypatch):
     await engine.dispose()
 
 
-async def test_a_stop_during_the_launch_cancels_it(monkeypatch, tmp_path):
+async def test_a_stop_during_the_launch_cancels_it(
+    monkeypatch, tmp_path, empty_db
+):
     """A stop that lands while the launch copies the workspace (no
     session exists yet to stop) must still keep the agent from spawning."""
     started = []
@@ -114,7 +116,7 @@ async def test_an_agent_that_starts_for_a_deleted_task_stops_itself(
     await asyncio.wait_for(stopped.wait(), timeout=2)
 
 
-async def test_a_refused_launch_leaves_no_cancel_behind(monkeypatch):
+async def test_a_refused_launch_leaves_no_cancel_behind(monkeypatch, empty_db):
     """A stop during a launch that then refuses itself (``on_start`` sees
     the task already stopped) must not leave the cancel note behind to
     cancel the task's NEXT launch (a retry)."""

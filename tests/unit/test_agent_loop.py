@@ -7,13 +7,19 @@ killed; six identical answers to one identical call is the degenerate
 loop the breaker is for.
 """
 
+import asyncio
 import hashlib
+from unittest.mock import AsyncMock
 
 import pytest
 
 from app.ai.claude_backend import AgentSession
 import app.ai.claude_backend_utils as _mod
-from app.ai.claude_backend_utils import check_tool_loop, record_tool_result
+from app.ai.claude_backend_utils import (
+    AUTO_APPROVE_CALLBACK,
+    check_tool_loop,
+    record_tool_result,
+)
 
 # ``_note_tool_results`` is a _HookMixin method, merged into the public
 # AgentSession; the stream calls it there.
@@ -210,3 +216,91 @@ class TestStreamFeedsTheBreaker:
                 },
             )
         assert call(w._recent_tool_calls, THRESHOLD - 1) is True
+
+
+class TestBreakerWithBackgroundWork:
+    """The kill takes running background work down with the session.
+
+    Observed in CI (2bcb2696, glm-5.3-flash): an agent backgrounded a
+    20-store reconciliation and polled ``tail -1 reconcile.log`` about
+    once a second; one slow store held the log's last line still long
+    enough for six identical answers, and the breaker killed the
+    session — and with it the three-quarters-done job. Identical
+    answers while launched work is still pending are ambiguous
+    evidence, so the first firing per call shape teaches (deny with
+    the wait rule) instead of killing; only a loop that continues
+    after being told stops the session."""
+
+    TAIL = {'command': 'tail -1 reconcile.log'}
+
+    def _session(self, pending: dict | None):
+        s = AgentSession(task_id='loop-task', prompt='t', mode='auto')
+        sent = []
+        s._send_hook_response = AsyncMock(
+            side_effect=lambda rid, out: sent.append(out)
+        )
+        s.stop = AsyncMock()
+        if pending is not None:
+            s._async_agents = pending
+        for i in range(THRESHOLD - 1):
+            check_tool_loop(s._recent_tool_calls, f'tu-{i}', 'Bash', self.TAIL)
+            record_tool_result(s._recent_tool_calls, f'tu-{i}', 'store 11/20')
+        return s, sent
+
+    def _hook(self, i):
+        return {
+            'callback_id': AUTO_APPROVE_CALLBACK,
+            'input': {
+                'tool_name': 'Bash',
+                'tool_input': self.TAIL,
+                'tool_use_id': f'tu-{i}',
+            },
+        }
+
+    def test_first_firing_with_work_pending_teaches(self):
+        s, sent = self._session({'bash-1': 'reconcile'})
+        asyncio.run(s._handle_hook_callback('req', self._hook(THRESHOLD - 1)))
+        out = sent[0]['hookSpecificOutput']
+        assert out['permissionDecision'] == 'deny'
+        reason = out['permissionDecisionReason']
+        # D4: positive, short, names no tool — the state and the
+        # consequence, that is all.
+        assert 'still running' in reason
+        assert 'TaskStop' not in reason
+        assert not s._is_error_result
+        s.stop.assert_not_awaited()
+
+    def test_continued_loop_after_teaching_stops(self):
+        s, _ = self._session({'bash-1': 'reconcile'})
+        stop1, teach1 = s._tool_loop_breaker_action('Bash', self.TAIL)
+        assert not stop1 and 'background' in teach1
+        # The deny changes the denied call's answer, so the window
+        # needs a fresh streak of identical answers to fire again —
+        # the agent has that long to change its polling. When it
+        # does not, the second firing on the same shape stops.
+        stop2, teach2 = s._tool_loop_breaker_action('Bash', self.TAIL)
+        assert stop2 and teach2 is None
+
+    def test_no_pending_work_stops_immediately(self):
+        s, sent = self._session({})
+        asyncio.run(s._handle_hook_callback('req', self._hook(THRESHOLD - 1)))
+        assert s._is_error_result
+        assert (
+            'degenerate'
+            in sent[0]['hookSpecificOutput']['permissionDecisionReason']
+        )
+
+    def test_a_different_shape_gets_its_own_teaching(self):
+        s, _ = self._session({'bash-1': 'reconcile'})
+        asyncio.run(s._handle_hook_callback('req', self._hook(THRESHOLD - 1)))
+        assert not s._is_error_result
+        # A different call shape later: its own first firing teaches too.
+        for i in range(THRESHOLD):
+            check_tool_loop(
+                s._recent_tool_calls, f'r-{i}', 'Bash', {'command': 'wc -l x'}
+            )
+            record_tool_result(s._recent_tool_calls, f'r-{i}', '42')
+        stop, teach = s._tool_loop_breaker_action(
+            'Bash', {'command': 'wc -l x'}
+        )
+        assert not stop and teach

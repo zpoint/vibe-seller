@@ -721,7 +721,15 @@ class TestAutoNoStoreTask:
         )
         body = bundle.system_extra
         assert 'Write policy (no-store task)' in body
-        assert 'No stores are configured yet' in body
+        # The refusal is scoped to seller-center work — an agent once
+        # read the bare sentence as "nothing to do" and refused a
+        # knowledge-held procedure that needs no store.
+        assert (
+            'No stores are configured yet, so no seller-center '
+            'sub-tasks are possible until a store is created; work '
+            'that does not need the seller center (scripts, files, '
+            'knowledge) still runs.' in body
+        )
 
     @pytest.mark.asyncio
     async def test_no_store_write_policy_present(
@@ -766,6 +774,9 @@ class TestDesignTask:
         )
         assert 'Phase 3 — Plan Output' in bundle.system_extra
         assert 'ExitPlanMode' in bundle.system_extra
+        # No document template: a plan's shape is the model's to
+        # choose, kept simple.
+        assert '## Key Assumptions' not in bundle.system_extra
 
     @pytest.mark.asyncio
     async def test_mode_is_plan(self, _patch_async_session, plan_task, store):
@@ -1109,6 +1120,14 @@ class TestPlanOnlyBlock:
         )
         assert 'reusable plan for a schedule' in bundle.system_extra
         assert 'AskUserQuestion' in bundle.system_extra
+        # The plan-only block states the owner-review fact and the
+        # fire-never-prompts constraint — facts, not a push to ask
+        # about anything ambiguous.
+        assert 'That review is theirs' in bundle.system_extra
+        assert 'A scheduled fire never prompts its user' in (
+            bundle.system_extra
+        )
+        assert 'ANYTHING is ambiguous' not in bundle.system_extra
 
     @pytest.mark.asyncio
     async def test_scheduled_pretask_suppressed_for_plan_only(

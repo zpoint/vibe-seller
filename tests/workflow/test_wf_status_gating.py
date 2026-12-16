@@ -252,20 +252,27 @@ class TestGateInvariantConsistency:
             TaskStatus.FAILED,
         }
 
-    def test_stoppable_is_active_or_paused(self):
+    def test_stoppable_is_every_non_terminal_state(self):
+        """The owner's decision, 2026-12-16: a stop also cancels a
+        task that has not started (pending/queued) — STOPPABLE is
+        every state except the terminal ones (completed/failed)."""
         assert STOPPABLE == {
+            TaskStatus.PENDING,
+            TaskStatus.QUEUED,
             TaskStatus.DESIGNING,
             TaskStatus.PLANNED,
             TaskStatus.RUNNING,
             TaskStatus.WAITING,
         }
 
-    def test_retriable_and_stoppable_disjoint(self):
-        # A task cannot be both retryable (terminal-ish) AND
-        # stoppable (active) at the same time. PENDING is the
-        # one overlap candidate — excluded from STOPPABLE.
+    def test_retriable_and_stoppable_overlap_only_at_pending(self):
+        """PENDING is the one overlap, and both memberships are
+        right: retryable is original behaviour (restarting a task
+        stuck before its launch), stoppable is new (cancelling it
+        before it starts) — both make sense for a task that has not
+        run. Everything else stays disjoint."""
         overlap = RETRIABLE & STOPPABLE
-        assert overlap == set(), f'Unexpected overlap: {overlap}'
+        assert overlap == {TaskStatus.PENDING}, f'Unexpected overlap: {overlap}'
 
     def test_all_statuses_reachable_by_at_least_one_gate(self):
         """Sanity: every TaskStatus is either retriable, stoppable,

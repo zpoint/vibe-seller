@@ -1,4 +1,4 @@
-"""Task provenance is server-derived; a body source is ignored."""
+"""Task provenance is server-derived; a body source is refused."""
 
 import pytest
 
@@ -11,6 +11,13 @@ class TestTaskSourceDerivation:
     async def test_body_source_is_never_trusted(
         self, admin_client, override_async_session, install_fake_agent
     ):
+        """Provenance comes from the via channel, never a body field.
+
+        A spoofed ``source`` used to be silently ignored — the task
+        was created and the field fell away. It is now refused outright
+        (an unknown field is named, nothing is created): the spoof
+        never gets as far as something to ignore.
+        """
         r = await admin_client.post(
             '/api/tasks',
             json={
@@ -19,10 +26,8 @@ class TestTaskSourceDerivation:
                 'defer_start': True,
             },
         )
-        assert r.status_code in (200, 201), r.text
-        async with override_async_session() as db:
-            task = await db.get(Task, r.json()['id'])
-        assert task.source == 'ui', 'body source must be ignored'
+        assert r.status_code == 422, r.text
+        assert "unknown field 'source'" in r.text, r.text
 
     async def test_parent_task_derives_subtask(
         self, admin_client, override_async_session, install_fake_agent

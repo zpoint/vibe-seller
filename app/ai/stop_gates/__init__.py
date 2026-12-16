@@ -56,6 +56,15 @@ def record_attempt(task_id: str, gate: str) -> int:
     return _attempts[key]
 
 
+def attempt_count(task_id: str, gate: str) -> int:
+    """The attempts recorded for (task_id, gate) so far — 0 = never.
+
+    A peek, not an increment: a gate that wants to stay silent after
+    its round (:mod:`.wait_condition`) reads this to learn whether
+    ``apply_round`` already spent it, without touching the count."""
+    return _attempts.get((task_id, gate), 0)
+
+
 def forget_attempt(task_id: str, gate: str) -> None:
     """Drop one (task, gate) counter: the next problem gets its round."""
     _attempts.pop((task_id, gate), None)

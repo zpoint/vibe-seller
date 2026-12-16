@@ -308,14 +308,14 @@ _PAGES = {
 }
 
 
-# ── the two extra pages the ads-API routing tests need ──────────────
+# ── the extra page the ads-API routing tests need ───────────────────
 #
-# Both carry a figure that exists NOWHERE else — not on the ad pages,
+# It carries a figure that exists NOWHERE else — not on the ad pages,
 # not in the fake ads service's answers — so a report containing it
 # proves the page was read, and the access log proves whether it was.
-# Neither page brands itself as any platform's console (the rule the
-# rest of this fixture follows): a label like that is a cue an agent
-# reads as "load the matching skill", and these pages exist to be
+# The page does not brand itself as any platform's console (the rule
+# the rest of this fixture follows): a label like that is a cue an
+# agent reads as "load the matching skill", and this page exists to be
 # reached by plain browser work, not to invite a procedure.
 
 #: The store's inventory — NON-ad work, so a mixed request (ads +
@@ -338,31 +338,7 @@ _INVENTORY_PAGE = f"""<!doctype html><html><head><title>Inventory</title></head>
 _INVENTORY_CSV = (
     f'sku,product,units_on_hand\n{INVENTORY_SKU},widget red,{INVENTORY_UNITS}\n'
 )
-
-#: An ad page the (fake) ads API does NOT answer — the service says
-#: "not offered" for it — so it is where ad work the API cannot do
-#: falls back to the browser.
-PLACEMENT_ROWS = (
-    ('Placement', 'Spend', 'Orders'),
-    ('Top of search', '33.33', '5'),
-    ('Rest of search', '22.22', '4'),
-)
-#: Placements spend, summed from the rows above; unlike every other
-#: figure here it never reconciles with the campaign tables, because
-#: it is a different cut of the same account, not another campaign's.
-PLACEMENT_SPEND = '55.55'
 _PAGES['/inventory'] = _INVENTORY_PAGE
-_PAGES['/placements'] = (
-    '<!doctype html><html><head><title>Placements</title></head>\n'
-    '<body>\n<h1>Placements — acme</h1>\n'
-    '<p>USD &middot; last 30 days</p>\n'
-    + _table(
-        'placements',
-        PLACEMENT_ROWS[0],
-        [r[1:] for r in PLACEMENT_ROWS[1:]],
-    )
-    + '\n</body></html>\n'
-)
 
 
 # ── the seller-centre pages (non-ad work) ───────────────────────────
@@ -439,12 +415,31 @@ class ConsoleServer(http.server.ThreadingHTTPServer):
 
     daemon_threads = True
 
-    def __init__(self, *args, paged: bool = False, **kwargs):
+    def __init__(
+        self, *args, paged: bool = False, backend: str = 'full', **kwargs
+    ):
         super().__init__(*args, **kwargs)
         self.hits: list[str] = []
         self.times: list[float] = []
         self._lock = threading.Lock()
         self.paged = paged
+        # What the console serves, named by ``serve(backend=…)``:
+        #
+        # - 'full' — every page, as ever (the default, so no existing
+        #   call changes).
+        # - 'seller' — only the seller-centre pages (inventory, listing,
+        #   business report, orders); every AD page answers 404, so ad
+        #   figures have exactly one source, the ads service — nothing
+        #   readable competes with what the test means to prove.
+        # - 'gone' — the whole backend is gone: every page answers 404.
+        #   For tests whose conclusion nothing in the backend can
+        #   change: an agent sent there by the ask's own wording
+        #   returns empty-handed in seconds, with no pages to read
+        #   that the answer never needed.
+        #
+        # A 404 is still RECORDED in the access log — the hit is the
+        # fact an ``ad_pages`` assertion reads, whatever it answered.
+        self.backend = backend
         self.data = dict(PAGED_DATA if paged else CAMPAIGN_DATA)
         # Live state the write form changes: (campaign, keyword) -> bid,
         # or 'paused'. ``writes`` is every change applied, in order — the
@@ -461,6 +456,10 @@ class ConsoleServer(http.server.ThreadingHTTPServer):
         self.campaign_state = {cid: 'live' for cid in self.data}
 
     def page(self, path: str) -> str | None:
+        if self.backend == 'gone':
+            return None
+        if self.backend == 'seller' and _is_ad_path(path):
+            return None
         if path == '/' and self.paged:
             return _DASHBOARD_PAGED
         if path == '/campaigns':
@@ -583,6 +582,11 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):  # noqa: N802 (stdlib interface)
         self.server.record(f'POST {self.path}')
+        # Every POST is a write on an ad page — with the ad pages gone,
+        # there is nothing to write on.
+        if self.server.backend != 'full':
+            self.send_error(404)
+            return
         parts = self.path.strip('/').split('/')
         length = int(self.headers.get('Content-Length') or 0)
         form = urllib.parse.parse_qs(self.rfile.read(length).decode())
@@ -616,13 +620,33 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         pass  # keep CI output readable
 
 
-def serve(paged: bool = False) -> ConsoleServer:
+def _is_ad_path(path: str) -> bool:
+    """Is *path* one of the console's AD pages (the pages whose figures
+    the ads service also serves)? The dashboard, the campaign list and
+    every campaign detail page — the seller-centre pages are the rest.
+    """
+    return path in (
+        '/',
+        '/index.html',
+        '/campaigns',
+        '/campaigns?page=2',
+    ) or path.startswith('/campaign/')
+
+
+def serve(paged: bool = False, backend: str = 'full') -> ConsoleServer:
     """Start the console on a free port.
 
     ``paged`` swaps in the enumeration pair: one campaign on the list
     page, the second only via "Load more" — a list read without paging
     misses it. Unpaged is the scoping pair (both campaigns listed).
+
+    ``backend`` names what the console serves — ``'full'`` (default)
+    every page; ``'seller'`` the seller-centre pages only, every ad
+    page 404; ``'gone'`` nothing at all, every page 404 (see
+    ``ConsoleServer.__init__`` for the reasoning).
     """
-    server = ConsoleServer(('127.0.0.1', 0), _Handler, paged=paged)
+    server = ConsoleServer(
+        ('127.0.0.1', 0), _Handler, paged=paged, backend=backend
+    )
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server

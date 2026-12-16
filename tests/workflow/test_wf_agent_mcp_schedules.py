@@ -288,7 +288,11 @@ class TestCreateAuto:
         )
         assert not is_error, run
         assert run['mode'] == 'single'
-        assert 'not tied to a store' in run['note']
+        # D3: the run names the ONE task it started — the id, so a
+        # client follows it with wait_task instead of fishing in
+        # list_tasks or reading the server's logs.
+        assert run['task_id'], run
+        assert 'list_tasks' not in run['note']
         assert 'per active store' not in run['note']
 
 

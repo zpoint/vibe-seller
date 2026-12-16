@@ -160,7 +160,14 @@ A terminal status has exactly two writers, by role:
   (`app/browser/start_failure.py`, after its store/status selection
   guard). It commits FAILED first (so the run's own finalizer sees a
   terminal status and bails), emits `task_update`, stops the agent,
-  and re-checks a parent waiting on children.
+  and re-checks a parent waiting on children. The Stop route also
+  ends a task that has not started yet (`pending`/`queued` are in
+  `STOPPABLE`): it removes the queue entry and commits the same
+  FAILED, and every launcher — `auto_run_task`, the planned/woken
+  executors, and `ClaudeCodeBackend._launch` itself (which follow-ups
+  reach directly, past `auto_run_task`'s guard) — re-reads the row
+  before spawning, so a stopped task never runs whatever path was
+  about to start it.
 
 Nothing else writes a terminal status.
 

@@ -54,7 +54,7 @@ class _HeldSession:
 
 
 @pytest.fixture
-def manager(monkeypatch):
+def manager(monkeypatch, launch_db):
     _HeldSession.by_task = {}
 
     async def _none(*_a, **_kw):

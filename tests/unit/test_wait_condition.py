@@ -66,6 +66,46 @@ class TestParseWaitCondition:
         assert result['max_wait_days'] == 30
         assert result['check_interval_hours'] == 24
 
+    def test_unfenced_trailing_block(self):
+        """A bare `wait-condition` line at the end of the result, with
+        the key: value lines after it, parses — the shape a model
+        produces from the prose instruction when it drops the fence
+        (observed live: the block was written and silently dropped)."""
+        text = (
+            '## 结论：未登录 — 等待人工登录\n\n'
+            '需要你做的：在店铺浏览器窗口中人工完成登录。\n\n'
+            'wait-condition\n'
+            'reason: 店铺浏览器未登录，等待人工完成登录\n'
+            'keywords: seller central login, 登录完成\n'
+            'check_strategy: manual\n'
+            'max_wait_days: 7\n'
+            'check_interval_hours: 24'
+        )
+        result = parse_wait_condition(text)
+        assert result is not None
+        assert result['reason'] == '店铺浏览器未登录，等待人工完成登录'
+        assert result['keywords'] == ['seller central login', '登录完成']
+        assert result['check_strategy'] == 'manual'
+        assert result['max_wait_days'] == 7
+        assert result['check_interval_hours'] == 24
+
+    def test_unfenced_marker_with_no_body(self):
+        """A trailing marker with nothing after it is not a block —
+        None, so a broken signal stays distinguishable from no signal."""
+        assert parse_wait_condition('Done.\n\nwait-condition') is None
+
+    def test_unfenced_marker_mid_text_without_reason(self):
+        """A marker whose following lines carry no reason does not
+        parse (same rule as the fenced body)."""
+        text = 'Report.\n\nwait-condition\nkeywords: something'
+        assert parse_wait_condition(text) is None
+
+    def test_unclosed_fence_not_parsed(self):
+        """A fence that never closes is a broken signal, not a block:
+        neither the fenced regex nor the bare trailing marker matches."""
+        text = 'Done.\n\n```wait-condition\nreason: waiting\n'
+        assert parse_wait_condition(text) is None
+
 
 class TestWaitDeadline:
     """``waiting_since`` + ``max_wait_days``: the moment the checker stops

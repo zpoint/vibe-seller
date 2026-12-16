@@ -22,10 +22,13 @@ Two structural rules live here:
   waits for each one's ``<task-notification>`` before ending.
 """
 
+import asyncio
+import json
 import logging
 import re
 
 from app.ai.background_wait import WAIT_FOR_BACKGROUND, bash_timeout_deny
+from app.ai.claude_backend_utils import BREAKER_LOOP_REASON
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +121,74 @@ class _SubagentMixin:
         if deny is not None:
             shapes.add(tool_input.get('command') or '')
         return deny
+
+    def _tool_loop_breaker_action(
+        self, tool_name: str, tool_input: dict
+    ) -> tuple[bool, str | None]:
+        """Whether a proven identical-call loop stops the session.
+
+        A kill is the right answer only when nothing else explains the
+        identical answers. While background work this session launched
+        is still running (``_async_agents`` — the tracked launch acks
+        and completion notices, never a guess), they are also the
+        honest state of watching slow work — a progress file that has
+        not moved YET — and the kill takes that work down with the
+        session (observed: an agent polling ``tail -1 reconcile.log``
+        about once a second while its reconciliation walked 20 stores;
+        one slow store held the last line still for six polls and the
+        breaker killed a job that was three quarters done). So with
+        work pending, the FIRST firing per call shape denies with the
+        wait rule instead, and only a loop that keeps the identical
+        call after being told stops the session — there is no path
+        that allows the loop forever.
+        """
+        if not getattr(self, '_async_agents', None):
+            return True, None
+        shapes = getattr(self, '_loop_taught_shapes', None)
+        if shapes is None:
+            shapes = self._loop_taught_shapes = set()
+        key = f'{tool_name}:{json.dumps(tool_input, sort_keys=True)}'
+        if key in shapes:
+            return True, None
+        shapes.add(key)
+        return False, (
+            'Your background work is still running, and an answer '
+            'that has not changed does not mean it is stuck — its '
+            'progress can be slower than your checks. Wait in one '
+            'move that returns when there is news (the completion '
+            'notice arrives on its own) instead of checking every '
+            'few seconds. Continued identical rapid checks will stop '
+            'this session.'
+        )
+
+    async def _answer_tool_loop(
+        self, tool_name: str, tool_input: dict, deny
+    ) -> None:
+        """Answer a proven identical-call loop on either hook surface.
+
+        ``deny(reason)`` sends a PreToolUse denial through the channel
+        the surface speaks — the hook-callback response or the
+        CanUseTool control response; the reason text is the surface's
+        only difference."""
+        stop, teach = self._tool_loop_breaker_action(tool_name, tool_input)
+        if not stop:
+            logger.warning(
+                'Circuit breaker: agent %s looped (%s) with'
+                ' background work running — teaching once',
+                self.task_id[:8],
+                tool_name,
+            )
+            await deny(teach)
+            return
+        logger.warning(
+            'Circuit breaker: agent %s stuck in loop (%s), stopping',
+            self.task_id[:8],
+            tool_name,
+        )
+        await deny(BREAKER_LOOP_REASON)
+        self._is_error_result = True
+        self._error_category = 'agent_loop'
+        asyncio.create_task(self.stop())
 
     def _track_async_agents(self, event: dict):
         """Maintain the set of still-running ASYNC work (subagents +

@@ -14,16 +14,22 @@ user has just created the schedule and is reviewing its plan, so a
 question there has someone to answer it.
 """
 
+import json
 import logging
 from typing import Literal
 
 from app.ai.claude_backend_utils import parse_wait_condition
 from app.database import async_session
 from app.models.task import Task
+from app.task_outcome import TaskOutcome, apply_outcome, resolve_outcome
 
 logger = logging.getLogger(__name__)
 
 QuestionPolicy = Literal['ask', 'decline']
+
+# Prefix of the caveat `note_dropped_wait` appends. Matched by prefix,
+# never by whole text, so the once-guard survives wording tweaks.
+DROPPED_WAIT_MARK = 'wait-condition 未生效 / wait not applied:'
 
 UNATTENDED_QUESTION_DENY = (
     'Nobody is watching this run: it was started by a schedule, so a '
@@ -93,3 +99,76 @@ def agent_wait_condition(task: Task | None, text: str) -> dict | None:
         )
         return None
     return condition
+
+
+def wait_signal_in(text: str) -> bool:
+    """Whether any line of *text* opens a wait-condition block.
+
+    Matches the two accepted shapes' opening lines — a bare
+    ``wait-condition`` line or a fenced one — so a result that merely
+    mentions a wait in prose does not count. Public: the submission
+    gate reads it to tell "a wait was meant" from "a wait was
+    mentioned" before spending its round.
+    """
+    for line in (text or '').splitlines():
+        stripped = line.strip()
+        if stripped == 'wait-condition' or stripped.startswith(
+            '```wait-condition'
+        ):
+            return True
+    return False
+
+
+def _gaps(task) -> tuple[str, ...]:
+    """The caveat list already on *task*'s row, if any."""
+    raw = getattr(task, 'review_gaps', None)
+    if not raw:
+        return ()
+    try:
+        parsed = json.loads(raw)
+    except (ValueError, TypeError):
+        return ()
+    if not isinstance(parsed, list):
+        return ()
+    return tuple(str(g) for g in parsed if str(g).strip())
+
+
+def note_dropped_wait(task, text: str) -> TaskOutcome | None:
+    """One visible caveat when a wait signal could not be parsed.
+
+    The agent ended its result with a wait-condition marker the parser
+    could not read — a broken fence, a missing ``reason``. Before this,
+    the run just completed and the wait was dropped with nobody told:
+    not the agent, not the user, not an external client following the
+    task. Appends ONE caveat to the row (idempotent — finalizers run
+    more than once) and returns the re-resolved outcome so the caller's
+    terminal verdict delivers it; None when nothing was added.
+
+    A wait the waiting policy itself drops (a scheduled run completing
+    instead of waiting on a person) never reaches the caveat: its block
+    parses, and that drop is that policy's own, already logged.
+    """
+    if not text or parse_wait_condition(text) is not None:
+        return None
+    if not wait_signal_in(text):
+        return None
+    gaps = _gaps(task)
+    if any(gap.startswith(DROPPED_WAIT_MARK) for gap in gaps):
+        return None
+    logger.warning(
+        'Task %s: the result carries a wait-condition the parser could '
+        'not read — the wait is dropped, a caveat is attached',
+        getattr(task, 'id', '?'),
+    )
+    caveat = (
+        f'{DROPPED_WAIT_MARK} '
+        '等待没有生效：结果里的等待设置无法识别，任务已按完成处理。'
+        '如果还需要等待，给任务发条消息，让它重新设置。 / The wait '
+        "wasn't set up: the wait setting in the result couldn't be "
+        'read, so the task finished. To keep waiting, message the '
+        'task to set it up again.'
+    )
+    task.review_gaps = json.dumps([*gaps, caveat], ensure_ascii=False)
+    outcome = resolve_outcome(task)
+    apply_outcome(task, outcome)
+    return outcome

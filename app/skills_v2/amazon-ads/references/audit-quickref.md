@@ -218,19 +218,22 @@ python3 .claude/skills/amazon-ads/scripts/ads_tsv.py summary \
   [--set margin=40 --because "the user's own words"]
 ```
 
-A value the user stated for this task goes in with `--set`, carrying
-their words. Save the summary's output beside the TSVs as
-`SUMMARY.txt` — every number in the report then has an artifact to
-answer from. Every threshold and the margin in the output carries
-where it came from — a default, a line in the store's notes, or this
-task. A figure that rests on a default or an assumption is said as
-such in the report, together with where the store's real value lives
-(the `key: value` line and its notes file), so the person can set it.
-When the user questions a number, answer from that provenance
-and offer to change it where it lives: for this task only, or — when
-they state it as their standard — as a `key: value` line in
-`stores/<slug>/notes.md` through the workspace file tools
-([`data-contract.md`](data-contract.md) § Store rules).
+A value the user stated **for this task** goes in with `--set`, carrying
+their words — and nothing else does: when the user states it as their
+standard ("from now on"), write the `key: value` line in
+`stores/<slug>/notes.md` first, then re-run the summary WITHOUT
+`--set`: the threshold resolves from the notes line, and the output's
+provenance names it (`[notes line …]`) — the place the standard now
+lives, for this run and every later one. Save the summary's output
+beside the TSVs as `SUMMARY.txt` — every number in the report then
+has an artifact to answer from. Every threshold and the margin in the
+output carries where it came from — a default, a line in the store's
+notes, or this task. A figure that rests on a default or an assumption
+is said as such in the report. When the user questions a number, answer
+from that provenance and offer to change it where it lives: for this
+task only, or — when they state it as their standard — as a
+`key: value` line in `stores/<slug>/notes.md` through the workspace
+file tools ([`data-contract.md`](data-contract.md) § Store rules).
 
 If the summary fails or its output contradicts the data, find out why
 before using it: re-read the input it names, or fix the script for

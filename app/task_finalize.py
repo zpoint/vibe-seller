@@ -22,6 +22,7 @@ from app.ai.claude_backend_manager import agent_manager
 from app.ai.question_policy import (
     agent_wait_condition,
     may_wait_on_a_person,
+    note_dropped_wait,
 )
 from app.ai.task_status_reconcile import should_park_qa_followup
 from app.database import async_session
@@ -338,6 +339,13 @@ async def _finalize_terminal_state_impl(
                     'Fallback wait-condition parsed for %s',
                     task_id,
                 )
+            else:
+                # A wait signal the parser could not read must not
+                # vanish with the run: one caveat, visible in the
+                # result the verdict below delivers.
+                redone = note_dropped_wait(task, task.result)
+                if redone is not None:
+                    outcome = redone
 
         if task.wait_condition:
             condition = json.loads(task.wait_condition)

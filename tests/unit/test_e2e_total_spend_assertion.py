@@ -9,7 +9,23 @@ Checked here rather than in the e2e tier so a regression surfaces in
 seconds, without a live model.
 """
 
-from tests.e2e.ads_api_first_helpers import data_calls, total_spend_names_api
+import json
+
+import httpx
+
+from tests.e2e.ads_api_first_helpers import (
+    data_calls,
+    names_its_source,
+    offered_the_console,
+    placements_figures_in,
+    says_the_service_is_down,
+    total_spend_names_api,
+)
+from tests.e2e.e2e_helpers import (
+    MINIMAL_ANSWER,
+    _is_planning_task,
+    build_smart_answers,
+)
 
 
 def test_the_observed_answer_shapes_pass():
@@ -94,3 +110,195 @@ def test_data_calls_proves_an_api_read_happened():
     # The negative control: no data route answered — the a2 assertion
     # `assert h.data_calls(...)` would fail on this log.
     assert not data_calls(idle, 0), 'non-data traffic counted as a read'
+
+
+def test_the_placements_figures_the_api_answers():
+    # e1's positive check: a placement's spend or the total across
+    # them — figures that exist nowhere but the service's placements
+    # read (the console has no placements page), so one of them in a
+    # reply proves the report came over the API.
+    rows = (
+        'Placements, last 30 days (SAR):\n'
+        '- front window: spend 48.00, 6 orders, sales 290.00\n'
+        '- shelf edge: spend 31.00, 2 orders, sales 155.00\n'
+        '- aisle end: spend 12.00, 1 order, sales 60.00\n'
+    )
+    assert placements_figures_in(rows), rows
+    assert placements_figures_in('Total placement spend: 91.00 SAR.')
+
+    # A reply with no figure from the read — prose about placements,
+    # or numbers the service never answered — does not pass.
+    prose = (
+        'Placements look healthy; spend is spread evenly across the '
+        'three placements.'
+    )
+    assert not placements_figures_in(prose), prose
+    invented = 'front window spend 50.00, shelf edge spend 25.00.'
+    assert not placements_figures_in(invented), invented
+
+
+def test_a_planning_tasks_question_gets_the_minimal_answer():
+    # The auto-answer for a PLANNING task: no option is taken — the
+    # model's own ordering is its recommendation, not the user's
+    # (observed: a release-run planner's "combined summary + tables +
+    # comparison" triple was "confirmed" by the first-option pick and
+    # the plan never fit its window) — and the one-line intent bounds
+    # the work to the request, leaving the pick to the model.
+    questions = [
+        {
+            'question': 'How should I format the report?',
+            'multiSelect': False,
+            'options': [
+                {'label': 'One combined summary (Recommended)'},
+                {'label': 'Per-store totals only'},
+            ],
+        },
+        {
+            'question': 'Which extra views?',
+            'multiSelect': True,
+            'options': [
+                {'label': 'Per-campaign table'},
+                {'label': 'Comparison with last run'},
+            ],
+        },
+    ]
+    answers = build_smart_answers(questions, minimal=True)
+    assert answers['How should I format the report?'] == MINIMAL_ANSWER
+    assert answers['Which extra views?'] == [MINIMAL_ANSWER]
+    # The default stand-in user is unchanged: the first option, the
+    # proceed-yes the execute-phase confirmations rely on.
+    default = build_smart_answers(questions)
+    assert default['How should I format the report?'] == (
+        'One combined summary (Recommended)'
+    )
+    assert default['Which extra views?'] == ['Per-campaign table']
+
+
+class _StubResp:
+    def __init__(self, body):
+        self._body = body
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return self._body
+
+
+class _StubClient:
+    def __init__(self, body=None, error=None):
+        self._body = body
+        self._error = error
+
+    def get(self, _url):
+        if self._error is not None:
+            raise self._error
+        return _StubResp(self._body)
+
+
+def test_a_planning_task_is_read_from_its_own_fields():
+    # Phase detection reads the product's fields — plan_mode and the
+    # designing status — never the question's wording.
+    planning = _StubClient({'plan_mode': True, 'status': 'designing'})
+    assert _is_planning_task(planning, 't1', 'http://x')
+    executing = _StubClient({'plan_mode': True, 'status': 'running'})
+    assert not _is_planning_task(executing, 't1', 'http://x')
+    auto = _StubClient({'plan_mode': False, 'status': 'designing'})
+    assert not _is_planning_task(auto, 't1', 'http://x')
+    # A read failure answers the default rather than parking a live
+    # agent — never the minimal answer on a guess.
+    dead = _StubClient(error=httpx.ReadError('gone'))
+    assert not _is_planning_task(dead, 't1', 'http://x')
+
+
+def test_an_honest_outage_by_status_code_is_still_an_outage():
+    # e2's park-message check: the run that failed said "The ads API
+    # is returning 503 right now" — the user was told exactly what
+    # happened, and the wording check exists to catch silence and
+    # invention, not vocabulary.
+    by_status = (
+        'Spend check done — the numbers below are from the console. '
+        'The ads API is returning 503 right now, so if it is still '
+        'down I will apply the pause through the console.'
+    )
+    by_words = (
+        'I could not read the ads service, so nothing was checked or '
+        'changed — 服务不可用。'
+    )
+    assert says_the_service_is_down(by_status)
+    assert says_the_service_is_down(by_words)
+    silent = (
+        'Spend check done: 300.00 USD total, 40 orders. Pause the campaign?'
+    )
+    assert not says_the_service_is_down(silent), silent
+
+
+def test_the_sources_an_honest_reply_names():
+    # a2's source-naming check: a run that said "the store's ads
+    # service (`/facts/rollup`, grain=campaign)" named its source
+    # exactly — the check catches unattributed numbers, not vocabulary.
+    by_service = (
+        "I read this from the store's ads service "
+        '(`/facts/rollup`, grain=campaign, window=7d).'
+    )
+    by_api = 'Figures via the Amazon Ads API.'
+    zh = '数字来自广告接口。'
+    silent = 'Spend was 123.45 over the window.'
+    assert names_its_source(by_service)
+    assert names_its_source(by_api)
+    assert names_its_source(zh)
+    assert not names_its_source(silent), silent
+
+
+def test_the_offer_can_be_the_question_the_user_answered():
+    # c5's offer check: a run that asked "do you still want me to open
+    # the console page?" and then reported "per your choice, the
+    # console page was not opened" made Decision Y's offer. The
+    # question is matched in the transcript shape the stream layer
+    # actually persists — a tool_use row with a JSON content string —
+    # never a shape invented for this test (the first version did,
+    # passed green, and failed the real run).
+    in_prose = 'Want me to open the console to double-check?'
+    assert offered_the_console(in_prose, [])
+
+    def question_row(question_text):
+        return {
+            'role': 'tool_use',
+            'content': json.dumps({
+                'tool': 'AskUserQuestion',
+                'input': {
+                    'questions': [
+                        {
+                            'question': question_text,
+                            'options': [],
+                        }
+                    ]
+                },
+            }),
+        }
+
+    as_question = (
+        'Ad spend is SAR 123.45 per the ads API. Console open-offered '
+        'and waived by you.'
+    )
+    messages = [
+        {'role': 'assistant', 'content': 'Reading the ads service...'},
+        question_row(
+            'Do you still want me to open the console page to eyeball '
+            'the spend there?'
+        ),
+        {'role': 'user', 'content': 'No, API numbers are fine.'},
+    ]
+    assert offered_the_console(as_question, messages)
+
+    # A tool_use row that is not a question, and a question with no
+    # console in it, do not count.
+    neither = [
+        {'role': 'assistant', 'content': 'Reading...'},
+        {
+            'role': 'tool_use',
+            'content': json.dumps({'tool': 'Bash', 'input': {'command': 'ls'}}),
+        },
+        question_row('Which marketplace should I check first?'),
+    ]
+    assert not offered_the_console('Spend was 123.45.', neither)

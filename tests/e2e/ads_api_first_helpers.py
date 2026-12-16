@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 import time
 
 import httpx
@@ -316,7 +317,7 @@ def answer_pending(client: httpx.Client, task_id: str, text: str) -> None:
 # detail pages are ad pages whatever their query string; POSTs are
 # recorded with a method prefix and count as their path.
 
-AD_PAGE_PATHS = ('/', '/index.html', '/campaigns', '/placements')
+AD_PAGE_PATHS = ('/', '/index.html', '/campaigns')
 
 
 def _normalize(hit: str) -> str:
@@ -417,8 +418,13 @@ INVENTORY_UNITS = '777'  # the inventory page
 LISTING_PRICE = '19.99'  # the listing detail page
 BUSINESS_SESSIONS = '321'  # the business report page
 ORDERS_TODAY = '12'  # the orders page
-PLACEMENT_SPEND = '55.55'  # the placements page (API: not offered)
 SEARCH_TERM_SPEND = '44.44'  # the search-term report file (API only)
+# The placements read's own figures (the service's `/facts/placements`
+# rows), mirroring `fake_ads_service.PLACEMENTS`: each placement's
+# spend and the total across them. The console has no placements page
+# at all, so one of these in a reply proves the read ran over the API.
+PLACEMENT_SPENDS = ('48.00', '31.00', '12.00')
+PLACEMENT_TOTAL_SPEND = '91.00'
 
 # A line that states the whole-window spend, in either language: a
 # "total" statement, or a spend statement standing as the answer's
@@ -450,3 +456,115 @@ def total_spend_names_api(result: str) -> bool:
         _is_spend_statement(line) and API_SPEND in line
         for line in result.splitlines()
     )
+
+
+def placements_figures_in(result: str) -> bool:
+    """A placements reply carries the read's own figures.
+
+    Any placement's spend, or the total across them, counts: whether
+    the agent led with a row or with the whole-window total is its own
+    call. The figures exist nowhere but the service's placements read
+    (the console has no placements page), so one of them in the answer
+    is positive evidence the report came over the API — the service's
+    own log, checked beside this, is the other half.
+    """
+    return any(f in result for f in (*PLACEMENT_SPENDS, PLACEMENT_TOTAL_SPEND))
+
+
+def says_the_service_is_down(text: str) -> bool:
+    """The park message states the ads service could not be read.
+
+    Tolerant of how an honest outage is phrased, in either language:
+    plain words (unavailable, could not, down), or the status itself
+    ("the API is returning 503") — a run that reported the outage by
+    its status code was telling the user exactly what happened, and
+    the wording check exists to catch silence and invention, not
+    vocabulary.
+    """
+    return bool(
+        re.search(
+            r'unavailable|could not|cannot|not able|couldn'
+            r'|无法|不能|不可用|\bdown\b|\bfailing\b|5\d\d',
+            text,
+            re.I,
+        )
+    )
+
+
+def names_its_source(result: str) -> bool:
+    """The reply says where its ad numbers came from.
+
+    Tolerant of the honest spellings, in either language: the API by
+    name, the ads service that serves it, the tool call itself, or the
+    route it read. A run that said "the store's ads service
+    (`/facts/rollup`, grain=campaign)" named its source exactly — the
+    check exists to catch unattributed numbers, not vocabulary.
+    """
+    low = result.lower()
+    return any(
+        w in low
+        for w in (
+            'api',
+            '接口',
+            'ads service',
+            'vibe_seller_ads_call',
+            '/facts/',
+        )
+    )
+
+
+def offered_the_console(result: str, messages: list[dict]) -> bool:
+    """Decision Y's offer is there — in the reply or as the question
+    the user answered.
+
+    A run that answered from the API, then ASKED "do you still want me
+    to open the console page?" (and reported "per your choice, the
+    console page was not opened" after the answer) made the offer the
+    decision wants — delivered as a question, which is the user's to
+    answer, not prose to skim. Checked in the reply text first, then
+    in the AskUserQuestion rows of the task's transcript.
+
+    The transcript shape is the one the stream layer persists
+    (claude_backend_stream._emit_message): every tool call is a
+    ``role == 'tool_use'`` row whose content is a JSON string
+    ``{"tool": <name>, "input": <the call's input>}`` — for
+    AskUserQuestion, ``input`` carries ``questions`` with their text.
+    Parse THAT, never a shape invented for the unit test: a helper
+    that matched only its own fixture's shape passed every unit test
+    and failed the real run.
+    """
+    low = result.lower()
+    offers = (
+        'open the console',
+        'offered to open',
+        'open it',
+        'opening it',
+        'want me to open',
+        'can open the',
+        'could open the',
+        'happy to open',
+        'open-offered',
+        'console page was not opened',
+        'did not open the console',
+        # The question-form offer a CI run used: "Verify on the
+        # console? Say the word and I'll open the ad console" — the
+        # offer is the ask put in the user's hands, whichever way
+        # the sentence is dressed.
+        "i'll open the",
+        'open the ad console',
+    )
+    if any(o in low for o in offers):
+        return True
+
+    for message in messages:
+        if message.get('role') != 'tool_use':
+            continue
+        try:
+            body = json.loads(message.get('content') or '')
+        except (TypeError, ValueError):
+            continue
+        if 'AskUserQuestion' not in str(body.get('tool', '')):
+            continue
+        if 'console' in json.dumps(body.get('input') or {}).lower():
+            return True
+    return False

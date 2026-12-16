@@ -294,10 +294,12 @@ def test_the_scheduled_critical_path_matches_the_documented_numbers():
     The docstring/report figures are produced by THIS calculation on
     the recorded suite at the ci.yml width (6 workers): p50 path 2713s
     (45.2 min) and max-duration path 2447s (40.8 min). Both must fit the CI e2e
-    step budget, read from ci.yml (50 min since the plan-B knowledge
-    e2e, PR #419, took the p50 path past 40 min on the owner's
-    decision; the 40 was set when 32 min was shown too tight by the
-    4-worker figures 1907s/2112s). A collection
+    step budget, read from ci.yml (60 min since 2026-12-16, the
+    owner's decision on the measured numbers: a healthy suite is
+    ~43 min and one provider-stuck client turn costs its 15-minute
+    round budget on top — both fit; 50 was the plan-B knowledge e2e
+    figure, PR #419; 40 was set when 32 min was shown too tight by
+    the 4-worker figures 1907s/2112s). A collection
     that differs in shape (platform filters) shifts the absolute
     loads, so what is pinned is the INVARIANT every collection must
     keep plus the marker set, and the exact recorded figures are

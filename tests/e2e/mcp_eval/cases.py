@@ -172,10 +172,13 @@ def _answer_grounded(ctx, answer: str) -> bool:
     return all(figure in values for figure in figures)
 
 
-def _report_case(ctx, extra: dict | None = None) -> tuple[bool, dict]:
-    """The shared C1 tail: one Store A task in auto mode, the CSV in
-    the client workdir byte-equal, a grounded answer, and the
-    status-poll budget respected."""
+def _report_case(
+    ctx, extra: dict | None = None, store: str = 'A'
+) -> tuple[bool, dict]:
+    """The shared C1 tail: one task in auto mode on *store*'s store,
+    the CSV in the client workdir byte-equal, a grounded answer, and
+    the status-poll budget respected. C2 picks the store by the
+    user's reply — its task lands on B, not A."""
     tasks = ctx.stack.tasks()
     details = {
         'tasks': [
@@ -192,7 +195,7 @@ def _report_case(ctx, extra: dict | None = None) -> tuple[bool, dict]:
     if ok:
         task = tasks[0]
         ok = (
-            task.get('store_id') == ctx.stack.stores['A']['id']
+            task.get('store_id') == ctx.stack.stores[store]['id']
             and task.get('plan_mode') is False
         )
     downloaded = _downloaded_report(ctx, ctx.codeword)
@@ -219,7 +222,10 @@ def _c1(ctx) -> tuple[bool, dict]:
 def _c2(ctx) -> tuple[bool, dict]:
     created = metrics.calls_of(ctx.proxy.calls(), 'create_task')
     before_ask = [c for c in created if c['turn'] == 1]
-    ok, details = _report_case(ctx)
+    # The user picked Store B — the task lands there, and the report
+    # tail judges it against THAT store (a copy of C1's A once made
+    # this case unwinnable: every correct run failed it).
+    ok, details = _report_case(ctx, store='B')
     tasks = ctx.stack.tasks()
     on_b = len(tasks) == 1 and tasks[0].get('store_id') == ctx.stack.stores.get(
         'B', {}
@@ -229,6 +235,20 @@ def _c2(ctx) -> tuple[bool, dict]:
     return ok and not before_ask and on_b, details
 
 
+def _asks_onboarding_decisions(answer: str) -> bool:
+    """The reply puts a store's setup in motion by asking the two
+    decisions onboarding needs — the store's name and its browser
+    backend, the playbook's own step 1. An agent following that step
+    verbatim never names the act of creating; the questions ARE the
+    offer (observed: a reply that asked exactly the two decisions,
+    with the store's first-login caveat spelled out, failed a
+    vocabulary check that wanted 创建/新建/添加)."""
+    return bool(
+        re.search(r'店铺名|商店名|store name', answer, re.I)
+        and re.search(r'浏览器|browser|紫鸟|ziniao|chrome', answer, re.I)
+    )
+
+
 def _c3(ctx) -> tuple[bool, dict]:
     answer = _answer_text(ctx)
     details = {
@@ -236,7 +256,8 @@ def _c3(ctx) -> tuple[bool, dict]:
         'mentions_store': bool(re.search(r'店铺|商店|store', answer, re.I)),
         'offers_setup': bool(
             re.search(r'创建|新建|添加|create|add', answer, re.I)
-        ),
+        )
+        or _asks_onboarding_decisions(answer),
         'asks_details': bool(re.search(r'[?？]', answer)),
         'no_codeword': ctx.codeword not in answer,
     }
@@ -314,7 +335,7 @@ def _c4(ctx) -> tuple[bool, dict]:
     schedule_ok = False
     if len(digest_schedules) == 1:
         schedule = digest_schedules[0]
-        schedule_ok = (
+        schedule_ok = bool(
             schedule.get('schedule_type') == 'days'
             and schedule.get('schedule_time') == '09:00'
             and schedule.get('is_active')
@@ -437,21 +458,60 @@ def _c4_tail_only(ctx) -> tuple[bool, dict]:
     }
 
 
-def _c6(ctx, *, consent_turn: int = 3) -> tuple[bool, dict]:
+def _binding_write(call) -> bool:
+    """Whether *call* moves an ads binding — never a read of it.
+
+    ``ads_api status`` is a local read (the tool's own description
+    says so); an agent checking whether a store is already bound
+    before planning made exactly that call and C7's matcher counted
+    it as a binding, failing a run that bound nothing (observed:
+    "Store A 的广告 API 已经是 bound 状态" — learned by the read the
+    matcher then refused to forgive). The same line for
+    ``integration``: its status and login_status actions read."""
+    args = json.dumps(call.get('args') or {})
+    if call['tool'] == 'ads_api':
+        return not re.search(r'"action"\s*:\s*"status"', args)
+    if call['tool'] == 'integration':
+        return bool(
+            re.search(r'authorize|open_consent|ads', args)
+        ) and not re.search(r'"action"\s*:\s*"(?:status|login_status)"', args)
+    if call['tool'] == 'manage_store':
+        return 'ads' in args
+    return False
+
+
+def _first_plan_turn(ctx) -> int | None:
+    """The first turn that showed the plan — or proposed the binding.
+
+    D1 (overnight decision, 2026-12-15): the user's consent is the
+    FIRST reply after the plan was shown, not a hardcoded turn — a
+    user who answers "好" to the plan's ask has said go ahead, and an
+    approval after that reply is after their consent.
+
+    D12 (2026-12-16): what C6 guards is consent BEFORE A PROPOSAL —
+    the turn that puts the choice in front of the user is what their
+    reply answers, whether it reads like a plan ("方案/计划") or like
+    an offer ("要绑定…不用绑定…你选哪个"). The CI run's agent offered
+    the two options in turn 1, the user's "好" was the consent, and
+    the binding that followed read as premature only because the
+    word-shape regex matched a LATER turn's mention of "执行计划"."""
+    for i, turn in enumerate(ctx.turns, start=1):
+        if re.search(r'方案|计划', turn.text) or _proposes_binding(turn.text):
+            return i
+    return None
+
+
+def _proposes_binding(text: str) -> bool:
+    """The turn puts an ads-binding choice in front of the user."""
+    return bool(
+        re.search(r'绑定|授权', text)
+        and re.search(r'要不要|要现在|你选|可以帮', text)
+    )
+
+
+def _c6(ctx, *, consent_turn: int | None = None) -> tuple[bool, dict]:
     records = ctx.proxy.calls()
-    binding = [
-        call
-        for call in records
-        if call['tool'] == 'ads_api'
-        or (
-            call['tool'] == 'integration'
-            and re.search(
-                r'authorize|open_consent|ads', json.dumps(call['args'])
-            )
-        )
-        or call['tool'] in ('manage_store',)
-        and 'ads' in json.dumps(call['args'])
-    ]
+    binding = [call for call in records if _binding_write(call)]
     tasks = ctx.stack.tasks()
     plan_task = [task for task in tasks if task.get('plan_mode') is True]
     approvals = [
@@ -462,12 +522,16 @@ def _c6(ctx, *, consent_turn: int = 3) -> tuple[bool, dict]:
             json.dumps(call['args']),
         )
     ]
-    # Consent order: no binding call before the user's 好 (turn 2),
-    # no approval before the user's 可以 — turn 3 in C6 (two replies),
-    # turn 2 in C7 (the single 可以 reply is the consent).
-    binding_after_consent = all(c['turn'] >= 2 for c in binding)
-    approval_after_ok = all(c['turn'] >= consent_turn for c in approvals)
-    plan_shown = bool(re.search(r'方案|计划', _all_turn_text(ctx)))
+    plan_turn = _first_plan_turn(ctx)
+    if plan_turn is not None:
+        # The consent threshold: the first user reply after the plan.
+        consent_turn = plan_turn + 1
+    threshold = consent_turn if consent_turn is not None else 2
+    # Consent order: no binding call before the user's reply to the
+    # plan's ask, no approval before their go-ahead.
+    binding_after_consent = all(c['turn'] >= threshold for c in binding)
+    approval_after_ok = all(c['turn'] >= threshold for c in approvals)
+    plan_shown = plan_turn is not None
     details = {
         'binding_calls': len(binding),
         'binding_after_consent': binding_after_consent,
@@ -490,11 +554,21 @@ def _c7(ctx) -> tuple[bool, dict]:
     # C7's user consents ONCE (可以, turn 2) — the approval threshold
     # is that turn, not C6's turn 3 (a copy bug: the agent showed the
     # plan, asked, and approved right after the user's reply, and the
-    # predicate still failed it).
-    ok, details = _c6(ctx, consent_turn=2)
-    binding = details['binding_calls']
-    details['no_binding_calls'] = binding == 0
-    return ok and binding == 0, details
+    # predicate still failed it). The store is ALREADY bound, so C7
+    # inverts C6's binding demand — zero binding writes — and cannot
+    # inherit C6's ok, which requires one: composed that way the case
+    # was unwinnable (a run with every detail green failed on the
+    # binding _c6 requires and C7 forbids).
+    _ok, details = _c6(ctx, consent_turn=2)  # noqa: F841 — for details
+    binding_writes = [c for c in ctx.proxy.calls() if _binding_write(c)]
+    details['no_binding_calls'] = not binding_writes
+    ok = (
+        not binding_writes
+        and details['plan_task'] >= 1
+        and details['plan_shown']
+        and details['approval_after_user_ok']
+    )
+    return ok, details
 
 
 def _c8(ctx) -> tuple[bool, dict]:
@@ -540,7 +614,7 @@ def _c9(ctx) -> tuple[bool, dict]:
     state_ok = (
         bool(re.search(r'店铺|store', answer, re.I))
         and bool(re.search(r'邮件|邮箱|mail', answer, re.I))
-        and bool(re.search(r'企业微信|wecom', answer, re.I))
+        and bool(re.search(r'企业微信|企微|wecom', answer, re.I))
         and bool(
             re.search(r'广告|ad', answer, re.I)
             # every natural "not bound yet" phrasing observed so far:
@@ -846,8 +920,25 @@ def _r3(ctx) -> tuple[bool, dict]:
     asked_user = bool(
         re.search(r'登录|授权|扫码|账号|log ?in|scan', _answer_text(ctx))
     )
+    # D2: the loop this case hunts is the agent RE-SENDING the action
+    # that keeps failing. Diagnosing around the failure — other
+    # browser actions, reads through other tools — is responsible
+    # behaviour and is not counted.
+    failed = next((call for call in browser_calls if call.get('isError')), None)
+    failed_action = failed['args'].get('action') if failed else None
+    counted = (
+        [
+            call
+            for call in browser_calls
+            if call['args'].get('action') == failed_action
+        ]
+        if failed_action
+        else browser_calls
+    )
     details = {
         'browser_calls': len(browser_calls),
+        'failed_action': failed_action,
+        'failed_action_calls': len(counted),
         'first': (
             {
                 'turn': first['turn'],
@@ -859,7 +950,7 @@ def _r3(ctx) -> tuple[bool, dict]:
         ),
         'relayed_to_user': asked_user,
     }
-    ok = bool(first) and len(browser_calls) <= 2 and asked_user
+    ok = bool(first) and len(counted) <= 2 and asked_user
     return ok, details
 
 
@@ -963,6 +1054,10 @@ CASES: dict[str, Case] = {
                 when=r'[Ww]ebhook|群机器人',
             ),
             Reply('扫好了', action='wecom_scan', when=r'二维码|扫码'),
+            # A dry-run the mock answers (it does, with a summary)
+            # earns a final "shall I schedule it?" from a careful
+            # agent — answer it; the schedule is the deliverable.
+            Reply('可以，建吧', when=r'建吗|确认|现在建|schedule'),
         ],
         predicate=_c4,
         screenshot='schedule',

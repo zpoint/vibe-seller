@@ -95,7 +95,12 @@ class TestTaskStates:
         assert DESIGNABLE <= all_statuses
 
     def test_stoppable_group(self):
+        # PENDING/QUEUED joined the group: a stop of a task that has
+        # not started ends it (FAILED 'Stopped by user' + queue
+        # removal) instead of being a no-op the queue later ignored.
         assert STOPPABLE == {
+            TaskStatus.PENDING,
+            TaskStatus.QUEUED,
             TaskStatus.DESIGNING,
             TaskStatus.PLANNED,
             TaskStatus.RUNNING,

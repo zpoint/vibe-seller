@@ -20,6 +20,10 @@ check_interval_hours: 24
   mailbox will carry the reply (a dashboard, a phone call) — the user
   wakes the task.
 - After `max_wait_days` (default 30) with no reply, the task fails.
+- Use the fenced block exactly as shown. A bare `wait-condition` line
+  at the very end of the result followed by the same `key: value`
+  lines is also read, but the fence is the reliable form; a block the
+  server cannot parse is dropped and only noted as a caveat.
 
 The person who gave you this task is not an outside party. When the next
 step is their answer — an approval, a confirmation, a choice — end your

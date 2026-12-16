@@ -120,7 +120,10 @@ another number is not such a standard: a 40% margin turned into
 having chosen it. When the user states a standing standard, write it
 there — append the line with `vibe_seller_append_workspace_file`, or
 change an existing key's line with `vibe_seller_edit_workspace_file` —
-so this and later runs use it.
+so this and later runs use it; then re-run the summary WITHOUT
+`--set`, so the threshold resolves from that notes line and the
+output's provenance names it — one channel, the one the standard lives
+in (`--set` would label the task's words as the source instead).
 
 | key | default | rule |
 |---|---|---|
@@ -132,8 +135,7 @@ so this and later runs use it.
 | `noon_reconcile_floor` | 0.85 | search terms covering less than this share of targeting spend are a gap (both platforms) |
 
 Margin is a fact about the store, not a server rule: when it is unknown,
-assume 25% and say so in the report, naming where the store's real figure
-lives — `margin: <n>` in `stores/<slug>/notes.md` — so the user can set it.
+assume 25% and say so in the report.
 A margin the user states applies to this task; it goes in the notes under
 that key when they give it as the store's figure for every run.
 

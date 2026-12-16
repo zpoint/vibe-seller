@@ -388,13 +388,16 @@ class TestCatalogRunWrites:
             json={'content': 'The skill says X; the page shows Y.'},
         )
         assert r.status_code == 200, r.text
-        # Appending is the only shape: a whole-file rewrite is refused.
+        # Appending is the only shape: a whole-file rewrite is refused
+        # — naming the append move (D5), so a run holding an entry
+        # lands it instead of dropping it.
         r = await admin_client.put(
             f'/api/workspace/file?path={correction}&task_id={tid}',
             json={'content': '# Correction\n'},
         )
         assert r.status_code == 400
-        assert 'never writes knowledge/' in r.text
+        assert 'append it to' in r.text
+        assert correction in r.text
         # Once the reorganisation is recorded, the exception is gone.
         async with override_async_session() as db:
             task = await db.get(Task, tid)

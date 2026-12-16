@@ -23,7 +23,7 @@ export const TASK_UI: Record<TaskStatus, TaskUIConfig> = {
   pending: {
     isExecutePhase: false,
     isActive: false,
-    canStopHeader: false,
+    canStopHeader: true,
     canSendMessage: false,
     canRetry: false,
     showResult: false,
@@ -33,7 +33,7 @@ export const TASK_UI: Record<TaskStatus, TaskUIConfig> = {
   queued: {
     isExecutePhase: false,
     isActive: false,
-    canStopHeader: false,
+    canStopHeader: true,
     canSendMessage: false,
     canRetry: false,
     showResult: false,

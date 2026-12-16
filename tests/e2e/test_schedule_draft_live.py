@@ -345,10 +345,16 @@ def test_a_file_from_the_chat_is_attached_and_a_run_reads_it(
 
 
 def _all_drafts(client: httpx.Client, task_id: str) -> list[dict]:
+    # Superseded drafts are forms the chat already replaced — the
+    # agent re-drafting to fix a field (the only way it can; there is
+    # no draft-edit tool) leaves one behind, and the user never saw
+    # two forms. What the drafts assertions count are the ones that
+    # reached the user: open, saved, dismissed.
     return [
         json.loads(m['content'])
         for m in _messages(client, task_id)
         if m['role'] == 'schedule_draft'
+        and json.loads(m['content']).get('status') != 'superseded'
     ]
 
 

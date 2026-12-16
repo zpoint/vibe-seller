@@ -1,9 +1,34 @@
-from pydantic import BaseModel, ConfigDict
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from app.text_utils import SafeStr
 
+#: What an unknown field is told to point to, for the names an agent
+#: reaches for by instinct. A task created with its brief under a key
+#: the schema never had used to lose the whole brief silently (the
+#: unknown key was dropped, the task ran on its title alone) — the
+#: refusal names the field and where the brief belongs, so one round
+#: fixes it.
+_FIELD_HINTS = {
+    'prompt': "the task's brief goes in 'description'",
+    'text': "the task's brief goes in 'description'",
+    'body': "the task's brief goes in 'description'",
+    'details': "the task's brief goes in 'description'",
+    'brief': "the task's brief goes in 'description'",
+    'task': "the task's brief goes in 'description'",
+    'store': "the store's id goes in 'store_id'",
+    'parent': "the parent task's id goes in 'parent_task_id'",
+}
+
 
 class TaskCreate(BaseModel):
+    # A task created with its brief under an invented key ("prompt")
+    # used to run on its title alone: Pydantic's default drops unknown
+    # fields silently, and nothing downstream can tell. Refused here,
+    # named, so the caller fixes it in one round.
+    model_config = ConfigDict(extra='forbid')
+
     store_id: str | None = None
     parent_task_id: str | None = None
     # Optional: a blank title is derived from the description and then
@@ -20,6 +45,31 @@ class TaskCreate(BaseModel):
     # client uploads attachments into the workspace first, then POSTs
     # /start, so the files are present before the agent reads its prompt.
     defer_start: bool = False
+
+    @model_validator(mode='before')
+    @classmethod
+    def _refuse_unknown_fields(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            unknown = [k for k in data if k not in cls.model_fields]
+            if unknown:
+                raise ValueError(unknown_task_field(unknown))
+        return data
+
+
+def unknown_task_field(unknown: list[str]) -> str:
+    """The refusal an unknown ``POST /api/tasks`` field gets: name the
+    field, and where the thing it probably carried belongs. The
+    fallback lists the schema's own fields — read from the model, so a
+    field added to :class:`TaskCreate` shows up without this text
+    being touched.
+    """
+    first = unknown[0]
+    hint = _FIELD_HINTS.get(first)
+    if hint is None:
+        hint = "a task's fields are " + ', '.join(
+            sorted(TaskCreate.model_fields)
+        )
+    return f'unknown field {first!r}; {hint}'
 
 
 class TaskResponse(BaseModel):

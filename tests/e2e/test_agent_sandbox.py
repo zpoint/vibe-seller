@@ -45,7 +45,7 @@ EXPECTED_SKILLS = {'browser-harness', 'amazon-invoice'}
 # tools the upstream proxy attaches to every session — our
 # `--strict-mcp-config` cannot remove provider-side tools. They are an
 # environment artifact, so we ignore them when checking for leaks.
-GATEWAY_INJECTED_SERVERS = {'4.5v_mcp', 'web_reader'}
+GATEWAY_INJECTED_SERVERS = {'4.5v_mcp', 'web_reader', 'fetch'}
 
 
 @pytest.fixture(scope='module')

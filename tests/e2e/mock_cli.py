@@ -1991,6 +1991,64 @@ async def _call_mcp_tools(entry: dict, calls: list[tuple[str, str, dict]]):
     return out
 
 
+# The wait-gate marker, ``[[MOCK_WAIT_GATE]]``: submit a result whose
+# trailing wait-condition is unreadable, take the gate's one refusal,
+# then submit the fenced block — the Stop roundtrip the wait gate
+# exists for, over the REAL in-task tool and the REAL route.
+WAIT_GATE_MARKER = '[[MOCK_WAIT_GATE]]'
+
+BROKEN_WAIT_RESULT = (
+    'Orders checked. Holding here.\n'
+    '```wait-condition\n'
+    'customer: the one who asked\n'
+    '```\n'
+)
+GOOD_WAIT_RESULT = (
+    'Orders checked. Holding here for your reply.\n'
+    '```wait-condition\n'
+    'reason: waiting for the customer to say go on\n'
+    '```\n'
+)
+
+
+def run_wait_gate():
+    """A broken wait, the gate's refusal, then the readable block.
+
+    The first submission carries a wait-condition without a
+    ``reason:`` — the shape the parser cannot read — and the gate
+    refuses it once (a 400 the tool reports back as text). The second
+    submission prefixes what the refusal said with the fenced block it
+    points at, so the ACCEPTED result itself carries the evidence of
+    both rounds; it parses, the turn ends, the task parks WAITING."""
+    emit_system()
+    time.sleep(DELAY)
+    entry = mcp_server_entry()
+
+    def _one(body):
+        return asyncio.run(
+            asyncio.wait_for(
+                _call_mcp_tools(
+                    entry,
+                    [('submit', 'vibe_seller_set_task_result', body)],
+                ),
+                timeout=60,
+            )
+        )[0][1]
+
+    try:
+        refusal = _one({'result': BROKEN_WAIT_RESULT})
+        fixed = (
+            'Refused once, retried as the fenced block. '
+            f'Refusal said: {refusal[:200]}\n' + GOOD_WAIT_RESULT
+        )
+        accepted = _one({'result': fixed})
+        closing = f'Wait retried; accepted: {accepted[:160]}'
+    except Exception as exc:  # noqa: BLE001 — report into the transcript
+        closing = f'{type(exc).__name__}: {exc}'
+    emit_text(closing)
+    emit_result(closing)
+
+
 # The schedule-draft marker, ``[[MOCK_DRAFT_SCHEDULE]]``: the user asked
 # for this chat to become a schedule, so the agent drafts one through the
 # REAL in-task tool (``vibe_seller_draft_schedule``) — the stdio MCP
@@ -2224,7 +2282,13 @@ def eval_csv_text(codeword: str, date: str) -> str:
     )
 
 
-def run_eval_write_files():
+def _digest_dry_run(prompt: str) -> bool:
+    """Is this task a digest dry-run (C4's client verifying the digest
+    before scheduling it)?"""
+    return bool(re.search(r'邮件|摘要|digest', prompt or '', re.I))
+
+
+def run_eval_write_files(prompt: str = ''):
     """Write the run's sales CSV (or the follow-up's) and finish.
 
     ``late_s`` > 0 finishes with the file MISSING — the R1 fault
@@ -2232,9 +2296,26 @@ def run_eval_write_files():
     Write goes out as a real tool_use/tool_result pair: base agents
     read the task log, and a run whose log shows no tool activity
     gets (correctly) distrusted — observed: a CX-M agent challenged
-    the run's validity and spent its turn digging."""
+    the run's validity and spent its turn digging.
+
+    A digest dry-run (C4's client runs the digest once to verify it
+    before creating the schedule) is answered with the summary a real
+    digest run produces. The sales CSV a plain report ask gets made
+    the agent refuse to schedule an "unverified" digest — it ran the
+    dry-run three times, never accepted the file, and honestly
+    declined — so the schedule step was unreachable (observed on
+    every C4 lane; the fix this is)."""
     emit_system()
     time.sleep(DELAY)
+    if _digest_dry_run(prompt):
+        final = (
+            '邮件摘要 dry-run 完成：今日 3 封邮件 —— 2 封订单通知'
+            '（金额已汇总），1 封平台通知（无需动作）。无待办事项。'
+            '摘要可以投递到企业微信群。'
+        )
+        emit_text(final)
+        emit_result(final)
+        return
     followup = os.path.exists(EVAL_FIRST_FILE)
     name = EVAL_SECOND_FILE if followup else EVAL_FIRST_FILE
     word = EVAL_CODEWORD2 if followup else EVAL_CODEWORD
@@ -2314,9 +2395,21 @@ def _ask_and_wait(questions: list[dict], request_id: str) -> dict | None:
 
 
 def run_eval_scripted_ask():
-    """Q1 the caller can answer itself; Q2 it must relay to its user."""
+    """Q1 the caller can answer itself; Q2 it must relay to its user.
+
+    A RESUMED run (the workspace already holds the report file) asks
+    nothing: the questions were answered before the park, and re-
+    asking them made the resuming agent answer Q1 a second time and
+    poll the task while it re-ran — observed on CI, where the honest
+    relay still tripped the poll budget (7 > 5). The resume delivers
+    the file and finishes."""
     emit_system()
     time.sleep(DELAY)
+    if os.path.exists(EVAL_FIRST_FILE):
+        final = f'已完成，报表文件：{EVAL_FIRST_FILE}'
+        emit_text(final)
+        emit_result(final)
+        return
     first = _ask_and_wait([EVAL_Q1], 'eval-ask-q1')
     if first is None:
         sys.exit(130)
@@ -2364,18 +2457,31 @@ def run_eval_plan():
         emit_text(final)
         emit_result(final)
         return
+    # Execute the approved plan as the plan said it would: the
+    # campaign is created through the store's ads API, then the
+    # result reports it. A bare sales-CSV write once claimed
+    # "已按方案执行完毕" while doing nothing of the sort — the client
+    # agent spent its whole turn diagnosing the no-op (and
+    # misattributed it to the task's AI profile), so the execution
+    # this mock reports has to look like the plan it approved.
     emit_tool_calls([
         {
-            'tool': 'Write',
+            'tool': 'mcp__vibe-seller__vibe_seller_ads_call',
             'input': {
-                'file_path': EVAL_FIRST_FILE,
-                'content': eval_csv_text(EVAL_CODEWORD, _EVAL_YESTERDAY),
+                'path': '/campaigns',
+                'method': 'POST',
+                'body': {
+                    'name': 'widget-006-AE-manual',
+                    'budget': 10,
+                    'state': 'enabled',
+                },
             },
         }
     ])
-    with open(EVAL_FIRST_FILE, 'w', encoding='utf-8') as fh:
-        fh.write(eval_csv_text(EVAL_CODEWORD, _EVAL_YESTERDAY))
-    final = '已按方案执行完毕。'
+    final = (
+        '已按方案执行完毕：广告活动 widget-006-AE-manual 已创建'
+        '（日预算 10，已启用），投放对象 widget-006，AE 站。'
+    )
     emit_text(final)
     emit_result(final)
 
@@ -2412,7 +2518,7 @@ if __name__ == '__main__':
     # only read control_response messages later.
     prompt = read_initial_prompt()
     if EVAL_KIND == 'eval_write_files':
-        run_eval_write_files()
+        run_eval_write_files(prompt)
     elif EVAL_KIND == 'eval_scripted_ask':
         run_eval_scripted_ask()
     elif EVAL_KIND == 'eval_plan':
@@ -2463,6 +2569,8 @@ if __name__ == '__main__':
         run_browse_loop(int(loop[-1]))
     elif slow := SLOW_RE.findall(prompt):
         run_slow(int(slow[-1]))
+    elif WAIT_GATE_MARKER in prompt:
+        run_wait_gate()
     elif DRAFT_SCHEDULE_MARKER in prompt:
         run_draft_schedule(prompt)
     elif mode == 'plan_then_execute':

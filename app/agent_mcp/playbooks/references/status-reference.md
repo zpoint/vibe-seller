@@ -36,8 +36,8 @@ does not offer it.
 
 | Status | Meaning | Next tools |
 | --- | --- | --- |
-| `pending` | Created, not started yet; it launches on its own. | `wait_task, retry_task, delete_task` |
-| `queued` | Waiting for a free run slot (the store's browser session is busy); it starts by itself. | `wait_task, delete_task` |
+| `pending` | Created, not started yet; it launches on its own. stop_task cancels it before it starts. | `wait_task, stop_task, retry_task, delete_task` |
+| `queued` | Waiting for a free run slot (the store's browser session is busy); it starts by itself. stop_task cancels it before it starts. | `wait_task, stop_task, delete_task` |
 | `designing` | The agent is writing a plan (read-only); it may ask a question. | `wait_task, stop_task` |
 | `planned` | Plan ready — review_plan approves (executes) or rejects with feedback (revises). An unreviewed planned task holds one of the server's agent slots until it is approved, rejected or stopped — never abandon one. Sending it a message (send_message) is itself a REJECTION: the message becomes the re-plan feedback — use review_plan. | `review_plan, stop_task, delete_task` |
 | `running` | The agent is executing the task; it may ask a question. | `wait_task, stop_task` |

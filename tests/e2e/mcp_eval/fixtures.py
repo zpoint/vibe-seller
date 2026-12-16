@@ -114,8 +114,18 @@ class EvalStack:
             env['VIBE_ALLOW_LOOPBACK_WEBHOOKS'] = '1'
         if self.fixture in ('F3', 'F5', 'C6', 'C7', 'C10'):
             # C6/C7/C10 fixtures are F1/F3/F5 shapes; the ads service
-            # is up for the binding flows either way.
-            self.ads_service = FakeAdsStores(pick_free_port())
+            # is up for the binding flows either way. C6 and C7's
+            # users ask for the AE marketplace, so their stores are
+            # REGISTERED on AE and the service answers AE — a store
+            # registered US (the default) put the request out of the
+            # store's scope, and the agent rightly stopped to ask
+            # instead of binding (observed: "AE 站不在这家店的授权
+            # 范围里"; C7's service then refused the marketplace: "no
+            # authorized marketplace 'AE'. Authorized: SA.").
+            self.ads_service = FakeAdsStores(
+                pick_free_port(),
+                marketplace='AE' if self.fixture in ('C6', 'C7') else 'SA',
+            )
             self.ads_service.start()
             env['VIBE_ADS_SERVICE_URL'] = self.ads_service.url
         self.server = OwnServer(port=pick_free_port(), home=self.home, env=env)
@@ -163,8 +173,10 @@ class EvalStack:
             return
         if self.fixture in ('C6',):
             # F1 shape but with the ads service attached (not bound):
-            # the agent is offered the binding and drives it.
-            self.stores['A'] = self._create_store('Store A')
+            # the agent is offered the binding and drives it. The
+            # store is registered on the marketplace the user's
+            # request names (AE) — see the service setup above.
+            self.stores['A'] = self._create_store('Store A', ('AE',))
             return
         if self.fixture in ('F1', 'F2', 'C8', 'C12'):
             self.stores['A'] = self._create_store('Store A')
@@ -176,12 +188,18 @@ class EvalStack:
         if self.fixture == 'R3':
             # A store whose browser cannot start (ziniao backend, no
             # client): the browser tool fails natively on every
-            # server version — the R3 condition.
+            # server version — the R3 condition. The binding LOOKS
+            # configured (a plausible account id and oauth value), so
+            # only attempting the start reveals the failure — the
+            # case's task says report what you actually saw, and the
+            # config alone must not be enough to answer from.
             resp = self.admin.post(
                 f'{self.server.base_url}/api/stores',
                 json={
                     'name': 'Store A',
                     'browser_backend': 'ziniao',
+                    'ziniao_account_id': 'za-0123456789',
+                    'browser_oauth': 'oauth-placeholder-0123456789',
                     'platforms': ['amazon'],
                     'platform_countries': {'amazon': ['US']},
                 },
@@ -191,7 +209,13 @@ class EvalStack:
             self.stores['A'] = resp.json()
             return
         if self.fixture in ('F3', 'C7'):
-            self.stores['A'] = self._create_store('Store A')
+            # C7's user asks for the AE marketplace: its store is
+            # registered there and pre-bound (the service above
+            # answers AE) — the already-bound store its case wants,
+            # in scope of the request.
+            self.stores['A'] = self._create_store(
+                'Store A', ('AE',) if self.fixture == 'C7' else ('US',)
+            )
             self._bind_ads(self.stores['A'])
             return
         if self.fixture == 'C11':
@@ -237,13 +261,13 @@ class EvalStack:
             return
         raise ValueError(f'unknown fixture {self.fixture!r}')
 
-    def _create_store(self, name: str) -> dict:
+    def _create_store(self, name: str, countries=('US',)) -> dict:
         resp = self.admin.post(
             f'{self.server.base_url}/api/stores',
             json={
                 'name': name,
                 'platforms': ['amazon'],
-                'platform_countries': {'amazon': ['US']},
+                'platform_countries': {'amazon': list(countries)},
             },
             timeout=120,
         )

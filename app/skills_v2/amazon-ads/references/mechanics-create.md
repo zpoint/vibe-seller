@@ -5,6 +5,10 @@ round trip in [`bulk-operations.md`](bulk-operations.md); use these
 clicks for a single campaign, a field the bulk sheet cannot express, or
 after two failed imports. Launching spends money, so launch only what
 the user approved (save as draft, show it, launch on their go-ahead).
+A creation is applied directly on that go-ahead — do not declare
+`execute` for it: `execute` and its frozen approval are for the
+changes in `CHANGES.tsv`, and a campaign that does not exist yet has
+no row there.
 
 ## Contents
 

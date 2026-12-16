@@ -543,8 +543,8 @@ jobs:
     # As in e2e-mock-cli: the hang guard belongs on the test step.
     # `install.sh` fetches Playwright's apt deps, and a slow Ubuntu mirror
     # (observed: 25.9 MB in 9m18s) left the suite 20 of these 30 minutes.
-    # Job = the 40-min test step + the same 18 min of setup headroom.
-    timeout-minutes: 58
+    # Job = the 60-min test step + the same 18 min of setup headroom.
+    timeout-minutes: 78
     steps:
       - uses: actions/checkout@v6
 
@@ -709,10 +709,14 @@ jobs:
         # The suite's own budget, from measured durations: the ordered
         # suite's critical path is ~43.3 min at p50 and ~42.2 min at each
         # test's worst observed duration (tests/unit/test_schedule_sim.py
-        # computes both and pins them inside this number). 50 min since
-        # the plan-B knowledge e2e (PR #419) took the p50 path past
-        # the old 40; the owner's decision, on the measured numbers.
-        timeout-minutes: 50
+        # computes both and pins them inside this number). 60 min since
+        # 2026-12-16, the owner's decision on the measured numbers: the
+        # healthy suite takes ~43 min, and one provider-stuck client turn
+        # costs its 15-minute round budget on top — both fit inside 60.
+        # (50 min since the plan-B knowledge e2e, PR #419, took the p50
+        # path past the old 40; 40 was set when 32 min was shown too
+        # tight by the 4-worker figures.)
+        timeout-minutes: 60
         env:
           API_TIMEOUT_MS: 3000000
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: 1
@@ -770,7 +774,6 @@ jobs:
             --only-rerun 'overloaded_error' \
             --only-rerun 'Agent stream stalled' \
             --only-rerun 'Connection closed mid-response' \
-            --maxfail=1 \
             $XDIST_ARGS \
             --ignore=tests/e2e/test_chrome_backend.py \
             # Local-only repair scenarios: the broken-script one alone

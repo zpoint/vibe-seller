@@ -50,6 +50,7 @@ from app.events.bus import event_bus
 from app.models.ad_declaration import (
     AD_TASK_KINDS,
     KIND_CHANGE,
+    KIND_CREATE,
     KIND_EXECUTE,
     AdTaskDeclaration,
 )
@@ -262,6 +263,25 @@ async def _declare(
         # Execution needs a user reply to proposals they were shown.
         confirmed = await _user_replied_to_a_proposal(db, task)
         if not confirmed and record_attempt(task_id, 'declare:execute') == 1:
+            # A task whose latest declaration is a create is not missing
+            # a change list — it is on the wrong path entirely: a
+            # creation is applied on the user's go-ahead, not through
+            # execute (observed: an agent declared create, was shown
+            # this refusal steering it to kind="change", and re-asked
+            # the user for a second yes). The refusal names the path
+            # the phase is actually on; everything else keeps the
+            # change/audit wording.
+            latest = await _latest(db, task_id)
+            if latest and latest.kind == KIND_CREATE:
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "A create is applied on the user's go-ahead "
+                        "after they've seen the draft — execute and "
+                        'its frozen approval are for the changes in '
+                        'CHANGES.tsv.'
+                    ),
+                )
             raise HTTPException(
                 status_code=409,
                 detail=(
