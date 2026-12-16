@@ -473,6 +473,7 @@ jobs:
           path: |
             logs/*.log
             tests/e2e/artifacts/evidence/
+            logs/agent-dumps/
           retention-days: 14
 
   integration-test:
@@ -802,7 +803,12 @@ jobs:
           #     unset there and defaults to the checkout). Without this
           #     path an owned server's log is lost exactly when its test
           #     failed.
+          # logs/agent-dumps/ is the e2e case budget's evidence: every
+          # task a FAILED case created (row, messages, AGENT_DEBUG
+          # lines, Claude transcripts — thinking included), exported
+          # before the case's tasks are stopped (tests/e2e/case_budget.py).
           path: |
             ~/.vibe-seller/logs/*.log
             logs/*.log
+            logs/agent-dumps/
           retention-days: 14

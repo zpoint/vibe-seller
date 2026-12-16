@@ -19,6 +19,7 @@ import time
 import httpx
 from playwright.sync_api import Page, expect
 
+from tests.e2e import case_budget
 from tests.e2e.evidence import Evidence
 
 
@@ -29,7 +30,8 @@ def _ts(iso: str) -> datetime:
 def poll(api, base_url, task_id, ev, label, until, timeout, every=1.0):
     """Poll the task until ``until(task)``; every distinct status lands
     in the timeline. Returns ``(task, statuses_seen)``."""
-    deadline = time.time() + timeout
+    case_budget.register_task(task_id, base_url)
+    deadline = case_budget.wait_deadline(timeout)
     seen: list[str] = []
     task: dict = {}
     while time.time() < deadline:
@@ -41,6 +43,11 @@ def poll(api, base_url, task_id, ev, label, until, timeout, every=1.0):
         if until(task):
             return task, seen
         time.sleep(every)
+    if case_budget.exceeded():
+        raise case_budget.budget_failure(
+            f'poll on {label} never reached the expected state '
+            f'(statuses seen: {seen})'
+        )
     raise AssertionError(
         f'{label} ({task_id[:8]}) never reached the expected state in '
         f'{timeout}s; statuses seen: {seen}; last: {task.get("status")}'
@@ -74,7 +81,12 @@ def create_task_in_ui(page: Page, prompt: str) -> dict:
     ) as created:
         page.get_by_role('button', name='Create & Run').click()
     assert created.value.ok, created.value.text()
-    return created.value.json()
+    task = created.value.json()
+    # base_url omitted on purpose: register_task reads the CURRENT
+    # e2e_helpers.BASE_URL, which a server-owning module has aimed at
+    # its own server for the whole run.
+    case_budget.register_task(task['id'])
+    return task
 
 
 def current_title(api, base_url, task_id) -> str:
@@ -334,7 +346,8 @@ def run_decline_flow(
 
         seen: list[str] = []
         shot_running = False
-        deadline = time.time() + run_budget_s
+        case_budget.register_task(child, base_url)
+        deadline = case_budget.wait_deadline(run_budget_s)
         task: dict = {}
         while time.time() < deadline:
             task = api.get(f'{base_url}/api/tasks/{child}').json()
@@ -354,6 +367,18 @@ def run_decline_flow(
             if task['status'] in ('completed', 'failed'):
                 break
             time.sleep(1)
+        if task.get('status') not in ('completed', 'failed'):
+            # The loop ended on a deadline, not an outcome: say which
+            # one — the case's 10-minute budget is the loud failure.
+            if case_budget.exceeded():
+                raise case_budget.budget_failure(
+                    f'scheduled run {child[:8]} never finished '
+                    f'(statuses seen: {seen})'
+                )
+            raise AssertionError(
+                f'scheduled run {child[:8]} never finished within '
+                f'{run_budget_s}s (statuses seen: {seen})'
+            )
         assert task.get('status') == 'completed', (task.get('status'), seen)
         assert 'waiting' not in seen, seen
         check_result(task.get('result') or '')

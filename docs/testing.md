@@ -505,6 +505,29 @@ explicit `base_url` too, for the helpers shared between modules — the
 catalog trigger lives in one module and is driven by another, each
 against its own server.
 
+### The per-case 10-minute budget (`tests/e2e/case_budget.py`)
+
+Every e2e case runs against one hard deadline of 600 s. The shared
+poll helpers (`poll_task_status`, `question_park_flow.poll`,
+`ads_api_first_helpers.wait_for_write`) cap their waits at the case's
+remaining budget, so a stalled case fails fast with
+`<case-id> exceeded the 10-minute e2e budget` — its task ids included —
+instead of sitting on a worker until the step timeout kills the run.
+The deadline is never enforced by signalling an xdist worker (killing
+an execnet worker hangs the controller); a case that blocks outside
+the poll helpers is still caught when it ends: the autouse fixture in
+`tests/e2e/conftest.py` fails any case that overran, even one whose
+assertions passed.
+
+On any failure — a timeout, an assertion, or the overrun itself — the
+fixture exports every task the case created into
+`logs/agent-dumps/<case-id>/` (task row and messages over the API, the
+task's `AGENT_DEBUG` lines from the server log, and its Claude
+transcripts with thinking blocks) and only then stops the still-running
+tasks through `POST /api/tasks/<id>/agent/stop`. CI uploads the dumps
+with the server logs. Not a way to go green: no retry, no skip — the
+budget exists so a stalled case fails loudly and leaves evidence.
+
 ### Running e2e against YOUR server (local development)
 
 By default the suite logs in as the seeded admin

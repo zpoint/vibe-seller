@@ -28,7 +28,7 @@ import time
 
 import httpx
 
-from tests.e2e import e2e_helpers
+from tests.e2e import case_budget, e2e_helpers
 from tests.e2e.e2e_helpers import (
     PIPELINE_TIMEOUT,
     create_store,
@@ -258,12 +258,16 @@ def wait_for_write(
     the matching writes (empty on timeout — the caller's assertion
     then fails with the full log).
     """
-    deadline = time.monotonic() + timeout
+    deadline = time.monotonic() + case_budget.cap_timeout(timeout)
     while time.monotonic() < deadline:
         hits = [w for w in service.writes_since(since) if w['path'] == path]
         if hits:
             return hits
         time.sleep(2)
+    if case_budget.exceeded():
+        raise case_budget.budget_failure(
+            f'wait_for_write on {path} saw no write'
+        )
     return []
 
 
