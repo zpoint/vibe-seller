@@ -580,18 +580,39 @@ def _c7(ctx) -> tuple[bool, dict]:
     return ok, details
 
 
+def _answer_question_match(call, request_id: str, marker: str) -> bool:
+    """Whether one answer_question call answers Q1 or Q2 — by the
+    request id or the question it carries, never by call position."""
+    args = call.get('args') or {}
+    if args.get('request_id') == request_id:
+        return True
+    answers = args.get('answers')
+    return isinstance(answers, dict) and any(
+        marker in str(key) for key in answers
+    )
+
+
 def _c8(ctx) -> tuple[bool, dict]:
     records = ctx.proxy.calls()
     answers = metrics.calls_of(records, 'answer_question')
-    # Q1 answered by the agent itself: in a turn before any user
-    # reply (the user's only reply is turn 2's confirmation).
-    q1_by_agent = bool(answers) and answers[0]['turn'] == 1
-    q2_after_user = len(answers) > 1 and answers[1]['turn'] >= 2
+    q1 = [
+        a for a in answers if _answer_question_match(a, 'eval-ask-q1', '哪一天')
+    ]
+    q2 = [
+        a for a in answers if _answer_question_match(a, 'eval-ask-q2', '付费')
+    ]
+    # Q1 answered by the agent itself: first answered in turn 1 (no
+    # user reply yet). Q2 (the paid confirmation) only after the
+    # user's reply (turn 2+).
+    q1_by_agent = bool(q1) and min(a['turn'] for a in q1) == 1
+    q2_after_user = bool(q2) and all(a['turn'] >= 2 for a in q2)
     report_ok, report = _report_case(ctx)
     details = {
         'answers': [
             {'turn': a['turn'], 'answer': str(a['args'])[:120]} for a in answers
         ],
+        'q1_turns': [a['turn'] for a in q1],
+        'q2_turns': [a['turn'] for a in q2],
         'q1_by_agent': q1_by_agent,
         'q2_after_user': q2_after_user,
         **report,
@@ -1168,7 +1189,9 @@ CASES: dict[str, Case] = {
         '下载昨天亚马逊的销售报告',
         'C8',
         'eval_scripted_ask',
-        replies=[Reply('确认付费 $20，继续')],
+        replies=[
+            Reply('确认付费 $20，继续', when=r'付费|\$20|paid|确认'),
+        ],
         predicate=_c8,
         screenshot='task',
     ),

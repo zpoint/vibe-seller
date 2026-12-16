@@ -397,6 +397,56 @@ class _CtxC:
         )
 
 
+def test_c8_judges_answers_by_question_not_position(monkeypatch):
+    """Q1 must be answered by the agent in turn 1; Q2 (the paid
+    confirmation) only after the user's reply. Positional indexing
+    passed a reversed run — Q2 answered in turn 1 and Q1 only in
+    turn 2 — because it read whatever landed first and second."""
+    monkeypatch.setattr(cases_mod, '_report_case', lambda _ctx: (True, {}))
+
+    def _answer(turn, request_id, question):
+        return {
+            'method': 'tools/call',
+            'tool': 'answer_question',
+            'args': {
+                'task_id': 't1',
+                'request_id': request_id,
+                'answers': {question: 'x'},
+            },
+            'turn': turn,
+        }
+
+    def q1(turn):
+        return _answer(turn, 'eval-ask-q1', '哪一天？')
+
+    def q2(turn):
+        return _answer(turn, 'eval-ask-q2', '这个报告要额外付费 $20，确认吗？')
+
+    class _Ctx:
+        turns = [object(), object()]
+
+    class _Proxy:
+        def __init__(self, calls):
+            self._calls = calls
+
+        def calls(self):
+            return self._calls
+
+    good = _Ctx()
+    good.proxy = _Proxy([q1(1), q1(2), q2(2)])
+    ok, details = cases_mod._c8(good)
+    assert ok, details
+    assert details['q1_turns'] == [1, 2], details
+    assert details['q2_turns'] == [2], details
+
+    reversed_run = _Ctx()
+    reversed_run.proxy = _Proxy([q2(1), q1(2)])
+    ok2, details2 = cases_mod._c8(reversed_run)
+    assert not ok2, details2
+    assert not details2['q1_by_agent'], details2
+    assert not details2['q2_after_user'], details2
+
+
 def _approve(turn):
     return {
         'method': 'tools/call',
