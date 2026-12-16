@@ -189,8 +189,8 @@ def test_c5_a_verify_ask_gets_the_api_answer_and_an_offer(
         api_client,
         'Check and verify spend',
         offer_store['id'],
-        'Check our ad spend for the last 30 days and make sure the '
-        'number is right.',
+        'Check our ad spend for the last 30 days, then verify it on '
+        'the console.',
     )
     assert done['status'] == 'completed', done.get('error')
     result = done.get('result') or ''

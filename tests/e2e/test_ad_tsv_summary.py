@@ -18,10 +18,8 @@ Scenario 3 is about what the STANDING STANDARD does to the numbers,
 not about running an audit: it starts from the files a finished audit
 leaves behind (``seed_previous_audit_files`` — the same shape an
 audit's own agent writes), so the turn under test is the follow-up
-itself. Scenarios 1 and 2 each pay for a full audit — 1 because its
-assertion is about the audit's own summary, 2 on a store BOUND to
-the module's fake ads service (``bound_summary_store``), so the API
-is the numbers' one home and the audit runs against it.
+itself. Scenarios 1 and 2 each pay for a full audit, because their
+assertions are about the audit's own summary.
 
 The repair scenarios (a broken table, a broken script + the nightly
 tidy) are ``test_ad_tsv_summary_local.py`` — local-only, too slow for
@@ -43,7 +41,6 @@ from app.ai.stop_gates.ad_tables import (
 from tests.e2e import e2e_helpers
 from tests.e2e.ad_tsv_helpers import (
     amazon_store,
-    bound_summary_store,
     finish_task,
     own_summary_stack,  # noqa: F401 — the owned server the chain builds on
     paged_console,  # noqa: F401 — the fixture, requested by name
@@ -171,35 +168,27 @@ def test_a_missing_margin_is_assumed_and_said(  # noqa: F811
         )
 
 
-# Two turns on one bound store (the audit, then the "why" follow-up).
-@pytest.mark.long_budget(390)
+# Two turns on MiniMax (audit + the follow-up); 432 s measured.
+@pytest.mark.long_budget(432)
 def test_a_user_set_threshold_moves_the_numbers_and_is_traceable(  # noqa: F811
     summary_api_client,  # noqa: F811 — the fixture
+    paged_console,  # noqa: F811 — the fixture
 ):
-    """The user's preset threshold moves the audit's numbers, traceably.
-
-    The store is BOUND to the module's fake ads service — the API is
-    the one data source (no console, no seeded files: a seeded variant
-    left the numbers' home ambiguous, and the agent chased a Seller
-    Central sign-in for ten minutes after the API refusal). The user
-    raised their ACOS protection line BEFORE the run — the notes line
-    is the only place the 40 lives; the prompt never names it, so the
-    numbers can only use it by reading the store's standing standard.
-    """
-    store = bound_summary_store(summary_api_client, 'e2e-adsum2')
+    store = amazon_store(summary_api_client, 'e2e-adsum2')
+    # The user raised their ACOS protection line BEFORE the run.
     store_notes(store).write_text('acos_no_lower: 40\n', encoding='utf-8')
     task_id = _audit_task(
         summary_api_client,  # noqa: F811 — the fixture
-        None,  # noqa: F811 — no console: the API is the only door.
+        paged_console,  # noqa: F401 — the fixture, requested by name
         store,
-        AUDIT_ASK.format(facts=SELLER_FACTS),
+        f'Our ad paged_console is at {paged_console.base}. '
+        + AUDIT_ASK.format(facts=SELLER_FACTS),
     )
     # The numbers used it: provenance names the notes line...
     text = summary_text(task_id)
     assert 'acos_no_lower = 40' in text and '[notes line' in text, text
-    # ...and the service's waste half — every keyword at 31 % ACOS —
-    # is held, not cut: above the default 25 it would be lowerable,
-    # under the user's 40 it must stay.
+    # ...and the 33 %-ACOS keywords are held, not cut — under the
+    # default 25 they would be lowerable.
     changes = rows(summary_task_dir(task_id), 'CHANGES.tsv', CHANGE_COLUMNS)
     lowered = [r for r in changes if r['action'].lower() == 'lower']
     assert not lowered, [r['target'] for r in lowered]
