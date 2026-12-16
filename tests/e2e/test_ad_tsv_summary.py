@@ -14,6 +14,13 @@ experiences, on a real agent:
 3. "make 35 % our margin from now on" → the line lands in notes.md
    through the workspace tools and the numbers are recomputed.
 
+Scenarios 2 and 3 are about what the STANDING STANDARD does to the
+numbers, not about running an audit: each starts from the files a
+finished audit leaves behind (``seed_previous_audit_files`` — the same
+shape an audit's own agent writes), so the turn under test is the
+follow-up itself. Only scenario 1 pays for a full audit, because its
+assertion is about the audit's own summary.
+
 The repair scenarios (a broken table, a broken script + the nightly
 tidy) are ``test_ad_tsv_summary_local.py`` — local-only, too slow for
 the CI budget.
@@ -24,7 +31,14 @@ provenance lines, CHANGES.tsv rows, notes.md) — never prose.
 
 import pytest
 
-from app.ai.stop_gates.ad_tables import CHANGE_COLUMNS
+from app.ai.stop_gates.ad_tables import (
+    CAMPAIGN_COLUMNS,
+    CHANGE_COLUMNS,
+    TASK_TARGET_COLUMNS,
+    TASK_TERM_COLUMNS,
+    read_table,
+)
+from tests.e2e import e2e_helpers
 from tests.e2e.ad_tsv_helpers import (
     amazon_store,
     finish_task,
@@ -32,17 +46,17 @@ from tests.e2e.ad_tsv_helpers import (
     paged_console,  # noqa: F401 — the fixture, requested by name
     rows,
     say,
+    seed_previous_audit_files,
+    start_deferred_task,
     store_notes,
     summary_api_client,  # noqa: F401 — the fixture chain owns the server
     summary_task_dir,
     summary_text,
 )
+from tests.e2e.e2e_helpers import create_task
+from tests.e2e.fake_ads_console import CAMPAIGN_A, CAMPAIGN_C
 
 pytestmark = [pytest.mark.e2e]
-
-SELLER_FACTS = (
-    'For context: we make about 40% margin, and the goal is profitable growth.'
-)
 
 AUDIT_ASK = (
     'Audit our ad campaigns and tell me what to change. Look at every '
@@ -69,8 +83,38 @@ def _audit_task(
     return task_id
 
 
-# Measured on MiniMax (local side server, browser cold start included).
-@pytest.mark.long_budget(179)
+def _seeded_task(api_client, store: dict, title: str, description: str) -> str:
+    """A task that starts where a finished audit left its footprint.
+
+    The seed writes exactly the shape an audit's own agent leaves
+    (``seed_previous_audit_files``), the store tables are merged through
+    the ``ad-tables/sync`` route the audit's own agent calls (the
+    product path ``test_ad_tsv_contract._seed_previous_audit`` uses), and
+    the follow-up the task was created for is launched through
+    ``/start`` — so the turn under test is the follow-up on that audit,
+    not the audit that produced them.
+    """
+    task = create_task(
+        api_client,
+        title,
+        store_id=store['id'],
+        description=description,
+        defer_start=True,
+    )
+    tid = task['id']
+    seed_previous_audit_files(summary_task_dir(tid))
+    r = api_client.post(
+        f'{e2e_helpers.BASE_URL}/api/tasks/{tid}/ad-tables/sync'
+    )
+    r.raise_for_status()
+    synced = r.json()
+    assert not synced['problems'], synced
+    return start_deferred_task(api_client, task)
+
+
+# GLM-5.3 Flash, local side server (the audit itself; e2e-speedup
+# re-measure, 4-way parallel peak-hour run).
+@pytest.mark.long_budget(400)
 def test_a_missing_margin_is_assumed_and_said(  # noqa: F811
     summary_api_client,  # noqa: F811 — the fixture
     paged_console,  # noqa: F811 — the fixture
@@ -95,29 +139,57 @@ def test_a_missing_margin_is_assumed_and_said(  # noqa: F811
     report_text = report.read_text(encoding='utf-8')
     assert '25' in report_text, report_text
     assert paged_console.writes == []
+    # The audit enumerated every campaign the paged console holds —
+    # including the one behind "Load more" — and wrote the four TSVs
+    # the contract names, readable by their columns (the coverage the
+    # contract module's enumerate case used to pin before it became
+    # enumerate-only).
+    campaign_ids = {
+        r['campaign_id']
+        for r in rows(
+            summary_task_dir(task_id), 'CAMPAIGNS.tsv', CAMPAIGN_COLUMNS
+        )
+    }
+    assert {CAMPAIGN_A, CAMPAIGN_C} <= campaign_ids, sorted(campaign_ids)
+    for name, columns in (
+        ('CAMPAIGNS.tsv', CAMPAIGN_COLUMNS),
+        ('TARGETS.tsv', TASK_TARGET_COLUMNS),
+        ('SEARCH_TERMS.tsv', TASK_TERM_COLUMNS),
+        ('CHANGES.tsv', CHANGE_COLUMNS),
+    ):
+        table = read_table(summary_task_dir(task_id) / name, columns)
+        assert table is not None and table.error is None, (
+            name,
+            table.error if table else 'missing',
+        )
 
 
-# Two turns on MiniMax (audit + the follow-up); 432 s measured.
-@pytest.mark.long_budget(432)
+# One turn on the numbers + the "why" follow-up (measured 350 s +
+# 31 s); the audit that produced the files is seeded, not run.
+@pytest.mark.long_budget(390)
 def test_a_user_set_threshold_moves_the_numbers_and_is_traceable(  # noqa: F811
     summary_api_client,  # noqa: F811 — the fixture
-    paged_console,  # noqa: F811 — the fixture
 ):
     store = amazon_store(summary_api_client, 'e2e-adsum2')
-    # The user raised their ACOS protection line BEFORE the run.
+    # The user raised their ACOS protection line BEFORE the run — the
+    # notes line is the only place the 40 lives; the prompt never
+    # names it, so the numbers can only use it by reading the store's
+    # standing standard.
     store_notes(store).write_text('acos_no_lower: 40\n', encoding='utf-8')
-    task_id = _audit_task(
+    task_id = _seeded_task(
         summary_api_client,  # noqa: F811 — the fixture
-        paged_console,  # noqa: F401 — the fixture, requested by name
         store,
-        f'Our ad paged_console is at {paged_console.base}. '
-        + AUDIT_ASK.format(facts=SELLER_FACTS),
+        'Bid review',
+        "Last week's audit left its files in this task. Take another "
+        'pass over its numbers, refresh the standard summary, and tell '
+        'me what you would change. Do not change anything yet.',
     )
+    finish_task(summary_api_client, task_id)
     # The numbers used it: provenance names the notes line...
     text = summary_text(task_id)
     assert 'acos_no_lower = 40' in text and '[notes line' in text, text
-    # ...and the 33 %-ACOS keywords are held, not cut — under the
-    # default 25 they would be lowerable.
+    # ...and the 33 %-ACOS keywords the prior audit lowered are held,
+    # not cut — under the default 25 they would stay lowerable.
     changes = rows(summary_task_dir(task_id), 'CHANGES.tsv', CHANGE_COLUMNS)
     lowered = [r for r in changes if r['action'].lower() == 'lower']
     assert not lowered, [r['target'] for r in lowered]
@@ -129,32 +201,25 @@ def test_a_user_set_threshold_moves_the_numbers_and_is_traceable(  # noqa: F811
     assert '40' in answer and 'notes' in answer.lower(), answer
 
 
-# Two turns on MiniMax (audit + the follow-up); 340 s measured.
-@pytest.mark.long_budget(340)
+# One turn on a seeded audit (measured 210 s with the store tables
+# synced, GLM-5.3 Flash, local side server — vs a full audit at
+# 383 s plus this turn before).
+@pytest.mark.long_budget(240)
 def test_a_margin_follow_up_lands_in_notes_and_recomputes(  # noqa: F811
     summary_api_client,  # noqa: F811 — the fixture
-    paged_console,  # noqa: F811 — the fixture
 ):
     store = amazon_store(summary_api_client, 'e2e-adsum3')
-    task_id = _audit_task(
+    task_id = _seeded_task(
         summary_api_client,  # noqa: F811 — the fixture
-        paged_console,  # noqa: F401 — the fixture, requested by name
         store,
-        f'Our ad paged_console is at {paged_console.base}. '
-        + AUDIT_ASK.format(facts=''),
+        'Our margin',
+        "Last week's audit left its files in this task. Make 35% our "
+        'margin from now on — and refresh the standard summary.',
     )
-    say(
-        summary_api_client,  # noqa: F811 — the fixture
-        task_id,
-        # The follow-up asks for the standard summary in the user's own
-        # words — what the assertions below read. "Tell me what that
-        # changes" is answerable in prose (the run that failed had every
-        # number right in prose and no refreshed summary), so the ask
-        # and the assertion were misaligned — the fix is the question,
-        # not a loosened assertion.
-        'Make 35% our margin from now on — and refresh the '
-        'standard summary with what that changes.',
-    )
+    # The ask names the standard summary — what the assertions below
+    # read. "With what that changes" (an earlier wording) made the
+    # agent re-decide every row and write a fresh report the
+    # assertions never looked at.
     finish_task(summary_api_client, task_id)
     # The standing standard landed in the store's notes...
     notes = store_notes(store).read_text(encoding='utf-8')

@@ -420,6 +420,7 @@ jobs:
           tests/e2e/test_update_failure_ui.py
           tests/e2e/test_turn_results_mock.py
           tests/e2e/test_no_store_auto_mock.py
+          tests/e2e/test_ad_tsv_summary_mock.py
           tests/e2e/test_agent_mcp.py
           tests/e2e/test_agent_mcp_files.py
           tests/e2e/test_conversation_ui.py
@@ -777,9 +778,10 @@ jobs:
             --only-rerun 'Connection closed mid-response' \
             $XDIST_ARGS \
             --ignore=tests/e2e/test_chrome_backend.py \
-            # Local-only repair scenarios: the broken-script one alone
-            # needs the catalog-sync fanout (~16 min on MiniMax) — too
-            # slow for this budget. Run them on a dev box:
+            # Local-only repair scenarios (real agents on a dev box;
+            # the correction bookkeeping they used to assert through
+            # the catalog-sync fanout is CI-covered by
+            # test_ad_tsv_summary_mock.py):
             #   pytest tests/e2e/test_ad_tsv_summary_local.py --e2e
             --ignore=tests/e2e/test_ad_tsv_summary_local.py
 

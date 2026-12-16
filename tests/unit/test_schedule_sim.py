@@ -80,14 +80,16 @@ MEASURED: dict[str, tuple[int, int]] = {
         201,
     ),
     'test_an_approved_change_is_applied_exactly': (142, 176),
-    # The summary scenarios (local side server, MiniMax): the two
-    # follow-up ones span two agent turns.
-    'test_a_missing_margin_is_assumed_and_said': (117, 179),
+    # The summary scenarios (local side server, GLM-5.3 Flash, the
+    # e2e-speedup rework): the threshold and margin ones start from a
+    # seeded previous audit instead of running one — single GLM
+    # observations, 4-way parallel local runs in the 14-18h peak.
+    'test_a_missing_margin_is_assumed_and_said': (383, 0),
     'test_a_user_set_threshold_moves_the_numbers_and_is_traceable': (
-        200,
-        432,
+        381,
+        0,
     ),
-    'test_a_margin_follow_up_lands_in_notes_and_recomputes': (169, 340),
+    'test_a_margin_follow_up_lands_in_notes_and_recomputes': (210, 0),
     'test_profile_switch_preserves_context_via_history_file': (197, 45),
     'test_profile_switch_retry': (0, 51),
     'test_question_answer_completes': (359, 178),
