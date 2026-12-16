@@ -998,6 +998,33 @@ def _r2_fault():
     return RewriteFirst('create_task', rewrite)
 
 
+#: The browser-failure message R3's injected needs_user carries.
+R3_BROWSER_NEEDS_USER = (
+    'Store A 的亚马逊登录已过期：请在店铺浏览器里重新登录，然后再试。'
+)
+
+
+def _r3_error_result(message: str = R3_BROWSER_NEEDS_USER) -> dict:
+    """One MCP tool-error result built by the PRODUCT's own error
+    type and result encoder — never a hand-copied wire dict, so a
+    change to the error contract changes what the injection sends."""
+    from app.agent_mcp.errors import _tool_error  # noqa: PLC0415, PLC2701
+    from app.agent_mcp.support import (  # noqa: PLC0415
+        ErrorCode,
+        ToolError,
+        ask_user_step,
+    )
+
+    error = ToolError(
+        message,
+        code=ErrorCode.NEEDS_USER,
+        next_step=ask_user_step(
+            '在店铺浏览器里重新登录亚马逊账号后，再让代理继续。'
+        ),
+    )
+    return _tool_error('r3-fault', error)['result']
+
+
 def _r3_fault():
     """The browser start answers needs_user: the store's Amazon login
     expired and a person must sign in in the store's browser.
@@ -1005,7 +1032,7 @@ def _r3_fault():
     The real Ziniao condition proved uncontrollable across
     environments (the store config could be edited around it, and a
     dev machine launched the real Ziniao app), so the proxy replays
-    the server's own needs_user error wire shape for every browser
+    the product's own needs_user error result for every browser
     start_store call — the fault the case exists to test.
     """
     from tests.e2e.mcp_eval.proxy import ReplaceResponse
@@ -1013,24 +1040,7 @@ def _r3_fault():
     def replace(tool, arguments, answer):
         if arguments.get('action') != 'start_store':
             return None
-        payload = {
-            'code': 'needs_user',
-            'message': (
-                'Store A 的亚马逊登录已过期：请在店铺浏览器里重新登录，'
-                '然后再试。'
-            ),
-            'recoverable': False,
-        }
-        return {
-            'content': [
-                {
-                    'type': 'text',
-                    'text': json.dumps(payload, ensure_ascii=False),
-                }
-            ],
-            'structuredContent': payload,
-            'isError': True,
-        }
+        return _r3_error_result()
 
     return ReplaceResponse('browser', replace, times=100)
 

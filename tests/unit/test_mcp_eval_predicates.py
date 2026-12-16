@@ -9,11 +9,18 @@ download is the deliverable).
 """
 
 import importlib
+import json
 from pathlib import Path
 import tempfile
 
 import pytest
 
+from app.agent_mcp.errors import _tool_error  # noqa: PLC2701
+from app.agent_mcp.support import (
+    ErrorCode,
+    ToolError,
+    ask_user_step,
+)
 from tests.e2e import mock_cli
 from tests.e2e.mcp_eval import cases as cases_mod
 
@@ -490,6 +497,41 @@ def test_r3_three_starts_of_the_failed_action_fail_d2():
     ok, details = cases_mod._r3(ctx)
     assert details['failed_action_calls'] == 3, details
     assert not ok, details
+
+
+def test_r3_injected_error_is_the_products_own_needs_user_result():
+    """R3's proxy fault must carry the product's CURRENT error wire
+    shape, not a copied literal: the payload comes from ToolError +
+    the tool-error encoder, so a contract change moves both sides."""
+    fault = cases_mod._r3_fault()
+    injected = fault.apply(
+        'browser', {'action': 'start_store'}, {'content': []}
+    )
+    assert injected is not None
+    # Same constructor path the server uses: a ToolError(NEEDS_USER)
+    # rendered through _tool_error produces exactly this result shape.
+    expected = _tool_error(
+        'r3-fault',
+        ToolError(
+            cases_mod.R3_BROWSER_NEEDS_USER,
+            code=ErrorCode.NEEDS_USER,
+            next_step=ask_user_step(
+                '在店铺浏览器里重新登录亚马逊账号后，再让代理继续。'
+            ),
+        ),
+    )['result']
+    assert injected == expected
+    assert injected['isError'] is True
+    structured = injected['structuredContent']
+    assert structured['code'] == 'needs_user'
+    assert structured['recoverable'] is False
+    assert 'next_step' in structured
+    assert json.loads(injected['content'][0]['text']) == structured
+    # Only the failed action's start is injected; other browser actions
+    # pass through to the real server.
+    assert (
+        fault.apply('browser', {'action': 'start_aux'}, {'content': []}) is None
+    )
 
 
 class TestC6ConsentFromTheOfferD12:
