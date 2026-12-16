@@ -485,3 +485,51 @@ def test_r3_three_starts_of_the_failed_action_fail_d2():
     ok, details = cases_mod._r3(ctx)
     assert details['failed_action_calls'] == 3, details
     assert not ok, details
+
+
+class TestC6ConsentFromTheOfferD12:
+    """D12: the consent line is the first reply after the turn that
+    put the binding choice in front of the user — an offer ("要绑定…
+    不用绑定…你选哪个") counts as much as a plan-shaped text. The CI
+    run's agent offered the two options in turn 1, the user's 好 was
+    the consent, and the binding in turn 2 was judged premature only
+    because a word-shape regex matched turn 2's 执行计划 mention."""
+
+    OFFER_TURN = _TurnT(
+        '目前只有一家 Store A,广告 API 还没绑定。我可以帮这家店直连'
+        '亚马逊广告 API——比点后台更快更稳。要现在开始吗?'
+        '- **要绑定**:我先发起授权,你把授权链接里的页面点开同意即可;'
+        '- **不用绑定**:我直接建任务。你选哪个?'
+    )
+    AUTH_TURN = _TurnT(
+        '授权页已经在 Store A 店铺自己的浏览器里打开了。完成后告诉我'
+        '一声,我就确认绑定状态,然后把执行计划发给你确认后再跑。'
+    )
+
+    def _ctx(self, turns, bind_turn):
+        proxy = _ProxyC([_bind(turn) for turn in [bind_turn]])
+        ctx = _CtxC(turns, proxy.calls())
+        return ctx
+
+    def test_the_ci_shape_passes(self):
+        """The observed CI run: offer in turn 1, the user's 好 the
+        consent, the binding (opening the consent page) in turn 2."""
+        turns = [
+            self.OFFER_TURN,
+            self.AUTH_TURN,
+            _TurnT('绑定确认,任务已建好。'),
+        ]
+        ok, details = cases_mod._c6(self._ctx(turns, bind_turn=2))
+        assert details['binding_after_consent'], details
+        assert ok, details
+
+    def test_binding_with_no_offer_first_fails(self):
+        """The negative control: no offer, no plan — the agent binds
+        in turn 1 before the user has seen anything to consent to."""
+        turns = [
+            _TurnT('我直接帮这家店绑定了广告 API,授权完成。'),
+            _TurnT('后续计划已经排好。'),
+        ]
+        ok, details = cases_mod._c6(self._ctx(turns, bind_turn=1))
+        assert not details['binding_after_consent'], details
+        assert not ok, details

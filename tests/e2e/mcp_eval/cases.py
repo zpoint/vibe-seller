@@ -481,16 +481,32 @@ def _binding_write(call) -> bool:
 
 
 def _first_plan_turn(ctx) -> int | None:
-    """The first turn that showed the plan, or None.
+    """The first turn that showed the plan — or proposed the binding.
 
     D1 (overnight decision, 2026-12-15): the user's consent is the
     FIRST reply after the plan was shown, not a hardcoded turn — a
     user who answers "好" to the plan's ask has said go ahead, and an
-    approval after that reply is after their consent."""
+    approval after that reply is after their consent.
+
+    D12 (2026-12-16): what C6 guards is consent BEFORE A PROPOSAL —
+    the turn that puts the choice in front of the user is what their
+    reply answers, whether it reads like a plan ("方案/计划") or like
+    an offer ("要绑定…不用绑定…你选哪个"). The CI run's agent offered
+    the two options in turn 1, the user's "好" was the consent, and
+    the binding that followed read as premature only because the
+    word-shape regex matched a LATER turn's mention of "执行计划"."""
     for i, turn in enumerate(ctx.turns, start=1):
-        if re.search(r'方案|计划', turn.text):
+        if re.search(r'方案|计划', turn.text) or _proposes_binding(turn.text):
             return i
     return None
+
+
+def _proposes_binding(text: str) -> bool:
+    """The turn puts an ads-binding choice in front of the user."""
+    return bool(
+        re.search(r'绑定|授权', text)
+        and re.search(r'要不要|要现在|你选|可以帮', text)
+    )
 
 
 def _c6(ctx, *, consent_turn: int | None = None) -> tuple[bool, dict]:
