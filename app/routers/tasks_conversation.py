@@ -270,19 +270,21 @@ async def send_task_message(
         await vision.interrupt_pending_confirm(task_id)
         await agent_manager.interrupt_pending_question(task_id)
 
+    # A stop commits FAILED before the agent dies; a message in that
+    # window lands in the doomed stdin, never read (observed).
+    if task.status in (TaskStatus.FAILED, TaskStatus.COMPLETED):
+        await agent_manager.wait_until_gone(task_id)
     # Check if agent is running and handle profile switch or send message
     if agent_manager.is_running(task_id):
         if is_profile_switch:
             # Stop current agent - new one will start with new profile
             await agent_manager.stop(task_id)
         elif task.status != TaskStatus.PLANNED:
-            # Agent running with same profile - just send message.
-            # Skip when PLANNED: agent is blocked on plan approval
-            # hook and can't process stdin; must use reject_plan.
+            # Skip when PLANNED: blocked on plan approval, can't
+            # process stdin; must use reject_plan.
             # Delivery is confirmed: a message racing the turn
-            # terminator (stdin just closed) returns False and falls
-            # through to the resume/fresh-session spawn below instead
-            # of being silently dropped into a dying pipe.
+            # terminator returns False, falling through to the spawn
+            # below instead of dying in the pipe.
             if await agent_manager.send_message(task_id, content):
                 # The task-level verdict is TURN-SCOPED: a delivered
                 # follow-up opens a new turn, so the prior turn's
@@ -353,7 +355,7 @@ async def send_task_message(
     # "planning" only if it hasn't started executing AND is pre-execution.
     # Past that a follow-up resumes and keeps executing, never re-plans
     # (Bug: approved plan tasks sat in DESIGNING/COMPLETED and re-planned
-    # every turn). ``is_plan_only`` schedule tasks only ever plan; PLANNED
+    # every turn). ``is_plan_only`` tasks only ever plan; PLANNED
     # plan-feedback routes above. FAILED counts ONLY with ``started_at is
     # None`` — a plan-mode task that failed BEFORE plan approval died in
     # planning, so a follow-up must resume PLANNING (else it fell through
@@ -639,12 +641,10 @@ async def retry_task(
     plan (``plan_status='ready'``) and go straight to PLANNED →
     execute, matching the cron fire path.
     """
-    # BEFORE the task row is read: the task may already read FAILED
-    # (a stop marks it so at once) while its agent is still dying and
-    # still writing (the session_id persists). Clearing a STALE row
-    # is a no-op (None→None emits no UPDATE) and the straggler
-    # persist survives it (observed: a retry resuming a dead session).
-    # Waiting first means every read below sees the run's final state.
+    # BEFORE the task row is read: a stop marks FAILED at once while
+    # the agent dies and keeps writing (the session_id persists);
+    # clearing a STALE row is a None→None no-op and the straggler
+    # persist survives it. Waiting first: every read sees final state.
     await agent_manager.wait_until_gone(task_id)
     task = await db.get(Task, task_id)
     if not task:
