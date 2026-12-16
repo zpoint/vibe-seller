@@ -1,7 +1,9 @@
 name: Nightly
 
-# Publishes a nightly build of `main` every day at 02:00 Beijing time
-# (18:00 UTC) — but only when `main` moved since the last nightly.
+# Publishes a nightly build of `main` on manual dispatch only, so a
+# nightly goes out when someone decides to — never on its own while
+# a release is being prepared. Only when `main` moved since the last
+# nightly.
 #
 # A nightly never reaches a stable install:
 #   - Version `<next patch>.dev<UTC YYYYMMDDHHMM>` (e.g. after v0.2.0:
@@ -25,7 +27,7 @@ name: Nightly
 #                published if it fails.
 #   3. build     Wheel (version pinned via SETUPTOOLS_SCM_PRETEND_VERSION)
 #                and, in parallel, the Windows installer.
-#   4. publish   PyPI (scheduled runs, or dispatch target=pypi) or TestPyPI
+#   4. publish   PyPI (dispatch target=pypi) or TestPyPI
 #                (dispatch target=testpypi — a dry run that touches neither
 #                PyPI nor the `nightly` release).
 #   5. verify    Fresh runner: install that exact version from the index,
@@ -43,8 +45,6 @@ name: Nightly
 #     workflow: nightly.yml   environment: test-pypi
 
 on:
-  schedule:
-    - cron: '0 18 * * *'  # 02:00 Asia/Shanghai
   workflow_dispatch:
     inputs:
       target:
@@ -74,8 +74,8 @@ on:
         description: >-
           Bundle and test the newest Claude Code CLI and Playwright
           instead of the previous stable release's (the repository
-          variable BUNDLE_FULL_UPGRADE=true does the same for the
-          scheduled run).
+          variable BUNDLE_FULL_UPGRADE=true does the same for any
+          dispatch run).
         type: boolean
         default: false
 
