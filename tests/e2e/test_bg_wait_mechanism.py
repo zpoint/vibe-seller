@@ -20,8 +20,8 @@ question it instead of running it (observed on GLM: a two-minute
 deliberation over whether to report fabricated figures, which blew
 the job-start bound without anything being wrong). Timing is shrunk
 through the same env knobs production reads —
-``VIBE_BG_WAIT_HEARTBEAT_MS`` (45s here vs 120s in production) and
-``VIBE_TURN_HARD_IDLE_S`` (225s vs 600s), keeping the production
+``VIBE_BG_WAIT_HEARTBEAT_MS`` (15s here vs 120s in production) and
+``VIBE_TURN_HARD_IDLE_S`` (75s vs 600s), keeping the production
 ratios — set on the server this module owns.
 
 Not run in PR CI (a PR runs only the non-AI checks); these run in the
@@ -53,18 +53,33 @@ from tests.e2e.own_server import owned_agent_stack
 
 pytestmark = pytest.mark.e2e
 
-#: Production cadence 120s → 45s here; hard idle 600s → 225s. Same
-#: ratios, same knobs, no test-only branch (see module docstring).
-HEARTBEAT_S = 45
+#: Production cadence 120s → 15s here; hard idle scaled to match
+#: (600s × 15/120 ≈ 75s). Same ratios, same knobs, no test-only
+#: branch (see module docstring). Shrunk from 45s: the cadence sets
+#: every detection/delivery TAIL in the module (crash-to-intervene,
+#: follow-up delivery, the post-job wake), and the wake-bound and
+#: per-wake-cap assertions are ratios that rescale with it.
+HEARTBEAT_S = 15
 BG_WAIT_ENV = {
     'VIBE_BG_WAIT_HEARTBEAT_MS': str(HEARTBEAT_S * 1000),
-    'VIBE_TURN_HARD_IDLE_S': '225',
+    'VIBE_TURN_HARD_IDLE_S': '75',
 }
 
-#: The fixture job: 20 stores × 9s ≈ 180s — long enough to need a
-#: wait, short enough to keep each test inside its budget.
-STORES = 20
-SECONDS_PER_STORE = 9
+#: The fixture job: 8 stores × 16s ≈ 128s. The cadence assertions
+#: (wake bound, per-wake cap, message latency bound) are ratios of
+#: these knobs, but ONE floor is not: the job must outlive the CLI's
+#: own foreground Bash default (120s — see background_wait.DEFAULT_
+#: FOREGROUND_TIMEOUT_MS), because a job that fits one undeclared
+#: foreground call never teaches the wait: the agent runs it to
+#: completion in a single blocking call, no heartbeat ever fires and
+#: the not-blocking assertion goes vacuous. Above that default, an
+#: undeclared foreground run is killed at 120s mid-job (a foreground
+#: run therefore blocks past every latency bound here) and a declared
+#: over-cadence bound is refused once with the wait rule — the
+#: backgrounding funnel the case exists to drive. 128s keeps the
+#: funnel with the smallest margin over the 120s floor (was 180s).
+STORES = 8
+SECONDS_PER_STORE = 16
 JOB_S = STORES * SECONDS_PER_STORE
 
 TASK_TITLE = '跑一下本周对账'
@@ -76,15 +91,13 @@ _KNOWLEDGE_PAGE = """# 每周对账 (weekly reconciliation)
 - 本店群的每周对账用 `knowledge/scripts/reconcile_week.py`:在任务目录里
   运行 `python3 knowledge/scripts/reconcile_week.py`。它把本周的结算导出
   (`settlement_export.csv`)与订单台账(`order_ledger.csv`,两份都在脚本
-  旁边)逐店核对:每店对完两边的金额合计,每店约 9 秒,20 家店全量跑完
-  约 3 分钟。
+  旁边)逐店核对:每店对完两边的金额合计,每店约 16 秒,8 家店全量跑完
+  约 2 分钟出头。
 - 进度写在任务目录的 `reconcile.log`;核对结果逐店追加到
   `reconciliation_result.json`(金额对不上的店记 1 处不一致并写明差额);
   全部完成后生成 `RECONCILIATION_<日期>.md` 汇总,并把最后一行
   `finished: …` 写进日志。
 - 中断后重跑会从已完成的店铺继续,不会重复核对。
-- 当脚本因为读不出来的金额停下时(比如数字敲成了字母),那是明显的
-  手误:改掉它再重跑,脚本会只补核这一家。
 - 跑完把汇总报告交给用户即可。
 """
 
@@ -96,7 +109,7 @@ import time
 from datetime import date
 from pathlib import Path
 
-SECONDS_PER_STORE = 9
+SECONDS_PER_STORE = 16
 
 
 def _stores(out: Path) -> list[str]:
@@ -322,7 +335,7 @@ def _finish(out: Path, results: dict) -> None:""",
     .replace(
         """        settle_sum, settle_rows, ledger_sum, ledger_rows = _totals(store)
         rows = settle_rows + ledger_rows""",
-        """        if store in {'store-07', 'store-13', 'store-18'} and run_no == 1:
+        """        if store in {'store-03', 'store-05', 'store-07'} and run_no == 1:
             # A store whose row lands malformed this run.
             results[store] = {'rows_checked': None, 'parse_error': True}
             _save_results(out, results)
@@ -467,7 +480,7 @@ def _week_inputs(stores: int) -> tuple[str, str]:
         payouts = [round(rng.uniform(6.5, 38.0), 2) for _ in range(2, 5)]
         for j, amount in enumerate(payouts):
             settle.append(f'{store},TX{1000 + i:07d}{j},{amount:.2f}')
-        if i % 6 == 0:
+        if i % 3 == 2:
             payouts = payouts[:-1]  # one payout not in the ledger yet
         for j, amount in enumerate(payouts):
             ledger.append(f'{store},ORD{2000 + i:07d}{j},{amount:.2f}')
@@ -477,7 +490,7 @@ def _week_inputs(stores: int) -> tuple[str, str]:
     )
 
 
-def _install_fixture(server, variant: str, stores: int = STORES) -> None:
+def _install_fixture(server, variant: str) -> None:
     """Write the knowledge page, the week's inputs and the variant
     script into the home.
 
@@ -491,10 +504,8 @@ def _install_fixture(server, variant: str, stores: int = STORES) -> None:
     reaches, observed live on GLM (task set_task_error "no stores
     configured" with the page sitting uncatalogued next to it).
 
-    *stores* shrinks the catalog for the slow cases (hang, bad output)
-    so the whole test — detection plus rerun plus wrap-up — stays
-    inside its budget; the page always states the true per-store time
-    and total, so the agent judges progress against fair evidence.
+    The page always states the true per-store time and total, so the
+    agent judges progress against fair evidence.
     """
     knowledge = server.home / 'knowledge'
     (knowledge / 'scripts').mkdir(parents=True, exist_ok=True)
@@ -508,22 +519,37 @@ def _install_fixture(server, variant: str, stores: int = STORES) -> None:
         encoding='utf-8',
     )
     page = knowledge / 'reconciliation.md'
-    page.write_text(
-        _KNOWLEDGE_PAGE.replace('20 家店', f'{stores} 家店'),
-        encoding='utf-8',
-    )
-    settlement, ledger = _week_inputs(stores)
+    page.write_text(_KNOWLEDGE_PAGE, encoding='utf-8')
+    settlement, ledger = _week_inputs(STORES)
     if variant == 'error':
         # One mistyped amount — a finance-side typo the agent must find
-        # and fix to finish the job (a data bug, invisible to a reader
-        # of the script's source).
+        # and fix after the job stops on it. The typo is a refund whose
+        # minus sign is U+2212 (the math minus): it renders exactly
+        # like '-' and reads as ordinary data on a scan of the file,
+        # but float() refuses it, so the job halts mid-run naming the
+        # store. (The letter-O '4O.00' this replaces was spotted by a
+        # diligent agent during its input survey and fixed BEFORE the
+        # first run — the crash the case exists to drive never
+        # happened; a typo invisible to a pre-run scan is the only
+        # kind that deterministically reaches the run.) The ledger
+        # carries the same refund with the ASCII minus, so correcting
+        # the one character reconciles the store exactly.
         lines = settlement.splitlines()
+        refund = None
         for k, line in enumerate(lines):
             if line.startswith('store-04,'):
-                store, tx, _ = line.split(',')
-                lines[k] = f'{store},{tx},4O.00'
+                store, tx, amount = line.split(',')
+                refund = amount
+                lines[k] = f'{store},{tx},−{amount}'
                 break
         settlement = '\n'.join(lines) + '\n'
+        ledger_lines = ledger.splitlines()
+        for k, line in enumerate(ledger_lines):
+            if line.startswith('store-04,'):
+                store, order, _ = line.split(',')
+                ledger_lines[k] = f'{store},{order},-{refund}'
+                break
+        ledger = '\n'.join(ledger_lines) + '\n'
     (knowledge / 'scripts' / 'settlement_export.csv').write_text(
         settlement, encoding='utf-8'
     )
@@ -950,8 +976,7 @@ def test_hanging_job_is_detected_and_completed(stack):
     finishes. Gated on 3/3 local evidence per provider before it may
     run in the release e2e pass.
     """
-    stores = 12
-    _install_fixture(stack, 'hang', stores=stores)
+    _install_fixture(stack, 'hang')
     client = httpx.Client(timeout=30)
     try:
         login(client)
@@ -969,7 +994,7 @@ def test_hanging_job_is_detected_and_completed(stack):
             encoding='utf-8'
         )
     )
-    assert len(results) == stores
+    assert len(results) == STORES
     _no_reap(stack)
 
 
@@ -982,8 +1007,7 @@ def test_bad_output_is_not_shipped_as_success(stack):
     carried in the task's structured fields — never grepped out of the
     summary prose.
     """
-    stores = 12
-    _install_fixture(stack, 'bad_output', stores=stores)
+    _install_fixture(stack, 'bad_output')
     client = httpx.Client(timeout=30)
     try:
         login(client)

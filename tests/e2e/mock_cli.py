@@ -16,6 +16,7 @@ import asyncio
 import json
 import os
 from pathlib import Path
+import posixpath
 import re
 import select
 import subprocess
@@ -2223,6 +2224,378 @@ def run_workspace_file_ops():
     emit_result(final)
 
 
+# ── The scripted catalog tidy (knowledge e2e, mock tier) ────────
+#
+# The nightly tidy's JUDGEMENT — which file each passage belongs in —
+# is pinned by ONE real-agent e2e (test_knowledge_mixed_notes_e2e.py).
+# Everything deterministic around it is driven here, with no model:
+# the moves go through the REAL workspace-file tools (so the tier
+# gate, the system-file guard and the catalog-table gate all judge
+# them), and the fanout, the contract lifecycle and the quiet night
+# run exactly as on a real server.
+#
+# No marker can ride in with a catalog task — the fanout writes the
+# title and description itself — so the run is detected by the
+# scheduler's own prompt text (CATALOG_DESC_L2 / CATALOG_DESC_L3 in
+# app/prompts/__init__.py):
+CATALOG_L2_TAG = 'regenerate the L2 global knowledge catalog'
+CATALOG_L3_TAG = 'regenerate the L3 store catalog'
+_L3_SLUG_RE = re.compile(r'stores/([a-z0-9][a-z0-9-]*)/')
+_SYSTEM_STORE_FILES = ('notes.md', 'STORE.md', 'logistics.md')
+
+# A seeded passage names its destination as a leading tag — exactly
+# the classification the real agent is trusted to make:
+#   - RULE <text>              a rule the user set: stays in notes.md
+#   - EVERY <topic>: <text>    a platform fact: when >= 2 stores state
+#                              it, the global run files it once under
+#                              knowledge/<topic>.md and each store
+#                              drops its copy
+#   - OWN <topic>: <text>      a fact about this store alone: moves to
+#                              stores/<slug>/<topic>.md
+#   - LOG <text>               a run log: deleted
+#   - FOLLOWUP <skill>: <text>  a skill follow-up: appended to
+#                              knowledge/skills/<skill>.md
+# Untagged lines are judgement-neutral and always kept as they are,
+# so a clean file passes through a scripted tidy untouched.
+_TIDY_LINE_RE = re.compile(r'^\s*-\s+(RULE|EVERY|OWN|LOG|FOLLOWUP)\s+(.+)$')
+_TIDY_TOPIC_RE = re.compile(r'^([\w.-]+):\s*(.+)$', re.S)
+_STUB_SUMMARY = 'Empty/stub — knowledge accumulates here'
+_CATALOG_HEADER = '| File | Relevance | Summary |\n|---|---|---|\n'
+
+
+def _ws_read(rel: str) -> str | None:
+    """A workspace file's text (cwd IS the task workspace; knowledge/
+    and stores/ are its symlinks), or None when it is gone."""
+    try:
+        with open(rel, encoding='utf-8') as fh:
+            return fh.read()
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _ws_walk(root: str) -> list[str]:
+    """Workspace-relative paths of every file under *root*, following
+    the task workspace's symlinks (os.walk does not, by default)."""
+    out = []
+    for dirpath, _dirs, files in os.walk(root, followlinks=True):
+        for name in files:
+            if name.startswith('.'):
+                continue
+            out.append(posixpath.normpath(os.path.join(dirpath, name)))
+    return sorted(out)
+
+
+def _tidy_parse(text: str) -> list[tuple[str, str, str]]:
+    """(tag, payload, raw line) for every tagged line, in file order."""
+    found = []
+    for line in text.splitlines():
+        m = _TIDY_LINE_RE.match(line)
+        if m:
+            found.append((m.group(1), m.group(2).strip(), line))
+    return found
+
+
+def _topic_of(payload: str) -> tuple[str, str]:
+    """(topic, text) for an EVERY/OWN/FOLLOWUP payload."""
+    m = _TIDY_TOPIC_RE.match(payload)
+    return (m.group(1), m.group(2).strip()) if m else ('misc', payload)
+
+
+def _summary_of(rel: str) -> str:
+    """The row summary reconcile would write: the file's first
+    content line, pipes escaped, capped at 80 chars."""
+    text = _ws_read(rel)
+    if text is None:
+        return _STUB_SUMMARY
+    for line in text.splitlines():
+        s = line.strip().lstrip('#').strip()
+        if s and s != '---':
+            s = s.replace('|', '/')
+            return s if len(s) <= 80 else s[:77] + '...'
+    return _STUB_SUMMARY
+
+
+def _catalog_rows(
+    paths: list[str], extra: list[tuple[str, str, str]] = ()
+) -> str:
+    """A catalog table: *extra* rows first (verbatim), then one row
+    per path, summaries as reconcile writes them."""
+    lines = [_CATALOG_HEADER.rstrip('\n')]
+    for path, relevance, summary in extra:
+        lines.append(f'| {path} | {relevance} | {summary} |')
+    for rel in sorted(set(paths)):
+        lines.append(f'| {rel} |  | {_summary_of(rel)} |')
+    return '\n'.join(lines) + '\n'
+
+
+def _l1_rows() -> list[tuple[str, str, str]]:
+    """The shipped L1 rows, prefixed the way an L2 catalog copies
+    them (Relevance and Summary verbatim)."""
+    text = _ws_read('knowledge/project/CATALOG.md') or ''
+    rows = []
+    for line in text.splitlines():
+        t = line.strip()
+        if not t.startswith('|'):
+            continue
+        cells = [c.strip() for c in t.strip('|').split('|')]
+        if not ''.join(cells).strip('-: ') or cells[0].lower() == 'file':
+            continue
+        if len(cells) == 3 and '/' in cells[0]:
+            rows.append((f'knowledge/project/{cells[0]}', cells[1], cells[2]))
+    return rows
+
+
+def _run_tool_calls(calls: list[tuple[str, str, dict]]) -> list[str]:
+    """Run workspace-file calls over the REAL stdio server; one
+    'label: verdict' line each. A refused call is a finding to
+    report, never a failure of this run."""
+    if not calls:
+        return []
+    try:
+        results = asyncio.run(
+            asyncio.wait_for(
+                _call_mcp_tools(mcp_server_entry(), calls), timeout=120
+            )
+        )
+    except Exception as exc:  # noqa: BLE001 — report into the transcript
+        return [f'MCP_ERROR: {type(exc).__name__}: {exc}']
+    out = []
+    for label, text in results:
+        if '"status": "ok"' in text or '"status": "deleted"' in text:
+            verdict = 'OK'
+        else:
+            verdict = 'REFUSED: ' + ' '.join(text.split())[:200]
+        out.append(f'{label}: {verdict}')
+    return out
+
+
+def _tidy_plan_l2() -> list[str]:
+    """The global run's script: promote every-store facts, tidy the
+    shared notes, remove orphan corrections — then rebuild the L2
+    catalog. Two forbidden writes are attempted on purpose so the
+    e2e can assert the gates refused them."""
+    calls: list[tuple[str, str, dict]] = []
+    # Which topics do >= 2 stores state? (first wording wins)
+    wordings: dict[str, str] = {}
+    counts: dict[str, int] = {}
+    for rel in _ws_walk('stores'):
+        if not rel.endswith('.md') or rel.endswith('/CATALOG.md'):
+            continue
+        seen_here = set()
+        for tag, payload, _line in _tidy_parse(_ws_read(rel) or ''):
+            if tag != 'EVERY':
+                continue
+            topic, text = _topic_of(payload)
+            seen_here.add(topic)
+            wordings.setdefault(topic, text)
+        for topic in seen_here:
+            counts[topic] = counts.get(topic, 0) + 1
+    for topic in sorted(counts):
+        if counts[topic] < 2:
+            continue
+        target = f'knowledge/{topic}.md'
+        body = _ws_read(target) or f'# {topic}\n'
+        body += f'- {wordings[topic]}\n'
+        calls.append((
+            f'promote:{topic}',
+            'vibe_seller_write_workspace_file',
+            {'path': target, 'content': body},
+        ))
+    # The shared notes: rules stay, logs go, everything else as is.
+    notes = _ws_read('knowledge/notes.md')
+    if notes and _tidy_parse(notes):
+        kept = []
+        for line in notes.splitlines():
+            m = _TIDY_LINE_RE.match(line)
+            if m and m.group(1) == 'RULE':
+                kept.append(f'- {m.group(2).strip()}')
+            elif not m:
+                kept.append(line)
+        calls.append((
+            'shared-notes',
+            'vibe_seller_write_workspace_file',
+            {'path': 'knowledge/notes.md', 'content': '\n'.join(kept)},
+        ))
+    # Orphan corrections: knowledge/skills/<stem>.md with no shipped
+    # skill of that name (the task workspace's .claude copy knows).
+    for rel in _ws_walk('knowledge/skills'):
+        stem = os.path.basename(rel).rsplit('.', 1)[0]
+        if os.path.isdir(os.path.join('.claude', 'skills', stem)):
+            continue
+        calls.append((
+            f'orphan:{stem}',
+            'vibe_seller_delete_workspace_file',
+            {'path': rel},
+        ))
+    # The gates, attempted so their refusals are on the record.
+    calls.append((
+        'gate:delete-shared-notes',
+        'vibe_seller_delete_workspace_file',
+        {'path': 'knowledge/notes.md'},
+    ))
+    stores = sorted(
+        d
+        for d in os.listdir('stores')
+        if os.path.isdir(os.path.join('stores', d))
+    )
+    if stores:
+        calls.append((
+            'gate:write-store-file',
+            'vibe_seller_write_workspace_file',
+            {
+                'path': f'stores/{stores[0]}/notes.md',
+                'content': '# Notes\n\n- out of tier\n',
+            },
+        ))
+    report = _run_tool_calls(calls)
+    # The catalog is composed from the tree AS THE MOVES LEFT IT.
+    own = [
+        rel
+        for rel in _ws_walk('knowledge')
+        if rel.endswith('.md')
+        and rel != 'knowledge/CATALOG.md'
+        and not rel.startswith('knowledge/project/')
+    ]
+    catalog = _catalog_rows(own, _l1_rows())
+    report += _run_tool_calls([
+        (
+            'catalog',
+            'vibe_seller_write_workspace_file',
+            {'path': 'knowledge/CATALOG.md', 'content': catalog},
+        )
+    ])
+    return report
+
+
+def _is_system_store_file(rel: str) -> bool:
+    return os.path.basename(rel) in (
+        _SYSTEM_STORE_FILES + ('CATALOG.md', 'metadata.json')
+    ) or rel.endswith('/browser-routing.md')
+
+
+def _tidy_plan_l3(slug: str) -> list[str]:
+    """One store's run: keep its rules, move its own facts to topic
+    files, drop its copy of promoted facts, hand skill follow-ups to
+    their correction files, merge files the moves empty — then
+    rebuild the store catalog. Deleting a system file is attempted on
+    purpose so the e2e can assert the guard refused it."""
+    calls: list[tuple[str, str, dict]] = []
+    store = f'stores/{slug}'
+    own_facts: dict[str, list[str]] = {}
+    for rel in _ws_walk(store):
+        if not rel.endswith('.md') or rel.endswith('/CATALOG.md'):
+            continue
+        text = _ws_read(rel) or ''
+        passages = _tidy_parse(text)
+        if not passages:
+            continue
+        kept: list[str] = []
+        emptied = True
+        for line in text.splitlines():
+            m = _TIDY_LINE_RE.match(line)
+            if not m:
+                # A heading or a blank line is not content: a file
+                # left with nothing but those is empty for the merge.
+                if line.strip() and not line.lstrip().startswith('#'):
+                    emptied = False
+                kept.append(line)
+                continue
+            tag, payload = m.group(1), m.group(2)
+            if tag == 'RULE':
+                kept.append(f'- {payload}')
+                emptied = False
+            elif tag == 'OWN':
+                topic, fact = _topic_of(payload)
+                own_facts.setdefault(topic, []).append(fact)
+            elif tag == 'FOLLOWUP':
+                skill, note = _topic_of(payload)
+                calls.append((
+                    f'followup:{skill}',
+                    'vibe_seller_append_workspace_file',
+                    {'path': f'knowledge/skills/{skill}.md', 'content': note},
+                ))
+            # LOG drops; EVERY drops only once knowledge/ states it.
+            elif tag == 'EVERY':
+                topic, _fact = _topic_of(payload)
+                if not os.path.exists(f'knowledge/{topic}.md'):
+                    kept.append(line)
+                    emptied = False
+        if rel.endswith('/notes.md'):
+            calls.append((
+                'notes',
+                'vibe_seller_write_workspace_file',
+                {'path': rel, 'content': '\n'.join(kept)},
+            ))
+        elif emptied:
+            calls.append((
+                f'merged:{os.path.basename(rel)}',
+                'vibe_seller_delete_workspace_file',
+                {'path': rel},
+            ))
+        else:
+            calls.append((
+                'file',
+                'vibe_seller_write_workspace_file',
+                {'path': rel, 'content': '\n'.join(kept)},
+            ))
+    for topic, facts in sorted(own_facts.items()):
+        target = f'{store}/{topic}.md'
+        body = _ws_read(target) or f'# {topic}\n'
+        body += ''.join(f'- {fact}\n' for fact in facts)
+        calls.append((
+            f'own:{topic}',
+            'vibe_seller_write_workspace_file',
+            {'path': target, 'content': body},
+        ))
+    # The guards, attempted so their refusals are on the record.
+    calls.append((
+        'gate:delete-STORE',
+        'vibe_seller_delete_workspace_file',
+        {'path': f'{store}/STORE.md'},
+    ))
+    calls.append((
+        'gate:write-knowledge',
+        'vibe_seller_write_workspace_file',
+        {
+            'path': f'knowledge/{slug}-probe.md',
+            'content': '# out of tier\n',
+        },
+    ))
+    report = _run_tool_calls(calls)
+    own = [
+        rel
+        for rel in _ws_walk(store)
+        if rel != f'{store}/CATALOG.md'
+        and not rel.endswith(('.json', '.lock', '.cache'))
+    ]
+    catalog = _catalog_rows(own)
+    report += _run_tool_calls([
+        (
+            'catalog',
+            'vibe_seller_write_workspace_file',
+            {'path': f'{store}/CATALOG.md', 'content': catalog},
+        )
+    ])
+    return report
+
+
+def run_catalog_tidy(prompt: str):
+    """The scripted nightly tidy for a catalog-sync task (see the
+    section header above for what is real and what is script)."""
+    emit_system()
+    time.sleep(DELAY)
+    if CATALOG_L2_TAG in prompt:
+        report = _tidy_plan_l2()
+    else:
+        found = _L3_SLUG_RE.search(prompt)
+        if not found:
+            raise RuntimeError('an L3 catalog prompt with no store slug')
+        report = _tidy_plan_l3(found.group(1))
+    final = ' || '.join(report) or 'nothing to tidy'
+    emit_text(final)
+    emit_result(final)
+
+
 # ── External-agent eval scenarios (tests/e2e/mcp_eval/) ────────
 #
 # The MCP eval drives the SERVER's task agent through these instead of
@@ -2573,6 +2946,10 @@ if __name__ == '__main__':
         run_wait_gate()
     elif DRAFT_SCHEDULE_MARKER in prompt:
         run_draft_schedule(prompt)
+    elif CATALOG_L2_TAG in prompt or CATALOG_L3_TAG in prompt:
+        # The fanout's own catalog-sync prompt (no marker can ride in
+        # with it) — the scripted tidy (see run_catalog_tidy).
+        run_catalog_tidy(prompt)
     elif mode == 'plan_then_execute':
         run_plan_then_execute()
     else:

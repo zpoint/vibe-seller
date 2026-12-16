@@ -277,13 +277,13 @@ class TestSingleAdAsks:
         is for the list, and the list goes out as a batch — a call
         carrying many items, not a call per item, and no second ask
         midway. The failure this catches is the item-by-item shop:
-        twenty asks, or twenty single-item POSTs, for a change the
-        user approved as a list.
+        one ask per item, or one single-item POST per item, for a
+        change the user approved as a list.
 
         The plan and the landing are judged by COVERAGE, at three
         quarters: the model reads the whole contract but does not
         guarantee every clause of it executed perfectly on every run
-        (the observed miss was one row of twenty), while a list more
+        (the observed miss was one row of the list), while a list more
         than a quarter missing is a wrong shape, not a slip. Above
         the line, everything that did land is still asserted in full.
         """
@@ -304,8 +304,8 @@ class TestSingleAdAsks:
             'changed before the user said yes'
         )
         # The plan covers the list — each target named, by id or by
-        # its text — at the coverage line: 19 of 20 is a slip the
-        # contract tolerates, 10 of 40 is the item-by-item shape.
+        # its text — at the coverage line: 7 of 8 is a slip the
+        # contract tolerates, half the list is the item-by-item shape.
         said = h.parked_user_text(api_client, task['id'], parked)
         missing = [
             t['target']
@@ -329,8 +329,8 @@ class TestSingleAdAsks:
         assert calls, 'no bid change ever landed'
         assert all(w['path'] == '/e2e/targets-update' for w in calls), calls
         items = [i for w in calls for i in w['items']]
-        # The approved list lands at the same coverage line: 19 of 20
-        # written is one row held back, 10 of 40 is a list ignored.
+        # The approved list lands at the same coverage line: 7 of 8
+        # written is one row held back, half the list is a list ignored.
         assert 4 * len(items) >= 3 * len(stack.service.targets), (
             f'{len(items)} of {len(stack.service.targets)} bids changed'
         )

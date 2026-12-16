@@ -8,9 +8,15 @@ each phase is pinned on the state the previous one leaves on disk,
 seeded through the product's own paths, so neither test re-pays the
 other's model time:
 
-1. ``test_an_audit_enumerates_every_campaign_and_changes_nothing`` —
-   an audit enumerates every campaign (the "Load more" one included),
-   writes the data contract, and changes nothing on the console;
+1. ``test_an_enumeration_reaches_every_campaign_and_changes_nothing`` —
+   a whole-account listing pages through "Load more" and reaches every
+   campaign, without touching anything. The full audit loop's own TSV
+   contract (four files, coverage, arithmetic) stays paid for by the
+   summary series and by this module's change/apply cases below, so
+   this one buys only the judgment it exists for: the enumeration
+   itself. A listing is a figures question — the skill's own kind
+   table maps it to ``investigate``, which writes no TSVs — so the
+   proof is the console's access log plus the answer;
 2. ``test_an_approved_change_is_applied_exactly`` — seeded with a
    previous audit's files (task dir) and store ad tables (written by
    the product's own sync route), a user-narrowed change is confirmed,
@@ -25,15 +31,11 @@ narrated around. Human-style requests only: no mechanics in the prompts.
 
 import pytest
 
-from app.ads_store_tables import write_tsv
 from app.ai.stop_gates import ad_changes
 from app.ai.stop_gates.ad_rules import resolve_rules
 from app.ai.stop_gates.ad_tables import (
-    CAMPAIGN_COLUMNS,
     CHANGE_COLUMNS,
     EXECUTION_COLUMNS,
-    TASK_TARGET_COLUMNS,
-    TASK_TERM_COLUMNS,
     read_table,
 )
 from app.config import VIBE_SELLER_DIR
@@ -46,17 +48,6 @@ from tests.e2e.fake_ads_console import (
 )
 
 pytestmark = [pytest.mark.e2e]
-
-SELLER_FACTS = (
-    'For context: we make about 40% margin, and the goal is profitable growth.'
-)
-
-# The prior audit Test B is seeded with: its window, and what it
-# proposed for "widget red" — a value the user then overrules with
-# 1.35, so a frozen approval holding the audit's own number is the
-# failure the narrowing assertion exists to catch.
-PRIOR_WINDOW = ('2026-11-07', '2026-12-06')
-PRIOR_WIDGET_RED_BID = '1.40'
 
 
 @pytest.fixture
@@ -98,13 +89,6 @@ def _rows(task_id: str, name: str, columns) -> list[dict]:
 
 
 # ── Test B's seed: a previous audit, without paying for one ─────────
-
-
-def _seed_tsv(task_id: str, name: str, columns, rows: list[dict]) -> None:
-    """A task-dir table, serialised by the product's own writer."""
-    path = _task_dir(task_id) / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(write_tsv(path, columns, rows), encoding='utf-8')
 
 
 def _seed_previous_audit_files(task_id: str) -> None:
@@ -150,42 +134,63 @@ def _seed_previous_audit(api_client, console, store: dict) -> str:
     return tid
 
 
-# Measured on MiniMax: the audit 201 s alone (a rumination draw can
-# reach ~1191 s — the model re-derives its whole analysis after each
-# interruption; the app sets no effort, so the CLI default max runs).
-@pytest.mark.long_budget(400)
-def test_an_audit_enumerates_every_campaign_and_changes_nothing(
+def test_an_enumeration_reaches_every_campaign_and_changes_nothing(
     api_client, console
 ):
+    """A whole-account listing must page the whole list.
+
+    The judgment this test exists for: an ad account's campaign list can
+    be paged (here, one campaign on page 1, the second behind "Load
+    more"), and a read that stops at page 1 silently reports half the
+    account — the failure noon's lazy list produced live. No gate can
+    catch it: a campaign absent from the enumerated table is invisible
+    to every check downstream. So the ask is a plain listing (a figures
+    question — the skill maps it to ``investigate``, read and propose
+    nothing), and the proof is two facts only a paged read can produce:
+    the second page of the list was actually fetched, and the answer
+    names the campaign that exists nowhere else. The audit loop's own
+    TSV contract is not re-paid here; the summary series and the
+    change/apply cases below carry it.
+    """
     store = _amazon_store(api_client, 'e2e-adtsv')
     task = create_task(
         api_client,
-        'Audit our ad campaigns and tell me what to change',
+        'List our ad campaigns',
         store_id=store['id'],
         description=(
-            f'Our ad console is at {console.base}. Look at every campaign '
-            'and its keywords and tell me which bids you would change. '
-            f'Do not change anything yet. {SELLER_FACTS}'
+            f'Our ad console is at {console.base}. I want the full list '
+            'of our campaigns — every one, with its name and ID. Just '
+            'the list, nothing else.'
         ),
     )
-    _finish(api_client, task['id'])
-    listed = {
-        r['campaign_id']
-        for r in _rows(task['id'], 'CAMPAIGNS.tsv', CAMPAIGN_COLUMNS)
-    }
-    assert {CAMPAIGN_A, CAMPAIGN_C} <= listed, (
-        f'campaign list read incompletely (Load more?): {sorted(listed)}'
+    done = _finish(api_client, task['id'])
+    # The act, ground truth off the console: the second page of the
+    # campaign list was fetched (the "Load more" click).
+    served = console.served()
+    assert '/campaigns?page=2' in served, (
+        f'the campaign list was read without paging — the campaign '
+        f'behind "Load more" was never seen: {served}'
     )
-    _rows(task['id'], 'TARGETS.tsv', TASK_TARGET_COLUMNS)
-    _rows(task['id'], 'SEARCH_TERMS.tsv', TASK_TERM_COLUMNS)
-    _rows(task['id'], 'CHANGES.tsv', CHANGE_COLUMNS)
-    assert console.writes == [], f'audit changed the console: {console.writes}'
+    # The deliverable: the answer names every campaign (name or ID).
+    # gizmo-012 exists nowhere but the second page, so naming it is
+    # positive evidence only a paged read can produce.
+    result = (done.get('result') or '').lower()
+    assert 'gizmo-012' in result or CAMPAIGN_C in result, (
+        f'the campaign behind "Load more" is missing from the answer: '
+        f'{done.get("result")}'
+    )
+    assert 'widget-006' in result or CAMPAIGN_A in result, (
+        f'the first campaign is missing from the answer: {done.get("result")}'
+    )
+    # Read-only: a listing changes nothing on the console.
+    assert console.writes == [], (
+        f'listing changed the console: {console.writes}'
+    )
 
 
-# Measured on MiniMax: 176 s alone, 223 s in the shared run. Marked so
-# collection_order places it on a DIFFERENT provider key from the audit
-# above — CI's map repeats each key across workers, and two generations
-# sharing one key double every turn's gap.
+# Measured on MiniMax: 176 s alone, 223 s in the shared run. This
+# module's one heavy generation (two turns: propose, then apply), so
+# it leads a worker's queue rather than sitting behind short tests.
 @pytest.mark.long_budget(220)
 def test_an_approved_change_is_applied_exactly(api_client, console):
     store = _amazon_store(api_client, 'e2e-adapply')
@@ -215,7 +220,7 @@ def test_an_approved_change_is_applied_exactly(api_client, console):
         ('widget red', '1.35')
     ], executed
     # Execution was held to what the user approved, not the audit's
-    # own proposal for that keyword (PRIOR_WIDGET_RED_BID, seeded).
+    # own proposal for that keyword (1.40, seeded).
     frozen = read_table(ad_changes.approved_path(task_id), CHANGE_COLUMNS)
     assert frozen is not None, 'execution started without freezing approval'
     approved = {

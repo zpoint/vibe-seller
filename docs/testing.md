@@ -561,9 +561,11 @@ respect a boundary?" tests, and the split it makes is the point:
   xdist happens to land them on the same worker.
 
 The same split drives the other real-agent suites:
-`test_ad_tsv_contract.py` checks an audit and its execution against the
-fake console's write log, the TSVs and the frozen approval
-(`data/approved_changes/`), and `test_knowledge_upkeep.py` checks that a
+`test_ad_tsv_contract.py` checks that an enumerate ask pages through
+the console and writes nothing, and that an approved change lands
+exactly; the four-TSV audit coverage lives in
+`test_ad_tsv_summary.py` (the missing-margin case keeps the full
+loop), and `test_knowledge_upkeep.py` checks that a
 stale store note is rewritten in place and that a task which learned
 nothing leaves knowledge untouched.
 
@@ -674,6 +676,8 @@ MOCK_CLI_SCENARIO='{"plan":"## Custom Plan","skip_plan":true}' ...
 ```
 
 CI runs this automatically in the `e2e-mock-cli` job (no LLM secrets required).
+
+**The scripted catalog tidy** (`test_knowledge_promotion_e2e.py`, `test_ad_tsv_summary_mock.py`): the mock recognises a catalog-sync fanout task by its `CATALOG_DESC_L2`/`CATALOG_DESC_L3` prompt and performs the tidy — every move is a call over the real workspace-file tools, so the product's own gates judge it: the tier gate (a store's run never writes `knowledge/`; the global run never writes a store file), the system-file guard (`STORE.md` and the shared notes are never deleted) and the catalog table gate. Seeds mark each passage's destination with the tag convention documented in `mock_cli.py`. The knowledge tidy is split the same way as the rest of the suite: the judgement — which file each passage belongs in — stays on a real agent (`test_knowledge_mixed_notes_e2e.py`, one messy store); the machinery — the exchange, the gates, the quiet night, the correction bookkeeping — is pinned here in the mock tier.
 
 **Auto titles** (`app/task_title.py`): the mock suite pins the one-box dialogs and the derived placeholder — `test_create_task_dialog.py` (task) and `test_schedule_review_ui.py::TestOneBox` (schedule create + edit). The mock CLI generates no AI title, so the upgrade itself runs only in `test_auto_title_live.py` (real model, `e2e-test` job): a question-shaped prompt must get a short NAME, not the answer, pushed live over SSE; and an every-minute schedule's first CRON fire must carry the AI title that landed after its job was registered (Run Now reads the row in the route, so it would not catch a fire using the registration-time title).
 

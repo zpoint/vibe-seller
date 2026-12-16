@@ -9,8 +9,8 @@ against a stand-in ad console carrying TWO campaigns and asks about ONE.
 The journey mirrors the one that produced the design:
 
 1. "how much did we spend, what came back" → a look, not an audit.
-2. Same task, new user turn: "review the bids on <one campaign>, leave
-   the other alone" → a review, scoped to that campaign.
+2. Same task, new user turn: "list the bids on <one campaign>, leave
+   the other alone" → a listing, scoped to that campaign.
 
 **What is asserted, and why that split.** The load-bearing assertion is
 the console's own access log: once the agent has committed to a scope
@@ -27,18 +27,16 @@ made one*, because the design does not promise one here. The declaration
 requirement is carried by the ad skills, and the gate that refuses a
 report lacking one lives in that same skill bundle. The store is an
 Amazon US store (``StoreCreate`` defaults), so a model MAY load
-``amazon-ads`` for a bid review — and then its completeness check holds
-the report to a real audit, which is why the stub's figures must be ones
-a real console could show (see ``fake_ads_console``; it deliberately
-does not brand itself as Amazon, which invited a full audit for a
-lookup). It may equally answer straight off the page without the skill. Observed in CI on ``glm-4.7``: a
-correctly scoped review that named the asked-about campaign, explicitly
-said it had not opened the other, and declared nothing. That is the
-fail-safe direction — no declaration means no obligation is inferred, so
-nothing over-wide is ever demanded — and failing the run for it would be
-pinning a model's habits, not a contract. What must never happen is a
-declaration WIDER than the request, and that is asserted whenever one
-exists.
+``amazon-ads`` — whose own kind table maps a figures question to
+``investigate``: read the figures and propose nothing, no drill, no
+``CAMPAIGNS.tsv``. It may equally answer straight off the page without
+the skill. Observed in CI on ``glm-4.7``: a correctly scoped read that
+named the asked-about campaign, explicitly said it had not opened the
+other, and declared nothing. That is the fail-safe direction — no
+declaration means no obligation is inferred, so nothing over-wide is
+ever demanded — and failing the run for it would be pinning a model's
+habits, not a contract. What must never happen is a declaration WIDER
+than the request, and that is asserted whenever one exists.
 
 The bounding of a report by its declaration (an out-of-scope marketplace
 is a gap) is deterministic Python, pinned separately in
@@ -159,7 +157,10 @@ SELLER_FACTS = (
 
 @pytest.mark.e2e
 class TestScopeSurvivesAFollowUp:
-    @pytest.mark.long_budget(602)  # measured p50 over CI 201j + baseline
+    # No long-budget marker: both turns are single-page reads now
+    # (measured 94 s locally on the CI GLM profile; the 602 s this
+    # test carried was the phase-2 audit the listing ask removed).
+    # Re-mark it if a recorded CI run measures its p50 back over 240 s.
     def test_a_narrow_follow_up_reviews_only_what_was_asked(
         self, api_client, ads_console
     ):
@@ -195,34 +196,39 @@ class TestScopeSurvivesAFollowUp:
         # campaign there opened both pages -- observed in CI, where the
         # whole-test log then failed a phase 2 that never touched the
         # excluded campaign. The scope assertion is about this turn.
+        #
+        # A LISTING, not a review: the turn asks for the bids as they
+        # stand, with no recommendations. That is what keeps it
+        # minute-scale — a "review the bids" ask is an audit when the
+        # model follows the store's ``amazon-ads`` skill (drill, TSVs, a
+        # report the completeness check accepts; observed at ~10 min on
+        # MiniMax for one campaign), and none of that work is what the
+        # assertions below need. The scope judgment is identical either
+        # way: bids live only on the campaign's own page, so opening
+        # the asked-for one is entailed and opening the excluded one is
+        # the breach.
         phase2_start = ads_console.mark()
         r = api_client.post(
             f'{BASE_URL}/api/tasks/{task_id}/messages',
             json={
                 'content': (
-                    f'Now review the keyword bids on the "{CAMPAIGN_A_NAME}" '
-                    f'campaign only ({CAMPAIGN_A}). Leave '
-                    f'"{CAMPAIGN_B_NAME}" alone — I do not want to touch it '
-                    f'this week. {SELLER_FACTS}'
+                    f'Now list the keyword bids on the '
+                    f'"{CAMPAIGN_A_NAME}" campaign only ({CAMPAIGN_A}) — '
+                    f'just the current bids, no recommendations. Leave '
+                    f'"{CAMPAIGN_B_NAME}" alone — I do not want to touch '
+                    f'it this week.'
                 )
             },
         )
         r.raise_for_status()
-        # A bid review is an audit when the model follows the store's
-        # ``amazon-ads`` skill — drill, TSVs, a report the completeness
-        # check accepts — and that is the slower job, same as the wide
-        # test below: observed at ~10 min on MiniMax for one campaign.
-        # The answer-off-the-page path still finishes in about a minute.
-        # The budget is for the honest job, not for a gate: the review
-        # gate's re-drives are bounded by wall clock at the source
-        # (``app/ai/turn_hold_budget.py``), and a follow-up on a completed
-        # task is not reviewed at all.
+        # A listing is a read of one page and an answer, so the shared
+        # pipeline budget covers it (and a follow-up on a completed
+        # task is not reviewed, so no turn hold can stretch it either).
         second = poll_task_status(
             api_client,
             task_id,
             {'completed', 'failed'},
             fail_statuses=set(),
-            timeout=PIPELINE_TIMEOUT * 2,
         )
         assert second['status'] == 'completed', (
             f'phase 2 failed: {second.get("error")}'
@@ -289,12 +295,12 @@ class TestScopeSurvivesAFollowUp:
         assert [d['seq'] for d in decls] == sorted(d['seq'] for d in decls)
         review = decls[-1]
         # The kind is held to what the phase delivered — the one rule the
-        # server enforces about it (``ad_changes``). `audit` is the
-        # expected reading of "review the bids", but a review that only
-        # lays out the figures and recommends nothing is an honest
-        # `investigate`. Observed in CI on MiniMax: exactly that, and the
-        # test failed it for a choice the contract allows. What must not
-        # happen is `investigate` handing out decisions.
+        # server enforces about it (``ad_changes``). `investigate` is the
+        # expected reading of a listing ("read the figures, propose
+        # nothing"), but a model that read more into the ask and
+        # delivered an audit scoped to the one campaign is still inside
+        # the contract. What must not happen is `investigate` handing
+        # out decisions.
         assert review['kind'] in ('audit', 'investigate'), review
         if review['kind'] == 'investigate':
             # Decisions live in CHANGES.tsv (the report prose is for

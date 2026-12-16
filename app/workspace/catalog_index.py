@@ -25,6 +25,7 @@ from app.workspace.catalog_validation import (
     CatalogRow,
     _l2_files,
     _store_files,
+    assemble_store_catalog,
     is_near_empty,
     parse_catalog,
 )
@@ -105,7 +106,7 @@ def reconcile(root: Path, slug: str | None) -> tuple[list[str], list[str]]:
     missing, dangling = drift(root, slug)
     if not missing and not dangling:
         return [], []
-    own, upper = expected_rows(root, slug)
+    _, upper = expected_rows(root, slug)
     by_path = {r.path: r for r in upper}
     kept = [r for r in rows if r.path not in set(dangling)]
     for path in missing:
@@ -123,9 +124,18 @@ def reconcile(root: Path, slug: str | None) -> tuple[list[str], list[str]]:
         (i for i, ln in enumerate(lines) if ln.lstrip().startswith('|')),
         len(lines),
     )
-    catalog.write_text(
-        ''.join(lines[:first]) + _HEADER + body, encoding='utf-8'
-    )
+    content = ''.join(lines[:first]) + _HEADER + body
+    if slug is not None:
+        # A store catalog's shape is the ASSEMBLY's contract (the L2
+        # rows verbatim in front, then the store's own rows), so the
+        # reconciled table goes through the same assembly a write
+        # does. Composed row-by-row here, a row the shared catalog
+        # gained after this store's catalog was written (observed: a
+        # reorg run appends a correction file mid-fanout) would land
+        # after the store's own rows, and every reader of "starts
+        # with the L2 rows" would break until the next full sync.
+        content = assemble_store_catalog(root, slug, content)
+    catalog.write_text(content, encoding='utf-8')
     return missing, dangling
 
 

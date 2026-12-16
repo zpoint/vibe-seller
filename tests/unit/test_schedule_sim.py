@@ -58,25 +58,15 @@ MEASURED: dict[str, tuple[int, int]] = {
     'test_d2_an_unbound_stores_ad_ask_uses_the_console': (35, 0),
     'test_e2_a_down_service_invents_nothing_and_keeps_the_yes': (36, 0),
     'test_full_pipeline_completes': (0, 4),
-    # The plan-B knowledge e2e (PR #419) — measured from LOCAL runs
-    # on the gateways of the providers the CI variable then named,
-    # not CI observations; the budget they produced was raised to
-    # 50 min by the owner on that evidence.
-    'test_first_catalog_sync_after_upgrade_tidies_without_losing_knowledge': (
-        195,
-        440,
-    ),
-    'test_promotion_moves_an_every_store_fact_and_the_next_night_is_quiet': (
-        201,
-        204,
-    ),
-    'test_one_sync_tidies_both_case_stores_to_the_design': (271, 171),
-    # The content-based tidy e2e — measured from LOCAL runs on the
-    # gateways of the providers the CI variable then named
-    # (161-202s / 285-701s).
-    'test_one_tidy_sorts_a_half_messy_install_by_what_each_passage_says': (
-        190,
-        330,
+    # The knowledge module after the e2e-speedup split: the tidy's
+    # judgement consolidated into ONE real-agent run (the mixed-notes
+    # e2e, measured on the GLM-5.3 Flash profile); the promotion,
+    # k-cases and cleanup runs moved to the mock-cli tier
+    # (test_knowledge_promotion_e2e.py — not in this dict: it skips
+    # wherever MOCK_CLI is unset).
+    'test_one_tidy_files_each_passage_by_what_it_says': (
+        336,
+        514,
     ),
     'test_llm_follows_instructions': (13, 0),
     'test_llm_responds': (0, 289),
@@ -90,14 +80,16 @@ MEASURED: dict[str, tuple[int, int]] = {
         201,
     ),
     'test_an_approved_change_is_applied_exactly': (142, 176),
-    # The summary scenarios (local side server, MiniMax): the two
-    # follow-up ones span two agent turns.
-    'test_a_missing_margin_is_assumed_and_said': (117, 179),
+    # The summary scenarios (local side server, GLM-5.3 Flash, the
+    # e2e-speedup rework): the threshold and margin ones start from a
+    # seeded previous audit instead of running one — single GLM
+    # observations, 4-way parallel local runs in the 14-18h peak.
+    'test_a_missing_margin_is_assumed_and_said': (383, 0),
     'test_a_user_set_threshold_moves_the_numbers_and_is_traceable': (
-        200,
-        432,
+        381,
+        0,
     ),
-    'test_a_margin_follow_up_lands_in_notes_and_recomputes': (169, 340),
+    'test_a_margin_follow_up_lands_in_notes_and_recomputes': (210, 0),
     'test_profile_switch_preserves_context_via_history_file': (197, 45),
     'test_profile_switch_retry': (0, 51),
     'test_question_answer_completes': (359, 178),
@@ -119,7 +111,6 @@ MEASURED: dict[str, tuple[int, int]] = {
 }
 
 RECORDED_MARKERS = {
-    'test_a_narrow_follow_up_reviews_only_what_was_asked',
     'test_reviewing_everything_looks_at_everything',
     'test_each_store_reads_its_ads_its_own_way',
     'test_create_then_extend',
@@ -127,14 +118,13 @@ RECORDED_MARKERS = {
     'test_llm_responds',
     'test_two_browser_tasks_both_complete',
     'test_question_answer_completes',
-    'test_an_audit_enumerates_every_campaign_and_changes_nothing',
     'test_an_approved_change_is_applied_exactly',
     'test_a_missing_margin_is_assumed_and_said',
     'test_a_user_set_threshold_moves_the_numbers_and_is_traceable',
     'test_a_margin_follow_up_lands_in_notes_and_recomputes',
     'test_task_installs_directory',
     'test_url_install_lists_as_imported',
-    'test_first_catalog_sync_after_upgrade_tidies_without_losing_knowledge',
+    'test_one_tidy_files_each_passage_by_what_it_says',
     'test_a4_a_console_budget_change_goes_over_the_api',
     'test_a5_enable_then_pause_leaves_the_state_as_it_was',
     'test_a6_a_console_create_goes_over_the_api',

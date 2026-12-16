@@ -37,9 +37,13 @@ pytestmark = [pytest.mark.e2e]
 WINDOW_KEY = 'CLAUDE_CODE_AUTO_COMPACT_WINDOW'
 #: Claude Code's floor: any smaller window is treated as this one.
 TEST_WINDOW = '100000'
-#: Three files of ~45K tokens each: well past the 80K compact line.
-FILES = 3
-LINES = 1500
+#: One file of ~100K tokens by the chars/4 floor (3400 lines × ~80
+#: chars): well past the 80K compact line on its own even at the
+#: lowest token estimate. One file instead of three cuts the read
+#: round trips from nine to four — what is under test is the
+#: compaction, not the file juggling.
+FILES = 1
+LINES = 3400
 SECRET = 'pineapple'
 _WORDS = (
     'alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo'
@@ -71,7 +75,12 @@ def _part(index: int) -> bytes:
 
 def _transcripts(task_id: str) -> list[Path]:
     home = Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home() / '.claude')
-    return sorted((home / 'projects').glob(f'*{task_id}*/*.jsonl'))
+    # Recursive: an agent may delegate the reading to a subagent, and
+    # the subagent's session then nests under <session>/subagents/ —
+    # the compaction happens in ITS context, still this task's chain
+    # (observed live: the reader subagent compacted 67.7K→18K while
+    # the parent never crossed the window).
+    return sorted((home / 'projects').glob(f'*{task_id}*/**/*.jsonl'))
 
 
 def _auto_compactions(task_id: str) -> list[dict]:
@@ -129,10 +138,10 @@ def test_long_task_auto_compacts_and_finishes(api_client, store, profile_id):
         json={
             'title': 'Read through the uploaded notes',
             'description': (
-                'I uploaded part1.txt, part2.txt and part3.txt. Read all'
-                ' three completely, 500 lines at a time, without skipping'
-                ' or searching. Then tell me the secret word on the'
-                ' MAGIC-LINE, and the last line of part3.txt.'
+                'I uploaded big-notes.txt. Read it completely, 1000'
+                ' lines at a time, without skipping or searching. Then'
+                ' tell me the secret word on the MAGIC-LINE, and the'
+                ' last line of the file.'
             ),
             'store_id': store['id'],
             'profile_id': profile_id,
@@ -145,7 +154,7 @@ def test_long_task_auto_compacts_and_finishes(api_client, store, profile_id):
         for i in range(1, FILES + 1):
             api_client.post(
                 f'{BASE_URL}/api/attachments/{task_id}',
-                files={'file': (f'part{i}.txt', _part(i), 'text/plain')},
+                files={'file': ('big-notes.txt', _part(i), 'text/plain')},
                 timeout=60,
             ).raise_for_status()
         api_client.post(
