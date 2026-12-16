@@ -75,7 +75,12 @@ def _part(index: int) -> bytes:
 
 def _transcripts(task_id: str) -> list[Path]:
     home = Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home() / '.claude')
-    return sorted((home / 'projects').glob(f'*{task_id}*/*.jsonl'))
+    # Recursive: an agent may delegate the reading to a subagent, and
+    # the subagent's session then nests under <session>/subagents/ —
+    # the compaction happens in ITS context, still this task's chain
+    # (observed live: the reader subagent compacted 67.7K→18K while
+    # the parent never crossed the window).
+    return sorted((home / 'projects').glob(f'*{task_id}*/**/*.jsonl'))
 
 
 def _auto_compactions(task_id: str) -> list[dict]:
