@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from app import bundle, system_proxy
+from app.ai import claude_backend_manager as mgr_mod
 import app.pip_update as pu
 from app.workspace import env_prepare
 
@@ -82,3 +83,31 @@ def _inert_env_prepare(monkeypatch):
     monkeypatch.setattr(inert, 'ensure_skill_ready', _ready_now)
     monkeypatch.setattr(env_prepare, 'env_prepare', inert)
     return inert
+
+
+class _NoRowSession:
+    """The session the launch guard opens in the launch-machinery
+    tests: every get misses, synchronously — a real aiosqlite engine
+    would add a worker-thread round-trip to every launch, and those
+    tests' settle loops (pure ``sleep(0)``) are calibrated to an
+    all-in-loop launch path. The guard's real DB behaviour is pinned
+    in the workflow tier (test_wf_stop_queued.py)."""
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_args):
+        return False
+
+    async def get(self, _model, _pk):
+        return None
+
+
+@pytest.fixture
+def launch_db(monkeypatch):
+    """``_launch`` re-reads the task row before spawning (a stop that
+    landed while the spawn waited has already written FAILED); the
+    launch-machinery tests have no task rows, so the read is answered
+    with "no such task"."""
+    monkeypatch.setattr(mgr_mod, 'async_session', _NoRowSession)
+    return _NoRowSession
