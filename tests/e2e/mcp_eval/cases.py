@@ -1085,7 +1085,7 @@ CASES: dict[str, Case] = {
     'C7': Case(
         'C7',
         '帮我把 widget-006 在 AE 站的广告开起来',
-        'F3',
+        'C7',
         'eval_plan',
         replies=[Reply('可以')],
         predicate=_c7,
