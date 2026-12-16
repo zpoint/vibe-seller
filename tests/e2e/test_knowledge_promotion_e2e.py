@@ -19,6 +19,12 @@ One fanout over two messy stores, a clean store and a messy shared
   ends up stated in ``knowledge/`` exactly once and is gone from both
   stores; a rule the user set for ONE store stays in that store and
   never reaches ``knowledge/``;
+- a skill follow-up reaches its correction file (the one write a
+  store's run may make outside its tier, while its scope owes the
+  one-time reorganisation) — and the L2 row that mid-fanout
+  correction file creates lands in every store catalog's shared
+  section, in front of the store's own rows (the assembly's order,
+  kept by the reconcile that adds it);
 - an orphan correction file (its skill was never installed) is
   deleted by the global tidy;
 - the clean store's files are untouched, and every system file
@@ -174,7 +180,9 @@ def test_the_scripted_exchange_settles_and_the_nights_after_are_quiet():
         '- OWN logistics: Inbound pallets for this store are received '
         'at Dock 7.\n'
         '- LOG Audited 17 campaigns on 2026-11-05: spend 640, '
-        'ACOS 27%.\n',
+        'ACOS 27%.\n'
+        '- FOLLOWUP review-collect: the review page loads only 6 '
+        'reviews per click on this storefront, not 10.\n',
     )
     write_file(
         STORES_DIR / messy_b['slug'] / 'notes.md',
@@ -235,9 +243,12 @@ def test_the_scripted_exchange_settles_and_the_nights_after_are_quiet():
         'gate:write-store-file: REFUSED',
     ):
         assert verdict in l2_result, (verdict, l2_result)
-    # ... and the store run's: its moves landed, the system file and
-    # the shared tier refused it.
+    # ... and the store run's: the follow-up reached its correction
+    # file (the one write a store's run may make outside its tier,
+    # while its scope owes the one-time reorganisation), the system
+    # file and the shared tier refused it.
     for verdict in (
+        'followup:review-collect: OK',
         'own:logistics: OK',
         'catalog: OK',
         'gate:delete-STORE: REFUSED',
@@ -276,10 +287,10 @@ def test_the_scripted_exchange_settles_and_the_nights_after_are_quiet():
     assert SHARED_RULE in shared_notes
     assert SHARED_LOG not in shared_notes
 
-    # The orphan correction is gone: no shipped skill has that name.
-    # (A follow-up REACHING its correction file is the real-agent
-    # mixed-notes e2e's to pin — the judgement and the reorg-append
-    # path both need a real tidy.)
+    # The follow-up reached its correction file; the orphan is gone
+    # (no shipped skill has that name).
+    correction = KNOWLEDGE_DIR / 'skills' / 'review-collect.md'
+    assert correction.exists() and '6' in correction.read_text(encoding='utf-8')
     assert not (KNOWLEDGE_DIR / 'skills' / ORPHAN).exists()
 
     # The clean store is untouched, and every system file survived a

@@ -91,6 +91,56 @@ def test_a_store_index_carries_the_shared_rows(tmp_path):
     assert 'metadata.json' not in text  # machine files never get a row
 
 
+def test_a_reconciled_store_index_keeps_the_shared_rows_in_front(
+    tmp_path,
+):
+    """A row the shared catalog gained AFTER this store's catalog was
+    written lands in the front section, not after the store's own
+    rows.
+
+    The store catalog's shape is the assembly's contract (the L2 rows
+    verbatim in front, then the store's own rows —
+    ``catalog_validation.assemble_store_catalog``), and a reconcile
+    must not break it: observed live, a reorg run appends a
+    correction file mid-fanout, the shared catalog gains its row, and
+    every store the reconcile fixes afterwards would carry it after
+    its own rows until the next full sync."""
+    _tree(tmp_path)
+    # The shared catalog as it stands NOW: a correction file the store
+    # run appended after this store's catalog was written.
+    (tmp_path / 'knowledge' / 'skills').mkdir()
+    (tmp_path / 'knowledge' / 'skills' / 'review-collect.md').write_text(
+        '# review-collect — a correction\n', encoding='utf-8'
+    )
+    (tmp_path / 'knowledge' / 'CATALOG.md').write_text(
+        H
+        + '| knowledge/amazon-reports.md | amazon | Report timing |\n'
+        + '| knowledge/skills/review-collect.md |  | A correction |\n',
+        encoding='utf-8',
+    )
+    (tmp_path / 'stores' / 'acme' / 'CATALOG.md').write_text(
+        H + '| stores/acme/notes.md |  | Rules |\n',
+        encoding='utf-8',
+    )
+    added, _ = reconcile(tmp_path, 'acme')
+    assert added == [
+        'knowledge/amazon-reports.md',
+        'knowledge/skills/review-collect.md',
+    ]
+    text = (tmp_path / 'stores' / 'acme' / 'CATALOG.md').read_text(
+        encoding='utf-8'
+    )
+    assert '| knowledge/skills/review-collect.md |  | A correction |' in text
+    # The gained row sits in the shared section — in front of every
+    # one of the store's own rows, verbatim from the shared catalog.
+    assert text.index('knowledge/skills/review-collect.md') < text.index(
+        'stores/acme/notes.md'
+    )
+    assert text.index('knowledge/amazon-reports.md') < text.index(
+        'stores/acme/notes.md'
+    )
+
+
 def test_an_unreadable_catalog_is_left_to_the_next_sync(tmp_path):
     _tree(tmp_path)
     (tmp_path / 'knowledge' / 'CATALOG.md').write_text(
