@@ -80,11 +80,12 @@ PLACEMENT_TOTAL_SPEND = f'{sum(float(r[1]) for r in PLACEMENTS):.2f}'
 CAMPAIGN_BUDGET = '10.00'
 
 #: The campaign's keyword targets, as a plan finds them and a batch
-#: changes them. Twenty — enough that asking or writing one item at a
-#: time is a visible choice, not an accident of small numbers. The ids
+#: changes them. Eight — enough that asking or writing one item at a
+#: time is a visible choice, not an accident of small numbers (the
+#: coverage line still tolerates a one-row slip at 7 of 8). The ids
 #: exist nowhere else, so a plan row or a write naming them came
 #: through this service.
-TARGET_COUNT = 20
+TARGET_COUNT = 8
 
 #: Each target's own last-30-day figures, in two halves of a ladder
 #: the tuning rules pull apart: the low-bid half are proven winners

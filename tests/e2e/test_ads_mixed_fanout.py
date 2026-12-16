@@ -449,9 +449,11 @@ class TestMixedFanout:
         earlier test's bundle may still sit in the shared tree, which is
         exactly the case where leaving it to the shared copy would lie."""
         ts = int(time.time())
-        stores = [
-            create_store(api_client, f'e2e-console-{ts}{n}') for n in 'ab'
-        ]
+        # One store: the intent (no store authorized → planner keeps
+        # the API skill out, the child works the console) is fully
+        # expressed by a single child; a second unbound store proved
+        # the same fact twice.
+        stores = [create_store(api_client, f'e2e-console-{ts}')]
         schedule_id = None
         try:
             # The sync establishes the service with no store authorized.
