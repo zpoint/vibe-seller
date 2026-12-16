@@ -18,6 +18,7 @@ from app.channels.email_discovery import (
     discover_smtp,
 )
 from app.database import get_db
+from app.email.imap import open_mailbox, select_readonly
 from app.email.info import mailbox_info, resolve_store
 from app.email.sender import SendNotAllowedError, send_email
 from app.models.email_account import EmailAccount
@@ -106,17 +107,22 @@ async def test_connection(
     data: _TestConnectionRequest,
     _user: User = Depends(get_current_user),
 ):
-    """Test IMAP connection with raw credentials (before saving)."""
+    """Test IMAP connection with raw credentials (before saving).
+
+    LOGIN is not enough: the mailbox must also open its INBOX — a
+    server that logs in but refuses folders (NetEase's ``Unsafe
+    Login`` without RFC 2971 ID) is a connection the user cannot use.
+    """
 
     def _test_sync():
         try:
-            if data.use_ssl:
-                mail = imaplib.IMAP4_SSL(data.imap_host, data.imap_port)
-            else:
-                mail = imaplib.IMAP4(data.imap_host, data.imap_port)
-            mail.login(data.email, data.password)
-            mail.logout()
-            return {'ok': True, 'message': 'Connection successful'}
+            mail = open_mailbox(
+                data.imap_host,
+                data.imap_port,
+                data.email,
+                data.password,
+                use_ssl=data.use_ssl,
+            )
         except imaplib.IMAP4.error as e:
             return {
                 'ok': False,
@@ -127,6 +133,19 @@ async def test_connection(
                 'ok': False,
                 'message': f'Connection failed: {e}',
             }
+        try:
+            select_readonly(mail, 'INBOX')
+        except imaplib.IMAP4.error as e:
+            return {
+                'ok': False,
+                'message': f'IMAP refused to open INBOX: {e}',
+            }
+        finally:
+            try:
+                mail.logout()
+            except Exception:
+                pass
+        return {'ok': True, 'message': 'Connection successful'}
 
     return await asyncio.to_thread(_test_sync)
 

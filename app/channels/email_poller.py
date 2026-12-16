@@ -27,6 +27,12 @@ from app.email.db import (
     store_emails,
     update_sync_state,
 )
+from app.email.imap import (
+    IMAPRefusedError,
+    open_mailbox,
+    response_detail,
+    select_readonly,
+)
 from app.models.email_account import EmailAccount
 
 logger = logging.getLogger(__name__)
@@ -84,13 +90,14 @@ def _sync_account(account: EmailAccount, password: str) -> int:
     Raises on connection/auth/sync errors — callers are
     responsible for catching and handling.
     """
-    if account.use_ssl:
-        mail = imaplib.IMAP4_SSL(account.imap_host, account.imap_port)
-    else:
-        mail = imaplib.IMAP4(account.imap_host, account.imap_port)
+    mail = open_mailbox(
+        account.imap_host,
+        account.imap_port,
+        account.email,
+        password,
+        use_ssl=account.use_ssl,
+    )
     try:
-        mail.login(account.email, password)
-
         # Sync INBOX
         total_new = _sync_folder(mail, account, password, 'INBOX')
 
@@ -204,17 +211,42 @@ def _sync_folder(
 
     seen_ids: set[str] = set(state.get('seen_message_ids', []))
 
+    # A mailbox whose INBOX the server refuses is a sync error, never
+    # "0 new mails" (NetEase refuses EXAMINE with "Unsafe Login" until
+    # the client sends ID): the server's own text flows to sync_error,
+    # the agent and the log. A refused Sent folder is only logged and
+    # skipped — INBOX is what the mailbox is for.
     try:
-        status, _count = mail.select(folder, readonly=True)
-        if status != 'OK':
-            return 0
-    except imaplib.IMAP4.error:
-        logger.debug('Cannot select folder %s', folder)
+        select_readonly(mail, folder)
+    except IMAPRefusedError as exc:
+        if folder == 'INBOX':
+            raise
+        logger.warning(
+            'Cannot select folder %s of %s: %s',
+            folder,
+            account.email,
+            exc,
+        )
         return 0
 
     date_str = since_date.strftime('%d-%b-%Y')
-    status, data = mail.search(None, f'(SINCE {date_str})')
+    try:
+        status, data = mail.search(None, f'(SINCE {date_str})')
+    except imaplib.IMAP4.error as exc:
+        status, data = 'NO', [str(exc).encode()]
     if status != 'OK':
+        message = (
+            f'the server refused to search {folder}: '
+            f'{response_detail(data) or status}'
+        )
+        if folder == 'INBOX':
+            raise IMAPRefusedError(message)
+        logger.warning(
+            'Cannot search folder %s of %s: %s',
+            folder,
+            account.email,
+            message,
+        )
         return 0
 
     msg_nums = data[0].split() if data[0] else []

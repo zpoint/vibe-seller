@@ -832,19 +832,19 @@ class TestManageEmailAccount:
     async def test_test_connection_with_raw_credentials(
         self, admin_client, monkeypatch
     ):
-        class _FakeIMAP:
-            def __init__(self, host, port):
-                assert host == 'imap.acme.example'
+        def fake_open_mailbox(host, port, email, password, *, use_ssl=True):
+            assert host == 'imap.acme.example'
+            assert password == 'mail-pass-1234'
+            return SimpleNamespace(
+                select=lambda folder, readonly=True: ('OK', [b'1']),
+                logout=lambda: ('BYE', []),
+            )
 
-            def login(self, user, password):
-                assert password == 'mail-pass-1234'
-
-            def logout(self):
-                pass
-
+        # The route opens IMAP through app.email.imap.open_mailbox —
+        # the one opener — so that is the seam to fake.
         monkeypatch.setattr(
-            'app.routers.email_accounts.imaplib',
-            SimpleNamespace(IMAP4_SSL=_FakeIMAP, IMAP4=_FakeIMAP),
+            'app.routers.email_accounts.open_mailbox',
+            fake_open_mailbox,
         )
         data, _ = await call_tool(
             admin_client,
