@@ -955,16 +955,54 @@ which starts the server — when one was running before
 (`AppWasRunning`). The installer does stop running tasks; the tray's
 update dialog is the place it is started from.
 
-### In-app auto-update (background download, click to apply)
+### In-app auto-update (two paths: pip applies when idle, installer on a click)
 
 `app/auto_update.py` owns one state machine —
 `idle → downloading → ready → restarting`, or `error(message)` — and
-the lifespan starts its loop next to `upgrade_restart.watch`: first
-check ~60 s after boot, then every 6 h. It reuses the existing check
-and channel rules (`app/release_channel.py`) — a stable install is
-never offered a nightly. The whole feature is a *fetcher*,
-not an installer: it only ever stages bytes; applying happens when an
-admin clicks "重启并更新" in the UI.
+the lifespan starts its loops next to `upgrade_restart.watch`: the
+check loop runs ~60 s after boot, then every 6 h, and the idle loop
+looks once a minute. It reuses the existing check and channel rules
+(`app/release_channel.py`) — a stable install is never offered a
+nightly. `ready` means one of two things, and the `path` field says
+which:
+
+- **`pip`** — the release changes only the Python package. uv installs
+  it over the existing venv from the warm cache, so nobody is asked:
+  the update applies by itself the first time the server is idle
+  (`app/update_idle.py`). Only a busy machine that has had no idle
+  moment for 24 h gets its admin asked (`popup_due`).
+- **`installer`** — the release changes the bundled runtime (Python,
+  Git, uv, Claude Code CLI, Chromium) or the install cannot prove
+  otherwise. The ~700 MB installer is staged in the background and the
+  admin clicks "重启并更新"; its popup is due as soon as it is `ready`.
+
+Which path applies is a fingerprint, never a version number: the
+installer embeds what it bundled as `{app}\bundle.json`, the release
+publishes the same document as a `bundle.json` asset, and equal
+fingerprints mean the new wheels are the whole update
+(`app/bundle.py`). Anything unknown — no asset, no installed bundle, a
+failed fetch — is the installer path. macOS/Linux have no installer to
+fingerprint, so they always take the pip path. On Windows the pip path
+is only offered when `uv pip install --offline --dry-run` succeeds
+against the real venv (`pip_update.offline_apply_proven`); if it
+fails, the cycle stages the installer instead.
+
+**Idle** (`update_idle.evaluate`) means no live task agent, no task in
+PENDING / QUEUED / DESIGNING / PLANNED / RUNNING / WAITING, and no
+user schedule due in the next 10 minutes (the system catalog sync does
+not count). The tick pauses dispatch before it reads the live-agent
+count, so nothing can start between the check and the restart, and it
+never interrupts a task. The ready clock lives in
+`<VIBE_HOME>/updates/update-ready.json`, so an unrelated restart does
+not reset the 24 h.
+
+**A release an apply put back is never auto-applied again**
+(`app/update_refusal.py`): a pip apply whose `last.json` status is
+`rolled_back` or `failed` writes
+`<VIBE_HOME>/updates/apply-blocked.json`. While that version is on
+offer, `auto_apply` is false, the idle tick refuses it and `popup_due`
+is true so the admin is told. A newer release clears the record; an
+older one never does. A click can still apply the refused release.
 
 - **Support is install-shaped** (`supported()`): native Windows only
   from the installer bundle (`unins000.exe` beside the venv —
@@ -984,19 +1022,27 @@ admin clicks "重启并更新" in the UI.
   newer verified stage `ready` without touching the network and the
   tray's 检查更新 reuses it instead of downloading again. Only the
   newest version dir is kept.
-- **macOS/Linux prefetch**: `uv tool run --from
-  vibe-seller==<v> --python sys.executable vibe-seller --version`
-  resolves + caches the target's wheels **without touching the
-  installed tool** (exact pins admit pre-releases, so nightlies need
-  no `--prerelease allow` — same rule as `app/cli.py`). Progress is
+- **Pip prefetch**: `uv tool run --from vibe-seller==<v> --python
+  <base interpreter> vibe-seller --version` resolves + caches the
+  target's wheels **without touching the installed tool**. The
+  interpreter is `prefetch_python()` — the bundle's base Python on
+  Windows, a base interpreter outside the venv on macOS/Linux, never
+  the venv being updated — and the installed version is asserted
+  unchanged afterwards. Exact pins admit pre-releases, so nightlies
+  need no `--prerelease allow` (same rule as `app/cli.py`). On
+  macOS/Linux the prefetch also runs the target's `install-browser`
+  (best effort) and re-warms the running version's wheels so a
+  rollback can be offline (`keep_rollback_warm`). Progress is
   indeterminate there; the proof of a warm cache is an offline rerun
   (`UV_OFFLINE=1`, `tests/releases/test_auto_update.sh` step 5).
 - **Every hop takes a network path that works** (`app/system_proxy.py`)
   and **the quickest package source** (`app/download_sources.py`):
   the version check and release notes (httpx, `update_check.release_client`),
-  the uv prefetch (`pip_update._run`), the apply (`uv_tool.run_from_index`,
-  also `vibe-seller upgrade`) and the Windows release check + installer
-  download (`system_proxy.urlopen`). Each asks first whether the
+  the uv prefetch (`pip_update._run`), the apply on macOS/Linux
+  (`vibe-seller upgrade --version <v>`, `uv_tool.run_from_index`; the
+  Windows pip apply is an offline uv command) and the Windows release
+  check + installer download (`system_proxy.urlopen`). Each asks first
+  whether the
   exported proxy, then the OS proxy, reaches the host; the first that
   does is used, none → direct. uv on its own never sees the OS proxy a
   CN user switches on, and every client used to die on a stale
@@ -1013,18 +1059,28 @@ admin clicks "重启并更新" in the UI.
   same role `VIBE_SELLER_RELEASES_URL` already plays for the Windows
   installer source.
 - **Apply** (`POST /api/system/update/restart`, admin, 409 unless
-  `ready`): Windows launches the staged installer detached
+  `ready` or while another apply holds the lock): the installer path
+  re-verifies the staged installer and launches it detached
   (`DETACHED_PROCESS` + `CREATE_NEW_PROCESS_GROUP`, trying
   `CREATE_BREAKAWAY_FROM_JOB` first so a CI job object can't take the
   installer down) with `/SILENT /SUPPRESSMSGBOXES /NORESTART` — a
   progress window, no wizard questions; the server must *not* stop
-  itself (that's `PrepareToInstall`'s job). macOS/Linux spawn the
-  real `vibe-seller upgrade` detached (`start_new_session=True`) and
-  a watcher polls `upgrade_restart.installed_version()` — the moment
-  the disk changes it calls `request_restart()` right away (no drain:
-  the admin already accepted interrupting running tasks, and the UI
-  warned first). A failed upgrade leaves the OLD version serving and
-  moves the state to `error`.
+  itself (that's `PrepareToInstall`'s job). Every pip apply (Windows
+  and macOS/Linux) hands the machine to a detached helper
+  (`app/pip_apply_helper.py`, launched by `app/apply_launch.py` from a
+  copy under `<VIBE_HOME>/updates/`, run by a Python outside the venv
+  and holding `apply.lock`): it records the current version, stops the
+  server first on Windows (where running files are locked), installs
+  the target (Windows: the exact offline `uv pip install` command the
+  check proved; macOS/Linux: `vibe-seller upgrade --version <v>`), and
+  waits for `/api/version` to report the target — giving the running
+  server 120 s on macOS/Linux to re-exec itself onto the new install
+  (`app/upgrade_restart.py`: drain, re-exec once no agent is live). If
+  the target never answers, the helper puts the old version back and
+  brings it up. Every exit writes `<VIBE_HOME>/updates/last.json`;
+  while the server is still alive, a watcher (`_watch_apply`) sees a
+  new record (a rollback, or a helper that gave up) and moves the
+  state to `error`.
 - **A download that fails sends the admin to the manual route**
   (`app/update_manual.py`). The cycle is unchanged — it retries six
   hours later — but the failure is now logged, written to
@@ -1049,15 +1105,18 @@ admin clicks "重启并更新" in the UI.
   section**, newest version first; a body outside the format becomes
   one highlight item carrying the whole body. `GET
   /api/system/update-check` returns them as `highlights` / `notes`.
-- Tests: unit/workflow (`test_auto_update.py`, `test_update_manual.py`,
-  `test_windows_update_staging.py`, `test_release_notes.py`,
-  `test_wf_update_restart.py`); the failure guide in a real browser
+- Tests: unit/workflow (`test_auto_update.py`, `test_update_idle.py`,
+  `test_update_refusal.py`, `test_update_manual.py`,
+  `test_bundle_fingerprint.py`, `test_pip_apply_helper.py`,
+  `test_pip_update.py`, `test_windows_update_staging.py`,
+  `test_release_notes.py`, `test_wf_update_restart.py`,
+  `test_wf_update_network.py`); the failure guide in a real browser
   (`tests/e2e/test_update_failure_ui.py`, e2e-mock-cli job — the
   server's own update answers with the install fields twisted); real
   end-to-end on Linux/macOS
   (`tests/releases/test_auto_update.sh`, wired into
-  `cli-upgrade.yml`) and on the Windows host (auto-update gate in
-  `windows-installer.yml`).
+  `cli-upgrade.yml` and `pip-upgrade-gate.yml`) and on the Windows
+  host (auto-update gate in `windows-installer.yml`).
 
 ### Native Windows installer
 
