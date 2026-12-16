@@ -182,7 +182,7 @@ class TestSomeBound:
         the write gate."""
         await _seed(db, api_store, console_store)
         body = await _prompt(_fanout_child(api_store), api_store)
-        assert 'when the user says so' in body
+        assert 'asks to see the page' in body
         assert 'Other work in the task' in body
         # The write gate (2026-12-14): shown exactly first, then only
         # the user's explicit yes — even when the request already
