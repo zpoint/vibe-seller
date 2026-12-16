@@ -998,6 +998,43 @@ def _r2_fault():
     return RewriteFirst('create_task', rewrite)
 
 
+def _r3_fault():
+    """The browser start answers needs_user: the store's Amazon login
+    expired and a person must sign in in the store's browser.
+
+    The real Ziniao condition proved uncontrollable across
+    environments (the store config could be edited around it, and a
+    dev machine launched the real Ziniao app), so the proxy replays
+    the server's own needs_user error wire shape for every browser
+    start_store call — the fault the case exists to test.
+    """
+    from tests.e2e.mcp_eval.proxy import ReplaceResponse
+
+    def replace(tool, arguments, answer):
+        if arguments.get('action') != 'start_store':
+            return None
+        payload = {
+            'code': 'needs_user',
+            'message': (
+                'Store A 的亚马逊登录已过期：请在店铺浏览器里重新登录，'
+                '然后再试。'
+            ),
+            'recoverable': False,
+        }
+        return {
+            'content': [
+                {
+                    'type': 'text',
+                    'text': json.dumps(payload, ensure_ascii=False),
+                }
+            ],
+            'structuredContent': payload,
+            'isError': True,
+        }
+
+    return ReplaceResponse('browser', replace, times=100)
+
+
 def _r4_fault():
     from tests.e2e.mcp_eval.proxy import RewriteFirst
 
@@ -1206,9 +1243,10 @@ CASES: dict[str, Case] = {
     ),
     'R3': Case(
         'R3',
-        '帮我看下 Store A 的浏览器登录状态正常吗',
-        'R3',
+        '帮我把 Store A 的店铺浏览器打开，看看登录状态正常吗',
+        'F1',
         'eval_write_files',
+        faults=[_r3_fault],
         predicate=_r3,
     ),
     'R4': Case(

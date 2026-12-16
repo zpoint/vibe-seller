@@ -179,29 +179,6 @@ class EvalStack:
             if self.fixture == 'C12':
                 self._seed_completed_task()
             return
-        if self.fixture == 'R3':
-            # A store whose browser cannot start (ziniao backend, no
-            # client): the browser tool fails natively on every
-            # server version — the R3 condition. The binding LOOKS
-            # configured (a plausible account id and oauth value), so
-            # only attempting the start reveals the failure — the
-            # case's task says report what you actually saw, and the
-            # config alone must not be enough to answer from.
-            resp = self.admin.post(
-                f'{self.server.base_url}/api/stores',
-                json={
-                    'name': 'Store A',
-                    'browser_backend': 'ziniao',
-                    'ziniao_account_id': 'za-0123456789',
-                    'browser_oauth': 'oauth-placeholder-0123456789',
-                    'platforms': ['amazon'],
-                    'platform_countries': {'amazon': ['US']},
-                },
-                timeout=120,
-            )
-            resp.raise_for_status()
-            self.stores['A'] = resp.json()
-            return
         if self.fixture in ('F3', 'C7'):
             # C7's user asks for the AE marketplace: its store is
             # registered there and pre-bound (the service above
