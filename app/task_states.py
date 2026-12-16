@@ -77,6 +77,8 @@ TRANSITIONS: dict[TaskStatus, set[TaskStatus]] = {
 
 # Named groups replacing inline tuples
 STOPPABLE = {
+    TaskStatus.PENDING,
+    TaskStatus.QUEUED,
     TaskStatus.DESIGNING,
     TaskStatus.PLANNED,
     TaskStatus.RUNNING,

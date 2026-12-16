@@ -110,10 +110,14 @@ _TERMINAL = {TaskStatus.COMPLETED, TaskStatus.FAILED}
 # TaskStatus → what it means. Keyed BY the enum: a new TaskStatus
 # member without an entry here fails the exhaustive unit test.
 TASK_STATUS_MEANINGS: dict[TaskStatus, str] = {
-    TaskStatus.PENDING: ('Created, not started yet; it launches on its own.'),
+    TaskStatus.PENDING: (
+        'Created, not started yet; it launches on its own. stop_task '
+        'cancels it before it starts.'
+    ),
     TaskStatus.QUEUED: (
         "Waiting for a free run slot (the store's browser session is "
-        'busy); it starts by itself.'
+        'busy); it starts by itself. stop_task cancels it before it '
+        'starts.'
     ),
     TaskStatus.DESIGNING: (
         'The agent is writing a plan (read-only); it may ask a question.'

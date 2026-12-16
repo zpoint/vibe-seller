@@ -514,7 +514,13 @@ async def stop_agent(
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ):
-    """Stop a running AI agent and update task status."""
+    """Stop a task: the running agent, or a queued one before it starts.
+
+    A queued/pending stop marks the task FAILED ('Stopped by user') and
+    removes it from the queue — nothing would otherwise catch it: the
+    launcher's entry guard only refuses non-PENDING/QUEUED statuses, and
+    the queue entry itself launches whatever still reads QUEUED. A task
+    already terminal gets the best-effort agent stop only."""
     task = await db.get(Task, task_id)
     if not task:
         raise HTTPException(status_code=404, detail='Task not found')
@@ -522,6 +528,12 @@ async def stop_agent(
         # Best-effort stop even if task is already terminal
         await agent_manager.stop(task_id)
         return {'ok': True, 'task_id': task_id, 'status': task.status}
+
+    if task.status in (TaskStatus.PENDING, TaskStatus.QUEUED):
+        # Remove it from the queue too: the FAILED commit below is what
+        # the launcher's guard reads, but a stale queue entry would
+        # still dispatch (and clean up) — better to not dispatch at all.
+        await task_queue_scheduler.cancel(task_id, task.store_id)
 
     # One writer for every external stop (see
     # task_finalize.stop_as_failed): the FAILED commit happens before

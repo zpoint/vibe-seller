@@ -84,6 +84,17 @@ async def execute_planned_task(task_id: str, store: Store | None):
     (native plan mode). If the session died, starts a new execute
     session. Either way, the agent session is held during execution.
     """
+    # The queue dispatches by plan presence; a task stopped while
+    # QUEUED reads FAILED here, and nothing later in this pipeline
+    # re-reads the status — refuse before any session is spawned.
+    async with async_session() as db_guard:
+        guard_task = await db_guard.get(Task, task_id)
+        if not guard_task or guard_task.status not in (
+            TaskStatus.PLANNED,
+            TaskStatus.DESIGNING,
+            TaskStatus.QUEUED,
+        ):
+            return
     reset_ledger(task_id)  # new turn — see reset_ledger
     try:
         # Write browser config (needed for retry — server may have
@@ -418,6 +429,15 @@ async def execute_woken_task(task_id: str, store: Store | None):
         async with async_session() as db:
             task = await db.get(Task, task_id)
             if not task:
+                return
+            # A task stopped after its wake was queued reads FAILED
+            # here; the resume below spawns unconditionally, so this
+            # is the stop's only catch on the woken path.
+            if task.status not in (
+                TaskStatus.WAITING,
+                TaskStatus.QUEUED,
+                TaskStatus.RUNNING,
+            ):
                 return
             condition = json.loads(task.wait_condition or '{}')
             trigger_data = condition.get('trigger_data')
