@@ -11,19 +11,19 @@ import {
 } from '../taskStates'
 
 describe('getUI', () => {
-  it('pending: inactive, no actions', () => {
+  it('pending: inactive, stoppable (a stop cancels before it starts)', () => {
     const ui = getUI('pending')
     expect(ui.isActive).toBe(false)
-    expect(ui.canStopHeader).toBe(false)
+    expect(ui.canStopHeader).toBe(true)
     expect(ui.canSendMessage).toBe(false)
     expect(ui.canRetry).toBe(false)
     expect(ui.showModeToggle).toBe(true)
   })
 
-  it('queued: inactive, no actions', () => {
+  it('queued: inactive, stoppable (a stop cancels before it starts)', () => {
     const ui = getUI('queued')
     expect(ui.isActive).toBe(false)
-    expect(ui.canStopHeader).toBe(false)
+    expect(ui.canStopHeader).toBe(true)
     expect(ui.canSendMessage).toBe(false)
   })
 
@@ -199,7 +199,8 @@ describe('TASK_UI button matrix — exhaustive per status', () => {
     pending: {
       isExecutePhase: false,
       isActive: false,
-      canStopHeader: false,
+      // A stop cancels a pending task before it starts.
+      canStopHeader: true,
       canSendMessage: false,
       canRetry: false,
       showResult: false,
@@ -209,7 +210,8 @@ describe('TASK_UI button matrix — exhaustive per status', () => {
     queued: {
       isExecutePhase: false,
       isActive: false,
-      canStopHeader: false,
+      // A stop cancels a queued task before it starts.
+      canStopHeader: true,
       canSendMessage: false,
       canRetry: false,
       showResult: false,
@@ -298,13 +300,19 @@ describe('TASK_UI button matrix — exhaustive per status', () => {
     expect(getUI(status)[flag]).toBe(expected)
   })
 
-  it('canStopHeader ⊆ { active | waiting | planned }', () => {
-    // Only active / planned / waiting tasks should expose a
-    // header Stop button — everything else is terminal or
-    // pre-run.
+  it('canStopHeader ⊆ { not-started | active | waiting | planned }', () => {
+    // A stop also cancels a task that has not started yet
+    // (pending/queued) — everything else is terminal.
     for (const [status, row] of Object.entries(MATRIX)) {
       if (row.canStopHeader) {
-        expect(['designing', 'planned', 'running', 'waiting']).toContain(
+        expect([
+          'pending',
+          'queued',
+          'designing',
+          'planned',
+          'running',
+          'waiting',
+        ]).toContain(
           status,
         )
       }

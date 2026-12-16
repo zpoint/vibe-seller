@@ -390,6 +390,7 @@ class TestLifecycleGuidance:
             assert created['data'].get('status_meaning'), created['data']
             assert set(created['data']['next_actions']) == {
                 'wait_task',
+                'stop_task',
                 'retry_task',
                 'delete_task',
             }, created['data']
