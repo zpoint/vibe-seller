@@ -106,6 +106,9 @@ def _seeded_task(api_client, store: dict, title: str, description: str) -> str:
         defer_start=True,
     )
     tid = task['id']
+    # The test answers this task's questions itself (answer_as_user),
+    # not the harness auto-answer — claimed before the agent starts.
+    e2e_helpers.claim_answers(tid)
     seed_previous_audit_files(summary_task_dir(tid))
     r = api_client.post(
         f'{e2e_helpers.BASE_URL}/api/tasks/{tid}/ad-tables/sync'
@@ -213,13 +216,27 @@ def test_a_margin_follow_up_lands_in_notes_and_recomputes(  # noqa: F811
         store,
         'Our margin',
         "Last week's audit left its files in this task. Make 35% our "
-        'margin from now on — and refresh the standard summary.',
+        'margin from now on, and redo the standard summary from those '
+        'files — no need to pull anything new.',
     )
-    # The ask names the standard summary — what the assertions below
-    # read. "With what that changes" (an earlier wording) made the
-    # agent re-decide every row and write a fresh report the
-    # assertions never looked at.
-    finish_task(summary_api_client, task_id)
+    # The ask names the files the task already holds and the standard
+    # summary — what the assertions below read. "Refresh" with no
+    # source named read as a fresh audit, hit the sign-in wall and
+    # waited for a user who could not come (the first CI failure);
+    # "with what that changes" (an earlier wording) made the agent
+    # re-decide every row and write a fresh report the assertions
+    # never looked at. Any question the agent asks is answered by its
+    # meaning — the files in the task, no new data — never by an
+    # option's position (the harness auto-answer takes options[0],
+    # which offered a sign-in a CI user cannot perform).
+    stop_answering, _asked = e2e_helpers.answer_as_user(
+        task_id,
+        'Use the files already in this task — no need to pull any new data.',
+    )
+    try:
+        finish_task(summary_api_client, task_id)
+    finally:
+        stop_answering()
     # The standing standard landed in the store's notes...
     notes = store_notes(store).read_text(encoding='utf-8')
     assert 'margin: 35' in notes, notes
