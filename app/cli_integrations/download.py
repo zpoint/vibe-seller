@@ -19,9 +19,11 @@ import hashlib
 import http.client
 import io
 import json
+import os
 import posixpath
 import tarfile
 import urllib.error
+from urllib.parse import urlsplit
 import urllib.request
 import zipfile
 
@@ -32,6 +34,31 @@ MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
 MAX_JSON_BYTES = 8 * 1024 * 1024
 _CHUNK = 1024 * 1024
 _UA = 'vibe-seller-cli-integrations'
+
+#: Explicit test-environment switch: the base URL every release,
+#: registry and archive download resolves under (its original host
+#: stays as the first path segment). Unset in production — the vendor
+#: hosts stand; an e2e serving a fake upstream on loopback sets it.
+UPSTREAM_BASE_ENV = 'VIBE_CLI_UPSTREAM_URL'
+
+
+def upstream_base() -> str | None:
+    """The ``UPSTREAM_BASE_ENV`` override, or None when unset."""
+    base = os.environ.get(UPSTREAM_BASE_ENV, '').strip().rstrip('/')
+    return base or None
+
+
+def resolve_upstream(url: str) -> str:
+    """*url* under the upstream override, or unchanged without one."""
+    base = upstream_base()
+    if base is None or not url.startswith(('http://', 'https://')):
+        return url
+    if url.startswith(base + '/'):
+        return url
+    parts = urlsplit(url)
+    query = f'?{parts.query}' if parts.query else ''
+    return f'{base}/{parts.netloc}{parts.path}{query}'
+
 
 # GitHub's release-asset CDN answers 618 "jwt:expired" when the
 # short-lived signed URL a redirect handed out has expired — its cache
@@ -77,7 +104,7 @@ def fetch(
     the same url is asked again, bounded, before the next candidate.
     """
     errors: list[str] = []
-    for url in urls:
+    for url in (resolve_upstream(u) for u in urls):
         for attempt in range(1, SIGNED_URL_ATTEMPTS + 1):
             req = urllib.request.Request(url, headers={'User-Agent': _UA})
             try:
@@ -130,6 +157,9 @@ def npm_registries() -> list[str]:
     the quicker of npmjs and npmmirror), then every other one as a
     fallback. Blocking (it may time the registries): callers already
     run in a thread. The checksum, not the host, is what is trusted."""
+    base = upstream_base()
+    if base is not None:
+        return [f'{base}/{urlsplit(NPMJS).netloc}']
     first = [r.rstrip('/') for r in download_sources.npm_registries()]
     return list(dict.fromkeys([*first, NPMJS, NPMMIRROR]))
 

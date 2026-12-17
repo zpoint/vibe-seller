@@ -1,15 +1,17 @@
 """E2E: workplace CLIs (WeCom / Feishu / DingTalk) on a real server.
 
-Three legs, from cheapest to the one that needs a person:
+The CLIs the tests install are stand-ins from this test's local fake
+upstream (``fake_cli_upstream.py``, installed through the real
+integration path — the real release download is covered by
+``tests/integration/test_cli_integrations_real.py``). Three legs, from
+cheapest to the one that needs a person:
 
-* ``test_connect_installs_the_real_cli`` — the API the page calls
-  downloads the REAL official CLI for this OS into the server's home and
-  reports it installed but not signed in. No model.
-* ``test_login_starts_and_cancels_cleanly`` — through the API, each real
+* ``test_login_starts_and_cancels_cleanly`` — through the API, each
   sign-in starts and a cancel ends it promptly with no CLI process left
-  (on Windows too: the installer job runs this module). No model.
+  (on Windows too: the installer job runs this module against the real
+  builds). No model.
 * ``test_ui_connect_starts_each_sign_in`` — Settings → Integrations →
-  Connect, in a real browser: each platform's real sign-in starts and
+  Connect, in a real browser: each platform's sign-in starts and
   the page shows what the person must do (WeCom: QR + scan link; Feishu:
   the app-setup link, step 1/2; DingTalk: a link + code), then Cancel.
   Nothing is approved. No model.
@@ -41,7 +43,7 @@ import pytest
 
 from app.cli_integrations import manager, paths, skills
 from app.cli_integrations.registry import INTEGRATIONS
-from tests.e2e import e2e_helpers
+from tests.e2e import e2e_helpers, fake_cli_upstream
 from tests.e2e.own_server import owned_agent_stack
 
 pytestmark = [pytest.mark.e2e]
@@ -66,9 +68,22 @@ def own_stack():
         HOME = Path(os.environ['VIBE_HOME'])
         yield None
         return
-    with owned_agent_stack() as server:
-        HOME = server.home
-        yield server
+    upstream = fake_cli_upstream.serve()
+    previous = os.environ.get('VIBE_CLI_UPSTREAM_URL')
+    os.environ['VIBE_CLI_UPSTREAM_URL'] = upstream.base
+    try:
+        with owned_agent_stack(
+            env={'VIBE_CLI_UPSTREAM_URL': upstream.base}
+        ) as server:
+            HOME = server.home
+            yield server
+    finally:
+        if previous is None:
+            os.environ.pop('VIBE_CLI_UPSTREAM_URL', None)
+        else:
+            os.environ['VIBE_CLI_UPSTREAM_URL'] = previous
+        upstream.shutdown()
+        upstream.server_close()
 
 
 def _base() -> str:
@@ -90,28 +105,22 @@ def _ensure_installed(client, key: str) -> dict:
     return _cards(client)[key]
 
 
-@pytest.mark.parametrize('key', KEYS)
-def test_connect_installs_the_real_cli(api_client, key):
-    r = api_client.post(f'{_base()}/{key}/install', timeout=600)
-    assert r.status_code == 200, r.text
-    version = r.json()['version']
-    card = _cards(api_client)[key]
-    assert card['installed'] and card['version'] == version
-    assert card['auth'] is not None and card['auth']['usable'] is False
-    assert card['enabled'] is False
-    exe = paths.binary_path(key, INTEGRATIONS[key].binary, HOME)
-    assert exe is not None and exe.is_file()
-    assert exe.parent.name == version
-
-
 def _cli_processes(binary: str) -> list[psutil.Process]:
     """Running processes of the managed *binary* under this HOME."""
     root = os.path.normcase(str(HOME / 'tools'))
     found = []
-    for p in psutil.process_iter(['exe']):
+    for p in psutil.process_iter(['exe', 'cmdline']):
         exe = os.path.normcase(p.info.get('exe') or '')
         if exe.startswith(root) and Path(exe).stem == binary:
             found.append(p)
+            continue
+        # A script stub (the e2e's fake CLIs) runs under an interpreter,
+        # so its own path is in argv, not ``exe``.
+        for arg in p.info.get('cmdline') or ():
+            path = os.path.normcase(arg)
+            if path.startswith(root) and Path(path).stem == binary:
+                found.append(p)
+                break
     return found
 
 
