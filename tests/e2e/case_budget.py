@@ -76,6 +76,19 @@ class Case:
         return list(seen)
 
 
+def budget_for(item) -> float:
+    """The per-case cap for pytest *item*: its ``case_budget`` marker's
+    seconds when it declares one (``@pytest.mark.case_budget(1200)``),
+    else the default 600 s. Only a case that says so gets another cap."""
+    getter = getattr(item, 'get_closest_marker', None)
+    if getter is None:
+        return E2E_CASE_BUDGET_S
+    marker = getter('case_budget')
+    if marker is None or not marker.args:
+        return E2E_CASE_BUDGET_S
+    return float(marker.args[0])
+
+
 def begin(nodeid: str, budget_s: float = E2E_CASE_BUDGET_S) -> Case:
     """Start the clock on one case (the autouse fixture)."""
     global _current
@@ -146,11 +159,19 @@ def exceeded() -> bool:
     return case is not None and case.remaining() <= 0
 
 
-def budget_failure(detail: str = '') -> E2EBudgetExceeded:
+def budget_failure(
+    detail: str = '', case: Case | None = None
+) -> E2EBudgetExceeded:
     """The loud per-case failure: the budget phrase, the case id, and
-    the task ids it created."""
-    with _lock:
-        case = _current
+    the task ids it created.
+
+    Pass *case* when the case was already closed (the fixture's
+    teardown checks the overrun after ``end()`` cleared ``_current``);
+    without one the running case is used. No case either way: the
+    generic message with nothing to attribute."""
+    if case is None:
+        with _lock:
+            case = _current
     if case is None:  # outside a case: nothing to attribute
         return E2EBudgetExceeded(
             'exceeded the 10-minute e2e budget (no case running)'

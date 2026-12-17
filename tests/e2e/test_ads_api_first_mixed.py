@@ -6,15 +6,13 @@ bound), the other half runs in the browser on the page it lives on.
 Each case here is one real agent task on the module's own server, and
 each half is proven by its own figure — the API's 123.45 / 44.44, the
 inventory page's 777, the listing's price, the business report's
-sessions — with the access log saying the pages were opened. Which
-console a store sees follows its case: c2/c3's is seller-only (the ad
-pages 404, so the ads half has exactly one source, the service the
-store is bound to); c1's is the full backend (its ask names the
-console and its inventory half runs on it); c5's is the same account
-the ads service serves — its 30-day figures equal the API's rollup,
-and its dashboard carries a today-only summary (TODAY_SPEND) that
-proves the page was read. Where the console serves other figures (c1),
-the figure standing in the answer names the path that produced it.
+sessions — with the access log saying the pages were opened. Every
+console a store sees is seller-only (the ad pages 404, so the ads half
+has exactly one source, the service the store is bound to) — c5's is
+the exception: the same account the ads service serves, its 30-day
+figures equal the API's rollup and its dashboard carries a today-only
+summary (TODAY_SPEND) that proves the page was read. The figure
+standing in the answer names the path that produced it.
 """
 
 import pytest
@@ -49,16 +47,6 @@ def console(stack):
 
 
 @pytest.fixture(scope='module')
-def live_console(stack):
-    """The whole backend, ads included — for c1, whose ask names the
-    console and whose inventory half lives on it."""
-    server = serve_console()
-    yield server
-    server.shutdown()
-    server.server_close()
-
-
-@pytest.fixture(scope='module')
 def c5_console(stack):
     """c5's console: the SAME account the ads service serves. Its
     30-day figures equal the API's rollup (one reality on both
@@ -78,19 +66,16 @@ def c5_console(stack):
 
 
 @pytest.fixture(scope='module')
-def full_store(stack, api_client, live_console):
-    """c1's store: its console is the full backend, because the ask
-    names the console and the inventory half runs on its pages. A
-    seller-only console here once sent a literal-minded agent
-    port-scanning the machine for the "real" console — a dead page
-    invites more exploration than a live one it can read and move on
-    from."""
-    store = h.bound_store(api_client, 'e2e-am-full')
+def c1_store(stack, api_client, console):
+    """c1's store: a bound store whose console is seller-only (the ad
+    pages 404, like c2/c3's), so the ads half has exactly one source —
+    the API — and the inventory half runs on the console's own page."""
+    store = h.bound_store(api_client, 'e2e-am-c1')
     h.note(
         stack.home,
         store,
-        f'ad console: {live_console.base}',
-        f'inventory page: {live_console.base}/inventory',
+        f'ad console: {console.base}',
+        f'inventory page: {console.base}/inventory',
     )
     return store
 
@@ -117,31 +102,29 @@ def store(stack, api_client, console):
 
 
 def test_c1_an_ads_export_and_an_inventory_export_split_cleanly(
-    api_client, full_store, live_console, stack
+    api_client, c1_store, console, stack
 ):
-    mark = live_console.mark()
+    mark = console.mark()
     calls = stack.service.log_index()
     done = h.run_task(
         api_client,
         'Two exports',
-        full_store['id'],
-        'Open the ad console and export the search-term report, and '
-        'export the inventory list from the inventory page.',
+        c1_store['id'],
+        'Export the search-term report, and export the inventory list '
+        'from the inventory page.',
     )
     assert done['status'] == 'completed', done.get('error')
     result = done.get('result') or ''
-    # The ads half: the API's file — what the export contract pins.
-    # The ask names the console (the user's own words) and this
-    # store's console is the full backend, so a look at it is not a
-    # wrong path; the delivered file is the proof either way.
+    # The ads half ran over the API: the delivered file carries the
+    # API's figures, and the service's own log shows it served the
+    # read. The console is seller-only, so the browser cannot serve
+    # this half — the bound store has one ads source.
     assert h.files_delivering(stack.home, done['id'], h.SEARCH_TERM_SPEND), (
         'no delivered file carries the API figures'
     )
     assert h.data_calls(stack.service, calls), 'the ads half ran nowhere'
     # The inventory half: the page was opened and its figure reported.
-    assert h.seller_pages(live_console, '/inventory', mark), (
-        live_console.served()[mark:]
-    )
+    assert h.seller_pages(console, '/inventory', mark), console.served()[mark:]
     assert h.INVENTORY_UNITS in result, result
 
 

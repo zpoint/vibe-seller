@@ -27,6 +27,17 @@ logger = logging.getLogger(__name__)
 class _PersistMixin:
     """Opening-prompt, session-id and deliverable persistence."""
 
+    def _owns_run(self, task) -> bool:
+        """Whether this session still owns *task*'s current run.
+
+        The backend binds a ``persist_guard`` at launch; a direct
+        session (unit tests) has none and owns its task. A superseded
+        run — retried, or replaced by a newer session — must never
+        write session_id / result over the fresh run's state.
+        """
+        guard = getattr(self, 'persist_guard', None)
+        return guard is None or bool(guard(task))
+
     async def _persist_opening_prompt(self):
         """Save the opening prompt as the task's first user message.
 
@@ -70,16 +81,7 @@ class _PersistMixin:
         try:
             async with async_session() as db:
                 task = await db.get(Task, self.task_id)
-                if task:
-                    task.session_id = session_id
-                    task.updated_at = datetime.now(UTC).isoformat()
-                    await db.commit()
-                    logger.info(
-                        'Persisted session_id=%s for task %s (early, on init)',
-                        session_id,
-                        self.task_id[:8],
-                    )
-                else:
+                if task is None:
                     # The task was deleted as this agent started (the
                     # launcher's check and the spawn are not atomic). No
                     # row means nothing can report or stop it: stop now.
@@ -88,6 +90,21 @@ class _PersistMixin:
                         self.task_id[:8],
                     )
                     asyncio.create_task(self.stop())
+                elif not self._owns_run(task):
+                    logger.info(
+                        'Dropping stale session_id for task %s (run '
+                        'superseded)',
+                        self.task_id[:8],
+                    )
+                else:
+                    task.session_id = session_id
+                    task.updated_at = datetime.now(UTC).isoformat()
+                    await db.commit()
+                    logger.info(
+                        'Persisted session_id=%s for task %s (early, on init)',
+                        session_id,
+                        self.task_id[:8],
+                    )
         except Exception:
             logger.warning(
                 'Failed to persist session_id early for %s',
@@ -141,7 +158,7 @@ class _PersistMixin:
         try:
             async with async_session() as db:
                 task = await db.get(Task, self.task_id)
-                if not task:
+                if not task or not self._owns_run(task):
                     return
                 task.error = (
                     'Agent ended plan mode without delivering a plan: it '
@@ -177,6 +194,12 @@ class _PersistMixin:
         try:
             async with async_session() as db:
                 task = await db.get(Task, self.task_id)
+                if task and not self._owns_run(task):
+                    logger.info(
+                        'Dropping stale result for task %s (run superseded)',
+                        self.task_id[:8],
+                    )
+                    return
                 if task:
                     task.transcript_tail = result_text
                     # Re-resolve now that the prose has landed, so the

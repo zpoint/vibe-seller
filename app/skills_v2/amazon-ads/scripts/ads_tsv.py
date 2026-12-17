@@ -15,6 +15,9 @@ reconciliation ratios, and the resolved thresholds. Every threshold
 and the margin carries its provenance — ``default``, a notes line
 (``stores/<slug>/notes.md:12``), or ``this task`` with the user's own
 words — so a questioned number can be answered from where it came.
+Every run also writes that same output to ``SUMMARY.txt`` beside the
+TSVs (overwriting the previous one), so the report's numbers have an
+artifact to answer from whichever command ran it.
 The arithmetic is the script's; the
 judgment and the numbers reported to the user stay the agent's.
 
@@ -35,6 +38,8 @@ import csv
 from pathlib import Path
 import re
 import sys
+
+SUMMARY_NAME = 'SUMMARY.txt'
 
 CAMPAIGN_COLUMNS = (
     'platform',
@@ -613,7 +618,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     total = sub.add_parser(
         'summary',
-        help='the audit arithmetic over the task dir TSVs + store notes',
+        help='the audit arithmetic over the task dir TSVs + store notes '
+        '(also saved as SUMMARY.txt beside them)',
     )
     total.add_argument(
         '--notes',
@@ -668,6 +674,8 @@ def main(argv: list[str] | None = None) -> int:
         why = args.becauses[i] if i < len(args.becauses) else ''
         task_sets.append((key, value, why))
     lines, ok = summary(notes_path, task_sets)
+    text = '\n'.join(lines) + '\n'
+    (Path() / SUMMARY_NAME).write_text(text, encoding='utf-8')
     for line in lines:
         print(line)
     return 0 if ok else 1

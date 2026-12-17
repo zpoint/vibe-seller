@@ -10,12 +10,17 @@ can quietly turn the budget into a soft suggestion.
 """
 
 import json
+from types import SimpleNamespace
 import uuid
 
 import httpx
 import pytest
 
-from tests.e2e import case_budget, e2e_helpers
+from tests.e2e import (
+    case_budget,
+    e2e_helpers,
+    test_catalog_sync as catalog_sync_mod,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -278,3 +283,134 @@ def test_case_ids_slug_to_one_directory_name():
     slug = case_budget._slug('tests/e2e/test_a.py::test_b[chromium]')
     assert slug == 'tests_e2e_test_a.py_test_b_chromium_'
     assert '/' not in slug
+
+
+# ── teardown overrun: the closed case is still named ────────────────
+
+
+def test_budget_failure_names_a_closed_case_after_end():
+    """The fixture's teardown checks the overrun after ``end()``
+    cleared the running case; the failure must still name the case,
+    its tasks and the overrun detail — not "(no case running)"."""
+    case = case_budget.begin(
+        'tests/e2e/test_x.py::test_overrun', budget_s=600.0
+    )
+    case.tasks.append(('c' * 36, _FAKE_BASE))
+    closed = case_budget.end()
+    assert closed is case
+    err = case_budget.budget_failure('case finished after 740s', case=closed)
+    message = str(err)
+    assert 'exceeded the 10-minute e2e budget' in message
+    assert 'test_x.py::test_overrun' in message
+    assert 'cccccccc' in message
+    assert 'case finished after 740s' in message
+    assert 'no case running' not in message
+    # With neither a passed case nor a running one: the generic message.
+    assert 'no case running' in str(case_budget.budget_failure())
+
+
+# ── trigger_catalog_sync honours the case budget and registers tasks ─
+
+
+class _Clock:
+    """A wall clock whose 3-second poll sleep jumps far past the
+    budget, so the sync loop exercises the budget path in no real
+    time (and a pre-fix loop still terminates on its own 900 s cap)."""
+
+    def __init__(self):
+        self.now = 1000.0
+
+    def time(self):
+        return self.now
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, _seconds):
+        self.now += 300.0
+
+
+def _sync_api(task_id: str, requests: list[tuple[str, str]]):
+    triggered = [False]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append((request.method, request.url.path))
+        if request.method == 'GET' and request.url.path.endswith('/tasks'):
+            tasks = (
+                [
+                    {
+                        'id': task_id,
+                        'batch_id': 'batch-1',
+                        'store_id': 'store-a',
+                        'status': 'running',
+                        'created_at': '2026-12-17T06:44:54+00:00',
+                    }
+                ]
+                if triggered[0]
+                else []
+            )
+            return httpx.Response(200, json=tasks)
+        if request.method == 'PUT':
+            body = json.loads(request.content or b'{}')
+            return httpx.Response(
+                200, json={'ai_profile_id': body.get('ai_profile_id')}
+            )
+        if request.method == 'POST' and request.url.path.endswith('/trigger'):
+            triggered[0] = True
+            return httpx.Response(200, json={'ok': True})
+        return httpx.Response(404, json={'detail': 'no such route'})
+
+    return httpx.MockTransport(handler)
+
+
+def test_trigger_catalog_sync_fails_on_the_budget_and_registers_tasks(
+    monkeypatch,
+):
+    task_id = str(uuid.uuid4())
+    requests: list[tuple[str, str]] = []
+    client = httpx.Client(transport=_sync_api(task_id, requests))
+    clock = _Clock()
+    monkeypatch.setattr(case_budget, 'time', clock)
+    monkeypatch.setattr(catalog_sync_mod, 'time', clock)
+    case = case_budget.begin(
+        'tests/e2e/test_knowledge_mixed_notes_e2e.py::test_tidy',
+        budget_s=5.0,
+    )
+    # Case.started's default factory bound the original monotonic at
+    # class definition; align the fake clock with it so elapsed() and
+    # wait_deadline() share one timeline.
+    clock.now = case.started
+    with pytest.raises(case_budget.E2EBudgetExceeded) as exc:
+        catalog_sync_mod.trigger_catalog_sync(client, {'store-a'}, _FAKE_BASE)
+    message = str(exc.value)
+    assert 'no case running' not in message
+    assert 'test_knowledge_mixed_notes_e2e.py::test_tidy' in message
+    assert task_id[:8] in message
+    assert 'catalog sync did not complete' in message
+    # The fan-out task was attributed to the case for the dump.
+    assert task_id in case.task_ids()
+    client.close()
+
+
+# ── per-case budget marker ──────────────────────────────────────────
+
+
+class _MarkedItem:
+    def __init__(self, marker=None):
+        self._marker = marker
+
+    def get_closest_marker(self, name):
+        return self._marker if name == 'case_budget' else None
+
+
+def test_budget_for_defaults_to_the_ten_minute_cap():
+    assert case_budget.budget_for(_MarkedItem()) == 600.0
+    assert case_budget.budget_for(_MarkedItem(SimpleNamespace(args=()))) == (
+        600.0
+    )
+    assert case_budget.budget_for(object()) == 600.0
+
+
+def test_budget_for_reads_its_case_budget_marker():
+    marker = SimpleNamespace(args=(1200.0,), kwargs={})
+    assert case_budget.budget_for(_MarkedItem(marker)) == 1200.0

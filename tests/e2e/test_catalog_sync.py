@@ -31,7 +31,7 @@ import httpx
 import pytest
 
 from app.models.schedule_constants import SYSTEM_CATALOG_SYNC_ID
-from tests.e2e import e2e_helpers
+from tests.e2e import case_budget, e2e_helpers
 from tests.e2e.e2e_helpers import (
     PIPELINE_TIMEOUT,
     create_store,
@@ -248,6 +248,7 @@ def trigger_catalog_sync(
 
     start = time.time()
     batch_id: str | None = None
+    registered: set[str] = set()
 
     # Catalog sync fans out N tasks (1 L2 + 1 per store ≈ 12) that
     # serialize through the agent concurrency semaphore (default 9
@@ -257,9 +258,11 @@ def trigger_catalog_sync(
     # stalled L3 task is observed as `failed` here rather than
     # surfacing as an opaque "did not complete" timeout — the
     # caller's per-task assertion will then report the real reason.
+    # The wait deadline is also capped by the running case's budget.
     helper_timeout = max(PIPELINE_TIMEOUT, 900)
+    deadline = case_budget.wait_deadline(helper_timeout)
 
-    while time.time() - start < helper_timeout:
+    while time.time() < deadline:
         resp = client.get(f'{base}/tasks')
         resp.raise_for_status()
         tasks = resp.json()
@@ -289,6 +292,14 @@ def trigger_catalog_sync(
             time.sleep(3)
             continue
 
+        # Attribute the batch's tasks to the running case as they
+        # appear, so a budget failure or dump carries their rows,
+        # server-log lines and transcripts.
+        for task in recent:
+            if task['id'] not in registered:
+                registered.add(task['id'])
+                case_budget.register_task(task['id'], base_url)
+
         # Ensure store tasks exist (L3 phase may not have
         # started yet when L2 finishes quickly in auto mode).
         has_store_tasks = any(
@@ -313,6 +324,10 @@ def trigger_catalog_sync(
             return relevant, others
         time.sleep(3)
 
+    if case_budget.exceeded():
+        raise case_budget.budget_failure(
+            f'catalog sync did not complete within {time.time() - start:.0f}s'
+        )
     raise TimeoutError(
         f'Catalog sync did not complete within {helper_timeout}s'
     )

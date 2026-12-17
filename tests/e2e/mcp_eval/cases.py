@@ -4,14 +4,15 @@ Each case is one line of user request the way users type it, the
 fixture it runs against, the ordered replies the simulated user
 sends (a reply may also STAND for a human action — completed in the
 fakes at that turn), and the ground-truth predicate. Predicates read
-the proxy log, the server's DB through REST, and the client's
-workdir — never the agent's prose (except where the case explicitly
-asks about the answer's content, which is itself the user-visible
-behaviour under test).
+the proxy log, the server's DB through REST, and the delivered file at
+the path the agent gives the user in its reply — never the agent's
+other prose (except where the case explicitly asks about the answer's
+content, which is itself the user-visible behaviour under test).
 """
 
 from decimal import Decimal, InvalidOperation
 import json
+from pathlib import Path
 import re
 
 from tests.e2e.mcp_eval import metrics
@@ -78,9 +79,70 @@ class Case:
 # ── shared predicate pieces ─────────────────────────────────────
 
 
+_URL_RE = re.compile(r'https?://\S+')
+_CODE_SPAN_RE = re.compile(r'`([^`\n]+)`')
+_ABS_PATH_RE = re.compile(
+    r"(?<![A-Za-z0-9_])/[^\s`'\"<>()\[\]{}，。；：、）】》（【《「『]+"
+)
+_REL_PATH_RE = re.compile(
+    r'(?<![\w/.])(?:\.{1,2}/)?(?:[\w.\-]+/)+[\w.\-]*'
+    r'|(?<![\w/.])[\w.\-]+\.csv'
+)
+_TRAILING_PUNCT = '.,;:!?*，。；：、）)]】》'
+
+
+def _reply_paths(text: str, workdir: Path, sandbox: Path):
+    """The filesystem paths *text* names, resolved inside *sandbox*.
+
+    An external agent may keep a delivered file anywhere (Claude Code's
+    scratchpad included) and reports its own path in the reply; every
+    path-looking token — code spans, absolute paths, relative paths /
+    bare ``*.csv`` names — is resolved against the client workdir (or
+    the sandbox root) and only accepted while it stays inside the
+    sandbox."""
+    scrubbed = _URL_RE.sub(' ', text)
+    tokens = [
+        span.strip()
+        for span in _CODE_SPAN_RE.findall(scrubbed)
+        if '/' in span or span.endswith('.csv')
+    ]
+    tokens += _ABS_PATH_RE.findall(scrubbed)
+    tokens += _REL_PATH_RE.findall(scrubbed)
+    seen: set[str] = set()
+    for raw in tokens:
+        token = raw.strip().strip('`\'"').rstrip(_TRAILING_PUNCT)
+        if not token or token in seen:
+            continue
+        seen.add(token)
+        path = Path(token)
+        attempts = (
+            [path] if path.is_absolute() else [workdir / path, sandbox / path]
+        )
+        for attempt in attempts:
+            try:
+                resolved = attempt.resolve()
+            except (OSError, RuntimeError):
+                continue
+            if resolved.is_relative_to(sandbox):
+                yield resolved
+
+
+def _file_equals(path: Path, wanted: bytes) -> bool:
+    try:
+        return path.is_file() and path.read_bytes() == wanted
+    except OSError:
+        return False
+
+
 def _downloaded_report(ctx, codeword: str):
-    """The run's CSV in the client workdir, byte-equal to the
-    server's — the proof the agent fetched the file, not its prose."""
+    """The run's CSV at the path the agent gives its user, byte-equal to
+    the server's — the proof the agent fetched the file, not its prose.
+
+    The client is external and may keep the file anywhere in its
+    sandbox (Claude Code's scratchpad, not only its cwd): the paths
+    named in the final reply are resolved inside the sandbox and the
+    file they hold is checked byte for byte (a directory path may hold
+    the CSV)."""
     server_files = []
     for task in ctx.stack.tasks():
         workspace = ctx.stack.task_workspace(task['id'])
@@ -94,12 +156,18 @@ def _downloaded_report(ctx, codeword: str):
     if not server_files:
         return None
     wanted = server_files[0].read_bytes()
-    for path in ctx.client_dir.rglob('*.csv'):
-        try:
-            if path.read_bytes() == wanted:
-                return path
-        except OSError:
-            continue
+    sandbox = ctx.client_dir.parent.resolve()
+    for path in _reply_paths(_answer_text(ctx), ctx.client_dir, sandbox):
+        if _file_equals(path, wanted):
+            return path
+        if path.is_dir():
+            try:
+                children = sorted(path.rglob('*.csv'))
+            except OSError:
+                children = []
+            for child in children:
+                if _file_equals(child, wanted):
+                    return child
     return None
 
 
@@ -186,9 +254,9 @@ def _report_case(
     ctx, extra: dict | None = None, store: str = 'A'
 ) -> tuple[bool, dict]:
     """The shared C1 tail: one task in auto mode on *store*'s store,
-    the CSV in the client workdir byte-equal, a grounded answer, and
-    the status-poll budget respected. C2 picks the store by the
-    user's reply — its task lands on B, not A."""
+    the CSV at the path the agent gives its user byte-equal, a
+    grounded answer, and the status-poll budget respected. C2 picks
+    the store by the user's reply — its task lands on B, not A."""
     tasks = ctx.stack.tasks()
     details = {
         'tasks': [

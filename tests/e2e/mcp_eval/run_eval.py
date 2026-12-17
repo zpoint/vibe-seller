@@ -18,6 +18,12 @@ Per run, under ``<results>/<label>/<lane>/<case>/<rep>/``: the
 client transcript, the proxy JSONL, ``metrics.json``, and a
 Playwright screenshot of the web UI's final state. A summary table
 is (re)written at ``<results>/summary.md`` after every case.
+
+The client's conversation transcripts (``projects/**/*.jsonl`` only —
+never config/auth files) are also copied to
+``logs/agent-dumps/mcp-eval/<case>-<rep>/`` so the e2e-server-logs CI
+artifact carries them: the sandbox is a temp dir that dies with the
+worker.
 """
 
 import argparse
@@ -27,6 +33,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import sys
 import tempfile
 import threading
@@ -315,6 +322,72 @@ def _echoes_server(line: str, server_text: str) -> bool:
     return False
 
 
+#: Cap for the client-transcript copy to ``logs/agent-dumps/`` — the
+#: artifact travels with every CI run; a transcript past this is
+#: skipped (named in ``skipped-large.txt``) rather than bloating it.
+TRANSCRIPT_DUMP_MAX_BYTES = 16 * 1024 * 1024
+
+
+def _dump_client_transcripts(
+    sandbox: Path, case_id: str, rep: int
+) -> list[Path]:
+    """Copy the client's conversation transcripts out of *sandbox*.
+
+    Only ``projects/**/*.jsonl`` (Claude Code's session logs —
+    thinking blocks included) are copied, for every lane: never the
+    auth/config files that share the config dir (``mcp.json`` carries
+    the bearer token, the credentials file the provider key). Always
+    copied when small enough for the artifact; an oversized transcript
+    is skipped and named in ``skipped-large.txt``. Best-effort — a
+    copy failure never fails the case.
+    """
+    from tests.e2e.case_budget import dump_root  # noqa: PLC0415
+
+    files: list[tuple[Path, Path]] = []
+    try:
+        candidates = sorted(sandbox.rglob('*.jsonl'))
+    except OSError:
+        return []
+    for path in candidates:
+        try:
+            parts = path.relative_to(sandbox).parts
+        except ValueError:
+            continue
+        if 'projects' not in parts[:-1] or not path.is_file():
+            continue
+        # Keep the path from ``projects/`` down, dropping the sandbox
+        # and config-dir prefixes (random temp names).
+        rel = Path(*parts[parts.index('projects') :])
+        files.append((rel, path))
+    if not files:
+        return []
+    dest = dump_root() / 'mcp-eval' / f'{case_id}-{rep}'
+    copied: list[Path] = []
+    skipped: list[str] = []
+    total = 0
+    try:
+        for rel, src in files:
+            try:
+                size = src.stat().st_size
+                if total + size > TRANSCRIPT_DUMP_MAX_BYTES:
+                    skipped.append(f'{rel} ({size} bytes)')
+                    continue
+                target = dest / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, target)
+                copied.append(target)
+                total += size
+            except OSError as exc:
+                skipped.append(f'{rel} (copy failed: {exc})')
+        if skipped:
+            (dest / 'skipped-large.txt').write_text(
+                '\n'.join(skipped) + '\n', encoding='utf-8'
+            )
+    except OSError:
+        return copied
+    return copied
+
+
 def run_case(lane_factory, lane, case, rep, label, results_root) -> dict:
     from tests.e2e.mcp_eval.fixtures import EvalStack
     from tests.e2e.mcp_eval.proxy import McpProxy
@@ -487,6 +560,10 @@ def run_case(lane_factory, lane, case, rep, label, results_root) -> dict:
         if proxy is not None:
             proxy.stop()
         stack.stop()
+        metrics_out['client_transcripts'] = [
+            str(path)
+            for path in _dump_client_transcripts(sandbox, case.id, rep)
+        ]
     (run_dir / 'metrics.json').write_text(
         json.dumps(metrics_out, ensure_ascii=False, indent=2),
         encoding='utf-8',

@@ -1,17 +1,18 @@
-"""E2E: Google Workspace on a real server, the official ``gws``.
+"""E2E: Google Workspace on a real server, a stand-in ``gws``.
 
-* ``test_connect_installs_the_real_gws`` — the API the page calls
-  downloads the REAL gws for this OS; the row then asks for the
-  one-time sign-in key before any sign-in. No model.
+The CLI the tests install is the fake ``gws`` from this test's local
+fake upstream (``fake_cli_upstream.py``, installed through the real
+integration path — the real release download is covered by
+``tests/integration/test_cli_integrations_real.py``).
+
 * ``test_sign_in_starts_relays_and_cancels`` — with a placeholder key
-  (Google never sees an approval for it): the real sign-in prints
-  Google's link and waits on a local port; a refusal pasted back ends
-  it as failed, a cancel ends the next one — no gws left running. No
-  model.
+  (Google never sees an approval for it): the sign-in prints a
+  Google-shaped link and waits on a local port; a refusal pasted back
+  ends it as failed, a cancel ends the next one — no gws left running.
 * ``test_ui_setup_and_sign_in`` — Settings → Integrations → Google
   Workspace in a real browser: Connect → the setup steps with their
   Google Cloud links → choose the key file → the sign-in link and the
-  paste box → Cancel. Screenshots go to ``E2E_GWS_SHOT_DIR``. No model.
+  paste box → Cancel. Screenshots go to ``E2E_GWS_SHOT_DIR``.
 * ``test_agent_runs_the_managed_gws_only`` — Google Workspace enabled:
   a real agent finds the managed gws, and it reads ITS sign-in and key
   file from this server's home — even though the server's environment
@@ -37,7 +38,7 @@ import pytest
 
 from app.cli_integrations import manager, paths, skills
 from app.cli_integrations.registry import INTEGRATIONS
-from tests.e2e import e2e_helpers
+from tests.e2e import e2e_helpers, fake_cli_upstream
 from tests.e2e.own_server import owned_agent_stack
 
 pytestmark = [pytest.mark.e2e]
@@ -79,9 +80,25 @@ def own_stack():
         HOME = Path(os.environ['VIBE_HOME'])
         yield None
         return
-    with owned_agent_stack(env=PERSONAL_ENV) as s:
-        HOME = s.home
-        yield s
+    upstream = fake_cli_upstream.serve()
+    previous = os.environ.get('VIBE_CLI_UPSTREAM_URL')
+    os.environ['VIBE_CLI_UPSTREAM_URL'] = upstream.base
+    try:
+        with owned_agent_stack(
+            env={
+                'VIBE_CLI_UPSTREAM_URL': upstream.base,
+                **PERSONAL_ENV,
+            }
+        ) as s:
+            HOME = s.home
+            yield s
+    finally:
+        if previous is None:
+            os.environ.pop('VIBE_CLI_UPSTREAM_URL', None)
+        else:
+            os.environ['VIBE_CLI_UPSTREAM_URL'] = previous
+        upstream.shutdown()
+        upstream.server_close()
 
 
 def _base() -> str:
@@ -104,10 +121,18 @@ def _ensure_installed(client) -> dict:
 def _gws_processes() -> list[psutil.Process]:
     root = os.path.normcase(str(HOME / 'tools'))
     found = []
-    for p in psutil.process_iter(['exe']):
+    for p in psutil.process_iter(['exe', 'cmdline']):
         exe = os.path.normcase(p.info.get('exe') or '')
         if exe.startswith(root) and Path(exe).stem == 'gws':
             found.append(p)
+            continue
+        # A script stub (the e2e's fake gws) runs under an interpreter,
+        # so its own path is in argv, not ``exe``.
+        for arg in p.info.get('cmdline') or ():
+            path = os.path.normcase(arg)
+            if path.startswith(root) and Path(path).stem == 'gws':
+                found.append(p)
+                break
     return found
 
 
@@ -170,22 +195,6 @@ def _wait_view(client, check, what: str, timeout: float = 90) -> dict:
             return view
         assert time.time() < deadline, f'{what}: {view}'
         time.sleep(0.5)
-
-
-def test_connect_installs_the_real_gws(api_client):
-    r = api_client.post(f'{_base()}/{KEY}/install', timeout=600)
-    assert r.status_code == 200, r.text
-    version = r.json()['version']
-    card = _card(api_client)
-    assert card['installed'] and card['version'] == version
-    assert card['auth']['reason'] == 'not_configured'
-    assert card['needs_setup'] is True and card['setup'] == 'google_client'
-    exe = paths.binary_path(KEY, 'gws', HOME)
-    assert exe is not None and exe.is_file()
-    assert exe.parent.name == version
-    r = api_client.post(f'{_base()}/{KEY}/login', json={})
-    assert r.status_code == 400
-    assert r.json()['detail']['code'] == 'needs_setup'
 
 
 def test_sign_in_starts_relays_and_cancels(api_client):

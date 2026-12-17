@@ -868,6 +868,38 @@ def test_the_cli_summary_and_exit_codes(tmp_path, capsys, monkeypatch):
     assert 'missing: TARGETS.tsv' in capsys.readouterr().out
 
 
+def test_the_cli_summary_saves_its_output_beside_the_tsvs(
+    tmp_path, capsys, monkeypatch
+):
+    """Every summary run saves SUMMARY.txt beside the TSVs it read,
+    overwriting the previous one, with exactly the lines it printed —
+    the report's numbers always have an artifact to answer from."""
+    d = _summary_dir(tmp_path)
+    monkeypatch.chdir(d)
+    (d / 'SUMMARY.txt').write_text('from an earlier run\n', encoding='utf-8')
+    rc = ads_tsv.main([
+        'summary',
+        '--set',
+        'margin=40',
+        '--because',
+        'user said 40%',
+    ])
+    assert rc == 0
+    printed = capsys.readouterr().out
+    saved = (d / 'SUMMARY.txt').read_text(encoding='utf-8')
+    assert saved == printed
+    assert 'margin = 40  [this task (user said 40%)]' in saved
+    # A failing run overwrites it too: the artifact is the latest
+    # run's output, never a stale summary from before the break.
+    (d / 'TARGETS.tsv').unlink()
+    rc = ads_tsv.main(['summary'])
+    assert rc == 1
+    printed = capsys.readouterr().out
+    saved = (d / 'SUMMARY.txt').read_text(encoding='utf-8')
+    assert saved == printed
+    assert 'missing: TARGETS.tsv' in saved
+
+
 # ── the quick reference's header block cannot drift from the server ─
 #
 # audit-quickref.md prints the five TSV headers on one screen so an

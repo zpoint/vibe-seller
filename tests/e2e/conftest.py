@@ -232,7 +232,9 @@ def _case_budget(request):
     failure; the export happens before any fixture teardown can stop a
     module-owned server (function-scoped finalisers run first).
     """
-    case = case_budget.begin(request.node.nodeid)
+    case = case_budget.begin(
+        request.node.nodeid, budget_s=case_budget.budget_for(request.node)
+    )
     yield
     closed = case_budget.end()
     if closed is not case:  # begin/end out of step: say so, move on
@@ -258,7 +260,7 @@ def _case_budget(request):
         logger.exception('case-budget dump failed for %s', case.nodeid)
     if overrun and failure is None:
         raise case_budget.budget_failure(
-            f'case finished after {case.elapsed():.0f}s'
+            f'case finished after {case.elapsed():.0f}s', case=closed
         )
 
 

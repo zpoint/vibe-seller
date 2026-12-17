@@ -14,6 +14,8 @@ import asyncio
 import logging
 import time
 
+from app.models.task import Task
+
 logger = logging.getLogger(__name__)
 
 
@@ -89,3 +91,56 @@ class _LivenessMixin:
                 )
                 return False
             await asyncio.sleep(0.05)
+
+    def _session_owns_run(
+        self,
+        task_id: str,
+        session,
+        expected_retry: int,
+        task: Task,
+    ) -> bool:
+        """Whether *session* is still the task's current run.
+
+        Ownership ends when a newer session replaced it (follow-up,
+        resume retry) or when the task was retried since the launch
+        (``retry_task`` increments ``retry_count``). A run that lost
+        ownership must not write its session_id / result over the fresh
+        run: an immediate retry after a stop cleared ``session_id``,
+        and the dying run's final persist wrote the old id back.
+        """
+        if self._sessions.get(task_id) is not session:
+            return False
+        return (task.retry_count or 0) == expected_retry
+
+    def _bind_run_liveness(
+        self,
+        task_id: str,
+        session,
+        expected_retry: int,
+        cancel: asyncio.Event | None = None,
+    ) -> None:
+        """Attach the run-ownership guard and the launch-cancel signal
+        to *session* (see :meth:`_session_owns_run`)."""
+        session.persist_guard = lambda task: self._session_owns_run(
+            task_id, session, expected_retry, task
+        )
+        session.launch_cancel = cancel
+        session._expected_retry = expected_retry
+
+    async def _settle_run(
+        self, task_id: str, session, expected_retry: int
+    ) -> None:
+        """Post-spawn bookkeeping: await the session's stream, persist
+        its session_id (only while it still owns the run) and release
+        the agent slot."""
+        task = getattr(session, '_task', None)
+        if task:
+            try:
+                await task
+            except (asyncio.CancelledError, Exception):
+                pass
+        if session.session_id:
+            await self._persist_session_id_if_owner(
+                task_id, session, expected_retry
+            )
+        self._slots.release()

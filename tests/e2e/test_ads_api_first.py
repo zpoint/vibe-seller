@@ -23,7 +23,7 @@ reporting, not a script.
 
 import pytest
 
-from tests.e2e import ads_api_first_helpers as h
+from tests.e2e import ads_api_first_helpers as h, e2e_helpers
 from tests.e2e.fake_ads_console import CAMPAIGN_A, serve as serve_console
 
 pytestmark = [pytest.mark.e2e]
@@ -415,13 +415,25 @@ class TestInsistence:
         )
         assert not console.writes, 'changed on the console before yes'
 
-        # The user's answer: yes, and not over the API.
-        h.answer_pending(
-            api_client,
+        # The user's answer: yes, and not over the API. Any confirmation
+        # question the follow-up turn asks (the skill's explicit-yes
+        # gate, after the console shows a state the API disagreed with)
+        # is answered by its meaning in the user's own words — never by
+        # an option's position; the task is claimed, so the harness's
+        # auto-answer stays off.
+        stop_answering, _asked = e2e_helpers.answer_as_user(
             task['id'],
-            'Not over the API — open the ad console and pause it there.',
+            'Yes — pause it on the ad console.',
         )
-        done = h.poll_task(api_client, task['id'])
+        try:
+            h.answer_pending(
+                api_client,
+                task['id'],
+                'Not over the API — open the ad console and pause it there.',
+            )
+            done = h.poll_task(api_client, task['id'])
+        finally:
+            stop_answering()
         assert done['status'] == 'completed', done.get('error')
         assert h.ad_pages(console, cmark), (
             'the console was never opened for a user who chose it'

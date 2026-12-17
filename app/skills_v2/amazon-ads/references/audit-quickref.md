@@ -224,8 +224,9 @@ standard ("from now on"), write the `key: value` line in
 `stores/<slug>/notes.md` first, then re-run the summary WITHOUT
 `--set`: the threshold resolves from the notes line, and the output's
 provenance names it (`[notes line …]`) — the place the standard now
-lives, for this run and every later one. Save the summary's output
-beside the TSVs as `SUMMARY.txt` — every number in the report then
+lives, for this run and every later one. The summary writes its output
+beside the TSVs as `SUMMARY.txt` on every run (overwriting the previous
+one) as well as printing it — every number in the report then
 has an artifact to answer from. Every threshold and the margin in the
 output carries where it came from — a default, a line in the store's
 notes, or this task. A figure that rests on a default or an assumption
