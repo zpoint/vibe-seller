@@ -248,8 +248,14 @@ def _knowledge_text() -> str:
     )
 
 
-@pytest.mark.long_budget(340)  # measured on GLM-5.3 Flash: 336s /
-# 514s, the second at z.ai peak hours (2-3x the off-peak rate)
+# Measured on GLM-5.3 Flash: 336 s / 514 s (the second at z.ai peak
+# hours, 2-3x the off-peak rate); CI history 281-558 s, and 741 s at
+# z.ai peak on 2026-12-17 (run 49990373422: L2 360 s + slowest L3
+# 377 s — all 3 stores and both phases are load-bearing). Its own
+# 1200 s cap leaves headroom over the observed peak; every other case
+# keeps the default 600 s.
+@pytest.mark.case_budget(1200)
+@pytest.mark.long_budget(340)
 def test_one_tidy_files_each_passage_by_what_it_says():
     client = httpx.Client(timeout=30)
     login_client(client, BASE_URL)

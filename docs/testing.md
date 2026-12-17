@@ -513,6 +513,10 @@ poll helpers (`poll_task_status`, `question_park_flow.poll`,
 remaining budget, so a stalled case fails fast with
 `<case-id> exceeded the 10-minute e2e budget` — its task ids included —
 instead of sitting on a worker until the step timeout kills the run.
+A single case may declare its own measured cap with
+`@pytest.mark.case_budget(seconds)` (for a load-bearing case whose
+real-agent work can run past 600 s at provider peak hours); the default
+stays 600 s for every other case.
 The deadline is never enforced by signalling an xdist worker (killing
 an execnet worker hangs the controller); a case that blocks outside
 the poll helpers is still caught when it ends: the autouse fixture in
