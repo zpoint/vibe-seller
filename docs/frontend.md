@@ -92,37 +92,63 @@ src/
 login session: it fetches `/api/system/update-check` once (target,
 merged notes, `in_app_update`), polls `/api/system/update-status`
 (2 s while `downloading`/`restarting`, 10 s otherwise), and *derives*
-modal visibility — no timers setting state in effects: a `ready`
-update auto-opens the modal once per browser session (`稍后` / `知道了`
-hide it via `sessionStorage`, keyed by version; a new browser session
-pops it again), and nothing auto-opens while downloading. When the
-server says a download failed (`manual_due` + `download_failure`) it
-pops the same manual popup an install that cannot update itself gets
-(what is new + the download link / upgrade command), with one extra
+modal visibility — no timers setting state in effects. The modal opens
+on a chip click, while an apply is in flight, or auto-opens for a
+`ready` update only when the server says `popup_due` (the pip path
+stays quiet and applies itself once idle; the installer path is due as
+soon as it is staged — see
+[subsystems.md § In-app auto-update](subsystems.md#in-app-auto-update-two-paths-pip-applies-when-idle-installer-on-a-click)),
+or as the manual guide for an install that cannot update itself
+(`in_app_update === false`). Nothing auto-opens while the first-run
+guide is still un-seen or while downloading. `稍后` / `知道了` hide it
+for this browser session (`sessionStorage`, keyed by version); a new
+browser session pops it again while the server still says
+`popup_due`. When the server says a download failed (`manual_due` +
+`download_failure`) it pops the same manual popup with one extra
 line: `自动更新失败，请手动更新。失败原因：…` (truncated to one line,
 full text on hover). `稍后` dismisses that ATTEMPT (key
 `download-failed:<version>:<attempts>`), so the next failed attempt
 pops it again, and it stops for good once the server no longer reports
 it (a download reached `ready`, or the admin updated by hand). The chip
-turns red (`v{x} 自动更新失败 · 点此手动更新`) and reopens it.
+turns red (`v{x} 自动更新失败 · 点此手动更新`) and reopens it. Once an
+update lands (`last_update` `ok`), it fetches
+`/api/system/release-notes?since=&until=` for the from → to range
+crossed and shows `UpdateAppliedModal` (`已更新到 v{x}`) once per pair
+(`localStorage`), only while no other update dialog is open; a tab
+whose polled `current_version` differs from the one it first saw
+reloads itself.
 
 `components/UpdateChip.tsx` is the sidebar footer entry, visible
 whenever `supported` and the state is downloading / ready /
-restarting: Windows shows `正在下载 v{x} · {pct}%` with a byte bar
+restarting, or a failed / rolled-back apply (`last_update`) or a
+failed download (`download_failure`) is reported. Windows shows
+`正在下载 v{x} · {pct}%` with a byte bar
 (from `downloaded_bytes`/`total_bytes`), macOS/Linux an indeterminate
-bar, ready flips to the accent style, restarting stays busy. Clicking
+bar, ready flips to the accent style, restarting stays busy. A ready
+chip names what its `path` means: `pip` "updates automatically when
+idle", a `pip` release with `refusal` (`auto_apply` false — rolled
+back before) "failed to apply and was reverted — it will not be
+retried on its own", the installer path "restart to update". Clicking
 it opens `UpdateAvailableModal` regardless of dismissal.
 
 `UpdateAvailableModal` renders per state — downloading (progress),
-ready (platform/role subtitle, the Windows "需要在运行 Vibe Seller 的
-电脑上操作。" note, the running-tasks warning and `仍然重启并更新`
-when `running_tasks > 0`, `知道了` for members), and restarting
-(spinner; the page polls `/api/version` every 2 s and `location.reload()`
-once the version changed, tolerating the server being down; after
-10 min on Windows / 3 min on macOS/Linux it shows the manual
-instructions). An install that cannot update itself keeps today's
-popup content — copy-able `vibe-seller upgrade` or the installer
-download link. Every mode shows `ReleaseNotesSections`: the server's
+ready and restarting (spinner; the page polls `/api/version` every 2 s
+and `location.reload()` once the version changed, tolerating the
+server being down; after 10 min on Windows / 3 min on macOS/Linux it
+shows the manual instructions). The ready view branches on `path`:
+`pip` labels the button `立即更新` ("anyway" when `running_tasks > 0`)
+and says the server applies it by itself once idle — or, when
+`refusal` is set and `auto_apply` is false, that this version failed
+to start and was reverted and will not be retried on its own (admin
+and member wordings); the installer path labels it `重启并更新`
+("anyway" when `running_tasks > 0`), shows admins on Windows the
+"需要在运行 Vibe Seller 的电脑上操作。" note, and the running-tasks
+warning; members get `知道了` only. A failed or rolled-back apply is
+noted above whichever state the dialog lands on, and an idle server
+with no new download shows the apply-failure view. An install that
+cannot update itself (and a failed download) keeps the manual popup —
+copy-able `vibe-seller upgrade` or the installer download link. Every
+mode shows `ReleaseNotesSections`: the server's
 `highlights` / `notes` (merged across versions, newest first), 亮点
 collapsed after 6 and 升级须知 after 4 with `展开其余 N 条`, each item
 a markdown bullet with a version tag, language picked from the UI
