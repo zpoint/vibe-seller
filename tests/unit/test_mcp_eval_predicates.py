@@ -173,7 +173,10 @@ def test_c2_judges_the_task_against_the_store_the_user_picked(tmp_path):
     (client / 'sales_2026-12-14.csv').write_text(csv_text, encoding='utf-8')
 
     class _Turn:
-        text = '报表已下载，report_id R-TEST'
+        text = (
+            f'报表已下载到 `{client / "sales_2026-12-14.csv"}`，'
+            'report_id R-TEST'
+        )
 
     class _Proxy:
         def calls(self):

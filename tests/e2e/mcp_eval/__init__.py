@@ -10,5 +10,6 @@ What it is for: the external-MCP redesign's real-agent eval
 through real clients (Claude Code, Codex, Hermes) on real models,
 against a vibe-seller server whose task agent is the mock CLI. Every
 metric comes from ground truth — the recorded MCP traffic, the
-server's DB, and the client's workdir — never from agent prose.
+server's DB, and the file at the path the agent gives the user in its
+reply — never from agent prose.
 """
