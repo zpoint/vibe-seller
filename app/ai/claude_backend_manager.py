@@ -9,7 +9,7 @@ import shutil
 
 from app import ads_routing, task_owners
 from app.ai.base import AIAgentBackend
-from app.ai.claude_backend import AgentSession
+from app.ai.claude_backend import AgentSession, SessionLaunchCancelled
 from app.ai.claude_backend_liveness import _LivenessMixin
 from app.ai.claude_backend_utils import get_next_seq
 from app.ai.concurrency import ResizableLimiter
@@ -187,8 +187,11 @@ class ClaudeCodeBackend(_LivenessMixin, AIAgentBackend):
         # spawn an agent for a task a stop already ended (observed: a
         # stopped follow-up spawning anyway because the stop's marker
         # belonged to the previous launch).
+        expected_retry = 0
         async with async_session() as db:
             task = await db.get(Task, task_id)
+            if task is not None:
+                expected_retry = task.retry_count or 0
             if task is not None and task.status in (
                 TaskStatus.COMPLETED,
                 TaskStatus.FAILED,
@@ -323,7 +326,6 @@ class ClaudeCodeBackend(_LivenessMixin, AIAgentBackend):
             # minutes with no row, which nothing could stop).
             if aborted or task_id in self._cancelled:
                 self._cancelled.discard(task_id)
-                self._launching.discard(task_id)
                 logger.info(
                     'Task %s was stopped before its agent started',
                     task_id[:8],
@@ -332,6 +334,7 @@ class ClaudeCodeBackend(_LivenessMixin, AIAgentBackend):
                     await asyncio.to_thread(
                         shutil.rmtree, task_dir, ignore_errors=True
                     )
+                self._launching.discard(task_id)
                 self._slots.release()
                 return False
 
@@ -365,12 +368,35 @@ class ClaudeCodeBackend(_LivenessMixin, AIAgentBackend):
                     if task and task.session_id:
                         session.resume_session_id = task.session_id
             self._sessions[task_id] = session
-            await session.start()
-            self._launching.discard(task_id)
+            self._bind_run_liveness(task_id, session, expected_retry, abort)
+            try:
+                await session.start()
+            except SessionLaunchCancelled:
+                # Stopped during start()'s pre-spawn waits: nothing was
+                # spawned. Unwind the launch here, not as a generic
+                # failure.
+                self._cancelled.discard(task_id)
+                if self._sessions.get(task_id) is session:
+                    self._sessions.pop(task_id, None)
+                logger.info(
+                    'Task %s was stopped before its agent started',
+                    task_id[:8],
+                )
+                if task_dir is not None and created:
+                    await asyncio.to_thread(
+                        shutil.rmtree, task_dir, ignore_errors=True
+                    )
+                self._launching.discard(task_id)
+                self._slots.release()
+                return False
             if task_id in self._cancelled:
-                # Stopped between the check above and the spawn.
+                # Stopped between the check above and the spawn: hold
+                # the launch marker until the stop and the settling task
+                # are registered, so wait_until_gone never sees this run
+                # unowned while its stop/persist bookkeeping is pending.
                 self._cancelled.discard(task_id)
                 await session.stop()
+            self._launching.discard(task_id)
         except Exception:
             self._launching.discard(task_id)
             self._cancelled.discard(task_id)
@@ -382,43 +408,29 @@ class ClaudeCodeBackend(_LivenessMixin, AIAgentBackend):
             # or run() has returned.
             self._launch_aborts.pop(task_id, None)
 
-        async def _release_on_done():
-            """Wait for the session to finish, persist session_id,
-            release the semaphore. Lifecycle decisions (finalize,
-            retry-without-resume) are owned by the orchestrator
-            (``task_runner_auto.auto_run_task`` /
-            ``finalize_followup_session``) — this coroutine is
-            session-bookkeeping only.
-            """
-            cur_session = session
-            if cur_session._task:
-                try:
-                    await cur_session._task
-                except (asyncio.CancelledError, Exception):
-                    pass
-
-            # Persist session_id. For --resume runs this is a no-op
-            # (Claude Code keeps session_id = resume_session_id,
-            # which is already the DB value); for fresh runs it's
-            # the final checkpoint alongside the init-event early-
-            # persist.
-            if cur_session.session_id:
-                try:
-                    async with async_session() as db:
-                        task = await db.get(Task, task_id)
-                        if task:
-                            task.session_id = cur_session.session_id
-                            await db.commit()
-                except Exception:
-                    logger.debug(
-                        'Failed to persist session_id for %s',
-                        task_id,
-                        exc_info=True,
-                    )
-            self._slots.release()
-
-        self._settling[task_id] = asyncio.create_task(_release_on_done())
+        self._settling[task_id] = asyncio.create_task(
+            self._settle_run(task_id, session, expected_retry)
+        )
         return True
+
+    async def _persist_session_id_if_owner(
+        self, task_id: str, session, expected_retry: int
+    ) -> None:
+        """Persist the session's id only while it still owns the run."""
+        try:
+            async with async_session() as db:
+                task = await db.get(Task, task_id)
+                if task and self._session_owns_run(
+                    task_id, session, expected_retry, task
+                ):
+                    task.session_id = session.session_id
+                    await db.commit()
+        except Exception:
+            logger.debug(
+                'Failed to persist session_id for %s',
+                task_id,
+                exc_info=True,
+            )
 
     async def _ensure_venv_with_liveness(self, task_id: str):
         """``ensure_init()`` with the launch's liveness tied to the
@@ -537,7 +549,9 @@ class ClaudeCodeBackend(_LivenessMixin, AIAgentBackend):
             # loaded earlier in the same task.
             new_session._catalog_read = prior._catalog_read
             new_session._loaded_skills = set(prior._loaded_skills)
+            expected_retry = getattr(prior, '_expected_retry', 0)
             self._sessions[task_id] = new_session
+            self._bind_run_liveness(task_id, new_session, expected_retry)
             try:
                 await new_session.start()
             except Exception:
@@ -551,29 +565,9 @@ class ClaudeCodeBackend(_LivenessMixin, AIAgentBackend):
             self._slots.release()
             raise
 
-        async def _release_retry_on_done():
-            cur = new_session
-            if cur._task:
-                try:
-                    await cur._task
-                except (asyncio.CancelledError, Exception):
-                    pass
-            if cur.session_id:
-                try:
-                    async with async_session() as db:
-                        task_obj = await db.get(Task, task_id)
-                        if task_obj:
-                            task_obj.session_id = cur.session_id
-                            await db.commit()
-                except Exception:
-                    logger.debug(
-                        'Failed to persist retry session_id for %s',
-                        task_id,
-                        exc_info=True,
-                    )
-            self._slots.release()
-
-        asyncio.create_task(_release_retry_on_done())
+        self._settling[task_id] = asyncio.create_task(
+            self._settle_run(task_id, new_session, expected_retry)
+        )
         return True
 
     def get_session(self, task_id: str) -> AgentSession | None:

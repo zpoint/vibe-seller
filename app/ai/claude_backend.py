@@ -77,6 +77,10 @@ from app.workspace.manager import (
 logger = logging.getLogger(__name__)
 
 
+class SessionLaunchCancelled(Exception):
+    """A stop arrived before the agent process was spawned."""
+
+
 class AgentSession(
     _HookMixin,
     _StreamMixin,
@@ -116,6 +120,13 @@ class AgentSession(
         # in start() duplicated every follow-up message (fresh-session
         # and dead-session-resume paths).
         self.persist_prompt = persist_prompt
+        # Set by the backend at launch (``_bind_run_liveness``): a
+        # predicate on the task row allowing persistence only while this
+        # session still owns the run, and the launch-cancel event a stop
+        # sets so a pre-spawn start() aborts instead of spawning.
+        self.persist_guard = None
+        self.launch_cancel: asyncio.Event | None = None
+        self._expected_retry: int = 0
         self.resume_session_id: str | None = None
         # Live usage meter: models.dev provider for this launch's
         # profile (set in start() once the env is resolved).
@@ -249,8 +260,13 @@ class AgentSession(
         except Exception:
             pass  # Best-effort cleanup
 
+    def _check_launch_cancel(self) -> None:
+        if self.launch_cancel is not None and self.launch_cancel.is_set():
+            raise SessionLaunchCancelled()
+
     async def start(self):
         """Spawn claude and send init messages via stdin."""
+        self._check_launch_cancel()
         # Note: Per-task daemon cleanup happens in stop(), not here.
         # This avoids a race where a retry could kill its own new daemon.
         # Orphan cleanup is handled by the periodic reaper (daemon_reaper.py).
@@ -438,6 +454,7 @@ class AgentSession(
         # On Windows `nohup`-style children escape the group kill:
         # spawn frozen into this task's job object, then resume, so
         # task-end reaping (app/task_reaper.py) reaches them too.
+        self._check_launch_cancel()
         self._proc = await asyncio.create_subprocess_exec(
             *cmd,
             stdin=asyncio.subprocess.PIPE,
