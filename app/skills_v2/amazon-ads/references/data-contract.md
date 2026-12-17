@@ -123,7 +123,9 @@ change an existing key's line with `vibe_seller_edit_workspace_file` —
 so this and later runs use it; then re-run the summary WITHOUT
 `--set`, so the threshold resolves from that notes line and the
 output's provenance names it — one channel, the one the standard lives
-in (`--set` would label the task's words as the source instead).
+in (`--set` would label the task's words as the source instead). The
+summary prints its output and saves the same text to `SUMMARY.txt`
+beside the TSVs on every run (overwriting the previous one).
 
 | key | default | rule |
 |---|---|---|

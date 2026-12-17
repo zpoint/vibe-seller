@@ -78,7 +78,10 @@ lost the column.
 `AD_AUDIT_<YYYY-MM-DD>.md` is for the person who will approve the
 changes, reading without the console in front of them. The server
 doesn't parse it, so choose the shape that reads best — but every figure
-in it should come from the TSVs, so the two never disagree.
+in it should come from the TSVs, so the two never disagree. Each
+`ads_tsv.py summary` run prints the audit's arithmetic and saves the
+same text to `SUMMARY.txt` beside the TSVs (overwriting the previous
+one), so every number in the report has an artifact to answer from.
 
 What it needs:
 

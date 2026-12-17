@@ -96,6 +96,13 @@ that may name the campaigns you just made. When the user replies with
 which suggested changes to make, declare `execute` scoped to those
 campaigns.
 
+**A follow-up on an existing report builds on its files.** A reply that
+changes a value or an assumption, or asks a question, keeps working
+from the TSVs on disk and the report already delivered — a fresh audit
+in a follow-up overwrites what the user reviewed. What each kind of
+reply owes: [`tuning-workflow.md`](references/tuning-workflow.md)
+§ Follow-up replies.
+
 ## What each kind produces
 
 | kind | Deliverable | Reference |
