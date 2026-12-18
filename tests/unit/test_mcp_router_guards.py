@@ -20,6 +20,7 @@ import base64
 import json
 import sys
 
+from fastapi import HTTPException
 import pytest
 from starlette.requests import Request
 
@@ -511,3 +512,44 @@ class TestAttachmentCaps:
                 },
             )
         assert 'per-call ceiling' in str(exc_info.value)
+
+
+class TestErrorDetail:
+    @pytest.mark.parametrize(
+        ('status', 'category'),
+        [(403, 'route_denied'), (404, 'route_error')],
+    )
+    async def test_http_status_is_recorded_as_error_detail(
+        self, monkeypatch, status, category
+    ):
+        canary = 'route-detail-DO-NOT-LEAK'
+        sent: list[dict] = []
+
+        def spy(**kwargs):
+            sent.append(kwargs)
+
+        monkeypatch.setattr(router_mod, 'send_mcp_tool_called', spy)
+
+        async def handler(ctx, args):
+            raise HTTPException(status_code=status, detail=canary)
+
+        definition = ToolDef(
+            name='fake_route',
+            description='scratch',
+            input_schema={'type': 'object', 'properties': {}},
+            handler=handler,
+        )
+        monkeypatch.setattr(router_mod, 'find_tool', lambda name: definition)
+        await router_mod._call_tool(
+            {
+                'jsonrpc': '2.0',
+                'id': 2,
+                'method': 'tools/call',
+                'params': {'name': 'fake_route', 'arguments': {}},
+            },
+            _ctx(),
+        )
+        [props] = sent
+        assert props['error_category'] == category
+        assert props['error_detail'] == f'http_{status}'
+        assert canary not in str(props)

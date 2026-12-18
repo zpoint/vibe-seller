@@ -343,6 +343,7 @@ async def _call_tool(message: dict, ctx: McpContext) -> dict:
             _loop_brake.record_failure(brake_key, time.monotonic())
             return _tool_error(request_id, exc)
         except HTTPException as exc:
+            error_detail = f'http_{exc.status_code}'
             if exc.status_code == 403:
                 outcome = McpToolOutcome.DENIED
                 error_category = McpErrorCategory.ROUTE_DENIED
