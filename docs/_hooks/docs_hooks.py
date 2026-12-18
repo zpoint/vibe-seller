@@ -52,6 +52,10 @@ time:
   (so labels and targets stay single-sourced). ``on_post_page`` tags the
   rendered ``<body>`` with ``mdx-home``, which is what scopes all of the
   homepage CSS rules.
+- ``on_post_page``: ``docs_hreflang.localize_head`` makes each page's
+  hreflang links absolute and adds ``x-default`` (English), and points
+  an English-only page's zh copy at its ``/en/`` URL as canonical. See
+  that module for why.
 
 Everything here is presentation: no page's wording is edited.
 """
@@ -67,6 +71,7 @@ from mkdocs.structure.files import Files
 from mkdocs.structure.pages import Page
 
 from docs_cjk import join_cjk_lines
+from docs_hreflang import localize_head
 from docs_includes import expand_includes
 from docs_prompts import mark_prompts
 from docs_ui_chips import mark_ui_labels
@@ -308,8 +313,26 @@ def on_page_markdown(
     return markdown.replace('](index.en.md)', '](/en/)')
 
 
+def _is_english_only(page: Page, config: MkDocsConfig) -> bool:
+    """Whether this page is English text with no Chinese version.
+
+    Such a page's source is ``foo.md`` with no ``foo.en.md`` sibling; both
+    builds serve it, the zh one as a fallback.
+    """
+    src = page.file.src_path
+    if src.endswith('.en.md') or not src.endswith('.md'):
+        return False
+    return not _has_chinese_version(page, config)
+
+
 def on_post_page(template: str, *, page: Page, config: MkDocsConfig) -> str:
-    """Mark the rendered homepage body so extra.css styles it as one."""
+    """Mark the homepage body; give every head absolute language links."""
     if _is_home(page):
         template = template.replace('<body ', '<body class="mdx-home" ', 1)
+    if page.canonical_url:
+        template = localize_head(
+            template,
+            page.canonical_url,
+            english_only=_is_english_only(page, config),
+        )
     return template
