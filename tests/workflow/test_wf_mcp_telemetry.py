@@ -1,13 +1,13 @@
-"""Hosted-MCP telemetry: one ``mcp_tool_called`` per tool call, and
-nothing that was in the arguments — never arguments, task text, ids
-or the token."""
+"""Hosted-MCP telemetry: one rolled-up ``mcp_tool_called`` per key,
+and nothing that was in the arguments — never arguments, task text,
+ids or the token."""
 
 import json
 
 import pytest
 
 from app.models.task import Task
-from app.telemetry_mcp import mcp_calls_last_24h
+from app.telemetry_mcp import flush_mcp_usage, mcp_calls_last_24h
 from app.telemetry_via import take_answer_via
 
 pytestmark = pytest.mark.workflow
@@ -21,6 +21,8 @@ def _capture(monkeypatch):
         'app.telemetry.send',
         lambda event, props=None: events.append((event, dict(props or {}))),
     )
+    flush_mcp_usage()
+    events.clear()
     return events
 
 
@@ -69,6 +71,7 @@ class TestMcpTelemetry:
         )
         assert r.status_code == 200
         assert r.json()['result']['isError'] is False
+        flush_mcp_usage()
 
         tool_calls = [p for e, p in events if e == 'mcp_tool_called']
         assert len(tool_calls) == 1, events
@@ -76,19 +79,27 @@ class TestMcpTelemetry:
         assert set(props) == {
             'tool',
             'outcome',
-            'duration_ms',
             'user_hash',
             'via',
-            # The anonymous session grouping the endpoint issues on
-            # initialize (a random id — never the token).
-            'session_id',
+            'calls',
+            'sessions',
+            'duration_ms_sum',
+            'duration_ms_max',
+            'window_s',
         }
         assert props['tool'] == 'list_tasks'
         assert props['outcome'] == 'ok'
         assert props['via'] == 'mcp'
-        assert type(props['duration_ms']) is int
+        assert props['calls'] == 1
+        # The anonymous session grouping the endpoint issues on
+        # initialize (a random id — never the token).
+        assert props['sessions'] == 1
+        assert type(props['duration_ms_sum']) is int
+        assert type(props['duration_ms_max']) is int
+        assert 0 <= props['duration_ms_max'] <= props['duration_ms_sum']
+        assert type(props['window_s']) is int
+        assert props['window_s'] >= 0
         assert isinstance(props['user_hash'], str) and props['user_hash']
-        assert isinstance(props['session_id'], str) and props['session_id']
         blob = json.dumps(props)
         assert 'canary' not in blob
         assert 'store_id' not in blob
@@ -97,9 +108,14 @@ class TestMcpTelemetry:
 
         sessions = [p for e, p in events if e == 'mcp_session_started']
         assert len(sessions) == 1
-        assert sessions[0] == {
-            'client_name': 'claude-code',
-            'protocol_version': '2025-06-18',
+        assert sessions[0]['client_name'] == 'claude-code'
+        assert sessions[0]['protocol_version'] == '2025-06-18'
+        assert sessions[0]['sessions'] == 1
+        assert set(sessions[0]) == {
+            'client_name',
+            'protocol_version',
+            'sessions',
+            'window_s',
         }
         # Token lifecycle is reported too — owner seat + role only.
         made = [p for e, p in events if e == 'api_token_created']

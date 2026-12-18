@@ -36,6 +36,7 @@ from app.agent_mcp.registry import TOOLS, find_tool
 import app.agent_mcp.router  # noqa: F401 — loads the submodule
 from app.agent_mcp.support import RECOVERABLE_CODES, ErrorCode
 import app.agent_mcp.tools_workspace as tools_workspace_mod
+from app.telemetry_mcp import flush_mcp_usage
 from app.workspace.manager import VIBE_SELLER_DIR
 from tests.workflow.conftest import wait_for_task
 from tests.workflow.test_wf_agent_mcp import call_tool, make_store, rpc
@@ -62,6 +63,8 @@ def _capture(monkeypatch):
         'app.telemetry.send',
         lambda event, props=None: events.append((event, dict(props or {}))),
     )
+    flush_mcp_usage()
+    events.clear()
     return events
 
 
@@ -260,13 +263,14 @@ class TestLoopBrake:
         )
         assert stopped['retry_after_s'] == errors_mod.LOOP_BRAKE_RETRY_AFTER_S
         assert stopped['recoverable'] is False
+        flush_mcp_usage()
         storms = [
             props
             for event, props in events
             if event == 'mcp_tool_called'
             and props.get('error_category') == 'loop_stopped'
         ]
-        assert len(storms) == 46, len(storms)
+        assert sum(p['calls'] for p in storms) == 46, storms
 
     async def test_the_handler_stops_running_past_the_limit(
         self, admin_client, monkeypatch
@@ -606,13 +610,16 @@ class TestTelemetry:
         error = response.json()['error']
         assert error['code'] == -32601
         assert 'Did you mean create_task' in error['message']
+        flush_mcp_usage()
         calls = [props for event, props in events if event == 'mcp_tool_called']
         assert len(calls) == 1, events
         assert calls[0]['tool'] == 'create_task'
         assert calls[0]['outcome'] == 'error'
         assert calls[0]['error_category'] == 'unknown_tool'
         assert calls[0]['error_detail'] == 'prefixed'
-        assert calls[0]['session_id']
+        assert calls[0]['calls'] == 1
+        assert calls[0]['sessions'] == 1
+        assert 'session_id' not in calls[0]
 
     async def test_any_other_unknown_tool_is_recorded_as_unknown(
         self, admin_client, monkeypatch
@@ -632,6 +639,7 @@ class TestTelemetry:
         )
         error = response.json()['error']
         assert error['code'] == -32601
+        flush_mcp_usage()
         assert 'definitely_zzz_not_a_tool' not in json.dumps([
             props for _, props in events
         ])
@@ -660,6 +668,7 @@ class TestTelemetry:
             },
         )
         assert response.json()['error']['code'] == -32601
+        flush_mcp_usage()
         [props] = [p for e, p in events if e == 'mcp_tool_called']
         assert props['tool'] == 'retired_probe_tool'
         assert props['error_category'] == 'unknown_tool'
@@ -681,6 +690,7 @@ class TestTelemetry:
             'wait_task',
             {'task_id': 'zzz', 'caller_made_this_up': 1},
         )
+        flush_mcp_usage()
         details = [
             props['error_detail']
             for event, props in events
@@ -716,10 +726,6 @@ class TestTelemetry:
         # A call that does not echo the header still groups under the
         # issued id (the endpoint remembers the caller's initialize).
         await _call_raw(admin_client, 'list_tasks', {})
-        remembered = [
-            props for event, props in events if event == 'mcp_tool_called'
-        ][0]['session_id']
-        assert remembered == issued
         # A client that echoes the header is grouped by it.
         await admin_client.post(
             MCP_PATH,
@@ -731,9 +737,8 @@ class TestTelemetry:
             },
             headers={'Mcp-Session-Id': 'echoed-session-id'},
         )
-        sessions = [
-            props['session_id']
-            for event, props in events
-            if event == 'mcp_tool_called'
-        ]
-        assert sessions == [issued, 'echoed-session-id']
+        flush_mcp_usage()
+        [props] = [p for e, p in events if e == 'mcp_tool_called']
+        assert props['tool'] == 'list_tasks'
+        assert props['calls'] == 2
+        assert props['sessions'] == 2

@@ -15,6 +15,7 @@ from app import (
     ads_consent_tab,
     auto_update,
     telemetry,
+    telemetry_mcp,
     upgrade_restart,
 )
 from app.agent_mcp import router as agent_mcp_router
@@ -198,6 +199,8 @@ async def lifespan(app: FastAPI):
     await _apply_persisted_telemetry_flag()
     await _apply_persisted_browser_headless()
     telemetry.init()
+    # Periodic roll-up of /api/mcp usage counters (app/telemetry_mcp.py).
+    mcp_usage_flush_task = asyncio.create_task(telemetry_mcp.usage_flush_loop())
     # Every non-Claude profile carries its context window before any
     # task (or a task resumed after this restart) launches with it:
     # without one Claude Code never compacts a [1m] model and the
@@ -391,6 +394,7 @@ async def lifespan(app: FastAPI):
     yield
     # Cancel background tasks
     for t in [
+        mcp_usage_flush_task,
         env_prepare_task,
         history_task,
         ads_tables_task,
@@ -429,6 +433,7 @@ async def lifespan(app: FastAPI):
         await stop_agents_for_shutdown()
     except Exception as e:
         logger.warning('stop_all during shutdown failed: %s', e)
+    telemetry_mcp.flush_mcp_usage()
     telemetry.shutdown()
     # Last: a shutdown requested by the upgrade watcher comes back as the
     # new version (same PID, argv, env). A no-op for any other shutdown.
