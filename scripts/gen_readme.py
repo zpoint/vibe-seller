@@ -37,7 +37,8 @@ Every rewrite rule (docs source -> GitHub README), applied per locale:
     ``href="/en/"``, the row under the hero) split by whose homepage
     they name.  The OTHER language's homepage is the language switch
     and stays on GitHub: zh ``/en/`` -> ``README_en.md``, en ``/`` ->
-    ``README.md``.  The page's OWN homepage is the docs link and opens
+    ``README.md``'s GitHub URL (rule 10).  The page's OWN homepage is
+    the docs link and opens
     the site: zh ``/`` -> ``https://docs.vibe-sellers.com/``, en
     ``/en/`` -> ``https://docs.vibe-sellers.com/en/``.  So the 中文
     README reads "English · 官方文档" and the English one "中文 · Docs" —
@@ -55,6 +56,13 @@ Every rewrite rule (docs source -> GitHub README), applied per locale:
 9.  Everything else passes through verbatim: absolute GitHub links to
     repo-root files (DESIGN.md / CLAUDE.md / LICENSE / the ``docs/``
     tree), Unicode heading anchors, and all body text.
+10. ``README_en.md`` is also PyPI's project page (``readme`` in
+    ``pyproject.toml``), and PyPI resolves no relative path. So in the
+    English README only, media load from the docs site
+    (``docs/images/…`` -> ``https://docs.vibe-sellers.com/images/…``,
+    same for ``videos/``) and the 中文 switch is
+    ``https://github.com/zpoint/vibe-seller/blob/main/README.md``. The
+    Chinese README, which only GitHub shows, keeps relative paths.
 
 The script refuses to emit a README containing a ``user-attachments``
 URL: those only load for logged-in GitHub users and must not come back.
@@ -89,6 +97,8 @@ _SITE_ONLY_VIDEO_LINE = re.compile(r'^\[.*\]\(videos/[^)]*\.mp4\)\s*$')
 # The published docs site (mkdocs.yml ``site_url``); README links to
 # docs pages open there.
 SITE_URL = 'https://docs.vibe-sellers.com/'
+# The Chinese README on GitHub — the English README's 中文 switch (rule 10).
+ZH_README_URL = 'https://github.com/zpoint/vibe-seller/blob/main/README.md'
 
 # A markdown link target that is a docs page: ``](name.md#anchor)``.
 _DOC_LINK = re.compile(r'\]\(([A-Za-z0-9_.-]+)\.md(#[^)]*)?\)')
@@ -162,12 +172,21 @@ def generate(text: str, source_name: str, locale: str) -> str:
     # Rule 6: the other language's homepage -> the other README (the
     # language switch); this page's own homepage -> the docs site.
     if locale == 'en':
-        targets = {'/': 'README.md', '/en/': f'{SITE_URL}en/'}
+        targets = {'/': ZH_README_URL, '/en/': f'{SITE_URL}en/'}
     else:
         targets = {'/en/': 'README_en.md', '/': SITE_URL}
     for home, target in targets.items():
         text = text.replace(f']({home})', f']({target})')
         text = text.replace(f'href="{home}"', f'href="{target}"')
+
+    # Rule 10: the English README is also PyPI's page, where relative
+    # paths do not resolve, so its media load from the docs site.
+    if locale == 'en':
+        for form in ('src="', ']('):
+            for folder in ('images/', 'videos/'):
+                text = text.replace(
+                    f'{form}docs/{folder}', f'{form}{SITE_URL}{folder}'
+                )
 
     # Rule 7: strip the site-only markdown attribute on <details>.
     text = text.replace('<details markdown="1">', '<details>')

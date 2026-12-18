@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="README.md">中文</a> ·
+  <a href="https://github.com/zpoint/vibe-seller/blob/main/README.md">中文</a> ·
   <a href="https://docs.vibe-sellers.com/en/">Docs</a>
 </p>
 
@@ -20,11 +20,11 @@
   <a href="#community"><img alt="WeChat group" src="https://img.shields.io/badge/WeChat-Scan%20to%20join-07C160?logo=wechat&logoColor=white" /></a>
 </p>
 
-<img alt="Vibe Seller demo" src="docs/images/demo_en.gif" width="100%" />
+<img alt="Vibe Seller demo" src="https://docs.vibe-sellers.com/images/demo_en.gif" width="100%" />
 
-<img width="3200" height="1800" alt="1_combined" src="docs/images/1_combined_en.png" />
+<img width="3200" height="1800" alt="1_combined" src="https://docs.vibe-sellers.com/images/1_combined_en.png" />
 
-<img width="2172" height="1380" alt="2_combined" src="docs/images/2_combined.png" />
+<img width="2144" height="1624" alt="2_combined" src="https://docs.vibe-sellers.com/images/2_combined_en.png" />
 
 🔥 *News* 🔥
 
@@ -258,6 +258,6 @@ written for AI agents and reads cleanly as a contributor guide.
 - **Slack** — [join the VibeSeller workspace](https://join.slack.com/t/vibeseller/shared_invite/zt-4fjzkwkqs-L0pM6VS7~_2WsPCxTeLbew)
 - **WeChat** — scan to join the user group:
 
-<img alt="Vibe Seller WeChat user group" src="docs/images/wecom_group_qr.png" width="200" />
+<img alt="Vibe Seller WeChat user group" src="https://docs.vibe-sellers.com/images/wecom_group_qr.png" width="200" />
 
 Found a problem or have an idea? See [Community & Feedback](https://docs.vibe-sellers.com/en/community/).
