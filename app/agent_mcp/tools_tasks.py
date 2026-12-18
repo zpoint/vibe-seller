@@ -416,12 +416,16 @@ async def _status_after_approval(ctx: McpContext, task_id: str) -> str:
 @tool(
     'get_pending_questions',
     'Get the question the agent is waiting on, if any. Pass the answers '
-    'to answer_question.',
+    "to answer_question. To see every task's pending questions at once, "
+    'use get_attention.',
     schema(
         {'task_id': {'type': 'string', 'description': 'The task id.'}},
         required=['task_id'],
     ),
     annotations={'readOnlyHint': True},
+    missing_arg_steps={
+        'task_id': {'tool': 'get_attention', 'args': {}},
+    },
 )
 async def get_pending_questions(ctx: McpContext, args: dict) -> dict:
     task_id = require(args, 'task_id')

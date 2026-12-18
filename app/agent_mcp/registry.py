@@ -38,6 +38,7 @@ class ToolDef:
         handler: Callable[['McpContext', dict], Awaitable[Any]],
         annotations: dict | None = None,
         retired_args: dict[str, str] | None = None,
+        missing_arg_steps: dict[str, dict] | None = None,
     ):
         self.name = name
         self.description = description
@@ -54,6 +55,9 @@ class ToolDef:
         # is a public interface — a removed argument is accepted for
         # one release cycle, never silently ignored without a note.
         self.retired_args = dict(retired_args or {})
+        # Per-argument next_step overrides for a missing required
+        # argument (``{argument: {'tool', 'args'}}``).
+        self.missing_arg_steps = dict(missing_arg_steps or {})
 
     @property
     def input_schema(self) -> dict:
@@ -72,6 +76,7 @@ def tool(
     input_schema: dict | Callable[[], dict],
     annotations: dict | None = None,
     retired_args: dict[str, str] | None = None,
+    missing_arg_steps: dict[str, dict] | None = None,
 ):
     """Register a tool: name, description and JSON Schema for its args.
 
@@ -82,7 +87,8 @@ def tool(
     (optional) carries the MCP tool hints; see :class:`ToolDef`.
     ``retired_args`` (optional) names arguments an older release
     served; the dispatcher drops them and says so in ``notes`` — see
-    :class:`ToolDef`.
+    :class:`ToolDef`. ``missing_arg_steps`` (optional) maps a required
+    argument name to the next_step for a call that omits it.
     """
 
     def decorator(func):
@@ -93,6 +99,7 @@ def tool(
             handler=func,
             annotations=annotations,
             retired_args=retired_args,
+            missing_arg_steps=missing_arg_steps,
         )
         TOOLS.append(definition)
         _TOOLS_BY_NAME[name] = definition
