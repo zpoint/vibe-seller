@@ -587,14 +587,6 @@ def _argument_rejected_error(
     """
     if exc.detail.startswith('missing_required:'):
         missing = exc.detail.split(':', 1)[1].split(',')
-        if len(missing) == 1:
-            step = definition.missing_arg_steps.get(missing[0])
-            if step is not None:
-                return ToolError(
-                    str(exc),
-                    code=ErrorCode.BAD_ARGUMENTS,
-                    next_step=step,
-                )
         if missing == ['task_id']:
             return ToolError(
                 str(exc),

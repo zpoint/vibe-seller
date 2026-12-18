@@ -745,18 +745,6 @@ class TestTelemetry:
 
 
 class TestErrorDetails:
-    async def test_missing_task_id_next_step_follows_the_tool(
-        self, admin_client
-    ):
-        envelope = await _call_raw(admin_client, 'get_pending_questions', {})
-        payload = error_payload(envelope)
-        assert payload['code'] == 'bad_arguments'
-        assert payload['next_step'] == {'tool': 'get_attention', 'args': {}}
-        assert_contract(payload, 'get_pending_questions', {})
-        envelope = await _call_raw(admin_client, 'get_task', {})
-        payload = error_payload(envelope)
-        assert payload['next_step'] == {'tool': 'list_tasks', 'args': {}}
-
     async def test_route_error_records_the_http_status(
         self, admin_client, monkeypatch
     ):
@@ -773,15 +761,3 @@ class TestErrorDetails:
         assert props['error_category'] == 'route_error'
         assert props['error_detail'] == 'http_404'
         assert props['calls'] == 1
-
-    async def test_tools_list_description_names_get_attention(
-        self, admin_client
-    ):
-        response = await rpc(admin_client, 'tools/list', {})
-        tools = response.json()['result']['tools']
-        description = next(
-            t['description']
-            for t in tools
-            if t['name'] == 'get_pending_questions'
-        )
-        assert 'use get_attention' in description

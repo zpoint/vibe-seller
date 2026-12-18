@@ -516,41 +516,6 @@ class TestAttachmentCaps:
 
 class TestErrorDetail:
     @pytest.mark.parametrize(
-        ('tool', 'expected_tool'),
-        [
-            ('get_pending_questions', 'get_attention'),
-            ('get_task', 'list_tasks'),
-        ],
-    )
-    async def test_missing_task_id_next_step_follows_the_tool(
-        self, monkeypatch, tool, expected_tool
-    ):
-        sent: list[dict] = []
-        monkeypatch.setattr(
-            router_mod,
-            'send_mcp_tool_called',
-            lambda **kwargs: sent.append(kwargs),
-        )
-        response = await router_mod._call_tool(
-            {
-                'jsonrpc': '2.0',
-                'id': 1,
-                'method': 'tools/call',
-                'params': {'name': tool, 'arguments': {}},
-            },
-            _ctx(),
-        )
-        payload = response['result']['structuredContent']
-        assert payload['code'] == 'bad_arguments'
-        assert payload['next_step'] == {'tool': expected_tool, 'args': {}}
-        [props] = sent
-        assert props['error_detail'] == 'missing_required:task_id'
-
-    def test_get_pending_questions_description_names_get_attention(self):
-        description = find_tool('get_pending_questions').description
-        assert 'use get_attention' in description
-
-    @pytest.mark.parametrize(
         ('status', 'category'),
         [(403, 'route_denied'), (404, 'route_error')],
     )
