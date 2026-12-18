@@ -140,6 +140,9 @@ plugins:
             "Wenmai: Setup Guide": 稳卖：配置指南
             "Yuehulian: Setup Guide": 悦互联：配置指南
             "AdsPower: Setup Guide": AdsPower：配置指南
+            "Zhanfu: Setup Guide": 站斧：配置指南
+            "BitBrowser: Setup Guide": 比特浏览器：配置指南
+            "HubStudio: Setup Guide": HubStudio：配置指南
             Cost & Model Choice: 费用与模型选择
             Login & Accounts: 登录与账号
             Deployment & Data: 部署与数据
@@ -221,12 +224,12 @@ nav:
       - Browsers:
           - Browsers Overview: browsers.md
           - "Ziniao: Setup Guide": ziniao.md
-          - "站斧：配置指南": zhanfu.md
-          - "比特浏览器：配置指南": bitbrowser.md
+          - "Zhanfu: Setup Guide": zhanfu.md
+          - "BitBrowser: Setup Guide": bitbrowser.md
           - "Wenmai: Setup Guide": wenmai.md
           - "Yuehulian: Setup Guide": yuehulian.md
           - "AdsPower: Setup Guide": adspower.md
-          - "HubStudio：配置指南": hubstudio.md
+          - "HubStudio: Setup Guide": hubstudio.md
       - Integrations:
           - Overview: integrations.md
           - Amazon Ads API: ads-api.md
