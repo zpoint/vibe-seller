@@ -1,4 +1,5 @@
 ---
+title: "Add the LingXing ERP (领星) MCP server"
 description: Add LingXing ERP — turn on MCP in LingXing and copy its config, paste it into Vibe Seller as a custom MCP server, and look up LingXing inventory, listings, sales and profit in a task; data scope, query rate and key problems.
 ---
 

@@ -1,4 +1,5 @@
 ---
+title: "亚马逊广告 API（Amazon Ads API）绑定"
 description: 把亚马逊广告操作从「浏览器点卖家后台」切换为直连 Amazon Ads API：实测对比、四步完成绑定、绑定后自动使用 API、常见问题（含解除绑定）。
 ---
 

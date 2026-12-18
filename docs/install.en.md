@@ -1,4 +1,5 @@
 ---
+title: "Install Vibe Seller on Windows, macOS or Linux"
 description: Install Vibe Seller — on Windows download the installer and double-click it; on macOS / Linux paste one command. Also covers upgrading, uninstalling, WSL2, installing from source, service management and LAN access.
 ---
 

@@ -1,4 +1,5 @@
 ---
+title: "AdsPower Browser AI Automation: Setup Guide"
 description: AdsPower in Vibe Seller — download and install, API permission, generate the API key, binding, one login per machine, the SunBrowser (Chromium) kernel requirement, and common questions.
 ---
 

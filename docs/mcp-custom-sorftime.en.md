@@ -1,4 +1,5 @@
 ---
+title: "Add the Sorftime MCP server"
 description: Add Sorftime — activate the Sorftime MCP service, get your key, paste it into Vibe Seller as a custom MCP server, check the tool list, then look up market data for Amazon and other platforms in a task.
 ---
 

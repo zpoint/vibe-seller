@@ -1,4 +1,5 @@
 ---
+title: "MCP setup: use Vibe Seller from Claude, Codex and other AI tools"
 description: 'Drive Vibe Seller from the AI tool you already use — MCP setup: create one API key, then open the page for your tool (Codex / WorkBuddy / Qoder / Hermes Agent / Pi / Claude), plus troubleshooting.'
 ---
 

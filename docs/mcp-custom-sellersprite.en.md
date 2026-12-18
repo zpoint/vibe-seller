@@ -1,4 +1,5 @@
 ---
+title: "Add the SellerSprite (卖家精灵) MCP server"
 description: Add SellerSprite — buy SellerSprite MCP, copy your key, paste it into Vibe Seller as a custom MCP server, and look up public Amazon product, keyword and category data in a task; billing and call limits.
 ---
 

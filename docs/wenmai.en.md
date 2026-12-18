@@ -1,4 +1,5 @@
 ---
+title: "Wenmai (稳卖) Browser AI Automation: Setup Guide"
 description: One page for connecting Wenmai (稳卖) to Vibe Seller — download, create and authorise a sub-account under your main account, bind a device to each store, what to fill in, one account per machine, and how to read the common statuses and errors.
 ---
 

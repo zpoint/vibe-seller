@@ -1,4 +1,5 @@
 ---
+title: "添加领星 ERP MCP"
 description: 添加领星 ERP：在领星启用 MCP 并复制配置，粘贴到 Vibe Seller 的自定义 MCP，在任务里查询领星的库存、Listing、销售和利润；数据范围、查询频率和密钥问题。
 ---
 

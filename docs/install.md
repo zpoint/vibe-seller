@@ -1,4 +1,5 @@
 ---
+title: "安装 Vibe Seller（Windows / macOS / Linux）"
 description: 安装 Vibe Seller：Windows 下载安装包双击安装，macOS / Linux 复制一条命令；升级与卸载，以及 WSL2、源码安装、服务管理、局域网访问等进阶内容。
 ---
 

@@ -1,4 +1,5 @@
 ---
+title: "MCP 接入：在 Claude、Codex 等 AI 工具里使用 Vibe Seller"
 description: 直接在你常用的 AI 工具里指挥 Vibe Seller——MCP 接入：创建一个 API Key，选择 Codex、WorkBuddy、Qoder、Hermes Agent、Pi 或 Claude 的接入页面，以及常见问题。
 ---
 

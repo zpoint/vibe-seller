@@ -1,4 +1,5 @@
 ---
+title: "添加 Sorftime MCP"
 description: 添加 Sorftime：开通 Sorftime MCP 服务、拿到密钥、粘贴到 Vibe Seller 的自定义 MCP，保存后检查工具列表，然后在任务里查询亚马逊等平台的市场数据。
 ---
 

@@ -1,4 +1,5 @@
 ---
+title: "Supported anti-detect browsers: Ziniao, AdsPower, HubStudio and more"
 description: Which browsers Vibe Seller supports, how to choose, and how the store browser and auxiliary browser split the work. Ziniao, AdsPower, HubStudio, Zhanfu, BitBrowser, Wenmai and Yuehulian setup each have their own page.
 ---
 
