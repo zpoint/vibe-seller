@@ -1,4 +1,5 @@
 ---
+title: "在 Claude / Claude Code 里接入 Vibe Seller"
 description: 在 Claude（桌面版和 Claude Code）里接入 Vibe Seller：执行弹窗给的 claude mcp add 命令、确认接好、修改或移除，以及可选的 vibe-seller 插件。
 ---
 

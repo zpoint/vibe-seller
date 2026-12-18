@@ -1,4 +1,5 @@
 ---
+title: "Analyse Amazon ad ACOS with AI and apply the fixes"
 description: "Example: one task in a store that reads the store's Amazon ads for the last 30 days, lists every targeting and search term above 30% ACOS with spend, orders and a proposal, and applies the ones you name in a reply — nothing changes until you do."
 ---
 

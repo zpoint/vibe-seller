@@ -1,4 +1,5 @@
 ---
+title: "支持的防关联浏览器：紫鸟、AdsPower、HubStudio 等"
 description: Vibe Seller 支持哪些浏览器、怎么选，以及店铺浏览器与辅助浏览器怎么分工。紫鸟、站斧、比特、稳卖、悦互联、AdsPower、HubStudio 的开通与配置，各有单独一页。
 ---
 

@@ -1,4 +1,5 @@
 ---
+title: "Add the Xiyou Insight MCP server"
 description: Add Xiyou Insight — copy its MCP config from the Xiyou Insight platform, paste it into Vibe Seller as a custom MCP server, let Save check the connection, then use it in a task to look up keyword data.
 ---
 

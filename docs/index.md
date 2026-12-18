@@ -1,4 +1,5 @@
 ---
+title: "跨境卖家的 AI 自动化框架"
 description: 跨境卖家的 AI 自动化框架——本地部署，AI 通过 CDP 驱动紫鸟、站斧、比特、稳卖、悦互联、AdsPower、HubStudio 等防关联浏览器或 Chrome，完成广告调优、Listing 上架、报表导出、库存巡检等任务，支持接入任意大模型。
 ---
 

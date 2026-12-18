@@ -1,4 +1,5 @@
 ---
+title: "Yuehulian Browser AI Automation: Setup Guide"
 description: Yuehulian in Vibe Seller — download and install (Windows / macOS), create a team account, what to fill in when binding, one account per machine, auto-login, the supported platforms, and where credentials are stored.
 ---
 

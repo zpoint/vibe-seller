@@ -1,4 +1,5 @@
 ---
+title: "AdsPower 浏览器 AI 自动化：配置指南"
 description: AdsPower 接入 Vibe Seller 的一页说明：下载安装、API 权限、生成 API Key、绑定、一台机器一个账号、内核要求（SunBrowser）、以及常见问题。
 ---
 

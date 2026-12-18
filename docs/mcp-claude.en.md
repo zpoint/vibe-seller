@@ -1,4 +1,5 @@
 ---
+title: "Connect Vibe Seller to Claude and Claude Code"
 description: 'Connect Vibe Seller to Claude (desktop app and Claude Code): run the claude mcp add command from the dialog, check it works, change or remove it, and the optional vibe-seller plugin.'
 ---
 

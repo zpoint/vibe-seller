@@ -1,4 +1,5 @@
 ---
+title: "HubStudio Browser AI Automation: Setup Guide"
 description: One page for connecting HubStudio to Vibe Seller — download, a plan with API access, what to fill in (APP ID / APP Secret / team code), one login per machine, and common messages and errors.
 ---
 

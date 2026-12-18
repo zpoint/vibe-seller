@@ -1,4 +1,5 @@
 ---
+title: "Zhanfu Browser AI Automation: Setup Guide"
 description: One page on connecting Zhanfu to Vibe Seller — download and install, create a member and authorize stores, what to fill in when binding (account and password), one account per machine, auto sign-in, and how to read the common messages and errors.
 ---
 

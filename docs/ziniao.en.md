@@ -1,4 +1,5 @@
 ---
+title: "Ziniao Browser AI Automation: Setup Guide"
 description: Ziniao with Vibe Seller in one page — developer-mode and WebDriver prerequisites, what to fill in when binding a store, how this differs from using the Ziniao CLI directly, the WSL launcher, and common statuses / errors (including where the credentials are stored).
 ---
 

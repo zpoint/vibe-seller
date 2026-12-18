@@ -1,4 +1,5 @@
 ---
+title: "BitBrowser AI Automation: Setup Guide"
 description: One page for connecting BitBrowser to Vibe Seller — download, create a sub-account with profile permissions, what to fill in, one account per machine, and common statuses and errors.
 ---
 

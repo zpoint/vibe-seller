@@ -1,4 +1,5 @@
 ---
+title: "HubStudio 浏览器 AI 自动化：配置指南"
 description: HubStudio 接入 Vibe Seller 的一页说明：下载安装、开通带 API 权限的套餐、绑定时要填的 APP ID / APP Secret / 团队ID、一台机器只支持一个账号，以及常见提示和报错怎么处理。
 ---
 
