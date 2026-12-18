@@ -6,6 +6,7 @@ ships a broken link to GitHub that ``--check`` happily accepts.
 
 import importlib.util
 from pathlib import Path
+import re
 
 import pytest
 
@@ -19,17 +20,35 @@ gen_readme = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(gen_readme)
 
 
-@pytest.mark.parametrize('locale', ['zh', 'en'])
-def test_markdown_image_links_point_into_docs_in_both_locales(locale):
+@pytest.mark.parametrize(
+    ('locale', 'expected'),
+    [
+        ('zh', '](docs/images/demo.gif)'),
+        ('en', '](https://docs.vibe-sellers.com/images/demo.gif)'),
+    ],
+)
+def test_markdown_image_links_follow_each_locale(locale, expected):
     out = gen_readme.generate('![Demo](images/demo.gif)\n', 'x.md', locale)
-    assert '](docs/images/demo.gif)' in out
+    assert expected in out
 
 
 def test_raw_html_image_paths_follow_each_locale():
+    # The English README is also PyPI's page, which resolves no relative
+    # path; the Chinese one is shown only on GitHub.
     zh = gen_readme.generate('<img src="images/a.png" />\n', 'x.md', 'zh')
     en = gen_readme.generate('<img src="../images/a.png" />\n', 'x.md', 'en')
     assert 'src="docs/images/a.png"' in zh
-    assert 'src="docs/images/a.png"' in en
+    assert 'src="https://docs.vibe-sellers.com/images/a.png"' in en
+
+
+def test_english_readme_has_no_relative_link():
+    src = (Path(gen_readme.DOCS) / 'index.en.md').read_text(encoding='utf-8')
+    out = gen_readme.generate(src, 'index.en.md', 'en')
+    for attr in ('src', 'href'):
+        for value in re.findall(rf'{attr}="([^"]*)"', out):
+            assert value.startswith(('https://', '#')), value
+    for target in re.findall(r'\]\(([^)]*)\)', out):
+        assert target.startswith(('https://', '#')), target
 
 
 def test_site_only_video_link_is_dropped():
@@ -74,7 +93,11 @@ def test_docs_page_links_open_on_the_site(source, locale, expected):
     ('locale', 'other_readme', 'own_site'),
     [
         ('zh', 'README_en.md', 'https://docs.vibe-sellers.com/'),
-        ('en', 'README.md', 'https://docs.vibe-sellers.com/en/'),
+        (
+            'en',
+            'https://github.com/zpoint/vibe-seller/blob/main/README.md',
+            'https://docs.vibe-sellers.com/en/',
+        ),
     ],
 )
 def test_homepage_links_switch_readme_or_open_the_docs(
@@ -103,7 +126,7 @@ def test_homepage_links_switch_readme_or_open_the_docs(
         (
             'index.en.md',
             'en',
-            ('README.md">中文', 'vibe-sellers.com/en/">Docs'),
+            ('blob/main/README.md">中文', 'vibe-sellers.com/en/">Docs'),
         ),
     ],
 )

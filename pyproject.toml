@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "vibe-seller"
 dynamic = ["version"]
 description = "Multi-store browser-automation framework for cross-border sellers"
-readme = "README.md"
+readme = "README_en.md"
 requires-python = ">=3.11"
 license = "AGPL-3.0-only"
 dependencies = [
