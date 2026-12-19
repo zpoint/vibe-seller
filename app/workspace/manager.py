@@ -630,7 +630,7 @@ def reset_task_runtime_state(task_id: str) -> None:
 _BG_START_RE = re.compile(
     r'backgroundTaskId"\s*:\s*"([\w-]+)"'
     r'|(?:moved to the background|running in background'
-    r'|backgrounded by user) with ID: ([\w-]+)'
+    r'|backgrounded by user)\s*(?:with ID:|\(ID:)\s*([\w-]+)'
 )
 # A completed/stopped background task carries its id inside a
 # ``<task-notification>`` block; an orphan (killed by teardown) never does.

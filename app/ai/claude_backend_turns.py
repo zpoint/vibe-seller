@@ -83,6 +83,11 @@ PLAN_NUDGE = (
 _POST_CLOSE_KILL_GRACE_S = 120.0
 
 
+def _parked_work_max_s() -> float:
+    """Ceiling on one parked-wait episode (seconds; 0 = no ceiling)."""
+    return Options.PARKED_WORK_MAX_S.get_float()
+
+
 class _TurnLifecycleMixin(_TurnHoldMixin):
     """Quiescence watchdog: when to end the CLI process."""
 
@@ -114,6 +119,20 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
         self._last_activity_at: float = time.monotonic()
         self._stdin_closed_at: float | None = None
         self._plan_nudged: bool = False
+        # Parked-wait episode (see _maybe_close_idle_turn / §1.5): the
+        # turn's accepted result is held because tracked background work
+        # is still pending. ``_parked_since`` is set ONCE per episode and
+        # is NOT refreshed by heartbeats — it is the clock the parked
+        # bound measures. ``_parked_result`` keeps the last held result
+        # so the turn can settle with it when the work is released.
+        self._parked_with_open_work: bool = False
+        self._parked_since: float | None = None
+        self._parked_heartbeats: int = 0
+        self._parked_result: dict | None = None
+        # When tracked work drained to empty during the park, so a
+        # settling window can give a notification-driven continuation
+        # turn time to land before the held result is promoted.
+        self._work_released_at: float | None = None
 
     async def _nudge_for_plan(self, is_error: bool) -> bool:
         """Ask once for the plan a planning turn ended without.
@@ -191,6 +210,134 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
             return 'async_work_running'  # subagents and/or bg shells
         return None
 
+    def _clear_parked_work(self):
+        """End the parked-wait episode (work released or result settled)."""
+        self._parked_with_open_work = False
+        self._parked_since = None
+        self._parked_heartbeats = 0
+        self._parked_result = None
+        self._work_released_at = None
+
+    async def _accept_execute_result(
+        self,
+        text: str,
+        is_error: bool,
+        subtype: str | None,
+        *,
+        parked: dict | None = None,
+    ) -> None:
+        """Accept an execute-phase result: the turn boundary + card.
+
+        Shared by a live result event and the parked turn's held result
+        (``parked``) when its tracked work is released — one acceptance
+        path, so the held result settles the task exactly as a normal
+        accepted result would (COMPLETED, never FAILED, on success).
+        """
+        if subtype == 'success' and not is_error:
+            self._agent_success = True
+        self._last_result_event = text
+        self._last_result_is_error = bool(is_error)
+        if text:
+            self._result_text = text
+        self._turn_result_seen = True
+        recorded = self._recorded_result
+        files = self._recorded_files
+        if parked is not None:
+            if not recorded:
+                recorded = parked.get('recorded')
+            if not files:
+                files = parked.get('files') or []
+        card = recorded or text
+        self._recorded_result = None
+        self._recorded_files = []
+        if not (is_error and is_credential_error_result(text)):
+            await self._emit_message('result', card)
+            if files:
+                await self._emit_message(
+                    FILES_ROLE, json.dumps(files, ensure_ascii=False)
+                )
+        self._clear_parked_work()
+
+    async def _promote_parked_result(self, reason: str) -> None:
+        """Settle a parked turn with the result it held, as a success."""
+        parked = self._parked_result
+        if parked is None or self._turn_result_seen:
+            self._clear_parked_work()
+            return
+        logger.warning(
+            'Parked work for %s released (%s) — settling the held result',
+            self.task_id[:8],
+            reason,
+        )
+        await self._accept_execute_result(
+            parked.get('text', ''),
+            bool(parked.get('is_error')),
+            parked.get('subtype'),
+            parked=parked,
+        )
+
+    async def _maintain_parked_turn(self, now: float) -> None:
+        """Verify liveness and bound a parked-wait episode.
+
+        Runs on every watchdog tick while parked. The heartbeat refresh
+        never moves the clock: ``_parked_since`` is set once when the
+        result is held. Each tick asks the CLI's own records whether the
+        tracked work is still alive (live-task snapshot); when nothing is
+        left, a quiet settling window lets a notification-driven
+        continuation turn land, then the held result settles the turn.
+        Past ``PARKED_WORK_MAX_S`` whatever still cannot be verified is
+        released so the park can never stay alive indefinitely.
+        """
+        released_bound = False
+        if self._async_agents:
+            inactive = self._release_inactive_async()
+            if inactive:
+                logger.warning(
+                    'Parked %s: releasing background work the CLI no '
+                    'longer lists: %s',
+                    self.task_id[:8],
+                    ', '.join(inactive),
+                )
+                await self._emit_message(
+                    'agent_event',
+                    json.dumps({
+                        'event': 'open_work_released',
+                        'reason': 'not_running',
+                        'ids': inactive,
+                    }),
+                )
+        if self._async_agents and self._parked_since is not None:
+            max_s = _parked_work_max_s()
+            if max_s > 0 and now - self._parked_since >= max_s:
+                ids = sorted(self._async_agents)
+                self._release_async(set(ids))
+                released_bound = True
+                logger.warning(
+                    'Parked %s: background work unverified after %.0fs '
+                    '— releasing %d task(s): %s',
+                    self.task_id[:8],
+                    now - self._parked_since,
+                    len(ids),
+                    ', '.join(ids),
+                )
+                await self._emit_message(
+                    'agent_event',
+                    json.dumps({
+                        'event': 'open_work_released',
+                        'reason': 'park_bound',
+                        'ids': ids,
+                    }),
+                )
+        if not self._async_agents:
+            if released_bound:
+                await self._promote_parked_result('park_bound')
+                return
+            settle = max(0.0, heartbeat_ms() / 1000)
+            if self._work_released_at is None:
+                self._work_released_at = now
+            if now - self._work_released_at >= settle:
+                await self._promote_parked_result('work_released')
+
     async def _send_parked_heartbeat(self) -> None:
         """One system heartbeat to a session parked on open work.
 
@@ -199,6 +346,7 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
         Marked as a system note (the same stdin channel every harness
         message uses) so it never reads as the user typing.
         """
+        self._parked_heartbeats += 1
         logger.info(
             'Parked heartbeat for %s (%d background task(s) pending)',
             self.task_id[:8],
@@ -213,16 +361,19 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
             'briefly and keep waiting, or step in if it is not moving.'
         )
         # The write itself is stream activity: the timer resets even
-        # if the agent's reply takes a moment to start.
+        # if the agent's reply takes a moment to start. The park clock
+        # (_parked_since) is NOT touched — heartbeats must not extend
+        # the bound on how long the session may stay parked.
         self._last_activity_at = time.monotonic()
 
     async def _maybe_close_idle_turn(self):
         """Watchdog tick — called from the stream readline-timeout branch.
 
-        Evaluates, in order: post-close kill escalation, hard idle,
-        soft linger. Quiet no-op while the stream is active (the
-        caller only reaches here when readline timed out, i.e. the
-        stream has been silent for at least one heartbeat interval).
+        Evaluates, in order: post-close kill escalation, parked-work
+        maintenance, hard idle, soft linger. Quiet no-op while the
+        stream is active (the caller only reaches here when readline
+        timed out, i.e. the stream has been silent for at least one
+        heartbeat interval).
         """
         now = time.monotonic()
         # 1. Post-close escalation: stdin closed but the CLI won't die
@@ -241,6 +392,17 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
                 await self._force_kill()
             return
         idle = now - self._last_activity_at
+        # 1.4 Parked-work liveness + bound: verify tracked work from the
+        #     CLI's own records, release what ended, and settle the held
+        #     result once nothing is left. The bound (_parked_since) is
+        #     independent of the heartbeat's activity reset.
+        if (
+            self._parked_with_open_work
+            and not self._pending_questions
+            and not self._stdin_closed_at
+        ):
+            await self._maintain_parked_turn(now)
+            idle = time.monotonic() - self._last_activity_at
         # 1.5 Parked-work heartbeat: while the session is parked with
         #     tracked background work pending, silence can otherwise
         #     last the work's whole run (a background shell job is
@@ -253,7 +415,7 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
         #     ``_last_activity_at`` and resets the timer; the
         #     heartbeat stops when the work is done.
         if (
-            getattr(self, '_parked_with_open_work', False)
+            self._parked_with_open_work
             and self._async_agents
             and not self._pending_questions
             and idle >= heartbeat_ms() / 1000
@@ -448,6 +610,17 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
                 self._empty_turn_continued = True
                 await self.send_user_message(EMPTY_TURN_CONTINUE)
                 return
+            # Verify tracked work against the CLI's own records before
+            # holding this result: work the CLI no longer lists (or that
+            # outlived the parked bound) is not running, so a turn that
+            # ends with a valid result after its work is gone completes
+            # successfully instead of parking on a stale entry.
+            if self._async_agents:
+                self._release_inactive_async()
+            if self._async_agents and self._parked_since is not None:
+                max_s = _parked_work_max_s()
+                if max_s > 0 and time.monotonic() - self._parked_since >= max_s:
+                    self._release_async(set(self._async_agents))
             hold_reason = self._async_agents_pending_reason()
             if hold_reason:
                 # PARK, don't redrive. The Stop gate already refused
@@ -459,11 +632,30 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
                 # stdin stays open so the pending work's approvals
                 # keep flowing — and the quiescence watchdog is the
                 # single owner of "parked with background work": it
-                # holds the session until the work's completion
-                # notice (or its own timeout, which stops it and
-                # notifies) wakes the agent. No instruction is
-                # injected; nothing is spent from the hold budget.
+                # holds the session until the work ends (its CLI task
+                # records release it, or the parked bound settles it).
+                # No instruction is injected; nothing is spent from
+                # the hold budget.
+                now = time.monotonic()
                 self._parked_with_open_work = True
+                if self._parked_since is None:
+                    self._parked_since = now
+                previous = self._parked_result or {}
+                recorded = (
+                    self._recorded_result
+                    if self._recorded_result is not None
+                    else previous.get('recorded')
+                )
+                files = list(self._recorded_files) or list(
+                    previous.get('files') or []
+                )
+                self._parked_result = {
+                    'text': text,
+                    'is_error': bool(is_error),
+                    'subtype': event.get('subtype'),
+                    'recorded': recorded,
+                    'files': files,
+                }
                 await self._emit_message(
                     'agent_event',
                     json.dumps({'event': 'open_work_parked'}),
@@ -493,33 +685,15 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
         is_turn_first_result = self._executing and not self._turn_result_seen
         should_emit = text or is_turn_first_result
         if should_emit and self._executing:
-            self._last_result_event = text
             # Last-wins, assigned not sticky: a recovered turn
             # (error result, then a later success) must not ship
             # FAILED; the fold into ``_is_error_result`` happens
             # at process exit. Forced errors (circuit breaker,
             # rc!=0) set ``_is_error_result`` directly and are
             # never cleared here.
-            self._last_result_is_error = bool(is_error)
-            # Last non-empty wins; an empty turn-end signal (GLM
-            # thinking-only turn) never clears an earlier turn's
-            # deliverable.
-            if text:
-                self._result_text = text
-            self._turn_result_seen = True
-            # Credential error (is_error + the CLI's exact line):
-            # not a result card; the text above still feeds the
-            # terminal-category decision.
-            card = self._recorded_result or text
-            files = self._recorded_files
-            self._recorded_result = None
-            self._recorded_files = []
-            if not (is_error and is_credential_error_result(text)):
-                await self._emit_message('result', card)
-                if files:
-                    await self._emit_message(
-                        FILES_ROLE, json.dumps(files, ensure_ascii=False)
-                    )
+            await self._accept_execute_result(
+                text, is_error, event.get('subtype')
+            )
         elif should_emit:
             # Planning-phase results are conversation, not a turn
             # boundary. The CLI's result repeats the turn's last

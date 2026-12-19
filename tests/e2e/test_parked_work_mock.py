@@ -1,0 +1,193 @@
+"""Parked background-work e2e against the mock CLI — deterministic.
+
+Reproduces the production stuck loop and its two escapes end to end
+through the real server, AgentSession stream loop, DB and API:
+
+- ``[[MOCK_BG_PARK_RELEASE]]``: a background shell launches, the turn
+  parks on its tracked entry, the parked heartbeat wakes the agent, and
+  the job's ONLY completion record is ``system/task_updated``
+  ``completed`` (no ``task_notification`` — the shape CLI 2.1.196 emits
+  when the job ends while a foreground call is in flight). The entry
+  must release and the task must complete with the continuation result.
+- ``[[MOCK_BG_PARK_BOUND]]``: no completion record ever arrives; the
+  server's shortened parked bound must release the unverifiable entry
+  and settle the held result as a success.
+- ``[[MOCK_BG_PARK_USER]]``: a user message posted while parked still
+  reaches the agent, and the task completes once the job ends.
+
+This module owns its server (dedicated port + home) so the parked
+heartbeat cadence and the parked bound are shrunk for the run without
+touching the other mock tests' 120 s default.
+"""
+
+import json
+import os
+import time
+
+import httpx
+import pytest
+
+from tests.e2e.e2e_helpers import login_client
+from tests.e2e.own_server import owned_agent_stack
+
+pytestmark = [pytest.mark.e2e]
+
+MOCK_CLI = os.environ.get('MOCK_CLI', '')
+if not MOCK_CLI:
+    pytest.skip(
+        'MOCK_CLI not set — the parked-work mock e2e needs the mock CLI',
+        allow_module_level=True,
+    )
+
+#: Parked timing shrunk together for the module's owned server: one
+#: heartbeat second, a 4 s parked bound, short linger — ratios of the
+#: production knobs (120 s cadence / 1800 s bound), timing only.
+PARKED_ENV = {
+    'MOCK_CLI': MOCK_CLI,
+    'VIBE_BG_WAIT_HEARTBEAT_MS': '1000',
+    'VIBE_PARKED_WORK_MAX_S': '4',
+    'VIBE_TURN_LINGER_S': '2',
+    'VIBE_TURN_LINGER_QUIET_S': '1',
+    'MOCK_BG_BOUND_WAIT_S': '7',
+    'AGENT_DEBUG': '1',
+}
+
+TASK_TIMEOUT_S = 45
+
+
+@pytest.fixture(scope='module')
+def parked_server():
+    with owned_agent_stack(env=PARKED_ENV, auto_answer=False) as server:
+        yield server
+
+
+@pytest.fixture
+def api(parked_server):
+    client = httpx.Client(timeout=30)
+    login_client(client, parked_server.base_url)
+    yield client
+    client.close()
+
+
+def _create(api: httpx.Client, base: str, marker: str, title: str) -> str:
+    r = api.post(
+        f'{base}/api/tasks',
+        json={'title': title, 'description': f'{marker} {title}'},
+    )
+    r.raise_for_status()
+    return r.json()['id']
+
+
+def _messages(api: httpx.Client, base: str, task_id: str) -> list[dict]:
+    r = api.get(f'{base}/api/tasks/{task_id}/messages')
+    r.raise_for_status()
+    return r.json()
+
+
+def _wait(api, base, task_id, pred, timeout=TASK_TIMEOUT_S):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        task = api.get(f'{base}/api/tasks/{task_id}').json()
+        if pred(task):
+            return task
+        time.sleep(0.25)
+    raise AssertionError(f'task {task_id[:8]} never reached the condition')
+
+
+def _events(msgs: list[dict], name: str) -> list[dict]:
+    out = []
+    for m in msgs:
+        if m.get('role') != 'agent_event':
+            continue
+        try:
+            doc = json.loads(m.get('content') or '')
+        except ValueError:
+            continue
+        if doc.get('event') == name:
+            out.append(doc)
+    return out
+
+
+def test_task_updated_only_completion_releases_and_completes(
+    parked_server, api
+):
+    base = parked_server.base_url
+    task_id = _create(
+        api,
+        base,
+        '[[MOCK_BG_PARK_RELEASE]]',
+        'parked release via task_updated',
+    )
+    task = _wait(
+        api,
+        base,
+        task_id,
+        lambda t: t['status'] in {'completed', 'failed'},
+    )
+    assert task['status'] == 'completed', task.get('error')
+    assert 'background job finished: MOCK_BG_DONE' in (task['result'] or '')
+
+    msgs = _messages(api, base, task_id)
+    # The turn really parked and the parked heartbeat woke the agent.
+    assert _events(msgs, 'open_work_parked')
+    assert _events(msgs, 'parked_heartbeat')
+    cards = [m['content'] for m in msgs if m.get('role') == 'result']
+    assert len(cards) == 1
+    assert 'background job finished: MOCK_BG_DONE' in cards[0]
+
+
+def test_parked_bound_releases_and_settles_held_result(parked_server, api):
+    base = parked_server.base_url
+    task_id = _create(
+        api,
+        base,
+        '[[MOCK_BG_PARK_BOUND]]',
+        'parked bound releases unverified work',
+    )
+    task = _wait(
+        api,
+        base,
+        task_id,
+        lambda t: t['status'] in {'completed', 'failed'},
+    )
+    assert task['status'] == 'completed', task.get('error')
+    assert 'parked: background job still running' in (task['result'] or '')
+    assert not task.get('error')
+
+    msgs = _messages(api, base, task_id)
+    released = _events(msgs, 'open_work_released')
+    assert released and released[0]['reason'] == 'park_bound'
+    cards = [m['content'] for m in msgs if m.get('role') == 'result']
+    assert cards == ['parked: background job still running']
+
+
+def test_user_message_during_park_is_delivered(parked_server, api):
+    base = parked_server.base_url
+    task_id = _create(
+        api,
+        base,
+        '[[MOCK_BG_PARK_USER]]',
+        'user message during park',
+    )
+    _wait(
+        api,
+        base,
+        task_id,
+        lambda t: bool(
+            _events(_messages(api, base, task_id), 'open_work_parked')
+        ),
+    )
+    r = api.post(
+        f'{base}/api/tasks/{task_id}/messages',
+        json={'content': 'PING-USER: one question while you wait'},
+    )
+    assert r.status_code == 200, r.text
+    task = _wait(
+        api,
+        base,
+        task_id,
+        lambda t: t['status'] in {'completed', 'failed'},
+    )
+    assert task['status'] == 'completed', task.get('error')
+    assert 'PING-USER' in (task['result'] or '')
+    assert 'user note: PING-USER' in (task['result'] or '')

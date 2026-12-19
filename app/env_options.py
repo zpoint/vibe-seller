@@ -88,6 +88,14 @@ class Options(enum.Enum):
     # See app/ai/turn_hold_budget.py.
     TURN_HOLD_BUDGET_S = ('VIBE_TURN_HOLD_BUDGET_S', '300')
 
+    # Hard bound on one parked-wait episode: a turn whose accepted result
+    # was held because background work it launched was still tracked may
+    # stay parked only this long. Liveness is verified on every park tick
+    # from the CLI's own task records; this ceiling releases whatever
+    # remains unverified and settles the parked result. 0 = no ceiling.
+    # See app/ai/claude_backend_turns.py (parked work).
+    PARKED_WORK_MAX_S = ('VIBE_PARKED_WORK_MAX_S', '1800')
+
     # Browser lifecycle: terminate a store's browser (main/aux/web)
     # when no active task is bound to it AND its CDP mux has been
     # idle this long (0 = never). TAB_CAP bounds how many tabs one

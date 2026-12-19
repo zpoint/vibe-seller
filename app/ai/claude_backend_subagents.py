@@ -23,8 +23,10 @@ Two structural rules live here:
 """
 
 import asyncio
+import json
 import logging
 import re
+import time
 
 from app.ai.background_wait import WAIT_FOR_BACKGROUND, bash_timeout_deny
 from app.ai.claude_backend_utils import BREAKER_LOOP_REASON
@@ -34,14 +36,29 @@ logger = logging.getLogger(__name__)
 # A background shell command's launch ack, emitted by BashTool AND
 # PowerShellTool (identical phrasings) when a command is auto-backgrounded
 # past the blocking budget or run with run_in_background. The captured id
-# is the CLI's backgroundTaskId. Deliberately anchored on these three
-# start-only prefixes so the TaskOutput/TaskStop "(No task) found with ID"
-# messages never re-track a task the agent is only reading/stopping.
-# ``python x.py`` etc. background through Bash, so this covers them too.
+# is the CLI's backgroundTaskId. Deliberately anchored on the
+# background-start words plus an ID slot so the TaskOutput/TaskStop
+# "No task found with ID" / "is not running" messages never re-track a
+# task the agent is only reading/stopping. ``python x.py`` etc. background
+# through Bash, so this covers them too. Two ID shapes exist across CLI
+# versions: ``with ID: <id>`` and ``(ID: <id>)`` — the latter carries
+# auto-backgrounding (timeout / backgrounded-for-message / after running).
 _BG_LAUNCH_RE = re.compile(
     r'(?:moved to the background|backgrounded by user|running in '
-    r'background) with ID:\s*([A-Za-z0-9_-]+)'
+    r'background)\s*(?:with\s+ID:|\(ID:)\s*([A-Za-z0-9_-]+)'
 )
+# Terminal task states the CLI reports (``task_notification.status`` or
+# ``task_updated.patch.status``). ``running`` and other in-flight states
+# are not terminal.
+_TASK_TERMINAL_STATES = frozenset({
+    'completed',
+    'failed',
+    'killed',
+    'cancelled',
+    'canceled',
+    'stopped',
+    'error',
+})
 # The CLI's OWN answer that a task has finished, from TaskOutput
 # (``<task_id>X</task_id> … <status>completed</status>``) or TaskStop
 # ("Task X is not running (status: completed)"). Either is as final as a
@@ -60,6 +77,13 @@ _TASK_NOT_RUNNING_RE = re.compile(
     + _DONE_STATES
     + r'\)'
 )
+# The CLI's registry answer when the agent stops/queries a task the CLI
+# no longer tracks: "No task found with ID: <id>" / "No background
+# command with ID <id>". Not running is not running — release it.
+_TASK_NOT_FOUND_RE = re.compile(
+    r'(?:No task found|No background command)\s+with ID:?\s*'
+    r'([A-Za-z0-9_-]+)'
+)
 
 
 class _SubagentMixin:
@@ -69,12 +93,21 @@ class _SubagentMixin:
         """Per-session stream signals; see the module docstring.
 
         ``_agent_spawn_ids`` are the
-        Agent/Task tool_use ids spawned by the main agent;
+        Agent/task tool_use ids spawned by the main agent;
         ``_async_agents`` the subset confirmed ASYNC (launch ack) with
-        no ``<task-notification>`` completion yet.
+        no completion record yet; ``_async_added_at`` when each entry
+        was tracked (so a live-task snapshot only judges entries it
+        postdates).
         """
         self._agent_spawn_ids: set[str] = set()
         self._async_agents: dict[str, str] = {}
+        self._async_added_at: dict[str, float] = {}
+        # The CLI's own live background-task snapshot (latest
+        # ``system``/``background_tasks_changed``): task ids still
+        # running, plus agents waiting on their own background work.
+        # None until the CLI reports one (older CLIs never do).
+        self._live_background_ids: set[str] | None = None
+        self._live_background_at: float = 0.0
         # tool_use ids a SUBAGENT made (its events carry a parent id), so
         # the PreToolUse hook can tell who is calling — see
         # tool_call_guards.subagent_finish_deny.
@@ -194,47 +227,146 @@ class _SubagentMixin:
 
     def _track_async_agents(self, event: dict):
         """Maintain the set of still-running ASYNC work (subagents +
-        background shell commands):
+        background shell commands), anchored on the CLI's own task
+        records — never on a single notice shape.
 
-        - subagent launch ack: the tool_result for an Agent/Task spawn
-          whose text starts "Async agent launched successfully" (sync
-          spawns return the subagent's final answer instead).
-        - background-shell launch ack: any tool_result carrying a
-          "…background… with ID: <id>" line (Bash/PowerShell auto-
-          background or run_in_background). Keyed by that id.
-        - completion, any of three records naming the task in a
-          terminal state: the stream's ``system``/``task_notification``
-          event (the one current CLIs actually emit); a
-          ``<task-notification …>`` user message (older CLIs echoed it;
-          attribute OR element id form); or the CLI's own TaskOutput /
-          TaskStop tool_result. The last is not optional: an agent that
-          polled a background subagent with TaskOutput got
-          ``<status>completed</status>`` and nothing else reached the
-          stream. A user-message notification carrying no id we can match
-          clears the whole set (fail open — never wedge a turn on a format
-          change).
+        Launch ack (``user`` tool_result): a background-shell launch
+        ("…background… with ID: <id>" / "…(ID: <id>)") or a structured
+        ``tool_use_result.backgroundTaskId``, and an Agent/Task spawn
+        whose text starts "Async agent launched successfully".
+
+        Completion — ANY proof the CLI reports the task terminal:
+        - ``system``/``task_notification`` with a terminal status;
+        - ``system``/``task_updated`` whose ``patch.status`` is terminal
+          (the ONLY record some CLI versions emit for a background task
+          that finishes while a foreground tool call is in flight);
+        - the CLI's own TaskOutput / TaskStop / "No task found with ID"
+          tool_result (text or JSON body or structured result);
+        - a ``<task-notification …>`` user message (attribute OR element
+          id form). One with no recognisable ids clears the set (fail
+          open on a format change); one naming only OTHER tasks leaves
+          this turn's work alone.
+
+        ``system``/``background_tasks_changed`` snapshots the CLI's live
+        task list; ``_release_inactive_async`` uses the latest snapshot
+        to release entries it postdates that are no longer listed.
         """
         if event.get('type') == 'system':
-            # The CLI's structured completion record, and on current
-            # CLIs the ONLY one: stream-json never echoes the
-            # ``<task-notification>`` message it feeds the model (zero of
-            # them across whole CI runs), so an entry held until that
-            # message arrives is held forever. Every turn that launched a
-            # subagent then read as "still running" at its result, burnt
-            # all five hold re-drives, and shipped with the open-work
-            # banner and the last re-drive's one-liner ("Done.") as its
-            # card. A finished
-            # task is not running: release it here. If the CLI still runs
-            # a turn to deliver the notice, that turn's result is just a
-            # later card (last-wins, see claude_backend_turns).
-            if event.get('subtype') == 'task_notification' and (
-                event.get('status') != 'running'
-            ):
+            self._track_system_task_record(event)
+        else:
+            self._track_user_async_record(event)
+
+    def _track_async(self, key: str, label: str):
+        """One tracked async entry, stamped for snapshot freshness."""
+        self._async_agents[key] = label
+        self._async_added_at[key] = time.monotonic()
+        # New work = a new wait episode: the Stop gate may teach the
+        # park rule once for it.
+        self._stop_refused_episode = False
+        # Selects the longer linger tier for this whole process: late
+        # notifications and NESTED subagent spawns are invisible to
+        # this tracker, so a process that used async work at all gets
+        # the grace window. See claude_backend_turns.
+        self._had_async_spawns = True
+
+    def _track_system_task_record(self, event: dict):
+        """Handle the CLI's structured task lifecycle events."""
+        subtype = event.get('subtype')
+        if subtype == 'task_notification':
+            if event.get('status') != 'running':
                 self._release_async(
                     {event.get('task_id'), event.get('tool_use_id')}
                     - {None, ''}
                 )
             return
+        if subtype == 'task_updated':
+            patch = event.get('patch') or {}
+            if patch.get('status') in _TASK_TERMINAL_STATES:
+                self._release_async(
+                    {event.get('task_id'), event.get('tool_use_id')}
+                    - {None, ''}
+                )
+            return
+        if subtype == 'background_tasks_changed':
+            live = {
+                t.get('task_id')
+                for t in (event.get('tasks') or [])
+                if isinstance(t, dict) and t.get('task_id')
+            }
+            live |= {i for i in (event.get('waiting_task_ids') or []) if i}
+            self._live_background_ids = live
+            self._live_background_at = time.monotonic()
+
+    @staticmethod
+    def _tool_result_text(raw) -> str:
+        if isinstance(raw, list):
+            return ' '.join(
+                b.get('text', '')
+                for b in raw
+                if isinstance(b, dict) and b.get('type') == 'text'
+            )
+        return str(raw or '')
+
+    def _track_tool_result(self, block: dict, event: dict):
+        """One tool_result: release terminal records, track launches."""
+        text = self._tool_result_text(block.get('content'))
+        result = event.get('tool_use_result')
+        if isinstance(result, dict):
+            # TaskStop's success payload carries the stopped task id (no
+            # status field): the task is no longer running.
+            stopped = str(result.get('message') or '')
+            status = result.get('status')
+            if result.get('task_id') and (
+                'Successfully stopped' in stopped
+                or status in _TASK_TERMINAL_STATES
+            ):
+                self._release_async({result['task_id']})
+        done = {
+            m.group(1)
+            for rx in (
+                _TASK_OUTPUT_DONE_RE,
+                _TASK_NOT_RUNNING_RE,
+                _TASK_NOT_FOUND_RE,
+            )
+            for m in rx.finditer(text)
+        }
+        # TaskStop success arrives as a JSON object in the result body
+        # too; the structured field above covers newer CLIs, the JSON
+        # body older ones.
+        stripped = text.strip()
+        if stripped.startswith('{') and '"task_id"' in stripped:
+            try:
+                body = json.loads(stripped)
+            except (ValueError, TypeError):
+                body = {}
+            if isinstance(body, dict):
+                msg = str(body.get('message') or '')
+                if body.get('task_id') and (
+                    'Successfully stopped' in msg
+                    or body.get('status') in _TASK_TERMINAL_STATES
+                ):
+                    done.add(str(body['task_id']))
+        if done:
+            self._release_async(done)
+        # Background shell command — any tool_result can carry the ack.
+        bg_id = None
+        if isinstance(result, dict):
+            raw_id = result.get('backgroundTaskId')
+            if isinstance(raw_id, str) and raw_id:
+                bg_id = raw_id
+        if bg_id is None:
+            bg = _BG_LAUNCH_RE.search(text)
+            if bg:
+                bg_id = bg.group(1)
+        if bg_id:
+            self._track_async(bg_id, f'shell {bg_id}')
+        # Async subagent launch ack (Agent/Task spawns only).
+        tid = block.get('tool_use_id')
+        if tid in self._agent_spawn_ids and 'Async agent launched' in (text):
+            m = re.search(r'agentId:\s*([A-Za-z0-9_-]+)', text)
+            self._track_async(tid, m.group(1) if m else '')
+
+    def _track_user_async_record(self, event: dict):
         blocks = event.get('message', {}).get('content', [])
         if isinstance(blocks, str):
             blocks = [{'type': 'text', 'text': blocks}]
@@ -242,70 +374,40 @@ class _SubagentMixin:
             if not isinstance(block, dict):
                 continue
             if block.get('type') == 'tool_result':
-                raw = block.get('content')
-                if isinstance(raw, list):
-                    text = ' '.join(
-                        b.get('text', '')
-                        for b in raw
-                        if isinstance(b, dict) and b.get('type') == 'text'
-                    )
-                else:
-                    text = str(raw or '')
-                # Background shell command (Bash/PowerShell) — a THIRD
-                # kind of async work, launched by ANY tool_result (not
-                # just Agent/Task spawns), so this is OUTSIDE the
-                # _agent_spawn_ids gate. Keyed by its backgroundTaskId
-                # (== the id in its later <task-notification>).
-                done = {
-                    m.group(1)
-                    for rx in (_TASK_OUTPUT_DONE_RE, _TASK_NOT_RUNNING_RE)
-                    for m in rx.finditer(text)
-                }
-                self._release_async(done)
-                bg = _BG_LAUNCH_RE.search(text)
-                if bg:
-                    self._async_agents[bg.group(1)] = f'shell {bg.group(1)}'
-                    self._had_async_spawns = True
-                    # New work = a new wait episode: the Stop gate may
-                    # teach the park rule once for it.
-                    self._stop_refused_episode = False
-                # Async subagent launch ack (Agent/Task spawns only).
-                tid = block.get('tool_use_id')
-                if tid in self._agent_spawn_ids and 'Async agent launched' in (
-                    text
-                ):
-                    m = re.search(r'agentId:\s*([A-Za-z0-9_-]+)', text)
-                    self._async_agents[tid] = m.group(1) if m else ''
-                    # Selects the longer linger tier for this whole
-                    # process: late notifications and NESTED subagent
-                    # spawns are invisible to this tracker, so a
-                    # process that used async work at all gets the
-                    # grace window. See claude_backend_turns.
-                    self._had_async_spawns = True
+                self._track_tool_result(block, event)
             elif block.get('type') == 'text':
-                text = block.get('text', '')
-                if '<task-notification' not in text:
-                    continue
-                # Both id shapes: attribute form (subagent notifications,
-                # ``task-id="…"``) and element form (background-shell
-                # notifications, ``<task-id>…</task-id>``).
-                ids = set(
-                    re.findall(
-                        r'(?:task-id|tool-use-id|agent-id)'
-                        r'="([^"]+)"',
-                        text,
-                    )
-                )
-                ids |= set(
-                    re.findall(
-                        r'<(?:task-id|tool-use-id|agent-id)>([^<]+)</',
-                        text,
-                    )
-                )
-                if not self._release_async(ids):
-                    # Unattributable notification — assume it was ours
-                    # rather than block the turn forever.
-                    self._async_agents.clear()
+                self._track_notification_text(block.get('text', ''))
+
+    def _track_notification_text(self, text: str):
+        if '<task-notification' not in text:
+            return
+        # Both id shapes: attribute form (subagent notifications,
+        # ``task-id="…"``) and element form (background-shell
+        # notifications, ``<task-id>…</task-id>``).
+        ids = set(
+            re.findall(
+                r'(?:task-id|tool-use-id|agent-id)'
+                r'="([^"]+)"',
+                text,
+            )
+        )
+        ids |= set(
+            re.findall(
+                r'<(?:task-id|tool-use-id|agent-id)>([^<]+)</',
+                text,
+            )
+        )
+        if ids:
+            # Names specific tasks: release exactly those. A notice for
+            # some other task (a Monitor, a nested job) must not drop
+            # this turn's tracked work.
+            self._release_async(ids)
+            return
+        # Unattributable notification — assume it was ours rather than
+        # block the turn forever (fail open on a format change).
+        self._async_agents.clear()
+        self._async_added_at.clear()
+        self._note_async_work_drained()
 
     def _release_async(self, ids: set[str]) -> bool:
         """Drop tracked async work named by any of ``ids`` (its
@@ -317,11 +419,45 @@ class _SubagentMixin:
         ]
         for k in matched:
             del self._async_agents[k]
+            self._async_added_at.pop(k, None)
         if matched and not self._async_agents:
             # Episode over: nothing pending — the next wait episode's
             # Stop may be refused once again.
             self._stop_refused_episode = False
+            self._note_async_work_drained()
         return bool(matched)
+
+    def _note_async_work_drained(self):
+        """Remember when tracked work dropped to empty during a park."""
+        if (
+            getattr(self, '_parked_with_open_work', False)
+            and not self._async_agents
+            and getattr(self, '_work_released_at', None) is None
+        ):
+            self._work_released_at = time.monotonic()
+
+    def _release_inactive_async(self) -> list[str]:
+        """Release entries the CLI's latest live-task snapshot shows ended.
+
+        Only entries the snapshot postdates are judged — a snapshot from
+        before a launch says nothing about it. Entries are matched by
+        their tracking key and their label value (subagents carry their
+        agentId as the value; the snapshot names agents by that id).
+        """
+        live = getattr(self, '_live_background_ids', None)
+        if live is None or not self._async_agents:
+            return []
+        snap_at = getattr(self, '_live_background_at', 0.0)
+        dead = [
+            k
+            for k, v in self._async_agents.items()
+            if snap_at > self._async_added_at.get(k, 0.0)
+            and k not in live
+            and not (v and v in live)
+        ]
+        for k in dead:
+            self._release_async({k})
+        return dead
 
     # ── Stop-hook deny chain ────────────────────────────────────────
     # Called in order by the STOP_CALLBACK handler in
@@ -350,6 +486,7 @@ class _SubagentMixin:
         """
         if self._hold_exhausted():
             return False
+        self._release_inactive_async()
         deny = self._async_agents_pending_reason()
         if not deny:
             return False
