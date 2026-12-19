@@ -104,9 +104,6 @@ PLAINTEXT_FIELDS = frozenset({
     'platforms',
     'countries',
     'platform_countries',
-    # Whether any marketplace holds an Amazon Ads authorization — a
-    # boolean flag, not a credential.
-    'ads_authorized',
     'created_at',
     'updated_at',
     # ZiniaoBrowserProfile

@@ -36,7 +36,6 @@ export function makeStore(overrides: Partial<Store> = {}): Store {
     platforms: [],
     countries: [],
     platform_countries: {},
-    ads_authorized: false,
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
     ...overrides,

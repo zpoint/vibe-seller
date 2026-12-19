@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../api'
 import { LONG_TIMEOUT_MS } from '../../lib/requestDeadline'
 import { DocsHelpLink, DocsIconButton } from '../ui/DocsHelpLink'
+import { docsHelpUrl } from '../../lib/docsHelp'
+import { ADS_WORKSPACE_INTRO_TOPIC } from '../../lib/adsWorkspace'
 import { sendEvent } from '../../lib/telemetry'
 import { FrontendEvent } from '../../lib/telemetryEvents'
 import {
@@ -15,6 +17,7 @@ import { AdsAuthStatus } from './AdsAuthStatus'
 import { AdsAuthorizedDialog } from './AdsAuthorizedDialog'
 import { Toast } from '../ui'
 import { useAdsWorkspaceLink } from '../../hooks/useAdsWorkspaceLink'
+import { useAdsWorkspaceAvailable } from '../../hooks/useAdsWorkspaceAvailable'
 
 /** How the service says the store's last Amazon consent ended. Amazon
  *  accepts a consent from a login with no Ads access and hands back zero
@@ -133,7 +136,7 @@ function checkStores(): Promise<StoresAnswer> {
 }
 
 export function AmazonAdsPanel() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [stores, setStores] = useState<AdsStoreRow[]>([])
   const [auth, setAuth] = useState<Record<string, AdsAuthInfo>>({})
   const [loaded, setLoaded] = useState(false)
@@ -153,9 +156,15 @@ export function AmazonAdsPanel() {
    *  store's own button starts again. */
   const [failed, setFailed] = useState<{ storeId: string; note: 'noAdPermission' | 'consentFailed' } | null>(null)
   const [done, setDone] = useState<{ storeId: string; store: string; markets: string } | null>(null)
-  /** The ads workspace entry shows while a store is authorized. */
+  /** The ads workspace button is always shown: it opens the workspace
+   *  once the installation has had an authorized store, and the
+   *  introduction page before that (ADS_WORKSPACE_INTRO_TOPIC). */
   const adsWorkspace = useAdsWorkspaceLink()
-  const hasAuthorizedStore = stores.some(r => r.authorized)
+  const adsWorkspaceAvailable = useAdsWorkspaceAvailable()
+  const openWorkspaceIntro = () => {
+    const url = docsHelpUrl(ADS_WORKSPACE_INTRO_TOPIC, i18n.language)
+    window.open(url, '_blank', 'noopener,noreferrer')
+  }
 
   /** Copy to the clipboard, falling back to a selected-text copy when the
    *  async Clipboard API is refused (some embedded browsers do). Returns
@@ -499,16 +508,6 @@ export function AmazonAdsPanel() {
           <DocsIconButton topic="adsApiPage" />
         </div>
         <p className="text-xs text-gray-500">{t('ads.blurb')}</p>
-        {hasAuthorizedStore && (
-          <button
-            data-testid="ads-open-workspace"
-            disabled={adsWorkspace.busy}
-            onClick={adsWorkspace.open}
-            className="rounded bg-indigo-600 px-3 py-1.5 text-xs text-white hover:bg-indigo-700 cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {adsWorkspace.busy ? t('ads.openingWorkspace') : t('ads.openWorkspace')}
-          </button>
-        )}
         <ol
           data-testid="ads-steps"
           className="list-decimal space-y-1 pl-5 text-xs text-muted-foreground"
@@ -517,6 +516,23 @@ export function AmazonAdsPanel() {
           <li>{t('ads.step2')}</li>
           <li>{t('ads.step3')}</li>
         </ol>
+        {/* Quiet entry, matching the sidebar's icon + text item and the
+            card's outline buttons; the "?" right after it links the
+            workspace docs section. */}
+        <div className="flex items-center gap-1">
+          <button
+            data-testid="ads-open-workspace"
+            disabled={adsWorkspaceAvailable && adsWorkspace.busy}
+            onClick={adsWorkspaceAvailable ? adsWorkspace.open : openWorkspaceIntro}
+            className="inline-flex items-center gap-1.5 rounded border px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <svg aria-hidden="true" className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
+            {adsWorkspaceAvailable && adsWorkspace.busy
+              ? t('ads.openingWorkspace')
+              : t('ads.openWorkspace')}
+          </button>
+          <DocsIconButton topic="adsWorkspace" />
+        </div>
 
       </section>
 

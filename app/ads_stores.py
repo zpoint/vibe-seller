@@ -14,7 +14,13 @@ import logging
 
 from sqlalchemy import select
 
-from app import ads_auth_state, ads_client, ads_skill, telemetry
+from app import (
+    ads_auth_state,
+    ads_client,
+    ads_skill,
+    ads_workspace_state,
+    telemetry,
+)
 from app.events.bus import event_bus
 from app.models.store import Store
 from app.sync.scheduler import REASON_EVENT, sync_scheduler
@@ -52,9 +58,11 @@ async def refresh(db, *, skill_on_any_authorized: bool = False) -> list[dict]:
     """
     stores = (await db.execute(select(Store))).scalars().all()
     before = _snapshot(stores)
+    workspace_before = await ads_workspace_state.available(db)
     rows = await ads_client.sync_stores(db)
     stores = (await db.execute(select(Store))).scalars().all()
     after = _snapshot(stores)
+    workspace_after = await ads_workspace_state.available(db)
     newly_bound = [
         s.id
         for s in stores
@@ -77,7 +85,7 @@ async def refresh(db, *, skill_on_any_authorized: bool = False) -> list[dict]:
                 'ads skill refresh after authorization failed',
                 exc_info=True,
             )
-    if after != before:
+    if after != before or workspace_after != workspace_before:
         await event_bus.emit(CHANGED_EVENT, {'result': 'changed'})
     return rows
 

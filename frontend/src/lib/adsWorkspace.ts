@@ -8,6 +8,15 @@
  * the toast translates; anything else shows the server's own message.
  */
 import { api } from '../api'
+import type { DocsHelpTopic } from './docsHelp'
+
+/**
+ * Where the Ads API card's button goes when the workspace is not
+ * available yet (no authorized store ever): the workspace introduction,
+ * which today is the docs section of the same name. Swapping in a
+ * dedicated introduction page later is this one value.
+ */
+export const ADS_WORKSPACE_INTRO_TOPIC: DocsHelpTopic = 'adsWorkspace'
 
 export async function requestAdsWorkspaceUrl(): Promise<string> {
   const body = (await api.post('/api/ads/workspace-link', {})) as {

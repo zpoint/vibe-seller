@@ -691,7 +691,6 @@ def _to_response(store: Store) -> dict:
         'platforms': platforms,
         'countries': countries,
         'platform_countries': pc,
-        'ads_authorized': bool(store.ads_authorized),
         'created_at': store.created_at,
         'updated_at': store.updated_at,
     }
