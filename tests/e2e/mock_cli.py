@@ -415,6 +415,135 @@ def run_linger_wait():
             break
 
 
+# Parked background-work scenarios (tests/e2e/test_parked_work_mock.py):
+# - BG_PARK_RELEASE: background shell launch ack, premature result (parks
+#   the turn), then the CLI's ONLY completion record for the shell —
+#   system/task_updated completed, no task_notification — then the
+#   continuation's final result. The production stuck-loop shape.
+# - BG_PARK_BOUND: same launch + premature result, then silence (no
+#   completion record) past the server's shortened parked bound: the
+#   bound must release the unverifiable entry and settle the held
+#   result.
+# - BG_PARK_USER: same launch + premature result, then wait for a
+#   PING-USER follow-up (skipping parked heartbeats), echo it, and
+#   finish via task_updated.
+BG_PARK_RELEASE_MARKER = '[[MOCK_BG_PARK_RELEASE]]'
+BG_PARK_BOUND_MARKER = '[[MOCK_BG_PARK_BOUND]]'
+BG_PARK_USER_MARKER = '[[MOCK_BG_PARK_USER]]'
+BG_TASK_ID = 'mockbg1'
+BG_BOUND_WAIT_S = float(os.environ.get('MOCK_BG_BOUND_WAIT_S', '7'))
+
+
+def _emit_bg_launch():
+    """A background shell launch ack naming BG_TASK_ID."""
+    call_id = 'call_mock_bg_task'
+    emit({
+        'type': 'system',
+        'subtype': 'task_started',
+        'task_id': BG_TASK_ID,
+        'tool_use_id': call_id,
+        'description': 'Mock background job',
+        'task_type': 'local_bash',
+    })
+    emit({
+        'type': 'assistant',
+        'message': {
+            'role': 'assistant',
+            'content': [
+                {
+                    'type': 'tool_use',
+                    'id': call_id,
+                    'name': 'Bash',
+                    'input': {
+                        'command': 'sleep 30; echo MOCK_BG_DONE',
+                        'description': 'Mock background job',
+                        'run_in_background': True,
+                    },
+                }
+            ],
+        },
+    })
+    emit({
+        'type': 'user',
+        'message': {
+            'role': 'user',
+            'content': [
+                {
+                    'type': 'tool_result',
+                    'tool_use_id': call_id,
+                    'content': (
+                        'Command running in background with ID: '
+                        f'{BG_TASK_ID}. Output is being written to: '
+                        '/tmp/mock-bg.output. You will be notified when '
+                        'it completes.'
+                    ),
+                    'is_error': False,
+                }
+            ],
+        },
+    })
+
+
+def run_bg_park_release():
+    emit_system()
+    time.sleep(DELAY)
+    _emit_bg_launch()
+    time.sleep(DELAY)
+    emit_text('Waiting for the background job.')
+    emit_result('premature: background job still running')
+    # The parked heartbeat wakes the agent; the completion record is
+    # ONLY task_updated (no task_notification), as on CLI 2.1.196 when
+    # the job ends during a foreground tool call.
+    wait_for_user_message(timeout=8.0)
+    emit({
+        'type': 'system',
+        'subtype': 'task_updated',
+        'task_id': BG_TASK_ID,
+        'patch': {'status': 'completed'},
+    })
+    time.sleep(DELAY)
+    final = f'{RESULT} (background job finished: MOCK_BG_DONE)'
+    emit_text(final)
+    emit_result(final)
+
+
+def run_bg_park_bound():
+    emit_system()
+    time.sleep(DELAY)
+    _emit_bg_launch()
+    time.sleep(DELAY)
+    emit_text('Waiting for the background job.')
+    emit_result('parked: background job still running')
+    time.sleep(BG_BOUND_WAIT_S)
+
+
+def run_bg_park_user():
+    emit_system()
+    time.sleep(DELAY)
+    _emit_bg_launch()
+    time.sleep(DELAY)
+    emit_text('Waiting for the background job.')
+    emit_result('parked: background job still running')
+    got = ''
+    deadline = time.time() + 20
+    while time.time() < deadline:
+        msg = wait_for_user_message(timeout=1.0)
+        if msg and 'PING-USER' in msg:
+            got = msg
+            break
+    emit_text(f'Got the parked follow-up: {got[:120]}')
+    emit({
+        'type': 'system',
+        'subtype': 'task_updated',
+        'task_id': BG_TASK_ID,
+        'patch': {'status': 'completed'},
+    })
+    time.sleep(DELAY)
+    final = f'{RESULT} (user note: {got[:80]})'
+    emit_text(final)
+    emit_result(final)
+
+
 # The orchestrator-spawn markers: the mock plays the part of an agent
 # splitting per-store work into sub-tasks. It reads the vibe-seller
 # entry from the launch's --mcp-config file (the SAME registration a
@@ -2944,6 +3073,12 @@ if __name__ == '__main__':
         run_premature_result()
     elif LINGER_MARKER in prompt:
         run_linger_wait()
+    elif BG_PARK_RELEASE_MARKER in prompt:
+        run_bg_park_release()
+    elif BG_PARK_BOUND_MARKER in prompt:
+        run_bg_park_bound()
+    elif BG_PARK_USER_MARKER in prompt:
+        run_bg_park_user()
     elif OUTPUT_FILES_MARKER in prompt:
         run_output_files()
     elif DOWNLOAD_PROOF_MARKER in prompt:

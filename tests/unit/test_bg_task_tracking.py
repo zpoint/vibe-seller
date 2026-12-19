@@ -235,3 +235,157 @@ def test_partly_finished_work_still_says_wait():
     # Only the finished one goes; the background shell still holds the turn.
     assert list(s._async_agents) == ['bg-1']
     assert 'still running' in s._async_agents_pending_reason()
+
+
+def _task_updated(status: str, task_id: str = 'bg-1') -> dict:
+    return {
+        'type': 'system',
+        'subtype': 'task_updated',
+        'task_id': task_id,
+        'patch': {'status': status},
+    }
+
+
+@pytest.mark.parametrize(
+    'status', ['completed', 'failed', 'killed', 'cancelled', 'stopped']
+)
+def test_task_updated_terminal_releases_the_background_shell(status):
+    """The production stuck-loop shape: a background shell finishes
+    while a foreground tool call is in flight; the CLI emits ONLY
+    ``system/task_updated {patch: {status: completed}}`` — no
+    task_notification and no echoed user message — so holding until a
+    notification kept the entry tracked forever."""
+    s = _session()
+    s._track_async_agents(
+        _tool_result('Command running in background with ID: bg-1. Output …')
+    )
+    assert 'bg-1' in s._async_agents
+    s._track_async_agents(_task_updated(status))
+    assert s._async_agents == {}
+    assert s._async_agents_pending_reason() is None
+
+
+def test_task_updated_running_keeps_it_tracked():
+    s = _session()
+    s._track_async_agents(_tool_result('running in background with ID: bg-1'))
+    s._track_async_agents(_task_updated('running'))
+    assert 'bg-1' in s._async_agents
+
+
+def test_task_stop_success_json_releases_the_task():
+    """TaskStop's success body names the stopped task in JSON (and the
+    structured result); that is proof it is no longer running even when
+    no task_notification follows."""
+    s = _session()
+    s._track_async_agents(_tool_result('running in background with ID: bg-1'))
+    s._track_async_agents(
+        _tool_result(
+            '{"message":"Successfully stopped task: bg-1 (sleep 60)",'
+            '"task_id":"bg-1","task_type":"local_bash"}'
+        )
+    )
+    assert s._async_agents == {}
+
+
+def test_task_stop_structured_result_releases_the_task():
+    s = _session()
+    s._track_async_agents(_tool_result('running in background with ID: bg-1'))
+    event = _tool_result('ok')
+    event['tool_use_result'] = {
+        'message': 'Successfully stopped task: bg-1 (sleep 60)',
+        'task_id': 'bg-1',
+        'task_type': 'local_bash',
+    }
+    s._track_async_agents(event)
+    assert s._async_agents == {}
+
+
+def test_no_task_found_releases_the_tracked_entry():
+    """The model's own TaskStop/TaskOutput answer that the CLI registry
+    no longer has the task is another proof the task is not running."""
+    s = _session()
+    s._track_async_agents(
+        _tool_result('Command running in background with ID: bg-1')
+    )
+    s._track_async_agents(
+        _tool_result(
+            '<tool_use_error>No task found with ID: bg-1</tool_use_error>'
+        )
+    )
+    assert s._async_agents == {}
+
+
+@pytest.mark.parametrize(
+    'phrase',
+    [
+        'Command did not complete within its 120s timeout and was moved '
+        'to the background (ID: bg-2). Output is being written to: /tmp/x',
+        'Command was moved to the background (ID: bg-2) after running '
+        'for 120s. Output is being written to: /tmp/x',
+        'Command was moved to the background (ID: bg-2) so that a '
+        'message that arrived while it was running can reach you; it '
+        'was not interrupted. Output is being written to: /tmp/x',
+    ],
+)
+def test_auto_background_launch_phrasings_are_tracked(phrase):
+    s = _session()
+    s._track_async_agents(_tool_result(phrase))
+    assert 'bg-2' in s._async_agents
+    s._track_async_agents(_task_updated('completed', task_id='bg-2'))
+    assert s._async_agents == {}
+
+
+def test_structured_background_task_id_tracks_the_shell():
+    s = _session()
+    event = _tool_result('Command was moved to the background (ID: bg-3)')
+    event['tool_use_result'] = {'backgroundTaskId': 'bg-3'}
+    s._track_async_agents(event)
+    assert 'bg-3' in s._async_agents
+
+
+def test_text_notification_for_another_task_keeps_this_one():
+    s = _session()
+    s._track_async_agents(_tool_result('running in background with ID: bg-1'))
+    s._track_async_agents(
+        _notification(
+            '<task-notification>\n<task-id>other-9</task-id>\n'
+            '<status>completed</status>\n</task-notification>'
+        )
+    )
+    assert 'bg-1' in s._async_agents
+
+
+def _live_snapshot(tasks=(), waiting=()) -> dict:
+    return {
+        'type': 'system',
+        'subtype': 'background_tasks_changed',
+        'tasks': [{'task_id': t} for t in tasks],
+        'waiting_task_ids': list(waiting),
+    }
+
+
+def test_live_snapshot_releases_an_entry_it_no_longer_lists():
+    s = _session()
+    s._track_async_agents(_tool_result('running in background with ID: bg-1'))
+    s._track_async_agents(_live_snapshot(['bg-1']))
+    assert s._release_inactive_async() == []
+    assert 'bg-1' in s._async_agents
+    s._track_async_agents(_live_snapshot([]))
+    assert s._release_inactive_async() == ['bg-1']
+    assert s._async_agents == {}
+
+
+def test_live_snapshot_before_launch_does_not_release():
+    s = _session()
+    s._track_async_agents(_live_snapshot([]))
+    s._track_async_agents(_tool_result('running in background with ID: bg-1'))
+    assert s._release_inactive_async() == []
+    assert 'bg-1' in s._async_agents
+
+
+def test_live_snapshot_keeps_a_subagent_waiting_on_its_own_work():
+    s = _session()
+    _spawned_subagent(s)
+    s._track_async_agents(_live_snapshot([], waiting=['agt-9']))
+    assert s._release_inactive_async() == []
+    assert 'spawn-1' in s._async_agents

@@ -11,6 +11,7 @@ import json
 import logging
 import time
 
+from app.ai.background_wait import heartbeat_ms
 from app.ai.claude_backend_tripwire import _TripwireMixin
 from app.ai.claude_backend_utils import (
     AGENT_DEBUG,
@@ -185,6 +186,11 @@ class _StreamMixin(_TripwireMixin):
                     and not self._input_closed
                 ):
                     timeout_s = min(timeout_s, max(1.0, linger))
+                if self._parked_with_open_work and not self._input_closed:
+                    # Parked heartbeats, liveness checks and the settled
+                    # result all run on this tick: tick at the wait
+                    # cadence, never the coarse stall-reaper interval.
+                    timeout_s = min(timeout_s, max(1.0, heartbeat_ms() / 1000))
                 try:
                     line = await asyncio.wait_for(
                         self._proc.stdout.readline(),
@@ -222,6 +228,14 @@ class _StreamMixin(_TripwireMixin):
                 # streamed ~500 ``system/thinking_tokens`` events a
                 # minute and was reaped as stalled. Throttled inside.
                 self._last_activity_at = time.monotonic()
+                if (
+                    self._parked_with_open_work
+                    and self._work_released_at is not None
+                ):
+                    # A continuation turn is streaming after the work
+                    # drained: keep the settle window quiet-relative so
+                    # its result lands before the held one is promoted.
+                    self._work_released_at = self._last_activity_at
                 await self._maybe_bump_updated_at()
 
                 try:

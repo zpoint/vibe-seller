@@ -586,10 +586,17 @@ branch).
   background shell commands** (Bash/PowerShell auto-backgrounded past the
   blocking budget or `run_in_background`). Both register in `_async_agents`
   (`ai/claude_backend_subagents.py::_track_async_agents`): subagents on
-  their "Async agent launched" ack, shells on their "…background… with
-  ID: <id>" ack, each cleared on its `<task-notification>` completion. So
-  a turn does not end while a `find`/export it launched is still running,
-  and that command finishes + is incorporated instead of being orphaned,
+  their "Async agent launched" ack, shells on their `backgroundTaskId` /
+  "…background… with ID: <id>" / "…(ID: <id>)" ack. An entry is released
+  by **any** terminal record the CLI reports: `system/task_notification`
+  with a terminal status; `system/task_updated` whose `patch.status` is
+  terminal (the only record some CLI versions emit when a background task
+  finishes while a foreground call is in flight); the CLI's own
+  TaskOutput/TaskStop answers (including "No task found with ID" and the
+  TaskStop success JSON); or the live-task snapshot
+  (`system/background_tasks_changed`) no longer listing it. So a turn does
+  not end while a `find`/export it launched is still running, and that
+  command finishes + is incorporated instead of being orphaned,
 - no AskUserQuestion is parked and not in the planning phase,
 - the stream has been idle for the tier window.
 
@@ -621,6 +628,20 @@ user's. Any other wake (completion notice, user message) resets the
 timer; the heartbeat stops when no work is pending and never fires
 while a question or a plan approval is pending.
 
+**The parked state is bounded and verifies liveness.** `_parked_since`
+is set once when the result is held and is NEVER refreshed by the
+heartbeat (`_last_activity_at` is), so heartbeats cannot extend a park
+in perpetuity. Every parked tick verifies tracked work from the CLI's
+own records — the latest live-task snapshot releases any entry it
+postdates and no longer lists (`open_work_released`, reason
+`not_running`). Once nothing is pending, one quiet wait cadence lets a
+notification-driven continuation turn land; if none arrives, the held
+result is promoted through the same acceptance path a live result uses
+(COMPLETED, never FAILED, on a valid result) and the turn closes. Past `VIBE_PARKED_WORK_MAX_S` (default
+1800s) whatever remains unverified is released (reason `park_bound`)
+and the held result settles the turn — a completion record the tracker
+missed for any reason can no longer keep a task RUNNING forever.
+
 **A process hosts many turns** (parked-work wakes, `<task-notification>`
 continuations, injected follow-ups): every accepted execute-phase
 result event is a turn boundary that emits its own `role='result'`
@@ -636,10 +657,12 @@ forced errors (circuit breaker, rc≠0) stay FAILED.
   through the parent, so silence that long means the work is dead) —
   but never while tracked background work is pending: a background
   shell job is silent for its whole run, and closing would finalize
-  the task around a live job. A parked session stays parked, bounded
-  by the work's own timeout (which stops it and notifies); detached
-  work the CLI cannot see is not tracked — the agent's own watcher is
-  the wake, and silence past the bound ends the turn as before;
+  the task around a live job. A parked session stays parked while its
+  work is verified alive and is bounded by `VIBE_PARKED_WORK_MAX_S`
+  (default 1800s) — the held result then settles the turn instead of
+  waiting forever; detached work the CLI cannot see is not tracked —
+  the agent's own watcher is the wake, and silence past the bound ends
+  the turn as before;
 - post-close kill escalation — a process still alive ~120s after any
   close is `_force_kill()`ed and its stall-reaper heartbeat stops
   (bounds the GLM stall-after-result wedge).
@@ -648,9 +671,10 @@ forced errors (circuit breaker, rc≠0) stay FAILED.
 dead" premise holds for subagents (they stream) but NOT for background
 shell commands (a `sleep`/`find` emits nothing to the stream), which
 is why tracked work exempts a parked session from hard idle — bounded
-instead by the work's own timeout (the CLI stops it and notifies).
-What still slips through — a background task left with no completion
-record — is contained at the next follow-up: resuming that session
+instead by the CLI's own task records, the live snapshot, and the
+parked bound (`VIBE_PARKED_WORK_MAX_S`). What still slips through — a
+background task left with no completion record — is contained at the
+next follow-up: resuming that session
 would make the CLI inject a reconciliation `<task-notification>` that
 collides with the follow-up and aborts the turn's tool calls
 (`CANCEL_MESSAGE`) — a confirm-gated `generate_image` then dies before
@@ -708,7 +732,8 @@ long-sleep deny threshold, and is rendered into the wait-rule text.
 |----------|---------|-------------|
 | `VIBE_TURN_LINGER_S` | `60` | Soft-linger window (s) when async work (subagents or background shell commands) was launched this process. `0` = close at the result event (legacy behavior) |
 | `VIBE_TURN_LINGER_QUIET_S` | `5` | Soft-linger window (s) for processes with no async work |
-| `VIBE_TURN_HARD_IDLE_S` | `600` | Close after this much total stream silence regardless of holds — but never while tracked background work is pending (a parked session is bounded by the work's own timeout). `0` = disabled |
+| `VIBE_TURN_HARD_IDLE_S` | `600` | Close after this much total stream silence regardless of holds — but never while tracked background work is pending (a parked session is bounded by `VIBE_PARKED_WORK_MAX_S`). `0` = disabled |
+| `VIBE_PARKED_WORK_MAX_S` | `1800` | Hard ceiling (s) on one parked-wait episode: past it, tracked work still unverified is released and the held result settles the turn (`ai/claude_backend_turns.py`). Test servers shrink it together with the wait cadence. `0` = no ceiling |
 | `VIBE_BG_WAIT_HEARTBEAT_MS` | `120000` | The wait cadence (ms) for background work — the parked system-heartbeat interval, the foreground declared-bound refusal threshold and the long-sleep deny threshold (`ai/background_wait.py`). Must stay under every silence bound that could reap a parked session (pinned by unit test, 2x margin); test servers shrink it together with those bounds |
 | `VIBE_PLAN_REVIEW_TIMEOUT_S` | `600` | The same bound for a plan waiting for Confirm. Past it the agent stops and frees its slot; the task stays PLANNED with its plan, and Confirm (or feedback) resumes the session (`app/ai/plan_park.py`). `0` = wait forever |
 | `VIBE_QUESTION_ANSWER_TIMEOUT_S` | `600` | How long an `AskUserQuestion` waits for an answer while its agent holds a slot. Past it the agent is stopped and the task parks in WAITING with the question; answering resumes it ([tasks.md](tasks.md#waiting-with-a-pending-question)). `0` = wait forever |
