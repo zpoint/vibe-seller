@@ -312,6 +312,10 @@ class AdsService(http.server.ThreadingHTTPServer):
         self.uploaded: list[dict] = []
         # The bodies every POST /console/session carried, in order.
         self.console_sessions: list[dict] = []
+        # The workspace availability, sticky (once visible, forever): set
+        # the first time a store is authorized, never cleared — the real
+        # service's tenants.workspace_unlocked_at.
+        self.workspace_unlocked = False
         # Every write the service accepted, in order — the ground truth
         # a "no write without the user's yes" assertion reads.
         self.writes: list[dict] = []
@@ -355,6 +359,13 @@ class AdsService(http.server.ThreadingHTTPServer):
         """
         with self._lock:
             self.consents[local_id] = {'result': result, 'at': at}
+
+    def workspace_available(self, stores: list[dict]) -> bool:
+        """Whether the workspace is available: sticky once unlocked."""
+        with self._lock:
+            if any(AUTHORIZED_MARK in s['name'] for s in stores):
+                self.workspace_unlocked = True
+            return self.workspace_unlocked
 
     def served_version(self) -> str:
         with self._lock:
@@ -500,13 +511,14 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         if chrome not in ('none', 'full'):
             return error(400, 'invalid_chrome', 'chrome must be none|full', '')
         store_id = body.get('store_id')
+        available = self.server.workspace_available(uploaded)
         authorized = [
             s
             for s in uploaded
             if AUTHORIZED_MARK in s['name']
             and (store_id is None or s['local_id'] == store_id)
         ]
-        if not authorized:
+        if not available or (store_id is not None and not authorized):
             return error(
                 403,
                 'no_authorized_store',
@@ -564,8 +576,10 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             # the real service's read-only GET does.
             if method == 'POST':
                 self.server.uploaded = body.get('stores', [])
+            uploaded = list(self.server.uploaded)
+            available = self.server.workspace_available(uploaded)
             rows = []
-            for s in self.server.uploaded:
+            for s in uploaded:
                 ok = AUTHORIZED_MARK in s['name']
                 row = {
                     'local_id': s['local_id'],
@@ -578,7 +592,10 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 if consent is not None:
                     row['last_consent'] = consent
                 rows.append(row)
-            return self._reply(200, {'stores': rows})
+            return self._reply(
+                200,
+                {'stores': rows, 'workspace': {'available': available}},
+            )
         if url.path == '/skill/version':
             return self._reply(
                 200,

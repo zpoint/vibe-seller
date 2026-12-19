@@ -18,7 +18,7 @@ function makeSchedule(overrides: Partial<Schedule> = {}): Schedule {
 }
 
 function makeStore(id: string, name: string): Store {
-  return { id, name, browser_backend: 'chrome', browser_config: {}, ziniao_account_id: null, browser_oauth: null, platforms: [], countries: [], platform_countries: {}, ads_authorized: false, created_at: '', updated_at: '' }
+  return { id, name, browser_backend: 'chrome', browser_config: {}, ziniao_account_id: null, browser_oauth: null, platforms: [], countries: [], platform_countries: {}, created_at: '', updated_at: '' }
 }
 
 const baseProps = {

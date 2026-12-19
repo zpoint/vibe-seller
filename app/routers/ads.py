@@ -36,6 +36,7 @@ from app import (
     ads_skill,
     ads_stores,
     ads_workspace,
+    ads_workspace_state,
     telemetry,
 )
 from app.ai.ad_scope_access import ads_call_refusal
@@ -230,12 +231,17 @@ async def workspace_link(
     for this installation answers 403 ``no_authorized_store`` — the
     workspace is not available yet, so 409 ``ads_workspace_unavailable``.
     Any other failure — the service unreachable, or failing — is 503
-    ``ads_service_unavailable``.
+    ``ads_service_unavailable``. The 409 therefore happens only when the
+    service itself says the workspace is not available (403
+    ``no_authorized_store``: the tenant never had an authorized store);
+    it also records that answer locally.
     """
     try:
         body = await ads_workspace.request_link(db)
     except ads_client.AdsServiceError as exc:
         if exc.status == 403 and exc.code == 'no_authorized_store':
+            if await ads_workspace_state.record(db, {'available': False}):
+                await db.commit()
             raise HTTPException(
                 status_code=409,
                 detail={
@@ -263,6 +269,20 @@ async def workspace_link(
             },
         )
     return {'url': url}
+
+
+@router.get('/workspace')
+async def workspace_available(
+    db=Depends(get_db), _user: User = Depends(get_current_user)
+) -> dict:
+    """Whether this installation has the ads workspace, for any signed-in user.
+
+    Read from the locally persisted answer the ads service gave on the
+    last store sync (its ``workspace.available``): once an installation
+    has had an authorized store it stays true — even while the service is
+    unreachable — and one that never had one stays false.
+    """
+    return {'available': await ads_workspace_state.available(db)}
 
 
 @router.get('/attention')

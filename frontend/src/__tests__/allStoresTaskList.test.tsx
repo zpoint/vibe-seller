@@ -32,7 +32,6 @@ const makeStore = (overrides: Partial<Store> = {}): Store => ({
   platforms: [],
   countries: [],
   platform_countries: {},
-  ads_authorized: false,
   created_at: '',
   updated_at: '',
   ...overrides,

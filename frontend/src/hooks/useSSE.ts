@@ -48,8 +48,6 @@ interface UseSSEParams {
   loadScheduleTasks?: () => void
   loadSchedules?: () => void
   loadTasks?: () => void
-  /** Re-reads the store list (``ads_authorized``) when ads auth changes. */
-  loadStores?: () => void
   setWsAssistantMessages?: React.Dispatch<React.SetStateAction<AgentMessage[]>>
   setWsAssistantRunning?: React.Dispatch<React.SetStateAction<boolean>>
   loadWsStructured?: () => void
@@ -76,7 +74,6 @@ export function useSSE({
   loadScheduleTasks,
   loadSchedules,
   loadTasks,
-  loadStores,
   setWsAssistantMessages,
   setWsAssistantRunning,
   loadWsStructured,
@@ -92,7 +89,6 @@ export function useSSE({
   const loadScheduleTasksRef = useRef(loadScheduleTasks)
   const loadSchedulesRef = useRef(loadSchedules)
   const loadTasksRef = useRef(loadTasks)
-  const loadStoresRef = useRef(loadStores)
   const onScheduleDraftRef = useRef(onScheduleDraft)
   useEffect(() => { onScheduleDraftRef.current = onScheduleDraft }, [onScheduleDraft])
   useEffect(() => { selectedTaskIdRef.current = selectedTaskId }, [selectedTaskId])
@@ -101,7 +97,6 @@ export function useSSE({
   useEffect(() => { loadScheduleTasksRef.current = loadScheduleTasks }, [loadScheduleTasks])
   useEffect(() => { loadSchedulesRef.current = loadSchedules }, [loadSchedules])
   useEffect(() => { loadTasksRef.current = loadTasks }, [loadTasks])
-  useEffect(() => { loadStoresRef.current = loadStores }, [loadStores])
 
   useEffect(() => {
     if (!enabled) return
@@ -120,7 +115,6 @@ export function useSSE({
     const resync = () => {
       loadTasksRef.current?.()
       loadSchedulesRef.current?.()
-      Promise.resolve(loadStoresRef.current?.()).catch(() => {})
       window.dispatchEvent(new Event(ATTENTION_EVENT))
       window.dispatchEvent(new Event(INTEGRATION_ATTENTION_EVENT))
       window.dispatchEvent(new Event(ADS_RECHECK_EVENT))
@@ -241,11 +235,6 @@ export function useSSE({
         if (data.type === 'ads_auth' || data.type === 'ads_consent') {
           // A store's Amazon Ads authorization changed, or its consent
           // tab moved: every view showing it re-reads (lib/adsAuth.ts).
-          // The store list carries ``ads_authorized``, so it re-reads
-          // too and the ads-workspace entry appears or goes away.
-          if (data.type === 'ads_auth') {
-            Promise.resolve(loadStoresRef.current?.()).catch(() => {})
-          }
           window.dispatchEvent(new CustomEvent(
             data.type === 'ads_auth' ? ADS_AUTH_EVENT : ADS_CONSENT_EVENT,
             { detail: data },

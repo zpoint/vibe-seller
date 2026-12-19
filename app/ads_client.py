@@ -50,7 +50,7 @@ from urllib.parse import urlsplit
 import httpx
 from sqlalchemy import select
 
-from app import ads_auth_state, telemetry
+from app import ads_auth_state, ads_workspace_state, telemetry
 from app.ads_envelope import error_code
 from app.config import DEMO_MODE
 from app.loop_lock import LoopLock
@@ -573,7 +573,7 @@ async def sync_stores(session) -> list[dict]:
         )
         await session.commit()
     rows = _ours(stores, (body or {}).get('stores', []))
-    await _apply(session, stores, rows)
+    await _apply(session, stores, rows, (body or {}).get('workspace'))
     return rows
 
 
@@ -638,7 +638,7 @@ async def unbind(session, store_id: str, *, purge: bool = False) -> dict:
     stores = (await session.execute(select(Store))).scalars().all()
     body = dict(body or {})
     body['stores'] = _ours(stores, body.get('stores', []))
-    await _apply(session, stores, body['stores'])
+    await _apply(session, stores, body['stores'], body.get('workspace'))
     return body
 
 
@@ -660,8 +660,8 @@ def _ours(stores, rows: list[dict]) -> list[dict]:
     ]
 
 
-async def _apply(session, stores, rows: list[dict]) -> None:
-    """Record the service's view of which stores are authorized where."""
+async def _apply(session, stores, rows: list[dict], workspace=None) -> None:
+    """Record the service's view of the stores and the workspace."""
     by_local: dict[str, dict[str, str]] = {}
     for row in rows:
         if row.get('authorized') and row.get('store_key'):
@@ -677,6 +677,7 @@ async def _apply(session, stores, rows: list[dict]) -> None:
             store, [r for r in rows if r.get('local_id') == store.id]
         )
         record_marketplaces(store, [m for m in keys if m])
+    await ads_workspace_state.record(session, workspace)
     await session.commit()
 
 

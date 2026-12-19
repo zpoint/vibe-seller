@@ -114,6 +114,10 @@ An authorization is valid for one year and has to be renewed before it ends. Fro
 
 Renewing is the same as authorizing: click **Re-authorize** next to the store in the settings.
 
+## Ads workspace
+
+An introduction is coming soon.
+
 ## Troubleshooting
 
 <details markdown="1" id="ziniao-blocked"><summary><b>Ziniao says the page "may contain content that does not comply with laws, regulations and policies" (您所访问的网页可能涉及不符合相关法律法规和政策的内容)</b></summary>
