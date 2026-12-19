@@ -35,6 +35,7 @@ from app import (
     ads_path_guard,
     ads_skill,
     ads_stores,
+    ads_workspace,
     telemetry,
 )
 from app.ai.ad_scope_access import ads_call_refusal
@@ -211,6 +212,57 @@ async def open_consent(
         {'ok': True, 'status': status, 'backend': store.browser_backend},
     )
     return {'status': status}
+
+
+#: Stable codes POST /api/ads/workspace-link answers a refusal with.
+WORKSPACE_UNAVAILABLE = 'ads_workspace_unavailable'
+ADS_SERVICE_UNAVAILABLE = 'ads_service_unavailable'
+
+
+@router.post('/workspace-link')
+async def workspace_link(
+    db=Depends(get_db), _user: User = Depends(get_current_user)
+) -> dict:
+    """A one-time link to the hosted ads workspace, for any signed-in user.
+
+    The installation's key stays on this side: the browser only ever
+    receives the one-time URL. A service that holds no authorized store
+    for this installation answers 403 ``no_authorized_store`` — the
+    workspace is not available yet, so 409 ``ads_workspace_unavailable``.
+    Any other failure — the service unreachable, or failing — is 503
+    ``ads_service_unavailable``.
+    """
+    try:
+        body = await ads_workspace.request_link(db)
+    except ads_client.AdsServiceError as exc:
+        if exc.status == 403 and exc.code == 'no_authorized_store':
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    'code': WORKSPACE_UNAVAILABLE,
+                    'message': (
+                        'No store is authorized for Amazon Ads yet. '
+                        'Authorize one in Settings → Integrations.'
+                    ),
+                },
+            )
+        raise HTTPException(
+            status_code=503,
+            detail={
+                'code': ADS_SERVICE_UNAVAILABLE,
+                'message': str(exc),
+            },
+        )
+    url = body.get('url') if isinstance(body, dict) else None
+    if not url:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                'code': ADS_SERVICE_UNAVAILABLE,
+                'message': 'The ads service did not return a workspace link.',
+            },
+        )
+    return {'url': url}
 
 
 @router.get('/attention')

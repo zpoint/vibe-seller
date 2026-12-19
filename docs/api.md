@@ -909,13 +909,15 @@ never triggers this. Amazon stores only.
 | POST | `/api/ads/stores/{id}/unbind` | Revoke one store's authorization (admin only). Body `{"purge": bool}`: also delete its ad history, unless another installation still manages the same Amazon ads account (`kept_shared`). Removes the skill when no store is left authorized |
 | GET | `/api/ads/stores/{id}/auth-url` | A consent link for the store (admin only). The store list is refreshed first (`ads_stores.refresh`: uploaded when it changed, otherwise read), so the service knows the store before the link is asked for — a fresh install, a store added since the last upload, or a replaced key no longer gets the service's 404 "No store". The service call includes the store's actual `browser_backend` and the app's `client_version`; a service-supplied non-secret `attempt_id` is returned unchanged, and older responses without it remain valid |
 | POST | `/api/ads/call` | The agent's one door (MCP tool `vibe_seller_ads_call`); the key is added here, never seen by the agent |
+| POST | `/api/ads/workspace-link` | Any signed-in user: `{"url"}` — a one-time link to the hosted ads workspace, minted with the installation's key (`POST /console/session`; the workspace covers every authorized store). No authorized store on the service → `409` with `detail = {"code": "ads_workspace_unavailable", "message": "..."}`; the service unreachable or failing → `503` with `detail = {"code": "ads_service_unavailable", "message": "..."}`. The store list's `ads_authorized` says which store is authorized; the web UI shows the entry while any is |
 
 `/api/ads/call`:
 
 - **Task scoping.** `task_id` is required. A task bound to a store reaches
   that store only; only a store-less task may name any authorized store.
 - **Reserved paths.** `/me`, `/auth-url`, `/assignments`, `/ads-binding`,
-  `/installations` belong to a person, not an agent, and are refused.
+  `/installations`, `/console` belong to a person, not an agent, and are
+  refused.
 - **File answers.** A list the service answers as CSV is saved to
   `tasks/<id>/ads-data/`; the agent gets the path, the row count and the
   metadata from the `X-Meta` header.

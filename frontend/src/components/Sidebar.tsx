@@ -4,7 +4,8 @@ import { RestartNeededNotice } from './RestartNeededNotice'
 import { OnboardingGuide } from './OnboardingGuide'
 import { useOnboardingGuide } from '../hooks/useOnboardingGuide'
 import type { WsFolders } from '../hooks/useWsFolders'
-import { LanguageSwitcher, Tooltip, WsFileItem } from './ui'
+import { LanguageSwitcher, Tooltip, WsFileItem, Toast } from './ui'
+import { useAdsWorkspaceLink } from '../hooks/useAdsWorkspaceLink'
 import { SkillItem } from './SkillItem'
 import { StoreFilesSection, WsFoldButton, WsReadErrorRow } from './WorkspaceStoreSections'
 import { WS_FOLD, isWsOpen } from '../lib/wsFold'
@@ -152,6 +153,12 @@ export function Sidebar(props: SidebarProps) {
   // the drawer's CSS transform can't trap the fixed overlay.
   const guide = useOnboardingGuide(currentUser)
 
+  // The ads workspace lives on the ads service. Its entry shows while
+  // at least one store is authorized with it; the click mints a
+  // one-time link server-side and opens it in a new window.
+  const adsWorkspace = useAdsWorkspaceLink()
+  const hasAdsWorkspace = stores.some(s => s.ads_authorized)
+
   /* Resizable sidebar: drag the right edge; width persists locally. */
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
     const saved = Number(localStorage.getItem('vs.sidebarWidth'))
@@ -255,6 +262,23 @@ export function Sidebar(props: SidebarProps) {
           ))}
         </div>
       </div>
+
+      {hasAdsWorkspace && (
+        <div className="border-b border-gray-200 px-3 py-2">
+          <button
+            data-testid="nav-ads-workspace"
+            disabled={adsWorkspace.busy}
+            onClick={adsWorkspace.open}
+            className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-indigo-50 hover:text-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
+            {t('navigation.adsWorkspace')}
+          </button>
+          {adsWorkspace.error && (
+            <Toast message={adsWorkspace.error} onClose={adsWorkspace.clearError} />
+          )}
+        </div>
+      )}
 
       {appView === 'tasks' ? (
         <>

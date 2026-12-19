@@ -51,6 +51,7 @@ import httpx
 from sqlalchemy import select
 
 from app import ads_auth_state, telemetry
+from app.ads_envelope import error_code
 from app.config import DEMO_MODE
 from app.loop_lock import LoopLock
 from app.models.app_settings import AppSettings
@@ -184,6 +185,7 @@ RESERVED_PREFIXES = (
     '/assignments',
     '/ads-binding',
     '/installations',
+    '/console',
 )
 
 #: Serialises every registration — the first one, and the one that
@@ -261,10 +263,13 @@ class AdsServiceError(RuntimeError):
         message: str,
         status: int | None = None,
         unknown_route: bool = False,
+        code: str | None = None,
     ):
         super().__init__(message)
         self.status = status
         self.unknown_route = unknown_route
+        #: The service's error-envelope code (``app/ads_envelope.py``).
+        self.code = code
 
 
 async def get_config(session) -> dict[str, Any]:
@@ -526,6 +531,7 @@ async def call(
             f'{response.text[:400]}{note}',
             status=response.status_code,
             unknown_route=_is_unknown_route(response),
+            code=error_code(response),
         )
     if not response.content:
         return None

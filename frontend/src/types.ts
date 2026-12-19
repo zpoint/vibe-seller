@@ -122,6 +122,9 @@ export interface Store {
   ziniao_account_id: string | null; browser_oauth: string | null;
   platforms: string[]; countries: string[];
   platform_countries: Record<string, string[]>;
+  /** At least one marketplace holds an Amazon Ads authorization with the
+   *  ads service; the ads workspace entry shows while any store is. */
+  ads_authorized: boolean;
   created_at: string; updated_at: string;
 }
 export interface Task extends TaskUsage {

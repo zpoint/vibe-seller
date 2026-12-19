@@ -13,6 +13,8 @@ import {
 } from '../../lib/adsAuth'
 import { AdsAuthStatus } from './AdsAuthStatus'
 import { AdsAuthorizedDialog } from './AdsAuthorizedDialog'
+import { Toast } from '../ui'
+import { useAdsWorkspaceLink } from '../../hooks/useAdsWorkspaceLink'
 
 /** How the service says the store's last Amazon consent ended. Amazon
  *  accepts a consent from a login with no Ads access and hands back zero
@@ -151,6 +153,9 @@ export function AmazonAdsPanel() {
    *  store's own button starts again. */
   const [failed, setFailed] = useState<{ storeId: string; note: 'noAdPermission' | 'consentFailed' } | null>(null)
   const [done, setDone] = useState<{ storeId: string; store: string; markets: string } | null>(null)
+  /** The ads workspace entry shows while a store is authorized. */
+  const adsWorkspace = useAdsWorkspaceLink()
+  const hasAuthorizedStore = stores.some(r => r.authorized)
 
   /** Copy to the clipboard, falling back to a selected-text copy when the
    *  async Clipboard API is refused (some embedded browsers do). Returns
@@ -494,6 +499,16 @@ export function AmazonAdsPanel() {
           <DocsIconButton topic="adsApiPage" />
         </div>
         <p className="text-xs text-gray-500">{t('ads.blurb')}</p>
+        {hasAuthorizedStore && (
+          <button
+            data-testid="ads-open-workspace"
+            disabled={adsWorkspace.busy}
+            onClick={adsWorkspace.open}
+            className="rounded bg-indigo-600 px-3 py-1.5 text-xs text-white hover:bg-indigo-700 cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {adsWorkspace.busy ? t('ads.openingWorkspace') : t('ads.openWorkspace')}
+          </button>
+        )}
         <ol
           data-testid="ads-steps"
           className="list-decimal space-y-1 pl-5 text-xs text-muted-foreground"
@@ -633,6 +648,9 @@ export function AmazonAdsPanel() {
           markets={done.markets}
           onClose={() => setDone(null)}
         />
+      )}
+      {adsWorkspace.error && (
+        <Toast message={adsWorkspace.error} onClose={adsWorkspace.clearError} />
       )}
     </div>
   )
