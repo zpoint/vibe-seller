@@ -36,7 +36,8 @@
     "tasks": "Tasks",
     "workspace": "Knowledge",
     "settings": "Settings",
-    "stores": "Stores"
+    "stores": "Stores",
+    "adsWorkspace": "Ads workspace"
   },
   "onboarding": {
     "title": "Getting started",
@@ -993,6 +994,10 @@
   "ads": {
     "title": "Vibe Seller Ads API",
     "blurb": "Once authorized, the AI changes your ads directly through the Amazon Ads API instead of clicking through a browser — faster and steadier for bulk changes. Amazon stores only for now.",
+    "openWorkspace": "Open ads workspace",
+    "openingWorkspace": "Opening…",
+    "workspaceUnavailable": "No store is authorized for Amazon Ads yet. Authorize a store first, then open the ads workspace.",
+    "workspaceServiceUnavailable": "The ads service is unavailable right now. Please try again later.",
     "step1": "Click Authorize next to a store and copy the link",
     "step2": "Click Open the browser to authorize, then sign in to Amazon Seller Central in Ziniao (or that store's browser) and approve",
     "step3": "Come back to this page and click Done authorizing",

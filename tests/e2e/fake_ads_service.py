@@ -16,9 +16,11 @@ All figures are round-ish and invented.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 import http.server
 import json
 import os
+import secrets
 import threading
 from urllib.parse import parse_qs, urlparse
 
@@ -265,6 +267,24 @@ when the question asks for the store's pulse.
 )
 
 
+#: The hosted workspace page a console link opens (``/console/#t=…``).
+#: Boring on purpose: the e2e proves the link opens a page, not that the
+#: stand-in renders an ad workspace. It echoes the URL fragment's token
+#: and chrome so two minted links visibly differ.
+CONSOLE_PAGE = """<!doctype html><html><head><title>Ads workspace</title>
+</head><body>
+<h1>Ads workspace — acme</h1>
+<p>Stand-in ads workspace (fake console).</p>
+<p id="session"></p>
+<script>
+  var p = new URLSearchParams(location.hash.slice(1));
+  document.getElementById('session').textContent =
+    'token=' + (p.get('t') || '') + ' chrome=' + (p.get('chrome') || '');
+</script>
+</body></html>
+"""
+
+
 class AdsService(http.server.ThreadingHTTPServer):
     """The service, plus a log of every call it answered.
 
@@ -290,6 +310,8 @@ class AdsService(http.server.ThreadingHTTPServer):
         self.consents: dict[str, dict] = {}
         # The store list last uploaded (POST /me/stores); GET reads it.
         self.uploaded: list[dict] = []
+        # The bodies every POST /console/session carried, in order.
+        self.console_sessions: list[dict] = []
         # Every write the service accepted, in order — the ground truth
         # a "no write without the user's yes" assertion reads.
         self.writes: list[dict] = []
@@ -436,6 +458,74 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(payload)
 
+    def _console_session(self, method: str, body: dict) -> None:
+        """POST /console/session: a one-time workspace link when a store
+        is authorized, in the real service's error envelope."""
+
+        def error(status: int, code: str, message: str, next_step: str):
+            return self._reply(
+                status,
+                {
+                    'error': {
+                        'code': code,
+                        'message': message,
+                        'owner': 'client',
+                        'next': next_step,
+                    }
+                },
+            )
+
+        if method != 'POST':
+            return error(
+                405,
+                'method_not_allowed',
+                'Use POST /console/session.',
+                'POST /console/session',
+            )
+        if self.headers.get('X-Api-Key') != INSTALLATION_KEY:
+            return error(
+                401, 'invalid_api_key', 'missing or wrong X-Api-Key', ''
+            )
+        if self.server.failing:
+            return error(
+                503,
+                'service_unavailable',
+                'the ads service is temporarily unavailable',
+                'try again later',
+            )
+        with self.server._lock:
+            self.server.console_sessions.append(body)
+            uploaded = list(self.server.uploaded)
+        chrome = body.get('chrome')
+        if chrome not in ('none', 'full'):
+            return error(400, 'invalid_chrome', 'chrome must be none|full', '')
+        store_id = body.get('store_id')
+        authorized = [
+            s
+            for s in uploaded
+            if AUTHORIZED_MARK in s['name']
+            and (store_id is None or s['local_id'] == store_id)
+        ]
+        if not authorized:
+            return error(
+                403,
+                'no_authorized_store',
+                'No authorized store for this installation.',
+                'Authorize a store first.',
+            )
+        base = f'http://127.0.0.1:{self.server.server_address[1]}'
+        token = secrets.token_urlsafe(16)
+        expires_at = datetime.now(UTC).replace(microsecond=0) + timedelta(
+            minutes=15
+        )
+        return self._reply(
+            200,
+            {
+                'url': f'{base}/console/#t={token}&chrome={chrome}',
+                'expires_at': expires_at.isoformat(),
+            },
+        )
+
     def _route(self, method: str) -> None:
         url = urlparse(self.path)
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
@@ -461,6 +551,11 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 503, {'detail': 'the ads service is temporarily unavailable'}
             )
         self.server.record(method, url.path, query)
+
+        if url.path == '/console/session':
+            return self._console_session(method, body)
+        if method == 'GET' and url.path in ('/console', '/console/'):
+            return self._html(200, CONSOLE_PAGE)
 
         if (method, url.path) == ('POST', '/installations'):
             return self._reply(200, {'api_key': INSTALLATION_KEY})
@@ -622,6 +717,15 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 {'store_key': key, 'window': 'last 30 days', 'pulse': PULSE},
             )
         return self._reply(404, {'detail': f'no such path: {url.path}'})
+
+    def _html(self, status: int, page: str) -> None:
+        payload = page.encode()
+        self.send_response(status)
+        self.send_header('Content-Type', 'text/html; charset=utf-8')
+        self.send_header('X-Skill-Version', self.server.served_version())
+        self.send_header('Content-Length', str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
 
     def do_GET(self):  # noqa: N802 (stdlib interface)
         self._route('GET')

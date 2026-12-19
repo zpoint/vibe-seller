@@ -35,5 +35,10 @@ class StoreResponse(BaseModel):
     platforms: list[str]
     countries: list[str]
     platform_countries: dict[str, list[str]]
+    #: Whether at least one marketplace of the store holds an Amazon Ads
+    #: authorization with the ads service (written only by the store
+    #: sync, app/ads_client.py). The UI shows the ads workspace entry
+    #: while any store is authorized.
+    ads_authorized: bool
     created_at: str
     updated_at: str

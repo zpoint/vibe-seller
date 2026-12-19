@@ -47,6 +47,39 @@ def test_the_placements_read_answers_what_the_e2e_asserts():
         server.server_close()
 
 
+def test_console_session_needs_an_authorized_store():
+    """The workspace link is minted only once an authorized store was
+    uploaded, and the refusal is the real service's error envelope."""
+    server = fake_ads_service.serve(port=0)
+    try:
+        base = fake_ads_service.url_of(server)
+        headers = {'X-Api-Key': fake_ads_service.INSTALLATION_KEY}
+        body = {'store_id': None, 'chrome': 'none'}
+
+        refused = httpx.post(
+            f'{base}/console/session', json=body, headers=headers
+        )
+        assert refused.status_code == 403
+        assert refused.json()['error']['code'] == 'no_authorized_store'
+
+        server.uploaded = [{'local_id': 's1', 'name': 'acme-api-store'}]
+        granted = httpx.post(
+            f'{base}/console/session', json=body, headers=headers
+        )
+        assert granted.status_code == 200, granted.text
+        answer = granted.json()
+        assert answer['url'].startswith(f'{base}/console/#t=')
+        assert answer['url'].endswith('&chrome=none')
+        assert answer['expires_at']
+        assert server.console_sessions == [body, body]
+        page = httpx.get(answer['url'].split('#')[0])
+        assert page.status_code == 200
+        assert 'Ads workspace' in page.text
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def test_the_target_table_reconciles_with_the_campaign():
     # The taught reconciliation (data-contract: campaigns spend vs
     # targeting total, search terms vs targeting) holds for the

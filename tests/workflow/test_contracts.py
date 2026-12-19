@@ -27,6 +27,7 @@ STORE_KEYS = {
     'platforms',
     'countries',
     'platform_countries',
+    'ads_authorized',
     'created_at',
 }
 

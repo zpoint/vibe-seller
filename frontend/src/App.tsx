@@ -565,7 +565,7 @@ export default function App() {
     },
     setWsAssistantMessages,
     setWsAssistantRunning,
-    loadWsStructured, onScheduleDraft: draftForm.open,
+    loadWsStructured, loadStores, onScheduleDraft: draftForm.open,
   })
 
   const taskPanelActive = selectedStore || showAllScope
