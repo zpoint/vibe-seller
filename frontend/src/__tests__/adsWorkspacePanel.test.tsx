@@ -1,7 +1,12 @@
 /**
- * The ads workspace entry in Settings → Integrations → Amazon Ads:
- * shown only while a store is authorized, mints a one-time link and
- * opens it in a new window, and a refusal shows its reason in a toast.
+ * The ads workspace entry in Settings → Integrations → Amazon Ads (the
+ * Ads API card): always shown, restyled quiet after the three authorize
+ * steps, with a "?" help icon to the workspace docs right after it.
+ *
+ * - workspace available (ever authorized) → mints a one-time link and
+ *   opens it in a new window; a refusal shows its reason in a toast;
+ * - not available (never authorized) → opens the workspace introduction
+ *   page (today the docs section) instead of asking for a link.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
@@ -70,9 +75,16 @@ const refusal = (status: number, code: string) =>
     detail: { code, message: 'server says no' },
   })
 
+const EN_INTRO = 'https://docs.vibe-sellers.com/en/ads-api/#ads-workspace'
+const ZH_INTRO = 'https://docs.vibe-sellers.com/ads-api/#广告工作台'
+
 describe('AmazonAdsPanel ads workspace entry', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockApi.get.mockImplementation((url: string) => {
+      if (url === '/api/ads/workspace') return Promise.resolve({ available: false })
+      return Promise.resolve({})
+    })
     mockApi.post.mockImplementation((url: string) => {
       if (url === '/api/ads/stores/sync') {
         return Promise.resolve({ stores: NOT_AUTHORIZED })
@@ -82,14 +94,55 @@ describe('AmazonAdsPanel ads workspace entry', () => {
   })
   afterEach(() => { vi.restoreAllMocks() })
 
-  it('is hidden while no store is authorized', async () => {
+  it('is always shown, placed after the authorize steps, with its docs help icon', async () => {
     renderPanel()
     await screen.findByTestId('ads-stores')
-    expect(screen.queryByTestId('ads-open-workspace')).toBeNull()
+    const button = screen.getByTestId('ads-open-workspace')
+    const steps = screen.getByTestId('ads-steps')
+    expect(
+      steps.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+
+    // Quiet style: the card's outline button, not a solid primary.
+    expect(button.className).not.toContain('bg-indigo-600')
+    expect(button.className).toContain('border')
+
+    // The "?" right after the button opens the workspace docs section.
+    const help = screen
+      .getAllByTestId('docs-icon-button')
+      .find((el) => el.getAttribute('data-topic') === 'adsWorkspace')
+    expect(help).toBeTruthy()
+    expect(help).toHaveAttribute('href', EN_INTRO)
+    expect(button.compareDocumentPosition(help!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('mints a one-time link and opens it in a new window', async () => {
+  it('opens the workspace introduction while the workspace is not available', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(null)
+    renderPanel()
+    const button = await screen.findByTestId('ads-open-workspace')
+    fireEvent.click(button)
+
+    expect(openSpy).toHaveBeenCalledWith(EN_INTRO, '_blank', 'noopener,noreferrer')
+    expect(mockApi.post).not.toHaveBeenCalledWith('/api/ads/workspace-link', {})
+  })
+
+  it('points the introduction at the Chinese docs section in the Chinese UI', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(null)
+    renderPanel(trZh)
+    fireEvent.click(await screen.findByTestId('ads-open-workspace'))
+
+    expect(openSpy).toHaveBeenCalledWith(ZH_INTRO, '_blank', 'noopener,noreferrer')
+    const help = screen
+      .getAllByTestId('docs-icon-button')
+      .find((el) => el.getAttribute('data-topic') === 'adsWorkspace')
+    expect(help).toHaveAttribute('href', ZH_INTRO)
+  })
+
+  it('mints a one-time link and opens it in a new window once the workspace is available', async () => {
     const url = 'https://ads.example/console/#t=one-time&chrome=none'
+    mockApi.get.mockImplementation((u: string) =>
+      Promise.resolve(u === '/api/ads/workspace' ? { available: true } : {}),
+    )
     mockApi.post.mockImplementation((u: string) => {
       if (u === '/api/ads/stores/sync') return Promise.resolve({ stores: AUTHORIZED })
       if (u === '/api/ads/workspace-link') return Promise.resolve({ url })
@@ -100,7 +153,7 @@ describe('AmazonAdsPanel ads workspace entry', () => {
 
     renderPanel()
     const button = await screen.findByTestId('ads-open-workspace')
-    expect(button.textContent).toBe(enTranslation.ads.openWorkspace)
+    await waitFor(() => expect(button).not.toBeDisabled())
     fireEvent.click(button)
 
     await waitFor(() => expect(popup.location.href).toBe(url))
@@ -109,7 +162,32 @@ describe('AmazonAdsPanel ads workspace entry', () => {
     expect(screen.queryByTestId('toast')).toBeNull()
   })
 
-  it('shows the localized reason in a toast when no store is authorized on the service', async () => {
+  it('keeps the entry when the service is unreachable and shows the 503 reason in a toast', async () => {
+    const popup = fakePopup()
+    vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window)
+    mockApi.get.mockImplementation((u: string) =>
+      Promise.resolve(u === '/api/ads/workspace' ? { available: true } : {}),
+    )
+    mockApi.post.mockImplementation((u: string) => {
+      if (u === '/api/ads/stores/sync') return Promise.reject(refusal(400, 'unreachable'))
+      if (u === '/api/ads/workspace-link') return Promise.reject(refusal(503, 'ads_service_unavailable'))
+      return Promise.resolve({})
+    })
+
+    renderPanel()
+    const button = await screen.findByTestId('ads-open-workspace')
+    await waitFor(() => expect(button).not.toBeDisabled())
+    fireEvent.click(button)
+
+    const toast = await screen.findByRole('alert')
+    expect(toast).toHaveTextContent(enTranslation.ads.workspaceServiceUnavailable)
+    expect(popup.close).toHaveBeenCalled()
+  })
+
+  it('shows the localized reason in a toast when the service refuses with 409', async () => {
+    mockApi.get.mockImplementation((u: string) =>
+      Promise.resolve(u === '/api/ads/workspace' ? { available: true } : {}),
+    )
     mockApi.post.mockImplementation((u: string) => {
       if (u === '/api/ads/stores/sync') return Promise.resolve({ stores: AUTHORIZED })
       if (u === '/api/ads/workspace-link') return Promise.reject(refusal(409, 'ads_workspace_unavailable'))
@@ -119,29 +197,19 @@ describe('AmazonAdsPanel ads workspace entry', () => {
     vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window)
 
     renderPanel(trZh)
-    fireEvent.click(await screen.findByTestId('ads-open-workspace'))
+    const button = await screen.findByTestId('ads-open-workspace')
+    await waitFor(() => expect(button).not.toBeDisabled())
+    fireEvent.click(button)
 
     const toast = await screen.findByRole('alert')
     expect(toast).toHaveTextContent(zhTranslation.ads.workspaceUnavailable)
     expect(popup.close).toHaveBeenCalled()
   })
 
-  it('shows the service-unavailable reason in a toast', async () => {
-    mockApi.post.mockImplementation((u: string) => {
-      if (u === '/api/ads/stores/sync') return Promise.resolve({ stores: AUTHORIZED })
-      if (u === '/api/ads/workspace-link') return Promise.reject(refusal(503, 'ads_service_unavailable'))
-      return Promise.resolve({})
-    })
-    vi.spyOn(window, 'open').mockReturnValue(fakePopup() as unknown as Window)
-
-    renderPanel()
-    fireEvent.click(await screen.findByTestId('ads-open-workspace'))
-
-    const toast = await screen.findByRole('alert')
-    expect(toast).toHaveTextContent(enTranslation.ads.workspaceServiceUnavailable)
-  })
-
   it('falls back to the error message for an unknown failure', async () => {
+    mockApi.get.mockImplementation((u: string) =>
+      Promise.resolve(u === '/api/ads/workspace' ? { available: true } : {}),
+    )
     mockApi.post.mockImplementation((u: string) => {
       if (u === '/api/ads/stores/sync') return Promise.resolve({ stores: AUTHORIZED })
       if (u === '/api/ads/workspace-link') return Promise.reject(new Error('gateway timed out'))
@@ -150,7 +218,9 @@ describe('AmazonAdsPanel ads workspace entry', () => {
     vi.spyOn(window, 'open').mockReturnValue(fakePopup() as unknown as Window)
 
     renderPanel()
-    fireEvent.click(await screen.findByTestId('ads-open-workspace'))
+    const button = await screen.findByTestId('ads-open-workspace')
+    await waitFor(() => expect(button).not.toBeDisabled())
+    fireEvent.click(button)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('gateway timed out')
   })
