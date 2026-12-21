@@ -63,16 +63,19 @@ week's audit, so the same column has to mean the same thing every time.
 
 - The full set for the window, not the top rows a page shows: Amazon from
   the bulk export's `SP/SB Search Term Report` sheet or the Search Terms
-  page's Export CSV; noon from the Customer Queries Export.
+  page's Export CSV; noon from the drill Export in the campaign detail's
+  **Campaign Performance** card (`noon-ads` SKILL § 6).
 - `source_target`: Amazon's search-term report carries `Keyword Text`
   and `Match Type` on every row, so fill it from there — except where
   the report leaves them empty: a category-targeting row's keyword text
   is empty (use the 「拓展商品投放名称」 / expanded-product-target name
   column), and an auto-target row's source is its group
   (close-match / loose-match / substitutes / complements) with an empty
-  match type. noon's Queries sheet has only campaign, SKU and query —
-  write `—`; a guess would attribute the term to a target that may not
-  have caught it.
+  match type. noon's Queries sheet has no target column — take
+  `source_target` from the console's Customer Queries table `Target`
+  column when you read it, otherwise write `—` (`noon-ads` SKILL § What
+  an audit produces); a guess would attribute the term to a target that
+  may not have caught it.
 - `ad_group`: as in the targeting file (noon: the SKU). On Amazon the SP
   campaign sheet's ad-group-name column can be incomplete; the SB
   multi-ad-group sheet carries the full name — dedupe on campaign id +

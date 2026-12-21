@@ -1,6 +1,6 @@
 ---
 name: amazon-shared
-description: "Common Amazon Seller Central / advertising-console mechanics — marketplace domains and account switching; version-aware navigation (New Seller Central 'NGS' vs classic, navigate by direct URL); sign-in as a challenge loop with Ziniao auto-fill of password / OTP (紫鸟验证码服务) / hosted passkey (已托管账号Passkey, native overlay → coordinate-click), Ziniao-stored-else-human rule; ad-console vs seller-central account caveat; capture rule. Prerequisite: every other amazon-* skill (amazon-ads, amazon-reports, amazon-invoice, amazon-listing, …) expects this loaded for cross-cutting auth and navigation."
+description: "Common Amazon Seller Central / advertising-console mechanics — marketplace domains and account switching; version-aware navigation (New Seller Central 'NGS' vs classic, navigate by direct URL); sign-in with what the store's browser already provides (existing session, autofill, or a drawn OTP/passkey panel), else the user completes the step in the store's browser window — with a Ziniao worked example; ad-console vs seller-central account caveat; capture rule. Prerequisite: every other amazon-* skill (amazon-ads, amazon-reports, amazon-invoice, amazon-listing, …) expects this loaded for cross-cutting auth and navigation."
 ---
 
 # Amazon — Shared (auth, navigation, common patterns)
@@ -57,9 +57,66 @@ country on the console's own `Sponsored ads, <Country>` chip
 
 The first page load in a session usually redirects through `/ap/signin`
 even when a previous session is still good. The flow is multi-step
-(email → Continue → password → optional challenges); Ziniao pre-fills
-what it stores and you advance each step. You never type, read out, or
-ask for a credential yourself.
+(email → Continue → password → optional challenges). **Use whatever the
+store's browser already provides**: an existing session, browser
+autofill, or a panel the browser draws for OTP / passkey. After each
+submit, re-read the page (`location.href`). **If a step needs something
+the browser doesn't hold, or a click or submit doesn't advance the page
+twice, stop retrying and ask the user** (with `AskUserQuestion`) **to
+complete that step in the store's browser window**, then continue. Never
+type, read out, or look elsewhere for a credential yourself (see the
+browser-failure rules).
+
+**On Amazon's sign-in / OTP submit (`/ap/signin` and `/ap/mfa`), a click
+can silently no-op** (seen 2026-12-14): the page stays put, the filled
+field still holds its value, and nothing says the click failed. When a
+submit does not move the page, do what a human's Enter key does — press
+Enter inside the password field, and inside the OTP field — or submit
+the form (`form.requestSubmit()`). Re-read `location.href` after each
+step rather than trusting the click. (On the 2026-12-21 run below a JS
+click on `#signInSubmit` did advance; Enter in the OTP field advanced
+too.) This exception is for Amazon's sign-in form only; elsewhere a
+submit counts as done on the first click (browser-harness § Core
+workflow).
+
+`page_info()` does not show auto-filled values, so fields look empty even
+when filled. Check with
+`js("return document.querySelector('#ap_password')?.value ? 'filled':'empty'")`
+(the `?.` keeps it safe on steps where the field is absent).
+
+**The challenge loop.** Amazon's risk control decides which challenges
+appear — password, OTP, passkey, or a combination — and it varies run to
+run (a passkey can be followed by OTP; a trusted session skips both). So
+don't hard-code an order: after each submit, re-read the page and
+resolve whatever is shown, until the URL reaches `/home` or
+`/amazonsell/business`. Use what the browser provides; when it provides
+nothing for a required step, or a click/submit doesn't advance the page
+twice, ask the user to complete that step in the store's browser window
+(above).
+
+### How this looks on Ziniao (worked example)
+
+On a Ziniao (紫鸟) store the browser auto-fills the password, serves the
+OTP through its `紫鸟验证码服务` panel and hosts the passkey behind its
+`已托管账号Passkey` overlay (native panels, §2a). On another anti-detect
+browser a similar panel may appear; Chrome may autofill a saved
+password; if nothing does, ask the user.
+
+Observed live 2026-12-21 on a Ziniao store (password + authenticator-app
+2FA; session re-challenged from a sensitive settings page):
+
+- `/ap/signin` opened directly at the password step with the account
+  preset (`切换账户` offered, no email step); `navigator.webdriver` was
+  `false` and `#ap_password` was already auto-filled.
+- A JS click on `#signInSubmit` advanced to `/ap/mfa`.
+- On `/ap/mfa` the Ziniao `紫鸟验证码服务` native panel appeared over the
+  page (green check, code retrieved) and the OTP field was already
+  filled; pressing Enter in the OTP field advanced.
+- A sensitive target then showed Amazon's login-and-security checkup
+  page (`/ap/cnep`, 「登录与安全 安全检查」) — its `完成` / Done link goes
+  to `/home`; it is not a setting to change.
+- No passkey link or `已托管账号Passkey` overlay appeared on this run
+  (that account has no passkey registered).
 
 Run the helper first — one call walks the DOM part of the loop:
 
@@ -70,11 +127,13 @@ SC_HOST=sellercentral.amazon.<tld> browser-use < .claude/skills/amazon-shared/sc
 It presses Continue, submits the password Ziniao filled, waits for
 Ziniao's OTP on `/ap/mfa` and submits it, and returns `ok: true` once the
 page leaves `/ap/`. When it returns `needs`, continue from the matching
-section: `passkey` → §2c, `broken_env` → stop (see below), `stuck` /
-`human` → read its screenshot and resolve the challenge shown. Bulk
-pages (upload, upload status) want a sign-in from the last few minutes,
-so a session can lapse while you wait for a batch; when a listing helper
-reports `signed_out`, run this and then re-run that helper.
+section: `passkey` → §2c, `broken_env` → `navigator.webdriver` is `true`
+(below), `stuck` / `human` → read its screenshot and resolve the
+challenge shown, asking the user to complete it in the store's browser
+window if nothing fills it. Bulk pages (upload, upload status) want a
+sign-in from the last few minutes, so a session can lapse while you wait
+for a batch; when a listing helper reports `signed_out`, run this and
+then re-run that helper.
 
 The manual steps, for what the helper hands back:
 
@@ -82,11 +141,11 @@ The manual steps, for what the helper hands back:
 browser-use <<'PY'
 new_tab("https://sellercentral.amazon.<tld>/home")
 wait_for_load()
-# Email step: pre-filled by Ziniao. Continue is not always #continue —
-# if a JS click does nothing, coordinate-click it.
+# Email step: pre-filled by browser autofill. Continue is not always
+# #continue — if a JS click does nothing, coordinate-click it.
 js("var c=document.querySelector('#continue,input#continue'); if(c) c.click();")
 wait_for_load()
-# Password step: Ziniao pre-fills #ap_password. Submit with Enter in the
+# Password step: if #ap_password is filled, submit with Enter in the
 # field / the form's requestSubmit(); a click can silently no-op.
 js("var f=document.querySelector('#ap_password')?.form; if(f) f.requestSubmit();")
 wait_for_load()
@@ -94,43 +153,18 @@ print(page_info())
 PY
 ```
 
-**On Amazon's sign-in / OTP submit (`/ap/signin` and `/ap/mfa`), a click
-can silently no-op** (seen 2026-12-14): the page stays put, the
-Ziniao-filled field still holds its value, and nothing says the click
-failed. When a submit does not move the page, do what a human's Enter
-key does — press Enter inside the password field, and inside the OTP
-field — or submit the form (`form.requestSubmit()`). Re-read
-`location.href` after each step rather than trusting the click. This
-exception is for Amazon's sign-in form only; everywhere else a submit
-counts as done on the first click (browser-harness § Core workflow).
-`bh_signin.py` already falls back to `requestSubmit()`; the manual path
-needs the Enter.
+If a field is empty, ask the user to complete that step in the store's
+browser window instead of typing.
 
-`page_info()` does not show auto-filled values, so fields look empty even
-when filled. Check with
-`js("return document.querySelector('#ap_password')?.value ? 'filled':'empty'")`
-(the `?.` keeps it safe on steps where the field is absent).
+**The broken-environment check** is `js("return navigator.webdriver")`:
+an anti-detect browser (Ziniao and the like) reports `false`. If it
+returns `true` — `bh_signin.py`'s `broken_env` — the browser itself is
+broken: say so and stop; asking for a password or hand-typing your way
+in would not help there. **A missing Ziniao panel is not, by itself, a
+broken environment**: when nothing auto-fills and `navigator.webdriver`
+is not `true`, ask the user to complete the step.
 
-### The challenge loop
-
-Amazon's risk control decides which challenges appear — password, OTP,
-passkey, or a combination — and it varies run to run (a passkey can be
-followed by OTP; a trusted session skips both). So don't hard-code an
-order: after each submit, re-read the page and resolve whatever is
-shown, until the URL reaches `/home` or `/amazonsell/business`.
-
-At every challenge: **if Ziniao stores it, use Ziniao; otherwise ask a
-human** (with `AskUserQuestion`). Ziniao "has it" when the field is
-pre-filled (password) or a Ziniao panel appears (`紫鸟验证码服务` for
-OTP, `已托管账号Passkey` for passkey). If the expected affordance never
-appears for a required step, stop and ask rather than looping.
-
-If *nothing* Ziniao-ish works — email and password not pre-filled, no
-OTP panel, no passkey overlay — suspect the environment rather than the
-account. Check `js("return navigator.webdriver")`: an anti-detect browser
-reports `false`. If it returns `true`, the browser itself is broken; say
-so and stop. Asking for a password or hand-typing your way in would not
-help — the platform already treats the session as a bot.
+### 2a. Ziniao panels are native overlays
 
 ### 2a. Ziniao panels are native overlays
 
@@ -150,9 +184,10 @@ if a JS click does not move the page, then re-read `location.href`.
 
 ### 2c. Passkey
 
-Some accounts are forced onto passkeys. The passkey is hosted by Ziniao,
-not by the OS, so there is no Touch ID / Windows Hello dialog and login
-stays automatable:
+On accounts where Amazon offers or forces a passkey (not seen on the
+2026-12-21 run above — that account has none registered), the passkey is
+hosted by Ziniao, not by the OS, so there is no Touch ID / Windows Hello
+dialog and login stays automatable:
 
 1. At the password step click **"Sign in with a passkey"** (a normal
    page link — JS or coordinate click both work).

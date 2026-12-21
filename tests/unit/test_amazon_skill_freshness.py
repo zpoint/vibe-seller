@@ -60,6 +60,7 @@ def test_switching_flag_is_scoped_and_redirects_are_pointed_to():
 def test_manual_signin_uses_enter_and_the_exception_is_scoped():
     shared = _read(_SKILLS / 'amazon-shared' / 'SKILL.md')
     ziniao = _read(_KNOWLEDGE / 'ziniao-browser.md')
+    raw = _raw(_SKILLS / 'amazon-shared' / 'SKILL.md')
     # The manual snippet submits via requestSubmit(), not a raw click.
     assert 'requestSubmit()' in shared
     assert "querySelector('#signInSubmit'); if(b) b.click()" not in shared
@@ -72,6 +73,37 @@ def test_manual_signin_uses_enter_and_the_exception_is_scoped():
     assert 'click the Sign-in / Submit button' in ziniao
     assert 'On Amazon Seller Central a click on the Sign-in button' in ziniao
     assert 'Submit by pressing Enter' not in ziniao
+    # Backend-neutral sign-in principle, with Ziniao as the worked example.
+    assert "Use whatever the store's browser already provides" in shared
+    assert (
+        'ask the user' in shared
+        and "to complete that step in the store's browser window" in shared
+    )
+    assert "doesn't advance the page twice" in shared
+    assert 'Never type, read out, or look elsewhere for a credential' in shared
+    # The frontmatter description is neutral too (no Ziniao-only rule).
+    desc = re.search(r'^description: "(.*)"$', raw, re.M).group(1)
+    assert 'browser already provides' in desc
+    assert 'Ziniao-stored-else-human' not in raw
+    # Never "stop: environment broken" merely because no Ziniao panel showed.
+    assert 'Ziniao-ish' not in shared
+    assert 'suspect the environment rather than the account' not in shared
+    assert 'navigator.webdriver' in shared
+    assert 'A missing Ziniao panel is not, by itself, a broken environment' in (
+        shared
+    )
+    # Ziniao parts stay as the worked example.
+    for phrase in (
+        'How this looks on Ziniao (worked example)',
+        '紫鸟验证码服务',
+        '已托管账号Passkey',
+        'Observed live 2026-12-21',
+    ):
+        assert phrase in raw, f'amazon-shared must record {phrase!r}'
+    # bh_signin's broken_env message names what it saw, not a backend.
+    signin = _raw(_SKILLS / 'amazon-shared' / 'scripts' / 'bh_signin.py')
+    assert 'the Ziniao layer did not load' not in signin
+    assert 'navigator.webdriver=true' in signin
 
 
 def test_report_reference_rules():
