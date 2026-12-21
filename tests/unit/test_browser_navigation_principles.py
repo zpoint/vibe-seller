@@ -51,6 +51,15 @@ def test_stuck_on_a_path_official_help_is_a_source():
     assert 'WebSearch' in text and 'WebFetch' in text
 
 
+def test_web_tools_down_falls_back_to_the_browser():
+    text = _text()
+    assert 'If the web tools cannot search or fetch, use the browser' in text
+    assert "whatever search engine this machine's network reaches" in text
+    assert 'Google behind a proxy or abroad' in text
+    assert 'Baidu' in text and 'Bing' in text
+    assert "platform's help page directly" in text
+
+
 def test_click_confirms_state_and_screenshots_when_text_is_silent():
     text = _text()
     assert 'After a click, confirm the state changed' in text

@@ -25,6 +25,7 @@ import re
 
 from sqlalchemy import update
 
+from app.ai.agent_proxy import launch_settings
 from app.ai.claude_backend_utils import resolve_claude_binary
 from app.ai.claude_isolation import isolation_settings, setting_sources_flags
 from app.ai.profiles import ProfileManager
@@ -135,7 +136,10 @@ async def generate_title(text: str, profile_id: str | None) -> str | None:
     env = await asyncio.to_thread(
         ProfileManager.get_env_for_profile, profile_id or 'default'
     )
-    settings = isolation_settings(VIBE_SELLER_DIR, env)
+    settings = {
+        **launch_settings(),
+        **isolation_settings(VIBE_SELLER_DIR, env),
+    }
     cmd = [
         resolve_claude_binary(),
         '-p',

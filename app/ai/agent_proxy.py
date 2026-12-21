@@ -106,12 +106,21 @@ def launch_settings() -> dict:
     ``disableAutoMode`` turns that classifier off in the current CLI;
     ``useAutoModeDuringPlan`` does the same for the older binary.
 
+    ``skipWebFetchPreflight`` is always on: Claude Code's WebFetch
+    first asks api.anthropic.com whether each hostname is safe to
+    fetch (``/api/web/domain_info``), which fails on any network that
+    cannot reach Anthropic, making every WebFetch call fail. It is a
+    Claude Code setting, not an environment variable, so it lives
+    here in the ``--settings`` payload and never in a profile's env
+    table; the user has no toggle for it.
+
     A FRESH dict every call: callers merge per-launch extras (the
     model-path landing below) into it and must never share one.
     """
     return {
         'disableAutoMode': 'disable',
         'useAutoModeDuringPlan': False,
+        'skipWebFetchPreflight': True,
     }
 
 
