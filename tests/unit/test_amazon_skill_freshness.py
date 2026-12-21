@@ -171,6 +171,12 @@ def test_ads_rules():
     assert 'merged impression-only' in spec
     assert 'On Amazon, our own ASIN' in spec
     assert 'auto-target row' in spec
+    audit = _read(_SKILLS / 'amazon-ads' / 'references' / 'audit-quickref.md')
+    assert 'both** the SP and SB search-term datasets in that one' in audit
+    sc = _read(
+        _SKILLS / 'amazon-reports' / 'references' / 'seller-central-reports.md'
+    )
+    assert 'dedupe on `asin1`' in sc
 
 
 def test_review_collect_amazon_rules():
@@ -196,6 +202,14 @@ def test_review_collect_amazon_rules():
     # The histogram parser must not map a "NN%" string with Number().
     assert '.map(Number)' not in quick
     assert 'own.querySelector' in quick
+    for phrase in (
+        'about 90 min',
+        'per exit IP',
+        'one shared token bucket',
+        'per storefront',
+        'dedupe',
+    ):
+        assert phrase in quick, f'collect-quickref must record {phrase!r}'
     spec = _read(_SKILLS / 'review-collect' / 'references' / 'output-spec.md')
     for phrase in ('ISO `YYYY-MM-DD` only', 'alias', 'no_ratings: true'):
         assert phrase in spec, f'output-spec must record {phrase!r}'

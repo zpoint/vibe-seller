@@ -150,7 +150,9 @@ lists past batches with Report Status and a **下载 / Download**
    session) — rename it per country before the next download, or the
    next site overwrites it.
 4. The ASIN column is `asin1` — on rows whose `product-id-type` is `3`,
-   `product-id` holds a 12-digit internal catalogue id, not the ASIN.
+   `product-id` holds a 12-digit internal catalogue id, not the ASIN. The
+   same ASIN can appear on two rows under different seller SKUs (e.g. an
+   Active listing and an inactive system listing) — dedupe on `asin1`.
 5. Statuses are `Active` / `Inactive` / `Incomplete` — all three are
    listings the store sells and belong in the product universe.
 

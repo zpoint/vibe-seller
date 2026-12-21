@@ -115,7 +115,9 @@ grid or its inline Export button (`mechanics-reading.md` §2). Reuse the newest
 existing `bulk-*.xlsx` if its window covers yours; otherwise request a
 fresh one with the search-term boxes ticked, so the same workbook carries
 the `SP Search Term Report` / `SB Search Term Report` sheets you need in
-step 4. `python3 .claude/skills/amazon-ads/scripts/ads_bulk.py scope
+step 4. Tick **both** the SP and SB search-term datasets in that one
+export so targeting and search-term layers come from the same file and
+window. `python3 .claude/skills/amazon-ads/scripts/ads_bulk.py scope
 <export> --platform amazon --country <CC>` prints the enabled campaign
 ids and their count — a quick cross-check that every live campaign has a
 row. Per-country accounts need one export per country.

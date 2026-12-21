@@ -23,7 +23,9 @@ it.
 
 - **Amazon:** download the All Listings Report for each country (load
   the `amazon-reports` skill for the report and download flow). Every ASIN
-  sold in that country is `expected` for `(amazon, <country>)`. An ASIN
+  sold in that country is `expected` for `(amazon, <country>)` — dedupe
+  rows by `asin1`, since the same ASIN can appear twice
+  under different seller SKUs. An ASIN
   whose `/dp/<ASIN>` is an **alias** of another listing is excluded from
   `expected` with its reason recorded (see Step 2 — a missing file is
   harmless, leaving an alias in `expected` as a gap is wrong). Variation
@@ -375,13 +377,20 @@ read fail too; an alias fails for one ASIN while its neighbours read
 fine. Before calling a fake 404 the limit, open the ASIN's `/dp/` page:
 if dp 404s too, the ASIN is simply not on that storefront — leave it out
 of `expected` and say so; if dp renders with the requested `input#ASIN`,
-it is the limit. Then stop the whole sweep, not just the product: send
-**no** review-page requests for about an hour — each "is it back yet?"
-probe restarts the clock, so stop the workers instead of leaving them
-polling — and resume from the files on disk. Clearing cookies or signing
-in again does not help. Don't fill the gap from `/dp/` meanwhile: it
-shows the rating and a handful of reviews, not the history — a
-collector that does so ships a correct rating with a truncated history.
+it is the limit. The limit is counted per exit IP per request (~5
+req/min safe; ~48/min trips it within minutes), so Amazon storefronts
+behind one egress (e.g. AE and SA) share this budget — run them
+serially, and give parallel workers **one shared token bucket** with the
+lock held across the wait so they do not wake together. A soft block can
+be per storefront (one site keeps serving while another fake-404s); stop
+the whole sweep, not just the product: send **no** review-page requests
+for about 90 min — the measured cooldown is ~90 min, and each "is it
+back yet?" probe restarts the clock, so stop the workers instead of
+leaving them polling — and resume from the files on disk. Clearing
+cookies or signing in again does not help. Don't fill the gap from
+`/dp/` meanwhile: it shows the rating and a handful of reviews, not the
+history — a collector that does so ships a correct rating with a
+truncated history.
 
 ## Step 4 — set the result and fill gaps
 
