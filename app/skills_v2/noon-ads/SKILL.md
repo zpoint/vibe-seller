@@ -459,7 +459,7 @@ picker is Vantage's own, not the sidebar store switcher.
 |---|---|
 | [`references/data-contract.md`](references/data-contract.md) | Any audit or execution: the TSVs the server reads and the store rules. |
 | [`../amazon-ads/references/audit-quickref.md`](../amazon-ads/references/audit-quickref.md) | Running an audit — the shared procedure. |
-| [`../amazon-ads/references/output-spec.md`](../amazon-ads/references/output-spec.md) | Writing the report and filling the TSV columns. |
+| [`../amazon-ads/references/output-spec.md`](../amazon-ads/references/output-spec.md) | Writing the report, filling the TSV columns and the shared judgment rules (negatives scope, pre-harvest check, attribution lag, out-of-stock). |
 | [`../amazon-ads/references/tuning-recommendation-format.md`](../amazon-ads/references/tuning-recommendation-format.md) | Deciding a row: PROTECT, bid floor and step cap, missing margin, search-term actions. |
 | [`../amazon-ads/references/execution.md`](../amazon-ads/references/execution.md) | Applying approved changes — the contract. |
 | [`references/ads-tuning.md`](references/ads-tuning.md) | noon-specific audit judgement: what to read, drill priority, SOI, head terms, category targets, report shape. |

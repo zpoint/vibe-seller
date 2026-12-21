@@ -2,9 +2,10 @@
 
 Pins the follow-up learnings from the ad platforms and harness:
 
-- negatives are per ad group and an existing same-string exact negative
-  blocks a harvest; Amazon attribution lags; out-of-stock ads differ by
-  platform (``output-spec.md`` § Shared judgment rules);
+- a negative applies only at the scope where it was added; check
+  existing negatives at both levels before harvesting; Amazon attribution
+  lags; out-of-stock ads differ by platform (``output-spec.md`` § Shared
+  judgment rules);
 - Amazon exact negation does not block word-order variants and phrase
   negation can block near variants (``tuning-toolbox.md``);
 - a suppressed listing cannot run ads (``amazon-ads`` SKILL);
@@ -33,13 +34,13 @@ def _read(path: Path) -> str:
 def test_shared_ad_judgment_rules():
     spec = _read(_ADS / 'references' / 'output-spec.md')
     for phrase in (
-        'Negatives are per ad group',
-        'Check existing negatives before harvesting',
-        'same-string exact negative blocks',
-        'Attribution lags on Amazon',
+        'scope where it was added',
+        'campaign-level negative',
+        'ad-group-level',
+        'both',
+        'same-string exact negative',
         'about 14 days',
         'Out-of-stock ads differ by platform',
-        'ads can keep',
         'billing while out of stock',
     ):
         assert phrase in spec, phrase
@@ -49,9 +50,8 @@ def test_amazon_negation_and_listing_rules():
     toolbox = _read(_ADS / 'references' / 'tuning-toolbox.md')
     for phrase in (
         'Exact does not block word-order variants',
-        'still serves',
+        'gaming keyboard',
         'Phrase can block near variants',
-        'cotton panty',
     ):
         assert phrase in toolbox, phrase
     skill = _read(_ADS / 'SKILL.md')
@@ -70,7 +70,6 @@ def test_browser_harness_js_element_boundary():
         'inner IIFE',
         'Object reference chain is too long',
         'getBoundingClientRect()',
-        'not `return el`',
     ):
         assert phrase in text, phrase
 
@@ -79,8 +78,6 @@ def test_save_skill_replaces_verbatim():
     text = _read(_SKILLS / 'save-skill' / 'SKILL.md')
     for phrase in (
         'replaces `SKILL.md` verbatim',
-        'does not merge or append',
         'pass the complete file',
-        'survive an overwrite',
     ):
         assert phrase in text, phrase

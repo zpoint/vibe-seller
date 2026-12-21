@@ -183,7 +183,7 @@ value, or no audit to execute against — see
 |---|---|
 | [`data-contract.md`](references/data-contract.md) | Writing any ad TSV: file names, paths, columns, store-rule keys and defaults. |
 | [`audit-quickref.md`](references/audit-quickref.md) | Running an audit — the procedure end to end. |
-| [`output-spec.md`](references/output-spec.md) | Filling the run's `TARGETS.tsv` / `SEARCH_TERMS.tsv` correctly and writing the human report. |
+| [`output-spec.md`](references/output-spec.md) | Filling the run's `TARGETS.tsv` / `SEARCH_TERMS.tsv` correctly, the shared judgment rules (negatives scope, pre-harvest check, attribution lag, out-of-stock) and writing the human report. |
 | [`tuning-recommendation-format.md`](references/tuning-recommendation-format.md) | Deciding each row's action: PROTECT, bid floor and step cap, missing margin, zero-sales rows, search-term actions. |
 | [`tuning-workflow.md`](references/tuning-workflow.md) | What to read on each campaign tab and how to diagnose it; handling follow-up replies to an audit. |
 | [`tuning-thresholds.md`](references/tuning-thresholds.md) | Deriving the store's breakeven / target ACOS, waste and harvest cutoffs. |
@@ -217,9 +217,8 @@ value, or no audit to execute against — see
   placement modifiers are 0% to +900%, increase-only).
 - **Compliance before ads.** A listing with an ERROR-level suppression
   (attribute suppressed, main image suppressed, missing compliance
-  document — see `amazon-listing` `references/verification.md` §
-  Suppression and compliance codes) cannot run ads: don't propose
-  launching it; fix compliance first.
+  document) cannot run ads: don't propose launching it; fix compliance
+  first (load the `amazon-listing` skill for listing health and fixes).
 - **By default, what drives orders is protected from cuts** — see
   [`tuning-recommendation-format.md`](references/tuning-recommendation-format.md)
   § PROTECT.

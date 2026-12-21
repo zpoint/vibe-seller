@@ -98,15 +98,17 @@ lost the column.
 
 These hold on both platforms, whatever the export shape:
 
-- **Negatives are per ad group.** A negative only applies where it was
-  added (on Amazon: the ad group; on noon: the campaign / SKU), and the
-  same query can convert in another group. Judge each group on its own
-  and add the negative only to the group whose traffic it blocks.
+- **A negative applies only at the scope where it was added.** On Amazon
+  a campaign-level negative covers every ad group in the campaign and an
+  ad-group-level one only that group; on noon it is on the campaign. The
+  same query can convert in another group — judge each group on its own
+  and add the negative at the scope whose traffic it blocks.
 - **Check existing negatives before harvesting.** Before proposing a
   query as a new exact keyword, compare it with the negatives already in
-  the target group (same token set): a same-string exact negative blocks
-  the new keyword from ever serving. Don't propose the harvest while it
-  is blocked — say which negative blocks it and have it removed first.
+  the target ad group **and** at campaign level (same token set): a
+  same-string exact negative at either level blocks the new keyword from
+  ever serving. Don't propose the harvest while it is blocked — say
+  which negative blocks it and have it removed first.
 - **Attribution lags on Amazon** (about 14 days to settle on tested
   accounts; noon's is faster): orders in a recent 7-day window can come
   from clicks two or three weeks earlier, so recent orders alone are not

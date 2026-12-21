@@ -206,13 +206,13 @@ Notes:
 - **`js()` runs with `returnByValue` and returns serializable values
   only.** Return numbers, strings, or plain objects/arrays —
   `document.querySelector(...)` comes back `None` because a DOM node
-  can't serialize. A DOM element returned across the JS function
-  boundary — including from an inner IIFE — comes back `undefined` (or
-  raises `Object reference chain is too long`): never return an element
-  from a lookup. Compute plain values (e.g. a `getBoundingClientRect()`
-  rect) in the same scope as the lookup, or assign the element to a
-  variable (`el = ...`, not `return el`) and use it in that same
-  evaluation. For an element reference (file inputs) use
+  can't serialize (a node returned as the evaluation result can also
+  raise `RuntimeError: … Object reference chain is too long`). An
+  element handed from an inner IIFE to the enclosing function is
+  `undefined` there: capture it or compute plain values (e.g. a
+  `getBoundingClientRect()` rect) in the same scope as the lookup, or
+  assign the element to a variable (`el = ...`, not `return el`) and use
+  it in that same evaluation. For an element reference (file inputs) use
   `cdp('Runtime.evaluate', expression=..., returnByValue=False)` and take
   `objectId`.
 - **`js()` does not parse JSON**, so don't `JSON.stringify` your result:
