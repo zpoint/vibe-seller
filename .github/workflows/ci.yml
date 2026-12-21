@@ -70,7 +70,7 @@ jobs:
         uses: pre-commit/action@v3.0.1
 
   frontend-test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     defaults:
       run:
         working-directory: frontend
@@ -119,7 +119,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -149,11 +149,11 @@ jobs:
         run: |
           uv pip install -e ".[dev]" "playwright==$PLAYWRIGHT_VERSION"
 
-      - name: Run unit tests (shard ${{ matrix.shard }}/4)
+      - name: Run unit tests (shard ${{ matrix.shard }}/5)
         run: >-
           uv run pytest -v --cov=app --cov-report=xml
           -n auto --dist loadfile
-          $(python3 scripts/ci_shard.py unit ${{ matrix.shard }} 4)
+          $(python3 scripts/ci_shard.py unit ${{ matrix.shard }} 5)
 
       - name: Upload coverage
         uses: codecov/codecov-action@v5
@@ -312,49 +312,49 @@ jobs:
             dist: -n 4 --dist loadfile
             files: >-
               tests/e2e/test_ads_consent_tab_mock.py
-              tests/e2e/test_ads_renewal_e2e.py
-              tests/e2e/test_parked_work_mock.py
-              tests/e2e/test_wecom_expiry_ui.py
+              tests/e2e/test_agent_mcp_files.py
+              tests/e2e/test_knowledge_promotion_e2e.py
+              tests/e2e/test_turn_lifecycle_mock.py
+              tests/e2e/test_question_decline_mock.py
+              tests/e2e/test_cdp_instance_ports.py
               tests/e2e/test_cli_port_reaches_mcp.py
-              tests/e2e/test_workplace_expiry_ui.py
-              tests/e2e/test_workspace_file_ops_mock.py
-              tests/e2e/test_create_task_dialog.py
+              tests/e2e/test_task_usage_ui.py
           - shard: 5
             xvfb: ''
             dist: -n 4 --dist loadfile
             files: >-
-              tests/e2e/test_waiting_banner_mock.py
+              tests/e2e/test_ads_renewal_e2e.py
               tests/e2e/test_schedule_review_ui.py
-              tests/e2e/test_knowledge_promotion_e2e.py
+              tests/e2e/test_wecom_expiry_ui.py
+              tests/e2e/test_agent_mcp_schedules.py
               tests/e2e/test_turn_results_mock.py
-              tests/e2e/test_browser_start_failure_mock.py
-              tests/e2e/test_custom_mcp_ui.py
-              tests/e2e/test_submit_read_once_mock.py
-              tests/e2e/test_task_usage_ui.py
+              tests/e2e/test_guard_replay.py
+              tests/e2e/test_workspace_file_ops_mock.py
+              tests/e2e/test_task_mode_switch.py
           - shard: 6
             xvfb: ''
             dist: -n 4 --dist loadfile
             files: >-
-              tests/e2e/test_update_failure_ui.py
-              tests/e2e/test_agent_mcp_files.py
+              tests/e2e/test_agent_mcp.py
+              tests/e2e/test_question_park_mock.py
               tests/e2e/test_conversation_ui.py
               tests/e2e/test_ad_tsv_summary_mock.py
-              tests/e2e/test_turn_lifecycle_mock.py
-              tests/e2e/test_guard_replay.py
-              tests/e2e/test_cdp_instance_ports.py
-              tests/e2e/test_task_mode_switch.py
+              tests/e2e/test_workplace_expiry_ui.py
+              tests/e2e/test_agent_mcp_ops.py
+              tests/e2e/test_custom_mcp_ui.py
+              tests/e2e/test_tripwire_mentions_mock.py
           - shard: 7
             xvfb: ''
             dist: -n 4 --dist loadfile
             files: >-
+              tests/e2e/test_waiting_banner_mock.py
+              tests/e2e/test_update_failure_ui.py
+              tests/e2e/test_parked_work_mock.py
               tests/e2e/test_no_store_auto_mock.py
-              tests/e2e/test_question_park_mock.py
-              tests/e2e/test_agent_mcp.py
-              tests/e2e/test_agent_mcp_schedules.py
-              tests/e2e/test_question_decline_mock.py
-              tests/e2e/test_agent_mcp_ops.py
+              tests/e2e/test_browser_start_failure_mock.py
               tests/e2e/test_agent_mcp_workspace.py
-              tests/e2e/test_tripwire_mentions_mock.py
+              tests/e2e/test_create_task_dialog.py
+              tests/e2e/test_submit_read_once_mock.py
     runs-on: ubuntu-latest
     # The hang guard lives on the TEST step below. A job-wide 10 minutes
     # also had to absorb `playwright install --with-deps`, whose apt fetch
