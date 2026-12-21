@@ -136,6 +136,7 @@ plugins:
             Schedules: 定时任务
             Knowledge & Skills: 知识库与 Skill
             FAQ: 常见问题
+            "Chrome: Setup Guide": Chrome：配置指南
             "Ziniao: Setup Guide": 紫鸟：配置指南
             "Wenmai: Setup Guide": 稳卖：配置指南
             "Yuehulian: Setup Guide": 悦互联：配置指南
@@ -223,6 +224,7 @@ nav:
           - Keep It Running 24/7: always-on.md
       - Browsers:
           - Browsers Overview: browsers.md
+          - "Chrome: Setup Guide": chrome.md
           - "Ziniao: Setup Guide": ziniao.md
           - "Zhanfu: Setup Guide": zhanfu.md
           - "BitBrowser: Setup Guide": bitbrowser.md

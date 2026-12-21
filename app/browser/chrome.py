@@ -58,8 +58,8 @@ CHROME_VENDOR = BrowserVendorSpec(
     docs={
         'setup': VendorDocsLink(
             topic='chromeSetup',
-            zh='https://docs.vibe-sellers.com/stores/#新建店铺',
-            en='https://docs.vibe-sellers.com/en/stores/#creating-a-store',
+            zh='https://docs.vibe-sellers.com/chrome/',
+            en='https://docs.vibe-sellers.com/en/chrome/',
         ),
     },
 )
