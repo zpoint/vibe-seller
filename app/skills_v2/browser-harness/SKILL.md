@@ -91,8 +91,10 @@ next call instead of assuming where you left off.
 2. **Read state from the DOM:** `page_info()` for url/title/size, `js(...)`
    for text, values and element coordinates (`getBoundingClientRect`).
 3. **Interact:** click with `click_at_xy(x, y)` at coordinates read in
-   step 2; type into inputs with `fill_input(selector, text)`. Re-read the
-   DOM afterwards to confirm the change took. After a click (or
+   step 2; type into inputs with `fill_input(selector, text)`. After a
+   click, confirm the state changed — new text, `aria-expanded`, a new
+   URL — and take a screenshot when the text alone does not show it.
+   After a click (or
    `press_key('Enter')`) that submits a form or opens a page, call
    `wait_for_load()` in the SAME heredoc, then read: it waits for the page
    the click opened, so the read shows the result, not the page before.
@@ -107,6 +109,18 @@ next call instead of assuming where you left off.
 4. **After navigation:** `wait_for_load()`; for single-page apps that
    render after `readyState` is complete, `wait_for_element(selector)`.
    If the tab is stale or internal, `ensure_real_tab()`.
+5. **When a destination isn't known, or a URL 404s or redirects
+   somewhere unexpected:** take the control from the page it lives on —
+   a row's actions, a menu item, a link on the page — instead of
+   guessing URL shapes; read its href or click it. When stuck on where a
+   page or control lives, the platform's own official help is a source
+   for the current path: search for it (WebSearch) and read the result
+   (WebFetch).
+6. **When the same check keeps failing** — a control, URL or read that
+   gave nothing before — try a different approach (another control, or
+   the official help above). If it still does not resolve, report what
+   you have and hand the remaining step to the user with the exact click
+   they can do.
 
 ## Screenshots: DOM for data, pictures for confirmation
 
