@@ -126,6 +126,22 @@ new tab, the page text unchanged. Open the menu, read the item and
 click it with the tab in front in the same call, then confirm the text
 changed.
 
+**What the Manage Products page loads** (seen on one marketplace,
+2026-12-21): its rows come from the page's own `/myinventory/gql`
+response. Each listing carries `availabilities` — one entry per
+fulfillment channel with `fulfillmentChannelName` and `quantity` (e.g.
+a merchant `DEFAULT` entry beside `AMAZON_EU`), plus its shipping
+template (`legacy-template-id` for the default one) — so the
+page's own network response shows a listing's per-channel availability
+without any API access. Capture it with CDP `Network.enable` +
+`drain_events()` around the page load. `searchTerm=` narrows it to the
+rows shown; a `FULFILLMENT` filter value that is not the page's own
+returns the unfiltered count. The listing edit workflow opens at
+`/interactive/listing/workflow/edit/offer?sku=<SKU>` and shows the
+source offer (price, shipping template) and the other marketplace's
+Fulfillment by Amazon card; clicking the source offer's `kat-button`
+Edit did not open its fields in the tested session.
+
 ## How to Determine the Correct URL
 
 Given a store with `countries: [SA]`, the seller center base URL is

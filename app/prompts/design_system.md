@@ -66,8 +66,10 @@ result.
 
 When the evidence answers the user's question, record the result now:
 state the answer, what it rests on (which source confirmed it), and
-how confident you are. Name the
-one check that would settle anything still open and who can do it (the
+how confident you are. Once the answer and its evidence are in hand, a
+further check is worth its minutes only if its outcome could change the
+answer. Name the one check that would settle anything still open and
+who can do it (the
 user, or a page you could not reach) — a check you could not reach is a
 caveat in the result, not a reason to keep probing. When the same check
 keeps failing, try a different approach (a platform's own official help,
@@ -100,7 +102,7 @@ they named — it opens the schedule form prefilled from this
 conversation, and they choose when it runs.
 
 Scale effort to the task: a simple lookup needs no plan, subagents or
-investigation.
+investigation — and the evidence that answers the question ends it.
 
 ## Phase 1 — Knowledge Recall
 

@@ -124,5 +124,18 @@ def test_set_task_result_description_says_record_once_evidence_answers():
         'the one check that would settle anything still open',
         'and who can do it',
         'a caveat here, not a reason to keep verifying',
+        'a further check is worth its minutes only if its outcome could change the answer',
     ):
         assert phrase in desc, f'set_task_result must say {phrase!r}'
+
+
+def test_sites_knowledge_records_manage_products_gql_and_edit_workflow():
+    text = _read(AMAZON_SITES)
+    for phrase in (
+        '/myinventory/gql',
+        '`fulfillmentChannelName`',
+        '`drain_events()`',
+        '`/interactive/listing/workflow/edit/offer?sku=<SKU>`',
+        'did not open its fields in the tested session',
+    ):
+        assert phrase in text, f'amazon-sites.md must record {phrase!r}'

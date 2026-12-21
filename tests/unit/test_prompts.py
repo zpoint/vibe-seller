@@ -49,6 +49,10 @@ class TestAnswerWhenEvidenceAnswers:
         assert 'When the evidence answers the user' in text
         assert 'what it rests on (which source confirmed it)' in text
         assert 'how confident you are' in text
+        assert (
+            'a further check is worth its minutes only if its outcome '
+            'could change the answer' in text
+        )
         assert 'one check that would settle' in text
         assert 'who can do it' in text
 
@@ -70,6 +74,10 @@ class TestAnswerWhenEvidenceAnswers:
         text = self._flat(DESIGN_SYSTEM_PROMPT)
         assert '`incomplete` naming what is missing' in text
         assert 'Partial: both, the error saying what is missing' not in text
+
+    def test_scale_effort_line_says_answer_ends_the_investigation(self):
+        text = self._flat(DESIGN_SYSTEM_PROMPT)
+        assert 'the evidence that answers the question ends it' in text
 
     def test_auto_prompt_keeps_the_guidance(self):
         text = self._flat(DESIGN_SYSTEM_PROMPT_AUTO)
