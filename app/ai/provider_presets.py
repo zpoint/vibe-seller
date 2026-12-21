@@ -130,14 +130,19 @@ PROVIDER_PRESETS = {
     # use the 1M-context id; thinking is always on and tuned via
     # ``effort``). The auto-compact window is the model's full 1M — the
     # window the profile is bought for — and MiniMax recommends
-    # ``effort=max``. Keys are region-locked: China subscription keys
-    # must use api.minimax.cn (live-verified 2026-10-29), international
-    # keys api.minimax.io — the legacy api.minimaxi.com still serves
-    # both regions but is no longer what the docs name.
+    # ``effort=max``. The guide now configures the newer flagship
+    # MiniMax-M4[1m]; the preset keeps M3.1-Flash[1m] as its default
+    # (M4 is one pick away in the dropdown) so the cheap Flash stays
+    # what a new profile starts on. Keys are region-locked: China
+    # subscription keys must use api.minimax.cn (live-verified
+    # 2026-10-29), international keys api.minimax.io — the legacy
+    # api.minimaxi.com still serves both regions but is no longer what
+    # the docs name (the guide URL below now redirects to
+    # platform.minimax.cn).
     # The same host serves both pay-as-you-go keys and M Plan
     # subscription keys (the key decides the billing), so payment path
     # needs no variant; region does.
-    # https://platform.minimaxi.com/docs/token-plan/claude-code
+    # https://platform.minimax.cn/docs/token-plan/claude-code
     'minimax': {
         'name': 'MiniMax (China)',
         'group': 'MiniMax',
@@ -221,8 +226,8 @@ PROVIDER_PRESETS = {
     # ``[1m]`` model it does not know, and the task dies at the
     # provider's limit (app/ai/context_window.py). 1,000,000 is the
     # documented "上下文窗口：1M", the safe reading of it.
-    # https://mimo.mi.com/docs/zh-CN/tokenplan/integration/claudecode
-    # https://mimo.mi.com/docs/api/chat/anthropic-api
+    # https://mimo.mi.com/docs/zh-CN/integration/claudecode
+    # https://mimo.mi.com/docs/en-US/api/chat/anthropic-api-post
     'mimo': {
         'name': 'MiMo (Pay-as-you-go)',
         'group': 'MiMo',
@@ -256,7 +261,7 @@ PROVIDER_PRESETS = {
     # ``token-plan-cn``, Singapore ``token-plan-sgp``, Europe
     # ``token-plan-ams`` — same paths and models, different host. The
     # Token Plan console page shows which cluster an account is on.
-    # https://mimo.mi.com/docs/tokenplan/Token%20Plan/quick-access
+    # https://mimo.mi.com/docs/en-US/tokenplan/Token%20Plan/quick-access
     'mimo_token': {
         'name': 'MiMo (Token Plan)',
         'group': 'MiMo',
@@ -365,15 +370,24 @@ PROVIDER_PRESETS = {
             'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1000000',
         },
     },
-    # GLM-5.3: the ``[1m]`` suffix selects the 1M-context variant (same
-    # convention as DeepSeek's ``[1m]``). CLAUDE_CODE_AUTO_COMPACT_WINDOW
-    # must be raised to 1M, else Claude Code auto-compacts long before
-    # the model's 1M window is reached. Zhipu's own Claude Code config
-    # maps the haiku tier to glm-5.3-flash (the natively multimodal
-    # budget tier, ~1/10 the flagship price; the flagship itself is
-    # text-only).
+    # GLM-5.3 / GLM-5.3-Flash / GLM-5.4: the ``[1m]`` suffix selects the
+    # 1M-context variant (same convention as DeepSeek's ``[1m]``).
+    # CLAUDE_CODE_AUTO_COMPACT_WINDOW must be raised to 1M, else Claude
+    # Code auto-compacts long before the model's 1M window is reached.
+    # Zhipu's own Claude Code config keeps the haiku tier on
+    # glm-5.3-flash (the natively multimodal budget tier, ~1/10 the
+    # flagship price). The docs' current flagship is glm-5.4[1m] (1M);
+    # it is NOT the default — it costs far more than Flash — new
+    # profiles start on glm-5.3-flash[1m], with glm-5.3[1m] and
+    # glm-5.4[1m] one pick away in the dropdown. Z.AI's guide sets the
+    # 5.4 window to 1000000; BigModel's China guide recommends 512000
+    # for 5.4 — the catalog keeps the model's 1M window, like every
+    # other 1M GLM entry. The guides' extra DISABLE_TELEMETRY /
+    # CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT are not carried: they are outside
+    # presets_validation's env allowlist, and one unknown key makes an
+    # older client's sync drop the whole preset.
     # https://docs.bigmodel.cn/cn/coding-plan/latest-model.md
-    # https://docs.bigmodel.cn/cn/guide/develop/claude/introduction.md
+    # https://docs.bigmodel.cn/cn/coding-plan/tool/claude.md
     'glm': {
         'name': 'GLM (China)',
         'group': 'GLM',
@@ -396,7 +410,7 @@ PROVIDER_PRESETS = {
             'ANTHROPIC_BASE_URL': 'https://open.bigmodel.cn/api/anthropic',
             'API_TIMEOUT_MS': '3000000',
             'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1',
-            'ANTHROPIC_MODEL': 'glm-5.3[1m]',
+            'ANTHROPIC_MODEL': 'glm-5.3-flash[1m]',
             'ANTHROPIC_DEFAULT_SONNET_MODEL': 'glm-5.3[1m]',
             'ANTHROPIC_DEFAULT_OPUS_MODEL': 'glm-5.3[1m]',
             'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'glm-5.3-flash[1m]',
@@ -428,7 +442,7 @@ PROVIDER_PRESETS = {
             'ANTHROPIC_BASE_URL': 'https://api.z.ai/api/anthropic',
             'API_TIMEOUT_MS': '3000000',
             'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1',
-            'ANTHROPIC_MODEL': 'glm-5.3[1m]',
+            'ANTHROPIC_MODEL': 'glm-5.3-flash[1m]',
             'ANTHROPIC_DEFAULT_SONNET_MODEL': 'glm-5.3[1m]',
             'ANTHROPIC_DEFAULT_OPUS_MODEL': 'glm-5.3[1m]',
             'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'glm-5.3-flash[1m]',
@@ -616,10 +630,11 @@ PROVIDER_PRESETS = {
             'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '983616',
         },
     },
-    # Coding Plan is closed to new subscribers (Alibaba stopped selling
-    # it); only existing subscribers can still use it, so it sits last in
-    # the Alibaba Cloud row. The label stays plain: subscribers recognise
-    # their plan, and new users cannot buy it anyway.
+    # Coding Plan: Alibaba stopped selling the Lite tier (no new
+    # purchases since 2026-03-20, no renewals since 2026-04-13); the
+    # Pro tier is still on sale, and existing Lite subscribers keep
+    # theirs — so it sits last in the Alibaba Cloud row. The label
+    # stays plain: subscribers recognise their plan.
     'qwen_coding': {
         'name': 'Qwen (Coding Plan, China)',
         'group': 'Alibaba Cloud',
@@ -703,14 +718,18 @@ PROVIDER_PRESETS = {
     # Kimi K3.1 Pro (rolled out 2026-10; 1M context, thinking-only —
     # requests with thinking disabled are rejected). The ``[1m]``
     # suffix selects the 1M-context variant and is a Claude-Code-env-
-    # var-only convention (bare ``k3.1-pro`` caps at 256K on the Plus
-    # tier, 1M on Pro+); Moonshot's docs state this explicitly. Kimi
-    # does not distinguish a small/fast tier, so every model slot uses
-    # the same id. Note the endpoint domain moved from api.kimi.com to
-    # api.kimi.ai.
+    # var-only convention (bare ``k3.1-pro`` caps at 256K on the Plus /
+    # Moderato tier, 1M on Pro+); Moonshot's docs state this explicitly.
+    # Kimi does not distinguish a small/fast tier, so every model slot
+    # uses the same id. The preset is Kimi's documented 1M configuration
+    # (window 1048576 on both window vars; 256K is 262144). The guide's
+    # cleanup script deletes ENABLE_TOOL_SEARCH from settings.json and
+    # neither configuration sets it, so the preset does not set it
+    # either.
     #
-    # Host check (2026-11-09): the English Kimi Code doc names
-    # https://api.kimi.ai/coding/, the Chinese one still names
+    # Host check (2026-12-21): the English Kimi Code doc and the
+    # overseas model page name https://api.kimi.ai/coding/, the Chinese
+    # doc and the China model page still name
     # https://api.kimi.com/coding/; the two regions' docs disagree and
     # neither names the other host. Both hosts answer an unauthenticated
     # /v1/messages with 401 (alive). It is one product, one console and
@@ -741,7 +760,6 @@ PROVIDER_PRESETS = {
             'ANTHROPIC_BASE_URL': 'https://api.kimi.ai/coding/',
             'API_TIMEOUT_MS': '3000000',
             'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1',
-            'ENABLE_TOOL_SEARCH': 'False',
             'ANTHROPIC_MODEL': 'k3.1-pro[1m]',
             'ANTHROPIC_DEFAULT_FABLE_MODEL': 'k3.1-pro[1m]',
             'ANTHROPIC_DEFAULT_OPUS_MODEL': 'k3.1-pro[1m]',
@@ -749,10 +767,10 @@ PROVIDER_PRESETS = {
             'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'k3.1-pro[1m]',
             'CLAUDE_CODE_SUBAGENT_MODEL': 'k3.1-pro[1m]',
             'CLAUDE_CODE_EFFORT_LEVEL': 'high',
-            # The 1,000,000 Kimi's docs promise, not 1,048,576: a window
-            # above the provider's real limit compacts too late.
-            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1000000',
-            'CLAUDE_CODE_MAX_CONTEXT_TOKENS': '1000000',
+            # Kimi's docs use 1M = 1048576 (and 256K = 262144) for the
+            # window vars; both must match the model's context.
+            'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '1048576',
+            'CLAUDE_CODE_MAX_CONTEXT_TOKENS': '1048576',
         },
     },
     # Kimi API open platform (pay-as-you-go), a different product from
@@ -881,23 +899,29 @@ PROVIDER_MODELS = {
     # was probed with a 64x64 solid-red AND solid-blue image, 3x, and is
     # only marked vision=True if it named BOTH correctly every time
     # (2026-10-29 probes: GLM via Z.AI, MiniMax via api.minimax.cn,
-    # DeepSeek direct). Kimi has no usable key (the account's Kimi Code
-    # subscription lapsed — every id 403s before the model is reached),
-    # so its vision is doc-verified only. context is doc-sourced (not
-    # practical to probe a 1M window).
+    # DeepSeek direct; 2026-12-21: MiniMax-M4 via api.minimax.cn 6/6,
+    # GLM-5.4 via Z.AI misnamed both → text-only). Kimi has no usable
+    # key (the account's Kimi Code subscription lapsed — every id 403s
+    # before the model is reached), so its vision is doc-verified only.
+    # context is doc-sourced (not practical to probe a 1M window).
     #
     # Kimi coding endpoint only accepts the short-form ids below; older
     # kimi-k2.5 etc. live on api.moonshot.ai and 400 here. K3.1 Pro is
     # thinking-only (a request with thinking disabled is rejected).
-    # Vision: the K-series coding ids are natively multimodal per
-    # Moonshot's official vision guide (platform.kimi.ai/docs/guide/
-    # use-kimi-vision-model), which lists kimi-k3.1-pro / kimi-k3 /
-    # kimi-k2.7-code(-highspeed) explicitly. Doc-verified, NOT
-    # live-probed (no key); give me a Kimi key to confirm live.
+    # Windows are Kimi's own numbers (the Claude Code guide and models
+    # page: 1M = 1048576, 256K = 262144). Vision: the K-series coding
+    # ids are natively multimodal per Moonshot's official vision guide
+    # (platform.kimi.ai/docs/guide/use-kimi-vision-model), which lists
+    # kimi-k3.1-pro / kimi-k3 explicitly. k3 and k3-256k were announced
+    # as retiring from the Kimi Code Plan and were removed from this
+    # list; a saved profile naming them still loads, and
+    # app/ai/context_window.py keeps their windows
+    # (``_RETIRED_WINDOWS``). kimi-for-coding-highspeed maps to
+    # K2.7 Code Highspeed per the models page (not a K2.8 variant).
     'kimi': [
         {
             'id': 'k3.1-pro[1m]',
-            'window': 1000000,
+            'window': 1048576,
             'label': 'K3.1 Pro (1M context)',
             'i18n': {'zh': {'label': 'K3.1 Pro（1M 上下文）'}},
             'context': '1M',
@@ -905,23 +929,15 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'k3.1-pro-highspeed',
-            'window': 1000000,
+            'window': 1048576,
             'label': 'K3.1 Pro Highspeed',
             'i18n': {'zh': {'label': 'K3.1 Pro Highspeed'}},
             'context': '1M',
             'vision': True,
         },
         {
-            'id': 'k3[1m]',
-            'window': 1000000,
-            'label': 'K3 (1M context)',
-            'i18n': {'zh': {'label': 'K3（1M 上下文）'}},
-            'context': '1M',
-            'vision': True,
-        },
-        {
             'id': 'kimi-for-coding',
-            'window': 1000000,
+            'window': 1048576,
             'label': 'K2.8 Preview',
             'i18n': {'zh': {'label': 'K2.8 Preview'}},
             'context': '1M',
@@ -929,35 +945,30 @@ PROVIDER_MODELS = {
         },
         {
             'id': 'k3.1-pro',
-            'window': 256000,
+            'window': 262144,
             'label': 'K3.1 Pro (256K context)',
             'i18n': {'zh': {'label': 'K3.1 Pro（256K 上下文）'}},
             'context': '256K',
             'vision': True,
         },
         {
-            'id': 'k3-256k',
-            'window': 256000,
-            'label': 'K3 (256K context)',
-            'i18n': {'zh': {'label': 'K3（256K 上下文）'}},
-            'context': '256K',
-            'vision': True,
-        },
-        {
             'id': 'kimi-for-coding-highspeed',
-            'window': 256000,
-            'label': 'K2.8 Preview Highspeed',
-            'i18n': {'zh': {'label': 'K2.8 Preview Highspeed'}},
+            'window': 262144,
+            'label': 'K2.7 Code Highspeed',
+            'i18n': {'zh': {'label': 'K2.7 Code Highspeed'}},
             'context': '256K',
             'vision': True,
         },
     ],
-    # MiniMax: only M3.1-Flash and M3 remain — MiniMax retired the
+    # MiniMax: only M3.1-Flash, M4 and M3 remain — MiniMax retired the
     # M2.x line (M2.1 earlier; M2.5/M2.7 left the platform with a
     # 2026-11-18 retirement date, after which plan requests route to
-    # M3.1-Flash). Both survivors are multimodal and LIVE-VERIFIED
-    # (red+blue x3 each, api.minimax.cn, 2026-10-29); M3.1-Flash
-    # always thinks and is tuned via effort.
+    # M3.1-Flash). All are multimodal: M3.1-Flash and M3 LIVE-VERIFIED
+    # (red+blue x3 each, api.minimax.cn, 2026-10-29), M4 live-verified
+    # the same way 2026-12-21 (6/6 on both colors); M3.1-Flash always
+    # thinks and is tuned via effort. M3.1-Flash leads as the default
+    # (the cheaper model); M4, the docs' current flagship, sits right
+    # after it.
     # https://platform.minimax.io/docs/faq/models.md
     'minimax': [
         {
@@ -965,6 +976,14 @@ PROVIDER_MODELS = {
             'window': 1000000,
             'label': 'M3.1 Flash (1M context)',
             'i18n': {'zh': {'label': 'M3.1 Flash（1M 上下文）'}},
+            'context': '1M',
+            'vision': True,
+        },
+        {
+            'id': 'MiniMax-M4[1m]',
+            'window': 1000000,
+            'label': 'M4',
+            'i18n': {'zh': {'label': 'M4'}},
             'context': '1M',
             'vision': True,
         },
@@ -997,13 +1016,26 @@ PROVIDER_MODELS = {
     # misnamed a red/blue image, matching Zhipu's own doc note that
     # "GLM-5.3 is a text-only model"); GLM-5.3-Flash is the natively
     # multimodal budget tier (LIVE-verified: red+blue x3 all correct).
-    # The older glm-5.2 and glm-4.7 were live-verified text-only
-    # earlier; 5.1/4.6 are the same text line. Ids below are
-    # live-verified alive on Z.AI. The flagship default carries the
-    # ``[1m]`` 1M-context tag, which Claude Code strips before calling
-    # the API (the save-time probe strips it too — the raw endpoint
-    # 400s on the literal suffix).
+    # GLM-5.4: docs say 1M; vision LIVE-probed on Z.AI 2026-12-21 and
+    # misnamed red/blue (text-only there; BigModel's China docs list it
+    # as multimodal, not probeable — no working China key). The older
+    # glm-5.2 and glm-4.7 were live-verified text-only earlier; 5.1/4.6
+    # are the same text line. Ids below are live-verified alive on
+    # Z.AI (5.4 included, 2026-12-21). The ``[1m]`` 1M-context tag is
+    # stripped by Claude Code before calling the API (the save-time
+    # probe strips it too — the raw endpoint 400s on the literal
+    # suffix). Order: GLM-5.3-Flash first as the default (the cheaper
+    # model), then GLM-5.3, then GLM-5.4 — a deliberate, human-approved
+    # order (see tests/unit/test_preset_model_order.py).
     'glm': [
+        {
+            'id': 'glm-5.3-flash[1m]',
+            'window': 1000000,
+            'label': 'GLM-5.3-Flash',
+            'i18n': {'zh': {'label': 'GLM-5.3-Flash'}},
+            'context': '1M',
+            'vision': True,
+        },
         {
             'id': 'glm-5.3[1m]',
             'window': 1000000,
@@ -1013,12 +1045,12 @@ PROVIDER_MODELS = {
             'vision': False,
         },
         {
-            'id': 'glm-5.3-flash[1m]',
+            'id': 'glm-5.4[1m]',
             'window': 1000000,
-            'label': 'GLM-5.3-Flash',
-            'i18n': {'zh': {'label': 'GLM-5.3-Flash'}},
+            'label': 'GLM-5.4',
+            'i18n': {'zh': {'label': 'GLM-5.4'}},
             'context': '1M',
-            'vision': True,
+            'vision': False,
         },
         {
             'id': 'glm-5.2[1m]',
@@ -1055,6 +1087,14 @@ PROVIDER_MODELS = {
     ],
     'glm_intl': [
         {
+            'id': 'glm-5.3-flash[1m]',
+            'window': 1000000,
+            'label': 'GLM-5.3-Flash',
+            'i18n': {'zh': {'label': 'GLM-5.3-Flash'}},
+            'context': '1M',
+            'vision': True,
+        },
+        {
             'id': 'glm-5.3[1m]',
             'window': 1000000,
             'label': 'GLM-5.3',
@@ -1063,12 +1103,12 @@ PROVIDER_MODELS = {
             'vision': False,
         },
         {
-            'id': 'glm-5.3-flash[1m]',
+            'id': 'glm-5.4[1m]',
             'window': 1000000,
-            'label': 'GLM-5.3-Flash',
-            'i18n': {'zh': {'label': 'GLM-5.3-Flash'}},
+            'label': 'GLM-5.4',
+            'i18n': {'zh': {'label': 'GLM-5.4'}},
             'context': '1M',
-            'vision': True,
+            'vision': False,
         },
         {
             'id': 'glm-5.2[1m]',
@@ -1191,7 +1231,10 @@ PROVIDER_MODELS = {
     # qwen3.8-flash read red+blue correctly 6/6 each on the pay-go
     # endpoint (2026-11-10; give max_tokens room — max thinks first and
     # a 300-token budget can end before the answer) -> vision, matching
-    # the Bailian console's 视觉理解 capability.
+    # the Bailian console's 视觉理解 capability. qwen4-max (GA, 1M
+    # context) is appended at the end of the pay-go lists — the default
+    # stays qwen3.7-max — and live-probed vision 6/6 on the China Token
+    # Plan endpoint 2026-12-21 (the same model on every plan).
     'qwen': [
         {
             'id': 'qwen3.8-max',
@@ -1230,6 +1273,14 @@ PROVIDER_MODELS = {
             'window': 983616,
             'label': 'Qwen3.6-Flash',
             'i18n': {'zh': {'label': 'Qwen3.6-Flash'}},
+            'context': '1M',
+            'vision': True,
+        },
+        {
+            'id': 'qwen4-max',
+            'window': 983616,
+            'label': 'Qwen4-Max',
+            'i18n': {'zh': {'label': 'Qwen4-Max'}},
             'context': '1M',
             'vision': True,
         },
@@ -1275,6 +1326,14 @@ PROVIDER_MODELS = {
             'context': '1M',
             'vision': True,
         },
+        {
+            'id': 'qwen4-max',
+            'window': 983616,
+            'label': 'Qwen4-Max',
+            'i18n': {'zh': {'label': 'Qwen4-Max'}},
+            'context': '1M',
+            'vision': True,
+        },
     ],
     # Coding Plan serves qwen3.7-plus (same id verified as vision on
     # pay-go).
@@ -1311,6 +1370,7 @@ PROVIDER_MODELS = {
             'label': 'Qwen4-Max',
             'i18n': {'zh': {'label': 'Qwen4-Max'}},
             'context': '1M',
+            'vision': True,
         },
         {
             'id': 'qwen3.8-max',
@@ -1361,7 +1421,7 @@ PROVIDER_MODELS = {
     # here to live-probe, so this is NOT live-verified like the
     # GLM/MiniMax/DeepSeek entries. The ``[1m]`` suffix is MiMo's own
     # documented way to request the 1M window.
-    # https://mimo.mi.com/docs/quick-start/usage-guide/multimodal-understanding/image-understanding
+    # https://mimo.mi.com/docs/en-US/quick-start/usage-guide/multimodal-understanding/image-understanding
     'mimo': [
         {
             'id': 'mimo-v2.6-pro[1m]',
@@ -1529,6 +1589,14 @@ PROVIDER_MODELS = {
             'vision': True,
         },
         {
+            'id': 'MiniMax-M4[1m]',
+            'window': 1000000,
+            'label': 'M4',
+            'i18n': {'zh': {'label': 'M4'}},
+            'context': '1M',
+            'vision': True,
+        },
+        {
             'id': 'MiniMax-M3[1m]',
             'window': 1000000,
             'label': 'M3 (1M context)',
@@ -1577,6 +1645,7 @@ PROVIDER_MODELS = {
             'label': 'Qwen4-Max',
             'i18n': {'zh': {'label': 'Qwen4-Max'}},
             'context': '1M',
+            'vision': True,
         },
         {
             'id': 'qwen3.8-max',

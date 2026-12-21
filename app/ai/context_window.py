@@ -74,15 +74,30 @@ _ALIASES = {
 #: replaced, per model: a profile still carrying one was never tuned
 #: by its user, so the upgrade moves it to the model's current window.
 #: MiniMax shipped half its window (524288, 2026-10-29); Kimi Code
-#: 1048576, above the 1,000,000 its docs promise.
+#: shipped 1000000 for its 1M ids and 256000 for its 256K ids until
+#: the guide's own numbers were restored (1M = 1048576, 256K = 262144).
 _SUPERSEDED = {
     'minimax-m3.1-flash[1m]': {'524288'},
     'minimax-m3.1-flash': {'524288'},
     'minimax-m3[1m]': {'524288'},
     'minimax-m3': {'524288'},
-    'k3.1-pro[1m]': {'1048576'},
-    'k3[1m]': {'1048576'},
-    'kimi-for-coding': {'1048576'},
+    'k3.1-pro[1m]': {'1000000'},
+    'k3.1-pro-highspeed': {'1000000'},
+    'k3[1m]': {'1000000'},
+    'kimi-for-coding': {'1000000'},
+    'k3.1-pro': {'256000'},
+    'k3-256k': {'256000'},
+    'kimi-for-coding-highspeed': {'256000'},
+}
+
+#: Ids retired from the model catalog that a saved profile may still
+#: name: Kimi Code's k3[1m] and k3-256k left the dropdown when Kimi
+#: announced their retirement (the pay-as-you-go ``kimi-k3[1m]`` is a
+#: different product and stays). Their window stays known here so an
+#: upgrade keeps the profile valid and brings it to the guide's value.
+_RETIRED_WINDOWS = {
+    'k3[1m]': 1048576,
+    'k3-256k': 262144,
 }
 
 
@@ -143,10 +158,13 @@ def catalog_window(model: str) -> int | None:
 
 
 def model_window(model: str) -> int | None:
-    """The window ``model`` holds: the catalog's, or 1M for ``[1m]``."""
+    """The window ``model`` holds: the catalog's, a retired id's, or 1M
+    for ``[1m]``."""
     if not model:
         return None
     window = catalog_window(model)
+    if window is None:
+        window = _RETIRED_WINDOWS.get(_name(model))
     if window is None and _name(model).endswith('[1m]'):
         window = ONE_M_WINDOW
     return window

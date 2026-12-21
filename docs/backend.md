@@ -370,7 +370,7 @@ until the provider refuses it and the task fails. The compact line is
   `profiles.json.bak-context-window-<timestamp>`): a profile with no window gets its main
   model's — the catalog's, or 1M for an unknown `[1m]` name; a window an
   earlier preset shipped and the catalog has since replaced (MiniMax
-  `524288`, Kimi `1048576`) moves to the current one. A window the user
+  `524288`, Kimi `1000000` / `256000`) moves to the current one. A window the user
   set is never touched, and an unknown bare model is left alone: the
   profile list flags it (`context_window_missing`) and links to the
   modal.

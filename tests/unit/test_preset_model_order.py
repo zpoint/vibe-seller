@@ -25,6 +25,28 @@ pytestmark = pytest.mark.unit
 
 ONE_M = 1_000_000
 
+# Human-approved departures from "newest first" for the leading entries:
+# the cheaper model is the default and leads, and the newer, much more
+# expensive flagship sits right after it instead of at the top.
+#   GLM: glm-5.3-flash[1m] is the default, then glm-5.3[1m], then the
+#        newer glm-5.4[1m].
+#   MiniMax: MiniMax-M3.1-Flash[1m] stays the default, then the newer
+#        MiniMax-M4[1m].
+# Everything after these leading entries still follows the order rule.
+APPROVED_LEADING_IDS = {
+    'glm': ['glm-5.3-flash[1m]', 'glm-5.3[1m]', 'glm-5.4[1m]'],
+    'glm_intl': ['glm-5.3-flash[1m]', 'glm-5.3[1m]', 'glm-5.4[1m]'],
+    'minimax': ['MiniMax-M3.1-Flash[1m]', 'MiniMax-M4[1m]'],
+    'minimax_intl': ['MiniMax-M3.1-Flash[1m]', 'MiniMax-M4[1m]'],
+}
+
+# Human-approved trailing entries: qwen4-max (GA, 1M) was appended at
+# the END of the pay-go lists while the default stays qwen3.7-max.
+APPROVED_TRAILING_IDS = {
+    'qwen': ['qwen4-max'],
+    'qwen_intl': ['qwen4-max'],
+}
+
 
 def _native(context):
     if not context:
@@ -59,9 +81,16 @@ def _version(label):
 @pytest.mark.parametrize('preset_id', sorted(PROVIDER_MODELS))
 def test_1m_first_then_newest_first(preset_id):
     models = PROVIDER_MODELS[preset_id]
+    leading = APPROVED_LEADING_IDS.get(preset_id, [])
+    assert [m['id'] for m in models[: len(leading)]] == leading
+    trailing = APPROVED_TRAILING_IDS.get(preset_id, [])
+    if trailing:
+        assert [m['id'] for m in models[-len(trailing) :]] == trailing
+        models = models[: -len(trailing)]
+    rest = models[len(leading) :]
     keys = [
         (_window(preset_id, m) < ONE_M, tuple(-x for x in _version(m['label'])))
-        for m in models
+        for m in rest
     ]
     assert keys == sorted(keys), [m['label'] for m in models]
 
