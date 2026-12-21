@@ -138,3 +138,22 @@ def test_every_docs_link_lands_on_a_section():
                 f'{url} — no "#{anchor}" in {page.relative_to(ROOT)} ({files[0]})'
             )
     assert not broken, 'Docs links that miss:\n' + '\n'.join(broken)
+
+
+@pytest.mark.unit
+def test_the_ads_workspace_section_has_its_intro():
+    """The card's always-shown button opens this section on installs with
+    no authorized store — it must say what the workspace is, how to open
+    it and what it needs, never a placeholder."""
+    cases = (
+        (DOCS / 'ads-api.md', '## 广告工作台', '内容稍后补充', '设置'),
+        (DOCS / 'ads-api.en.md', '## Ads workspace', 'coming soon', 'Settings'),
+    )
+    for page, heading, placeholder, settings in cases:
+        text = page.read_text(encoding='utf-8')
+        assert heading in text, page.name
+        section = text.split(heading, 1)[1].split('\n## ', 1)[0]
+        assert placeholder not in section, page.name
+        assert settings in section, page.name
+        assert 'Vibe Seller' in section, page.name
+        assert len(section.strip()) > 150, page.name
