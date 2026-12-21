@@ -278,22 +278,43 @@ async def wake_for_children(parent: Task) -> None:
     """WAITING on its sub-tasks -> QUEUED for the turn in which the
     parent's agent writes the answer from their results.
 
-    One conditional write on the row as the caller read it: of two
-    sub-tasks ending at once, one wakes the parent and the other finds
-    it already moved.
+    One conditional write on the row as read: of two sub-tasks ending
+    at once, one wakes the parent and the other finds it already moved.
+    A write that lost to another writer re-reads the row and stops if
+    the parent is no longer waiting on its children.
     """
-    async with async_session() as db:
-        moved = await transition_if(
-            db,
-            parent.id,
-            [TaskStatus.WAITING],
-            TaskStatus.QUEUED,
-            where=[Task.wait_condition == parent.wait_condition],
-            wait_condition=json.dumps(children_wake_condition()),
-            children_unreported=False,
-        )
-    if not moved:
-        return
+    while True:
+        async with async_session() as db:
+            row = (
+                await db.execute(
+                    select(Task.status, Task.wait_condition).where(
+                        Task.id == parent.id
+                    )
+                )
+            ).one_or_none()
+            if row is None:
+                return
+            status, wait_condition = row
+            if status != TaskStatus.WAITING:
+                return
+            try:
+                cond = json.loads(wait_condition or '{}')
+            except (json.JSONDecodeError, TypeError):
+                cond = {}
+            if not isinstance(cond, dict) or cond.get('strategy') != (
+                'children'
+            ):
+                return
+            moved = await transition_if(
+                db,
+                parent.id,
+                [TaskStatus.WAITING],
+                TaskStatus.QUEUED,
+                where=[Task.wait_condition == wait_condition],
+                wait_condition=json.dumps(children_wake_condition()),
+            )
+        if moved:
+            break
     await event_bus.emit(
         'task_update',
         {'task_id': parent.id, 'status': TaskStatus.QUEUED},

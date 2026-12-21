@@ -41,26 +41,21 @@ from app.routers.schedule_planning import retry_schedule_plan
 from app.routers.tasks_files import promote_staged_attachments
 from app.scheduler.task_queue import task_queue_scheduler
 from app.task_chat_context import build_chat_context
-from app.task_children import reopen_parent_if_child_active
+from app.task_children import (
+    remember_children_summary,
+    reopen_parent_if_child_active,
+)
 from app.task_delete import clear_gate_state
 from app.task_launch import schedule_or_run
 from app.task_outcome import clear_run_state
-from app.task_runner import (
-    TaskHeader,
-    build_system_extra,
-)
+from app.task_runner import TaskHeader, build_system_extra
 from app.task_runner_auto import auto_run_task
 from app.task_runner_exec import execute_planned_task
 from app.task_runner_followup import (
     requeue_for_followup,
     spawn_followup_agent as _spawn_followup_agent,
 )
-from app.task_states import (
-    RETRIABLE,
-    WAKEABLE,
-    TaskStatus,
-    assert_transition,
-)
+from app.task_states import RETRIABLE, WAKEABLE, TaskStatus, assert_transition
 from app.telemetry_events import TelemetryEvent
 from app.telemetry_tasks import send_message_submitted, send_plan_verdict
 from app.telemetry_via import current_via, note_answer_via
@@ -694,6 +689,7 @@ async def retry_task(
     if body and body.profile_id:
         task.ai_profile_id = body.profile_id
 
+    await remember_children_summary(db, task)
     task.status = TaskStatus.PENDING
     task.plan = None
     task.plan_history = None

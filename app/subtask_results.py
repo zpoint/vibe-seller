@@ -8,6 +8,9 @@ cut at a word boundary with a pointer to the sub-task (which holds the
 full text) — never mid-word, losing the answer.
 """
 
+from collections.abc import Iterable
+import hashlib
+import json
 from typing import TYPE_CHECKING
 
 from app.task_states import TaskStatus
@@ -18,6 +21,37 @@ if TYPE_CHECKING:
 # Per sub-task. A store report runs to a few thousand characters; the
 # rest stays one click away in its sub-task.
 MAX_CHILD_CHARS = 6000
+
+
+def children_fingerprint(rows: Iterable[tuple]) -> str:
+    """SHA-256 of sub-task outcomes, in a stable order.
+
+    *rows* yields ``(id, status, title, result, error, created_at)``:
+    the facts ``child_sections`` renders for each sub-task, plus the
+    ids. Two calls give the same value exactly when the agent was
+    handed the same outcomes.
+    """
+    entries = sorted(
+        (
+            (
+                str(created_at or ''),
+                str(child_id),
+                [str(child_id), str(status), title, result, error],
+            )
+            for child_id, status, title, result, error, created_at in rows
+        ),
+        key=lambda entry: (entry[0], entry[1]),
+    )
+    payload = json.dumps([entry[2] for entry in entries], ensure_ascii=False)
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def children_snapshot(kids: Iterable['Task']) -> str:
+    """Fingerprint of the sub-task outcomes a parent's agent is handed."""
+    return children_fingerprint(
+        (k.id, k.status, k.title, k.result, k.error, k.created_at) for k in kids
+    )
+
 
 CHILDREN_DONE_INSTRUCTION = (
     'Every sub-task you delegated has ended; their outcomes are below. '

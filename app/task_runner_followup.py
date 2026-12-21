@@ -22,7 +22,10 @@ from app.database import async_session
 from app.events.bus import event_bus
 from app.models.store import Store
 from app.models.task import Task
-from app.task_children import reopen_parent_if_child_active
+from app.task_children import (
+    remember_children_summary,
+    reopen_parent_if_child_active,
+)
 from app.task_runner_auto import finalize_followup_session
 from app.task_states import TaskStatus
 from app.task_status_cas import assert_transition, transition_if
@@ -45,6 +48,10 @@ async def requeue_for_followup(
     the router's inline block always did.
     """
     launch_token = uuid4().hex
+    # A parent that was already completed is past its summary; a row
+    # from before the snapshot column has NULL, which its reopened
+    # run's end would otherwise read as unreported sub-tasks.
+    await remember_children_summary(db, task)
     assert_transition(task.status, TaskStatus.QUEUED)
     task.status = TaskStatus.QUEUED
     task.wait_condition = json.dumps({

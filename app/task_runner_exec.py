@@ -20,7 +20,7 @@ from app.models.store import Store
 from app.models.task import Task
 from app.models.task_message import TaskMessage
 from app.question_park import settle_question_park
-from app.subtask_results import children_done_context
+from app.subtask_results import children_done_context, children_snapshot
 from app.task_children import maybe_wait_for_children
 from app.task_finalize import check_parent_after_run
 from app.task_outcome import OutcomeKind, apply_outcome, resolve_outcome
@@ -458,14 +458,19 @@ async def execute_woken_task(task_id: str, store: Store | None):
             if woken_by == 'children':
                 # Read now, not at wake: a sub-task the user followed up
                 # on meanwhile counts with its latest outcome.
-                kids = await db.execute(
-                    select(Task)
-                    .where(Task.parent_task_id == task_id)
-                    .order_by(Task.created_at)
-                )
-                trigger_context = children_done_context(
-                    list(kids.scalars().all())
-                )
+                kids = (
+                    await db.execute(
+                        select(Task)
+                        .where(Task.parent_task_id == task_id)
+                        .order_by(Task.created_at)
+                    )
+                ).scalars()
+                kid_rows = list(kids)
+                trigger_context = children_done_context(kid_rows)
+                # The exact outcomes this turn's prompt hands the agent:
+                # the run's end compares them with the sub-tasks' state
+                # to decide whether another summary turn is owed.
+                condition['children_delivered'] = children_snapshot(kid_rows)
             else:
                 trigger_context = format_trigger_context(
                     strategy, woken_by, trigger_data
