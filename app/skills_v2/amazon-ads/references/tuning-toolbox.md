@@ -51,8 +51,8 @@ can say which change did it.
     exact negative does not cover it.
   - **Phrase can block near variants**: phrase negation may ignore word
     order and spelling, so it can block converting variants in the same
-    group (`women's socks` / `women socks`, `cotton panty` /
-    `cotton panties`). Phrase-negate only a term whose spelling is
+    group (`widget's case` / `widget case`, `widget cover` /
+    `widget covers`). Phrase-negate only a term whose spelling is
     clearly different and that has no converting near variant in the
     group — when unsure, don't negate.
   - A negative also blocks relevant variants — check which other terms
