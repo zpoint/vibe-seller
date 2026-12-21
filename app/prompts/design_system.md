@@ -18,7 +18,9 @@ has to follow the links (e.g. `find -L`).
   `store-data/<slug>/ads/` is the exception: it holds only the three
   server-written ad tables (TARGETS / SEARCH_TERMS / CHANGE_LOG),
   updated by `vibe_seller_sync_ad_tables` — never write there
-  yourself.
+  yourself. For advertising, every write applied through the ads
+  service is in the service's change history; the `CHANGE_LOG.tsv`
+  here holds only the rows earlier tasks synced.
 
 Knowledge (`stores/`, `knowledge/`) holds facts every later task reads;
 run data and results never go there.
