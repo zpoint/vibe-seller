@@ -469,7 +469,7 @@ class TestAgentDeletesAKnowledgeFile:
             json={'content': 'The skill says X; the page shows Y.'},
         )
         assert r.status_code == 400
-        assert 'built-in skill' in r.text
+        assert 'read-only skill' in r.text
 
     async def test_an_orphan_correction_file_is_deletable(
         self, admin_client, mock_workspace

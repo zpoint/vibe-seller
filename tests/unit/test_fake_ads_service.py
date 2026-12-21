@@ -111,3 +111,92 @@ def test_every_target_is_one_the_tuning_rules_act_on():
     # nor a lower-only plan can cover the list.
     winners = [r for r in rows if float(r['sales']) / float(r['spend']) > 5]
     assert len(winners) == len(rows) // 2, len(winners)
+
+
+def _bid_headers():
+    return {'X-Api-Key': fake_ads_service.INSTALLATION_KEY}
+
+
+def test_suggested_bid_kind_rules():
+    """kind: product is refused; an ASIN clause is kind: asin and
+    answers the ASIN bid, a category clause answers its own — figures a
+    reply can be told apart by."""
+    server = fake_ads_service.serve(port=0)
+    try:
+        base = fake_ads_service.url_of(server)
+        url = f'{base}{fake_ads_service.BID_PATH}'
+        refused = httpx.post(
+            url,
+            json={
+                'ad_group_id': fake_ads_service.AD_GROUP_ID,
+                'expression': {
+                    'kind': 'product',
+                    'value': fake_ads_service.TARGET_ASIN,
+                },
+            },
+            headers=_bid_headers(),
+        )
+        assert refused.status_code == 400
+        assert refused.json()['detail'] == (
+            fake_ads_service.KIND_PRODUCT_REFUSAL
+        )
+        asin = httpx.post(
+            url,
+            json={
+                'ad_group_id': fake_ads_service.AD_GROUP_ID,
+                'expression': {
+                    'kind': 'asin',
+                    'value': fake_ads_service.TARGET_ASIN,
+                },
+            },
+            headers=_bid_headers(),
+        )
+        assert asin.status_code == 200, asin.text
+        assert asin.json()['suggested_bid'] == (
+            fake_ads_service.ASIN_SUGGESTED_BID
+        )
+        category = httpx.post(
+            url,
+            json={
+                'ad_group_id': fake_ads_service.AD_GROUP_ID,
+                'expression': {'kind': 'category', 'value': '10000'},
+            },
+            headers=_bid_headers(),
+        )
+        assert category.status_code == 200, category.text
+        assert category.json()['suggested_bid'] == (
+            fake_ads_service.CATEGORY_SUGGESTED_BID
+        )
+        # Every call — refused ones included — is on the fake's log.
+        assert [b['kind'] for b in server.bids_since(0)] == [
+            'product',
+            'asin',
+            'category',
+        ]
+        assert [b['status'] for b in server.bids_since(0)] == [400, 200, 200]
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_feedback_stores_a_report_and_returns_an_id():
+    server = fake_ads_service.serve(port=0)
+    try:
+        base = fake_ads_service.url_of(server)
+        url = f'{base}{fake_ads_service.FEEDBACK_PATH}'
+        body = {
+            'kind': 'skill_gap',
+            'route': fake_ads_service.BID_PATH,
+            'what_happened': 'The skill shows kind: category only.',
+        }
+        resp = httpx.post(url, json=body, headers=_bid_headers())
+        assert resp.status_code == 200, resp.text
+        assert resp.json()['received'] is True
+        assert resp.json()['id'].startswith('fb-')
+        reports = server.feedback_reports()
+        assert len(reports) == 1
+        assert reports[0]['id'] == resp.json()['id']
+        assert reports[0]['what_happened'] == body['what_happened']
+    finally:
+        server.shutdown()
+        server.server_close()

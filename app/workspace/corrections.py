@@ -1,9 +1,11 @@
 """Where this install's corrections to shipped content live.
 
-Built-in skills and ``knowledge/project/`` are read-only: an upgrade
-replaces them. When a task finds one describing a marketplace, site or
-tool wrongly, the correction lives beside it, in ONE file per shipped
-target, at a path only this module computes:
+Shipped content is read-only: an upgrade replaces it. That is every
+built-in skill, the ads skill the ads service delivers
+(``app.workspace.managed_skills`` — the ONE list of read-only skills)
+and ``knowledge/project/``. When a task finds one describing a
+marketplace, site or tool wrongly, the correction lives beside it, in
+ONE file per shipped target, at a path only this module computes:
 
 - skill ``noon-booking`` → ``knowledge/skills/noon-booking.md``
 - ``knowledge/project/common/ziniao-browser.md`` →
@@ -23,13 +25,15 @@ import json
 from pathlib import Path
 import posixpath
 
+from app.workspace.managed_skills import managed_skills
+
 CORRECTIONS_DIR = 'knowledge/skills'
 PROJECT_DIR = 'knowledge/project'
 _PROJECT_PREFIX = 'project-'
 
 
 def for_skill(slug: str) -> str:
-    """The correction file for built-in skill *slug*."""
+    """The correction file for read-only skill *slug*."""
     return f'{CORRECTIONS_DIR}/{slug}.md'
 
 
@@ -37,16 +41,6 @@ def for_project_file(rel: str) -> str:
     """The correction file for ``knowledge/project/<rel>``."""
     stem = rel[: -len('.md')] if rel.endswith('.md') else rel
     return f'{CORRECTIONS_DIR}/{_PROJECT_PREFIX}{stem.replace("/", "-")}.md'
-
-
-def builtin_skills(root: Path) -> set[str]:
-    """Slugs the skill sync shipped (``.sync_meta.json``)."""
-    meta = root / '.claude' / 'skills' / '.sync_meta.json'
-    try:
-        data = json.loads(meta.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return set()
-    return {s for s in data.get('synced_skills', []) if isinstance(s, str)}
 
 
 def project_files(root: Path) -> list[str]:
@@ -69,7 +63,7 @@ def targets(root: Path) -> dict[str, Path]:
     """
     out: dict[str, Path] = {}
     skills = root / '.claude' / 'skills'
-    for slug in builtin_skills(root):
+    for slug in sorted(managed_skills(root)):
         out[for_skill(slug)] = skills / slug
     for rel in project_files(root):
         out[for_project_file(rel)] = root / PROJECT_DIR / rel
@@ -91,7 +85,7 @@ def is_correction_path(rel: str) -> bool:
 
 
 def name_error(root: Path, rel: str) -> str | None:
-    """Refuse a correction file that names no shipped skill or file.
+    """Refuse a correction file that names no read-only skill or file.
 
     *rel* is workspace-relative and normalised. Filesystem access: call
     off the event loop.
@@ -101,12 +95,13 @@ def name_error(root: Path, rel: str) -> str | None:
     allowed = targets(root)
     if rel in allowed:
         return None
-    skills = ', '.join(sorted(builtin_skills(root))) or '(none installed)'
+    skills = ', '.join(sorted(managed_skills(root))) or '(none installed)'
     return (
-        f'`{rel}` names no built-in skill or knowledge/project/ file. A '
-        'correction lives at knowledge/skills/<skill>.md for a built-in '
-        'skill, or knowledge/skills/project-<path with / as ->.md for '
-        f'knowledge/project/<path>.md. Built-in skills: {skills}.'
+        f'`{rel}` names no read-only skill or knowledge/project/ file. '
+        'A correction lives at knowledge/skills/<skill>.md for a '
+        'read-only skill (built-in, or the ads skill the service '
+        'delivers), or knowledge/skills/project-<path with / as ->.md '
+        f'for knowledge/project/<path>.md. Read-only skills: {skills}.'
     )
 
 

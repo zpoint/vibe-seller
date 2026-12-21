@@ -40,13 +40,14 @@ from app.ai.shell_patterns import COMMAND_PREFIX
 from app.database import async_session
 from app.models.store import Store
 from app.models.task import Task
+from app.workspace.managed_skills import ADS_SKILL
 
 logger = logging.getLogger(__name__)
 
 #: The browser skill, for stores with no ads service binding.
 BROWSER_SKILL = 'amazon-ads'
 #: The API skill, pulled from the bound service.
-API_SKILL = 'amazon-ads-api'
+API_SKILL = ADS_SKILL
 
 
 #: task id -> skills routed away from it, recorded as its workspace is

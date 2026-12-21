@@ -117,7 +117,7 @@ Where knowledge goes:
 | Cross-platform rules | `knowledge/project/common/*.md` | L1 (READ-ONLY — synced from source, agents must NOT write) |
 | The user's rules for every store | `knowledge/notes.md` | L2 |
 | What holds for every store on a platform or tool | `knowledge/<topic>.md` | L2 |
-| Corrections to a built-in skill or `knowledge/project/` file | `knowledge/skills/<skill>.md`, `knowledge/skills/project-<path, / as ->.md` | L2 |
+| Corrections to a read-only skill (built-in, or the ads skill the ads service delivers) or `knowledge/project/` file | `knowledge/skills/<skill>.md`, `knowledge/skills/project-<path, / as ->.md` | L2 |
 | The rules and standards the user set for one store (`key: value` lines included) | `stores/<slug>/notes.md` | L3 |
 | What is true only for one store (accounts, pages, routines) | `stores/<slug>/<topic>.md` (lowercase topic name; account details and login info in `accounts.md`) | L3 |
 
@@ -127,10 +127,15 @@ and results into `notes.md` next to the rules, so the tidy below judges
 every passage by what it says, whatever file it is in.
 
 **Corrections to shipped content** (`app/workspace/corrections.py`).
-Built-in skills and `knowledge/project/` are read-only and replaced on
-upgrade, so where one describes a marketplace, site or tool wrongly the
-correction lives in ONE file per shipped target, at a path only that
-module computes. The same mapping drives everything that needs it: the
+Read-only skills — the built-in skills, and the ads skill the bound ads
+service delivers (`app/workspace/managed_skills.py` is the ONE definition
+of that managed set, used by every skill-write path: edit, save, delete,
+and the workspace file tools) — and `knowledge/project/` are replaced on
+upgrade or service sync, so where one describes a marketplace, site or
+tool wrongly the correction lives in ONE file per shipped target, at a
+path only that module computes. The ads skill's refusal also points an
+agent at the service's `POST /feedback` for a gap in what the service
+itself answers. The same mapping drives everything that needs it: the
 "Corrections to shipped knowledge" block of every task prompt (the
 naming rule and the files that exist, so a task reads the one for a
 skill it loads), a WRITE to `knowledge/skills/` that names no shipped
@@ -143,7 +148,7 @@ mtimes, which a sync can carry over — makes the global tier stale, and
 its correction is named for re-checking: where
 the upgrade now covers the same point, the shipped file is the newer
 word and the correction goes). A correction wins over its skill until
-then. Skills that are not built-in — the user's own, imported, an
+then. Skills that are not managed — the user's own, imported, an
 integration's — are fixed in place with `vibe_seller_edit_skill`
 (`POST /api/workspace/skills/{slug}/edit`, one exact passage, committed;
 the calling task's own copy changes too so the agent can run the fix).
@@ -482,7 +487,7 @@ The tools are CRUD, shaped after Claude Code's own Write/Edit, because a tool th
 | `vibe_seller_delete_workspace_lines` | `POST /api/workspace/file/delete-lines` | Drops numbered lines from the file as read (line-count guard). |
 | `vibe_seller_write_workspace_file` | `PUT /api/workspace/file` | Writes a whole file (creating it, or replacing what it says). |
 | `vibe_seller_delete_workspace_file` | `DELETE /api/workspace/file` | Deletes one knowledge file under `stores/` or `knowledge/` whose passages moved elsewhere — never a directory, a system file or `knowledge/project/` (`agent_files.delete_error`). |
-| `vibe_seller_edit_skill` | `POST /api/workspace/skills/{slug}/edit` | Replaces one exact passage in a file of a skill that is not built-in (SKILL.md, scripts, requirements.txt); the task's own copy changes too so the fix can run at once. Built-in skills are refused, naming their correction file. |
+| `vibe_seller_edit_skill` | `POST /api/workspace/skills/{slug}/edit` | Replaces one exact passage in a file of a skill that is not read-only (SKILL.md, scripts, requirements.txt); the task's own copy changes too so the fix can run at once. Read-only skills (built-in, and the ads skill the ads service delivers) are refused, naming their correction file. |
 
 **System files** — `knowledge/notes.md`, `knowledge/CATALOG.md`, and each store's `notes.md`, `STORE.md`, `CATALOG.md`, `logistics.md`, `metadata.json`, `browser-routing.md` — are never deleted or emptied by an agent (the one enforced rule; a whole-file write that replaces a note is not refused — every write is committed, so the history keeps the old version): the routes refuse a write, edit or line deletion that would leave one empty, and the PreToolUse guard (`app/ai/system_file_guard.py`) refuses a Bash `rm` / `mv` / `truncate` / `>` on one (or on a directory holding them). Read-modify-write operations take a per-file lock. None of this applies to a person editing in the UI (no `task_id`).
 
@@ -495,7 +500,7 @@ Defined in `app/mcp_server.py`; every tool proxies an HTTP call to the backend. 
 | Tool | Purpose |
 |---|---|
 | `vibe_seller_write_workspace_file` / `_append_` / `_edit_` / `vibe_seller_delete_workspace_lines` / `vibe_seller_delete_workspace_file` | Create / add to / change a passage of / drop lines from / delete a shared workspace file (see Agent file operations above) |
-| `vibe_seller_edit_skill` | Fix a skill that is not built-in in place (see Agent file operations above) |
+| `vibe_seller_edit_skill` | Fix a skill that is not read-only in place (see Agent file operations above) |
 | `vibe_seller_email_info` / `vibe_seller_send_email` / `vibe_seller_sync_email_now` | The task's own mailboxes (a store task: its store's only): what each can read and send and why not, DB paths; send; force-sync |
 | `vibe_seller_get_schedule_state` / `vibe_seller_set_schedule_state` | Cross-run cursor for scheduled tasks (e.g. email watermark) |
 | `vibe_seller_list_chat_bots` | List configured chat bots (WeCom 企业微信 / DingTalk 钉钉 / Feishu 飞书 / Slack) as `[{id, name, platform, can_send_file, max_message}]`. Webhook URLs and secrets are stripped so nothing secret reaches the LLM. Formerly `vibe_seller_list_wecom_bots` |

@@ -41,6 +41,7 @@ from app.models.app_settings import AppSettings
 from app.models.base import Base
 from app.models.user import User
 from app.password import hash_password
+from app.workspace import managed_skills
 from app.workspace.manager import WorkspaceManager
 from tests.workflow.db_calls import db_calls, wait_db_idle
 from tests.workflow.fake_agent import FakeAgent
@@ -624,28 +625,21 @@ def mock_workspace(monkeypatch, tmp_path):
                 raise FileNotFoundError(f'Skill not found: {slug}')
             if slug.startswith('_'):
                 raise ValueError('Cannot delete built-in skills')
+            refused = managed_skills.refusal(self.root, slug)
+            if refused:
+                raise ValueError(refused)
             shutil.rmtree(d)
-
-        def _synced(self):
-            meta = self.root / '.claude' / 'skills' / '.sync_meta.json'
-            if meta.exists():
-                return set(
-                    json.loads(meta.read_text(encoding='utf-8')).get(
-                        'synced_skills', []
-                    )
-                )
-            return set()
 
         async def list_skills(self):
             skills_dir = self.root / '.claude' / 'skills'
             if not skills_dir.is_dir():
                 return []
-            synced = self._synced()
+            managed = managed_skills.managed_skills(self.root)
             out = []
             for p in sorted(skills_dir.iterdir()):
                 if not p.is_dir() or p.name.startswith('.'):
                     continue
-                source = 'builtin' if p.name in synced else 'custom'
+                source = 'builtin' if p.name in managed else 'custom'
                 name, desc = p.name, ''
                 md = p / 'SKILL.md'
                 if md.is_file():
@@ -701,8 +695,9 @@ def mock_workspace(monkeypatch, tmp_path):
             """Sync twin of the real manager's install core."""
             if not re.fullmatch(r'[a-z0-9][a-z0-9-]*', slug or ''):
                 raise ValueError(f'Invalid skill slug: {slug!r}')
-            if slug in self._synced():
-                raise ValueError(f'{slug!r} is a built-in skill')
+            refused = managed_skills.refusal(self.root, slug)
+            if refused:
+                raise ValueError(refused)
             d = self.root / '.claude' / 'skills' / slug
             existed = d.is_dir()
             if replace and existed and not overwrite:

@@ -39,6 +39,15 @@ reasoning that makes it auditable.
    tool. The sync and the one-time migration write that dir directly,
    never through here.
 
+5. **Managed skills** (:meth:`WorkspacePaths.reject_managed_skill_write`)
+   — a managed skill's directory (``app.workspace.managed_skills``)
+   is owned by the skill sync or the ads service and replaced on the
+   next one, so the generic file tools must not write it any more than
+   ``vibe_seller_edit_skill`` may. The skills root and
+   ``.sync_meta.json`` — the record of which skills are built-in —
+   are covered by the same rule: the definition of the set is not
+   editable by the tools it restrains.
+
 The manager keeps its method names (``_safe_path``, ``resolve_file``,
 ``_reject_l1_write``) as thin delegations, so every existing import
 site — ``routers/workspace.py`` passes ``workspace_manager.resolve_file``
@@ -48,6 +57,7 @@ working unchanged.
 
 from pathlib import Path
 
+from app.workspace import managed_skills
 from app.workspace.actor import current_actor
 
 
@@ -144,6 +154,39 @@ class WorkspacePaths:
                 'SEARCH_TERMS.tsv / EXECUTION_LOG.tsv in your task dir '
                 'and call vibe_seller_sync_ad_tables.'
             )
+
+    def reject_managed_skill_write(self, rel_path: str) -> None:
+        """Raise if *rel_path* targets a managed (read-only) skill.
+
+        Decided on the RESOLVED target relative to the resolved root,
+        so no spelling, ``./`` prefix or symlink slips past — the same
+        discipline as :meth:`reject_ads_write`. Covers
+        ``.claude/skills/<slug>/...`` for every managed slug, the
+        skills root itself, and ``.claude/skills/.sync_meta.json``.
+        """
+        resolved = self.safe_path(rel_path)
+        try:
+            raw = resolved.relative_to(self.root.resolve()).parts
+        except ValueError:
+            return  # Outside the root: containment's refusal, not ours.
+        parts = tuple(p.lower() for p in raw)
+        if parts[:2] != ('.claude', 'skills'):
+            return
+        if len(parts) == 2:
+            raise ValueError(
+                f'Cannot modify {rel_path}: the skills tree holds '
+                'read-only skills. Change one user skill file at a '
+                'time.'
+            )
+        if parts[2] == managed_skills.SYNC_META:
+            raise ValueError(
+                f'Cannot modify {rel_path}: .claude/skills/'
+                f'{managed_skills.SYNC_META} records which skills are '
+                'built-in; only the skill sync writes it.'
+            )
+        reason = managed_skills.refusal(self.root, parts[2])
+        if reason:
+            raise ValueError(f'Cannot modify {rel_path}: {reason}')
 
     def under_root(self, candidate: Path) -> bool:
         """Whether *candidate* (resolved) sits inside the workspace."""

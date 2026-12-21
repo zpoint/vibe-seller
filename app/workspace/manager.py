@@ -293,6 +293,14 @@ class WorkspaceManager(StructuredListingMixin, SkillsMixin):
         """
         self._paths.reject_ads_write(rel_path)
 
+    def _reject_managed_skill_write(self, rel_path: str) -> None:
+        """Raise if rel_path targets a managed (read-only) skill.
+
+        The rule lives in ``app/workspace/paths.py``; the set of
+        managed skills in ``app/workspace/managed_skills.py``.
+        """
+        self._paths.reject_managed_skill_write(rel_path)
+
     async def write_file(self, rel_path: str, content: str) -> None:
         """Write a file and auto-commit.
 
@@ -305,6 +313,7 @@ class WorkspaceManager(StructuredListingMixin, SkillsMixin):
         file_path = self._safe_path(rel_path)
         self._reject_l1_write(rel_path)
         self._reject_ads_write(rel_path)
+        self._reject_managed_skill_write(rel_path)
         file_path.parent.mkdir(parents=True, exist_ok=True)
         await asyncio.to_thread(
             file_path.write_text, sanitize_text(content), encoding='utf-8'
@@ -316,6 +325,7 @@ class WorkspaceManager(StructuredListingMixin, SkillsMixin):
         file_path = self._safe_path(rel_path)
         self._reject_l1_write(rel_path)
         self._reject_ads_write(rel_path)
+        self._reject_managed_skill_write(rel_path)
         if file_path.is_file():
             file_path.unlink()
         elif file_path.is_dir():
@@ -402,6 +412,7 @@ class WorkspaceManager(StructuredListingMixin, SkillsMixin):
         """Reset a file to a specific commit version and auto-commit."""
         self._reject_l1_write(rel_path)
         self._reject_ads_write(rel_path)
+        self._reject_managed_skill_write(rel_path)
         content = await self.file_at_commit(rel_path, commit_sha)
         file_path = self._safe_path(rel_path)
         file_path.parent.mkdir(parents=True, exist_ok=True)

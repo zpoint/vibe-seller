@@ -484,7 +484,8 @@ TOOLS = [
             "reference it instead), 'imported' (installed from a URL), "
             "or 'custom' (user-authored here). `updatable` is true only "
             'for skills you may overwrite with vibe_seller_save_skill '
-            '(custom + imported). Match on the `description` — that is '
+            '(custom + imported; built-in includes the ads skill the '
+            'ads service delivers). Match on the `description` — that is '
             'the skill selection signal — not just the slug.'
         ),
         'inputSchema': {'type': 'object', 'properties': {}, 'required': []},
@@ -510,10 +511,11 @@ TOOLS = [
             'If `slug` already names a custom/imported skill this '
             'OVERWRITES it (extend by passing the merged full content — '
             'read the current SKILL.md first). '
-            'HARD RULE: built-in (maintainer-shipped) slugs are '
-            'rejected — they are read-only. If the closest match is a '
-            'built-in, choose a NEW slug and create a user-space skill '
-            'that may reference the built-in.'
+            'HARD RULE: managed (read-only) slugs — maintainer-shipped '
+            'built-ins, and the ads skill a connected ads service '
+            'delivers — are rejected. If the closest match is one of '
+            'them, choose a NEW slug and create a user-space skill that '
+            'may reference it.'
         ),
         'inputSchema': {
             'type': 'object',
@@ -573,8 +575,9 @@ TOOLS = [
             'workspace is a skill written in this task: it installs '
             "as the user's own (custom) skill, with no origin.\n"
             '\n'
-            "Guards are the server's: built-in (maintainer) slugs are "
-            'read-only and refused; an EXISTING user skill is refused '
+            "Guards are the server's: managed (read-only) slugs — "
+            'built-ins, and the ads skill a connected ads service '
+            'delivers — are refused; an EXISTING user skill is refused '
             'unless overwrite=true — ASK THE USER FIRST, it deletes '
             'their current copy, then re-call with overwrite=true; '
             'symlinks out of the directory, non-file entries, oversize '
