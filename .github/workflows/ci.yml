@@ -93,11 +93,21 @@ jobs:
           corepack prepare pnpm@latest --activate
           pnpm install --frozen-lockfile
 
-      - name: Type check
-        run: pnpm exec tsc -b
-
-      - name: Run tests
-        run: pnpm test
+      # Type check and vitest are independent; run them together so the
+      # step costs the slower one, not their sum.
+      - name: Type check and run tests
+        run: |
+          set -euo pipefail
+          pnpm exec tsc -b > /tmp/tsc.log 2>&1 &
+          TS=$!
+          pnpm test > /tmp/vitest.log 2>&1 &
+          VT=$!
+          rc=0
+          wait "$TS" || rc=1
+          wait "$VT" || rc=1
+          cat /tmp/tsc.log
+          cat /tmp/vitest.log
+          exit "$rc"
 
   # The tier runs as a matrix of shards (scripts/ci_shard.py splits the
   # test FILES into equal measured-duration groups, so every test still
@@ -218,7 +228,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -247,11 +257,11 @@ jobs:
           git config --local user.email "ci@vibe-seller.test"
           git config --local user.name "CI Bot"
 
-      - name: Run workflow tests (shard ${{ matrix.shard }}/5)
+      - name: Run workflow tests (shard ${{ matrix.shard }}/6)
         run: >-
           uv run pytest -v --cov=app --cov-report=xml
           -n auto --dist loadfile
-          $(python3 scripts/ci_shard.py workflow ${{ matrix.shard }} 5)
+          $(python3 scripts/ci_shard.py workflow ${{ matrix.shard }} 6)
 
       - name: Upload coverage
         uses: codecov/codecov-action@v5
@@ -291,53 +301,53 @@ jobs:
             files: tests/e2e/test_schedule_draft_lifecycle_mock.py
           - shard: 2
             xvfb: xvfb-run -a
-            dist: -n 4 --dist loadfile
+            dist: -n 6 --dist loadfile
             files: >-
               tests/e2e/test_ads_consent_tab_mock.py
-              tests/e2e/test_ads_renewal_e2e.py
-              tests/e2e/test_conversation_ui.py
-              tests/e2e/test_ad_tsv_summary_mock.py
-              tests/e2e/test_agent_mcp_schedules.py
-              tests/e2e/test_workplace_expiry_ui.py
+              tests/e2e/test_update_failure_ui.py
+              tests/e2e/test_agent_mcp_files.py
+              tests/e2e/test_wecom_expiry_ui.py
               tests/e2e/test_guard_replay.py
-              tests/e2e/test_agent_mcp_workspace.py
-              tests/e2e/test_task_mode_switch.py
+              tests/e2e/test_cdp_instance_ports.py
+              tests/e2e/test_turn_results_mock.py
+              tests/e2e/test_agent_mcp_ops.py
           - shard: 3
             xvfb: ''
-            dist: -n 4 --dist loadfile
+            dist: -n 6 --dist loadfile
             files: >-
-              tests/e2e/test_schedule_draft_mock.py
-              tests/e2e/test_agent_mcp_files.py
+              tests/e2e/test_ads_renewal_e2e.py
+              tests/e2e/test_knowledge_promotion_e2e.py
               tests/e2e/test_agent_mcp.py
-              tests/e2e/test_parked_work_mock.py
-              tests/e2e/test_wecom_expiry_ui.py
-              tests/e2e/test_cli_port_reaches_mcp.py
+              tests/e2e/test_ad_tsv_summary_mock.py
+              tests/e2e/test_workplace_expiry_ui.py
+              tests/e2e/test_question_decline_mock.py
+              tests/e2e/test_workspace_file_ops_mock.py
               tests/e2e/test_browser_start_failure_mock.py
-              tests/e2e/test_create_task_dialog.py
+              tests/e2e/test_agent_mcp_workspace.py
           - shard: 4
             xvfb: ''
-            dist: -n 4 --dist loadfile
+            dist: -n 6 --dist loadfile
+            files: >-
+              tests/e2e/test_schedule_draft_mock.py
+              tests/e2e/test_question_park_mock.py
+              tests/e2e/test_conversation_ui.py
+              tests/e2e/test_agent_mcp_schedules.py
+              tests/e2e/test_turn_lifecycle_mock.py
+              tests/e2e/test_tripwire_mentions_mock.py
+              tests/e2e/test_custom_mcp_ui.py
+              tests/e2e/test_task_mode_switch.py
+          - shard: 5
+            xvfb: ''
+            dist: -n 6 --dist loadfile
             files: >-
               tests/e2e/test_turn_files_mock.py
               tests/e2e/test_waiting_banner_mock.py
               tests/e2e/test_no_store_auto_mock.py
+              tests/e2e/test_cli_port_reaches_mcp.py
               tests/e2e/test_schedule_review_ui.py
-              tests/e2e/test_workspace_file_ops_mock.py
-              tests/e2e/test_question_decline_mock.py
+              tests/e2e/test_parked_work_mock.py
               tests/e2e/test_task_usage_ui.py
-              tests/e2e/test_custom_mcp_ui.py
-              tests/e2e/test_agent_mcp_ops.py
-          - shard: 5
-            xvfb: ''
-            dist: -n 4 --dist loadfile
-            files: >-
-              tests/e2e/test_question_park_mock.py
-              tests/e2e/test_update_failure_ui.py
-              tests/e2e/test_knowledge_promotion_e2e.py
-              tests/e2e/test_turn_results_mock.py
-              tests/e2e/test_turn_lifecycle_mock.py
-              tests/e2e/test_cdp_instance_ports.py
-              tests/e2e/test_tripwire_mentions_mock.py
+              tests/e2e/test_create_task_dialog.py
               tests/e2e/test_submit_read_once_mock.py
     runs-on: ubuntu-latest
     # The hang guard lives on the TEST step below. A job-wide 10 minutes
@@ -435,12 +445,12 @@ jobs:
           uv run python -m tests.e2e.fake_ads_service \
             > logs/fake_ads_service.log 2>&1 &
           echo $! > logs/fake_ads_service.pid
-          for i in {1..30}; do
+          for i in {1..150}; do
             if curl -fsS http://127.0.0.1:7791/skill/version > /dev/null; then
               echo "Fake ads service healthy after $i seconds"
               exit 0
             fi
-            sleep 1
+            sleep 0.2
           done
           echo "ERROR: Fake ads service failed to start"
           cat logs/fake_ads_service.log
@@ -486,8 +496,8 @@ jobs:
           # server was still in "Waiting for application startup" — the
           # loop exits early the instant /api/health responds, so the
           # larger ceiling only matters on the slowest cold boots.
-          for i in {1..90}; do
-            sleep 1
+          for i in {1..450}; do
+            sleep 0.2
             if ! kill -0 $SERVER_PID 2>/dev/null; then
               echo "ERROR: Server died on iteration $i"
               cat logs/mock_server_stdout.log
