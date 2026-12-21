@@ -181,6 +181,15 @@ on both UIs. For a known destination just `new_tab(<url>)` with the path
 from `amazon-sites.md`. Use the menus (§4c/§4d) only to discover a page
 whose URL you don't have.
 
+When the path is not in `amazon-sites.md`, or a URL 404s or redirects
+somewhere unexpected, take the control from the page that links it
+instead of guessing URL shapes (browser-harness § Core workflow).
+Seller Central's own widgets are custom elements (`kat-*`, `awsui_*`),
+many inside a shadow root a shallow `querySelectorAll('a,button')` sweep
+misses: walk open shadow roots when enumerating controls, and click
+`kat-*` controls at coordinates read from `getBoundingClientRect` (a JS
+`.click()` on the host may do nothing).
+
 ### 4a-bis. Marketplace context and the account switcher
 
 The marketplace context is **per domain**: each

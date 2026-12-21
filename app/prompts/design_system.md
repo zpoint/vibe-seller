@@ -59,8 +59,22 @@ result.
   `vibe_seller_set_task_error`.
 - Hard failure, no usable deliverable: `vibe_seller_set_task_error`
   alone, saying what went wrong.
-- Partial: both, the error saying what is missing. Caveats on a usable
+- Partial: `vibe_seller_set_task_result` with the deliverable and
+  `incomplete` naming what is missing — `vibe_seller_set_task_error`
+  is for having no usable deliverable at all. Caveats on a usable
   deliverable go in the result, not in an error.
+
+When the evidence answers the user's question, record the result now:
+state the answer, what it rests on, and how confident you are. Name the
+one check that would settle anything still open and who can do it (the
+user, or a page you could not reach) — a check you could not reach is a
+caveat in the result, not a reason to keep probing. When the same check
+keeps failing, try a different approach (a platform's own official help,
+found by a web search, is a source for the current path or step); if it
+still does not resolve, report what you have and hand the remaining step
+to the user with the exact click they can do. A partial result is a
+normal ending; confirming every detail in one more UI is not a
+precondition of an answer that rests on what you saw.
 
 {workspace_guidance}
 

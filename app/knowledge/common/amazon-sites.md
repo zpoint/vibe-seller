@@ -63,7 +63,7 @@ Append these to any base URL above:
 | Manage Orders — FBA | `/orders-v3/fba/all` |
 | Manage Orders — seller-fulfilled | `/orders-v3/mfn/unshipped/easyship` |
 | Order Details | `/orders-v3/order/{orderId}` |
-| Inventory (Manage All Inventory) | `/myinventory/inventory` |
+| Inventory (Manage All Inventory) | `/myinventory/inventory` (on the newer UI may redirect to `/amazonsell/manage-products` — see below) |
 | Inventory — FBA view | `/amazonsell/fba-inventory` |
 | Pricing Dashboard | `/pricing/dashboard` |
 | Custom Analytics (sales & traffic dashboards) | `/custom-analytics` |
@@ -83,15 +83,31 @@ Append these to any base URL above:
 | Send to Amazon (FBA inbound) | `/fba/sendtoamazon` |
 | FBA shipments queue | `/fba/inbound-shipments` |
 
-These paths render under BOTH UI generations (New Seller Central and
-classic) — the New Seller Central trim (`ngstrim-*` chrome) wraps the
-same page bodies. Verified live 2026-10-31 on `sellercentral.amazon.sa`.
+Most of these paths render under BOTH UI generations (New Seller
+Central and classic) — the New Seller Central trim (`ngstrim-*` chrome)
+wraps the same page bodies. Verified live 2026-10-31 on
+`sellercentral.amazon.sa`; some paths redirect on the newer UI (below).
 `/business-analytics` (seen in older docs) is not the current path —
 use `/business-reports`. Business Reports itself carries Amazon's
 "retiring by the end of the year" banner (seen 2026-11-18); its
 replacement is `/custom-analytics`. On a US account the menu links the
 payments report repository as `/manage/finance/reports`;
 `/payments/reports-repository` still opens it there too.
+
+**Some paths redirect on the newer UI** (seen on one marketplace,
+`sellercentral.amazon.ae`, 2026-12-21): `/myinventory/inventory` and
+its `?inventoryTab=` variants landed on
+`/amazonsell/manage-products?ref=myi` (the new Manage Products page),
+`/amazonsell/fba-inventory` on `/manage/fba-inventory`, and the nav
+item Manage seller fulfilled inventory opened
+`/seller-fulfilled-product/analytics`, whose product tab rendered only
+"Error". Read `page_info()['url']` after `new_tab` and work on the page
+you actually landed on. Query-string filter values on those lists were
+not honoured: `fulfilledBy=merchant` returned an empty list,
+`fulfillment=merchant` and `fulfilledBy=seller` the unfiltered count,
+and a `fulfilledBy=FulfilledByMerchant` load reset to `fulfilledBy=all`;
+the Fulfilled by choice lives in the page's own control (a `kat-option`,
+closed until opened).
 
 ## How to Determine the Correct URL
 
