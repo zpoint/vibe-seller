@@ -1,6 +1,6 @@
 ---
 name: amazon-shared
-description: "Common Amazon Seller Central / advertising-console mechanics — marketplace domains and account switching; version-aware navigation (New Seller Central 'NGS' vs classic, navigate by direct URL); sign-in with what the store's browser already provides (existing session, autofill, or a drawn OTP/passkey panel), else the user completes the step in the store's browser window — with a Ziniao worked example; ad-console vs seller-central account caveat; capture rule. Prerequisite: every other amazon-* skill (amazon-ads, amazon-reports, amazon-invoice, amazon-listing, …) expects this loaded for cross-cutting auth and navigation."
+description: "Common Amazon Seller Central / advertising-console mechanics — marketplace domains and account switching; version-aware navigation (New Seller Central 'NGS' vs classic, navigate by direct URL); sign-in with what the store's browser already provides (existing session, autofill, or a drawn OTP/passkey panel), else the user completes the step in the store's browser window — with a Ziniao worked example; ad-console vs seller-central account caveat; capture rule; Seller Central support cases (Case Lobby) and Account Health / regulatory compliance page mechanics. Prerequisite: every other amazon-* skill (amazon-ads, amazon-reports, amazon-invoice, amazon-listing, …) expects this loaded for cross-cutting auth and navigation."
 ---
 
 # Amazon — Shared (auth, navigation, common patterns)
@@ -485,6 +485,7 @@ buttons, not for reading figures.
 
 ## See also
 
+- `references/case-lobby-and-compliance.md` — load when the task is about Seller Central support cases (Case Lobby, reply via Email) or Account Health / regulatory compliance page mechanics
 - `amazon-ads` — Sponsored Products / Brands / Display + Coupons
 - `amazon-reports` — Business / Fulfillment / Tax / Payments / Advertising reports
 - `amazon-invoice` — tax-invoice PDFs from order data

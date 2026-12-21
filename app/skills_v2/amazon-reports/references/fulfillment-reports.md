@@ -6,6 +6,7 @@
 - [Monthly Storage Fees: publication latency](#monthly-storage-fees-publication-latency)
 - [FBA Customer Returns: exact dates](#fba-customer-returns-exact-dates)
 - [The calendar walk (three shadow roots)](#the-calendar-walk-three-shadow-roots)
+- [FBA removal / disposal orders](#fba-removal--disposal-orders)
 
 ## Report Central
 
@@ -221,3 +222,64 @@ Check `committed()` before requesting: a missed click is otherwise
 invisible, and the resulting one-day report looks like a normal file. If
 paging back many months risks the wrapper's 120 s limit, split `pick('start')`
 and `pick('end')` into separate invocations.
+
+## FBA removal / disposal orders
+
+- **Open the create page directly**:
+  `sellercentral.amazon.<tld>/recoveryui/removal-order/create`. It is
+  the classic form page (not NGS-trimmed) and needs no prior inventory
+  selection — add items with its own search box. The inventory page's
+  bulk route (group actions → create removal order) is unreliable: its
+  menu item lives in a `kat-dropdown-button` shadow root (`button.option`)
+  where only `click_at_xy` lands, JS and synthetic clicks do nothing,
+  and a near-miss closes the menu.
+- **The removal-method radio must be clicked on the `input` itself.**
+  The shadow root's `.kat-radiobutton-icon` sits over the input;
+  clicking the icon or the label does not select (the shadow
+  `<label for>` does not associate with the light-DOM input). Only the
+  pixels where `elementFromPoint` returns the input set `checked=true`.
+- **Quantity**: the sellable-quantity field is a `kat-input[type=number]`
+  whose real input is in its shadow root — click the box and type, then
+  dispatch `input` / `change` / `blur` on that input, or the footer
+  total (sellable quantity: N) never refreshes. The unsellable-quantity
+  field shows `N/A` (disabled) when the SKU has no unsellable stock. The
+  quantity column is the sellable quantity, capped at that SKU's
+  sellable count.
+- **Add a product**: type the SKU in the search box → click the
+  magnifier → the result's "add to list". Searching an exact SKU can
+  return several same-family ASINs, so claim the result by its
+  **FNSKU** (the card prints ASIN + FNSKU, no SKU) — never by title.
+  The added row shows the real SKU and total units.
+- **Submit in two steps**: review → a confirm dialog lists removal order
+  id / SKU count / sellable quantity / unsellable quantity / removal
+  method → click the dialog's own confirm (the word appears several
+  times on the page — pick the dialog's by rect).
+- **The disposal fee is not shown before submitting**; only the
+  processing window (10–14 business days; longer in peak season was
+  seen) appears. The per-unit fee shows up later in the billing /
+  removal report.
+- **Check submitted orders** at `/reportcentral/REMOVAL_ORDER_DETAIL/0`
+  (also Report Central → Removal Order Detail). The page's table is
+  often entirely empty because it defaults to `days=1`; read the
+  same-origin XHR instead: `GET /reportcentral/api/v1/getOnlineReportRecords?type=RemovalOrderDetail&size=50&offset=0&days=30&sDate=&eDate=&sDateOff=0&eDateOff=0&cols=removal_order_id&cols=creation_date&cols=order_status&cols=request_qty&cols=completed_qty&cols=cancelled_qty&cols=in_process_qty&cols=order_type&cols=order_source`
+  returns `columnData` rows: order id / creation time / status /
+  requested / completed / cancelled / in progress / order type (e.g.
+  `DESTROY`) / source (e.g. `SELLER_CENTRAL`). Raise `days` (30/90) for
+  history; repeated requests get 429. A pending order's order-id column
+  is often empty on the page — the number is only shown in the
+  confirmation dialog; seller-pickup orders appear within minutes.
+- **Ageing bands**: read `/inventoryplanning/manageinventoryhealth` —
+  each row renders bands `0-60 / 61-90 / 91-180 / 181-330 / 331-365 /
+  365+`. The bands sum to the SKU's on-hand total (a few units more than
+  the available count). To dispose only the 365+ band, put that band's
+  count in the quantity field. A pending removal order's stock
+  disappears from the bands immediately (it moves to reserved /
+  processing at the fulfillment center), so the same units are not
+  disposed twice.
+- **Long-term storage starts at 181 days on MX** (on the tested
+  account): the estimated-long-term-storage-fee column counts the
+  181-day-and-older units and the 331–365 band is charged too —
+  clearing only the 365+ band does not remove the ageing fee there.
+- The inventory page caches hard: available / reserved numbers do not
+  move right after submission, so they are not evidence nothing
+  happened.

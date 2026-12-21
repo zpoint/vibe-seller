@@ -50,7 +50,9 @@ References — load what the task needs:
   offer/stock columns, reading `::submission_status`).
 - **`references/verification.md`** — proving which marketplace a page
   shows, confirming live on Manage Inventory, benign "ASIN -" / "N/A"
-  states, and how to report an image-deferred family.
+  states, how to report an image-deferred family, suppression/compliance
+  codes, Image Manager, and "Currently unavailable" while Active and
+  stocked.
 - **`references/cross-marketplace.md`** — relisting a product on another
   marketplace with the same ASIN.
 - **`references/1688-sourcing.md`** — turning a supplier link into a

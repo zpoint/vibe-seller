@@ -200,10 +200,10 @@ not open the other marketplace's domain and sign in again.
 ## Reading orders
 
 - **FBA and seller-fulfilled orders are two separate lists**, and plain
-  `/orders-v3` may open on either — an FBA-only store has shown
-  "0 orders" there. Open the list you mean by its path and confirm it by
-  each row's fulfilment channel; a day's full count is the two lists
-  added up.
+  `/orders-v3` lands on one of them (on tested accounts the FBA list) —
+  an FBA-only store has shown "0 orders" there. Check which list loaded,
+  open the list you mean by its path and confirm it by each row's
+  fulfilment channel; a day's full count is the two lists added up.
 - **On a unified account the list is account-wide**: rows from every
   marketplace, each with its own sales-channel value (`Amazon.ae`,
   `Amazon.sa`, `Non-Amazon`). The channel filter checkboxes and a
@@ -212,11 +212,13 @@ not open the other marketplace's domain and sign in again.
 - **For a calendar day, put the window in the URL as epoch milliseconds**
   computed in the marketplace's timezone:
   `/orders-v3/fba/all?date-range=<startMs>-<endMs>`. The "last day"
-  preset is a rolling 24 hours that spans two dates, the custom-range
-  widget reads typed dates in the browser's timezone (and silently
-  returns nothing for a pair it can't parse), and `startDate=` /
-  `endDate=` parameters are ignored. The "N orders" header counts
-  whatever window is applied, so check the rows' dates.
+  preset is a rolling 24 hours that spans two dates, `startDate=` /
+  `endDate=` parameters are ignored, and the custom-range widget is
+  unreliable: on the tested pages `custom` opened a JS calendar with no
+  form (`#myo-date-range-from-cal`), inputs with no id/name (only
+  `aria-label="Date with format yy/m/d"`) and no apply button, and
+  submitting it empty returned a fake "no orders found". The "N orders"
+  header counts whatever window is applied, so check the rows' dates.
 - **To check whether one order exists, open its detail page**,
   `/orders-v3/order/{orderId}`, on that marketplace's domain. It covers
   FBA and seller-fulfilled orders alike; "we can't find this order"

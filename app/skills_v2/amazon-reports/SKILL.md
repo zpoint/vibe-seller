@@ -1,6 +1,6 @@
 ---
 name: amazon-reports
-description: "Navigates and exports Amazon Seller Central and Amazon Ads reports: Custom Analytics (定制分析) dashboards and tile exports, Business Reports (retiring end of 2026), Fulfillment/FBA reports (storage fees, customer returns, inventory), Tax Document Library invoices, listing reports, the Payments Reports Repository, and Unified Reporting ad reports. Covers URLs, date ranges, filters, kat-* and Cloudscape controls, download-folder handling, the monthly report-run file layout, and file structures. Use when a task downloads, exports or analyses any Amazon Seller Central or advertising report, or asks for sessions, page views or conversion by ASIN."
+description: "Navigates and exports Amazon Seller Central and Amazon Ads reports: Custom Analytics (定制分析) dashboards and tile exports, Business Reports (retiring end of 2026), Fulfillment/FBA reports (storage fees, customer returns, inventory, removal orders), Tax Document Library invoices, listing reports, the Payments Reports Repository, and Unified Reporting ad reports; also Manage Orders (/orders-v3) reading and the Seller Central homepage sales card. Covers URLs, date ranges, filters, kat-* and Cloudscape controls, download-folder handling, the monthly report-run file layout, and file structures. Use when a task downloads, exports or analyses any Amazon Seller Central or advertising report, reads Amazon orders or today's Seller Central sales, or asks for sessions, page views or conversion by ASIN."
 requires: [amazon-shared]
 ---
 
@@ -27,6 +27,9 @@ screenshots) are in the `browser-harness` skill.
 | Selling Economics & Fees | `/selling-economics-and-fees` | dashboard | — | — |
 | Payments Reports Repository | `/payments/reports-repository` | Request → CSV | 1-3 min | [payments-repository.md](references/payments-repository.md) |
 | Ad reports (all ad products) | `advertising.amazon.{tld}/reporting` | Build → CSV | minutes to 30+ min | [ads-unified-reporting.md](references/ads-unified-reporting.md) |
+| Seller Central homepage sales card | `/amazonsell/business` | live card | — | [seller-central-reports.md](references/seller-central-reports.md#seller-central-homepage-sales-card) |
+| Manage Orders | `/orders-v3` | on-screen list | — | [seller-central-reports.md](references/seller-central-reports.md#manage-orders-orders-v3) |
+| FBA removal / disposal orders | `/recoveryui/removal-order/create` | request → report / XHR | — | [fulfillment-reports.md](references/fulfillment-reports.md#fba-removal--disposal-orders) |
 
 Full URL: `https://sellercentral.amazon.{tld}<path>`; the `{tld}` per
 marketplace is in the `amazon-shared` skill.
