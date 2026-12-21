@@ -3,7 +3,7 @@
 The generic principles live in the task prompt (`design_system.md`) and
 the generic browser skill (`browser-harness`). `amazon-shared` keeps
 only a one-line pointer to them plus Amazon-specific facts, and the
-`amazon-sites.md` knowledge records what one marketplace showed:
+`amazon-sites.md` knowledge records:
 
 - Seller Central's own widgets are `kat-*` / `awsui_*` custom elements,
   often inside a shadow root — a shallow `querySelectorAll('a,button')`
@@ -14,6 +14,9 @@ only a one-line pointer to them plus Amazon-specific facts, and the
   `/seller-fulfilled-product/analytics` with an "Error" product tab;
 - `fulfilledBy=` query values were not honoured; the choice is a
   `kat-option` in the page's own control;
+- Manage Products rows: the Actions button sits at the far right, its
+  menu items are plain SPANs, and the page's `/myinventory/gql` rows
+  carry per-channel availability; the listing edit offer workflow URL;
 - the "these paths render under BOTH UI generations" claim is softened.
 
 No store names, ASINs or order ids are pinned here — only page paths.
@@ -81,14 +84,15 @@ def test_sites_knowledge_records_the_manage_products_actions_menu():
     text = _read(AMAZON_SITES)
     for phrase in (
         'button[aria-label="Actions dropdown"]',
-        'x≈1972',
-        '2400×1300',
-        'Switch to FBM',
-        'Edit shipping',
-        'bring the tab to the front again',
-        'no navigation, no new tab',
+        'past the right edge of the window',
+        'widen the viewport',
+        'plain SPANs in the page DOM',
+        'click it with the tab in front in the same call',
+        'confirm the page text changed',
     ):
         assert phrase in text, f'amazon-sites.md must record {phrase!r}'
+    for incident in ('x≈1972', '2400×1300', 'Edit shipping', 'no new tab'):
+        assert incident not in text, f'amazon-sites.md keeps {incident!r}'
 
 
 def test_listing_skill_description_triggers_on_fulfillment_channel():
@@ -137,6 +141,6 @@ def test_sites_knowledge_records_manage_products_gql_and_edit_workflow():
         '`fulfillmentChannelName`',
         '`drain_events()`',
         '`/interactive/listing/workflow/edit/offer?sku=<SKU>`',
-        'did not open its fields in the tested session',
     ):
         assert phrase in text, f'amazon-sites.md must record {phrase!r}'
+    assert 'did not open its fields in the tested session' not in text

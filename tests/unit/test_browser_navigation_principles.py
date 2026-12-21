@@ -1,10 +1,7 @@
 """Platform-neutral browser navigation principles (browser-harness).
 
-A diagnosis task ran 90 minutes on one Seller Central page: it guessed
-edit-path URL shapes (all 404), trusted query-string filters that
-reset, never looked at the page's own controls, and never searched for
-the platform's help. The generic browser skill carries the principles
-that apply on every platform — Amazon, noon, or elsewhere:
+The generic browser skill carries the rules that apply on every
+platform — Amazon, noon, or elsewhere:
 
 - a destination that isn't documented, or a URL that 404s or redirects
   somewhere unexpected, is reached by taking the control from the page

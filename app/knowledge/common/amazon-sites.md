@@ -110,37 +110,26 @@ the Fulfilled by choice lives in the page's own control (a `kat-option`,
 closed until opened).
 
 **Manage Products row controls** (seen on one marketplace, 2026-12-21):
-on `/amazonsell/manage-products` a row's `Fix` button and a
-`button[aria-label="Actions dropdown"]` sit at the far right. On a
-1920-px-wide window the Actions button was past the right edge
-(x≈1972) and a click there did nothing; after widening the page
-viewport (`Emulation.setDeviceMetricsOverride` to 2400×1300) the
-button sat at x≈2000 and clicking it opened the Actions menu. The menu
-is a list of plain SPAN items in the page DOM: Edit, Edit images, Copy,
-Add condition, Switch to FBM, Send inventory, Create removal, Create
-MCF order, Print labels, Close, Delete, Detach from family, Create ad,
-Edit shipping (an FBA listing offers Switch to FBM). A click on the
-Edit item's rectangle in the next browser call — one that did not
-bring the tab to the front again — changed nothing: no navigation, no
-new tab, the page text unchanged. Open the menu, read the item and
-click it with the tab in front in the same call, then confirm the text
-changed.
+on `/amazonsell/manage-products` a row's Actions button
+(`button[aria-label="Actions dropdown"]`) sits at the far right and can
+be past the right edge of the window; if a click there does nothing,
+widen the viewport (e.g. `Emulation.setDeviceMetricsOverride`) and
+click again with the tab in front. Its menu items are plain SPANs in
+the page DOM (one is Edit; an FBA listing offers Switch to FBM). Open
+the menu, read the item and click it with the tab in front in the same
+call, then confirm the page text changed.
 
-**What the Manage Products page loads** (seen on one marketplace,
-2026-12-21): its rows come from the page's own `/myinventory/gql`
-response. Each listing carries `availabilities` — one entry per
-fulfillment channel with `fulfillmentChannelName` and `quantity` (e.g.
-a merchant `DEFAULT` entry beside `AMAZON_EU`), plus its shipping
-template (`legacy-template-id` for the default one) — so the
-page's own network response shows a listing's per-channel availability
-without any API access. Capture it with CDP `Network.enable` +
-`drain_events()` around the page load. `searchTerm=` narrows it to the
-rows shown; a `FULFILLMENT` filter value that is not the page's own
-returns the unfiltered count. The listing edit workflow opens at
+**Manage Products data**: the page loads its rows from
+`/myinventory/gql`; each listing's `availabilities` carry
+`fulfillmentChannelName` and `quantity` per channel (a merchant
+`DEFAULT` entry beside `AMAZON_EU`), plus its shipping template
+(`legacy-template-id` for the default one). The page's own network
+response thus shows a listing's per-channel availability without API
+access — capture it with CDP `Network.enable` + `drain_events()`
+around the page load. The listing edit workflow opens at
 `/interactive/listing/workflow/edit/offer?sku=<SKU>` and shows the
 source offer (price, shipping template) and the other marketplace's
-Fulfillment by Amazon card; clicking the source offer's `kat-button`
-Edit did not open its fields in the tested session.
+Fulfillment by Amazon card.
 
 ## How to Determine the Correct URL
 

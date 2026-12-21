@@ -33,11 +33,11 @@ class TestPromptAutoDerivation:
 class TestAnswerWhenEvidenceAnswers:
     """A task answers the user's question from the evidence it has.
 
-    An agent that wrote the answer in its reasoning and kept probing a
-    UI it could not reach ran for 90 minutes without a result. The
-    prompt must say when the evidence is enough: answer now, state
-    confidence and the one remaining check, treat an unreachable check
-    as a caveat, and end a partial run with `incomplete`.
+    The prompt must say when the evidence is enough: record the result
+    as soon as it answers the question, state confidence and the one
+    remaining check, record again with the updated result if further
+    checks change the answer, treat an unreachable check as a caveat,
+    and end a partial run with `incomplete`.
     """
 
     @staticmethod
