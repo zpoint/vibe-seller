@@ -368,12 +368,13 @@ until the provider refuses it and the task fails. The compact line is
 - **Upgrade** (`upgrade_profiles_file`, once per boot, idempotent;
   before its first write `profiles.json` is copied byte for byte to
   `profiles.json.bak-context-window-<timestamp>`): a profile with no window gets its main
-  model's — the catalog's, or 1M for an unknown `[1m]` name; a window an
-  earlier preset shipped and the catalog has since replaced (MiniMax
-  `524288`, Kimi `1000000` / `256000`) moves to the current one. A window the user
-  set is never touched, and an unknown bare model is left alone: the
-  profile list flags it (`context_window_missing`) and links to the
-  modal.
+  model's — the catalog's, a retired catalog id's (`_RETIRED_WINDOWS`:
+  Kimi Code's `k3[1m]` / `k3-256k`), or 1M for an unknown `[1m]` name;
+  a window an earlier preset shipped and the catalog has since replaced
+  (MiniMax `524288`, Kimi `1000000` / `256000`) moves to the current
+  one. A window the user set is never touched, and a model in neither
+  the catalog nor the retired table is left alone: the profile list
+  flags it (`context_window_missing`) and links to the modal.
 - A synced catalog entry without `window` takes the release's
   (`resolve_catalog`), so the upgrade never fills from a guess.
 
