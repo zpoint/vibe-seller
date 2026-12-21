@@ -93,6 +93,15 @@ def _spec(key: str, client_cls) -> BrowserVendorSpec:
     )
 
 
+@pytest.fixture(autouse=True)
+def _restore_plugin_registry():
+    # _install() resets the global plugin registry to its fake entry
+    # point; restore the real registry after each test so the fake
+    # vendors do not leak into later tests that share this worker.
+    yield
+    reset_for_tests()
+
+
 def _install(monkeypatch, *specs: BrowserVendorSpec):
     class _Plugin(Plugin):
         @property

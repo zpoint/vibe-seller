@@ -4,6 +4,7 @@ import asyncio
 import base64
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
+import functools
 import json
 from pathlib import Path
 import re
@@ -13,6 +14,7 @@ import uuid
 from httpx import ASGITransport, AsyncClient
 import pytest
 import pytest_asyncio
+from sqlalchemy import create_engine
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
@@ -228,8 +230,23 @@ async def drain_background_tasks(deadline_seconds: float = 10.0) -> None:
         await asyncio.wait(pending, timeout=2.0)
 
 
+@pytest.fixture(scope='session')
+def _schema_template(tmp_path_factory):
+    """One empty SQLite file with every table, built once per worker.
+
+    Every test still gets its own database file (a copy of this
+    template), but Base.metadata.create_all runs once per process
+    instead of once per test.
+    """
+    template = tmp_path_factory.mktemp('schema') / 'template.db'
+    sync_engine = create_engine(f'sqlite:///{template}')
+    Base.metadata.create_all(sync_engine)
+    sync_engine.dispose()
+    return template
+
+
 @pytest_asyncio.fixture
-async def test_engine(tmp_path):
+async def test_engine(tmp_path, _schema_template):
     """Per-test SQLite FILE with ``isolation_level='AUTOCOMMIT'``.
 
     StaticPool + aiosqlite has a stale-read race: SQLAlchemy
@@ -259,6 +276,7 @@ async def test_engine(tmp_path):
     replaced connection reopens the same data and a cancelled
     call costs one connection, not the test.
     """
+    shutil.copyfile(_schema_template, tmp_path / 'test.db')
     engine = create_async_engine(
         f'sqlite+aiosqlite:///{tmp_path / "test.db"}',
         connect_args={'check_same_thread': False},
@@ -266,15 +284,11 @@ async def test_engine(tmp_path):
         isolation_level='AUTOCOMMIT',
         echo=False,
     )
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
     yield engine
     # Make the database idle BEFORE it goes away: no call in flight,
     # nothing left that can wake up and write (see
     # drain_background_tasks).
     await drain_background_tasks()
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
     await engine.dispose()
 
 
@@ -836,6 +850,19 @@ def fast_polling(monkeypatch):
 # ── Users ────────────────────────────────────────────
 
 
+@functools.cache
+def _seed_password_hash(plain: str) -> str:
+    """The bcrypt hash a seeded test user gets, computed once per worker.
+
+    bcrypt is deliberately slow (~0.3 s at the default cost); hashing the
+    same fixed seed password in every test's ``admin_user`` /
+    ``member_user`` fixture spent minutes of every workflow run. The
+    hash is still a real bcrypt hash of the password — login, wrong
+    password and password-change tests verify against it as before.
+    """
+    return hash_password(plain)
+
+
 @pytest_asyncio.fixture
 async def admin_user(override_async_session) -> User:
     async with override_async_session() as db:
@@ -849,7 +876,7 @@ async def admin_user(override_async_session) -> User:
             id=str(uuid.uuid4()),
             username='admin',
             email='admin@test.com',
-            password_hash=hash_password('admin123'),
+            password_hash=_seed_password_hash('admin123'),
             role='admin',
             is_active=True,
             created_at=datetime.now(UTC).isoformat(),
@@ -870,7 +897,7 @@ async def member_user(override_async_session) -> User:
             id=str(uuid.uuid4()),
             username='member',
             email='member@test.com',
-            password_hash=hash_password('member123'),
+            password_hash=_seed_password_hash('member123'),
             role='member',
             is_active=True,
             created_at=datetime.now(UTC).isoformat(),

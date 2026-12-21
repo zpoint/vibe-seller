@@ -6,12 +6,22 @@ and the locator-level tests stay in ``test_win_app_locator.py``. The
 shared fs/runner helpers come from there (one definition).
 """
 
+import pytest
+
 from app.browser import win_app_locator as wal, win_app_registry as war
 from tests.unit.test_browser.test_win_app_locator import (
     _fake_fs,
     _runners,
     _uninstall,
 )
+
+
+@pytest.fixture(autouse=True)
+def _clean_state():
+    """Locator cache / remembered paths never leak between tests."""
+    wal.clear_locator_cache()
+    yield
+    wal.clear_locator_cache()
 
 
 class TestAppPathsHint:

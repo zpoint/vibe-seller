@@ -70,7 +70,7 @@ jobs:
         uses: pre-commit/action@v3.0.1
 
   frontend-test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     defaults:
       run:
         working-directory: frontend
@@ -93,14 +93,33 @@ jobs:
           corepack prepare pnpm@latest --activate
           pnpm install --frozen-lockfile
 
-      - name: Type check
-        run: pnpm exec tsc -b
+      # Type check and vitest are independent; run them together so the
+      # step costs the slower one, not their sum.
+      - name: Type check and run tests
+        run: |
+          set -euo pipefail
+          pnpm exec tsc -b > /tmp/tsc.log 2>&1 &
+          TS=$!
+          pnpm test > /tmp/vitest.log 2>&1 &
+          VT=$!
+          rc=0
+          wait "$TS" || rc=1
+          wait "$VT" || rc=1
+          cat /tmp/tsc.log
+          cat /tmp/vitest.log
+          exit "$rc"
 
-      - name: Run tests
-        run: pnpm test
-
-  backend-unit-test:
+  # The tier runs as a matrix of shards (scripts/ci_shard.py splits the
+  # test FILES into equal measured-duration groups, so every test still
+  # runs on every PR and a file's tests stay on one worker, listed
+  # longest-first so xdist's loadfile scheduler has no slow tail); the
+  # required `backend-unit-test` check is the aggregator job below.
+  backend-unit-test-shards:
     needs: bundle-pins
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -130,15 +149,27 @@ jobs:
         run: |
           uv pip install -e ".[dev]" "playwright==$PLAYWRIGHT_VERSION"
 
-      - name: Run unit tests
-        run: uv run pytest tests/unit -v --cov=app --cov-report=xml
+      - name: Run unit tests (shard ${{ matrix.shard }}/5)
+        run: >-
+          uv run pytest -v --cov=app --cov-report=xml
+          -n auto --dist loadfile
+          $(python3 scripts/ci_shard.py unit ${{ matrix.shard }} 5)
 
       - name: Upload coverage
         uses: codecov/codecov-action@v5
         with:
           files: ./coverage.xml
           flags: unit
-          name: unit-tests
+          name: unit-tests-${{ matrix.shard }}
+
+  backend-unit-test:
+    needs: backend-unit-test-shards
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every shard passed
+        if: needs.backend-unit-test-shards.result != 'success'
+        run: exit 1
 
   # The workplace CLIs (app/cli_integrations) ship a different binary per
   # OS: download the REAL WeCom / Feishu / DingTalk builds for macOS and
@@ -176,7 +207,7 @@ jobs:
       # windows-real test skipping on windows-latest cannot hide.
       - name: Workplace CLI + Windows app-locator tests on ${{ matrix.os }}
         run: >-
-          uv run pytest -v -rs
+          uv run pytest -v -rs -n auto --dist load
           tests/unit/test_cli_integrations_core.py
           tests/unit/test_cli_integrations_login.py
           tests/unit/test_cli_integrations_gws.py
@@ -192,8 +223,12 @@ jobs:
           tests/unit/test_download_sources.py
           tests/unit/test_download_sources_install.py
 
-  workflow-test:
+  workflow-test-shards:
     needs: bundle-pins
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -222,18 +257,104 @@ jobs:
           git config --local user.email "ci@vibe-seller.test"
           git config --local user.name "CI Bot"
 
-      - name: Run workflow tests
-        run: uv run pytest tests/workflow -v --cov=app --cov-report=xml -n auto --dist loadfile
+      - name: Run workflow tests (shard ${{ matrix.shard }}/4)
+        run: >-
+          uv run pytest -v --cov=app --cov-report=xml
+          -n 4 --dist loadfile
+          $(python3 scripts/ci_shard.py workflow ${{ matrix.shard }} 4)
 
       - name: Upload coverage
         uses: codecov/codecov-action@v5
         with:
           files: ./coverage.xml
           flags: workflow
-          name: workflow-tests
+          name: workflow-tests-${{ matrix.shard }}
 
-  e2e-mock-cli:
+  workflow-test:
+    needs: workflow-test-shards
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every shard passed
+        if: needs.workflow-test-shards.result != 'success'
+        run: exit 1
+
+  # The mock-CLI e2e suite runs as a matrix of shards, each on its own
+  # runner with its own server and built frontend. The slowest single
+  # file (the schedule-draft lifecycle, ~93 s of work, owning its
+  # server) is shard 1 and is split across workers by test (--dist load:
+  # every worker boots its own owned server); every other file stays
+  # whole on one worker (--dist loadfile), longest files first in each
+  # shard so the last file cannot form the tail. The headed
+  # store-browser module needs a display and shares shard 2 under
+  # xvfb-run. Every test file still runs on every PR. The required
+  # `e2e-mock-cli` check is the aggregator below.
+  e2e-mock-cli-shards:
     needs: bundle-pins
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: 1
+            xvfb: ''
+            dist: -n 2 --dist load
+            files: tests/e2e/test_schedule_draft_lifecycle_mock.py
+          - shard: 2
+            xvfb: ''
+            dist: -n 2 --dist load
+            files: tests/e2e/test_schedule_draft_mock.py
+          - shard: 3
+            xvfb: ''
+            dist: -n 2 --dist load
+            files: tests/e2e/test_turn_files_mock.py
+          - shard: 4
+            xvfb: xvfb-run -a
+            dist: -n 4 --dist loadfile
+            files: >-
+              tests/e2e/test_ads_consent_tab_mock.py
+              tests/e2e/test_agent_mcp_files.py
+              tests/e2e/test_knowledge_promotion_e2e.py
+              tests/e2e/test_turn_lifecycle_mock.py
+              tests/e2e/test_question_decline_mock.py
+              tests/e2e/test_cdp_instance_ports.py
+              tests/e2e/test_cli_port_reaches_mcp.py
+              tests/e2e/test_task_usage_ui.py
+          - shard: 5
+            xvfb: ''
+            dist: -n 4 --dist loadfile
+            files: >-
+              tests/e2e/test_ads_renewal_e2e.py
+              tests/e2e/test_schedule_review_ui.py
+              tests/e2e/test_wecom_expiry_ui.py
+              tests/e2e/test_agent_mcp_schedules.py
+              tests/e2e/test_turn_results_mock.py
+              tests/e2e/test_guard_replay.py
+              tests/e2e/test_workspace_file_ops_mock.py
+              tests/e2e/test_task_mode_switch.py
+          - shard: 6
+            xvfb: ''
+            dist: -n 4 --dist loadfile
+            files: >-
+              tests/e2e/test_agent_mcp.py
+              tests/e2e/test_question_park_mock.py
+              tests/e2e/test_conversation_ui.py
+              tests/e2e/test_ad_tsv_summary_mock.py
+              tests/e2e/test_workplace_expiry_ui.py
+              tests/e2e/test_agent_mcp_ops.py
+              tests/e2e/test_custom_mcp_ui.py
+              tests/e2e/test_tripwire_mentions_mock.py
+          - shard: 7
+            xvfb: ''
+            dist: -n 4 --dist loadfile
+            files: >-
+              tests/e2e/test_waiting_banner_mock.py
+              tests/e2e/test_update_failure_ui.py
+              tests/e2e/test_parked_work_mock.py
+              tests/e2e/test_no_store_auto_mock.py
+              tests/e2e/test_browser_start_failure_mock.py
+              tests/e2e/test_agent_mcp_workspace.py
+              tests/e2e/test_create_task_dialog.py
+              tests/e2e/test_submit_read_once_mock.py
     runs-on: ubuntu-latest
     # The hang guard lives on the TEST step below. A job-wide 10 minutes
     # also had to absorb `playwright install --with-deps`, whose apt fetch
@@ -275,10 +396,6 @@ jobs:
           # on the server). See tests/e2e/fixtures/fake_start_vendor/.
           uv pip install -e tests/e2e/fixtures/fake_start_vendor
 
-      # Playwright is dev-only — needed for UI tests (pytest-playwright)
-      - name: Install Playwright browsers (UI tests only)
-        run: uv run playwright install --with-deps chromium
-
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
@@ -286,17 +403,27 @@ jobs:
           # imports node:sqlite which only exists on Node 22+.
           node-version: '22'
 
-      # Mirror install.sh / start.sh — both use pnpm, not npm. Using
-      # npm here would silently bypass `frontend/pnpm-workspace.yaml`
+      # Playwright is dev-only — needed for UI tests (pytest-playwright).
+      # Its browser download/apt install and the frontend build are
+      # independent, so they run together: the slower one (Playwright)
+      # sets the step's wall time instead of their sum. Mirror
+      # install.sh / start.sh — both use pnpm, not npm. Using npm here
+      # would silently bypass `frontend/pnpm-workspace.yaml`
       # (`allowBuilds:` for esbuild/core-js/protobufjs) so the CI
       # build state would diverge from what end users get.
-      - name: Build frontend (pnpm — matches install.sh)
-        working-directory: frontend
+      - name: Install Playwright browsers and build the frontend
         run: |
-          corepack enable
-          corepack prepare pnpm@latest --activate
-          pnpm install --frozen-lockfile
-          pnpm build
+          set -euo pipefail
+          uv run playwright install chromium > /tmp/playwright.log 2>&1 &
+          PW=$!
+          (cd frontend && corepack enable && corepack prepare pnpm@latest --activate && pnpm install --frozen-lockfile && pnpm exec vite build) > /tmp/frontend.log 2>&1 &
+          FE=$!
+          rc=0
+          wait "$PW" || rc=1
+          wait "$FE" || rc=1
+          cat /tmp/playwright.log
+          cat /tmp/frontend.log
+          exit "$rc"
 
       - name: Configure git identity
         run: |
@@ -324,12 +451,12 @@ jobs:
           uv run python -m tests.e2e.fake_ads_service \
             > logs/fake_ads_service.log 2>&1 &
           echo $! > logs/fake_ads_service.pid
-          for i in {1..30}; do
+          for i in {1..150}; do
             if curl -fsS http://127.0.0.1:7791/skill/version > /dev/null; then
               echo "Fake ads service healthy after $i seconds"
               exit 0
             fi
-            sleep 1
+            sleep 0.2
           done
           echo "ERROR: Fake ads service failed to start"
           cat logs/fake_ads_service.log
@@ -375,8 +502,8 @@ jobs:
           # server was still in "Waiting for application startup" — the
           # loop exits early the instant /api/health responds, so the
           # larger ceiling only matters on the slowest cold boots.
-          for i in {1..90}; do
-            sleep 1
+          for i in {1..450}; do
+            sleep 0.2
             if ! kill -0 $SERVER_PID 2>/dev/null; then
               echo "ERROR: Server died on iteration $i"
               cat logs/mock_server_stdout.log
@@ -391,17 +518,14 @@ jobs:
           cat logs/mock_server_stdout.log
           exit 1
 
-      - name: Run mock CLI E2E tests
-        # A hung turn shows up here. The suite is ~480s of work run
-        # serially (no model; most of it is real server boots, UI walks
-        # and the question-timeout waits), so it runs on 4 workers, one
-        # whole FILE per worker at a time (--dist loadfile: a module that
-        # owns its server boots it once): ~2-3 minutes. 8 minutes is the
-        # budget for that, with room for a slow runner — not for the
-        # serial suite, which had already grown to 7m40s and crossed it.
+      - name: Run mock CLI E2E tests (shard ${{ matrix.shard }}/7)
+        # A hung turn shows up here. Shard 1 is one file split over two
+        # workers (--dist load), the rest are whole files per worker
+        # (--dist loadfile: a module that owns its server boots it once).
         # A module that changes server-wide state (auth switch, settings)
         # owns its server (tests/e2e/own_server.py), never the shared one
-        # below. Longest files first, so none starts at the tail.
+        # below. Shard 2 runs under xvfb-run for the headed store-browser
+        # module.
         timeout-minutes: 8
         env:
           E2E_BASE_URL: http://127.0.0.1:7777
@@ -410,53 +534,9 @@ jobs:
           # terminal-stop line in the server's own log.
           MOCK_SERVER_LOG: logs/mock_server_stdout.log
         run: >
-          uv run pytest --e2e -v --log-cli-level=INFO
-          -n 4 --dist loadfile
-          tests/e2e/test_ads_renewal_e2e.py
-          tests/e2e/test_schedule_draft_lifecycle_mock.py
-          tests/e2e/test_turn_files_mock.py
-          tests/e2e/test_question_park_mock.py
-          tests/e2e/test_waiting_banner_mock.py
-          tests/e2e/test_update_failure_ui.py
-          tests/e2e/test_turn_results_mock.py
-          tests/e2e/test_no_store_auto_mock.py
-          tests/e2e/test_ad_tsv_summary_mock.py
-          tests/e2e/test_agent_mcp.py
-          tests/e2e/test_agent_mcp_files.py
-          tests/e2e/test_conversation_ui.py
-          tests/e2e/test_wecom_expiry_ui.py
-          tests/e2e/test_workplace_expiry_ui.py
-          tests/e2e/test_guard_replay.py
-          tests/e2e/test_turn_lifecycle_mock.py
-          tests/e2e/test_parked_work_mock.py
-          tests/e2e/test_browser_start_failure_mock.py
-          tests/e2e/test_schedule_review_ui.py
-          tests/e2e/test_agent_mcp_schedules.py
-          tests/e2e/test_cdp_instance_ports.py
-          tests/e2e/test_workspace_file_ops_mock.py
-          tests/e2e/test_question_decline_mock.py
-          tests/e2e/test_tripwire_mentions_mock.py
-          tests/e2e/test_agent_mcp_ops.py
-          tests/e2e/test_agent_mcp_workspace.py
-          tests/e2e/test_task_usage_ui.py
-          tests/e2e/test_cli_port_reaches_mcp.py
-          tests/e2e/test_submit_read_once_mock.py
-          tests/e2e/test_custom_mcp_ui.py
-          tests/e2e/test_create_task_dialog.py
-          tests/e2e/test_task_mode_switch.py
-          tests/e2e/test_schedule_draft_mock.py
-          tests/e2e/test_knowledge_promotion_e2e.py
-
-      - name: Run headed store browser E2E tests
-        # Which tab a store's browser shows needs a real window: the
-        # module owns its server and launches store Chromes headed, on a
-        # virtual display.
-        timeout-minutes: 5
-        env:
-          MOCK_CLI: tests/e2e/mock_cli.py
-        run: >
-          xvfb-run -a uv run pytest --e2e -v --log-cli-level=INFO
-          tests/e2e/test_ads_consent_tab_mock.py
+          ${{ matrix.xvfb }} uv run pytest --e2e -v --log-cli-level=INFO
+          ${{ matrix.dist }}
+          ${{ matrix.files }}
 
       - name: Stop mock CLI server
         if: always()
@@ -470,15 +550,28 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: mock-cli-server-logs
+          name: mock-cli-server-logs-${{ matrix.shard }}
           path: |
             logs/*.log
             tests/e2e/artifacts/evidence/
             logs/agent-dumps/
           retention-days: 14
 
-  integration-test:
+  e2e-mock-cli:
+    needs: e2e-mock-cli-shards
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every shard passed
+        if: needs.e2e-mock-cli-shards.result != 'success'
+        run: exit 1
+
+  integration-test-shards:
     needs: bundle-pins
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -504,23 +597,45 @@ jobs:
         run: |
           uv pip install -e ".[dev]"
 
-      - name: Install Playwright browsers
-        run: uv run playwright install --with-deps chromium
-
-      # tests/integration/test_claude_cli_config_isolation.py runs the
-      # REAL CLI against a local fake endpoint (no model credits). npm
-      # can skip the package's install step and still exit 0 — run it
-      # when the CLI does not answer (same rule as install.sh).
-      - name: Install Claude Code CLI
+      # Playwright's browser install and the Claude Code CLI download
+      # are independent, so they run together. The CLI is real:
+      # tests/integration/test_claude_cli_config_isolation.py runs it
+      # against a local fake endpoint (no model credits). npm can skip
+      # the package's install step and still exit 0 — run it when the
+      # CLI does not answer (same rule as install.sh).
+      - name: Install Playwright browsers and Claude Code CLI
         env:
           CLAUDE_VERSION: ${{ needs.bundle-pins.outputs.claude }}
         run: |
-          npm install -g "@anthropic-ai/claude-code@$CLAUDE_VERSION"
-          claude --version || (cd "$(npm root -g)/@anthropic-ai/claude-code" && node install.cjs)
-          claude --version
+          set -euo pipefail
+          uv run playwright install chromium > /tmp/playwright.log 2>&1 &
+          PW=$!
+          (
+            npm install -g "@anthropic-ai/claude-code@$CLAUDE_VERSION"
+            claude --version || (cd "$(npm root -g)/@anthropic-ai/claude-code" && node install.cjs)
+            claude --version
+          ) > /tmp/claude.log 2>&1 &
+          CL=$!
+          rc=0
+          wait "$PW" || rc=1
+          wait "$CL" || rc=1
+          cat /tmp/playwright.log
+          cat /tmp/claude.log
+          exit "$rc"
 
-      - name: Run integration tests
-        run: uv run pytest tests/integration -v
+      - name: Run integration tests (shard ${{ matrix.shard }}/2)
+        run: >-
+          uv run pytest -v -n auto --dist loadfile
+          $(python3 scripts/ci_shard.py integration ${{ matrix.shard }} 2)
+
+  integration-test:
+    needs: integration-test-shards
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every shard passed
+        if: needs.integration-test-shards.result != 'success'
+        run: exit 1
 
   # Real-LLM e2e spends provider credits, so on PRs it waits for a human:
   # the `e2e` environment requires a reviewer to approve ("Review
