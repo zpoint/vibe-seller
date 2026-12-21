@@ -4,6 +4,7 @@ Each test calls the real builder with test fixtures and asserts
 expected substrings are present/absent in the assembled prompt.
 """
 
+import json
 import os
 from pathlib import Path
 from types import SimpleNamespace
@@ -1397,3 +1398,64 @@ class TestParallelWorkerSlots:
             store_emails=TEST_EMAILS,
         )
         assert 'parallel slots are 1..3' in bundle.system_extra
+
+
+class TestReadOnlySkillAudience:
+    """The ads-service skill layer reaches a task prompt only on an
+    install that actually has that skill installed (a stock install
+    never connected a service and sees no word about one)."""
+
+    _ADS_WORDING = (
+        'amazon-ads-api',
+        'ads service',
+        'ads skill',
+        'POST /feedback',
+        'connected ads',
+    )
+
+    @staticmethod
+    def _root(tmp_path: Path, *, ads: bool) -> Path:
+        root = tmp_path / 'ws'
+        skills = root / '.claude' / 'skills'
+        (skills / 'review-collect').mkdir(parents=True)
+        (skills / 'review-collect' / 'SKILL.md').write_text(
+            '# Reviews\n', encoding='utf-8'
+        )
+        if ads:
+            (skills / 'amazon-ads-api').mkdir()
+            (skills / 'amazon-ads-api' / 'SKILL.md').write_text(
+                '# Ads API\n', encoding='utf-8'
+            )
+        (skills / '.sync_meta.json').write_text(
+            json.dumps({'synced_skills': ['review-collect']}),
+            encoding='utf-8',
+        )
+        return root
+
+    @pytest.mark.asyncio
+    async def test_unbound_install_prompt_never_mentions_the_ads_service(
+        self, _patch_async_session, task, store, monkeypatch, tmp_path
+    ):
+        root = self._root(tmp_path, ads=False)
+        monkeypatch.setattr('app.task_runner_context.VIBE_SELLER_DIR', root)
+        bundle = await build_system_extra(
+            task, store, header=TaskHeader.AUTO, store_emails=TEST_EMAILS
+        )
+        prompt = bundle.system_extra
+        assert 'Read-only skills: review-collect.' in prompt
+        for word in self._ADS_WORDING:
+            assert word not in prompt, word
+
+    @pytest.mark.asyncio
+    async def test_installed_ads_skill_is_named_in_the_prompt(
+        self, _patch_async_session, task, store, monkeypatch, tmp_path
+    ):
+        root = self._root(tmp_path, ads=True)
+        monkeypatch.setattr('app.task_runner_context.VIBE_SELLER_DIR', root)
+        bundle = await build_system_extra(
+            task, store, header=TaskHeader.AUTO, store_emails=TEST_EMAILS
+        )
+        prompt = bundle.system_extra
+        assert 'Read-only skills: amazon-ads-api, review-collect.' in prompt
+        assert 'ads service' in prompt
+        assert 'POST /feedback' in prompt

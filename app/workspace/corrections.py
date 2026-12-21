@@ -25,7 +25,7 @@ import json
 from pathlib import Path
 import posixpath
 
-from app.workspace.managed_skills import managed_skills
+from app.workspace.managed_skills import installed_managed
 
 CORRECTIONS_DIR = 'knowledge/skills'
 PROJECT_DIR = 'knowledge/project'
@@ -63,7 +63,7 @@ def targets(root: Path) -> dict[str, Path]:
     """
     out: dict[str, Path] = {}
     skills = root / '.claude' / 'skills'
-    for slug in sorted(managed_skills(root)):
+    for slug in sorted(installed_managed(root)):
         out[for_skill(slug)] = skills / slug
     for rel in project_files(root):
         out[for_project_file(rel)] = root / PROJECT_DIR / rel
@@ -95,13 +95,13 @@ def name_error(root: Path, rel: str) -> str | None:
     allowed = targets(root)
     if rel in allowed:
         return None
-    skills = ', '.join(sorted(managed_skills(root))) or '(none installed)'
+    skills = ', '.join(sorted(installed_managed(root))) or '(none installed)'
     return (
         f'`{rel}` names no read-only skill or knowledge/project/ file. '
         'A correction lives at knowledge/skills/<skill>.md for a '
-        'read-only skill (built-in, or the ads skill the service '
-        'delivers), or knowledge/skills/project-<path with / as ->.md '
-        f'for knowledge/project/<path>.md. Read-only skills: {skills}.'
+        'read-only skill, or knowledge/skills/project-<path with / as '
+        f'->.md for knowledge/project/<path>.md. Read-only skills: '
+        f'{skills}.'
     )
 
 

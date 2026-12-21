@@ -601,25 +601,36 @@ def uploaded_files_note(task: Task) -> str:
 def knowledge_context() -> str:
     """Name this install's correction files (app/workspace/corrections).
 
-    Read-only skills (built-ins, and the ads skill delivered by the ads
-    service — ``app/workspace/managed_skills.py``) and
-    ``knowledge/project/`` are read-only; where one is wrong, the
-    correction lives in a file only the server's mapping names.
-    Listing the files that exist lets a task read the one for a skill
-    it loads, and the naming rule lets it write a new one.
-    Filesystem walk: call off the event loop.
+    The read-only skills this install names are the synced built-ins
+    plus the service skills actually installed here
+    (``app/workspace/managed_skills.py``): an install that never
+    connected a service is told nothing about one. Where a read-only
+    skill or ``knowledge/project/`` file is wrong, the correction lives
+    in a file only the server's mapping names. Listing the files that
+    exist lets a task read the one for a skill it loads, and the naming
+    rule lets it write a new one. Filesystem walk: call off the event
+    loop.
     """
     found = corrections.existing(VIBE_SELLER_DIR)
-    managed = sorted(managed_skills.managed_skills(VIBE_SELLER_DIR))
+    managed = sorted(managed_skills.installed_managed(VIBE_SELLER_DIR))
+    service = sorted(managed_skills.installed_service_skills(VIBE_SELLER_DIR))
     lines = [
         '## Corrections to shipped knowledge',
-        'A read-only skill `<skill>` (built-in, or the ads skill '
-        'delivered by the ads service) is corrected in '
+        'A read-only skill `<skill>` is corrected in '
         '`knowledge/skills/<skill>.md`; a `knowledge/project/<path>.md` '
         'file in `knowledge/skills/project-<path, with / as ->.md`. Any '
         'other skill is fixed in place with `vibe_seller_edit_skill`.',
         'Read-only skills: ' + (', '.join(managed) or '(none)') + '.',
     ]
+    if service:
+        lines.append(
+            'The ads skill the ads service delivers ('
+            + ', '.join(service)
+            + ') is refreshed from the service, so a local edit is lost; '
+            'if the ads service itself answered wrongly, you can also '
+            'report the gap to it with POST '
+            f'{managed_skills.FEEDBACK_ROUTE}.'
+        )
     if found:
         lines.append('Correction files on this install:')
         root = VIBE_SELLER_DIR

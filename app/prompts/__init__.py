@@ -118,7 +118,7 @@ CATALOG_TIDY_PROMPT_L2: str = _tidy_prompt(
     'Where the shipped file now addresses the same point, it is the '
     'newer word, so delete that correction; keep the rest.\n'
     '- A file under `knowledge/skills/` that names no read-only skill '
-    '(built-in, or the ads skill a connected ads service delivers) or '
+    '(built-in, or delivered by a connected service) or '
     '`knowledge/project/` file is an orphan its uninstalled skill left '
     'behind: delete it.\n'
     '- You are the only run that sees every store. Start from '

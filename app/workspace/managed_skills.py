@@ -58,9 +58,32 @@ def synced_skills(root: Path) -> set[str]:
     return {s for s in data.get('synced_skills', []) if isinstance(s, str)}
 
 
+def installed_service_skills(root: Path) -> set[str]:
+    """Service-delivered slugs actually installed on this workspace."""
+    skills = root / '.claude' / 'skills'
+    return {s for s in SERVICE_SKILLS if (skills / s).is_dir()}
+
+
 def managed_skills(root: Path) -> set[str]:
-    """Every slug this install manages (read-only to workspace writers)."""
+    """Every slug this install manages (read-only to workspace writers).
+
+    A service slug is managed even while its skill is not installed: a
+    user skill saved under the slug would be replaced without a word
+    the first time the service installs it.
+    """
     return synced_skills(root) | SERVICE_SKILLS
+
+
+def installed_managed(root: Path) -> set[str]:
+    """The read-only skills this install names to agents: the synced
+    built-ins plus the service skills actually installed here.
+
+    An install that never connected the service has none of the latter,
+    so its prompts and correction map never mention them; a slug
+    reserved for a future install still cannot be written
+    (:func:`is_managed`).
+    """
+    return synced_skills(root) | installed_service_skills(root)
 
 
 def is_managed(root: Path, slug: str) -> bool:
@@ -72,16 +95,24 @@ def refusal(root: Path, slug: str) -> str | None:
     """Why a workspace writer refuses *slug*, or None if it is user-space.
 
     One message for every write path: what kind of skill it is, where
-    its corrections go instead, and — for the ads skill — that a gap
-    in what the service itself answers can also be reported to the
-    service. Phrases it as guidance: the reader is an agent deciding
-    what to do next.
+    its corrections go instead, and — for an installed ads skill —
+    that a gap in what the service itself answers can also be reported
+    to the service. A service slug on an install where that skill is
+    not installed gets the neutral reserved-name refusal: nothing on
+    such an install ever mentions that service. Phrases it as
+    guidance: the reader is an agent deciding what to do next.
     """
     slug = (slug or '').lower()
     if slug in synced_skills(root):
         what = 'a built-in skill'
         fate = 'replaced when the built-in skills update'
     elif slug in SERVICE_SKILLS:
+        if slug not in installed_service_skills(root):
+            return (
+                f'{slug!r} is a reserved name, kept for a skill a '
+                'connected service delivers: pick another slug for '
+                'your skill.'
+            )
         what = 'the skill delivered by the ads service'
         fate = 'refreshed from the service, so a local edit is lost'
     else:

@@ -11,9 +11,19 @@ from pathlib import Path
 
 import pytest
 
+from app.agent_mcp.tools import TOOLS as AGENT_TOOLS
+from app.mcp_tool_schemas import TOOLS as TASK_TOOLS
+from app.mcp_workspace_tool_schemas import WORKSPACE_EDIT_TOOLS
+from app.prompts import (
+    CATALOG_TIDY_PROMPT_L2,
+    CATALOG_TIDY_PROMPT_L3,
+    DESIGN_SYSTEM_PROMPT,
+    WORKSPACE_ASSISTANT_PROMPT,
+)
 from app.task_runner_context import knowledge_context
 from app.workspace import managed_skills
 from app.workspace.manager import WorkspaceManager
+from app.workspace.skill_edit import edit_skill_file_blocking
 
 pytestmark = pytest.mark.unit
 
@@ -169,3 +179,118 @@ def test_knowledge_context_names_the_ads_skill_and_its_correction(
     assert 'knowledge/skills/amazon-ads-api.md' in text
     assert 'Read-only skills: amazon-ads-api, review-collect.' in text
     assert 'corrects skill amazon-ads-api' in text
+    # The service layer is named only on an install that has the skill.
+    assert 'ads service' in text
+    assert 'POST /feedback' in text
+
+
+def _unbound_workspace(tmp_path: Path) -> Path:
+    root = tmp_path / 'ws'
+    skills = root / '.claude' / 'skills'
+    (skills / 'review-collect').mkdir(parents=True)
+    (skills / 'review-collect' / 'SKILL.md').write_text(
+        '# Reviews\n', encoding='utf-8'
+    )
+    (skills / '.sync_meta.json').write_text(
+        json.dumps({'synced_skills': ['review-collect']}), encoding='utf-8'
+    )
+    (root / '.git').mkdir()
+    return root
+
+
+def test_an_uninstalled_ads_skill_is_reserved_but_not_read_only(
+    tmp_path,
+):
+    root = _unbound_workspace(tmp_path)
+    assert managed_skills.synced_skills(root) == {'review-collect'}
+    # Reserved for writes: a user skill under the slug would be lost on
+    # the service's first install.
+    assert managed_skills.managed_skills(root) == {
+        'review-collect',
+        'amazon-ads-api',
+    }
+    assert managed_skills.is_managed(root, 'amazon-ads-api')
+    # Named to agents only when installed.
+    assert managed_skills.installed_service_skills(root) == set()
+    assert managed_skills.installed_managed(root) == {'review-collect'}
+
+
+async def test_saving_the_reserved_ads_slug_before_install_is_neutral(
+    tmp_path,
+):
+    root = _unbound_workspace(tmp_path)
+    mgr = WorkspaceManager(root)
+    with pytest.raises(ValueError) as excinfo:
+        await mgr.save_skill('amazon-ads-api', ADS_MD)
+    message = str(excinfo.value)
+    assert 'reserved' in message
+    for word in ('ads service', 'ads skill', 'POST /feedback', 'read-only'):
+        assert word not in message
+    assert not (root / '.claude' / 'skills' / 'amazon-ads-api').exists()
+    # The edit path refuses with the same neutral reservation.
+    with pytest.raises(ValueError) as excinfo:
+        edit_skill_file_blocking(
+            root, 'amazon-ads-api', 'SKILL.md', 'a', 'b', None
+        )
+    assert 'reserved' in str(excinfo.value)
+    assert 'ads service' not in str(excinfo.value)
+    assert 'ads skill' not in str(excinfo.value)
+
+
+def test_knowledge_context_on_an_unbound_install_names_no_ads_service(
+    tmp_path, monkeypatch
+):
+    root = _unbound_workspace(tmp_path)
+    monkeypatch.setattr('app.task_runner_context.VIBE_SELLER_DIR', root)
+    text = knowledge_context()
+    assert 'Read-only skills: review-collect.' in text
+    for word in (
+        'amazon-ads-api',
+        'ads service',
+        'ads skill',
+        'POST /feedback',
+        'connected ads',
+    ):
+        assert word not in text
+
+
+def _always_shown_texts() -> dict[str, str]:
+    texts = {
+        'design_system.md': DESIGN_SYSTEM_PROMPT,
+        'workspace_assistant.md': WORKSPACE_ASSISTANT_PROMPT,
+        'tidy L2': CATALOG_TIDY_PROMPT_L2,
+        'tidy L3': CATALOG_TIDY_PROMPT_L3,
+    }
+    for tool in TASK_TOOLS:
+        if tool['name'] in (
+            'vibe_seller_list_skills',
+            'vibe_seller_save_skill',
+            'vibe_seller_import_skill',
+        ):
+            texts[tool['name']] = tool['description']
+    for tool in WORKSPACE_EDIT_TOOLS:
+        if tool['name'] == 'vibe_seller_edit_skill':
+            texts[tool['name']] = tool['description']
+    for tool in AGENT_TOOLS:
+        if tool.name == 'manage_skill':
+            texts['manage_skill'] = tool.description
+    return texts
+
+
+def test_always_shown_prompts_and_skill_tools_never_name_the_ads_service():
+    """Every install sees these, connected or not: the read-only skill
+    layer speaks of read-only skills in neutral terms."""
+    texts = _always_shown_texts()
+    assert len(texts) == 9, sorted(texts)
+    hits = {}
+    for name, text in texts.items():
+        for word in (
+            'amazon-ads-api',
+            'ads service',
+            'ads skill',
+            'connected ads',
+            'POST /feedback',
+        ):
+            if word in text:
+                hits.setdefault(name, []).append(word)
+    assert not hits, hits

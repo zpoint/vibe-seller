@@ -641,7 +641,7 @@ accepts `allow_send` or any other handler assigns it.
 | POST | `/api/workspace/file/edit` | Replace one exact passage: `{old_string, new_string, replace_all}` (Claude Code's Edit parameters) — 400 when it matches 0 times, or more than once without `replace_all`. Never for `CATALOG.md` |
 | POST | `/api/workspace/file/delete-lines` | Drop 1-based inclusive `ranges` from a file read with `line_count` lines (409 when it changed since). An agent never empties a system file |
 | DELETE | `/api/workspace/file` | Delete a file (the editor). With `task_id` (an agent): one knowledge file under `stores/`/`knowledge/` only — never a directory, a system file or `knowledge/project/` |
-| POST | `/api/workspace/skills/{slug}/edit` | Replace one exact passage `{path, old_text, new_text}` in a file of a skill that is not read-only (built-in, or the ads skill the ads service delivers); query `task_id?` also updates that task's own copy. 400 for a read-only skill (names its correction file), 0 or several matches; 404 for a missing skill or file. Committed |
+| POST | `/api/workspace/skills/{slug}/edit` | Replace one exact passage `{path, old_text, new_text}` in a file of a skill that is not read-only (built-in, or a service-delivered skill installed here); query `task_id?` also updates that task's own copy. 400 for a read-only skill (names its correction file), 0 or several matches; 404 for a missing skill or file. Committed |
 | GET | `/api/stores/{id}/bookmarks` | Read Chrome profile bookmarks |
 
 ## `sync.py` — Central sync scheduler

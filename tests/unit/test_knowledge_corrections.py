@@ -37,6 +37,10 @@ def _install(root: Path) -> None:
     )
     (skills / 'my-own').mkdir()
     (skills / 'my-own' / 'SKILL.md').write_text('# Mine\n', encoding='utf-8')
+    (skills / 'amazon-ads-api').mkdir()
+    (skills / 'amazon-ads-api' / 'SKILL.md').write_text(
+        '# Ads API\n', encoding='utf-8'
+    )
     (skills / '.sync_meta.json').write_text(
         json.dumps({'synced_skills': ['review-collect']}), encoding='utf-8'
     )
@@ -86,6 +90,33 @@ class TestMapping:
         assert corrections.name_error(tmp_path, 'knowledge/skills/my-own.md')
         # Anything outside knowledge/skills/ is not a correction file.
         assert corrections.name_error(tmp_path, 'knowledge/amazon.md') is None
+
+    def test_an_uninstalled_ads_skill_has_no_correction_target(self, tmp_path):
+        """A correction maps only to a read-only skill installed here:
+        an install with no ads skill is never offered or told about one."""
+        skills = tmp_path / '.claude' / 'skills'
+        (skills / 'review-collect').mkdir(parents=True)
+        (skills / 'review-collect' / 'SKILL.md').write_text(
+            '# Reviews\n', encoding='utf-8'
+        )
+        (skills / '.sync_meta.json').write_text(
+            json.dumps({'synced_skills': ['review-collect']}),
+            encoding='utf-8',
+        )
+        assert corrections.targets(tmp_path) == {
+            'knowledge/skills/review-collect.md': (
+                tmp_path / '.claude' / 'skills' / 'review-collect'
+            )
+        }
+        err = corrections.name_error(
+            tmp_path, 'knowledge/skills/amazon-ads-api.md'
+        )
+        assert err
+        assert 'ads service' not in err
+        assert 'ads skill' not in err
+        _named, _, listed = err.partition('names no read-only skill')
+        assert 'amazon-ads-api' not in listed
+        assert 'read-only skills: review-collect.' in listed.lower()
 
     def test_a_changed_target_names_its_correction(self, tmp_path):
         """By content: a sync that keeps the source's old mtimes must still

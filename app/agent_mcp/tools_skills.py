@@ -244,8 +244,8 @@ async def _import_url(ctx: McpContext, args: dict, url: str) -> dict:
     'large or binary content through tool arguments. import installs '
     'the skill wholesale, so it REFUSES an existing user skill unless '
     'overwrite=true — confirm that with your user first (it deletes '
-    'their current copy). Read-only skills (built-in, and the ads '
-    'skill a connected ads service delivers) are refused — list marks '
+    'their current copy). Read-only skills (built-in, and skills a '
+    'connected service delivers) are refused — list marks '
     'them source=builtin.',
     schema(
         {
