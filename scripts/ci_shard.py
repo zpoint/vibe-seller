@@ -54,7 +54,11 @@ def shard_files(tier: str, group: int, splits: int) -> list[str]:
         idx = min(range(splits), key=lambda i: (totals[i], i))
         bins[idx].append(path)
         totals[idx] += duration
-    return sorted(bins[group - 1])
+    # Longest first: xdist's loadfile hands work units out in collection
+    # order, so starting with the longest files keeps both workers busy
+    # until the end (a long file collected last starts late and forms
+    # the tail).
+    return bins[group - 1]
 
 
 def main() -> None:

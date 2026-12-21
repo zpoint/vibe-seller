@@ -101,14 +101,15 @@ jobs:
 
   # The tier runs as a matrix of shards (scripts/ci_shard.py splits the
   # test FILES into equal measured-duration groups, so every test still
-  # runs on every PR and a file's tests stay on one worker); the
+  # runs on every PR and a file's tests stay on one worker, listed
+  # longest-first so xdist's loadfile scheduler has no slow tail); the
   # required `backend-unit-test` check is the aggregator job below.
   backend-unit-test-shards:
     needs: bundle-pins
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -138,11 +139,11 @@ jobs:
         run: |
           uv pip install -e ".[dev]" "playwright==$PLAYWRIGHT_VERSION"
 
-      - name: Run unit tests (shard ${{ matrix.shard }}/3)
+      - name: Run unit tests (shard ${{ matrix.shard }}/4)
         run: >-
           uv run pytest -v --cov=app --cov-report=xml
           -n auto --dist loadfile
-          $(python3 scripts/ci_shard.py unit ${{ matrix.shard }} 3)
+          $(python3 scripts/ci_shard.py unit ${{ matrix.shard }} 4)
 
       - name: Upload coverage
         uses: codecov/codecov-action@v5
@@ -196,7 +197,7 @@ jobs:
       # windows-real test skipping on windows-latest cannot hide.
       - name: Workplace CLI + Windows app-locator tests on ${{ matrix.os }}
         run: >-
-          uv run pytest -v -rs -n auto --dist loadfile
+          uv run pytest -v -rs -n auto --dist load
           tests/unit/test_cli_integrations_core.py
           tests/unit/test_cli_integrations_login.py
           tests/unit/test_cli_integrations_gws.py
@@ -217,7 +218,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -246,11 +247,11 @@ jobs:
           git config --local user.email "ci@vibe-seller.test"
           git config --local user.name "CI Bot"
 
-      - name: Run workflow tests (shard ${{ matrix.shard }}/6)
+      - name: Run workflow tests (shard ${{ matrix.shard }}/5)
         run: >-
           uv run pytest -v --cov=app --cov-report=xml
           -n auto --dist loadfile
-          $(python3 scripts/ci_shard.py workflow ${{ matrix.shard }} 6)
+          $(python3 scripts/ci_shard.py workflow ${{ matrix.shard }} 5)
 
       - name: Upload coverage
         uses: codecov/codecov-action@v5
@@ -269,14 +270,15 @@ jobs:
         run: exit 1
 
   # The mock-CLI e2e suite runs as a matrix of shards, each on its own
-  # runner with its own server and built frontend, so wall time drops
-  # from ~3 minutes to ~1 minute. The slowest single file (the
-  # schedule-draft lifecycle, 93 s of work, owning its server) is shard 1
-  # and is split across workers by test (--dist load: every worker boots
-  # its own owned server); every other file stays whole on one worker
-  # (--dist loadfile). The headed store-browser module needs a display
-  # and shares shard 2 under xvfb-run. Every test file still runs on
-  # every PR. The required `e2e-mock-cli` check is the aggregator below.
+  # runner with its own server and built frontend. The slowest single
+  # file (the schedule-draft lifecycle, ~93 s of work, owning its
+  # server) is shard 1 and is split across workers by test (--dist load:
+  # every worker boots its own owned server); every other file stays
+  # whole on one worker (--dist loadfile), longest files first in each
+  # shard so the last file cannot form the tail. The headed
+  # store-browser module needs a display and shares shard 2 under
+  # xvfb-run. Every test file still runs on every PR. The required
+  # `e2e-mock-cli` check is the aggregator below.
   e2e-mock-cli-shards:
     needs: bundle-pins
     strategy:
@@ -291,48 +293,52 @@ jobs:
             xvfb: xvfb-run -a
             dist: -n 4 --dist loadfile
             files: >-
-              tests/e2e/test_schedule_draft_mock.py
-              tests/e2e/test_ads_renewal_e2e.py
-              tests/e2e/test_knowledge_promotion_e2e.py
-              tests/e2e/test_schedule_review_ui.py
-              tests/e2e/test_parked_work_mock.py
-              tests/e2e/test_turn_lifecycle_mock.py
-              tests/e2e/test_workplace_expiry_ui.py
-              tests/e2e/test_browser_start_failure_mock.py
-              tests/e2e/test_tripwire_mentions_mock.py
-              tests/e2e/test_custom_mcp_ui.py
-              tests/e2e/test_task_mode_switch.py
               tests/e2e/test_ads_consent_tab_mock.py
+              tests/e2e/test_ads_renewal_e2e.py
+              tests/e2e/test_conversation_ui.py
+              tests/e2e/test_ad_tsv_summary_mock.py
+              tests/e2e/test_agent_mcp_schedules.py
+              tests/e2e/test_workplace_expiry_ui.py
+              tests/e2e/test_guard_replay.py
+              tests/e2e/test_agent_mcp_workspace.py
+              tests/e2e/test_task_mode_switch.py
           - shard: 3
+            xvfb: ''
+            dist: -n 4 --dist loadfile
+            files: >-
+              tests/e2e/test_schedule_draft_mock.py
+              tests/e2e/test_agent_mcp_files.py
+              tests/e2e/test_agent_mcp.py
+              tests/e2e/test_parked_work_mock.py
+              tests/e2e/test_wecom_expiry_ui.py
+              tests/e2e/test_cli_port_reaches_mcp.py
+              tests/e2e/test_browser_start_failure_mock.py
+              tests/e2e/test_create_task_dialog.py
+          - shard: 4
             xvfb: ''
             dist: -n 4 --dist loadfile
             files: >-
               tests/e2e/test_turn_files_mock.py
               tests/e2e/test_waiting_banner_mock.py
-              tests/e2e/test_agent_mcp.py
               tests/e2e/test_no_store_auto_mock.py
-              tests/e2e/test_ad_tsv_summary_mock.py
-              tests/e2e/test_agent_mcp_schedules.py
-              tests/e2e/test_wecom_expiry_ui.py
+              tests/e2e/test_schedule_review_ui.py
+              tests/e2e/test_workspace_file_ops_mock.py
               tests/e2e/test_question_decline_mock.py
-              tests/e2e/test_guard_replay.py
-              tests/e2e/test_submit_read_once_mock.py
+              tests/e2e/test_task_usage_ui.py
+              tests/e2e/test_custom_mcp_ui.py
               tests/e2e/test_agent_mcp_ops.py
-          - shard: 4
+          - shard: 5
             xvfb: ''
             dist: -n 4 --dist loadfile
             files: >-
               tests/e2e/test_question_park_mock.py
               tests/e2e/test_update_failure_ui.py
-              tests/e2e/test_agent_mcp_files.py
-              tests/e2e/test_conversation_ui.py
+              tests/e2e/test_knowledge_promotion_e2e.py
               tests/e2e/test_turn_results_mock.py
-              tests/e2e/test_workspace_file_ops_mock.py
-              tests/e2e/test_cli_port_reaches_mcp.py
+              tests/e2e/test_turn_lifecycle_mock.py
               tests/e2e/test_cdp_instance_ports.py
-              tests/e2e/test_task_usage_ui.py
-              tests/e2e/test_agent_mcp_workspace.py
-              tests/e2e/test_create_task_dialog.py
+              tests/e2e/test_tripwire_mentions_mock.py
+              tests/e2e/test_submit_read_once_mock.py
     runs-on: ubuntu-latest
     # The hang guard lives on the TEST step below. A job-wide 10 minutes
     # also had to absorb `playwright install --with-deps`, whose apt fetch
@@ -392,7 +398,7 @@ jobs:
       - name: Install Playwright browsers and build the frontend
         run: |
           set -euo pipefail
-          uv run playwright install --with-deps chromium > /tmp/playwright.log 2>&1 &
+          uv run playwright install chromium > /tmp/playwright.log 2>&1 &
           PW=$!
           (cd frontend && corepack enable && corepack prepare pnpm@latest --activate && pnpm install --frozen-lockfile && pnpm build) > /tmp/frontend.log 2>&1 &
           FE=$!
@@ -496,7 +502,7 @@ jobs:
           cat logs/mock_server_stdout.log
           exit 1
 
-      - name: Run mock CLI E2E tests (shard ${{ matrix.shard }}/4)
+      - name: Run mock CLI E2E tests (shard ${{ matrix.shard }}/5)
         # A hung turn shows up here. Shard 1 is one file split over two
         # workers (--dist load), the rest are whole files per worker
         # (--dist loadfile: a module that owns its server boots it once).
@@ -586,7 +592,7 @@ jobs:
           CLAUDE_VERSION: ${{ needs.bundle-pins.outputs.claude }}
         run: |
           set -euo pipefail
-          uv run playwright install --with-deps chromium > /tmp/playwright.log 2>&1 &
+          uv run playwright install chromium > /tmp/playwright.log 2>&1 &
           PW=$!
           (
             npm install -g "@anthropic-ai/claude-code@$CLAUDE_VERSION"

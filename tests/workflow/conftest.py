@@ -4,6 +4,7 @@ import asyncio
 import base64
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
+import functools
 import json
 from pathlib import Path
 import re
@@ -836,6 +837,19 @@ def fast_polling(monkeypatch):
 # ── Users ────────────────────────────────────────────
 
 
+@functools.cache
+def _seed_password_hash(plain: str) -> str:
+    """The bcrypt hash a seeded test user gets, computed once per worker.
+
+    bcrypt is deliberately slow (~0.3 s at the default cost); hashing the
+    same fixed seed password in every test's ``admin_user`` /
+    ``member_user`` fixture spent minutes of every workflow run. The
+    hash is still a real bcrypt hash of the password — login, wrong
+    password and password-change tests verify against it as before.
+    """
+    return hash_password(plain)
+
+
 @pytest_asyncio.fixture
 async def admin_user(override_async_session) -> User:
     async with override_async_session() as db:
@@ -849,7 +863,7 @@ async def admin_user(override_async_session) -> User:
             id=str(uuid.uuid4()),
             username='admin',
             email='admin@test.com',
-            password_hash=hash_password('admin123'),
+            password_hash=_seed_password_hash('admin123'),
             role='admin',
             is_active=True,
             created_at=datetime.now(UTC).isoformat(),
@@ -870,7 +884,7 @@ async def member_user(override_async_session) -> User:
             id=str(uuid.uuid4()),
             username='member',
             email='member@test.com',
-            password_hash=hash_password('member123'),
+            password_hash=_seed_password_hash('member123'),
             role='member',
             is_active=True,
             created_at=datetime.now(UTC).isoformat(),
