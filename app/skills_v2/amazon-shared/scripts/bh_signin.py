@@ -16,8 +16,9 @@ Prints exactly one ``RESULT {json}`` line:
   url         -- where it stopped
   needs       -- when not ok: 'passkey' (Ziniao's hosted-passkey overlay is
                  native and must be coordinate-clicked, §2c), 'human' (a
-                 challenge Ziniao did not fill), 'broken_env'
-                 (navigator.webdriver is true -- stop, §2) or 'stuck'
+                 challenge the browser did not fill), 'broken_env'
+                 (navigator.webdriver is true -- the browser reports
+                 automated control; stop, §2) or 'stuck'
   reason      -- what to do next
 
 It never types a credential: every value it submits is one Ziniao filled.
@@ -115,8 +116,10 @@ while time.time() < _DEADLINE:
     if st.get('webdriver'):
         _finish(
             'broken_env',
-            'navigator.webdriver is true: the Ziniao layer did not load. '
-            'Stop and report it; do not ask the user for a password.',
+            'the page reports navigator.webdriver=true (an anti-detect '
+            'browser normally reports false): the browser itself is '
+            'reporting automated control. Stop and report what you saw '
+            '(SKILL.md §2).',
         )
     if url and '/ap/' not in url:
         out['ok'] = True

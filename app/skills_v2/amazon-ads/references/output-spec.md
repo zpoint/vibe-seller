@@ -22,8 +22,13 @@ week's audit, so the same column has to mean the same thing every time.
   column and every figure in it is lost.
 - Plain numbers (`12.5`, not `SAR 12.5`, `12.5%` or `1,234`); the
   currency goes in its own `currency` column.
-- One row per item. No "other N terms" rows — they hide exactly the
-  rows a decision might be about.
+- One row per item — the TSV carries the complete set, never an "other N
+  terms" rollup row (they hide exactly the rows a decision might be
+  about). In the human report's per-campaign drill block the
+  impression-only tail (0 clicks / 0 spend / 0 orders) may be merged into
+  one row; such a block must state all three counts: **N** terms
+  captured, **M** listed individually, **K** merged impression-only. Every
+  term with clicks or spend gets its own row and its own suggestion.
 - Search-term text is what the customer typed, or an ASIN in upper case
   (`B0EXAMPLE1`) for a product-page placement. A raw DOM attribute or a
   lower-cased `b0…` string doesn't match the same term in the export.
@@ -58,12 +63,26 @@ week's audit, so the same column has to mean the same thing every time.
 
 - The full set for the window, not the top rows a page shows: Amazon from
   the bulk export's `SP/SB Search Term Report` sheet or the Search Terms
-  page's Export CSV; noon from the Customer Queries Export.
+  page's Export CSV; noon from the drill Export in the campaign detail's
+  **Campaign Performance** card (`noon-ads` SKILL § 6).
 - `source_target`: Amazon's search-term report carries `Keyword Text`
-  and `Match Type` on every row, so fill it from there. noon's Queries
-  sheet has only campaign, SKU and query — write `—`; a guess would
-  attribute the term to a target that may not have caught it.
-- `ad_group`: as in the targeting file (noon: the SKU).
+  and `Match Type` on every row, so fill it from there — except where
+  the report leaves them empty: a category-targeting row's keyword text
+  is empty (use the 「拓展商品投放名称」 / expanded-product-target name
+  column), and an auto-target row's source is its group
+  (close-match / loose-match / substitutes / complements) with an empty
+  match type. noon's Queries sheet has no target column — take
+  `source_target` from the console's Customer Queries table `Target`
+  column when you read it, otherwise write `—` (`noon-ads` SKILL § What
+  an audit produces); a guess would attribute the term to a target that
+  may not have caught it.
+- `ad_group`: as in the targeting file (noon: the SKU). On Amazon the SP
+  campaign sheet's ad-group-name column can be incomplete; the SB
+  multi-ad-group sheet carries the full name — dedupe on campaign id +
+  keyword id.
+- **On Amazon, our own ASIN** appearing as a search term is not a
+  competitor term: propose neither harvest (into a keyword) nor negation
+  for it.
 
 **When a column didn't render.** If the clicks column came back empty or
 zero while spend did not (Amazon AE's Manual targeting page does this

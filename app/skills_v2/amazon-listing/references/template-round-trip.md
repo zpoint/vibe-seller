@@ -76,10 +76,11 @@ The metadata sheets are the source of truth:
 ## 1. Download the template
 
 Seller Central → **Catalogue → Add Products via Upload**
-(`sellercentral.amazon.<tld>/listing/upload` → `/product-search/bulk`).
-Open **Spreadsheet → Download Blank Template → Download Product
-Spreadsheet**, search the product type (e.g. "charger" → **Select**
-the matching type), choose the language, make sure the TARGET
+(`sellercentral.amazon.<tld>/listing/upload`, which redirects to
+`/product-search/bulk` on NGS; NGS's Add Products entry is
+`/product-search`). Open **Spreadsheet → Download Blank Template →
+Download Product Spreadsheet**, search the product type (e.g. "charger" →
+**Select** the matching type), choose the language, make sure the TARGET
 marketplace's checkbox is ticked, and **Generate Spreadsheet**.
 `bh_download_template.py` (SKILL.md, helper step 1) does all of this and
 reads the tick back; the steps below are for when it can't. The file lands in `$VIBE_STORE_DOWNLOADS/`

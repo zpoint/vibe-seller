@@ -37,13 +37,20 @@ Report type dropdown values:
 | `Custom Date Range` (default) | From/To pickers, calendar three shadow roots down | No |
 | **`Month`** | two `kat-dropdown`s: month + year | **Yes** |
 
-`Month` replaces the pickers with two dropdowns, which removes the calendar
-walk and the silent one-day-range failure.
+`Month` replaces the pickers with two more dropdowns, which removes the
+calendar walk and the silent one-day-range failure.
 
-The radio needs a coordinate click **on its circle**, not its label: the
-element box spans the label, so its centre lands on the text and does
-nothing, and JS `.click()` doesn't work on `kat-radiobutton`. Take the left
-edge:
+**Which click works on the radio varies by account/session.** Try a JS
+`.click()` on the `kat-radiobutton` host first; if `checked` is still
+absent, fall back to a coordinate click **on its indicator** (host rect
+`x + 9`, `y + height/2`) — the element box spans the label, so its centre
+lands on the text and does nothing. If that still misses, JS-click the
+small circle element inside the radio's own shadow root (not the label).
+**Verify `checked` and the dropdown count in the same invocation** — the
+month/year pair appears only in Month mode (the count goes 2 → 4). An
+onboarding tour overlay (e.g. "Welcome to your new Payments Reports
+Repository page!", 1/8 — the exact copy is session-specific) can cover
+the form including the radio — dismiss it first.
 
 ```bash
 browser-use <<'PY'
@@ -54,34 +61,39 @@ r = js("""
   var rs = [].slice.call(document.querySelectorAll('kat-radiobutton'));
   for (var i=0;i<rs.length;i++){
     if (/Month|月/.test(rs[i].getAttribute('label')||rs[i].innerText||'')){   // label follows the UI language
+      rs[i].click();                                                         // JS click first
+      if (rs[i].hasAttribute('checked') || rs[i].checked) return 'js-ok';
       var b = rs[i].getBoundingClientRect();
-      return {x: Math.round(b.x + 9), y: Math.round(b.y + b.height/2)};
+      return {fallback: {x: Math.round(b.x + 9), y: Math.round(b.y + b.height/2)}};
     }}
   return null;
 """)
-click_at_xy(r["x"], r["y"]); time.sleep(2.5)
+if isinstance(r, dict):
+    click_at_xy(r["fallback"]["x"], r["fallback"]["y"]); time.sleep(2.5)
+else:
+    time.sleep(2)
 dd = js("""
   var d = document.querySelectorAll('kat-dropdown');
   return [].slice.call(d).map(function(x){ return x.getAttribute('value'); });
 """)
-print("dropdowns:", dd)   # e.g. ['PAYABLE','SELLER_TRANSACTION_DATE_RANGE','6','2026']
+print("dropdowns:", dd)   # 4 in Month mode: account type, report type, month, year
 PY
 ```
 
-If `dd` still shows only the report dropdowns (pickers still present), the
-radio didn't take — re-read coordinates and click again. On some sessions
-only a JS `.click()` on the circle inside the radio's own shadow root
-(the small square `div`, not the label) switches the mode; try it when
-the coordinate click keeps missing. A request fired in
-`Custom Date Range` mode with empty pickers silently uses today.
+If `dd` still shows only the two report dropdowns (pickers still present),
+the radio didn't take — re-read coordinates and try the other click
+method. A request fired in `Custom Date Range` mode with empty pickers
+silently uses today.
 
 **The month value is 0-indexed** (`Jan=0`, so `6` is July) and defaults to
-last month. Confirm against the visible label rather than the number.
+last month. In Month mode the four dropdowns are fixed in order:
+`0 = account type`, `1 = report type`, `2 = month`, `3 = year`, and the
+month dropdown's options live in its own `shadowRoot`
+(`document.querySelectorAll('kat-option')` returns `[]`, and
+`selectOption('6')` leaves the value unchanged). Confirm against the
+visible `.selection-text` rather than the number.
 
-To pick another month, the options are inside the dropdown's own
-`shadowRoot` — `document.querySelectorAll('kat-option')` returns `[]`, and
-`selectOption('6')` leaves the value unchanged. Open it and click the
-option:
+To pick another month, open that dropdown and click its shadow-root option:
 
 ```bash
 browser-use <<'PY'
@@ -112,11 +124,23 @@ next request.
 2. Click **Request Report** (a `kat-button`; host → inner-button walk from
    SKILL.md).
 3. Poll every ~30-60 s (one check per invocation). Generation takes ~1-3
-   min. Row status: spinner = generating; green check
-   (`kat-icon name=check_circle`) + "Ready" = downloadable.
+   min. **A downloadable row is one that has the 「下载 CSV 文件」 /
+   "Download CSV" `kat-button`** — a ready row's innerText may carry no
+   status word at all (the status is an icon), so waiting on text never
+   completes.
 4. Scroll down (`js("window.scrollTo(0, document.body.scrollHeight)")`) and
    download the Ready row with the download snippet, matching the
    "Download CSV" label.
+
+**The date control renders in two shapes** depending on the entry:
+`kat-date-range-picker` → shadow → `kat-date-picker.start/.end` (open the
+calendar by clicking `kat-icon[name=calendar-alt]`), **or** two
+independent `kat-date-picker`s (open it by clicking the **input text box
+itself** — the icon does nothing). Month cells live in
+`kat-date-picker.shadowRoot → kat-calendar.shadowRoot`; the previous-month
+button is `button.cal-lft` (its aria-label is the month name). Never
+estimate coordinates from a screenshot — re-read
+`getBoundingClientRect` before each click.
 
 "Download CSV" fires an XHR GET to
 `/payments/reports/api/download-report?reportId={UUID}`; the browser saves
@@ -135,13 +159,20 @@ marketplace, so move it out before switching marketplace (SKILL.md,
 
 ```
 Line 1: "Includes Amazon Marketplace, Fulfillment by Amazon (FBA), and Amazon Webstore transactions"
-Line 2: "All amounts in {currency}, unless specified"  (e.g. AED, USD, EUR)
+Line 2: "All amounts in {currency}, unless specified"  (e.g. AED, USD, EUR, SAR)
 Lines 3-7: Column definitions
 Line 8: Column headers
 Line 9+: Data rows
 ```
 
-Columns:
+**Read the currency in row 2 before comparing** — on some accounts the SA
+transaction report is in USD while the Seller Central dashboards show SAR
+(pegged at 3.75). **Money columns carry thousands separators**
+(`-3,591.32`): `float()` raises and pandas reads the column as `object` —
+strip the separators first.
+
+Columns (the live CSV can carry **two more** than the list below:
+`transaction status` and `transaction release date`):
 
 ```csv
 "date/time","settlement id","type","order id","sku","description","quantity",

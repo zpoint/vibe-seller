@@ -50,25 +50,33 @@ SKU.
 
 ## The Manage Inventory page
 
-- URL `/myinventory/inventory`; header "Manage All Inventory". On an NGS
-  session the classic body renders under the `ngstrim` trim.
-- Tabs: All listings / Complete drafts / Activate listings / Enhance
-  listings / Review listing changes; quick filters plus Listing status /
-  Fulfilled by dropdowns and "All filters"; top-right **Add a variation**
-  and **Add a product**.
-- Row actions sit in a per-row kebab (`button.indicator` inside a
-  `kat-dropdown-button` at the row's far right), outside the
-  `div[data-sku]` element, so row-scoped queries miss it. Parent rows offer
-  Edit listing / Manage images / Copy listing / Analyze for FBA / Delete
-  listing / Advertise listing; child rows add Add another condition /
-  Change to Fulfilled by Merchant / Send or replenish inventory / Create
-  removal order / Print item labels / Close listing / Change shipping
-  template.
+- URL `/myinventory/inventory`; header "Manage All Inventory". On the
+  newer (NGS) UI it redirects to `/amazonsell/manage-products` (title
+  「管理商品」 / Manage Products — seen 2026-12-21 on `sellercentral.amazon.com`
+  and `.ae`), where rows still carry `div[data-sku]` containers.
+  `bh_listing_status.py` follows the redirect and reads those rows
+  (verified 2026-12-21 on a US NGS session). How to tell the generations
+  apart and switch: `amazon-shared` §4b.
+- Classic **Manage All Inventory** (when the classic page is actually
+  reached): tabs All listings / Complete drafts / Activate listings /
+  Enhance listings / Review listing changes; quick filters plus Listing
+  status / Fulfilled by dropdowns and "All filters"; top-right **Add a
+  variation** and **Add a product**. Row actions sit in a per-row kebab
+  outside the `div[data-sku]` element.
+- NGS **Manage Products** (`/amazonsell/manage-products`): the row's
+  Actions button sits at the far right and can be past the right edge of
+  the window; its `aria-label` is localized ("Actions dropdown" /
+  「操作下拉菜单」). Widen the viewport and click with the tab in front;
+  menu items are plain SPANs (Edit, Switch to FBM for an FBA listing) —
+  read the item, click it in the same call, then confirm the page text
+  changed. On `sellercentral.amazon.ae` (2026-12-21) `fulfilledBy=`
+  query filters were not honoured; the Fulfilled by choice is the page's
+  own control (`kat-option`, closed until opened).
 - Expanding "Variations (N)" opens a "Related to N variations" panel; child
   rows carry an inline price input, "View reference prices", and a
   `+N marketplace` chip on multi-marketplace listings.
-- The kebab menu items have not responded to synthetic clicks (the host
-  wins the hit-test over its own popup). Use the flat-file helpers and
+- Row kebab/Actions menus are unreliable to drive (hit-testing and
+  off-screen coordinates); use the flat-file helpers and
   `bh_listing_status.py` instead of the menu.
 
 ## "Missing information / ASIN -" is usually not a failure

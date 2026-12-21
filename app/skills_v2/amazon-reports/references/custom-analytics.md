@@ -24,8 +24,13 @@ on four stores (SA, AE and US marketplaces; `zh-CN` and `en-AE` UIs).
   unified account gave each marketplace's own figures. Switch first
   (`amazon-shared` §4a-bis) and check `ue_mid`.
 - Each tile states its data date — "Data last updated on: …" /
-  「数据上次更新时间：…」 — a few days behind today. Presets end on that
+  「数据上次更新时间：…」 — a few days behind today (the per-day series
+  ran about two days behind, T-2, seen 2026-12). Presets end on that
   date, not on today.
+- **Right after a range is applied the tile has not refetched yet**
+  (`totals` empty, rows 0); exporting then yields a header-only file.
+  Wait for the Total row (`.ag-floating-top .ag-row`) to change before
+  exporting.
 - Sessions and page views equal the SP-API Sales and Traffic report
   (`GET_SALES_AND_TRAFFIC_REPORT`) summed over the same days.
 
@@ -189,6 +194,12 @@ tile at most**.
 - Row 1: headers in the UI language; money headers carry the currency
   (`… (SAR)`). Row 2: `Total`. Then one row per item — **every page**,
   not only the 25 on screen.
+- **`openpyxl.load_workbook()` raises `ValueError: Invalid datetime
+  value Total` on this file** — the Total row holds a cell typed as a
+  date whose value is the string `Total`. Parse
+  `xl/worksheets/sheet1.xml` + `xl/sharedStrings.xml` directly (a cell
+  with `t="s"` takes the shared string, otherwise the `v` text; map
+  columns by the cell `r` attribute).
 - **The ASIN columns come out empty** (parent and child, in both UI
   languages); only the name columns are filled. The grid shows each ASIN
   under its name; to key rows by ASIN, read them from the grid or use the

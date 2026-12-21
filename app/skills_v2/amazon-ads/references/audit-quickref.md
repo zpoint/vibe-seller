@@ -78,10 +78,14 @@ into `window_start` / `window_end`.
 
 Check an export's window before trusting its metrics. Amazon's bulk file
 is named `bulk-<entity>-<START>-<END>-<epoch>.xlsx`, and Campaign
-Manager's date picker defaults to two days. On a two-day window sales
-haven't attributed yet, so spend with zero sales looks like ACOS 0 —
-that is "no data yet", not "great". Generate a fresh export when the file
-doesn't span your window.
+Manager's date picker defaults to two days. **The export's end date is
+the next day's 00:00** — a range printed `2026-11-01 – 2026-11-30`
+covers Nov 1–30, not Dec 1. On a two-day window sales haven't attributed
+yet, so spend with zero sales looks like ACOS 0 — that is "no data yet",
+not "great". Generate a fresh export when the file doesn't span your
+window; if one job sits in `Downloading`, see
+[`mechanics-reading.md`](mechanics-reading.md) § 2 (queue a second
+identical job and take whichever lands first).
 
 ## 3. Enumerate every campaign → CAMPAIGNS.tsv
 
@@ -111,7 +115,9 @@ grid or its inline Export button (`mechanics-reading.md` §2). Reuse the newest
 existing `bulk-*.xlsx` if its window covers yours; otherwise request a
 fresh one with the search-term boxes ticked, so the same workbook carries
 the `SP Search Term Report` / `SB Search Term Report` sheets you need in
-step 4. `python3 .claude/skills/amazon-ads/scripts/ads_bulk.py scope
+step 4. Tick **both** the SP and SB search-term datasets in that one
+export so targeting and search-term layers come from the same file and
+window. `python3 .claude/skills/amazon-ads/scripts/ads_bulk.py scope
 <export> --platform amazon --country <CC>` prints the enabled campaign
 ids and their count — a quick cross-check that every live campaign has a
 row. Per-country accounts need one export per country.

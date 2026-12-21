@@ -197,13 +197,23 @@ The workbook has 9 sheets. For SP the useful ones are
 `Sponsored Products Campaigns` (one row per entity: Campaign / Bidding
 Adjustment / Ad Group / Product Ad / Keyword / Negative Keyword /
 Product Targeting / Negative Product Targeting) and
-`SP Search Term Report`. Every target row carries `Ad Group ID` /
-`Ad Group Name`; the search-term rows carry `Ad Group ID`, `Keyword ID`,
-`Keyword Text` and `Match Type`, so each query is attributable to the
-target that matched it.
+`SP Search Term Report`. Target rows carry `Ad Group ID` /
+`Ad Group Name`, and search-term rows carry `Ad Group ID`, `Keyword ID`,
+`Keyword Text` and `Match Type` — but some cells are empty (a
+category-targeting row's keyword text, an auto-target row's match type,
+and the SP campaign sheet's incomplete ad-group-name column); the source
+rules and joins are in §7 and [`output-spec.md`](output-spec.md).
 
 **Export gotchas:**
 
+- **No banner row: row 1 of each sheet is the header** (seen 2026-12).
+- **The export's end date is the next day's 00:00**: a range written
+  `2026-11-01 – 2026-11-30` covers Nov 1–30, not Dec 1. Check the
+  window against the rows you got, not the label alone.
+- **If one job sits in `Downloading`, queue a second identical job and
+  take whichever lands first** — a stalled export can sit for tens of
+  minutes while a second, identically ticked job finishes sooner; same
+  window, same sheets.
 - **The shape drifts — read it, don't assume it.** A download has also
   come down named `<job-uuid>-UnifiedWorkbook.xlsx`, so take the window
   from the workbook (or from the name only when it has the `bulk-…`
@@ -688,6 +698,19 @@ product-page placement, not a typed query. On SP-Auto the cell holds the
 product title followed by `ASIN : <B0…>`, so an anchored `^B0` regex
 misses it; extract with `/ASIN\s*:\s*(B0[A-Z0-9]{8})/`. Record ASINs
 upper-case.
+
+**What a search-term row's source is** (bulk SP Search Term Report,
+seen 2026-12):
+- **Category-targeting rows carry an empty keyword text** — take the
+  source from the 「拓展商品投放名称」 / expanded-product-target name
+  column instead.
+- **Auto-target rows** (close-match / loose-match / substitutes /
+  complements) have the group name as their source; their match type is
+  empty.
+- **Our own ASIN as a search term is not a competitor term**: do not
+  harvest it into a keyword (a keyword on our own ASIN competes with
+  itself) and do not negate it. A *competitor's* ASIN in the search-term
+  layer may be harvested into a product target.
 
 **Grid read (SP).** Same pinned/centre layout as Targeting — the
 pinned-left container holds the search term, the centre holds source

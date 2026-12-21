@@ -53,11 +53,12 @@ narrows it. That file, not the DB `countries` column, is current.
 
 | Platform | product universe (`expected`) | reviews (newest first) |
 |---|---|---|
-| **amazon** | All Listings Report per country (load the `amazon-reports` skill) → every ASIN | `https://www.amazon.<tld>/product-reviews/<asin>/?sortBy=recent`, loaded to the end with its "show more" button; above 100 reviews, one sweep per star. `product_id` = ASIN. |
+| **amazon** | All Listings Report per country (load the `amazon-reports` skill) → every ASIN (alias ASINs excluded per site with reason recorded) | `https://www.amazon.<tld>/product-reviews/<asin>/?sortBy=recent` — the `arp` layout (`article.arp-review`, load more `button[data-testid="arp-load-more-reviews"]`; the old `[data-hook=review]` selectors read 0 rows), above 100 reviews one sweep per star. `product_id` = ASIN. |
 | **noon** | Seller Center catalog per country (load the `noon-listing` skill), every page → product ids, and each product's `seller_sku` in the same pass | the product page's reviews section, sorted by date. `product_id` = noon product id. |
 
 Some marketplaces render in Arabic or Spanish; extract by structure
-(stars, dates, counts), not by English labels.
+(stars, dates, counts), not by English labels, and normalize review
+dates to ISO `YYYY-MM-DD` (the `arp` date cell is a localized sentence).
 
 ## Ratings are read, never inferred
 
@@ -65,11 +66,19 @@ Some marketplaces render in Arabic or Spanish; extract by structure
   rating widget on the page you opened this run — not from a sibling
   variant, another country, a previous run, or a file found elsewhere on
   disk. Whether noon shares ratings across variants or countries changes
-  over time, so copying one across silently ships a wrong number.
+  over time, so copying one across silently ships a wrong number. On
+  amazon.ae / .sa / MX the classic rating hooks are gone — read the
+  product's own AUI block (or `/dp/` where the reviews page carries no
+  summary); a page-wide aria-label scan reads a recommendation card.
 - **A page you couldn't read is a gap, not a zero.** Write no file for it
   and leave it out of `collected` — a blank `rating: 0` file looks
   exactly like a genuine zero and overwrites a real rating downstream
-  (the genuine-zero shape is `output-spec.md` § `rating`).
+  (the genuine-zero shape is `output-spec.md` § `rating`). `no_ratings:
+  true` is destructive (it deletes stored reviews downstream): assert it
+  only after the identity check and a second read.
+- **An alias ASIN is excluded from `expected`**, not written as a zero or
+  the target's rating — check `/dp/<asin>` `input#ASIN` first
+  (`collect-quickref.md` § Step 2).
 - **noon's identity is noon's own:** `product_id` is the noon product id
   and every noon file carries that variant's `seller_sku`
   (`output-spec.md` § File layout).

@@ -85,27 +85,53 @@ anchored to today, so "last 30 days" is not a calendar month (on June 3 it
 covers May 4 → June 3). For a calendar month, use `Exact dates`.
 
 - Pick `Exact dates` first: the `.csv` request control only appears once an
-  exact range is chosen (with a preset, only a TSV button shows).
-- The dropdown is a `kat-dropdown`: open it with a `click_at_xy` and
-  `click_at_xy` the "Exact dates" option (options are in the dropdown's
-  `shadowRoot`). `selectOption('-1')` changes `.value` without revealing
-  the date fields.
+  exact range is chosen (with a preset, only a TSV button shows). This
+  control is Report Central's preset dropdown (`.select-header`): **open
+  it with a JS `.click()` on `.select-header`** (a coordinate click often
+  only focuses it), then choose the option by **dispatching `mousedown` /
+  `mouseup` / `click`** on the `kat-option` (a coordinate click or plain
+  `.click()` closes the list with the value unchanged). Re-read both the
+  dropdown's `value` and `.selection-text` afterwards — the first read
+  can still show the old label.
 - Set start and end with the calendar walk below. Programmatic value-sets
   on `kat-date-*` widgets (attributes, `startValue`/`endValue`, the inner
   `<input>.value` with events, CDP `Input.insertText`) all update the
   visible field but the report still generates for today — the submit
-  reads an internal model that only real clicks update.
+  reads an internal model that only real clicks update. When the calendar
+  cells render at zero width, fall back to the inner input two shadow
+  roots down (`kat-date-picker.start → shadowRoot → kat-input →
+  shadowRoot → input`), send **real** key events (Ctrl+A, type
+  `YYYY/MM/DD`, Enter), and verify the `kat-date-picker`'s `value`
+  **attribute**.
 - Request the `.csv` (a `kat-button`), then confirm the new history row's
   date range is your month, not today, before downloading. A row whose
   status reads "No data available" (无可用数据) has no download button —
   that is the answer (no returns in the range), not a missed control.
+  Don't retry it or widen the range to hunt for the file.
 
 **UTC edge rows are normal.** The filter is marketplace-local but the CSV's
 `return-date` column is UTC, so a row dated the previous month's last day
 at ~21:00–23:59 UTC belongs to the requested month. Keep it.
 
+**On a unified SA/AE account seen in Dec 2026 the FBA Customer Returns
+report was account-level**: the same window's file downloaded
+identically from every domain of the account (same report id, same md5),
+and the CSV had **no marketplace/country column** — split it per site by
+`fulfillment-center-id` instead (that account's mapping was `AUH1` = AE,
+`JED4`/`RUH8` = SA; the mapping is account-specific — check the CSV's
+own columns and the account's FC codes before splitting, and don't
+assume the report lacks a marketplace column on another account). One
+file can fill two markets' monthly `return.csv`.
+
 The download lands as a numeric report id (e.g. `50000000001.csv`) in the
 store downloads dir; rename it to `return.csv` for a monthly report run.
+
+**Monthly Storage Fees (`STORAGE_FEE_CHARGES`)**: in the session seen
+its control was a month + year `kat-dropdown` rather than exact dates
+(month values are 0-indexed — `0` = January; read the option labels
+instead of assuming the range). When the month dropdown overflows the
+viewport, widen the viewport with `Emulation.setDeviceMetricsOverride`
+(taller than the dropdown) or JS-click the option.
 
 ## The calendar walk (three shadow roots)
 

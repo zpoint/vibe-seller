@@ -53,6 +53,10 @@ URL after warm-up rather than reusing one from an earlier run. Once warm,
 direct navigation to `.../reporting?entityId=<ENTITY>` (and
 `.../reporting/new?...`) works for the rest of the session.
 
+A cold direct hit can instead land on `?ephemeralAdvertiser=true`: the
+console works, but it is not the selected advertiser's view — check the
+URL before trusting a report.
+
 The ad report is genuinely N/A only if, after warming up, the store shows an
 advertiser onboarding / registration flow (no advertiser account).
 
@@ -126,10 +130,12 @@ than replace. A unique name makes the report easy to find later.
 
 | Filter | Default | Change control (`id=`) | Notes |
 |--------|---------|------------------------|-------|
-| 账户 (Account) | current account | 添加 button (`data-takt-id=storm-ui-button`) | Dialog: **添加** (single), **添加当前和未来账户**, **添加所有显示的账户** → **保存**. |
+| 账户 (Account) | current account | 添加 button (`data-takt-id=storm-ui-button`) | Dialog: **添加** (single), **添加当前和未来账户**, **添加所有显示的账户** → **保存**. For the 推广的商品 report the advertiser-account filter must be set manually or submit errors with 「选择广告主账户或具有至少一个关联广告主账户的管理员账户」 (the admin row only offers "Add current and future accounts"). The dialog renders off-screen: JS-`.click()` its controls or widen the viewport
+with `Emulation.setDeviceMetricsOverride`, wide enough that the dialog
+is inside it. |
 | 广告活动 (Campaigns) | 所有广告活动 | `filter-form:campaigns-row-control-component-0-button` | Specific campaigns by name/id. |
 | 国家/地区 (Country/Region) | 所有国家/地区 | `filter-form:campaign-country-row-control-component-0-button` | Does not scope the output — see [split downstream](#per-marketplace-files-split-downstream). |
-| 广告产品 (Ad product) | 所有广告产品 | `filter-form:ad-product-row-control-component-0-button` | SP / SB / SD / STV / DSP. Legacy SB (no ad groups) and self-service streaming-TV campaigns aren't supported. |
+| 广告产品 (Ad product) | 所有广告产品 (SP/SB/SD/STV/DSP) | `filter-form:ad-product-row-control-component-0-button` | SP / SB / SD / STV / DSP. Deselect the hidden inputs by JS click for an SP-only report. Legacy SB (no ad groups) and self-service streaming-TV campaigns aren't supported. |
 
 **C. 定制列 (Custom columns)** — two tabs, **尺寸** (Dimensions) and **指标**
 (Metrics), a category list on the left, a **Search** box, and checkbox rows
@@ -312,6 +318,12 @@ Click the `<a>` itself (JS `.click()` on the anchor works) or `new_tab()` its
 href; clicking the label text fires nothing. The CSV lands in the store
 downloads dir named after the report (`<report-name>.csv`). If you set an
 email recipient, it also arrives by email link.
+
+A one-off report still downloads from the history page when its status
+reads **Expired（订阅过期）**
+(`/reporting/subscriptions/<reportId>/download-report/<runId>`), and the
+list/detail shows the period as a relative label (`Last month`) — take
+the real range from the file's `Date range` column.
 
 ## Per-marketplace files: split downstream
 
