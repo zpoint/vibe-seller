@@ -123,8 +123,9 @@ def test_set_task_result_description_says_record_once_evidence_answers():
         'how confident you are',
         'the one check that would settle anything still open',
         'and who can do it',
-        'a caveat here, not a reason to keep verifying',
-        'a further check is worth its minutes only if its outcome could change the answer',
+        'call this again with the updated result',
+        'the user reads the latest one',
+        'further checks are refinements rather than blockers',
     ):
         assert phrase in desc, f'set_task_result must say {phrase!r}'
 

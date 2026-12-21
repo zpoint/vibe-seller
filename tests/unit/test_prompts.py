@@ -44,22 +44,26 @@ class TestAnswerWhenEvidenceAnswers:
     def _flat(text: str) -> str:
         return ' '.join(text.split())
 
-    def test_answer_now_with_confidence_and_the_one_remaining_check(self):
+    def test_record_result_as_soon_as_evidence_answers(self):
         text = self._flat(DESIGN_SYSTEM_PROMPT)
-        assert 'When the evidence answers the user' in text
+        assert 'Record the result as soon as the evidence answers' in text
         assert 'what it rests on (which source confirmed it)' in text
         assert 'how confident you are' in text
-        assert (
-            'a further check is worth its minutes only if its outcome '
-            'could change the answer' in text
-        )
         assert 'one check that would settle' in text
         assert 'who can do it' in text
 
-    def test_unreachable_check_is_a_caveat_not_more_probing(self):
+    def test_further_checks_are_refinements_by_recording_again(self):
         text = self._flat(DESIGN_SYSTEM_PROMPT)
-        assert 'a caveat in the result' in text
-        assert 'not a reason to keep probing' in text
+        assert (
+            'call `vibe_seller_set_task_result` again with the updated '
+            'result' in text
+        )
+        assert 'the user reads the latest one' in text
+        assert 'further checks are refinements, not blockers' in text
+
+    def test_unreachable_check_is_a_caveat_in_the_result(self):
+        text = self._flat(DESIGN_SYSTEM_PROMPT)
+        assert 'a check you could not reach is a caveat in the result' in text
 
     def test_same_check_failing_means_another_way_or_hand_it_over(self):
         text = self._flat(DESIGN_SYSTEM_PROMPT)
@@ -75,12 +79,14 @@ class TestAnswerWhenEvidenceAnswers:
         assert '`incomplete` naming what is missing' in text
         assert 'Partial: both, the error saying what is missing' not in text
 
-    def test_scale_effort_line_says_answer_ends_the_investigation(self):
+    def test_scale_effort_line_says_record_once_evidence_answers(self):
         text = self._flat(DESIGN_SYSTEM_PROMPT)
-        assert 'the evidence that answers the question ends it' in text
+        assert (
+            'record the result once the evidence answers the question' in text
+        )
 
     def test_auto_prompt_keeps_the_guidance(self):
         text = self._flat(DESIGN_SYSTEM_PROMPT_AUTO)
-        assert 'not a reason to keep probing' in text
+        assert 'further checks are refinements, not blockers' in text
         assert 'the exact click they can do' in text
         assert '`incomplete` naming what is missing' in text

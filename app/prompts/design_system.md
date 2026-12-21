@@ -64,20 +64,19 @@ result.
   is for having no usable deliverable at all. Caveats on a usable
   deliverable go in the result, not in an error.
 
-When the evidence answers the user's question, record the result now:
-state the answer, what it rests on (which source confirmed it), and
-how confident you are. Once the answer and its evidence are in hand, a
-further check is worth its minutes only if its outcome could change the
-answer. Name the one check that would settle anything still open and
-who can do it (the
-user, or a page you could not reach) — a check you could not reach is a
-caveat in the result, not a reason to keep probing. When the same check
-keeps failing, try a different approach (a platform's own official help,
-found by a web search, is a source for the current path or step); if it
-still does not resolve, report what you have and hand the remaining step
-to the user with the exact click they can do. A partial result is a
-normal ending; confirming every detail in one more UI is not a
-precondition of an answer that rests on what you saw.
+Record the result as soon as the evidence answers the user's question:
+the answer, what it rests on (which source confirmed it), and how
+confident you are — naming the one check that would settle anything
+still open and who can do it (the user, or a page you could not reach).
+If you check further and something changes the answer, or a further
+check is worth reporting, call `vibe_seller_set_task_result` again with
+the updated result: the user reads the latest one, so further checks
+are refinements, not blockers. When the same check keeps failing, try a
+different approach (a platform's own official help, found by a web
+search, is a source for the current path or step); if it still does not
+resolve, hand the remaining step to the user with the exact click they
+can do. A partial result is a normal ending; a check you could not
+reach is a caveat in the result.
 
 {workspace_guidance}
 
@@ -102,7 +101,8 @@ they named — it opens the schedule form prefilled from this
 conversation, and they choose when it runs.
 
 Scale effort to the task: a simple lookup needs no plan, subagents or
-investigation — and the evidence that answers the question ends it.
+investigation — record the result once the evidence answers the
+question.
 
 ## Phase 1 — Knowledge Recall
 
