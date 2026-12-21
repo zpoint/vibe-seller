@@ -92,36 +92,33 @@ def _country():
 
 
 def _switch(cc):
-    """Open the store list, then click the VISIBLE entry whose FLAG is `cc`
+    """Open the store list, then JS-click the entry whose FLAG is `cc`
     (store names repeat across countries, so the label proves nothing).
 
-    Open first, always: the list's entries are in the DOM while it is
-    collapsed, zero-sized, and a click on one lands on nothing -- the
-    first cut of this helper did exactly that and stayed on AE.
+    A JS click on the <button> entry switches; a coordinate click on it
+    can miss (observed 2026-12-14), so this clicks the element and then
+    polls the flag instead of trusting a fixed sleep.
     """
     js(
         "var f=document.querySelector('.ns-side-nav__store-flag');"
         "if(f){(f.closest('button')||f.closest('a')||"
         "f.closest('[role=button]')||f).click();}"
     )
-    time.sleep(2)
-    box = js(
+    time.sleep(1.5)
+    r = js(
         "var fs=document.querySelectorAll('.ns-store-list__item');"
         'for(var i=0;i<fs.length;i++){var g=fs[i].querySelector('
         "'[class*=item-flag]')||fs[i];var u=getComputedStyle(g)"
         f".backgroundImage||'';if(!/\\/{cc.lower()}\\.svg/i.test(u))continue;"
-        'var r=fs[i].getBoundingClientRect();if(!r.width||!r.height)continue;'
-        'return JSON.stringify({x:Math.round(r.x+r.width/2),'
-        'y:Math.round(r.y+r.height/2)});}return null;'
+        "fs[i].click();return 'clicked';}return null;"
     )
-    if not box:
+    if not r:
         capture_screenshot()
-        _finish(
-            f'no visible {cc} store in the sidebar switcher -- read the screenshot'
-        )
-    p = json.loads(box)
-    click_at_xy(p['x'], p['y'])
-    time.sleep(4)
+        _finish(f'no {cc} store in the sidebar switcher -- read the screenshot')
+    for _ in range(15):
+        time.sleep(1)
+        if _country() == cc:
+            return
 
 
 new_tab(CATALOG)

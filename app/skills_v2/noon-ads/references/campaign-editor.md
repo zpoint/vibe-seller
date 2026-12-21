@@ -16,15 +16,16 @@ keyword or negative set. What to choose is in
 
 **URL**: `admanager.noon.partners/en-{cc}/campaign/start?mpCode=noon&project=PRJ{project_id}`
 
-Two radios — **Product Ads** (search terms and categories) and **Brand
-Ads** (logo, brand name, products) — then **Continue**.
+Two radios became four options (live 2026-12-21): **Product Ads** (search
+terms and categories), **Brand Ads** (logo, brand name, products),
+**Display Ads**, **Product Focused Display (NEW)** — then **Continue**.
 
 ## Create: step 2 — the form
 
-One page of numbered sections: **1. Product Selection** → **2. Bidding
-Strategy** → **3. Targeting** → **4. Negative Targeting (Optional)** →
-**5. Top-of-search placement (Optional)** → **6. General Settings**,
-then the action buttons.
+One page of numbered sections (live headings, 2026-12-21): **1. Product
+Selection*** → **2. Bidding Strategy*** → **3. Targeting*** → **4.
+Negative Targeting (Optional)** → **5. Increase bid by placements
+(Optional)** → **6. General Settings***, then the action buttons.
 
 **1. Product Selection** — `Manual Selection` / `Bulk Upload`. Type into
 `Search products` (SKU or title words). Each result row is a
@@ -59,40 +60,50 @@ native-set every narrow number input in the targeting block — scroll the
 block into view first, since the inputs are not in the DOM until it
 renders — then read the values back.
 
-*Categories tab.* The category tree's `Refine` control does not expand in
-the current build. Use the **`Search by Category name`** input instead:
-a product word returns matching categories at every depth as a full path
-plus a level name:
+*Categories tab.* The category tree expands with its own toggle button
+(`button[class*=categoryToggleButton]`); **Refine** opens the Brands
+filter, not the tree (observed 2026-12-20). The **`Search by Category
+name`** box matches a 2+ character substring of a node's display name
+and returns every depth as a full path plus a level name:
 
 ```
 fashion/<gender>/clothing/<mid-category>            Mid Category
 fashion/<gender>/clothing/<mid-category>/<leaf>     Leaf Category
 ```
 
-Each result's add control is `img[alt="addButton"]` (the product picker
-uses `alt="add"`). An added category gets its own bid and appears on the
-Targets tab as `<path> Category Match`. A top-level department and a
-leaf product type are one click apart and perform very differently, so
-choose the depth deliberately and record it.
+**Do not press Enter in that search box** — it can throw the page into
+the ErrorBoundary ("Oops! Something went wrong"). Fill it with the
+native value setter + `input` event (no Enter). Each result's add
+control is `img[alt="addButton"]` (the product picker uses `alt="add"`;
+the tree row's is `button[class*=addButtonOpen] img[alt="add"]`). An
+added category gets its own bid and appears on the Targets tab as
+`<path> Category Match`. A top-level department and a leaf product type
+are one click apart and perform very differently, so choose the depth
+deliberately and record it.
 
 **4. Negative Targeting** — two `ant-select` boxes in tags mode, labelled
 **Exact Keywords** and **Phrase Keywords**, each with an
-`N/100 … Selected` counter (limit 100 + 100). Their `<input>` is ~4 px
+`N/100 … Selected` counter (limit 100 + 100; live editor shows
+`N/100 Exact Keywords Selected`). Their `<input>` is ~4 px
 wide, so a `width > 60` filter skips it; find each box by its label, not
 by document order (the keyword section has a select of its own that can
 precede them). Each box takes a comma-separated list committed with one
 Enter: native-set the inner input's value, dispatch `input`, then
 `keydown`/`keypress`/`keyup` for `Enter`. A word that itself contains a
 comma goes in on its own. Confirm the `.ant-select-selection-item` tags
-appear.
+appear. When the campaign is live, the page also says negative
+categories can be added from the **Customer Queries** tab (2026-12-21).
 
-**5. Top-of-search placement** — `Increase bid by` fields for top of
-search and product pages, 0–900%, blank = 0
+**5. Increase bid by placements (Optional)** — `Increase bid by` fields
+for **Top of search** and **Product pages**, 0–900%, blank = 0
 (see [`ads-creation.md`](ads-creation.md) § Top-of-Search bid boost).
+The page shows the arithmetic ("if you set 10%, a 1.00 AED bid becomes
+1.10 AED for top of search placements").
 
-**6. General Settings** — Campaign Name, Marketplace (NOON), Start / End
-date ("No end date"), Budget Details (**Shared Budget** or **Campaign
-Budget**), **Maximum Daily Budget**. Buttons: **Cancel & Go Back**,
+**6. General Settings** — Campaign Name, Start Date, End Date
+(Optional), **Maximum Daily Budget** (live 2026-12-21); on the create
+form also the marketplace / shared-vs-campaign budget choice where
+offered. Bottom buttons in the live editor: **Cancel & Go Back**,
 **Launch Campaign**.
 
 ## Launch and post-launch check
@@ -122,12 +133,13 @@ the keyword or negative set:
    `…/campaign/v2?project=PRJ{project_id}&mpCode=noon&campaignCode={campaign_id}&mode=edit`
    — section 3 adds/removes keyword, category or product targets;
    section 4 holds the negatives. Removing a row and saving deletes it.
-   The page is one form with three buttons at the bottom: `Cancel & Go
-   Back`, `Save and Pause`, `Save and Launch`. Click the one that matches
-   the campaign's current status (`Save and Launch` for a Live campaign,
-   `Save and Pause` only for a paused one), so the save does not flip its
-   status. The save persists the targeting/negatives without touching
-   budget, name, dates, strategy or status.
+   Read the bottom action buttons on the page: in the 2026-12-21 build
+   the editor shows `Cancel & Go Back` and `Launch Campaign` (no
+   Save and Pause / Save and Launch). Pick the save that does not flip
+   the campaign's status — `Launch Campaign` for a Live campaign; if a
+   build offers `Save and Pause` / `Save and Launch`, use the one
+   matching the current status. The save persists the targeting/negatives
+   without touching budget, name, dates, strategy or status.
    - The TOS field's "Top bid percentage must be between 10% and 900%"
      text is a static hint, not an error: leave TOS empty.
    - If a real validation error appears (`.ant-form-item-explain-error`,

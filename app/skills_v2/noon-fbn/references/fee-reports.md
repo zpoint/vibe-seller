@@ -22,19 +22,21 @@ Reports page is where the per-SKU decomposition lives.
 
 **URL**: `https://fbn.noon.partners/en-{cc}/fbnreports?project=PRJ{project_id}`
 
-`Generate Report` (top-right) opens a two-level picker —
-**category** → **report** — then the report's own parameters:
+`Generate Report` (top-right) opens **Generate New Report** — a
+two-level picker, **Reports Name** (category) → report — then the
+report's own parameters. Live categories and reports (2026-12-21):
 
 | Category | Reports |
 |---|---|
-| **Finance** | Estimated Monthly Storage Fee, **Monthly Storage Charge**, **Long Term Storage Charge**, **Non Saleable Storage Charge**, **RTV Removal Charge**, Non-Saleable Ageing |
-| Inbound | FBN Received, Scheduled Delivery Accuracy, Inbound Performance Score |
-| Inventory | FBN Inventory Detail, Inventory Ledger (Summary View), Inventory Ledger (Detailed View), SKU Level Inventory Ledger |
-| Inventory v2 | Ledger Detailed View, Ledger Summary View, aging |
-| Returns | Saleable Recommended RTV, Non-saleable Recommended RTV, RTV Report – Requests, RTV Report – Shipments |
+| **Finance** | Estimated Monthly Storage Fees Report, **Monthly Storage Charge Report**, **Long Term Storage Charge Report**, **Non Saleable Storage Charge Report**, **RTV Removal Charge Report**, Estimated Saleable Long Term Storage Fees Report, Estimated Non-Saleable Long Term Storage Fees Report |
+| Inbound | FBN Received Report, Scheduled Delivery Accuracy, Inbound Performance Score |
+| Inventory | FBN Inventory Detail Report, FBN Inventory Ledger Report - Summary View, FBN Inventory Ledger Report - Detailed View |
+| Returns | Saleable Recommended RTV Report, Non-saleable Recommended RTV Report, RTV Report - Requests, RTV Report - Shipments |
 
-The **four bolded Finance reports are the complete decomposition** of the
-storage settlement (see § 4). The others are not needed for fee work.
+Report labels end in `Report` (`Monthly Storage Charge Report`); the
+dropdown's option text is the exact match. The **four bolded Finance
+reports are the complete decomposition** of the storage settlement (see
+§ 4). The others are not needed for fee work.
 
 ### Facts that shape the flow
 
@@ -43,15 +45,16 @@ storage settlement (see § 4). The others are not needed for fee work.
    report, be on `…/en-ae/fbnreports…`. Generating from
    `en-sa` silently produces an `sa` report.
 2. **The report LIST is project-wide** — an `en-sa` page lists both `sa`
-   and `ae` rows. So you only need to switch URL to *generate*, never to
-   *download*.
+   and `ae` rows (and an `en-ae` page lists the same list). So you only
+   need to switch URL to *generate*, never to *download*.
 3. **`Service Month` is a month picker**, not a date range. Future
    months are greyed out. Read the field back as `YYYY-MM` before
    submitting rather than assuming the click landed.
-4. **The modal layout moves** as fields render, so locate each control
-   by its placeholder (`Select a category` / `Select a report` /
-   `Select month`) at click time. Reload the page between generations; a
-   stale modal is the usual cause of a "category not found" failure.
+4. **The modal opens late and its layout moves** as fields render, so
+   locate each control by its placeholder/text (`Select a category` /
+   `Select a report` / `Select month`) at click time. A stale or
+   not-yet-open modal is the usual cause of a "category not found"
+   failure.
 5. **Status is `Pending → Complete`.** Small reports finish in well
    under a minute; a data-heavy Monthly Storage report can take a few.
    `Nr. of Rows` shows a number for a populated report and `...` for an
@@ -70,87 +73,124 @@ click time: the modal renders asynchronously and its layout shifts as
 fields appear, so fixed coordinates break. Build JS string literals with
 `json.dumps(value)` — a `js()` string is Python and JavaScript at once,
 and hand-nested quotes produce a `SyntaxError` that points at the wrong
-language. `js()` returns JS objects as Python dicts, so return the object
-directly.
+language.
+
+Two rules the snippets below encode (both cost a wasted round when
+missed, 2026-12-20):
+
+- **Compute the rect in the same JS scope as the lookup, and never
+  return a DOM element from a helper.** `js()` evaluates with
+  `returnByValue`; an element handed from an inner function to an outer
+  one comes back `undefined` ("NOT FOUND" for a control that is on
+  screen), and returning a node raises "Object reference chain is too
+  long". The lookup assigns `var el=…;` and the measuring code follows
+  in the same function.
+- **The `Generate Report` button opens the dialog on a JS `.click()`
+  and can drop the first click.** The modal also renders seconds later.
+  Poll for `.ant-modal-content` with width > 0, re-clicking every ~3 s,
+  and stop if it never appears — submitting blind makes a row with no
+  service month.
+- **An antd select opens on a trusted click** (`click_at_xy` on its
+  box; a JS `.click()` on the select did not open it, 2026-12-21). Once
+  open, click the option by its exact text **from JS** — the option list
+  is a virtual list drawn off-viewport (`-9999, -9999`), so a coordinate
+  click can never hit an option. Look through every open popup, not the
+  first one.
 
 ```bash
 browser-use <<'PY'
 import time, json
 
-def centre(expr):
-    """Centre {x, y, onscreen} of the element the JS body returns, or None.
-    A zero-size match (the month picker's input) is measured on its first
-    ancestor that has a box."""
-    r = js("(function(){var e=(function(){%s})();"
-           "while(e && e.nodeType===1){var b=e.getBoundingClientRect();"
-           "  if(b.width && b.height) break; e=e.parentElement;}"
-           "if(!e || e.nodeType!==1) return null;"
+def centre(lookup):
+    """{x, y, onscreen} of `var el=<lookup>` or None. The lookup must be
+    an expression that ASSIGNS el — never a `return <element>` — and the
+    rect is measured in the same scope. A zero-size match (the month
+    picker's input) is measured on its first ancestor with a box."""
+    r = js("(function(){var el=%s;"
+           "while(el && el.nodeType===1){var b=el.getBoundingClientRect();"
+           "  if(b.width && b.height) break; el=el.parentElement;}"
+           "if(!el || el.nodeType!==1 || !b) return null;"
            "var x=Math.round(b.x+b.width/2), y=Math.round(b.y+b.height/2);"
-           "return {x:x, y:y, onscreen: x>0 && y>0 && x<innerWidth && y<innerHeight};})()" % expr)
+           "return {x:x, y:y, onscreen: x>0 && y>0 && x<innerWidth && y<innerHeight};})()" % lookup)
     return r if isinstance(r, dict) else None
 
-def click(expr, what, tries=3):
-    """Click the located element; name the control if it never appears.
-    An element drawn outside the viewport is clicked from JS instead."""
+def click(lookup, what, tries=3):
+    """Trusted-click the located control; JS-click it when it is drawn
+    off-viewport. Names the control if it never appears."""
     for _ in range(tries):
-        c = centre(expr)
+        c = centre(lookup)
         if c and c['onscreen']:
             click_at_xy(c['x'], c['y']); time.sleep(2); return True
         if c:
-            js("(function(){var e=(function(){%s})(); if(e) e.click();})()" % expr)
+            js("(function(){var el=%s; el.click();})()" % lookup)
             time.sleep(2); return True
         time.sleep(2)
     print(f'NOT FOUND: {what} — {page_info()}')
     return False
 
-def by_placeholder(ph):
-    return """var ph=%s;
-      return Array.from(document.querySelectorAll('input')).find(x=>x.placeholder===ph)
-          || Array.from(document.querySelectorAll('div,span')).find(
-               x=>x.children.length===0 && (x.textContent||'').trim()===ph);""" % json.dumps(ph)
+def select_by_text(placeholder):
+    """The antd select whose placeholder reads `placeholder`."""
+    return """([...document.querySelectorAll('input')].find(x=>x.placeholder===%s)
+      || [...document.querySelectorAll('div,span')].find(
+           x=>x.children.length===0 && (x.textContent||'').trim()===%s)
+      || {closest:()=>null}).closest('.ant-select')""" % (
+        json.dumps(placeholder), json.dumps(placeholder))
 
 def option(text):
-    """An option in ANY open dropdown or month picker, by exact text. Older,
-    closed listboxes stay in the DOM, so taking the first popup misses."""
-    return """var want=%s;
-      var pops=Array.from(document.querySelectorAll('.ant-select-dropdown:not(.ant-select-dropdown-hidden),'
-        + '.ant-picker-dropdown:not(.ant-picker-dropdown-hidden)'));
-      for(var i=0;i<pops.length;i++){
-        var hit=Array.from(pops[i].querySelectorAll('.ant-select-item-option-content,div,li,span,td')).find(e=>
+    """An option in ANY open dropdown or month picker, by exact text.
+    Older, closed listboxes stay in the DOM, so taking the first popup
+    misses. Click it from JS: virtual-list options sit off-viewport."""
+    return """(()=>{var want=%s;
+      var pops=[...document.querySelectorAll('.ant-select-dropdown:not(.ant-select-dropdown-hidden),'
+        + '.ant-picker-dropdown:not(.ant-picker-dropdown-hidden)')];
+      for(const p of pops){
+        const hit=[...p.querySelectorAll('.ant-select-item-option-content,div,li,span,td')].find(e=>
           e.children.length===0 && (e.textContent||'').trim()===want);
         if(hit) return hit;
       }
-      return null;""" % json.dumps(text)
+      return null;})()""" % json.dumps(text)
+
+def js_click_option(text, what):
+    r = js("(function(){var el=%s; if(!el) return 'nf'; el.click(); return 'ok';})()" % option(text))
+    if r != 'ok':
+        raise SystemExit(f'option not found: {what} — stop')
+    time.sleep(2)
 
 def generate_button(in_modal):
     """The page's own Generate Report button, or the modal's submit."""
-    return """var m=document.querySelector('.ant-modal,[role=dialog]');
-      var bs=Array.from(document.querySelectorAll('button')).filter(
-        x=>/generate report/i.test(x.textContent));
-      return bs.find(x=>%s(m && m.contains(x)));""" % ('' if in_modal else '!')
+    return """[...document.querySelectorAll('button')].filter(
+        x=>/generate report/i.test(x.textContent)).find(x=>
+        %s(document.querySelector('.ant-modal-content')?.contains(x)))""" % (
+        '' if in_modal else '!')
 
 # Reload first — a stale modal is the usual cause of "category not found".
 goto_url("https://fbn.noon.partners/en-{cc}/fbnreports?project=PRJ{project_id}")
 wait_for_load(); time.sleep(5)
 activate_tab(current_tab())   # a background tab drops clicks and never opens a dropdown
 
-click(generate_button(in_modal=False), 'page Generate Report button')
-if not js("return !!document.querySelector('.ant-modal,[role=dialog]')"):
-    js("(function(){var e=(function(){%s})(); if(e) e.click();})()" % generate_button(in_modal=False))
-    time.sleep(2)
-click(by_placeholder('Select a category'), 'category select'); click(option('Finance'), 'Finance')
-click(by_placeholder('Select a report'), 'report select')
-click(option('<Report Name> Report'), 'report')   # labels end in "Report": 'Monthly Storage Charge Report'
-click(by_placeholder('Select month'), 'month picker')
+# Click Generate Report (JS) and poll until the modal has a width.
+for _ in range(6):
+    js("(function(){var el=%s; if(el) el.click();})()" % generate_button(False))
+    time.sleep(3)
+    if js("var m=document.querySelector('.ant-modal-content'); return !!(m && m.getBoundingClientRect().width>0)"):
+        break
+else:
+    raise SystemExit('Generate Report modal never opened — stop')
+
+click(select_by_text('Select a category'), 'category select')
+js_click_option('Finance', 'Finance')
+click(select_by_text('Select a report'), 'report select')
+js_click_option('<Report Name> Report', 'report')   # labels end in "Report": 'Monthly Storage Charge Report'
+click(select_by_text('Select month'), 'month picker')
 # The picker opens on the current year. For a month in an earlier year,
 # click the picker header's previous-year arrow (« ,
 # .ant-picker-header-super-prev-btn) first, then the month cell.
-click(option('<Mon>'), 'month cell')        # 3-letter month, e.g. 'Jun'
+js_click_option('<Mon>', 'month cell')        # 3-letter month, e.g. 'Jun'
 
 val = js("var i=document.querySelector('input[placeholder=\"Select month\"]'); return i ? i.value : '?'")
 assert val == "<YYYY-MM>", f"service month did not take: {val}"
 
-click(generate_button(in_modal=True), "the modal's submit button")
+click(generate_button(True), "the modal's submit button")
 time.sleep(5)
 PY
 ```
@@ -278,22 +318,25 @@ Why this is easy to miss:
 - The service month is selectable in the picker and the report still
   reaches `Complete` for a month with no data. Selectable ≠ published.
 - Retrying does not help: a second generation of an unpublished month
-  returns a byte-identical empty file. Report it as pending. Fee months
-  are reliably published from about the 15th of the following month, so
-  a close run in the first days of a month finds last month's service
-  month empty and the one before it published; emptiness is about the
-  service month, not the generator.
+  returns a byte-identical empty file. Report it as pending. Measured
+  publication rhythm: on 2026-11-03 the 2026-09 tables existed and
+  2026-10 did not; on 2026-12-03 2026-10 existed and 2026-11 did not
+  yet; on 2026-12-21 the 2026-11 reports were `Complete`. So a month's
+  tables can land after the 3rd of the following month; daily close runs
+  in the first days of a month can find last month's service month empty
+  and the one before it published. Emptiness is about the service month,
+  not the generator — judge by the generated table's rows.
 
 RTV Removal has neither column — bucket it by `currency_code` instead.
 The Ad Manager xlsx has no country column at all, so for those the only
 check is that SA's and AE's `Spends` totals **differ**; if they match,
 the second download overwrote the first.
 
-## 4. Reconciliation — the check that proves nothing is missing
+## 4. Reconciliation — a magnitude check, not an identity
 
 ```
 Transaction View  balance_transfer."Others including VAT"  for month M
-  ==  SUM(charged_amount) over the four Finance reports
+  ~=  SUM(charged_amount) over the four Finance reports
         WHERE service_month = M - 1
       x (1 + VAT)
 ```
@@ -305,14 +348,15 @@ Transaction View  balance_transfer."Others including VAT"  for month M
   M's transaction export is service month **M − 1**'s storage. So
   per-SKU storage for analysis month M must be read from the **service
   month M** reports — never from month M's `balance_transfer`.
-- The identity usually closes to the cent. If your sum misses by a
-  report-sized amount, in order of likelihood: (a) a report for that
-  country/month was never generated (§ 2); (b) you compared ex-VAT to
-  incl-VAT; (c) you used the wrong service month. A small residual can
-  remain with all four reports present and checked (one country-month
-  closed exactly while others missed by a few percent at most) — report
-  it as a magnitude check that passed, with the residual, rather than as
-  a missing report.
+- **The two sides are not an exact identity** (measured on real
+  country-months): they can differ, and per-row rounding does not explain
+  it; RTV Removal may not be in the settlement row at all. Do not treat
+  "four-table total = settlement row" as an acceptance criterion or
+  regenerate reports because it misses by a few percent. What it does
+  catch: a report-sized miss means a report for that country/month was
+  never generated (§ 2), or the comparison used ex-VAT against incl-VAT,
+  or the wrong service month. Report the sum, the settlement line and
+  the residual as a magnitude check.
 
 Illustrative shape (round numbers, not live figures):
 

@@ -11,6 +11,11 @@ and shared UI patterns (modals, button clicks). Operation-specific
 skills (`noon-listing`, `noon-fbn`, `noon-exports`, `noon-ads`)
 load this first.
 
+Pages and DOM below were observed live on 2026-12-21 (SA and AE). When
+a page differs, take the controls from the page you are on (see the
+`browser-harness` skill's Core workflow) and use the platform's own
+official help rather than guessing.
+
 ## 1. Login — Auto-fetch OTP When Email Is Bound
 
 Noon uses **email OTP only** (no password). Decide first how the OTP
@@ -26,17 +31,18 @@ doesn't need to be involved.
 
 ### Decision flow
 
-1. Open the login page and look at the email it's about to send OTP to:
+1. Open the login page and look at the account it offers:
    ```bash
    browser-use <<'PY'
    new_tab("https://login.noon.partners/en/")
    wait_for_load()
-   print(page_info())    # find the email on the "We've sent..." screen
-                         # OR the prefilled channelIdentifier
-   PY
+   print(page_info())
    ```
-   Ziniao often auto-fills or remembers a session. The page shows
-   `Log in with OTP sent to <email>`.
+   With a remembered session the page reads **"You're already logged
+   in. Continue with this user"** beside the email. After Continue
+   (or when no user is remembered) noon moves to the OTP step. The
+   login address lives only in this section; other skills and the
+   knowledge files point here.
 
 2. Check whether the task prompt includes a **"## Email System"**
    section (the runner injects it when the store has connected
@@ -46,6 +52,14 @@ doesn't need to be involved.
    - **No email system section**, OR **emails do not match** →
      ask the user (Case B). Mismatched emails mean a different inbox,
      so a code from the bound one would be wrong.
+
+> **The login screen proves nothing about whether the store has a noon
+> account.** The "We've sent you an email / Log in with OTP sent to
+> <email>" screen appears for any address entered. Before hunting for an
+> OTP, check the store record (`platforms.noon` in
+> `stores/<slug>/metadata.json` and the store profile): a store with no
+> noon account receives no code, and the run should say so, not loop on
+> the mailbox.
 
 ### Case A — Auto-fetch OTP via email MCP (preferred)
 
@@ -187,38 +201,48 @@ vibe_seller_write_workspace_file(
 
 ## 2. Page Structure Cheat Sheet
 
-Most post-login URLs require `?project=PRJ{project_id}` (the login
-and welcome pages are the only exceptions). `{project_id}` is the
-numeric project identifier. The store identifier in path segments
-like `STR{project_id}-N{CC}` reuses the same numeric value with
-`STR` prefix and country suffix. Direct URL navigation works for
-most pages; sidebar only for Support/Help.
+Pass `?project=PRJ{project_id}` on every portal URL. A link without it
+redirects to the same URL with the session's project added, so an
+omitted param is not an error; still write it explicitly. The welcome
+page's own links may omit it too. `{project_id}` is the numeric project
+identifier; the store identifier in a path segment like
+`STR{project_id}-N{CC}` reuses the same number with `STR` and the
+country suffix.
 
-> ⚠️ Two different country mechanisms — do not assume one from the
-> other. Portals whose path carries `/en-{cc}/` (Ad Manager, FBN) are
-> country-scoped **by URL**: navigate and you are in that country.
-> Portals whose path is only `/en/` (**My Catalog, Imports, Exports,
-> Sales, Transaction View, Vantage**) are scoped by a **sidebar store
-> switcher** that persists across sessions — the URL is identical for
-> every country, so a page can silently show a different market than the
-> one you were just working in.
+> ⚠️ **Country is set by more than one mechanism — do not assume one from
+> the other.**
 >
-> **Read the flag before trusting any `/en/` page**, and say which
-> country the data is from when you report it:
-> ```bash
-> browser-use <<'PY'
-> print(js("""var f=document.querySelector('.ns-side-nav__store-flag');
->   return f ? getComputedStyle(f).backgroundImage : 'no switcher';"""))
-> # → url("…/images/flags/<cc>.svg")
-> PY
-> ```
-> To switch, click the `.ns-store-list__item` whose `[class*=item-flag]`
-> background-image ends in the target `<cc>.svg` — the entries can share
-> an identical store name across countries, so match on the flag, never
-> on the label.
->
-> Nothing in the URL, the page title or the project id reveals a
-> mismatch — only the flag does.
+> - **Path-scoped** (`/en-{cc}/`): FBN. Ad Manager also takes an
+>   `en-{cc}` segment, but loading `/en-ae/home?...` redirects to
+>   `/home?...` with the segment dropped while the page's country flag
+>   stays on AE. The `advertiserCode` the page adds is the same for
+>   every country. **Read the flag before quoting any figure:**
+>   `[class*=CountrySwitcher_flagImage]` → `…/flags/<cc>-icon.svg`.
+> - **Sidebar store switcher** (`/en/` portals: My Catalog, Imports,
+>   Exports, Sales): the URL is identical for every country, so a page
+>   can silently show another market. Read the flag before trusting
+>   any data:
+>   ```bash
+>   browser-use <<'PY'
+>   print(js("""var f=document.querySelector('.ns-side-nav__store-flag');
+>     return f ? getComputedStyle(f).backgroundImage : 'no switcher';"""))
+>   # → url("…/images/flags/<cc>.svg")
+>   PY
+>   ```
+>   To switch, **JS-click** the `.ns-store-list__item` (it is a
+>   `<button>`) whose `[class*=item-flag]` background-image ends in the
+>   target `<cc>.svg` — entries share store names across countries, so
+>   match on the flag, never on the label — then **poll the flag** (the
+>   SPA redraws within a few seconds). A coordinate click on the list
+>   item can miss (observed 2026-12-14).
+> - **Payments (Transaction View / Statements):** the header country
+>   switcher is `[class*=CountrySwitcher_flagCircle] img` (src
+>   `…/flags/<cc>.svg`), not `.ns-side-nav__store-flag`. The URL param
+>   `country_code=<cc>` sets it (observed 2026-12-21).
+> - **Vantage:** its landing page asks *Select Your Country of Operation*
+>   (UAE / KSA / EGY) and *Select Your Account* — its own pickers, not
+>   the sidebar switcher.
+> - **Store Dashboard:** the country is the `-N{CC}` path suffix.
 
 | Page | URL |
 |------|-----|
@@ -234,31 +258,37 @@ most pages; sidebar only for Support/Help.
 | FBN Fees & Disputes | `fbn.noon.partners/en-{cc}/fees` |
 | FBN Reports | `fbn.noon.partners/en-{cc}/fbnreports` |
 | Sales | `reports.noon.partners/en/sales/` |
-| Transaction View | `noon-payments.noon.partners/en/transaction-view` |
+| Transaction View | `noon-payments.noon.partners/en/transaction-view/` |
+| Statements | `noon-payments.noon.partners/en/statements/` |
+| Statement of Account | `noon-payments.noon.partners/en/statement-of-account/` |
+| Invoices & Credit Notes | `finance.noon.partners/en/invoices-and-creditnotes` |
+| Legacy Exports | `noon-payments.noon.partners/en/exports/` |
 | Ad Manager | `admanager.noon.partners/en-{cc}/home?mpCode=noon` |
 | Campaign Detail | `admanager.noon.partners/en-{cc}/campaign/details/{id}?mpCode=noon` |
 | Create Campaign | `admanager.noon.partners/en-{cc}/campaign/start?mpCode=noon` |
 | Vantage | `vantage.noon.partners/en/` |
 
-> FBN's inbound pages (My ASN & Storage, Create ASN) live on their own host,
-> `fbn-inbound.noon.partners`; the old `fbn.noon.partners/en-{cc}/asn` path
-> no longer loads. The rest of FBN (inventory, returns, fees, reports) stays
-> on `fbn.noon.partners`.
+> FBN's inbound pages (My ASN & Storage, Create ASN) live on their own
+> host, `fbn-inbound.noon.partners`; the old `fbn.noon.partners/en-{cc}/asn`
+> path now redirects to the `fbn-inbound` overview (observed 2026-12-21).
+> The rest of FBN (inventory, returns, fees, reports) stays on
+> `fbn.noon.partners`.
 
 ## 3. My Catalog (read access)
 
 > **Find SKUs with `scripts/bh_noon_catalog.py`**: `NOON_PROJECT=PRJ…
 > NOON_COUNTRY=SA QUERY=<sku-prefix>` switches the sidebar store by its
 > flag, proves it, walks the catalogue pages and returns each matching
-> row's `psku` / `noon_sku` / `code` / detail `url`. The search box did
-> not filter at all in live runs, so the helper never uses it.
+> row's `psku` / `noon_sku` / `code` / detail `url`. The search box does
+> not filter, so the helper never uses it.
 
 **URL**: `https://noon-catalog.noon.partners/en/catalog?project=PRJ{project_id}`
 
-Tabs: `noon` (default), `supermall`, `global`. The list toolbar carries
-**Live Status / Offer Issues / Stock** filters, **Saved Views**, a **Sort
-by** control and an **Export** button — the URL params below remain the
-exact, resumable way to enumerate.
+The URL accepts `tab=noon`; a noon/supermall/global sub-tab row was not
+present on the live page (2026-12-21). The list toolbar carries **Live
+Status / Offer Issues / Stock** filters, **All Filters**, **Saved
+Views**, **Sort by** and an **Export** button — the URL params below
+remain the exact, resumable way to enumerate.
 
 Each row has:
 - Product title + Brand
@@ -266,12 +296,18 @@ Each row has:
 - Price, Sale/Promo badge
 - Estimated Fees (FBN + FBP separately)
 - Active Net Stock (FBN + FBP, links to inventory)
-- Performance (Views, Units Sold, Sales)
+- Performance (Views, Units Sold, Sales GMV) — a **rolling 7-day**
+  window (observed 2026-12-14)
 - Seller Status toggle
 - Live Status + "View Issues" link
 
 Click the product title anchor to open the edit page (see
 `noon-listing` skill).
+
+> **A `-` in a Price / Stock / Performance cell is "not rendered", not
+> "no price / no stock"** (observed 2026-12-14: only one variant of a
+> family rendered its price; the same family was all `-` on AE). Read
+> the price/stock on the Offer tab or from the row that does render.
 
 ### `wait_for_load()` is not enough — poll until the rows render
 
@@ -303,8 +339,8 @@ PY
 ```
 
 Pick the marker per page: `PSKU` on My Catalog, `Barcode` on the Offer
-tab, `Total`/`items` for a count. A single fixed `time.sleep(n)` is a
-guess; the marker is evidence.
+tab, `Showing` or a count for a listing. A single fixed
+`time.sleep(n)` is a guess; the marker is evidence.
 
 ### Enumerate a subset via URL params, not the search box
 
@@ -318,13 +354,14 @@ search box entirely:
 
 | Param | Values | Notes |
 |---|---|---|
-| `tab` | `noon` / `supermall` / `global` | marketplace, not country |
+| `tab` | `noon` (others were not offered on the live page) | marketplace, not country |
 | `live_status` | `false` / `true` | `false` = Not Live only |
-| `page` | 1-based | 20 rows/page; the header reads `N items`, so pages = ⌈N/20⌉ |
+| `page` | 1-based | 20 rows/page |
 
-Read `N items` first, then walk `page=1…⌈N/20⌉`. **Anchor `href`s carry
-the `code=` param you need** for each row's detail page — collect
-`(PSKU, href)` while you page rather than reconstructing URLs later.
+The footer reads **`Showing 1 to 20 of N entries`**, so pages =
+⌈N/20⌉; read N there. **Anchor `href`s carry the `code=` param you
+need** for each row's detail page — collect `(PSKU, href)` while you
+page rather than reconstructing URLs later.
 
 > **One page per `browser-use` invocation.** The store wrapper kills any
 > single invocation at **120 s** and counts it as a wedge strike (see
@@ -333,15 +370,12 @@ the `code=` param you need** for each row's detail page — collect
 > gets read as a broken browser. Loop pages in the **shell**, one
 > invocation each, appending to a file.
 
-> **Do not decide "Not Live" by reading a per-row badge after a search.**
-> The `Search for SKU here…` box is a *substring* filter whose result set
-> is easy to misread: it silently keeps the previous term when refilled
-> (`fill_input` appends — clear via the ✕ first), a partial term matches
-> a different family than you intended, and a row whose badge is
-> off-screen reads as absent. Deciding a set is "all Live" from that view
-> and skipping it produces a **silent under-fill** — the failure looks
-> like success. Take the set from `live_status=false` and treat that as
-> authoritative; use the search box only to jump to one known SKU.
+> **The `Search for SKU here...` box did not filter** (typed a PSKU
+> prefix + Enter, the list still showed all 69 entries — observed
+> 2026-12-21). Do not use it to decide a SKU is listed or not; enumerate
+> by URL (`live_status=false` + `page=N`) or use `bh_noon_catalog.py`.
+> A row's badge can also sit off-screen; take the set from the URL
+> state, not from what one screen shows.
 
 For ad-tuning audits, this catalog read is the prerequisite step
 that establishes "what the SKU actually is" before reading any
@@ -357,18 +391,10 @@ When leaving a page with unsaved changes:
 
 Click **Save Changes** unless you mean to revert.
 
-### Penalty Warning (ASN)
-
-Before reserving FBN quota — see `noon-fbn` skill. Click **Cancel**
-to exit without commitment.
-
 ### Tour Modal
 
-First-time visits show tours. Dismiss with "Skip for now".
-
-### Hotjar Survey
-
-NPS survey at bottom-right. Dismiss with `aria-label="Hide survey"`.
+First-time visits and `Start Tour` buttons (payments pages) can open a
+guided tour. Dismiss it ("Skip", close).
 
 ### Passkey Prompt (After Login)
 
@@ -384,8 +410,9 @@ user's details.
 
 ### JS Click for Off-Screen Buttons
 
-Listing wizard "Next" buttons are often outside viewport. Enumerate
-the buttons first (a JS click works even off-screen — no scroll needed):
+Listing wizard "Next"/"Create" buttons are often outside viewport.
+Enumerate the buttons first (a JS click works even off-screen — no
+scroll needed):
 ```bash
 browser-use <<'PY'
 # list every button with its index, label, and disabled state
@@ -401,20 +428,20 @@ js("document.querySelectorAll('button')[0].click()")
 PY
 ```
 
-### Iframe Sidebar Clicks
+### Ant-Design selects and the left sidebar
 
-Toolbar iframe is cross-origin; read the parent category button's
-bounding box, then click below it at an estimated offset:
-```bash
-browser-use <<'PY'
-# expand the category, then read its bounding box
-js("document.querySelector('<category-css>').click()")
-box = js("var r=document.querySelector('<category-css>').getBoundingClientRect(); return {x:r.x, y:r.y, width:r.width, height:r.height};")
-print(box)
-# Sub-items are ~24-30px tall below, indented ~35px from left
-click_at_xy(box['x'] + 35, box['y'] + 50)   # first sub-item
-PY
-```
+- An antd select opens on a **trusted click** (`click_at_xy` on its box);
+  a JS `.click()` on the select did not open it (observed 2026-12-21).
+  Once open, pick an option by its exact text and JS-click it (options
+  render as a virtual list, sometimes off-viewport).
+- The left navigation (`.ns-side-nav`) is part of the page DOM, not the
+  cross-origin `toolbar.noon.partners` iframe. Items are
+  `.ns-side-nav__item` with a `.ns-side-nav__item-label`; many carry an
+  anchor `.ns-side-nav__item-link` whose `href` is the real path (the
+  payments sidebar's empty anchors are why `/soa` etc. 404 — read the
+  `href`, or use the table in § 2). Prefer a direct URL; the
+  `toolbar.noon.partners` iframe is a top overlay (on Ad Manager see
+  `noon-ads` § 1).
 
 ## 6. Tips (general)
 
@@ -422,9 +449,10 @@ PY
 - **Login OTP — prefer email MCP over asking the user.** If the
   store has a bound email account matching the Noon login email,
   fetch the OTP yourself (Case A). Only ask when no binding applies.
-- **Project ID is required** in the URL: `?project=PRJ{project_id}`.
-- **Country switching varies by page** — the two mechanisms and the
-  read-the-flag rule are § 2's callout.
+- **Project ID**: write `?project=PRJ{project_id}`; a missing one is
+  filled in by redirect.
+- **Country switching varies by page** — § 2's callout lists the
+  mechanism and what to read on each.
 - **Save changes before navigating** — § 4's warning-modal rule.
 - **`fill_input(sel, text)` vs `type_text(text)`.** `fill_input`
   targets an element by CSS selector and sets its value; `type_text`
@@ -434,7 +462,7 @@ PY
   non-Latin text (Arabic), where `fill_input`'s per-character key
   events cannot map the glyphs and `type_text` is the working call
   (see `noon-listing` click-wizard § 3).
-- **`AskUserQuestion` needs 2+ options** — § 2.1's handoff shows the
+- **`AskUserQuestion` needs 2+ options** — § 1's handoff shows the
   shape.
 - **Captures → your task directory (CWD).** Per-run live data stays in the task
   directory, never under `knowledge/`.

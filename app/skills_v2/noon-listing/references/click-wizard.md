@@ -6,23 +6,33 @@ this path needs a trusted `click_at_xy`; a JS `.click()` does not open
 them. If a required dropdown will not open with § 3's technique, switch to
 the NIS import.
 
+The create wizard was re-observed live on 2026-12-21: it is now three
+steps, **1 Product Identity → 2 Product Content → 3 Offer Details** (the
+older Category → Brand → Identity wizard is gone). Steps 2 and 3 were
+not walked in that read-only check — read their labels on the page. The
+Offer/Content tab techniques were verified on the edit page.
+
 ## Contents
 
 1. The minimal path to a live listing
-2. Wizard steps (Category → Brand → Identity)
+2. Wizard steps (Product Identity → Product Content → Offer Details)
 3. Techniques: category tree, virtual-list selects, Arabic text, content URL, image upload, saving
 
 ## 1. The minimal path to a live listing
 
 Do these, in order, and then stop:
 
-1. Wizard create (Category → Brand → Identity), `fill_input` the SKU.
+1. Wizard create (`/en/catalog/create`), step 1 **Product Identity**:
+   English Title, Arabic Title, Partner SKU, Brand, Product Images,
+   Product Category → **Create & Continue**. Steps 2 Product Content and
+   3 Offer Details follow on the same page.
 2. **Offer tab**: `fill_input` the Base Price, set **Warranty = No
    Warranty**, **Save Changes**, confirm **Submit**.
-3. **Content** on `/d?code=…&tab=content`: Product Title (English with
-   `fill_input`, Arabic with `type_text` — § 3) and **Gender**, then Save
-   Changes → Submit. Content goes to async QC; the status counters lag by
-   minutes, so do not re-fill because they still show issues.
+3. **Content** on the detail page with `&tab=content`: click **Basic
+   Content**, then Product Title (English with `fill_input`, Arabic with
+   `type_text` — § 3) and **Gender**, then Save Changes → Submit.
+   Content goes to async QC; the status counters lag by minutes, so do
+   not re-fill because they still show issues.
 4. **Image** (at least one): upload the seller's real product photo
    (§ 3). noon's async image validation rejects placeholders, and the
    listing never goes live without an image.
@@ -96,63 +106,47 @@ not for these React fields.) Confirm a save by reloading and
 re-reading the value; a green toast is not proof, and the hidden
 `pricing-errors.undefined` string in the DOM is not a real error.
 
-### Step 1 — Category
+### Step 1 — Product Identity (live 2026-12-21)
 
-A hierarchical tree (e.g. Electronics > Accessories > Cables). Drill to a
-leaf; it shows a "Selected" badge (see § 3 for the scrolling list). The
-**Next** button often sits off-screen bottom-right; a JS click works on it
-even there:
+Fields on the first step (all on one page):
 
-```bash
-browser-use <<'PY'
-js("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Next')?.click()")
-PY
-```
+| Field | Label | Notes |
+|---|---|---|
+| English Title | `English Title` * | placeholder `e.g. White Ceramic Coffee Mug` |
+| Arabic Title | `Arabic Title` * | `type_text` (Arabic) |
+| Partner SKU | `Partner SKU` * | input `name="psku"`, placeholder `Enter Partner SKU`; **Generate** button fills one (`PSKU_{project}_{digits}_X`) |
+| Brand | `Brand` * | `Select brand` — type to search, pick the option; or tick "This product does not have a brand name" |
+| Product Images | `Product Images` * | "Upload a minimum of 1 clear, high-quality image, maximum 9 images" → **Add Images** (file input) |
+| Product Category | `Product Category` * | the category picker / **Generate Product Category** |
 
-### Step 2 — Brand
+Actions: **Back**, **Create & Continue**; a **Generate with AI** panel
+("Auto-create title, description, bullets & category…", **Try Now!**)
+sits above — use it only when the task allows AI-generated copy. The
+old separate Category → Brand → Identity screens are gone; the category
+is picked inline on this step.
 
-```bash
-browser-use <<'PY'
-fill_input("input[placeholder*='Brand']", "<brand-name>")
-wait_for_load()
-js("Array.from(document.querySelectorAll('.ant-select-item-option')).find(o=>/<brand-name>/i.test(o.textContent))?.click()")
-js("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Next')?.click()")
-PY
-```
+### Steps 2–3 — Product Content, Offer Details
 
-The checkbox "This product does not have a brand name" covers unbranded
-products.
-
-### Step 3 — Identity
-
-Enter the partner SKU, or click "Generate Partner SKU" (which fills
-`PSKU_{project}_{digits}_X`). The SKU box has no stable `name=`, so target
-the visible text input, then click **Create** (the final step, not Next):
-
-```bash
-browser-use <<'PY'
-fill_input("input[type=text]", "WIDGET-006")
-js("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Create')?.click()")
-PY
-```
-
-Success redirects to
-`/en/catalog/{noon_sku}/p?code={code}&project=PRJ{project_id}` with a
-freshly minted noon SKU.
+`Create & Continue` moves to step 2 (Product Content) and then step 3
+(Offer Details). Read the labels on each step; the content/offer fields
+are the same ones the Content and Offer tabs edit (see `noon-listing`
+§ 3).
 
 ## 3. Techniques
 
-- **Category tree.** Clicking a top category shows its product types as a
-  scrollable list, and the leaf you want is usually below the fold.
+- **Category tree / picker.** A hierarchical tree (e.g. Electronics >
+  Accessories > Cables). Clicking a top category shows its product types
+  as a scrollable list, and the leaf you want is usually below the fold.
   `scrollIntoView({block:'center'})` the leaf's text, re-read its rect,
   then `click_at_xy`. A product type can expand into sub-types, each with
-  a **Select** button; clicking it enables Next.
+  a **Select** button.
 
 - **Ant-Design selects are virtual lists.** The option you want often
   renders below the clipped dropdown panel, and a click at its reported
   rect lands outside the panel and closes it unselected. Grow the
-  viewport, open the select, scroll the list holder, and click only an
-  option that is inside the panel (Warranty, Gender, any long select):
+  viewport, open the select with `click_at_xy`, scroll the list holder,
+  and click only an option that is inside the panel (Warranty, Gender,
+  any long select):
 
   ```bash
   browser-use <<'PY'
@@ -180,7 +174,8 @@ freshly minted noon SKU.
   `/p` page does not switch to editable fields. Navigate within the tab
   (`js("location.href='…'")`) rather than calling `new_tab` repeatedly:
   piled-up tabs make the next wrapper invocation attach to whichever tab
-  is active.
+  is active. On the page, click **Basic Content** — the form renders
+  then.
 
 - **Image upload.** The file input is hidden; set it, fire `change`, then
   confirm the "Review Images" modal. The photo must be in

@@ -10,7 +10,8 @@ Load the `noon-shared` skill with the Skill tool first; it covers login,
 page structure and common modals.
 
 ASN (Advance Shipping Notice) creation, inventory management, barcode
-printing and per-SKU fee reports for noon's fulfilment service.
+printing and per-SKU fee reports for noon's fulfilment service. Pages
+below were observed live on 2026-12-21 (SA).
 
 ## Done when
 
@@ -26,9 +27,10 @@ printing and per-SKU fee reports for noon's fulfilment service.
   classified any empty ones. An empty monthly-storage file means the
   month is not published yet — report it as pending, not as a figure
   (§ 1's empty-file note owns the don't-regenerate part).
-- **Reconciliation:** `references/fee-reports.md` § 4 closes — the four
-  reports for service month M−1 × (1 + VAT) equal month M's Transaction
-  View `balance_transfer`.
+- **Reconciliation:** `references/fee-reports.md` § 4 is run and the
+  residual reported (a magnitude check — the four reports × (1 + VAT)
+  against month M's Transaction View `balance_transfer`; it is not an
+  exact identity).
 
 ## 1. Overview
 
@@ -36,9 +38,11 @@ printing and per-SKU fee reports for noon's fulfilment service.
 
 FBN's inbound pages (My ASN & Storage, Create ASN) live on their own
 host, `fbn-inbound.noon.partners`; the rest of FBN (inventory,
-returns, fees, reports) stays on `fbn.noon.partners`. Top section
-shows **Inbound performance tier** with the 90-day delivery score,
-and the page carries **Print barcodes** and **Create ASN** buttons.
+returns, fees, reports) stays on `fbn.noon.partners` (the old
+`fbn.noon.partners/en-{cc}/asn` path redirects to the inbound host).
+Top section shows **Inbound performance tier** (e.g. Silver, "Based on
+seller IPS", over the last 90 days), and the page carries **Print
+barcodes** and **Create ASN** buttons.
 
 ## 2. Tabs on My ASN & Storage
 
@@ -48,11 +52,10 @@ and the page carries **Print barcodes** and **Create ASN** buttons.
 | Storage | Warehouse storage summary |
 | Requests | Special requests |
 | Product dimensions | SKU dimension overrides |
-| Manifestation | Per-unit serial / manifestation records |
 
-## 3. ASN Status Values (verified)
+## 3. ASN Status Values
 
-From the Status filter dropdown on the Shipments tab:
+From the Status filter dropdown on the Shipments tab (2026-12-21):
 
 | Status | Meaning |
 |--------|---------|
@@ -60,18 +63,24 @@ From the Status filter dropdown on the Shipments tab:
 | Cancelled | ASN cancelled |
 | Pending | Awaiting noon review |
 | Sealed | Sealed for shipment |
-| Scheduled | Delivery scheduled |
-| Handed Over | Handed to courier/noon |
+| Scheduled | Delivery window booked |
+| Handed over | Handed to courier/noon |
 | Receiving | Being received at warehouse |
-| Putaway In Progress | Being stocked |
-| GRN Completed | Goods Receipt Note completed (fully stocked) |
+| Putaway in progress | Being stocked |
+| GRN completed | Goods Receipt Note completed (fully stocked) |
+| Expired | Window expired |
+| Pending slot approval | Sealed with a slot request awaiting noon's approval |
+
+A shipment is really booked only when its status is `Scheduled` **and**
+it shows a date and slot — `Pending slot approval` holds a request, not
+a booking.
 
 ## 4. Filters
 
-- Search by ASN #
 - Status dropdown
-- Shipment-type chips: `All shipments` / `Auto-generated` /
-  `Drop-off` / `Pickup`
+- Shipment-type chips: `All shipments` / `Auto-generated` (2026-12-21)
+
+The grid columns: `ASN # · FROM · TO · CREATED AT · SCHEDULED AT · GRN AT · REQUESTS · STATUS`, paginated at the bottom.
 
 ## 5. Create ASN — Full Flow
 
@@ -82,30 +91,36 @@ Button entry points:
 - "Create ASN" button on My ASN & Storage
 - "Add FBN Stock" button on product edit page (the `noon-listing` skill § 3.3)
 
-A **4-step wizard** (stepper at the top):
-**1 Logistics Mode → 2 Select SKUs → 3 Review ASN Creation →
-4 Seal & Schedule**.
+A **3-step wizard** (stepper at the top):
+**1 Select SKUs → 2 Review ASN Creation → 3 Seal & Schedule**.
 
-### Step 1 — Logistics Mode
+### Step 1 — Select SKUs
 
-Two options:
-1. **Self Delivery** — you or your logistics partner deliver
-   directly to the assigned FBN warehouse ("Existing flow", no
-   pickup fee, supports all storage types)
-2. **noon Pickup Service** — noon Logistics collects from your
-   warehouse and delivers to FBN (door-to-door, pickup scheduling;
-   noon checks warehouse serviceability first; some size
-   classifications / storage types are not eligible)
+The page asks **"How do you want to add SKUs?"** with two choices:
 
-### Step 2 — Select SKUs
+1. **Select in the UI** — Search your catalog and pick SKUs.
+2. **Upload an Excel** — bulk-import many SKUs and quantities from a
+   spreadsheet.
 
-Choose SKUs from your catalog or upload a CSV; set quantities per
-SKU. Continue advances to Review, then Seal & Schedule.
+Pick one → **Continue** (`?step=skus`). With Select in the UI the SKU
+list shows `IMAGE / PRODUCT NAME · QUANTITY · VOLUME · SIZE
+CLASSIFICATION · STORAGE TYPE`, with `Use Excel instead`, `Selected only
+(N)`, `Add dimensions`, `Back`, `Continue`.
+
+<details>
+<summary>Older wizard layout (not seen 2026-12-21)</summary>
+
+Earlier builds started with a **Logistics Mode** step (Self Delivery vs
+noon Pickup Service) and had four steps. The 2026-12-21 build has three
+and no Logistics Mode step; if a page shows it, pick Self Delivery (no
+pickup fee, supports all storage types) or noon Pickup Service
+(door-to-door pickup, some size classes not eligible).
+</details>
 
 ### Quota commitment — read before Agree
 
-On the way to sealing, noon asks you to acknowledge a **penalty
-warning** (delivery commitment; sellers who deliver as committed are not
+On the way to sealing, noon asks you to acknowledge a **penalty /
+delivery-commitment warning** (sellers who deliver as committed are not
 affected). **Agree & Proceed reserves inbound quota** against the
 store's allocation, and a missed commitment can be penalised, so continue
 only when the user intends to ship this shipment. To explore without
@@ -127,15 +142,24 @@ PY
 - Shipping details (warehouse destination, carrier)
 - Box & pallet details
 - Appointment scheduling
-- Review & submit → generates ASN # (format: `ASN-B-{digits}N` or similar)
+- Review & submit → generates ASN # — observed format `A{8 digits}PN`
+  (e.g. `A00000000PN`)
+
+After sealing, re-read the ASN's status: the seal can land a few minutes
+after the click (do not cancel or re-seal on a slow read — read the
+status again). A `Pending slot approval` ASN is sealed with a slot
+request waiting on noon approval; only `Scheduled` with a date and slot
+is a booked window.
 
 ## 6. My Inventory Export
 
 **URL**: `https://fbn.noon.partners/en-{cc}/inventory?project=PRJ{project_id}`
 
-Summary cards: Total Stock, Saleable Stock (count + %), Non-Saleable.
+Summary cards: Total Stock, Saleable Stock, Non-Saleable Stock.
 
-Tabs: All Warehouses, Saleable, Non-Saleable.
+Tabs: All Warehouses, Saleable, Non-Saleable. The table columns start
+`Product · Dimensions · SKU · Pbarcode · Warehouse`, with an **Export**
+button and a `Last Updated` stamp above.
 
 Export button triggers direct CSV download (no modal).
 
@@ -155,7 +179,7 @@ the page; don't hardcode.
 
 ## 7. Print Barcodes
 
-The My ASN & Storage page has a **Print Barcodes** button at the top
+The My ASN & Storage page has a **Print barcodes** button at the top
 to generate printable barcodes for FBN shipments.
 
 ## 8. FBN Reports — per-SKU storage & RTV removal fees
@@ -165,7 +189,7 @@ to generate printable barcodes for FBN shipments.
 The Transaction View export gives the month's FBN storage as **one
 lumped `balance_transfer` row with no SKU attribution**. This page is
 where the per-SKU breakdown lives — four Finance reports that together
-reconcile exactly to that settlement:
+reconcile to that settlement (as a magnitude check):
 
 | Report | Key | Gives you |
 |---|---|---|
@@ -174,11 +198,15 @@ reconcile exactly to that settlement:
 | Non Saleable Storage Charge | `sku` | per-SKU non-saleable ageing storage fee |
 | RTV Removal Charge | `barcode` | per-barcode removal/return fee + `shipped_qty` |
 
-The report list on the page also carries other report types beside
-these four — **RTV Report - Shipments / RTV Report - Requests**
-(the 退仓 record sources) and **FBN Received Report /
-FBN Inventory Detail Report** — each row with its parameters
-(Country, date window) and a per-row **Download**.
+The list columns are `Report Name · Report Code · Created by ·
+Parameters · Status · Nr. of Rows · Actions`. The page's **Generate
+Report** picker has four categories — **Finance**, **Inbound**,
+**Inventory**, **Returns** (the report labels are in
+`references/fee-reports.md` § 1) — and the list also carries other
+report types beside the four Finance ones (e.g. RTV Report - Shipments
+/ Requests, FBN Received Report, FBN Inventory Detail Report), each row
+with its parameters (Country, service month or date window) and a
+per-row **Download**.
 
 Four things that will bite you — headlines only, the detail is the
 reference's:
@@ -200,9 +228,9 @@ reconciliation formula and the join keys.
 
 - **"Agree & Proceed" on an ASN commits inbound quota** — only when the
   user intends to ship.
-- **A country can be missing a fee report entirely** — reconcile (the
-  reference § 4) and generate what is missing rather than assuming
-  rounding.
+- **A country can be missing a fee report entirely** — run the
+  reconciliation (the reference § 4) and generate what is missing rather
+  than assuming rounding.
 
 ## See also
 
