@@ -63,13 +63,19 @@ dates to ISO `YYYY-MM-DD` (the `arp` date cell is a localized sentence).
 ## Ratings are read, never inferred
 
 - Each file's `rating` and `rating_count` come from that product's own
-  rating widget on the page you opened this run — not from a sibling
-  variant, another country, a previous run, or a file found elsewhere on
-  disk. Whether noon shares ratings across variants or countries changes
-  over time, so copying one across silently ships a wrong number. On
-  amazon.ae / .sa / MX the classic rating hooks are gone — read the
-  product's own AUI block (or `/dp/` where the reviews page carries no
-  summary); a page-wide aria-label scan reads a recommendation card.
+  rating widget on the page you opened this run — on Amazon, not from a
+  sibling variant, another country, a previous run, or a file found
+  elsewhere on disk. **On noon they are global per product id**: the
+  same product shows the same rating, rating count and review bodies on
+  `uae-en`, `egypt-en` and `saudi-en` (live-checked 2026-12-21; a
+  variant id has no pool of its own — read the parent). One noon read
+  of a product can therefore fill every country's file for that id
+  (each file keeps its own country's `seller_sku` from that country's
+  catalogue), which halves the request count under noon's egress rate
+  limit. On amazon.ae / .sa / MX the classic rating hooks
+  are gone — read the product's own AUI block (or `/dp/` where the
+  reviews page carries no summary); a page-wide aria-label scan reads a
+  recommendation card.
 - **A page you couldn't read is a gap, not a zero.** Write no file for it
   and leave it out of `collected` — a blank `rating: 0` file looks
   exactly like a genuine zero and overwrites a real rating downstream

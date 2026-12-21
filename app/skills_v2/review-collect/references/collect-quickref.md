@@ -389,6 +389,15 @@ Noon's storefront page behaviour, from live collections 2026-12-12..21:
 8. Write the file with that variant's `seller_sku` from Step 1. Load the
    `noon-shared` skill if the page structure is unfamiliar.
 
+**Ratings are global per product id.** The same product id answers the
+same rating, rating count and review bodies on `uae-en`, `egypt-en` and
+`saudi-en` (live-checked 2026-12-21 — the ratings API and the PDP agree;
+a variant id has no pool of its own, read the parent). Read it once and
+fill every country's file for that id (each file keeps its own country's
+`seller_sku`). The SA locale can answer Access Denied in the browser from
+another country's egress while the ratings API on that origin still
+answers 200 with the same numbers.
+
 ## Step 3 — parallelise
 
 To collect several products at once, run subagents that each drive the
