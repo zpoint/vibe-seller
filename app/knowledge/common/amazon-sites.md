@@ -109,6 +109,23 @@ and a `fulfilledBy=FulfilledByMerchant` load reset to `fulfilledBy=all`;
 the Fulfilled by choice lives in the page's own control (a `kat-option`,
 closed until opened).
 
+**Manage Products row controls** (seen on one marketplace, 2026-12-21):
+on `/amazonsell/manage-products` a row's `Fix` button and a
+`button[aria-label="Actions dropdown"]` sit at the far right. On a
+1920-px-wide window the Actions button was past the right edge
+(x≈1972) and a click there did nothing; after widening the page
+viewport (`Emulation.setDeviceMetricsOverride` to 2400×1300) the
+button sat at x≈2000 and clicking it opened the Actions menu. The menu
+is a list of plain SPAN items in the page DOM: Edit, Edit images, Copy,
+Add condition, Switch to FBM, Send inventory, Create removal, Create
+MCF order, Print labels, Close, Delete, Detach from family, Create ad,
+Edit shipping (an FBA listing offers Switch to FBM). A click on the
+Edit item's rectangle in the next browser call — one that did not
+bring the tab to the front again — changed nothing: no navigation, no
+new tab, the page text unchanged. Open the menu, read the item and
+click it with the tab in front in the same call, then confirm the text
+changed.
+
 ## How to Determine the Correct URL
 
 Given a store with `countries: [SA]`, the seller center base URL is

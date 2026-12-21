@@ -47,6 +47,7 @@ class TestAnswerWhenEvidenceAnswers:
     def test_answer_now_with_confidence_and_the_one_remaining_check(self):
         text = self._flat(DESIGN_SYSTEM_PROMPT)
         assert 'When the evidence answers the user' in text
+        assert 'what it rests on (which source confirmed it)' in text
         assert 'how confident you are' in text
         assert 'one check that would settle' in text
         assert 'who can do it' in text

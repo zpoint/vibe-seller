@@ -20,8 +20,11 @@ No store names, ASINs or order ids are pinned here — only page paths.
 """
 
 from pathlib import Path
+import re
 
 import pytest
+
+from app.mcp_tool_schemas import TOOLS
 
 pytestmark = pytest.mark.unit
 
@@ -72,3 +75,54 @@ def test_sites_knowledge_no_longer_claims_every_path_loads_directly():
     text = _read(AMAZON_SITES)
     assert 'These paths render under BOTH UI generations' not in text
     assert 'Most of these paths render under BOTH UI generations' in text
+
+
+def test_sites_knowledge_records_the_manage_products_actions_menu():
+    text = _read(AMAZON_SITES)
+    for phrase in (
+        'button[aria-label="Actions dropdown"]',
+        'x≈1972',
+        '2400×1300',
+        'Switch to FBM',
+        'Edit shipping',
+        'bring the tab to the front again',
+        'no navigation, no new tab',
+    ):
+        assert phrase in text, f'amazon-sites.md must record {phrase!r}'
+
+
+def test_listing_skill_description_triggers_on_fulfillment_channel():
+    """The skill that carries fulfillment-channel.md must advertise it.
+
+    The reference exists inside `amazon-listing`; a diagnosis task only
+    finds it when the skill description mentions fulfillment channel /
+    offer state, and the description stays within the 1024-char schema
+    limit.
+    """
+    text = (_APP / 'skills_v2' / 'amazon-listing' / 'SKILL.md').read_text(
+        encoding='utf-8'
+    )
+    desc = re.search(r'^description: "(.*)"$', text, re.M).group(1)
+    assert len(desc) <= 1024
+    for phrase in (
+        'fulfillment channel and offer state',
+        'FBA vs seller-fulfilled',
+        'why an order arrives seller-fulfilled',
+        'diagnose a listing',
+    ):
+        assert phrase in desc, f'skill description must mention {phrase!r}'
+
+
+def test_set_task_result_description_says_record_once_evidence_answers():
+    tool = next(t for t in TOOLS if t['name'] == 'vibe_seller_set_task_result')
+    desc = ' '.join(tool['description'].split())
+    for phrase in (
+        'Record it as soon as the evidence answers',
+        "the user's question",
+        'what it rests on',
+        'how confident you are',
+        'the one check that would settle anything still open',
+        'and who can do it',
+        'a caveat here, not a reason to keep verifying',
+    ):
+        assert phrase in desc, f'set_task_result must say {phrase!r}'

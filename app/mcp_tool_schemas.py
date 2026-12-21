@@ -422,6 +422,13 @@ TOOLS = [
             'still call this — pass the partial output and list '
             'what is missing in `incomplete`. That is the right '
             'way to end an unfinished-but-useful run.\n'
+            '\n'
+            'Record it as soon as the evidence answers '
+            "the user's question — the answer, what it rests on, "
+            'how confident you are, and the one check that would '
+            'settle anything still open (and who can do it). A '
+            'check you could not reach is a caveat here, not a '
+            'reason to keep verifying.\n'
             '\n' + FILES_TOOL_NOTE + '\n\n'
             'Reserve `vibe_seller_set_task_error` for having '
             '**no usable deliverable at all** (browser never '

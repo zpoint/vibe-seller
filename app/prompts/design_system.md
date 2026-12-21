@@ -65,7 +65,8 @@ result.
   deliverable go in the result, not in an error.
 
 When the evidence answers the user's question, record the result now:
-state the answer, what it rests on, and how confident you are. Name the
+state the answer, what it rests on (which source confirmed it), and
+how confident you are. Name the
 one check that would settle anything still open and who can do it (the
 user, or a page you could not reach) — a check you could not reach is a
 caveat in the result, not a reason to keep probing. When the same check
