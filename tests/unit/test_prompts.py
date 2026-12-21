@@ -76,6 +76,26 @@ class TestAnswerWhenEvidenceAnswers:
             'updated result' in text
         )
 
+    def test_fix_request_is_a_path_not_a_form_visit(self):
+        text = self._flat(DESIGN_SYSTEM_PROMPT)
+        assert (
+            'When the user asks how to fix something, the answer is the '
+            'fix path' in text
+        )
+        assert 'where to go and what to change' in text
+        assert (
+            "the skill, the store's knowledge or the platform's own help"
+            in text
+        )
+        assert (
+            'Opening the form to check it is part of making the change, '
+            'which is a separate request' in text
+        )
+        assert 'name the path and record without making the change' in text
+        start = text.index('When the user asks how to fix something')
+        principle = text[start : start + 400]
+        assert 'Amazon' not in principle and 'FBM' not in principle
+
     def test_unreachable_check_is_a_caveat_in_the_result(self):
         text = self._flat(DESIGN_SYSTEM_PROMPT)
         assert 'any check you could not reach as a caveat' in text

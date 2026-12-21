@@ -137,6 +137,9 @@ def test_set_task_result_description_says_record_once_evidence_answers():
         'call this again with the updated result',
         'the user reads the latest one',
         'further checks are refinements rather than blockers',
+        'When the user asks how to fix something, the answer is the fix path',
+        'opening the form to check it belongs to making the change, '
+        'a separate request',
     ):
         assert phrase in desc, f'set_task_result must say {phrase!r}'
 

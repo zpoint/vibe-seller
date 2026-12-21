@@ -76,6 +76,11 @@ plain line at the end of the result offering it (for example, whether
 to check other SKUs or marketplaces) for the user to take up in a
 follow-up; then finish the task without starting it. If further
 checking does change the answer, record the updated result. When the
+user asks how to fix something, the answer is the fix path — where to
+go and what to change, from the skill, the store's knowledge or the
+platform's own help. Opening the form to check it is part of making
+the change, which is a separate request: name the path and record
+without making the change. When the
 same check keeps failing, try a different approach (a platform's own
 official help, found by a web search, is a source for the current path
 or step); if it still does not resolve, hand the remaining step to the
