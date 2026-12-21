@@ -6,9 +6,10 @@
  * link in a new window or shows the refusal's reason in a toast.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, act } from '@testing-library/react'
 import { bootApp } from '../test/appHarness'
 import { makeStore } from '../test/factories'
+import { ADS_RECHECK_EVENT } from '../lib/adsAuth'
 import enTranslation from '../i18n/locales/en/translation.json'
 
 vi.mock('../lib/telemetry', () => ({
@@ -129,6 +130,28 @@ describe('sidebar ads workspace entry', () => {
 
     available = true
     emit({ type: 'ads_auth', result: 'changed' })
+
+    expect(await screen.findByTestId('nav-ads-workspace')).toBeTruthy()
+  })
+
+  it('re-reads the availability on the reconnect nudge (ADS_RECHECK_EVENT)', async () => {
+    window.history.pushState({}, '', '/tasks')
+    let available = false
+    await bootApp({
+      route: u => {
+        if (u === '/api/stores') return stores
+        if (u === '/api/ads/workspace') return { available }
+        return undefined
+      },
+    })
+    expect(screen.queryByTestId('nav-ads-workspace')).toBeNull()
+
+    // The workspace was unlocked while the stream was down; the
+    // reconnect catch-up fires the nudge instead of a page reload.
+    available = true
+    await act(async () => {
+      window.dispatchEvent(new Event(ADS_RECHECK_EVENT))
+    })
 
     expect(await screen.findByTestId('nav-ads-workspace')).toBeTruthy()
   })
