@@ -485,6 +485,7 @@ buttons, not for reading figures.
 
 ## See also
 
+- `references/case-lobby-and-compliance.md` — support cases (Case Lobby, reply via Email) and Account Health / regulatory compliance page mechanics
 - `amazon-ads` — Sponsored Products / Brands / Display + Coupons
 - `amazon-reports` — Business / Fulfillment / Tax / Payments / Advertising reports
 - `amazon-invoice` — tax-invoice PDFs from order data

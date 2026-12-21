@@ -5,6 +5,8 @@
 - [Business Reports (retiring)](#business-reports-retiring)
 - [Tax Document Library](#tax-document-library)
 - [Listing reports (Custom Reports)](#listing-reports-custom-reports)
+- [Seller Central homepage sales card](#seller-central-homepage-sales-card)
+- [Manage Orders (`/orders-v3`)](#manage-orders-orders-v3)
 
 ## Business Reports (retiring)
 
@@ -173,3 +175,91 @@ subdomains have been seen to share most rows yet each hold ASINs the
 other lacks, with `open-date` in each marketplace's own timezone. The
 file has no marketplace column, so read `ue_mid` on the domain before
 you download, and keep each country's file apart.
+
+## Seller Central homepage sales card
+
+`sellercentral.amazon.<tld>/amazonsell/business` →
+`[data-testid="global-sales-widget-body-container"]` is the **live**
+"today / ordered product sales" (已订购商品销售额) figure. Reported daily
+data reaches only **yesterday**, so this card is the only source for
+today's live figure.
+
+- The card remembers its marketplace selection but still reads the
+  **whole account** until you click apply (the button turns into reset).
+  The selection panel opens only by clicking the **caret** — not the
+  token text and not a JS `.click()`. The panel closes itself between
+  browser-use calls: reopen it each step and read the caret's coordinates
+  fresh in the same call (the caret is the `span[class*=awsui_arrow]`
+  inside `[data-testid="global-sales-widget-marketplace-selector"]
+  button`; coordinate-click it). Country rows are `[role=option]` whose
+  text starts with the country name; region group rows also carry
+  `aria-selected="false"`, so match by the row's full text. Finish with
+  `[data-testid="global-sales-widget-marketplace-selector-apply-button"]`;
+  its sibling `…-clear-button` is reset.
+- The date picker defaults to the last 7 days; switch it to **Today**
+  (当天) to read today (options: Today / last 7 days / last 30 days /
+  last 3 months / last 6 months / last year / custom).
+- **The card's currency is the current Seller Central domain's**, not the
+  row's site (on tested accounts `.sa` shows SAR, `.ae` AED, `.com.au`
+  AUD). Read a site's own currency on that site's domain.
+- **Today starts at the site's local midnight**, but the hour axis is
+  drawn in the browser's timezone, so the same site reads differently on
+  different domains (e.g. local 00:00 appears as 05:00 on a UTC+8
+  browser for `.sa`, 04:00 for `.ae`, the previous day 21:00 for
+  `.com.au`). The same site can differ by an order between domains;
+  cross-check with a second domain.
+- **A multi-day KPI behaves like a daily average, not the sum of those
+  days.** Take the daily figures and sum them yourself.
+- On a tested domain the Manage Orders page could be empty for every
+  preset range while the card showed sales: never read that orders
+  page's zero as "no orders".
+- The card's timestamp follows the **browser timezone**, not site local
+  time.
+- **It is not interchangeable with Business Reports' ordered-product-
+  sales figure**: the card's marketplace selector is a multi-country
+  list, so card figures and Business Reports figures are different
+  calibers even for the same site.
+
+## Manage Orders (`/orders-v3`)
+
+How the two order lists split, the account-wide rows, the date-range URL
+window and the order-detail page are in `knowledge/project/common/
+amazon-sites.md` (§ Reading orders). The page itself adds:
+
+- **`/orders-v3` opens on the FBA list**; seller-fulfilled is a separate
+  view (`/orders-v3/mfn/unshipped/easyship`,
+  `/orders-v3/mfn/unshipped/selfship`; FBA `/orders-v3/fba/all`). The
+  on-page view-switch links are plain `<a>` — read the href and
+  `new_tab()` it; a coordinate click does nothing.
+- **The date control is `#myo-table-date-range`**, a `<select>`
+  (`last-1 | last-3 | last-7 | … | custom`), set with the native value
+  setter plus a `change` event. `startDate=` / `endDate=` in the URL are
+  ignored (the server falls back to its default, last 3 days).
+- **Do not use the custom date range**: `custom` opens a JS calendar
+  with no form (`#myo-date-range-from-cal`), inputs with no id/name
+  (only `aria-label="Date with format yy/m/d"`) and no apply button;
+  submitting it empty returns a fake "no orders found".
+- The list is live: between two reads a pending-payment-verification
+  order can disappear (cancelled/refunded), so a re-read minutes later
+  gives a smaller count.
+- **Count by parsing the page text, not `tbody tr`**: the order id
+  appears twice (order number + seller order number); dedupe on
+  `\d{3}-\d{7}-\d{7}`. The sales-channel marker sits within ~300
+  characters after the id, the date/time within ~300 characters before
+  it.
+- **The table is progressively rendered**: right after `wait_for_load()`
+  it holds only ~15 rows and fills to 100 later. Set results per page
+  (`#myo-table-results-per-page`) to 100 and sort by order date
+  descending, then check the row count against the footer; the table
+  header's "N orders" cannot be used directly.
+- Cell layout (on the tested pages): `td[1]` relative time + order date,
+  `td[2]` order id + delivery channel + sales channel + seller order id,
+  `td[4]` item name / ASIN / SKU / quantity / line subtotal, `td[7]`
+  order status; one order can span several rows.
+- Row dates change format (`2026/11/11` vs `2026-11-11`) — normalise with
+  `(\d{4})\D(\d{1,2})\D(\d{1,2})` before comparing.
+- **Filters are remembered server-side** across reloads (date range and
+  rows per page) — set them explicitly every run.
+- For a per-day count, set the rows-per-page select to 100 (same
+  dispatch) and count rows by the order's own date in the site's local
+  time (e.g. GST for AE/SA, AEDT for AU, rendered `YYYY-MM-DD`).

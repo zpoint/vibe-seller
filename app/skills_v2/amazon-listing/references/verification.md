@@ -8,6 +8,9 @@ Contents:
 - "N/A" on Check Upload Status, and slow queues
 - Reporting an image-deferred family
 - Copy-only partial updates
+- Suppression and compliance codes
+- Image Manager (`/imaging/manage`)
+- "Currently unavailable" while the backend is Active and stocked
 
 ## Prove which marketplace the page shows
 
@@ -136,3 +139,73 @@ shows titles only, and the per-SKU edit page has no stable URL
 (`/listing/edit?asin=` is "page not found"), so the report's per-SKU
 "applied" line is the evidence for the other fields. Don't go hunting for
 a page that reads bullets back.
+
+## Suppression and compliance codes
+
+Amazon reports listing problems as **codes**; the same code means the
+same thing across stores (seen on tested accounts). They appear on the
+Image Manager's content-compliance tab (`/media/status`) and on Account
+Health's product-policies page
+(`/performance/detail/product-policies?t=regulatory-compliance`).
+
+| Code | Meaning | How to judge / fix |
+|---|---|---|
+| `100720` | **Attribute suppressed** — a text field does not match the site language (`Invalid language data provided for in store`) | Suppresses almost every text field (title, bullets, generic keywords, size, colour, brand, material, department, fit type, age range, model, description, care, weave, size map) — everything but images and price. Rewrite in the site language (or plain English with no localized values) and re-upload. |
+| `100581` / `100560` | **Main image suppressed** | The main image breaks the image policy (e.g. a text watermark) — upload a compliant main image. |
+| `18320` | **Main image missing or incorrect** — `SEARCH_SUPPRESSED`; `listing.status` lacks `DISCOVERABLE` | Usually a **resolution** problem, not a missing file: on tested accounts a long edge under 1000 px was accepted on upload and then suppressed in review. Upload at least 1000 px (1600 px square is the convention), pure white background, product only, no text or watermark. |
+| `100390` (ERROR) / `100477` (WARNING) | **Missing compliance document** — points at `CATALOG_ITEM_REMOVED` | Supply the category's required document (e.g. battery / charger compliance) and re-upload; submit the document before restocking. |
+| `100613` / `LISTING_SUPPRESSED` | **Amazon Haul price-cap error** | Change the price through the Haul flat-file path. It is **not** a detail-page suppression — judge suppression by whether `listing.status` carries `DISCOVERABLE`, not by a code alone. |
+
+## Image Manager (`/imaging/manage`)
+
+- Seller Central → Products → Manage Products → **Manage Images**; the
+  same group holds `/media/upload`, `/media/assign` and `/media/status`.
+  On a unified account the AE and SA pages live on the same domain — no
+  marketplace switch needed.
+- The page is partitioned by marketplace, each with MAIN, FRNT, SIDE,
+  BACK and PT01–PT07 slots. **已显示 / Shown** = published on that
+  marketplace's detail page; **未显示 / Not shown** = the image sits in
+  the slot but is not published (suppressed or not yet reviewed); an
+  empty slot = that marketplace has no image. The same image can be
+  shown on one marketplace and not shown on another — that contrast
+  separates an image problem from a marketplace problem.
+- `/media/status` has two tabs: image upload status and **content
+  compliance issues** — the latter lists "not allowed / missing image /
+  main image missing or incorrect" with the issue date and SKU. The tabs
+  are `span`s, so use a JS `.click()`.
+- On tested accounts the "main image missing" (`18320`) issue often sits
+  on a slot whose upload status says complete: the stored file is simply
+  too small (e.g. a 500 px original). A suppressed main image leaves a
+  grey placeholder on the detail page and pulls the product out of
+  search — stocked and buyable does not mean findable. Read the listing's
+  suppression state (`issues` / `reason` / `status`) alongside the pages.
+
+## "Currently unavailable" while the backend is Active and stocked
+
+First tell **no offer** from **no buy box** (on tested accounts):
+
+1. **Public offer-listing page** —
+   `https://www.amazon.<tld>/gp/offer-listing/<ASIN>`. "No offers
+   available" means the ASIN has no buyable offer on that site at all
+   (your own offer is absent too); other sellers' offers mean only that
+   you do not hold the buy box. No `#aod` frame / offer area rendered
+   means the offers block never loaded — re-read before concluding.
+2. **Manage Inventory row** — a **Featured offer** column reading `--`
+   means you hold no buy box; `Available` stock does not make the
+   product buyable. The row's per-channel availability and competition /
+   buy-box price sit in its embedded data.
+3. **Backend raw data** — `/myinventory/inventory` reads from
+   `POST /myinventory/gql` (operationName `getListingsV2`, `searchTerm`
+   in the body). Capture it with CDP `Network.enable` + `drain_events()`,
+   take the requestId and read the row JSON back with
+   `Network.getResponseBody` (offer price, status, availability,
+   competition state).
+4. **Amazon's emails are the root cause** — an Andon Cord notice states
+   the retail offer stays suspended from the page until the issue is
+   resolved; an auto-removal notice lists the no-sellable-listing reason,
+   first-seen date, auto-removal date, MSKU, ASIN and quantity. They go
+   to the site's own inbox. A case Amazon closes is not proof the offer
+   is restored.
+5. **The stranded-inventory page alone is not enough** — it lists only
+   some of the causes, and no-sellable-listing stock is often absent
+   from it; the email's auto-removal date is the hard deadline.

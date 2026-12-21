@@ -29,7 +29,8 @@ it.
   whose `/dp/<ASIN>` is an **alias** of another listing is excluded from
   `expected` with its reason recorded (see Step 2 — a missing file is
   harmless, leaving an alias in `expected` as a gap is wrong). Variation
-  siblings that share one rating pool are **not** aliases — keep them.
+  siblings that share one rating pool are **not** aliases — keep every
+  one of them (Step 2).
 - **noon:** page through the Seller Center catalog to the end (load the
   `noon-listing` skill) and take every product id. In the same pass build
   the full product id → `seller_sku` map: the partner SKU lives only in
@@ -210,6 +211,15 @@ with no file.
         portal read fail **and** the `/dp/` read fail too — a `/dp/` that
         renders (even with another ASIN's title) means the storefront is
         answering.
+
+     **Variation siblings are not aliases.** A variation family shares one
+     rating pool — the same rating, rating count and review ids — while
+     each child's own `/dp/` renders itself (`input#ASIN` matches the
+     request). Keep every sibling in `expected`; never drop one or write
+     `no_ratings` for it, which would wipe a live ASIN's ratings
+     downstream. A child's `/dp/` landing on a sibling is not "not sold
+     here" unless the rendered `#productTitle` also differs from the
+     listings report's `item-name`.
 
 3. **Extract the review blocks and load the whole list.** Two list
    layouts are live, and stale selectors read **0 rows** — which looks

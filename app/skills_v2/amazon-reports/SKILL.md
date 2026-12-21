@@ -27,6 +27,9 @@ screenshots) are in the `browser-harness` skill.
 | Selling Economics & Fees | `/selling-economics-and-fees` | dashboard | — | — |
 | Payments Reports Repository | `/payments/reports-repository` | Request → CSV | 1-3 min | [payments-repository.md](references/payments-repository.md) |
 | Ad reports (all ad products) | `advertising.amazon.{tld}/reporting` | Build → CSV | minutes to 30+ min | [ads-unified-reporting.md](references/ads-unified-reporting.md) |
+| Seller Central homepage sales card | `/amazonsell/business` | live card | — | [seller-central-reports.md](references/seller-central-reports.md#seller-central-homepage-sales-card) |
+| Manage Orders | `/orders-v3` | on-screen list | — | [seller-central-reports.md](references/seller-central-reports.md#manage-orders-orders-v3) |
+| FBA removal / disposal orders | `/recoveryui/removal-order/create` | request → report / XHR | — | [fulfillment-reports.md](references/fulfillment-reports.md#fba-removal--disposal-orders) |
 
 Full URL: `https://sellercentral.amazon.{tld}<path>`; the `{tld}` per
 marketplace is in the `amazon-shared` skill.

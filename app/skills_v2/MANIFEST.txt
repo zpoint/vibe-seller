@@ -1,4 +1,5 @@
 amazon-shared/SKILL.md
+amazon-shared/references/case-lobby-and-compliance.md
 amazon-shared/scripts/bh_signin.py
 amazon-shared/scripts/bh_switch_marketplace.py
 amazon-ads/SKILL.md
