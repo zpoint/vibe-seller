@@ -146,7 +146,9 @@ Amazon reports listing problems as **codes**; the same code means the
 same thing across stores (seen on tested accounts). They appear on the
 Image Manager's content-compliance tab (`/media/status`) and on Account
 Health's product-policies page
-(`/performance/detail/product-policies?t=regulatory-compliance`).
+(`/performance/detail/product-policies?t=regulatory-compliance`;
+Account Health page mechanics are in `amazon-shared`
+`references/case-lobby-and-compliance.md`).
 
 | Code | Meaning | How to judge / fix |
 |---|---|---|
@@ -160,8 +162,11 @@ Health's product-policies page
 
 - Seller Central → Products → Manage Products → **Manage Images**; the
   same group holds `/media/upload`, `/media/assign` and `/media/status`.
-  On a unified account the AE and SA pages live on the same domain — no
-  marketplace switch needed.
+  On a unified account the Image Manager lists every marketplace on one
+  page (e.g. 全球 / AE / SA partitions) — no site switch is needed to see
+  them. Marketplace context in Seller Central is still **per domain**
+  (`amazon-shared` §4a-bis): read `ue_mid` to confirm which marketplace
+  the page reflects.
 - The page is partitioned by marketplace, each with MAIN, FRNT, SIDE,
   BACK and PT01–PT07 slots. **已显示 / Shown** = published on that
   marketplace's detail page; **未显示 / Not shown** = the image sits in
@@ -177,8 +182,10 @@ Health's product-policies page
   on a slot whose upload status says complete: the stored file is simply
   too small (e.g. a 500 px original). A suppressed main image leaves a
   grey placeholder on the detail page and pulls the product out of
-  search — stocked and buyable does not mean findable. Read the listing's
-  suppression state (`issues` / `reason` / `status`) alongside the pages.
+  search — stocked and buyable does not mean findable. Read the
+  listing's suppression state from the Image Manager's content-compliance
+  tab (`/media/status`) and Account Health's product-policies page
+  alongside these checks.
 
 ## "Currently unavailable" while the backend is Active and stocked
 

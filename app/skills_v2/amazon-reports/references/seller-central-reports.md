@@ -223,22 +223,26 @@ today's live figure.
 ## Manage Orders (`/orders-v3`)
 
 How the two order lists split, the account-wide rows, the date-range URL
-window and the order-detail page are in `knowledge/project/common/
-amazon-sites.md` (§ Reading orders). The page itself adds:
+window (including why the custom range is unreliable), the order-detail
+page and the list paths are in
+`knowledge/project/common/amazon-sites.md` (§ Reading orders); follow
+that section as the single source for the rules. The page itself adds:
 
-- **`/orders-v3` opens on the FBA list**; seller-fulfilled is a separate
-  view (`/orders-v3/mfn/unshipped/easyship`,
-  `/orders-v3/mfn/unshipped/selfship`; FBA `/orders-v3/fba/all`). The
-  on-page view-switch links are plain `<a>` — read the href and
+- **On the tested accounts `/orders-v3` opened on the FBA list**;
+  seller-fulfilled is a separate view
+  (`/orders-v3/mfn/unshipped/easyship`,
+  `/orders-v3/mfn/unshipped/selfship`; FBA `/orders-v3/fba/all`). Check
+  which list loaded (it can differ by store), and use the on-page
+  view-switch links: they are plain `<a>` — read the href and
   `new_tab()` it; a coordinate click does nothing.
 - **The date control is `#myo-table-date-range`**, a `<select>`
   (`last-1 | last-3 | last-7 | … | custom`), set with the native value
   setter plus a `change` event. `startDate=` / `endDate=` in the URL are
   ignored (the server falls back to its default, last 3 days).
-- **Do not use the custom date range**: `custom` opens a JS calendar
-  with no form (`#myo-date-range-from-cal`), inputs with no id/name
-  (only `aria-label="Date with format yy/m/d"`) and no apply button;
-  submitting it empty returns a fake "no orders found".
+- **Avoid the custom date range** (`custom`): on the tested pages it
+  opened a JS calendar with no form, inputs with no id/name and no apply
+  button, and submitting it empty returned a fake "no orders found"
+  (details: `amazon-sites.md` § Reading orders).
 - The list is live: between two reads a pending-payment-verification
   order can disappear (cancelled/refunded), so a re-read minutes later
   gives a smaller count.
@@ -262,4 +266,5 @@ amazon-sites.md` (§ Reading orders). The page itself adds:
   rows per page) — set them explicitly every run.
 - For a per-day count, set the rows-per-page select to 100 (same
   dispatch) and count rows by the order's own date in the site's local
-  time (e.g. GST for AE/SA, AEDT for AU, rendered `YYYY-MM-DD`).
+  time (AE = GST, UTC+4; SA = AST, UTC+3; AU = AEDT, UTC+11 in summer;
+  rendered `YYYY-MM-DD`).

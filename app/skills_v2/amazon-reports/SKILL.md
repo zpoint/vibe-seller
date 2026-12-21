@@ -1,6 +1,6 @@
 ---
 name: amazon-reports
-description: "Navigates and exports Amazon Seller Central and Amazon Ads reports: Custom Analytics (定制分析) dashboards and tile exports, Business Reports (retiring end of 2026), Fulfillment/FBA reports (storage fees, customer returns, inventory), Tax Document Library invoices, listing reports, the Payments Reports Repository, and Unified Reporting ad reports. Covers URLs, date ranges, filters, kat-* and Cloudscape controls, download-folder handling, the monthly report-run file layout, and file structures. Use when a task downloads, exports or analyses any Amazon Seller Central or advertising report, or asks for sessions, page views or conversion by ASIN."
+description: "Navigates and exports Amazon Seller Central and Amazon Ads reports: Custom Analytics (定制分析) dashboards and tile exports, Business Reports (retiring end of 2026), Fulfillment/FBA reports (storage fees, customer returns, inventory, removal orders), Tax Document Library invoices, listing reports, the Payments Reports Repository, and Unified Reporting ad reports; also Manage Orders (/orders-v3) reading and the Seller Central homepage sales card. Covers URLs, date ranges, filters, kat-* and Cloudscape controls, download-folder handling, the monthly report-run file layout, and file structures. Use when a task downloads, exports or analyses any Amazon Seller Central or advertising report, reads Amazon orders or today's Seller Central sales, or asks for sessions, page views or conversion by ASIN."
 requires: [amazon-shared]
 ---
 

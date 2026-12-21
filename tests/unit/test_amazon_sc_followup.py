@@ -1,6 +1,6 @@
 """Amazon platform knowledge added after the Seller Central refresh (#541).
 
-Pins the durable rules a Seller Central task relies on:
+Pins the durable identifiers and facts a Seller Central task relies on:
 
 - review-collect: variation siblings share one rating pool and are not
   aliases (never dropped, never `no_ratings`);
@@ -19,6 +19,7 @@ pytestmark = pytest.mark.unit
 
 _ROOT = Path(__file__).resolve().parents[2]
 _SKILLS = _ROOT / 'app' / 'skills_v2'
+_KNOWLEDGE = _ROOT / 'app' / 'knowledge' / 'common'
 
 
 def _read(path: Path) -> str:
@@ -32,8 +33,9 @@ def test_variation_siblings_share_one_rating_pool():
     for phrase in (
         'Variation siblings are not aliases',
         'shares one rating pool',
-        'wipe a live ASIN',
-        'unless the rendered `#productTitle` also differs',
+        'no_ratings',
+        '#productTitle',
+        'input#ASIN',
     ):
         assert phrase in quick, phrase
 
@@ -50,10 +52,9 @@ def test_listing_suppression_codes_and_image_manager():
         'long edge under 1000 px',
         '/imaging/manage',
         '/media/status',
-        'Currently unavailable',
         'gp/offer-listing/<ASIN>',
         'getListingsV2',
-        'Featured offer',
+        'ue_mid',
     ):
         assert phrase in text, phrase
 
@@ -64,14 +65,18 @@ def test_seller_central_homepage_card_and_manage_orders():
     )
     for phrase in (
         'global-sales-widget-body-container',
-        'behaves like a daily average',
         'myo-table-date-range',
+        'myo-table-results-per-page',
         'no orders found',
-        'progressive',
         r'dedupe on `\d{3}-\d{7}-\d{7}`',
-        'Filters are remembered server-side',
+        'UTC+4',
+        'UTC+3',
     ):
         assert phrase in text, phrase
+    # The custom-range failure lives once, in the shared knowledge file.
+    sites = _read(_KNOWLEDGE / 'amazon-sites.md')
+    assert '#myo-date-range-from-cal' in sites
+    assert 'reads typed dates' not in sites
 
 
 def test_fba_removal_orders_and_report_xhr():
@@ -80,10 +85,12 @@ def test_fba_removal_orders_and_report_xhr():
     )
     for phrase in (
         '/recoveryui/removal-order/create',
-        'clicked on the `input` itself',
+        'elementFromPoint',
+        'kat-input[type=number]',
         'FNSKU',
         'getOnlineReportRecords',
         'manageinventoryhealth',
+        'DESTROY',
         '181',
         '429',
     ):
@@ -102,13 +109,14 @@ def test_case_lobby_and_account_health_reference():
         '&page=N',
         'caseID=<number>',
         'kat-button[label=Reply]',
-        'Email',
-        'account-level',
         'regulatory-compliance',
-        'closed',
+        'ahd-product-policy-table-row-wrapper',
+        'ahd-pp-pagination-katal-control',
         'flyoutPanelContent',
+        'sellercentral.amazon.<tld>',
     ):
         assert phrase in text, phrase
+    assert '<sc-host>' not in text
     shared = _read(_SKILLS / 'amazon-shared' / 'SKILL.md')
     assert 'references/case-lobby-and-compliance.md' in shared
     manifest = (_SKILLS / 'MANIFEST.txt').read_text(encoding='utf-8')

@@ -1,13 +1,13 @@
 # Seller support cases and account health
 
 Page mechanics from Seller Central sessions on tested accounts; the
-per-marketplace URLs are in `amazon-sites.md`.
+per-marketplace URLs are in `knowledge/project/common/amazon-sites.md`.
 
 ## Seller support cases (Case Lobby)
 
-- **List**: `<sc-host>/cu/case-lobby?ref=ngs` (the old
-  `/hz/case-dashboard/...` shows only "Error"). The NGS help page's
-  manage-support-cases link points here.
+- **List**: `https://sellercentral.amazon.<tld>/cu/case-lobby?ref=ngs`
+  (the old `/hz/case-dashboard/...` shows only "Error"). The NGS help
+  page's manage-support-cases link points here.
 - **`/cu/contact-us` redirects to Seller Assistant** (`/assistant`, NGS
   conversational support); the old `/cu/case-log` 404s. The Assistant's
   UI sits in a same-origin iframe `#mons-body-container`, which itself
@@ -27,7 +27,7 @@ per-marketplace URLs are in `amazon-sites.md`.
   root): each `tbody tr`'s `td`s are case number | status | subject |
   created date | Amazon's latest reply. 10 rows per page.
 - **One case**:
-  `<sc-host>/cu/case-dashboard/view-case?ref=sc_cd_lobby_vc_v3&ie=UTF&caseID=<number>`
+  `https://sellercentral.amazon.<tld>/cu/case-dashboard/view-case?ref=sc_cd_lobby_vc_v3&ie=UTF&caseID=<number>`
   — the body is the issue summary plus the message thread, and Amazon's
   replies are readable in full. The seller's own original message often
   survives only as an "added to chat" placeholder; the original wording
