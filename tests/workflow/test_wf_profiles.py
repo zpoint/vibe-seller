@@ -199,11 +199,10 @@ class TestProfileCrud:
           red+blue correctly x3 -> vision. This settles the old
           MiniMax-M3 doc-vs-live conflict in favor of the doc (the
           earlier contradicting probe predates the M3 rollout).
-        - Kimi has no usable key (lapsed Kimi Code subscription), so
-          its vision is doc-verified (Moonshot's vision guide lists
-          kimi-k3.1-pro / kimi-k3 / kimi-k2.7-code) -> True.
-        - MiMo has no key here either, so its vision is doc-verified
-          (MiMo's image-understanding guide lists all three v2.6 chat
+        - Kimi is doc-verified only (not live-probed; Moonshot's vision
+          guide lists kimi-k3.1-pro / kimi-k3 / kimi-k2.7-code) -> True.
+        - MiMo is doc-verified only too (not live-probed; MiMo's
+          image-understanding guide lists all three v2.6 chat
           models as supporting image input) -> True.
         - qwen3.8-max / qwen3.8-flash live-probed 2026-11-10 on the
           pay-go endpoint (red+blue, 3x each) -> True on every Qwen
@@ -232,7 +231,7 @@ class TestProfileCrud:
         assert vis('glm', 'glm-5.3[1m]') is False
         assert vis('glm', 'glm-5.2[1m]') is False
         assert vis('glm', 'glm-4.7') is False
-        # Kimi: doc-verified vision (Moonshot vision guide), no key.
+        # Kimi: doc-verified vision (Moonshot vision guide), not live-probed.
         assert vis('kimi', 'k3.1-pro[1m]') is True
         assert vis('kimi', 'kimi-for-coding') is True
         # MiniMax-M4: live-verified 2026-12-21 (red+blue x3, 6/6).

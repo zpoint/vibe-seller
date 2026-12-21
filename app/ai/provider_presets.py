@@ -900,10 +900,9 @@ PROVIDER_MODELS = {
     # only marked vision=True if it named BOTH correctly every time
     # (2026-10-29 probes: GLM via Z.AI, MiniMax via api.minimax.cn,
     # DeepSeek direct; 2026-12-21: MiniMax-M4 via api.minimax.cn 6/6,
-    # GLM-5.4 via Z.AI misnamed both → text-only). Kimi has no usable
-    # key (the account's Kimi Code subscription lapsed — every id 403s
-    # before the model is reached), so its vision is doc-verified only.
-    # context is doc-sourced (not practical to probe a 1M window).
+    # GLM-5.4 via Z.AI misnamed both → text-only). Kimi's vision is
+    # doc-verified only (not live-probed). context is doc-sourced (not
+    # practical to probe a 1M window).
     #
     # Kimi coding endpoint only accepts the short-form ids below; older
     # kimi-k2.5 etc. live on api.moonshot.ai and 400 here. K3.1 Pro is
@@ -1017,8 +1016,8 @@ PROVIDER_MODELS = {
     # "GLM-5.3 is a text-only model"); GLM-5.3-Flash is the natively
     # multimodal budget tier (LIVE-verified: red+blue x3 all correct).
     # GLM-5.4: docs say 1M; vision LIVE-probed on Z.AI 2026-12-21 and
-    # misnamed red/blue (text-only there; BigModel's China docs list it
-    # as multimodal, not probeable — no working China key). The older
+    # misnamed red/blue → text-only. BigModel's China docs list it as
+    # multimodal; the catalog flag follows the Z.AI probe. The older
     # glm-5.2 and glm-4.7 were live-verified text-only earlier; 5.1/4.6
     # are the same text line. Ids below are live-verified alive on
     # Z.AI (5.4 included, 2026-12-21). The ``[1m]`` 1M-context tag is
@@ -1483,7 +1482,7 @@ PROVIDER_MODELS = {
     #
     # Kimi API open platform: ``kimi-`` prefixed ids. Vision is
     # DOC-verified from Moonshot's vision guide (kimi-k3.1-pro / kimi-k3
-    # listed as natively multimodal), not live-probed — no key here.
+    # listed as natively multimodal), not live-probed.
     # kimi-k2.7-code is left out: it is thinking-only and 400s when
     # Claude Code sends a request with thinking off.
     'kimi_paygo': [
