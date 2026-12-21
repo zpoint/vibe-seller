@@ -20,8 +20,8 @@ from app.models.store import Store
 from app.models.task import Task
 from app.models.task_message import TaskMessage
 from app.question_park import settle_question_park
-from app.subtask_results import children_done_context
-from app.task_children import children_snapshot, maybe_wait_for_children
+from app.subtask_results import children_done_context, children_snapshot
+from app.task_children import maybe_wait_for_children
 from app.task_finalize import check_parent_after_run
 from app.task_outcome import OutcomeKind, apply_outcome, resolve_outcome
 from app.task_owners import holds_task

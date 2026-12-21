@@ -32,6 +32,7 @@ from app.password import hash_password
 from app.schedule_review_migration import migrate_forced_plan_schedules
 from app.store_platforms import migrate_defaulted_platforms
 from app.store_slugs import SlugAssignment, migrate_store_slugs
+from app.subtask_results import children_fingerprint
 from app.wait_reason_migration import code_legacy_wait_reasons
 
 logger = logging.getLogger(__name__)
@@ -158,7 +159,39 @@ def _ensure_added_columns(conn) -> None:
             )
     _backfill_finalize_enabled_at(conn)
     backfill_schedule_day(conn)
+    _backfill_children_snapshot(conn)
     migrate_defaulted_platforms(conn)
+
+
+def _backfill_children_snapshot(conn) -> None:
+    """Give pre-upgrade completed parents their sub-task fingerprint.
+
+    A parent completed before ``children_snapshot`` existed was past
+    its summary — its agent had already written the final answer. Left
+    NULL, a later follow-up or retry run would read its sub-tasks'
+    outcomes as never delivered and queue a second summary turn.
+    Fingerprint the sub-tasks such a parent ended with. Rows not yet
+    past the summary (waiting, queued, running) stay NULL, so a summary
+    it is still owed runs as before.
+    """
+    parents = conn.exec_driver_sql(
+        "SELECT id FROM tasks WHERE status = 'completed' "
+        'AND children_snapshot IS NULL'
+    ).fetchall()
+    for (task_id,) in parents:
+        kids = conn.exec_driver_sql(
+            'SELECT id, status, title, result, error, created_at '
+            'FROM tasks WHERE parent_task_id = ?',
+            (task_id,),
+        ).fetchall()
+        if not kids or any(
+            kid[1] not in ('completed', 'failed') for kid in kids
+        ):
+            continue
+        conn.exec_driver_sql(
+            'UPDATE tasks SET children_snapshot = ? WHERE id = ?',
+            (children_fingerprint(kids), task_id),
+        )
 
 
 def backfill_schedule_day(conn) -> None:

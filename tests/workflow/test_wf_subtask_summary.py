@@ -86,6 +86,40 @@ async def _edit(task_id: str, **fields) -> None:
         await db_gen.aclose()
 
 
+async def _pre_upgrade_parent(client, fake) -> tuple[str, int]:
+    """A parent summarised before the snapshot column existed: the
+    completed row a previous version leaves behind (snapshot NULL)."""
+    parent_id = await _parent(client, fake, result=OWN_REPORT)
+    await wait_for_task(client, parent_id, target='completed')
+    kid = await _child(
+        client,
+        fake,
+        parent_id,
+        await _store(client, 'pre-upgrade'),
+        'work',
+        result='done',
+    )
+    await wait_for_task(client, kid, target='completed')
+    fake.scenarios[parent_id] = FakeAgentScenario(result=SUMMARY)
+    await wait_for_task(client, parent_id, target='completed')
+    before = len(_runs(fake, parent_id))
+    assert before == 2
+    await _edit(parent_id, children_snapshot=None)
+    return parent_id, before
+
+
+async def _wait_for_result(client, task_id: str, expected: str) -> dict:
+    """Poll a reopened task to completion, leaving room for a wrongly
+    queued summary turn to run and show up in its call count."""
+    for _ in range(200):
+        await real_sleep(0.05)
+        task = (await client.get(f'/api/tasks/{task_id}')).json()
+        if task['status'] == 'completed' and task['result'] == expected:
+            break
+    await real_sleep(0.3)
+    return (await client.get(f'/api/tasks/{task_id}')).json()
+
+
 class TestTheParentWritesTheAnswer:
     async def test_woken_with_every_outcome_and_its_report_kept(
         self, admin_client, install_fake_agent
@@ -303,6 +337,49 @@ class TestSubtasksThatEndDuringTheParentsTurn:
         runs = _runs(fake, parent_id)
         assert len(runs) == 2
         assert '### ✓ quick work\n\ndone early' in runs[-1].prompt
+
+
+class TestAParentSummarisedBeforeTheUpgrade:
+    async def test_followup_on_a_pre_upgrade_parent_does_not_resummarise(
+        self, admin_client, install_fake_agent
+    ):
+        """A parent completed before children_snapshot existed carries
+        a NULL snapshot. A follow-up turn on it must complete with its
+        own answer — not queue another summary of outcomes it already
+        summarised before the upgrade."""
+        fake = install_fake_agent
+        parent_id, before = await _pre_upgrade_parent(admin_client, fake)
+        fake.scenarios[parent_id] = FakeAgentScenario(result='FOLLOW-UP ANSWER')
+        r = await admin_client.post(
+            f'/api/tasks/{parent_id}/messages',
+            json={'content': 'explain more'},
+        )
+        assert r.status_code == 200, r.text
+        parent = await _wait_for_result(
+            admin_client, parent_id, 'FOLLOW-UP ANSWER'
+        )
+        assert parent['status'] == 'completed'
+        assert parent['result'] == 'FOLLOW-UP ANSWER'
+        runs = _runs(fake, parent_id)
+        assert len(runs) == before + 1
+        assert '### ✓ work' not in runs[-1].prompt
+
+    async def test_retry_of_a_pre_upgrade_parent_does_not_resummarise(
+        self, admin_client, install_fake_agent
+    ):
+        """Same row reached through Retry: the fresh run answers the
+        original request itself, with no extra summary turn."""
+        fake = install_fake_agent
+        parent_id, before = await _pre_upgrade_parent(admin_client, fake)
+        fake.scenarios[parent_id] = FakeAgentScenario(result='RETRY ANSWER')
+        r = await admin_client.post(f'/api/tasks/{parent_id}/retry')
+        assert r.status_code == 200, r.text
+        parent = await _wait_for_result(admin_client, parent_id, 'RETRY ANSWER')
+        assert parent['status'] == 'completed'
+        assert parent['result'] == 'RETRY ANSWER'
+        runs = _runs(fake, parent_id)
+        assert len(runs) == before + 1
+        assert '### ✓ work' not in runs[-1].prompt
 
 
 class TestARestartMidSubtask:

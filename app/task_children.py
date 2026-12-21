@@ -7,7 +7,6 @@ agent, never assembled by the server. See ``wake_if_children_done``.
 
 import asyncio
 from datetime import UTC, datetime
-import hashlib
 import json
 
 from sqlalchemy import exists, select, update
@@ -16,6 +15,7 @@ from sqlalchemy.orm import aliased
 
 from app.events.bus import event_bus
 from app.models.task import Task
+from app.subtask_results import children_snapshot
 from app.task_states import TaskStatus, assert_transition
 
 _TERMINAL = {TaskStatus.COMPLETED, TaskStatus.FAILED}
@@ -23,24 +23,6 @@ _TERMINAL = {TaskStatus.COMPLETED, TaskStatus.FAILED}
 # Statuses of a parent's own run in which its end still decides what
 # the sub-tasks mean for it (wait, summarise or complete).
 _ACTIVE = (TaskStatus.RUNNING, TaskStatus.DESIGNING)
-
-
-def children_snapshot(kids: list['Task']) -> str:
-    """Fingerprint of the sub-task outcomes a parent's agent is handed.
-
-    The summary prompt is built from each sub-task's status, title and
-    result/error (``app.subtask_results.children_done_context``). This
-    hashes exactly those facts with the ids, so a sub-task that ends or
-    changes after the prompt was built yields a different snapshot —
-    the parent then needs another summary turn rather than completing
-    without it.
-    """
-    ordered = sorted(kids, key=lambda k: (k.created_at or '', k.id))
-    payload = json.dumps(
-        [[k.id, str(k.status), k.title, k.result, k.error] for k in ordered],
-        ensure_ascii=False,
-    )
-    return hashlib.sha256(payload.encode()).hexdigest()
 
 
 def _parsed_condition(raw: str | None) -> dict:
@@ -265,6 +247,33 @@ async def wake_if_children_done(parent, db: AsyncSession) -> None:
     from app.scheduler.waiting import wake_for_children  # noqa: PLC0415
 
     await wake_for_children(parent)
+
+
+async def remember_children_summary(
+    db: AsyncSession,
+    task: 'Task',
+) -> None:
+    """A parent already COMPLETED is past its summary: before a user
+    turn reopens it (follow-up or retry), record its sub-tasks'
+    outcomes as delivered when no snapshot was stored.
+
+    A parent completed before ``children_snapshot`` existed carries
+    NULL; the reopened run's end would read that as outcomes its agent
+    was never handed and answer with a second summary turn instead of
+    its own. Only a COMPLETED parent with every sub-task terminal is
+    stamped — a task still waiting on a sub-task keeps NULL so the
+    summary it is owed runs.
+    """
+    if task.status != TaskStatus.COMPLETED or task.children_snapshot:
+        return
+    kids = list(
+        (await db.execute(select(Task).where(Task.parent_task_id == task.id)))
+        .scalars()
+        .all()
+    )
+    if not kids or any(k.status not in _TERMINAL for k in kids):
+        return
+    task.children_snapshot = children_snapshot(kids)
 
 
 async def reopen_parent_if_child_active(
