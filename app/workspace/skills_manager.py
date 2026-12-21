@@ -52,7 +52,7 @@ import tempfile
 
 from app.text_utils import sanitize_text
 from app.utils.json_file import update_json_file
-from app.workspace import skills_tree
+from app.workspace import managed_skills, skills_tree
 from app.workspace.skill_edit import edit_skill_file_blocking
 from app.workspace.skill_paths import (
     _check_skill_file_path,
@@ -136,18 +136,6 @@ class SkillsMixin:
                 self._write_lockfile, {'version': 1, 'skills': {}}
             )
 
-    @staticmethod
-    def _read_synced_skills(skills_dir: Path) -> set[str]:
-        """Read the set of synced (builtin) skill names."""
-        meta_path = skills_dir / '.sync_meta.json'
-        if meta_path.exists():
-            try:
-                data = json.loads(meta_path.read_text(encoding='utf-8'))
-                return set(data.get('synced_skills', []))
-            except Exception:
-                pass
-        return set()
-
     def _read_lockfile(self) -> dict:
         """Read skills lockfile, return default if missing/corrupt."""
         default = {'version': 1, 'skills': {}}
@@ -219,15 +207,9 @@ class SkillsMixin:
             )
         skill_dir = self.root / '.claude' / 'skills' / slug
         async with skills_tree.hold():
-            skills_root = self.root / '.claude' / 'skills'
-            synced = self._read_synced_skills(skills_root)
-            if slug in synced:
-                raise ValueError(
-                    f'{slug!r} is a built-in skill (maintainer-owned, '
-                    'read-only). Create a new user-space skill with a '
-                    'different name instead — it may reference the '
-                    'built-in.'
-                )
+            refused = managed_skills.refusal(self.root, slug)
+            if refused:
+                raise ValueError(refused)
             if skill_dir.exists() or skill_dir.is_symlink():
                 raise ValueError(
                     f'a skill named {slug} already exists (create does '
@@ -276,21 +258,19 @@ description: {description}
     async def delete_skill(self, slug: str) -> None:
         """Delete a user skill directory and lockfile entry.
 
-        The read-only rule for built-ins lives HERE, not on the
+        The read-only rule for managed skills lives HERE, not on the
         ``_``-prefix shape (the slug regex already rejects ``_…``; no
-        synced built-in starts with an underscore — checking the
-        sync meta is what actually protects them, the same rule
-        ``save_skill`` enforces).
+        synced built-in starts with an underscore — the ONE managed
+        set, ``app.workspace.managed_skills``, is what actually
+        protects them, the rule ``save_skill`` enforces too).
         """
         # Validate slug: only lowercase alphanumeric and hyphens
         if not re.fullmatch(r'[a-z0-9][a-z0-9-]*', slug):
             raise ValueError(f'Invalid skill slug: {slug}')
         skills_root = self.root / '.claude' / 'skills'
-        if slug in self._read_synced_skills(skills_root):
-            raise ValueError(
-                f'{slug!r} is a built-in skill (maintainer-owned, '
-                'read-only) — it cannot be deleted'
-            )
+        refused = managed_skills.refusal(self.root, slug)
+        if refused:
+            raise ValueError(refused)
         skill_dir = skills_root / slug
         if not skill_dir.is_dir():
             raise FileNotFoundError(f'Skill not found: {slug}')
@@ -302,14 +282,15 @@ description: {description}
         await self._auto_commit(f'Delete skill: {slug}')
 
     @staticmethod
-    def _classify_skill(slug: str, synced: set[str], lockfile: dict) -> str:
+    def _classify_skill(slug: str, managed: set[str], lockfile: dict) -> str:
         """Return 'builtin' | 'imported' | 'custom' for a skill slug.
 
-        Mirrors get_structured: maintainer-synced slugs are built-in
-        (read-only), lockfile source=='url' is imported, everything
-        else is user-authored 'custom'.
+        Mirrors get_structured: a managed slug (built-in sync or the
+        ads skill the service delivers) is built-in (read-only),
+        lockfile source=='url' is imported, everything else is
+        user-authored 'custom'.
         """
-        if slug in synced:
+        if slug in managed:
             return 'builtin'
         if lockfile['skills'].get(slug, {}).get('source') == 'url':
             return 'imported'
@@ -335,13 +316,13 @@ description: {description}
         if not skills_dir.is_dir():
             return []
         lockfile = self._read_lockfile()
-        synced = self._read_synced_skills(skills_dir)
+        managed = managed_skills.managed_skills(self.root)
         out: list[dict] = []
         for skill_path in sorted(skills_dir.iterdir()):
             if not skill_path.is_dir() or skill_path.name.startswith('.'):
                 continue
             slug = skill_path.name
-            source = self._classify_skill(slug, synced, lockfile)
+            source = self._classify_skill(slug, managed, lockfile)
             name, description = slug, ''
             skill_md = skill_path / 'SKILL.md'
             if skill_md.is_file():
@@ -486,14 +467,9 @@ description: {description}
                 f'Invalid skill slug: {slug!r} '
                 '(use lowercase letters, digits, hyphens)'
             )
-        skills_dir = self.root / '.claude' / 'skills'
-        synced = self._read_synced_skills(skills_dir)
-        if slug in synced:
-            raise ValueError(
-                f'{slug!r} is a built-in skill (maintainer-owned, '
-                'read-only). Create a new user-space skill with a '
-                'different slug instead — it may reference the built-in.'
-            )
+        refused = managed_skills.refusal(self.root, slug)
+        if refused:
+            raise ValueError(refused)
         # ONE thread hop for the whole filesystem operation, inside
         # the skills-tree lock — the shape app/ads_skill.py uses for
         # its bundle install: a sync helper does every bit of disk
@@ -533,8 +509,9 @@ description: {description}
         imported one, or an integration's umbrella skill): the file is
         changed where every later task reads it, and — when ``task_id``
         is given — in that task's own copy too, so the agent can run
-        the fix at once. Built-in skills stay read-only: a correction to
-        one lives in ``knowledge/skills/`` (app/workspace/corrections.py).
+        the fix at once. Managed skills (built-in, and the ads skill
+        the service delivers) stay read-only: a correction to one lives
+        in ``knowledge/skills/`` (app/workspace/corrections.py).
         Committed like every workspace change, so it can be undone.
         """
         await self.ensure_init()
@@ -542,7 +519,6 @@ description: {description}
             rel = await asyncio.to_thread(
                 edit_skill_file_blocking,
                 self.root,
-                self._read_synced_skills(self.root / '.claude' / 'skills'),
                 slug,
                 path,
                 old_text,
@@ -581,18 +557,15 @@ description: {description}
                 f'Invalid skill slug: {slug!r} '
                 '(use lowercase letters, digits, hyphens)'
             )
+        refused = managed_skills.refusal(self.root, slug)
+        if refused:
+            raise ValueError(refused)
         skills_dir = self.root / '.claude' / 'skills'
-        synced = self._read_synced_skills(skills_dir)
-        if slug in synced:
-            raise ValueError(
-                f'{slug!r} is a built-in skill (maintainer-owned, '
-                'read-only). Create a new user-space skill with a '
-                'different slug instead — it may reference the built-in.'
-            )
         skill_dir = skills_dir / slug
         existed = skill_dir.is_symlink() or skill_dir.exists()
         if replace and existed and not overwrite:
-            source = self._classify_skill(slug, synced, self._read_lockfile())
+            managed = managed_skills.managed_skills(self.root)
+            source = self._classify_skill(slug, managed, self._read_lockfile())
             raise ValueError(
                 f'a skill named {slug} already exists (source={source}); '
                 'confirm with the user, then re-call with overwrite=true '

@@ -1,8 +1,10 @@
-"""Replace one passage in a file of a non-built-in skill.
+"""Replace one passage in a file of a non-managed skill.
 
 The core of ``SkillsMixin.edit_skill_file``: hosted in a thread inside
-the skills-tree lock. Built-in skills are refused — their corrections
-live in ``knowledge/skills/`` (app/workspace/corrections.py).
+the skills-tree lock. Managed skills (built-in, and the ads skill the
+ads service delivers — app/workspace/managed_skills.py) are refused:
+their corrections live in ``knowledge/skills/``
+(app/workspace/corrections.py).
 """
 
 from __future__ import annotations
@@ -11,6 +13,7 @@ from pathlib import Path
 import re
 
 from app.text_utils import sanitize_text
+from app.workspace import managed_skills
 from app.workspace.skill_paths import (
     _check_skill_file_path,
     _refuse_symlink_escape,
@@ -19,7 +22,6 @@ from app.workspace.skill_paths import (
 
 def edit_skill_file_blocking(
     root: Path,
-    synced: set[str],
     slug: str,
     path: str,
     old_text: str,
@@ -29,12 +31,9 @@ def edit_skill_file_blocking(
     if not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', slug or ''):
         raise ValueError(f'Invalid skill slug: {slug!r}')
     skills_dir = root / '.claude' / 'skills'
-    if slug in synced:
-        raise ValueError(
-            f'{slug!r} is a built-in skill: it is read-only and '
-            'replaced on upgrade. Record what is wrong in '
-            f'knowledge/skills/{slug}.md instead.'
-        )
+    refused = managed_skills.refusal(root, slug)
+    if refused:
+        raise ValueError(refused)
     skill_dir = skills_dir / slug
     if not skill_dir.is_dir():
         raise FileNotFoundError(f'No skill named {slug!r}.')

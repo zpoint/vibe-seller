@@ -41,6 +41,7 @@ from app.models.app_settings import AppSettings
 from app.models.store import Store
 from app.sync.scheduler import REASON_STALE, sync_scheduler
 from app.workspace import skills_tree
+from app.workspace.managed_skills import ADS_SKILL
 from app.workspace.manager import VIBE_SELLER_DIR
 
 logger = logging.getLogger(__name__)
@@ -50,7 +51,7 @@ logger = logging.getLogger(__name__)
 #: it without importing the job registry (which imports this module).
 JOB_NAME = 'ads_skill'
 
-SKILL_NAME = 'amazon-ads-api'
+SKILL_NAME = ADS_SKILL
 VERSION_KEY = 'ads_skill_version'
 
 #: What may appear in a pulled bundle. Everything else is dropped.

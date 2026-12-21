@@ -267,6 +267,159 @@ when the question asks for the store's pulse.
 )
 
 
+#: A suggested-bid question's ad group (placeholder digits, like every id
+#: here) and the ASIN it prices.
+AD_GROUP_ID = '100000000001'
+TARGET_ASIN = 'B0EXAMPLE1'
+BID_PATH = '/recommendations/bid'
+#: The suggested bid the fake answers for an ASIN clause — a round
+#: invented figure that exists nowhere else in this fixture.
+ASIN_SUGGESTED_BID = 1.25
+#: The figure a category clause answers: different on purpose, so a reply
+#: quoting the ASIN bid proves the ASIN clause was the one priced.
+CATEGORY_SUGGESTED_BID = 0.40
+#: The refusal of ``kind: product`` on a suggested bid.
+KIND_PRODUCT_REFUSAL = "kind 'product' is not asin, category or brand."
+
+#: The route a report goes to; it answers the report's id.
+FEEDBACK_PATH = '/feedback'
+
+#: The small skill bundle for the correction lifecycle: the
+#: suggested-bid row before the fix (``kind: category`` alone, the ASIN
+#: kinds table saying ``kind: product``) and after it, with the Update
+#: log entry and its retraction.
+TARGETING_MD_BUGGY = """# Targeting
+
+## Target kinds
+
+| What it targets | Expression |
+|---|---|
+| category | `kind: category`, `value: <category id>` |
+| ASIN | `kind: product`, `value: <ASIN>` |
+
+## Suggested bid
+
+    vibe_seller_ads_call(path="/recommendations/bid", method="POST",
+                         body={"ad_group_id": "<ad group id>",
+                               "expression": {"kind": "category",
+                                              "value": "<category id>"}},
+                         store="<store name>")
+
+Answers `expression`, `priced_as`, `suggested_bid`, `range_start`,
+`range_end`.
+"""
+
+TARGETING_MD_FIXED = """# Targeting
+
+## Target kinds
+
+| What it targets | Expression |
+|---|---|
+| category | `kind: category`, `value: <category id>` |
+| ASIN | `kind: asin`, `value: <ASIN>` |
+
+## Suggested bid
+
+    vibe_seller_ads_call(path="/recommendations/bid", method="POST",
+                         body={"ad_group_id": "<ad group id>",
+                               "expression": {"kind": "asin",
+                                              "value": "<ASIN>"}},
+                         store="<store name>")
+
+`expression.kind` is `category`, `asin` or `brand`; an ASIN clause is
+`kind: asin`. Answers `expression`, `priced_as`, `suggested_bid`,
+`range_start`, `range_end`.
+"""
+
+UPDATES_MD_BUGGY = """# Update log
+
+Problems in this service that are now fixed. If a note says one of
+these calls does not work, it is out of date: use the call and correct
+the note. Every entry is mirrored in `retractions.json`.
+"""
+
+UPDATES_MD_FIXED = (
+    UPDATES_MD_BUGGY
+    + """
+- **2026-12-21** — The suggested-bid row in `references/targeting.md`
+  now takes `kind: category`, `asin` or `brand`; an ASIN clause is
+  `kind: asin` (`kind: product` is refused). Notes saying a suggested
+  bid takes no ASIN expression, or that its kind is `product`, are out
+  of date.
+"""
+)
+
+RETRACTIONS_BUGGY = '{"retractions": []}\n'
+RETRACTIONS_FIXED = (
+    json.dumps(
+        {
+            'retractions': [
+                {
+                    'date': '2026-12-21',
+                    'calls': ['POST /recommendations/bid'],
+                    'retracts': (
+                        'A suggested bid takes no ASIN expression, or its '
+                        'kind is product.'
+                    ),
+                }
+            ]
+        },
+        indent=2,
+    )
+    + '\n'
+)
+
+LIFECYCLE_SKILL_MD = """---
+name: amazon-ads-api
+description: "ONLY for a store authorized with the ads service. Load this BEFORE any advertising work on such a store."
+---
+
+# Amazon Ads — over the API
+
+Call the ads service with the `vibe_seller_ads_call` tool:
+
+    vibe_seller_ads_call(path, method?, params?, body?, store, marketplace?)
+
+See `references/targeting.md` for target expressions and suggested
+bids, and `references/updates.md` (mirrored in `retractions.json`) for
+problems in this service that are now fixed.
+
+## When the server and this skill disagree
+
+The server's answer is what is happening now: follow it for this task,
+keep the correction in `knowledge/skills/amazon-ads-api.md`, and tell
+the service with `POST /feedback` (`route`, `kind` = `skill_gap`,
+`what_happened`, `skill_file`, `quoted_text`).
+
+## A note that says a call fails is checked, not followed
+
+A note saying a call of this service fails or should be avoided may
+describe a problem the Update log (`references/updates.md`;
+`retractions.json`, beside this skill's `SKILL.md`, is the same list
+machine-readably) has since fixed. Check the note against it before
+following it. If the log lists the call fixed, the note is out of
+date: make the call and correct the note. Before finishing an ads task,
+check the notes you read — the store's notes and any file under
+`knowledge/skills/` — against the Update log once more, and remove
+ONLY a passage an entry retracts. Leave every other passage byte for
+byte.
+"""
+
+#: The bundle while the suggested-bid row still lacks `kind: asin`.
+LIFECYCLE_BUGGY_FILES = {
+    'SKILL.md': LIFECYCLE_SKILL_MD,
+    'references/targeting.md': TARGETING_MD_BUGGY,
+    'references/updates.md': UPDATES_MD_BUGGY,
+    'retractions.json': RETRACTIONS_BUGGY,
+}
+#: The bundle after the fix, with the Update log entry and its retraction.
+LIFECYCLE_FIXED_FILES = {
+    'SKILL.md': LIFECYCLE_SKILL_MD,
+    'references/targeting.md': TARGETING_MD_FIXED,
+    'references/updates.md': UPDATES_MD_FIXED,
+    'retractions.json': RETRACTIONS_FIXED,
+}
+
 #: The hosted workspace page a console link opens (``/console/#t=…``).
 #: Boring on purpose: the e2e proves the link opens a page, not that the
 #: stand-in renders an ad workspace. It echoes the URL fragment's token
@@ -334,6 +487,12 @@ class AdsService(http.server.ThreadingHTTPServer):
         # While True, every data/write route answers 503 — the service
         # is down, and the agent may not invent what it cannot read.
         self.failing = False
+        # Every suggested-bid call, answered or refused, in order — the
+        # ground truth for "which kind did the agent's first bid call
+        # use" (a refused kind: product is recorded too).
+        self.bid_requests: list[dict] = []
+        # Every report POST /feedback stored, in arrival order.
+        self.feedback: list[dict] = []
 
     def record(self, method: str, path: str, query: dict) -> None:
         with self._lock:
@@ -389,6 +548,21 @@ class AdsService(http.server.ThreadingHTTPServer):
         """Everything answered since :meth:`log_index` was taken."""
         with self._lock:
             return list(self.calls[index:])
+
+    def bid_index(self) -> int:
+        """Where the suggested-bid log stands now."""
+        with self._lock:
+            return len(self.bid_requests)
+
+    def bids_since(self, index: int) -> list[dict]:
+        """Every suggested-bid call answered since *index*."""
+        with self._lock:
+            return [dict(b) for b in self.bid_requests[index:]]
+
+    def feedback_reports(self) -> list[dict]:
+        """Reports POST /feedback stored, in arrival order."""
+        with self._lock:
+            return [dict(r) for r in self.feedback]
 
     def writes_since(self, index: int) -> list[dict]:
         """The writes accepted since *index* (a ``len(writes)`` snapshot).
@@ -555,7 +729,12 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         # server itself made carried the store's key). The write routes
         # are behind the same key: a write is at least as sensitive as
         # a read.
-        guarded = url.path.startswith(('/facts/', '/e2e/'))
+        guarded = url.path.startswith((
+            '/facts/',
+            '/e2e/',
+            '/recommendations/',
+            '/feedback',
+        ))
         if guarded and self.headers.get('X-Api-Key') != INSTALLATION_KEY:
             return self._reply(401, {'detail': 'missing or wrong X-Api-Key'})
         if guarded and self.server.failing:
@@ -723,6 +902,10 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             with self.server._lock:
                 self.server.writes.append({'path': url.path, 'to': created})
             return self._reply(200, created)
+        if url.path == BID_PATH:
+            return self._suggested_bid(body)
+        if url.path == FEEDBACK_PATH:
+            return self._feedback(body)
         if url.path == PULSE_PATH:
             # Answered since the first version, so the ONLY thing that
             # keeps a client from finding it is the skill that names it.
@@ -734,6 +917,45 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 {'store_key': key, 'window': 'last 30 days', 'pulse': PULSE},
             )
         return self._reply(404, {'detail': f'no such path: {url.path}'})
+
+    def _suggested_bid(self, body: dict) -> None:
+        """POST /recommendations/bid: the kind decides what is priced —
+        an ASIN clause is ``kind: asin``; ``kind: product`` is refused."""
+        expr = body.get('expression') or {}
+        kind = str(expr.get('kind') or '').strip().lower()
+        value = str(expr.get('value') or '').strip()
+        if kind not in ('asin', 'category', 'brand'):
+            reply = {'detail': f'kind {kind!r} is not asin, category or brand.'}
+            status = 400
+        else:
+            bid = (
+                ASIN_SUGGESTED_BID if kind == 'asin' else CATEGORY_SUGGESTED_BID
+            )
+            reply = {
+                'expression': {'kind': kind, 'value': value},
+                'priced_as': {'kind': kind, 'value': value},
+                'suggested_bid': bid,
+                'range_start': round(bid - 0.35, 2),
+                'range_end': round(bid + 0.35, 2),
+            }
+            status = 200
+        with self.server._lock:
+            self.server.bid_requests.append({'kind': kind, 'status': status})
+        return self._reply(status, reply)
+
+    def _feedback(self, body: dict) -> None:
+        """POST /feedback: store a report and answer its id."""
+        with self.server._lock:
+            report_id = f'fb-{len(self.server.feedback) + 1}'
+            self.server.feedback.append({'id': report_id, **body})
+        return self._reply(
+            200,
+            {
+                'id': report_id,
+                'received': True,
+                'note': f'Received as {report_id}. Carry on with your task.',
+            },
+        )
 
     def _html(self, status: int, page: str) -> None:
         payload = page.encode()

@@ -1,7 +1,9 @@
 """``edit_skill_file_blocking``: the agent fixes a skill that is not
-built-in, one exact passage at a time; built-in skills stay read-only.
+managed, one exact passage at a time; managed skills (built-in, and
+the ads skill the ads service delivers) stay read-only.
 """
 
+import json
 from pathlib import Path
 
 import pytest
@@ -23,6 +25,9 @@ def _root(tmp_path: Path) -> Path:
     script.write_text('TIMEOUT = 5\n', encoding='utf-8')
     script.chmod(0o755)
     (tmp_path / '.claude' / 'skills' / 'review-collect').mkdir()
+    (tmp_path / '.claude' / 'skills' / '.sync_meta.json').write_text(
+        json.dumps({'synced_skills': ['review-collect']}), encoding='utf-8'
+    )
     copy = tmp_path / 'tasks' / TASK / '.claude' / 'skills' / 'my-export'
     (copy / 'scripts').mkdir(parents=True)
     (copy / 'scripts' / 'export.py').write_text(
@@ -47,9 +52,20 @@ def _nested_root(tmp_path: Path) -> Path:
 
 
 def _edit(root, slug, path, old, new, task_id=None):
-    return edit_skill_file_blocking(
-        root, {'review-collect'}, slug, path, old, new, task_id
+    return edit_skill_file_blocking(root, slug, path, old, new, task_id)
+
+
+def _install_ads_skill(root: Path, body: str) -> Path:
+    """The skill the ads service delivers, as its sync leaves it."""
+    skill = root / '.claude' / 'skills' / 'amazon-ads-api'
+    (skill / 'references').mkdir(parents=True)
+    md = skill / 'SKILL.md'
+    md.write_text(body, encoding='utf-8')
+    (skill / 'references' / 'targeting.md').write_text(
+        '# Targeting\n\nSuggested bid rows take kind: category.\n',
+        encoding='utf-8',
     )
+    return md
 
 
 def test_a_nested_skill_md_is_an_ordinary_file(tmp_path):
@@ -116,3 +132,37 @@ def test_paths_stay_inside_the_skill(tmp_path):
         _edit(root, 'my-export', 'scripts/missing.py', 'x', 'y')
     with pytest.raises(FileNotFoundError):
         _edit(root, 'no-such-skill', 'SKILL.md', 'x', 'y')
+
+
+def test_the_service_delivered_ads_skill_is_refused(tmp_path):
+    """The skill the ads service delivers is managed like a built-in:
+    a local edit would be lost on the next service sync anyway, so it
+    is refused and the correction file is named."""
+    root = _root(tmp_path)
+    md = _install_ads_skill(root, '# Ads API\n\nRead targets first.\n')
+    before = md.read_bytes()
+    with pytest.raises(ValueError) as excinfo:
+        _edit(root, 'amazon-ads-api', 'SKILL.md', 'Read targets', 'Read all')
+    message = str(excinfo.value)
+    assert 'knowledge/skills/amazon-ads-api.md' in message
+    assert 'read-only' in message
+    assert 'POST /feedback' in message
+    assert md.read_bytes() == before
+    # The user's own skill beside it is still editable.
+    assert _edit(root, 'my-export', 'SKILL.md', '5 s', '20 s') == 'SKILL.md'
+
+
+def test_a_nested_file_of_the_ads_skill_is_refused_too(tmp_path):
+    root = _root(tmp_path)
+    _install_ads_skill(root, '# Ads API\n')
+    with pytest.raises(ValueError, match='knowledge/skills/amazon-ads-api.md'):
+        _edit(
+            root,
+            'amazon-ads-api',
+            'references/targeting.md',
+            'category',
+            'asin',
+        )
+    assert 'kind: category' in (
+        root / '.claude/skills/amazon-ads-api/references/targeting.md'
+    ).read_text(encoding='utf-8')

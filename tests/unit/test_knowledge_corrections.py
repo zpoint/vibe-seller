@@ -1,10 +1,11 @@
 """Corrections to shipped content, the agent's delete rule, and the
 catalog backup that outlives a server restart.
 
-- ``corrections``: one correction file per built-in skill or
-  ``knowledge/project/`` file, at a path only the module computes; a
-  name with no shipped target is refused; a target that changed after
-  the last global tidy names its correction for re-checking.
+- ``corrections``: one correction file per read-only skill (built-in,
+  or the ads skill the ads service delivers) or ``knowledge/project/``
+  file, at a path only the module computes; a name with no shipped
+  target is refused; a target that changed after the last global tidy
+  names its correction for re-checking.
 - ``agent_files.delete_error``: an agent deletes one knowledge file,
   never a system file, a directory's worth of run data, or shipped
   knowledge.
@@ -54,6 +55,11 @@ class TestMapping:
             'knowledge/skills/review-collect.md': (
                 tmp_path / '.claude' / 'skills' / 'review-collect'
             ),
+            # The ads skill is delivered by the ads service, not synced
+            # — read-only all the same, so it takes a correction too.
+            'knowledge/skills/amazon-ads-api.md': (
+                tmp_path / '.claude' / 'skills' / 'amazon-ads-api'
+            ),
             'knowledge/skills/project-common-ziniao-browser.md': (
                 tmp_path / 'knowledge/project/common/ziniao-browser.md'
             ),
@@ -69,6 +75,13 @@ class TestMapping:
         )
         err = corrections.name_error(tmp_path, 'knowledge/skills/reviews.md')
         assert err and 'review-collect' in err
+        # The ads skill's correction names a shipped target too.
+        assert (
+            corrections.name_error(
+                tmp_path, 'knowledge/skills/amazon-ads-api.md'
+            )
+            is None
+        )
         # A user skill is fixed in place, not corrected beside it.
         assert corrections.name_error(tmp_path, 'knowledge/skills/my-own.md')
         # Anything outside knowledge/skills/ is not a correction file.

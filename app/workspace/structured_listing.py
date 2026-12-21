@@ -3,8 +3,8 @@
 ``StructuredListingMixin`` is mixed into ``WorkspaceManager``, so
 ``self`` is the full manager: these methods rely on ``self.root``,
 ``self._paths`` (containment) and the SkillsMixin lockfile helpers
-(``_read_lockfile`` / ``_read_synced_skills`` /
-``_parse_yaml_frontmatter``).
+(``_read_lockfile`` / ``_parse_yaml_frontmatter``) and the ONE
+managed-skills definition (``app.workspace.managed_skills``).
 
 One design rule over everything here (the field failures this module
 exists for were ``http_5xx`` and 30 s timeouts on the knowledge page):
@@ -18,6 +18,7 @@ import asyncio
 import logging
 from pathlib import Path, PurePosixPath
 
+from app.workspace import managed_skills
 from app.workspace.fs_walk import safe_stat, walk_files
 from app.workspace.structured_stores import collect_store_entries
 
@@ -161,7 +162,7 @@ class StructuredListingMixin:
                 self._unreadable_recorder(errors, 'skills', skills_dir)(exc)
             return skills
         lockfile = self._read_lockfile()
-        synced = self._read_synced_skills(skills_dir)
+        managed = managed_skills.managed_skills(self.root)
 
         def _collect_skill(skill_path, source, origin_url=''):
             files = []
@@ -212,7 +213,7 @@ class StructuredListingMixin:
             if skill_path.name.startswith('.'):
                 continue
             lock_entry = lockfile['skills'].get(skill_path.name, {})
-            if skill_path.name in synced:
+            if skill_path.name in managed:
                 source = 'builtin'
                 origin_url = ''
             elif lock_entry.get('source') == 'url':

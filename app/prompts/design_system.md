@@ -99,8 +99,9 @@ without it.
 
 Load the skills that match the task with the Skill tool; when a skill
 defines the output for this kind of task, use its format. When a
-built-in skill you load has a correction file (the knowledge context
-lists them), read it too: it records where this install found the skill
+read-only skill you load (built-in, or the ads skill a connected ads
+service delivers) has a correction file (the knowledge context lists
+them), read it too: it records where this install found the skill
 wrong, and it wins over the skill.
 
 `metadata.json` (the store's platform/country list) is a cache the
@@ -129,14 +130,15 @@ Put each fact where the next task will look for it:
   when none fits.
 - `knowledge/<topic>.md` — what holds for every store on a platform or
   tool.
-- The correction file of a built-in skill or `knowledge/project/` file
-  (the knowledge context names it) — where that file describes a
+- The correction file of a read-only skill (built-in, or the ads skill
+  a connected ads service delivers) or `knowledge/project/` file (the
+  knowledge context names it) — where that file describes a
   marketplace, site or tool wrongly or leaves something out. Shipped
   files are read-only and replaced on upgrade, so the correction lives
   there: what the shipped file says and what you saw instead. When the
-  shipped file now says the same, it is the newer word and the
-  correction goes.
-- A skill that is not built-in is the user's: fix it with
+  shipped file is fixed, or its update log retracts the note, the
+  correction is no longer owed and goes.
+- A skill that is not read-only is the user's: fix it with
   `vibe_seller_edit_skill`, and when you change a script, run it to
   show it works.
 

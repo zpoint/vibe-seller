@@ -30,7 +30,7 @@ from app.prompts import (
 )
 from app.task_states import TaskStatus
 from app.ticktick_config import load_dida365_config
-from app.workspace import corrections
+from app.workspace import corrections, managed_skills
 from app.workspace.manager import VIBE_SELLER_DIR
 from app.workspace.upload_tiles import tiles_for
 
@@ -601,21 +601,24 @@ def uploaded_files_note(task: Task) -> str:
 def knowledge_context() -> str:
     """Name this install's correction files (app/workspace/corrections).
 
-    Built-in skills and ``knowledge/project/`` are read-only; where one
-    is wrong, the correction lives in a file only the server's mapping
-    names. Listing the files that exist lets a task read the one for a
-    skill it loads, and the naming rule lets it write a new one.
+    Read-only skills (built-ins, and the ads skill delivered by the ads
+    service — ``app/workspace/managed_skills.py``) and
+    ``knowledge/project/`` are read-only; where one is wrong, the
+    correction lives in a file only the server's mapping names.
+    Listing the files that exist lets a task read the one for a skill
+    it loads, and the naming rule lets it write a new one.
     Filesystem walk: call off the event loop.
     """
     found = corrections.existing(VIBE_SELLER_DIR)
-    builtin = sorted(corrections.builtin_skills(VIBE_SELLER_DIR))
+    managed = sorted(managed_skills.managed_skills(VIBE_SELLER_DIR))
     lines = [
         '## Corrections to shipped knowledge',
-        'A built-in skill `<skill>` is corrected in '
-        '`knowledge/skills/<skill>.md`; a `knowledge/project/<path>.md` file '
-        'in `knowledge/skills/project-<path, with / as ->.md`. Any other '
-        'skill is fixed in place with `vibe_seller_edit_skill`.',
-        'Built-in skills: ' + (', '.join(builtin) or '(none)') + '.',
+        'A read-only skill `<skill>` (built-in, or the ads skill '
+        'delivered by the ads service) is corrected in '
+        '`knowledge/skills/<skill>.md`; a `knowledge/project/<path>.md` '
+        'file in `knowledge/skills/project-<path, with / as ->.md`. Any '
+        'other skill is fixed in place with `vibe_seller_edit_skill`.',
+        'Read-only skills: ' + (', '.join(managed) or '(none)') + '.',
     ]
     if found:
         lines.append('Correction files on this install:')
