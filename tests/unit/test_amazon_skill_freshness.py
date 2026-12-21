@@ -141,7 +141,7 @@ def test_ads_rules():
     assert 'auto-target row' in spec
 
 
-def test_review_collect_amazon_rules_and_no_live_counts():
+def test_review_collect_amazon_rules():
     quick_path = (
         _SKILLS / 'review-collect' / 'references' / 'collect-quickref.md'
     )
