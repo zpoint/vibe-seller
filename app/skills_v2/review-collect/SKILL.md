@@ -82,6 +82,12 @@ dates to ISO `YYYY-MM-DD` (the `arp` date cell is a localized sentence).
 - **noon's identity is noon's own:** `product_id` is the noon product id
   and every noon file carries that variant's `seller_sku`
   (`output-spec.md` § File layout).
+- **A noon zero needs three proofs** (the read's canonical is this id,
+  the ratings API's `count: 0` for the parent sku, and the product's own
+  slug-built `customer-reviews/<slug>/<ZID>/` route answering 200 with 0
+  cards or 404) — see `references/collect-quickref.md` § noon. If the
+  page's canonical points at another id, the product is
+  `no_public_page`: no file, out of `expected`.
 - noon's header shows "N Ratings" and "M reviews": `rating_count` = N;
   the `reviews` array holds the M written reviews.
 

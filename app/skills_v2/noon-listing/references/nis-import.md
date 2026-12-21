@@ -22,10 +22,15 @@ go to async Quality Check (QC).
 
 URL: `https://noon-catalog.noon.partners/en/imports/create?project=PRJ{project_id}`
 
-The Type / Subtype selects are Ant-Design dropdowns: open each with a
-trusted `click_at_xy` on the field, then click the item in
-`.ant-select-dropdown .ant-select-item`. Type-to-filter does not work on
-them (see the `noon-shared` skill).
+The **Type** and **Subtype** controls are dropdown **buttons** that open
+their own popup — a JS `.click()` opened them (observed 2026-12-21),
+unlike a plain `.ant-select` field, which needs a trusted `click_at_xy`
+(see `noon-shared` § 5). Then click the option by its exact text in
+`.ant-select-dropdown .ant-select-item-option-content`. The live
+options: Type = `Content`, `Global`, `Pricing`, `Supermall`, `Warranty`,
+`FBP Stock`, `Quality`, `Barcode`, `Catalog`, `Partner SKU`, `Stock`;
+Content subtypes = `NIS Create/Update`, `Product Import`,
+`Content Export`, `Product Group`, `Partner SKU Rename`.
 
 | Type | Subtype | Creates / sets |
 |------|---------|----------------|
@@ -39,18 +44,19 @@ them (see the `noon-shared` skill).
 A full file-based create is **NIS Create/Update** (identity + images),
 then **Price Update** and **Stock** as follow-up imports keyed on the
 child `seller_sku` / `partner_sku`. Each import's "ABOUT THIS UPLOAD"
-panel lists its exact required and optional columns; read it in-page
-before filling.
+panel lists its exact required and optional columns (NIS
+Create/Update: required `family`, `product_type`, `product_subtype`,
+`seller_sku`); read it in-page before filling.
 
 ## 2. Downloading the NIS template
 
-- "Download templates for" → **Specific category** → drill the tree (top
-  category → product type) and select it, plus the target
-  store/marketplace. That enables the per-category **Download English** /
-  **Download English + Arabic** buttons. AE stores need the + Arabic
-  template for the local title. "All categories" gives a generic shell
-  without the category's attribute columns, so use it only to see the
-  structure.
+- **Download templates for** → **Specific category** → the top-category
+  list (Apparel, Audio & Video, …) → drill to the product type and
+  select it; add the target store/marketplace. That enables the
+  **Download English** / **Download English + Arabic** buttons. AE
+  stores need the + Arabic template for the local title. "All
+  categories" gives a generic shell without the category's attribute
+  columns, so use it only to see the structure.
 - Leave **With Instructions** on the first time; it adds a
   column-guidance row.
 - Core required columns (from the template's `valid values` sheet):

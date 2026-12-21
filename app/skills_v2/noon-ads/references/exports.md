@@ -9,12 +9,12 @@
 
 ## Which export for what
 
-| | `Export campaigns` (list level) | `Export` on **Customer Queries** | `Export Data` on Products / Targets |
+| | `Export campaigns` (list level) | `Export` in the Campaign Performance card | `Export Data` on Products / Targets |
 |---|---|---|---|
-| Where | Campaigns tab, top-right of the list | campaign detail → Customer Queries tab | campaign detail → those tabs |
-| Behaviour | async, ~1–5 min | ~15–25 s | often a silent no-op |
+| Where | Campaigns tab, top-right of the list | campaign detail → Campaign Performance card header (in the 2026-12-21 build the only `Export` there; serves the Customer Queries drill) | campaign detail → those tabs |
+| Behaviour | async, ~1–5 min | ~1–4 min, sometimes no file | often a silent no-op |
 | Scope | every campaign in the list filter | one campaign, both layers | the tab's current view |
-| No file yet | keep polling (below) | wait ~60 s, then check you clicked `Export` on that tab | give up after ~10 s and read the DOM |
+| No file yet | keep polling (below) | wait 1–4 min; the file may not arrive — fall back to the 15-row table (`../SKILL.md` § 6) | give up after ~10 s and read the DOM |
 
 The Customer Queries export is the drill source (`../SKILL.md` § 6).
 Every file lands in `$VIBE_STORE_DOWNLOADS/`; list the folder
@@ -33,8 +33,10 @@ Click the page's button. An internal endpoint
 (`/_svc/productads/v2/noon/reports` or similar) answers with a workbook
 holding one empty `Report` sheet (~5 KB) that looks downloaded and holds
 nothing — a downstream profit calculation then reads "no SKU spent
-anything". If the calendar is awkward, keep driving it rather than
-switching to an endpoint.
+anything". If the calendar is awkward, keep driving the page rather
+than switching to an endpoint; the recorded dashboard endpoints are a
+fallback for a sales export whose page flow fails
+([`../../noon-exports/references/sales-export.md`](../../noon-exports/references/sales-export.md)).
 
 The button doubles as the progress indicator:
 
@@ -48,17 +50,24 @@ The button doubles as the progress indicator:
    quiet month.
 4. The file names the range but not the country. Rename it on arrival
    (`ads_overview_{CC}_{YYYY-MM}.xlsx`) before exporting another country,
-   or the next download overwrites it. Country comes from the `en-{cc}`
-   URL segment.
+   or the next download overwrites it. Country is the page's flag
+   (`[class*=CountrySwitcher_flagImage]`); the `en-{cc}` URL segment can
+   be dropped on redirect.
 
-Click the export with a JS `.click()` on the `<button>` (not the label
-`<span>` inside it) — coordinate clicks do not trigger it:
+Click the button **by its own text** (`Export campaigns`). The header's
+action container also holds **Bulk Update** first — a click on
+`[class*=CampaignStatusTabs_headerExportAction] button` opens the *Bulk
+update campaigns* modal instead (no file is exported; close it with
+`.ant-modal-close`, testing `getBoundingClientRect().width > 0` since the
+closed wrap stays in the DOM). The **Campaigns** tab itself is an `<a>`
+(`NavTabs_tabLink`) with `href="/home?…&advertiserCode=…&tab=campaigns"`;
+the left-nav "Campaigns" item does not switch tabs.
 
 ```bash
 browser-use <<'PY'
 print(js("""(function(){
-  var d=document.querySelector('[class*=CampaignStatusTabs_headerExportAction]');
-  var b=d&&(d.querySelector('button')||d);
+  var b=Array.from(document.querySelectorAll('button'))
+    .find(x=>/export campaigns/i.test(x.textContent||''));
   if(!b) return 'nf';
   b.click();                 // once, then poll the download dir
   return 'clicked, disabled=' + String(b.disabled);
@@ -66,17 +75,26 @@ print(js("""(function(){
 PY
 ```
 
+Confirmed live 2026-12-20/21: the file arrives as `campaigns-export-*.xlsx`
+after ~1–2 min. **Read the header country flag before exporting**
+(`[class*=CountrySwitcher_flagImage]`, src `…/flags/<cc>-icon.svg`):
+an `en-ae` URL can redirect to a segment-less `/home?…` and the URL then
+says nothing about the country.
+
 ## Setting a custom date range
 
-Presets: Today / Yesterday / Last 7 / 30 / 90 days / Year to Date / All
-time / Custom range.
+Presets: Today / Yesterday / Last 7 days / Last 30 days / Last 90 days /
+Year to Date / All time / Custom range (the live `.ant-popover-content`
+list, 2026-12-21; the trigger is `[class*=DateRangeFilter_trigger]`).
 
 The picker is a React date picker: drive it with JS `element.click()`.
 Coordinate clicks open it but do not select a day, which reads as "the
 calendar is unusable". Each step below stops on `nf` instead of carrying
 on, because a missed click followed by **Apply** keeps a stale or
 half-set range and the export then looks fine while covering the wrong
-days.
+days. The selectors below were re-checked live 2026-12-21
+(`[class*=rdp-caption]`, `[class*=rdp] button[aria-label="Previous
+month"]`, `[class*=CustomRangePicker_picker]`, `button[name=day]`).
 
 ```bash
 browser-use <<'PY'
@@ -176,9 +194,9 @@ to a SKU.
   (`Z…Z-<n>`) and `PSKU` its parent (`Z…Z`). Neither is the seller code
   in the Transaction View's `Partner SKUs`; bridge through that export's
   `SKUs` column ([`noon-fbn` `fee-reports.md` § 5](../../noon-fbn/references/fee-reports.md#5-column-shapes--join-keys)).
-- **The list-level `Queries` sheet may be capped.** A round row count
-  means truncated. For the drill use the per-campaign Customer Queries
-  export instead.
+- **The list-level `Queries` sheet is capped** (seen: 30,000 rows); a
+  round row count means truncated. For the drill use the per-campaign
+  Customer Queries export instead.
 
 ## Reconciling ad spend against the statement
 
@@ -200,8 +218,10 @@ The **Export Data** button on the Products and Targets tabs exports the
 current filtered view, but in this environment it is often a silent
 no-op. If no file lands within ~10 s, read the table from the DOM
 (`../SKILL.md` § 4) rather than retrying — retries just spend steps.
-This does not apply to the Customer Queries `Export`, which works and is
-the drill source.
+This does not apply to the Customer Queries drill `Export` (the
+Campaign Performance card's button): it is the drill source when it
+lands (1–4 min); if no file arrives, fall back to the 15 rows
+(`../SKILL.md` § 6).
 
 ```bash
 browser-use <<'PY'

@@ -14,11 +14,16 @@ load the `amazon-listing` skill and follow its
 `references/listing-copy.md`: fact sheet from every detail tile, the real
 category, a competitor check, then review.
 
+Pages and fields below were observed live on 2026-12-21 (SA and AE). If
+a page differs, read the controls from the page (browser-harness Core
+workflow).
+
 ## Done when
 
-- **Create:** the SKU exists on noon, not just "submitted". The click
-  wizard reached `/catalog/{noon_sku}/p`, and the Offer tab shows the
-  price / stock / barcode entered, still there after a reload.
+- **Create:** the SKU exists on noon, not just "submitted". The wizard
+  reached the created product page (`/catalog/{noon_sku}/p` / `/d`), and
+  the Offer tab shows the price / stock / barcode entered, still there
+  after a reload.
 - **NIS import:** the import's Report File is non-empty and every row has
   a `catalog_sku`. `Status: Complete` and the processed-rows counter are
   not evidence; an import that created nothing shows both.
@@ -58,19 +63,32 @@ whether an import actually creates anything:
 
 ## 2. Create — click wizard (fallback)
 
-Full procedure and snippets: `references/click-wizard.md`. In short:
-Category → Brand → Identity → **Create**, then Offer tab (base price +
-Warranty "No Warranty" → Save → Submit), Content tab (title EN + AR,
-**Gender**), at least one real product image, Seller Status on. Gender
-and Warranty are required; the other content attributes are optional.
+Full procedure and snippets: `references/click-wizard.md`. In short, the
+live wizard (`/en/catalog/create`) is three steps:
+
+**1 Product Identity → 2 Product Content → 3 Offer Details**
+
+Step 1 asks for English Title, Arabic Title, Partner SKU, Brand (or
+"This product does not have a brand name"), Product Images (at least 1,
+max 9) and Product Category, then **Create & Continue**; a **Generate
+with AI** panel can draft title/description/bullets/category from text
+and images (use only when the task allows AI copy). Steps 2–3 were not
+walked read-only — read their labels on the page; they carry the same
+fields as the Content and Offer tabs. After the product page is reached:
+Offer tab (base price + Warranty "No
+Warranty" → Save → Submit), content on `/d?...&tab=content` (title EN +
+AR, **Gender**), at least one real product image, Seller Status on.
+Gender and Warranty are required; the other content attributes are
+optional.
 
 ## 3. Edit a listing
 
 **URL**: `https://noon-catalog.noon.partners/en/catalog/{sku}/d?code={code}&offerTab=noon&project=PRJ{project_id}`
 
-Get `{code}` from the My Catalog row's product link. Click tabs and the
-noon / supermall / global sub-tabs by their visible text — the tab ids are
-generated per render.
+Get `{code}` from the My Catalog row's product link — each variant has its
+own `code=` (2026-12-21: variants of one family share the
+`/catalog/{product-id}/` path and differ in `code=`). Click tabs by their
+visible text — the tab ids are generated per render.
 
 | Tab | Purpose |
 |-----|---------|
@@ -89,11 +107,11 @@ re-read the field; that reload is the proof.
 
 ### 3.1 Offer — price
 
-Inputs are identified by `name=`:
+Inputs are identified by `name=` (verified live):
 
 | Field | name | Required |
 |-------|------|----------|
-| Pricing Method | (dropdown) | Yes — default "Manual" |
+| Pricing Method | (dropdown, shows "Manual") | Yes — default "Manual" |
 | Base Price | `new_price` | Yes |
 | Seller Price Minimum | `new_price_min` | Optional |
 | Seller Price Maximum | `new_price_max` | Optional |
@@ -109,8 +127,8 @@ fill_input("input[name=new_sale_price]", "79.00")   # after expanding Sale Price
 PY
 ```
 
-Then the blue **Save Changes** (top right); "Your changes have been
-saved" with a green check confirms it.
+Then the blue **Save Changes** (top right); the toast confirms it, the
+reload proves it.
 
 ### 3.2 Offer — barcode
 
@@ -138,13 +156,14 @@ marketplace switcher (see the `amazon-shared` skill), not by browsing to
 the other country's domain. If the switcher lacks a marketplace, fill
 what you can and report the gap.
 
-The card is `div#barcode-card`; its input has no `name` or `placeholder`,
-so scope to the card and tag the input:
+The card is `div#barcode-card`; its input has placeholder `Enter
+Barcode` (no `name`), so scope to the card and tag the input:
 
 ```bash
 browser-use <<'PY'
 import time
-cdp("Emulation.setDeviceMetricsOverride", width=1920, height=1600,
+vp = js("return {w: innerWidth, h: innerHeight}")
+cdp("Emulation.setDeviceMetricsOverride", width=vp['w'], height=vp['h'] * 2,
     deviceScaleFactor=1, mobile=False)   # the card sits below the fold
 js("document.getElementById('barcode-card').scrollIntoView({block:'center'})")
 
@@ -179,15 +198,16 @@ Save Changes step. Two consequences that both look like "the barcode
 didn't stick": reading straight after the click returns an empty card
 (mid-render, not a failure — poll for the chip), and a second add sent
 while the first save is in flight is silently dropped. Confirm chip *n*
-before typing chip *n+1*. Chips are `.ant-tag-blue`; the "Common across
-marketplaces" label is a plain `.ant-tag`. Reload and confirm the chips
-are still there.
+before typing chip *n+1*. Chips are shown as code strings; the "Common
+across marketplaces" label is a plain `.ant-tag`. Reload and confirm the
+chips are still there.
 
 ### 3.3 Offer — stock
 
 - **FBN Warehouses** → **Add FBN Stock** starts an ASN (the `noon-fbn`
   skill).
-- **FBP Warehouses** → "Create a warehouse" for self-fulfilment.
+- **FBP Warehouses** → "Select a warehouse" / "Create a warehouse" for
+  self-fulfilment (live labels, 2026-12-21).
 
 With stock configured, the FBN section shows the warehouse name, stock
 type ("Regular"), Last Stock Update, Stock Transferred, Stock Reserved and
@@ -195,16 +215,22 @@ Net stock.
 
 ### 3.4 Offer — warranty and offer note
 
-- **Warranty**: type select; "No Warranty" is enough for the offer to
-  save (see `references/click-wizard.md` for opening it).
-- **Offer Note**: free text, 353-character limit.
+- **Warranty**: type select ("Select warranty type"; "No Warranty" +
+  duration); "No Warranty" is enough for the offer to save (see
+  `references/click-wizard.md` for opening it).
+- **Offer Note**: the live page says **"Offer notes are no longer
+  supported … move any details customers still need to see into the
+  content section"** (2026-12-21). Put product details in Content; do
+  not rely on an Offer Note.
 
 ### 3.5 Content tab
 
 Edit on the `/d` page with `&tab=content`
 (`…/catalog/{noon_sku}/d?code={code}&tab=content&project=PRJ{id}`); the
-read-only `/p` view loads no editable fields. Left sub-nav: **Basic
-Content** / **Detailed Content**.
+read-only `/p` view loads no editable fields. Sub-nav: **Basic Content**
+/ **Images** / **Videos** / **A+ Content** / **Detailed Content** — click
+Basic Content; the form renders then (the tab can be blank until it is
+clicked).
 
 **Required for content to pass:** Product Title, Gender (which sets
 Department) and at least one product image. Unlike Amazon, noon will not
@@ -212,24 +238,25 @@ pass content without an image; if the seller has supplied none, report
 "Missing Image" as the remaining item.
 
 **Content save is asynchronous.** After Save Changes, a green modal says
-the content is sent for Quality Check. The Content Check Status, "N
-Issues" and "0/7 Attributes" indicators update only after QC finishes,
-minutes later. Save once, trust the modal, re-check later — re-filling
-because the counters still show issues just repeats saves that already
-landed.
+the content is sent for Quality Check. The Content Check Status ("QC
+Accepted"), "N Issues" and "`N/M` Attributes" indicators update only after
+QC finishes, minutes later. Save once, trust the modal, re-check later —
+re-filling because the counters still show issues just repeats saves that
+already landed.
 
-Basic Content (each with English + local-language variant):
+Basic Content (each with English + Arabic variant; placeholders observed
+2026-12-21):
 
 | Field | Required | Notes |
 |-------|----------|-------|
-| Product Title | Yes | maxlength 1000 |
-| Product Fulltype | Auto-filled | From category |
+| Product Title | Yes | placeholder `Product Title *` (EN + AR), maxlength 1000 |
+| Product Fulltype | Auto-filled | From category (read-only text) |
 | Brand | Yes | Pre-filled from create |
 | Gender | Yes | Dropdown; sets Department |
 | Long Description | Optional | Rich text |
 | Size Unit | Optional | Dropdown |
-| Feature Bullet (1–5) | Optional | Rich text |
-| GTIN | Optional | |
+| Feature Bullet (1–5) | Optional | Rich text; placeholders `Feature Bullet  1` … `5` |
+| GTIN | Optional | placeholder `GTIN` |
 
 Detailed Content: Colour Name (EN + local), Fabric Care Instructions, HS
 Code, Material Composition, Model Height / Name / Number, MSRP (per
@@ -270,21 +297,26 @@ cannot set.
 ### 3.7 Visibility
 
 Top of the page: **Seller Status** toggle (whether the offer is live),
-**Live Status** badge ("Offer Created", "Unavailable"), **Buy Box Won**.
+**Live Status** badge ("Offer Created", "Unavailable", "Buy Box Won"),
+and the Product Variants block listing each variant's PSKU / noon SKU.
 
 ## 4. Deactivate a listing
 
 noon has no hard delete. **Deactivate** pulls the SKU from sale across
 noon, supermall and Global, and **Activate SKUs** reverses it.
 
-1. **My Catalog** → type the partner SKU in "Search for SKU here…" and
-   press **Enter** (typing alone does not filter).
-2. Check the result before ticking anything. The search is prefix/fuzzy,
-   so "Total 1 items" can be a different SKU (searching `WIDGET-010` can
-   return `WIDGET-011-OS`). Tick the row only when its `PSKU:` matches
-   your target exactly; if no row matches, the SKU is not listed. Do not
-   use the header checkbox — it selects every SKU in the catalogue,
-   including live sellers.
+1. **Find the row without the search box.** The My Catalog `Search for
+   SKU here...` box does not filter (typed a PSKU prefix + Enter, the
+   list still showed all entries — 2026-12-21). Enumerate the catalog
+   with the `noon-shared` helper (`scripts/bh_noon_catalog.py`: set
+   `NOON_COUNTRY` and `QUERY`, it returns each match's row/url), or page
+   through `/catalog?...&page=N` (no `live_status` filter) and match the
+   `PSKU:` text in the row. Do not conclude "not listed" from the box.
+2. Check the result before ticking anything. The lookup can return a
+   sibling variant (`WIDGET-010` finding `WIDGET-011-OS`); tick the row
+   only when its `PSKU:` matches your target exactly; if no row matches,
+   the SKU is not listed. Do not use the header checkbox — it selects
+   every SKU in the catalogue, including live sellers.
 3. Click **Deactivate SKUs** and confirm the modal ("Deactivate this
    SKU? … across noon, supermall, and Global").
 

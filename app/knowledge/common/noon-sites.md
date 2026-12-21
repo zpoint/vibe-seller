@@ -1,49 +1,52 @@
 # Noon Seller Center URLs & Navigation
 
+Observed live on 2026-12-21 (SA and AE) unless a date
+says otherwise. Labels and paths move; when a page differs, take the
+control from the page itself.
+
 ## Portal Domains
 
 Noon uses **separate subdomains** for each feature area, all under
-`noon.partners`. Most post-login portal URLs require a
-`project=PRJ{project_id}` query param. Exceptions: the login and
-welcome pages accept the URL without it (the welcome page adds it
-on redirect after auth).
+`noon.partners`. Post-login portal URLs take a `project=PRJ{project_id}`
+query param; a URL without it redirects to the same URL with the
+session's project added.
 
-| Feature | Domain | Direct URL works? |
-|---------|--------|-------------------|
-| Login | the `noon-shared` skill § 1 has the address | Yes |
-| Welcome / Home | `welcome.noon.partners` | Yes |
-| Store Dashboard | `noon-store.noon.partners` | Yes |
-| Catalog Management | `noon-catalog.noon.partners` | Yes |
-| FBN (Fulfilled by noon) | `fbn.noon.partners` | Yes |
-| Sales & Account Health | `reports.noon.partners` | Yes |
-| Payments & Transactions | `noon-payments.noon.partners` | Yes |
-| Ad Manager | `admanager.noon.partners` | Yes (via sidebar first to discover) |
-| Vantage Analytics | `vantage.noon.partners` | Yes |
-| Toolbar / Sidebar | `toolbar.noon.partners` | No (iframe only) |
-| Support Center | Unknown subdomain | **No** — sidebar only |
-| Help Center | Unknown subdomain | **No** — sidebar only |
+| Feature | Domain | Notes |
+|---------|--------|-------|
+| Login | the `noon-shared` skill § 1 has the address | |
+| Welcome / Home | `welcome.noon.partners` | Links to each store dashboard |
+| Store Dashboard | `noon-store.noon.partners` | Renders late; poll for text |
+| Catalog Management | `noon-catalog.noon.partners` | My Catalog, create, imports, exports |
+| FBN (Fulfilled by noon) | `fbn.noon.partners` | Inventory, returns, fees, reports |
+| FBN inbound (ASN) | `fbn-inbound.noon.partners` | My ASN & Storage, Create ASN |
+| Sales & Reports | `reports.noon.partners` | Sales dashboard + export |
+| Payments & Transactions | `noon-payments.noon.partners` | Statements, SOA, Transaction View, exports |
+| Finance invoices | `finance.noon.partners` | Invoices & Credit Notes |
+| Ad Manager | `admanager.noon.partners` | Overview, campaigns, settings |
+| Vantage Analytics | `vantage.noon.partners` | Own country + account pickers |
+| Toolbar overlay | `toolbar.noon.partners` | Cross-origin top iframe, not the sidebar |
+
+The left sidebar (My Catalog, Imports, … on Catalog; SOA, Statements, …
+on Payments; the FBN and Ad Manager menus) is rendered in the **page
+DOM** (`.ns-side-nav` / product sidebars), not inside the
+`toolbar.noon.partners` iframe. That iframe is a fixed top overlay every
+portal embeds; on Ad Manager it can cover the viewport for the first
+seconds after load (see `noon-ads` skill § 1).
 
 ## URL Patterns
 
 ### Store Dashboard
 
 ```
-https://noon-store.noon.partners/en/STR{project_id}-N{CC}/home/?project=PRJ{project_id}
+https://noon-store.noon.partners/en/STR{project_id}-N{CC}/home?project=PRJ{project_id}
 ```
 
-The path segment `STR{project_id}-N{CC}` is the **store identifier**.
-The `project` query param is the **project identifier**. These are
-distinct concepts, but based on observed accounts they share the
-**same numeric value** (the `STR` prefix + country suffix plus the
-`PRJ` prefix are the only difference). Substitute the same number
-into both placeholders.
-
-| Country | Suffix | Example |
-|---------|--------|---------|
-| (per marketplace) | `N{CC}` | `STR123456-N{CC}` |
-
-where `{CC}` is the marketplace's ISO country code (so the suffix is
-`N` + the code, e.g. the value you read from the live store selector).
+The path segment `STR{project_id}-N{CC}` is the **store identifier**
+(`N` + the country code: `NSA`, `NAE`, …). The `project` query param is
+the **project identifier**. Observed accounts use the same numeric value
+for both. The dashboard can paint slowly: the first navigation may leave
+the body text empty for many seconds; reload/poll for text
+("Store Dashboard") before reading it.
 
 ### Catalog
 
@@ -53,8 +56,8 @@ https://noon-catalog.noon.partners/en/{page}?project=PRJ{project_id}
 
 | Page | Path |
 |------|------|
-| My Catalog | `/catalog` (redirects to `?tab=noon`) |
-| Add Product (create SKU) | `/catalog/create` |
+| My Catalog | `/catalog` (accepts `?tab=noon`) |
+| Create listing (Add Product) | `/catalog/create` |
 | Product Detail (edit) | `/catalog/{noon_sku}/d?code={code}&offerTab=noon` |
 | Imports | `/imports` |
 | Exports | `/exports` |
@@ -64,7 +67,8 @@ https://noon-catalog.noon.partners/en/{page}?project=PRJ{project_id}
 Country code is part of the path (not query). The inbound pages (My
 ASN & Storage, Create ASN) live on their own host,
 `fbn-inbound.noon.partners`; the old `fbn.noon.partners/en-{cc}/asn`
-path no longer loads. The rest of FBN stays on `fbn.noon.partners`:
+path redirects to the `fbn-inbound` overview. The rest of FBN stays on
+`fbn.noon.partners`:
 
 ```
 https://<host>/en-{cc}/{page}?project=PRJ{project_id}
@@ -76,8 +80,8 @@ https://<host>/en-{cc}/{page}?project=PRJ{project_id}
 | Create ASN | `fbn-inbound.noon.partners` | `/asn/create` |
 | My Inventory | `fbn.noon.partners` | `/inventory` |
 | My Returns (RTV) | `fbn.noon.partners` | `/rtv/requests` |
-| FBN Fees | `fbn.noon.partners` | `/fees` |
-| Reports | `fbn.noon.partners` | `/fbnreports` |
+| FBN Fees & Disputes | `fbn.noon.partners` | `/fees` |
+| Reports (FBN Reports) | `fbn.noon.partners` | `/fbnreports` |
 
 ### Sales & Reports
 
@@ -85,10 +89,14 @@ https://<host>/en-{cc}/{page}?project=PRJ{project_id}
 https://reports.noon.partners/en/sales/?project=PRJ{project_id}
 ```
 
-Supports query params for date filtering:
+The page opens on a rolling 30-day window. The range can be put in the
+URL and is read by the date inputs (observed 2026-12-21):
+
 ```
-?from_date=2026-03-01&to_date=2026-03-31&project=PRJ{project_id}
+?from_date=2026-11-01&to_date=2026-11-30&project=PRJ{project_id}
 ```
+
+The export flow is in the `noon-exports` skill § 1.
 
 ### Payments & Transactions
 
@@ -96,13 +104,20 @@ Supports query params for date filtering:
 https://noon-payments.noon.partners/en/{page}?project=PRJ{project_id}
 ```
 
+The sidebar labels are not the paths — its anchors point at:
+
 | Page | Path |
 |------|------|
-| Statements | `/statements` |
-| SOA (Statement of Account) | `/soa` |
-| Transaction View | `/transaction-view` |
-| Invoices & Creditnotes | `/invoices` |
-| Legacy Exports | `/legacy-exports` |
+| Statements | `/statements/` |
+| Statement of Account (SOA) | `/statement-of-account/` |
+| Transaction View | `/transaction-view/` |
+| Legacy Exports | `/exports/` |
+| Invoices & Creditnotes | `https://finance.noon.partners/en/invoices-and-creditnotes?project=PRJ{project_id}` |
+
+Transaction View accepts `fromDate=YYYY-MM-DD`, `toDate=YYYY-MM-DD` and
+`country_code=<cc>` in the URL; its header country flag is
+`[class*=CountrySwitcher_flagCircle] img` (`…/flags/<cc>.svg`), not the
+sidebar `.ns-side-nav__store-flag`.
 
 ### Ad Manager
 
@@ -112,13 +127,20 @@ https://admanager.noon.partners/en-{cc}/{page}?mpCode=noon&project=PRJ{project_i
 
 | Page | Path |
 |------|------|
-| Campaigns Overview | `/home` |
+| Overview / tabs | `/home` (`&tab=dashboard` / `performance` / `campaigns` / `recommendations` / `automated-rules`) |
 | Campaign Detail | `/campaign/details/{campaign_id}` |
 | Create Campaign | `/campaign/start` |
-| Budget | `/budget` |
-| Billing | `/billing` |
-| Vantage | `/vantage` |
+| Campaign editor | `/campaign/v2?…&campaignCode={id}&mode=edit` |
 | Settings | `/settings` |
+
+An `/en-{cc}/home` URL can redirect to `/home?...&advertiserCode=…`
+dropping the country segment while the page's country flag keeps the
+market (`[class*=CountrySwitcher_flagImage]`, src
+`…/flags/<cc>-icon.svg`); the country-switch mechanics and the
+tab-link forms are in the `noon-ads` skill § 1. The left nav has
+Campaigns, Billing, Vantage, Access Management, Settings — no Budget
+entry; `/budget` says "Budget Management Is No Longer Available"
+(2026-12-21).
 
 ### Vantage Analytics
 
@@ -126,26 +148,34 @@ https://admanager.noon.partners/en-{cc}/{page}?mpCode=noon&project=PRJ{project_i
 https://vantage.noon.partners/en/?project=PRJ{project_id}
 ```
 
-First-time visit shows a country selector (one option per marketplace)
-and an account picker.
+The landing page has its own **Select Your Country of Operation** and
+**Select Your Account** (the project id) pickers — not the sidebar
+store switcher; details in `noon-ads` § 9. The URL gains
+`&x-locale=en-{cc}`.
 
 ## Country Switching
 
-Two mechanisms, and the URL does not always say which one is in force
-(the `noon-shared` skill § 2 has the flag-reading recipe):
+The mechanism depends on the portal — the URL does not always say
+which one is in force:
 
-- **Country in the path** (`/en-{cc}/` — Ad Manager, FBN): navigate
-  with the target code in the path and you are in that country. The
-  project ID stays the same.
-- **Sidebar store switcher** (the `/en/` portals — My Catalog, Imports,
-  Exports, Sales, Transaction View, Vantage): the URL is identical for
-  every country, so read the flag on the page before trusting any data.
-  The Sales page's "My Stores" control and Transaction View's flag /
-  "Contracts" dropdown show this same scope — they are not filters (the
-  Sales "Destination" column, for one, only shows where orders shipped).
-
-The Store Dashboard embeds the country in its path suffix (`-N{CC}`),
-like the path-scoped portals.
+- **Path-scoped** (`/en-{cc}/`): FBN. Ad Manager accepts an `en-{cc}`
+  segment, but a redirect may drop it; the page's country flag is then
+  the only truth (`[class*=CountrySwitcher_flagImage]`, src
+  `…/flags/<cc>-icon.svg`; see `noon-ads` § 1). Read it before quoting
+  figures.
+- **Sidebar store switcher** (`/en/` portals: My Catalog, Imports,
+  Exports, Sales): the URL is identical for every country. The flag
+  `.ns-side-nav__store-flag` (background-image `…/flags/<cc>.svg`) is
+  the only tell. Switch by JS-clicking the `.ns-store-list__item`
+  `<button>` whose `[class*=item-flag]` is the target flag (names repeat
+  across countries), then poll the flag (`noon-shared` § 2 has the
+  recipe).
+- **Payments** (Transaction View, Statements): header country switcher
+  `[class*=CountrySwitcher_flagCircle] img`; the URL param
+  `country_code=<cc>` sets it. The Contracts dropdown only lists the
+  current country's contracts — it is not the switcher.
+- **Vantage**: its own country and account pickers (`noon-ads` § 9).
+- **Store Dashboard**: country is the `-N{CC}` path suffix.
 
 ## Sign-in
 
@@ -156,76 +186,59 @@ the login address and steps are kept, so no task follows a stale copy.
 
 ## Session Persistence
 
-Once logged in, the session is cookie-based and stable across pages
-on `*.noon.partners` domains for the duration of the browser session.
-The project ID (`PRJ{project_id}`) appears as a query param in all post-login
-URLs.
+Once logged in, the session is cookie-based across pages on
+`*.noon.partners` for the duration of the browser session. A store's
+session may still be signed out between tasks (one store's is reset
+daily); a redirect to the login page means sign in again — the
+`noon-shared` § 1 flow.
 
-## Sidebar Navigation (Cross-Origin)
+## Sidebar Navigation
 
-The sidebar menu lives inside a cross-origin `toolbar.noon.partners`
-iframe. It opens via a hamburger button inside the iframe. The menu
-items are rendered by the toolbar, and clicking them navigates the
-**parent page** to the target URL.
+The page's own sidebar is in the main document:
 
-**Important**: Sidebar sub-items (e.g. "Ad Manager" under "Ads") are
-text nodes inside the iframe without clickable element indices when you
-inspect the page — so they can't be clicked by index.
-
-### Clicking Iframe Sidebar Items
-
-1. Open the hamburger (a `div role=button` near the iframe logo) via
-   browser-use.
-2. Click the parent category (e.g. "Ads") to expand — this one IS
-   clickable by element index.
-3. Read the category's bounding box via browser-use to get its
-   position (returns `{x, y, width, height}`).
-4. The sub-items appear below the category (each ~24px tall). Do a
-   coordinate click below it — offset y+~50px per sub-item, x+offset
-   for indent — to hit the desired sub-item.
-
-See the browser skill for the exact commands to open elements,
-read a bounding box, and coordinate-click.
-
-Prefer **direct URL navigation** whenever possible (see URL Patterns
-above).
+- Items: `.ns-side-nav__item`, label `.ns-side-nav__item-label`. Many
+  carry an empty overlay anchor `.ns-side-nav__item-link` whose `href`
+  is the real path — read that `href` instead of guessing a path from
+  the label (payments' SOA link is `/en/statement-of-account/`, Legacy
+  Exports is `/en/exports/`).
+- Ad Manager's sidebar items are `SPAN`s (`ProductSidebar_*`) without
+  `href`s; switch tabs by the `<a>`s in the page header
+  (`/home?…&tab=campaigns`) or the direct URLs above.
+- Prefer **direct URL navigation** for known pages.
 
 ## Navigation Cheat Sheet
 
 ```
 noon.com Seller Center
-├── Home                     noon-store.noon.partners/en/STR{project_id}-N{CC}/home/
+├── Home                     noon-store.noon.partners/en/STR{project_id}-N{CC}/home?project=PRJ{project_id}
 ├── Catalog                  noon-catalog.noon.partners/en/
 │   ├── Add Product          /catalog/create
 │   ├── My Catalog           /catalog
-│   ├── Product Detail       /catalog/{sku}/d?code={code}
+│   ├── Product Detail       /catalog/{sku}/d?code={code}&offerTab=noon
 │   ├── Imports              /imports
 │   └── Exports              /exports
-├── Fulfilled by noon        fbn.noon.partners/en-{cc}/
-│   ├── My ASN & Storage     fbn-inbound.noon.partners/en-{cc}/
+├── Fulfilled by noon
+│   ├── My ASN & Storage     fbn-inbound.noon.partners/en-{cc}
 │   ├── Create ASN           fbn-inbound.noon.partners/en-{cc}/asn/create
-│   ├── My Inventory         /inventory
-│   ├── My Returns (RTV)     /rtv/requests
-│   ├── FBN Fees             /fees
-│   └── Reports              /fbnreports
-├── Sales & Reports          reports.noon.partners/en/sales/
+│   ├── My Inventory         fbn.noon.partners/en-{cc}/inventory
+│   ├── My Returns (RTV)     fbn.noon.partners/en-{cc}/rtv/requests
+│   ├── FBN Fees             fbn.noon.partners/en-{cc}/fees
+│   └── FBN Reports          fbn.noon.partners/en-{cc}/fbnreports
+├── Sales & Reports          reports.noon.partners/en/sales/  (from_date, to_date)
 ├── Payments & Fees          noon-payments.noon.partners/en/
-│   ├── Statements           /statements
-│   ├── SOA                  /soa
-│   ├── Transaction View     /transaction-view
-│   ├── Invoices & CN        /invoices
-│   └── Legacy Exports       /legacy-exports
+│   ├── Statements           /statements/
+│   ├── SOA                  /statement-of-account/
+│   ├── Transaction View     /transaction-view/  (fromDate, toDate, country_code)
+│   ├── Invoices & CN        finance.noon.partners/en/invoices-and-creditnotes
+│   └── Legacy Exports       /exports/
 ├── Ads                      admanager.noon.partners/en-{cc}/
-│   ├── Campaigns            /home
+│   ├── Tabs                 /home?…&tab=dashboard|performance|campaigns|recommendations|automated-rules
 │   ├── Campaign Detail      /campaign/details/{id}
 │   ├── Create Campaign      /campaign/start
-│   ├── Budget               /budget
-│   ├── Billing              /billing
-│   ├── Vantage (analytics)  /vantage
+│   ├── Campaign editor      /campaign/v2?…&campaignCode={id}&mode=edit
 │   └── Settings             /settings
-├── Vantage Analytics        vantage.noon.partners/en/
-└── Support/Help             [sidebar only, no direct URL]
+└── Vantage Analytics        vantage.noon.partners/en/  (own country/account pickers)
 ```
 
-All post-login URLs take `?project=PRJ{project_id}` — the login and
-welcome pages are the only exceptions (see the top of this file).
+Post-login URLs take `?project=PRJ{project_id}` — a URL without it is
+redirected with the session's project added (2026-12-21).

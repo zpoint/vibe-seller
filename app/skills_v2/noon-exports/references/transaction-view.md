@@ -1,6 +1,8 @@
 # noon Transaction View — download flow and CSV shape
 
-Read from `noon-exports` § 2.
+Read from `noon-exports` § 2. Observed live 2026-12-21 (SA/AE): the URL
+date params, the header country flag and the buttons below. The export
+flow and recovery are as earlier runs used them.
 
 ## Contents
 
@@ -15,16 +17,18 @@ shell so no single `browser-use` call approaches the wrapper's time
 limit.
 
 ```bash
-# 1. Navigate and set the date range, then read it back.
+# 1. Navigate with the date range IN THE URL — the inputs fill from it
+#    (observed 2026-12-21: 2026-11-01 / 2026-11-30 showed up in the
+#    "Start date" / "End date" inputs). Typing into those inputs rolls
+#    back and the antd calendar ignores coordinate clicks in Ziniao, so
+#    do not drive the calendar. country_code sets the header flag.
 browser-use <<'PY'
-new_tab("https://noon-payments.noon.partners/en/transaction-view?project=PRJ{project_id}")
+new_tab("https://noon-payments.noon.partners/en/transaction-view/?project=PRJ{project_id}&fromDate=YYYY-MM-DD&toDate=YYYY-MM-DD&country_code=<cc>")
 wait_for_load()
-fill_input('input[placeholder="Start date"]', "YYYY-MM-DD")
-fill_input('input[placeholder="End date"]',   "YYYY-MM-DD")
-# Optional: filter the Contracts dropdown to one country's contract.
 print(js("return ['Start date','End date'].map(function(p){"
          "var i=document.querySelector('input[placeholder=\"'+p+'\"]');"
          "return p+'='+(i?i.value:'MISSING');});"))
+# flag: [class*=CountrySwitcher_flagCircle] img  (src …/flags/<cc>.svg)
 PY
 
 # 2. Click the MAIN Export button once to queue the job. Its text flips

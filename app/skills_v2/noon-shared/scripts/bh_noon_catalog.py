@@ -92,36 +92,45 @@ def _country():
 
 
 def _switch(cc):
-    """Open the store list, then click the VISIBLE entry whose FLAG is `cc`
-    (store names repeat across countries, so the label proves nothing).
+    """Open the store list, then JS-click the VISIBLE entry whose FLAG is
+    `cc` (store names repeat across countries, so the label proves nothing).
 
-    Open first, always: the list's entries are in the DOM while it is
-    collapsed, zero-sized, and a click on one lands on nothing -- the
-    first cut of this helper did exactly that and stayed on AE.
+    The entries sit in the DOM while the list is collapsed, zero-sized,
+    and a click on one then lands on nothing -- so poll for a
+    flag-matching entry that has a box before clicking. A JS click on the
+    <button> entry switches (a coordinate click can miss, observed
+    2026-12-14); then poll the flag instead of a fixed sleep.
     """
     js(
         "var f=document.querySelector('.ns-side-nav__store-flag');"
         "if(f){(f.closest('button')||f.closest('a')||"
         "f.closest('[role=button]')||f).click();}"
     )
-    time.sleep(2)
-    box = js(
-        "var fs=document.querySelectorAll('.ns-store-list__item');"
-        'for(var i=0;i<fs.length;i++){var g=fs[i].querySelector('
-        "'[class*=item-flag]')||fs[i];var u=getComputedStyle(g)"
-        f".backgroundImage||'';if(!/\\/{cc.lower()}\\.svg/i.test(u))continue;"
-        'var r=fs[i].getBoundingClientRect();if(!r.width||!r.height)continue;'
-        'return JSON.stringify({x:Math.round(r.x+r.width/2),'
-        'y:Math.round(r.y+r.height/2)});}return null;'
-    )
-    if not box:
+    clicked = False
+    for _ in range(16):  # ~8 s for the list to open
+        r = js(
+            "var fs=document.querySelectorAll('.ns-store-list__item');"
+            'for(var i=0;i<fs.length;i++){var el=fs[i];'
+            'var b=el.getBoundingClientRect();'
+            'if(!b.width||!b.height)continue;'
+            "var g=el.querySelector('[class*=item-flag]')||el;"
+            "var u=getComputedStyle(g).backgroundImage||'';"
+            f'if(!/\\/{cc.lower()}\\.svg/i.test(u))continue;'
+            "el.click();return 'clicked';}return null;"
+        )
+        if r:
+            clicked = True
+            break
+        time.sleep(0.5)
+    if not clicked:
         capture_screenshot()
         _finish(
             f'no visible {cc} store in the sidebar switcher -- read the screenshot'
         )
-    p = json.loads(box)
-    click_at_xy(p['x'], p['y'])
-    time.sleep(4)
+    for _ in range(15):
+        time.sleep(1)
+        if _country() == cc:
+            return
 
 
 new_tab(CATALOG)

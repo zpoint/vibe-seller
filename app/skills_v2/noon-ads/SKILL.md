@@ -8,7 +8,9 @@ gates: [ad_changes, ad_coverage]
 # Noon — Ad Manager
 
 Load the `noon-shared` skill first (Skill tool): login, project id,
-page structure and the shared UI patterns all live there.
+page structure and the shared UI patterns all live there. Ad Manager
+labels and classes below were observed live on 2026-12-21 (SA and AE);
+read the page when it differs.
 
 ## 0. Declare what the task is for
 
@@ -60,14 +62,11 @@ asked for, not off what you expect to find:
 ## What an audit produces
 
 The server checks an ad task from fixed-header TSVs, not from the
-report's prose. The files, their columns, where they go and the store
-rules on `CHANGES.tsv` are defined once in
-[`references/data-contract.md`](references/data-contract.md); the
-procedure is
+report's prose. The files, columns, store rules, shared procedure and
+report spec are in [`references/data-contract.md`](references/data-contract.md),
 [`../amazon-ads/references/audit-quickref.md`](../amazon-ads/references/audit-quickref.md)
-and the human report is
-[`../amazon-ads/references/output-spec.md`](../amazon-ads/references/output-spec.md).
-Both are shared with Amazon. What is different on noon:
+and [`../amazon-ads/references/output-spec.md`](../amazon-ads/references/output-spec.md).
+What is different on noon:
 
 - **Countries.** `./AUDIT_TARGETS.json` (written by the server) lists
   every marketplace the store is configured for; you owe the ones you
@@ -79,15 +78,22 @@ Both are shared with Amazon. What is different on noon:
   and `Out of budget` campaigns — both are spending.
 - **`ad_group` is the SKU.** noon has no ad groups; its export groups by
   `SKU`, so an invented group name matches nothing on the console.
-- **`source_target` is `—`.** noon's `Queries` sheet carries only
-  campaign, SKU and query, so a query cannot be attributed to a target.
-- **Both layers come from one per-campaign Export** (§ 6), so the
-  search-term spend reconciles with the targeting spend by construction
-  (`noon_reconcile_floor` in the data contract). A low ratio means the
-  capture is incomplete — usually the 15-row tab was read instead of the
-  Export.
+- **`source_target`**: the console's **Customer Queries** table has a
+  `Target` column (which target served the query); the export's `Queries`
+  sheet has none. Take it from the page's `Target` column when you read
+  it; write `—` only when you hold the export alone. Two otherwise
+  identical rows differing only by `source_target` become duplicates
+  (one is dropped), and the attribution is lost either way.
+- **Both layers come from one per-campaign Export** (§ 6), so search-term
+  spend reconciles with targeting spend by construction
+  (`noon_reconcile_floor` in the data contract); a low ratio means the
+  capture is incomplete — usually the 15-row tab was read instead.
 - **ROAS is noon's headline metric** (no ACOS column on the console);
   compute `acos = spend / sales × 100` for the TSVs.
+- **Our own noon SKU/product code in a query is not a competitor term**
+  (including its variant-suffixed form): propose neither harvest (as a
+  keyword) nor negation for it; a competitor's code in a query can
+  become a product target.
 
 Tuning judgement for noon (drill priority, SOI, head vs modified terms,
 category targets) is in [`references/ads-tuning.md`](references/ads-tuning.md).
@@ -96,62 +102,80 @@ category targets) is in [`references/ads-tuning.md`](references/ads-tuning.md).
 
 **URL**: `https://admanager.noon.partners/en-{cc}/home?mpCode=noon&project=PRJ{project_id}`
 
-The Ad Manager is per country: the `/en-{cc}/` segment selects it. One
-advertiser account serves every country, so the `advertiserCode` the
-page adds to the URL stays the same when you switch; it is not the
-country switch. Add `&tab=campaigns` for the campaign list (without it
-the page is the Overview). If a page shows the other country's
-campaigns, reopen this URL with the country you want.
+An `/en-{cc}/home` URL **without** `tab` redirected to
+`/home?…&advertiserCode=…` (the `en-{cc}` segment was dropped; the
+page's country flag stayed on the market). A URL carrying `en-{cc}` +
+`advertiserCode` + `tab=campaigns` stayed on `en-ae`. The header tabs
+link to `/home?…&tab=…` (segment-less), and `tab=campaigns` is what
+opens the campaign list instead of the Overview. In the account seen
+(2026-12-21) one `advertiserCode` covered SA and AE — do not assume it
+is shared across accounts.
 
-The left nav is an icon rail — **Campaigns**, **Budget**, **Billing**,
-**Vantage**, **Access Management**, **Settings** — whose labels render as
-`role=menuitem` spans, so match them by text rather than by
-`ul[role=menu] a`.
+The country is the page's **flag** (`[class*=CountrySwitcher_flagImage]`,
+src `…/flags/<cc>-icon.svg`); read it before quoting any figure. The
+other portals' country mechanisms: `noon-shared` § 2.
 
-`/home` opens an **Overview** dashboard (KPI panels, promos, a **Sale
-Event Optimizer** widget and a **Recommendations** panel), not the
-campaign list. The Ad Manager card has three tabs — **Overview |
-Performance | Campaigns** — and the list lives under
-`…/home?…&tab=campaigns`.
+The left nav is an icon rail — **Campaigns**, **Billing**, **Vantage**,
+**Access Management**, **Settings** — whose labels are `SPAN`s
+(`ProductSidebar_*`), so match by text. The old **Budget** entry is gone;
+`/en-{cc}/budget` now says "Budget Management Is No Longer Available"
+(2026-12-21). `/settings` works; `/billing` and `/vantage` returned 404
+as direct paths — use the nav items.
 
-Overview KPI cards:
+**The toolbar overlay.** Every Ad Manager page embeds the cross-origin
+`toolbar.noon.partners` iframe, fixed at the top. On load it can cover
+the whole viewport for the first seconds and then collapse to the top
+bar by itself (observed 2026-12-21) — a coordinate click landing before
+it collapses is swallowed. Before a coordinate click, check
+`document.elementFromPoint(x, y)` is your control (an `IFRAME` means it
+is covered), or wait until the iframe's height is the top bar's; a JS
+click on a page button is not blocked.
+
+`/home` opens the **Overview**: KPI blocks (Today so far / Yesterday /
+Last 7 days) with Revenue, ROAS, Ad Spend, Orders, Views and a
+Recommendations panel. The header tabs are **Overview | Performance |
+Campaigns | Recommendations | Automated Rules (NEW!) | Product Max
+(Beta)**, each an `<a href="/home?…&tab=dashboard|performance|campaigns|`
+`recommendations|automated-rules">`; the campaign list is
+`tab=campaigns`. The left-nav "Campaigns" item is not the tab.
+
+Overview KPI labels (live):
 
 | Metric | Meaning |
 |---|---|
-| ROAS | Revenue / Spends |
+| ROAS | Revenue / Ad Spend |
 | Revenue | Ad-attributed revenue |
-| Spends | Ad spend |
-| eCPC | Effective cost per click |
-| CTR | Clicks / Views |
+| Ad Spend | Ad spend (Targets table calls it `Spends`) |
+| eCPC / CTR / CvR | Cost per click / Clicks ÷ Views / conversion rate (detail) |
 | Orders, Clicks, Views, ATC | Ad-attributed orders, clicks, impressions, add-to-cart |
-| CvR | Conversion rate (campaign detail only) |
-
-A time-series chart below toggles any of these.
 
 ## 2. Campaign list
 
-Filters above the list on the **Campaigns** tab:
+Filters above the list on the **Campaigns** tab (live 2026-12-21):
 
-- **Search** (campaign name), **Date range** (default `Last 30 days`)
+- **Search campaigns** (input `placeholder="Search campaigns"`),
+  **Date range** (default `Last 30 days`)
 - **Ad Type**: `All types` / `Product` / `Brand` / `Display`
 - **Targeting**: `All targeting` / `Auto` / `Manual`
 - **Status chips**: `Live N` · `Paused N` · `All N`, plus `More status
-  filter`. The numbers are the true totals for the current filter.
+  filter`, then **Bulk Update (NEW!)** and **Export campaigns**. The
+  numbers are the true totals for the current filter.
 - **Export campaigns** (top-right) — the list-level workbook
   ([`references/exports.md`](references/exports.md)).
 
 Columns scroll horizontally: Campaign, Status, Budget, Revenue, ROAS,
-Ad Spend, eCPC, Orders, Views, Clicks, ATC, …, Actions.
+Ad Spend, eCPC, Orders, Views, Clicks, ATC, CTR, CVR, Actions /
+Recommendations.
 
 ### Enumerate every campaign
 
-The list is a lazy-loaded table inside its own scroll container: about
-15–20 rows render on first paint and `window.scroll` does nothing. A
-read without scrolling the container can miss more than half of the
-campaigns, and nothing on the page tells you so — only the chip count
-does. Enumerate live each time; a leftover `Campaign_*.csv` or
-`Export campaigns` file in the downloads folder holds whatever rows were
-loaded when it was written.
+The list is a lazy-loaded table inside its own scroll container
+(`CampaignListRevamp_tableWrapper__*`; about 15–20 rows render on first
+paint and `window.scroll` does nothing). A read without scrolling the
+container can miss more than half of the campaigns, and nothing on the
+page tells you so — only the chip count does. Enumerate live each time;
+a leftover `Campaign_*.csv` or `Export campaigns` file in the downloads
+folder holds whatever rows were loaded when it was written.
 
 Per country:
 
@@ -161,12 +185,12 @@ Per country:
    ```bash
    browser-use <<'PY'
    print(js("return JSON.stringify([...document.querySelectorAll('*')].filter(e=>e.children.length<=2 && /^(Live|Paused|All)\\s*\\d+$/i.test(e.textContent.replace(/\\s+/g,' ').trim())).map(e=>e.textContent.replace(/\\s+/g,' ').trim()))"))
+   # → e.g. ["Live12","Paused3","All15"]  (label and count are separate spans)
    PY
    ```
 2. **Scroll the list's container to the bottom** until the link count
-   stops growing. Its class starts with `CampaignListRevamp_` (the hashed
-   suffix changes per build); the snippet scrolls every inner
-   `overflow-y:auto` scroller taller than its viewport:
+   stops growing. The snippet scrolls every inner `overflow-y:auto`
+   scroller taller than its viewport:
    ```bash
    browser-use <<'PY'
    for _ in range(12):
@@ -179,7 +203,7 @@ Per country:
    distinct count equals the chip for the status filter you used (`All N`
    for `CAMPAIGNS.tsv`). If it is short, rows are still unloaded: keep
    scrolling. The chip is the true total, so it stays the number to reach.
-4. Re-run the loop after every country switch.
+4. Re-run the loop after every country switch — and re-read the flag.
 
 ### An "empty" Ad Manager that contradicts the store profile
 
@@ -205,7 +229,9 @@ the minute this check costs.
 **URL**: `admanager.noon.partners/en-{cc}/campaign/details/{campaign_id}?mpCode=noon&project=PRJ{project_id}`
 
 Campaign ids look like `C_` plus 10 alphanumerics (`C_DEMO0001`). They
-live in `<a href>` attributes, not visible text:
+live in `<a href>` attributes, not visible text; the list's links also
+carry `adType`, `start`, `end`, `returnTo` and `advertiserCode`. The
+detail page adds `&campaignCode={id}`.
 
 ```bash
 browser-use <<'PY'
@@ -229,32 +255,34 @@ live name; the `C_` id does not. Names can also mislead about the
 product: check the **Products** tab for what a campaign really
 advertises.
 
-Page header: campaign name (with its own pencil), ad-type tag (`Product
-Ad` / `Brand Ad`), status badge, *Last updated*. Below it a **Campaign
-Settings** strip with **Pause** (or Resume) and **Duplicate**, then the
-setting cards:
+Page header: campaign name, ad-type tag (`Product Ad` / `Brand Ad`),
+status badge, *Last updated*. Below it a **Campaign Settings** strip with
+**Pause** (or Resume) and **Duplicate**, then the setting cards:
 
 `DURATION` · `PRODUCTS` · `TARGETING & BIDDING` · `TOP OF SEARCH BID`
 (Top of Search N% / Product Detail Page N%) · `NEGATIVE TARGETING` ·
-`DAILY BUDGET`
+`DAILY BUDGET` · `AUTOMATED RULES (NEW!)`
 
-Each card's title button or pencil opens that setting's modal. The full
-editor is at `…/campaign/v2?…&campaignCode={id}&mode=edit`
+Each card's title button opens that setting's modal. The full editor is
+at `…/campaign/v2?…&campaignCode={id}&mode=edit`
 ([`references/campaign-editor.md`](references/campaign-editor.md)). The
-**Campaign Performance** card has its own date range and **Export**.
+**Campaign Performance** card has its own date range and, in the
+2026-12-21 build, the page's only **Export** button. It shows Revenue,
+ROAS, Ad Spend, eCPC, Orders,
+Views, Clicks, ATC, CTR, CVR.
 
-Sub-tabs: **Products** (per-SKU metrics) · **Placements** · **Targets**
-(keywords, match types, bids) · **Customer Queries** (search terms) ·
-**Day on Day Trends**.
+Sub-tabs (live 2026-12-21): **Products** (per-SKU metrics) ·
+**Placements** · **Targets** (keywords, match types, bids) ·
+**Customer Queries** (search terms) · **Recommendations (NEW!)** ·
+**Day on Day Trends**. They are `[role=tab]` elements.
 
 The sub-tabs have no stable selector. Scroll the tab bar into view
-(~800 px on a standard page, ~1500 px on brand-video pages, where the
-player pushes it down) and click by label:
+(it sits below the fold; brand-video pages have a taller player above
+it) and click by label:
 
 ```bash
 browser-use <<'PY'
-js("window.scrollBy(0, 800)")
-js("Array.from(document.querySelectorAll('[role=tab],a,button')).find(e=>/^Products$/i.test(e.textContent.trim()))?.click()")
+js("var t=Array.from(document.querySelectorAll('[role=tab],a,button')).find(e=>/^Products$/i.test(e.textContent.trim())); if(t){t.scrollIntoView({block:'center'}); t.click();}")
 PY
 ```
 
@@ -270,6 +298,9 @@ Things to check on this page:
   were deleted or delisted: the campaign spends without attributable
   revenue. Also check for variants showing "View Issues" instead of
   "Buy Box Won" — one broken variant can sink a campaign's ROAS.
+- **`Last updated: just now` in the header is the page's render time**, not
+  the campaign's modification time — judge whether anything changed by
+  the values (targets, negatives, budget).
 
 ## 4. Targets tab
 
@@ -292,17 +323,17 @@ to the campaign's Ad Spend — that is how you know you have them all.
 Keep paused targets that spent in the window: their spend is still in
 the campaign total.
 
-Columns, read positionally (the header extracts with two blank spacer
-cells):
+Columns, read positionally (live 2026-12-21):
 
 ```
-Targets | Status | Bid | (blank) | Revenue | ROAS | Spends | eCPC |
+Targets | Bid | (blank) | Revenue | ROAS | Spends | eCPC |
 Orders | Views | Clicks | ATC | CTR | CVR | SOI | (blank) | Actions
 ```
 
-The **Target** cell carries the match type inline — `<keyword> Keyword
-Exact Match`, `<keyword> Keyword Phrase Match`, `<path> Category Match`
-— and truncates long keywords (`usb c fast charg...`). Split off the
+The **Target** cell carries the match type inline — on auto campaigns
+`auto keyword | Keyword Auto Match` / `auto category | Category Auto
+Match`; on manual `<keyword> Keyword Exact Match`, `… Phrase Match`,
+`<path> Category Match` — and truncates long keywords. Split off the
 match type; for full keyword text read the editor's selected-target
 list ([`references/campaign-editor.md`](references/campaign-editor.md)).
 
@@ -346,24 +377,34 @@ visible in the editor and is a hint, not a target.
 ## 6. Customer Queries tab — use its Export
 
 The tab renders a fixed top-15 with no paginator or load-more, so a DOM
-read cannot be complete however long you scroll. Its **`Export`** button
-works (the file lands in ~15–25 s) and returns the full set. On two
-measured campaigns the 15-row tab showed 0.27 and 0.79 of the targeting
-spend; the Export matched it exactly.
+read cannot be complete however long you scroll. Its columns are
+**`Query Term | Target | (blank) | Target Bid | Revenue | ROAS | Spends
+| eCPC | Orders | Views | Clicks | ATC | CTR | CVR | (blank) |
+Actions`** — the `Target` column (`Auto Keyword`, `Auto Category`,
+`… Phrase Keyword`) is on the page only. On two measured campaigns the
+15-row tab showed 0.27 and 0.79 of the targeting spend; the Export
+matched it exactly.
 
-1. Open the campaign, click **Customer Queries** (URL gains
-   `tab=customerQuery`).
-2. List the downloads folder, then click the button whose text is exactly
-   `Export`.
+**Where the Export button is:** in the 2026-12-21 build the only
+`Export` on the detail page is **in the Campaign Performance card's
+header** (`[class*=CampaignDetailsV3_metricsHeader]` inside the metrics
+panel), not inside the Customer Queries tab. It generates the whole
+bulk workbook for the campaign.
+
+1. Open the campaign (either tab is fine), locate that `Export` button.
+2. List the downloads folder, then click the button (JS `.click()`).
 3. Wait for `campaigns-export-<ts>-<id>.xlsx` to appear in
-   `$VIBE_STORE_DOWNLOADS/`; diff the listing rather than
-   guessing. Give it ~60 s before concluding anything.
+   `$VIBE_STORE_DOWNLOADS/`; diff the listing rather than guessing.
+   The file takes 1–4 minutes; give it time before concluding anything.
+   Repeated clicks may produce no file at all — then fall back to the
+   15 rows and check that their clicks/spend sum to the campaign totals.
 4. Rename it per campaign right away — the list-level export shares the
    filename pattern, and the next export overwrites it.
 5. Read it with openpyxl. Row 1 of each data sheet is a colour banner,
    row 2 the header. It is scoped to this campaign and holds both layers:
    - `Queries` — `Campaign ID`, `Campaign Name`, `SKU`, `Query`, `Views`,
-     `Clicks`, `Orders`, `ATC`, `Spends`, `Revenue`, `CTR`, `ROAS`;
+     `Clicks`, `Orders`, `ATC`, `Spends`, `Revenue`, `CTR`, `ROAS`
+     (no target column — take `Target` from the page table);
    - `Targets` — Target Value, Target Type, Bid, Spends, …;
    - also `Campaigns`, `SKUs`, `Negative Keywords`, `Placement`,
      `Read me` (row 2 states the date range).
@@ -376,17 +417,18 @@ candidates) — give it the time you'd give a Manual campaign's Targets.
 
 A DOM read of the tab is still fine for a quick look at the top queries.
 The first read after the click may return only a header row; read again
-~2 s later.
+~2 s later. The page also offers **Add To Negative Targeting** per row
+(new, 2026-12-21) — that and the editor are the ways to negate.
 
 ## 7. Exports
 
-| | `Export campaigns` (list) | `Export` on Customer Queries | `Export Data` on Products / Targets |
-|---|---|---|---|
-| Use for | per-SKU spend, month ranges | the drill (both layers) | rarely — often a silent no-op |
-| Timing | async, 1–5 min; the button stays `disabled` while it builds | ~15–25 s | if no file in ~10 s, read the DOM instead |
-
-Calendar driving, workbook layout, per-SKU spend and reconciling against
-the statement: [`references/exports.md`](references/exports.md).
+`Export campaigns` on the list (async, 1–5 min; the button stays
+`disabled` while it builds) gives per-SKU spend; the Campaign
+Performance **Export** is the drill (1–4 min, may not produce a file);
+**Export Data** on Products / Targets is often a silent no-op — read the
+DOM after ~10 s instead. Calendar driving, workbook layout, per-SKU
+spend and reconciling against the statement:
+[`references/exports.md`](references/exports.md).
 
 ## 8. Creating and editing campaigns
 
@@ -403,9 +445,13 @@ the statement: [`references/exports.md`](references/exports.md).
 
 **URL**: `https://vantage.noon.partners/en/?project=PRJ{project_id}`
 
-Deeper cross-campaign analytics. The first visit asks for the
-marketplace country and account. Vantage is scoped by the sidebar store
-switcher, not the URL — read the flag first (`noon-shared` § 2).
+Deeper cross-campaign analytics. The landing page has its own **Select
+Your Country of Operation** (options seen 2026-12-21: UAE, KSA, EGY) and
+**Select Your Account** (the project id) pickers, then sections such as
+Sales Performance, Sales Funnel, Product Performance, Commercial,
+Customers, Partner Rank, Search (Beta), Review Sentiment, Market Basket
+and Download History; the URL gains `&x-locale=en-{cc}`. Its country
+picker is Vantage's own, not the sidebar store switcher.
 
 ## Reference catalog
 
@@ -433,30 +479,20 @@ switcher, not the URL — read the flag first (`noon-shared` § 2).
   Save is what changes the campaign.
 - **Each country is its own baseline.** Buyers differ between
   countries; one country's figures are not a baseline for another's.
-- **Per-run captures go to a subfolder of the task dir (your CWD)**,
-  not under `knowledge/`, which later tasks read as
-  standing knowledge. The run's drill tables also live in the task
-  dir; the store's three ad tables are written by
-  `vibe_seller_sync_ad_tables` (data contract).
+- **Per-run captures → a subfolder of the task dir (your CWD)**, never
+  `knowledge/` (later tasks read it as standing knowledge). The run's
+  drill tables live in the task dir; `vibe_seller_sync_ad_tables` writes
+  the store's three ad tables (data contract).
 
 ## Tips
 
-- **Thresholds** (ROAS-equivalent of `acos_no_lower`, bid floor, scale
-  ROAS, cooldown, margin) are defaults in the data contract; a store
-  overrides them with `key: value` lines in `stores/<slug>/notes.md`.
-  A margin or goal the user states applies to this task's
-  recommendations. A notes line changes what the server checks on every
-  later run, so add one only when the user states it as their standard
-  for every run — the how and the test live in the data contract §
-  Store rules.
+- **Thresholds** (`acos_no_lower`, bid floor, scale ROAS, cooldown,
+  margin) are defaults in the data contract; `key: value` lines in
+  `stores/<slug>/notes.md` override them for every run. A margin or
+  goal the user states applies to this task; a notes line only when
+  it is their standard for every run (data contract § Store rules).
 - **Negative keyword limits**: 100 Exact + 100 Phrase per campaign — read
-  the `N/100 … Selected` counter rather than trusting a number here.
+  the `N/100 … Selected` counter (live editor) rather than trusting a number here.
 - **Top-of-search boost**: 0–900%.
-- **Session timeout during long audits**: if `page_info()` times out,
-  open a fresh `new_tab("<admanager url>")` + `wait_for_load()`; the
-  login survives.
-
-## See also
-
-- `noon-shared` — login, page structure (prerequisite)
-- `noon-listing` — promote a SKU you've just listed
+- **Session timeout during long audits**: open a fresh
+  `new_tab("<admanager url>")` + `wait_for_load()`; the login survives.

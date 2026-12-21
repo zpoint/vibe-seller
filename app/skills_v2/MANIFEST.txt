@@ -75,6 +75,7 @@ noon-fbn/references/fee-reports.md
 noon-fbn/scripts/check_fee_rows.py
 noon-exports/SKILL.md
 noon-exports/references/transaction-view.md
+noon-exports/references/sales-export.md
 noon-ads/SKILL.md
 noon-ads/references/ads-creation.md
 noon-ads/references/ads-tuning.md

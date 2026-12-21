@@ -329,17 +329,64 @@ with no file.
 
 ### noon (`product_id` = noon product id)
 
-1. Open the product page and read the overall rating and rating count
-   from its header — this page, this run. A page that rendered with no
-   rating is `rating: 0, rating_count: 0, no_ratings: true`, as on
-   Amazon.
-2. Scroll to the reviews section, switch the sort to newest/by date
-   (find the control on the live page; it moves between redesigns), and
-   page or scroll through every review. `rating_count` is "N Ratings";
-   the `reviews` array holds the "M reviews" with text. If M > 0 and you
-   extracted none, the review cards are there — read them by structure
-   (Arabic included) and retry.
-3. Write the file with that variant's `seller_sku` from Step 1. Load the
+Noon's storefront page behaviour, from live collections 2026-12-12..21:
+
+1. **Identity is the canonical product id.** The product page's
+   `<link rel=canonical>` carries the id. Judge in order: canonical id
+   equals the requested parent id → this is the product; canonical is a
+   slug only → compare the `h1` with the catalogue title (normalised); a
+   different id → **`no_public_page`**: record it with that reason,
+   exclude it from `expected`, and write no file (for an id with no
+   public listing noon answers another product's complete 200 page).
+2. **Read rating and count** from the page header — "N Ratings" and "M
+   reviews" (the written ones). The rating count has two forms: the
+   number (`263 ratings`, `1,479 تقييم`) and the spelled-out 1–10 after
+   the word (`تقييم واحد` = 1, `تقييمين` = 2, `خمسة تقييمات` = 5, `one
+   rating`) — handle both, a digits-only regex leaves the count empty.
+   The histogram is two parallel lists: `[class*=_rowRating_]` (stars
+   5→1) and `[class*=_rowValue_]` (percentages), paired by index.
+3. **The review route is built from the product's own canonical slug:**
+   `https://www.noon.com/<locale>/customer-reviews/<slug>/<ZID>/`
+   (`?page=N&review_sort=time` = newest first). The PDP has **no
+   `a[href*=customer-reviews]` anchor** (the entry is a button), so "no
+   link" is not "no reviews" — build the URL. A bare
+   `customer-reviews/<ZID>/` (no slug) answers "Something went wrong"
+   for every id, and a wrong slug's 404 is identical to a review-less
+   product — the route proof is only meaningful on the product's own
+   slug.
+4. **A zero needs three proofs.** noon's SSR renders "no ratings yet"
+   when it is rate-limited. Write a zero (and `no_ratings: true`) only
+   when: (1) the read's canonical is this id; (2) `POST
+   /_vs/mp/mp-trust-api/product-ratings/sku/seo/get` with
+   `{"sku":"<parent id>"}` returns `count: 0` (the `count` key present;
+   a response **without** a `count` field means "no public page", not
+   zero); (3) the product's own `customer-reviews/<slug>/<ZID>/` route
+   answers 200 with 0 cards, or 404s. The API answers a sample (≤5
+   reviews, no ids) for the **parent** sku only — a variant sku or PSKU
+   returning `{count: 0}` means "no pool of its own", not zero. If the
+   three do not agree, it is a gap: write no file and retry.
+   `no_ratings: true` is the only artifact that deletes stored reviews;
+   a missing file deletes nothing.
+5. **Page through every review** with `review_sort=time` until the cards
+   run out (read the declared total in `[class*=_reviewTopicInner_]`).
+   Card `[class*=_noonReviewItem_]`; body = the `[class*=_text_]` inside
+   `_reviewDesc_` (the `_measure_` block is the "More" button — taking
+   the whole block appends "More" and changes the review hash); stars =
+   `span[style*="--star-color:"]` with a hex colour; date
+   `[class*=_ratedDate_]`. noon exposes no review id: dumps carry
+   collector-made hashes, so reuse the previous round's ids by (author,
+   date, body prefix) rather than changing the hash recipe.
+6. **The empty shell is intermittent.** Retry another page number and
+   `&review_sort=time` before calling a product empty; a `js()` timeout
+   looks like the same shell — retry it. A same-origin fetch must accept
+   only HTTP 200 (a 404 returns a ~380k-character generic page).
+7. **Rate limits are egress-level and sudden.** ~2 products/min is fine
+   at first, then the whole domain answers `ERR_HTTP2_PROTOCOL_ERROR`
+   (curl 000); new tabs, worker slots and browsers fail the same way;
+   it recovers after ~45–50 min of quiet. The store's aux browser may be
+   a second egress. The PDP is ~600 KB and can take up to 75 s (use a
+   long budget); fetch review pages 4 at a time inside the page.
+8. Write the file with that variant's `seller_sku` from Step 1. Load the
    `noon-shared` skill if the page structure is unfamiliar.
 
 ## Step 3 — parallelise

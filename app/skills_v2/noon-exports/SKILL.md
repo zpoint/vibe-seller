@@ -7,10 +7,11 @@ requires: [noon-shared]
 # Noon — Data Exports
 
 Load the `noon-shared` skill with the Skill tool first; it covers login,
-page structure and the store (country) switcher.
+page structure and the country switchers.
 
 Three export surfaces: Sales (per country), Transaction View (one CSV for
-every contract, slow), Catalog Exports (typed templates).
+every contract, slow), Catalog Exports (typed templates). Pages below
+were observed live on 2026-12-21 (SA and AE).
 
 ## Done when
 
@@ -40,12 +41,17 @@ so they can download it from the answer.
 
 ## Choosing the country
 
-Sales, Transaction View and Catalog are `/en/` portals: the URL is the
-same for every country, and the market shown is whatever the **sidebar
-store switcher** is set to. It persists across sessions, so read the flag
-before trusting a page and switch by matching the entry's flag, as
-described in the `noon-shared` skill (§ 2). Not the "Destination" filter
-in the Sales toolbar, which filters rows rather than switching the store.
+- **Sales** (and the other `/en/` portals) follow the **sidebar store
+  switcher** — read its flag before trusting a page. The Sales
+  "Destination" filter filters rows; it does not switch the store.
+  The switch recipe and the other portals' switchers:
+  `noon-shared` § 2 / `noon-sites.md` § Country Switching.
+- **Sales range in the URL.** Put the range in the URL instead of
+  driving the date picker: `…/en/sales/?project=PRJ{id}&from_date=2026-11-01&to_date=2026-11-30`
+  fills the Start/End date inputs (observed 2026-12-21).
+- **Transaction View** has its own header country switcher; the URL
+  param `country_code=sa` sets it. The Contracts dropdown only lists the
+  current country's contracts.
 
 ## 1. Sales export (per country)
 
@@ -53,35 +59,35 @@ in the Sales toolbar, which filters rows rather than switching the store.
 
 **The page opens on a rolling 30-day window, not last month.** Exporting
 without changing it gives a file that silently misses the start of the
-month and includes days from the current one. Set the range, then read it
-back before exporting:
+month and includes days from the current one. Set the range (URL params
+above), then read it back before exporting:
 
 ```bash
 browser-use <<'PY'
-# The date inputs have no name=; address them by placeholder.
-fill_input('input[placeholder="Start date"]', "01 Mar 2026")
-fill_input('input[placeholder="End date"]',   "31 Mar 2026")
-js("document.querySelector('td[title=\"2026-03-31\"]')?.click()")   # confirm in the calendar popup
 print(js("return ['Start date','End date'].map(function(p){"
          "var i=document.querySelector('input[placeholder=\"'+p+'\"]');"
          "return p+'='+(i?i.value:'MISSING');});"))
 PY
 ```
 
-The readback should show the first and last day of the target month, and
-the URL carries `?from_date=2026-03-01&to_date=2026-03-31`. If it still
-shows a 30-day window, the range did not commit — set it again. Read the
-two inputs by placeholder; scanning every input on the page returns
-unrelated controls.
+The readback should show the first and last day of the target month.
+The inputs are `input[placeholder="Start date"]` / `"End date"`, shown
+as e.g. `01 Nov 2026` / `30 Nov 2026`. If the range did not take, set
+it again.
 
-**Export:** Export → the modal shows the previous file (if any) → **New
-export** → wait 10–30 s for "Exporting" to finish → click the download
-link (`sales_export_{date}_{time}_{project}_{country}_{seq}.csv`) → close
-the modal. For another country, switch the store (above) and repeat.
+**Export:** Export → the **Export File** modal shows the last generated
+file (if any) → **New export** → wait for the new file → click its
+download link (`sales_export_{date}_{time}_{project}_{country}_{seq}.csv`)
+→ close the modal. For another country, switch the store (above) and
+repeat. The new file's link can take minutes to appear in the modal, or
+not appear at all — the recovery (refresh and reopen the modal, or read
+the page's `export/latest` answer) is in
+[`references/sales-export.md`](references/sales-export.md).
 
 ## 2. Transaction View export
 
-**URL**: `https://noon-payments.noon.partners/en/transaction-view?project=PRJ{project_id}`
+**URL**: `https://noon-payments.noon.partners/en/transaction-view/?project=PRJ{project_id}`
+(+ `&fromDate=YYYY-MM-DD&toDate=YYYY-MM-DD&country_code=<cc>`).
 
 Left nav: SOA, Statements, Transaction View, Invoices & Creditnotes,
 Legacy Exports. Step-by-step flow, recovery after a disconnect and the CSV
@@ -93,7 +99,7 @@ What shapes the approach:
   CSV has rows for each country contract, identified by `Contract` /
   `Contract Title`. Run it once and split locally; filter the Contracts
   dropdown first only if you want one country. The Contracts dropdown
-  lists the contracts of the store selected in the sidebar switcher.
+  lists the contracts of the country the switcher is set to.
 - **Status runs `Requested → Exporting → Processed`.** Jobs can take
   several minutes and up to ~35 for data-heavy months.
 - **There are two "Export" buttons.** The main one near the Contracts /
@@ -112,7 +118,7 @@ What shapes the approach:
 
 **URL**: `https://noon-catalog.noon.partners/en/exports?project=PRJ{project_id}`
 
-**Add Export** → modal with a **Type** dropdown (and Cancel / Create):
+**Add Export** → modal with a **Type** dropdown (and Cancel / Close):
 
 | Type | Description |
 |------|-------------|
@@ -125,7 +131,9 @@ What shapes the approach:
 | Global Catalog Export | Global catalog across markets |
 
 Select the type → Create → download from the Result column once Status
-reads "Completed" (1–10 minutes depending on size).
+reads "Complete" (1–10 minutes depending on size). The table's Columns
+are Name / Export Code / Created At / Created By / Conditions / Status /
+Result / Actions, with `Total Rows` on finished rows.
 
 ## 4. What the Transaction View does not give you
 
@@ -135,8 +143,8 @@ It is order-grained for sales but lumped for FBN fees:
   one `balance_transfer` row with an opaque `Others including VAT`.
   Per-SKU storage and RTV removal fees come from FBN Reports — the
   `noon-fbn` skill § 8 and its `references/fee-reports.md`, which also
-  reconciles the four reports to this settlement (one-month lag, VAT
-  gross-up).
+  compares the four reports with this settlement as a magnitude check
+  (§ 4; one-month lag, VAT gross-up).
 - **Per-SKU ad spend.** `statement_fee` rows carry only an account-level
   `Advertising Fee`; per-SKU spend comes from Ad Manager's export (the
   `noon-ads` skill).
@@ -149,6 +157,8 @@ transaction CSV next to the fee and ads files.
 ## See also
 
 - `noon-shared` — login, page structure, store switcher
+- `references/sales-export.md` — Sales export recovery and the sales API
+- `references/transaction-view.md` — Transaction View flow and CSV shape
 - `noon-fbn` § 8 + `references/fee-reports.md` — per-SKU FBN fees and the
   reconciliation against § 2's settlement line
 - `noon-ads` — per-SKU ad spend export
