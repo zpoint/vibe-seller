@@ -9,7 +9,9 @@ report the parent had written in its own turn, and nothing ever
 checked the sub-tasks' numbers against it.
 
 Pinned here: the wake and its context, one wake for sub-tasks ending
-together, sub-tasks that end while the parent is still in its own turn,
+together, sub-tasks that end while the parent is still in its own turn
+(including one whose parent notice lands only after that turn ended),
+a follow-up on the parent not summarising unchanged sub-tasks again,
 and a server restart that kills a running sub-task.
 """
 
@@ -22,7 +24,7 @@ from app.database import get_db
 from app.main import app as _app
 from app.models.task import Task
 from app.scheduler import waiting
-from tests.workflow.conftest import wait_for_task
+from tests.workflow.conftest import real_sleep, wait_for_task
 from tests.workflow.fake_agent import FakeAgentScenario
 
 pytestmark = [pytest.mark.workflow, pytest.mark.usefixtures('live_queue')]
@@ -173,6 +175,49 @@ class TestTheParentWritesTheAnswer:
 
         assert len(_runs(fake, parent_id)) == 2
 
+    async def test_a_followup_on_the_parent_does_not_summarise_again(
+        self, admin_client, install_fake_agent
+    ):
+        """The parent's last summary is remembered: a user follow-up
+        turn on the parent completes with its own answer, never
+        another summary of unchanged sub-tasks."""
+        fake = install_fake_agent
+        parent_id = await _parent(admin_client, fake, result=OWN_REPORT)
+        await wait_for_task(admin_client, parent_id, target='completed')
+        kid = await _child(
+            admin_client,
+            fake,
+            parent_id,
+            await _store(admin_client, 'followup-parent'),
+            'work',
+            result='done',
+        )
+        await wait_for_task(admin_client, kid, target='completed')
+        fake.scenarios[parent_id] = FakeAgentScenario(result=SUMMARY)
+        await wait_for_task(admin_client, parent_id, target='completed')
+        before = len(_runs(fake, parent_id))
+        assert before == 2
+
+        fake.scenarios[parent_id] = FakeAgentScenario(result='FOLLOW-UP ANSWER')
+        r = await admin_client.post(
+            f'/api/tasks/{parent_id}/messages',
+            json={'content': 'explain more'},
+        )
+        assert r.status_code == 200, r.text
+        parent = {}
+        for _ in range(200):
+            await real_sleep(0.05)
+            parent = (await admin_client.get(f'/api/tasks/{parent_id}')).json()
+            if (
+                parent['status'] == 'completed'
+                and parent['result'] == 'FOLLOW-UP ANSWER'
+            ):
+                break
+        assert parent.get('result') == 'FOLLOW-UP ANSWER', parent
+        runs = _runs(fake, parent_id)
+        assert len(runs) == before + 1
+        assert '### ✓ work' not in runs[-1].prompt
+
 
 class TestSubtasksThatEndDuringTheParentsTurn:
     async def test_the_turns_end_queues_the_summary(
@@ -202,6 +247,59 @@ class TestSubtasksThatEndDuringTheParentsTurn:
         hold.set()
         await wait_for_task(admin_client, parent_id, target='completed')
 
+        runs = _runs(fake, parent_id)
+        assert len(runs) == 2
+        assert '### ✓ quick work\n\ndone early' in runs[-1].prompt
+
+    async def test_a_subtask_noticed_after_the_parent_turn_ends(
+        self, admin_client, install_fake_agent, monkeypatch
+    ):
+        """A sub-task's end is committed before its parent is told.
+        The parent's turn can end in that gap: its finalise reads the
+        sub-task terminal, the parent has not been told yet. The
+        parent must not complete with its own text — its run's end has
+        to queue the summary turn anyway."""
+        fake = install_fake_agent
+        hold = asyncio.Event()
+        parent_id = await _parent(
+            admin_client, fake, gate=hold, result='OWN ANSWER'
+        )
+        await fake.wait_started(parent_id)
+        fake.scenarios[parent_id] = FakeAgentScenario(result=SUMMARY)
+
+        # Hold the sub-task's "your parent's children are done" notice
+        # back until the parent's own turn has ended.
+        from app import task_finalize  # noqa: PLC0415
+        from app.task_finalize import (  # noqa: PLC0415
+            check_parent_completion,
+        )
+
+        notice = asyncio.Event()
+        real = check_parent_completion
+
+        async def delayed(task, db):
+            if task.parent_task_id:
+                await notice.wait()
+            await real(task, db)
+
+        monkeypatch.setattr(task_finalize, 'check_parent_completion', delayed)
+        kid = await _child(
+            admin_client,
+            fake,
+            parent_id,
+            await _store(admin_client, 'slow-notice'),
+            'quick work',
+            result='done early',
+        )
+        await wait_for_task(admin_client, kid, target='completed')
+        try:
+            hold.set()
+            parent = await wait_for_task(
+                admin_client, parent_id, target='completed', timeout=10
+            )
+        finally:
+            notice.set()
+        assert parent['result'] == SUMMARY
         runs = _runs(fake, parent_id)
         assert len(runs) == 2
         assert '### ✓ quick work\n\ndone early' in runs[-1].prompt

@@ -7,10 +7,12 @@ agent, never assembled by the server. See ``wake_if_children_done``.
 
 import asyncio
 from datetime import UTC, datetime
+import hashlib
 import json
 
-from sqlalchemy import select, update
+from sqlalchemy import exists, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.events.bus import event_bus
 from app.models.task import Task
@@ -18,64 +20,183 @@ from app.task_states import TaskStatus, assert_transition
 
 _TERMINAL = {TaskStatus.COMPLETED, TaskStatus.FAILED}
 
+# Statuses of a parent's own run in which its end still decides what
+# the sub-tasks mean for it (wait, summarise or complete).
+_ACTIVE = (TaskStatus.RUNNING, TaskStatus.DESIGNING)
+
+
+def children_snapshot(kids: list['Task']) -> str:
+    """Fingerprint of the sub-task outcomes a parent's agent is handed.
+
+    The summary prompt is built from each sub-task's status, title and
+    result/error (``app.subtask_results.children_done_context``). This
+    hashes exactly those facts with the ids, so a sub-task that ends or
+    changes after the prompt was built yields a different snapshot —
+    the parent then needs another summary turn rather than completing
+    without it.
+    """
+    ordered = sorted(kids, key=lambda k: (k.created_at or '', k.id))
+    payload = json.dumps(
+        [[k.id, str(k.status), k.title, k.result, k.error] for k in ordered],
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def _parsed_condition(raw: str | None) -> dict:
+    try:
+        cond = json.loads(raw or '{}')
+    except (json.JSONDecodeError, TypeError):
+        return {}
+    return cond if isinstance(cond, dict) else {}
+
+
+def _has_unfinished_child(task_id: str):
+    """SQL predicate: a sub-task of *task_id* has not ended yet."""
+    child = aliased(Task)
+    return exists(
+        select(child.id).where(
+            child.parent_task_id == task_id,
+            child.status.notin_(_TERMINAL),
+        )
+    )
+
 
 async def maybe_wait_for_children(
     task: 'Task',
     task_id: str,
     db: AsyncSession,
 ) -> bool:
-    """If task has pending children, transition to WAITING.
+    """Decide, against the current sub-task rows, what the end of this
+    run means for a parent task (status RUNNING/DESIGNING).
 
-    Returns True if the task was moved to WAITING (caller should
-    ``return`` instead of completing).  Returns False if there
-    are no children or all children are already terminal.
+    * A sub-task has not ended yet: move to WAITING (children); the
+      last sub-task to end wakes the parent.
+    * Every sub-task has ended and their outcomes have NOT been handed
+      to this parent's agent: queue the summary turn (WAITING → QUEUED
+      with the children wake condition).
+    * Every sub-task has ended and the agent was already handed these
+      exact outcomes (this run is the summary turn, or a follow-up on
+      a parent that already summarised them): return False so the
+      caller completes normally.
+    * No sub-tasks at all: return False.
+
+    Returns True when the caller must ``return`` instead of completing.
+
+    Each transition is ONE conditional UPDATE whose WHERE clause reads
+    the sub-task rows, and every loop re-reads fresh DB state: a
+    sub-task ending while the run is finishing either makes the wait
+    update match (the child is still unfinished) or the summary check
+    (it ended with an outcome the agent was not handed). There is no
+    separate "ended while busy" flag a second writer has to set, so no
+    ordering between the child's end and this decision can lose it.
     """
-    result = await db.execute(
-        select(Task).where(Task.parent_task_id == task_id)
-    )
-    kids = list(result.scalars().all())
-    if not kids:
-        return False
-
-    pending = [k for k in kids if k.status not in _TERMINAL]
-    if pending:
-        task.wait_condition = json.dumps({'strategy': 'children'})
-        assert_transition(task.status, TaskStatus.WAITING)
-        task.status = TaskStatus.WAITING
-        task.updated_at = datetime.now(UTC).isoformat()
+    while True:
+        # 1. A sub-task is still unfinished → wait for it. The child
+        #    state is part of the UPDATE, so if the last child ends
+        #    just before this statement it matches nothing and the
+        #    decision falls through to the check below.
+        moved = await db.execute(
+            update(Task)
+            .where(
+                Task.id == task_id,
+                Task.status.in_(_ACTIVE),
+                _has_unfinished_child(task_id),
+            )
+            .values(
+                status=TaskStatus.WAITING,
+                wait_condition=json.dumps({'strategy': 'children'}),
+                updated_at=datetime.now(UTC).isoformat(),
+            )
+            .execution_options(synchronize_session=False)
+        )
         await db.commit()
+        if moved.rowcount == 1:
+            await event_bus.emit(
+                'task_update',
+                {'task_id': task_id, 'status': TaskStatus.WAITING},
+            )
+            return True
+
+        status, seen = (
+            await db.execute(
+                select(Task.status, Task.children_snapshot).where(
+                    Task.id == task_id
+                )
+            )
+        ).one_or_none() or (None, None)
+        if status not in _ACTIVE:
+            # Stopped, or another writer owns the row now.
+            return True
+
+        kids = list(
+            (
+                await db.execute(
+                    select(Task)
+                    .where(Task.parent_task_id == task_id)
+                    .order_by(Task.created_at, Task.id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if not kids:
+            return False
+        if any(k.status not in _TERMINAL for k in kids):
+            continue  # a sub-task appeared or restarted meanwhile
+
+        current = children_snapshot(kids)
+        delivered = _parsed_condition(task.wait_condition).get(
+            'children_delivered'
+        )
+        if current in (seen, delivered):
+            if current != seen:
+                # This run handed the agent these outcomes; remember
+                # them so a later follow-up does not summarise again.
+                # The caller's completion commit persists it.
+                task.children_snapshot = current
+            return False
+
+        # 2. Every sub-task ended and the agent has not seen these
+        #    outcomes: queue the summary turn, but do not hand it to
+        #    the queue here — this run's own launcher still holds the
+        #    task, and a second launch now would run beside it. It is
+        #    handed over the moment nothing holds it.
+        assert_transition(status, TaskStatus.WAITING)
+        assert_transition(TaskStatus.WAITING, TaskStatus.QUEUED)
+        queued = await db.execute(
+            update(Task)
+            .where(
+                Task.id == task_id,
+                Task.status.in_(_ACTIVE),
+                ~_has_unfinished_child(task_id),
+            )
+            .values(
+                status=TaskStatus.QUEUED,
+                wait_condition=json.dumps(children_wake_condition()),
+                updated_at=datetime.now(UTC).isoformat(),
+            )
+            .execution_options(synchronize_session=False)
+        )
+        await db.commit()
+        if queued.rowcount != 1:
+            continue  # the row or a sub-task moved; decide again
+
         await event_bus.emit(
             'task_update',
-            {'task_id': task_id, 'status': TaskStatus.WAITING},
+            {'task_id': task_id, 'status': TaskStatus.QUEUED},
         )
-        return True
-    if not task.children_unreported:
-        return False
-    # Every sub-task ended while this run was still going, so the agent
-    # never saw their results. Queue the summary turn, but do not hand
-    # it to the queue here: this run's own launcher still holds the
-    # task, and a second launch now would run beside it. It is handed
-    # over the moment nothing holds it.
-    assert_transition(task.status, TaskStatus.WAITING)
-    assert_transition(TaskStatus.WAITING, TaskStatus.QUEUED)
-    task.wait_condition = json.dumps(children_wake_condition())
-    task.children_unreported = False
-    task.status = TaskStatus.QUEUED
-    task.updated_at = datetime.now(UTC).isoformat()
-    await db.commit()
-    await event_bus.emit(
-        'task_update',
-        {'task_id': task_id, 'status': TaskStatus.QUEUED},
-    )
-    # Imported here: the reconciler's queue module imports this one.
-    from app.scheduler.queue_reconciler import (  # noqa: PLC0415
-        adopt_once_released,
-    )
+        # Imported here: the reconciler's queue module imports this one.
+        from app.scheduler.queue_reconciler import (  # noqa: PLC0415
+            adopt_once_released,
+        )
 
-    handoff = asyncio.create_task(adopt_once_released(task_id, task.store_id))
-    _HANDOFFS.add(handoff)
-    handoff.add_done_callback(_HANDOFFS.discard)
-    return True
+        handoff = asyncio.create_task(
+            adopt_once_released(task_id, task.store_id)
+        )
+        _HANDOFFS.add(handoff)
+        handoff.add_done_callback(_HANDOFFS.discard)
+        return True
 
 
 # Hand-offs in flight (a bare create_task may be garbage-collected).
@@ -95,17 +216,6 @@ def children_wake_condition() -> dict:
     }
 
 
-# A parent in one of these is busy (or about to be): a sub-task ending
-# now is recorded for the end of that run instead of waking it.
-_PARENT_BUSY = {
-    TaskStatus.PENDING,
-    TaskStatus.QUEUED,
-    TaskStatus.DESIGNING,
-    TaskStatus.PLANNED,
-    TaskStatus.RUNNING,
-}
-
-
 async def check_parent_completion(
     task: 'Task',
     db: AsyncSession,
@@ -123,11 +233,15 @@ async def wake_if_children_done(parent, db: AsyncSession) -> None:
     THE CONTRACT: a parent's final answer is always written by its own
     agent, never assembled by the server. A parent WAITING on its
     children is woken (``wake_for_children``) with every sub-task's
-    outcome. A parent still busy with a run is flagged
-    (``children_unreported``), and that run's end queues the summary
-    turn (``maybe_wait_for_children``). Called after each child's run
-    AND by the waiting checker (``app/scheduler/waiting.py``), so a
-    child ended by a path that skipped the first cannot strand it.
+    outcome. A parent still busy with a run needs nothing here: that
+    run's end decides from the sub-task rows themselves
+    (``maybe_wait_for_children`` compares their outcomes with what the
+    agent was handed), so whichever of the child's end and the parent's
+    run end commits second still sees the whole picture.
+
+    Called after each child's run AND by the waiting checker
+    (``app/scheduler/waiting.py``), so a child ended by a path that
+    skipped the first cannot strand it.
     """
     if not parent:
         return
@@ -137,33 +251,20 @@ async def wake_if_children_done(parent, db: AsyncSession) -> None:
     siblings = list(result.scalars().all())
     if not siblings or not all(k.status in _TERMINAL for k in siblings):
         return
-    try:
-        cond = json.loads(parent.wait_condition or '{}')
-    except (json.JSONDecodeError, TypeError):
-        cond = {}
-    if not isinstance(cond, dict):
-        cond = {}
-    if parent.status == TaskStatus.WAITING:
-        if cond.get('strategy') == 'children':
-            # Imported here: the waiting checker imports this module.
-            from app.scheduler.waiting import (  # noqa: PLC0415
-                wake_for_children,
-            )
-
-            await wake_for_children(parent)
-        return
-    if parent.status == TaskStatus.QUEUED and cond.get('woken_by') == (
-        'children'
-    ):
-        return  # its summary turn is already on the way
-    if parent.status in _PARENT_BUSY:
+    # Fresh read: the caller holds the parent row from an earlier read.
+    status, wait_condition = (
         await db.execute(
-            update(Task)
-            .where(Task.id == parent.id, Task.status.in_(_PARENT_BUSY))
-            .values(children_unreported=True)
-            .execution_options(synchronize_session=False)
+            select(Task.status, Task.wait_condition).where(Task.id == parent.id)
         )
-        await db.commit()
+    ).one_or_none() or (None, None)
+    if status != TaskStatus.WAITING:
+        return
+    if _parsed_condition(wait_condition).get('strategy') != 'children':
+        return
+    # Imported here: the waiting checker imports this module.
+    from app.scheduler.waiting import wake_for_children  # noqa: PLC0415
+
+    await wake_for_children(parent)
 
 
 async def reopen_parent_if_child_active(
