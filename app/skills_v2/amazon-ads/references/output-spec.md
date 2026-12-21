@@ -7,6 +7,7 @@ should contain. Scope comes from your declaration
 (`vibe_seller_declare_ad_task`), not from this page.
 
 - [Filling the TSVs](#filling-the-tsvs)
+- [Shared judgment rules](#shared-judgment-rules)
 - [The report](#the-report)
 - [Report language](#report-language)
 
@@ -82,7 +83,8 @@ week's audit, so the same column has to mean the same thing every time.
   keyword id.
 - **On Amazon, our own ASIN** appearing as a search term is not a
   competitor term: propose neither harvest (into a keyword) nor negation
-  for it.
+  for it. On noon the same holds for our own noon product code,
+  including its variant-suffixed form (`noon-ads` SKILL).
 
 **When a column didn't render.** If the clicks column came back empty or
 zero while spend did not (Amazon AE's Manual targeting page does this
@@ -91,6 +93,29 @@ server refuses a `lower` without one: leave `cpc` empty and propose no
 `lower` for that campaign. Raises (based on ROAS), pauses and negates
 don't depend on CPC and stay valid. Say in the report which campaign
 lost the column.
+
+## Shared judgment rules
+
+These hold on both platforms, whatever the export shape:
+
+- **Negatives are per ad group.** A negative only applies where it was
+  added (on Amazon: the ad group; on noon: the campaign / SKU), and the
+  same query can convert in another group. Judge each group on its own
+  and add the negative only to the group whose traffic it blocks.
+- **Check existing negatives before harvesting.** Before proposing a
+  query as a new exact keyword, compare it with the negatives already in
+  the target group (same token set): a same-string exact negative blocks
+  the new keyword from ever serving. Don't propose the harvest while it
+  is blocked — say which negative blocks it and have it removed first.
+- **Attribution lags on Amazon** (about 14 days to settle on tested
+  accounts; noon's is faster): orders in a recent 7-day window can come
+  from clicks two or three weeks earlier, so recent orders alone are not
+  proof a product is still selling now.
+- **Out-of-stock ads differ by platform.** On Amazon an out-of-stock
+  listing stops showing, so ads lose impressions; on noon ads can keep
+  billing while out of stock. Check inventory before reading zero
+  metrics as a bidding problem, and don't apply one platform's rule to
+  the other.
 
 ## The report
 

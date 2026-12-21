@@ -44,8 +44,19 @@ can say which change did it.
 - **When**: the term passes the waste cutoff with 0 orders across all its
   rows; or several irrelevant terms share a word → phrase-negate the word.
 - **Match types**: exact, phrase. Amazon SP has no negative broad.
-- **Watch for**: a negative also blocks relevant variants — check which
-  other terms it would match before adding.
+- **Watch for**:
+  - **Exact does not block word-order variants**: exact negation matches
+    only that text — with `gaming keyboard` negated, `keyboard gaming`
+    still serves. Judge a word-order variant on its own; an existing
+    exact negative does not cover it.
+  - **Phrase can block near variants**: phrase negation may ignore word
+    order and spelling, so it can block converting variants in the same
+    group (`women's socks` / `women socks`, `cotton panty` /
+    `cotton panties`). Phrase-negate only a term whose spelling is
+    clearly different and that has no converting near variant in the
+    group — when unsure, don't negate.
+  - A negative also blocks relevant variants — check which other terms
+    it would match before adding.
 
 ### 2. Pause a keyword / target
 

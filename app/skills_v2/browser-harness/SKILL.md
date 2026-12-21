@@ -203,11 +203,18 @@ Notes:
 - **`http_get` does not use the store's browser** — no login cookies, and
   it goes out from the agent's own IP. Use it for public pages and APIs,
   never for seller-center data.
-- **`js()` returns serializable values only.** Return numbers, strings, or
-  plain objects/arrays — `document.querySelector(...)` comes back `None`
-  because a DOM node can't serialize. For an element reference (file
-  inputs) use `cdp('Runtime.evaluate', expression=..., returnByValue=False)`
-  and take `objectId`.
+- **`js()` runs with `returnByValue` and returns serializable values
+  only.** Return numbers, strings, or plain objects/arrays —
+  `document.querySelector(...)` comes back `None` because a DOM node
+  can't serialize. A DOM element returned across the JS function
+  boundary — including from an inner IIFE — comes back `undefined` (or
+  raises `Object reference chain is too long`): never return an element
+  from a lookup. Compute plain values (e.g. a `getBoundingClientRect()`
+  rect) in the same scope as the lookup, or assign the element to a
+  variable (`el = ...`, not `return el`) and use it in that same
+  evaluation. For an element reference (file inputs) use
+  `cdp('Runtime.evaluate', expression=..., returnByValue=False)` and take
+  `objectId`.
 - **`js()` does not parse JSON**, so don't `JSON.stringify` your result:
   `return [{a:1}]` arrives as a list of dicts, while a stringified result
   arrives as a `str` you'd have to `json.loads`. If you inherit code of

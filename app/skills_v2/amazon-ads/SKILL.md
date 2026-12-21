@@ -215,6 +215,11 @@ value, or no audit to execute against — see
   Store rules.
 - **Check the field's valid range before proposing a value** (e.g.
   placement modifiers are 0% to +900%, increase-only).
+- **Compliance before ads.** A listing with an ERROR-level suppression
+  (attribute suppressed, main image suppressed, missing compliance
+  document — see `amazon-listing` `references/verification.md` §
+  Suppression and compliance codes) cannot run ads: don't propose
+  launching it; fix compliance first.
 - **By default, what drives orders is protected from cuts** — see
   [`tuning-recommendation-format.md`](references/tuning-recommendation-format.md)
   § PROTECT.

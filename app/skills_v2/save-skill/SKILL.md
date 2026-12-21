@@ -20,9 +20,16 @@ tools is discarded when the task ends.
   per skill. Call it first.
 - `vibe_seller_save_skill(slug, skill_md, files?)` → creates a new
   user-space skill, or overwrites an existing `updatable` one (that is
-  how you extend). `files` is an optional `{path: content}` map for
-  bundled references or scripts. TEXT authoring only — it streams
-  every byte through you and carries no binary files or exec bits.
+  how you extend). **It replaces `SKILL.md` verbatim — it does not merge
+  or append:** read the current `SKILL.md` in full, merge your edit into
+  that text, and pass the complete file; a partial excerpt silently
+  truncates the rest for every later task. `files` is an optional
+  `{path: content}` map for bundled references or scripts — omitting it
+  leaves the existing bundled files untouched (they survive an overwrite
+  of `SKILL.md`). TEXT authoring only — it streams every byte through
+  you and carries no binary files or exec bits. For a shared skill,
+  copy its directory aside before saving and diff it afterwards to
+  catch a truncated save.
 - `vibe_seller_import_skill(path? | url?, slug?, overwrite?)` →
   installs a WHOLE EXISTING skill directory: `path` on this machine
   (must hold `SKILL.md` at its root) or `url` (a GitHub tree/blob URL
