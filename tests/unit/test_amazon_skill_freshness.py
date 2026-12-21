@@ -4,7 +4,7 @@ These pin the rules this refresh changed — two-generation switching and
 its scope, the sign-in submit exception, the report-page mechanics, the
 ads export/search-term rules, the review-collect Amazon rules, the FBA
 account check — plus two guards: no one-session pixel coordinates in the
-navigation docs, and no live-captured rating counts in the review skill.
+navigation docs, and no one-session class names or popover names.
 
 Assertions target rules and selectors, not prose wording or values seen
 in a single session.
