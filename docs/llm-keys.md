@@ -135,6 +135,11 @@ Vibe Seller 中选「Kimi ›」后会出现三个子选项。
    **新建 API Key**，输入名称确认，**立即复制**——关闭弹窗后就无法再查看完整 Key。
 3. 在 Vibe Seller 中选「Kimi › Kimi Code（会员）」，粘贴 Key，创建。
 
+**提示**：预设「Kimi Code（会员）」使用 Kimi 官方推荐的 1M 上下文配置
+（K3.1 Pro，1M）。按 Kimi 说明，1M 上下文需要 Pro 及以上档位；
+Plus / Moderato 档位的 K3.1 Pro 为 256K 上下文，在模型列表里改选
+「K3.1 Pro（256K 上下文）」即可。
+
 **按量付费（Kimi API 开放平台）：**
 
 1. 在 [Kimi API 开放平台](https://platform.kimi.com/) 注册登录并充值，到

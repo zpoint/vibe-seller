@@ -235,6 +235,11 @@ clicking **Kimi ›** in Vibe Seller shows three options.
 3. In Vibe Seller pick **Kimi › Kimi Code (membership)**, paste the key,
    create.
 
+**Note**: the **Kimi Code (membership)** preset uses Kimi's recommended
+1M-context configuration (K3.1 Pro, 1M). Per Kimi's docs, 1M context requires
+the Pro tier or above; on Plus / Moderato, K3.1 Pro has a 256K window — pick
+**K3.1 Pro (256K context)** in the model list instead.
+
 **Pay-as-you-go (Kimi API Platform):**
 
 1. Sign up on the [Kimi API Platform](https://platform.kimi.ai/), top up, and

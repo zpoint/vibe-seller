@@ -180,15 +180,22 @@ def test_upgrade_moves_a_superseded_preset_default():
     assert cw.upgrade_env(minimax) is True
     assert minimax[W] == '1000000'
 
+    # The 1,000,000 window the Kimi Code preset shipped moves to the
+    # guide's 1,048,576; a 256K model's 256,000 moves to 262,144.
     kimi = {
         'ANTHROPIC_MODEL': 'k3.1-pro[1m]',
         'ANTHROPIC_DEFAULT_SONNET_MODEL': 'k3.1-pro[1m]',
-        W: '1048576',
-        MAX: '1048576',
+        W: '1000000',
+        MAX: '1000000',
     }
     assert cw.upgrade_env(kimi) is True
-    assert kimi[W] == '1000000'
-    assert kimi[MAX] == '1000000'
+    assert kimi[W] == '1048576'
+    assert kimi[MAX] == '1048576'
+
+    kimi_256k = {'ANTHROPIC_MODEL': 'k3.1-pro', W: '256000', MAX: '256000'}
+    assert cw.upgrade_env(kimi_256k) is True
+    assert kimi_256k[W] == '262144'
+    assert kimi_256k[MAX] == '262144'
 
 
 def test_upgrade_is_idempotent():
@@ -197,6 +204,23 @@ def test_upgrade_is_idempotent():
     snapshot = dict(env)
     assert cw.upgrade_env(env) is False
     assert env == snapshot
+
+
+def test_retired_kimi_ids_keep_a_valid_window():
+    # k3[1m] and k3-256k left the Kimi Code dropdown (announced
+    # retiring); a saved profile naming one still upgrades to the
+    # guide's window and then stays put.
+    k3 = {'ANTHROPIC_MODEL': 'k3[1m]', W: '1000000'}
+    assert cw.upgrade_env(k3) is True
+    assert k3[W] == '1048576'
+    assert k3[MAX] == '1048576'
+    assert cw.upgrade_env(k3) is False
+
+    k3_256k = {'ANTHROPIC_MODEL': 'k3-256k', W: '256000'}
+    assert cw.upgrade_env(k3_256k) is True
+    assert k3_256k[W] == '262144'
+    assert k3_256k[MAX] == '262144'
+    assert cw.upgrade_env(k3_256k) is False
 
 
 # ── upgrade of the stored file ──

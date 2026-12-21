@@ -199,11 +199,10 @@ class TestProfileCrud:
           red+blue correctly x3 -> vision. This settles the old
           MiniMax-M3 doc-vs-live conflict in favor of the doc (the
           earlier contradicting probe predates the M3 rollout).
-        - Kimi has no usable key (lapsed Kimi Code subscription), so
-          its vision is doc-verified (Moonshot's vision guide lists
-          kimi-k3.1-pro / kimi-k3 / kimi-k2.7-code) -> True.
-        - MiMo has no key here either, so its vision is doc-verified
-          (MiMo's image-understanding guide lists all three v2.6 chat
+        - Kimi is doc-verified only (not live-probed; Moonshot's vision
+          guide lists kimi-k3.1-pro / kimi-k3 / kimi-k2.7-code) -> True.
+        - MiMo is doc-verified only too (not live-probed; MiMo's
+          image-understanding guide lists all three v2.6 chat
           models as supporting image input) -> True.
         - qwen3.8-max / qwen3.8-flash live-probed 2026-11-10 on the
           pay-go endpoint (red+blue, 3x each) -> True on every Qwen
@@ -232,9 +231,15 @@ class TestProfileCrud:
         assert vis('glm', 'glm-5.3[1m]') is False
         assert vis('glm', 'glm-5.2[1m]') is False
         assert vis('glm', 'glm-4.7') is False
-        # Kimi: doc-verified vision (Moonshot vision guide), no key.
+        # Kimi: doc-verified vision (Moonshot vision guide), not live-probed.
         assert vis('kimi', 'k3.1-pro[1m]') is True
         assert vis('kimi', 'kimi-for-coding') is True
+        # MiniMax-M4: live-verified 2026-12-21 (red+blue x3, 6/6).
+        assert vis('minimax', 'MiniMax-M4[1m]') is True
+        assert vis('minimax_intl', 'MiniMax-M4[1m]') is True
+        # GLM-5.4: live-verified text-only on Z.AI 2026-12-21.
+        assert vis('glm', 'glm-5.4[1m]') is False
+        assert vis('glm_intl', 'glm-5.4[1m]') is False
         # MiMo: doc-verified vision (MiMo image-understanding guide), no
         # key to live-probe.
         assert vis('mimo', 'mimo-v2.6-pro[1m]') is True
@@ -247,6 +252,10 @@ class TestProfileCrud:
         # Token Plan router: live-verified on China; same router intl.
         assert vis('qwen_token', 'auto') is True
         assert vis('qwen_token_intl', 'auto') is True
+        # qwen4-max: live-verified vision 6/6 on the China Token Plan
+        # endpoint 2026-12-21 — one flag on every plan listing it.
+        for pid in ('qwen', 'qwen_intl', 'qwen_token', 'qwen_token_intl'):
+            assert vis(pid, 'qwen4-max') is True, pid
 
     async def test_presets_match_vendor_docs(self, admin_client):
         """Pin the load-bearing values for the vendor-doc-aligned
@@ -254,14 +263,18 @@ class TestProfileCrud:
         than only surfacing on a real agent run. Asserts:
 
         - Kimi: api.kimi.ai endpoint + k3.1-pro[1m] in every slot
-          (incl. the FABLE tier) with the 1,000,000 window its docs
-          promise (not 1,048,576, above the provider's limit).
-        - MiniMax: api.minimax.cn endpoint + M3.1-Flash everywhere and
-          the full 1M auto-compact window + effort=max.
+          (incl. the FABLE tier) with Kimi's documented 1,048,576
+          window on both window vars, and no ENABLE_TOOL_SEARCH (the
+          guide's cleanup script deletes it).
+        - MiniMax: api.minimax.cn endpoint + M3.1-Flash everywhere (the
+          cheap default; M4 is one pick away) and the full 1M
+          auto-compact window + effort=max.
         - DeepSeek: deepseek-flash[1m] main/sonnet/opus (the doc's
           current recommendation; flash reads images, v4-pro does
           not), bare deepseek-flash for haiku/subagent, and the 768K
           auto-compact window.
+        - GLM: the cheap glm-5.3-flash[1m] default (human-approved;
+          5.3[1m] and 5.4[1m] are in the dropdown), 1M window.
         - Qwen split: pay-as-you-go vs Coding Plan vs Token Plan have
           DIFFERENT base URLs and DIFFERENT model name tiers.
         - MiMo: the pay-as-you-go API and the Token Plan are DIFFERENT
@@ -280,8 +293,26 @@ class TestProfileCrud:
         assert kimi['ANTHROPIC_DEFAULT_HAIKU_MODEL'] == 'k3.1-pro[1m]'
         assert kimi['CLAUDE_CODE_SUBAGENT_MODEL'] == 'k3.1-pro[1m]'
         assert kimi['CLAUDE_CODE_EFFORT_LEVEL'] == 'high'
-        assert kimi['CLAUDE_CODE_AUTO_COMPACT_WINDOW'] == '1000000'
-        assert kimi['CLAUDE_CODE_MAX_CONTEXT_TOKENS'] == '1000000'
+        assert kimi['CLAUDE_CODE_AUTO_COMPACT_WINDOW'] == '1048576'
+        assert kimi['CLAUDE_CODE_MAX_CONTEXT_TOKENS'] == '1048576'
+        assert 'ENABLE_TOOL_SEARCH' not in kimi
+        # The Kimi Code dropdown drops the retiring k3 ids (the pay-go
+        # platform still offers kimi-k3[1m]), and the highspeed alias
+        # carries its documented label.
+        kimi_ids = [m['id'] for m in presets['kimi']['models']]
+        assert 'k3[1m]' not in kimi_ids
+        assert 'k3-256k' not in kimi_ids
+        highspeed = next(
+            m
+            for m in presets['kimi']['models']
+            if m['id'] == 'kimi-for-coding-highspeed'
+        )
+        assert highspeed['label'] == 'K2.7 Code Highspeed'
+        assert highspeed['i18n']['zh']['label'] == 'K2.7 Code Highspeed'
+        for pid in ('kimi_paygo', 'kimi_paygo_intl'):
+            assert 'kimi-k3[1m]' in [m['id'] for m in presets[pid]['models']], (
+                pid
+            )
 
         # Kimi open platform (pay-as-you-go): moonshot hosts per region,
         # kimi-k3[1m] in every slot — HAIKU too, because the guide's
@@ -318,19 +349,34 @@ class TestProfileCrud:
         assert {
             k: v for k, v in mm_intl.items() if k != 'ANTHROPIC_BASE_URL'
         } == {k: v for k, v in mm.items() if k != 'ANTHROPIC_BASE_URL'}
+        # MiniMax-M4 sits right after the M3.1-Flash default.
+        for pid in ('minimax', 'minimax_intl'):
+            ids = [m['id'] for m in presets[pid]['models']]
+            assert ids[:2] == [
+                'MiniMax-M3.1-Flash[1m]',
+                'MiniMax-M4[1m]',
+            ], (pid, ids)
 
         glm = presets['glm']['env']
-        assert glm['ANTHROPIC_MODEL'] == 'glm-5.3[1m]'
+        assert glm['ANTHROPIC_MODEL'] == 'glm-5.3-flash[1m]'
         assert glm['ANTHROPIC_DEFAULT_SONNET_MODEL'] == 'glm-5.3[1m]'
         assert glm['ANTHROPIC_DEFAULT_HAIKU_MODEL'] == 'glm-5.3-flash[1m]'
         glm_intl = presets['glm_intl']['env']
         assert glm_intl['ANTHROPIC_BASE_URL'] == (
             'https://api.z.ai/api/anthropic'
         )
-        assert glm_intl['ANTHROPIC_MODEL'] == 'glm-5.3[1m]'
+        assert glm_intl['ANTHROPIC_MODEL'] == 'glm-5.3-flash[1m]'
         assert glm_intl['ANTHROPIC_DEFAULT_HAIKU_MODEL'] == (
             'glm-5.3-flash[1m]'
         )
+        # GLM-5.4 is in both dropdowns right after GLM-5.3, not default.
+        for pid in ('glm', 'glm_intl'):
+            ids = [m['id'] for m in presets[pid]['models']]
+            assert ids[:3] == [
+                'glm-5.3-flash[1m]',
+                'glm-5.3[1m]',
+                'glm-5.4[1m]',
+            ], (pid, ids)
 
         ds = presets['deepseek']['env']
         assert ds['ANTHROPIC_BASE_URL'] == (
@@ -354,6 +400,10 @@ class TestProfileCrud:
         )
         assert qwen['ANTHROPIC_MODEL'] == 'qwen3.7-max'
         assert qwen['ANTHROPIC_DEFAULT_HAIKU_MODEL'] == 'qwen3.6-flash'
+        # qwen4-max is appended last; the qwen3.7-max default stays.
+        for pid in ('qwen', 'qwen_intl'):
+            ids = [m['id'] for m in presets[pid]['models']]
+            assert ids[-1] == 'qwen4-max', (pid, ids)
         # Qwen gets its window from the token count, not a [1m] suffix
         # (that 400s on DashScope — live-verified). No Qwen id may carry
         # the suffix. 983,616 is the input limit the API reports.
