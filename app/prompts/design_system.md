@@ -63,19 +63,24 @@ result.
   is for having no usable deliverable at all. Caveats on a usable
   deliverable go in the result, not in an error.
 
-Record the result as soon as the evidence answers the user's question:
-the answer, what it rests on (which source confirmed it), and how
-confident you are — naming the one check that would settle anything
-still open and who can do it (the user, or a page you could not reach).
-If you check further and something changes the answer, or a further
-check is worth reporting, call `vibe_seller_set_task_result` again with
-the updated result: the user reads the latest one, so further checks
-are refinements, not blockers. When the same check keeps failing, try a
-different approach (a platform's own official help, found by a web
-search, is a source for the current path or step); if it still does not
-resolve, hand the remaining step to the user with the exact click they
-can do. A partial result is a normal ending; a check you could not
-reach is a caveat in the result.
+The user wants the answer they asked for, and a simple question should
+not cost them a long wait. Once the evidence answers it, record the
+result: the answer, what it rests on (which source confirmed it), how
+confident you are, and any check you could not reach as a caveat. A
+further check is worth its minutes only if it could change that answer;
+confirming that a click or submit took effect is part of the step
+itself and stays. A wider scope — other SKUs, marketplaces, windows or
+history — is a new question, not part of the one asked: record the
+answer first, and if a wider check is obviously worth it, add one
+plain line at the end of the result offering it (for example, whether
+to check other SKUs or marketplaces) for the user to take up in a
+follow-up; then finish the task without starting it. If further
+checking does change the answer, record the updated result. When the
+same check keeps failing, try a different approach (a platform's own
+official help, found by a web search, is a source for the current path
+or step); if it still does not resolve, hand the remaining step to the
+user with the exact click they can do. A partial result is a normal
+ending.
 
 {workspace_guidance}
 

@@ -34,36 +34,51 @@ class TestAnswerWhenEvidenceAnswers:
     """A task answers the user's question from the evidence it has.
 
     The prompt must say when the evidence is enough: record the result
-    as soon as it answers the question, state confidence and the one
-    remaining check, record again with the updated result if further
-    checks change the answer, treat an unreachable check as a caveat,
-    and end a partial run with `incomplete`.
+    once the evidence answers the question, keep action-level
+    confirmation, treat a wider scope as a question to offer the user
+    rather than start on, record again only if further checking changes
+    the answer, and end a partial run with `incomplete`.
     """
 
     @staticmethod
     def _flat(text: str) -> str:
         return ' '.join(text.split())
 
-    def test_record_result_as_soon_as_evidence_answers(self):
+    def test_record_result_once_evidence_answers(self):
         text = self._flat(DESIGN_SYSTEM_PROMPT)
-        assert 'Record the result as soon as the evidence answers' in text
+        assert 'The user wants the answer they asked for' in text
+        assert 'Once the evidence answers it, record the result' in text
         assert 'what it rests on (which source confirmed it)' in text
         assert 'how confident you are' in text
-        assert 'one check that would settle' in text
-        assert 'who can do it' in text
+        assert (
+            'A further check is worth its minutes only if it could '
+            'change that answer' in text
+        )
 
-    def test_further_checks_are_refinements_by_recording_again(self):
+    def test_action_confirmation_is_part_of_the_step(self):
         text = self._flat(DESIGN_SYSTEM_PROMPT)
         assert (
-            'call `vibe_seller_set_task_result` again with the updated '
-            'result' in text
+            'confirming that a click or submit took effect is part of '
+            'the step itself and stays' in text
         )
-        assert 'the user reads the latest one' in text
-        assert 'further checks are refinements, not blockers' in text
+
+    def test_wider_scope_is_a_plain_line_in_the_result(self):
+        text = self._flat(DESIGN_SYSTEM_PROMPT)
+        assert (
+            'A wider scope — other SKUs, marketplaces, windows or '
+            'history — is a new question, not part of the one asked' in text
+        )
+        assert 'add one plain line at the end of the result offering it' in text
+        assert 'for the user to take up in a follow-up' in text
+        assert 'then finish the task without starting it' in text
+        assert (
+            'If further checking does change the answer, record the '
+            'updated result' in text
+        )
 
     def test_unreachable_check_is_a_caveat_in_the_result(self):
         text = self._flat(DESIGN_SYSTEM_PROMPT)
-        assert 'a check you could not reach is a caveat in the result' in text
+        assert 'any check you could not reach as a caveat' in text
 
     def test_same_check_failing_means_another_way_or_hand_it_over(self):
         text = self._flat(DESIGN_SYSTEM_PROMPT)
@@ -87,6 +102,6 @@ class TestAnswerWhenEvidenceAnswers:
 
     def test_auto_prompt_keeps_the_guidance(self):
         text = self._flat(DESIGN_SYSTEM_PROMPT_AUTO)
-        assert 'further checks are refinements, not blockers' in text
+        assert 'add one plain line at the end of the result offering it' in text
         assert 'the exact click they can do' in text
         assert '`incomplete` naming what is missing' in text
