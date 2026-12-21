@@ -11,10 +11,10 @@
 
 | | `Export campaigns` (list level) | `Export` in the Campaign Performance card | `Export Data` on Products / Targets |
 |---|---|---|---|
-| Where | Campaigns tab, top-right of the list | campaign detail → Campaign Performance card header (the page's only `Export`, serves the Customer Queries drill) | campaign detail → those tabs |
+| Where | Campaigns tab, top-right of the list | campaign detail → Campaign Performance card header (in the 2026-12-21 build the only `Export` there; serves the Customer Queries drill) | campaign detail → those tabs |
 | Behaviour | async, ~1–5 min | ~1–4 min, sometimes no file | often a silent no-op |
 | Scope | every campaign in the list filter | one campaign, both layers | the tab's current view |
-| No file yet | keep polling (below) | wait ~60 s, then check you clicked `Export` on that tab | give up after ~10 s and read the DOM |
+| No file yet | keep polling (below) | wait 1–4 min; the file may not arrive — fall back to the 15-row table (`../SKILL.md` § 6) | give up after ~10 s and read the DOM |
 
 The Customer Queries export is the drill source (`../SKILL.md` § 6).
 Every file lands in `$VIBE_STORE_DOWNLOADS/`; list the folder
@@ -33,8 +33,10 @@ Click the page's button. An internal endpoint
 (`/_svc/productads/v2/noon/reports` or similar) answers with a workbook
 holding one empty `Report` sheet (~5 KB) that looks downloaded and holds
 nothing — a downstream profit calculation then reads "no SKU spent
-anything". If the calendar is awkward, keep driving it rather than
-switching to an endpoint.
+anything". If the calendar is awkward, keep driving the page rather
+than switching to an endpoint; the recorded dashboard endpoints are a
+fallback for a sales export whose page flow fails
+([`../../noon-exports/references/sales-export.md`](../../noon-exports/references/sales-export.md)).
 
 The button doubles as the progress indicator:
 
@@ -48,8 +50,9 @@ The button doubles as the progress indicator:
    quiet month.
 4. The file names the range but not the country. Rename it on arrival
    (`ads_overview_{CC}_{YYYY-MM}.xlsx`) before exporting another country,
-   or the next download overwrites it. Country comes from the `en-{cc}`
-   URL segment.
+   or the next download overwrites it. Country is the page's flag
+   (`[class*=CountrySwitcher_flagImage]`); the `en-{cc}` URL segment can
+   be dropped on redirect.
 
 Click the button **by its own text** (`Export campaigns`). The header's
 action container also holds **Bulk Update** first — a click on
@@ -191,9 +194,9 @@ to a SKU.
   (`Z…Z-<n>`) and `PSKU` its parent (`Z…Z`). Neither is the seller code
   in the Transaction View's `Partner SKUs`; bridge through that export's
   `SKUs` column ([`noon-fbn` `fee-reports.md` § 5](../../noon-fbn/references/fee-reports.md#5-column-shapes--join-keys)).
-- **The list-level `Queries` sheet may be capped.** A round row count
-  means truncated. For the drill use the per-campaign Customer Queries
-  export instead.
+- **The list-level `Queries` sheet is capped** (seen: 30,000 rows); a
+  round row count means truncated. For the drill use the per-campaign
+  Customer Queries export instead.
 
 ## Reconciling ad spend against the statement
 
@@ -215,8 +218,10 @@ The **Export Data** button on the Products and Targets tabs exports the
 current filtered view, but in this environment it is often a silent
 no-op. If no file lands within ~10 s, read the table from the DOM
 (`../SKILL.md` § 4) rather than retrying — retries just spend steps.
-This does not apply to the Customer Queries `Export`, which works and is
-the drill source.
+This does not apply to the Customer Queries drill `Export` (the
+Campaign Performance card's button): it is the drill source when it
+lands (1–4 min); if no file arrives, fall back to the 15 rows
+(`../SKILL.md` § 6).
 
 ```bash
 browser-use <<'PY'

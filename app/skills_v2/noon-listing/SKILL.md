@@ -72,8 +72,10 @@ Step 1 asks for English Title, Arabic Title, Partner SKU, Brand (or
 "This product does not have a brand name"), Product Images (at least 1,
 max 9) and Product Category, then **Create & Continue**; a **Generate
 with AI** panel can draft title/description/bullets/category from text
-and images (use only when the task allows AI copy). Later steps carry the
-content and offer details; then Offer tab (base price + Warranty "No
+and images (use only when the task allows AI copy). Steps 2–3 were not
+walked read-only — read their labels on the page; they carry the same
+fields as the Content and Offer tabs. After the product page is reached:
+Offer tab (base price + Warranty "No
 Warranty" → Save → Submit), content on `/d?...&tab=content` (title EN +
 AR, **Gender**), at least one real product image, Seller Status on.
 Gender and Warranty are required; the other content attributes are
@@ -83,9 +85,10 @@ optional.
 
 **URL**: `https://noon-catalog.noon.partners/en/catalog/{sku}/d?code={code}&offerTab=noon&project=PRJ{project_id}`
 
-Get `{code}` from the My Catalog row's product link (each variant has its
-own `code`). Click tabs by their visible text — the tab ids are generated
-per render.
+Get `{code}` from the My Catalog row's product link — each variant has its
+own `code=` (2026-12-21: variants of one family share the
+`/catalog/{product-id}/` path and differ in `code=`). Click tabs by their
+visible text — the tab ids are generated per render.
 
 | Tab | Purpose |
 |-----|---------|
@@ -159,7 +162,8 @@ Barcode` (no `name`), so scope to the card and tag the input:
 ```bash
 browser-use <<'PY'
 import time
-cdp("Emulation.setDeviceMetricsOverride", width=1920, height=1600,
+vp = js("return {w: innerWidth, h: innerHeight}")
+cdp("Emulation.setDeviceMetricsOverride", width=vp['w'], height=vp['h'] * 2,
     deviceScaleFactor=1, mobile=False)   # the card sits below the fold
 js("document.getElementById('barcode-card').scrollIntoView({block:'center'})")
 
@@ -235,7 +239,7 @@ pass content without an image; if the seller has supplied none, report
 
 **Content save is asynchronous.** After Save Changes, a green modal says
 the content is sent for Quality Check. The Content Check Status ("QC
-Accepted"), "N Issues" and "5/6 Attributes" indicators update only after
+Accepted"), "N Issues" and "`N/M` Attributes" indicators update only after
 QC finishes, minutes later. Save once, trust the modal, re-check later —
 re-filling because the counters still show issues just repeats saves that
 already landed.
@@ -306,7 +310,7 @@ noon, supermall and Global, and **Activate SKUs** reverses it.
    list still showed all entries — 2026-12-21). Enumerate the catalog
    with the `noon-shared` helper (`scripts/bh_noon_catalog.py`: set
    `NOON_COUNTRY` and `QUERY`, it returns each match's row/url), or page
-   through `/catalog?...&live_status=<all>&page=N` and match the
+   through `/catalog?...&page=N` (no `live_status` filter) and match the
    `PSKU:` text in the row. Do not conclude "not listed" from the box.
 2. Check the result before ticking anything. The lookup can return a
    sibling variant (`WIDGET-010` finding `WIDGET-011-OS`); tick the row

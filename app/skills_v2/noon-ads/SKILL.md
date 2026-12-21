@@ -62,14 +62,11 @@ asked for, not off what you expect to find:
 ## What an audit produces
 
 The server checks an ad task from fixed-header TSVs, not from the
-report's prose. The files, their columns, where they go and the store
-rules on `CHANGES.tsv` are defined once in
-[`references/data-contract.md`](references/data-contract.md); the
-procedure is
+report's prose. The files, columns, store rules, shared procedure and
+report spec are in [`references/data-contract.md`](references/data-contract.md),
 [`../amazon-ads/references/audit-quickref.md`](../amazon-ads/references/audit-quickref.md)
-and the human report is
-[`../amazon-ads/references/output-spec.md`](../amazon-ads/references/output-spec.md).
-Both are shared with Amazon. What is different on noon:
+and [`../amazon-ads/references/output-spec.md`](../amazon-ads/references/output-spec.md).
+What is different on noon:
 
 - **Countries.** `./AUDIT_TARGETS.json` (written by the server) lists
   every marketplace the store is configured for; you owe the ones you
@@ -83,18 +80,20 @@ Both are shared with Amazon. What is different on noon:
   `SKU`, so an invented group name matches nothing on the console.
 - **`source_target`**: the console's **Customer Queries** table has a
   `Target` column (which target served the query); the export's `Queries`
-  sheet does not. Read `source_target` from the page table when you have
-  it; write `—` only when you hold the export alone. Writing `—` for
-  every row collapses two rows of the same query served by different
-  targets into duplicates (the server drops one), so prefer the page's
-  `Target` column.
-- **Both layers come from one per-campaign Export** (§ 6), so the
-  search-term spend reconciles with the targeting spend by construction
-  (`noon_reconcile_floor` in the data contract). A low ratio means the
-  capture is incomplete — usually the 15-row tab was read instead of the
-  Export.
+  sheet has none. Take it from the page's `Target` column when you read
+  it; write `—` only when you hold the export alone. Two otherwise
+  identical rows differing only by `source_target` become duplicates
+  (one is dropped), and the attribution is lost either way.
+- **Both layers come from one per-campaign Export** (§ 6), so search-term
+  spend reconciles with targeting spend by construction
+  (`noon_reconcile_floor` in the data contract); a low ratio means the
+  capture is incomplete — usually the 15-row tab was read instead.
 - **ROAS is noon's headline metric** (no ACOS column on the console);
   compute `acos = spend / sales × 100` for the TSVs.
+- **Our own noon SKU/product code in a query is not a competitor term**
+  (including its variant-suffixed form): propose neither harvest (as a
+  keyword) nor negation for it; a competitor's code in a query can
+  become a product target.
 
 Tuning judgement for noon (drill priority, SOI, head vs modified terms,
 category targets) is in [`references/ads-tuning.md`](references/ads-tuning.md).
@@ -103,14 +102,18 @@ category targets) is in [`references/ads-tuning.md`](references/ads-tuning.md).
 
 **URL**: `https://admanager.noon.partners/en-{cc}/home?mpCode=noon&project=PRJ{project_id}`
 
-Loading an `en-{cc}` URL redirects to `/home?…&advertiserCode=…`, which
-drops the `en-{cc}` segment; the country stays as the page's **flag**
-(`[class*=CountrySwitcher_flagImage]`, src `…/flags/<cc>-icon.svg`).
-One advertiser account serves every country — the `advertiserCode` is
-the same for SA and AE, so the URL alone does not say which country you
-are on. **Read the flag before any figure.** Keep `en-{cc}` in the URL
-together with `advertiserCode` when you navigate directly to a tab
-(`&tab=campaigns`); without it the page is the Overview.
+An `/en-{cc}/home` URL **without** `tab` redirected to
+`/home?…&advertiserCode=…` (the `en-{cc}` segment was dropped; the
+page's country flag stayed on the market). A URL carrying `en-{cc}` +
+`advertiserCode` + `tab=campaigns` stayed on `en-ae`. The header tabs
+link to `/home?…&tab=…` (segment-less), and `tab=campaigns` is what
+opens the campaign list instead of the Overview. In the account seen
+(2026-12-21) one `advertiserCode` covered SA and AE — do not assume it
+is shared across accounts.
+
+The country is the page's **flag** (`[class*=CountrySwitcher_flagImage]`,
+src `…/flags/<cc>-icon.svg`); read it before quoting any figure. The
+other portals' country mechanisms: `noon-shared` § 2.
 
 The left nav is an icon rail — **Campaigns**, **Billing**, **Vantage**,
 **Access Management**, **Settings** — whose labels are `SPAN`s
@@ -121,21 +124,20 @@ as direct paths — use the nav items.
 
 **The toolbar overlay.** Every Ad Manager page embeds the cross-origin
 `toolbar.noon.partners` iframe, fixed at the top. On load it can cover
-the whole viewport (1920×839) — observed shrinking to the 65 px bar by
-itself within ~3 seconds on this build (2026-12-21), but a coordinate
-click landing before it collapses is swallowed. Before a coordinate
-click, check `document.elementFromPoint(x, y)` is your control (an
-`IFRAME` means it is covered) or wait until the iframe's height is
-< 200; a JS click on a page button is not blocked.
+the whole viewport for the first seconds and then collapse to the top
+bar by itself (observed 2026-12-21) — a coordinate click landing before
+it collapses is swallowed. Before a coordinate click, check
+`document.elementFromPoint(x, y)` is your control (an `IFRAME` means it
+is covered), or wait until the iframe's height is the top bar's; a JS
+click on a page button is not blocked.
 
 `/home` opens the **Overview**: KPI blocks (Today so far / Yesterday /
 Last 7 days) with Revenue, ROAS, Ad Spend, Orders, Views and a
-Recommendations panel. The header tabs are now **Overview |
-Performance | Campaigns | Recommendations | Automated Rules (NEW!) |
-Product Max (Beta)**; each tab is an `<a href="/home?…&tab=dashboard |
-performance | campaigns | recommendations | automated-rules">`. The
-campaign list lives under `…/home?…&tab=campaigns`. The left-nav
-"Campaigns" item is not the tab — use the `tab=campaigns` link/URL.
+Recommendations panel. The header tabs are **Overview | Performance |
+Campaigns | Recommendations | Automated Rules (NEW!) | Product Max
+(Beta)**, each an `<a href="/home?…&tab=dashboard|performance|campaigns|`
+`recommendations|automated-rules">`; the campaign list is
+`tab=campaigns`. The left-nav "Campaigns" item is not the tab.
 
 Overview KPI labels (live):
 
@@ -144,10 +146,8 @@ Overview KPI labels (live):
 | ROAS | Revenue / Ad Spend |
 | Revenue | Ad-attributed revenue |
 | Ad Spend | Ad spend (Targets table calls it `Spends`) |
-| eCPC | Effective cost per click |
-| CTR | Clicks / Views |
+| eCPC / CTR / CvR | Cost per click / Clicks ÷ Views / conversion rate (detail) |
 | Orders, Clicks, Views, ATC | Ad-attributed orders, clicks, impressions, add-to-cart |
-| CvR | Conversion rate (campaign detail) |
 
 ## 2. Campaign list
 
@@ -266,8 +266,9 @@ status badge, *Last updated*. Below it a **Campaign Settings** strip with
 Each card's title button opens that setting's modal. The full editor is
 at `…/campaign/v2?…&campaignCode={id}&mode=edit`
 ([`references/campaign-editor.md`](references/campaign-editor.md)). The
-**Campaign Performance** card has its own date range and the page's only
-**Export** button. It shows Revenue, ROAS, Ad Spend, eCPC, Orders,
+**Campaign Performance** card has its own date range and, in the
+2026-12-21 build, the page's only **Export** button. It shows Revenue,
+ROAS, Ad Spend, eCPC, Orders,
 Views, Clicks, ATC, CTR, CVR.
 
 Sub-tabs (live 2026-12-21): **Products** (per-SKU metrics) ·
@@ -276,13 +277,12 @@ Sub-tabs (live 2026-12-21): **Products** (per-SKU metrics) ·
 **Day on Day Trends**. They are `[role=tab]` elements.
 
 The sub-tabs have no stable selector. Scroll the tab bar into view
-(~800 px on a standard page, ~1500 px on brand-video pages, where the
-player pushes it down) and click by label:
+(it sits below the fold; brand-video pages have a taller player above
+it) and click by label:
 
 ```bash
 browser-use <<'PY'
-js("window.scrollBy(0, 800)")
-js("Array.from(document.querySelectorAll('[role=tab],a,button')).find(e=>/^Products$/i.test(e.textContent.trim()))?.click()")
+js("var t=Array.from(document.querySelectorAll('[role=tab],a,button')).find(e=>/^Products$/i.test(e.textContent.trim())); if(t){t.scrollIntoView({block:'center'}); t.click();}")
 PY
 ```
 
@@ -298,6 +298,9 @@ Things to check on this page:
   were deleted or delisted: the campaign spends without attributable
   revenue. Also check for variants showing "View Issues" instead of
   "Buy Box Won" — one broken variant can sink a campaign's ROAS.
+- **`Last updated: just now` in the header is the page's render time**, not
+  the campaign's modification time — judge whether anything changed by
+  the values (targets, negatives, budget).
 
 ## 4. Targets tab
 
@@ -382,11 +385,11 @@ Actions`** — the `Target` column (`Auto Keyword`, `Auto Category`,
 15-row tab showed 0.27 and 0.79 of the targeting spend; the Export
 matched it exactly.
 
-**Where the Export button is:** the detail page has exactly one
-`Export` button — **in the Campaign Performance card's header**
-(`[class*=CampaignDetailsV3_metricsHeader]` inside the metrics panel),
-not inside the Customer Queries tab. It generates the whole bulk workbook
-for the campaign.
+**Where the Export button is:** in the 2026-12-21 build the only
+`Export` on the detail page is **in the Campaign Performance card's
+header** (`[class*=CampaignDetailsV3_metricsHeader]` inside the metrics
+panel), not inside the Customer Queries tab. It generates the whole
+bulk workbook for the campaign.
 
 1. Open the campaign (either tab is fine), locate that `Export` button.
 2. List the downloads folder, then click the button (JS `.click()`).
@@ -443,11 +446,12 @@ spend and reconciling against the statement:
 **URL**: `https://vantage.noon.partners/en/?project=PRJ{project_id}`
 
 Deeper cross-campaign analytics. The landing page has its own **Select
-Your Country of Operation** (UAE / KSA / EGY) and **Select Your Account**
-(the project id) pickers, then sections such as Sales Performance, Sales
-Funnel, Product Performance, Commercial, Customers, Partner Rank, Search
-(Beta), Review Sentiment, Market Basket and Download History; the URL
-gains `&x-locale=en-{cc}`. Its country picker is Vantage's own.
+Your Country of Operation** (options seen 2026-12-21: UAE, KSA, EGY) and
+**Select Your Account** (the project id) pickers, then sections such as
+Sales Performance, Sales Funnel, Product Performance, Commercial,
+Customers, Partner Rank, Search (Beta), Review Sentiment, Market Basket
+and Download History; the URL gains `&x-locale=en-{cc}`. Its country
+picker is Vantage's own, not the sidebar store switcher.
 
 ## Reference catalog
 
@@ -486,13 +490,9 @@ gains `&x-locale=en-{cc}`. Its country picker is Vantage's own.
   margin) are defaults in the data contract; `key: value` lines in
   `stores/<slug>/notes.md` override them for every run. A margin or
   goal the user states applies to this task; a notes line only when
-  they state it as their standard for every run (how: data contract §
-  Store rules).
+  it is their standard for every run (data contract § Store rules).
 - **Negative keyword limits**: 100 Exact + 100 Phrase per campaign — read
   the `N/100 … Selected` counter (live editor) rather than trusting a number here.
 - **Top-of-search boost**: 0–900%.
-- **Session timeout during long audits**: if `page_info()` times out,
-  open a fresh `new_tab("<admanager url>")` + `wait_for_load()`; the
-  login survives.
-
-Prerequisite: `noon-shared`. To promote a SKU you've just listed: `noon-listing`.
+- **Session timeout during long audits**: open a fresh
+  `new_tab("<admanager url>")` + `wait_for_load()`; the login survives.

@@ -108,12 +108,13 @@ offered. Bottom buttons in the live editor: **Cancel & Go Back**,
 
 ## Launch and post-launch check
 
-**Launch Campaign** sits below the fold (around y≈1378 in an 839 px
-viewport). A coordinate click on its reported position hits nothing and
-the form just stays put, with no error banner because nothing was
-submitted. `scrollIntoView({block: "center"})`, re-read the rect, then
-click. Success: the header switches to `Edit - <name> | Product Ad |
-Live`. Launching straight from the form works; no draft save is needed.
+**Launch Campaign** can sit below the fold. A coordinate click on a
+rect measured while it was off-screen hits nothing and the form just
+stays put, with no error banner because nothing was submitted.
+`scrollIntoView({block: "center"})`, re-read the rect, confirm the point
+is inside the viewport, then click. Success: the header switches to
+`Edit - <name> | Product Ad | Live`. Launching straight from the form
+works; no draft save is needed.
 
 Then re-read the campaign list and confirm for each new campaign: status
 `Live`, the intended daily budget, `Manual targeting - Fixed` (if that
@@ -133,13 +134,15 @@ the keyword or negative set:
    `…/campaign/v2?project=PRJ{project_id}&mpCode=noon&campaignCode={campaign_id}&mode=edit`
    — section 3 adds/removes keyword, category or product targets;
    section 4 holds the negatives. Removing a row and saving deletes it.
-   Read the bottom action buttons on the page: in the 2026-12-21 build
-   the editor shows `Cancel & Go Back` and `Launch Campaign` (no
-   Save and Pause / Save and Launch). Pick the save that does not flip
-   the campaign's status — `Launch Campaign` for a Live campaign; if a
-   build offers `Save and Pause` / `Save and Launch`, use the one
-   matching the current status. The save persists the targeting/negatives
-   without touching budget, name, dates, strategy or status.
+   Read the bottom action buttons and use the one that keeps the
+   campaign's current status. On the Live auto campaign seen
+   (2026-12-21) the editor showed only `Cancel & Go Back` and
+   `Launch Campaign`, and the save did not change its status. The
+   buttons depend on the campaign's status: if the only save button
+   would change the status — e.g. `Launch Campaign` on a Paused
+   campaign, which resumes spending — **do not click it**. Report the
+   change as not applied; for negatives use the NEGATIVE TARGETING
+   card's own modal (item 1 above), which does not touch status.
    - The TOS field's "Top bid percentage must be between 10% and 900%"
      text is a static hint, not an error: leave TOS empty.
    - If a real validation error appears (`.ant-form-item-explain-error`,
@@ -186,10 +189,10 @@ everything.
   PY
   ```
 - **Off-screen keyword buttons.** The keyword card list grows past the
-  viewport bottom (~839 px), and a coordinate click there fails silently
-  while the run believes the keyword was added. `scrollIntoView({block:
-  "center"})` the button, re-read its rect, reject `y < 0 || y > 800`,
-  click, then count the per-target bid inputs to confirm.
+  viewport bottom, and a coordinate click there fails silently while
+  the run believes the keyword was added. `scrollIntoView({block:
+  "center"})` the button, re-read its rect, reject a point outside the
+  viewport, click, then count the per-target bid inputs to confirm.
 - **Bulk bid path.** An older `Manual Upload` → Add Keywords → Select All
   → **Apply Bids to Targets** → **Set Custom bid** path exists, with a
   quirk where `step="1"` turned `1.00` into `10`/`100`. It has not been

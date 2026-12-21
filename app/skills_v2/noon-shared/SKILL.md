@@ -55,11 +55,13 @@ doesn't need to be involved.
 
 > **The login screen proves nothing about whether the store has a noon
 > account.** The "We've sent you an email / Log in with OTP sent to
-> <email>" screen appears for any address entered. Before hunting for an
-> OTP, check the store record (`platforms.noon` in
-> `stores/<slug>/metadata.json` and the store profile): a store with no
-> noon account receives no code, and the run should say so, not loop on
-> the mailbox.
+> <email>" screen appears for any address entered (seen 2026-12-14).
+> Before hunting for an OTP, triage in this order (seen 2026-11-03..
+> 2026-12-18): the store list's `platforms` → `platforms.noon` in
+> `stores/<slug>/metadata.json` → the Ziniao session (welcome landing on
+> login = no session) → the bound mailbox (a live noon account gets mail
+> from noon). If all four say no noon, report the skip and create no
+> empty month folders; do not loop on the mailbox.
 
 ### Case A — Auto-fetch OTP via email MCP (preferred)
 
@@ -213,11 +215,13 @@ country suffix.
 > the other.**
 >
 > - **Path-scoped** (`/en-{cc}/`): FBN. Ad Manager also takes an
->   `en-{cc}` segment, but loading `/en-ae/home?...` redirects to
+>   `en-{cc}` segment, but an `/en-{cc}/home` URL can redirect to
 >   `/home?...` with the segment dropped while the page's country flag
->   stays on AE. The `advertiserCode` the page adds is the same for
->   every country. **Read the flag before quoting any figure:**
->   `[class*=CountrySwitcher_flagImage]` → `…/flags/<cc>-icon.svg`.
+>   stays on the market (in the account seen 2026-12-21 one
+>   `advertiserCode` covered SA and AE — do not assume it is shared
+>   across accounts). **Read the flag before quoting any figure:**
+>   `[class*=CountrySwitcher_flagImage]` → `…/flags/<cc>-icon.svg`; the
+>   tab links and redirect behaviour are in `noon-ads` § 1.
 > - **Sidebar store switcher** (`/en/` portals: My Catalog, Imports,
 >   Exports, Sales): the URL is identical for every country, so a page
 >   can silently show another market. Read the flag before trusting
@@ -239,9 +243,8 @@ country suffix.
 >   switcher is `[class*=CountrySwitcher_flagCircle] img` (src
 >   `…/flags/<cc>.svg`), not `.ns-side-nav__store-flag`. The URL param
 >   `country_code=<cc>` sets it (observed 2026-12-21).
-> - **Vantage:** its landing page asks *Select Your Country of Operation*
->   (UAE / KSA / EGY) and *Select Your Account* — its own pickers, not
->   the sidebar switcher.
+> - **Vantage:** its own country and account pickers on the landing page,
+>   not the sidebar switcher — see `noon-ads` § 9.
 > - **Store Dashboard:** the country is the `-N{CC}` path suffix.
 
 | Page | URL |
@@ -298,16 +301,26 @@ Each row has:
 - Active Net Stock (FBN + FBP, links to inventory)
 - Performance (Views, Units Sold, Sales GMV) — a **rolling 7-day**
   window (observed 2026-12-14)
-- Seller Status toggle
-- Live Status + "View Issues" link
+- Seller Status toggle; Live Status — `Live`, `Buy Box Won`, or `View
+  Issues` (not live; open the offer page for the cause, commonly no
+  stock + an empty final price)
 
 Click the product title anchor to open the edit page (see
 `noon-listing` skill).
 
 > **A `-` in a Price / Stock / Performance cell is "not rendered", not
-> "no price / no stock"** (observed 2026-12-14: only one variant of a
-> family rendered its price; the same family was all `-` on AE). Read
-> the price/stock on the Offer tab or from the row that does render.
+> "no price / no stock"** (observed 2026-12-14 and 2026-12-21: a Live,
+> Buy-Box-Won row can show `-`, and the Offer tab's **Final Price** reads
+> `- | Error` / "Something went wrong! Retry" with no price inputs on the
+> same row — sometimes the inputs (`new_price`, `new_sale_price`) do
+> render with values). Never conclude a price or stock of zero from a
+> `-` on either page; retry/reload, and otherwise take the value from a
+> row or Offer tab that did render — or say it could not be read.
+>
+> **Dedupe a catalogue read by each row's `SKU:` (`<product-id>-<n>`),
+> not by the URL or the path product id**: a family's variants share the
+> path product id (`/catalog/{product-id}/…`) but each variant has its
+> own `code=` (verified 2026-12-21).
 
 ### `wait_for_load()` is not enough — poll until the rows render
 
@@ -371,8 +384,9 @@ page rather than reconstructing URLs later.
 > invocation each, appending to a file.
 
 > **The `Search for SKU here...` box did not filter** (typed a PSKU
-> prefix + Enter, the list still showed all 69 entries — observed
-> 2026-12-21). Do not use it to decide a SKU is listed or not; enumerate
+> prefix + Enter; the list still showed the full catalogue, first page
+> unchanged — observed 2026-12-21). Do not use it to decide a SKU is
+> listed or not; enumerate
 > by URL (`live_status=false` + `page=N`) or use `bh_noon_catalog.py`.
 > A row's badge can also sit off-screen; take the set from the URL
 > state, not from what one screen shows.

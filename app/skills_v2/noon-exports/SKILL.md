@@ -41,18 +41,16 @@ so they can download it from the answer.
 
 ## Choosing the country
 
-- **Sales, My Catalog, Imports, Exports** are `/en/` portals: the URL is
-  the same for every country, and the market shown is whatever the
-  **sidebar store switcher** is set to. It persists across sessions, so
-  read the flag (`.ns-side-nav__store-flag`) and switch by matching the
-  entry's flag, as `noon-shared` § 2 describes. The Sales toolbar's
+- **Sales** (and the other `/en/` portals) follow the **sidebar store
+  switcher** — read its flag before trusting a page. The Sales
   "Destination" filter filters rows; it does not switch the store.
+  The switch recipe and the other portals' switchers:
+  `noon-shared` § 2 / `noon-sites.md` § Country Switching.
 - **Sales range in the URL.** Put the range in the URL instead of
   driving the date picker: `…/en/sales/?project=PRJ{id}&from_date=2026-11-01&to_date=2026-11-30`
   fills the Start/End date inputs (observed 2026-12-21).
-- **Transaction View** has its own header country switcher
-  (`[class*=CountrySwitcher_flagCircle] img`); the URL param
-  `country_code=sa` sets it. The Contracts dropdown only lists the
+- **Transaction View** has its own header country switcher; the URL
+  param `country_code=sa` sets it. The Contracts dropdown only lists the
   current country's contracts.
 
 ## 1. Sales export (per country)
@@ -145,8 +143,8 @@ It is order-grained for sales but lumped for FBN fees:
   one `balance_transfer` row with an opaque `Others including VAT`.
   Per-SKU storage and RTV removal fees come from FBN Reports — the
   `noon-fbn` skill § 8 and its `references/fee-reports.md`, which also
-  reconciles the four reports to this settlement (one-month lag, VAT
-  gross-up).
+  compares the four reports with this settlement as a magnitude check
+  (§ 4; one-month lag, VAT gross-up).
 - **Per-SKU ad spend.** `statement_fee` rows carry only an account-level
   `Advertising Fee`; per-SKU spend comes from Ad Manager's export (the
   `noon-ads` skill).

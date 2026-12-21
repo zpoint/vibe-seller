@@ -22,10 +22,13 @@ Offer/Content tab techniques were verified on the edit page.
 
 Do these, in order, and then stop:
 
-1. Wizard create (`/en/catalog/create`), step 1 **Product Identity**:
-   English Title, Arabic Title, Partner SKU, Brand, Product Images,
-   Product Category → **Create & Continue**. Steps 2 Product Content and
-   3 Offer Details follow on the same page.
+1. Wizard create (`/en/catalog/create`) has three steps: **1 Product
+   Identity → Create & Continue → 2 Product Content → 3 Offer Details**.
+   Step 1 asks English Title, Arabic Title, Partner SKU, Brand, Product
+   Images, Product Category (the live labels are below). Steps 2–3 were
+   not walked read-only — read their labels on the page; they carry the
+   same fields as the Content and Offer tabs. When the product page is
+   reached:
 2. **Offer tab**: `fill_input` the Base Price, set **Warranty = No
    Warranty**, **Save Changes**, confirm **Submit**.
 3. **Content** on the detail page with `&tab=content`: click **Basic
@@ -62,7 +65,8 @@ select and picks "No Warranty":
 browser-use <<'PY'
 import time
 fill_input('input[name="new_price"]', '59.90')
-cdp("Emulation.setDeviceMetricsOverride", width=1500, height=2200,
+vp = js("return {w: innerWidth, h: innerHeight}")
+cdp("Emulation.setDeviceMetricsOverride", width=vp['w'], height=vp['h'] * 2,
     deviceScaleFactor=1, mobile=False)
 time.sleep(2)
 p = js("""(function(){
@@ -132,6 +136,52 @@ is picked inline on this step.
 are the same ones the Content and Offer tabs edit (see `noon-listing`
 § 3).
 
+<details>
+<summary>Older wizard screens (Category → Brand → Identity)</summary>
+
+If a page still shows the older three-screen wizard instead of the
+Product Identity form, it runs:
+
+**Step 1 — Category.** A hierarchical tree (e.g. Electronics >
+Accessories > Cables). Drill to a leaf; it shows a "Selected" badge.
+The **Next** button often sits off-screen; a JS click works on it even
+there:
+
+```bash
+browser-use <<'PY'
+js("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Next')?.click()")
+PY
+```
+
+**Step 2 — Brand:**
+
+```bash
+browser-use <<'PY'
+fill_input("input[placeholder*='Brand']", "<brand-name>")
+wait_for_load()
+js("Array.from(document.querySelectorAll('.ant-select-item-option')).find(o=>/<brand-name>/i.test(o.textContent))?.click()")
+js("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Next')?.click()")
+PY
+```
+
+The checkbox "This product does not have a brand name" covers unbranded
+products.
+
+**Step 3 — Identity.** Enter the partner SKU, or click "Generate Partner
+SKU" (which fills `PSKU_{project}_{digits}_X`). The SKU box has no
+stable `name=`, so target the visible text input, then click **Create**:
+
+```bash
+browser-use <<'PY'
+fill_input("input[type=text]", "WIDGET-006")
+js("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Create')?.click()")
+PY
+```
+
+Success redirects to `/en/catalog/{noon_sku}/p?code={code}&project=PRJ{project_id}`.
+
+</details>
+
 ## 3. Techniques
 
 - **Category tree / picker.** A hierarchical tree (e.g. Electronics >
@@ -151,7 +201,8 @@ are the same ones the Content and Offer tabs edit (see `noon-listing`
   ```bash
   browser-use <<'PY'
   import time
-  cdp("Emulation.setDeviceMetricsOverride", width=1500, height=3200, deviceScaleFactor=1, mobile=False); time.sleep(2)
+  vp = js("return {w: innerWidth, h: innerHeight}")
+  cdp("Emulation.setDeviceMetricsOverride", width=vp['w'], height=vp['h'] * 3, deviceScaleFactor=1, mobile=False); time.sleep(2)
   s = js("(function(){var s=Array.from(document.querySelectorAll('.ant-select')).find(e=>/Gender/.test(e.textContent)); var b=s.getBoundingClientRect(); return {x:Math.round(b.x+b.width/2),y:Math.round(b.y+b.height/2)};})()")
   click_at_xy(s['x'], s['y']); time.sleep(1.5)
   js("(function(){var h=document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .rc-virtual-list-holder'); if(h)h.scrollTop=h.scrollHeight;})()"); time.sleep(1)

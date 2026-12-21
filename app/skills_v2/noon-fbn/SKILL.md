@@ -82,6 +82,10 @@ a booking.
 
 The grid columns: `ASN # · FROM · TO · CREATED AT · SCHEDULED AT · GRN AT · REQUESTS · STATUS`, paginated at the bottom.
 
+**Timestamps on the FBN pages are UTC** (`CREATED AT` in the grid, the ASN
+page's `Created` / `Last updated`) while a UTC+8 machine clock is local —
+anchor time comparisons on UTC (seen 2026-12-12..17).
+
 ## 5. Create ASN — Full Flow
 
 **URL**: `https://fbn-inbound.noon.partners/en-{cc}/asn/create?project=PRJ{project_id}`
@@ -142,8 +146,9 @@ PY
 - Shipping details (warehouse destination, carrier)
 - Box & pallet details
 - Appointment scheduling
-- Review & submit → generates ASN # — observed format `A{8 digits}PN`
-  (e.g. `A00000000PN`)
+- Review & submit → generates the ASN #. In the one row seen
+  (2026-12-21) the id looked like `A<8 digits>PN`; copy the id from the
+  page rather than building one.
 
 After sealing, re-read the ASN's status: the seal can land a few minutes
 after the click (do not cancel or re-seal on a slow read — read the

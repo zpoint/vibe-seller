@@ -13,7 +13,7 @@ session's project added.
 
 | Feature | Domain | Notes |
 |---------|--------|-------|
-| Login | the `noon-shared` skill § 1 has the address | Yes |
+| Login | the `noon-shared` skill § 1 has the address | |
 | Welcome / Home | `welcome.noon.partners` | Links to each store dashboard |
 | Store Dashboard | `noon-store.noon.partners` | Renders late; poll for text |
 | Catalog Management | `noon-catalog.noon.partners` | My Catalog, create, imports, exports |
@@ -56,7 +56,7 @@ https://noon-catalog.noon.partners/en/{page}?project=PRJ{project_id}
 
 | Page | Path |
 |------|------|
-| My Catalog | `/catalog` (defaults to `?tab=noon`) |
+| My Catalog | `/catalog` (accepts `?tab=noon`) |
 | Create listing (Add Product) | `/catalog/create` |
 | Product Detail (edit) | `/catalog/{noon_sku}/d?code={code}&offerTab=noon` |
 | Imports | `/imports` |
@@ -133,14 +133,14 @@ https://admanager.noon.partners/en-{cc}/{page}?mpCode=noon&project=PRJ{project_i
 | Campaign editor | `/campaign/v2?…&campaignCode={id}&mode=edit` |
 | Settings | `/settings` |
 
-Loading an `en-{cc}` URL redirects to `/home?...&advertiserCode=…`
-dropping the country segment, but the page's country flag keeps the
-chosen market (`[class*=CountrySwitcher_flagImage]`, src
-`…/flags/<cc>-icon.svg`). The `advertiserCode` is the same for SA and
-AE. The left nav has Campaigns, Billing, Vantage, Access Management,
-Settings — no Budget entry; `/budget` says "Budget Management Is No
-Longer Available" (2026-12-21). Page mechanics are in the `noon-ads`
-skill.
+An `/en-{cc}/home` URL can redirect to `/home?...&advertiserCode=…`
+dropping the country segment while the page's country flag keeps the
+market (`[class*=CountrySwitcher_flagImage]`, src
+`…/flags/<cc>-icon.svg`); the country-switch mechanics and the
+tab-link forms are in the `noon-ads` skill § 1. The left nav has
+Campaigns, Billing, Vantage, Access Management, Settings — no Budget
+entry; `/budget` says "Budget Management Is No Longer Available"
+(2026-12-21).
 
 ### Vantage Analytics
 
@@ -148,10 +148,10 @@ skill.
 https://vantage.noon.partners/en/?project=PRJ{project_id}
 ```
 
-The landing page asks **Select Your Country of Operation** (UAE / KSA /
-EGY) and **Select Your Account** (the project id); the URL gains
-`&x-locale=en-{cc}`. Vantage's country picker is its own, not the
-sidebar store switcher.
+The landing page has its own **Select Your Country of Operation** and
+**Select Your Account** (the project id) pickers — not the sidebar
+store switcher; details in `noon-ads` § 9. The URL gains
+`&x-locale=en-{cc}`.
 
 ## Country Switching
 
@@ -161,7 +161,8 @@ which one is in force:
 - **Path-scoped** (`/en-{cc}/`): FBN. Ad Manager accepts an `en-{cc}`
   segment, but a redirect may drop it; the page's country flag is then
   the only truth (`[class*=CountrySwitcher_flagImage]`, src
-  `…/flags/<cc>-icon.svg`). Read it before quoting figures.
+  `…/flags/<cc>-icon.svg`; see `noon-ads` § 1). Read it before quoting
+  figures.
 - **Sidebar store switcher** (`/en/` portals: My Catalog, Imports,
   Exports, Sales): the URL is identical for every country. The flag
   `.ns-side-nav__store-flag` (background-image `…/flags/<cc>.svg`) is
@@ -173,7 +174,7 @@ which one is in force:
   `[class*=CountrySwitcher_flagCircle] img`; the URL param
   `country_code=<cc>` sets it. The Contracts dropdown only lists the
   current country's contracts — it is not the switcher.
-- **Vantage**: its own country and account pickers.
+- **Vantage**: its own country and account pickers (`noon-ads` § 9).
 - **Store Dashboard**: country is the `-N{CC}` path suffix.
 
 ## Sign-in

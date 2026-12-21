@@ -22,9 +22,10 @@ go to async Quality Check (QC).
 
 URL: `https://noon-catalog.noon.partners/en/imports/create?project=PRJ{project_id}`
 
-The **Type** and **Subtype** controls are dropdown buttons (`Type▼`,
-`Subtype▼`). Click the button (a JS `.click()` opened it, observed
-2026-12-21), then click the option by its exact text in
+The **Type** and **Subtype** controls are dropdown **buttons** that open
+their own popup — a JS `.click()` opened them (observed 2026-12-21),
+unlike a plain `.ant-select` field, which needs a trusted `click_at_xy`
+(see `noon-shared` § 5). Then click the option by its exact text in
 `.ant-select-dropdown .ant-select-item-option-content`. The live
 options: Type = `Content`, `Global`, `Pricing`, `Supermall`, `Warranty`,
 `FBP Stock`, `Quality`, `Barcode`, `Catalog`, `Partner SKU`, `Stock`;

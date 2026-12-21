@@ -65,8 +65,9 @@ reports are the complete decomposition** of the storage settlement (see
 
 Reports are not generated automatically for every month and country — a
 country can simply be missing one (e.g. Monthly / LTS / Non-Saleable
-present but no RTV Removal). Reconcile (§ 4); if the sum doesn't close, a
-report is missing, not rounded differently.
+present but no RTV Removal). Compare against the settlement (§ 4) as a
+magnitude check: a report-sized miss suggests a missing report; a
+few-percent residual is expected.
 
 Locate every control by its text or placeholder and read its rect at
 click time: the modal renders asynchronously and its layout shifts as
@@ -75,37 +76,39 @@ fields appear, so fixed coordinates break. Build JS string literals with
 and hand-nested quotes produce a `SyntaxError` that points at the wrong
 language.
 
-Two rules the snippets below encode (both cost a wasted round when
-missed, 2026-12-20):
+Three rules the snippets below encode (each cost a wasted round,
+2026-12-20):
 
-- **Compute the rect in the same JS scope as the lookup, and never
-  return a DOM element from a helper.** `js()` evaluates with
-  `returnByValue`; an element handed from an inner function to an outer
-  one comes back `undefined` ("NOT FOUND" for a control that is on
-  screen), and returning a node raises "Object reference chain is too
-  long". The lookup assigns `var el=…;` and the measuring code follows
-  in the same function.
-- **The `Generate Report` button opens the dialog on a JS `.click()`
-  and can drop the first click.** The modal also renders seconds later.
-  Poll for `.ant-modal-content` with width > 0, re-clicking every ~3 s,
+- **Compute the rect in the same JS scope as the lookup, and return data
+  only — never a DOM element.** `js()` evaluates with `returnByValue`;
+  an element resolved in one JS call and handed to another comes back
+  `undefined`, so the helper printed `NOT FOUND` for a control that was
+  on screen. Write `var el=<lookup>;` and measure `el` in the same
+  function.
+- **Two buttons read `Generate Report`.** The page's top-right one
+  **opens** the dialog and can drop the first click, and the dialog
+  renders seconds later: poll for `.ant-modal-content` with width > 0,
+  re-clicking the page button (checking the modal first) for about 15 s,
   and stop if it never appears — submitting blind makes a row with no
-  service month.
+  service month. The **dialog's own** `Generate Report` is the submit:
+  click it once (browser-harness Core workflow: a submit counts as done
+  the moment you click it) and read the result from the page.
 - **An antd select opens on a trusted click** (`click_at_xy` on its
   box; a JS `.click()` on the select did not open it, 2026-12-21). Once
   open, click the option by its exact text **from JS** — the option list
   is a virtual list drawn off-viewport (`-9999, -9999`), so a coordinate
   click can never hit an option. Look through every open popup, not the
-  first one.
+  first one, because older closed listboxes stay in the DOM.
 
 ```bash
 browser-use <<'PY'
 import time, json
 
 def centre(lookup):
-    """{x, y, onscreen} of `var el=<lookup>` or None. The lookup must be
-    an expression that ASSIGNS el — never a `return <element>` — and the
-    rect is measured in the same scope. A zero-size match (the month
-    picker's input) is measured on its first ancestor with a box."""
+    """{x, y, onscreen} of `var el=<lookup>` or None. The lookup is a JS
+    expression resolved in this same function scope; a zero-size match
+    (the month picker's input) is measured on its first ancestor with a
+    box."""
     r = js("(function(){var el=%s;"
            "while(el && el.nodeType===1){var b=el.getBoundingClientRect();"
            "  if(b.width && b.height) break; el=el.parentElement;}"
@@ -115,26 +118,31 @@ def centre(lookup):
     return r if isinstance(r, dict) else None
 
 def click(lookup, what, tries=3):
-    """Trusted-click the located control; JS-click it when it is drawn
-    off-viewport. Names the control if it never appears."""
+    """Trusted-click the located control: scroll it into view when drawn
+    off-screen, re-measure, then click_at_xy (antd selects and pickers
+    need a trusted click, so there is no JS fallback here)."""
     for _ in range(tries):
         c = centre(lookup)
+        if c and not c['onscreen']:
+            js("(function(){var el=%s; if(el) el.scrollIntoView({block:'center'});})()" % lookup)
+            time.sleep(0.5)
+            c = centre(lookup)
         if c and c['onscreen']:
             click_at_xy(c['x'], c['y']); time.sleep(2); return True
-        if c:
-            js("(function(){var el=%s; el.click();})()" % lookup)
-            time.sleep(2); return True
-        time.sleep(2)
+        time.sleep(1)
     print(f'NOT FOUND: {what} — {page_info()}')
     return False
 
-def select_by_text(placeholder):
-    """The antd select whose placeholder reads `placeholder`."""
+def by_placeholder(placeholder):
+    """The input, or a leaf label, whose placeholder/text is placeholder."""
     return """([...document.querySelectorAll('input')].find(x=>x.placeholder===%s)
       || [...document.querySelectorAll('div,span')].find(
-           x=>x.children.length===0 && (x.textContent||'').trim()===%s)
-      || {closest:()=>null}).closest('.ant-select')""" % (
+           x=>x.children.length===0 && (x.textContent||'').trim()===%s))""" % (
         json.dumps(placeholder), json.dumps(placeholder))
+
+def select_by_text(placeholder):
+    """The antd select (.ant-select) whose placeholder reads placeholder."""
+    return "(%s || {closest:()=>null}).closest('.ant-select')" % by_placeholder(placeholder)
 
 def option(text):
     """An option in ANY open dropdown or month picker, by exact text.
@@ -157,31 +165,42 @@ def js_click_option(text, what):
     time.sleep(2)
 
 def generate_button(in_modal):
-    """The page's own Generate Report button, or the modal's submit."""
+    """The page's own Generate Report button (dialog opener), or the
+    dialog's own Generate Report (submit)."""
     return """[...document.querySelectorAll('button')].filter(
         x=>/generate report/i.test(x.textContent)).find(x=>
         %s(document.querySelector('.ant-modal-content')?.contains(x)))""" % (
         '' if in_modal else '!')
+
+def modal_open():
+    return js("var m=document.querySelector('.ant-modal-content');"
+              "return !!(m && m.getBoundingClientRect().width>0)")
 
 # Reload first — a stale modal is the usual cause of "category not found".
 goto_url("https://fbn.noon.partners/en-{cc}/fbnreports?project=PRJ{project_id}")
 wait_for_load(); time.sleep(5)
 activate_tab(current_tab())   # a background tab drops clicks and never opens a dropdown
 
-# Click Generate Report (JS) and poll until the modal has a width.
+# Open the dialog with the page button (JS .click()); check the modal
+# first, then poll ~3x1 s after each try before clicking the page button
+# again.
 for _ in range(6):
-    js("(function(){var el=%s; if(el) el.click();})()" % generate_button(False))
-    time.sleep(3)
-    if js("var m=document.querySelector('.ant-modal-content'); return !!(m && m.getBoundingClientRect().width>0)"):
+    if modal_open():
         break
+    js("(function(){var el=%s; if(el) el.click();})()" % generate_button(False))
+    for _ in range(3):
+        time.sleep(1)
+        if modal_open():
+            break
 else:
     raise SystemExit('Generate Report modal never opened — stop')
+time.sleep(2)   # let the dialog finish its open animation
 
-click(select_by_text('Select a category'), 'category select')
+click(select_by_text('Select a category'), 'category select')   # .ant-select
 js_click_option('Finance', 'Finance')
-click(select_by_text('Select a report'), 'report select')
+click(select_by_text('Select a report'), 'report select')       # .ant-select
 js_click_option('<Report Name> Report', 'report')   # labels end in "Report": 'Monthly Storage Charge Report'
-click(select_by_text('Select month'), 'month picker')
+click(by_placeholder('Select month'), 'month picker')           # .ant-picker, not a select
 # The picker opens on the current year. For a month in an earlier year,
 # click the picker header's previous-year arrow (« ,
 # .ant-picker-header-super-prev-btn) first, then the month cell.
@@ -190,14 +209,16 @@ js_click_option('<Mon>', 'month cell')        # 3-letter month, e.g. 'Jun'
 val = js("var i=document.querySelector('input[placeholder=\"Select month\"]'); return i ? i.value : '?'")
 assert val == "<YYYY-MM>", f"service month did not take: {val}"
 
-click(generate_button(True), "the modal's submit button")
-time.sleep(5)
+# The dialog's own Generate Report is the submit — click ONCE when you
+# mean to generate (this script stops at the read-back; add the one
+# click(generate_button(True), ...) only in a run meant to generate).
 PY
 ```
 
-If the modal submit is not found, the modal is probably not an
-`.ant-modal` / `[role=dialog]` on the current build: take the
-`Generate Report` button that is not the page's top-right one.
+If the dialog's submit is not found, locate the button whose text is
+`Generate Report` inside `.ant-modal-content` (the dialog content
+element the poll above waits for) and click it once; if the dialog never
+opened, do not submit.
 
 ## 3. Downloading — naming, checking, empty files
 
