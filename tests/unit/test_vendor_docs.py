@@ -7,6 +7,8 @@ registered without the docs a user is sent to:
 
 * every anti-detect vendor has its own docs page in both languages
   (``docs/<key>.md`` + ``docs/<key>.en.md``);
+* the built-in Chrome backend has its own setup guide
+  (``docs/chrome.md`` + ``docs/chrome.en.md``) and links it;
 * every vendor the generic UI renders (``picker_kind == 'generic'``)
   carries an ``errors`` docs link — the one the store picker shows next
   to a failure — whose URLs land on that vendor's own page and anchor.
@@ -89,6 +91,19 @@ def test_generic_picker_vendors_link_their_own_errors_page():
                     f'{spec.key}: {url} does not link the vendor page'
                 )
     assert not broken, '\n'.join(broken)
+
+
+def test_the_chrome_vendor_links_its_own_setup_guide():
+    """The built-in Chrome backend has a setup guide of its own in both
+    languages, and its spec's setup link points there."""
+    spec = registered_vendor_specs()['chrome']
+    link = spec.docs['setup']
+    for url in (link.zh, link.en):
+        why = _check_link(url)
+        assert why is None, why
+        assert '/chrome/' in url, url
+    for page in ('chrome.md', 'chrome.en.md'):
+        assert (DOCS / page).exists(), page
 
 
 def test_the_checker_catches_a_bad_link(tmp_path, monkeypatch):

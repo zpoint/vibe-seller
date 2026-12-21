@@ -8,7 +8,7 @@ Pluggable browser backend system for launching and managing browser instances pe
 
 ```
 BrowserBackend (abstract)         BrowserManager (singleton)
-    ├── ChromeBackend                 Playwright Chromium (macOS/Linux/WSLg)
+    ├── ChromeBackend                 Playwright Chromium (Windows/macOS/Linux, WSL included)
     ├── WinChromeBackend              native Windows Chrome (WSL2-on-Windows)
     ├── ZiniaoBackend                 anti-detect, HTTP API → CDP proxy
     └── InjectCdpBackend              anti-detect, no API → inject CDP port
