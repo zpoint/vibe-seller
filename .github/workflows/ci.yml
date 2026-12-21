@@ -260,7 +260,7 @@ jobs:
       - name: Run workflow tests (shard ${{ matrix.shard }}/6)
         run: >-
           uv run pytest -v --cov=app --cov-report=xml
-          -n auto --dist loadfile
+          -n 4 --dist loadfile
           $(python3 scripts/ci_shard.py workflow ${{ matrix.shard }} 6)
 
       - name: Upload coverage
@@ -301,7 +301,7 @@ jobs:
             files: tests/e2e/test_schedule_draft_lifecycle_mock.py
           - shard: 2
             xvfb: xvfb-run -a
-            dist: -n 6 --dist loadfile
+            dist: -n 4 --dist loadfile
             files: >-
               tests/e2e/test_ads_consent_tab_mock.py
               tests/e2e/test_update_failure_ui.py
@@ -314,7 +314,7 @@ jobs:
               tests/e2e/test_task_usage_ui.py
           - shard: 3
             xvfb: ''
-            dist: -n 6 --dist loadfile
+            dist: -n 4 --dist load
             files: >-
               tests/e2e/test_turn_files_mock.py
               tests/e2e/test_agent_mcp_files.py
@@ -326,7 +326,7 @@ jobs:
               tests/e2e/test_tripwire_mentions_mock.py
           - shard: 4
             xvfb: ''
-            dist: -n 6 --dist loadfile
+            dist: -n 4 --dist load
             files: >-
               tests/e2e/test_waiting_banner_mock.py
               tests/e2e/test_question_park_mock.py
@@ -339,7 +339,7 @@ jobs:
               tests/e2e/test_task_mode_switch.py
           - shard: 5
             xvfb: ''
-            dist: -n 6 --dist loadfile
+            dist: -n 4 --dist load
             files: >-
               tests/e2e/test_schedule_draft_mock.py
               tests/e2e/test_no_store_auto_mock.py
@@ -410,7 +410,7 @@ jobs:
           set -euo pipefail
           uv run playwright install chromium > /tmp/playwright.log 2>&1 &
           PW=$!
-          (cd frontend && corepack enable && corepack prepare pnpm@latest --activate && pnpm install --frozen-lockfile && pnpm build) > /tmp/frontend.log 2>&1 &
+          (cd frontend && corepack enable && corepack prepare pnpm@latest --activate && pnpm install --frozen-lockfile && pnpm exec vite build) > /tmp/frontend.log 2>&1 &
           FE=$!
           rc=0
           wait "$PW" || rc=1
