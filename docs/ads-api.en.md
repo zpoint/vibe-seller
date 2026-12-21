@@ -116,7 +116,11 @@ Renewing is the same as authorizing: click **Re-authorize** next to the store in
 
 ## Ads workspace
 
-An introduction is coming soon.
+The Ads workspace is the web view provided by the ads service for every store this Vibe Seller has authorized: see each store's and marketplace's authorization state and expiry, follow how historical data syncs, and start a manual sync when one is available.
+
+- **How to open it**: in `Settings → Integrations`, on the **Vibe Seller Ads API** card, click **Open ads workspace**. It opens in a new tab — no extra sign-in or key to enter. Each click makes a fresh single-use link; the link is short-lived, so open it from the card rather than bookmarking it.
+- **Requires**: at least one authorized store. When no store is authorized yet, clicking the button opens this section instead.
+- **Scope**: every store this Vibe Seller has authorized.
 
 ## Troubleshooting
 
