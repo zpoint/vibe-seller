@@ -440,7 +440,9 @@ async def test_after_open_skips_when_the_store_page_is_already_there():
         await cdp.stop()
 
 
-async def test_after_open_negative_control_no_pages_never_raises():
+async def test_after_open_negative_control_no_pages_never_raises(
+    monkeypatch,
+):
     # Twist: no middlePage target and no store page → warn + return
     # (the env IS open; the agent can navigate), never a raise.
     app = web.Application()
@@ -455,8 +457,16 @@ async def test_after_open_negative_control_no_pages_never_raises():
     await site.start()
     empty_port = runner.addresses[0][1]
     try:
-        client = RealWenmaiClient({})
-        await client.after_open(OpenedStore('127.0.0.1', empty_port))
+        # The 15 poll intervals are real 2 s waits in life; here the
+        # loop's own bounded poll is what is under test, so let each
+        # interval pass instantly instead of burning 30 s of CI.
+        async def fake_sleep(_s):
+            return None
+
+        with monkeypatch.context() as patch:
+            patch.setattr(mod.asyncio, 'sleep', fake_sleep)
+            client = RealWenmaiClient({})
+            await client.after_open(OpenedStore('127.0.0.1', empty_port))
     finally:
         await runner.cleanup()
 
@@ -951,8 +961,17 @@ async def test_ensure_logged_in_submitted_but_stays_logged_out_raises(
             'wenmai_password': 'p',
         },
     )
-    with pytest.raises(LoginRequired) as ei:
-        await client.ensure_logged_in()
+    # The poll's 30 one-second intervals are real waits in life; what
+    # this pins is the bounded poll giving up, so let the intervals
+    # pass instantly instead of burning 30 s of CI.
+
+    async def fake_sleep(_s):
+        return None
+
+    with monkeypatch.context() as patch:
+        patch.setattr(mod.asyncio, 'sleep', fake_sleep)
+        with pytest.raises(LoginRequired) as ei:
+            await client.ensure_logged_in()
     assert 'stayed logged out' in str(ei.value)
     assert insp.submitted  # the form WAS driven; the login did not take
 
