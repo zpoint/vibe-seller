@@ -333,7 +333,10 @@ def store_note(authorized: bool) -> str:
             "user's explicit yes, even when the request already spelled "
             'it all out: a change spends money or changes what runs, and '
             'the user confirms the exact thing. The user should be able '
-            'to tell how you got each result.'
+            'to tell how you got each result. For advertising, every '
+            "write applied through the ads service is in the service's "
+            "change history; the store's `CHANGE_LOG.tsv` holds only "
+            'the rows earlier tasks synced.'
         )
     return (
         'Ads API: this store is not authorized with the ads service, so '
