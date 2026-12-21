@@ -16,9 +16,9 @@ keyword or negative set. What to choose is in
 
 **URL**: `admanager.noon.partners/en-{cc}/campaign/start?mpCode=noon&project=PRJ{project_id}`
 
-Two radios became four options (live 2026-12-21): **Product Ads** (search
-terms and categories), **Brand Ads** (logo, brand name, products),
-**Display Ads**, **Product Focused Display (NEW)** — then **Continue**.
+Four ad-type options (live 2026-12-21): **Product Ads** (search terms
+and categories), **Brand Ads** (logo, brand name, products), **Display
+Ads**, **Product Focused Display (NEW)** — then **Continue**.
 
 ## Create: step 2 — the form
 
