@@ -115,7 +115,10 @@ next call instead of assuming where you left off.
    guessing URL shapes; read its href or click it. When stuck on where a
    page or control lives, the platform's own official help is a source
    for the current path: search for it (WebSearch) and read the result
-   (WebFetch).
+   (WebFetch). If the web tools cannot search or fetch, use the browser
+   instead: whatever search engine this machine's network reaches (Google
+   behind a proxy or abroad, Baidu or Bing in mainland China), or the
+   platform's help page directly.
 6. **When the same check keeps failing** — a control, URL or read that
    gave nothing before — try a different approach (another control, or
    the official help above). If it still does not resolve, report what

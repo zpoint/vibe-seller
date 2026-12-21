@@ -217,6 +217,7 @@ Every launch, whatever the profile, carries in its one `--settings` payload (whi
 
 - `claudeMdExcludes` — the user's memory file + rules in the config home, and every `CLAUDE.md` / `CLAUDE.local.md` / `.claude/CLAUDE.md` / `.claude/rules/**` in a directory **above** the workspace root. `--setting-sources` alone is not enough: the CLI also walks up from the cwd reading those files as *project* memory, and the workspace lives under HOME, so the walk reaches `~/.claude/CLAUDE.md` again.
 - `autoMemoryEnabled: false` + env `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` (on top of `profiles.disable_auto_memory`).
+- `skipWebFetchPreflight: true` — always, for every profile, whatever its provider or env. Claude Code's WebFetch first asks api.anthropic.com whether each hostname is safe to fetch (`/api/web/domain_info`); where that host is unreachable — a non-Anthropic provider behind a restricted network, or a launch with no proxy path to it — every WebFetch call fails. The key rides in `agent_proxy.launch_settings()` (next to the auto-mode classifier off), the backend-owned payload every launch merges: task agents, the workspace assistant and title generation. It is a Claude Code setting, not an environment variable: no profile `env` table carries it, there is no per-profile toggle, and deleting anything in a profile cannot restore the preflight.
 
 **Load global MCP** (`load_global_mcp`) with the user source off: Vibe Seller reads the user-scope servers itself (`mcpServers` in the CLI's global config — `$CLAUDE_CONFIG_DIR/.claude.json`, else `~/.claude.json`, or a legacy `<config home>/.config.json`) inside the launch-artifact thread hop, writes them to a per-launch file and passes it with `--mcp-config` (never with `--strict-mcp-config`). A missing or malformed file means no user servers, never a failed launch. On `default` the CLI loads them itself.
 
@@ -377,6 +378,10 @@ until the provider refuses it and the task fails. The compact line is
   flags it (`context_window_missing`) and links to the modal.
 - A synced catalog entry without `window` takes the release's
   (`resolve_catalog`), so the upgrade never fills from a guess.
+- This upgrade touches only the context-window env vars. Claude Code
+  settings such as `skipWebFetchPreflight` are not profile `env` rows at
+  all — every launch passes it in `--settings` (see
+  [Agent Config Isolation](#agent-config-isolation-aiclaude_isolationpy)).
 
 ### Auto-synced preset catalog (`ai/provider_presets_sync.py`)
 
@@ -458,6 +463,11 @@ project's own `main`, i.e. the same trust as a release — and presets
 only ever seed **newly created** profiles, never retargeting saved ones
 (the one exception is the boot upgrade filling a missing window, see
 [Context window of a non-Claude profile](#context-window-of-a-non-claude-profile-aicontext_windowpy)).
+Preset env tables carry environment variables only (names matching
+`^[A-Z][A-Z0-9_]*$`); Claude Code settings such as
+`skipWebFetchPreflight` are not preset env rows either — every launch
+passes it in `--settings` (see
+[Agent Config Isolation](#agent-config-isolation-aiclaude_isolationpy)).
 
 ### Live model sources (`ai/model_sources.py`)
 
