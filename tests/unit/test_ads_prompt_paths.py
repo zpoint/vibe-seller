@@ -133,6 +133,20 @@ class TestNothingBound:
         assert 'ads: ' not in body
         assert ORCHESTRATOR_NOTE not in body
 
+    @pytest.mark.asyncio
+    async def test_a_store_task_hears_only_the_neutral_table_scope(
+        self, db, console_store
+    ):
+        await _seed(db, console_store)
+        body = await _prompt(_fanout_child(console_store), console_store)
+        flat = ' '.join(body.split())
+        assert (
+            'The `CHANGE_LOG.tsv` here holds only the rows earlier '
+            'tasks synced.'
+        ) in flat
+        assert "service's change history" not in flat
+        assert 'write applied through the ads service' not in flat
+
 
 class TestSomeBound:
     @pytest.mark.asyncio
@@ -217,6 +231,37 @@ class TestSomeBound:
         await _seed(db, api_store, console_store)
         body = await _prompt(_fanout_child(api_store), api_store)
         assert 'how you got each result' in body
+
+    @pytest.mark.asyncio
+    async def test_a_bound_store_hears_the_service_change_history(
+        self, db, api_store, console_store
+    ):
+        """A bound store hears where its writes are recorded: the
+        service's change history, not only the store CHANGE_LOG table
+        (which holds only the rows earlier tasks synced)."""
+        await _seed(db, api_store, console_store)
+        body = await _prompt(_fanout_child(api_store), api_store)
+        flat = ' '.join(body.split())
+        assert (
+            'every write applied through the ads service is in the '
+            "service's change history; the store's `CHANGE_LOG.tsv` "
+            'holds only the rows earlier tasks synced.'
+        ) in flat
+
+    @pytest.mark.asyncio
+    async def test_a_console_store_and_the_planner_hear_no_change_history(
+        self, db, api_store, console_store
+    ):
+        """Only a bound store gets the service sentence: the others
+        are told what their path is without it."""
+        await _seed(db, api_store, console_store)
+        for task, store in (
+            (_fanout_child(console_store), console_store),
+            (_planner(), None),
+        ):
+            body = await _prompt(task, store)
+            assert "service's change history" not in body
+            assert 'write applied through the ads service' not in body
 
     @pytest.mark.asyncio
     async def test_a_console_store_is_told_the_api_refuses_it(

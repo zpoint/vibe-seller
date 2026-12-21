@@ -1319,6 +1319,26 @@ class TestSideDutiesNeverPrecedeTheDeliverable:
             assert 'a file you merely examined while searching' in flat
 
 
+class TestChangeLogScopePrompt:
+    """The shipped prompt states the store table's scope without
+    assuming an ads service.
+
+    Most installations never connect one, so the base prompt only says
+    what the table holds. The service's own change history is named
+    only in the note a bound store gets (see test_ads_prompt_paths).
+    """
+
+    def test_the_shipped_prompt_states_the_neutral_table_scope(self):
+        for prompt in (DESIGN_SYSTEM_PROMPT, DESIGN_SYSTEM_PROMPT_AUTO):
+            flat = ' '.join(prompt.split())
+            assert (
+                'The `CHANGE_LOG.tsv` here holds only the rows earlier '
+                'tasks synced.'
+            ) in flat
+            assert "service's change history" not in flat
+            assert 'write applied through the ads service' not in flat
+
+
 class TestStoreTaskKnowledge:
     @pytest.mark.asyncio
     async def test_a_store_task_reads_rules_and_the_catalog_not_every_note(

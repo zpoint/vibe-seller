@@ -28,6 +28,8 @@ store's (per campaign: the rows of the last run that synced that
 campaign) and appends `EXECUTION_LOG.tsv` to the store `CHANGE_LOG.tsv`
 so the cooldown sees each change at once.
 
+The store's `CHANGE_LOG.tsv` holds only the rows earlier tasks synced.
+
 ## CAMPAIGNS.tsv — what you enumerated
 
 ```

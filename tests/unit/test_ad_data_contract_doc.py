@@ -33,6 +33,19 @@ def test_both_ad_skills_ship_the_same_contract():
     assert AMAZON.read_bytes() == NOON.read_bytes()
 
 
+def test_change_log_scope_is_a_neutral_fact():
+    """The ad skills ship to every user, most of whom have no ads
+    service; the contract states the store table's scope without
+    naming one. A connected store hears the rest in its store note."""
+    for path in (AMAZON, NOON):
+        text = path.read_text(encoding='utf-8')
+        assert (
+            "The store's `CHANGE_LOG.tsv` holds only the rows earlier "
+            'tasks synced.'
+        ) in ' '.join(text.split())
+        assert 'ads service' not in text
+
+
 def test_every_header_in_the_doc_is_one_the_server_reads():
     blocks = _code_blocks(AMAZON.read_text(encoding='utf-8'))
     for columns in (
