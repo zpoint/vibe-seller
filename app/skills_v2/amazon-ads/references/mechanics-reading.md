@@ -197,10 +197,12 @@ The workbook has 9 sheets. For SP the useful ones are
 `Sponsored Products Campaigns` (one row per entity: Campaign / Bidding
 Adjustment / Ad Group / Product Ad / Keyword / Negative Keyword /
 Product Targeting / Negative Product Targeting) and
-`SP Search Term Report`. Every target row carries `Ad Group ID` /
-`Ad Group Name`; the search-term rows carry `Ad Group ID`, `Keyword ID`,
-`Keyword Text` and `Match Type`, so each query is attributable to the
-target that matched it.
+`SP Search Term Report`. Target rows carry `Ad Group ID` /
+`Ad Group Name`, and search-term rows carry `Ad Group ID`, `Keyword ID`,
+`Keyword Text` and `Match Type` — but some cells are empty (a
+category-targeting row's keyword text, an auto-target row's match type,
+and the SP campaign sheet's incomplete ad-group-name column); the source
+rules and joins are in §7 and [`output-spec.md`](output-spec.md).
 
 **Export gotchas:**
 
@@ -208,9 +210,10 @@ target that matched it.
 - **The export's end date is the next day's 00:00**: a range written
   `2026-11-01 – 2026-11-30` covers Nov 1–30, not Dec 1. Check the
   window against the rows you got, not the label alone.
-- **Queue two identical exports and take whichever lands first.** One job
-  can sit in `Downloading` for 35+ minutes while a second, identically
-  ticked job finishes in ~5 minutes — same window, same sheets.
+- **If one job sits in `Downloading`, queue a second identical job and
+  take whichever lands first** — a stalled export can sit for tens of
+  minutes while a second, identically ticked job finishes sooner; same
+  window, same sheets.
 - **The shape drifts — read it, don't assume it.** A download has also
   come down named `<job-uuid>-UnifiedWorkbook.xlsx`, so take the window
   from the workbook (or from the name only when it has the `bulk-…`
@@ -220,9 +223,6 @@ target that matched it.
   column of the SP sheet by a fixed id, and `ads_bulk.py` maps through
   it. If `ads_bulk.py` still warns that a header is not where it
   expects, don't use its numbers for that file.
-- **The SP campaign sheet's ad-group-name column is not complete** —
-  the `品牌推广多个广告组广告活动` sheet is the one that carries the
-  full ad-group name; dedupe on campaign id + keyword id when joining.
 - **Sponsored Brands can appear twice.** An export has carried both an
   SB campaigns sheet and an SB multi-ad-group sheet listing the same
   campaign ids. Take each campaign's rows from the first sheet that

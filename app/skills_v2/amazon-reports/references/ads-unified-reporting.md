@@ -130,7 +130,9 @@ than replace. A unique name makes the report easy to find later.
 
 | Filter | Default | Change control (`id=`) | Notes |
 |--------|---------|------------------------|-------|
-| 账户 (Account) | current account | 添加 button (`data-takt-id=storm-ui-button`) | Dialog: **添加** (single), **添加当前和未来账户**, **添加所有显示的账户** → **保存**. For the 推广的商品 report the advertiser-account filter must be set manually or submit errors with 「选择广告主账户或具有至少一个关联广告主账户的管理员账户」 (the admin row only offers "Add current and future accounts"). The dialog renders off-screen (x > 1920): JS-`.click()` its controls or widen the viewport to 3600. |
+| 账户 (Account) | current account | 添加 button (`data-takt-id=storm-ui-button`) | Dialog: **添加** (single), **添加当前和未来账户**, **添加所有显示的账户** → **保存**. For the 推广的商品 report the advertiser-account filter must be set manually or submit errors with 「选择广告主账户或具有至少一个关联广告主账户的管理员账户」 (the admin row only offers "Add current and future accounts"). The dialog renders off-screen: JS-`.click()` its controls or widen the viewport
+with `Emulation.setDeviceMetricsOverride`, wide enough that the dialog
+is inside it. |
 | 广告活动 (Campaigns) | 所有广告活动 | `filter-form:campaigns-row-control-component-0-button` | Specific campaigns by name/id. |
 | 国家/地区 (Country/Region) | 所有国家/地区 | `filter-form:campaign-country-row-control-component-0-button` | Does not scope the output — see [split downstream](#per-marketplace-files-split-downstream). |
 | 广告产品 (Ad product) | 所有广告产品 (SP/SB/SD/STV/DSP) | `filter-form:ad-product-row-control-component-0-button` | SP / SB / SD / STV / DSP. Deselect the hidden inputs by JS click for an SP-only report. Legacy SB (no ad groups) and self-service streaming-TV campaigns aren't supported. |

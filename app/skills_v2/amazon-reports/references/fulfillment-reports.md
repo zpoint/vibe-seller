@@ -113,21 +113,25 @@ covers May 4 → June 3). For a calendar month, use `Exact dates`.
 `return-date` column is UTC, so a row dated the previous month's last day
 at ~21:00–23:59 UTC belongs to the requested month. Keep it.
 
-**The FBA Customer Returns report is account-level**: the same window's
-file downloads identically from every domain of the account (same report
-id, same md5), and the CSV has **no marketplace/country column**. Split
-it per site by `fulfillment-center-id` instead (e.g. `AUH1` = AE,
-`JED4`/`RUH8` = SA); one file can fill two markets' monthly `return.csv`.
+**On a unified SA/AE account seen in Dec 2026 the FBA Customer Returns
+report was account-level**: the same window's file downloaded
+identically from every domain of the account (same report id, same md5),
+and the CSV had **no marketplace/country column** — split it per site by
+`fulfillment-center-id` instead (that account's mapping was `AUH1` = AE,
+`JED4`/`RUH8` = SA; the mapping is account-specific — check the CSV's
+own columns and the account's FC codes before splitting, and don't
+assume the report lacks a marketplace column on another account). One
+file can fill two markets' monthly `return.csv`.
 
 The download lands as a numeric report id (e.g. `50000000001.csv`) in the
 store downloads dir; rename it to `return.csv` for a monthly report run.
 
-**Monthly Storage Fees (`STORAGE_FEE_CHARGES`) has no exact-date control**
-— pick the month in `kat-dropdown[label=…]` (values `0`–`10` =
-January–November, 0-indexed) plus a year dropdown. The month dropdown
-can overflow the viewport (options at y > 1000): raise the viewport with
-`cdp("Emulation.setDeviceMetricsOverride", width=1920, height=1300, …)`
-or JS-click the option.
+**Monthly Storage Fees (`STORAGE_FEE_CHARGES`)**: in the session seen
+its control was a month + year `kat-dropdown` rather than exact dates
+(month values are 0-indexed — `0` = January; read the option labels
+instead of assuming the range). When the month dropdown overflows the
+viewport, widen the viewport with `Emulation.setDeviceMetricsOverride`
+(taller than the dropdown) or JS-click the option.
 
 ## The calendar walk (three shadow roots)
 

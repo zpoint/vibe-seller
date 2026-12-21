@@ -16,13 +16,13 @@ screenshots) are in the `browser-harness` skill.
 | Report | URL (Seller Central unless noted) | Export | Typical wait | Details |
 |---|---|---|---|---|
 | Custom Analytics (定制分析) — sales, traffic, conversion by ASIN | `/custom-analytics/dashboard/<slug>` | XLSX, instant | — | [custom-analytics.md](references/custom-analytics.md) |
-| Business Reports — **retiring end of 2026** (SA/AE banner seen 2026-11-18; no banner seen on a US account 2026-12-21) | `/business-reports` (or `/gp/site-metrics/report.html`) | CSV, instant | — | [seller-central-reports.md](references/seller-central-reports.md#business-reports-retiring) |
+| Business Reports — **retiring end of 2026** | `/business-reports` (or `/gp/site-metrics/report.html`) | CSV, instant | — | [seller-central-reports.md](references/seller-central-reports.md#business-reports-retiring) |
 | Fulfillment / Return / inventory reports | `/reportcentral/WelcomePage` | Request → CSV/TSV | 1-5 min | [fulfillment-reports.md](references/fulfillment-reports.md) |
 | FBA Customer Returns | `/reportcentral/CUSTOMER_RETURNS/1` | Request → CSV | 1-5 min | [fulfillment-reports.md](references/fulfillment-reports.md#fba-customer-returns-exact-dates) |
 | Monthly Storage Fees | Report Central → Fees | Request → CSV | ~30 s once published | [fulfillment-reports.md](references/fulfillment-reports.md#monthly-storage-fees-publication-latency) |
 | Inventory Reports | `/inventory-reports` | Request → download | 1-5 min | — |
-| Listing reports (Active / All Listings) | `/listing/reports` | Request → TXT | 1-5 min | [seller-central-reports.md](references/seller-central-reports.md#listing-reports-custom-reports) |
-| Tax Document Library | `/tax/seller-fee-invoices` | PDF (some CSV), instant | — | [seller-central-reports.md](references/seller-central-reports.md#tax-document-library) |
+| Listing reports (Active / All Listings) | `/listing/reports` | nightly download; request if none | — | [seller-central-reports.md](references/seller-central-reports.md#listing-reports-custom-reports) |
+| Tax Document Library | `/tax/seller-fee-invoices` | PDF | — | [seller-central-reports.md](references/seller-central-reports.md#tax-document-library) |
 | Manage Taxes | `/tax/tax-settings` | settings page | — | — |
 | Selling Economics & Fees | `/selling-economics-and-fees` | dashboard | — | — |
 | Payments Reports Repository | `/payments/reports-repository` | Request → CSV | 1-3 min | [payments-repository.md](references/payments-repository.md) |
@@ -37,8 +37,9 @@ Open report pages by direct URL with `new_tab(url)` — it is faster and
 doesn't depend on which UI generation the account has. A `new_tab()` tab
 starts in the background, where Custom Analytics tiles never load —
 `cdp('Page.bringToFront')` first ([custom-analytics.md](references/custom-analytics.md#before-reading-a-tile)).
-The generation flag `?ngs_do_not_redirect_flag=1` renders a page in
-classic chrome if the NGS layout misbehaves. Use the menus only to
+The generation flag `?ngs_do_not_redirect_flag=1` renders a page served
+under the NGS trim in classic chrome; how to tell the generations apart
+and switch is in `amazon-shared` §4b. Use the menus only to
 discover a page whose URL you don't know or that 404s:
 
 - **New Seller Central (NGS):** the home page's top-right **All reports** /
@@ -52,7 +53,7 @@ discover a page whose URL you don't know or that 404s:
   wrappers and `/listing/reports`.
 - **Classic UI:** the `navigation-hamburger-menu` web component. Its
   sections and links live in its shadow root — bring the tab to front,
-  click `.menu__hamburger-button`, wait for the links, then read the
+  JS-click its shadow-root toggle, wait for the links, then read the
   Reports section's hrefs (`/business-reports/ref=…`, `/custom-analytics?ref_=…`,
   `/reportcentral/ref=…`, `/listing/reports/ref=…`) and `new_tab()` them.
   The recipe is in the `amazon-shared` skill (§4d).

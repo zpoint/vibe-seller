@@ -74,44 +74,41 @@ with no file.
    page also carries other products' star summaries (recommendation
    carousels), and a page-wide `i.a-icon-star` / `.a-icon-alt` lookup
    returns a review row's star on an unrated product (typically `5.0`).
-   Layouts seen live (2026-12):
+   Two rating-summary families exist; try both, because a missing block
+   is not "no rating":
 
-   - **AUI / portal skin** (amazon.ae and amazon.sa on `/product-reviews/`
-     and `/dp/` since 2026-12-19; MX since 2026-12-18; the
-     `/-/en/portal/customer-reviews/<ASIN>/` URL on SA/AE):
-     - own block: `[data-csa-c-owner="CustomerReviews"][data-csa-c-item-id="amzn1.asin.<ASIN>"]`
-     - rating and count, one string: inside that block, `[aria-label]` →
-       `"3.8 out of 5 stars, 236 ratings"` or `"4.7de 5 estrellas,
-       clasificaciones de 203"` (the only summary carrying a COUNT word —
-       a review row's star is just `"5.0 de 5 estrellas"`)
-     - histogram: the same block's links `[aria-label]` → `"5 stars
-       represent 58% of ratings"`, or
-       `[data-csa-c-content-id="customerReviews-histogram-<N>Star"]` (the
-       **last** percentage in the container's text is that star's; a 0%
-       star has no fill bar)
+   - **Own AUI block** — the product's own review block:
+     `[data-csa-c-owner="CustomerReviews"][data-csa-c-item-id="amzn1.asin.<ASIN>"]`.
+     - rating and count, one `aria-label` string, e.g. `"4.5 out of 5
+       stars, 1,000 ratings"` / `"3.9de 5 estrellas, clasificaciones de
+       200"` (it is the only summary that carries **three** numbers:
+       rating, 5, count — a review row's star is just `"5.0 de 5
+       estrellas"`). Parse the numbers, not the wording.
+     - histogram: the block's links `[aria-label]` (e.g. `"5 stars
+       represent 60% of ratings"`), else its
+       `[data-csa-c-content-id="customerReviews-histogram-<N>Star"]`
+       containers — read the **last** percentage in a container's text
+       (on this layout it is that star's own; an older note about
+       reading a neighbour's came from a different markup, dated
+       observation 2026-12).
      - identity: the block's `data-csa-c-item-id` **and** the canonical
-       `…/portal/customer-reviews/<ASIN>` (on .ae the portal URL's
-       canonical names the ASIN the page is really about)
-   - **arp layout on the classic URL** (US / CA / MX / BR since 2026-12;
-     also ae/sa before the AUI move): rows are `article.arp-review`, and
-     the classic hooks may be present: `[data-hook=rating-out-of-text]`
-     ("4.3 de 5") and `[data-hook=total-review-count]` ("35
-     calificaciones globales") as two separate elements, histogram
-     `#histogramTable li`. On US/CA the classic URL carries **no** rating
-     summary at all — the rating must be read from the product's own
-     `/dp/` page; on MX it is one aria-label inside the own AUI block.
-   - **Classic** (`[data-hook=rating-out-of-text]` / `#acrPopover`,
+       `link[rel=canonical]` (`…/portal/customer-reviews/<ASIN>` — a
+       canonical naming another ASIN means the page is about a sibling,
+       discard).
+   - **Classic hooks** — `[data-hook=rating-out-of-text]` / `#acrPopover`,
      `[data-hook=total-review-count]` / `#acrCustomerReviewText`,
-     `#histogramTable li`): still present on older skins only. All these
-     hooks are **gone** on ae/sa (2026-12-19) and MX (2026-12-18).
+     histogram `#histogramTable li` (percentage in each row's
+     `[aria-label]`). These are absent on some storefronts/skins (seen
+     on ae/sa and MX in Dec 2026 on `/product-reviews/` and `/dp/`);
+     the rating then lives in the own AUI block or on the product's own
+     `/dp/` page. On a classic page, require the requested ASIN to be
+     the canonical when the page carries one.
 
    Never scan the page for any `[aria-label]` summary: recommendation
    cards are `data-csa-c-owner="p13n"` carrying **another** ASIN's score
    (a product with no rating block of its own leaves only those cards —
-   reading one writes another product's 4.4★/278 onto the listing). Filter
-   by owner/item-id (or by the canonical), and require the count word.
-   Try both rating families and both histogram families; a missing AUI
-   block is not "no rating", and a missing classic hook is not either.
+   reading one writes another product's 4.5★ / 1,000 onto the listing).
+   Filter by owner/item-id (or by the canonical).
 
    ```bash
    browser-use <<'PY'
@@ -119,36 +116,52 @@ with no file.
    ASIN = "<asin>"
    print(js(r"""
      var asin = %s;
-     var out = {rating: null, count: null, histogram: null};
+     var out = {title: null, rating: null, count: null, histogram: null};
+     var pick = function (s) { var e = document.querySelector(s); return e ? (e.getAttribute('title') || e.textContent || '').trim() : null; };
+     out.title = pick('#productTitle');
+     var canon = (document.querySelector('link[rel=canonical]') || {}).href || '';
+     var canonOk = !canon || canon.indexOf(asin) >= 0;
      var own = document.querySelector(
        '[data-csa-c-owner="CustomerReviews"][data-csa-c-item-id="amzn1.asin.' + asin + '"]');
      if (own) {
-       var lab = [].slice.call(own.querySelectorAll('[aria-label]'))
-         .map(function (e) { return e.getAttribute('aria-label'); })
-         .filter(function (s) { return /\d/.test(s) && /5/.test(s) &&
-           /(rating|ratings|calificaci|clasificaci|valoraci|estrellas|stars)/i.test(s) &&
-           !/represent|%/.test(s); })[0];
-       if (lab) {
-         var n = lab.match(/\d[\d.,]*/g);
-         out.rating = n[0]; out.count = n.length > 2 ? n[2].replace(/[.,](?=\d{3}\b)/g, '') : null;
+       var labels = [].slice.call(own.querySelectorAll('[aria-label]'))
+         .map(function (e) { return e.getAttribute('aria-label'); });
+       var num = function (s) {
+         var n = s.match(/\d[\d.,]*/g) || [];
+         // language-neutral: rating (0-5), the 5-scale, then the count
+         if (n.length < 3 || !/^[0-5]([.,]\d+)?$/.test(n[0]) || !/^5([.,]0+)?$/.test(n[1])) return null;
+         return {rating: n[0], count: n[2].replace(/[.,](?=\d{3}\b)/g, '')};
+       };
+       for (var i = 0; i < labels.length && !out.rating; i++) {
+         if (/(represent|%%)/.test(labels[i])) continue;
+         var p = num(labels[i]); if (p) { out.rating = p.rating; out.count = p.count; }
        }
        var h = {};
        [5, 4, 3, 2, 1].forEach(function (k) {
-         var c = document.querySelector('[data-csa-c-content-id="customerReviews-histogram-' + k + 'Star"]');
-         var w = c ? (c.innerText.match(/(\d+)\s*%%/g) || []).map(Number) : [];
-         if (w.length) h[k] = w[w.length - 1];
+         var pct = null;
+         for (var j = 0; j < labels.length && pct === null; j++) {
+           var mm = labels[j].match(/^\s*(\d+)\D.*?(\d+)\s*%%/);
+           if (mm && Number(mm[1]) === k) pct = parseInt(mm[2], 10);
+         }
+         if (pct === null) {
+           var c = own.querySelector('[data-csa-c-content-id="customerReviews-histogram-' + k + 'Star"]');
+           var w = c ? (c.innerText.match(/(\d+)\s*%%/g) || []).map(function (x) { return parseInt(x, 10); }) : [];
+           if (w.length) pct = w[w.length - 1];
+         }
+         if (pct !== null) h[k] = pct;
        });
        if (Object.keys(h).length) out.histogram = h;
      }
-     if (!out.rating) {   // classic hooks / MX arp
+     if (!out.rating && canonOk) {   // classic hooks
        var g = function (s) { var e = document.querySelector(s); return e ? (e.getAttribute('title') || e.textContent || '').trim() : null; };
        out.rating = g('[data-hook=rating-out-of-text]') || g('#acrPopover');
        out.count = g('[data-hook=total-review-count]') || g('#acrCustomerReviewText');
        var rows = [].slice.call(document.querySelectorAll('#histogramTable li'));
        out.histogram = rows.length === 5 ? rows.map(function (r) {
          var a = r.querySelector('[aria-label]'); var m = a && a.getAttribute('aria-label').match(/(\d+)\s*(%%|percent)/);
-         return m ? Number(m[1]) : null; }) : null;
+         return m ? parseInt(m[1], 10) : null; }) : null;
      }
+     out.canonical = canon;
      return out;
    """ % json.dumps(ASIN)))
    PY
@@ -157,8 +170,10 @@ with no file.
    Parse the leading number of `rating` and `count` (keep the decimal
    comma: `4,3` → `4.3`), and copy `histogram` exactly as
    `rating_histogram` (a 0% star on a small count is how a consumer
-   learns a stored review was removed). The histogram values should sum
-   to about 100; if they don't, the read picked the wrong elements.
+   learns a stored review was removed; integers only — never map a
+   `"NN%"` string with `Number()`, it becomes `NaN`). The histogram
+   values should sum to about 100; if they don't, the read picked the
+   wrong elements.
 
    - Rating and count must come together; one without the other means
      the read failed — re-open and retry.
@@ -200,18 +215,19 @@ with no file.
    count after the page renders; 0 rows on a rendered page is a gap,
    never a zero.
 
-   - **arp list** (current on US/CA/MX/BR/ae/sa): rows `article.arp-review`
-     (`id="arp-review-<REVIEWID>"`, `data-review-id="<REVIEWID>"`);
-     author `.arp-review-author .a-profile-name`; stars
-     `.arp-stars [aria-label]` (or `[role=img][aria-label]`); title
-     `.arp-review-title-content`; date `.arp-review-date`; verified
-     `.arp-verified` present; body `.arp-review-body`. Load more:
+   - **arp list** (rows `article.arp-review`, seen on US/CA/MX/BR/ae/sa in
+     Dec 2026): `id="arp-review-<REVIEWID>"`,
+     `data-review-id="<REVIEWID>"`; author
+     `.arp-review-author .a-profile-name`; stars `.arp-stars [aria-label]`
+     (or `[role=img][aria-label]`); title `.arp-review-title-content`;
+     date `.arp-review-date`; verified `.arp-verified` present; body
+     `.arp-review-body`. Load more:
      `button[data-testid="arp-load-more-reviews"]` — it only reacts to a
      JS `.click()` (a coordinate click does nothing) and the rows append
-     after ~3 s, so a 2 s growth check reads "no growth" and stops at 30
-     of 59 reviews. There is no next-page link (`li.a-last a` is absent;
-     `pageNumber=` re-serves the same page). The `arp` page carries no
-     `input#ASIN` — only `/dp/` proves identity.
+     after a few seconds, so a short growth check reads "no growth" and
+     can stop the sweep early. There is no next-page link (`li.a-last a`
+     is absent; `pageNumber=` re-serves the same page). The arp page
+     carries no `input#ASIN` — only `/dp/` proves identity.
    - **classic list**: rows `[data-hook=review]`, load more
      `a[data-hook=show-more-button]` fired with a synthetic click event.
 
@@ -236,11 +252,21 @@ with no file.
            time.sleep(1); m = count()
            if m > n: n, grown = m, True; break
        if not (fired and grown): break
-   total = js(r"var e=document.querySelector('.arp-review-count'); if(e) return e.textContent.trim();"
-              r"var m=(document.body.innerText||'').match(/(\d[\d,]*)\s+(?:matching\s+)?customer reviews/); return m?m[0]:null")
+   total = js(r"""var e=document.querySelector('.arp-review-count, [data-hook=cr-filter-info-review-rating-count]');
+     if(e) return e.textContent.trim();
+     var t=(document.body.innerText||'').match(/(\d[\d,]*)\s+(?:matching\s+)?customer reviews/);
+     return t?t[0]:null""")
    print(n, total)
    PY
    ```
+
+   **Written-review total.** Read `.arp-review-count` first (present on
+   some storefronts, e.g. MX/US in the 2026-12 sessions), else the
+   classic `[data-hook=cr-filter-info-review-rating-count]`. On ae/sa the
+   arp list instead prints it in a leaf span ("N customer reviews" /
+   "N matching customer reviews"); when neither hook exists, take the
+   leading integer of that leaf summary by structure rather than an
+   English-only phrase.
 
    Keep each `js()` short — one evaluation gets about 5 s — so the loop
    lives in Python, not in an async JS function. Then extract in chunks
@@ -268,16 +294,16 @@ with no file.
    PY
    ```
 
-   **Normalize the date to ISO.** On the arp layout `.arp-review-date` is
-   a localized sentence (`"Comentado en México el 23 de octubre de 2026"`,
-   `"Reviewed in the United Arab Emirates on 17 April 2026"`). Parse it
-   with the storefront's own month names into `YYYY-MM-DD` **before**
-   writing — the contract and the downstream sync understand only ISO,
-   and a verbatim sentence writes every `review_date` as NULL. Use the
-   row's review id (`data-review-id` / `arp-review-<id>`), or a stable
-   hash of `author|date|title` when there is none. Count each load of 10
-   into `review_pages_fetched`. Keep the written-review total next to the
-   rows you captured — it is the denominator for "did I get every
+   **Normalize the date to ISO.** On the arp list `.arp-review-date` is
+   a localized sentence (e.g. `"Comentado en México el 1 de enero de
+   2026"`, `"Reviewed in the United Arab Emirates on 2 January 2026"`).
+   Parse it with the storefront's own month names into `YYYY-MM-DD`
+   **before** writing — the contract and the downstream sync understand
+   only ISO, and a verbatim sentence writes every `review_date` as NULL.
+   Use the row's review id (`data-review-id` / `arp-review-<id>`), or a
+   stable hash of `author|date|title` when there is none. Count each load
+   of 10 into `review_pages_fetched`. Keep the written-review total next
+   to the rows you captured — it is the denominator for "did I get every
    review", and a different number from the ratings count.
 
 4. **Beyond 100 reviews, sweep by star.** The unfiltered list caps at
@@ -289,7 +315,7 @@ with no file.
    A combined value such as `one_star,two_star` is silently ignored and
    returns the unfiltered list. The five star lists are disjoint, each
    has its own 100 cap, and their sizes sum to the written-review total.
-   A bucket above 100 keeps a known tail (e.g. 145 five-star reviews → 100
+   A bucket above 100 keeps a known tail (e.g. 250 five-star reviews → 100
    captured) — record the page's own total and the shortfall rather than
    claiming completeness. At 100 or fewer the newest-first list already
    holds everything; skip the sweep, since every extra page spends the
@@ -354,7 +380,7 @@ it is the limit. Then stop the whole sweep, not just the product: send
 probe restarts the clock, so stop the workers instead of leaving them
 polling — and resume from the files on disk. Clearing cookies or signing
 in again does not help. Don't fill the gap from `/dp/` meanwhile: it
-shows the rating and a handful of reviews (≤8), not the history — a
+shows the rating and a handful of reviews, not the history — a
 collector that does so ships a correct rating with a truncated history.
 
 ## Step 4 — set the result and fill gaps

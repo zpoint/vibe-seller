@@ -44,10 +44,12 @@ calendar walk and the silent one-day-range failure.
 `.click()` on the `kat-radiobutton` host first; if `checked` is still
 absent, fall back to a coordinate click **on its indicator** (host rect
 `x + 9`, `y + height/2`) — the element box spans the label, so its centre
-lands on the text and does nothing. **Verify `checked` and the dropdown
-count in the same invocation** — the month/year pair appears only in
-Month mode (the count goes 2 → 4). A react-joyride onboarding overlay
-("Welcome to your new Payments Reports Repository page!", 1/8) can cover
+lands on the text and does nothing. If that still misses, JS-click the
+small circle element inside the radio's own shadow root (not the label).
+**Verify `checked` and the dropdown count in the same invocation** — the
+month/year pair appears only in Month mode (the count goes 2 → 4). An
+onboarding tour overlay (e.g. "Welcome to your new Payments Reports
+Repository page!", 1/8 — the exact copy is session-specific) can cover
 the form including the radio — dismiss it first.
 
 ```bash
@@ -91,10 +93,7 @@ month dropdown's options live in its own `shadowRoot`
 `selectOption('6')` leaves the value unchanged). Confirm against the
 visible `.selection-text` rather than the number.
 
-To pick another month, the options are inside the dropdown's own
-`shadowRoot` — `document.querySelectorAll('kat-option')` returns `[]`, and
-`selectOption('6')` leaves the value unchanged. Open it and click the
-option:
+To pick another month, open that dropdown and click its shadow-root option:
 
 ```bash
 browser-use <<'PY'
@@ -140,10 +139,8 @@ independent `kat-date-picker`s (open it by clicking the **input text box
 itself** — the icon does nothing). Month cells live in
 `kat-date-picker.shadowRoot → kat-calendar.shadowRoot`; the previous-month
 button is `button.cal-lft` (its aria-label is the month name). Never
-estimate coordinates from a screenshot — a screenshot-to-reality
-conversion was off by ~17 px and the click missed. Every `new_tab()` /
-re-login resets the form to Custom Date Range, so Month mode must be
-re-selected each time.
+estimate coordinates from a screenshot — re-read
+`getBoundingClientRect` before each click.
 
 "Download CSV" fires an XHR GET to
 `/payments/reports/api/download-report?reportId={UUID}`; the browser saves

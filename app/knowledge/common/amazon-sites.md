@@ -99,10 +99,9 @@ Central and classic) — the New Seller Central trim (`ngstrim-*` chrome)
 wraps the same page bodies. Verified live 2026-10-31 on
 `sellercentral.amazon.sa`; some paths redirect on the newer UI (below).
 `/business-analytics` (seen in older docs) is not the current path —
-use `/business-reports`. On a US account (2026-12-21) `/business-reports`
-carried no retirement banner; the "Business Reports is retiring" banner
-was seen on SA/AE 2026-11-18, and Custom Analytics is its replacement
-either way. NGS links the payments report repository as
+use `/business-reports`. Business Reports carries a "retiring by the end
+of the year" banner on some accounts (seen 2026-11-18); Custom Analytics
+is its replacement. NGS links the payments report repository as
 `/manage/finance/reports` (lands on `?view=reconcile-earnings`, a
 different page); `/payments/reports-repository` still opens the
 reports repository.
@@ -114,7 +113,9 @@ reports repository.
 `/amazonsell/fba-inventory` on `/manage/fba-inventory` (title `NGSHub`),
 `/listing/upload` on `/product-search/bulk`, and the nav item Manage
 seller fulfilled inventory opened `/seller-fulfilled-product/analytics`,
-whose product tab rendered only "Error". Query-string filter values on
+whose product tab rendered only "Error".
+
+On sellercentral.amazon.ae (2026-12-21) query-string filter values on
 those lists were not honoured: `fulfilledBy=merchant` returned an empty
 list, `fulfillment=merchant` and `fulfilledBy=seller` the unfiltered
 count, and a `fulfilledBy=FulfilledByMerchant` load reset to
@@ -125,13 +126,13 @@ control (a `kat-option`, closed until opened).
 2026-12-21): on `/amazonsell/manage-products` a row's Actions button
 (`button[aria-label="Actions dropdown"]` in an English session; the
 `aria-label` is localized, e.g. "操作下拉菜单" in a Chinese one) sits at
-the far right of the row and can be past the right edge of the window on
-a 1920-CSS-px screen (its box ran to x≈1989). If a click there does nothing, widen the
-viewport (e.g. `Emulation.setDeviceMetricsOverride`) and click again
-with the tab in front. Its menu items are plain SPANs in the page DOM
-(one is Edit; an FBA listing offers Switch to FBM). Open the menu, read
-the item and click it with the tab in front in the same call, then
-confirm the page text changed.
+the far right of the row and can be past the right edge of the window.
+If a click there does nothing, widen the viewport (e.g.
+`Emulation.setDeviceMetricsOverride`) and click again with the tab in
+front. Its menu items are plain SPANs in the page DOM (one is Edit; an
+FBA listing offers Switch to FBM). Open the menu, read the item and
+click it with the tab in front in the same call, then confirm the page
+text changed.
 
 **Manage Products data**: the page loads its rows from
 `/myinventory/gql`; each listing's `availabilities` carry
@@ -147,42 +148,21 @@ Fulfillment by Amazon card. Rows still carry `div[data-sku]`
 containers under both generations, so `bh_listing_status.py` reads the
 same structure after the redirect (verified 2026-12-21 on US NGS).
 
-## NGS navigation (live 2026-12-21, sellercentral.amazon.com)
+## Navigation discovery
 
-The NGS drawer anchors (plain `<a href>`; `?ref_=ngs_nav` suffix
-omitted here) and their `data-testid`s:
-
-| Drawer item | Path |
-|---|---|
-| My business / workspace | `/amazonsell/business`, `/amazonsell/listings` |
-| Manage products / pricing | `/amazonsell/manage-products`, `/pricing/health` |
-| Add products / reviews / product research | `/product-search`, `/feedback-manager/index.html`, `/new-product-guidance` |
-| Business reports | `/gp/site-metrics/report.html#/dashboard` |
-| Fulfilment workspace / management | `/amazonsell/inventory`, `/amazonsell/fba-inventory`, `/manage/shipments`, `/fba/sendtoamazon` |
-| Seller-fulfilled inventory | `/seller-fulfilled-product/analytics` |
-| Orders workspace / manage orders / returns | `/amazonsell/orders`, `/amazonsell/orders/all`, `/manage/returns/mfn` |
-| Promotions / Brand Analytics / ads / Vine | `/manage/promotions`, `/brand-analytics`, `/cm?source=ngs`, `/vine` |
-| Finance workspace / transactions / taxes / profit / reports | `/amazonsell/payments`, `/manage/finance/transactions`, `/managetaxes/global-transaction-reports`, `/manage/profit-analytics`, `/manage/finance/reports` |
-| Account health / help / cases / sitemap | `/performance/dashboard`, `/help/center`, `/cu/case-lobby?ref=ngs`, `/sitemap` |
-| Classic switch | `/home?ngs_do_not_redirect_flag=1` |
-
-The favorites/bookmarks row uses `?ref_=ngs_bookmarks` on the same
-paths. Menu items carry `data-testid="ngstrim-nav-l2-<slug>"` (e.g.
-`ngstrim-nav-l2-ngs-manage-products`, `ngstrim-nav-l2-send-to-amazon`,
-`ngstrim-nav-l2-inventory-report`). The exact list differs by
-marketplace and user — read the anchor's href rather than expecting a
-fixed menu.
-
-## Classic navigation
-
-The classic `navigation-hamburger-menu` web component's links live in
-its shadow root (about 90 anchors: `/myinventory/inventory`,
-`/seller-fulfilled-product/analytics`, `/orders-v3`, `/business-reports`,
-`/custom-analytics`, `/reportcentral`, `/listing/reports`,
-`/payments/reports-repository`, `/pricing/health`, `/imaging/manage`, …).
-Its shadow root renders nothing while the tab is in the background or
-before it is opened — bring the tab to front, open the menu, and read
-the shadow root (`amazon-shared` §4d).
+- **NGS**: the drawer and the favorites/bookmarks row are plain
+  `<a href>` anchors (`?ref_=ngs_nav` / `?ref_=ngs_bookmarks`), and menu
+  items carry `data-testid="ngstrim-nav-l2-<slug>"`. Read the anchor's
+  href from the page rather than expecting a fixed menu — the list
+  varies by marketplace and user. Representative anchors seen on one US
+  account (2026-12-21): `/amazonsell/business`,
+  `/amazonsell/manage-products`, `/pricing/health`, `/product-search`,
+  `/gp/site-metrics/report.html#/dashboard`, `/fba/sendtoamazon`,
+  `/amazonsell/orders/all`, `/manage/finance/reports`, `/help/center`,
+  `/cu/case-lobby?ref=ngs`, `/sitemap`.
+- **Classic**: the `navigation-hamburger-menu` web component's links
+  live in its shadow root — bring the tab to front, open the menu, and
+  read the hrefs from there (`amazon-shared` §4d).
 
 ## How to Determine the Correct URL
 
@@ -196,42 +176,26 @@ Common mistakes:
 - **WRONG**: `sellercentral.amazon.co.uk` (old pattern)
 - **RIGHT**: `sellercentral-europe.amazon.com` (unified EU account)
 
-## UI generation: telling them apart and switching
+## UI generations
 
-- **NGS**: `/home` lands on `/amazonsell/business?ref=...`; the page
-  has `nav.ngstrim-top-navigation` and the `button.ngstrim-nav-menu-trigger`
-  drawer toggle, and the body begins with the localized drawer text.
-  The drawer's classic switch is the anchor `/home?ngs_do_not_redirect_flag=1`
-  (label 「传统卖家平台」 / classic).
-- **Classic**: `navigation-hamburger-menu` is present, no `ngstrim-*`
-  nav; the header links 「新版卖家平台」 / "New Seller Central" to
-  `/amazonsell?ref=sc_trim_header&path=...`.
-- **Forcing classic for a page**: append `?ngs_do_not_redirect_flag=1`
-  to that page's URL (verified 2026-12-21 on `/business-reports`,
-  `/custom-analytics` and `/reportcentral/WelcomePage`; the flag is
-  kept in the URL). Deep pages without it render under the NGS trim.
-- Verified live 2026-12-21 on a US account: `/home` defaults to NGS;
-  classic via `/home?ngs_do_not_redirect_flag=1`. The same default was
-  seen on SA/AE accounts the same day.
+How to tell the two generations apart and switch both ways is in the
+`amazon-shared` skill (§4b). One path rule belongs here: on a page
+served under the NGS trim, `?ngs_do_not_redirect_flag=1` renders it in
+classic chrome (verified 2026-12-21 on `/business-reports`,
+`/custom-analytics` and `/reportcentral/WelcomePage`; the flag stays in
+the URL). On a path NGS redirects, the flag is dropped and you land on
+the NGS page (e.g. `/myinventory/inventory` still lands on Manage
+Products) — reach the classic page from the classic home/hamburger
+instead.
 
 ## Country Switching (In-Session)
 
 Accounts with several linked marketplaces (e.g. SA + AE, or US + CA/MX/BR)
 switch country in-session, without a new login: use the full-page switcher
-`/account-switcher/default/merchantMarketplace`. The recipe and its
-helper script are in the `amazon-shared` skill (marketplace switcher
-section). After switching, pages load the new country's data; do not
-open the other marketplace's domain and sign in again.
-
-On the switcher page the account row and its country rows are
-`button.full-page-account-switcher-account-details` (labels carry
-「当前」/"current"; rows for markets not yet registered carry a
-"pending registration" marker such as （待注册） and cannot be
-selected — do not pick one). The confirm control is
-`kat-button[data-test="confirm-selection"]` (label 「选择账户」 /
-"Select account" on a zh account), clicked on the inner `<button>` in
-its shadow root. `ue_mid` is the marketplace's id, not the seller's —
-two stores on one site share it.
+`/account-switcher/default/merchantMarketplace`. The recipe, its helper
+script and the switcher page's structure are in the `amazon-shared`
+skill (§4a-bis). After switching, pages load the new country's data; do
+not open the other marketplace's domain and sign in again.
 
 ## Reading orders
 

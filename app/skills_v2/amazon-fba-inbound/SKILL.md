@@ -78,8 +78,8 @@ The Supply-chain workspace lists three sibling links: **Send to Amazon**
 (`/fba/sendtoamazon`), **Send to AWD** and **Move from AWD**. This skill
 is only about the first. On NGS the wizard renders under the `ngstrim`
 trim; `/fba/sendtoamazon` redirects to the current workflow
-(`/fba/sendtoamazon/confirm_content_step?wf=<workflowId>`), and
-`?ngs_do_not_redirect_flag=1` renders the classic chrome if needed.
+(`/fba/sendtoamazon/confirm_content_step?wf=<workflowId>`). How to tell
+the generations apart and switch: `amazon-shared` §4b.
 
 ```
 Step 1  …/fba/sendtoamazon/confirm_content_step?wf=<workflowId>    choose inventory

@@ -1,32 +1,17 @@
-"""Amazon skills / knowledge match the live Seller Central and Ads pages.
+"""Durable rules for the Amazon skills and Seller Central knowledge.
 
-Each assertion pins a fact observed live (dated in the text) or a
-correction recorded from real runs, so a later edit that restores the
-old instruction fails here:
+These pin the rules this refresh changed — two-generation switching and
+its scope, the sign-in submit exception, the report-page mechanics, the
+ads export/search-term rules, the review-collect Amazon rules, the FBA
+account check — plus two guards: no one-session pixel coordinates in the
+navigation docs, and no live-captured rating counts in the review skill.
 
-- `amazon-sites.md` / `amazon-shared`: both UI generations (NGS and
-  classic), how to tell and switch (`?ngs_do_not_redirect_flag=1`,
-  drawer / header links), the NGS redirects seen on two marketplaces
-  2026-12-21, and the login Enter-submit rule.
-- `amazon-reports` references: the live report pages (Business Reports
-  date pickers never open, Tax Document Library renders all rows with
-  17 `<td>`s, listing reports generated nightly per site with `asin1`,
-  Report Central `.select-header` + `mousedown` option, Payments Month
-  radio click varies, Custom Analytics workbook is not openpyxl-safe).
-- `amazon-ads`: bulk export header is row 1, end date is the next
-  day's 00:00, two identical exports race, category/auto search-term
-  source columns, own-ASIN search term is neither harvest nor negate,
-  impression-only tail rule.
-- `review-collect`: the `arp` layout, own AUI rating block, alias
-  exclusion, ISO dates, and `no_ratings` destructiveness.
-- `amazon-fba-inbound`: account check via the header switcher, not the
-  body's first words.
-
-No real store names, ASINs or IDs are pinned — only selectors, paths
-and rules.
+Assertions target rules and selectors, not prose wording or values seen
+in a single session.
 """
 
 from pathlib import Path
+import re
 
 import pytest
 
@@ -41,55 +26,67 @@ def _read(path: Path) -> str:
     return ' '.join(path.read_text(encoding='utf-8').split())
 
 
-def test_two_generations_and_switching_are_recorded():
+def _raw(path: Path) -> str:
+    return path.read_text(encoding='utf-8')
+
+
+def test_switching_flag_is_scoped_and_redirects_are_pointed_to():
+    shared = _read(_SKILLS / 'amazon-shared' / 'SKILL.md')
     sites = _read(_KNOWLEDGE / 'amazon-sites.md')
+    verification = _read(
+        _SKILLS / 'amazon-listing' / 'references' / 'verification.md'
+    )
+    assert 'for any page' not in shared and 'for any page' not in sites
+    assert 'served under the NGS trim' in shared
+    assert 'flag is dropped' in shared
+    assert 'served under the NGS trim' in sites
+    assert 'flag is dropped' in sites
+    # §4a must point at NGS redirects instead of promising every path loads.
+    assert 'some NGS paths redirect' in shared
+    assert 'paths underneath do not' not in shared
+    assert 'renders under the `ngstrim` trim on an NGS session' not in (
+        verification
+    )
+    # The redirect facts stay recorded (two marketplaces, dated).
     for phrase in (
-        '/amazonsell/business?ref=homepage_direct_serve_ngs',
-        'ngs_do_not_redirect_flag=1',
-        'ngstrim-nav-menu-trigger',
-        'navigation-hamburger-menu',
-        '/amazonsell/orders/all',
+        '/amazonsell/manage-products',
+        '/manage/fba-inventory',
         '/product-search/bulk',
-        '/help/hub/support',
-        'MYO0002',
-        'NGS navigation',
+        'seen on two marketplaces',
     ):
         assert phrase in sites, f'amazon-sites.md must record {phrase!r}'
-    shared = _read(_SKILLS / 'amazon-shared' / 'SKILL.md')
-    for phrase in (
-        'ngs_do_not_redirect_flag=1',
-        'ngstrim-nav-menu-classic-opt-in',
-        'menu__hamburger-button',
-        'casino-tour-popover',
-        '/amazonsell?ref=sc_trim_header',
-    ):
-        assert phrase in shared, f'amazon-shared must record {phrase!r}'
 
 
-def test_signin_enter_submit_rule_is_recorded():
+def test_manual_signin_uses_enter_and_the_exception_is_scoped():
     shared = _read(_SKILLS / 'amazon-shared' / 'SKILL.md')
     ziniao = _read(_KNOWLEDGE / 'ziniao-browser.md')
+    # The manual snippet submits via requestSubmit(), not a raw click.
     assert 'requestSubmit()' in shared
-    assert 'silently no-op' in shared
-    assert 'press enter inside the password field' in ziniao.lower()
-    assert 'silently no-op' in ziniao
-    assert 'click the sign-in / submit button directly' not in ziniao.lower()
+    assert "querySelector('#signInSubmit'); if(b) b.click()" not in shared
+    assert 'sign-in / OTP submit' in shared
+    assert 'sign-in form only' in shared
+    # The OTP section follows the same rule.
+    assert 'OTP field or with the enclosing form' in shared
+    # Generic browser guidance stays method-neutral; the Amazon example
+    # carries the no-op/Enter detail.
+    assert 'click the Sign-in / Submit button' in ziniao
+    assert 'On Amazon Seller Central a click on the Sign-in button' in ziniao
+    assert 'Submit by pressing Enter' not in ziniao
 
 
-def test_report_references_record_the_live_page_facts():
+def test_report_reference_rules():
     sc = _read(
         _SKILLS / 'amazon-reports' / 'references' / 'seller-central-reports.md'
     )
     for phrase in (
-        'no Load More button and',
-        '17 `<td>`',
-        'Product Ads VAT Credit Note',
-        'Each site generates its own report every night',
+        'no Load More button',
+        'check for a recent row first',
         '`asin1`',
-        'never open',
-        'unsettled',
+        'In the session seen',
+        'unsettled partial day',
     ):
         assert phrase in sc, f'seller-central-reports must record {phrase!r}'
+    assert 'never open' not in sc
     ful = _read(
         _SKILLS / 'amazon-reports' / 'references' / 'fulfillment-reports.md'
     )
@@ -98,14 +95,15 @@ def test_report_references_record_the_live_page_facts():
         'mousedown',
         'fulfillment-center-id',
         'STORAGE_FEE_CHARGES',
-        'account-level',
+        'in the session seen',
     ):
         assert phrase in ful, f'fulfillment-reports must record {phrase!r}'
     pay = _read(
         _SKILLS / 'amazon-reports' / 'references' / 'payments-repository.md'
     )
     for phrase in (
-        'varies by account/session',
+        'Try a JS `.click()` on the `kat-radiobutton` host first',
+        'shadow root',
         '2 = month',
         '3 = year',
         'transaction release date',
@@ -118,60 +116,84 @@ def test_report_references_record_the_live_page_facts():
     assert 'Invalid datetime value Total' in ca
 
 
-def test_ads_references_record_the_export_and_search_term_corrections():
+def test_ads_rules():
     reading = _read(
         _SKILLS / 'amazon-ads' / 'references' / 'mechanics-reading.md'
     )
     for phrase in (
         'row 1 of each sheet is the header',
         "end date is the next day's 00:00",
-        'Queue two identical exports',
+        'If one job sits in `Downloading`',
         'Category-targeting rows carry an empty keyword text',
         '拓展商品投放名称',
         'Our own ASIN as a search term is not a competitor term',
     ):
         assert phrase in reading, f'mechanics-reading must record {phrase!r}'
+    assert 'Queue two identical exports and take whichever lands first' not in (
+        reading
+    )
     spec = _read(_SKILLS / 'amazon-ads' / 'references' / 'output-spec.md')
-    for phrase in (
-        'impression-only tail',
-        'terms captured',
-        'Our own ASIN',
-        'auto-target row',
-    ):
-        assert phrase in spec, f'output-spec must record {phrase!r}'
+    assert 'impression-only tail' in spec
+    assert 'terms captured' in spec
+    assert 'listed individually' in spec
+    assert 'merged impression-only' in spec
+    assert 'On Amazon, our own ASIN' in spec
+    assert 'auto-target row' in spec
 
 
-def test_review_collect_records_arp_aui_alias_and_date_rules():
-    quick = _read(
+def test_review_collect_amazon_rules_and_no_live_counts():
+    quick_path = (
         _SKILLS / 'review-collect' / 'references' / 'collect-quickref.md'
     )
+    quick = _read(quick_path)
     for phrase in (
         'article.arp-review',
         'arp-load-more-reviews',
-        'it only reacts to a JS `.click()`',
+        'parseInt(',
         'data-csa-c-owner="CustomerReviews"',
         'amzn1.asin.<ASIN>',
+        'link[rel=canonical]',
         'input#ASIN',
-        'alias',
         'Exclude the alias from',
         'no_ratings: true',
         'delete',
         'YYYY-MM-DD',
-        '0 rows on a rendered page is a gap',
+        'cr-filter-info-review-rating-count',
     ):
         assert phrase in quick, f'collect-quickref must record {phrase!r}'
+    # The histogram parser must not map a "NN%" string with Number().
+    assert '.map(Number)' not in quick
+    assert 'own.querySelector' in quick
     spec = _read(_SKILLS / 'review-collect' / 'references' / 'output-spec.md')
     for phrase in ('ISO `YYYY-MM-DD` only', 'alias', 'no_ratings: true'):
         assert phrase in spec, f'output-spec must record {phrase!r}'
     skill = _read(_SKILLS / 'review-collect' / 'SKILL.md')
     for phrase in ('arp', 'alias ASINs excluded', 'no_ratings'):
         assert phrase in skill, f'review-collect SKILL must record {phrase!r}'
+    assert 'arp layout' not in quick
 
 
-def test_fba_inbound_account_check_uses_the_switcher_not_body_text():
+def test_fba_inbound_account_check_uses_the_switcher():
     fba = _read(_SKILLS / 'amazon-fba-inbound' / 'SKILL.md')
     assert '.dropdown-account-switcher-header' in fba
-    assert (
-        'The first words of `document.body.innerText` are the account'
-        not in fba
+    assert 'are the account nickname and the marketplace' not in fba
+
+
+def test_no_pixel_coordinates_or_one_session_class_names_in_docs():
+    """The navigation docs describe patterns, not one session's pixels."""
+    checked = [
+        _KNOWLEDGE / 'amazon-sites.md',
+        _SKILLS / 'amazon-listing' / 'references' / 'verification.md',
+        _SKILLS / 'amazon-shared' / 'SKILL.md',
+        _SKILLS / 'amazon-reports' / 'SKILL.md',
+    ]
+    forbidden = re.compile(
+        r'x≈|\bx\s*[<>]\s*\d{3,}|width=\d{3,}|height=\d{3,}|\bCSS-px\b'
+        r'|\b1920\b|menu__hamburger-button|casino-tour-popover'
+        r'|ngstrim-nav-menu-classic-opt-in'
     )
+    for path in checked:
+        hit = forbidden.search(_raw(path))
+        assert hit is None, (
+            f'{path.name} keeps one-session detail {hit.group(0)!r}'
+        )

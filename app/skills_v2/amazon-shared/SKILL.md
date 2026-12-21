@@ -86,20 +86,23 @@ wait_for_load()
 # if a JS click does nothing, coordinate-click it.
 js("var c=document.querySelector('#continue,input#continue'); if(c) c.click();")
 wait_for_load()
-# Password step: Ziniao pre-fills #ap_password. Submit.
-js("var b=document.querySelector('#signInSubmit'); if(b) b.click();")
+# Password step: Ziniao pre-fills #ap_password. Submit with Enter in the
+# field / the form's requestSubmit(); a click can silently no-op.
+js("var f=document.querySelector('#ap_password')?.form; if(f) f.requestSubmit();")
 wait_for_load()
 print(page_info())
 PY
 ```
 
-**A click on Amazon's submit button can silently no-op** (seen
-2026-12-14): the page stays on `/ap/signin` / `/ap/mfa`, the Ziniao-filled
-field still holds its value, and nothing says the click failed. When a
-submit does not move the page, do what a human's Enter key does — press
-Enter inside the password field, and inside the OTP field — or submit
-the button's enclosing form (`form.requestSubmit()`). Re-read
-`location.href` after each step rather than trusting the click.
+**On Amazon's sign-in / OTP submit (`/ap/signin` and `/ap/mfa`), a click
+can silently no-op** (seen 2026-12-14): the page stays put, the
+Ziniao-filled field still holds its value, and nothing says the click
+failed. When a submit does not move the page, do what a human's Enter
+key does — press Enter inside the password field, and inside the OTP
+field — or submit the form (`form.requestSubmit()`). Re-read
+`location.href` after each step rather than trusting the click. This
+exception is for Amazon's sign-in form only; everywhere else a submit
+counts as done on the first click (browser-harness § Core workflow).
 `bh_signin.py` already falls back to `requestSubmit()`; the manual path
 needs the Enter.
 
@@ -140,9 +143,10 @@ them by sight: `capture_screenshot(path)` → read the button's position →
 ### 2b. OTP / 2FA
 
 On `/ap/mfa` Ziniao fetches and fills the code (its panel shows
-`验证码获取成功`). Submit with `#auth-signin-button` (not the password
-page's `#signInSubmit`); coordinate-click it if a JS click doesn't move
-the page.
+`验证码获取成功`). Submit by pressing Enter inside the OTP field or with
+the enclosing form's `requestSubmit()`; `#auth-signin-button` (not the
+password page's `#signInSubmit`) is the fallback — coordinate-click it
+if a JS click does not move the page, then re-read `location.href`.
 
 ### 2c. Passkey
 
@@ -180,16 +184,19 @@ active.
 ## 4. Navigation — two UI generations
 
 Amazon is rolling out **New Seller Central** ("NGS"). Its chrome differs
-from classic, but the page paths underneath do not, so direct URLs work
-on both.
+from classic; most page paths are shared, but some NGS paths redirect or
+open a different page (`amazon-sites.md` § Common URL Paths and its
+redirect notes). Read `page_info()['url']` after `new_tab` and work on
+the page you landed on.
 
 ### 4a. Navigate by direct URL first
 
 `/reportcentral/...`, `/payments/reports-repository`, `/orders-v3`,
-`/business-reports`, `/custom-analytics`, `/myinventory/inventory` and the rest load directly
-on both UIs. For a known destination just `new_tab(<url>)` with the path
-from `amazon-sites.md`. Use the menus (§4c/§4d) only to discover a page
-whose URL you don't have.
+`/business-reports`, `/custom-analytics` and most other paths load
+directly on both UIs. For a known destination just `new_tab(<url>)` with
+the path from `amazon-sites.md`; for a path NGS redirects (inventory,
+upload, help…), follow the redirect and read the URL you land on. Use
+the menus (§4c/§4d) only to discover a page whose URL you don't have.
 
 When the path is not in `amazon-sites.md`, or a URL 404s or redirects
 somewhere unexpected, take the control from the page that links it
@@ -265,7 +272,8 @@ header chip's "Switch Accounts" entry leads to the same page.)
    visible) — wait for the row count to settle, don't sleep. If the
    target row is missing, click the account row to expand its list.
    Rows carrying a non-"current" marker (e.g. `(pending
-   registration)`) cannot be selected.
+   registration)`) start a registration when picked — the helper
+   refuses them; do not pick one yourself.
 3. Click the row naming your target country (its localized full name) —
    JS click first, verify the `-selected` class, fall back to a
    coordinate click as above.
@@ -277,11 +285,11 @@ header chip's "Switch Accounts" entry leads to the same page.)
    parameter); confirm with `ue_mid` on a fresh `/home` of the TARGET
    domain before trusting later pages.
    Checked live 2026-12-21 on a US-anchored unified account: the page
-   listed the account row plus 巴西 / 加拿大 / 美国（当前）/ 墨西哥 / and
-   pending-registration rows 澳大利亚（待注册） / 日本（待注册） /
-   英国（待注册）; the button carried `data-test="confirm-selection"`
-   and label 「选择账户」. Rows for a market not yet registered must not
-   be selected (it would start its registration).
+   lists the account row plus its current live marketplaces (`… (当前)`)
+   and pending-registration rows (`…（待注册）`); the button carried
+   `data-test="confirm-selection"` and a localized label (「选择账户」 on
+   a zh account). Don't pick a pending row — it would start that
+   market's registration.
 5. If the page or a step is genuinely absent, open the target subdomain
    in a fresh tab and re-read the label; if that fails too, ask the user
    with what you observed. The aux browser has no seller login, so all
@@ -299,8 +307,7 @@ and again 2026-12-21 on a US store:
   `button.ngstrim-nav-menu-trigger` (its `aria-label` is localized,
   "Menu" / 「菜单」); the body begins with the drawer text. The drawer's
   classic switch is an anchor to `/home?ngs_do_not_redirect_flag=1`
-  (「传统卖家平台」 / classic), and its header button has class
-  `ngstrim-nav-menu-classic-opt-in`.
+  (「传统卖家平台」 / classic).
 - **Classic** — `/home?ngs_do_not_redirect_flag=1` still loads it (title
   "Amazon" / 「亚马逊」): the `navigation-hamburger-menu` web component,
   no `ngstrim-*` nav, and a "New Seller Central" link
@@ -312,13 +319,16 @@ Key on the URL and on `button.ngstrim-nav-menu-trigger` vs
 `navigation-hamburger-menu`. `#sc-navbar-container` and `casino-*`
 components appear on **both**, so they are not a signal.
 
-**Switching.** To force the classic generation for any page, append
-`?ngs_do_not_redirect_flag=1` to its URL — verified 2026-12-21 on
-`/business-reports`, `/custom-analytics` and `/reportcentral/WelcomePage`
-(the flag stays in the URL and the classic chrome renders the page).
-Without it, deep pages render under the NGS trim. Going back to NGS is
-the header's 「新版卖家平台」 link (`/amazonsell?...`). When a page
-misbehaves under NGS, try the classic flag first.
+**Switching.** On a page served under the NGS trim, append
+`?ngs_do_not_redirect_flag=1` to its URL to render it in classic chrome
+— verified 2026-12-21 on `/business-reports`, `/custom-analytics` and
+`/reportcentral/WelcomePage` (the flag stays in the URL). On a path NGS
+redirects, the flag is dropped and you land on the NGS page (e.g.
+`/myinventory/inventory` still lands on Manage Products) — reach the
+classic page from the classic home/hamburger instead. Going back to NGS
+is the classic header's 「新版卖家平台」 link (`/amazonsell?...`). When a
+page misbehaves under NGS, try the classic flag first on a
+non-redirecting page.
 
 ### 4c. NGS chrome (discovery)
 
@@ -328,30 +338,20 @@ misbehaves under NGS, try the classic flag first.
   payments, tax…). It is the quickest way to find a report URL.
 - **Favorites row** (`nav#ngstrim-bookmarks`): plain
   `navigation-favorites-button` anchors (Manage products, Ads console,
-  Business reports, Fulfillment, …) — the live 2026-12-21 anchors carry
-  `?ref_=ngs_bookmarks`. The row is per user — one store had no Business
-  reports entry — so treat it as a shortcut, not a map.
+  Business reports, Fulfillment, …) carrying `?ref_=ngs_bookmarks`. The
+  row is per user — one store had no Business reports entry — so treat
+  it as a shortcut, not a map.
 - **Drawer** (`button.ngstrim-nav-menu-trigger` → `div#ngstrim-nav-menu`):
   sections My business / Products / Inventory / Orders / Marketing /
   Finance / Account health / Programs and apps, each with a "Workspace"
-  link and plain-anchor items. Live 2026-12-21 anchors (server-US, zh
-  UI, `?ref_=ngs_nav` stripped): `/amazonsell/business`,
-  `/amazonsell/listings`, `/amazonsell/manage-products`,
-  `/pricing/health`, `/product-search`, `/feedback-manager/index.html`,
-  `/gp/site-metrics/report.html#/dashboard`, `/amazonsell/inventory`,
-  `/amazonsell/fba-inventory`, `/manage/shipments`, `/fba/sendtoamazon`,
-  `/seller-fulfilled-product/analytics`, `/amazonsell/orders`,
-  `/amazonsell/orders/all`, `/manage/promotions`, `/brand-analytics`,
-  `/cm?source=ngs`, `/amazonsell/payments`, `/manage/finance/transactions`,
-  `/managetaxes/global-transaction-reports`, `/manage/profit-analytics`,
-  `/manage/finance/reports`, `/performance/dashboard`, `/help/center`,
-  `/cu/case-lobby?ref=ngs`, `/sitemap`. Its items carry
-  `data-testid="ngstrim-nav-l2-<name>"` (e.g.
-  `ngstrim-nav-l2-ngs-manage-products`, `…-send-to-amazon`,
-  `…-inventory-report`), stable across UI languages.
-- On NGS the trim wraps the classic page bodies (`/orders-v3`, report
-  pages); some inventory paths redirect (see `amazon-sites.md`) and only
-  `/home` is a different page.
+  link and plain-anchor items (`?ref_=ngs_nav`). Its items carry
+  `data-testid="ngstrim-nav-l2-<name>"` (stable across UI languages).
+  Read the anchor's href from the page rather than expecting a fixed
+  list — it varies by marketplace and user (representative paths are in
+  `amazon-sites.md` § Navigation discovery).
+- On NGS, the home dashboard and Manage Products are NGS pages; other
+  bodies render under the trim (see `amazon-sites.md` for the paths
+  that redirect).
 
 ### 4d. Classic chrome — the hamburger's shadow root
 
@@ -359,12 +359,12 @@ The menu is the `navigation-hamburger-menu` web component; its sections
 (报告 / Reports among them) and their links are inside its shadow root,
 so `document.querySelectorAll` finds none of them. It renders nothing
 while the tab is in the background, and its links appear a moment after
-it opens. The closed shadow root holds just an image and a `.menu__hamburger-button`
-`div[role=button]`; a JS `.click()` on it opens the menu (89 anchors
-were read on 2026-12-21). A coordinate click at its top-left box may hit
-a `casino-tour-popover` overlay instead and do nothing — bring the tab
-to front, try the JS click, and fall back to `click_at_xy` only if the
-links do not appear. Open it and read the hrefs from the shadow root:
+it opens. The closed shadow root holds a `[role=button]` toggle inside
+the component; a JS `.click()` on it opens the menu. A coordinate click
+at its corner can hit a tour popover instead and do nothing — bring the
+tab to front, try the JS click, and verify links appeared before
+falling back to `click_at_xy`. Open it and read the hrefs from the
+shadow root:
 
 ```bash
 browser-use <<'PY'
@@ -374,10 +374,10 @@ wait_for_load()
 cdp('Page.bringToFront')   # a background tab never renders the menu
 MENU = "document.querySelector('navigation-hamburger-menu').shadowRoot"
 for _ in range(15):
-    if js(f"return !!{MENU}.querySelector('.menu__hamburger-button, [role=button]')"):
+    if js(f"return !!{MENU}.querySelector('[role=button]')"):
         break
     time.sleep(1)
-js(f"{MENU}.querySelector('.menu__hamburger-button, [role=button]').click()")
+js(f"{MENU}.querySelector('[role=button]').click()")
 time.sleep(3)              # the links render a moment after it opens
 print(js(f"""
 return [...{MENU}.querySelectorAll('a')]

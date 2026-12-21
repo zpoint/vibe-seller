@@ -26,9 +26,9 @@ week's audit, so the same column has to mean the same thing every time.
   terms" rollup row (they hide exactly the rows a decision might be
   about). In the human report's per-campaign drill block the
   impression-only tail (0 clicks / 0 spend / 0 orders) may be merged into
-  one row; such a block must state the three numbers: terms captured,
-  listed individually, and merged impression-only. Every term with
-  clicks or spend gets its own row and its own suggestion.
+  one row; such a block must state all three counts: **N** terms
+  captured, **M** listed individually, **K** merged impression-only. Every
+  term with clicks or spend gets its own row and its own suggestion.
 - Search-term text is what the customer typed, or an ASIN in upper case
   (`B0EXAMPLE1`) for a product-page placement. A raw DOM attribute or a
   lower-cased `b0…` string doesn't match the same term in the export.
@@ -73,11 +73,13 @@ week's audit, so the same column has to mean the same thing every time.
   match type. noon's Queries sheet has only campaign, SKU and query —
   write `—`; a guess would attribute the term to a target that may not
   have caught it.
-- `ad_group`: as in the targeting file (noon: the SKU). The SP campaign
-  sheet's ad-group-name column can be incomplete; the SB multi-ad-group
-  sheet carries the full name — dedupe on campaign id + keyword id.
-- **Our own ASIN** appearing as a search term is not a competitor term:
-  propose neither harvest (into a keyword) nor negation for it.
+- `ad_group`: as in the targeting file (noon: the SKU). On Amazon the SP
+  campaign sheet's ad-group-name column can be incomplete; the SB
+  multi-ad-group sheet carries the full name — dedupe on campaign id +
+  keyword id.
+- **On Amazon, our own ASIN** appearing as a search term is not a
+  competitor term: propose neither harvest (into a keyword) nor negation
+  for it.
 
 **When a column didn't render.** If the clicks column came back empty or
 zero while spend did not (Amazon AE's Manual targeting page does this

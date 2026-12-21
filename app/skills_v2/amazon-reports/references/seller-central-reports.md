@@ -10,8 +10,7 @@
 
 **Retiring at the end of 2026.** A "Business Reports is retiring by the
 end of the year. Move to Custom Analytics now" / 「业务报告将于年底停用。
-立即迁移到定制分析」 banner was seen on SA/AE accounts 2026-11-18; a US
-account showed no banner on 2026-12-21. Use
+立即迁移到定制分析」 banner was seen on SA/AE accounts (2026-11-18). Use
 [Custom Analytics](custom-analytics.md) for new work; this page is kept
 for the window in which both exist, because its CSV still carries ASINs
 (the Custom Analytics export leaves them empty).
@@ -36,11 +35,12 @@ language-stable — match by href, not the localized label:
 | Detail Page Sales and Traffic By Child Item | `#/report?id=102:DetailSalesTrafficByChildItem` |
 | Sales and orders by month (seen on US only) | `#/report?id=SalesOrderByMonth` |
 
-**The two `kat-date-picker`s never open** — `kat-calendar` stays
-`display:none` (clicking the icon, the inner input or focusing it all
-fail), and `startDate` / `endDate` in the URL hash are ignored. Each
-domain serves only its default recent 31 settled days. For a custom
-monthly series use **Custom Analytics**
+**In the session seen (US, 2026-12-21) the two `kat-date-picker`s did
+not open** — `kat-calendar` stayed `display:none` (clicking the icon,
+the inner input or focusing it all failed), and `startDate` / `endDate`
+in the URL hash were ignored; the page served only its default recent
+window of settled days. Check the live picker before relying on it, and
+for a custom monthly series use **Custom Analytics**
 (`br-sales-traffic-seller-performance-template`, per-day `Ordered
 revenue` = `TOTAL_ORDERED_PROD_SALES_AMT`).
 
@@ -53,25 +53,27 @@ It exports the current view instantly as `BusinessReport-MM-DD-YY.csv`,
 named by the download date, not by the report's range. Values are display
 strings: `"1,234"`, `12.34%`, `"SAR 1,234.56"`.
 
-**The CSV's last row is an unsettled "yesterday"** (the amount is visibly
-high) and the table's 总计 row includes it — drop the last row before
-comparing ranges. A day missing from the table is just not settled yet,
-not zero sales. The Sales Dashboard (`#/dashboard`) carries the unsettled
-today/yesterday snapshot (销售快照: orders, units, revenue, timestamp).
+**The CSV's window ends at yesterday and its last row can be an
+unsettled partial day.** Check the last row's date/flag before summing,
+and check whether the table's 总计 row includes it. A day missing from
+the table may simply not be settled yet, not a zero-sales day. The Sales
+Dashboard (`#/dashboard`) carries the unsettled today/yesterday snapshot
+(销售快照: orders, units, revenue, timestamp).
 
 ## Tax Document Library
 
 **URL:** `https://sellercentral.amazon.{tld}/tax/seller-fee-invoices`
 
 - The list renders the whole history at once — **no Load More button and
-  no filter control** (verified 2026-12-21 on MENA accounts; a US
-  account with no seller-fee invoices showed an empty
-  "no invoices available" state). To fetch a period, filter the DOM
-  client-side on the Start Date / End Date + Marketplace columns.
+  no filter control** were present on the MENA stores recorded in
+  knowledge (lists of hundreds of rows); a US account with no
+  seller-fee invoices showed the empty 「无可用发票」 state
+  (2026-12-21). To fetch a period, filter the DOM client-side on the
+  Start Date / End Date + Marketplace columns.
 - The header row lists 11 columns, but every `<tr>` carries **17 `<td>`**
-  (the first three empty): Invoice Type = `td[3]`, File Type = `td[4]`,
-  Invoice Number = `td[5]`, Marketplace = `td[10]`, Start = `td[11]`,
-  End = `td[12]`.
+  in the rows seen (the first three empty): Invoice Type = `td[3]`,
+  File Type = `td[4]`, Invoice Number = `td[5]`, Marketplace = `td[10]`,
+  Start = `td[11]`, End = `td[12]`.
 - Every row's Invoice File Type was PDF on the tested accounts (no CSV
   rows, though the page-top CSV explainer banner is still present).
 - The Action column's View control is
@@ -101,8 +103,10 @@ Supplier Name | Supplier Registration | Marketplace | Start Date | End Date | Ac
   document type** either (a `-CN-` numbered FBA note can read
   `Fulfillment by Amazon Tax Invoice`); the face's heading is
   authoritative.
-- Product Ads VAT Invoices stopped being issued in 2025 (the last AE one
-  covered 2024-12; a banner points to the advertising console).
+- On a MENA account (knowledge recorded Dec 2026), Product Ads VAT
+  Invoices had stopped being issued in 2025 (the last AE one covered
+  2024-12; a banner points to the advertising console) — a newer month
+  without one is not necessarily missing.
 
 ```bash
 browser-use <<'PY'
@@ -130,18 +134,21 @@ table is already 「所有商品报告 / All Listings Report」 by default; it
 lists past batches with Report Status and a **下载 / Download**
 `kat-button` per row.
 
-1. **Each site generates its own report every night** — download the
-   newest row per site instead of requesting a report (read `ue_mid`
-   and the header's store/country label per domain before trusting the
-   row list). The row shows the *generation* time; the downloaded
-   file's name carries the *data* date.
+1. **A unified account seen in Dec 2026 listed a nightly per-site
+   report** — check for a recent row first and download the newest one
+   per site instead of requesting (read `ue_mid` and the header's
+   store/country label per domain before trusting the row list; request
+   only when no row covers your window — see below). The row shows the
+   *generation* time; the downloaded file's name carries the *data*
+   date.
 2. The **download control is a `kat-button`**, not an `<a>` — it does
    not appear in a `querySelectorAll('a,button')` sweep. Click the
    inner `<button>` in its shadowRoot (`k.shadowRoot.querySelector('button').click()`,
    after `scrollIntoView`).
-3. The download filename is localized and **identical for every site**
-   (`所有商品报告_MM-DD-YYYY.txt` in a Chinese session), so rename it
-   per country before the next download.
+3. On the tested account the download filename was localized and the
+   same for every site (`所有商品报告_MM-DD-YYYY.txt` in a Chinese
+   session) — rename it per country before the next download, or the
+   next site overwrites it.
 4. The ASIN column is `asin1` — on rows whose `product-id-type` is `3`,
    `product-id` holds a 12-digit internal catalogue id, not the ASIN.
 5. Statuses are `Active` / `Inactive` / `Incomplete` — all three are
@@ -153,10 +160,10 @@ options in a background tab (every `kat-option` rect is 0×0) —
 `click_at_xy`, read the `kat-option` boxes from the dropdown's
 `shadowRoot`, and `click_at_xy` the one you want. The **Request Report**
 `kat-button` only appears after an option is selected (All Listings =
-value `47700`). A requested row can offer **下载** within a couple of
-minutes and serve a header-only file (~421 bytes); the same row
-re-downloaded ~10 min later carries the real rows — check the row count
-and re-download rather than concluding the catalog is empty.
+value `47700`). A requested row can become downloadable before its
+content is ready — it may serve a header-only file; check the row count
+and re-download the same row later rather than concluding the catalog
+is empty.
 
 On a unified account the All Listings TSV follows the marketplace the
 domain is pinned to (`amazon-shared` § 4a-bis): files from two
