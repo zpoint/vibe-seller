@@ -680,6 +680,24 @@ def _model_calls_during_wait(
     )
 
 
+#: Log records that mean the parked session WAS reaped or force-closed:
+#: a WARNING from the reaper's own logger (its action lines — every
+#: "not reaping"/deferral notice is INFO), or a force-close reason. The
+#: scheduler's own bookkeeping is NOT a reap: APScheduler logs every
+#: tick as ``apscheduler.* INFO ... (id: stall_reaper)`` (it began
+#: naming job ids in 3.11.4), which is why matching the job id alone
+#: false-positives on an untouched session.
+_REAP_ACTION_RE = re.compile(
+    r'(?:^|\s)app\.scheduler\.stall_reaper (?:WARNING|ERROR|CRITICAL)\b'
+    r'|hard_idle_|quiescent_'
+)
+
+
+def _reap_offenders(text: str) -> list[str]:
+    """The server-log lines showing a reap or force-close."""
+    return [line for line in text.splitlines() if _REAP_ACTION_RE.search(line)]
+
+
 def _no_reap(server) -> None:
     """The server log shows no reaper closing the parked session."""
     log = server.log
@@ -688,11 +706,7 @@ def _no_reap(server) -> None:
         if log.exists()
         else ''
     )
-    offenders = [
-        line
-        for line in text.splitlines()
-        if re.search(r'stall_reaper|hard_idle|quiescent_', line)
-    ]
+    offenders = _reap_offenders(text)
     assert not offenders, (
         'the parked session was reaped or force-closed while the agent '
         'waited on its background job: ' + '; '.join(offenders[-5:])
