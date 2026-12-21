@@ -71,7 +71,11 @@ def test_sites_knowledge_records_the_observed_redirects_dated():
         '`kat-option`',
     ):
         assert phrase in text, f'amazon-sites.md must record {phrase!r}'
-    assert 'seen on one marketplace' in text
+    # Observed on two marketplaces (AE and US) on 2026-12-21, not one.
+    assert 'seen on two marketplaces' in text
+    assert (
+        'sellercentral.amazon.ae' in text and 'sellercentral.amazon.com' in text
+    )
 
 
 def test_sites_knowledge_no_longer_claims_every_path_loads_directly():

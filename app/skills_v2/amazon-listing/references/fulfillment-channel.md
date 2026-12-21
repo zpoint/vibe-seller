@@ -126,12 +126,17 @@ place.
 
 ## Fix via Seller Central (confirm each control on the page)
 
-Manage Inventory → the SKU → **Edit** → *Offer* tab → set the merchant
-**Quantity** to 0, or change *Fulfillment channel* to "Amazon will ship
-and provide customer service". For many SKUs, Manage Inventory's bulk
-action *Change to Fulfilled by Amazon* does the conversion. Afterwards
-re-check with the Detect step above, because the UI accepting the
-change does not prove the merchant quantity is gone.
+On classic Manage Inventory (`/myinventory/inventory`), open the SKU →
+**Edit** → *Offer* tab → set the merchant **Quantity** to 0, or change
+*Fulfillment channel* to "Amazon will ship and provide customer
+service". On NGS the inventory page redirects to Manage Products
+(`/amazonsell/manage-products`); open the row's Actions menu → Edit, or
+the edit workflow `/interactive/listing/workflow/edit/offer?sku=<SKU>`,
+and find the merchant quantity/fulfillment control there (labels are
+localized — read them from the page). For many SKUs, the inventory page's
+bulk action *Change to Fulfilled by Amazon* does the conversion.
+Afterwards re-check with the Detect step above, because the UI accepting
+the change does not prove the merchant quantity is gone.
 
 ## Afterwards
 

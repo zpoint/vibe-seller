@@ -68,22 +68,35 @@ it was written this run. Write them with the built-in **Write** tool —
 Required per file:
 
 1. **`rating`** — a non-null number read from the product's own rating
-   summary this run (selectors: `collect-quickref.md` § Step 2), never
-   from the first star icon on the page: a product without ratings still
-   renders review rows (e.g. from other marketplaces), and a page-wide
-   star lookup returns one of those.
+   summary this run (selectors and skins: `collect-quickref.md` § Step 2),
+   never from the first star icon on the page: a product without ratings
+   still renders review rows (e.g. from other marketplaces), and a
+   page-wide star lookup returns one of those. On amazon.ae / .sa / MX
+   the classic rating hooks are gone — read the own AUI block
+   (`data-csa-c-item-id="amzn1.asin.<ASIN>"`) or the classic hooks where
+   they still exist.
    - A product page that rendered as the right product and has no rating
      summary is a genuine zero: `rating: 0`, `rating_count: 0`,
-     `no_ratings: true`. `no_ratings` is your statement that you checked;
-     a `0` without it is rejected.
+     `no_ratings: true` — **only** when the product's own page was seen
+     and a second read confirms it. `no_ratings: true` makes the
+     downstream sync **delete** the product's stored ratings and
+     comments; a zero without it never lowers a stored rating. A wrong
+     zero is destructive; a missing file is harmless.
+   - **Identity comes first**: `/dp/<ASIN>` must render with
+     `input#ASIN` equal to the requested ASIN. A different `input#ASIN`
+     is an **alias** — never the target's rating and never a zero. An
+     alias is excluded from `expected` (not left there as a gap) with
+     its reason recorded in the cover.
    - `rating > 0` with `rating_count: 0` is rejected — a rating nobody
      gave was read off something else.
    - **A page you could not read gets no file.** A timeout, block page,
-     sign-in wall, empty render or wedged tab is a gap that the next round
-     fills. A blank zero written in its place looks identical to a real
-     zero and overwrites the product's real rating downstream. A run of
-     blanks sharing one `collected_at` is the signature of a browser lost
-     mid-sweep, not of real data.
+     sign-in wall, empty render, near-empty alias portal page, or wedged
+     tab is a gap that the next round fills. A blank zero written in its
+     place looks identical to a real zero and overwrites the product's
+     real rating downstream. A run of blanks sharing one `collected_at`
+     is the signature of a browser lost mid-sweep, not of real data.
+     A rendered reviews page with **0 review rows** is likewise a gap
+     (stale selectors on the `arp` layout read 0) — never "no reviews".
 2. **`reviews`** — an array, `[]` when the product has ratings but no
    written reviews. Never omit the key.
 3. **`collected_at`** — ISO-8601 UTC time this file was read.
@@ -96,12 +109,18 @@ Fill the rest as well:
 - `rating_histogram` — percent per star as the page shows it, keys
   `"5"`…`"1"`, integers 0–100. Omit it where the page has none; when
   present its shape is checked.
-- review `id` — the platform's id if exposed, else a stable hash of
+- review `id` — the platform's id if exposed (on the `arp` layout
+  `data-review-id` / `arp-review-<id>`), else a stable hash of
   `author|date|title`; consumers dedup on `(product_id, country, id)`.
 - review `rating` — integer stars 1–5. `verified`, `variant` —
   best-effort; omit a key you can't read rather than guessing.
+- review `date` — **ISO `YYYY-MM-DD` only**. The `arp` layout prints a
+  localized sentence (`"Comentado en México el 23 de octubre de 2026"`);
+  parse it with the storefront's month names before writing. A verbatim
+  sentence writes a NULL date downstream.
 - `review_pages_fetched` — pages walked, which records where the
-  platform caps history.
+  platform caps history. Record the page's written-review total too when
+  a star bucket exceeds the 100-row cap (a known tail).
 
 ## `_MANIFEST.json`
 
@@ -132,8 +151,10 @@ Fill the rest as well:
 ```
 
 - `expected` — the full enumerated universe for the combo (Amazon: every
-  ASIN in the All Listings Report; noon: every catalog product id).
-  Record it honestly: it is what completeness is measured against.
+  ASIN in the All Listings Report, less alias ASINs excluded per site
+  with their reason recorded in the cover — `collect-quickref.md`
+  § Step 2; noon: every catalog product id). Record it honestly: it is
+  what completeness is measured against.
 - `collected` — ids whose well-formed file exists. Add an id after its
   file is written.
 - `reviews` / `pages` — running totals, informational.

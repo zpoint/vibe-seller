@@ -15,7 +15,11 @@ carrying localised match tokens with "0 of N uploaded".
 import re
 
 
-# --- 52-column schema, addressed positionally (§ mechanics 4c) ---------
+# --- 52-column canonical schema (§ mechanics 4c) ---------------------
+# These positions are the canonical order only; ads_sheet.column_map maps
+# each to the export's own column via its SP_COLUMN_IDS sheet. An export
+# can carry extra columns (e.g. the two site columns) before the metrics
+# block — never index a raw export row with a Col constant.
 class Col:
     PRODUCT = 0
     ENTITY = 1

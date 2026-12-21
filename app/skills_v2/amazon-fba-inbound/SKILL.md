@@ -60,25 +60,26 @@ use the portal; say in your report which one you booked.
 
 ## 1. Confirm the account before you click anything
 
-The first words of `document.body.innerText` are the account nickname and
-the marketplace:
-
-```
-<account-nickname> <Marketplace Name> New Seller Central EN Help ...
-```
-
-Compare them against the task. A browser profile's name is not evidence
-of the account it holds — profiles get renamed. A shipment created in the
-wrong account declares goods inbound to someone else's inventory and
-cannot be taken back, so if the page shows a different account, stop and
-say so. `window.ue_mid` is the **marketplace** id, not a merchant id —
-don't use it as an account check.
+Read the header's account switcher element
+(`.dropdown-account-switcher-header`, text `<store name> <marketplace>`,
+localized — e.g. `<store name> 美国`; seen 2026-12-21 on NGS and classic) and
+compare it with the task. (Older notes said the first words of
+`document.body.innerText` were the account and marketplace — on NGS the
+body now begins with the drawer text, so don't rely on that.) A browser
+profile's name is not evidence of the account it holds — profiles get
+renamed. A shipment created in the wrong account declares goods inbound
+to someone else's inventory and cannot be taken back, so if the page
+shows a different account, stop and say so. `window.ue_mid` is the
+**marketplace** id, not a merchant id — don't use it as an account check.
 
 ## 2. The wizard
 
 The Supply-chain workspace lists three sibling links: **Send to Amazon**
 (`/fba/sendtoamazon`), **Send to AWD** and **Move from AWD**. This skill
-is only about the first.
+is only about the first. On NGS the wizard renders under the `ngstrim`
+trim; `/fba/sendtoamazon` redirects to the current workflow
+(`/fba/sendtoamazon/confirm_content_step?wf=<workflowId>`), and
+`?ngs_do_not_redirect_flag=1` renders the classic chrome if needed.
 
 ```
 Step 1  …/fba/sendtoamazon/confirm_content_step?wf=<workflowId>    choose inventory

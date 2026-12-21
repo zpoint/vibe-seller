@@ -16,7 +16,7 @@ screenshots) are in the `browser-harness` skill.
 | Report | URL (Seller Central unless noted) | Export | Typical wait | Details |
 |---|---|---|---|---|
 | Custom Analytics (定制分析) — sales, traffic, conversion by ASIN | `/custom-analytics/dashboard/<slug>` | XLSX, instant | — | [custom-analytics.md](references/custom-analytics.md) |
-| Business Reports — **retiring end of 2026** | `/business-reports` | CSV, instant | — | [seller-central-reports.md](references/seller-central-reports.md#business-reports-retiring) |
+| Business Reports — **retiring end of 2026** (SA/AE banner seen 2026-11-18; no banner seen on a US account 2026-12-21) | `/business-reports` (or `/gp/site-metrics/report.html`) | CSV, instant | — | [seller-central-reports.md](references/seller-central-reports.md#business-reports-retiring) |
 | Fulfillment / Return / inventory reports | `/reportcentral/WelcomePage` | Request → CSV/TSV | 1-5 min | [fulfillment-reports.md](references/fulfillment-reports.md) |
 | FBA Customer Returns | `/reportcentral/CUSTOMER_RETURNS/1` | Request → CSV | 1-5 min | [fulfillment-reports.md](references/fulfillment-reports.md#fba-customer-returns-exact-dates) |
 | Monthly Storage Fees | Report Central → Fees | Request → CSV | ~30 s once published | [fulfillment-reports.md](references/fulfillment-reports.md#monthly-storage-fees-publication-latency) |
@@ -37,8 +37,9 @@ Open report pages by direct URL with `new_tab(url)` — it is faster and
 doesn't depend on which UI generation the account has. A `new_tab()` tab
 starts in the background, where Custom Analytics tiles never load —
 `cdp('Page.bringToFront')` first ([custom-analytics.md](references/custom-analytics.md#before-reading-a-tile)).
-Use the menus only to discover a page whose URL you don't know or that
-404s:
+The generation flag `?ngs_do_not_redirect_flag=1` renders a page in
+classic chrome if the NGS layout misbehaves. Use the menus only to
+discover a page whose URL you don't know or that 404s:
 
 - **New Seller Central (NGS):** the home page's top-right **All reports** /
   「所有报告」 button lists every report page as a plain anchor (Custom
@@ -46,10 +47,15 @@ Use the menus only to discover a page whose URL you don't know or that
   The drawer, `div#ngstrim-nav-menu`, opens from
   `button.ngstrim-nav-menu-trigger` (its `aria-label` is localized —
   "Menu" / 「菜单」 — so don't select by it). Read an anchor's href and
-  `new_tab()` it.
+  `new_tab()` it. Its report items include `/gp/site-metrics/report.html`
+  (Business Reports), `/custom-analytics`, `/reportcentral/WelcomePage`
+  wrappers and `/listing/reports`.
 - **Classic UI:** the `navigation-hamburger-menu` web component. Its
-  sections and links live in its shadow root — read the Reports
-  section's hrefs from there and `new_tab()` them.
+  sections and links live in its shadow root — bring the tab to front,
+  click `.menu__hamburger-button`, wait for the links, then read the
+  Reports section's hrefs (`/business-reports/ref=…`, `/custom-analytics?ref_=…`,
+  `/reportcentral/ref=…`, `/listing/reports/ref=…`) and `new_tab()` them.
+  The recipe is in the `amazon-shared` skill (§4d).
 
 The `amazon-shared` skill has the full menu recipes. Menus differ by
 marketplace (a US account lists B2B and Global Store reports a MENA one

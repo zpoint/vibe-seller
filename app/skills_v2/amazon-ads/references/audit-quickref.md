@@ -78,10 +78,13 @@ into `window_start` / `window_end`.
 
 Check an export's window before trusting its metrics. Amazon's bulk file
 is named `bulk-<entity>-<START>-<END>-<epoch>.xlsx`, and Campaign
-Manager's date picker defaults to two days. On a two-day window sales
-haven't attributed yet, so spend with zero sales looks like ACOS 0 —
-that is "no data yet", not "great". Generate a fresh export when the file
-doesn't span your window.
+Manager's date picker defaults to two days. **The export's end date is
+the next day's 00:00** — a range printed `2026-11-01 – 2026-11-30`
+covers Nov 1–30, not Dec 1. On a two-day window sales haven't attributed
+yet, so spend with zero sales looks like ACOS 0 — that is "no data yet",
+not "great". Generate a fresh export when the file doesn't span your
+window; if one job sits in `Downloading`, queue a second identical job
+and take whichever lands first.
 
 ## 3. Enumerate every campaign → CAMPAIGNS.tsv
 
