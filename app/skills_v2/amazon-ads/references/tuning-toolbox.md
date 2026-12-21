@@ -44,6 +44,10 @@ can say which change did it.
 - **When**: the term passes the waste cutoff with 0 orders across all its
   rows; or several irrelevant terms share a word → phrase-negate the word.
 - **Match types**: exact, phrase. Amazon SP has no negative broad.
+- **Scope**: a campaign-level negative covers every ad group in the
+  campaign; an ad-group-level one only that group (`ads_bulk.py`
+  defaults to campaign level, `--level adgroup` for one group). Add it
+  at the scope whose traffic it blocks.
 - **Watch for**:
   - **Exact does not block word-order variants**: exact negation matches
     only that text — with `gaming keyboard` negated, `keyboard gaming`

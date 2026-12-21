@@ -97,7 +97,8 @@ Illustrative numbers, scale goal.
 - **Seasonal products**: compare with the same season last year, not
   only the trailing window.
 - **Out-of-stock SKUs**: metrics drop to zero through no fault of the
-  ad. Check inventory before tuning.
+  ad — an out-of-stock listing stops showing, so its ads lose
+  impressions. Check inventory before tuning.
 - **The user states a different standard** ("protect anything with 30+
   orders", "our margin is 40%"): apply it to this task's recommendations
   and say so in the report. If they state it as their standard for every

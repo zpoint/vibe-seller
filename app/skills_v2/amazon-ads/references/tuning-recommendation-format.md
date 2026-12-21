@@ -175,10 +175,11 @@ search-term actions; a bid verb has nothing on the term to act on.
 - **Harvest** a converting term into its own exact keyword when you need
   separate bid control for it: its source target is being cut or paused
   (save the good traffic first), or it comes from an auto or broad source
-  whose bid you can't raise for this term alone. First check the target
-  group's existing negatives (`output-spec.md` § Shared judgment rules):
-  a same-string exact negative blocks the new keyword, so don't propose
-  the harvest while one is there. Suggested bid for the new
+  whose bid you can't raise for this term alone. First check the
+  negatives already in effect for the target — both the ad group's and
+  the campaign's (`output-spec.md` § Shared judgment rules): a
+  same-string exact negative at either level blocks the new keyword, so
+  don't propose the harvest while one is there. Suggested bid for the new
   keyword ≈ the term's CPC × 1.1–1.25, and negate it as exact in the
   source so the two don't compete. When the source is healthy and staying
   as it is, it already catches the term — leave it. A term identical to

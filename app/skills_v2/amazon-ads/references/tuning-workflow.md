@@ -31,6 +31,10 @@ questions up front.
   formulas are in [`tuning-thresholds.md`](tuning-thresholds.md).
 - **Markets and campaign types**: your declaration sets the markets;
   audit every campaign type the store runs.
+- **Attribution lag**: Amazon ad attribution takes about 14 days to
+  settle on tested accounts, so a recent 7-day window can miss orders
+  from earlier clicks — recent orders alone are not proof a product is
+  still selling now.
 
 ## Campaign states
 

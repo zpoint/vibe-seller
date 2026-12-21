@@ -83,8 +83,7 @@ week's audit, so the same column has to mean the same thing every time.
   keyword id.
 - **On Amazon, our own ASIN** appearing as a search term is not a
   competitor term: propose neither harvest (into a keyword) nor negation
-  for it. On noon the same holds for our own noon product code,
-  including its variant-suffixed form (`noon-ads` SKILL).
+  for it.
 
 **When a column didn't render.** If the clicks column came back empty or
 zero while spend did not (Amazon AE's Manual targeting page does this
@@ -98,26 +97,25 @@ lost the column.
 
 These hold on both platforms, whatever the export shape:
 
-- **A negative applies only at the scope where it was added.** On Amazon
-  a campaign-level negative covers every ad group in the campaign and an
-  ad-group-level one only that group; on noon it is on the campaign. The
-  same query can convert in another group — judge each group on its own
-  and add the negative at the scope whose traffic it blocks.
+- **A negative applies only at the scope where it was added.** A
+  campaign-level negative reaches every target in the campaign, a
+  narrower scope only that part of it. The same query can convert
+  elsewhere — judge each group on its own and add the negative at the
+  scope whose traffic it blocks (scope names: the platform skill).
 - **Check existing negatives before harvesting.** Before proposing a
   query as a new exact keyword, compare it with the negatives already in
-  the target ad group **and** at campaign level (same token set): a
-  same-string exact negative at either level blocks the new keyword from
-  ever serving. Don't propose the harvest while it is blocked — say
-  which negative blocks it and have it removed first.
-- **Attribution lags on Amazon** (about 14 days to settle on tested
-  accounts; noon's is faster): orders in a recent 7-day window can come
-  from clicks two or three weeks earlier, so recent orders alone are not
-  proof a product is still selling now.
-- **Out-of-stock ads differ by platform.** On Amazon an out-of-stock
-  listing stops showing, so ads lose impressions; on noon ads can keep
-  billing while out of stock. Check inventory before reading zero
-  metrics as a bidding problem, and don't apply one platform's rule to
-  the other.
+  effect at every scope that can block it (same token set): a
+  same-string exact negative at any of those scopes blocks the new
+  keyword from ever serving. Don't propose the harvest while it is
+  blocked — say which negative blocks it and have it removed first.
+- **Attribution lags, so recent orders are incomplete.** Orders in a
+  recent window can come from clicks from weeks earlier, and recent
+  orders alone are not proof a product is still selling now. The
+  platform skill states the lag.
+- **Out-of-stock behaviour differs by platform.** An out-of-stock
+  product can stop serving or keep billing depending on the platform —
+  see the platform skill. Check inventory before reading zero metrics as
+  a bidding problem, and don't apply one platform's rule to the other.
 
 ## The report
 
