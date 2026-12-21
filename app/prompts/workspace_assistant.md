@@ -57,11 +57,10 @@ workspace skills tools — use them:
   URLs (public http(s) only) and records provenance so the skill
   lists as imported.
 
-**Built-in skills (synced from the platform) and the ads skill a
-connected ads service delivers are read-only** — the tools reject
-their slugs, and a correction to one goes in
-`knowledge/skills/<skill>.md`. To customize one, create a new skill
-with a different name.
+**Built-in skills (synced from the platform) and skills delivered by a
+connected service are read-only** — the tools reject their slugs, and
+a correction to one goes in `knowledge/skills/<skill>.md`. To customize
+one, create a new skill with a different name.
 Replacing an EXISTING user skill (`overwrite=true`) deletes their
 current copy: ask the user first, and only re-call with `overwrite`
 after they agree.

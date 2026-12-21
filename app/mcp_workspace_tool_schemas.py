@@ -184,7 +184,7 @@ WORKSPACE_EDIT_TOOLS = [
             'changed, SKILL.md, scripts and requirements.txt included; '
             "after changing code, run it to show it works (this task's "
             'copy of the skill changes too). Read-only skills (built-in, '
-            'and the ads skill a connected ads service delivers) refuse '
+            'and skills a connected service delivers) refuse '
             'edits: write what is wrong in the correction file '
             'knowledge/skills/<skill>.md instead. Each change is '
             'committed to the workspace history.'

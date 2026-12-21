@@ -493,8 +493,9 @@ TOOLS = [
             "reference it instead), 'imported' (installed from a URL), "
             "or 'custom' (user-authored here). `updatable` is true only "
             'for skills you may overwrite with vibe_seller_save_skill '
-            '(custom + imported; built-in includes the ads skill the '
-            'ads service delivers). Match on the `description` — that is '
+            '(custom + imported; a skill a connected service delivers '
+            'also lists as built-in and is never updatable). Match on '
+            'the `description` — that is '
             'the skill selection signal — not just the slug.'
         ),
         'inputSchema': {'type': 'object', 'properties': {}, 'required': []},
@@ -521,8 +522,8 @@ TOOLS = [
             'OVERWRITES it (extend by passing the merged full content — '
             'read the current SKILL.md first). '
             'HARD RULE: managed (read-only) slugs — maintainer-shipped '
-            'built-ins, and the ads skill a connected ads service '
-            'delivers — are rejected. If the closest match is one of '
+            'built-ins, and skills a connected service delivers — are '
+            'rejected. If the closest match is one of '
             'them, choose a NEW slug and create a user-space skill that '
             'may reference it.'
         ),
@@ -585,8 +586,8 @@ TOOLS = [
             "as the user's own (custom) skill, with no origin.\n"
             '\n'
             "Guards are the server's: managed (read-only) slugs — "
-            'built-ins, and the ads skill a connected ads service '
-            'delivers — are refused; an EXISTING user skill is refused '
+            'built-ins, and skills a connected service delivers — are '
+            'refused; an EXISTING user skill is refused '
             'unless overwrite=true — ASK THE USER FIRST, it deletes '
             'their current copy, then re-call with overwrite=true; '
             'symlinks out of the directory, non-file entries, oversize '

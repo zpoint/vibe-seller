@@ -117,7 +117,7 @@ Where knowledge goes:
 | Cross-platform rules | `knowledge/project/common/*.md` | L1 (READ-ONLY — synced from source, agents must NOT write) |
 | The user's rules for every store | `knowledge/notes.md` | L2 |
 | What holds for every store on a platform or tool | `knowledge/<topic>.md` | L2 |
-| Corrections to a read-only skill (built-in, or the ads skill the ads service delivers) or `knowledge/project/` file | `knowledge/skills/<skill>.md`, `knowledge/skills/project-<path, / as ->.md` | L2 |
+| Corrections to a read-only skill (built-in, or a service-delivered skill installed here) or `knowledge/project/` file | `knowledge/skills/<skill>.md`, `knowledge/skills/project-<path, / as ->.md` | L2 |
 | The rules and standards the user set for one store (`key: value` lines included) | `stores/<slug>/notes.md` | L3 |
 | What is true only for one store (accounts, pages, routines) | `stores/<slug>/<topic>.md` (lowercase topic name; account details and login info in `accounts.md`) | L3 |
 
@@ -127,15 +127,19 @@ and results into `notes.md` next to the rules, so the tidy below judges
 every passage by what it says, whatever file it is in.
 
 **Corrections to shipped content** (`app/workspace/corrections.py`).
-Read-only skills — the built-in skills, and the ads skill the bound ads
-service delivers (`app/workspace/managed_skills.py` is the ONE definition
-of that managed set, used by every skill-write path: edit, save, delete,
-and the workspace file tools) — and `knowledge/project/` are replaced on
-upgrade or service sync, so where one describes a marketplace, site or
-tool wrongly the correction lives in ONE file per shipped target, at a
-path only that module computes. The ads skill's refusal also points an
+Read-only skills — the built-in skills, and the service-delivered skills
+actually installed here (`app/workspace/managed_skills.py` is the ONE
+definition of that managed set, used by every skill-write path: edit,
+save, delete, and the workspace file tools; a service slug is reserved
+even before its skill is installed, refused with a neutral message) —
+and `knowledge/project/` are replaced on upgrade or service sync, so
+where one describes a marketplace, site or tool wrongly the correction
+lives in ONE file per shipped target, at a path only that module
+computes. For an installed service skill, the refusal also points an
 agent at the service's `POST /feedback` for a gap in what the service
-itself answers. The same mapping drives everything that needs it: the
+itself answers, and the task prompt's corrections block names the
+service; an install where the skill is not installed sees neither. The
+same mapping drives everything that needs it: the
 "Corrections to shipped knowledge" block of every task prompt (the
 naming rule and the files that exist, so a task reads the one for a
 skill it loads), a WRITE to `knowledge/skills/` that names no shipped
@@ -487,7 +491,7 @@ The tools are CRUD, shaped after Claude Code's own Write/Edit, because a tool th
 | `vibe_seller_delete_workspace_lines` | `POST /api/workspace/file/delete-lines` | Drops numbered lines from the file as read (line-count guard). |
 | `vibe_seller_write_workspace_file` | `PUT /api/workspace/file` | Writes a whole file (creating it, or replacing what it says). |
 | `vibe_seller_delete_workspace_file` | `DELETE /api/workspace/file` | Deletes one knowledge file under `stores/` or `knowledge/` whose passages moved elsewhere — never a directory, a system file or `knowledge/project/` (`agent_files.delete_error`). |
-| `vibe_seller_edit_skill` | `POST /api/workspace/skills/{slug}/edit` | Replaces one exact passage in a file of a skill that is not read-only (SKILL.md, scripts, requirements.txt); the task's own copy changes too so the fix can run at once. Read-only skills (built-in, and the ads skill the ads service delivers) are refused, naming their correction file. |
+| `vibe_seller_edit_skill` | `POST /api/workspace/skills/{slug}/edit` | Replaces one exact passage in a file of a skill that is not read-only (SKILL.md, scripts, requirements.txt); the task's own copy changes too so the fix can run at once. Read-only skills (built-in, and service-delivered skills installed here) are refused, naming their correction file. |
 
 **System files** — `knowledge/notes.md`, `knowledge/CATALOG.md`, and each store's `notes.md`, `STORE.md`, `CATALOG.md`, `logistics.md`, `metadata.json`, `browser-routing.md` — are never deleted or emptied by an agent (the one enforced rule; a whole-file write that replaces a note is not refused — every write is committed, so the history keeps the old version): the routes refuse a write, edit or line deletion that would leave one empty, and the PreToolUse guard (`app/ai/system_file_guard.py`) refuses a Bash `rm` / `mv` / `truncate` / `>` on one (or on a directory holding them). Read-modify-write operations take a per-file lock. None of this applies to a person editing in the UI (no `task_id`).
 
