@@ -112,15 +112,6 @@ def _check(**over):
     return doc
 
 
-@pytest.fixture(autouse=True)
-def _twist_ends_with_the_test(authenticated_page: Page):
-    """A Twist's handlers answer on the test thread, so one still in
-    flight when the page closes fails in whatever test runs next on this
-    worker. Unroute first, without waiting for a handler mid-call."""
-    yield
-    authenticated_page.unroute_all(behavior='ignoreErrors')
-
-
 class Twist:
     """The server's answers, with the install's update fields replaced.
 
