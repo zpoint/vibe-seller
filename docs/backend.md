@@ -845,7 +845,7 @@ success) when both are down.
 
 ## Database
 
-SQLite with async access via `aiosqlite`. Tables auto-created on startup via `Base.metadata.create_all`. No Alembic migrations — schema managed directly by SQLAlchemy model definitions.
+SQLite with async access via `aiosqlite`. Tables auto-created on startup via `Base.metadata.create_all`. No Alembic migrations — schema managed directly by SQLAlchemy model definitions. `create_all` never alters an existing table, so `app/database.py` `_ensure_added_columns` runs on every boot: it ADDs columns introduced later (PRAGMA-guarded) and DROPs every `RETIRED_COLUMNS` entry still present. **Removing a column from a model means adding it to `RETIRED_COLUMNS`** — an install whose table has it `NOT NULL` without a default (any fresh install of the release that added it) would otherwise refuse every INSERT after upgrading.
 
 Auth: JWT httpOnly cookie (24h rolling expiry — rolled forward on activity; the 7-day TTL is the service tokens, not browser sessions). Login is **optional** (default off). When `auth_required` is `false` (DB setting), all endpoints return the default admin user without authentication. When enabled, JWT validation applies as usual. The `auth_required` setting is seeded from `VIBE_AUTH_REQUIRED` env var on first boot only — once toggled in the UI, the env var is ignored. Admin credentials (`ADMIN_EMAIL`/`ADMIN_PASSWORD`) are also first-boot-only; once changed in the UI, env vars are ignored unless `FORCE_ADMIN_RESET=true` is set.
 

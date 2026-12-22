@@ -43,6 +43,33 @@ async_session = async_sessionmaker(
 )
 
 
+#: Columns a model no longer maps, dropped on boot. A column the ORM
+#: stops writing must leave the table too: an installation whose table
+#: ``create_all`` made with that column NOT NULL and no default (any
+#: fresh install of the release that added it) would otherwise refuse
+#: every INSERT after upgrading — ``NOT NULL constraint failed``. Each
+#: entry is ``(table, column)``; a column already gone is skipped, so
+#: this is safe to run forever. SQLite >= 3.35 drops columns in place.
+RETIRED_COLUMNS: tuple[tuple[str, str], ...] = (
+    # Replaced by tasks.children_snapshot (sub-task summary hand-off).
+    ('tasks', 'children_unreported'),
+)
+
+
+def _drop_retired_columns(conn) -> None:
+    """Drop every :data:`RETIRED_COLUMNS` entry still on its table."""
+    for table, column in RETIRED_COLUMNS:
+        cols = {
+            row[1]
+            for row in conn.exec_driver_sql(
+                f'PRAGMA table_info({table})'
+            ).fetchall()
+        }
+        if column in cols:
+            conn.exec_driver_sql(f'ALTER TABLE {table} DROP COLUMN {column}')
+            logger.info('Dropped retired column %s.%s', table, column)
+
+
 def _ensure_added_columns(conn) -> None:
     """Idempotently ADD columns introduced after a table first shipped.
 
@@ -157,6 +184,7 @@ def _ensure_added_columns(conn) -> None:
             conn.exec_driver_sql(
                 f'ALTER TABLE {table} ADD COLUMN {column} {sqltype}'
             )
+    _drop_retired_columns(conn)
     _backfill_finalize_enabled_at(conn)
     backfill_schedule_day(conn)
     _backfill_children_snapshot(conn)
