@@ -14,6 +14,7 @@ import pytest
 
 from app import pip_update
 import app.cli as cli
+import app.cli_upgrade as cli_upgrade
 from app.release_channel import best_upgrade, channel_of
 import app.routers.system as system_router
 import app.update_check as uc
@@ -235,7 +236,7 @@ class TestCliUpgrade:
             patch.object(cli, '_pypi_versions', return_value=versions),
             patch('app.pip_update.latest_on_index', return_value=latest),
         ):
-            return cli._upgrade_target(
+            return cli_upgrade.upgrade_target(
                 cli._build_parser().parse_args(argv), current
             )
 
@@ -265,20 +266,22 @@ class TestCliUpgrade:
         self, tmp_path, monkeypatch
     ):
         monkeypatch.setenv('VIBE_HOME', str(tmp_path))
-        monkeypatch.setattr(cli.uv_tool, 'has_uv', lambda: True)
-        monkeypatch.setattr(cli.uv_tool, 'unpin_receipt', lambda: False)
-        monkeypatch.setattr(cli.shutil, 'which', lambda n: None)
+        monkeypatch.setattr(cli_upgrade.uv_tool, 'has_uv', lambda: True)
+        monkeypatch.setattr(cli_upgrade.uv_tool, 'unpin_receipt', lambda: False)
+        monkeypatch.setattr(cli_upgrade.shutil, 'which', lambda n: None)
         monkeypatch.setattr(pip_update, 'prepare_steps', lambda *a, **k: [])
         monkeypatch.setattr(pip_update, 'prefetch_python', lambda: '/py')
         monkeypatch.setattr(cli, '_await_servers_upgraded', lambda *_: 0)
         with (
             patch.object(cli, '_resolve_version', return_value=OLDER_NIGHTLY),
             patch.object(cli, '_pypi_versions', return_value=PYPI_VERSIONS),
-            patch.object(cli.uv_tool.subprocess, 'run') as run,
+            patch.object(cli_upgrade.uv_tool.subprocess, 'run') as run,
         ):
             run.return_value = MagicMock(returncode=0)
             assert (
-                cli._cmd_upgrade(cli._build_parser().parse_args(['upgrade']))
+                cli_upgrade.cmd_upgrade(
+                    cli._build_parser().parse_args(['upgrade'])
+                )
                 == 0
             )
         cmd = run.call_args[0][0]

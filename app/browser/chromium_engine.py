@@ -227,6 +227,11 @@ def _say(msg: str) -> None:
     print(msg, flush=True)  # noqa: T201 — `install-browser` CLI output
 
 
+def cmd_install_browser(args: object) -> int:
+    """``vibe-seller install-browser``."""
+    return install_foreground()
+
+
 def install_foreground(report: Callable[[str], None] = _say) -> int:
     """Install what's missing, Playwright's progress on the terminal.
 
