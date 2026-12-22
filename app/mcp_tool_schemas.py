@@ -75,7 +75,12 @@ TOOLS = [
                 },
                 'params': {
                     'type': 'object',
-                    'description': 'Query parameters',
+                    'description': (
+                        'Query parameters for the service path; the '
+                        'store and marketplace are chosen by this '
+                        "tool's own fields of that name, so params "
+                        'carries only what the path itself takes.'
+                    ),
                 },
                 'body': {
                     'type': 'object',
