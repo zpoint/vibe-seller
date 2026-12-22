@@ -58,6 +58,14 @@ on:
         type: string
   workflow_dispatch:
     inputs:
+      full_upgrade:
+        description: >-
+          Test on the newest Claude Code CLI and Playwright (what a
+          release run with full_upgrade bundles) instead of the last
+          stable release's pair. Unticked keeps today's default.
+        required: false
+        default: false
+        type: boolean
       twist:
         description: >-
           Build from a checkout with ONE named bug injected first
@@ -214,7 +222,7 @@ jobs:
         env:
           BUNDLE_CLAUDE_VERSION: ${{ inputs.claude_version || vars.BUNDLE_CLAUDE_VERSION }}
           BUNDLE_PLAYWRIGHT_VERSION: ${{ inputs.playwright_version || vars.BUNDLE_PLAYWRIGHT_VERSION }}
-          BUNDLE_FULL_UPGRADE: ${{ vars.BUNDLE_FULL_UPGRADE }}
+          BUNDLE_FULL_UPGRADE: ${{ inputs.full_upgrade && 'true' || vars.BUNDLE_FULL_UPGRADE }}
         run: uv run --no-project --python 3.11 python scripts/resolve_bundle_pins.py
 
       - name: Setup Node.js
@@ -298,7 +306,7 @@ jobs:
         env:
           BUNDLE_CLAUDE_VERSION: ${{ inputs.claude_version || vars.BUNDLE_CLAUDE_VERSION }}
           BUNDLE_PLAYWRIGHT_VERSION: ${{ inputs.playwright_version || vars.BUNDLE_PLAYWRIGHT_VERSION }}
-          BUNDLE_FULL_UPGRADE: ${{ vars.BUNDLE_FULL_UPGRADE }}
+          BUNDLE_FULL_UPGRADE: ${{ inputs.full_upgrade && 'true' || vars.BUNDLE_FULL_UPGRADE }}
         run: uv run --no-project --python 3.11 python scripts/resolve_bundle_pins.py
 
       - name: Setup Node.js
@@ -410,7 +418,7 @@ jobs:
         env:
           BUNDLE_CLAUDE_VERSION: ${{ inputs.claude_version || vars.BUNDLE_CLAUDE_VERSION }}
           BUNDLE_PLAYWRIGHT_VERSION: ${{ inputs.playwright_version || vars.BUNDLE_PLAYWRIGHT_VERSION }}
-          BUNDLE_FULL_UPGRADE: ${{ vars.BUNDLE_FULL_UPGRADE }}
+          BUNDLE_FULL_UPGRADE: ${{ inputs.full_upgrade && 'true' || vars.BUNDLE_FULL_UPGRADE }}
         run: uv run --no-project --python 3.11 python scripts/resolve_bundle_pins.py
 
       - name: Setup Node.js
