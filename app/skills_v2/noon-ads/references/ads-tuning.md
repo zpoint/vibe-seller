@@ -182,6 +182,15 @@ it.
 
 The shared report rules are in `output-spec.md`; on noon:
 
+- **Negatives live on the campaign** (its NEGATIVE TARGETING card), not
+  per SKU — the TSV's `ad_group` is the SKU, but a negative blocks the
+  campaign. Check the campaign's existing negatives before harvesting
+  an exact keyword: a same-string exact negative blocks it.
+- **Noon's attribution is faster than Amazon's**, so recent orders are
+  more complete — still state the window.
+- **On noon an out-of-stock SKU's ads can keep billing** — check
+  inventory before judging spend.
+
 - **ROAS, not ACOS, in the human tables** — it is the console's metric.
   Read the currency from the campaign rather than assuming one.
 - **Lead each campaign with a funnel snapshot** (Views → Clicks → ATC →

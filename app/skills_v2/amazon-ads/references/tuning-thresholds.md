@@ -91,11 +91,14 @@ Illustrative numbers, scale goal.
 - **High-AOV stores** (luxury, B2B, durables): 1.5 × AOV is generous;
   use 1 × AOV or lower.
 - **New campaigns** (< 14 days): loosen or skip the cutoffs — too little
-  data.
+  data. A new campaign's first two days are typically empty while data
+  fills in — normal, not a not-delivering signal; don't change bids or
+  negate on them.
 - **Seasonal products**: compare with the same season last year, not
   only the trailing window.
 - **Out-of-stock SKUs**: metrics drop to zero through no fault of the
-  ad. Check inventory before tuning.
+  ad — an out-of-stock listing stops showing, so its ads lose
+  impressions. Check inventory before tuning.
 - **The user states a different standard** ("protect anything with 30+
   orders", "our margin is 40%"): apply it to this task's recommendations
   and say so in the report. If they state it as their standard for every

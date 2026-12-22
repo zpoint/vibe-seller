@@ -87,6 +87,11 @@ window; if one job sits in `Downloading`, see
 [`mechanics-reading.md`](mechanics-reading.md) § 2 (queue a second
 identical job and take whichever lands first).
 
+The newest available ad data can stop about **two days back** (on
+tested accounts). When the window hasn't advanced since the previous
+run, say the data hasn't advanced yet — don't re-propose the same
+changes.
+
 ## 3. Enumerate every campaign → CAMPAIGNS.tsv
 
 Get the full list for each owed marketplace before drilling anything.
