@@ -3,10 +3,15 @@
 from datetime import UTC, datetime
 
 from fastapi import Response
+from httpx import ASGITransport, AsyncClient
 import pytest
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.config import DEFAULT_USER_ID
+from app.database import get_db
+from app.main import app
 from app.models.app_settings import AppSettings
+from app.models.base import Base
 from app.models.user import User
 from app.routers import sse
 
@@ -69,3 +74,45 @@ async def db_default_admin(db) -> None:
         )
     )
     await db.commit()
+
+
+async def test_an_open_stream_holds_no_database_connection(
+    tmp_path, monkeypatch
+):
+    """Every open page keeps one stream open for as long as it is open;
+    the pool is a fixed size, so a stream that keeps its connection
+    lets open tabs starve every other request of the database."""
+    # A file database with the server's own kind of pool — the shared
+    # in-memory test engine would hand every session the same
+    # connection and could not show one being held.
+    engine = create_async_engine(f'sqlite+aiosqlite:///{tmp_path}/sse.db')
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    maker = async_sessionmaker(engine, expire_on_commit=False)
+    async with maker() as db:
+        await db_default_admin(db)
+
+    async def _get_db():
+        async with maker() as session:
+            yield session
+
+    held_while_streaming: list[int] = []
+
+    class _Stream(Response):
+        async def __call__(self, scope, receive, send):
+            held_while_streaming.append(engine.pool.checkedout())
+            await super().__call__(scope, receive, send)
+
+    monkeypatch.setattr(sse, 'EventSourceResponse', lambda _s: _Stream())
+    app.dependency_overrides[get_db] = _get_db
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url='http://test'
+        ) as client:
+            response = await client.get('/api/sse')
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        await engine.dispose()
+
+    assert response.status_code == 200
+    assert held_while_streaming == [0]
