@@ -388,6 +388,15 @@ missing from those maps has no docs section yet and shows no link.
   `useBrowserVendors` hook (one fetch per app load, module-cached —
   the same data the store form renders from) and passes it as the
   optional `vendor` prop.
+- **A failed store-browser start is one card** (`TaskErrorNote`,
+  categories `needs_human_login` / `browser_start_failed` /
+  `browser_busy` / `cdp_unreachable`): the shared sentence for the
+  category names the store and the client (`{{store}}` from the
+  optional `storeName` prop, `{{vendor}}` from the vendor's display
+  name or a generic "browser client"), says what a person does, and
+  quotes the client's own words (`{{detail}}`, the error without its
+  `[CODE]` prefix) when it gave no finer reason. Codes that name their
+  own fix (kernel, plan, local API…) keep their banner.
 - **Linking an FAQ entry:** an entry inside `<details markdown="1">` has
   no heading anchor, so give the tag an `id` (the same in the zh and en
   page) and link `#that-id`; the docs site opens the entry when the

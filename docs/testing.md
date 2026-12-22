@@ -416,7 +416,10 @@ without a real vendor client.
   the registry staying unchanged). The CI mock server sets it.
 - **`FAKE_START_VENDOR_CODE`** picks the raised code (default
   `UNSUPPORTED_KERNEL`; any taxonomy code, or `OK` for a clean start);
-  `FAKE_START_VENDOR_MESSAGE` overrides the message.
+  `FAKE_START_VENDOR_MESSAGE` overrides the message, and
+  `FAKE_START_VENDOR_NAME` (`"<en>|<zh>"`) registers a vendor spec
+  with that display name, so the task page names the client as it
+  does for a real vendor (screenshots of the failure card).
 - **`MOCK_SERVER_LOG`** points a test at the server's stdout log, so
   it can assert server-log lines (the tier-1 test asserts the
   `terminal browser-start failure` marker). CI sets it to
