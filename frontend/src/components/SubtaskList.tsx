@@ -29,7 +29,7 @@ export function SubtaskList({ parentTaskId, parentStatus, onSelect, stores }: {
   // The user's fold choice, for this parent only; none = folded when
   // there are many children.
   const [choice, setChoice] = useState<{ parent: string; open: boolean } | null>(null)
-  const open = choice?.parent === parentTaskId ? choice.open : null
+  const open = choice && choice.parent === parentTaskId ? choice.open : null
 
   useEffect(() => {
     let cancelled = false

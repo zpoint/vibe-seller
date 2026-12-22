@@ -68,7 +68,7 @@ The AI runs these three steps by itself: when it sees the task needs a seller
 center, it sends the sub-tasks, waits for them to finish and brings the results
 back, with nothing for you to do in between.
 
-The parent's detail shows the **Subtasks** list with each one's status.
+The parent's detail shows the **Subtasks** list, with a count per state next to its heading; with more than 3 sub-tasks it starts folded — click **Subtasks** to open it.
 
 ![Parent task detail: the sub-task list and the aggregated summary](images/using-tasks-app-subtasks_en.png)
 
