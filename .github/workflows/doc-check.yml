@@ -90,10 +90,23 @@ jobs:
         with:
           python-version: '3.11'
 
+      # CI's uv pin, read from the commit this workflow definition came
+      # from (github.sha): the default branch for issue_comment and
+      # workflow_dispatch, the PR merge commit for pull_request, whose
+      # YAML that commit already supplies. So the pin is exactly as
+      # trusted as the workflow running it, and a PR that changes the
+      # pin is reviewed with its own pin.
+      - name: Checkout the workflow's own uv pin
+        uses: actions/checkout@v6
+        with:
+          path: workflow
+          sparse-checkout: .github/uv-version.txt
+          sparse-checkout-cone-mode: false
+
       - name: Setup uv
         uses: astral-sh/setup-uv@v10.4.2
         with:
-          version-file: trusted/.github/uv-version.txt
+          version-file: workflow/.github/uv-version.txt
           enable-cache: true
 
       - name: Install Python 3.11
