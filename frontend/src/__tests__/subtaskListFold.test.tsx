@@ -1,9 +1,10 @@
 /**
- * A long sub-task list folds, so the parent's result stays readable.
+ * A long sub-task list shows its first few rows, so the parent's result
+ * stays readable.
  *
  * The list sits in the task's fixed header: an all-stores task with a
- * dozen stores unfolded it to the full height of the screen and left the
- * conversation (the parent's result table) a single row.
+ * dozen stores listed every child and left the conversation (the parent's
+ * result table) a single row.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
@@ -11,7 +12,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 const get = vi.hoisted(() => vi.fn())
 vi.mock('../api', () => ({ api: { get } }))
 
-import { SUBTASKS_FOLD_OVER, SubtaskList } from '../components/SubtaskList'
+import { SUBTASKS_PREVIEW, SubtaskList } from '../components/SubtaskList'
 
 const child = (i: number, status: string) => ({
   id: `c${i}`,
@@ -20,53 +21,53 @@ const child = (i: number, status: string) => ({
   store_id: null,
 })
 
+const rows = () => screen.getByTestId('subtask-list-items').querySelectorAll('button')
+
 async function renderWith(children: unknown[]) {
   get.mockResolvedValue(children)
   render(<SubtaskList parentTaskId="p1" onSelect={() => {}} stores={[]} />)
   await act(async () => {})
 }
 
-describe('SubtaskList folding', () => {
+describe('SubtaskList preview', () => {
   afterEach(() => { get.mockReset() })
 
-  it('starts folded when there are many children, with a count per state', async () => {
+  it('shows the first few children and a count per state when there are many', async () => {
     await renderWith([
       ...Array.from({ length: 10 }, (_, i) => child(i, 'completed')),
       child(10, 'failed'),
       child(11, 'running'),
     ])
 
+    expect(rows()).toHaveLength(SUBTASKS_PREVIEW)
     const toggle = screen.getByTestId('subtask-list-toggle')
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByTestId('subtask-list-items')).toBeNull()
+    expect(toggle.textContent).toContain('12')
     const summary = screen.getByTestId('subtask-list-summary').textContent
     expect(summary).toContain('Completed 10')
     expect(summary).toContain('Failed 1')
     expect(summary).toContain('Running 1')
   })
 
-  it('unfolds on click into a list that scrolls inside a bounded height', async () => {
+  it('shows every child on "Show all", scrolling inside a bounded height, and back', async () => {
     await renderWith(Array.from({ length: 12 }, (_, i) => child(i, 'completed')))
 
     fireEvent.click(screen.getByTestId('subtask-list-toggle'))
 
+    expect(rows()).toHaveLength(12)
     const items = screen.getByTestId('subtask-list-items')
     expect(items.className).toContain('max-h-48')
     expect(items.className).toContain('overflow-y-auto')
-    expect(items.querySelectorAll('button')).toHaveLength(12)
+    expect(screen.getByTestId('subtask-list-toggle')).toHaveAttribute('aria-expanded', 'true')
 
     fireEvent.click(screen.getByTestId('subtask-list-toggle'))
-    expect(screen.queryByTestId('subtask-list-items')).toBeNull()
+    expect(rows()).toHaveLength(SUBTASKS_PREVIEW)
   })
 
-  it('shows a short list unfolded', async () => {
-    await renderWith(
-      Array.from({ length: SUBTASKS_FOLD_OVER }, (_, i) => child(i, 'running')),
-    )
+  it('shows a short list whole, with no toggle', async () => {
+    await renderWith(Array.from({ length: SUBTASKS_PREVIEW }, (_, i) => child(i, 'running')))
 
-    expect(screen.getByTestId('subtask-list-toggle')).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByTestId('subtask-list-items').querySelectorAll('button')).toHaveLength(
-      SUBTASKS_FOLD_OVER,
-    )
+    expect(rows()).toHaveLength(SUBTASKS_PREVIEW)
+    expect(screen.queryByTestId('subtask-list-toggle')).toBeNull()
   })
 })
