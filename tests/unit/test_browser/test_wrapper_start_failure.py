@@ -336,3 +336,27 @@ class TestNoCodeBodyIsStillTyped:
         assert result.returncode == 1
         assert 'ERROR: [BROWSER_START_FAILED]' in result.stderr
         assert 'Report this' in result.stderr
+
+
+class TestStartCallBudget:
+    """The start call waits long enough for the route's own answer."""
+
+    def test_curl_outlasts_the_routes_worst_case(self):
+        # The route answers within its wait budget plus one bounded
+        # launch; a curl that gives up first turns a real answer into
+        # HTTP 000. Ziniao's WebDriver guide asks for >= 120 s.
+        from app.env_options import Options  # noqa: PLC0415
+
+        worst = float(Options.BROWSER_LOCK_WAIT_S.default) + float(
+            Options.BROWSER_START_TIMEOUT_S.default
+        )
+        budget = wrapper_start_mod.START_CALL_MAX_TIME_S
+        assert budget > worst
+        assert budget >= 120
+
+    def test_the_start_post_carries_that_budget(self, tmp_path):
+        wrapper, env = _generate(tmp_path, [_typed_500('STORE_NOT_FOUND')])
+        _run(wrapper, env)
+        (call,) = _start_calls(Path(env['CURL_LOG']))
+        budget = wrapper_start_mod.START_CALL_MAX_TIME_S
+        assert f'--max-time {budget} ' in call

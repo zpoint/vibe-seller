@@ -304,7 +304,7 @@ class BrowserManager:
         (re)start can take minutes and must not hold up every other
         store's launch. Both waits share one budget
         (``VIBE_BROWSER_LOCK_WAIT_S``), so the route answers — 503 while
-        Ziniao is still starting — before the wrapper's 90 s curl ends.
+        Ziniao is still starting — before the wrapper's 250 s curl ends.
         """
         budget = Options.BROWSER_LOCK_WAIT_S.get_float()
         end = time.monotonic() + budget if budget > 0 else None

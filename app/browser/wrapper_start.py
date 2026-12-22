@@ -39,6 +39,16 @@ from app.config import LOCALHOST
 #: generation time.
 START_TRANSIENT_RETRY_SLEEP_S = 5
 
+#: Seconds one start call may wait for the server's answer (curl
+#: ``--max-time``). The route answers within its wait budget
+#: (``VIBE_BROWSER_LOCK_WAIT_S``, 60 s: Ziniao coming up + the launch
+#: lock) plus one bounded launch (``VIBE_BROWSER_START_TIMEOUT_S``,
+#: 180 s), so 240 s is its worst case; 10 s on top keeps curl from
+#: giving up on an answer already on its way (that reads as HTTP 000,
+#: "no answer"). Ziniao's WebDriver guide also asks for at least 120 s
+#: on every request to its client, which the old 90 s did not give.
+START_CALL_MAX_TIME_S = 250
+
 #: The typed-failure reporter, defined as a bash function so the
 #: transient-retry arm and the final failure arm share it. Reads the
 #: HTTP code in ``$_start_http``, the response body in ``$_start_resp``
@@ -127,7 +137,7 @@ def auto_start_block(
                   -H "Content-Type: application/json" \\
                   -H "X-Vibe-Task: ${{VIBE_TASK_ID:-}}" \\
                   -H "X-Vibe-Start-Final: $_vs_final" \\
-                  --max-time 90 \\
+                  --max-time {START_CALL_MAX_TIME_S} \\
                   "http://{LOCALHOST}:{port}/api/stores/{store_id or 'UNKNOWN'}/browser/start" \\
                   2>/dev/null) || true
                 _start_http=${{_start_resp##*$'\\n'}}

@@ -135,7 +135,7 @@ class Options(enum.Enum):
     # wedged holder makes every later `POST /browser/start` hang with no
     # response at all — the observed failure was a 240 s curl returning
     # HTTP 000, which the agent can only read as "the machine is
-    # broken". Deliberately SHORTER than the wrapper's own 90 s curl so
+    # broken". Deliberately SHORTER than the wrapper's own 250 s curl so
     # the caller gets a real 503 it can act on instead of a timeout, and
     # shorter than BROWSER_START_TIMEOUT_S so a peer's legitimate launch
     # is reported as "busy, retry" rather than waited out.

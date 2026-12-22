@@ -128,7 +128,7 @@ class GlobalLaunchLock:
     no message, nothing naming what to restart.
 
     A hang is worse than a failure here. The task looks alive, its whole
-    budget drains, the wrapper's own 90 s curl gives up first, and no
+    budget drains, the wrapper's own curl gives up first, and no
     retry can help because the next call queues behind the same holder.
     So the wait is bounded and the refusal **names the holder and how
     long it has been in there**, which is the one fact that separates
@@ -196,7 +196,7 @@ class GlobalLaunchLock:
         ``timeout`` overrides ``VIBE_BROWSER_LOCK_WAIT_S`` for a caller
         that already spent part of its one budget elsewhere (a browser
         start waits for Ziniao first, then for the lock — both inside one
-        answer to the wrapper's 90 s curl).
+        answer to the wrapper's curl).
         """
         if timeout is None:
             timeout = Options.BROWSER_LOCK_WAIT_S.get_float()

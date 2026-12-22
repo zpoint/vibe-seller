@@ -22,6 +22,7 @@ from unittest import mock
 import pytest
 
 from app.browser import wrapper_files
+from app.browser import wrapper_start
 from app.browser.manager import write_browser_use_wrapper
 from app.browser.web_wrapper import write_web_browser_use_wrapper
 from app.browser.wrapper import atomic_write_script
@@ -375,7 +376,8 @@ class TestWrapperEnvInjection:
         content = (bin_dir / 'test-store' / 'browser-use').read_text(
             encoding='utf-8'
         )
-        assert '--max-time 90' in content
+        budget = wrapper_start.START_CALL_MAX_TIME_S
+        assert f'--max-time {budget} ' in content
         assert 'while [' in content
         assert 'sleep 1' in content
 

@@ -204,12 +204,12 @@ No status, no body, nothing naming what to restart. The agent's own reading was
 *"the infrastructure is broken"* — which is all `HTTP 000` can mean — and no
 retry could help, because the next call queued behind the same holder. A hang is
 worse than a failure here: the task looks alive, its budget drains, and the
-wrapper's own 90 s curl gives up before the server has said anything at all.
+wrapper's own curl gives up before the server has said anything at all.
 
 `GlobalLaunchLock` (`app/browser/launch_guards.py`) bounds the **wait**:
 
 - `VIBE_BROWSER_LOCK_WAIT_S`, default **60 s** — deliberately shorter than the
-  wrapper's 90 s curl, so the caller gets a real response, and shorter than
+  wrapper's 250 s curl, so the caller gets a real response, and shorter than
   `VIBE_BROWSER_START_TIMEOUT_S` (180 s), so a peer's legitimate launch is
   reported rather than waited out.
 - The refusal **names the holder and how long it has been in there**, which is
@@ -292,7 +292,7 @@ user opened by hand stays open. No flag, no prompt.
    global launch lock (a
    round can take ~4 min and must not starve other stores), and its
    Ziniao wait plus its lock wait share one `VIBE_BROWSER_LOCK_WAIT_S`
-   budget, so it answers before the wrapper's 90 s curl: 503 "Ziniao is
+   budget, so it answers before the wrapper's 250 s curl: 503 "Ziniao is
    starting" while the round goes on; the wrapper re-POSTs on 503 up to 3
    times. Store setup answers 503 `{"status":"starting"}` after 45 s and
    the page asks again with the spinner and the elapsed time.
