@@ -29,8 +29,8 @@ export const SUBTASKS_PREVIEW = 3
  * child still running under a completed parent.
  *
  * The heading always shows how many children are in each state. The
- * first few children show; "Show all" lists every one, scrolling inside a
- * bounded height.
+ * first few children show; "Show all" lists every one (the person asked
+ * for all of them, so no inner scroll), and "Show less" goes back.
  */
 export function SubtaskList({ parentTaskId, parentStatus, onSelect, stores }: {
   parentTaskId: string
@@ -98,7 +98,7 @@ export function SubtaskList({ parentTaskId, parentStatus, onSelect, stores }: {
       </div>
       <div
         data-testid="subtask-list-items"
-        className={`space-y-1${showAll ? ' max-h-48 overflow-y-auto pr-1' : ''}`}
+        className="space-y-1"
       >
         {shown.map(child => (
           <button

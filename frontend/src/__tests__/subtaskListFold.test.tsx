@@ -50,15 +50,14 @@ describe('SubtaskList preview', () => {
     expect(count('running')).toBe('Running1')
   })
 
-  it('shows every child on "Show all", scrolling inside a bounded height, and back', async () => {
+  it('shows every child on "Show all", with no inner scroll, and back', async () => {
     await renderWith(Array.from({ length: 12 }, (_, i) => child(i, 'completed')))
 
     fireEvent.click(screen.getByTestId('subtask-list-toggle'))
 
     expect(rows()).toHaveLength(12)
     const items = screen.getByTestId('subtask-list-items')
-    expect(items.className).toContain('max-h-48')
-    expect(items.className).toContain('overflow-y-auto')
+    expect(items.className).not.toContain('overflow-y-auto')
     expect(screen.getByTestId('subtask-list-toggle')).toHaveAttribute('aria-expanded', 'true')
 
     fireEvent.click(screen.getByTestId('subtask-list-toggle'))
