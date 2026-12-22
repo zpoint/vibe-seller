@@ -2822,6 +2822,34 @@ def run_eval_write_files(prompt: str = ''):
     name = EVAL_SECOND_FILE if followup else EVAL_FIRST_FILE
     word = EVAL_CODEWORD2 if followup else EVAL_CODEWORD
     if EVAL_LATE_S > 0 and not followup:
+        # The late file is a browser download still landing after the
+        # run ended, so the run shows the click that started it. A run
+        # with no tool activity reads as fabricated, and the client
+        # challenges the run instead of waiting for the file.
+        tool_id = 'toolu_mock_report_download_1'
+        emit({
+            'type': 'assistant',
+            'message': {
+                'role': 'assistant',
+                'content': [
+                    {
+                        'type': 'tool_use',
+                        'id': tool_id,
+                        'name': 'Bash',
+                        'input': {
+                            'command': (
+                                "browser-use <<'PY'\n"
+                                'click_at_xy(1180, 412)\n'
+                                'wait_for_load(timeout=15.0)\n'
+                                'PY'
+                            ),
+                            'description': 'Download the sales report',
+                        },
+                    }
+                ],
+            },
+        })
+        emit_tool_result(tool_id, f'download started: {name}')
         final = f'报表已生成：{name}'
         emit_text(final)
         emit_result(final)
