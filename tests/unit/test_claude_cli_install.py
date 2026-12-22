@@ -222,6 +222,7 @@ def _answer(home: Path) -> str:
         [str(claude_cli_install.binary(home))],
         capture_output=True,
         text=True,
+        encoding='utf-8',
         check=True,
     ).stdout.strip()
 
@@ -310,7 +311,7 @@ def test_putting_it_in_place_needs_no_npm(tmp_path, monkeypatch):
     kept = claude_cli_install.previous_dir(home) / '.bin' / 'claude'
     assert (
         subprocess.run(
-            [str(kept)], capture_output=True, text=True
+            [str(kept)], capture_output=True, text=True, encoding='utf-8'
         ).stdout.strip()
         == 'old'
     )

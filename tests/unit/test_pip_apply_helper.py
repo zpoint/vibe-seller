@@ -869,7 +869,12 @@ class TestAStalledSwitch:
         assert rec['stage'] == 'install'
         assert 'timed out' in rec['error']
         assert posix.ran(f'vibe-seller=={OLD}')
-        assert json.loads(Path(posix.args['record']).read_text())['to'] == NEW
+        assert (
+            json.loads(Path(posix.args['record']).read_text(encoding='utf-8'))[
+                'to'
+            ]
+            == NEW
+        )
 
     def test_the_log_names_the_step_it_stalled_in(
         self, posix, monkeypatch, tmp_path, capfd
@@ -884,7 +889,7 @@ class TestAStalledSwitch:
     ):
         child = self._stall(posix, monkeypatch, tmp_path)
         helper.apply_update(posix.args)
-        pid = int(child.read_text())
+        pid = int(child.read_text(encoding='utf-8'))
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
             try:
