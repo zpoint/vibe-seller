@@ -19,6 +19,9 @@ import { ScheduleDraftCard } from './ScheduleDraftCard'
 import type { ConversationItem, TodoItem, Task, ScheduleDraft } from '../../types'
 import { daysLeft, parseWaitCondition, waitBadgeKey, waitDeadline, waitReasonText } from '../../lib/waitCondition'
 import type { SettingsTab } from '../../views/SettingsView'
+import { RunWorkspaceCard } from '../AdsRunWorkspaceCards'
+import { useRunWorkspaceCards } from '../../hooks/useRunWorkspaceCards'
+import { placeRunWorkspaceCards } from '../../lib/adsRunWorkspace'
 
 type DisplayItem =
   | { kind: 'item'; item: ConversationItem }
@@ -242,6 +245,13 @@ export function ConversationStream({
   // a 200 KB report) made typing lag when each key re-grouped and
   // re-rendered all of it; with stable groups the leaves below skip.
   const displayItems = useMemo(() => groupItems(items), [items])
+  // The ads run workspaces this task's agent opened, each under the
+  // reply of the turn that opened it (lib/adsRunWorkspace.ts).
+  const adsCards = useRunWorkspaceCards(task.id)
+  const placedCards = useMemo(() => placeRunWorkspaceCards(items, adsCards), [items, adsCards])
+  const renderCards = (cards: typeof adsCards) => cards.map(card => (
+    <RunWorkspaceCard key={`ads-ws-${card.workspace_id}`} taskId={task.id} card={card} />
+  ))
   // Only the latest answer is open by default; earlier turns' reports
   // fold to their title (ResultCard), their files with them.
   const latestResultId = useMemo(() => {
@@ -463,10 +473,12 @@ export function ConversationStream({
           } else {
             flushTurn(false)
             out.push(renderDI(di, idx))
+            if (di.kind === 'item') out.push(...renderCards(placedCards.after[di.item.id] ?? []))
           }
         })
         // Last assistant turn glows while the agent is still working.
         flushTurn(isActive)
+        out.push(...renderCards(placedCards.tail))
         return out
       })()}
 

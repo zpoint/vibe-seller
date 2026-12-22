@@ -23,6 +23,7 @@ from app.models.app_settings import AppSettings
 from app.models.base import Base
 from app.models.schedule import Schedule
 from app.models.schedule_constants import (
+    SYSTEM_ADS_PLANS_ID,
     SYSTEM_CATALOG_SYNC_ID,
     PhaseMode,
     StalenessCheck,
@@ -124,6 +125,9 @@ def _ensure_added_columns(conn) -> None:
         ('users', 'sync_profile_to_schedules', 'BOOLEAN NOT NULL DEFAULT 0'),
         # Settings → Remote Control's one-time web-access interest poll.
         ('users', 'web_access_poll_answer', 'TEXT'),
+        # The UI language the user's page last reported. See
+        # app/user_language.py.
+        ('users', 'ui_language', 'TEXT'),
         # What a store can actually produce (FBA / ads / FBN), as opposed
         # to where it sells. See app/deliverables/manifest.py.
         ('stores', 'capabilities', "TEXT NOT NULL DEFAULT '{}'"),
@@ -136,6 +140,14 @@ def _ensure_added_columns(conn) -> None:
         ('stores', 'ads_expires_at', 'TEXT'),
         ('stores', 'ads_lapse_reason', 'TEXT'),
         ('stores', 'ads_lapsed_at', 'TEXT'),
+        # When a system schedule's fire last ran its check (one that may
+        # start no task). See app/ads_plan_tasks.py.
+        ('schedules', 'last_checked_at', 'TEXT'),
+        # What the ads service serves for the store. See
+        # app/ads_served.py.
+        ('stores', 'ads_skills', 'TEXT'),
+        ('stores', 'ads_label', 'TEXT'),
+        ('stores', 'ads_mode_note', 'TEXT'),
         # The stored folder name. Filled — and made unique — right after
         # this by app/store_slugs.migrate_store_slugs.
         ('stores', 'slug', 'TEXT'),
@@ -455,9 +467,15 @@ async def init_db():
         # A system schedule always runs. One an older version let the
         # user pause runs again from this boot on (the job is registered
         # by rebuild_schedule_jobs, which reads is_active).
+        # The ads workspace's schedule follows the workspace instead
+        # (app/ads_plan_schedule.py): off while the workspace is off.
         await session.execute(
             update(Schedule)
-            .where(Schedule.is_system.is_(True), Schedule.is_active.is_(False))
+            .where(
+                Schedule.is_system.is_(True),
+                Schedule.is_active.is_(False),
+                Schedule.id != SYSTEM_ADS_PLANS_ID,
+            )
             .values(is_active=True, updated_at=datetime.now(UTC).isoformat())
         )
         await session.commit()

@@ -33,7 +33,12 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import ads_auth_notice, ads_routing
+from app import (
+    ads_auth_notice,
+    ads_plan_tasks,
+    ads_routing,
+    user_language,
+)
 from app.ai import ad_declaration
 from app.ai.claude_backend_manager import agent_manager
 from app.ai.claude_backend_utils import get_next_seq
@@ -292,8 +297,16 @@ async def _declare(
     # recorded as declared. What it owes is then judged from what it
     # declared; the decision stays the agent's.
     if kind == KIND_EXECUTE:
-        # Execution needs a user reply to proposals they were shown.
-        confirmed = await _user_replied_to_a_proposal(db, task)
+        # Execution needs a user reply to proposals they were shown —
+        # or, for a task started to apply an execution plan, the
+        # person's approval of that plan on the workspace page.
+        plan_ids = await ads_plan_tasks.launched_plans(db, task_id)
+        confirmed = bool(plan_ids) or await _user_replied_to_a_proposal(
+            db, task
+        )
+        # Such a task is held to the plan as the service words it; with
+        # no answer there is nothing to hold it to, so it waits.
+        plan_lines = await _plan_approval(db, task, plan_ids)
         if not confirmed and record_attempt(task_id, 'declare:execute') == 1:
             # A task whose latest declaration is a create is not missing
             # a change list — it is on the wrong path entirely: a
@@ -418,7 +431,9 @@ async def _declare(
     # Execution starts here: freeze the approval it will be checked
     # against (a re-declaration re-freezes; earlier freezes are kept).
     if kind == KIND_EXECUTE:
-        out = await _with_approval(db, task_id, row, confirmed=confirmed)
+        out = await _with_approval(
+            db, task_id, row, confirmed=confirmed, plan_lines=plan_lines
+        )
     else:
         out = _as_dict(row)
     if note:
@@ -499,6 +514,44 @@ async def _skill_note(
     )
 
 
+#: Said once when the ads service does not answer a launched plan's
+#: lines; the declaration after it is recorded with this caveat.
+PLAN_APPROVAL_UNAVAILABLE = (
+    "The ads service did not answer with the approved plan's lines "
+    '(plan.approval.lines), so there is nothing to show what this '
+    'execution is held to. Nothing was declared: declare execute again '
+    'to proceed without them.'
+)
+PLAN_APPROVAL_CAVEAT = (
+    'The approval wording could not be read from the ads service; '
+    'each step is still checked by the service against the approved plan.'
+)
+
+
+async def _plan_approval(
+    db: AsyncSession, task: Task, plan_ids: list[str]
+) -> list[str] | None:
+    """The approval lines of the plans *task* was started to apply, in
+    its owner's language; None when it applies none, [] when the
+    service did not answer them a second time (one round: refused once,
+    then recorded with a caveat and no client-written lines).
+
+    Raises:
+        HTTPException: 503 the first time the service does not answer.
+    """
+    if not plan_ids:
+        return None
+    lang = await user_language.of_user(db, task.created_by)
+    try:
+        return await ads_plan_tasks.approval_lines(db, plan_ids, lang)
+    except ads_plan_tasks.ApprovalUnavailable:
+        if record_attempt(task.id, 'declare:execute:approval') == 1:
+            raise HTTPException(
+                status_code=503, detail=PLAN_APPROVAL_UNAVAILABLE
+            ) from None
+        return []
+
+
 #: First line of the message ``_with_approval`` writes, keyed by
 #: whether the user confirmed the changes. The server has no per-user
 #: language, so the row carries this machine-readable marker and the
@@ -536,14 +589,28 @@ async def _with_approval(
     row: AdTaskDeclaration,
     *,
     confirmed: bool,
+    plan_lines: list[str] | None = None,
 ) -> dict:
     """Freeze CHANGES.tsv as the approval; show the agent and the user
     what froze — the user sees it in the conversation before any change,
     so a list that is not what they approved is caught while it can
-    still be stopped."""
+    still be stopped.
+
+    A task started to apply an execution plan is held to that plan: the
+    approval it shows is the plan's lines, as the service words them."""
     await asyncio.to_thread(freeze_approved_changes, task_id)
-    approved = await asyncio.to_thread(approved_summary, task_id)
-    read_error = await asyncio.to_thread(_approval_read_error, task_id)
+    caveat = None
+    if plan_lines is not None:
+        approved = plan_lines
+        if not plan_lines:
+            caveat = PLAN_APPROVAL_CAVEAT
+    else:
+        approved = await asyncio.to_thread(approved_summary, task_id)
+    read_error = (
+        None
+        if plan_lines is not None
+        else await asyncio.to_thread(_approval_read_error, task_id)
+    )
     head = (
         'Applying the approved ad changes:'
         if confirmed
@@ -554,7 +621,11 @@ async def _with_approval(
         + '\n'
         + head
         + '\n'
-        + ('\n'.join(f'- {a}' for a in approved) or '- (none)')
+        + (
+            f'- ({caveat})'
+            if caveat
+            else ('\n'.join(f'- {a}' for a in approved) or '- (none)')
+        )
     )
     if read_error:
         text += f'\nChanges were not frozen: {read_error}'
@@ -574,6 +645,7 @@ async def _with_approval(
     out = {
         **_as_dict(row),
         'approved': approved,
+        **({'caveat': caveat} if caveat else {}),
         'note': (
             'Execution is checked against exactly these changes (holds '
             'left out). If they are not what the user approved, fix '

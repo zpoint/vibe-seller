@@ -18,6 +18,7 @@ from sqlalchemy import select
 from app import (
     ads_auth_state,
     ads_client,
+    ads_plan_schedule,
     ads_skill,
     ads_workspace_state,
     telemetry,
@@ -39,12 +40,15 @@ def _snapshot(stores) -> dict[str, tuple]:
             bool(s.ads_authorized),
             s.ads_expires_at,
             s.ads_lapse_reason,
+            s.ads_skills,
         )
         for s in stores
     }
 
 
-async def refresh(db, *, skill_on_any_authorized: bool = False) -> list[dict]:
+async def refresh(
+    db, *, skill_on_any_authorized: bool = False, lang: str | None = None
+) -> list[dict]:
     """Upload/read the stores and record what the service said.
 
     The ads skill is brought along when a store became authorized. The
@@ -61,13 +65,16 @@ async def refresh(db, *, skill_on_any_authorized: bool = False) -> list[dict]:
     before = _snapshot(stores)
     workspace_before = ads_workspace_state.available()
     try:
-        rows = await ads_client.sync_stores(db)
+        rows = await ads_client.sync_stores(db, lang=lang)
     except ads_client.AdsServiceError:
         # No answer: the workspace follows the service, so it hides.
         if ads_workspace_state.record(None):
             await event_bus.emit(CHANGED_EVENT, {'result': 'changed'})
         raise
     workspace_changed = ads_workspace_state.available() != workspace_before
+    # The service answered: its workspace decides whether the system
+    # schedule that starts ads plan tasks exists.
+    await ads_plan_schedule.ensure(db, ads_workspace_state.available())
     stores = (await db.execute(select(Store))).scalars().all()
     after = _snapshot(stores)
     newly_bound = [
@@ -77,8 +84,17 @@ async def refresh(db, *, skill_on_any_authorized: bool = False) -> list[dict]:
     ]
     for store_id in newly_bound:
         telemetry.send(TelemetryEvent.ADS_STORE_BOUND, {'store_id': store_id})
-    if newly_bound or (
-        skill_on_any_authorized and any(r.get('authorized') for r in rows)
+    # A store the service newly serves a skill wants it now too (its
+    # own agent's mode uses the same one).
+    newly_served = [
+        s.id
+        for s in stores
+        if s.ads_skills and not before.get(s.id, (None,) * 4)[3]
+    ]
+    if (
+        newly_bound
+        or newly_served
+        or (skill_on_any_authorized and any(r.get('authorized') for r in rows))
     ):
         # An authorized store wants the current skill now, not at the
         # next scheduled run. The refresh itself is the ads_skill sync

@@ -53,14 +53,22 @@ def mask_url(url: str, *, path: bool = True) -> str:
     return urlunsplit((parts.scheme, host, shown_path, query, ''))
 
 
+# The signed token of a presigned upload URL that carries it in the path
+# (the ads service's local-disk ``/v1/uploads/blob/<token>``): anyone
+# holding it may write the object, so it is masked like a query value.
+_SIGNED_UPLOAD_PATH = re.compile(r'(/uploads/blob/)[^/?#]+')
+
+
 def _masked(arg: object) -> object:
     # httpx passes an ``httpx.URL``; compare by its text so this
     # module needs no httpx import.
     text = str(arg) if type(arg).__name__ == 'URL' else arg
     if isinstance(text, str) and text.startswith(('http://', 'https://')):
         # Query and userinfo only: a log line must keep the path —
-        # task / store ids live there and are what a reader traces.
-        return mask_url(text, path=False)
+        # task / store ids live there and are what a reader traces —
+        # except a presigned upload's path token.
+        masked = mask_url(text, path=False)
+        return _SIGNED_UPLOAD_PATH.sub(r'\1****', masked)
     return arg
 
 

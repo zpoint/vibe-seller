@@ -28,6 +28,8 @@ import { TaskUsageMeter } from '../components/TaskUsageMeter'
 import { TaskOpenState, TranscriptLoading } from '../components/TaskOpenState'
 import { TaskErrorNote } from '../components/TaskErrorNote'
 import { AdsAuthTaskNote } from '../components/AdsAuthTaskNote'
+import { AdsExecuteReturn } from '../components/AdsExecuteReturn'
+import { SYSTEM_ADS_WORKSPACE_ID } from '../lib/systemSchedule'
 import { parseWaitCondition, waitBadgeKey } from '../lib/waitCondition'
 import type { SettingsTab } from './SettingsView'
 
@@ -290,6 +292,8 @@ export function TasksView({
 
   return (
     <>
+      {/* The ads workspace's 执行 came back to a task: tell its agent. */}
+      <AdsExecuteReturn />
       {/* Middle: Task list */}
       <div className={`${mobileShowDetail ? 'hidden ' : 'flex '}${isMobile ? 'w-full' : 'w-80'} bg-white border-r border-gray-200 flex-col`}>
         {taskPanelActive ? (
@@ -506,6 +510,9 @@ export function TasksView({
                 )}
                 {adsNoteStore && (
                   <AdsAuthTaskNote storeId={adsNoteStore} removed={!!adsNote?.removed} onOpenSettings={onOpenSettings} />
+                )}
+                {selectedTask.schedule_id === SYSTEM_ADS_WORKSPACE_ID && (
+                  <div className="mt-1 text-xs text-gray-500" data-testid="task-started-by-ads-workspace">{t('adsRun.startedBy')}</div>
                 )}
                 <SubtaskList parentTaskId={selectedTask.id} parentStatus={selectedTask.status} onSelect={selectTask} stores={stores} />
                 <CreatedSchedules taskId={selectedTask.id} schedules={schedules} stores={stores} getScheduleBadge={getScheduleBadge} onOpen={sc => scheduleDraftForm ? scheduleDraftForm.openSchedule(sc.id) : selectSchedule(sc)} />

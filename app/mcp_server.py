@@ -355,8 +355,22 @@ async def _dispatch(name: str, arguments: dict):
                 'body': arguments.get('body'),
                 'store': arguments.get('store'),
                 'marketplace': arguments.get('marketplace'),
+                'platform': arguments.get('platform'),
                 'task_id': _config['task_id'],
             },
+        )
+    elif name == 'vibe_seller_ads_upload':
+        # The server reads and sends the files: their rows never pass
+        # through the model, and the upload URL never reaches it.
+        result = await call_api(
+            'POST',
+            '/api/ads/upload',
+            {
+                'files': arguments.get('files') or [],
+                'fields': arguments.get('fields') or {},
+                'task_id': _config['task_id'],
+            },
+            timeout=900,
         )
     elif name == 'vibe_seller_list_tasks':
         params = []

@@ -29,12 +29,16 @@ from sqlalchemy import select
 from app import (
     ads_auth_notice,
     ads_auth_state,
+    ads_call_stats,
     ads_client,
     ads_consent,
     ads_consent_tab,
     ads_path_guard,
+    ads_run_workspaces,
+    ads_served,
     ads_skill,
     ads_stores,
+    ads_uploads,
     ads_workspace,
     ads_workspace_state,
     telemetry,
@@ -86,7 +90,7 @@ def _skill_correction_note() -> str:
 
 @router.post('/stores/sync')
 async def sync_stores(
-    db=Depends(get_db), _user: User = Depends(require_admin)
+    db=Depends(get_db), user: User = Depends(require_admin)
 ) -> dict:
     """Upload our stores, record which are authorized. Admin only.
 
@@ -99,7 +103,9 @@ async def sync_stores(
     out that a store became authorized.
     """
     try:
-        rows = await ads_stores.refresh(db, skill_on_any_authorized=True)
+        rows = await ads_stores.refresh(
+            db, skill_on_any_authorized=True, lang=user.ui_language
+        )
     except ads_client.AdsServiceError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     # Where each store's authorization stands, derived in one place
@@ -121,7 +127,7 @@ async def unbind_store(
     store_id: str,
     payload: UnbindIn = UnbindIn(),
     db=Depends(get_db),
-    _user: User = Depends(require_admin),
+    user: User = Depends(require_admin),
 ) -> dict:
     """Withdraw one store's Amazon authorization. Admin only.
 
@@ -138,11 +144,13 @@ async def unbind_store(
         {'store_id': store_id, 'purge': payload.purge},
     )
     try:
-        body = await ads_client.unbind(db, store_id, purge=payload.purge)
+        body = await ads_client.unbind(
+            db, store_id, purge=payload.purge, lang=user.ui_language
+        )
     except ads_client.AdsServiceError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     stores = await _all_stores(db)
-    if not any(s.ads_authorized for s in stores):
+    if not any(s.ads_authorized or s.ads_skills for s in stores):
         # The skill is for authorized stores only; with none left it
         # would only be routed away from every task.
         await ads_skill.remove()
@@ -339,11 +347,13 @@ class CallIn(BaseModel):
     method: str = 'GET'
     params: dict | None = None
     body: dict | None = None
-    #: A store name or id. Resolved to the service's ``store_key`` here,
-    #: so the agent never learns the service's identifiers and the key
-    #: never enters its context.
+    #: A store name or id, for a task with no store of its own. The
+    #: service is told the store by its local id (``X-Acting-Store``)
+    #: and reads its data itself, so the agent never names a key.
     store: str | None = None
+    #: Forwarded as query parameters: the service reads them.
     marketplace: str | None = None
+    platform: str | None = None
     #: The calling task. A large answer arrives as a file, saved into this
     #: task's folder so the agent can open it.
     task_id: str | None = None
@@ -363,7 +373,7 @@ async def agent_call(
     What constrains the agent is the skill, which the service can revise
     at any time — not a schema frozen into a released client.
     """
-    ads_client.note_api_call()
+    ads_call_stats.note_api_call()
     path = payload.path if payload.path.startswith('/') else '/' + payload.path
     if path.startswith(ads_client.RESERVED_PREFIXES):
         raise HTTPException(
@@ -373,25 +383,44 @@ async def agent_call(
                 f'Settings — not something a task may call.'
             ),
         )
+    if ads_uploads.is_upload_tool_path(path):
+        raise HTTPException(
+            status_code=400,
+            detail=ads_uploads.UPLOAD_TOOL_REFUSAL.format(path=path),
+        )
 
     params = dict(payload.params or {})
+    for name in ('marketplace', 'platform'):
+        value = getattr(payload, name)
+        if value is not None:
+            params.setdefault(name, value)
+    body = payload.body
     store = await _store_for_task(db, payload.task_id, payload.store)
     await ads_auth_notice.maybe(db, payload.task_id, store)
-    if store is not None and ads_auth_state.of(store)['state'] in LAPSED:
-        # Its authorization lapsed: its ads go through the browser, and
-        # the agent is told so without a call to the service. A renewal
-        # is a consent made from Settings, which records it here.
+    # Two modules, two rules. The Ads API needs the store's Amazon grant.
+    # The ads workspace needs the service to have opened it, and the store
+    # it is called for.
+    lapsed = store is not None and ads_auth_state.of(store)['state'] in LAPSED
+    acting = await ads_served.acting_store(db)
+    if (
+        store is not None
+        and (lapsed or not store.ads_authorized)
+        and not (acting and _workspace_open_for(path, lapsed=lapsed))
+    ):
+        # No Ads API authorization: its ads go through the browser, told
+        # typed, with a note on the task and no call to the service. A
+        # person may have removed it in Settings while this task ran; a
+        # renewal is a consent made from Settings, which records it here.
+        if not lapsed:
+            await ads_auth_notice.maybe(
+                db, payload.task_id, store, removed=True
+            )
         raise _no_api(store)
-    if store is not None and not store.ads_authorized:
-        # No Ads API authorization at all — a person removed it in
-        # Settings while this task ran (a store never authorized is not
-        # offered the API). Its ads go through the browser, told typed
-        # like a lapse, with the same note on the task — and with no
-        # call to the service: both the removal and a new consent are
-        # recorded here as Settings makes them.
-        await ads_auth_notice.maybe(db, payload.task_id, store, removed=True)
-        raise _no_api(store)
-    if store is not None:
+    # A service that takes the acting store is told who it is and reads
+    # its data itself. One that does not is sent the store's key, as
+    # before.
+    headers = _acting_headers(store, payload.task_id) if acting else {}
+    if store is not None and not acting:
         try:
             params['store_key'] = ads_client.resolve_store_key(
                 store, payload.marketplace
@@ -418,7 +447,7 @@ async def agent_call(
         {
             'path': path,
             'params': params,
-            'body': payload.body,
+            'body': body,
         },
     )
     if scope_barred:
@@ -429,7 +458,8 @@ async def agent_call(
             path,
             method=payload.method,
             params=params or None,
-            json_body=payload.body,
+            json_body=body,
+            headers=headers,
         )
     except ads_client.AdsServiceError as exc:
         ads_path_guard.record(
@@ -455,6 +485,9 @@ async def agent_call(
     ads_path_guard.record(
         payload.task_id, path, ads_path_guard.Outcome.ANSWERED
     )
+    # The service recorded any workspace this call opened against the
+    # task (X-Origin-Task); an open task page re-reads its cards.
+    await ads_run_workspaces.nudge(payload.task_id, payload.method, path)
     if isinstance(result, ads_client.AdsFile):
         # The file write (and its mkdir) is one thread hop.
         return {
@@ -463,6 +496,41 @@ async def agent_call(
             )
         }
     return {'result': result}
+
+
+#: The workspace's own calls: review workspaces and execution plans.
+WORKSPACE_PREFIXES = ('/v1/workspaces', '/v1/plans', '/v1/rules')
+
+#: What a workspace of a never-authorized store reads: the reports that
+#: store uploaded, and the service's help about them.
+UPLOADED_DATA_PREFIXES = (
+    '/v1/uploads',
+    '/facts',
+    '/data',
+    '/suggestions',
+    '/query',
+    '/thresholds',
+    '/notes',
+    '/feedback',
+    '/routes',
+    '/skill',
+)
+
+
+def _workspace_open_for(path: str, *, lapsed: bool) -> bool:
+    """Whether a store without a working grant may call *path*.
+
+    Only with the workspace open on the service. A lapsed store keeps the
+    workspace calls; its data reads stay with the Ads API rule. Uploading
+    goes through its own tool, and the service decides it.
+    """
+    if not ads_workspace_state.available():
+        return False
+    prefixes = WORKSPACE_PREFIXES
+    if not lapsed:
+        prefixes += UPLOADED_DATA_PREFIXES
+    bare = path.split('?', 1)[0]
+    return any(bare == p or bare.startswith(p + '/') for p in prefixes)
 
 
 #: The states in which a store's authorization no longer works.
@@ -502,6 +570,87 @@ def _no_api(store: Store) -> HTTPException:
             ),
         },
     )
+
+
+#: Said when the bound service does not take the store a task acts for,
+#: which a store without an Ads API grant depends on.
+SERVICE_TOO_OLD = (
+    'The ads service this installation is bound to is older than this '
+    'vibe-seller: it does not take the store a task works on '
+    '(X-Acting-Store). Update the ads service, then try again.'
+)
+
+
+def _acting_headers(store: Store | None, task_id: str | None) -> dict[str, str]:
+    """The client's facts for an agent's ads call: the task it comes
+    from and the store that task acts for (the agent sets neither)."""
+    headers = {ORIGIN_TASK_HEADER: str(task_id)} if task_id else {}
+    if store is not None:
+        headers[ACTING_STORE_HEADER] = store.id
+    return headers
+
+
+async def _require_acting_store(db) -> None:
+    """Refuse what only a service that takes the acting store can do,
+    after asking it once more (a store sync)."""
+    if await ads_served.acting_store(db):
+        return
+    try:
+        await ads_stores.refresh(db)
+    except ads_client.AdsServiceError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if not await ads_served.acting_store(db):
+        raise HTTPException(status_code=400, detail=SERVICE_TOO_OLD)
+
+
+#: The headers the service reads the acting store and the calling task
+#: from.
+ACTING_STORE_HEADER = 'X-Acting-Store'
+ORIGIN_TASK_HEADER = 'X-Origin-Task'
+
+
+class UploadIn(BaseModel):
+    #: Absolute paths, in the store's download folder or the task's own.
+    files: list[str]
+    #: What the service asks for (platform, marketplace, dry_run, …),
+    #: forwarded as they are: the service checks them.
+    fields: dict = {}
+    task_id: str | None = None
+
+
+@router.post('/upload')
+async def agent_upload(
+    payload: UploadIn,
+    db=Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> dict:
+    """``vibe_seller_ads_upload``: a store's exported ad reports, sent to
+    the ads service from that store's own task (``app/ads_uploads.py``).
+    """
+    ads_call_stats.note_api_call()
+    store = await _store_for_task(db, payload.task_id, None)
+    if store is None:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Ad reports are uploaded from the store's own task; this "
+                'task has no store.'
+            ),
+        )
+    await _require_acting_store(db)
+    headers = _acting_headers(store, payload.task_id)
+    try:
+        result = await ads_uploads.upload(
+            db,
+            store=store,
+            task_id=str(payload.task_id),
+            files=payload.files,
+            fields=payload.fields,
+            headers=headers,
+        )
+    except ads_uploads.UploadRefused as refused:
+        raise HTTPException(status_code=400, detail=refused.detail)
+    return {'result': result}
 
 
 #: A task id as the scheduler mints it. Anything else is refused before it

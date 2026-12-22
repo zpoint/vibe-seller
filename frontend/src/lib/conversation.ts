@@ -8,6 +8,15 @@ import { parseAdApply } from './adApply'
 import { NOTICE_ROLE, parseNotice } from './notice'
 import { FILES_ROLE, parseTurnFiles } from './turnFiles'
 
+/**
+ * A message was saved to a task by a request this page made outside the
+ * chat box (`detail.taskId`): the open task re-reads its conversation.
+ * A live SSE copy cannot be relied on there — a page that has just
+ * loaded is still fetching the transcript, and that fetch, answered
+ * before the message was saved, replaces whatever arrived meanwhile.
+ */
+export const CONVERSATION_STALE_EVENT = 'vibe:conversation-stale'
+
 export interface RawMessage {
   role: string
   content: string

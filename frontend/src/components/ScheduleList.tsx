@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import type { Schedule, Store } from '../types'
-import { scheduleTitle } from '../lib/systemSchedule'
+import { scheduleStatusKey, scheduleTitle } from '../lib/systemSchedule'
 
 interface ScheduleListProps {
   schedules: Schedule[]
@@ -52,7 +52,7 @@ function ScheduleItem({ schedule, isSelected, onClick, getScheduleBadge, t }: {
           <span className="px-1.5 py-0.5 text-[10px] rounded-full font-medium bg-indigo-100 text-indigo-700">{t('schedules.system')}</span>
         )}
         <span className={`px-1.5 py-0.5 text-[10px] rounded-full font-medium ${schedule.is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
-          {schedule.is_active ? t('schedules.active') : t('schedules.paused')}
+          {t(scheduleStatusKey(schedule))}
         </span>
         <PlanStatusBadge schedule={schedule} t={t} />
         {schedule.pending_questions_count > 0 && (

@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import { loadTaskById, type LoadTaskDeps } from '../handlers/loadTaskById'
+import { CONVERSATION_STALE_EVENT } from '../lib/conversation'
 
 /** The task the route asks for, while it is loading (error null) or
  *  after it failed to load. */
@@ -43,6 +44,19 @@ export function useTaskOpener(setters: SetterDeps) {
   }
 
   const retry = () => { if (taskLoad) open(taskLoad.taskId) }
+
+  // A message saved outside the chat box (the ads 执行 return) re-reads
+  // the open task's conversation (lib/conversation.ts).
+  const openRef = useRef(open)
+  useEffect(() => { openRef.current = open })
+  useEffect(() => {
+    const reread = (e: Event) => {
+      const taskId = (e as CustomEvent<{ taskId?: string }>).detail?.taskId
+      if (taskId && taskId === currentRef.current) void openRef.current(taskId)
+    }
+    window.addEventListener(CONVERSATION_STALE_EVENT, reread)
+    return () => window.removeEventListener(CONVERSATION_STALE_EVENT, reread)
+  }, [])
 
   return { taskLoad, open, retire, retry }
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { advanceAuthGeneration, AUTH_EXPIRED_EVENT } from '../api'
 import { registerUserHash, unregisterUserHash } from '../lib/telemetry'
+import i18n, { reportUserLanguage } from '../i18n'
 import type {
   AgentMessage, AuthUser, ConversationItem, EmailAccount, Profile,
   Schedule, Store, StagedAttachment, Task, TodoItem, WsStructured,
@@ -157,6 +158,7 @@ export function useSessionBoundary(d: SessionBoundaryDeps) {
     void registerUserHash(u.id)
     if (u.default_profile_id) s.selectedProfileId(u.default_profile_id)
     s.debugMode(u.debug_mode ?? false)
+    reportUserLanguage(i18n.language)
   }
   const handleLogin = async () => {
     // Synchronous guard closes Enter + click before React can rerender.

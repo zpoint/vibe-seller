@@ -219,3 +219,44 @@ AD_TOOLS = [
         'inputSchema': {'type': 'object', 'properties': {}},
     },
 ]
+
+#: The ads service's own tools: the pass-through every call takes, and
+#: the upload of a store's exported reports. Each is one sentence here;
+#: how and when to use them is the service's skill (``amazon-ads-api``),
+#: and the service explains every refusal.
+ADS_SERVICE_TOOLS = [
+    {
+        'name': 'vibe_seller_ads_call',
+        **_ALWAYS_LOADED,
+        'description': (
+            "Call the ads service for a store's advertising: read its figures, open a review workspace, run an approved plan, or change ads where the store allows it. The served ads skill documents its paths."
+        ),
+        'inputSchema': {
+            'type': 'object',
+            'properties': {
+                'path': {'type': 'string'},
+                'method': {'type': 'string'},
+                'params': {'type': 'object'},
+                'body': {'type': 'object'},
+                'store': {'type': 'string'},
+                'marketplace': {'type': 'string'},
+                'platform': {'type': 'string'},
+            },
+            'required': ['path'],
+        },
+    },
+    {
+        'name': 'vibe_seller_ads_upload',
+        'description': (
+            "Upload this store's ad report files (exported or built from a connected tool) to the ads service, for a store whose figures the service does not sync itself. The served ads skill says which files."
+        ),
+        'inputSchema': {
+            'type': 'object',
+            'properties': {
+                'files': {'type': 'array', 'items': {'type': 'string'}},
+                'fields': {'type': 'object'},
+            },
+            'required': ['files'],
+        },
+    },
+]

@@ -43,6 +43,11 @@ class User(Base):
     web_access_poll_answer: Mapped[str | None] = mapped_column(
         Text, nullable=True
     )
+    # The UI language tag this user last used, as their page reported
+    # it (app/user_language.py). Text a service writes for this person —
+    # the ads service's — is asked for in it. NULL until their page
+    # first reports it.
+    ui_language: Mapped[str | None] = mapped_column(String(35), nullable=True)
     created_at: Mapped[str] = mapped_column(
         String, default=lambda: datetime.now(UTC).isoformat()
     )

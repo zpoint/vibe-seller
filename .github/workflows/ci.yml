@@ -419,6 +419,7 @@ jobs:
               tests/e2e/test_basic_flow.py
               tests/e2e/test_onboarding_guide.py
               tests/e2e/test_wait_gate_mock.py
+              tests/e2e/test_ads_workspace_flow_mock.py
           # Four platform servers in turn (one per stand-in), about
           # 4.5 min: a shard of its own so the 8-minute step guard is
           # not spent beside another worker's files.

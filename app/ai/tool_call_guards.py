@@ -38,6 +38,7 @@ from app.models.ziniao_account import ZiniaoAccount
 # before writing a plan, and overran its window doing so.
 _EXECUTION_ONLY = frozenset({
     'mcp__vibe-seller__vibe_seller_ads_call',
+    'mcp__vibe-seller__vibe_seller_ads_upload',
     'mcp__vibe-seller__vibe_seller_declare_ad_task',
     # Same shape: declaring a report run commits this task to a month of
     # files, which is a thing the plan decides to DO, not a thing planning
@@ -69,6 +70,7 @@ def planning_deny(session, tool_name: str) -> str | None:
 # server resolves whatever store the call names for a storeless task.
 _STORELESS_ADS_TOOLS = frozenset({
     'mcp__vibe-seller__vibe_seller_ads_call',
+    'mcp__vibe-seller__vibe_seller_ads_upload',
     'mcp__vibe-seller__vibe_seller_declare_ad_task',
 })
 

@@ -923,6 +923,12 @@
       "createdFrom": "Created from task",
       "sourceGone": "The task it was created from was deleted",
       "createdHere": "Schedules"
+    },
+    "systemAdsWorkspace": {
+      "title": "Ads workspace schedule",
+      "description": "With the ads workspace on, Vibe Seller checks every 10 minutes for changes you newly approved in the ads workspace and, when some need applying, starts a task in that store to apply them.",
+      "disabled": "Disabled",
+      "lastChecked": "Last checked: {{time}}"
     }
   },
   "waiting": {
@@ -1636,5 +1642,13 @@
     "countdown": "Sending in {{seconds}}s. You can still change your answer.",
     "thanks": "Thanks, this helps us decide.",
     "error": "Couldn't send your answer. Pick again to retry."
+  },
+  "adsRun": {
+    "open": "Open list",
+    "opening": "Opening…",
+    "startedBy": "Started by the ads workspace",
+    "expires": "Open until {{date}}",
+    "waitingForAgent": "Your approved changes are saved with the ads service. This task didn't open that list, so ask the store's own task to apply them.",
+    "executeFailed": "Couldn't pass your go-ahead to the agent. Tell it in the task to apply the approved changes."
   }
 }

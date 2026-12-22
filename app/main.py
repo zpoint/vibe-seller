@@ -85,6 +85,9 @@ from app.routers.tasks_ad_declaration import (
     router as tasks_ad_declaration_router,
 )
 from app.routers.tasks_ad_tables import router as tasks_ad_tables_router
+from app.routers.tasks_ads_workspaces import (
+    router as tasks_ads_workspaces_router,
+)
 from app.routers.tasks_attention import router as tasks_attention_router
 from app.routers.tasks_conversation import router as tasks_conversation_router
 from app.routers.tasks_files import router as tasks_files_router
@@ -515,6 +518,7 @@ app.include_router(tasks_router)
 app.include_router(tasks_conversation_router)
 app.include_router(tasks_ad_declaration_router)
 app.include_router(tasks_ad_tables_router)
+app.include_router(tasks_ads_workspaces_router)
 app.include_router(tasks_files_router)
 app.include_router(tasks_report_declaration_router)
 app.include_router(tasks_schedule_state_router)

@@ -100,10 +100,27 @@ reportLocale(i18n.language);
 
 export default i18n;
 
+/**
+ * Tell the server which language this signed-in person's page is in, so
+ * text another service writes for them (the ads service's plan tasks,
+ * store notes and workspace page) comes in it. On sign-in and on every
+ * switch; silent on failure (a signed-out page is answered 401).
+ */
+export const reportUserLanguage = (lang: string): void => {
+  if (typeof fetch === 'undefined') return;
+  fetch('/api/auth/me/language', {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ language: lang }),
+  }).catch(() => {});
+};
+
 // Helper function to save language preference
 export const saveLanguagePreference = (lang: string): void => {
   if (typeof window !== 'undefined') {
     localStorage.setItem('vibe-seller-language', lang);
   }
   reportLocale(lang);
+  reportUserLanguage(lang);
 };

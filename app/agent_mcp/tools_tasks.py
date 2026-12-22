@@ -10,7 +10,7 @@ import asyncio
 import time
 from typing import Any
 
-from app import database
+from app import ads_client, ads_run_workspaces, database
 from app.agent_mcp.answers import UnknownQuestionKey, map_answers
 from app.agent_mcp.capabilities import Capabilities
 from app.agent_mcp.lifecycle import schedule_fired
@@ -203,6 +203,14 @@ async def get_task(ctx: McpContext, args: dict) -> dict:
     # files exist before deciding to fetch them (half of task-creating
     # runs never did — the answer never pointed at the output).
     files_count = await asyncio.to_thread(task_files_count, task.id)
+    # The ads run workspaces the task's agent opened: the same served
+    # cards the task page shows. The person opens one from that page
+    # (the link is one-time and minted on their click, so none is
+    # handed out here).
+    try:
+        ads_workspaces = await ads_run_workspaces.cards_for(ctx.db, task.id)
+    except ads_client.AdsServiceError:
+        ads_workspaces = []
     return {
         **guidance,
         'id': task.id,
@@ -217,6 +225,7 @@ async def get_task(ctx: McpContext, args: dict) -> dict:
         'error': task.error,
         'error_category': task.error_category,
         'files_count': files_count,
+        'ads_workspaces': ads_workspaces,
         'pending_question': (
             {
                 'request_id': pending.get('request_id'),

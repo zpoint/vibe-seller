@@ -1,4 +1,5 @@
 from app.models.ad_declaration import AdTaskDeclaration
+from app.models.ads_run import AdsPlanLaunch
 from app.models.api_token import ApiToken
 from app.models.app_settings import AppSettings
 from app.models.browser_session import BrowserSession
@@ -50,4 +51,5 @@ _all_models = [
     ChatWatch,
     ChatSession,
     ChatLanguage,
+    AdsPlanLaunch,
 ]

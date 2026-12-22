@@ -14,6 +14,7 @@ from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from sqlalchemy import select
 
+from app.ads_plan_tasks import run_schedule_fire
 from app.ai.ai_readiness import register_ai_setup_check
 from app.ai.profiles import resolve_schedule_profile
 from app.browser.idle_sweep import sweep_idle_browsers
@@ -526,11 +527,8 @@ def add_schedule_job(
 ) -> None:
     """Add an APScheduler job for a Schedule record.
 
-    ``phase_mode`` is only consulted when ``store_id is None``. Values:
-    - ``'fanout'`` / ``'two_phase'``: route to ``run_fanout_job``
-      (two_phase handled inside the fanout runner).
-    - ``'single'``: route to ``run_single_job`` — one no-store task
-      per tick, no fan-out.
+    ``phase_mode`` is only consulted when ``store_id is None``; see
+    :func:`all_stores_runner`.
 
     ``created_at`` (the schedule's ISO creation timestamp) anchors
     interval triggers so their fire grid survives restarts — always
@@ -559,12 +557,8 @@ def add_schedule_job(
     job_id = f'schedule_{schedule_id}'
 
     if store_id is None:
-        if phase_mode == PhaseMode.SINGLE:
-            runner = run_single_job
-        else:
-            runner = run_fanout_job
         scheduler.add_job(
-            unattributed(runner),
+            unattributed(all_stores_runner(phase_mode)),
             trigger=trigger,
             id=job_id,
             name=task_title,
@@ -605,6 +599,18 @@ def add_schedule_job(
         interval_value,
         schedule_time,
     )
+
+
+def all_stores_runner(phase_mode: str | None):
+    """What one fire of a no-store schedule runs, by its ``phase_mode``:
+    one no-store task (``single``), one task per store (``fanout`` /
+    ``two_phase``), or the ads plans check (``ads_plans``, which may
+    start no task)."""
+    if phase_mode == PhaseMode.SINGLE:
+        return run_single_job
+    if phase_mode == PhaseMode.ADS_PLANS:
+        return run_schedule_fire
+    return run_fanout_job
 
 
 def add_schedule_job_for(sched: Schedule) -> None:

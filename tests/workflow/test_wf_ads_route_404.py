@@ -11,7 +11,7 @@ import json
 
 import pytest
 
-from app import ads_client, ads_path_guard, ads_skill
+from app import ads_client, ads_path_guard, ads_served, ads_skill
 from app.config import VIBE_SELLER_DIR
 
 pytestmark = pytest.mark.workflow
@@ -71,9 +71,13 @@ def service(monkeypatch):
 
 @pytest.fixture
 async def authorized_store(async_db_session, test_store):
-    """A store the service knows, so the call gets that far."""
+    """A store the service knows, so the call gets that far: a service
+    that names the store a task acts for (``acting_store``)."""
     test_store.ads_store_keys = json.dumps({'SA': 'sk_sa'})
     test_store.ads_authorized = True
+    await ads_served.record_installation(
+        async_db_session, {'acting_store': True}
+    )
     await async_db_session.commit()
     return test_store
 

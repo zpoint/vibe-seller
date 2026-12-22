@@ -487,6 +487,8 @@ export interface Schedule {
   child_task_count: number
   last_run_status: string | null
   is_system?: boolean
+  /** When a fire last ran its check (the ads plans schedule). */
+  last_checked_at?: string | null
   plan_status: SchedulePlanStatus
   plan_version: number
   plan_error: string | null

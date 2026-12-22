@@ -6,7 +6,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import telemetry
+from app import telemetry, user_language
 from app.api_tokens import create_token_row
 from app.auth import (
     COOKIE_NAME,
@@ -136,6 +136,23 @@ async def toggle_debug_mode(
         {'key': 'debug_mode', 'to_value': debug_mode},
     )
     return {'ok': True, 'debug_mode': debug_mode}
+
+
+@router.patch('/me/language')
+async def set_language(
+    body: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Record the UI language tag this user's page is in, as sent."""
+    lang = user_language.clean(body.get('language'))
+    if lang is None:
+        raise HTTPException(status_code=400, detail='language is required')
+    if current_user.ui_language != lang:
+        current_user.ui_language = lang
+        db.add(current_user)
+        await db.commit()
+    return {'ok': True, 'language': lang}
 
 
 @router.patch('/me/password')

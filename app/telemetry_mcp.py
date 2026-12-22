@@ -23,7 +23,7 @@ FLUSH_INTERVAL_S = 3600
 _FLUSH_INTERVAL_ENV = 'VIBE_MCP_USAGE_FLUSH_S'
 
 # Wall-clock timestamps of tool calls in the last 24h — the same
-# shape as ``app.ads_client.api_calls_last_24h`` (process-local; a
+# shape as ``app.ads_call_stats.api_calls_last_24h`` (process-local; a
 # restart starts the window over).
 _CALL_TIMES: list[float] = []
 

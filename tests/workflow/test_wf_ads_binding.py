@@ -15,7 +15,7 @@ import uuid
 import pytest
 from sqlalchemy import select
 
-from app import ads_client, ads_path_guard, ads_skill, telemetry
+from app import ads_client, ads_path_guard, ads_served, ads_skill, telemetry
 from app.models.store import Store
 from app.routers import ads as ads_router
 
@@ -41,6 +41,16 @@ def skill_home(tmp_path, monkeypatch):
     root = tmp_path / 'skills' / ads_skill.SKILL_NAME
     monkeypatch.setattr(ads_skill, 'skill_dir', lambda: root)
     return root
+
+
+@pytest.fixture
+async def current_service(async_db_session):
+    """The bound service names the store a task acts for (it said
+    ``acting_store: true`` on its store answer), so a call gets sent."""
+    await ads_served.record_installation(
+        async_db_session, {'acting_store': True}
+    )
+    await async_db_session.commit()
 
 
 @pytest.fixture
@@ -484,15 +494,18 @@ class TestAgentCall:
             )
             assert response.status_code == 403, path
 
-    async def test_the_store_key_is_injected_not_supplied(
+    async def test_the_store_is_named_by_its_id_never_a_key(
         self,
         authenticated_client,
         async_db_session,
         test_store,
         test_task,
+        current_service,
         monkeypatch,
     ):
-        """The agent names a store; it never learns the service's ids."""
+        """The agent names a store; it never learns the service's ids.
+        The client names the store by its own id; the service reads its
+        data (which key, which marketplace) itself."""
         test_store.ads_store_keys = json.dumps({'SA': 'sk_sa'})
         test_store.ads_authorized = True
         await async_db_session.commit()
@@ -502,7 +515,11 @@ class TestAgentCall:
         async def fake_call(
             _session, path, *, method='GET', params=None, json_body=None, **kw
         ):
-            seen.update({'path': path, 'params': params})
+            seen.update({
+                'path': path,
+                'params': params,
+                'headers': kw.get('headers'),
+            })
             return {'rows': []}
 
         monkeypatch.setattr(ads_client, 'call', fake_call)
@@ -512,11 +529,22 @@ class TestAgentCall:
             json={
                 'path': '/facts/rollup',
                 'store': test_store.name,
+                'marketplace': 'SA',
+                'params': {'store_key': 'sk_guessed'},
                 'task_id': test_task.id,
             },
         )
         assert response.status_code == 200
-        assert seen['params']['store_key'] == 'sk_sa'
+        assert seen['headers'] == {
+            'X-Acting-Store': test_store.id,
+            'X-Origin-Task': test_task.id,
+        }
+        # What the agent sent goes as it is: the service checks a key
+        # against the store it acts for.
+        assert seen['params'] == {
+            'store_key': 'sk_guessed',
+            'marketplace': 'SA',
+        }
 
     async def test_an_unauthorized_store_says_where_to_fix_it(
         self, authenticated_client, test_store, test_task, bound
@@ -536,30 +564,6 @@ class TestAgentCall:
         assert detail['state'] == 'not_authorized'
         assert 'Settings' in detail['message']
 
-    async def test_two_marketplaces_without_a_name_is_refused(
-        self,
-        authenticated_client,
-        async_db_session,
-        test_store,
-        test_task,
-        bound,
-    ):
-        test_store.ads_store_keys = json.dumps({'SA': 'sk_sa', 'AE': 'sk_ae'})
-        test_store.ads_authorized = True
-        await async_db_session.commit()
-
-        response = await authenticated_client.post(
-            '/api/ads/call',
-            json={
-                'path': '/facts/rollup',
-                'store': test_store.name,
-                'task_id': test_task.id,
-            },
-        )
-        assert response.status_code == 400
-        detail = response.json()['detail']
-        assert 'SA' in detail and 'AE' in detail
-
 
 class TestGuessedPaths:
     """A task searches the service by its skill, not by guessing.
@@ -568,7 +572,9 @@ class TestGuessedPaths:
     forty invented ones for fields the service does not carry."""
 
     @pytest.fixture
-    async def service(self, monkeypatch, async_db_session, test_store):
+    async def service(
+        self, monkeypatch, async_db_session, test_store, current_service
+    ):
         test_store.ads_store_keys = json.dumps({'SA': 'sk_sa'})
         test_store.ads_authorized = True
         await async_db_session.commit()
@@ -641,6 +647,7 @@ class TestFileAnswers:
     async def test_saved_into_the_tasks_folder_not_the_reply(
         self,
         authenticated_client,
+        current_service,
         file_answer,
         test_task,
         test_store,
@@ -680,7 +687,7 @@ class TestATaskReachesOnlyItsOwnStore:
         seen: list[dict] = []
 
         async def fake_call(_session, path, *, params=None, **kw):
-            seen.append(params or {})
+            seen.append(kw.get('headers') or {})
             return {'rows': []}
 
         monkeypatch.setattr(ads_client, 'call', fake_call)
@@ -719,14 +726,14 @@ class TestATaskReachesOnlyItsOwnStore:
         assert recorded == [], 'nothing may reach the service'
 
     async def test_naming_no_store_means_its_own(
-        self, authenticated_client, two_stores, recorded
+        self, authenticated_client, two_stores, recorded, current_service
     ):
         task, _ = two_stores
         response = await authenticated_client.post(
             '/api/ads/call', json={'path': '/facts/rollup', 'task_id': task.id}
         )
         assert response.status_code == 200
-        assert recorded[0]['store_key'] == 'sk_a'
+        assert recorded[0]['X-Acting-Store'] == task.store_id
 
     async def test_a_call_from_no_task_is_refused(
         self, authenticated_client, two_stores, recorded

@@ -33,7 +33,7 @@ import shutil
 import tempfile
 import time
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from app import ads_client
 from app.database import async_session
@@ -233,8 +233,14 @@ async def refresh_if_bound() -> dict | None:
 
 
 async def _any_store_authorized(db) -> bool:
+    """Whether any store is authorized, or is served a skill by the
+    service (a store whose own agent uploads its reports)."""
     found = await db.execute(
-        select(Store.id).where(Store.ads_authorized.is_(True)).limit(1)
+        select(Store.id)
+        .where(
+            or_(Store.ads_authorized.is_(True), Store.ads_skills.is_not(None))
+        )
+        .limit(1)
     )
     return found.first() is not None
 

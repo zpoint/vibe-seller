@@ -101,6 +101,7 @@ class ScheduleResponse(BaseModel):
     timezone: str
     is_active: bool
     is_system: bool = False
+    last_checked_at: str | None = None
     phase_mode: str = 'fanout'
     staleness_check: str | None = None
     finalize_description: str | None = None

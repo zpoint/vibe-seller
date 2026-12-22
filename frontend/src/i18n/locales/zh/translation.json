@@ -924,6 +924,12 @@
       "createdFrom": "由任务创建",
       "sourceGone": "创建它的任务已删除",
       "createdHere": "定时任务"
+    },
+    "systemAdsWorkspace": {
+      "title": "广告工作台定时任务",
+      "description": "开通广告工作台后，Vibe Seller 每 10 分钟查看一次你在广告工作台里新批准的调整，有要执行的，就自动在对应店铺开一个任务去执行。",
+      "disabled": "已禁用",
+      "lastChecked": "上次检查：{{time}}"
     }
   },
   "waiting": {
@@ -1636,5 +1642,13 @@
     "countdown": "{{seconds}} 秒后自动提交，还可以改选。",
     "thanks": "收到，感谢你的反馈！",
     "error": "提交失败，重新选择即可重试。"
+  },
+  "adsRun": {
+    "open": "打开清单",
+    "opening": "正在打开…",
+    "startedBy": "由广告工作台开启",
+    "expires": "{{date}} 前有效",
+    "waitingForAgent": "已同意的调整已保存在广告服务里。这份清单不是这个任务打开的，请到该店铺自己的任务里让它执行。",
+    "executeFailed": "没能把你的执行指令交给 agent。请在任务里让它执行已同意的调整。"
   }
 }
