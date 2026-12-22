@@ -19,16 +19,24 @@ import type { BrowserVendor } from '../types'
  *  add a saved login it does not have — and the help link goes to the
  *  vendor's own errors page when its spec declares one. Non-vendor
  *  stores (plain browsers, no store) keep the shared category text and
- *  link exactly as before. */
+ *  link exactly as before.
+ *
+ *  A failed store-browser start (app/browser/start_failure.py) gets the
+ *  same card for every backend: the shared sentence for its category
+ *  names the store and the client ({{store}} / {{vendor}}), says what a
+ *  person does, and quotes the client's own words ({{detail}}) when it
+ *  gave no finer reason. */
 export function TaskErrorNote({
   error,
   category,
   vendor,
+  storeName,
   onOpenSettings,
 }: {
   error: string
   category?: string | null
   vendor?: BrowserVendor | null
+  storeName?: string | null
   onOpenSettings?: (tab: SettingsTab, anchor?: string) => void
 }) {
   const { t, i18n } = useTranslation()
@@ -57,7 +65,18 @@ export function TaskErrorNote({
         'task',
       )
     : ''
-  const sentence = vendorSentence || (category ? t(`tasks.error_${category}`, text) : text)
+  const vendorName = vendor
+    ? (zh ? vendor.display_name_zh : vendor.display_name_en)
+    : t('tasks.browserClient')
+  const sentence = vendorSentence || (category
+    ? t(`tasks.error_${category}`, {
+        defaultValue: text,
+        vendor: vendorName,
+        store: storeName ?? '',
+        // The error text without its stable [CODE] prefix.
+        detail: error.replace(/^\[[A-Z_]+\]\s*/, ''),
+      })
+    : text)
   // The vendor's own errors page goes with the vendor's own sentence —
   // a vendor store's billing failure keeps the billing doc link.
   const vendorDocs = vendorSentence ? speakingVendor?.docs.errors : undefined

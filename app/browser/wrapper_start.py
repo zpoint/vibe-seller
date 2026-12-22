@@ -5,18 +5,21 @@ C2's half of the generated wrapper script, split out of
 ceiling) and kept in its own module so the C1 lane's probe edits and
 this failure-reporting contract cannot collide in one file.
 
-The start API answers a taxonomy failure with HTTP 500 +
+The start API answers EVERY failure with a typed body
 ``{"detail": {"code", "message", "hint"}}``. The agent must never see
 a bare "HTTP 500" — that is what made a task agent treat the failure
-as a puzzle and SSH into a production machine (incident 97db66d2):
+as a puzzle and SSH into a production machine (incident 97db66d2),
+and what made another sleep-retry, swap browser sessions and run
+diagnostics around a Ziniao account waiting for 2FA:
 
-- TERMINAL codes print the typed line (code + hint + "report this to
-  the user and stop") and exit 1;
-- TRANSIENT codes (CLIENT_NOT_RUNNING / CDP_UNREACHABLE) get exactly
-  ONE retry, then the same typed line;
-- a body with NO code (a backend outside the inject taxonomy, e.g.
-  Ziniao) prints exactly the pre-C2 output — Ziniao is not
-  reclassified;
+- busy (503) is re-POSTed a bounded number of times, and a TRANSIENT
+  code (CLIENT_NOT_RUNNING / CDP_UNREACHABLE) gets exactly ONE retry
+  — the browser layer's in-layer recovery;
+- the wrapper marks its LAST attempt (``X-Vibe-Start-Final: 1``): a
+  failure there, like any non-transient failure, ends the task
+  server-side before this call returns;
+- every failure prints the typed line (code + hint + "report this to
+  the user and stop") and exits 1;
 - the start POST names the task it serves (``X-Vibe-Task``) so the
   server can end that task (the header only ever SELECTS this
   store's own live run — see ``app/browser/start_failure.py``).
@@ -41,13 +44,9 @@ START_FAILURE_FN = textwrap.dedent("""\
     # $_start_http, the response body in $_start_resp and the
     # already-extracted taxonomy code in $_vs_code.
     _vs_start_failed() {
-      if [ -z "${_vs_code:-}" ]; then
-        # No typed code (a backend outside the inject taxonomy,
-        # e.g. Ziniao): exactly the pre-C2 output.
-        echo "ERROR: browser start API failed (HTTP ${_start_http:-unavailable})" >&2
-        printf '%s\\n' "$_start_resp" | head -5 >&2
-        exit 1
-      fi
+      # The server types every failure; a body without a code means
+      # it never answered (curl gave up, HTTP 000).
+      _vs_code=${_vs_code:-BROWSER_START_FAILED}
       echo "ERROR: [$_vs_code] The store browser could not be started." >&2
       _vs_hint=$(printf '%s' "$_start_resp" \\
         | sed -n 's/.*"hint"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p' \\
@@ -112,16 +111,24 @@ def auto_start_block(
               _try=0
               _vs_transient=0
               while :; do
+                # The LAST attempt: the third, or the one after the
+                # single transient retry. A failure on it ends the task
+                # server-side (busy and transient included).
+                _vs_final=0
+                if [ "$_try" -ge 2 ] || [ "$_vs_transient" -ge 1 ]; then
+                  _vs_final=1
+                fi
                 _start_resp=$(curl -s -w '\\n%{{http_code}}' \\
                   -X POST \\{auth_header}
                   -H "Content-Type: application/json" \\
                   -H "X-Vibe-Task: ${{VIBE_TASK_ID:-}}" \\
+                  -H "X-Vibe-Start-Final: $_vs_final" \\
                   --max-time 90 \\
                   "http://{LOCALHOST}:{port}/api/stores/{store_id or 'UNKNOWN'}/browser/start" \\
                   2>/dev/null) || true
                 _start_http=${{_start_resp##*$'\\n'}}
                 _try=$((_try + 1))
-                if [ "$_start_http" = "503" ] && [ "$_try" -lt 3 ]; then
+                if [ "$_start_http" = "503" ] && [ "$_vs_final" = 0 ]; then
                   echo "browser start busy (try $_try/3): $(printf '%s' "$_start_resp" | head -1 | head -c 300)" >&2
                   sleep 5
                   continue
@@ -139,7 +146,7 @@ def auto_start_block(
                   | head -1)
                 case "$_vs_code" in
                   CLIENT_NOT_RUNNING|CDP_UNREACHABLE)
-                    if [ "$_vs_transient" -lt 1 ]; then
+                    if [ "$_vs_final" = 0 ]; then
                       _vs_transient=$((_vs_transient + 1))
                       echo "browser start transient error [$_vs_code]; retrying once" >&2
                       sleep {START_TRANSIENT_RETRY_SLEEP_S}

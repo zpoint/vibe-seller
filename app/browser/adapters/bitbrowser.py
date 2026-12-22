@@ -150,23 +150,6 @@ _UNSUPPORTED_KERNEL_HINT = (
 )
 
 
-_WRONG_CREDENTIALS_HINT = '比特浏览器账号或密码不对，请在设置里重新填写'
-_VERIFICATION_HINT = (
-    '需要在比特浏览器里完成登录验证（短信/邮箱/二次验证），完成后重试'
-)
-_AUTO_LOGIN_FAILED_PREFIX = (
-    '自动登录没有成功，请手动打开比特浏览器登录一次，然后重试任务'
-)
-
-
-def _form_failure_hint(code: str) -> str:
-    if code == 'WRONGCREDS':
-        return _WRONG_CREDENTIALS_HINT
-    if code == 'VERIFY':
-        return _VERIFICATION_HINT
-    return f'{_AUTO_LOGIN_FAILED_PREFIX}（{code}）'
-
-
 # The cloud-served "unknown id" message (observed live on /browser/open
 # and /browser/detail with an unknown id, HTTP 200). The English
 # wording is cloud-side and was not obtainable — unmatched open errors
@@ -243,7 +226,8 @@ class BitBrowserClient(LocalApiClient):
            success:true;
         4. failures (wrong credentials, a verification step, selectors
            missing, the inspector unavailable) → LOGIN_REQUIRED with a
-           plain hint; the inspector lock is always released.
+           plain hint (a verification step: NEEDS_HUMAN_LOGIN); the
+           inspector lock is always released.
         """
         if await self.is_logged_in():
             self._login_state.record_signed_in()
@@ -257,10 +241,10 @@ class BitBrowserClient(LocalApiClient):
             raise LoginRequired(_NO_CREDENTIALS_HINT)
         result = await self._drive_login_form()
         if result != 'SUBMITTED':
-            raise LoginRequired(_form_failure_hint(result))
+            raise login.form_failure(result)
         if not await login.poll_until_signed_in(self.api_call):
             classification = await self._classify_login_failure()
-            raise LoginRequired(_form_failure_hint(classification))
+            raise login.form_failure(classification)
         # Only a login that SIGNED IN arms the ping-pong guard: a
         # wrong password must not — the next task within 15 min would
         # read the kick hint (「另一台电脑」) for what is a bad password.

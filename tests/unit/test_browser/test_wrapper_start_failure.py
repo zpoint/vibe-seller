@@ -7,9 +7,11 @@ layer the agent actually reads:
 - a TERMINAL code prints the typed line (code + hint + "report this
   to the user") and exits 1 — never a bare ``HTTP 500``;
 - a TRANSIENT code is retried exactly ONCE, then reported typed;
-- a body with NO code (a backend outside the inject taxonomy, e.g.
-  Ziniao) prints exactly the pre-C2 output — Ziniao is not
-  reclassified;
+- busy (503) is re-POSTed, at most three attempts in all;
+- the LAST attempt carries ``X-Vibe-Start-Final: 1`` (the server ends
+  the task on a failure there, busy and transient included);
+- even a body with NO code (the server never answered) prints a typed
+  line — the agent never reads a bare ``HTTP 500``;
 - the start POST names the task it serves (``X-Vibe-Task``) so the
   server can end that task.
 """
@@ -201,6 +203,8 @@ class TestTerminalStartFailure:
             'API_NOT_ENABLED',
             'ACCOUNT_MISMATCH',
             'LOGIN_REQUIRED',
+            'NEEDS_HUMAN_LOGIN',
+            'BROWSER_START_FAILED',
         ],
     )
     def test_every_terminal_code_prints_typed(self, tmp_path, code):
@@ -226,9 +230,9 @@ class TestTransientStartFailure:
         assert 'retrying once' in result.stderr
         assert 'ERROR: [CLIENT_NOT_RUNNING]' in result.stderr
         assert 'Start the client.' in result.stderr
-        # D-C2-3: even the second transient failure — which does NOT
-        # fail the task server-side — tells the agent to report to the
-        # user rather than investigate.
+        # The second transient failure is the final attempt: the
+        # server ends the task, and the line tells the agent to report
+        # rather than investigate.
         assert 'Report this' in result.stderr
 
     def test_transient_then_success_reaches_browser_use(self, tmp_path):
@@ -244,26 +248,63 @@ class TestTransientStartFailure:
         assert len(_start_calls(Path(env['CURL_LOG']))) == 2
 
 
-class TestUntypedFailureIsUnchanged:
-    """No taxonomy code in the body → exactly the pre-C2 output.
+class TestFinalAttemptHeader:
+    def test_first_attempt_is_not_final_retry_is(self, tmp_path):
+        wrapper, env = _generate(
+            tmp_path,
+            [
+                _typed_500('CLIENT_NOT_RUNNING'),
+                _typed_500('CLIENT_NOT_RUNNING'),
+            ],
+        )
+        _run(wrapper, env)
+        calls = _start_calls(Path(env['CURL_LOG']))
+        assert len(calls) == 2
+        assert 'X-Vibe-Start-Final: 0' in calls[0]
+        assert 'X-Vibe-Start-Final: 1' in calls[1]
 
-    Ziniao (and any backend outside the inject engine) must not be
-    reclassified by the wrapper.
-    """
+    def test_busy_is_retried_and_the_third_attempt_is_final(self, tmp_path):
+        busy = 'Ziniao is starting\n503'
+        wrapper, env = _generate(tmp_path, [busy, busy, busy])
+        result = _run(wrapper, env)
+        assert result.returncode == 1
+        calls = _start_calls(Path(env['CURL_LOG']))
+        assert len(calls) == 3
+        assert ['X-Vibe-Start-Final: 1' in c for c in calls] == [
+            False,
+            False,
+            True,
+        ]
+        assert 'ERROR: [' in result.stderr
+        assert 'HTTP 503' not in result.stderr
 
-    def test_plain_body_prints_the_old_error(self, tmp_path):
+    def test_terminal_code_is_one_attempt(self, tmp_path):
+        wrapper, env = _generate(tmp_path, [_typed_500('NEEDS_HUMAN_LOGIN')])
+        result = _run(wrapper, env)
+        assert result.returncode == 1
+        assert len(_start_calls(Path(env['CURL_LOG']))) == 1
+        assert 'ERROR: [NEEDS_HUMAN_LOGIN]' in result.stderr
+
+
+class TestNoCodeBodyIsStillTyped:
+    """A body without a code (the server never typed it — a refused or
+    timed-out call) still prints a typed line and the stop
+    instruction: the agent never reads a bare ``HTTP 500``."""
+
+    def test_plain_body_prints_a_typed_line(self, tmp_path):
         wrapper, env = _generate(
             tmp_path, ['Ziniao could not be launched\n500']
         )
         result = _run(wrapper, env)
         assert result.returncode == 1
-        assert 'ERROR: browser start API failed (HTTP 500)' in result.stderr
+        assert 'ERROR: [BROWSER_START_FAILED]' in result.stderr
         assert 'Ziniao could not be launched' in result.stderr
-        # No typed line, no report instruction.
-        assert 'Report this' not in result.stderr
+        assert 'HTTP 500' not in result.stderr
+        assert 'Report this' in result.stderr
 
-    def test_refused_connection_prints_the_old_error(self, tmp_path):
+    def test_refused_connection_prints_a_typed_line(self, tmp_path):
         wrapper, env = _generate(tmp_path, [''])
         result = _run(wrapper, env)
         assert result.returncode == 1
-        assert 'browser start API failed (HTTP unavailable)' in (result.stderr)
+        assert 'ERROR: [BROWSER_START_FAILED]' in result.stderr
+        assert 'Report this' in result.stderr

@@ -114,6 +114,24 @@ Chrome 店铺本身就是普通 Chrome，没有这些限制，只用一个浏览
 
 </details>
 
+<details markdown="1" id="error-needs-human-login"><summary><b>「账号需要二次验证/重新登录」</b></summary>
+
+客户端（比如紫鸟）要求这个账号先做一次人工验证（短信、邮箱、验证器或新设备确认），AI 和保存的密码都过不了这一步。在运行 Vibe Seller 的电脑上打开客户端，登录并完成验证，然后在任务页点「重试」，或在下方回复让 AI 接着做。
+
+</details>
+
+<details markdown="1" id="error-browser-start-failed"><summary><b>「店铺浏览器没能启动」</b></summary>
+
+客户端拒绝打开这个店铺，横幅里附了客户端的原话。按原话在客户端里处理（常见：没开 WebDriver 权限、店铺被停用），再点「重试」；如果反复出现，重启一次客户端。
+
+</details>
+
+<details markdown="1" id="error-browser-busy"><summary><b>「店铺浏览器一直被占用」</b></summary>
+
+另一个任务正在启动浏览器，或者客户端还没启动完，等了一轮还是没轮到。过一分钟点「重试」；如果反复出现，重启一次客户端。
+
+</details>
+
 ## 各浏览器配置指南
 
 - [Chrome：配置指南](chrome.md) —— 内置浏览器，无需安装；新建店铺、第一次登录、档案位置、常见问题。

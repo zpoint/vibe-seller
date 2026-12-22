@@ -18,6 +18,7 @@ import aiohttp
 from app.browser.base import BrowserBackend, BrowserSessionInfo
 from app.browser.cdp_mux_proxy import CDPMuxProxy
 from app.browser.downloads import KEEP_SINCE_KEY, prepare_download_dir
+from app.browser.inject.errors import NeedsHumanLogin
 from app.browser.vendors import (
     CARDINALITY_MULTI,
     CLIENT_LAUNCH_MODE,
@@ -37,6 +38,31 @@ from app.browser.ziniao_utils import (
 from app.config import LOCALHOST
 
 logger = logging.getLogger(__name__)
+
+# Ziniao's words for "a person must sign in": a second-factor check
+# (statusCode -10003, 「当前登录的账号要求进行二步验证」 — 二次验证 in
+# other builds) and the new-device approval (「新终端登录」). Matched on
+# the text because Ziniao reuses -10003 for unrelated refusals (WebDriver
+# not enabled, wrong company name — see routers/ziniao_accounts.py).
+_HUMAN_LOGIN_MARKS = ('验证', '新终端登录')
+
+
+def needs_human_login(result: dict | None) -> NeedsHumanLogin | None:
+    """The typed failure when Ziniao refuses until a person signs in.
+
+    None for every other answer (those stay this module's untyped
+    failures, which the start route types generically).
+    """
+    if not result:
+        return None
+    err = str(result.get('err') or '').strip()
+    if not any(mark in err for mark in _HUMAN_LOGIN_MARKS):
+        return None
+    return NeedsHumanLogin(
+        f'Ziniao account needs a person to sign in and verify '
+        f'(statusCode {result.get("statusCode")}): {err}'
+    )
+
 
 # Ziniao's install descriptor, carried on the spec so the locator serves
 # it from the registry (win_app_locator's ZINIAO_SPEC attribute resolves
@@ -244,6 +270,9 @@ class ZiniaoBackend(BrowserBackend):
                         if result
                         else 'no response'
                     )
+                    human = needs_human_login(result)
+                    if human is not None:
+                        raise human
                     raise RuntimeError(
                         f'Ziniao startBrowser failed after '
                         f'stopBrowser retry: {detail}'

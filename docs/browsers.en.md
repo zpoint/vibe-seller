@@ -149,6 +149,32 @@ if not, delete the store in Vibe Seller and bind it again.
 
 </details>
 
+<details markdown="1" id="error-needs-human-login"><summary><b>"The account needs verification or a new sign-in"</b></summary>
+
+The client (Ziniao, for example) wants a person to verify this account
+first (SMS, email, an authenticator or a new-device check); neither the
+AI nor the saved password can pass that step. On the computer that runs
+Vibe Seller, open the client, sign in and complete the verification,
+then press Retry on the task, or reply to it so the AI carries on.
+
+</details>
+
+<details markdown="1" id="error-browser-start-failed"><summary><b>"The store browser could not be started"</b></summary>
+
+The client refused to open this store; the banner quotes what it said.
+Fix that in the client (common: WebDriver permission not enabled, store
+disabled), then press Retry. If it keeps happening, restart the client.
+
+</details>
+
+<details markdown="1" id="error-browser-busy"><summary><b>"The store browser stayed busy"</b></summary>
+
+Another task was starting the browser, or the client was still coming
+up, for the whole wait. Press Retry in a minute; if it keeps happening,
+restart the client.
+
+</details>
+
 ## Per-browser setup guides
 
 - [Chrome: Setup Guide](chrome.en.md) — built in, nothing to install;

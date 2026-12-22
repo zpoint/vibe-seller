@@ -15,7 +15,7 @@ import pytest
 
 import app.browser.adapters.bitbrowser as bb
 import app.browser.adapters.bitbrowser_login as bl
-from app.browser.inject.errors import LoginRequired
+from app.browser.inject.errors import LoginRequired, NeedsHumanLogin
 from app.browser.win_inspector import InspectorBusy, InspectorError
 from tests.unit.test_browser.bitbrowser_test_support import (
     _serve,
@@ -415,7 +415,7 @@ async def test_verification_step_hint(tmp_path, monkeypatch):
     session = FakeLoginSession(probe=verify_probe)
     client = await _login_client(tmp_path, monkeypatch, session=session)
 
-    with pytest.raises(LoginRequired) as exc:
+    with pytest.raises(NeedsHumanLogin) as exc:
         await client.ensure_logged_in()
     assert '登录验证' in str(exc.value)
     assert session.open_count == 1 and session.closed  # lock released
@@ -534,15 +534,17 @@ async def test_slider_captcha_is_verification_not_unknown(
     tmp_path, monkeypatch
 ):
     """A captcha after the submit maps to the hand-verification hint,
-    not UNKNOWN and not another automated attempt."""
+    not UNKNOWN and not another automated attempt — typed
+    NEEDS_HUMAN_LOGIN, the step only a person can pass."""
     session = FakeLoginSession(
         probe=LOGIN_PAGE_PROBE, fill='OK', classify='VERIFY'
     )
     client = await _login_client(
         tmp_path, monkeypatch, session=session, poll_success=False
     )
-    with pytest.raises(LoginRequired) as exc:
+    with pytest.raises(NeedsHumanLogin) as exc:
         await client.ensure_logged_in()
+    assert exc.value.code == 'NEEDS_HUMAN_LOGIN'
     assert '登录验证' in str(exc.value)
     assert session.open_count == 2  # one fill attempt + one classify
     assert session.closed

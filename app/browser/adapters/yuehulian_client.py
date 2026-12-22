@@ -209,8 +209,7 @@ class RealYuehulianClient(InjectClient):
                 await asyncio.sleep(0.5)
             if result != 'OK':
                 raise LoginRequired(
-                    f'team-login form could not be driven: {result}',
-                    credentials_stored=True,
+                    f'team-login form could not be driven: {result}'
                 )
             for _ in range(30):
                 await asyncio.sleep(1.0)
@@ -218,8 +217,7 @@ class RealYuehulianClient(InjectClient):
                 if is_logged_in_hash(route):
                     return
             raise LoginRequired(
-                'team-login submitted but the client stayed logged out',
-                credentials_stored=True,
+                'team-login submitted but the client stayed logged out'
             )
 
     async def list_stores(self) -> list[StoreRef]:

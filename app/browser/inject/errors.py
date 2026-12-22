@@ -31,19 +31,14 @@ class ClientNotRunning(InjectError):
 class LoginRequired(InjectError):
     """The client is logged out and could not be logged in.
 
-    ``credentials_stored`` says whether the vendor had stored
-    credentials to try (the task layer decides terminality from it):
-    with none stored only the operator can fix this, so the task
-    ends FAILED; with credentials that did not take, a retry may
-    still succeed, so the run continues (see ``is_terminal``).
+    The vendor's own auto-login with stored credentials (when it has
+    them) has already run inside the browser layer; this is what is
+    left when it did not take. A step only a person can pass (2FA,
+    device approval) is :class:`NeedsHumanLogin` instead.
     """
 
     code = 'LOGIN_REQUIRED'
     hint = 'Log into the client on this machine, then retry / refresh.'
-
-    def __init__(self, message: str = '', *, credentials_stored: bool = False):
-        super().__init__(message)
-        self.credentials_stored = credentials_stored
 
 
 class AccountMismatch(InjectError):
@@ -138,43 +133,87 @@ class UnsupportedPlatform(InjectError):
     hint = 'This backend is Windows-only (incl. WSL on Windows).'
 
 
+class NeedsHumanLogin(InjectError):
+    """The client's account needs a PERSON to sign in or verify.
+
+    A second-factor check (SMS / email / authenticator), a new-device
+    approval or a forced re-login: no stored credential and no retry
+    can pass it — someone has to open the client on this machine and
+    complete it. Raised once, by the backend that saw the vendor's
+    answer (a verification reply from the client's API, a verification
+    step on its login page); the vendor's own words ride in the
+    message.
+    """
+
+    code = 'NEEDS_HUMAN_LOGIN'
+    hint = (
+        'The browser client account needs a person to sign in and '
+        'complete verification (2FA / re-login). Open the client on '
+        'this machine, sign in and verify, then retry the task or '
+        'reply to it.'
+    )
+
+
+class BrowserStartFailed(InjectError):
+    """A start failure the vendor gave no finer type for.
+
+    The browser layer's own recovery (per-store stop + retry, client
+    relaunch, bounded busy waits) has already run and given up; the
+    message carries what it last saw. Typed so the agent never reads a
+    bare ``HTTP 500`` it could improvise around.
+    """
+
+    code = 'BROWSER_START_FAILED'
+    hint = (
+        'The store browser could not be started; the message says why. '
+        'Fix it on this machine, then retry the task.'
+    )
+
+
+class BrowserBusy(InjectError):
+    """Another launch held the store's browser for every bounded wait.
+
+    Only ever raised for the caller's LAST attempt: before that, busy
+    is the wrapper's in-layer retry (503), not a failure.
+    """
+
+    code = 'BROWSER_BUSY'
+    hint = (
+        'Another browser launch (or the client starting up) kept the '
+        'store busy for the whole wait. Retry the task in a minute; if '
+        'it keeps happening, restart the browser client.'
+    )
+
+
 # ── Terminality policy (consumed by the task layer) ────────────────
 #
-# A TERMINAL start failure cannot be fixed from inside the task —
-# only the operator can (switch the kernel, log the client in, pay
-# for the API plan, re-bind the store). The server records the code
-# and message on the task, stops the agent and ends the task FAILED,
-# so the failure banner and its docs link render and the agent never
-# treats the error as a puzzle to solve (incident 97db66d2: a bare
-# HTTP 500 made an agent SSH into a production machine).
+# A store-browser start the browser layer gave up on ENDS the task:
+# the server records the typed code and message on the task, stops
+# the agent and ends the task FAILED, so the failure card and its docs
+# link render and the agent never gets a turn to work around a
+# browser it does not have (incident 97db66d2: a bare HTTP 500 made
+# an agent SSH into a production machine; an untyped 2FA refusal made
+# one sleep-retry, swap to another browser session and run
+# diagnostics).
 #
-# TRANSIENT failures are worth exactly one retry from the wrapper
-# (the client may just be coming up); past that the agent gets the
-# typed line but the task is not failed server-side.
-TERMINAL_CODES = frozenset({
-    'UNSUPPORTED_KERNEL',
-    'STORE_UNAVAILABLE',
-    'STORE_NOT_FOUND',
-    'PLAN_REQUIRED',
-    'API_NOT_ENABLED',
-    'ACCOUNT_MISMATCH',
-})
-
+# Recovery stays INSIDE the browser layer, bounded, exactly as before:
+# per-store stop + retry, client relaunch, the wrapper's busy re-POSTs
+# and its ONE retry of a TRANSIENT code. Only the caller's LAST
+# attempt turns a transient or busy answer into the end of the task.
 TRANSIENT_CODES = frozenset({
     'CLIENT_NOT_RUNNING',
     'CDP_UNREACHABLE',
 })
 
 
-def is_terminal(exc: 'InjectError') -> bool:
-    """Does this start failure end the task (operator-only fix)?
+def is_terminal(exc: 'InjectError', *, final: bool = False) -> bool:
+    """Does this start failure end the task?
 
-    LOGIN_REQUIRED is terminal only when the vendor had NO stored
-    credentials to try; with credentials that failed to log in, a
-    retry can still succeed. Unknown codes default to NOT terminal —
-    the failure reaches the agent as a typed line, and only codes the
-    taxonomy explicitly declares terminal stop the task.
+    Every failure does, except a TRANSIENT code on an attempt the
+    caller will still retry (``final`` False) — the client may just be
+    coming up. ``final`` is the wrapper's word that this was its last
+    attempt.
     """
-    if isinstance(exc, LoginRequired):
-        return not exc.credentials_stored
-    return exc.code in TERMINAL_CODES
+    if exc.code in TRANSIENT_CODES:
+        return final
+    return True

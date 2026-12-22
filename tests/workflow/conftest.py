@@ -92,6 +92,7 @@ ASYNC_SESSION_MODULES = [
     'app.browser.idle_sweep',
     # The terminal browser-start failure path writes the task row.
     'app.browser.start_failure',
+    'app.browser.start_failure_notice',
     'app.scheduler.cron',
     'app.scheduler.fanout',
     'app.scheduler.plan_reaper',

@@ -1,12 +1,20 @@
 """A failed store-browser start, surfaced as a typed task failure.
 
-The contract (BRIEF-2 PR C2 / incident 97db66d2): when a store
-browser start fails with an :class:`InjectError`, the HTTP error body
-the wrapper sees carries the stable ``code`` plus the message, and a
-TERMINAL failure is recorded on the task (error + category), stops
-the agent and ends the task FAILED — so the failure banner and its
-「如何解决 ↗」 docs link render and the agent never treats a bare
-``HTTP 500`` as a puzzle to solve.
+The contract (incident 97db66d2, extended after a Ziniao 2FA refusal
+reached an agent as a bare 500 and it improvised): EVERY failed store
+browser start answers a typed body — the stable ``code`` plus the
+message and hint — and, once the browser layer's own bounded recovery
+has given up, is recorded on the task (error + category), stops the
+agent and ends the task FAILED. The failure card and its
+「如何解决 ↗」 docs link render, the user is told through the team's
+chat bots, and the agent never gets a turn to work around a browser it
+does not have.
+
+A failure with no finer type (a backend outside the inject taxonomy,
+e.g. most Ziniao refusals) is typed ``BROWSER_START_FAILED`` carrying
+its message. Busy (503) and TRANSIENT codes are in-layer retries of
+the wrapper until its LAST attempt, which it marks with
+``X-Vibe-Start-Final: 1``.
 
 This module owns the task layer of that contract: the typed body
 shapes, and the guard that decides which task a terminal failure may
@@ -19,7 +27,17 @@ external-stop writer, :func:`app.task_finalize.stop_as_failed`.
 
 import logging
 
-from app.browser.inject.errors import InjectError
+from fastapi import HTTPException, Request
+
+from app.browser.inject.errors import (
+    BrowserBusy,
+    BrowserStartFailed,
+    InjectError,
+    is_terminal,
+)
+from app.browser.launch_guards import BrowserBusyError
+from app.browser.start_failure_notice import notify_start_failure
+from app.browser.ziniao_startup import ZiniaoAccountConflictError
 from app.database import async_session
 from app.models.task import Task
 from app.task_finalize import stop_as_failed
@@ -61,8 +79,55 @@ def category_for(exc: InjectError) -> str:
     return exc.code.lower()
 
 
+def _header(request: Request | None, name: str) -> str:
+    # The operator MCP calls the route with NO request at all.
+    return (request.headers.get(name, '') if request else '').strip()
+
+
+async def answer_start_failure(
+    exc: Exception, *, store, request: Request | None
+) -> HTTPException:
+    """Type one failed start, end the task it served, build the answer.
+
+    ``store`` is the :class:`~app.models.store.Store` being started.
+    The wrapper names the task it serves (``X-Vibe-Task``) and marks
+    its last attempt (``X-Vibe-Start-Final: 1``); a UI-driven or
+    operator-MCP start sends neither and only gets the typed body.
+    """
+    final = _header(request, 'X-Vibe-Start-Final') == '1'
+    status = 500
+    if isinstance(exc, BrowserBusyError):
+        if not final:
+            # In-layer: the wrapper re-POSTs on 503 (bounded).
+            return HTTPException(status_code=503, detail=str(exc))
+        typed: InjectError = BrowserBusy(str(exc))
+        status = 503
+    elif isinstance(exc, ZiniaoAccountConflictError):
+        typed = BrowserStartFailed(str(exc))
+        status = 409
+    elif isinstance(exc, InjectError):
+        typed = exc
+    else:
+        typed = BrowserStartFailed(f'Failed to start browser: {exc}')
+    task_id = _header(request, 'X-Vibe-Task')
+    if task_id and is_terminal(typed, final=final):
+        await fail_task_for_start_error(
+            task_id,
+            typed,
+            store.id,
+            store.name,
+            backend=store.browser_backend,
+        )
+    return HTTPException(status_code=status, detail=error_body(typed))
+
+
 async def fail_task_for_start_error(
-    task_id: str, exc: InjectError, store_id: str, store_name: str
+    task_id: str,
+    exc: InjectError,
+    store_id: str,
+    store_name: str,
+    *,
+    backend: str | None = None,
 ) -> bool:
     """End a task FAILED for a terminal browser-start failure.
 
@@ -79,7 +144,9 @@ async def fail_task_for_start_error(
 
     The selected task is then ended through the ONE external-stop
     writer (:func:`app.task_finalize.stop_as_failed`) — the same one
-    the user's Stop route uses, not a second copy of its block.
+    the user's Stop route uses, not a second copy of its block — and
+    the same reason goes to the team's chat bots once
+    (:mod:`app.browser.start_failure_notice`).
     """
     error = typed_error_text(exc)
     async with async_session() as db:
@@ -91,6 +158,7 @@ async def fail_task_for_start_error(
             or not can_transition(task.status, TaskStatus.FAILED)
         ):
             return False
+        title = task.title
     stopped = await stop_as_failed(task_id, error, category_for(exc))
     if stopped:
         logger.warning(
@@ -101,5 +169,12 @@ async def fail_task_for_start_error(
             task_id,
             store_name,
             error,
+        )
+        await notify_start_failure(
+            task_title=title,
+            store_id=store_id,
+            store_name=store_name,
+            backend=backend,
+            exc=exc,
         )
     return stopped

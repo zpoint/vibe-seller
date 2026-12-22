@@ -93,6 +93,18 @@ export const DOCS_HELP = {
     zh: 'https://docs.vibe-sellers.com/browsers/#error-store-not-found',
     en: 'https://docs.vibe-sellers.com/en/browsers/#error-store-not-found',
   },
+  browserNeedsHumanLogin: {
+    zh: 'https://docs.vibe-sellers.com/browsers/#error-needs-human-login',
+    en: 'https://docs.vibe-sellers.com/en/browsers/#error-needs-human-login',
+  },
+  browserStartFailed: {
+    zh: 'https://docs.vibe-sellers.com/browsers/#error-browser-start-failed',
+    en: 'https://docs.vibe-sellers.com/en/browsers/#error-browser-start-failed',
+  },
+  browserBusy: {
+    zh: 'https://docs.vibe-sellers.com/browsers/#error-browser-busy',
+    en: 'https://docs.vibe-sellers.com/en/browsers/#error-browser-busy',
+  },
 
   // ── AI models (task errors) ──
   aiAuthFailed: {
@@ -348,9 +360,9 @@ const TASK_ERROR_HELP: Partial<Record<string, DocsHelpTopic>> = {
   billing_error: 'aiBalanceOrQuota',
   rate_limit: 'aiBalanceOrQuota',
   invalid_request: 'aiFaq',
-  // A terminal browser-start failure (app/browser/start_failure.py)
-  // records the inject taxonomy code, snake-cased, as the category.
-  // Every terminal category maps to its browsers-page entry.
+  // A failed browser start (app/browser/start_failure.py) records the
+  // inject taxonomy code, snake-cased, as the category. Every one maps
+  // to its browsers-page entry.
   unsupported_kernel: 'browserKernel',
   login_required: 'browserLoginRequired',
   client_not_running: 'browserClientNotRunning',
@@ -359,6 +371,9 @@ const TASK_ERROR_HELP: Partial<Record<string, DocsHelpTopic>> = {
   plan_required: 'browserPlanRequired',
   store_unavailable: 'browserStoreUnavailable',
   store_not_found: 'browserStoreNotFound',
+  needs_human_login: 'browserNeedsHumanLogin',
+  browser_start_failed: 'browserStartFailed',
+  browser_busy: 'browserBusy',
 }
 
 /** The docs section for a failed task's error, or null when the docs

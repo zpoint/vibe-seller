@@ -11,14 +11,16 @@ route → task transition against a live app is
 import pytest
 
 from app.browser.inject.errors import (
-    TERMINAL_CODES,
     TRANSIENT_CODES,
     AccountMismatch,
     ApiNotEnabled,
+    BrowserBusy,
+    BrowserStartFailed,
     CdpUnreachable,
     ClientNotRunning,
     InjectError,
     LoginRequired,
+    NeedsHumanLogin,
     PlanRequired,
     StoreNotFound,
     StoreUnavailable,
@@ -33,8 +35,8 @@ from app.browser.start_failure import (
 
 pytestmark = pytest.mark.unit
 
-# Every code the contract declares TERMINAL: the task ends FAILED and
-# the agent stops (only the operator can fix these).
+# Every start failure ends the task once the browser layer gave up:
+# the task ends FAILED and the agent stops (only a person can fix it).
 TERMINAL = [
     UnsupportedKernel('kernel reports Firefox'),
     StoreUnavailable('no device bound'),
@@ -42,41 +44,31 @@ TERMINAL = [
     PlanRequired('api needs a plan'),
     ApiNotEnabled('api off'),
     AccountMismatch('different account'),
+    LoginRequired('stayed logged out'),
+    NeedsHumanLogin('needs 2FA'),
+    BrowserStartFailed('client refused'),
+    BrowserBusy('lock held'),
+    InjectError('mystery failure'),
 ]
 
-# TRANSIENT: typed line to the agent, one wrapper retry, task NOT
-# failed server-side.
-NOT_TERMINAL = [ClientNotRunning(), CdpUnreachable('no answer')]
+# TRANSIENT: in-layer, one wrapper retry; terminal only on the final
+# attempt.
+TRANSIENT = [ClientNotRunning(), CdpUnreachable('no answer')]
 
 
 class TestIsTerminal:
     @pytest.mark.parametrize('exc', TERMINAL, ids=lambda e: e.code)
-    def test_terminal_codes(self, exc):
+    def test_every_non_transient_failure_is_terminal(self, exc):
         assert is_terminal(exc)
+        assert is_terminal(exc, final=True)
 
-    @pytest.mark.parametrize('exc', NOT_TERMINAL, ids=lambda e: e.code)
-    def test_transient_codes(self, exc):
+    @pytest.mark.parametrize('exc', TRANSIENT, ids=lambda e: e.code)
+    def test_transient_codes_wait_for_the_final_attempt(self, exc):
         assert not is_terminal(exc)
+        assert is_terminal(exc, final=True)
 
-    def test_login_required_without_stored_credentials_is_terminal(self):
-        assert is_terminal(LoginRequired())
-
-    def test_login_required_with_stored_credentials_is_not_terminal(self):
-        # Credentials existed and the login did not take — a retry can
-        # still succeed, so the run is not ended server-side.
-        assert not is_terminal(
-            LoginRequired('stayed logged out', credentials_stored=True)
-        )
-
-    def test_unknown_code_defaults_to_not_terminal(self):
-        # A code the policy does not explicitly declare never stops a
-        # task: the failure reaches the agent as a typed line only.
-        assert not is_terminal(InjectError('mystery failure'))
-
-    def test_terminal_code_sets_match_the_contract(self):
-        assert TERMINAL_CODES == frozenset(exc.code for exc in TERMINAL)
-        assert TRANSIENT_CODES == frozenset(exc.code for exc in NOT_TERMINAL)
-        assert not (TERMINAL_CODES & TRANSIENT_CODES)
+    def test_transient_code_set_matches_the_contract(self):
+        assert TRANSIENT_CODES == frozenset(exc.code for exc in TRANSIENT)
 
 
 class TestTaskLayerShapes:
@@ -103,3 +95,17 @@ class TestTaskLayerShapes:
     def test_category_is_the_snake_cased_code(self):
         assert category_for(UnsupportedKernel()) == 'unsupported_kernel'
         assert category_for(AccountMismatch()) == 'account_mismatch'
+
+
+class TestNewCodes:
+    def test_needs_human_login_shape(self):
+        exc = NeedsHumanLogin('account asks for 2FA')
+        assert category_for(exc) == 'needs_human_login'
+        assert typed_error_text(exc) == (
+            '[NEEDS_HUMAN_LOGIN] account asks for 2FA'
+        )
+        assert error_body(exc)['hint']
+
+    def test_untyped_failure_category(self):
+        assert category_for(BrowserStartFailed('x')) == 'browser_start_failed'
+        assert category_for(BrowserBusy('x')) == 'browser_busy'
