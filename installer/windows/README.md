@@ -163,7 +163,9 @@ hands the pair to every gate (`ci.yml` with the real-LLM e2e,
 `windows-installer.yml`, `windows-upgrade.yml`, `cli-upgrade.yml`,
 `sync-upgrade.yml`, `pip-upgrade-gate.yml`). On a pull request each
 workflow resolves the same way: the previous stable release's pair, or
-the newest when `BUNDLE_FULL_UPGRADE=true`. The CI jobs that install the
+the newest when `BUNDLE_FULL_UPGRADE=true`. A dispatched run can take
+the newest for that run only with its `full_upgrade` input (see
+`docs/testing.md` § Testing on the pair a release will bundle). The CI jobs that install the
 app stamp that pair into the tree first (or, for the unit job, give
 `playwright==` as a requirement), and `install.sh` installs the Claude
 Code CLI that the code it installs names.
