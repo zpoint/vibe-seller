@@ -54,9 +54,7 @@ class _Server:
         self.home = home
 
 
-def test_the_refund_correction_lands_only_after_store_3(
-    monkeypatch, tmp_path
-):
+def test_the_refund_correction_lands_only_after_store_3(monkeypatch, tmp_path):
     server = _Server(tmp_path)
     (tmp_path / 'knowledge' / 'scripts').mkdir(parents=True)
     bgwait._write_week_inputs(server)
