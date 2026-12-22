@@ -127,6 +127,8 @@
     "hideResult": "Hide",
     "noStoreWarning": "This task doesn't belong to a store. It can visit public web pages, but not a store's seller center.",
     "subtasks": "Subtasks",
+    "subtasksShowAll": "Show all {{count}}",
+    "subtasksShowLess": "Show less",
     "error_rate_limit": "API rate limit reached. Please wait a moment and retry.",
     "noticeImagesUnseen": "{{model}} can't see images, so {{files}} won't be read. To have the image understood, switch to a model that can see images in the selector below and send it again.",
     "noticeThisModel": "This model",

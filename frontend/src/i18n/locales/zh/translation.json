@@ -127,6 +127,8 @@
     "hideResult": "收起",
     "noStoreWarning": "此任务不属于任何店铺，可以访问公开网页，但不能进入店铺后台。",
     "subtasks": "子任务",
+    "subtasksShowAll": "显示全部 {{count}} 个",
+    "subtasksShowLess": "收起",
     "error_rate_limit": "API 请求频率超限，请稍等后重试。",
     "noticeImagesUnseen": "{{model}} 不能识别图片，{{files}} 不会被读取。如需识别图片内容，请在下方切换到支持图片的模型后重新发送。",
     "noticeThisModel": "当前模型",
