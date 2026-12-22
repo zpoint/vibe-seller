@@ -1,7 +1,7 @@
 /**
- * The sidebar's ads-workspace entry: shown while the server's persisted
- * `workspace.available` is true (once visible, forever) — never derived
- * from which stores are authorized right now — re-read when the server
+ * The sidebar's ads-workspace entry: shown while the ads service's latest
+ * `workspace.available`, as the server last heard it, is true — never
+ * derived from which stores are authorized right now — re-read when the server
  * says the ads authorization changed, and a click opens the one-time
  * link in a new window or shows the refusal's reason in a toast.
  */
@@ -132,6 +132,26 @@ describe('sidebar ads workspace entry', () => {
     emit({ type: 'ads_auth', result: 'changed' })
 
     expect(await screen.findByTestId('nav-ads-workspace')).toBeTruthy()
+  })
+
+  it('disappears when the server reports the service hid it', async () => {
+    window.history.pushState({}, '', '/tasks')
+    let available = true
+    const { emit } = await bootApp({
+      route: u => {
+        if (u === '/api/stores') return stores
+        if (u === '/api/ads/workspace') return { available }
+        return undefined
+      },
+    })
+    expect(await screen.findByTestId('nav-ads-workspace')).toBeTruthy()
+
+    available = false
+    emit({ type: 'ads_auth', result: 'changed' })
+
+    await waitFor(() =>
+      expect(screen.queryByTestId('nav-ads-workspace')).toBeNull(),
+    )
   })
 
   it('re-reads the availability on the reconnect nudge (ADS_RECHECK_EVENT)', async () => {

@@ -125,7 +125,7 @@ The Ads workspace is the web view provided by the ads service for the stores thi
 - **Execution log**: who did what, when, and why; revert a change that can be undone exactly (it restores the previous setting and is recorded as a new operation).
 
 - **How to open it**: in `Settings → Integrations`, on the **Vibe Seller Ads API** card, click **Open ads workspace**. It opens in a new tab — no extra sign-in or key to enter. Each click makes a fresh single-use link; the link is short-lived, so open it from the card rather than bookmarking it.
-- **Requires**: at least one store this Vibe Seller has authorized (now or before). Before any store has been authorized, the button opens this section instead. If an authorization is later revoked or expires, the workspace still opens and points you back to Settings to re-authorize.
+- **Requires**: the ads service has opened the workspace for this Vibe Seller; until then the button does not appear on the card or in the sidebar, and there is nothing to do. If an authorization is later revoked or expires, the workspace still opens and points you back to Settings to re-authorize.
 
 ## Troubleshooting
 

@@ -677,7 +677,7 @@ async def _apply(session, stores, rows: list[dict], workspace=None) -> None:
             store, [r for r in rows if r.get('local_id') == store.id]
         )
         record_marketplaces(store, [m for m in keys if m])
-    await ads_workspace_state.record(session, workspace)
+    ads_workspace_state.record(workspace)
     await session.commit()
 
 

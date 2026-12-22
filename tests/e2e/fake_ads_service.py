@@ -469,6 +469,10 @@ class AdsService(http.server.ThreadingHTTPServer):
         # the first time a store is authorized, never cleared — the real
         # service's tenants.workspace_unlocked_at.
         self.workspace_unlocked = False
+        # The service's beta gate: a tenant off its allowlist is answered
+        # ``available: false`` whatever it unlocked. POST
+        # /e2e/workspace-gate flips it on a standalone run.
+        self.workspace_gated = False
         # Every write the service accepted, in order — the ground truth
         # a "no write without the user's yes" assertion reads.
         self.writes: list[dict] = []
@@ -520,11 +524,12 @@ class AdsService(http.server.ThreadingHTTPServer):
             self.consents[local_id] = {'result': result, 'at': at}
 
     def workspace_available(self, stores: list[dict]) -> bool:
-        """Whether the workspace is available: sticky once unlocked."""
+        """Whether the workspace is available: sticky once unlocked, unless
+        the tenant is gated off."""
         with self._lock:
             if any(AUTHORIZED_MARK in s['name'] for s in stores):
                 self.workspace_unlocked = True
-            return self.workspace_unlocked
+            return self.workspace_unlocked and not self.workspace_gated
 
     def served_version(self) -> str:
         with self._lock:
@@ -820,6 +825,10 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             if not key:
                 return self._reply(400, {'detail': 'store_key is required'})
             return self._reply(200, _placements(key))
+        if url.path == '/e2e/workspace-gate' and method == 'POST':
+            with self.server._lock:
+                self.server.workspace_gated = bool(body.get('gated'))
+            return self._reply(200, {'gated': self.server.workspace_gated})
         if url.path == '/e2e/targets':
             # The plan's raw material: every keyword target with its
             # current bid and its own figures, live. A copy under the

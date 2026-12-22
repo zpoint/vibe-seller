@@ -58,11 +58,17 @@ async def refresh(db, *, skill_on_any_authorized: bool = False) -> list[dict]:
     """
     stores = (await db.execute(select(Store))).scalars().all()
     before = _snapshot(stores)
-    workspace_before = await ads_workspace_state.available(db)
-    rows = await ads_client.sync_stores(db)
+    workspace_before = ads_workspace_state.available()
+    try:
+        rows = await ads_client.sync_stores(db)
+    except ads_client.AdsServiceError:
+        # No answer: the workspace follows the service, so it hides.
+        if ads_workspace_state.record(None):
+            await event_bus.emit(CHANGED_EVENT, {'result': 'changed'})
+        raise
+    workspace_changed = ads_workspace_state.available() != workspace_before
     stores = (await db.execute(select(Store))).scalars().all()
     after = _snapshot(stores)
-    workspace_after = await ads_workspace_state.available(db)
     newly_bound = [
         s.id
         for s in stores
@@ -85,7 +91,7 @@ async def refresh(db, *, skill_on_any_authorized: bool = False) -> list[dict]:
                 'ads skill refresh after authorization failed',
                 exc_info=True,
             )
-    if after != before or workspace_after != workspace_before:
+    if after != before or workspace_changed:
         await event_bus.emit(CHANGED_EVENT, {'result': 'changed'})
     return rows
 
