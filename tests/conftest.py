@@ -280,6 +280,17 @@ assert_test_home_isolated(
 
 
 @pytest.fixture(autouse=True)
+def _isolate_ads_workspace_state():
+    """Each test starts with the ads workspace entry hidden, as a fresh
+    process does: the service's last answer is process memory."""
+    from app import ads_workspace_state  # noqa: PLC0415
+
+    ads_workspace_state.reset()
+    yield
+    ads_workspace_state.reset()
+
+
+@pytest.fixture(autouse=True)
 def _isolate_gate_rounds():
     """Each test starts with every gate's one round unspent.
 

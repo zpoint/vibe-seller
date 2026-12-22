@@ -12,7 +12,7 @@ import socket
 
 import pytest
 
-from app import ads_client, ads_skill, ads_workspace_state
+from app import ads_client, ads_skill
 from app.models.app_settings import AppSettings
 from app.utils.crypto import encrypt_password
 from tests.e2e import fake_ads_service
@@ -136,12 +136,22 @@ class TestAgentCannotMintTheLink:
 
 
 class TestWorkspaceAvailability:
-    """The persisted `workspace.available` the UI reads (GET /api/ads/workspace).
+    """The entry the UI reads (GET /api/ads/workspace) follows the service.
 
-    The value is the ads service's own answer (its `workspace.available`,
-    sticky once unlocked), recorded on the store sync and kept locally —
-    never derived from which stores are authorized on this side.
+    It is exactly the ads service's last `workspace.available`, from the
+    last store sync: hidden by default, when the service says false, and
+    while it cannot be reached. Nothing local keeps it shown.
     """
+
+    @pytest.fixture(autouse=True)
+    def _admin(self, async_db_session, test_user):
+        test_user.role = 'admin'
+        async_db_session.add(test_user)
+
+    async def _available(self, client) -> bool:
+        response = await client.get('/api/ads/workspace')
+        assert response.status_code == 200, response.text
+        return response.json()['available']
 
     async def test_any_signed_in_user_can_read_availability(
         self, authenticated_client
@@ -151,59 +161,44 @@ class TestWorkspaceAvailability:
         assert response.status_code == 200, response.text
         assert response.json() == {'available': False}
 
-    async def test_sync_records_the_services_workspace_available(
-        self,
-        authenticated_client,
-        async_db_session,
-        test_user,
-        test_store,
-        service,
+    async def test_each_sync_shows_or_hides_as_the_service_says(
+        self, authenticated_client, async_db_session, test_store, service
     ):
-        test_user.role = 'admin'
-        async_db_session.add(test_user)
         await async_db_session.commit()
+        sync = '/api/ads/stores/sync'
 
-        async def available() -> bool:
-            response = await authenticated_client.get('/api/ads/workspace')
-            assert response.status_code == 200, response.text
-            return response.json()['available']
-
-        # Never authorized: the service says not available.
         _upload(service, 'acme-plain', test_store.id)
-        await authenticated_client.post('/api/ads/stores/sync')
-        assert await available() is False
+        await authenticated_client.post(sync)
+        assert await self._available(authenticated_client) is False
 
-        # Authorized: the service unlocks the workspace; the flag records it.
         _upload(service, 'acme-api-store', test_store.id)
-        await authenticated_client.post('/api/ads/stores/sync')
-        assert await available() is True
-        assert service.workspace_unlocked is True
+        await authenticated_client.post(sync)
+        assert await self._available(authenticated_client) is True
 
-        # Revoked: the service's answer stays true (once visible, forever)
-        # and the persisted flag stays true with it.
-        _upload(service, 'acme-plain', test_store.id)
-        await authenticated_client.post('/api/ads/stores/sync')
-        assert service.workspace_unlocked is True
-        assert await available() is True
+        # The service gates the tenant off (its beta allowlist): the
+        # entry hides at the next sync, though it was shown before.
+        service.workspace_gated = True
+        await authenticated_client.post(sync)
+        assert await self._available(authenticated_client) is False
 
-    async def test_availability_survives_an_unreachable_service(
+        service.workspace_gated = False
+        await authenticated_client.post(sync)
+        assert await self._available(authenticated_client) is True
+
+    async def test_an_unreachable_service_hides_the_entry(
         self,
         authenticated_client,
         async_db_session,
-        test_user,
         test_store,
         service,
         monkeypatch,
     ):
-        test_user.role = 'admin'
-        async_db_session.add(test_user)
         await async_db_session.commit()
-        _upload(service, 'acme-plain', test_store.id)
+        # The first sync uploads the list; later ones read it back.
         await authenticated_client.post('/api/ads/stores/sync')
         _upload(service, 'acme-api-store', test_store.id)
         await authenticated_client.post('/api/ads/stores/sync')
-        first = await authenticated_client.get('/api/ads/workspace')
-        assert first.json()['available'] is True
+        assert await self._available(authenticated_client) is True
 
         sock = socket.socket()
         sock.bind(('127.0.0.1', 0))
@@ -214,33 +209,33 @@ class TestWorkspaceAvailability:
         )
 
         await authenticated_client.post('/api/ads/stores/sync')
-        still = await authenticated_client.get('/api/ads/workspace')
-        assert still.status_code == 200
-        assert still.json()['available'] is True
-        # And the entry's click fails as a 503, not a crash.
-        link = await authenticated_client.post('/api/ads/workspace-link')
-        assert link.status_code == 503
+        assert await self._available(authenticated_client) is False
 
-    async def test_never_authorized_stays_false_after_a_refused_link(
-        self, authenticated_client, service, test_store
+    async def test_a_value_stored_by_an_older_build_is_not_shown(
+        self, authenticated_client, async_db_session
     ):
-        _upload(service, 'acme-plain', test_store.id)
-        response = await authenticated_client.post('/api/ads/workspace-link')
-        assert response.status_code == 409, response.text
-        state = await authenticated_client.get('/api/ads/workspace')
-        assert state.json()['available'] is False
-
-    async def test_a_409_from_the_service_records_unavailable(
-        self, authenticated_client, async_db_session, service, test_store
-    ):
+        """A build that kept the answer sticky left `true` in app_settings;
+        only the service's own answer shows the entry now."""
         async_db_session.add(
-            AppSettings(key=ads_workspace_state.WORKSPACE_KEY, value='true')
+            AppSettings(key='ads_workspace_available', value='true')
         )
         await async_db_session.commit()
+        assert await self._available(authenticated_client) is False
+
+    async def test_a_409_from_the_service_hides_the_entry(
+        self, authenticated_client, async_db_session, service, test_store
+    ):
+        await async_db_session.commit()
+        # The first sync uploads the list; later ones read it back.
+        await authenticated_client.post('/api/ads/stores/sync')
+        _upload(service, 'acme-api-store', test_store.id)
+        await authenticated_client.post('/api/ads/stores/sync')
+        assert await self._available(authenticated_client) is True
+        # The service no longer holds an authorized store for us.
+        service.workspace_unlocked = False
         _upload(service, 'acme-plain', test_store.id)
 
         response = await authenticated_client.post('/api/ads/workspace-link')
 
         assert response.status_code == 409, response.text
-        state = await authenticated_client.get('/api/ads/workspace')
-        assert state.json()['available'] is False
+        assert await self._available(authenticated_client) is False
