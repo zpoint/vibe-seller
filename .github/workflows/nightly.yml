@@ -336,7 +336,9 @@ jobs:
       # wait_for_index.sh asks uv itself to resolve the version before it
       # lets the install run (a page that lists the wheel is not proof
       # the edge uv reaches does).
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version-file: .github/uv-version.txt
 
       - name: Wait for the simple index to list the version
         run: |

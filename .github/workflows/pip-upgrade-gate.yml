@@ -264,7 +264,9 @@ jobs:
           fetch-depth: 0
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version-file: .github/uv-version.txt
 
       - name: Install Python 3.11
         run: uv python install 3.11
@@ -346,7 +348,9 @@ jobs:
           python-version: '3.11'
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version-file: .github/uv-version.txt
 
       - name: The gate hop
         shell: pwsh

@@ -54,7 +54,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version-file: .github/uv-version.txt
       # The claude / Playwright a release would bundle, stamped into the
       # tree before anything installs or builds from it: the last stable
       # release's pair, or the newest with BUNDLE_FULL_UPGRADE=true; a
@@ -83,7 +85,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version-file: .github/uv-version.txt
       # The claude / Playwright a release would bundle, stamped into the
       # tree before anything installs or builds from it: the last stable
       # release's pair, or the newest with BUNDLE_FULL_UPGRADE=true; a

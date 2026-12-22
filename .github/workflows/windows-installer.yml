@@ -962,7 +962,9 @@ jobs:
           python-version: '3.11'
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version-file: .github/uv-version.txt
 
       # The wheels this leg builds are the "next release": they must be
       # built with the claude / Playwright the installer bundled, exactly
@@ -1535,7 +1537,9 @@ jobs:
           python-version: '3.11'
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version-file: .github/uv-version.txt
 
       - name: The gate hop
         shell: pwsh

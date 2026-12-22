@@ -1,0 +1,6 @@
+# The uv every CI job installs: each astral-sh/setup-uv step reads this
+# file (`version-file:`), so a job never looks up "latest" over the network
+# and every job runs the same uv. Only CI reads it; the project and its
+# users are not constrained. To bump: change the pin below to a released
+# version (https://github.com/astral-sh/uv/releases).
+uv==0.14.0

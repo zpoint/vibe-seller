@@ -198,7 +198,9 @@ jobs:
         run: python3 tests/releases/twist.py "$TWIST"
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version-file: .github/uv-version.txt
 
       - name: Install Python 3.11
         run: uv python install 3.11
@@ -284,7 +286,9 @@ jobs:
         run: python3 tests/releases/twist.py "$TWIST"
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version-file: .github/uv-version.txt
 
       - name: Install Python 3.11
         run: uv python install 3.11
@@ -396,7 +400,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version-file: .github/uv-version.txt
 
       - name: Install Python 3.11
         run: uv python install 3.11
