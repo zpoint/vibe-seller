@@ -828,9 +828,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         if url.path == '/e2e/workspace-gate' and method == 'POST':
             with self.server._lock:
                 self.server.workspace_gated = bool(body.get('gated'))
-            return self._reply(
-                200, {'gated': self.server.workspace_gated}
-            )
+            return self._reply(200, {'gated': self.server.workspace_gated})
         if url.path == '/e2e/targets':
             # The plan's raw material: every keyword target with its
             # current bid and its own figures, live. A copy under the
