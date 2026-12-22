@@ -55,7 +55,9 @@ say.
 
 - Authorizing, re-authorizing, or unbinding the Ads API — always.
 - Approving a plan — always; this is the checkpoint where spending is
-  sanctioned. A plan that acts beyond what the user named (other
+  sanctioned. A go-ahead the user gives before the plan exists (e.g.
+  "the plan is fine, go ahead") is that approval: the task is still
+  created in plan mode, and you approve its plan when it arrives. A plan that acts beyond what the user named (other
   campaigns, other stores) goes back with feedback, not forward.
 - The user's acceptance for ACOS/spend is theirs to set, not a
   breakeven you compute.

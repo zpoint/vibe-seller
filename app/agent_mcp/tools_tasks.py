@@ -539,7 +539,9 @@ async def answer_question(ctx: McpContext, args: dict) -> dict:
     'the agent revises it. Only meaningful while the task is waiting '
     'for plan review. A PLAN IS A HUMAN CHECKPOINT: show the plan to '
     'your own user and approve it only with their go-ahead — unless '
-    'they already told you to proceed without asking.',
+    'they already told you to proceed without asking. That advance '
+    'go-ahead approves the plan once it is here; it is never a reason '
+    'to create a store-changing task without plan mode.',
     schema(
         {
             'task_id': {'type': 'string', 'description': 'The task id.'},

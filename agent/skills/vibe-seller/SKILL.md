@@ -64,7 +64,10 @@ machine. Trust them.
 owner's default applies; the result echoes the resolved value. Use plan
 mode when the task changes anything in the store — bids, budgets,
 prices, listings, coupons — and show the plan to your user before
-approving it. Read-only work (reports, exports, checks) runs auto.
+approving it. A go-ahead the user gives before the plan exists (e.g.
+"the plan is fine, go ahead") is their approval of that plan when it
+arrives; it never turns plan mode off. Read-only work (reports, exports, checks)
+runs auto.
 There is no store-less exception: a task with no store follows the same
 rule (the server resolves it from the user's default like the web UI).
 
