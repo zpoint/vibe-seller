@@ -107,7 +107,7 @@ from app.scheduler.task_cleanup import boot_catchup as _task_cleanup_boot
 from app.scheduler.task_queue import task_queue_scheduler
 from app.sync import jobs as sync_jobs
 from app.sync.migrate import migrate_legacy_state
-from app.sync.scheduler import REASON_BOOT, sync_scheduler
+from app.sync.scheduler import REASON_BOOT, sync_scheduler, timers_armed
 from app.sync.state import clear_restart_flags
 from app.task_finalize import stop_agents_for_shutdown
 from app.telemetry_events import TelemetryEvent
@@ -184,6 +184,22 @@ async def _apply_persisted_browser_headless() -> None:
         os.environ['BROWSER_USE_HEADLESS'] = 'true' if headless else 'false'
     except Exception:
         logger.debug('No persisted browser_headless setting', exc_info=True)
+
+
+async def _ads_auth_boot() -> None:
+    """One ads store sync at boot, as a tick would make it.
+
+    Skipped where the ads job does not tick (its source switched off) and,
+    by the job's own precondition, on an installation not registered with
+    the ads service. A failure is the job's to log; boot goes on.
+    """
+    job = sync_scheduler.jobs.get(sync_jobs.ADS_AUTH_JOB)
+    if job is None or not timers_armed(job):
+        return
+    try:
+        await sync_scheduler.trigger(sync_jobs.ADS_AUTH_JOB, reason=REASON_BOOT)
+    except Exception:
+        logger.info('boot ads store sync failed', exc_info=True)
 
 
 @asynccontextmanager
@@ -300,6 +316,10 @@ async def lifespan(app: FastAPI):
     # boot, in the background, one run is made up if the last one is
     # over 24 h ago (app/scheduler/task_cleanup.py).
     task_cleanup_task = asyncio.create_task(_task_cleanup_boot())
+    # The ads workspace entry mirrors the service's last answer, held in
+    # memory only (app/ads_workspace_state.py): one store sync at boot,
+    # so a restart does not hide it until the next daily run.
+    ads_boot_task = asyncio.create_task(_ads_auth_boot())
     # Consents a person started before a restart are still waited for
     # (app/ads_consent.py): the page shows the outcome without a click.
     await ads_consent.resume_all()
@@ -399,6 +419,7 @@ async def lifespan(app: FastAPI):
         history_task,
         ads_tables_task,
         task_cleanup_task,
+        ads_boot_task,
         upgrade_task,
         auto_update_task,
         idle_apply_task,

@@ -3,18 +3,14 @@ import { api } from '../api'
 import { ADS_AUTH_EVENT, ADS_RECHECK_EVENT } from '../lib/adsAuth'
 
 /**
- * Whether this installation has the ads workspace: the ads service's
- * `workspace.available`, persisted on the server (app/ads_workspace_state.py).
- *
- * Once an installation has had an authorized store the value stays true
- * — including while the service is unreachable — and one that never had
- * one keeps it false. The value is read from our own server's record,
- * never derived from which stores are authorized right now.
+ * Whether the ads workspace entry shows: the ads service's latest
+ * `workspace.available`, as our server last heard it on a store sync
+ * (app/ads_workspace_state.py). Hidden by default, while the service is
+ * unreachable, and whenever the service says so.
  *
  * Re-read on the server's authorization word (ADS_AUTH_EVENT) and after
- * a reconnect (ADS_RECHECK_EVENT): the record lives on this server, so a
- * stream outage that hid an unlock (from another tab, or a restart) is
- * caught up on the reconnect resync — no page reload needed.
+ * a reconnect (ADS_RECHECK_EVENT), so a change the server heard while
+ * the stream was down is caught up without a page reload.
  */
 export function useAdsWorkspaceAvailable(): boolean {
   const [available, setAvailable] = useState(false)

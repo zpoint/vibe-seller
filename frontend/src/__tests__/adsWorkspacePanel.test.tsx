@@ -94,10 +94,25 @@ describe('AmazonAdsPanel ads workspace entry', () => {
   })
   afterEach(() => { vi.restoreAllMocks() })
 
-  it('is always shown, placed after the authorize steps, with its docs help icon', async () => {
+  it('has no workspace entry while the ads service says it is not available', async () => {
     renderPanel()
     await screen.findByTestId('ads-stores')
-    const button = screen.getByTestId('ads-open-workspace')
+    await waitFor(() =>
+      expect(mockApi.get).toHaveBeenCalledWith('/api/ads/workspace'),
+    )
+    expect(screen.queryByTestId('ads-open-workspace')).toBeNull()
+    const help = screen
+      .queryAllByTestId('docs-icon-button')
+      .find((el) => el.getAttribute('data-topic') === 'adsWorkspace')
+    expect(help).toBeUndefined()
+  })
+
+  it('is shown after the authorize steps, with its docs help icon, once available', async () => {
+    mockApi.get.mockImplementation((u: string) =>
+      Promise.resolve(u === '/api/ads/workspace' ? { available: true } : {}),
+    )
+    renderPanel()
+    const button = await screen.findByTestId('ads-open-workspace')
     const steps = screen.getByTestId('ads-steps')
     expect(
       steps.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -116,22 +131,12 @@ describe('AmazonAdsPanel ads workspace entry', () => {
     expect(button.compareDocumentPosition(help!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('opens the workspace introduction while the workspace is not available', async () => {
-    const openSpy = vi.spyOn(window, 'open').mockReturnValue(null)
-    renderPanel()
-    const button = await screen.findByTestId('ads-open-workspace')
-    fireEvent.click(button)
-
-    expect(openSpy).toHaveBeenCalledWith(EN_INTRO, '_blank', 'noopener,noreferrer')
-    expect(mockApi.post).not.toHaveBeenCalledWith('/api/ads/workspace-link', {})
-  })
-
-  it('points the introduction at the Chinese docs section in the Chinese UI', async () => {
-    const openSpy = vi.spyOn(window, 'open').mockReturnValue(null)
+  it('points the docs help at the Chinese section in the Chinese UI', async () => {
+    mockApi.get.mockImplementation((u: string) =>
+      Promise.resolve(u === '/api/ads/workspace' ? { available: true } : {}),
+    )
     renderPanel(trZh)
-    fireEvent.click(await screen.findByTestId('ads-open-workspace'))
-
-    expect(openSpy).toHaveBeenCalledWith(ZH_INTRO, '_blank', 'noopener,noreferrer')
+    await screen.findByTestId('ads-open-workspace')
     const help = screen
       .getAllByTestId('docs-icon-button')
       .find((el) => el.getAttribute('data-topic') === 'adsWorkspace')
@@ -162,7 +167,7 @@ describe('AmazonAdsPanel ads workspace entry', () => {
     expect(screen.queryByTestId('toast')).toBeNull()
   })
 
-  it('keeps the entry when the service is unreachable and shows the 503 reason in a toast', async () => {
+  it('shows the 503 reason in a toast when the link cannot be minted', async () => {
     const popup = fakePopup()
     vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window)
     mockApi.get.mockImplementation((u: string) =>

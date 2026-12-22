@@ -433,8 +433,8 @@ tasks, schedules, integrations, ads). Events sent while the page could not
 hear the server are never replayed, so without this the banner stays stale
 until a reload. The ads nudge is the page's own (`ADS_RECHECK_EVENT`):
 the top banner re-asks its ads state, and `useAdsWorkspaceAvailable`
-re-reads the persisted workspace availability (the sidebar entry and the
-card's button), both being this server's own records. That is not the
+re-reads the workspace availability (the sidebar entry and the
+card's button), both read from this server, not the ads service. That is not the
 server's `ADS_AUTH_EVENT`: panels that would answer it with a call to
 the ads service (the settings panel) still react only to the server's
 word, since a mere outage must not set one off from every open panel.
