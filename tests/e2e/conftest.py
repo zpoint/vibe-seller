@@ -131,6 +131,21 @@ def pytest_report_header(config):
 
 
 @pytest.fixture
+def page(page: Page):
+    """pytest-playwright's page, whose routes end with the test.
+
+    A ``page.route`` handler still running when the context closes
+    fails on the dead context, and Playwright raises that error from
+    the worker's NEXT Playwright call: the next test's setup. Every
+    route is removed here, in-flight ones ignored, before the context
+    closes, so one test's handler can never fail another test.
+    """
+    yield page
+    if not page.is_closed():
+        page.unroute_all(behavior='ignoreErrors')
+
+
+@pytest.fixture
 def authenticated_page(page: Page):
     """Navigate to base URL and authenticate before each test.
 
