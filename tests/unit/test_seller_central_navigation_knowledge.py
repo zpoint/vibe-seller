@@ -131,9 +131,15 @@ def test_set_task_result_description_says_record_once_evidence_answers():
         'how confident you are',
         'the one check that would settle anything still open',
         'and who can do it',
+        'A wider scope than the question asked for',
+        'add one plain line at the end of the result offering it',
+        'finish the task without starting it',
         'call this again with the updated result',
         'the user reads the latest one',
         'further checks are refinements rather than blockers',
+        'When the user asks how to fix something, the answer is the fix path',
+        'opening the form to check it belongs to making the change, '
+        'a separate request',
     ):
         assert phrase in desc, f'set_task_result must say {phrase!r}'
 
