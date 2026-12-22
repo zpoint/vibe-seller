@@ -6,13 +6,18 @@ sends, against a live app + FakeAgent, so the whole task-layer
 contract is exercised:
 
 - every non-transient failure (incl. NEEDS_HUMAN_LOGIN, a
-  LOGIN_REQUIRED whose auto-login did not take, and a failure with no
+  LOGIN_REQUIRED with no stored credentials, and a failure with no
   taxonomy code — Ziniao's path — typed BROWSER_START_FAILED) → task
   FAILED with the typed error and the snake-cased category, agent
   stopped, no further turn;
+- a LOGIN_REQUIRED whose stored credentials did not take → typed
+  answer, the run continues;
 - a TRANSIENT code or busy (503) → in-layer retry: the task keeps
-  RUNNING until the wrapper's FINAL attempt (``X-Vibe-Start-Final``),
-  where the same failure ends it;
+  RUNNING; only the wrapper's give-up report
+  (``X-Vibe-Start-Gave-Up``, its second start phase in a row without
+  the browser) ends it — busy, transient and no answer alike;
+- the wrapper's call budget (``X-Vibe-Start-Budget``) caps the route's
+  waits;
 - the ``X-Vibe-Task`` header only SELECTS this store's own LIVE
   (RUNNING/DESIGNING) task: another store's task, a completed one, or
   a same-store task still waiting for its turn (QUEUED / PLANNED /
@@ -55,10 +60,8 @@ TERMINAL_CASES = [
     PlanRequired('api needs a plan'),
     ApiNotEnabled('api off'),
     AccountMismatch('different account'),
+    # No stored credentials: only the operator can log it in.
     LoginRequired(),
-    # Auto-login with stored credentials ran in the browser layer and
-    # did not take: the task ends (formerly: the run continued).
-    LoginRequired('stayed logged out'),
     NeedsHumanLogin('account asks for 2FA'),
 ]
 
@@ -81,8 +84,10 @@ class _FailingManager:
 
     def __init__(self, exc: Exception):
         self._exc = exc
+        self.wait_s = 'not called'
 
-    async def start_session(self, store, db):
+    async def start_session(self, store, db, *, wait_s=None):
+        self.wait_s = wait_s
         raise self._exc
 
     async def ensure_ziniao_ready(self, store, db, **kwargs):
@@ -93,10 +98,10 @@ class _FailingManager:
 def failing_browser(monkeypatch):
     """Point the stores router at a manager that raises on demand."""
 
-    def _install(exc: Exception):
-        monkeypatch.setattr(
-            'app.routers.stores.browser_manager', _FailingManager(exc)
-        )
+    def _install(exc: Exception) -> _FailingManager:
+        manager = _FailingManager(exc)
+        monkeypatch.setattr('app.routers.stores.browser_manager', manager)
+        return manager
 
     return _install
 
@@ -192,7 +197,7 @@ class TestTransientStartFailure:
 
         r = await admin_client.post(
             f'/api/stores/{store_id}/browser/start',
-            headers={'X-Vibe-Task': task_id, 'X-Vibe-Start-Final': '0'},
+            headers={'X-Vibe-Task': task_id},
         )
         assert r.status_code == 500
         assert r.json()['detail']['code'] == 'CLIENT_NOT_RUNNING'
@@ -203,22 +208,27 @@ class TestTransientStartFailure:
         gate.set()
         await wait_for_task(admin_client, task_id, 'completed')
 
-    async def test_final_attempt_ends_the_task(
+    async def test_give_up_report_ends_the_task(
         self, admin_client, install_fake_agent, failing_browser
     ):
         store_id = await _create_store(admin_client, 'Transient Final')
         task_id, gate = await _make_running_task(
             admin_client, install_fake_agent, store_id
         )
-        failing_browser(ClientNotRunning('client is starting'))
+        manager = failing_browser(ClientNotRunning('client is starting'))
         r = await admin_client.post(
             f'/api/stores/{store_id}/browser/start',
-            headers={'X-Vibe-Task': task_id, 'X-Vibe-Start-Final': '1'},
+            headers={
+                'X-Vibe-Task': task_id,
+                'X-Vibe-Start-Gave-Up': 'CLIENT_NOT_RUNNING',
+            },
         )
         assert r.json()['detail']['code'] == 'CLIENT_NOT_RUNNING'
         data = await wait_for_task(admin_client, task_id, 'failed')
         assert data['error_category'] == 'client_not_running'
         assert not gate.is_set()
+        # The report starts nothing.
+        assert manager.wait_s == 'not called'
 
 
 class TestBusyStartFailure:
@@ -232,7 +242,7 @@ class TestBusyStartFailure:
         failing_browser(BrowserBusyError('another launch holds the lock'))
         r = await admin_client.post(
             f'/api/stores/{store_id}/browser/start',
-            headers={'X-Vibe-Task': task_id, 'X-Vibe-Start-Final': '0'},
+            headers={'X-Vibe-Task': task_id},
         )
         assert r.status_code == 503
         data = (await admin_client.get(f'/api/tasks/{task_id}')).json()
@@ -240,7 +250,7 @@ class TestBusyStartFailure:
         gate.set()
         await wait_for_task(admin_client, task_id, 'completed')
 
-    async def test_busy_on_the_final_attempt_ends_the_task(
+    async def test_busy_twice_in_a_row_ends_the_task(
         self, admin_client, install_fake_agent, failing_browser
     ):
         store_id = await _create_store(admin_client, 'Busy Final')
@@ -248,14 +258,45 @@ class TestBusyStartFailure:
             admin_client, install_fake_agent, store_id
         )
         failing_browser(BrowserBusyError('another launch holds the lock'))
+        # The wrapper's first phase ran out of budget busy: it asked
+        # the agent for one more run and reported nothing, so the task
+        # is still running.
+        for _ in range(3):
+            r = await admin_client.post(
+                f'/api/stores/{store_id}/browser/start',
+                headers={'X-Vibe-Task': task_id, 'X-Vibe-Start-Budget': '90'},
+            )
+            assert r.status_code == 503
+        assert (await admin_client.get(f'/api/tasks/{task_id}')).json()[
+            'status'
+        ] == 'running'
+        # The second phase ended busy too: its report ends the task.
         r = await admin_client.post(
             f'/api/stores/{store_id}/browser/start',
-            headers={'X-Vibe-Task': task_id, 'X-Vibe-Start-Final': '1'},
+            headers={
+                'X-Vibe-Task': task_id,
+                'X-Vibe-Start-Gave-Up': 'BROWSER_BUSY',
+            },
         )
         assert r.status_code == 503
         assert r.json()['detail']['code'] == 'BROWSER_BUSY'
         data = await wait_for_task(admin_client, task_id, 'failed')
         assert data['error_category'] == 'browser_busy'
+        assert not gate.is_set()
+
+    async def test_route_waits_no_longer_than_the_wrappers_call(
+        self, admin_client, failing_browser
+    ):
+        store_id = await _create_store(admin_client, 'Budget Store')
+        manager = failing_browser(BrowserBusyError('busy'))
+        await admin_client.post(
+            f'/api/stores/{store_id}/browser/start',
+            headers={'X-Vibe-Start-Budget': '40'},
+        )
+        assert manager.wait_s == pytest.approx(35.0)
+        # No header (the UI, the operator MCP): the server's own wait.
+        await admin_client.post(f'/api/stores/{store_id}/browser/start')
+        assert manager.wait_s is None
 
 
 class TestHeaderOnlySelectsThisStoresLiveTask:
@@ -481,7 +522,7 @@ class _StartingManager:
     def __init__(self):
         self.starts = 0
 
-    async def start_session(self, store, db):
+    async def start_session(self, store, db, **_kwargs):
         self.starts += 1
 
         class _Session:
@@ -494,9 +535,9 @@ class _StartingManager:
 
 
 class TestStartCallGotNoAnswer:
-    """The wrapper's start call got no answer (HTTP 000) and reports it
-    through the same route: the task ends typed BROWSER_START_FAILED,
-    and nothing is started again."""
+    """The wrapper's start calls got no answer (HTTP 000) for two
+    phases in a row and it reports that through the same route: the
+    task ends typed BROWSER_START_FAILED, and nothing is started."""
 
     async def test_report_ends_the_task_typed(
         self, admin_client, install_fake_agent, monkeypatch
@@ -509,7 +550,10 @@ class TestStartCallGotNoAnswer:
         monkeypatch.setattr('app.routers.stores.browser_manager', manager)
         r = await admin_client.post(
             f'/api/stores/{store_id}/browser/start',
-            headers={'X-Vibe-Task': task_id, 'X-Vibe-Start-No-Answer': '1'},
+            headers={
+                'X-Vibe-Task': task_id,
+                'X-Vibe-Start-Gave-Up': 'BROWSER_START_FAILED',
+            },
         )
         assert r.status_code == 500
         assert r.json()['detail']['code'] == 'BROWSER_START_FAILED'
@@ -573,3 +617,30 @@ class TestNeedsHumanLogin:
             assert (await db.get(Task, task_id)).retry_count == 0
         msgs = (await admin_client.get(f'/api/tasks/{task_id}/messages')).json()
         assert all(m.get('role') != 'result' for m in msgs[msgs_before:])
+
+
+class TestLoginRequiredWithStoredCredentials:
+    """Stored credentials were tried and did not take: the answer is
+    typed, but a retry can still succeed, so the run continues."""
+
+    async def test_typed_answer_and_the_run_continues(
+        self, admin_client, install_fake_agent, failing_browser
+    ):
+        store_id = await _create_store(admin_client, 'Login Retry Store')
+        task_id, gate = await _make_running_task(
+            admin_client, install_fake_agent, store_id
+        )
+        failing_browser(
+            LoginRequired('stayed logged out', credentials_stored=True)
+        )
+        r = await admin_client.post(
+            f'/api/stores/{store_id}/browser/start',
+            headers={'X-Vibe-Task': task_id},
+        )
+        assert r.status_code == 500
+        assert r.json()['detail']['code'] == 'LOGIN_REQUIRED'
+        data = (await admin_client.get(f'/api/tasks/{task_id}')).json()
+        assert data['status'] == 'running'
+        assert data['error'] is None
+        gate.set()
+        await wait_for_task(admin_client, task_id, 'completed')

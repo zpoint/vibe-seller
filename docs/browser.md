@@ -465,45 +465,61 @@ From the CDP endpoint on it reuses `CDPMuxProxy` exactly like the other backends
 
 ## Failed store-browser starts — the typed contract
 
-When a store-browser start fails with an inject-taxonomy error
-(`app/browser/inject/errors.py`), the start route
+When a store-browser start fails, the start route
 (`POST /api/stores/{id}/browser/start`) answers a TYPED body —
 `detail.code` (the stable code), `message`, `hint` — instead of a bare
 `HTTP 500`, and the wrapper prints a typed line the agent can act on.
-A bare 500 taught a task agent to treat the failure as a puzzle and
-SSH into a production machine (incident 97db66d2); this contract makes
-that class of improvising impossible.
+A failure outside the inject taxonomy (`app/browser/inject/errors.py`)
+— most Ziniao refusals — is typed `BROWSER_START_FAILED` with the
+client's own words in the message; a Ziniao login that asks for 2FA or
+a new-device check is `NEEDS_HUMAN_LOGIN`. A bare 500 taught a task
+agent to treat the failure as a puzzle and SSH into a production
+machine (incident 97db66d2); this contract makes that class of
+improvising impossible.
 
-**Terminal vs transient** (`is_terminal` in `inject/errors.py`):
+**Which failures end the task** (`is_terminal` in `inject/errors.py`).
+A failure that ends the task is recorded with the typed error and the
+snake-cased code as `error_category` (so the failure card and its docs
+link render), and the agent is stopped — through the ONE external-stop
+writer, `task_finalize.stop_as_failed` (see
+[docs/tasks.md § Terminal-state writers](tasks.md#terminal-state-writers)).
 
-- `TERMINAL_CODES` — `UNSUPPORTED_KERNEL`, `STORE_UNAVAILABLE`,
-  `STORE_NOT_FOUND`, `PLAN_REQUIRED`, `API_NOT_ENABLED`,
-  `ACCOUNT_MISMATCH`: only the operator can fix these. The task is
-  ended FAILED with the typed error and the snake-cased code as
-  `error_category` (so the failure banner and its docs link render),
-  and the agent is stopped — through the ONE external-stop writer,
-  `task_finalize.stop_as_failed` (see
-  [docs/tasks.md § Terminal-state writers](tasks.md#terminal-state-writers)).
-- `LOGIN_REQUIRED` is terminal **only without stored credentials**
+- Every typed failure ends the task on first sight, except:
+- `LOGIN_REQUIRED` ends it **only without stored credentials**
   (`LoginRequired.credentials_stored=False`, the default): no stored
   login means only the operator can fix it. With credentials that
   were tried and did not take (`credentials_stored=True`, set by the
-  yuehulian client's login attempts), it is NOT terminal: the
-  operator's fix (re-saving them) is not required for a retry to
-  succeed — a slow client or a form needing a second attempt recovers
-  on retry — so ending the task would be wrong.
-- `TRANSIENT_CODES` — `CLIENT_NOT_RUNNING`, `CDP_UNREACHABLE`: the
-  wrapper retries exactly ONCE
-  (`START_TRANSIENT_RETRY_SLEEP_S`), then reports the typed line;
-  the server never fails the task for these.
+  yuehulian client's login attempts), it is NOT terminal: a slow
+  client or a form needing a second attempt recovers on retry.
+- `TRANSIENT_CODES` — `CLIENT_NOT_RUNNING`, `CDP_UNREACHABLE` — and
+  busy (503) end it only on the wrapper's give-up report (below).
 
-**The wrapper's line** (`app/browser/wrapper_start.py`): a typed
-failure prints `ERROR: [CODE] <hint>` plus an explicit "report this
-to the user and stop; do NOT investigate the browser client, its
-files or its local API" — even on the second transient failure. A
-body with NO taxonomy code (a backend outside the inject family,
-e.g. Ziniao) prints exactly the pre-contract output: Ziniao's errors
-are never reclassified.
+**The wrapper's start phase** (`app/browser/wrapper_start.py`). The
+agent runs the wrapper through its Bash tool, which ends one command
+at 120 s by default with nothing typed — the wrapper's own 120 s alarm
+covers only the browser-use call, not the start before it. So one
+invocation's whole start phase has one budget,
+`START_PHASE_BUDGET_S` (110 s):
+
+- each start POST waits (`--max-time`) only for what is left of it,
+  and says so in `X-Vibe-Start-Budget`; the route caps its own waits
+  (Ziniao coming up + the launch lock, `VIBE_BROWSER_LOCK_WAIT_S`) at
+  that minus 5 s, so it answers 503 in time instead of the wrapper
+  seeing HTTP 000. A launch already under way is never cut short: one
+  that outlives the call finishes, and the next call finds it;
+- busy (503) and no answer (HTTP 000) are re-POSTed while the budget
+  lasts; a transient code gets ONE retry;
+- a phase that ends that way prints `BROWSER NOT READY YET [code]` —
+  "run the same command once more" — exits 1 and counts it in
+  `start-fail-<session>.n` under `BH_RUNTIME_DIR` (the same pattern as
+  the 120 s-timeout counter); a successful start clears it;
+- the SECOND such phase in a row reports it through the same route
+  (`X-Vibe-Start-Gave-Up: <last code>`, which starts nothing) and the
+  server ends the task typed (`BROWSER_BUSY`, the transient code, or
+  `BROWSER_START_FAILED` for no answer);
+- every other failure prints `ERROR: [CODE] <hint>` plus an explicit
+  "report this to the user and stop; do NOT investigate the browser
+  client, its files or its local API".
 
 **The `X-Vibe-Task` header**: the wrapper's start POST names the task
 it is starting the browser for, so the server can end that task. The

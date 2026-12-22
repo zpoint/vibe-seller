@@ -223,7 +223,7 @@ async def test_wsl_never_kills_a_listening_client_it_cannot_reach():
 
 
 async def test_a_caller_past_its_wait_gets_starting_and_the_round_goes_on():
-    """An HTTP route must answer (the wrapper's curl gives up at 250 s):
+    """An HTTP route must answer (the wrapper's call has a budget):
     past its wait it gets a retryable "starting"; the round goes on and
     the first caller still gets Ziniao."""
     from app.browser.launch_guards import BrowserBusyError  # noqa: PLC0415

@@ -26,11 +26,13 @@ class FakeZiniaoTransport:
         self.open_envs = {PEER}
         self.actions = []
         self.starts = 0
+        self.timeouts = []
 
     async def connect(self, port, data, timeout):
         action = data['action']
         oauth = data.get('browserOauth')
         self.actions.append((action, oauth))
+        self.timeouts.append((action, timeout))
         if action == 'stopBrowser':
             self.open_envs.discard(oauth)
             return {'statusCode': '0'}, '127.0.0.1'
@@ -193,3 +195,32 @@ async def test_proxy_start_failure_closes_proxy_and_env_before_retry(
 
         await retry_backend.stop(BrowserSessionInfo())
         assert transport.open_envs == {PEER}
+
+
+async def test_start_browser_call_waits_100_s(cfg, tmp_path):
+    """One ``startBrowser`` may take 100 s: Ziniao's guide asks for
+    more, and the wrapper's 110 s start phase caps it from above."""
+    transport = FakeZiniaoTransport()
+    transport.open_envs = {PEER, TARGET}  # first start is refused
+    patches = _common_patches(transport, tmp_path)
+    with (
+        patches[0],
+        patches[1],
+        patches[2],
+        patches[3],
+        patches[4],
+        patches[5],
+        patches[6],
+        mock.patch.object(
+            ZiniaoBackend,
+            '_cdp_port_reachable',
+            new=mock.AsyncMock(return_value=True),
+        ),
+        mock.patch.object(zmod, 'CDPMuxProxy') as proxy_cls,
+    ):
+        proxy_cls.return_value.start = mock.AsyncMock()
+        proxy_cls.return_value.instance_id = 'fake-instance'
+        await ZiniaoBackend().start(cfg)
+    starts = [t for action, t in transport.timeouts if action == 'startBrowser']
+    # The refused first call and the one after stopBrowser.
+    assert starts == [100, 100]

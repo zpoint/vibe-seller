@@ -31,14 +31,21 @@ class ClientNotRunning(InjectError):
 class LoginRequired(InjectError):
     """The client is logged out and could not be logged in.
 
-    The vendor's own auto-login with stored credentials (when it has
-    them) has already run inside the browser layer; this is what is
-    left when it did not take. A step only a person can pass (2FA,
-    device approval) is :class:`NeedsHumanLogin` instead.
+    ``credentials_stored`` says whether the vendor had stored
+    credentials to try (the task layer decides terminality from it):
+    with none stored only the operator can fix this, so the task
+    ends FAILED; with credentials that did not take, a retry may
+    still succeed, so the run continues (see ``is_terminal``). A step
+    only a person can pass (2FA, device approval) is
+    :class:`NeedsHumanLogin` instead.
     """
 
     code = 'LOGIN_REQUIRED'
     hint = 'Log into the client on this machine, then retry / refresh.'
+
+    def __init__(self, message: str = '', *, credentials_stored: bool = False):
+        super().__init__(message)
+        self.credentials_stored = credentials_stored
 
 
 class AccountMismatch(InjectError):
@@ -173,8 +180,9 @@ class BrowserStartFailed(InjectError):
 class BrowserBusy(InjectError):
     """Another launch held the store's browser for every bounded wait.
 
-    Only ever raised for the caller's LAST attempt: before that, busy
-    is the wrapper's in-layer retry (503), not a failure.
+    Only ever raised for the wrapper's give-up report (two start
+    phases in a row stayed busy): before that, busy is the wrapper's
+    in-layer retry (503), not a failure.
     """
 
     code = 'BROWSER_BUSY'
@@ -196,10 +204,12 @@ class BrowserBusy(InjectError):
 # one sleep-retry, swap to another browser session and run
 # diagnostics).
 #
-# Recovery stays INSIDE the browser layer, bounded, exactly as before:
-# per-store stop + retry, client relaunch, the wrapper's busy re-POSTs
-# and its ONE retry of a TRANSIENT code. Only the caller's LAST
-# attempt turns a transient or busy answer into the end of the task.
+# Recovery stays INSIDE the browser layer, bounded: per-store stop +
+# retry, client relaunch, and the wrapper's re-POSTs on busy / no
+# answer plus its ONE retry of a TRANSIENT code, all inside one start
+# phase budget; a phase that ends that way gets one more run. Only the
+# wrapper's give-up report (``final``) turns busy or a transient code
+# into the end of the task.
 TRANSIENT_CODES = frozenset({
     'CLIENT_NOT_RUNNING',
     'CDP_UNREACHABLE',
@@ -209,11 +219,15 @@ TRANSIENT_CODES = frozenset({
 def is_terminal(exc: 'InjectError', *, final: bool = False) -> bool:
     """Does this start failure end the task?
 
-    Every failure does, except a TRANSIENT code on an attempt the
-    caller will still retry (``final`` False) — the client may just be
-    coming up. ``final`` is the wrapper's word that this was its last
-    attempt.
+    - a TRANSIENT code, or busy, only on the wrapper's give-up report
+      (``final``) — before it the client may just be coming up;
+    - LOGIN_REQUIRED only when the vendor had NO stored credentials to
+      try: with credentials that did not take, a retry can still
+      succeed, so the run continues;
+    - every other failure does.
     """
-    if exc.code in TRANSIENT_CODES:
+    if exc.code in TRANSIENT_CODES or isinstance(exc, BrowserBusy):
         return final
+    if isinstance(exc, LoginRequired):
+        return not exc.credentials_stored
     return True

@@ -28,8 +28,10 @@ from app.browser.inject.errors import (
     is_terminal,
 )
 from app.browser.start_failure import (
+    ANSWER_MARGIN_S,
     category_for,
     error_body,
+    start_wait_budget,
     typed_error_text,
 )
 
@@ -44,31 +46,45 @@ TERMINAL = [
     PlanRequired('api needs a plan'),
     ApiNotEnabled('api off'),
     AccountMismatch('different account'),
-    LoginRequired('stayed logged out'),
+    # No stored credentials: only the operator can log it in.
+    LoginRequired('client is logged out'),
     NeedsHumanLogin('needs 2FA'),
     BrowserStartFailed('client refused'),
-    BrowserBusy('lock held'),
     InjectError('mystery failure'),
 ]
 
-# TRANSIENT: in-layer, one wrapper retry; terminal only on the final
-# attempt.
-TRANSIENT = [ClientNotRunning(), CdpUnreachable('no answer')]
+# The wrapper's own retries (busy, TRANSIENT): terminal only on its
+# give-up report (``final``).
+RETRIED = [ClientNotRunning(), CdpUnreachable('no answer'), BrowserBusy('x')]
 
 
 class TestIsTerminal:
     @pytest.mark.parametrize('exc', TERMINAL, ids=lambda e: e.code)
-    def test_every_non_transient_failure_is_terminal(self, exc):
+    def test_every_other_failure_is_terminal(self, exc):
         assert is_terminal(exc)
         assert is_terminal(exc, final=True)
 
-    @pytest.mark.parametrize('exc', TRANSIENT, ids=lambda e: e.code)
-    def test_transient_codes_wait_for_the_final_attempt(self, exc):
+    @pytest.mark.parametrize('exc', RETRIED, ids=lambda e: e.code)
+    def test_retried_failures_wait_for_the_give_up_report(self, exc):
         assert not is_terminal(exc)
         assert is_terminal(exc, final=True)
 
     def test_transient_code_set_matches_the_contract(self):
-        assert TRANSIENT_CODES == frozenset(exc.code for exc in TRANSIENT)
+        assert TRANSIENT_CODES == frozenset({
+            'CLIENT_NOT_RUNNING',
+            'CDP_UNREACHABLE',
+        })
+
+    def test_login_required_with_stored_credentials_continues(self):
+        """Credentials were tried and did not take: a retry can still
+        succeed, so the run continues (never the task's end)."""
+        exc = LoginRequired('stayed logged out', credentials_stored=True)
+        assert not is_terminal(exc)
+        assert not is_terminal(exc, final=True)
+
+    def test_login_required_without_credentials_ends_the_task(self):
+        assert is_terminal(LoginRequired())
+        assert is_terminal(LoginRequired('logged out'), final=True)
 
 
 class TestTaskLayerShapes:
@@ -109,3 +125,26 @@ class TestNewCodes:
     def test_untyped_failure_category(self):
         assert category_for(BrowserStartFailed('x')) == 'browser_start_failed'
         assert category_for(BrowserBusy('x')) == 'browser_busy'
+
+
+class _Req:
+    def __init__(self, headers: dict):
+        self.headers = headers
+
+
+class TestStartWaitBudget:
+    """The route waits no longer than the wrapper's call can."""
+
+    def test_caps_by_the_wrappers_budget_minus_the_margin(self):
+        req = _Req({'X-Vibe-Start-Budget': '100'})
+        assert start_wait_budget(req) == 100 - ANSWER_MARGIN_S
+
+    def test_a_tiny_budget_still_waits_a_moment(self):
+        assert start_wait_budget(_Req({'X-Vibe-Start-Budget': '3'})) == 1.0
+
+    @pytest.mark.parametrize('raw', ['', 'soon', '0', '-5', 'nan'])
+    def test_no_usable_header_leaves_the_server_default(self, raw):
+        assert start_wait_budget(_Req({'X-Vibe-Start-Budget': raw})) is None
+
+    def test_no_request_leaves_the_server_default(self):
+        assert start_wait_budget(None) is None

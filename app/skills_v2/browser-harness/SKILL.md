@@ -416,6 +416,8 @@ cookies, same downloads dir, no second login.
 
 ## Troubleshooting
 
+- **`BROWSER NOT READY YET`:** the store browser is still starting or
+  busy. Run the same command once more, unchanged.
 - **The store browser cannot start:** the typed `ERROR: [CODE]`
   line is the end of the task — the server already ended it with the
   reason. Stop; do not work around it.

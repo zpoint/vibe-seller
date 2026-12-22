@@ -16,7 +16,8 @@ from app.browser.bookmarks import read_bookmarks, read_ziniao_bookmarks
 from app.browser.manager import browser_manager
 from app.browser.start_failure import (
     answer_start_failure,
-    reported_no_answer,
+    reported_gave_up,
+    start_wait_budget,
 )
 from app.browser.vendors import (
     CARDINALITY_SINGLE,
@@ -617,25 +618,35 @@ async def start_browser(
 
     Every start failure reaches the caller as a TYPED body
     (``detail.code`` / ``message`` / ``hint``). When the request names
-    the task it serves (the wrapper sends ``X-Vibe-Task``), the task is
-    ended FAILED with the code + category and the agent is stopped — a
-    bare 500 taught agents to improvise (incident 97db66d2; a Ziniao
-    2FA refusal later did the same). The header only ever SELECTS a
-    task: it must be this store's own live run, or it is ignored.
+    the task it serves (the wrapper sends ``X-Vibe-Task``), a failure
+    the browser layer gave up on ends the task FAILED with the code +
+    category and stops the agent — a bare 500 taught agents to
+    improvise (incident 97db66d2; a Ziniao 2FA refusal later did the
+    same). The header only ever SELECTS a task: it must be this
+    store's own live run, or it is ignored.
+
+    The wrapper says how long its call waits (``X-Vibe-Start-Budget``),
+    which caps this route's waits so it answers in time, and reports a
+    start that stayed down twice in a row (``X-Vibe-Start-Gave-Up``) —
+    see :mod:`app.browser.start_failure`.
     """
     store = await db.get(Store, store_id)
     if not store:
         raise HTTPException(status_code=404, detail='Store not found')
-    reported = reported_no_answer(request)
-    if reported is not None:
-        raise await answer_start_failure(reported, store=store, request=request)
+    gave_up = reported_gave_up(request)
+    if gave_up is not None:
+        raise await answer_start_failure(
+            gave_up, store=store, request=request, final=True
+        )
     try:
-        session = await browser_manager.start_session(store, db)
+        session = await browser_manager.start_session(
+            store, db, wait_s=start_wait_budget(request)
+        )
     except Exception as e:
         # Every failure is typed, and ends the task it served once the
         # browser layer's bounded recovery gave up (busy 503 and a
-        # transient code stay in-layer retries until the wrapper's
-        # final attempt) — see app/browser/start_failure.py.
+        # transient code stay the wrapper's retries until its give-up
+        # report) — see app/browser/start_failure.py.
         raise await answer_start_failure(e, store=store, request=request) from e
     # The typed fields let the store wrapper follow a REALLOCATED proxy
     # port: the allocator moves a store off a port held by another

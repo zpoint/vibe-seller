@@ -282,6 +282,7 @@ def write_browser_use_wrapper(
         auth_header=auth_header,
         port=port,
         store_id=store_id,
+        runtime_dir=str(BH_RUNTIME_DIR),
     )
 
     # Inject the CDP endpoint + daemon identity as ENV VARS (0.13 model).

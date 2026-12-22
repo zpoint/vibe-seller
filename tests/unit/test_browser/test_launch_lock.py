@@ -195,3 +195,56 @@ async def test_the_holder_is_forgotten_when_the_body_raises():
             raise ValueError('launch blew up')
     assert lock.holder is None
     assert lock.held_for() == 0.0
+
+
+class _Recorder:
+    """Records the waits ``start_session`` hands to its two waits."""
+
+    def __init__(self):
+        self.ziniao_wait = None
+        self.lock_wait = None
+
+    async def ensure_ziniao_ready(self, store, db, *, wait_s, **_kwargs):
+        self.ziniao_wait = wait_s
+
+    def hold(self, what, timeout=None):
+        self.lock_wait = timeout
+        return _NullLock()
+
+
+class _NullLock:
+    async def __aenter__(self):
+        return None
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+@pytest.mark.parametrize(
+    ('caller_wait', 'expected'),
+    [(None, 60.0), (40.0, 40.0), (90.0, 60.0)],
+    ids=['no-caller-budget', 'caller-shorter', 'caller-longer'],
+)
+async def test_start_session_waits_no_longer_than_the_caller_can(
+    caller_wait, expected
+):
+    """The wrapper's call has a budget (``X-Vibe-Start-Budget``): both
+    waits — Ziniao coming up, then the launch lock — fit inside it, so
+    the route answers 503 before the wrapper gives up (HTTP 000)."""
+    from app.browser.manager import BrowserManager  # noqa: PLC0415
+
+    mgr = BrowserManager()
+    rec = _Recorder()
+    store = mock.Mock()
+    store.name = 'store-a'
+    with (
+        _wait('60'),
+        mock.patch.object(mgr, 'ensure_ziniao_ready', rec.ensure_ziniao_ready),
+        mock.patch.object(mgr, '_lock', rec),
+        mock.patch.object(
+            mgr, '_start_session_locked', mock.AsyncMock(return_value='s')
+        ),
+    ):
+        assert await mgr.start_session(store, None, wait_s=caller_wait) == 's'
+    assert rec.ziniao_wait == pytest.approx(expected)
+    assert rec.lock_wait == pytest.approx(expected, abs=0.5)

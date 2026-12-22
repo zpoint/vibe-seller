@@ -39,7 +39,7 @@ def real_wenmai_start(mock_browser_wf, logged_out_wenmai_api):
     logged-out fake API — the exception the route sees is the one the
     real adapter raises, not a stand-in. Returns the API port."""
 
-    async def _start_session(store, db):
+    async def _start_session(store, db, **_kwargs):
         cfg = json.loads(store.browser_config or '{}')
         backend = WenmaiBackend()
         await backend.start(cfg)

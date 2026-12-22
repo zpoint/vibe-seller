@@ -423,7 +423,7 @@ def mock_browser_wf(monkeypatch):
         async def start_web_session(self, db):
             pass
 
-        async def start_session(self, store, db):
+        async def start_session(self, store, db, **_kwargs):
             pass
 
         async def stop_session(self, store, db):

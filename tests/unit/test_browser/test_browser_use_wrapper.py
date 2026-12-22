@@ -375,8 +375,8 @@ class TestWrapperEnvInjection:
         content = (bin_dir / 'test-store' / 'browser-use').read_text(
             encoding='utf-8'
         )
-        budget = wrapper_start.START_CALL_MAX_TIME_S
-        assert f'--max-time {budget} ' in content
+        # Each start POST waits only for what is left of the phase.
+        assert '--max-time "$_vs_left"' in content
         assert 'while [' in content
         assert 'sleep 1' in content
 
@@ -689,12 +689,29 @@ class TestWrapperAutoStartFailure:
     """Wrapper exits with error when CDP auto-start fails."""
 
     def test_api_failure_exits_with_error(self, tmp_path: Path):
-        wrapper = _generate_wrapper(tmp_path, store_name='test-store')
+        # The start phase's budget shrunk to 2 s of POSTs, and the
+        # start-failure count kept in this test's own runtime dir.
+        with (
+            mock.patch.object(wrapper_start, 'START_PHASE_BUDGET_S', 12),
+            mock.patch.object(wrapper_start, 'START_MIN_CALL_S', 1),
+            mock.patch.object(wrapper_start, 'START_RETRY_SLEEP_S', '0.1'),
+            mock.patch(
+                'app.browser.wrapper.BH_RUNTIME_DIR', tmp_path / 'runtime'
+            ),
+        ):
+            wrapper = _generate_wrapper(tmp_path, store_name='test-store')
         content = wrapper.read_text(encoding='utf-8')
         # Break the (stubbed) curl so both the health check and the
         # start API fail — the wrapper must error out, not fall through.
         content = content.replace(str(_stub_curl(tmp_path)), '/usr/bin/false')
         wrapper.write_text(content, encoding='utf-8')
+        # The first start phase without an answer asks for one more run
+        # (exit 1, never falling through to browser-use) …
+        first = _run_wrapper(wrapper, env=_env_without_task())
+        assert first.returncode == 1
+        assert 'BU_NAME=' not in first.stdout
+        assert 'NOT READY YET' in first.stderr
+        # … and the second one in a row errors out typed.
         result = _run_wrapper(wrapper, env=_env_without_task())
         assert result.returncode == 1
         assert 'ERROR' in result.stderr

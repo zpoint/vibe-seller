@@ -39,6 +39,15 @@ from app.config import LOCALHOST
 
 logger = logging.getLogger(__name__)
 
+#: Seconds one ``startBrowser`` call to the Ziniao client may take.
+#: Ziniao's WebDriver guide asks for at least 120 s on its calls; cold
+#: starts were seen at 10-33 s. Capped below the wrapper's start phase
+#: (``app/browser/wrapper_start.START_PHASE_BUDGET_S``, 110 s, itself
+#: under the agent's 120 s per-command ceiling) so one call fits in one
+#: phase; a launch that outlives the agent's call still finishes, and
+#: the agent's next run finds the browser up.
+ZINIAO_START_BROWSER_TIMEOUT_S = 100
+
 # Ziniao's answers that mean "this account's login asks for a check
 # automation cannot pass": login two-step verification (statusCode
 # -10003, 「当前登录的账号要求进行二步验证」, 二次验证 in other builds),
@@ -257,7 +266,7 @@ class ZiniaoBackend(BrowserBackend):
             # try_connect_ziniao handles mirrored (127.0.0.1) and NAT
             # (gateway IP) modes on WSL.
             result, host_used = await try_connect_ziniao(
-                socket_port, start_data, timeout=60
+                socket_port, start_data, timeout=ZINIAO_START_BROWSER_TIMEOUT_S
             )
             if not result or str(result.get('statusCode')) != '0':
                 # Chrome killed but control app alive (stale browser
@@ -270,7 +279,9 @@ class ZiniaoBackend(BrowserBackend):
                 )
                 await try_connect_ziniao(socket_port, stop_data, timeout=10)
                 result, host_used = await try_connect_ziniao(
-                    socket_port, start_data, timeout=60
+                    socket_port,
+                    start_data,
+                    timeout=ZINIAO_START_BROWSER_TIMEOUT_S,
                 )
                 if not result or str(result.get('statusCode')) != '0':
                     detail = (
@@ -393,7 +404,9 @@ class ZiniaoBackend(BrowserBackend):
             try:
                 await try_connect_ziniao(socket_port, stop_data, timeout=10)
                 result, host_used = await try_connect_ziniao(
-                    socket_port, start_data, timeout=60
+                    socket_port,
+                    start_data,
+                    timeout=ZINIAO_START_BROWSER_TIMEOUT_S,
                 )
                 if not result or str(result.get('statusCode')) != '0':
                     return None

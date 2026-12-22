@@ -11,9 +11,13 @@ work around a browser it does not have.
 
 A failure with no finer type (a backend outside the inject taxonomy,
 e.g. most Ziniao refusals) is typed ``BROWSER_START_FAILED`` carrying
-its message. Busy (503) and TRANSIENT codes are in-layer retries of
-the wrapper until its LAST attempt, which it marks with
-``X-Vibe-Start-Final: 1``.
+its message. Busy (503), no answer and TRANSIENT codes are the
+wrapper's in-layer retries: it asks for one more run the first time
+its start phase ends that way, and the second time in a row reports
+it here (``X-Vibe-Start-Gave-Up: <code>``), which ends the task. The
+wrapper also names each POST's remaining wait
+(``X-Vibe-Start-Budget``) so the route answers before it gives up —
+see :func:`start_wait_budget` and ``app/browser/wrapper_start.py``.
 
 This module owns the task layer of that contract: the typed body
 shapes, and the guard that decides which task a terminal failure may
@@ -31,6 +35,8 @@ from fastapi import HTTPException, Request
 from app.browser.inject.errors import (
     BrowserBusy,
     BrowserStartFailed,
+    CdpUnreachable,
+    ClientNotRunning,
     InjectError,
     is_terminal,
 )
@@ -82,39 +88,84 @@ def _header(request: Request | None, name: str) -> str:
     return (request.headers.get(name, '') if request else '').strip()
 
 
-def reported_no_answer(request: Request | None) -> InjectError | None:
-    """The wrapper's report that its start call got no answer at all.
+#: Seconds the route keeps back from the wrapper's announced wait
+#: (``X-Vibe-Start-Budget``) to build and send its answer, so a busy
+#: answer arrives before the wrapper's curl gives up (HTTP 000).
+ANSWER_MARGIN_S = 5.0
 
-    ``curl`` gave up with HTTP 000 (refused, or nothing back within its
-    budget). The wrapper reports it through this same route
-    (``X-Vibe-Start-No-Answer: 1``), which answers it like any other
-    failed start — typed, task ended — without starting anything. Like
-    ``X-Vibe-Task`` it only ever selects this store's own live run.
+
+def start_wait_budget(request: Request | None) -> float | None:
+    """How long this start may WAIT (Ziniao coming up + launch lock).
+
+    The wrapper says how long its POST will wait for the answer
+    (``X-Vibe-Start-Budget``, seconds); the route waits at most that
+    minus :data:`ANSWER_MARGIN_S`, so a busy store answers 503 in time
+    instead of the wrapper hitting HTTP 000. None (no or a bad header:
+    the UI, the operator MCP) leaves the server's own
+    ``VIBE_BROWSER_LOCK_WAIT_S``. Only waits are capped: a launch that
+    has begun is never cut short, and one that outlives the call goes
+    on, so the wrapper's next call finds the browser up.
     """
-    if _header(request, 'X-Vibe-Start-No-Answer') != '1':
+    raw = _header(request, 'X-Vibe-Start-Budget')
+    try:
+        budget = float(raw)
+    except ValueError:
         return None
+    if budget != budget or budget <= 0:  # NaN, zero or negative
+        return None
+    return max(budget - ANSWER_MARGIN_S, 1.0)
+
+
+def reported_gave_up(request: Request | None) -> InjectError | None:
+    """The wrapper's report that its start did not come up twice in a row.
+
+    Two start phases in a row ended with the browser still busy, a
+    TRANSIENT code, or no answer at all (HTTP 000). The wrapper reports
+    it through this same route (``X-Vibe-Start-Gave-Up: <last code>``),
+    which answers it like a failure on a final attempt — typed, task
+    ended — without starting anything. Like ``X-Vibe-Task`` it only
+    ever selects this store's own live run.
+    """
+    code = _header(request, 'X-Vibe-Start-Gave-Up')
+    if not code:
+        return None
+    what = 'The store browser did not start in two calls in a row'
+    if code == BrowserBusy.code:
+        return BrowserBusy(
+            f'{what}: the store was busy with another launch (or the '
+            f'client was still starting) for both.'
+        )
+    if code == ClientNotRunning.code:
+        return ClientNotRunning(f'{what}: the browser client was not running.')
+    if code == CdpUnreachable.code:
+        return CdpUnreachable(f'{what}: the browser did not answer (CDP).')
     return BrowserStartFailed(
-        'The browser start call got no answer (HTTP 000).'
+        f'{what}: the start call got no answer from the server (HTTP 000).'
     )
 
 
 async def answer_start_failure(
-    exc: Exception, *, store, request: Request | None
+    exc: Exception,
+    *,
+    store,
+    request: Request | None,
+    final: bool = False,
 ) -> HTTPException:
     """Type one failed start, end the task it served, build the answer.
 
     ``store`` is the :class:`~app.models.store.Store` being started.
-    The wrapper names the task it serves (``X-Vibe-Task``) and marks
-    its last attempt (``X-Vibe-Start-Final: 1``); a UI-driven or
-    operator-MCP start sends neither and only gets the typed body.
+    The wrapper names the task it serves (``X-Vibe-Task``); a UI-driven
+    or operator-MCP start sends none and only gets the typed body.
+    ``final`` is set for the wrapper's give-up report: busy and
+    TRANSIENT failures end the task only then — before it they are the
+    wrapper's own retries.
     """
-    final = _header(request, 'X-Vibe-Start-Final') == '1'
     status = 500
     if isinstance(exc, BrowserBusyError):
-        if not final:
-            # In-layer: the wrapper re-POSTs on 503 (bounded).
-            return HTTPException(status_code=503, detail=str(exc))
-        typed: InjectError = BrowserBusy(str(exc))
+        # In-layer: the wrapper re-POSTs on 503 while its budget lasts.
+        return HTTPException(status_code=503, detail=str(exc))
+    if isinstance(exc, BrowserBusy):
+        typed: InjectError = exc
         status = 503
     elif isinstance(exc, ZiniaoAccountConflictError):
         typed = BrowserStartFailed(str(exc))
