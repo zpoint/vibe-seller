@@ -42,9 +42,14 @@ What survived the model change, because it was never about the model:
   position-counted comments landed a line low;
 - a 406 from the diff API (a diff too large to generate) skips the
   review instead of failing it;
-- the answer is parsed defensively (fenced JSON, embedded JSON,
-  meta-commentary stripped) and a failed call is retried once, then
-  raised — the job's semantics are unchanged.
+- a failed call is retried once, then raised — the job's semantics
+  are unchanged.
+
+The answer's shape is not asked for in prose and scraped out of free
+text: ``--json-schema`` hands :data:`REVIEW_SCHEMA` to the CLI, which
+validates the model's answer itself and returns it as
+``structured_output``. An answer without it is a failed call, never
+prose to search for a JSON object.
 
 Environment: ``DOC_REVIEW_PROVIDERS`` plus the provider's
 ``{NAME}_API_KEY`` / ``{NAME}_BASE_URL`` / ``{NAME}_MODEL``
@@ -197,7 +202,7 @@ def build_line_to_position_map(
 
 
 SYSTEM_PROMPT = """\
-You review PRs for missing or stale documentation. Respond ONLY with JSON.
+You review PRs for missing or stale documentation.
 
 You are given the PR diff. The repository at the diff's head is \
 checked out at the path the user message names; read the doc files \
@@ -254,12 +259,9 @@ INTERNAL runtime behavior — they do NOT need developer \
 documentation in CLAUDE.md or docs/. Only flag if the \
 prompt change reflects a new developer-facing feature or API.
 
-JSON format:
-{{
-  "summary": "### What changed\\n- bullet 1\\n- bullet 2\\n\\n### Verdict\\n...",
-  "comments": [{{"file": "path", "line": 42, "body": "issue"}}],
-  "missing_docs": ["docs/api.md: Add endpoint X"]
-}}
+Your answer is the structured output whose schema you are given: \
+"summary", "comments" (each with the NEW-file "file", "line" and \
+"body") and "missing_docs" (e.g. "docs/api.md: Add endpoint X").
 
 The "summary" field MUST be GitHub-flavored markdown with clear \
 sections. Use ### headings and bullet points. Structure it as:
@@ -271,8 +273,34 @@ is missing/stale.
 Do NOT write a wall of text. Keep it scannable.
 
 Rules: line numbers from NEW file only. \
-Empty comments if docs are adequate. JSON only, no other text.
+Empty comments if docs are adequate.
 """
+
+
+#: The review's output contract, enforced by the CLI (``--json-schema``)
+#: rather than asked for in prose: ``main`` reads exactly these keys.
+REVIEW_SCHEMA = {
+    'type': 'object',
+    'properties': {
+        'summary': {'type': 'string'},
+        'comments': {
+            'type': 'array',
+            'items': {
+                'type': 'object',
+                'properties': {
+                    'file': {'type': 'string'},
+                    'line': {'type': 'integer'},
+                    'body': {'type': 'string'},
+                },
+                'required': ['file', 'line', 'body'],
+                'additionalProperties': False,
+            },
+        },
+        'missing_docs': {'type': 'array', 'items': {'type': 'string'}},
+    },
+    'required': ['summary', 'comments', 'missing_docs'],
+    'additionalProperties': False,
+}
 
 
 def get_pr_diff(repo: str, pr_number: str, token: str) -> str:
@@ -351,7 +379,10 @@ def claude_command(root: Path, scratch: Path, system_file: Path) -> list[str]:
     servers; ``--allowedTools`` leaves read-only tools only; the
     working directory is an empty scratch dir with the checkout
     reachable solely through ``--add-dir``, so no ``CLAUDE.md`` of the
-    PR loads as project memory. The settings file carries
+    PR loads as project memory. ``--json-schema`` is the output
+    contract: the CLI validates the answer against
+    :data:`REVIEW_SCHEMA` (retrying the model on a mismatch) and
+    returns it as ``structured_output``. The settings file carries
     ``disableAllHooks`` as well — belt and braces under ``--settings``,
     which ``--restricted`` still honours.
     """
@@ -365,6 +396,8 @@ def claude_command(root: Path, scratch: Path, system_file: Path) -> list[str]:
         '-p',
         '--output-format',
         'json',
+        '--json-schema',
+        json.dumps(REVIEW_SCHEMA),
         '--append-system-prompt-file',
         str(system_file),
         '--allowedTools',
@@ -382,15 +415,17 @@ def claude_command(root: Path, scratch: Path, system_file: Path) -> list[str]:
     ]
 
 
-def run_claude(prompt: str, root: Path) -> str:
-    """One headless claude call over the *root* checkout; its answer.
+def run_claude(prompt: str, root: Path) -> dict:
+    """One headless claude call over the *root* checkout; its review.
 
     The subprocess runs from an empty scratch directory with a fresh
     ``CLAUDE_CONFIG_DIR`` (no user config, no stored login — the
     credentials arrive through the environment), confined by
-    :func:`claude_command`. ``--output-format json`` answers with one
-    JSON object whose ``result`` is the final message; a timeout, a
-    non-zero exit or an unparseable answer raises, and the caller
+    :func:`claude_command`. ``--output-format json`` with
+    ``--json-schema`` answers with one JSON object whose
+    ``structured_output`` is the review, already validated against
+    :data:`REVIEW_SCHEMA` by the CLI. A timeout, a non-zero exit or an
+    answer without ``structured_output`` raises, and the caller
     retries once, then fails the job as before.
     """
     scratch = Path(tempfile.mkdtemp(prefix='doc-review-'))
@@ -435,14 +470,22 @@ def run_claude(prompt: str, root: Path) -> str:
             raise RuntimeError(
                 f'claude answered no JSON: {done.stdout[:300]!r}'
             ) from exc
-        result = answer.get('result')
-        if not isinstance(result, str) or not result.strip():
-            raise RuntimeError(f'claude answer has no result: {answer!r}'[:500])
+        review = answer.get('structured_output')
+        if not isinstance(review, dict):
+            # The CLI validates the answer against the schema itself
+            # and leaves the field out when no valid answer came; the
+            # prose in ``result`` is never parsed as a substitute.
+            raise RuntimeError(
+                'claude returned no structured review '
+                f'(subtype={answer.get("subtype")!r}, '
+                f'errors={answer.get("errors")!r}, '
+                f'result={str(answer.get("result"))[:300]!r})'
+            )
         print(
             f'claude: {answer.get("num_turns", "?")} turns, '
-            f'{len(result)} characters of answer'
+            f'{len(review.get("comments", []))} comments'
         )
-        return result
+        return review
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 
@@ -457,107 +500,14 @@ def review_prompt(diff: str) -> str:
         f'The repository at this diff’s head is checked out at:\n\n'
         f'    {ROOT}\n\n'
         'Read the doc files you need there with Read, Grep and Glob — '
-        'the root-level files and the docs/ deep-dives the rules name. '
-        'Respond ONLY with the JSON the rules define.\n'
+        'the root-level files and the docs/ deep-dives the rules name, '
+        'then return the review as your structured output.\n'
     )
 
 
-def _balanced_objects(text: str) -> list[str]:
-    """Every balanced ``{...}`` span of *text*, in order.
-
-    A depth walk that knows about strings, so a brace inside a JSON
-    string never opens or closes a span, and a nested object never
-    starts one of its own.
-    """
-    spans: list[str] = []
-    depth = 0
-    start: int | None = None
-    in_string = False
-    escaped = False
-    for index, char in enumerate(text):
-        if in_string:
-            if escaped:
-                escaped = False
-            elif char == '\\':
-                escaped = True
-            elif char == '"':
-                in_string = False
-            continue
-        if char == '"':
-            in_string = True
-        elif char == '{':
-            if depth == 0:
-                start = index
-            depth += 1
-        elif char == '}' and depth:
-            depth -= 1
-            if depth == 0 and start is not None:
-                spans.append(text[start : index + 1])
-    return spans
-
-
-def extract_json(text: str) -> dict:
-    """The answer's JSON object, wherever the model put it.
-
-    A model that narrates around its JSON — prose, a fenced block, an
-    example schema whose keys it did not quote — must not break the
-    parse. The whole text is tried first, then each fenced block, then
-    every balanced ``{...}`` span, last first: a narrating model emits
-    its answer at the end.
-    """
-    candidates = [text.strip()]
-    candidates += [
-        match.group(1).strip()
-        for match in re.finditer(r'```(?:json)?\s*(.*?)\s*```', text, re.S)
-    ]
-    candidates += _balanced_objects(text)
-    for candidate in reversed(candidates):
-        try:
-            parsed = json.loads(candidate)
-        except ValueError:
-            continue
-        if isinstance(parsed, dict):
-            return parsed
-    raise ValueError('no JSON object in the answer')
-
-
 def call_llm_api(diff: str) -> dict:
-    """Run the review with claude and return the parsed JSON response."""
-    response_text = run_claude(review_prompt(diff), ROOT)
-
-    # Clean up meta-commentary that some models add
-    meta_phrases = [
-        r'The user wants me to review[^.]*\.',
-        r'Let me analyze[^.]*\.',
-        r"I'll review[^.]*\.",
-        r'Looking at this PR[^.]*\.',
-        r'I need to review[^.]*\.',
-        r'The user is asking me to[^.]*\.',
-    ]
-    for phrase in meta_phrases:
-        response_text = re.sub(
-            phrase, '', response_text, flags=re.IGNORECASE
-        ).strip()
-
-    # Parse JSON response
-    try:
-        result = extract_json(response_text)
-
-        # Clean up the summary if it still has meta-commentary
-        summary = result.get('summary', '')
-        for phrase in meta_phrases:
-            summary = re.sub(phrase, '', summary, flags=re.IGNORECASE).strip()
-        result['summary'] = summary
-
-        return result
-    except json.JSONDecodeError:
-        print(
-            'ERROR: Failed to parse LLM response as JSON.'
-            f' Response: {response_text[:500]}'
-        )
-        raise RuntimeError(
-            'LLM response is not valid JSON. Review cannot proceed.'
-        )
+    """Run the review with claude; the schema-validated review object."""
+    return run_claude(review_prompt(diff), ROOT)
 
 
 def validate_comment(
