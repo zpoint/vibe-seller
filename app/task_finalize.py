@@ -198,8 +198,8 @@ async def _finalize_terminal_state_impl(
                 task.status = TaskStatus.FAILED
                 if not task.error:
                     task.error = (
-                        'Planning task ended without calling '
-                        'ExitPlanMode. The plan was never saved to '
+                        'Planning task ended without submitting a plan '
+                        'through ExitPlanMode. The plan was never saved to '
                         "the schedule, so it can't fire. Re-plan to "
                         'try again.'
                     )

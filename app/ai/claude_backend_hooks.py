@@ -23,6 +23,7 @@ from app.ai.claude_backend_utils import (
     check_tool_loop,
     record_tool_result,
 )
+from app.ai.empty_plan import empty_plan_reply
 from app.ai.image_guards import (
     check_generated_image_write,
     check_image_read_without_vision,
@@ -51,6 +52,7 @@ from app.models.task import Task
 from app.question_answers import expand_free_text_answers
 from app.schedule_plan_review import record_plan_proposal
 from app.task_states import TaskStatus
+from app.task_status_cas import has_plan_text
 from app.telemetry_tasks import (
     send_question_answered,
     send_question_asked,
@@ -444,6 +446,23 @@ class _HookMixin:
         optionally wait for approval, then approve with SetMode.
         """
         plan_text = tool_input.get('plan', '')
+        if not has_plan_text(plan_text):
+            # Nothing to review: refused, never saved (empty_plan.py).
+            # The refusal is the planning phase's one plan round.
+            already_asked, self._plan_nudged = self._plan_nudged, True
+            logger.warning(
+                'Task %s: ExitPlanMode with no plan (input keys %s)',
+                self.task_id[:8],
+                sorted(tool_input),
+            )
+            await self._send_control_response(
+                request_id,
+                'deny',
+                message=empty_plan_reply(
+                    already_asked=already_asked, executing=self._executing
+                ),
+            )
+            return
         # Read once: the task's mode can change while the session runs
         # (``set_auto_approve_plan``), and saving and deciding must agree.
         auto = self.auto_approve_plan

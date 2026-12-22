@@ -162,10 +162,10 @@ class _PersistMixin:
                     return
                 task.error = (
                     'Agent ended plan mode without delivering a plan: it '
-                    'never called ExitPlanMode and never entered '
-                    'execution, so nothing was carried out. Any text it '
-                    'produced is a plan draft, not a result. Retry the '
-                    'task.'
+                    'never submitted a plan through ExitPlanMode and never '
+                    'entered execution, so nothing was carried out. Any '
+                    'text it produced is a plan draft, not a result. '
+                    'Retry the task.'
                 )
                 task.error_category = 'plan_not_delivered'
                 apply_outcome(task, resolve_outcome(task))

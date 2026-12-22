@@ -81,6 +81,11 @@ FAILABLE = frozenset(
 )
 
 
+def has_plan_text(plan: object) -> bool:
+    """Whether *plan* is a plan someone could review: non-blank text."""
+    return isinstance(plan, str) and bool(plan.strip())
+
+
 async def save_agent_plan(
     db: AsyncSession,
     task_id: str,
@@ -96,7 +101,14 @@ async def save_agent_plan(
     (:func:`transition_if`), so a hand-off or a stop that lands first
     always wins. The plan is appended to ``plan_history`` as the next
     version.
+
+    A blank plan is never saved (False, nothing written): it would be
+    put up for review with nothing to review, and approving it would
+    leave nothing to run (``app/ai/empty_plan.py``).
     """
+    if not has_plan_text(plan_text):
+        logger.warning('Task %s: a blank plan was not saved', task_id[:8])
+        return False
     task = await db.get(Task, task_id)
     if task is None:
         return False

@@ -89,6 +89,15 @@ plan through ExitPlanMode (`app/ai/claude_backend_turns.py`,
 run fails as `plan_not_delivered` (`failed` / `no_plan` here). An error
 result is never nudged. The same holds for any plan-mode task.
 
+An ExitPlanMode that carries no plan text (Claude Code reads the plan
+from the session's plan file into `input['plan']`; with no file written
+the call can arrive with only `allowedPrompts`) is the same missing plan,
+and it is never saved or proposed (`app/ai/empty_plan.py`;
+`task_status_cas.save_agent_plan` also refuses a blank plan). It shares
+the one round above: the first such call is denied naming what is
+missing; after that the planner is told to stop and the run fails the
+same way. An executing task's empty re-plan keeps its approved plan.
+
 Columns: `plan` = the approved plan (the only text a fire copies);
 `proposed_plan` = the plan awaiting approval; `plan_feedback` = the
 owner's requested changes, handed to the next planner;
