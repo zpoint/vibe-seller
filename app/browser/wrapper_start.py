@@ -178,6 +178,7 @@ def auto_start_block(
                 if [ "$_vs_left" -lt {START_MIN_CALL_S} ]; then
                   break
                 fi
+                _vs_rc=0
                 _start_resp=$(curl -s -w '\\n%{{http_code}}' \\
                   -X POST \\{auth_header}
                   -H "Content-Type: application/json" \\
@@ -185,7 +186,7 @@ def auto_start_block(
                   -H "X-Vibe-Start-Budget: $_vs_left" \\
                   --max-time "$_vs_left" \\
                   "{start_url}" \\
-                  2>/dev/null) || true
+                  2>/dev/null) || _vs_rc=$?
                 _start_http=${{_start_resp##*$'\\n'}}
                 case "$_start_http" in
                   2[0-9][0-9])
@@ -202,9 +203,16 @@ def auto_start_block(
                     ;;
                   [1-9][0-9][0-9]) ;;
                   *)
-                    # No answer (HTTP 000): refused, or nothing back
-                    # within this call's budget. A launch the server
-                    # already began goes on without us; ask again.
+                    # No HTTP answer. Only a TIMEOUT (curl exit 28) is
+                    # "not answered yet": a launch the server already
+                    # began goes on without us, so ask again. Anything
+                    # else (connection refused: no server is listening
+                    # on its port) cannot recover by waiting — fail now.
+                    if [ "$_vs_rc" != 28 ]; then
+                      _vs_code=BROWSER_START_FAILED
+                      _start_resp="browser start: the Vibe Seller server did not accept the connection (curl exit $_vs_rc)"
+                      _vs_start_failed
+                    fi
                     _vs_last=BROWSER_START_FAILED
                     echo "browser start: no answer from the server yet" >&2
                     _vs_pause || break

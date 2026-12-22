@@ -334,7 +334,7 @@ class TestFirstFailureAsksForOneMoreRun:
         ('responses', 'last'),
         [
             ([BUSY], 'BROWSER_BUSY'),
-            ([''], 'BROWSER_START_FAILED'),
+            (['hang'], 'BROWSER_START_FAILED'),
             (
                 [_typed_500('CLIENT_NOT_RUNNING')] * 2,
                 'CLIENT_NOT_RUNNING',
@@ -373,12 +373,30 @@ class TestFirstFailureAsksForOneMoreRun:
         assert len(_start_calls(Path(env['CURL_LOG']))) == 3
 
 
+class TestRefusedConnectionFailsAtOnce:
+    """No server listening (connection refused, curl exit 7) cannot
+    recover by waiting: the first call prints the typed ERROR line at
+    once — no re-POSTs, no "not ready yet", no retry count."""
+
+    def test_refused_is_typed_error_on_the_first_call(self, tmp_path):
+        wrapper, env = _generate(tmp_path, [''], repeat=True)
+        started = time.monotonic()
+        result = _run(wrapper, env)
+        assert result.returncode == 1
+        assert 'ERROR: [BROWSER_START_FAILED]' in result.stderr
+        assert 'did not accept the connection' in result.stderr
+        assert 'NOT READY YET' not in result.stderr
+        assert len(_start_calls(Path(env['CURL_LOG']))) == 1
+        assert _fail_counts(env) == []
+        assert time.monotonic() - started < 10
+
+
 class TestSecondFailureInARowEndsTheTask:
     @pytest.mark.parametrize(
         ('responses', 'last'),
         [
             ([BUSY], 'BROWSER_BUSY'),
-            ([''], 'BROWSER_START_FAILED'),
+            (['hang'], 'BROWSER_START_FAILED'),
             ([_typed_500('CLIENT_NOT_RUNNING')], 'CLIENT_NOT_RUNNING'),
         ],
         ids=['busy', 'no-answer', 'transient'],
