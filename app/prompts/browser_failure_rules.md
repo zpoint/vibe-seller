@@ -3,7 +3,7 @@
 When the store browser cannot be started, the `browser-use`
 wrapper prints a typed line (`ERROR: [CODE] …` plus a hint). That
 failure is not yours to solve: the server has already ended the task
-with the reason and told the user, so stop. Do not work around it —
+with the reason the user sees on the task page, so stop. Do not work around it —
 no other browser session, no other way of starting a browser, no
 diagnosing the client, its files or its ports.
 

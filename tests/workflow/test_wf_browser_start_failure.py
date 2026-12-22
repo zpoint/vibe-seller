@@ -13,7 +13,6 @@ contract is exercised:
 - a TRANSIENT code or busy (503) → in-layer retry: the task keeps
   RUNNING until the wrapper's FINAL attempt (``X-Vibe-Start-Final``),
   where the same failure ends it;
-- the reason goes to the team's chat bots (captured, never sent);
 - the ``X-Vibe-Task`` header only SELECTS this store's own LIVE
   (RUNNING/DESIGNING) task: another store's task, a completed one, or
   a same-store task still waiting for its turn (QUEUED / PLANNED /
@@ -29,7 +28,6 @@ from datetime import UTC, datetime
 from fastapi import HTTPException
 import pytest
 
-from app.browser import start_failure_notice
 from app.browser.inject.errors import (
     AccountMismatch,
     ApiNotEnabled,
@@ -42,7 +40,6 @@ from app.browser.inject.errors import (
     UnsupportedKernel,
 )
 from app.browser.launch_guards import BrowserBusyError
-from app.models.chat_bot import ChatBot
 from app.models.task import Task
 from app.routers import stores as stores_route
 from app.task_states import TaskStatus
@@ -478,48 +475,20 @@ class TestUntypedFailureIsTypedAndEndsTheTask:
         assert not gate.is_set()
 
 
-@pytest.fixture
-def captured_notices(monkeypatch):
-    """Capture every chat-bot send (nothing leaves the machine)."""
-    sent: list[dict] = []
-
-    async def _capture(
-        platform, url, secret, content, msgtype='text', keyword=None
-    ):
-        sent.append({'platform': platform, 'url': url, 'content': content})
-        return True, ''
-
-    monkeypatch.setattr(
-        start_failure_notice.notifiers, 'send_message', _capture
-    )
-    monkeypatch.setattr(start_failure_notice, '_last_sent', {})
-    return sent
-
-
 class TestNeedsHumanLogin:
-    """The Ziniao 2FA case end to end at the route: typed failure, the
-    task fails ONCE with the reason in the API response, no agent turn
-    or re-run after it, and the reason reaches the team's chat bot."""
+    """The Ziniao 2FA case at the route, on an install with NO chat bot
+    or other integration configured (the general case): typed failure,
+    the task fails ONCE with the card data in the API response, and no
+    agent turn or re-run follows."""
 
-    async def test_fails_once_with_reason_and_notifies(
+    async def test_fails_once_with_the_card_data(
         self,
         admin_client,
         install_fake_agent,
         failing_browser,
         override_async_session,
-        captured_notices,
     ):
         store_id = await _create_store(admin_client, 'acme')
-        async with override_async_session() as db:
-            db.add(
-                ChatBot(
-                    name='team',
-                    webhook_url='https://qyapi.weixin.qq.com/cgi-bin/'
-                    'webhook/send?key=test',
-                    platform='wecom',
-                )
-            )
-            await db.commit()
         task_id, gate = await _make_running_task(
             admin_client, install_fake_agent, store_id
         )
@@ -539,12 +508,14 @@ class TestNeedsHumanLogin:
         assert r.status_code == 500
         assert r.json()['detail']['code'] == 'NEEDS_HUMAN_LOGIN'
 
+        # The card's data: kind, reason and store, from the task API.
         data = await wait_for_task(admin_client, task_id, 'failed')
+        assert data['error_category'] == 'needs_human_login'
         assert data['error'].startswith('[NEEDS_HUMAN_LOGIN]')
         assert '二步验证' in data['error']
-        assert data['error_category'] == 'needs_human_login'
+        assert data['store_id'] == store_id
         # No agent turn, no re-run: the gate never opened, no session,
-        # and the task is still FAILED a moment later.
+        # and the task is still FAILED, unretried, a moment later.
         assert not gate.is_set()
         assert install_fake_agent.get_session(task_id) is None
         await asyncio.sleep(0.3)
@@ -554,48 +525,3 @@ class TestNeedsHumanLogin:
             assert (await db.get(Task, task_id)).retry_count == 0
         msgs = (await admin_client.get(f'/api/tasks/{task_id}/messages')).json()
         assert all(m.get('role') != 'result' for m in msgs[msgs_before:])
-
-        # The team's chat bot got the reason, once.
-        for _ in range(100):
-            if captured_notices:
-                break
-            await asyncio.sleep(0.02)
-        assert len(captured_notices) == 1
-        content = captured_notices[0]['content']
-        assert captured_notices[0]['platform'] == 'wecom'
-        assert 'open the store backend' in content  # the task title
-        assert 'acme' in content
-        assert '二次验证/重新登录' in content
-        assert '重试' in content
-
-    async def test_same_store_same_reason_notifies_once(
-        self,
-        admin_client,
-        install_fake_agent,
-        failing_browser,
-        override_async_session,
-        captured_notices,
-    ):
-        store_id = await _create_store(admin_client, 'acme-2')
-        async with override_async_session() as db:
-            db.add(
-                ChatBot(
-                    name='team',
-                    webhook_url='https://qyapi.weixin.qq.com/cgi-bin/'
-                    'webhook/send?key=test',
-                    platform='wecom',
-                )
-            )
-            await db.commit()
-        failing_browser(NeedsHumanLogin('needs 2FA'))
-        for _ in range(2):
-            task_id, _gate = await _make_running_task(
-                admin_client, install_fake_agent, store_id
-            )
-            await admin_client.post(
-                f'/api/stores/{store_id}/browser/start',
-                headers={'X-Vibe-Task': task_id},
-            )
-            await wait_for_task(admin_client, task_id, 'failed')
-        await asyncio.sleep(0.2)
-        assert len(captured_notices) == 1

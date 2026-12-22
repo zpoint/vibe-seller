@@ -93,10 +93,6 @@ export const DOCS_HELP = {
     zh: 'https://docs.vibe-sellers.com/browsers/#error-store-not-found',
     en: 'https://docs.vibe-sellers.com/en/browsers/#error-store-not-found',
   },
-  browserNeedsHumanLogin: {
-    zh: 'https://docs.vibe-sellers.com/browsers/#error-needs-human-login',
-    en: 'https://docs.vibe-sellers.com/en/browsers/#error-needs-human-login',
-  },
   browserStartFailed: {
     zh: 'https://docs.vibe-sellers.com/browsers/#error-browser-start-failed',
     en: 'https://docs.vibe-sellers.com/en/browsers/#error-browser-start-failed',
@@ -371,7 +367,9 @@ const TASK_ERROR_HELP: Partial<Record<string, DocsHelpTopic>> = {
   plan_required: 'browserPlanRequired',
   store_unavailable: 'browserStoreUnavailable',
   store_not_found: 'browserStoreNotFound',
-  needs_human_login: 'browserNeedsHumanLogin',
+  // The same fix as a first sign-in on a new device: quit the client,
+  // reopen it by hand, sign in and verify (Ziniao is the worked example).
+  needs_human_login: 'ziniaoNewTerminal',
   browser_start_failed: 'browserStartFailed',
   browser_busy: 'browserBusy',
 }

@@ -166,10 +166,16 @@
     "error_account_mismatch": "The browser client is signed into a different account than the saved one. Sign out in the client, or re-save the matching account, then retry.",
     "error_login_required": "The browser client is signed out and no saved login exists. Sign into the client on this machine, then retry.",
     "error_client_not_running": "The browser client is not running. Open the client on this machine, then retry.",
-    "error_needs_human_login": "The {{vendor}} account for store \"{{store}}\" needs verification or a new sign-in, so the AI stopped without trying anything else.\nOn the computer running Vibe Seller, open the {{vendor}} client, sign in and complete the verification, then press Retry, or reply below so the AI carries on.",
-    "error_browser_start_failed": "The browser for store \"{{store}}\" ({{vendor}}) could not be started, so the AI stopped without trying anything else.\nReason: {{detail}}\nFix it in the {{vendor}} client, then press Retry.",
-    "error_browser_busy": "The browser for store \"{{store}}\" stayed busy (another task was starting it, or the {{vendor}} client was still coming up), so the AI stopped. Press Retry in a minute.",
+    "error_needs_human_login": "On the computer running Vibe Seller, quit {{vendor}}, log in again and complete verification, then click Retry.",
+    "error_browser_start_failed": "Reason: {{detail}}\nFix it, then click Retry. If it keeps happening, restart {{vendor}}.",
+    "error_browser_busy": "Another task was starting it, or {{vendor}} was still coming up. Click Retry in a minute.",
     "browserClient": "browser client",
+    "browserStartCard": {
+      "title": "The store browser could not be started",
+      "title_needs_human_login": "The {{vendor}} account needs verification or a new sign-in",
+      "title_browser_busy": "The store browser stayed busy",
+      "meta": "Store: {{store}} · Browser: {{vendor}} · The AI stopped without trying anything else"
+    },
     "planReadyConfirm": "Plan is ready. Review above, then approve or edit.",
     "collapsibleSectionKeywords": [
       "assumption",

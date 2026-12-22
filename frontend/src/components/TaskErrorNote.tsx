@@ -7,6 +7,24 @@ import type { SettingsTab } from '../views/SettingsView'
 import { useIntegrationAttention } from '../hooks/useIntegrationAttention'
 import type { BrowserVendor } from '../types'
 
+/** The categories of a failed store-browser start
+ *  (app/browser/start_failure.py): the inject taxonomy codes,
+ *  snake-cased. They render as one card. */
+const BROWSER_START_CATEGORIES = new Set([
+  'needs_human_login',
+  'browser_start_failed',
+  'browser_busy',
+  'login_required',
+  'client_not_running',
+  'cdp_unreachable',
+  'account_mismatch',
+  'api_not_enabled',
+  'plan_required',
+  'store_unavailable',
+  'store_not_found',
+  'unsupported_kernel',
+])
+
 /** Why a task failed, under its header: the sentence for its error
  *  category (the raw error when it has none), the launcher download when
  *  WSL could not reach Ziniao, the docs section that says how to fix it
@@ -108,13 +126,8 @@ export function TaskErrorNote({
       label: t(categoryLink.labelKey),
     })
   }
-  return (
-    <div data-testid="task-error" className="mt-2 text-sm text-red-600 bg-red-50 px-3 py-2 rounded whitespace-pre-line">
-      {named
-        ? t('integrationBanner.taskError', {
-            name: t(`integrations.cli.platform.${named.key}`, { defaultValue: named.title }),
-          })
-        : sentence}
+  const trailing = (
+    <>
       {onOpenSettings && links.map(link => (
         <button
           key={`${link.tab}${link.anchor ?? ''}`}
@@ -133,6 +146,42 @@ export function TaskErrorNote({
       {vendorDocs
         ? <DocsHelpLink urls={vendorDocs} className="ml-2" />
         : help && <DocsHelpLink topic={help} className="ml-2" />}
+    </>
+  )
+  if (category && BROWSER_START_CATEGORIES.has(category)) {
+    // One card for every failed store-browser start, whatever the
+    // backend: the kind's title, the store and client as data, what a
+    // person does, the docs section.
+    return (
+      <div
+        data-testid="task-error"
+        data-kind={category}
+        className="mt-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+      >
+        <div className="font-semibold text-red-800">
+          {t(`tasks.browserStartCard.title_${category}`, {
+            defaultValue: t('tasks.browserStartCard.title'),
+            vendor: vendorName,
+          })}
+        </div>
+        <div className="mt-0.5 text-xs text-red-500">
+          {t('tasks.browserStartCard.meta', { store: storeName ?? '', vendor: vendorName })}
+        </div>
+        <div className="mt-2 whitespace-pre-line">
+          {sentence}
+          {trailing}
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div data-testid="task-error" className="mt-2 text-sm text-red-600 bg-red-50 px-3 py-2 rounded whitespace-pre-line">
+      {named
+        ? t('integrationBanner.taskError', {
+            name: t(`integrations.cli.platform.${named.key}`, { defaultValue: named.title }),
+          })
+        : sentence}
+      {trailing}
     </div>
   )
 }

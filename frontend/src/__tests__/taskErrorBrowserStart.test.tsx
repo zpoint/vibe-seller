@@ -53,47 +53,79 @@ function renderNote(lng: 'en' | 'zh', props: Partial<Parameters<typeof TaskError
   )
 }
 
+/** A registry vendor WITH its own text namespace (BitBrowser's shape):
+ *  it has no override for this kind, so the same shared card renders. */
+const prefixedVendor: BrowserVendor = {
+  ...launchVendor,
+  key: 'bitbrowser',
+  display_name_en: 'BitBrowser',
+  display_name_zh: '比特浏览器',
+  picker_kind: 'generic',
+  i18n_prefix: 'vendors.bitbrowser.',
+}
+
 describe('browser-start failure card', () => {
-  it('zh: names the store and client, says what to do, links the docs', () => {
+  it('zh: title, store and client, the short step, the docs link', () => {
     renderNote('zh', { vendor: launchVendor, storeName: 'acme' })
     const card = screen.getByTestId('task-error')
-    expect(card.textContent).toContain('店铺「acme」的紫鸟账号需要二次验证/重新登录')
-    expect(card.textContent).toContain('打开紫鸟客户端，登录并完成验证')
-    expect(card.textContent).toContain('「重试」')
+    expect(card.getAttribute('data-kind')).toBe('needs_human_login')
+    expect(card.textContent).toContain('紫鸟账号需要二次验证或重新登录')
+    expect(card.textContent).toContain('店铺：acme · 浏览器：紫鸟 · AI 已停下')
+    expect(card.textContent).toContain(
+      '请在运行 Vibe Seller 的电脑上退出紫鸟，重新登录完成验证，然后点「重试」。',
+    )
     expect(card.textContent).not.toContain('NEEDS_HUMAN_LOGIN')
     const link = card.querySelector('a[href*="docs.vibe-sellers.com"]')
     expect(link?.getAttribute('href')).toBe(
-      'https://docs.vibe-sellers.com/browsers/#error-needs-human-login',
+      'https://docs.vibe-sellers.com/ziniao/#报错检测到您在新终端登录',
     )
   })
 
   it('en: the same card in English', () => {
     renderNote('en', { vendor: launchVendor, storeName: 'acme' })
     const card = screen.getByTestId('task-error')
-    expect(card.textContent).toContain('The Ziniao account for store "acme" needs verification')
-    expect(card.textContent).toContain('press Retry')
-    expect(card.querySelector('a')?.getAttribute('href')).toBe(
-      'https://docs.vibe-sellers.com/en/browsers/#error-needs-human-login',
+    expect(card.textContent).toContain('The Ziniao account needs verification or a new sign-in')
+    expect(card.textContent).toContain('Store: acme · Browser: Ziniao')
+    expect(card.textContent).toContain(
+      'On the computer running Vibe Seller, quit Ziniao, log in again and complete verification, then click Retry.',
     )
+    expect(card.querySelector('a')?.getAttribute('href')).toBe(
+      'https://docs.vibe-sellers.com/en/ziniao/#检测到您在新终端登录-when-binding-a-store',
+    )
+  })
+
+  it('another backend renders the same card with its own name', () => {
+    renderNote('zh', { vendor: prefixedVendor, storeName: 'acme' })
+    const card = screen.getByTestId('task-error')
+    expect(card.getAttribute('data-kind')).toBe('needs_human_login')
+    expect(card.textContent).toContain('比特浏览器账号需要二次验证或重新登录')
+    expect(card.textContent).toContain('退出比特浏览器，重新登录完成验证')
   })
 
   it('without a known vendor it names a generic client', () => {
     renderNote('zh', { storeName: 'acme' })
     expect(screen.getByTestId('task-error').textContent).toContain(
-      '店铺「acme」的浏览器客户端账号需要二次验证/重新登录',
+      '浏览器客户端账号需要二次验证或重新登录',
     )
   })
 
-  it('an untyped start failure quotes the client words, not the code', () => {
+  it('an untyped start failure: same card, the client words, not the code', () => {
     renderNote('zh', {
       vendor: launchVendor,
       storeName: 'acme',
       category: 'browser_start_failed',
       error: '[BROWSER_START_FAILED] Failed to start browser: 未开通WebDriver权限',
     })
-    const text = screen.getByTestId('task-error').textContent ?? ''
-    expect(text).toContain('店铺「acme」的浏览器（紫鸟）没能启动')
+    const card = screen.getByTestId('task-error')
+    expect(card.getAttribute('data-kind')).toBe('browser_start_failed')
+    const text = card.textContent ?? ''
+    expect(text).toContain('店铺浏览器没能启动')
     expect(text).toContain('原因：Failed to start browser: 未开通WebDriver权限')
     expect(text).not.toContain('[BROWSER_START_FAILED]')
+  })
+
+  it('a non-browser failure keeps the plain banner', () => {
+    renderNote('zh', { category: 'rate_limit', error: 'rate limited' })
+    expect(screen.getByTestId('task-error').getAttribute('data-kind')).toBeNull()
   })
 })

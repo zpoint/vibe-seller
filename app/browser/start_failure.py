@@ -6,9 +6,8 @@ browser start answers a typed body — the stable ``code`` plus the
 message and hint — and, once the browser layer's own bounded recovery
 has given up, is recorded on the task (error + category), stops the
 agent and ends the task FAILED. The failure card and its
-「如何解决 ↗」 docs link render, the user is told through the team's
-chat bots, and the agent never gets a turn to work around a browser it
-does not have.
+「如何解决 ↗」 docs link render, and the agent never gets a turn to
+work around a browser it does not have.
 
 A failure with no finer type (a backend outside the inject taxonomy,
 e.g. most Ziniao refusals) is typed ``BROWSER_START_FAILED`` carrying
@@ -36,7 +35,6 @@ from app.browser.inject.errors import (
     is_terminal,
 )
 from app.browser.launch_guards import BrowserBusyError
-from app.browser.start_failure_notice import notify_start_failure
 from app.browser.ziniao_startup import ZiniaoAccountConflictError
 from app.database import async_session
 from app.models.task import Task
@@ -111,13 +109,7 @@ async def answer_start_failure(
         typed = BrowserStartFailed(f'Failed to start browser: {exc}')
     task_id = _header(request, 'X-Vibe-Task')
     if task_id and is_terminal(typed, final=final):
-        await fail_task_for_start_error(
-            task_id,
-            typed,
-            store.id,
-            store.name,
-            backend=store.browser_backend,
-        )
+        await fail_task_for_start_error(task_id, typed, store.id, store.name)
     return HTTPException(status_code=status, detail=error_body(typed))
 
 
@@ -126,8 +118,6 @@ async def fail_task_for_start_error(
     exc: InjectError,
     store_id: str,
     store_name: str,
-    *,
-    backend: str | None = None,
 ) -> bool:
     """End a task FAILED for a terminal browser-start failure.
 
@@ -144,9 +134,7 @@ async def fail_task_for_start_error(
 
     The selected task is then ended through the ONE external-stop
     writer (:func:`app.task_finalize.stop_as_failed`) — the same one
-    the user's Stop route uses, not a second copy of its block — and
-    the same reason goes to the team's chat bots once
-    (:mod:`app.browser.start_failure_notice`).
+    the user's Stop route uses, not a second copy of its block.
     """
     error = typed_error_text(exc)
     async with async_session() as db:
@@ -158,7 +146,6 @@ async def fail_task_for_start_error(
             or not can_transition(task.status, TaskStatus.FAILED)
         ):
             return False
-        title = task.title
     stopped = await stop_as_failed(task_id, error, category_for(exc))
     if stopped:
         logger.warning(
@@ -169,12 +156,5 @@ async def fail_task_for_start_error(
             task_id,
             store_name,
             error,
-        )
-        await notify_start_failure(
-            task_title=title,
-            store_id=store_id,
-            store_name=store_name,
-            backend=backend,
-            exc=exc,
         )
     return stopped

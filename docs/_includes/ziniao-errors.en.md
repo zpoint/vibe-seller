@@ -14,20 +14,18 @@ The admin (BOSS) account has to do this once. After it's saved, your sub-account
 
 </details>
 
-<details markdown="1" id="检测到您在新终端登录-when-binding-a-store"><summary><b>"检测到您在新终端登录" when binding a store</b></summary>
+<details markdown="1" id="检测到您在新终端登录-when-binding-a-store"><summary><b>"检测到您在新终端登录" when binding a store, or the account asks for verification</b></summary>
 
-Ziniao's new-device check: this account is logging in on this computer for the first time, and
-Ziniao wants one manual approval first. Do this:
+The client wants a person to sign in and verify once (a new-device approval, a second-factor
+check, a fresh sign-in); neither the AI nor the saved password can pass that step. The task page
+shows a card saying the account needs verification or a new sign-in. With Ziniao as the example:
 
-1. **Quit Ziniao**: right-click the Ziniao icon in the taskbar (the menu bar / Dock on a Mac) and quit;
-2. **Open Ziniao yourself** by double-clicking it — that starts the Ziniao you use by hand, not
-   the one Vibe Seller launches;
-3. **Log in to the same account by hand**: Ziniao says it's a new device — submit the approval
-   request it offers;
-4. **Have the admin (BOSS) account approve** the device in the Ziniao back office;
-5. **Once the login works**, go back to Vibe Seller and click **Refresh**.
+1. **Quit Ziniao completely**: right-click the Ziniao icon in the taskbar (the menu bar / Dock on a Mac) and quit, tray / background process included;
+2. **Open Ziniao yourself** by double-clicking it — that starts the Ziniao you use by hand, not the one Vibe Seller launches;
+3. **Sign in to the same account by hand and verify**: for a new device, submit the approval request and have the admin (BOSS) account approve it in the Ziniao back office; for a second-factor check, enter the code;
+4. **Go back to Vibe Seller**: click **Refresh** when binding; on a task, press **Retry** or reply below it so the AI carries on.
 
-From then on Ziniao trusts this computer and the prompt doesn't come back.
+Why quit first: the Ziniao that Vibe Seller opened for automation stays running, and only one Ziniao runs per computer — until it is quit you cannot open Ziniao or find its sign-in. Other clients (BitBrowser, for example) take the same steps.
 
 </details>
 
