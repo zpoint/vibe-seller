@@ -20,7 +20,10 @@ model behind the CLI:
   a gateway key travels as ``ANTHROPIC_AUTH_TOKEN``, a first-party key
   as ``ANTHROPIC_API_KEY``, and a Claude Code ``[1m]`` model suffix
   travels bare;
-- the answer still parses defensively (fenced JSON, embedded JSON).
+- the output contract is the CLI's ``--json-schema``: the review is
+  read from the validated ``structured_output``, and an answer
+  without one (a model that replied in prose) fails the call — prose
+  is never scraped for a JSON object.
 """
 
 import json
@@ -60,6 +63,9 @@ def test_the_claude_command_is_confined(tmp_path):
         '--append-system-prompt-file',
     ):
         assert flag in command, flag
+    assert json.loads(command[command.index('--json-schema') + 1]) == (
+        doc_review.REVIEW_SCHEMA
+    )
     tools = command[command.index('--allowedTools') + 1 :][:3]
     assert tools == ['Read', 'Grep', 'Glob']
     assert command[command.index('--add-dir') + 1] == str(REPO)
@@ -88,10 +94,21 @@ def _fake_run(stdout: str, returncode: int = 0):
     return run
 
 
-def test_run_claude_runs_confined_and_answers_the_result(monkeypatch):
-    run = _fake_run(json.dumps({'result': '{"summary": "ok"}', 'num_turns': 3}))
+REVIEW = {'summary': 'docs ok', 'comments': [], 'missing_docs': []}
+
+
+def test_run_claude_runs_confined_and_answers_the_structured_review(
+    monkeypatch,
+):
+    run = _fake_run(
+        json.dumps({
+            'result': 'prose the review is never read from',
+            'structured_output': REVIEW,
+            'num_turns': 3,
+        })
+    )
     monkeypatch.setattr(doc_review.subprocess, 'run', run)
-    assert doc_review.run_claude('prompt', REPO) == '{"summary": "ok"}'
+    assert doc_review.run_claude('prompt', REPO) == REVIEW
     assert Path(run.seen['cwd']).name == 'work'  # type: ignore[index]
     assert run.seen['cwd'] != str(REPO)  # type: ignore[index]
     assert 'CLAUDE_CONFIG_DIR' in run.seen['env']  # type: ignore[index]
@@ -148,35 +165,33 @@ def test_no_named_provider_maps_nothing():
         doc_review.provider_env({doc_review.PROVIDERS_ENV: 'Not-A-Preset'})
 
 
-def test_call_llm_api_parses_the_claude_answer(monkeypatch):
+def test_an_answer_without_structured_output_fails_the_call(monkeypatch):
+    # A model that answers in prose — even prose wrapping a JSON
+    # object — gave no structured output: the call fails with the
+    # CLI's own subtype, and the prose is never scraped.
+    answer = {
+        'subtype': 'error_max_structured_output_retries',
+        'is_error': True,
+        'result': 'The docs look fine.\n```json\n'
+        + json.dumps(REVIEW)
+        + '\n```',
+    }
     monkeypatch.setattr(
-        doc_review,
-        'run_claude',
-        lambda prompt, root: (
-            'Sure!\n```json\n{"summary": "docs ok", "comments": [], '
-            '"missing_docs": []}\n```'
-        ),
+        doc_review.subprocess, 'run', _fake_run(json.dumps(answer))
     )
-    result = doc_review.call_llm_api('diff')
-    assert result['summary'] == 'docs ok'
-    assert result['comments'] == []
+    with pytest.raises(RuntimeError, match='no structured review') as exc:
+        doc_review.call_llm_api('diff')
+    assert 'error_max_structured_output_retries' in str(exc.value)
 
 
-def test_a_narrated_answer_still_parses(monkeypatch):
-    # A model that prose-narrates around its JSON — an example schema
-    # with unquoted keys first, the real answer fenced at the end —
-    # must not break the parse: the last balanced object wins.
-    monkeypatch.setattr(
-        doc_review,
-        'run_claude',
-        lambda prompt, root: (
-            'The shape is {"summary": ...}\n'
-            'or written loosely {summary: ...} — my answer:\n'
-            '```json\n'
-            '{"summary": "docs ok", "comments": [], "missing_docs": []}\n'
-            '```'
-        ),
-    )
-    result = doc_review.call_llm_api('diff')
-    assert result['summary'] == 'docs ok'
-    assert result['comments'] == []
+def test_call_llm_api_returns_the_structured_review(monkeypatch):
+    monkeypatch.setattr(doc_review, 'run_claude', lambda prompt, root: REVIEW)
+    assert doc_review.call_llm_api('diff') == REVIEW
+
+
+def test_the_schema_is_what_main_reads():
+    schema = doc_review.REVIEW_SCHEMA
+    assert set(schema['required']) == {'summary', 'comments', 'missing_docs'}
+    item = schema['properties']['comments']['items']
+    assert set(item['required']) == {'file', 'line', 'body'}
+    assert item['properties']['line']['type'] == 'integer'
