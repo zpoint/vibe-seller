@@ -13,12 +13,11 @@ from app import store_platforms, telemetry
 from app.auth import get_current_user
 from app.browser import vendor_creds
 from app.browser.bookmarks import read_bookmarks, read_ziniao_bookmarks
-from app.browser.inject.errors import InjectError, is_terminal
-from app.browser.launch_guards import BrowserBusyError
 from app.browser.manager import browser_manager
 from app.browser.start_failure import (
-    error_body,
-    fail_task_for_start_error,
+    answer_start_failure,
+    reported_gave_up,
+    start_wait_budget,
 )
 from app.browser.vendors import (
     CARDINALITY_SINGLE,
@@ -26,7 +25,6 @@ from app.browser.vendors import (
     vendor_spec,
 )
 from app.browser.wrapper import remove_browser_use_wrapper
-from app.browser.ziniao_startup import ZiniaoAccountConflictError
 from app.database import get_db
 from app.loop_lock import LoopLock
 from app.models.browser_session import BrowserSession
@@ -618,52 +616,38 @@ async def start_browser(
     relaunched in WebDriver mode — always, no flag. Old wrappers still
     send ``?force=1``; it is ignored.
 
-    A start failure that carries the inject taxonomy reaches the
-    caller as a TYPED body (``detail.code`` / ``message`` / ``hint``).
-    When the request names the task it serves (the wrapper sends
-    ``X-Vibe-Task``) and the failure is terminal, the task is ended
-    FAILED with the code + category and the agent is stopped — the
-    operator must fix this class of failure, and a bare 500 taught
-    agents to improvise (incident 97db66d2). The header only ever
-    SELECTS a task: it must be this store's own live run, or it is
-    ignored.
+    Every start failure reaches the caller as a TYPED body
+    (``detail.code`` / ``message`` / ``hint``). When the request names
+    the task it serves (the wrapper sends ``X-Vibe-Task``), a failure
+    the browser layer gave up on ends the task FAILED with the code +
+    category and stops the agent — a bare 500 taught agents to
+    improvise (incident 97db66d2; a Ziniao 2FA refusal later did the
+    same). The header only ever SELECTS a task: it must be this
+    store's own live run, or it is ignored.
+
+    The wrapper says how long its call waits (``X-Vibe-Start-Budget``),
+    which caps this route's waits so it answers in time, and reports a
+    start that stayed down twice in a row (``X-Vibe-Start-Gave-Up``) —
+    see :mod:`app.browser.start_failure`.
     """
     store = await db.get(Store, store_id)
     if not store:
         raise HTTPException(status_code=404, detail='Store not found')
+    gave_up = reported_gave_up(request)
+    if gave_up is not None:
+        raise await answer_start_failure(
+            gave_up, store=store, request=request, final=True
+        )
     try:
-        session = await browser_manager.start_session(store, db)
-    except BrowserBusyError as e:
-        # 503, not 500: nothing is known to be wrong with THIS store —
-        # somebody else holds the launch lock, or Ziniao is still
-        # starting. A hang here is what the caller used to get instead,
-        # and `HTTP 000` after 240s is not something an agent or an
-        # operator can act on. The message says what to wait for.
-        raise HTTPException(status_code=503, detail=str(e)) from e
-    except ZiniaoAccountConflictError as e:
-        raise HTTPException(status_code=409, detail=str(e)) from e
-    except InjectError as e:
-        if is_terminal(e):
-            # The wrapper names the task it is starting the browser
-            # for; a UI-driven start sends no header and only gets the
-            # typed body. A direct call from the operator MCP has NO
-            # request at all — guard it, or the typed body would be
-            # replaced by an AttributeError traceback. The FAILED
-            # commit happens before the agent stop, mirroring the
-            # user-stop route.
-            task_id = (
-                request.headers.get('X-Vibe-Task', '') if request else ''
-            ).strip()
-            if task_id:
-                await fail_task_for_start_error(
-                    task_id, e, store.id, store.name
-                )
-        raise HTTPException(status_code=500, detail=error_body(e)) from e
+        session = await browser_manager.start_session(
+            store, db, wait_s=start_wait_budget(request)
+        )
     except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f'Failed to start browser: {e}',
-        ) from e
+        # Every failure is typed, and ends the task it served once the
+        # browser layer's bounded recovery gave up (busy 503 and a
+        # transient code stay the wrapper's retries until its give-up
+        # report) — see app/browser/start_failure.py.
+        raise await answer_start_failure(e, store=store, request=request) from e
     # The typed fields let the store wrapper follow a REALLOCATED proxy
     # port: the allocator moves a store off a port held by another
     # server instance, and the wrapper that triggered this call is

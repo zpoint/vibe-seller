@@ -501,7 +501,7 @@ export function TasksView({
                   </div>
                 )}
                 {selectedTask.error && (
-                  <TaskErrorNote error={selectedTask.error} category={selectedTask.error_category} vendor={taskVendor} onOpenSettings={onOpenSettings} />
+                  <TaskErrorNote error={selectedTask.error} category={selectedTask.error_category} vendor={taskVendor} storeName={taskStore?.name} onOpenSettings={onOpenSettings} />
                 )}
                 {adsNoteStore && (
                   <AdsAuthTaskNote storeId={adsNoteStore} onOpenSettings={onOpenSettings} />

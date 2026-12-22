@@ -11,14 +11,16 @@ route → task transition against a live app is
 import pytest
 
 from app.browser.inject.errors import (
-    TERMINAL_CODES,
     TRANSIENT_CODES,
     AccountMismatch,
     ApiNotEnabled,
+    BrowserBusy,
+    BrowserStartFailed,
     CdpUnreachable,
     ClientNotRunning,
     InjectError,
     LoginRequired,
+    NeedsHumanLogin,
     PlanRequired,
     StoreNotFound,
     StoreUnavailable,
@@ -26,15 +28,17 @@ from app.browser.inject.errors import (
     is_terminal,
 )
 from app.browser.start_failure import (
+    ANSWER_MARGIN_S,
     category_for,
     error_body,
+    start_wait_budget,
     typed_error_text,
 )
 
 pytestmark = pytest.mark.unit
 
-# Every code the contract declares TERMINAL: the task ends FAILED and
-# the agent stops (only the operator can fix these).
+# Every start failure ends the task once the browser layer gave up:
+# the task ends FAILED and the agent stops (only a person can fix it).
 TERMINAL = [
     UnsupportedKernel('kernel reports Firefox'),
     StoreUnavailable('no device bound'),
@@ -42,41 +46,45 @@ TERMINAL = [
     PlanRequired('api needs a plan'),
     ApiNotEnabled('api off'),
     AccountMismatch('different account'),
+    # No stored credentials: only the operator can log it in.
+    LoginRequired('client is logged out'),
+    NeedsHumanLogin('needs 2FA'),
+    BrowserStartFailed('client refused'),
+    InjectError('mystery failure'),
 ]
 
-# TRANSIENT: typed line to the agent, one wrapper retry, task NOT
-# failed server-side.
-NOT_TERMINAL = [ClientNotRunning(), CdpUnreachable('no answer')]
+# The wrapper's own retries (busy, TRANSIENT): terminal only on its
+# give-up report (``final``).
+RETRIED = [ClientNotRunning(), CdpUnreachable('no answer'), BrowserBusy('x')]
 
 
 class TestIsTerminal:
     @pytest.mark.parametrize('exc', TERMINAL, ids=lambda e: e.code)
-    def test_terminal_codes(self, exc):
+    def test_every_other_failure_is_terminal(self, exc):
         assert is_terminal(exc)
+        assert is_terminal(exc, final=True)
 
-    @pytest.mark.parametrize('exc', NOT_TERMINAL, ids=lambda e: e.code)
-    def test_transient_codes(self, exc):
+    @pytest.mark.parametrize('exc', RETRIED, ids=lambda e: e.code)
+    def test_retried_failures_wait_for_the_give_up_report(self, exc):
         assert not is_terminal(exc)
+        assert is_terminal(exc, final=True)
 
-    def test_login_required_without_stored_credentials_is_terminal(self):
+    def test_transient_code_set_matches_the_contract(self):
+        assert TRANSIENT_CODES == frozenset({
+            'CLIENT_NOT_RUNNING',
+            'CDP_UNREACHABLE',
+        })
+
+    def test_login_required_with_stored_credentials_continues(self):
+        """Credentials were tried and did not take: a retry can still
+        succeed, so the run continues (never the task's end)."""
+        exc = LoginRequired('stayed logged out', credentials_stored=True)
+        assert not is_terminal(exc)
+        assert not is_terminal(exc, final=True)
+
+    def test_login_required_without_credentials_ends_the_task(self):
         assert is_terminal(LoginRequired())
-
-    def test_login_required_with_stored_credentials_is_not_terminal(self):
-        # Credentials existed and the login did not take — a retry can
-        # still succeed, so the run is not ended server-side.
-        assert not is_terminal(
-            LoginRequired('stayed logged out', credentials_stored=True)
-        )
-
-    def test_unknown_code_defaults_to_not_terminal(self):
-        # A code the policy does not explicitly declare never stops a
-        # task: the failure reaches the agent as a typed line only.
-        assert not is_terminal(InjectError('mystery failure'))
-
-    def test_terminal_code_sets_match_the_contract(self):
-        assert TERMINAL_CODES == frozenset(exc.code for exc in TERMINAL)
-        assert TRANSIENT_CODES == frozenset(exc.code for exc in NOT_TERMINAL)
-        assert not (TERMINAL_CODES & TRANSIENT_CODES)
+        assert is_terminal(LoginRequired('logged out'), final=True)
 
 
 class TestTaskLayerShapes:
@@ -103,3 +111,40 @@ class TestTaskLayerShapes:
     def test_category_is_the_snake_cased_code(self):
         assert category_for(UnsupportedKernel()) == 'unsupported_kernel'
         assert category_for(AccountMismatch()) == 'account_mismatch'
+
+
+class TestNewCodes:
+    def test_needs_human_login_shape(self):
+        exc = NeedsHumanLogin('account asks for 2FA')
+        assert category_for(exc) == 'needs_human_login'
+        assert typed_error_text(exc) == (
+            '[NEEDS_HUMAN_LOGIN] account asks for 2FA'
+        )
+        assert error_body(exc)['hint']
+
+    def test_untyped_failure_category(self):
+        assert category_for(BrowserStartFailed('x')) == 'browser_start_failed'
+        assert category_for(BrowserBusy('x')) == 'browser_busy'
+
+
+class _Req:
+    def __init__(self, headers: dict):
+        self.headers = headers
+
+
+class TestStartWaitBudget:
+    """The route waits no longer than the wrapper's call can."""
+
+    def test_caps_by_the_wrappers_budget_minus_the_margin(self):
+        req = _Req({'X-Vibe-Start-Budget': '100'})
+        assert start_wait_budget(req) == 100 - ANSWER_MARGIN_S
+
+    def test_a_tiny_budget_still_waits_a_moment(self):
+        assert start_wait_budget(_Req({'X-Vibe-Start-Budget': '3'})) == 1.0
+
+    @pytest.mark.parametrize('raw', ['', 'soon', '0', '-5', 'nan'])
+    def test_no_usable_header_leaves_the_server_default(self, raw):
+        assert start_wait_budget(_Req({'X-Vibe-Start-Budget': raw})) is None
+
+    def test_no_request_leaves_the_server_default(self):
+        assert start_wait_budget(None) is None

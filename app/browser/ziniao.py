@@ -18,6 +18,7 @@ import aiohttp
 from app.browser.base import BrowserBackend, BrowserSessionInfo
 from app.browser.cdp_mux_proxy import CDPMuxProxy
 from app.browser.downloads import KEEP_SINCE_KEY, prepare_download_dir
+from app.browser.inject.errors import NeedsHumanLogin
 from app.browser.vendors import (
     CARDINALITY_MULTI,
     CLIENT_LAUNCH_MODE,
@@ -37,6 +38,48 @@ from app.browser.ziniao_utils import (
 from app.config import LOCALHOST
 
 logger = logging.getLogger(__name__)
+
+#: Seconds one ``startBrowser`` call to the Ziniao client may take.
+#: Ziniao's WebDriver guide asks for at least 120 s on its calls; cold
+#: starts were seen at 10-33 s. Capped below the wrapper's start phase
+#: (``app/browser/wrapper_start.START_PHASE_BUDGET_S``, 110 s, itself
+#: under the agent's 120 s per-command ceiling) so one call fits in one
+#: phase; a launch that outlives the agent's call still finishes, and
+#: the agent's next run finds the browser up.
+ZINIAO_START_BROWSER_TIMEOUT_S = 100
+
+# Ziniao's answers that mean "this account's login asks for a check
+# automation cannot pass": login two-step verification (statusCode
+# -10003, 「当前登录的账号要求进行二步验证」, 二次验证 in other builds),
+# the new-device check (「新终端登录」) and device authentication
+# (statusCode -10013, 「需要设备认证」). Matched on these exact phrases,
+# never on 验证 alone: Ziniao reuses -10003 for other refusals (WebDriver
+# not enabled, wrong company name — see routers/ziniao_accounts.py),
+# some of which also say 验证.
+_HUMAN_LOGIN_PHRASES = ('二步验证', '二次验证', '新终端登录', '需要设备认证')
+_DEVICE_AUTH_STATUS = '-10013'
+
+
+def needs_human_login(result: dict | None) -> NeedsHumanLogin | None:
+    """The typed failure when Ziniao's login asks for a check.
+
+    None for every other answer (those stay this module's untyped
+    failures, which the start route types generically).
+    """
+    if not result:
+        return None
+    err = str(result.get('err') or '').strip()
+    status = str(result.get('statusCode'))
+    if status != _DEVICE_AUTH_STATUS and not any(
+        phrase in err for phrase in _HUMAN_LOGIN_PHRASES
+    ):
+        return None
+    return NeedsHumanLogin(
+        f'Ziniao account login asks for a verification step that '
+        f'automation cannot pass (statusCode {result.get("statusCode")}): '
+        f'{err}'
+    )
+
 
 # Ziniao's install descriptor, carried on the spec so the locator serves
 # it from the registry (win_app_locator's ZINIAO_SPEC attribute resolves
@@ -223,7 +266,7 @@ class ZiniaoBackend(BrowserBackend):
             # try_connect_ziniao handles mirrored (127.0.0.1) and NAT
             # (gateway IP) modes on WSL.
             result, host_used = await try_connect_ziniao(
-                socket_port, start_data, timeout=60
+                socket_port, start_data, timeout=ZINIAO_START_BROWSER_TIMEOUT_S
             )
             if not result or str(result.get('statusCode')) != '0':
                 # Chrome killed but control app alive (stale browser
@@ -236,7 +279,9 @@ class ZiniaoBackend(BrowserBackend):
                 )
                 await try_connect_ziniao(socket_port, stop_data, timeout=10)
                 result, host_used = await try_connect_ziniao(
-                    socket_port, start_data, timeout=60
+                    socket_port,
+                    start_data,
+                    timeout=ZINIAO_START_BROWSER_TIMEOUT_S,
                 )
                 if not result or str(result.get('statusCode')) != '0':
                     detail = (
@@ -244,6 +289,9 @@ class ZiniaoBackend(BrowserBackend):
                         if result
                         else 'no response'
                     )
+                    human = needs_human_login(result)
+                    if human is not None:
+                        raise human
                     raise RuntimeError(
                         f'Ziniao startBrowser failed after '
                         f'stopBrowser retry: {detail}'
@@ -356,7 +404,9 @@ class ZiniaoBackend(BrowserBackend):
             try:
                 await try_connect_ziniao(socket_port, stop_data, timeout=10)
                 result, host_used = await try_connect_ziniao(
-                    socket_port, start_data, timeout=60
+                    socket_port,
+                    start_data,
+                    timeout=ZINIAO_START_BROWSER_TIMEOUT_S,
                 )
                 if not result or str(result.get('statusCode')) != '0':
                     return None

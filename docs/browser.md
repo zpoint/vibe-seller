@@ -444,7 +444,7 @@ Key behaviors:
 
 **悦互联 (Yuehulian)** is an ixBrowser OEM with **no local automation API**. Instead of HTTP (ziniao), it is driven by injecting a CDP debug port into the client-launched kernel:
 
-- **`inject/`** — shared Route-B engine (`InjectCdpBackend`), the `InjectClient` boundary, and typed operator errors (their terminal/transient contract for failed starts: [Failed store-browser starts](#failed-store-browser-starts--the-typed-contract)) (`CLIENT_NOT_RUNNING` / `LOGIN_REQUIRED` / `ACCOUNT_MISMATCH` / `API_NOT_ENABLED` / `PLAN_REQUIRED` / `STORE_NOT_FOUND` / `STORE_UNAVAILABLE` / `UNSUPPORTED_KERNEL` / `CDP_UNREACHABLE` / `ACCOUNT_CONFLICT` / `IDLE_EXPIRED` / `UNSUPPORTED_PLATFORM`; the new vendor-neutral codes: `ACCOUNT_MISMATCH` — the client is logged into a different account than the saved one, never auto-logged-out; `API_NOT_ENABLED` / `PLAN_REQUIRED` — the client's local API is switched off / behind a paid plan (most vendors gate it, the #1 support case); `STORE_UNAVAILABLE` — the env exists but cannot be opened, carrying the vendor's own message; `UNSUPPORTED_KERNEL` — the env runs a non-Chromium kernel, and its surfaced text carries the stable `[UNSUPPORTED_KERNEL]` token so the UI's docs link keys on it, not on translatable prose). The engine's flow is `ensure_running` → `ensure_logged_in` → login gate → `open_store` → CDP verify (BOTH reachability AND the kernel family: `/json/version`'s `Browser` must be Chromium-family — `Chrome/` / `HeadlessChrome/` / `Chromium/` / `Edg/`, one constant; a non-Chromium kernel can expose a PARTIAL CDP — Firefox's old Remote Agent — which is reachable but not drivable, so the engine closes the store and raises `UNSUPPORTED_KERNEL` before `after_open` or the proxy) → **`after_open`** → `CDPMuxProxy`. `after_open` is an adapter hook (default no-op) for clients whose env opens on an intermediate page that must be clicked through to the real store page — its **ordering constraint** is load-bearing: it runs AFTER CDP is verified but BEFORE the CDPMuxProxy fronts the env, because the proxy's startup cleanup reaps orphan web tabs, so the page the hook produces must exist first (with `keep_last_page` it is kept). → **`after_open`** → `CDPMuxProxy`. `after_open` is an adapter hook (default no-op) for clients whose env opens on an intermediate page that must be clicked through to the real store page — its **ordering constraint** is load-bearing: it runs AFTER CDP is verified but BEFORE the CDPMuxProxy fronts the env, because the proxy's startup cleanup reaps orphan web tabs, so the page the hook produces must exist first (with `keep_last_page` it is kept). **`stop()` closes only what THIS server opened** (C4): the engine records the opened kernel's *browser GUID* (the `/json/version` `webSocketDebuggerUrl` tail — the same identity the mux records for its upstream) at open, and a later stop probes the recorded endpoint ONCE (no retries — stop runs under the manager's global lock): alive + GUID match ⇒ CDP `Browser.close` + the vendor's `close_store` (healthy path); alive + GUID differs ⇒ the port was reused by another kernel — close neither; dead ⇒ the kernel is gone and `close_store(ref)` could only close a kernel the user opened by hand on that profile — skipped. A vendor whose stop path genuinely must close-and-reopen (its client lists a dead env as Opened and only its own close clears that) declares `reopens_hand_opened=True` on its `BrowserVendorSpec` — the manager injects the flag into the browser config — and only then may the stale path close (yuehulian; its user docs describe close-and-reopen). The default is ATTACH: with the profile left open, the next `browser/start` finds it and the vendor's open answers with the existing endpoint.
+- **`inject/`** — shared Route-B engine (`InjectCdpBackend`), the `InjectClient` boundary, and typed operator errors (their terminal/transient contract for failed starts: [Failed store-browser starts](#failed-store-browser-starts--the-typed-contract)) (`CLIENT_NOT_RUNNING` / `LOGIN_REQUIRED` / `ACCOUNT_MISMATCH` / `API_NOT_ENABLED` / `PLAN_REQUIRED` / `STORE_NOT_FOUND` / `STORE_UNAVAILABLE` / `UNSUPPORTED_KERNEL` / `CDP_UNREACHABLE` / `ACCOUNT_CONFLICT` / `IDLE_EXPIRED` / `UNSUPPORTED_PLATFORM` / `NEEDS_HUMAN_LOGIN` / `BROWSER_START_FAILED` / `BROWSER_BUSY`; `NEEDS_HUMAN_LOGIN` — the client's account login asks for a check automation cannot pass (2FA, new device), `BROWSER_START_FAILED` — a start failure with no finer type, carrying the client's words, `BROWSER_BUSY` — the wrapper's give-up report after two start phases in a row stayed busy; the new vendor-neutral codes: `ACCOUNT_MISMATCH` — the client is logged into a different account than the saved one, never auto-logged-out; `API_NOT_ENABLED` / `PLAN_REQUIRED` — the client's local API is switched off / behind a paid plan (most vendors gate it, the #1 support case); `STORE_UNAVAILABLE` — the env exists but cannot be opened, carrying the vendor's own message; `UNSUPPORTED_KERNEL` — the env runs a non-Chromium kernel, and its surfaced text carries the stable `[UNSUPPORTED_KERNEL]` token so the UI's docs link keys on it, not on translatable prose). The engine's flow is `ensure_running` → `ensure_logged_in` → login gate → `open_store` → CDP verify (BOTH reachability AND the kernel family: `/json/version`'s `Browser` must be Chromium-family — `Chrome/` / `HeadlessChrome/` / `Chromium/` / `Edg/`, one constant; a non-Chromium kernel can expose a PARTIAL CDP — Firefox's old Remote Agent — which is reachable but not drivable, so the engine closes the store and raises `UNSUPPORTED_KERNEL` before `after_open` or the proxy) → **`after_open`** → `CDPMuxProxy`. `after_open` is an adapter hook (default no-op) for clients whose env opens on an intermediate page that must be clicked through to the real store page — its **ordering constraint** is load-bearing: it runs AFTER CDP is verified but BEFORE the CDPMuxProxy fronts the env, because the proxy's startup cleanup reaps orphan web tabs, so the page the hook produces must exist first (with `keep_last_page` it is kept). → **`after_open`** → `CDPMuxProxy`. `after_open` is an adapter hook (default no-op) for clients whose env opens on an intermediate page that must be clicked through to the real store page — its **ordering constraint** is load-bearing: it runs AFTER CDP is verified but BEFORE the CDPMuxProxy fronts the env, because the proxy's startup cleanup reaps orphan web tabs, so the page the hook produces must exist first (with `keep_last_page` it is kept). **`stop()` closes only what THIS server opened** (C4): the engine records the opened kernel's *browser GUID* (the `/json/version` `webSocketDebuggerUrl` tail — the same identity the mux records for its upstream) at open, and a later stop probes the recorded endpoint ONCE (no retries — stop runs under the manager's global lock): alive + GUID match ⇒ CDP `Browser.close` + the vendor's `close_store` (healthy path); alive + GUID differs ⇒ the port was reused by another kernel — close neither; dead ⇒ the kernel is gone and `close_store(ref)` could only close a kernel the user opened by hand on that profile — skipped. A vendor whose stop path genuinely must close-and-reopen (its client lists a dead env as Opened and only its own close clears that) declares `reopens_hand_opened=True` on its `BrowserVendorSpec` — the manager injects the flag into the browser config — and only then may the stale path close (yuehulian; its user docs describe close-and-reopen). The default is ATTACH: with the profile left open, the next `browser/start` finds it and the vendor's open answers with the existing endpoint.
 - **`inject/client.py`'s `StoreRef`** — what a vendor's list returns per env: `name` (display), `platform`, and `ref` — the STABLE binding identifier a store is reopened by (an env id; empty means "the name is the ref", so name-keyed clients are unchanged). `available=False` marks an env that exists but cannot be opened (e.g. no device bound), with `unavailable_reason` carrying a TOKEN from a closed vendor-neutral vocabulary (`no_device` / `unsupported_kernel` / `expired` / `disabled` / `other`, constants in the module) that the frontend translates (`browserVendor.unavailable.<token>`) — never vendor-language prose, which leaked one language into the other's UI — and `unavailable_detail` optional free text (the vendor's own words) for a tooltip or fallback.
 - **`adapters/yuehulian_win.py`** — Windows I/O: `ProcessLayer` (locate install — via the shared `win_app_locator.py`, so a custom dir like `D:\悦互联` is found through registry, shortcuts or conventional dirs, and a miss carries `locate_error` into the `ClientNotRunning` message; process matching is a case-insensitive prefix of the located dir plus the legacy `YueHuLian` name; Electron **main** pid, excluding the kernel `chrome.exe`; launch; kernel `--user-data-dir`s; `DevToolsActivePort`) and `InspectorSession` — a thin subclass of the **shared** `app/browser/win_inspector.py` (open the Node inspector via `ELECTRON_RUN_AS_NODE` + `process._debugProcess`; `Runtime.evaluate` incl. `webContents.executeJavaScript`; `require('inspector').close()`), to which any inject-driven adapter can hand just a PowerShell fragment resolving `$exe`. The shared session is machine-safe: one inspector per machine (`MachineLock`), a busy port that serves a session it did not open is refused, and the connected `process.pid` is verified — see its docstring; the yuehulian subclass adds only the spawn-hook install/uninstall helpers.
 - **`adapters/yuehulian_dom.py`** — pure parsing + JS for the renderer's Element-UI UI (UIA is a dead end — accessibility is off): the store table (drops fixed-column duplicate rows), the login-state route hash, the click-Open-by-row JS (scoped to the store's own fixed-right action row — robust to the stateful Open/Opened label and to mixed states), **store-list navigation** (the list is a tags-view tab whose hash stays `#/index`, so it **clicks the menu item**, not the hash), **next-page** JS (the table paginates), and the **团队登录** form-fill JS (`fill_team_login_js` — native-setter + input/change so Element-UI's v-model updates).
@@ -465,45 +465,61 @@ From the CDP endpoint on it reuses `CDPMuxProxy` exactly like the other backends
 
 ## Failed store-browser starts — the typed contract
 
-When a store-browser start fails with an inject-taxonomy error
-(`app/browser/inject/errors.py`), the start route
+When a store-browser start fails, the start route
 (`POST /api/stores/{id}/browser/start`) answers a TYPED body —
 `detail.code` (the stable code), `message`, `hint` — instead of a bare
 `HTTP 500`, and the wrapper prints a typed line the agent can act on.
-A bare 500 taught a task agent to treat the failure as a puzzle and
-SSH into a production machine (incident 97db66d2); this contract makes
-that class of improvising impossible.
+A failure outside the inject taxonomy (`app/browser/inject/errors.py`)
+— most Ziniao refusals — is typed `BROWSER_START_FAILED` with the
+client's own words in the message; a Ziniao login that asks for 2FA or
+a new-device check is `NEEDS_HUMAN_LOGIN`. A bare 500 taught a task
+agent to treat the failure as a puzzle and SSH into a production
+machine (incident 97db66d2); this contract makes that class of
+improvising impossible.
 
-**Terminal vs transient** (`is_terminal` in `inject/errors.py`):
+**Which failures end the task** (`is_terminal` in `inject/errors.py`).
+A failure that ends the task is recorded with the typed error and the
+snake-cased code as `error_category` (so the failure card and its docs
+link render), and the agent is stopped — through the ONE external-stop
+writer, `task_finalize.stop_as_failed` (see
+[docs/tasks.md § Terminal-state writers](tasks.md#terminal-state-writers)).
 
-- `TERMINAL_CODES` — `UNSUPPORTED_KERNEL`, `STORE_UNAVAILABLE`,
-  `STORE_NOT_FOUND`, `PLAN_REQUIRED`, `API_NOT_ENABLED`,
-  `ACCOUNT_MISMATCH`: only the operator can fix these. The task is
-  ended FAILED with the typed error and the snake-cased code as
-  `error_category` (so the failure banner and its docs link render),
-  and the agent is stopped — through the ONE external-stop writer,
-  `task_finalize.stop_as_failed` (see
-  [docs/tasks.md § Terminal-state writers](tasks.md#terminal-state-writers)).
-- `LOGIN_REQUIRED` is terminal **only without stored credentials**
+- Every typed failure ends the task on first sight, except:
+- `LOGIN_REQUIRED` ends it **only without stored credentials**
   (`LoginRequired.credentials_stored=False`, the default): no stored
   login means only the operator can fix it. With credentials that
   were tried and did not take (`credentials_stored=True`, set by the
-  yuehulian client's login attempts), it is NOT terminal: the
-  operator's fix (re-saving them) is not required for a retry to
-  succeed — a slow client or a form needing a second attempt recovers
-  on retry — so ending the task would be wrong.
-- `TRANSIENT_CODES` — `CLIENT_NOT_RUNNING`, `CDP_UNREACHABLE`: the
-  wrapper retries exactly ONCE
-  (`START_TRANSIENT_RETRY_SLEEP_S`), then reports the typed line;
-  the server never fails the task for these.
+  yuehulian client's login attempts), it is NOT terminal: a slow
+  client or a form needing a second attempt recovers on retry.
+- `TRANSIENT_CODES` — `CLIENT_NOT_RUNNING`, `CDP_UNREACHABLE` — and
+  busy (503) end it only on the wrapper's give-up report (below).
 
-**The wrapper's line** (`app/browser/wrapper_start.py`): a typed
-failure prints `ERROR: [CODE] <hint>` plus an explicit "report this
-to the user and stop; do NOT investigate the browser client, its
-files or its local API" — even on the second transient failure. A
-body with NO taxonomy code (a backend outside the inject family,
-e.g. Ziniao) prints exactly the pre-contract output: Ziniao's errors
-are never reclassified.
+**The wrapper's start phase** (`app/browser/wrapper_start.py`). The
+agent runs the wrapper through its Bash tool, which ends one command
+at 120 s by default with nothing typed — the wrapper's own 120 s alarm
+covers only the browser-use call, not the start before it. So one
+invocation's whole start phase has one budget,
+`START_PHASE_BUDGET_S` (110 s):
+
+- each start POST waits (`--max-time`) only for what is left of it,
+  and says so in `X-Vibe-Start-Budget`; the route caps its own waits
+  (Ziniao coming up + the launch lock, `VIBE_BROWSER_LOCK_WAIT_S`) at
+  that minus 5 s, so it answers 503 in time instead of the wrapper
+  seeing HTTP 000. A launch already under way is never cut short: one
+  that outlives the call finishes, and the next call finds it;
+- busy (503) and no answer (HTTP 000) are re-POSTed while the budget
+  lasts; a transient code gets ONE retry;
+- a phase that ends that way prints `BROWSER NOT READY YET [code]` —
+  "run the same command once more" — exits 1 and counts it in
+  `start-fail-<session>.n` under `BH_RUNTIME_DIR` (the same pattern as
+  the 120 s-timeout counter); a successful start clears it;
+- the SECOND such phase in a row reports it through the same route
+  (`X-Vibe-Start-Gave-Up: <last code>`, which starts nothing) and the
+  server ends the task typed (`BROWSER_BUSY`, the transient code, or
+  `BROWSER_START_FAILED` for no answer);
+- every other failure prints `ERROR: [CODE] <hint>` plus an explicit
+  "report this to the user and stop; do NOT investigate the browser
+  client, its files or its local API".
 
 **The `X-Vibe-Task` header**: the wrapper's start POST names the task
 it is starting the browser for, so the server can end that task. The

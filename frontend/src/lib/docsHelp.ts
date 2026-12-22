@@ -32,6 +32,12 @@ export const DOCS_HELP = {
     zh: 'https://docs.vibe-sellers.com/ziniao/#报错检测到您在新终端登录',
     en: 'https://docs.vibe-sellers.com/en/ziniao/#检测到您在新终端登录-when-binding-a-store',
   },
+  /** The account's login asks for two-step verification on every
+   *  automated start: how the main account turns it off. */
+  ziniaoTwoStepVerification: {
+    zh: 'https://docs.vibe-sellers.com/ziniao/#ziniao-two-step-verification',
+    en: 'https://docs.vibe-sellers.com/en/ziniao/#ziniao-two-step-verification',
+  },
   ziniaoCredentials: {
     zh: 'https://docs.vibe-sellers.com/ziniao/#凭据存在哪里',
     en: 'https://docs.vibe-sellers.com/en/ziniao/#where-the-credentials-are-stored',
@@ -92,6 +98,10 @@ export const DOCS_HELP = {
   browserStoreNotFound: {
     zh: 'https://docs.vibe-sellers.com/browsers/#error-store-not-found',
     en: 'https://docs.vibe-sellers.com/en/browsers/#error-store-not-found',
+  },
+  browserStartFailed: {
+    zh: 'https://docs.vibe-sellers.com/browsers/#error-browser-start-failed',
+    en: 'https://docs.vibe-sellers.com/en/browsers/#error-browser-start-failed',
   },
 
   // ── AI models (task errors) ──
@@ -348,9 +358,9 @@ const TASK_ERROR_HELP: Partial<Record<string, DocsHelpTopic>> = {
   billing_error: 'aiBalanceOrQuota',
   rate_limit: 'aiBalanceOrQuota',
   invalid_request: 'aiFaq',
-  // A terminal browser-start failure (app/browser/start_failure.py)
-  // records the inject taxonomy code, snake-cased, as the category.
-  // Every terminal category maps to its browsers-page entry.
+  // A failed browser start (app/browser/start_failure.py) records the
+  // inject taxonomy code, snake-cased, as the category. Every one maps
+  // to its browsers-page entry.
   unsupported_kernel: 'browserKernel',
   login_required: 'browserLoginRequired',
   client_not_running: 'browserClientNotRunning',
@@ -359,6 +369,10 @@ const TASK_ERROR_HELP: Partial<Record<string, DocsHelpTopic>> = {
   plan_required: 'browserPlanRequired',
   store_unavailable: 'browserStoreUnavailable',
   store_not_found: 'browserStoreNotFound',
+  // A login check automation cannot pass: the main account turns it
+  // off for this account (only Ziniao raises it today).
+  needs_human_login: 'ziniaoTwoStepVerification',
+  browser_start_failed: 'browserStartFailed',
 }
 
 /** The docs section for a failed task's error, or null when the docs

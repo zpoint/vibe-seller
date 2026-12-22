@@ -1,17 +1,21 @@
 """The wrapper's typed browser-start failure behaviour, executed.
 
 The generated wrapper runs for real against a stub curl that answers
-the start API with typed 500 bodies, pinning the C2 contract at the
-layer the agent actually reads:
+the start API from a queue, pinning the contract at the layer the
+agent actually reads:
 
-- a TERMINAL code prints the typed line (code + hint + "report this
-  to the user") and exits 1 — never a bare ``HTTP 500``;
-- a TRANSIENT code is retried exactly ONCE, then reported typed;
-- a body with NO code (a backend outside the inject taxonomy, e.g.
-  Ziniao) prints exactly the pre-C2 output — Ziniao is not
-  reclassified;
-- the start POST names the task it serves (``X-Vibe-Task``) so the
-  server can end that task.
+- the whole start phase of one invocation fits ONE budget under the
+  agent's 120 s Bash ceiling: each POST's ``--max-time`` is what is
+  left of it (and names it in ``X-Vibe-Start-Budget``);
+- a typed failure prints the typed line (code + hint + "report this to
+  the user") and exits 1 — never a bare ``HTTP 500``;
+- busy (503) / no answer (HTTP 000) are re-POSTed inside the budget, a
+  TRANSIENT code is retried ONCE;
+- a phase that ends still busy / transient / unanswered says "run the
+  same command once more" and does NOT report anything; the SECOND
+  such phase in a row reports it (``X-Vibe-Start-Gave-Up``) and prints
+  the typed line; a success resets the count;
+- the start POST names the task it serves (``X-Vibe-Task``).
 """
 
 import json
@@ -19,27 +23,34 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import time
 from unittest import mock
 
 import pytest
 
 from app.browser import wrapper_start as wrapper_start_mod
 from app.browser.manager import write_browser_use_wrapper
+from app.browser.ziniao import ZINIAO_START_BROWSER_TIMEOUT_S
 
 pytestmark = pytest.mark.unit
 
 _CURL_STUB = '''#!/usr/bin/env python3
 """curl stand-in: records argv, answers /browser/start from a queue.
 
-A queued ``''`` means "connection refused" (exit 7, no output); any
-other entry is ``<body>\\n<http code>`` — printed exactly like
+A queued ``''`` means "no answer" (exit 7, no output); any other entry
+is ``<body>\\n<http code>`` — printed exactly like
 ``curl -s -w '\\n%{http_code}'`` (body, then the code, exit 0: an HTTP
-error is not a curl error). A 2xx start marks the store's CDP proxy
-healthy, so the post-start health checks pass from then on.
+error is not a curl error). Past the queue the LAST entry repeats when
+``repeat`` is set (else: no answer). A ``hang`` entry sleeps for the
+call's ``--max-time`` (at most ``CURL_HANG_CAP``) and gives up like
+curl (exit 28). A 2xx start
+marks the store's CDP proxy healthy, so the health checks pass from
+then on.
 """
 import json
 import os
 import sys
+import time
 
 argv = sys.argv[1:]
 log = os.environ.get('CURL_LOG')
@@ -52,16 +63,27 @@ if 'browser/start' in url:
         state = json.load(fh)
     i = state['i']
     state['i'] = i + 1
-    resp = state['responses'][i] if i < len(state['responses']) else ''
-    if resp == '':
-        sys.exit(7)
-    body, code = resp.rsplit('\\n', 1)
-    if 200 <= int(code) < 300:
-        state['healthy'] = True
+    queue = state['responses']
+    if i < len(queue):
+        resp = queue[i]
+    elif state.get('repeat') and queue:
+        resp = queue[-1]
+    else:
+        resp = ''
+    if resp not in ('', 'hang'):
+        code = resp.rsplit('\\n', 1)[1]
+        if 200 <= int(code) < 300:
+            state['healthy'] = True
     with open(os.environ['CURL_STATE'], 'w', encoding='utf-8') as fh:
         json.dump(state, fh)
+    if resp == 'hang':
+        wait = float(argv[argv.index('--max-time') + 1])
+        time.sleep(min(wait, float(os.environ.get('CURL_HANG_CAP', wait))))
+        sys.exit(28)
+    if resp == '':
+        sys.exit(7)
     # What ``curl -s -w '\\n%{http_code}'`` writes: body, newline, code.
-    print(body + '\\n' + code)
+    print(resp)
     sys.exit(0)
 if '/vibe/instance' in url:
     # The C1 ownership probe: serve the wrapper's baked instance id
@@ -79,6 +101,9 @@ if '/json/version' in url:
 sys.exit(0)
 '''
 
+BUSY = 'Ziniao is starting\n503'
+OK = '{"ok": true}\n200'
+
 
 def _stub_real_bu(tmp_path: Path) -> str:
     stub = tmp_path / 'fake_bu.sh'
@@ -92,19 +117,29 @@ def _stub_real_bu(tmp_path: Path) -> str:
 def _generate(
     tmp_path: Path,
     responses: list[str],
+    *,
+    repeat: bool = False,
+    phase_s: int = 12,
+    reserve_s: int = 10,
 ) -> tuple[Path, dict]:
     """Wrapper + its env; curl stubbed to ``responses`` per start POST.
 
     The pre-start health probe fails (so the auto-start arm runs) and
     turns healthy once a 2xx start response has been answered — the
-    stub tracks that in its state file.
+    stub tracks that in its state file. The phase budget is shrunk
+    (``phase_s - reserve_s`` seconds of POSTs) so a busy store runs
+    out of it quickly; the runtime dir (the start-failure count) is
+    this test's own.
     """
     bin_dir = tmp_path / 'bin'
+    runtime = tmp_path / 'runtime'
     with (
         mock.patch('app.browser.wrapper._BIN_DIR', bin_dir),
-        mock.patch.object(
-            wrapper_start_mod, 'START_TRANSIENT_RETRY_SLEEP_S', '0.01'
-        ),
+        mock.patch('app.browser.wrapper.BH_RUNTIME_DIR', runtime),
+        mock.patch.object(wrapper_start_mod, 'START_RETRY_SLEEP_S', '0.01'),
+        mock.patch.object(wrapper_start_mod, 'START_PHASE_BUDGET_S', phase_s),
+        mock.patch.object(wrapper_start_mod, 'START_TAIL_RESERVE_S', reserve_s),
+        mock.patch.object(wrapper_start_mod, 'START_MIN_CALL_S', 1),
     ):
         write_browser_use_wrapper(
             'test-store',
@@ -124,17 +159,29 @@ def _generate(
     stub.chmod(0o755)
     content = content.replace('curl ', f'"{stub}" ')
     wrapper.write_text(content, encoding='utf-8')
-    state = tmp_path / 'curl-state.json'
-    state.write_text(
-        json.dumps({'i': 0, 'responses': responses, 'healthy': False}),
-        encoding='utf-8',
-    )
     log = tmp_path / 'curl-calls.log'
     env = {k: v for k, v in os.environ.items() if k != 'VIBE_TASK_ID'}
     env['VIBE_TASK_ID'] = '0123456789abcdef'
-    env['CURL_STATE'] = str(state)
+    env['CURL_STATE'] = str(tmp_path / 'curl-state.json')
     env['CURL_LOG'] = str(log)
+    env['RUNTIME'] = str(runtime)
+    _queue(env, responses, repeat=repeat)
     return wrapper, env
+
+
+def _queue(env: dict, responses: list[str], *, repeat: bool = False):
+    """(Re)load the stub's answers for the next invocation; the store
+    is unhealthy again, and the call log starts over."""
+    Path(env['CURL_STATE']).write_text(
+        json.dumps({
+            'i': 0,
+            'responses': responses,
+            'repeat': repeat,
+            'healthy': False,
+        }),
+        encoding='utf-8',
+    )
+    Path(env['CURL_LOG']).unlink(missing_ok=True)
 
 
 def _run(wrapper: Path, env: dict) -> subprocess.CompletedProcess:
@@ -142,7 +189,7 @@ def _run(wrapper: Path, env: dict) -> subprocess.CompletedProcess:
         [str(wrapper)],
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=60,
         env=env,
         input='',
         encoding='utf-8',
@@ -167,6 +214,14 @@ def _start_calls(log: Path) -> list[str]:
         line
         for line in log.read_text(encoding='utf-8').splitlines()
         if '/start' in line
+    ]
+
+
+def _fail_counts(env: dict) -> list[str]:
+    runtime = Path(env['RUNTIME'])
+    return [
+        p.read_text(encoding='utf-8')
+        for p in sorted(runtime.glob('start-fail-*.n'))
     ]
 
 
@@ -201,6 +256,8 @@ class TestTerminalStartFailure:
             'API_NOT_ENABLED',
             'ACCOUNT_MISMATCH',
             'LOGIN_REQUIRED',
+            'NEEDS_HUMAN_LOGIN',
+            'BROWSER_START_FAILED',
         ],
     )
     def test_every_terminal_code_prints_typed(self, tmp_path, code):
@@ -209,61 +266,192 @@ class TestTerminalStartFailure:
         assert result.returncode == 1, code
         assert f'ERROR: [{code}]' in result.stderr, code
 
-
-class TestTransientStartFailure:
-    def test_retried_exactly_once_then_typed(self, tmp_path):
-        wrapper, env = _generate(
-            tmp_path,
-            [
-                _typed_500('CLIENT_NOT_RUNNING', 'Start the client.'),
-                _typed_500('CLIENT_NOT_RUNNING', 'Start the client.'),
-            ],
-        )
+    def test_terminal_code_is_one_attempt_and_no_retry_line(self, tmp_path):
+        wrapper, env = _generate(tmp_path, [_typed_500('NEEDS_HUMAN_LOGIN')])
         result = _run(wrapper, env)
         assert result.returncode == 1
-        # Exactly two POSTs: the failed start and the ONE retry.
-        assert len(_start_calls(Path(env['CURL_LOG']))) == 2
-        assert 'retrying once' in result.stderr
-        assert 'ERROR: [CLIENT_NOT_RUNNING]' in result.stderr
-        assert 'Start the client.' in result.stderr
-        # D-C2-3: even the second transient failure — which does NOT
-        # fail the task server-side — tells the agent to report to the
-        # user rather than investigate.
-        assert 'Report this' in result.stderr
+        assert len(_start_calls(Path(env['CURL_LOG']))) == 1
+        assert 'ERROR: [NEEDS_HUMAN_LOGIN]' in result.stderr
+        assert 'NOT READY YET' not in result.stderr
 
-    def test_transient_then_success_reaches_browser_use(self, tmp_path):
+
+class TestStartPhaseBudget:
+    """One invocation's start phase stays under the agent's 120 s Bash
+    ceiling, whatever the server does."""
+
+    def test_budget_fits_under_the_bash_ceiling(self):
+        phase = wrapper_start_mod.START_PHASE_BUDGET_S
+        assert phase < 120
+        # What follows the POSTs — the ownership probe (two 2 s curls)
+        # and the report call — fits in the reserve.
+        assert (
+            2 * 2 + wrapper_start_mod.START_REPORT_MAX_TIME_S
+            <= wrapper_start_mod.START_TAIL_RESERVE_S
+        )
+        # One Ziniao startBrowser call fits inside one phase.
+        assert ZINIAO_START_BROWSER_TIMEOUT_S == 100
+        assert ZINIAO_START_BROWSER_TIMEOUT_S < phase
+
+    def test_max_time_is_what_is_left_and_shrinks(self, tmp_path):
+        # Each answer takes ~1 s; the POST window is 4 s.
         wrapper, env = _generate(
-            tmp_path,
-            [_typed_500('CDP_UNREACHABLE'), '{"ok": true}\n200'],
+            tmp_path, ['hang'], repeat=True, phase_s=14, reserve_s=10
+        )
+        env['CURL_HANG_CAP'] = '1'
+        result = _run(wrapper, env)
+        assert result.returncode == 1
+        calls = _start_calls(Path(env['CURL_LOG']))
+        budgets = [
+            int(re.search(r'--max-time (\d+)', c).group(1)) for c in calls
+        ]
+        assert budgets, result.stderr
+        assert budgets[0] <= 4
+        assert budgets == sorted(budgets, reverse=True)
+        assert budgets[-1] < budgets[0]
+        # The server is told each call's wait, to cap its own.
+        for call, budget in zip(calls, budgets, strict=True):
+            assert f'X-Vibe-Start-Budget: {budget} ' in call
+
+    def test_a_server_that_never_answers_still_ends_in_budget(self, tmp_path):
+        wrapper, env = _generate(
+            tmp_path, ['hang'], repeat=True, phase_s=6, reserve_s=2
+        )
+        t0 = time.monotonic()
+        result = _run(wrapper, env)
+        elapsed = time.monotonic() - t0
+        assert result.returncode == 1
+        assert 'NOT READY YET' in result.stderr
+        # The phase budget, plus the integer-second clock's slack.
+        assert elapsed < 6 + 2, elapsed
+
+
+class TestFirstFailureAsksForOneMoreRun:
+    """A phase that ends still busy / transient / unanswered does not
+    end the task: the agent is told to run the same command once more,
+    and nothing is reported to the server."""
+
+    @pytest.mark.parametrize(
+        ('responses', 'last'),
+        [
+            ([BUSY], 'BROWSER_BUSY'),
+            (['hang'], 'BROWSER_START_FAILED'),
+            (
+                [_typed_500('CLIENT_NOT_RUNNING')] * 2,
+                'CLIENT_NOT_RUNNING',
+            ),
+        ],
+        ids=['busy', 'no-answer', 'transient'],
+    )
+    def test_retry_line_no_report(self, tmp_path, responses, last):
+        wrapper, env = _generate(tmp_path, responses, repeat=True)
+        result = _run(wrapper, env)
+        assert result.returncode == 1
+        assert f'BROWSER NOT READY YET [{last}]' in result.stderr
+        assert 'Run the' in result.stderr
+        assert 'same command once more' in result.stderr
+        # Not the end-of-task line, and the server is told nothing.
+        assert 'ERROR: [' not in result.stderr
+        assert 'Report this' not in result.stderr
+        calls = _start_calls(Path(env['CURL_LOG']))
+        assert calls
+        assert not any('X-Vibe-Start-Gave-Up' in c for c in calls)
+        assert _fail_counts(env) == ['1']
+
+    def test_transient_is_retried_once_per_phase(self, tmp_path):
+        wrapper, env = _generate(
+            tmp_path, [_typed_500('CDP_UNREACHABLE')], repeat=True
         )
         result = _run(wrapper, env)
-        # The retry succeeded, the CDP health check passed and the
-        # wrapper reached the real browser-use stub.
-        assert result.returncode == 0, result.stderr
-        assert 'WRAP_EXEC_OK' in result.stdout
+        assert 'retrying once' in result.stderr
         assert len(_start_calls(Path(env['CURL_LOG']))) == 2
 
+    def test_busy_is_re_posted_inside_the_budget(self, tmp_path):
+        wrapper, env = _generate(tmp_path, [BUSY, BUSY, OK])
+        result = _run(wrapper, env)
+        assert result.returncode == 0, result.stderr
+        assert 'WRAP_EXEC_OK' in result.stdout
+        assert len(_start_calls(Path(env['CURL_LOG']))) == 3
 
-class TestUntypedFailureIsUnchanged:
-    """No taxonomy code in the body → exactly the pre-C2 output.
 
-    Ziniao (and any backend outside the inject engine) must not be
-    reclassified by the wrapper.
-    """
+class TestRefusedConnectionFailsAtOnce:
+    """No server listening (connection refused, curl exit 7) cannot
+    recover by waiting: the first call prints the typed ERROR line at
+    once — no re-POSTs, no "not ready yet", no retry count."""
 
-    def test_plain_body_prints_the_old_error(self, tmp_path):
+    def test_refused_is_typed_error_on_the_first_call(self, tmp_path):
+        wrapper, env = _generate(tmp_path, [''], repeat=True)
+        started = time.monotonic()
+        result = _run(wrapper, env)
+        assert result.returncode == 1
+        assert 'ERROR: [BROWSER_START_FAILED]' in result.stderr
+        assert 'did not accept the connection' in result.stderr
+        assert 'NOT READY YET' not in result.stderr
+        assert len(_start_calls(Path(env['CURL_LOG']))) == 1
+        assert _fail_counts(env) == []
+        assert time.monotonic() - started < 10
+
+
+class TestSecondFailureInARowEndsTheTask:
+    @pytest.mark.parametrize(
+        ('responses', 'last'),
+        [
+            ([BUSY], 'BROWSER_BUSY'),
+            (['hang'], 'BROWSER_START_FAILED'),
+            ([_typed_500('CLIENT_NOT_RUNNING')], 'CLIENT_NOT_RUNNING'),
+        ],
+        ids=['busy', 'no-answer', 'transient'],
+    )
+    def test_second_phase_reports_and_prints_typed(
+        self, tmp_path, responses, last
+    ):
+        wrapper, env = _generate(tmp_path, responses, repeat=True)
+        first = _run(wrapper, env)
+        assert 'NOT READY YET' in first.stderr
+
+        _queue(env, responses, repeat=True)
+        second = _run(wrapper, env)
+        assert second.returncode == 1
+        calls = _start_calls(Path(env['CURL_LOG']))
+        # The report is the LAST call, names the task and the last code.
+        assert f'X-Vibe-Start-Gave-Up: {last}' in calls[-1]
+        assert 'X-Vibe-Task: 0123456789abcdef' in calls[-1]
+        assert not any('X-Vibe-Start-Gave-Up' in c for c in calls[:-1])
+        assert f'ERROR: [{last}]' in second.stderr
+        assert 'Report this' in second.stderr
+        assert 'NOT READY YET' not in second.stderr
+        # The count starts over for whatever comes next.
+        assert _fail_counts(env) == []
+
+    def test_a_success_resets_the_count(self, tmp_path):
+        wrapper, env = _generate(tmp_path, [BUSY], repeat=True)
+        assert 'NOT READY YET' in _run(wrapper, env).stderr
+        assert _fail_counts(env) == ['1']
+
+        _queue(env, [OK])
+        ok = _run(wrapper, env)
+        assert ok.returncode == 0, ok.stderr
+        assert 'WRAP_EXEC_OK' in ok.stdout
+        assert _fail_counts(env) == []
+
+        # So the next busy phase is a FIRST one again: no report.
+        _queue(env, [BUSY], repeat=True)
+        again = _run(wrapper, env)
+        assert 'NOT READY YET' in again.stderr
+        calls = _start_calls(Path(env['CURL_LOG']))
+        assert not any('X-Vibe-Start-Gave-Up' in c for c in calls)
+
+
+class TestNoCodeBodyIsStillTyped:
+    """A body without a code still prints a typed line and the stop
+    instruction: the agent never reads a bare ``HTTP 500``."""
+
+    def test_plain_body_prints_a_typed_line(self, tmp_path):
         wrapper, env = _generate(
             tmp_path, ['Ziniao could not be launched\n500']
         )
         result = _run(wrapper, env)
         assert result.returncode == 1
-        assert 'ERROR: browser start API failed (HTTP 500)' in result.stderr
+        assert 'ERROR: [BROWSER_START_FAILED]' in result.stderr
         assert 'Ziniao could not be launched' in result.stderr
-        # No typed line, no report instruction.
-        assert 'Report this' not in result.stderr
-
-    def test_refused_connection_prints_the_old_error(self, tmp_path):
-        wrapper, env = _generate(tmp_path, [''])
-        result = _run(wrapper, env)
-        assert result.returncode == 1
-        assert 'browser start API failed (HTTP unavailable)' in (result.stderr)
+        assert 'HTTP 500' not in result.stderr
+        assert 'Report this' in result.stderr

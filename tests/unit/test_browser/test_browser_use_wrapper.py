@@ -375,7 +375,8 @@ class TestWrapperEnvInjection:
         content = (bin_dir / 'test-store' / 'browser-use').read_text(
             encoding='utf-8'
         )
-        assert '--max-time 90' in content
+        # Each start POST waits only for what is left of the phase.
+        assert '--max-time "$_vs_left"' in content
         assert 'while [' in content
         assert 'sleep 1' in content
 

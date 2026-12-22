@@ -142,6 +142,12 @@ Implemented in `app/browser/ziniao.py` + `app/browser/ziniao_utils.py`:
    `startBrowser` (bounded, `MAX_ZINIAO_ATTEMPTS`). It never calls
    `kill_and_relaunch_ziniao`. If all attempts stale, it raises for **this
    store only** — peers are untouched; the task can be retried/re-queued.
+   One `startBrowser` call may take **100 s**
+   (`ZINIAO_START_BROWSER_TIMEOUT_S`): Ziniao's WebDriver guide asks for at
+   least 120 s, but the call has to fit inside the wrapper's 110 s start
+   phase, which stays under the agent's 120 s command ceiling. A launch
+   that outlives the agent's call still finishes; the agent's next run of
+   the same command finds the browser up.
 
    Readiness is **two gates**, both on the raw Ziniao port before the mux
    is built. `_cdp_port_reachable` proves *Chrome* is up;
@@ -204,12 +210,14 @@ No status, no body, nothing naming what to restart. The agent's own reading was
 *"the infrastructure is broken"* — which is all `HTTP 000` can mean — and no
 retry could help, because the next call queued behind the same holder. A hang is
 worse than a failure here: the task looks alive, its budget drains, and the
-wrapper's own 90 s curl gives up before the server has said anything at all.
+wrapper's own curl gives up before the server has said anything at all.
 
 `GlobalLaunchLock` (`app/browser/launch_guards.py`) bounds the **wait**:
 
-- `VIBE_BROWSER_LOCK_WAIT_S`, default **60 s** — deliberately shorter than the
-  wrapper's 90 s curl, so the caller gets a real response, and shorter than
+- `VIBE_BROWSER_LOCK_WAIT_S`, default **60 s**, and never longer than the
+  wrapper's call can wait: each start POST names its remaining wait
+  (`X-Vibe-Start-Budget`) and the route waits at most that minus 5 s, so the
+  caller gets a real response. It also stays shorter than
   `VIBE_BROWSER_START_TIMEOUT_S` (180 s), so a peer's legitimate launch is
   reported rather than waited out.
 - The refusal **names the holder and how long it has been in there**, which is
@@ -292,10 +300,14 @@ user opened by hand stays open. No flag, no prompt.
    global launch lock (a
    round can take ~4 min and must not starve other stores), and its
    Ziniao wait plus its lock wait share one `VIBE_BROWSER_LOCK_WAIT_S`
-   budget, so it answers before the wrapper's 90 s curl: 503 "Ziniao is
-   starting" while the round goes on; the wrapper re-POSTs on 503 up to 3
-   times. Store setup answers 503 `{"status":"starting"}` after 45 s and
-   the page asks again with the spinner and the elapsed time.
+   budget (capped by the wrapper's `X-Vibe-Start-Budget`), so it answers
+   before the wrapper's call gives up: 503 "Ziniao is starting" while the
+   round goes on. The wrapper re-POSTs on 503 inside one 110 s start phase
+   (the agent's Bash tool ends a command at 120 s); a phase that ends still
+   busy asks the agent to run the same command once more, and the second
+   such phase in a row ends the task (`BROWSER_BUSY`). Store setup answers
+   503 `{"status":"starting"}` after 45 s and the page asks again with the
+   spinner and the elapsed time.
 5. **Accounts.** Only one Ziniao account runs per machine. A caller for
    another account never kills the client while the first account's
    stores are open, or while the client its last round brought up still

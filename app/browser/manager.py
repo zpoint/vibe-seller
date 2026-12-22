@@ -295,7 +295,11 @@ class BrowserManager:
         return self._backends[store_id]
 
     async def start_session(
-        self, store: Store, db: AsyncSession
+        self,
+        store: Store,
+        db: AsyncSession,
+        *,
+        wait_s: float | None = None,
     ) -> BrowserSession:
         """Start or reuse a browser session for a store.
 
@@ -303,10 +307,15 @@ class BrowserManager:
         store's client is brought up first, OUTSIDE the lock: a client
         (re)start can take minutes and must not hold up every other
         store's launch. Both waits share one budget
-        (``VIBE_BROWSER_LOCK_WAIT_S``), so the route answers — 503 while
-        Ziniao is still starting — before the wrapper's 90 s curl ends.
+        (``VIBE_BROWSER_LOCK_WAIT_S``, capped by ``wait_s`` — what the
+        caller can still wait, from the wrapper's
+        ``X-Vibe-Start-Budget``), so the route answers — 503 while
+        Ziniao is still starting — before the wrapper's call gives up.
+        The launch itself, once begun, is not cut short.
         """
         budget = Options.BROWSER_LOCK_WAIT_S.get_float()
+        if wait_s is not None:
+            budget = min(budget, wait_s) if budget > 0 else wait_s
         end = time.monotonic() + budget if budget > 0 else None
         await self.ensure_ziniao_ready(
             store, db, wait_s=budget if end else None, session_start=True

@@ -365,7 +365,10 @@ class TestBrowserStart:
                 f'/api/stores/{store.id}/browser/start'
             )
         assert response.status_code == 500
-        assert 'opened 2 times' in response.json()['detail']
+        # Typed: the reason rides in the message of the typed body.
+        detail = response.json()['detail']
+        assert detail['code'] == 'BROWSER_START_FAILED'
+        assert 'opened 2 times' in detail['message']
 
     @pytest.mark.asyncio
     async def test_simultaneous_starts_share_one_kill_and_one_launch(

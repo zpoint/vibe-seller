@@ -14,26 +14,49 @@ The admin (BOSS) account has to do this once. After it's saved, your sub-account
 
 </details>
 
+<details markdown="1" id="ziniao-two-step-verification"><summary><b>The Ziniao account asks for two-step verification every time: how to turn it off</b></summary>
+
+Ziniao's message is "当前登录的账号要求进行二步验证" (statusCode -10003). Automated sign-in cannot pass two-step verification, and signing in and verifying by hand once does not help: the next time Vibe Seller starts Ziniao it is asked again. Turn off this account's login two-step verification, then press **Retry** on the task.
+
+**Employee (member) account** (what Vibe Seller usually signs in with): the main account, or an admin with member-management rights, does this:
+
+1. In Ziniao, click 【管理】 to open the admin console;
+2. Open 【登录控制】 — 【成员登录控制】;
+3. Find the member Vibe Seller uses and click 【变更登录限制】;
+4. Turn off 登录二步验证 and click 【保存】.
+
+See Ziniao's help: [member login control](https://www.ziniao.com/help/docs/team/member-login-control). Ziniao also recommends a dedicated automation member account (for example 自动化_Robot) with view rights on the stores and no login verification.
+
+<details markdown="1"><summary>Using the BOSS account?</summary>
+
+1. Sign in to Ziniao as BOSS, click the avatar at the top left → 账号设置;
+2. In 「BOSS账号登录保护」, turn off 「二步验证」.
+
+With 新终端登录保护 / 异地登录保护 on, a new computer or a sign-in from another province can still ask for a phone code; 终端90天未登录 and 周期性认证 cannot be turned off. See Ziniao's help: [login protection](https://www.ziniao.com/help/docs/ziniao_account/ziniao-login-protection).
+
+</details>
+
+</details>
+
 <details markdown="1" id="检测到您在新终端登录-when-binding-a-store"><summary><b>"检测到您在新终端登录" when binding a store</b></summary>
 
-Ziniao's new-device check: this account is logging in on this computer for the first time, and
-Ziniao wants one manual approval first. Do this:
+Ziniao sees this computer as a new device and wants a person to approve it once; neither the AI nor the saved password can pass that step:
 
-1. **Quit Ziniao**: right-click the Ziniao icon in the taskbar (the menu bar / Dock on a Mac) and quit;
-2. **Open Ziniao yourself** by double-clicking it — that starts the Ziniao you use by hand, not
-   the one Vibe Seller launches;
-3. **Log in to the same account by hand**: Ziniao says it's a new device — submit the approval
-   request it offers;
-4. **Have the admin (BOSS) account approve** the device in the Ziniao back office;
-5. **Once the login works**, go back to Vibe Seller and click **Refresh**.
+1. **Quit Ziniao completely**: right-click the Ziniao icon in the taskbar (the menu bar / Dock on a Mac) and quit, tray / background process included;
+2. **Open Ziniao yourself** by double-clicking it — that starts the Ziniao you use by hand, not the one Vibe Seller launches;
+3. **Sign in to the same account by hand**: submit the new-device approval request and have the admin (BOSS) account approve it in the Ziniao back office;
+4. **Go back to Vibe Seller**: click **Refresh** when binding; on a task, press **Retry** or reply below it so the AI carries on.
 
-From then on Ziniao trusts this computer and the prompt doesn't come back.
+Why quit first: the Ziniao that Vibe Seller opened for automation stays running, and only one Ziniao runs per computer — until it is quit you cannot open Ziniao or find its sign-in.
+
+If the message is "当前登录的账号要求进行二步验证" instead, signing in by hand does not fix it; see [the Ziniao account asks for two-step verification every time](#ziniao-two-step-verification).
 
 </details>
 
 | Message | Meaning / what to do |
 |---|---|
 | WebDriver is not enabled for this account. | The admin hasn't enabled WebDriver login for this sub-account. See ["无权限通过 webdriver 登录"](#无权限通过-webdriver-登录-when-binding-a-store) above. |
+| 当前登录的账号要求进行二步验证 | The account's login two-step verification is on, which automation cannot pass. See ["The Ziniao account asks for two-step verification every time"](#ziniao-two-step-verification) above. |
 | Ziniao detected a login from a new device. Please open Ziniao manually to complete login verification, then come back and retry. | Ziniao's new-device check; approve the device once. See ["检测到您在新终端登录"](#检测到您在新终端登录-when-binding-a-store) above. |
 | Ziniao is not running or not in WebDriver mode. | On WSL, run the launcher. See [WSL: getting Ziniao into developer mode](ziniao.en.md#windows-wsl-getting-ziniao-into-developer-mode-ziniao_webdriverbat). |
 | Ziniao is not running. Please download and run ziniao_webdriver.bat on Windows, then retry. | Same fix: double-click `ziniao_webdriver.bat`, then retry. |

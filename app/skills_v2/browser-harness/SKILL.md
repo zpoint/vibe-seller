@@ -416,7 +416,11 @@ cookies, same downloads dir, no second login.
 
 ## Troubleshooting
 
-- **Daemon can't connect:** `browser-use --doctor`.
+- **`BROWSER NOT READY YET`:** the store browser is still starting or
+  busy. Run the same command once more, unchanged.
+- **The store browser cannot start:** the typed `ERROR: [CODE]`
+  line is the end of the task — the server already ended it with the
+  reason. Stop; do not work around it.
 - **Element not where expected:** `wait_for_load()` / `wait_for_element()`
   and re-read its box; scroll with `scroll(x, y, dy=600)` or
   `js("window.scrollBy(0, 600)")`.

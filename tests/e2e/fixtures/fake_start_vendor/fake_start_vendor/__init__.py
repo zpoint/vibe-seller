@@ -16,7 +16,10 @@ taxonomy error named by ``FAKE_START_VENDOR_CODE`` (default
 ``UNSUPPORTED_KERNEL``); a code of ``OK`` starts nothing and raises
 nothing (not used by the tier-1 tests; it exists so a local server can
 prove the non-failure path is untouched). Optional
-``FAKE_START_VENDOR_MESSAGE`` overrides the error message.
+``FAKE_START_VENDOR_MESSAGE`` overrides the error message, and
+``FAKE_START_VENDOR_NAME`` (``"<en>|<zh>"``) registers a vendor spec
+with that display name, so the task page names a client the way it
+does for a real vendor (screenshots of the failure card).
 """
 
 import os
@@ -25,14 +28,22 @@ from app.browser.base import BrowserBackend, BrowserSessionInfo
 from app.browser.inject.errors import (
     AccountMismatch,
     ApiNotEnabled,
+    BrowserStartFailed,
     CdpUnreachable,
     ClientNotRunning,
     InjectError,
     LoginRequired,
+    NeedsHumanLogin,
     PlanRequired,
     StoreNotFound,
     StoreUnavailable,
     UnsupportedKernel,
+)
+from app.browser.vendors import (
+    CARDINALITY_NONE,
+    KIND_PLAIN,
+    PICKER_NONE,
+    BrowserVendorSpec,
 )
 from app.plugins import Plugin, PluginContext
 
@@ -50,6 +61,8 @@ CODES: dict[str, type[InjectError]] = {
     'LOGIN_REQUIRED': LoginRequired,
     'CLIENT_NOT_RUNNING': ClientNotRunning,
     'CDP_UNREACHABLE': CdpUnreachable,
+    'NEEDS_HUMAN_LOGIN': NeedsHumanLogin,
+    'BROWSER_START_FAILED': BrowserStartFailed,
 }
 
 
@@ -89,4 +102,17 @@ class FakeStartVendorPlugin(Plugin):
         return bool(os.environ.get('FAKE_START_VENDOR'))
 
     def install(self, ctx) -> None:
-        ctx.register_browser_backend(BACKEND_KEY, FakeStartVendorBackend)
+        name = os.environ.get('FAKE_START_VENDOR_NAME', '')
+        spec = None
+        if name:
+            en, _, zh = name.partition('|')
+            spec = BrowserVendorSpec(
+                key=BACKEND_KEY,
+                display_name_en=en,
+                display_name_zh=zh or en,
+                kind=KIND_PLAIN,
+                account_cardinality=CARDINALITY_NONE,
+                picker_kind=PICKER_NONE,
+                selectable=False,
+            )
+        ctx.register_browser_backend(BACKEND_KEY, FakeStartVendorBackend, spec)

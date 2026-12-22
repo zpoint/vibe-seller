@@ -114,6 +114,18 @@ Chrome 店铺本身就是普通 Chrome，没有这些限制，只用一个浏览
 
 </details>
 
+
+<details markdown="1" id="error-browser-start-failed"><summary><b>「店铺浏览器没能启动，原因未知」</b></summary>
+
+横幅里引用了客户端的原话。对照下面实际出现过的情况处理，再点「重试」：
+
+- **「此账号未开通 WebDriver 权限」**（紫鸟）：主账号到紫鸟开放平台给这个子账号开通 WebDriver 登录，见[紫鸟配置指南](ziniao.md#开通前提开发者模式与-webdriver-登录)。
+- **「检测到您在新终端登录」**（紫鸟）：和第一次登录一样处理，见[「检测到您在新终端登录」](ziniao.md#报错检测到您在新终端登录)。
+- **启动请求没有任何回应**（原话里是 `HTTP 000` / no answer）：重启 Vibe Seller，再重试任务。
+
+</details>
+
+
 ## 各浏览器配置指南
 
 - [Chrome：配置指南](chrome.md) —— 内置浏览器，无需安装；新建店铺、第一次登录、档案位置、常见问题。

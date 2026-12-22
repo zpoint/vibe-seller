@@ -1,12 +1,13 @@
 ## Browser start failures and login pages
 
-When the `browser-use` wrapper reports that the store browser could not
-be started, it prints a typed error line like
-`ERROR: [CODE] …` followed by a hint. That failure is not yours to
-solve: the server has already recorded it and stopped you — report the
-error to the user as-is and stop, and do not try to start or repair the
-browser client yourself. (`browser-use --doctor` is for a daemon that is
-merely unreachable; a typed `ERROR: [CODE]` line is the server's stop.)
+When the store browser is still starting or busy, the `browser-use`
+wrapper says `BROWSER NOT READY YET`: run the same command once more,
+unchanged. When the store browser cannot be started, the wrapper prints
+a typed line (`ERROR: [CODE] …` plus a hint). That failure is not yours
+to solve: the server has already ended the task with the reason the user
+sees on the task page, so stop. Do not work around either — no other
+browser session, no other way of starting a browser, no waiting loops,
+no diagnosing the client, its files or its ports.
 
 When a page you must use shows a login form and the store profile,
 knowledge files and linked integrations hold no credentials for it, ask
