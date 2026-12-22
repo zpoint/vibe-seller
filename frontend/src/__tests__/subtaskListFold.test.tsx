@@ -43,10 +43,11 @@ describe('SubtaskList preview', () => {
     const toggle = screen.getByTestId('subtask-list-toggle')
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     expect(toggle.textContent).toContain('12')
-    const summary = screen.getByTestId('subtask-list-summary').textContent
-    expect(summary).toContain('Completed 10')
-    expect(summary).toContain('Failed 1')
-    expect(summary).toContain('Running 1')
+    const summary = screen.getByTestId('subtask-list-summary')
+    const count = (st: string) => summary.querySelector(`[data-status="${st}"]`)?.textContent
+    expect(count('completed')).toBe('Completed10')
+    expect(count('failed')).toBe('Failed1')
+    expect(count('running')).toBe('Running1')
   })
 
   it('shows every child on "Show all", scrolling inside a bounded height, and back', async () => {
