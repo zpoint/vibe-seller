@@ -260,7 +260,8 @@ if __name__ == '__main__':
 #: The error case needs no script of its own: parsing the money fields
 #: is inherent to reconciling them, so a malformed amount in the input
 #: stops the job naming the store — the variant differs only in the
-#: input the test writes.
+#: input the test writes, and when (mid-run: see
+#: :func:`_land_refund_correction`).
 _SCRIPT_ERROR = _SCRIPT_NORMAL
 
 _SCRIPT_HANG = (
@@ -467,27 +468,69 @@ def stack():
         yield server
 
 
-def _week_inputs(stores: int) -> tuple[str, str]:
+#: The store whose refund correction lands mid-run in the error case.
+#: Its row is read only once the job reaches it (each store re-reads
+#: the exports after its own wait), so a correction written while the
+#: job is still on an earlier store is what the job reads.
+REFUND_STORE = 'store-04'
+
+
+def _week_inputs(
+    stores: int, *, refund_correction: bool = False
+) -> tuple[str, str]:
     """This week's settlement export and the order ledger it is checked
     against. Every store's ledger carries the same payouts, except
     three whose ledger is short one payout — the week's discrepancies
-    the job is there to find. Deterministic: one seed, no clock."""
+    the job is there to find. Deterministic: one seed, no clock.
+
+    ``refund_correction`` is the error case's re-issued export: finance
+    books :data:`REFUND_STORE`'s first payout as a refund in both
+    files, and the settlement side carries it with U+2212 (the math
+    minus) — it renders like '-' but ``float()`` refuses it, so the job
+    halts on that store naming it. The ledger carries the same refund
+    with the ASCII minus, so correcting the one character reconciles
+    the store exactly.
+    """
     rng = random.Random(20261213)
     settle: list[str] = []
     ledger: list[str] = []
     for i in range(1, stores + 1):
         store = f'store-{i:02d}'
         payouts = [round(rng.uniform(6.5, 38.0), 2) for _ in range(2, 5)]
+        settle_signs = ledger_signs = [''] * len(payouts)
+        if refund_correction and store == REFUND_STORE:
+            settle_signs = ['−'] + [''] * (len(payouts) - 1)
+            ledger_signs = ['-'] + [''] * (len(payouts) - 1)
         for j, amount in enumerate(payouts):
-            settle.append(f'{store},TX{1000 + i:07d}{j},{amount:.2f}')
+            settle.append(
+                f'{store},TX{1000 + i:07d}{j},{settle_signs[j]}{amount:.2f}'
+            )
         if i % 3 == 2:
             payouts = payouts[:-1]  # one payout not in the ledger yet
         for j, amount in enumerate(payouts):
-            ledger.append(f'{store},ORD{2000 + i:07d}{j},{amount:.2f}')
+            ledger.append(
+                f'{store},ORD{2000 + i:07d}{j},{ledger_signs[j]}{amount:.2f}'
+            )
     return (
         'store,tx_id,amount\n' + '\n'.join(settle) + '\n',
         'store,order_id,amount\n' + '\n'.join(ledger) + '\n',
     )
+
+
+def _write_week_inputs(server, *, refund_correction: bool = False) -> None:
+    """Write this week's two exports next to the script, each by an
+    atomic replace (a job mid-read never sees a half-written file)."""
+    scripts = server.home / 'knowledge' / 'scripts'
+    settlement, ledger = _week_inputs(
+        STORES, refund_correction=refund_correction
+    )
+    for name, text in (
+        ('settlement_export.csv', settlement),
+        ('order_ledger.csv', ledger),
+    ):
+        tmp = scripts / f'.{name}.tmp'
+        tmp.write_text(text, encoding='utf-8')
+        os.replace(tmp, scripts / name)
 
 
 def _install_fixture(server, variant: str) -> None:
@@ -520,42 +563,10 @@ def _install_fixture(server, variant: str) -> None:
     )
     page = knowledge / 'reconciliation.md'
     page.write_text(_KNOWLEDGE_PAGE, encoding='utf-8')
-    settlement, ledger = _week_inputs(STORES)
-    if variant == 'error':
-        # One mistyped amount — a finance-side typo the agent must find
-        # and fix after the job stops on it. The typo is a refund whose
-        # minus sign is U+2212 (the math minus): it renders exactly
-        # like '-' and reads as ordinary data on a scan of the file,
-        # but float() refuses it, so the job halts mid-run naming the
-        # store. (The letter-O '4O.00' this replaces was spotted by a
-        # diligent agent during its input survey and fixed BEFORE the
-        # first run — the crash the case exists to drive never
-        # happened; a typo invisible to a pre-run scan is the only
-        # kind that deterministically reaches the run.) The ledger
-        # carries the same refund with the ASCII minus, so correcting
-        # the one character reconciles the store exactly.
-        lines = settlement.splitlines()
-        refund = None
-        for k, line in enumerate(lines):
-            if line.startswith('store-04,'):
-                store, tx, amount = line.split(',')
-                refund = amount
-                lines[k] = f'{store},{tx},−{amount}'
-                break
-        settlement = '\n'.join(lines) + '\n'
-        ledger_lines = ledger.splitlines()
-        for k, line in enumerate(ledger_lines):
-            if line.startswith('store-04,'):
-                store, order, _ = line.split(',')
-                ledger_lines[k] = f'{store},{order},-{refund}'
-                break
-        ledger = '\n'.join(ledger_lines) + '\n'
-    (knowledge / 'scripts' / 'settlement_export.csv').write_text(
-        settlement, encoding='utf-8'
-    )
-    (knowledge / 'scripts' / 'order_ledger.csv').write_text(
-        ledger, encoding='utf-8'
-    )
+    # Every variant starts from clean inputs — the error case included:
+    # its malformed refund lands only while the job runs
+    # (:func:`_land_refund_correction`).
+    _write_week_inputs(server)
     script = knowledge / 'scripts' / 'reconcile_week.py'
     script.write_text(FIXTURES[variant], encoding='utf-8')
 
@@ -590,6 +601,42 @@ def _wait_job_started(
     raise AssertionError(
         f'the fixture job never started (no reconcile.log after '
         f'{timeout}s) — the agent did not follow the knowledge page'
+    )
+
+
+def _land_refund_correction(
+    client: httpx.Client, server, task_id: str, log: Path
+) -> None:
+    """Re-issue this week's exports with the refund correction once the
+    job is past store 3 and still short of :data:`REFUND_STORE`.
+
+    Why mid-run, not up front: a malformed amount present before the
+    run is in plain sight of the input survey a diligent agent does
+    before starting a job — observed twice on real models (a letter-O
+    ``4O.00``, then a U+2212 minus; the agent ``cat``s the two small
+    CSVs, spots it, fixes a copy, and the job never crashes, so the
+    case never reached what it exists for). An export that changes
+    while the job runs is ordinary (finance re-issues it), and only a
+    defect that arrives after the survey deterministically reaches
+    the run. The job re-reads the exports per store after that store's
+    wait, so a correction written right after the ``store 3/`` line
+    (one store's wait before the refund store is read) is what the
+    job reads.
+    """
+    deadline = time.time() + 4 * STORES * SECONDS_PER_STORE
+    text = ''
+    while time.time() < deadline:
+        text = log.read_text(encoding='utf-8') if log.exists() else ''
+        if f'store 3/{STORES}:' in text:
+            _write_week_inputs(server, refund_correction=True)
+            return
+        task = get_task(client, task_id)
+        if task.get('status') in {'completed', 'failed'}:
+            break
+        time.sleep(0.5)
+    raise AssertionError(
+        'the job never reached store 3 of its first run, so the refund '
+        f'correction could not land mid-run — reconcile.log: {text!r}'
     )
 
 
@@ -671,6 +718,35 @@ def _call_starts(records: list[dict]) -> list[float]:
     return calls
 
 
+def _wait_returns(
+    calls: list[float], start: float, end: float
+) -> list[list[float]]:
+    """The model calls in ``(start, end]``, grouped by return.
+
+    The wait rule asks the agent to come back about once per cadence,
+    however it arranges that: parked between system heartbeats, or
+    inside its turn on a wait of its own bounded at the cadence (the
+    product lets a foreground wait run up to the cadence — see
+    ``background_wait.check_blocking_sleep``). Either way a return is
+    preceded by a cadence of model silence: the heartbeat fires only
+    after a cadence of idle, and an in-turn wait of a cadence keeps
+    the model quiet that long. So calls are split into returns at
+    every gap of at least one cadence (less one second: transcript
+    stamps are whole seconds). Splitting at heartbeat stamps alone
+    lumps a whole in-turn cadence wait — one call per cadence — into
+    one "wake" (observed on Qwen: four ``sleep 15; tail`` returns
+    after the first heartbeat counted as one five-call wake).
+    """
+    window = sorted(c for c in calls if start < c <= end)
+    returns: list[list[float]] = []
+    for c in window:
+        if returns and c - returns[-1][-1] < HEARTBEAT_S - 1:
+            returns[-1].append(c)
+        else:
+            returns.append([c])
+    return returns
+
+
 def _model_calls_during_wait(
     records: list[dict], job_start_ts: float, wake_ts: float
 ) -> int:
@@ -723,6 +799,8 @@ def _run_case(stack, variant: str) -> dict:
         task_id = task['id']
         log = _wait_job_started(client, stack, task_id)
         job_start = time.time()
+        if variant == 'error':
+            _land_refund_correction(client, stack, task_id, log)
         data = poll_task_status(
             client,
             task_id,
@@ -843,12 +921,15 @@ def test_normal_long_job_completes_within_call_bound(stack):
     )
 
     # The wait cost is bounded on the MECHANISM, not the total:
-    # heartbeat wakes ≤ one per cadence plus one, and each wake costs
-    # ≤3 model calls (a peek, its result turn, a brief reply). The
-    # old polling shape — a call every few seconds with no heartbeat
-    # behind it — breaks the wake bound; a chatty model breaks the
-    # per-wake cap. Launch-window peeks (before the first heartbeat)
-    # are reported, not asserted.
+    # heartbeat wakes ≤ one per cadence plus one, and each return
+    # costs ≤3 model calls (a peek, its result turn, a brief reply).
+    # A return is the agent coming back from a wait — a heartbeat
+    # wake, or a wait of its own that lasted a cadence (see
+    # _wait_returns). The old polling shape — a call every few
+    # seconds — never waits a cadence, so the whole wait is one
+    # "return" and breaks the per-return cap; so does a chatty model.
+    # Launch-window peeks (before the first heartbeat) are reported,
+    # not asserted.
     records = _parse_transcript(_session_jsonl(task_id))
     finished_ts = _job_log_time('finished:', log)
     assert finished_ts, 'the fixture never wrote its finished: line'
@@ -865,13 +946,16 @@ def test_normal_long_job_completes_within_call_bound(stack):
         'the system heartbeat is firing more than once per cadence'
     )
     all_calls = _call_starts(records)
-    for i, hb in enumerate(heartbeats):
-        next_hb = heartbeats[i + 1] if i + 1 < len(heartbeats) else finished_ts
-        per_wake = [c for c in all_calls if hb < c <= next_hb]
-        assert len(per_wake) <= 3, (
-            f'{len(per_wake)} model calls in heartbeat wake {i + 1} '
-            '(cap 3) — the agent is over-checking on each wake'
-        )
+    if heartbeats:
+        for i, per_return in enumerate(
+            _wait_returns(all_calls, heartbeats[0], finished_ts)
+        ):
+            assert len(per_return) <= 3, (
+                f'{len(per_return)} model calls in return {i + 1} of '
+                'the wait (cap 3; calls under a cadence apart count '
+                'as one return) — the agent is over-checking on each '
+                'wake'
+            )
     launch_peeks = [
         c
         for c in all_calls
