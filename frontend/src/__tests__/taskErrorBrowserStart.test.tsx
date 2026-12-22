@@ -53,15 +53,15 @@ function renderNote(lng: 'en' | 'zh', props: Partial<Parameters<typeof TaskError
   )
 }
 
-/** A registry vendor WITH its own text namespace (BitBrowser's shape):
- *  it has no override for this kind, so the same shared card renders. */
+/** A registry vendor WITH its own text namespace: the card is the
+ *  same, only the client's name changes. */
 const prefixedVendor: BrowserVendor = {
   ...launchVendor,
-  key: 'bitbrowser',
-  display_name_en: 'BitBrowser',
-  display_name_zh: '比特浏览器',
+  key: 'acmebrowser',
+  display_name_en: 'Acme Browser',
+  display_name_zh: 'Acme 浏览器',
   picker_kind: 'generic',
-  i18n_prefix: 'vendors.bitbrowser.',
+  i18n_prefix: 'vendors.acmebrowser.',
 }
 
 describe('browser-start failure card', () => {
@@ -98,8 +98,8 @@ describe('browser-start failure card', () => {
     renderNote('zh', { vendor: prefixedVendor, storeName: 'acme' })
     const card = screen.getByTestId('task-error')
     expect(card.getAttribute('data-kind')).toBe('needs_human_login')
-    expect(card.textContent).toContain('比特浏览器账号需要二次验证或重新登录')
-    expect(card.textContent).toContain('退出比特浏览器，重新登录完成验证')
+    expect(card.textContent).toContain('Acme 浏览器账号需要二次验证或重新登录')
+    expect(card.textContent).toContain('退出Acme 浏览器，重新登录完成验证')
   })
 
   it('without a known vendor it names a generic client', () => {
@@ -109,19 +109,45 @@ describe('browser-start failure card', () => {
     )
   })
 
-  it('an untyped start failure: same card, the client words, not the code', () => {
+  it('any other start failure: cause unknown, the client reply quoted, real-cases docs', () => {
     renderNote('zh', {
       vendor: launchVendor,
       storeName: 'acme',
       category: 'browser_start_failed',
-      error: '[BROWSER_START_FAILED] Failed to start browser: 未开通WebDriver权限',
+      error: '[BROWSER_START_FAILED] Failed to start browser: 此账号未开通 WebDriver 权限。',
     })
     const card = screen.getByTestId('task-error')
     expect(card.getAttribute('data-kind')).toBe('browser_start_failed')
     const text = card.textContent ?? ''
-    expect(text).toContain('店铺浏览器没能启动')
-    expect(text).toContain('原因：Failed to start browser: 未开通WebDriver权限')
+    expect(text).toContain('店铺浏览器没能启动，原因未知')
+    expect(text).toContain('紫鸟返回：「Failed to start browser: 此账号未开通 WebDriver 权限。」')
+    expect(text).toContain('请按「查看解决办法」里的常见情况检查后点「重试」。')
     expect(text).not.toContain('[BROWSER_START_FAILED]')
+    expect(card.querySelector('a')?.getAttribute('href')).toBe(
+      'https://docs.vibe-sellers.com/browsers/#error-browser-start-failed',
+    )
+  })
+
+  it('a start call with no answer: the same cause-unknown card (en)', () => {
+    renderNote('en', {
+      vendor: launchVendor,
+      storeName: 'acme',
+      category: 'browser_start_failed',
+      error: '[BROWSER_START_FAILED] The browser start call got no answer (HTTP 000).',
+    })
+    const card = screen.getByTestId('task-error')
+    expect(card.textContent).toContain('The store browser could not be started; cause unknown')
+    expect(card.textContent).toContain('Ziniao replied: "The browser start call got no answer (HTTP 000)."')
+    expect(card.querySelector('a')?.getAttribute('href')).toBe(
+      'https://docs.vibe-sellers.com/en/browsers/#error-browser-start-failed',
+    )
+  })
+
+  it('a taxonomy code with its own fix keeps its banner sentence', () => {
+    renderNote('zh', { category: 'unsupported_kernel', error: '[UNSUPPORTED_KERNEL] Firefox' })
+    const note = screen.getByTestId('task-error')
+    expect(note.getAttribute('data-kind')).toBeNull()
+    expect(note.textContent).toContain('Chrome 内核')
   })
 
   it('a non-browser failure keeps the plain banner', () => {

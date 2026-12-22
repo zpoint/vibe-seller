@@ -20,6 +20,10 @@ diagnostics around a Ziniao account waiting for 2FA:
   server-side before this call returns;
 - every failure prints the typed line (code + hint + "report this to
   the user and stop") and exits 1;
+- a start call that got NO answer (HTTP 000) is reported through the
+  same route (``X-Vibe-Start-No-Answer: 1``) so the server ends the
+  task typed — seen only failing for the rest of its run, never
+  recovering;
 - the start POST names the task it serves (``X-Vibe-Task``) so the
   server can end that task (the header only ever SELECTS this
   store's own live run — see ``app/browser/start_failure.py``).
@@ -152,6 +156,23 @@ def auto_start_block(
                       sleep {START_TRANSIENT_RETRY_SLEEP_S}
                       continue
                     fi
+                    ;;
+                esac
+                # No answer at all (HTTP 000: refused, or nothing back
+                # within the curl budget): report it through the same
+                # start route, which ends the task typed — it never
+                # recovered on its own in the runs where it was seen.
+                case "${{_start_http:-000}}" in
+                  000|'')
+                    _start_resp=$(curl -s -w '\\n%{{http_code}}' \\
+                      -X POST \\{auth_header}
+                      -H "Content-Type: application/json" \\
+                      -H "X-Vibe-Task: ${{VIBE_TASK_ID:-}}" \\
+                      -H "X-Vibe-Start-No-Answer: 1" \\
+                      --max-time 30 \\
+                      "http://{LOCALHOST}:{port}/api/stores/{store_id or 'UNKNOWN'}/browser/start" \\
+                      2>/dev/null) || true
+                    _vs_code=BROWSER_START_FAILED
                     ;;
                 esac
                 _vs_start_failed

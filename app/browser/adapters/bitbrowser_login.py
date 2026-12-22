@@ -64,11 +64,6 @@ import sys
 import time
 
 from app.browser.adapters import bitbrowser_launch as launch
-from app.browser.inject.errors import (
-    InjectError,
-    LoginRequired,
-    NeedsHumanLogin,
-)
 from app.browser.mac_inspector import MacInspectorSession
 from app.browser.win_app_locator import (
     run_powershell as _run_ps,
@@ -81,31 +76,6 @@ from app.browser.win_inspector import (
 from app.browser.ziniao_utils import get_platform
 
 logger = logging.getLogger(__name__)
-
-# Hints for an auto-login that did not sign in (zh, per the adapter's
-# message convention).
-_WRONG_CREDENTIALS_HINT = '比特浏览器账号或密码不对，请在设置里重新填写'
-_VERIFICATION_HINT = (
-    '需要在比特浏览器里完成登录验证（短信/邮箱/二次验证），完成后重试'
-)
-_AUTO_LOGIN_FAILED_PREFIX = (
-    '自动登录没有成功，请手动打开比特浏览器登录一次，然后重试任务'
-)
-
-
-def form_failure(code: str) -> InjectError:
-    """The typed failure for an auto-login that did not sign in.
-
-    A verification step (SMS / email / 2FA / captcha) only a person
-    can pass is NEEDS_HUMAN_LOGIN; everything else stays
-    LOGIN_REQUIRED.
-    """
-    if code == 'VERIFY':
-        return NeedsHumanLogin(_VERIFICATION_HINT)
-    if code == 'WRONGCREDS':
-        return LoginRequired(_WRONG_CREDENTIALS_HINT)
-    return LoginRequired(f'{_AUTO_LOGIN_FAILED_PREFIX}（{code}）')
-
 
 # The policy file lives under VIBE_HOME, vendor-owned.
 _POLICY_DIR = Path('vendors') / 'bitbrowser'

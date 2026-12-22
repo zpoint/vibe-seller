@@ -25,7 +25,7 @@ shows a card saying the account needs verification or a new sign-in. With Ziniao
 3. **Sign in to the same account by hand and verify**: for a new device, submit the approval request and have the admin (BOSS) account approve it in the Ziniao back office; for a second-factor check, enter the code;
 4. **Go back to Vibe Seller**: click **Refresh** when binding; on a task, press **Retry** or reply below it so the AI carries on.
 
-Why quit first: the Ziniao that Vibe Seller opened for automation stays running, and only one Ziniao runs per computer — until it is quit you cannot open Ziniao or find its sign-in. Other clients (BitBrowser, for example) take the same steps.
+Why quit first: the Ziniao that Vibe Seller opened for automation stays running, and only one Ziniao runs per computer — until it is quit you cannot open Ziniao or find its sign-in.
 
 </details>
 

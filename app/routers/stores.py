@@ -14,7 +14,10 @@ from app.auth import get_current_user
 from app.browser import vendor_creds
 from app.browser.bookmarks import read_bookmarks, read_ziniao_bookmarks
 from app.browser.manager import browser_manager
-from app.browser.start_failure import answer_start_failure
+from app.browser.start_failure import (
+    answer_start_failure,
+    reported_no_answer,
+)
 from app.browser.vendors import (
     CARDINALITY_SINGLE,
     PROFILES_ACCOUNT,
@@ -623,6 +626,9 @@ async def start_browser(
     store = await db.get(Store, store_id)
     if not store:
         raise HTTPException(status_code=404, detail='Store not found')
+    reported = reported_no_answer(request)
+    if reported is not None:
+        raise await answer_start_failure(reported, store=store, request=request)
     try:
         session = await browser_manager.start_session(store, db)
     except Exception as e:

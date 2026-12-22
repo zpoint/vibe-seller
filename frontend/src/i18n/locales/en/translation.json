@@ -167,14 +167,12 @@
     "error_login_required": "The browser client is signed out and no saved login exists. Sign into the client on this machine, then retry.",
     "error_client_not_running": "The browser client is not running. Open the client on this machine, then retry.",
     "error_needs_human_login": "On the computer running Vibe Seller, quit {{vendor}}, log in again and complete verification, then click Retry.",
-    "error_browser_start_failed": "Reason: {{detail}}\nFix it, then click Retry. If it keeps happening, restart {{vendor}}.",
-    "error_browser_busy": "Another task was starting it, or {{vendor}} was still coming up. Click Retry in a minute.",
     "browserClient": "browser client",
     "browserStartCard": {
-      "title": "The store browser could not be started",
       "title_needs_human_login": "The {{vendor}} account needs verification or a new sign-in",
-      "title_browser_busy": "The store browser stayed busy",
-      "meta": "Store: {{store}} · Browser: {{vendor}} · The AI stopped without trying anything else"
+      "title_unknown": "The store browser could not be started; cause unknown",
+      "meta": "Store: {{store}} · Browser: {{vendor}} · The AI stopped without trying anything else",
+      "unknown_body": "{{vendor}} replied: \"{{detail}}\"\nCheck the common cases under \"How to fix this\", then click Retry."
     },
     "planReadyConfirm": "Plan is ready. Review above, then approve or edit.",
     "collapsibleSectionKeywords": [

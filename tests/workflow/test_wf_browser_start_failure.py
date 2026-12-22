@@ -475,6 +475,53 @@ class TestUntypedFailureIsTypedAndEndsTheTask:
         assert not gate.is_set()
 
 
+class _StartingManager:
+    """Stand-in whose start would SUCCEED (and counts calls)."""
+
+    def __init__(self):
+        self.starts = 0
+
+    async def start_session(self, store, db):
+        self.starts += 1
+
+        class _Session:
+            proxy_port = 9222
+
+        return _Session()
+
+    async def ensure_ziniao_ready(self, store, db, **kwargs):
+        return None
+
+
+class TestStartCallGotNoAnswer:
+    """The wrapper's start call got no answer (HTTP 000) and reports it
+    through the same route: the task ends typed BROWSER_START_FAILED,
+    and nothing is started again."""
+
+    async def test_report_ends_the_task_typed(
+        self, admin_client, install_fake_agent, monkeypatch
+    ):
+        store_id = await _create_store(admin_client, 'No Answer Store')
+        task_id, gate = await _make_running_task(
+            admin_client, install_fake_agent, store_id
+        )
+        manager = _StartingManager()
+        monkeypatch.setattr('app.routers.stores.browser_manager', manager)
+        r = await admin_client.post(
+            f'/api/stores/{store_id}/browser/start',
+            headers={'X-Vibe-Task': task_id, 'X-Vibe-Start-No-Answer': '1'},
+        )
+        assert r.status_code == 500
+        assert r.json()['detail']['code'] == 'BROWSER_START_FAILED'
+        data = await wait_for_task(admin_client, task_id, 'failed')
+        assert data['error'].startswith('[BROWSER_START_FAILED]')
+        assert 'HTTP 000' in data['error']
+        assert data['error_category'] == 'browser_start_failed'
+        assert not gate.is_set()
+        assert install_fake_agent.get_session(task_id) is None
+        assert manager.starts == 0
+
+
 class TestNeedsHumanLogin:
     """The Ziniao 2FA case at the route, on an install with NO chat bot
     or other integration configured (the general case): typed failure,

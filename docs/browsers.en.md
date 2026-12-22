@@ -150,21 +150,17 @@ if not, delete the store in Vibe Seller and bind it again.
 </details>
 
 
-<details markdown="1" id="error-browser-start-failed"><summary><b>"The store browser could not be started"</b></summary>
+<details markdown="1" id="error-browser-start-failed"><summary><b>"The store browser could not be started; cause unknown"</b></summary>
 
-The client refused to open this store; the banner quotes what it said.
-Fix that in the client (common: WebDriver permission not enabled, store
-disabled), then press Retry. If it keeps happening, restart the client.
+The banner quotes what the client replied. Match it against the cases
+that have really happened, then press Retry:
 
-</details>
-
-<details markdown="1" id="error-browser-busy"><summary><b>"The store browser stayed busy"</b></summary>
-
-Another task was starting the browser, or the client was still coming
-up, for the whole wait. Press Retry in a minute; if it keeps happening,
-restart the client.
+- **"此账号未开通 WebDriver 权限"** (Ziniao, WebDriver not enabled): the main account enables WebDriver login for this sub-account on the Ziniao Open Platform; see the [Ziniao guide](ziniao.en.md#prerequisites-developer-mode-and-webdriver-login).
+- **"检测到您在新终端登录"** (Ziniao, new device): same steps as a first sign-in; see ["检测到您在新终端登录"](ziniao.en.md#检测到您在新终端登录-when-binding-a-store).
+- **The start call got no answer** (the reply says `HTTP 000` / no answer): restart Vibe Seller, then retry the task.
 
 </details>
+
 
 ## Per-browser setup guides
 

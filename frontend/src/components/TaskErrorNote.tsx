@@ -7,22 +7,16 @@ import type { SettingsTab } from '../views/SettingsView'
 import { useIntegrationAttention } from '../hooks/useIntegrationAttention'
 import type { BrowserVendor } from '../types'
 
-/** The categories of a failed store-browser start
- *  (app/browser/start_failure.py): the inject taxonomy codes,
- *  snake-cased. They render as one card. */
+/** The failed store-browser starts (app/browser/start_failure.py)
+ *  that render as the card: NEEDS_HUMAN_LOGIN with its known fix, and
+ *  the kinds with no known cause, which quote the client's reply. The
+ *  taxonomy codes that name their own fix (kernel, plan, local API…)
+ *  keep their sentence and docs link in the banner below. */
 const BROWSER_START_CATEGORIES = new Set([
   'needs_human_login',
   'browser_start_failed',
   'browser_busy',
-  'login_required',
-  'client_not_running',
   'cdp_unreachable',
-  'account_mismatch',
-  'api_not_enabled',
-  'plan_required',
-  'store_unavailable',
-  'store_not_found',
-  'unsupported_kernel',
 ])
 
 /** Why a task failed, under its header: the sentence for its error
@@ -150,8 +144,10 @@ export function TaskErrorNote({
   )
   if (category && BROWSER_START_CATEGORIES.has(category)) {
     // One card for every failed store-browser start, whatever the
-    // backend: the kind's title, the store and client as data, what a
-    // person does, the docs section.
+    // backend: the store and client as data, then either the known fix
+    // (a person must sign in) or "cause unknown" with the client's own
+    // reply and the docs section listing the real cases.
+    const known = category === 'needs_human_login'
     return (
       <div
         data-testid="task-error"
@@ -159,17 +155,24 @@ export function TaskErrorNote({
         className="mt-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
       >
         <div className="font-semibold text-red-800">
-          {t(`tasks.browserStartCard.title_${category}`, {
-            defaultValue: t('tasks.browserStartCard.title'),
-            vendor: vendorName,
-          })}
+          {known
+            ? t('tasks.browserStartCard.title_needs_human_login', { vendor: vendorName })
+            : t('tasks.browserStartCard.title_unknown')}
         </div>
         <div className="mt-0.5 text-xs text-red-500">
           {t('tasks.browserStartCard.meta', { store: storeName ?? '', vendor: vendorName })}
         </div>
         <div className="mt-2 whitespace-pre-line">
-          {sentence}
-          {trailing}
+          {known
+            ? t('tasks.error_needs_human_login', { vendor: vendorName })
+            : t('tasks.browserStartCard.unknown_body', {
+                vendor: vendorName,
+                detail: error.replace(/^\[[A-Z_]+\]\s*/, ''),
+              })}
+          <DocsHelpLink
+            topic={known ? 'ziniaoNewTerminal' : 'browserStartFailed'}
+            className="ml-2"
+          />
         </div>
       </div>
     )

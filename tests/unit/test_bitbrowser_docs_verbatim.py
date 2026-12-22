@@ -13,7 +13,7 @@ import re
 
 import pytest
 
-from app.browser.adapters import bitbrowser as bb, bitbrowser_login
+from app.browser.adapters import bitbrowser as bb
 
 pytestmark = pytest.mark.unit
 
@@ -62,12 +62,9 @@ def _locale_values(locale: str) -> list[str]:
 
 
 def _constant_values() -> list[str]:
-    # The adapter's message constants: the client module and its
-    # auto-login module (the login-failure hints live with the login).
     return [
         value
-        for module in (bb, bitbrowser_login)
-        for key, value in vars(module).items()
+        for key, value in vars(bb).items()
         if isinstance(value, str) and key.isupper()
     ]
 

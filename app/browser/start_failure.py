@@ -82,6 +82,22 @@ def _header(request: Request | None, name: str) -> str:
     return (request.headers.get(name, '') if request else '').strip()
 
 
+def reported_no_answer(request: Request | None) -> InjectError | None:
+    """The wrapper's report that its start call got no answer at all.
+
+    ``curl`` gave up with HTTP 000 (refused, or nothing back within its
+    budget). The wrapper reports it through this same route
+    (``X-Vibe-Start-No-Answer: 1``), which answers it like any other
+    failed start — typed, task ended — without starting anything. Like
+    ``X-Vibe-Task`` it only ever selects this store's own live run.
+    """
+    if _header(request, 'X-Vibe-Start-No-Answer') != '1':
+        return None
+    return BrowserStartFailed(
+        'The browser start call got no answer (HTTP 000).'
+    )
+
+
 async def answer_start_failure(
     exc: Exception, *, store, request: Request | None
 ) -> HTTPException:

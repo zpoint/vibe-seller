@@ -167,14 +167,12 @@
     "error_login_required": "浏览器客户端处于未登录状态，也没有保存的登录信息。请在本机登录客户端后重试。",
     "error_client_not_running": "浏览器客户端没有在运行。请先在本机打开客户端，再重试。",
     "error_needs_human_login": "请在运行 Vibe Seller 的电脑上退出{{vendor}}，重新登录完成验证，然后点「重试」。",
-    "error_browser_start_failed": "原因：{{detail}}\n处理好后点「重试」；如果反复出现，重启一次{{vendor}}。",
-    "error_browser_busy": "另一个任务正在启动它，或{{vendor}}还没启动完。过一分钟点「重试」。",
     "browserClient": "浏览器客户端",
     "browserStartCard": {
-      "title": "店铺浏览器没能启动",
       "title_needs_human_login": "{{vendor}}账号需要二次验证或重新登录",
-      "title_browser_busy": "店铺浏览器一直被占用",
-      "meta": "店铺：{{store}} · 浏览器：{{vendor}} · AI 已停下，没有再尝试"
+      "title_unknown": "店铺浏览器没能启动，原因未知",
+      "meta": "店铺：{{store}} · 浏览器：{{vendor}} · AI 已停下，没有再尝试",
+      "unknown_body": "{{vendor}}返回：「{{detail}}」\n请按「查看解决办法」里的常见情况检查后点「重试」。"
     },
     "planReadyConfirm": "计划已就绪，请审核后确认执行或编辑修改。",
     "collapsibleSectionKeywords": [

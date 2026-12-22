@@ -286,6 +286,34 @@ class TestFinalAttemptHeader:
         assert 'ERROR: [NEEDS_HUMAN_LOGIN]' in result.stderr
 
 
+class TestNoAnswer:
+    """The start call got no answer at all (HTTP 000): the wrapper
+    reports it through the same start route so the server ends the
+    task typed, and prints the typed line."""
+
+    def test_reports_no_answer_through_the_start_route(self, tmp_path):
+        wrapper, env = _generate(
+            tmp_path,
+            ['', _typed_500('BROWSER_START_FAILED', 'Restart Vibe Seller.')],
+        )
+        result = _run(wrapper, env)
+        assert result.returncode == 1
+        calls = _start_calls(Path(env['CURL_LOG']))
+        assert len(calls) == 2
+        assert 'X-Vibe-Start-No-Answer' not in calls[0]
+        assert 'X-Vibe-Start-No-Answer: 1' in calls[1]
+        assert 'X-Vibe-Task: 0123456789abcdef' in calls[1]
+        assert 'ERROR: [BROWSER_START_FAILED]' in result.stderr
+        assert 'Report this' in result.stderr
+
+    def test_an_answered_failure_sends_no_report(self, tmp_path):
+        wrapper, env = _generate(tmp_path, [_typed_500('STORE_NOT_FOUND')])
+        _run(wrapper, env)
+        calls = _start_calls(Path(env['CURL_LOG']))
+        assert len(calls) == 1
+        assert 'X-Vibe-Start-No-Answer' not in calls[0]
+
+
 class TestNoCodeBodyIsStillTyped:
     """A body without a code (the server never typed it — a refused or
     timed-out call) still prints a typed line and the stop

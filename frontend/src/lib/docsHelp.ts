@@ -97,10 +97,6 @@ export const DOCS_HELP = {
     zh: 'https://docs.vibe-sellers.com/browsers/#error-browser-start-failed',
     en: 'https://docs.vibe-sellers.com/en/browsers/#error-browser-start-failed',
   },
-  browserBusy: {
-    zh: 'https://docs.vibe-sellers.com/browsers/#error-browser-busy',
-    en: 'https://docs.vibe-sellers.com/en/browsers/#error-browser-busy',
-  },
 
   // ── AI models (task errors) ──
   aiAuthFailed: {
@@ -371,7 +367,6 @@ const TASK_ERROR_HELP: Partial<Record<string, DocsHelpTopic>> = {
   // reopen it by hand, sign in and verify (Ziniao is the worked example).
   needs_human_login: 'ziniaoNewTerminal',
   browser_start_failed: 'browserStartFailed',
-  browser_busy: 'browserBusy',
 }
 
 /** The docs section for a failed task's error, or null when the docs
