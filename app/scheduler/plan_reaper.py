@@ -68,6 +68,9 @@ _FAILURE_OF_CATEGORY = {
     'stopped_by_user': PlanFailure.STOPPED,
     'planner_died': PlanFailure.PLANNER_DIED,
     'planning_launch_failed': PlanFailure.START_FAILED,
+    # The planner ended without submitting a plan (none, or a blank one).
+    'plan_missing': PlanFailure.NO_PLAN,
+    'plan_not_delivered': PlanFailure.NO_PLAN,
 }
 
 
