@@ -1,4 +1,4 @@
-"""Ziniao's "a person must sign in" refusal is typed NEEDS_HUMAN_LOGIN.
+"""Ziniao's login-check refusals are typed NEEDS_HUMAN_LOGIN.
 
 Ziniao answers ``startBrowser`` with statusCode -10003 and
 「当前登录的账号要求进行二步验证」 while the account waits for a
@@ -33,16 +33,28 @@ class TestClassifier:
         assert '二步验证' in str(exc)
 
     @pytest.mark.parametrize(
-        'err', ['当前登录的账号要求进行二次验证', '系统检测到您在新终端登录']
+        'result',
+        [
+            {'statusCode': -10003, 'err': '当前登录的账号要求进行二次验证'},
+            {'statusCode': -10003, 'err': '系统检测到您在新终端登录'},
+            {'statusCode': -10013, 'err': '需要设备认证'},
+            # The status alone says device authentication, whatever
+            # the text.
+            {'statusCode': '-10013', 'err': ''},
+        ],
     )
-    def test_other_wordings(self, err):
-        assert needs_human_login({'statusCode': -10003, 'err': err})
+    def test_other_login_checks(self, result):
+        assert needs_human_login(result)
 
     @pytest.mark.parametrize(
         'result',
         [
             None,
             {'statusCode': -10003, 'err': '未开通WebDriver权限'},
+            # -10003 refusals that say 验证 without naming the login
+            # check: not a person's job, so not this card.
+            {'statusCode': -10003, 'err': '账号或密码验证失败'},
+            {'statusCode': -10003, 'err': '公司名称验证失败'},
             {'statusCode': -1, 'message': 'browser already running'},
         ],
     )

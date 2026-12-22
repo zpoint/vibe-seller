@@ -544,8 +544,9 @@ class TestNeedsHumanLogin:
         )
         failing_browser(
             NeedsHumanLogin(
-                'Ziniao account needs a person to sign in and verify '
-                '(statusCode -10003): 当前登录的账号要求进行二步验证'
+                'Ziniao account login asks for a verification step that '
+                'automation cannot pass (statusCode -10003): '
+                '当前登录的账号要求进行二步验证'
             )
         )
         r = await admin_client.post(

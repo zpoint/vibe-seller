@@ -134,23 +134,23 @@ class UnsupportedPlatform(InjectError):
 
 
 class NeedsHumanLogin(InjectError):
-    """The client's account needs a PERSON to sign in or verify.
+    """The client's account login asks for a check automation can't pass.
 
-    A second-factor check (SMS / email / authenticator), a new-device
-    approval or a forced re-login: no stored credential and no retry
-    can pass it — someone has to open the client on this machine and
-    complete it. Raised once, by the backend that saw the vendor's
-    answer (a verification reply from the client's API, a verification
-    step on its login page); the vendor's own words ride in the
-    message.
+    Login two-step verification, a new-device check or device
+    authentication: no stored credential, no retry and no manual
+    sign-in in between gets an automated start through it (a person
+    signing in and verifying by hand was tried; the next automated
+    start was refused the same way). The account's admin turns the
+    check off for that account. Raised once, by the backend that saw
+    the vendor's answer; the vendor's own words ride in the message.
     """
 
     code = 'NEEDS_HUMAN_LOGIN'
     hint = (
-        'The browser client account needs a person to sign in and '
-        'complete verification (2FA / re-login). Open the client on '
-        'this machine, sign in and verify, then retry the task or '
-        'reply to it.'
+        "The browser client account's login asks for a verification "
+        'step (two-step verification / new device) that automation '
+        "cannot pass. The account's admin must turn that check off for "
+        'this account; then retry the task.'
     )
 
 

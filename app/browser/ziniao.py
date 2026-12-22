@@ -39,16 +39,20 @@ from app.config import LOCALHOST
 
 logger = logging.getLogger(__name__)
 
-# Ziniao's words for "a person must sign in": a second-factor check
-# (statusCode -10003, 「当前登录的账号要求进行二步验证」 — 二次验证 in
-# other builds) and the new-device approval (「新终端登录」). Matched on
-# the text because Ziniao reuses -10003 for unrelated refusals (WebDriver
-# not enabled, wrong company name — see routers/ziniao_accounts.py).
-_HUMAN_LOGIN_MARKS = ('验证', '新终端登录')
+# Ziniao's answers that mean "this account's login asks for a check
+# automation cannot pass": login two-step verification (statusCode
+# -10003, 「当前登录的账号要求进行二步验证」, 二次验证 in other builds),
+# the new-device check (「新终端登录」) and device authentication
+# (statusCode -10013, 「需要设备认证」). Matched on these exact phrases,
+# never on 验证 alone: Ziniao reuses -10003 for other refusals (WebDriver
+# not enabled, wrong company name — see routers/ziniao_accounts.py),
+# some of which also say 验证.
+_HUMAN_LOGIN_PHRASES = ('二步验证', '二次验证', '新终端登录', '需要设备认证')
+_DEVICE_AUTH_STATUS = '-10013'
 
 
 def needs_human_login(result: dict | None) -> NeedsHumanLogin | None:
-    """The typed failure when Ziniao refuses until a person signs in.
+    """The typed failure when Ziniao's login asks for a check.
 
     None for every other answer (those stay this module's untyped
     failures, which the start route types generically).
@@ -56,11 +60,15 @@ def needs_human_login(result: dict | None) -> NeedsHumanLogin | None:
     if not result:
         return None
     err = str(result.get('err') or '').strip()
-    if not any(mark in err for mark in _HUMAN_LOGIN_MARKS):
+    status = str(result.get('statusCode'))
+    if status != _DEVICE_AUTH_STATUS and not any(
+        phrase in err for phrase in _HUMAN_LOGIN_PHRASES
+    ):
         return None
     return NeedsHumanLogin(
-        f'Ziniao account needs a person to sign in and verify '
-        f'(statusCode {result.get("statusCode")}): {err}'
+        f'Ziniao account login asks for a verification step that '
+        f'automation cannot pass (statusCode {result.get("statusCode")}): '
+        f'{err}'
     )
 
 
