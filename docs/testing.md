@@ -330,7 +330,30 @@ gh workflow run cli-upgrade.yml --ref <branch> -f twist=ignore-idle
 ```
 
 Dispatch one run per workflow at a time: runs of one workflow on one
-ref share a concurrency group and cancel each other. Read the failing
+ref share a concurrency group and cancel each other.
+
+### Testing on the pair a release will bundle
+
+By default every gate resolves the Claude Code CLI and Playwright the
+way a light release does: the previous stable release's pair
+(`scripts/resolve_bundle_pins.py`). Before a release that ticks
+`full_upgrade`, run the gates on the newest pair instead: `ci.yml` (the
+whole suite, real-LLM e2e included), `windows-installer.yml`,
+`windows-upgrade.yml`, `cli-upgrade.yml` and `pip-upgrade-gate.yml` each
+take a `full_upgrade` dispatch input, which overrides the repository
+variable `BUNDLE_FULL_UPGRADE` for that run only (`ci.yml` also takes
+exact `claude_version` / `playwright_version`):
+
+```bash
+gh workflow run ci.yml --ref main -f full_upgrade=true
+gh workflow run windows-installer.yml --ref main -f full_upgrade=true
+gh workflow run windows-upgrade.yml --ref main -f full_upgrade=true
+gh workflow run cli-upgrade.yml --ref main -f full_upgrade=true
+gh workflow run pip-upgrade-gate.yml --ref main -f full_upgrade=true
+```
+
+Unticked, a dispatch behaves as before; a PR run and a release's own
+gate calls (which pass the pair the release resolved) are unchanged. Read the failing
 leg's `FAIL:` line — a twist that went red for another reason proves
 nothing.
 
@@ -461,7 +484,9 @@ on an `e2e-approval` job bound to the `e2e` environment. If a PR's e2e sits
 in "Waiting", a reviewer must open the run page and click **Review
 deployments → e2e → Approve and deploy** (this approves the test run, not
 the PR). Each new push waits again. Nightly and `workflow_dispatch` runs
-skip the gate. Mock CLI e2e (`e2e-mock-cli`) never needs approval.
+skip the gate — including a dispatched `ci.yml`, which runs the
+credit-spending real-LLM e2e straight away: the dispatch is the
+deliberate trigger. Mock CLI e2e (`e2e-mock-cli`) never needs approval.
 
 Which models CI runs on is repository configuration, not code. The
 repo variable `E2E_PROVIDER_MAP` names one preset per worker, and CI runs
