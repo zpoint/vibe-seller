@@ -121,8 +121,12 @@ class TestApplyHandoff:
         # directory was installed, and `last.json` described the update
         # to 99.0.2 that never happened). See app/cli.py
         # `_upgrade_to_exact`.
-        assert args['install_command'][-3:] == [
+        # `--prepared`: the switch half only. The update check prepared
+        # every dependency already, so the helper's command reads no
+        # network and has nothing to stall on.
+        assert args['install_command'][-4:] == [
             'upgrade',
+            '--prepared',
             '--version',
             '0.9.0',
         ]

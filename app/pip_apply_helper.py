@@ -43,11 +43,13 @@ process outside the tree can decide to put the old one back.
 
 from __future__ import annotations
 
+import collections
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import threading
 import time
 import traceback
 import urllib.request
@@ -70,7 +72,14 @@ STOP_TIMEOUT = 90.0
 #: last process using them exits (the same race that makes the Windows
 #: installer retry its venv teardown).
 RELEASE_TIMEOUT = 45.0
-INSTALL_TIMEOUT = 1800.0
+#: The install is a SWITCH from prepared files (Windows: the offline uv
+#: command the update check dry-ran; macOS/Linux: `vibe-seller upgrade
+#: --prepared`, which installs offline and moves the staged Claude Code
+#: CLI into place), so it has no download to wait for. Past this bound
+#: it is stuck, not slow: it is stopped, the old version is put back,
+#: and the record says so — never a helper that waits half an hour
+#: without one.
+INSTALL_TIMEOUT = 420.0
 HEALTH_TIMEOUT = 300.0
 #: How long a healthy NEW version is given to come up on its own before
 #: this helper stops and starts the server itself.
@@ -182,6 +191,74 @@ def run(argv, timeout: float = 120.0, env: dict | None = None):
         return subprocess.CompletedProcess(argv, 124, out, 'timed out')
 
 
+def run_logged(argv, timeout: float = 120.0, env: dict | None = None):
+    """:func:`run`, with the child's output written into this helper's
+    own log (``pip-apply.log``) line by line as it happens.
+
+    For the install, the one step that runs another program's whole
+    sequence: if it ever stalls, the log names the step it stalled in,
+    instead of the output dying with the process. On timeout the child
+    and everything it started (its process group) are stopped, so a
+    stuck grandchild cannot keep the install alive. Returns the
+    CompletedProcess with the output's tail as stdout. Never raises.
+    """
+    argv = [str(a) for a in argv]
+    child_env = dict(os.environ if env is None else env)
+    # A Python child would otherwise hold its output in a buffer, and a
+    # stall would leave nothing in the log.
+    child_env.setdefault('PYTHONUNBUFFERED', '1')
+    kwargs: dict = {}
+    if os.name != 'nt':
+        kwargs['start_new_session'] = True
+    try:
+        proc = subprocess.Popen(  # noqa: S603
+            argv,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+            env=child_env,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            **kwargs,
+        )
+    except OSError as exc:
+        return subprocess.CompletedProcess(argv, 127, '', str(exc))
+    tail: collections.deque[str] = collections.deque(maxlen=60)
+
+    def pump() -> None:
+        for line in proc.stdout:
+            tail.append(line)
+            print(f'  | {line.rstrip()}', flush=True)
+
+    reader = threading.Thread(target=pump, daemon=True)
+    reader.start()
+    try:
+        code = proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _log(f'no exit after {timeout:.0f}s — stopping it: {argv[0]}')
+        _kill_tree(proc)
+        proc.wait()
+        code = 124
+        tail.append(f'timed out after {timeout:.0f}s\n')
+    reader.join(timeout=5.0)
+    return subprocess.CompletedProcess(argv, code, ''.join(tail), '')
+
+
+def _kill_tree(proc) -> None:
+    """Stop *proc* and, on POSIX, its whole session (it was started as
+    a session leader by :func:`run_logged`)."""
+    try:
+        if os.name != 'nt':
+            import signal  # noqa: PLC0415 — only needed here
+
+            os.killpg(proc.pid, signal.SIGKILL)
+        else:
+            proc.kill()
+    except OSError:
+        pass
+
+
 def popen(argv, env: dict | None = None):
     """Start *argv* fully detached, so it outlives this helper."""
     argv = [str(a) for a in argv]
@@ -273,14 +350,15 @@ def install_target(args: dict) -> None:
 
     Windows runs the argv the update check dry-ran offline against this
     very venv — passed through verbatim, so the promise and the act
-    cannot diverge. macOS/Linux run the real ``vibe-seller upgrade``,
-    which is the whole contract of that command (package, Chromium,
-    Claude Code CLI) from a cache the update check already warmed.
+    cannot diverge. macOS/Linux run the real ``vibe-seller upgrade
+    --prepared``: the switch half of that command (package, Chromium,
+    Claude Code CLI), from what the update check already prepared —
+    offline, nothing to download.
     """
     argv = list(args['install_command'])
     if not argv:
         raise ApplyError(STAGE_INSTALL, 'no install command was recorded')
-    done = run(argv, timeout=INSTALL_TIMEOUT, env=env_for(args))
+    done = run_logged(argv, timeout=INSTALL_TIMEOUT, env=env_for(args))
     if done.returncode != 0:
         raise ApplyError(
             STAGE_INSTALL,

@@ -1039,18 +1039,31 @@ older one never does. A click can still apply the refused release.
   the venv being updated — and the installed version is asserted
   unchanged afterwards. Exact pins admit pre-releases, so nightlies
   need no `--prerelease allow` (same rule as `app/cli.py`). On
-  macOS/Linux the prefetch also runs the target's `install-browser`
-  (best effort) and re-warms the running version's wheels so a
-  rollback can be offline (`keep_rollback_warm`). Progress is
-  indeterminate there; the proof of a warm cache is an offline rerun
-  (`UV_OFFLINE=1`, `tests/releases/test_auto_update.sh` step 5).
+  macOS/Linux the prefetch **prepares every dependency of the target
+  before anything is switched** — pip's rule, applied to the whole
+  install (`pip_update.prepare_steps`, the one list the in-app update
+  and `vibe-seller upgrade` both run): the package (above), its
+  Chromium (the target's `install-browser`, into Playwright's own
+  per-revision directory beside the running one) and its Claude Code
+  CLI (the target's `prepare-claude-cli`: the full `npm install` of
+  the target's pin into `<VIBE_HOME>/updates/claude-cli/<v>/`, proven
+  to run there; `install.cjs` only links the platform binary npm
+  already fetched and downloads nothing). Any step that fails or runs
+  past the prefetch bound leaves the update NOT `ready` — `error` plus
+  the manual route, below — and the next cycle tries again. Then the
+  running version's wheels are re-warmed so a rollback can be offline
+  (`keep_rollback_warm`). Progress is indeterminate there; the proof of
+  a warm cache is an offline rerun (`UV_OFFLINE=1`,
+  `tests/releases/test_auto_update.sh` step 5).
 - **Every hop takes a network path that works** (`app/system_proxy.py`)
   and **the quickest package source** (`app/download_sources.py`):
   the version check and release notes (httpx, `update_check.release_client`),
-  the uv prefetch (`pip_update._run`), the apply on macOS/Linux
-  (`vibe-seller upgrade --version <v>`, `uv_tool.run_from_index`; the
-  Windows pip apply is an offline uv command) and the Windows release
-  check + installer download (`system_proxy.urlopen`). Each asks first
+  the uv prefetch and every prepare step (`pip_update._run`; npm through
+  `claude_cli_install.install`) and the Windows release check +
+  installer download (`system_proxy.urlopen`). The apply itself reads
+  no network on any platform: macOS/Linux run `vibe-seller upgrade
+  --prepared --version <v>` (an `--offline` uv install, then the staged
+  CLI renamed into place), Windows the offline uv command. Each asks first
   whether the
   exported proxy, then the OS proxy, reaches the host; the first that
   does is used, none → direct. uv on its own never sees the OS proxy a
@@ -1081,7 +1094,10 @@ older one never does. A click can still apply the refused release.
   and holding `apply.lock`): it records the current version, stops the
   server first on Windows (where running files are locked), installs
   the target (Windows: the exact offline `uv pip install` command the
-  check proved; macOS/Linux: `vibe-seller upgrade --version <v>`), and
+  check proved; macOS/Linux: `vibe-seller upgrade --prepared --version
+  <v>`, the switch half alone, bounded at 7 minutes and its output
+  streamed into `updates/pip-apply.log`, so a stalled switch is stopped,
+  rolled back and recorded, and the log names the step), and
   waits for `/api/version` to report the target — giving the running
   server 120 s on macOS/Linux to re-exec itself onto the new install
   (`app/upgrade_restart.py`: drain, re-exec once no agent is live). If

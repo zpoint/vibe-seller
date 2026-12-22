@@ -8,8 +8,12 @@ the machine, so "the server answered v0.3.2" is a consequence of what the
 helper actually ran rather than a scripted line.
 """
 
+import json
+import os
 from pathlib import Path
 import re
+import sys
+import time
 
 import pytest
 
@@ -252,6 +256,7 @@ def _machine(tmp_path, monkeypatch, platform):  # noqa: ANN001 — fixture body
     ):
         monkeypatch.setattr(helper, name, 0.05)
     monkeypatch.setattr(helper, 'run', m.run)
+    monkeypatch.setattr(helper, 'run_logged', m.run)
     monkeypatch.setattr(helper, 'popen', m.popen)
     monkeypatch.setattr(helper, 'venv_processes', m.venv_processes)
     monkeypatch.setattr(helper, 'version_answered', m.version_answered)
@@ -494,11 +499,13 @@ class TestStandalone:
 
     #: All it may reach for: the standard library.
     ALLOWED = {
+        'collections',
         'json',
         'os',
         'pathlib',
         'subprocess',
         'sys',
+        'threading',
         'time',
         'traceback',
         'urllib',
@@ -818,3 +825,85 @@ class TestRollbackSources:
             win.args, {'kind': 'freeze', 'path': str(win.freeze_file)}
         )
         assert win.command('-r').count('--find-links') == 1
+
+
+#: The real streaming runner, before any fixture replaces it.
+_REAL_RUN_LOGGED = helper.run_logged
+
+
+class TestAStalledSwitch:
+    """The switch has nothing to download, so a switch that does not
+    end is stuck. The helper must stop it, put the old version back and
+    write the record inside its own bound — and its log must name the
+    step the switch stalled in, not lose the output with the process."""
+
+    STEP = '==> putting its Claude Code CLI in place'
+
+    def _stall(self, posix, monkeypatch, tmp_path):
+        monkeypatch.setattr(helper, 'run_logged', _REAL_RUN_LOGGED)
+        monkeypatch.setattr(helper, 'INSTALL_TIMEOUT', 2.0)
+        child = tmp_path / 'grandchild.pid'
+        # The switch prints its step, starts a grandchild that would hold
+        # on, and never exits.
+        posix.args['install_command'] = [
+            sys.executable,
+            '-c',
+            f'import subprocess, sys, time; print({self.STEP!r}); '
+            "p = subprocess.Popen([sys.executable, '-c', "
+            "'import time; time.sleep(120)']); "
+            f'open({str(child)!r}, "w").write(str(p.pid)); '
+            'time.sleep(120)',
+        ]
+        return child
+
+    def test_it_is_recorded_and_rolled_back_within_the_bound(
+        self, posix, monkeypatch, tmp_path
+    ):
+        self._stall(posix, monkeypatch, tmp_path)
+        began = time.monotonic()
+        rec = helper.apply_update(posix.args)
+        assert time.monotonic() - began < 30
+        assert rec['status'] == 'rolled_back'
+        assert rec['stage'] == 'install'
+        assert 'timed out' in rec['error']
+        assert posix.ran(f'vibe-seller=={OLD}')
+        assert json.loads(Path(posix.args['record']).read_text())['to'] == NEW
+
+    def test_the_log_names_the_step_it_stalled_in(
+        self, posix, monkeypatch, tmp_path, capfd
+    ):
+        """``pip-apply.log`` is this helper's stdout."""
+        self._stall(posix, monkeypatch, tmp_path)
+        helper.apply_update(posix.args)
+        assert self.STEP in capfd.readouterr().out
+
+    def test_what_it_started_is_stopped_with_it(
+        self, posix, monkeypatch, tmp_path
+    ):
+        child = self._stall(posix, monkeypatch, tmp_path)
+        helper.apply_update(posix.args)
+        pid = int(child.read_text())
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return
+            # A reaped zombie of a killed child still answers kill(0)
+            # until its parent is gone; its parent was killed too, so
+            # init reaps it shortly.
+            time.sleep(0.1)
+        pytest.fail(f'the stalled switch left pid {pid} running')
+
+    def test_a_stuck_apply_records_before_the_server_stops_watching(self):
+        """The server's watcher (``auto_update._watch_apply``) gives up
+        after ``APPLY_TIMEOUT_SECONDS``. A helper whose install alone may
+        outlast that — 30 minutes of a stalled npm, once — leaves the
+        machine with no record of what happened. The whole bounded path
+        (switch, wait for the self-restart, health) fits inside it."""
+        budget = (
+            helper.INSTALL_TIMEOUT
+            + helper.SELF_RESTART_GRACE
+            + helper.HEALTH_TIMEOUT
+        )
+        assert budget < pip_update.APPLY_TIMEOUT_SECONDS

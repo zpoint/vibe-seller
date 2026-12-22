@@ -224,60 +224,64 @@ class TestWindowsTray:
 
 
 class TestCliUpgrade:
-    def _run(self, argv, current, versions=PYPI_VERSIONS, uv=True):
+    """Which version `vibe-seller upgrade` moves to, per channel. The
+    install itself is always that exact version with the uv receipt left
+    unpinned (app/uv_tool.py) — never `--prerelease allow`, which would
+    admit alpha dependencies too."""
+
+    def _target(self, argv, current, versions=PYPI_VERSIONS, latest='0.2.0'):
         with (
-            patch.object(cli, '_resolve_version', return_value=current),
             patch.object(cli, '_pypi_versions', return_value=versions),
-            patch.object(
-                cli.shutil, 'which', return_value='/usr/bin/uv' if uv else None
-            ),
-            patch.object(cli.subprocess, 'run') as run,
+            patch('app.pip_update.latest_on_index', return_value=latest),
         ):
-            run.return_value = MagicMock(returncode=0)
-            rc = cli._upgrade_package(cli._build_parser().parse_args(argv))
-        return rc, run.call_args[0][0] if run.call_args else None
+            return cli._upgrade_target(
+                cli._build_parser().parse_args(argv), current
+            )
 
-    def test_stable_upgrade_is_unchanged(self):
-        assert self._run(['upgrade'], '0.2.0') == (
-            0,
-            ['uv', 'tool', 'upgrade', 'vibe-seller'],
-        )
+    def test_stable_takes_the_newest_stable_the_index_offers(self):
+        assert self._target(['upgrade'], '0.1.0') == '0.2.0'
 
-    def test_nightly_pins_the_exact_version_not_prerelease_allow(self):
-        # --prerelease allow would also admit alpha dependencies.
-        rc, cmd = self._run(['upgrade'], OLDER_NIGHTLY)
-        assert cmd == [
-            'uv',
-            'tool',
-            'install',
-            '--force',
-            f'vibe-seller=={NIGHTLY}',
-        ]
-        assert '--prerelease' not in cmd
+    def test_stable_up_to_date_moves_nowhere(self):
+        assert self._target(['upgrade'], '0.2.0') is None
+
+    def test_nightly_moves_to_the_newer_nightly(self):
+        assert self._target(['upgrade'], OLDER_NIGHTLY) == NIGHTLY
 
     def test_stable_opts_into_nightly(self):
-        _, cmd = self._run(['upgrade', '--nightly'], '0.2.0')
+        assert self._target(['upgrade', '--nightly'], '0.2.0') == NIGHTLY
+
+    def test_back_to_stable_takes_the_newest_stable(self):
+        assert self._target(['upgrade', '--stable'], NIGHTLY) == '0.2.0'
+
+    def test_nightly_up_to_date_moves_nowhere(self):
+        assert self._target(['upgrade'], NIGHTLY) is None
+
+    def test_nightly_overtaken_by_stable_takes_it(self):
+        versions = [*PYPI_VERSIONS, '0.2.1']
+        assert self._target(['upgrade'], NIGHTLY, versions) == '0.2.1'
+
+    def test_a_nightly_is_pinned_never_allowed_globally(
+        self, tmp_path, monkeypatch
+    ):
+        from app import pip_update  # noqa: PLC0415
+
+        monkeypatch.setenv('VIBE_HOME', str(tmp_path))
+        monkeypatch.setattr(cli.uv_tool, 'has_uv', lambda: True)
+        monkeypatch.setattr(cli.uv_tool, 'unpin_receipt', lambda: False)
+        monkeypatch.setattr(cli.shutil, 'which', lambda n: None)
+        monkeypatch.setattr(pip_update, 'prepare_steps', lambda *a, **k: [])
+        monkeypatch.setattr(pip_update, 'prefetch_python', lambda: '/py')
+        monkeypatch.setattr(cli, '_await_servers_upgraded', lambda *_: 0)
+        with (
+            patch.object(cli, '_resolve_version', return_value=OLDER_NIGHTLY),
+            patch.object(cli, '_pypi_versions', return_value=PYPI_VERSIONS),
+            patch.object(cli.uv_tool.subprocess, 'run') as run,
+        ):
+            run.return_value = MagicMock(returncode=0)
+            assert (
+                cli._cmd_upgrade(cli._build_parser().parse_args(['upgrade']))
+                == 0
+            )
+        cmd = run.call_args[0][0]
         assert cmd[-1] == f'vibe-seller=={NIGHTLY}'
-
-    def test_back_to_stable_reinstalls_unpinned(self):
-        _, cmd = self._run(['upgrade', '--stable'], NIGHTLY)
-        assert cmd == ['uv', 'tool', 'install', '--force', 'vibe-seller']
-
-    def test_nightly_up_to_date_runs_nothing(self):
-        assert self._run(['upgrade'], NIGHTLY) == (0, None)
-
-    def test_nightly_overtaken_by_stable_installs_it_unpinned(self):
-        # uv records `==0.2.1` in the tool receipt; every later
-        # `uv tool upgrade vibe-seller` would then stay on 0.2.1.
-        _, cmd = self._run(['upgrade'], NIGHTLY, [*PYPI_VERSIONS, '0.2.1'])
-        assert cmd == ['uv', 'tool', 'install', '--force', 'vibe-seller']
-
-    def test_pip_nightly_keeps_dependency_resolution(self):
-        _, cmd = self._run(['upgrade'], OLDER_NIGHTLY, uv=False)
-        assert cmd[-1] == f'vibe-seller=={NIGHTLY}'
-        assert '--no-deps' not in cmd
-
-    def test_pip_back_to_stable_pins_latest_stable(self):
-        _, cmd = self._run(['upgrade', '--stable'], NIGHTLY, uv=False)
-        assert cmd[-1] == 'vibe-seller==0.2.0'
-        assert '--no-deps' not in cmd
+        assert '--prerelease' not in cmd
