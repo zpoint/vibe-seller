@@ -151,7 +151,7 @@ def install_exactly(
         cmd = pip_install_argv(spec)
     print(f'==> {" ".join(cmd)}', flush=True)
     if offline:
-        rc = subprocess.run(cmd).returncode  # noqa: S603
+        rc = subprocess.run(cmd).returncode
     else:
         rc = run_from_index(cmd)
     if rc != 0:

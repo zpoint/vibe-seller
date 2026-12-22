@@ -180,6 +180,30 @@ class TestUpgradePreparesThenSwitches:
         assert world.names() == ['package', 'browser', 'claude', 'install']
 
 
+class TestTheReplacedCli:
+    """The switch keeps the CLI it replaced; who drops it depends on who
+    could still roll the update back."""
+
+    def _kept(self, world):
+        kept = cli.claude_cli_install.previous_dir(world.home)
+        kept.mkdir(parents=True)
+        return kept
+
+    def test_a_finished_manual_upgrade_drops_it(self, world):
+        kept = self._kept(world)
+        assert cli._cmd_upgrade(_args(['upgrade'])) == 0
+        assert not kept.exists()
+
+    def test_the_helpers_switch_keeps_it_for_a_rollback(self, world):
+        kept = self._kept(world)
+        world.prepared.add('2.0.0')
+        rc = cli._cmd_upgrade(
+            _args(['upgrade', '--prepared', '--version', '2.0.0'])
+        )
+        assert rc == 0
+        assert kept.exists()
+
+
 class TestThePreparedSwitch:
     """``upgrade --prepared --version X``: what the in-app update's
     detached helper runs, AFTER the update check prepared everything.

@@ -225,6 +225,17 @@ def prepare(stage: Path) -> int:
     return 0
 
 
+#: Where the switch keeps the CLI it replaced, until the new version is
+#: known to be healthy (the apply helper restores it on a rollback and
+#: drops it on success; a manual upgrade drops it once it finished).
+PREVIOUS_NAME = 'node_modules.previous'
+
+
+def previous_dir(home: Path) -> Path:
+    """The replaced CLI, kept beside the live one."""
+    return home / PREVIOUS_NAME
+
+
 def put_in_place(home: Path, stage: Path) -> int:
     """Make the CLI prepared in *stage* the one under *home*. Local only.
 
@@ -232,11 +243,14 @@ def put_in_place(home: Path, stage: Path) -> int:
     there with ``--prefix``, by ``install.sh`` and by every upgrade), so
     the switch is two renames on one file system: the running install
     aside, the prepared one in. A running agent keeps the binary it
-    already opened. The rename back covers the one failure in between.
+    already opened. The replaced install is KEPT as
+    :func:`previous_dir`: a rollback of this update must bring it back
+    with the old package, so dropping it is the caller's decision, made
+    only once the new version is healthy.
     """
     src = stage / 'node_modules'
     dst = home / 'node_modules'
-    old = home / 'node_modules.replaced'
+    old = previous_dir(home)
     shutil.rmtree(old, ignore_errors=True)
     if dst.exists():
         dst.rename(old)
@@ -246,7 +260,6 @@ def put_in_place(home: Path, stage: Path) -> int:
         if old.exists():
             old.rename(dst)
         raise
-    shutil.rmtree(old, ignore_errors=True)
     shutil.rmtree(stage, ignore_errors=True)
     if runs(binary(home)):
         return 0

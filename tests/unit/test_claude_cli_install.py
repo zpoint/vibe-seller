@@ -305,4 +305,12 @@ def test_putting_it_in_place_needs_no_npm(tmp_path, monkeypatch):
     monkeypatch.undo()
     assert _answer(home) == '@anthropic-ai/claude-code@9.9.9'
     assert not stage.exists()
-    assert not (home / 'node_modules.replaced').exists()
+    # The replaced CLI is kept until the new version is known healthy:
+    # a rollback brings it back with the old package.
+    kept = claude_cli_install.previous_dir(home) / '.bin' / 'claude'
+    assert (
+        subprocess.run(
+            [str(kept)], capture_output=True, text=True
+        ).stdout.strip()
+        == 'old'
+    )

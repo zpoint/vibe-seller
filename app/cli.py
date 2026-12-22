@@ -207,9 +207,8 @@ def _build_parser() -> argparse.ArgumentParser:
         '--prepared',
         action='store_true',
         help=(
-            'Only switch to --version, from what the in-app update check '
-            'already prepared; reads nothing from the network, and fails '
-            'without changing anything when something is not prepared.'
+            'Only switch to --version from what the update check prepared'
+            ' (no network; fails unchanged when something is missing).'
         ),
     )
     channel = up.add_mutually_exclusive_group()
@@ -486,18 +485,10 @@ def _cmd_install_browser(args: argparse.Namespace) -> int:
 
 
 def _cmd_upgrade(args: argparse.Namespace) -> int:
-    """Prepare every dependency of the new version, then switch to it.
-
-    The rule pip follows for a package, applied to the whole install: a
-    version is switched to only once ALL it needs is ready — the
-    package in the uv cache, its Chromium, its Claude Code CLI
-    (``pip_update.prepare_steps``). Any one that cannot be prepared
-    stops the upgrade with the installed version untouched. The switch
-    itself (:func:`_switch`) reads only local files.
-
-    The in-app update runs the same two halves at different times: the
-    prepare in its background check, the switch in its detached helper
-    (``--version X --prepared``).
+    """Prepare ALL the new version needs (``pip_update.prepare_steps``:
+    package, Chromium, Claude Code CLI), then switch from local files
+    (:func:`_switch`); a failed prepare leaves the install untouched. The
+    in-app update runs the switch alone in its helper (``--prepared``).
     """
     if getattr(args, 'test_pypi', False):
         return _upgrade_from_test_pypi(args.target_version)
@@ -551,10 +542,13 @@ def _upgrade_to(target: str, current: str, *, prepared: bool) -> int:
                     file=sys.stderr,
                 )
                 return 1
-    return _switch(target, current, home, pip_update.prefetch_python())
+    python = pip_update.prefetch_python()
+    return _switch(target, current, home, python, keep_previous=prepared)
 
 
-def _switch(target: str, current: str, home: Path, python: str) -> int:
+def _switch(
+    target: str, current: str, home: Path, python: str, *, keep_previous: bool
+) -> int:
     """Move the install onto *target* from prepared files only.
 
     The package installs ``--offline`` from the uv cache, with the
@@ -562,7 +556,9 @@ def _switch(target: str, current: str, home: Path, python: str) -> int:
     renamed into place from its staging directory; Chromium is already
     in Playwright's own directory, where the prepare installed it. The
     staged CLI is checked FIRST, so a missing piece fails before
-    anything changed.
+    anything changed. The replaced CLI is dropped at the end unless
+    *keep_previous*: the apply helper drops it, or restores it on a
+    rollback.
     """
     stage = claude_cli_install.stage_dir(home, target)
     cli_ready = claude_cli_install.is_prepared(stage)
@@ -596,7 +592,11 @@ def _switch(target: str, current: str, home: Path, python: str) -> int:
     # (app/upgrade_restart.py); this only waits for it and says what
     # happened, so the upgrade doesn't look finished while the old code
     # is still serving.
-    return _await_servers_upgraded(current)
+    rc = _await_servers_upgraded(current)
+    if rc == 0 and not keep_previous:
+        previous = claude_cli_install.previous_dir(home)
+        shutil.rmtree(previous, ignore_errors=True)
+    return rc
 
 
 #: How long `vibe-seller upgrade` waits for a server to come back on the

@@ -17,7 +17,7 @@ import time
 
 import pytest
 
-from app import pip_update
+from app import claude_cli_install, pip_update
 import app.pip_apply_helper as helper
 
 pytestmark = pytest.mark.unit
@@ -503,6 +503,8 @@ class TestStandalone:
         'json',
         'os',
         'pathlib',
+        'shutil',
+        'signal',
         'subprocess',
         'sys',
         'threading',
@@ -907,3 +909,69 @@ class TestAStalledSwitch:
             + helper.HEALTH_TIMEOUT
         )
         assert budget < pip_update.APPLY_TIMEOUT_SECONDS
+
+
+class TestTheOldCliGoesBackWithTheOldVersion:
+    """ "Any failure → the old version stays" covers every dependency:
+    the switch keeps the Claude Code CLI it replaced
+    (``claude_cli_install.put_in_place``), a rollback puts it back with
+    the old package, and only a healthy new version drops it."""
+
+    @staticmethod
+    def _cli(home: Path) -> str:
+        return (home / 'node_modules' / 'cli').read_text(encoding='utf-8')
+
+    def _machine(self, posix, monkeypatch) -> Path:
+        home = Path(posix.args['env']['VIBE_HOME'])
+        (home / 'node_modules').mkdir(parents=True)
+        (home / 'node_modules' / 'cli').write_text('old', encoding='utf-8')
+        real = posix.run
+
+        def run(argv, timeout=0.0, env=None):
+            done = real(argv, timeout, env)
+            if done.returncode == 0 and posix._is_install([
+                str(a) for a in argv
+            ]):
+                # What `vibe-seller upgrade --prepared` does to the CLI.
+                live = home / 'node_modules'
+                live.rename(home / helper.CLI_PREVIOUS_NAME)
+                live.mkdir()
+                (live / 'cli').write_text('new', encoding='utf-8')
+            return done
+
+        monkeypatch.setattr(helper, 'run', run)
+        monkeypatch.setattr(helper, 'run_logged', run)
+        return home
+
+    def test_a_failed_health_check_restores_the_old_cli(
+        self, posix, monkeypatch
+    ):
+        home = self._machine(posix, monkeypatch)
+        posix.boots = False
+        rec = helper.apply_update(posix.args)
+        assert rec['status'] == 'rolled_back'
+        assert posix.serving == OLD
+        assert self._cli(home) == 'old'
+        assert not (home / helper.CLI_PREVIOUS_NAME).exists()
+
+    def test_a_healthy_update_drops_the_old_cli(self, posix, monkeypatch):
+        home = self._machine(posix, monkeypatch)
+        rec = helper.apply_update(posix.args)
+        assert rec['status'] == 'ok'
+        assert self._cli(home) == 'new'
+        assert not (home / helper.CLI_PREVIOUS_NAME).exists()
+
+    def test_a_stale_copy_is_never_restored(self, posix, monkeypatch):
+        """A kept CLI from some earlier run is not this switch's: an
+        install that fails before moving anything leaves the live CLI."""
+        home = self._machine(posix, monkeypatch)
+        stale = home / helper.CLI_PREVIOUS_NAME
+        stale.mkdir()
+        (stale / 'cli').write_text('stale', encoding='utf-8')
+        posix.fails.append('upgrade')
+        rec = helper.apply_update(posix.args)
+        assert rec['status'] == 'rolled_back'
+        assert self._cli(home) == 'old'
+
+    def test_the_name_is_the_one_the_switch_uses(self):
+        assert helper.CLI_PREVIOUS_NAME == claude_cli_install.PREVIOUS_NAME

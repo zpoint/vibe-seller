@@ -455,3 +455,71 @@ class TestClaudeCli:
             'pre-install its browser',
             'prepare its Claude Code CLI',
         ]
+
+
+class TestTheRootErrorIsReported:
+    """A failed step is recorded with ITS OWN error. Measured: npm could
+    not reach its registry, the uv run was retried on a second package
+    index, and the retry's unrelated error ("Failed to read
+    `--find-links` directory") became the recorded reason."""
+
+    NPM = (
+        'npm error code ECONNREFUSED\n'
+        'npm error network request to http://127.0.0.1:9/ failed\n'
+    )
+
+    def _two_indexes(self, monkeypatch, results):
+        monkeypatch.setattr(pu.sys, 'platform', 'linux')
+        monkeypatch.setattr(pu, 'is_windows_bundle', lambda: False)
+        monkeypatch.setattr(pu, 'uv_binary', lambda: '/usr/bin/uv')
+        monkeypatch.setattr(pu, 'prefetch_python', lambda: '/usr/bin/py')
+        monkeypatch.setattr(
+            pu.download_sources, '_tries', lambda: ['https://a/', 'https://b/']
+        )
+        monkeypatch.setattr(
+            pu.download_sources, 'pypi_install_env', lambda index: {}
+        )
+        monkeypatch.setattr(pu.download_sources, 'forget', lambda kind: None)
+        queue = list(results)
+        monkeypatch.setattr(
+            pu.subprocess, 'run', lambda argv, **kw: queue.pop(0)
+        )
+
+    def test_a_retry_on_another_index_never_replaces_the_cause(
+        self, monkeypatch
+    ):
+        self._two_indexes(
+            monkeypatch,
+            [
+                subprocess.CompletedProcess(
+                    [], 1, '==> npm install\n', self.NPM
+                ),
+                subprocess.CompletedProcess(
+                    [], 2, '', 'error: Failed to read `--find-links` directory'
+                ),
+            ],
+        )
+        with pytest.raises(pu.PrefetchError) as err:
+            pu.prepare_claude_cli('0.9.0', Path('/home'))
+        assert 'ECONNREFUSED' in str(err.value)
+        assert 'find-links' not in str(err.value)
+
+    def test_progress_on_stdout_does_not_push_the_error_out(self):
+        done = subprocess.CompletedProcess(
+            [], 1, '==> npm install x\n' * 200, self.NPM
+        )
+        assert 'ECONNREFUSED' in pu._tail(done)
+
+    def test_a_retry_that_works_is_the_answer(self, monkeypatch):
+        self._two_indexes(
+            monkeypatch,
+            [
+                subprocess.CompletedProcess([], 1, '', 'mirror lags'),
+                subprocess.CompletedProcess([], 0, 'ok', ''),
+            ],
+        )
+        monkeypatch.setattr(
+            pu.upgrade_restart, 'installed_version', lambda: '0.8.0'
+        )
+        monkeypatch.setattr(pu, 'get_version', lambda: '0.8.0')
+        pu.prepare_claude_cli('0.9.0', Path('/home'))

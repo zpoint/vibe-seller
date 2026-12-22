@@ -339,9 +339,7 @@ def _run(
 
     def run(env: dict[str, str] | None) -> subprocess.CompletedProcess:
         if stream:
-            return subprocess.run(  # noqa: S603
-                argv, timeout=timeout, env=env
-            )
+            return subprocess.run(argv, timeout=timeout, env=env)
         return subprocess.run(  # noqa: S603
             argv,
             capture_output=True,
@@ -353,8 +351,22 @@ def _run(
 
     if '--offline' in argv:
         return run(None)
-    # The quickest index, then the next (app/download_sources.py).
-    return download_sources.run_pypi_install(run)
+    # The quickest index, then the next (app/download_sources.py). When
+    # every try fails, the FIRST failure is the one reported: a retry
+    # against another index only adds its own follow-on error (a missing
+    # find-links directory, a lagging mirror), and that must never
+    # replace the cause — an npm registry that could not be reached.
+    tried: list[subprocess.CompletedProcess] = []
+
+    def run_once(env: dict[str, str] | None) -> subprocess.CompletedProcess:
+        done = run(env)
+        tried.append(done)
+        return done
+
+    last = download_sources.run_pypi_install(run_once)
+    if last.returncode != 0 and tried:
+        return tried[0]
+    return last
 
 
 def _prepare_run(
@@ -373,7 +385,11 @@ def _prepare_run(
 
 
 def _tail(done: subprocess.CompletedProcess) -> str:
-    return ((done.stderr or '') + (done.stdout or '')).strip()[-400:]
+    """The end of what a failed command said, its ERRORS first: a step
+    that logs progress on stdout (npm's ``==>`` lines, uv's resolution)
+    would otherwise push the error itself out of the tail."""
+    err = (done.stderr or '').strip()
+    return err[-400:] if err else (done.stdout or '').strip()[-400:]
 
 
 def _assert_install_untouched() -> None:

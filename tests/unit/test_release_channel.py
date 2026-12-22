@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 
+from app import pip_update
 import app.cli as cli
 from app.release_channel import best_upgrade, channel_of
 import app.routers.system as system_router
@@ -263,8 +264,6 @@ class TestCliUpgrade:
     def test_a_nightly_is_pinned_never_allowed_globally(
         self, tmp_path, monkeypatch
     ):
-        from app import pip_update  # noqa: PLC0415
-
         monkeypatch.setenv('VIBE_HOME', str(tmp_path))
         monkeypatch.setattr(cli.uv_tool, 'has_uv', lambda: True)
         monkeypatch.setattr(cli.uv_tool, 'unpin_receipt', lambda: False)

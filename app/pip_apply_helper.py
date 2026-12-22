@@ -47,6 +47,8 @@ import collections
 import json
 import os
 from pathlib import Path
+import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -72,13 +74,9 @@ STOP_TIMEOUT = 90.0
 #: last process using them exits (the same race that makes the Windows
 #: installer retry its venv teardown).
 RELEASE_TIMEOUT = 45.0
-#: The install is a SWITCH from prepared files (Windows: the offline uv
-#: command the update check dry-ran; macOS/Linux: `vibe-seller upgrade
-#: --prepared`, which installs offline and moves the staged Claude Code
-#: CLI into place), so it has no download to wait for. Past this bound
-#: it is stuck, not slow: it is stopped, the old version is put back,
-#: and the record says so — never a helper that waits half an hour
-#: without one.
+#: The install is a SWITCH from prepared files, with nothing to
+#: download: past this bound it is stuck, so it is stopped and rolled
+#: back, and the record lands inside the server's watcher.
 INSTALL_TIMEOUT = 420.0
 HEALTH_TIMEOUT = 300.0
 #: How long a healthy NEW version is given to come up on its own before
@@ -93,6 +91,10 @@ RECOVERY_PROBE = 20.0
 #: mis-detected supervisor costs under a minute of darkness; long enough
 #: that a real launchd/systemd relaunch is not raced against us.
 SUPERVISOR_GRACE = 60.0
+
+
+#: ``claude_cli_install.PREVIOUS_NAME`` (no package imports here).
+CLI_PREVIOUS_NAME = 'node_modules.previous'
 
 
 class AnotherApplyInProgress(RuntimeError):
@@ -192,16 +194,9 @@ def run(argv, timeout: float = 120.0, env: dict | None = None):
 
 
 def run_logged(argv, timeout: float = 120.0, env: dict | None = None):
-    """:func:`run`, with the child's output written into this helper's
-    own log (``pip-apply.log``) line by line as it happens.
-
-    For the install, the one step that runs another program's whole
-    sequence: if it ever stalls, the log names the step it stalled in,
-    instead of the output dying with the process. On timeout the child
-    and everything it started (its process group) are stopped, so a
-    stuck grandchild cannot keep the install alive. Returns the
-    CompletedProcess with the output's tail as stdout. Never raises.
-    """
+    """:func:`run`, streaming the child's output into this helper's log
+    (``pip-apply.log``), so a stall names its step. On timeout the child's
+    whole process group is killed. Never raises."""
     argv = [str(a) for a in argv]
     child_env = dict(os.environ if env is None else env)
     # A Python child would otherwise hold its output in a buffer, and a
@@ -211,7 +206,7 @@ def run_logged(argv, timeout: float = 120.0, env: dict | None = None):
     if os.name != 'nt':
         kwargs['start_new_session'] = True
     try:
-        proc = subprocess.Popen(  # noqa: S603
+        proc = subprocess.Popen(
             argv,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -246,12 +241,9 @@ def run_logged(argv, timeout: float = 120.0, env: dict | None = None):
 
 
 def _kill_tree(proc) -> None:
-    """Stop *proc* and, on POSIX, its whole session (it was started as
-    a session leader by :func:`run_logged`)."""
+    """Stop *proc* and, on POSIX, its whole session."""
     try:
         if os.name != 'nt':
-            import signal  # noqa: PLC0415 — only needed here
-
             os.killpg(proc.pid, signal.SIGKILL)
         else:
             proc.kill()
@@ -366,6 +358,38 @@ def install_target(args: dict) -> None:
         )
 
 
+def _cli_dirs(args: dict) -> tuple[Path, Path] | None:
+    """(live, replaced) Claude Code CLI dirs; None on Windows."""
+    home = (args.get('env') or {}).get('VIBE_HOME')
+    if is_windows(args) or not home:
+        return None
+    return Path(home) / 'node_modules', Path(home) / CLI_PREVIOUS_NAME
+
+
+def forget_previous_cli(args: dict) -> None:
+    """Drop the replaced CLI: a stale one before installing, this run's
+    once the new version answered."""
+    dirs = _cli_dirs(args)
+    if dirs is not None:
+        shutil.rmtree(dirs[1], ignore_errors=True)
+
+
+def restore_previous_cli(args: dict) -> None:
+    """Put back the CLI the switch replaced: the old version returns
+    WITH the CLI it ran with."""
+    dirs = _cli_dirs(args)
+    if dirs is None or not dirs[1].exists():
+        return
+    live, previous = dirs
+    failed = live.with_name(live.name + '.failed')
+    shutil.rmtree(failed, ignore_errors=True)
+    if live.exists():
+        live.rename(failed)
+    previous.rename(live)
+    shutil.rmtree(failed, ignore_errors=True)
+    _log('put the previous Claude Code CLI back')
+
+
 def rollback(args: dict, current: dict) -> None:
     """Put back what :func:`learn_current` found.
 
@@ -392,6 +416,12 @@ def rollback(args: dict, current: dict) -> None:
             argv += ['--find-links', source]
         argv += ['-r', current['path']]
     else:
+        try:
+            restore_previous_cli(args)
+        except OSError as exc:
+            raise ApplyError(
+                STAGE_ROLLBACK, f'could not restore the Claude Code CLI: {exc}'
+            ) from exc
         spec = f'vibe-seller=={current["version"]}'
         base = [args['uv'], 'tool', 'install', '--force']
         done = run([*base, '--offline', spec], env=env_for(args))
@@ -672,6 +702,7 @@ def apply_update(args: dict) -> dict:
         # is exactly when a rollback is needed. Rolling back an install that
         # failed before touching anything is merely a no-op.
         attempted = True
+        forget_previous_cli(args)
         install_target(args)
         # On Windows nothing is left running to bring itself back: the
         # helper stopped it to unlock the files.
@@ -692,6 +723,7 @@ def apply_update(args: dict) -> dict:
                     f'{args["target_version"]} (last answer: '
                     f'{version_answered(args) or "nothing"})',
                 )
+        forget_previous_cli(args)
         return write_record(args, STATUS_OK, None, None, started, who=who)
     except BaseException as exc:  # noqa: BLE001 — every failure is recorded
         stage, error = stage, (str(exc) or type(exc).__name__)
