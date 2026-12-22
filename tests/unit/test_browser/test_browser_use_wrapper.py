@@ -21,7 +21,7 @@ from unittest import mock
 
 import pytest
 
-from app.browser import wrapper_files, wrapper_start
+from app.browser import wrapper_files
 from app.browser.manager import write_browser_use_wrapper
 from app.browser.web_wrapper import write_web_browser_use_wrapper
 from app.browser.wrapper import atomic_write_script
