@@ -1097,7 +1097,9 @@ older one never does. A click can still apply the refused release.
   check proved; macOS/Linux: `vibe-seller upgrade --prepared --version
   <v>`, the switch half alone, bounded at 7 minutes and its output
   streamed into `updates/pip-apply.log`, so a stalled switch is stopped,
-  rolled back and recorded, and the log names the step), and
+  rolled back and recorded, and the log names the step; the switch keeps
+  the Claude Code CLI it replaced as `node_modules.previous`, which a
+  rollback puts back and a healthy new version drops), and
   waits for `/api/version` to report the target — giving the running
   server 120 s on macOS/Linux to re-exec itself onto the new install
   (`app/upgrade_restart.py`: drain, re-exec once no agent is live). If
