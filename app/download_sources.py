@@ -101,7 +101,10 @@ def _read(url: str, *, limit: int, ranged: bool = False) -> bytes:
     # dead one: the whole probe is bounded, not only each read.
     deadline = time.monotonic() + PROBE_TIMEOUT_S * 3
     with system_proxy.urlopen(req, timeout=PROBE_TIMEOUT_S) as resp:
-        while len(buf) < limit and (chunk := resp.read(64 * 1024)):
+        # `read1`: what has arrived, so the bound is checked as bytes
+        # trickle in — `read(n)` would wait for all n of them first.
+        read = getattr(resp, 'read1', resp.read)
+        while len(buf) < limit and (chunk := read(64 * 1024)):
             buf += chunk
             if time.monotonic() > deadline:
                 raise TimeoutError(f'{url}: too slow ({len(buf)} bytes)')
