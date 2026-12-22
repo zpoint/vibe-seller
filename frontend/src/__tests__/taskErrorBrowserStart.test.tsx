@@ -42,8 +42,8 @@ const launchVendor: BrowserVendor = {
 }
 
 const NEEDS_LOGIN =
-  '[NEEDS_HUMAN_LOGIN] Ziniao account needs a person to sign in and verify ' +
-  '(statusCode -10003): 当前登录的账号要求进行二步验证'
+  '[NEEDS_HUMAN_LOGIN] Ziniao account login asks for a verification step that ' +
+  'automation cannot pass (statusCode -10003): 当前登录的账号要求进行二步验证'
 
 function renderNote(lng: 'en' | 'zh', props: Partial<Parameters<typeof TaskErrorNote>[0]>) {
   return render(
@@ -69,28 +69,28 @@ describe('browser-start failure card', () => {
     renderNote('zh', { vendor: launchVendor, storeName: 'acme' })
     const card = screen.getByTestId('task-error')
     expect(card.getAttribute('data-kind')).toBe('needs_human_login')
-    expect(card.textContent).toContain('紫鸟账号需要二次验证或重新登录')
+    expect(card.textContent).toContain('紫鸟账号登录要求二步验证')
     expect(card.textContent).toContain('店铺：acme · 浏览器：紫鸟 · AI 已停下')
     expect(card.textContent).toContain(
-      '请在运行 Vibe Seller 的电脑上退出紫鸟，重新登录完成验证，然后点「重试」。',
+      '请让紫鸟主账号在管理后台关闭这个账号的登录二步验证，然后点「重试」。',
     )
     expect(card.textContent).not.toContain('NEEDS_HUMAN_LOGIN')
     const link = card.querySelector('a[href*="docs.vibe-sellers.com"]')
     expect(link?.getAttribute('href')).toBe(
-      'https://docs.vibe-sellers.com/ziniao/#报错检测到您在新终端登录',
+      'https://docs.vibe-sellers.com/ziniao/#ziniao-two-step-verification',
     )
   })
 
   it('en: the same card in English', () => {
     renderNote('en', { vendor: launchVendor, storeName: 'acme' })
     const card = screen.getByTestId('task-error')
-    expect(card.textContent).toContain('The Ziniao account needs verification or a new sign-in')
+    expect(card.textContent).toContain("The Ziniao account's login asks for two-step verification")
     expect(card.textContent).toContain('Store: acme · Browser: Ziniao')
     expect(card.textContent).toContain(
-      'On the computer running Vibe Seller, quit Ziniao, log in again and complete verification, then click Retry.',
+      "Have the Ziniao main account turn off this account's login two-step verification in its admin console, then click Retry.",
     )
     expect(card.querySelector('a')?.getAttribute('href')).toBe(
-      'https://docs.vibe-sellers.com/en/ziniao/#检测到您在新终端登录-when-binding-a-store',
+      'https://docs.vibe-sellers.com/en/ziniao/#ziniao-two-step-verification',
     )
   })
 
@@ -98,14 +98,14 @@ describe('browser-start failure card', () => {
     renderNote('zh', { vendor: prefixedVendor, storeName: 'acme' })
     const card = screen.getByTestId('task-error')
     expect(card.getAttribute('data-kind')).toBe('needs_human_login')
-    expect(card.textContent).toContain('Acme 浏览器账号需要二次验证或重新登录')
-    expect(card.textContent).toContain('退出Acme 浏览器，重新登录完成验证')
+    expect(card.textContent).toContain('Acme 浏览器账号登录要求二步验证')
+    expect(card.textContent).toContain('请让Acme 浏览器主账号在管理后台关闭')
   })
 
   it('without a known vendor it names a generic client', () => {
     renderNote('zh', { storeName: 'acme' })
     expect(screen.getByTestId('task-error').textContent).toContain(
-      '浏览器客户端账号需要二次验证或重新登录',
+      '浏览器客户端账号登录要求二步验证',
     )
   })
 

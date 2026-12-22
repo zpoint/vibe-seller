@@ -166,10 +166,10 @@
     "error_account_mismatch": "The browser client is signed into a different account than the saved one. Sign out in the client, or re-save the matching account, then retry.",
     "error_login_required": "The browser client is signed out and no saved login exists. Sign into the client on this machine, then retry.",
     "error_client_not_running": "The browser client is not running. Open the client on this machine, then retry.",
-    "error_needs_human_login": "On the computer running Vibe Seller, quit {{vendor}}, log in again and complete verification, then click Retry.",
+    "error_needs_human_login": "Automated sign-in can't pass two-step verification, and verifying by hand doesn't help. Have the {{vendor}} main account turn off this account's login two-step verification in its admin console, then click Retry.",
     "browserClient": "browser client",
     "browserStartCard": {
-      "title_needs_human_login": "The {{vendor}} account needs verification or a new sign-in",
+      "title_needs_human_login": "The {{vendor}} account's login asks for two-step verification",
       "title_unknown": "The store browser could not be started; cause unknown",
       "meta": "Store: {{store}} · Browser: {{vendor}} · The AI stopped without trying anything else",
       "unknown_body": "{{vendor}} replied: \"{{detail}}\"\nCheck the common cases under \"How to fix this\", then click Retry."

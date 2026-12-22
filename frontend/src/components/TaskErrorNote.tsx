@@ -145,7 +145,7 @@ export function TaskErrorNote({
   if (category && BROWSER_START_CATEGORIES.has(category)) {
     // One card for every failed store-browser start, whatever the
     // backend: the store and client as data, then either the known fix
-    // (a person must sign in) or "cause unknown" with the client's own
+    // (turn the login check off) or "cause unknown" with the client's own
     // reply and the docs section listing the real cases.
     const known = category === 'needs_human_login'
     return (
@@ -170,7 +170,7 @@ export function TaskErrorNote({
                 detail: error.replace(/^\[[A-Z_]+\]\s*/, ''),
               })}
           <DocsHelpLink
-            topic={known ? 'ziniaoNewTerminal' : 'browserStartFailed'}
+            topic={known ? 'ziniaoTwoStepVerification' : 'browserStartFailed'}
             className="ml-2"
           />
         </div>

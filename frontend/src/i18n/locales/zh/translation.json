@@ -166,10 +166,10 @@
     "error_account_mismatch": "浏览器客户端登录的账号和保存的不一致。请在客户端里退出登录，或重新保存对应的账号，再重试。",
     "error_login_required": "浏览器客户端处于未登录状态，也没有保存的登录信息。请在本机登录客户端后重试。",
     "error_client_not_running": "浏览器客户端没有在运行。请先在本机打开客户端，再重试。",
-    "error_needs_human_login": "请在运行 Vibe Seller 的电脑上退出{{vendor}}，重新登录完成验证，然后点「重试」。",
+    "error_needs_human_login": "自动化登录过不了二步验证，手动登录验证也没用。请让{{vendor}}主账号在管理后台关闭这个账号的登录二步验证，然后点「重试」。",
     "browserClient": "浏览器客户端",
     "browserStartCard": {
-      "title_needs_human_login": "{{vendor}}账号需要二次验证或重新登录",
+      "title_needs_human_login": "{{vendor}}账号登录要求二步验证",
       "title_unknown": "店铺浏览器没能启动，原因未知",
       "meta": "店铺：{{store}} · 浏览器：{{vendor}} · AI 已停下，没有再尝试",
       "unknown_body": "{{vendor}}返回：「{{detail}}」\n请按「查看解决办法」里的常见情况检查后点「重试」。"

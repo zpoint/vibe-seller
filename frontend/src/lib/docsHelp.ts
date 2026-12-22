@@ -32,6 +32,12 @@ export const DOCS_HELP = {
     zh: 'https://docs.vibe-sellers.com/ziniao/#报错检测到您在新终端登录',
     en: 'https://docs.vibe-sellers.com/en/ziniao/#检测到您在新终端登录-when-binding-a-store',
   },
+  /** The account's login asks for two-step verification on every
+   *  automated start: how the main account turns it off. */
+  ziniaoTwoStepVerification: {
+    zh: 'https://docs.vibe-sellers.com/ziniao/#ziniao-two-step-verification',
+    en: 'https://docs.vibe-sellers.com/en/ziniao/#ziniao-two-step-verification',
+  },
   ziniaoCredentials: {
     zh: 'https://docs.vibe-sellers.com/ziniao/#凭据存在哪里',
     en: 'https://docs.vibe-sellers.com/en/ziniao/#where-the-credentials-are-stored',
@@ -363,9 +369,9 @@ const TASK_ERROR_HELP: Partial<Record<string, DocsHelpTopic>> = {
   plan_required: 'browserPlanRequired',
   store_unavailable: 'browserStoreUnavailable',
   store_not_found: 'browserStoreNotFound',
-  // The same fix as a first sign-in on a new device: quit the client,
-  // reopen it by hand, sign in and verify (Ziniao is the worked example).
-  needs_human_login: 'ziniaoNewTerminal',
+  // A login check automation cannot pass: the main account turns it
+  // off for this account (only Ziniao raises it today).
+  needs_human_login: 'ziniaoTwoStepVerification',
   browser_start_failed: 'browserStartFailed',
 }
 
