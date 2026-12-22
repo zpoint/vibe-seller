@@ -796,7 +796,7 @@ never echoes the URL back to the client.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/sse` | Authenticated SSE stream of all real-time events; anonymous requests are rejected when `auth_required` is enabled |
+| GET | `/api/sse` | Authenticated SSE stream of all real-time events; anonymous requests are rejected when `auth_required` is enabled. The stream closes its database session before it starts, so open tabs never hold pooled connections |
 
 ## `browser.py` — Browser / Ziniao Utilities
 
