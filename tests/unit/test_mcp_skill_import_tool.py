@@ -53,7 +53,7 @@ class TestImportDispatch:
             result = await mcp.handle_tool_call(
                 'vibe_seller_import_skill', {'path': str(d)}
             )
-        assert json.loads(result)['slug'] == 'import-me'
+        assert json.loads(result['content'][0]['text'])['slug'] == 'import-me'
         args, kwargs = mock_api.await_args
         method, path = args
         assert method == 'POST'
@@ -144,7 +144,10 @@ class TestImportDispatch:
         result = await mcp.handle_tool_call(
             'vibe_seller_import_skill', arguments
         )
-        assert 'exactly one of path / url' in json.loads(result)['error']
+        assert (
+            'exactly one of path / url'
+            in json.loads(result['content'][0]['text'])['error']
+        )
 
     async def test_missing_skill_md_never_reaches_the_server(self, tmp_path):
         (tmp_path / 'bare').mkdir()
@@ -154,7 +157,10 @@ class TestImportDispatch:
             result = await mcp.handle_tool_call(
                 'vibe_seller_import_skill', {'path': str(tmp_path / 'bare')}
             )
-        assert 'SKILL.md at its root' in json.loads(result)['error']
+        assert (
+            'SKILL.md at its root'
+            in json.loads(result['content'][0]['text'])['error']
+        )
         mock_api.assert_not_awaited()
 
     async def test_pack_runs_off_the_event_loop(self):
@@ -195,7 +201,10 @@ class TestRestrictedSession:
         result = await mcp.handle_tool_call(
             'vibe_seller_create_task', {'title': 'x'}
         )
-        assert 'not available in this session' in json.loads(result)['error']
+        assert (
+            'not available in this session'
+            in json.loads(result['content'][0]['text'])['error']
+        )
 
 
 class TestListSkillsWithoutTask:

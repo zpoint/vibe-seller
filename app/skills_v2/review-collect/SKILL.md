@@ -106,6 +106,7 @@ with anything short; keep the files you have, collect just the gaps,
 and set the result again — the loop is
 [`collect-quickref.md`](references/collect-quickref.md) § Step 4.
 
-Afterwards, write today's ISO date to `last_review_collect_date` with
-`vibe_seller_set_schedule_state`. It is for cross-run reporting only and
-never skips a product — every run collects full history.
+Afterwards, in a scheduled run, write today's ISO date to
+`last_review_collect_date` with `vibe_seller_set_schedule_state`. It is for
+cross-run reporting only and never skips a product — every run collects
+full history.

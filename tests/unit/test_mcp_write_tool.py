@@ -31,12 +31,13 @@ class TestWriteWorkspaceFile:
                 '/api/workspace/file?path=stores/test/CATALOG.md',
                 {'content': '# Catalog\n| File | Summary |\n'},
             )
-            data = json.loads(result)
+            assert 'isError' not in result
+            data = json.loads(result['content'][0]['text'])
             assert data['status'] == 'ok'
 
     @pytest.mark.asyncio
     async def test_returns_error_on_failure(self):
-        """API error → error in result JSON."""
+        """API error → an isError result naming the error."""
         with patch(
             'app.mcp_server.call_api',
             new_callable=AsyncMock,
@@ -46,8 +47,9 @@ class TestWriteWorkspaceFile:
                 'vibe_seller_write_workspace_file',
                 {'path': 'bad/path', 'content': 'x'},
             )
-            data = json.loads(result)
-            assert 'error' in data
+            assert result['isError'] is True
+            data = json.loads(result['content'][0]['text'])
+            assert data['error'] == 'Connection refused'
 
 
 class TestAppendAndEdit:

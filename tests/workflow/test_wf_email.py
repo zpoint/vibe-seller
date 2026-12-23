@@ -587,6 +587,8 @@ def _route_mcp_call_api(client, monkeypatch) -> None:
 
     async def _call_api(method, path, body=None, timeout=60):
         resp = await client.request(method, path, json=body)
+        if resp.is_error:
+            raise mcp_server.ApiError(resp.status_code, resp.json())
         return resp.json()
 
     monkeypatch.setattr('app.mcp_server.call_api', _call_api)
@@ -594,17 +596,16 @@ def _route_mcp_call_api(client, monkeypatch) -> None:
 
 async def _in_task_send() -> dict:
     """What a task agent's ``vibe_seller_send_email`` call returns."""
-    return json.loads(
-        await mcp_server.handle_tool_call(
-            'vibe_seller_send_email',
-            {
-                'account_email': 'shop@example.com',
-                'to': 'buyer@example.com',
-                'subject': 'Order update',
-                'body': 'It shipped.',
-            },
-        )
+    got = await mcp_server.handle_tool_call(
+        'vibe_seller_send_email',
+        {
+            'account_email': 'shop@example.com',
+            'to': 'buyer@example.com',
+            'subject': 'Order update',
+            'body': 'It shipped.',
+        },
     )
+    return json.loads(got['content'][0]['text'])
 
 
 @pytest.fixture

@@ -291,6 +291,9 @@ class TestOutboundMcpPayloads:
         sent = {}
 
         class _Resp:
+            status_code = 200
+            is_error = False
+
             @staticmethod
             def json():
                 return {'ok': True}

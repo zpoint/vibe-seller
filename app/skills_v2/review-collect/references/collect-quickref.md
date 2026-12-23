@@ -470,6 +470,6 @@ with the under-collected combos (with missing ids) and malformed files.
 - The gap is almost always quantity (`collected < expected`), which only
   collecting more products closes; editing the cover doesn't.
 
-When done, write today's ISO date to `last_review_collect_date` with
-`vibe_seller_set_schedule_state`. It is for cross-run reporting only and
-skips nothing next run.
+When done in a scheduled run, write today's ISO date to
+`last_review_collect_date` with `vibe_seller_set_schedule_state`. It is for
+cross-run reporting only and skips nothing next run.

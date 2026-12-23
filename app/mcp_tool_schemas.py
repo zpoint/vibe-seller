@@ -10,6 +10,7 @@ from app.mcp_ad_tool_schemas import _ALWAYS_LOADED, AD_TOOLS
 from app.mcp_email_tool_schemas import EMAIL_TOOLS
 from app.mcp_report_tool_schemas import REPORT_TOOLS
 from app.mcp_schedule_tool_schemas import SCHEDULE_DRAFT_TOOLS
+from app.mcp_tool_contract import close_schemas
 from app.mcp_workspace_tool_schemas import WORKSPACE_EDIT_TOOLS
 from app.turn_files import FILES_ARG_SCHEMA, FILES_TOOL_NOTE
 
@@ -41,7 +42,7 @@ _IMAGE_MODEL_GUIDE = (
 # whose work was done. A tool the model must reach at a fixed point of
 # every task cannot be one it has to remember to search for first.
 
-TOOLS = [
+TOOLS = close_schemas([
     *AD_TOOLS,
     *REPORT_TOOLS,
     *WORKSPACE_EDIT_TOOLS,
@@ -795,4 +796,4 @@ TOOLS = [
             'required': ['prompt'],
         },
     },
-]
+])

@@ -40,12 +40,12 @@ async def test_the_stdio_tool_refuses_from_its_published_schema():
     # brief under an invented key is refused by name, one round.
     with patch('app.mcp_server.call_api', new_callable=AsyncMock) as api:
         api.side_effect = AssertionError('refused before the API')
-        got = json.loads(
-            await handle_tool_call(
-                'vibe_seller_create_task',
-                {'title': 't', 'prompt': 'the brief, keyless'},
-            )
+        result = await handle_tool_call(
+            'vibe_seller_create_task',
+            {'title': 't', 'prompt': 'the brief, keyless'},
         )
+    assert result.get('isError') is True, result
+    got = json.loads(result['content'][0]['text'])
     assert 'error' in got, got
     assert "unknown field 'prompt'" in got['error'], got
 
