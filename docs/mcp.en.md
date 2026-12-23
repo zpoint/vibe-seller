@@ -67,9 +67,11 @@ it there, no need to switch to the Vibe Seller web app. A full walkthrough:
 - **Can**: create tasks (with attachments), follow progress, answer the task's
   questions, approve or reject plans, confirm generated images, send
   follow-ups, stop / retry / delete tasks, read a task's output files, manage
-  the knowledge base, skills and schedules.
-- **Cannot**: drive the browser (click, open pages, take screenshots) or edit
-  your store directly.
+  the knowledge base, skills and schedules, and open a store's browser or
+  check it is ready and logged in.
+- **Leaves to the task**: clicking, opening pages and taking screenshots in
+  that browser, and any change to your store — Vibe Seller's own agent does
+  that work inside a task.
 
 Anything store-facing happens inside a Vibe Seller task, and plan approval,
 the ad-scope checks and the rest of the gates work exactly as they do in the

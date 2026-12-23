@@ -555,9 +555,9 @@ assistant — and, acting as the key's owner, manage the Settings pages
 (stores, browsers, Ziniao accounts, AI profiles, app settings, email
 accounts, chat bots, TickTick). Not users or API keys.
 
-**Cannot**: drive a browser (click, navigate, screenshot) or write into
-your store directly — `browser` opens a store's browser and checks it is
-ready; the work in it is a task's.
+**Leaves to the task**: clicking, navigating and screenshotting in a
+store's browser, and writing into your store. `browser` opens a store's
+browser and checks it is ready; the work in it is a task's.
 The store-facing agent inside Vibe Seller is the only thing that touches
 the store, and it runs behind the server's gates.
 
