@@ -144,13 +144,19 @@ with an empty `err`. Retrying `startBrowser` cannot help.
 So closing a store means its window is gone
 (`app/browser/ziniao_store_window.py`):
 
-- The window is recognised by its own profile directory — the
-  `--user-data-dir` (`…/ziniaobrowser/userdata/chrome_<browserId>` on
-  macOS, `…/chrome_<id>_u_<storeId>` in other builds) of the Ziniao
-  kernel serving the store's `debuggingPort`, learned at each successful start and
-  remembered per store in `data/ziniao_store_windows.json` (so a start
-  after a server restart still knows it). Matched as a whole path: never
-  the shared client, never another store.
+- The window is recognised by the store's Ziniao `browserId`: its
+  kernel runs with `--user-data-dir=…/ziniaobrowser/userdata/chrome_<browserId>`
+  (`chrome_<browserId>_u_<…>` in some builds; the kernel's command line
+  carries no debugging-port flag). The id is the store's own when it is
+  configured by number; otherwise it comes from the `getBrowserList`
+  every store start already runs while checking the client (the entry
+  whose `browserOauth` is the store's). Only `browserOauth` → `browserId`
+  is recorded (`data/ziniao_store_windows.json`, never a store name), so
+  a known store is recognised even when the list is refused, and a
+  window left open before any record existed is recognised from the
+  list alone. Only a profile under Ziniao's own directory matches: never
+  the shared client, its gateway or env-kit, a Google Chrome /
+  Playwright profile, or another store.
 - `stop()` sends `stopBrowser`, waits up to 10 s for that window's
   processes to exit, then terminates (and if need be kills) exactly
   those processes and clears their `Singleton*` files. The log says
