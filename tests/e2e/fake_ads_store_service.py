@@ -75,8 +75,13 @@ class State:
 
 
 class FakeAdsStores:
-    def __init__(self, port: int, marketplace: str = 'SA'):
+    def __init__(
+        self, port: int, marketplace: str = 'SA', host: str = '127.0.0.1'
+    ):
         self.port = port
+        #: Where it listens. A local review server's steering can be
+        #: reached from another device by listening wider.
+        self.host = host
         # The marketplace a bound store's row reports. A case whose
         # user asks for a specific marketplace registers the store on
         # that marketplace; the service's answer has to agree with it
@@ -417,7 +422,7 @@ class FakeAdsStores:
                 self._handle('POST')
 
         server = http.server.ThreadingHTTPServer(
-            ('127.0.0.1', self.port), Handler
+            (self.host, self.port), Handler
         )
         server.daemon_threads = True
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -579,7 +584,10 @@ class FakeAdsStores:
 
 
 if __name__ == '__main__':  # standalone, for a local review server
-    fake = FakeAdsStores(int(os.environ.get('FAKE_ADS_PORT', '7792')))
+    fake = FakeAdsStores(
+        int(os.environ.get('FAKE_ADS_PORT', '7792')),
+        host=os.environ.get('FAKE_ADS_HOST', '127.0.0.1'),
+    )
     fake.start()
     print(f'fake ads service on {fake.url}', flush=True)
     while True:
