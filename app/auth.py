@@ -1,5 +1,6 @@
 """Authentication utilities — password hashing, JWT tokens, FastAPI deps."""
 
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 from fastapi import Depends, HTTPException, Request, Response
@@ -40,6 +41,28 @@ USER_SESSION_EXPIRE = timedelta(hours=24)
 # can fire well after the wrapper was written. They must outlive a user
 # session, so this — not the 24h window — is create_token's default.
 SERVICE_TOKEN_EXPIRE = timedelta(days=7)
+
+# The FastAPI dependencies that resolve THE CALLER of a route, each
+# with the check it applies to the caller it resolved (``None``: it
+# only says who is calling). FastAPI runs these for every HTTP
+# request. A route handler called DIRECTLY — the external MCP's
+# adapters (``app.agent_mcp.support.call_route``) — is handed the
+# caller instead, so the check would never run; ``call_route`` reads
+# this table and applies the check of every caller dependency the
+# route declares. The role a route demands therefore lives in ONE
+# place, the route's own signature, for both doors.
+CallerCheck = Callable[[User], object]
+CALLER_DEPENDENCIES: dict[Callable, CallerCheck | None] = {}
+
+
+def caller_dependency(check: CallerCheck | None = None):
+    """Register a dependency that resolves the caller (see above)."""
+
+    def register(dependency):
+        CALLER_DEPENDENCIES[dependency] = check
+        return dependency
+
+    return register
 
 
 def create_token(
@@ -113,6 +136,7 @@ async def _authenticate_api_token(db: AsyncSession, plaintext: str) -> User:
     return user
 
 
+@caller_dependency()
 async def get_current_user(
     request: Request, db: AsyncSession = Depends(get_db)
 ):
@@ -201,8 +225,14 @@ async def get_current_user(
     raise HTTPException(status_code=401, detail='Not authenticated')
 
 
-async def require_admin(request: Request, db: AsyncSession = Depends(get_db)):
-    user = await get_current_user(request, db)
+def ensure_admin(user: User) -> None:
+    """Refuse a caller that is not an admin (the ``require_admin`` check)."""
     if user.role != 'admin':
         raise HTTPException(status_code=403, detail='Admin access required')
+
+
+@caller_dependency(ensure_admin)
+async def require_admin(request: Request, db: AsyncSession = Depends(get_db)):
+    user = await get_current_user(request, db)
+    ensure_admin(user)
     return user

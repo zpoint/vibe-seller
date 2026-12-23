@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import Request
 
 from app.agent_mcp.lifecycle import schedule_fired, task_guidance
+from app.auth import CALLER_DEPENDENCIES, CallerCheck
 from app.models.store import Store
 from app.models.user import User
 from app.routers import (
@@ -305,6 +306,13 @@ class RouteCallError(RuntimeError):
     """
 
 
+def _caller_check(default) -> CallerCheck | None:
+    """The check a parameter's caller dependency applies, if any."""
+    if not isinstance(default, fastapi.params.Depends):
+        return None
+    return CALLER_DEPENDENCIES.get(default.dependency)
+
+
 async def call_route(fn, *args, **kwargs):
     """Call a FastAPI route handler with every marker param supplied.
 
@@ -327,6 +335,14 @@ async def call_route(fn, *args, **kwargs):
     ``Depends`` is not a ``Param`` and ``Body`` is neither (Form and
     File subclass Body). All three are checked, or a route that grows
     a body parameter would slip past.
+
+    Supplying a caller dependency (``_user=ctx.user``) skips what the
+    dependency would have checked about that caller — ``require_admin``
+    refusing a member. So the check a route's caller dependency
+    declares (``app.auth.CALLER_DEPENDENCIES``) runs here on the
+    supplied caller, before the route: a route's role requirement is
+    its own signature, honoured by both doors, and no adapter can
+    forget it.
 
     A route may be ``async def`` or a plain ``def`` — FastAPI's
     documented pattern for blocking filesystem work, where it runs the
@@ -364,6 +380,10 @@ async def call_route(fn, *args, **kwargs):
                 f'from FastAPI ({default!r}); the adapter must supply '
                 'an explicit value'
             )
+    for name, value in bound.arguments.items():
+        check = _caller_check(signature.parameters[name].default)
+        if check is not None:
+            check(value)
     if inspect.iscoroutinefunction(fn):
         return await fn(*args, **kwargs)
     result = await asyncio.to_thread(fn, *args, **kwargs)
