@@ -50,12 +50,7 @@ from urllib.parse import urlsplit
 import httpx
 from sqlalchemy import select
 
-from app import (
-    ads_answer_state,
-    ads_auth_state,
-    ads_workspace_state,
-    telemetry,
-)
+from app import ads_auth_state, ads_workspace_state, telemetry
 from app.ads_envelope import error_code, is_unknown_route
 from app.config import DEMO_MODE
 from app.loop_lock import LoopLock
@@ -488,7 +483,6 @@ async def call(
             # about to turn into an exception is still an answer from
             # the service.
             _note_skill_version(path, response.headers)
-            ads_answer_state.note(path, response.headers)
             return response
 
         response = await send(api_key)

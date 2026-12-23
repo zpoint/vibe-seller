@@ -1573,6 +1573,7 @@
     "expiredMember": "This store's Amazon Ads API authorization has expired. Ask an admin to re-authorize.",
     "revoked": "This store's Amazon Ads API authorization is no longer valid. Please re-authorize.",
     "revokedMember": "This store's Amazon Ads API authorization is no longer valid. Ask an admin to re-authorize.",
+    "removed": "This store's Amazon Ads API authorization was removed, so its ads now go through the browser. Re-authorize it to use the API again.",
     "action": "Re-authorize"
   },
   "connection": {

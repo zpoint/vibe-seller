@@ -239,7 +239,8 @@ export function TasksView({
   // card is still done via the card itself (options / "type freely").
   const awaitingUser = isAwaitingUser(conversationItems, !!pendingQuestions)
   // The store an ad task was noted about (app/ads_auth_notice.py).
-  const adsNoteStore = conversationItems.find(i => i.notice?.kind === 'ads_auth')?.notice?.store_id
+  const adsNote = conversationItems.find(i => i.notice?.kind === 'ads_auth')?.notice
+  const adsNoteStore = adsNote?.store_id
 
   // Placeholder changes by state
   const getPlaceholder = () => {
@@ -504,7 +505,7 @@ export function TasksView({
                   <TaskErrorNote error={selectedTask.error} category={selectedTask.error_category} vendor={taskVendor} storeName={taskStore?.name} onOpenSettings={onOpenSettings} />
                 )}
                 {adsNoteStore && (
-                  <AdsAuthTaskNote storeId={adsNoteStore} onOpenSettings={onOpenSettings} />
+                  <AdsAuthTaskNote storeId={adsNoteStore} removed={!!adsNote?.removed} onOpenSettings={onOpenSettings} />
                 )}
                 <SubtaskList parentTaskId={selectedTask.id} parentStatus={selectedTask.status} onSelect={selectTask} stores={stores} />
                 <CreatedSchedules taskId={selectedTask.id} schedules={schedules} stores={stores} getScheduleBadge={getScheduleBadge} onOpen={sc => scheduleDraftForm ? scheduleDraftForm.openSchedule(sc.id) : selectSchedule(sc)} />

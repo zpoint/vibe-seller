@@ -285,8 +285,9 @@ export function AmazonAdsPanel() {
       const body = (await api.post(
         `/api/ads/stores/${unbinding.id}/unbind`,
         { purge: unbinding.purge }
-      )) as { stores: AdsStoreRow[]; kept_shared?: string[] }
+      )) as { stores: AdsStoreRow[]; auth?: Record<string, AdsAuthInfo>; kept_shared?: string[] }
       setStores(body.stores ?? [])
+      setAuth(body.auth ?? {})
       setMessage(
         unbinding.purge && body.kept_shared?.length
           ? t('ads.unboundKeptShared', { store: unbinding.name })
@@ -561,7 +562,9 @@ export function AmazonAdsPanel() {
                         <AdsAuthStatus storeId={localId} info={info ?? (authorized.length ? { state: 'ok', authorized_at: null, expires_at: null, days_left: null, lapsed_at: null } : undefined)} />
                       </td>
                       <td className="space-x-2 whitespace-nowrap py-2 text-right">
-                        {authorized.length > 0 && (
+                        {/* A lapsed store can be let go too: unbound, it
+                            leaves the bar at the top of the app. */}
+                        {(authorized.length > 0 || lapsed) && (
                           <button
                             data-testid={`ads-unbind-${localId}`}
                             disabled={busy}

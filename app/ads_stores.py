@@ -10,21 +10,18 @@ would leave the top bar or a task's routing behind the truth.
 
 from __future__ import annotations
 
-import asyncio
 from datetime import UTC, datetime
 import logging
 
 from sqlalchemy import select
 
 from app import (
-    ads_answer_state,
     ads_auth_state,
     ads_client,
     ads_skill,
     ads_workspace_state,
     telemetry,
 )
-from app.database import async_session
 from app.events.bus import event_bus
 from app.models.store import Store
 from app.sync.scheduler import REASON_EVENT, sync_scheduler
@@ -105,45 +102,13 @@ def auth_summary(stores) -> dict[str, dict]:
     return {s.id: ads_auth_state.of(s) for s in stores}
 
 
-#: The read an answer's changed ``X-Stores-State`` started, while it runs.
-_pending: dict[str, asyncio.Task | None] = {'task': None}
-
-
-async def _refresh_on_its_own() -> None:
-    try:
-        async with async_session() as db:
-            await refresh(db)
-    except ads_client.AdsServiceError as exc:
-        # The next answer that still differs asks again.
-        logger.warning('ads stores re-read failed: %s', exc)
-
-
-def _refresh_soon() -> None:
-    """Read the stores again, off the call that noticed — once at a time.
-
-    Any answer from the service can say the stores changed (a lapse it
-    found, a renewal); the call that carried it is the agent's or the
-    page's and must not wait for the re-read.
-    """
-    running = _pending['task']
-    if running is not None and not running.done():
-        return
-    _pending['task'] = asyncio.get_running_loop().create_task(
-        _refresh_on_its_own()
-    )
-
-
 async def settle(db) -> None:
-    """Bring the stores up to date now, for a caller that must know.
+    """Read the stores again now, for a caller that must know.
 
-    The relay of an agent's call that the service refused uses this to
-    answer with the store's state as it is now. A re-read already
-    running is awaited rather than doubled.
+    The relay of an agent's call refused for a dead grant uses this to
+    bring in the service's own reason and dates. A failed read leaves
+    what was recorded; the daily re-read tries again.
     """
-    running = _pending['task']
-    if running is not None and not running.done():
-        await running
-        return
     try:
         await refresh(db)
     except ads_client.AdsServiceError as exc:
@@ -174,6 +139,3 @@ async def record_lapse(db, store: Store) -> None:
     store.ads_lapsed_at = datetime.now(UTC).isoformat()
     await db.commit()
     await event_bus.emit(CHANGED_EVENT, {'result': 'changed'})
-
-
-ads_answer_state.on_stale(_refresh_soon)

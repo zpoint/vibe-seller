@@ -14,8 +14,11 @@ _ROUTE_ABSENT = {'detail': 'Not Found'}
 _NO_ROUTE = 'No route '
 
 #: A refusal outside the envelope names its code in this header (a
-#: store's dead authorization: ``authorization_lapsed``).
+#: store's dead authorization: :data:`AUTHORIZATION_LAPSED`).
 ERROR_CODE_HEADER = 'X-Error-Code'
+#: A store whose authorization no longer works (Amazon refused the
+#: grant): the caller stops using the API for it at once.
+AUTHORIZATION_LAPSED = 'authorization_lapsed'
 
 
 def error_code(response: Any) -> str | None:

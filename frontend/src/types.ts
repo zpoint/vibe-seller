@@ -347,6 +347,9 @@ export interface TaskNotice {
   vendor_name_zh?: string
   /** ads_auth: the store whose Amazon Ads authorization needs renewing */
   store_id?: string
+  /** ads_auth: a person removed that authorization in Settings while the
+   *  task ran — its ads now go through the browser */
+  removed?: boolean
   /** ad_apply: execution started against the frozen approval; the
    *  changes it will be held to (empty when the approval froze none) */
   confirmed?: boolean

@@ -11,7 +11,9 @@ is shown, and drops it once the store is renewed.
 
 The notice only names the store: what to say (how many days are left,
 whether it already lapsed) is read live, so a renewal made while the
-task runs is reflected at once.
+task runs is reflected at once. A store whose authorization a person
+removed in Settings mid-task is noted ``removed``: its ads now go
+through the browser, and the note says so.
 """
 
 from __future__ import annotations
@@ -34,11 +36,19 @@ KIND = 'ads_auth'
 _noticed: set[str] = set()
 
 
-async def maybe(db, task_id: str | None, store: Store | None) -> None:
-    """Note on *task_id* that *store* needs renewing, once."""
+async def maybe(
+    db, task_id: str | None, store: Store | None, *, removed: bool = False
+) -> None:
+    """Note on *task_id* that *store* needs renewing, once.
+
+    ``removed``: a person removed the store's authorization in Settings
+    while the task ran (the caller knows; the store's state alone reads
+    the same as a store never authorized). The note says so, and stays.
+    """
     if not task_id or store is None or task_id in _noticed:
         return
-    if ads_auth_state.of(store)['state'] not in ads_auth_state.NEEDS_RENEWAL:
+    needs = ads_auth_state.of(store)['state'] in ads_auth_state.NEEDS_RENEWAL
+    if not (removed or needs):
         return
     try:
         already = await db.scalar(
@@ -51,9 +61,10 @@ async def maybe(db, task_id: str | None, store: Store | None) -> None:
             .limit(1)
         )
         if already is None:
-            await record_notice(
-                task_id, json.dumps({'kind': KIND, 'store_id': store.id})
-            )
+            body = {'kind': KIND, 'store_id': store.id}
+            if removed:
+                body['removed'] = True
+            await record_notice(task_id, json.dumps(body))
         _noticed.add(task_id)
     except Exception:
         # A note the person may miss must not fail the agent's call.

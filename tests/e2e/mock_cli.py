@@ -2242,11 +2242,20 @@ def _replay_calls(calls: list[dict]) -> list[str]:
 # reported as it came back — an answer, the typed refusal of a store
 # whose authorization lapsed, or the tool not being offered at all.
 ADS_CALL_MARKER = '[[MOCK_ADS_CALL]]'
+# The same read, made only once the file it names exists — so a test
+# can change the store (unbind it in Settings) while the task runs. The
+# mock writes ``<file>.ready`` once it is running and waiting.
+ADS_CALL_AFTER_RE = re.compile(r'\[\[MOCK_ADS_CALL_AFTER:([^\]]+)\]\]')
 
 
-def run_ads_call():
+def run_ads_call(go_file: str | None = None):
     emit_system()
     time.sleep(DELAY)
+    if go_file:
+        Path(go_file + '.ready').write_text('waiting')
+        deadline = time.time() + 120
+        while not Path(go_file).exists() and time.time() < deadline:
+            time.sleep(0.1)
     # A refusal comes back as the tool's own text, never raised.
     out = asyncio.run(
         asyncio.wait_for(
@@ -2277,6 +2286,11 @@ def _review_reply(answer: str) -> str:
     """What an agent would tell the person, for a local review server."""
     if 'A1234567' in answer:
         return '今天有 1 个广告活动：widget-006 manual，日预算 20，投放中。'
+    if 'ads_api_unavailable' in answer and 'not_authorized' in answer:
+        return (
+            '这家店铺的亚马逊 Ads API 授权已在设置中取消，本次改用浏览器在'
+            '广告后台查看。如需继续使用 API，请重新授权。'
+        )
     if 'ads_api_unavailable' in answer:
         return (
             '这家店铺的亚马逊 Ads API 授权已失效，本次改用浏览器在广告后台'
@@ -3352,6 +3366,8 @@ if __name__ == '__main__':
         run_spawn_subtasks(prompt)
     elif GUARD_REPLAY_MARKER in prompt:
         run_guard_replay()
+    elif ADS_CALL_AFTER_RE.search(prompt):
+        run_ads_call(ADS_CALL_AFTER_RE.search(prompt).group(1).strip())
     elif ADS_CALL_MARKER in prompt or SCENARIO.get('ads_call'):
         # ``ads_call`` in the scenario: every task makes the read, for a
         # local review server whose task prompts carry no marker.

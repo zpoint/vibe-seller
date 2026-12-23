@@ -158,13 +158,11 @@ async def _ads_registered() -> bool:
 
 
 async def _run_ads_auth(ctx: SyncContext) -> SyncResult:
-    """Re-read every store's authorization from the ads service, hourly.
+    """Re-read every store's authorization from the ads service, daily.
 
     A revocation, or an authorization Amazon let run out, is then known
-    here within the hour even when nobody opens the settings and no task
-    calls the service (any answer from the service already says so, see
-    app/ads_client.py ``X-Stores-State``) — so the bar at the top of the
-    app and the routing of ad tasks follow it. The days
+    here within a day even when nobody opens the settings — so the bar at
+    the top of the app and the routing of ad tasks follow it. The days
     left are counted from the stored end date on every read, so they need
     no run of their own.
     """
@@ -389,7 +387,7 @@ def core_jobs() -> list[SyncJob]:
         ),
         SyncJob(
             name=ADS_AUTH_JOB,
-            cadence=Cadence.HOURLY,
+            cadence=Cadence.DAILY,
             run=_run_ads_auth,
             when=_ads_registered,
             sources=frozenset({SOURCE_EXTERNAL}),

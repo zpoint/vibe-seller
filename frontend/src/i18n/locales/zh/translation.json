@@ -1573,6 +1573,7 @@
     "expiredMember": "该店铺的亚马逊 Ads API 授权已过期，请联系管理员重新授权。",
     "revoked": "该店铺的亚马逊 Ads API 授权已失效，请重新授权。",
     "revokedMember": "该店铺的亚马逊 Ads API 授权已失效，请联系管理员重新授权。",
+    "removed": "该店铺的亚马逊 Ads API 授权已取消，广告将改用浏览器操作。如需继续使用 API，请重新授权。",
     "action": "去重新授权"
   },
   "connection": {

@@ -490,10 +490,8 @@ class TestTheTaskIsNoted:
         assert await self._notes(override_async_session, task_id) == []
 
 
-def test_the_state_is_read_again_every_hour():
-    """An advertiser can revoke at any moment; a store must not be
-    offered through the API for the rest of the day."""
+def test_the_state_is_read_again_every_day():
     job = next(
         j for j in sync_jobs.core_jobs() if j.name == sync_jobs.ADS_AUTH_JOB
     )
-    assert job.cadence == sync_jobs.Cadence.HOURLY
+    assert job.cadence == sync_jobs.Cadence.DAILY

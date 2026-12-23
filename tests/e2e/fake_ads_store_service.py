@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-import hashlib
 import http.server
 import json
 import os
@@ -64,10 +63,10 @@ class State:
     #: Every store-data call (``/live/…``, ``/facts/…``) that reached the
     #: service: (method, path, local_id, status).
     api_calls: list[tuple[str, str, str, int]] = field(default_factory=list)
-    #: Which service this stands in for: ``fix`` answers with the store
-    #: state header and the typed dead-grant code, a lapsed store's reads
-    #: answered marked; ``main`` as the service did before them (every
-    #: read of a lapsed store refused 502, untyped).
+    #: Which service this stands in for: ``fix`` names the dead-grant
+    #: refusal's code (``X-Error-Code: authorization_lapsed``); ``main``
+    #: as the service did before it (the same 502, untyped). Either way
+    #: every call for a lapsed store is refused 502.
     server: str = field(
         default_factory=lambda: os.environ.get('FAKE_ADS_SERVER', 'fix')
     )
@@ -119,9 +118,6 @@ class FakeAdsStores:
                 self.send_response(status)
                 self.send_header('Content-Type', 'application/json')
                 self.send_header('Content-Length', str(len(raw)))
-                key = self._key()
-                if key is not None and state.server == 'fix':
-                    self.send_header('X-Stores-State', fake.stamp(key))
                 for name, value in (headers or {}).items():
                     self.send_header(name, value)
                 self.end_headers()
@@ -149,7 +145,10 @@ class FakeAdsStores:
                 lapsed = bool(state.life.get(local_id, {}).get('lapsed'))
                 name = state.stores[key][local_id]
                 status, body, headers = 200, {}, {}
-                if lapsed and (live or state.server == 'main'):
+                if lapsed:
+                    # A store the service already found lapsed (its
+                    # grant check) is refused the same typed way as the
+                    # call that finds it: the client flips at once.
                     status = 502
                     body = {
                         'detail': (
@@ -179,8 +178,6 @@ class FakeAdsStores:
                     }
                 else:
                     body = {'rows': [{'campaign': 'widget-006', 'cost': 12.5}]}
-                    if lapsed:
-                        headers['X-Store-Lapsed'] = 'revoked'
                 with state.lock:
                     state.api_calls.append((method, path, local_id, status))
                 return self._send(status, body, headers)
@@ -523,16 +520,6 @@ class FakeAdsStores:
             self.unbind(command['local_id'])
         elif action == 'reauthorize':
             self.reauthorize(command['local_id'])
-
-    def stamp(self, key: str) -> str:
-        """The digest of *key*'s stores, as ``X-Stores-State`` carries it."""
-        with self.state.lock:
-            parts = sorted(
-                f'{lid}|{(key, lid) in self.state.authorized}|'
-                f'{bool(self.state.life.get(lid, {}).get("lapsed"))}'
-                for lid in self.state.stores.get(key, {})
-            )
-        return hashlib.sha256('\n'.join(parts).encode()).hexdigest()[:16]
 
     def lapse(self, local_id: str) -> None:
         """The service records that Amazon refused the store's grant."""
