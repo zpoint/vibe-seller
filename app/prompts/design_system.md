@@ -163,8 +163,12 @@ Put each fact where the next task will look for it:
   knowledge context names it) — where that file describes a
   marketplace, site or tool wrongly or leaves something out. Shipped
   files are read-only and replaced on upgrade, so the correction lives
-  there: what the shipped file says and what you saw instead. When the
-  shipped file is fixed, the correction is no longer owed and goes.
+  there: what the shipped file says and what you saw instead. "What
+  the shipped file says" is its own wording, still in front of every
+  reader — never an old value from a note; where the shipped file says
+  nothing on the point, the correction states only the current fact.
+  When the shipped file is fixed, the correction is no longer owed and
+  goes.
 - A skill that is not read-only is the user's: fix it with
   `vibe_seller_edit_skill`, and when you change a script, run it to
   show it works.
