@@ -122,3 +122,21 @@ def test_the_knowledge_file_stating_a_passage_does_not_make_it_a_rule():
     assert 'a platform fact misfiled into it is still a fact' in (
         CATALOG_TIDY_PROMPT_L3
     )
+
+
+@pytest.mark.parametrize(
+    'prompt', [CATALOG_TIDY_PROMPT_L2, CATALOG_TIDY_PROMPT_L3]
+)
+def test_an_old_value_leaves_every_file_a_correction_included(prompt):
+    """A global tidy promoted a store's payout path into a correction
+    file and kept "the old <path> page no longer exists", reading the
+    correction format ("what the shipped file says and what you saw
+    instead") as license for history the shipped file never stated."""
+    assert 'from every file you write, a correction file included' in prompt
+
+
+def test_a_correction_quotes_only_the_shipped_wording():
+    assert 'never an old value from a note' in DESIGN_SYSTEM_PROMPT
+    assert 'the correction states only the current fact' in (
+        DESIGN_SYSTEM_PROMPT
+    )
