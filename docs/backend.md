@@ -751,8 +751,11 @@ long-sleep deny threshold, and is rendered into the wait-rule text.
   the SDK interrupt (background tasks survive it) and parks the session
   through the same open-work branch a self-ended turn takes, so the
   heartbeat, the completion notice, the park bound and stop/cancel all
-  apply unchanged; a loop that resumes after that kills the session.
-  With nothing pending, the first firing kills, as ever.
+  apply unchanged. A loop that resumes after a wake is parked again,
+  never killed, while the work is pending: each burst costs one loop
+  window of calls, and the whole wait still ends at
+  `VIBE_PARKED_WORK_MAX_S` or the user's stop. With nothing pending,
+  the first firing kills, as ever.
 - **Invariant** — the cadence must stay under every silence bound that
   could reap a parked session: the CLI stream-idle watchdog
   (`CLAUDE_STREAM_IDLE_TIMEOUT_MS`, 420s), `VIBE_TURN_HARD_IDLE_S`
