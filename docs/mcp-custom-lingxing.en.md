@@ -1,6 +1,6 @@
 ---
 title: "Add the LingXing ERP (领星) MCP server"
-description: Add LingXing ERP — turn on MCP in LingXing and copy its config, paste it into Vibe Seller as a custom MCP server, and look up LingXing inventory, listings, sales and profit in a task; data scope, query rate and key problems.
+description: Add LingXing ERP — turn on MCP in LingXing and copy its config, paste it into Vibe Seller as a custom MCP server, and look up LingXing inventory, listings, sales and profit in a task; data scope, write access and key problems.
 ---
 
 # Add LingXing ERP (领星)
@@ -10,60 +10,64 @@ look up the data in your LingXing account directly — inventory,
 listings, sales and profit, for example.
 
 !!! warning "Needs a paid LingXing account"
-    LingXing's MCP is available to paid accounts only. A LingXing super
-    admin first turns MCP on under Settings → Business Configuration →
-    Open API → MCP (设置 → 业务配置 → 开放接口 → MCP).
+    A free LingXing account does not show the Open Interface menu. Ask
+    LingXing to enable it first.
 
-## Step 1: Copy the MCP config from LingXing
+## Step 1: Turn on MCP in LingXing
 
-In LingXing ERP open **AI Assistant** (AI 助手), click **MCP**, then
-**Copy JSON** (复制 JSON). What you copy looks like:
+As the LingXing super admin, open **Settings → Business Configuration →
+Basic → Open Interface** (设置 → 业务配置 → 基础 → 开放接口). The first visit
+asks for a notification email; enter it and continue. On the **MCP**
+row click **Edit**, choose **On** and save.
 
-```json
-{
-  "mcpServers": {
-    "LingXing-MCP": {
-      "type": "streamableHttp",
-      "url": "https://openmcp.lingxing.com/mcp-servers/lingxing-mcp",
-      "headers": { "X-Mcp-Key": "<your LingXing MCP key>" }
-    }
-  }
-}
-```
+![The MCP switch on LingXing's Open Interface page](images/lingxing_mcp_switch_en.png)
 
-If you clicked **Copy key** (复制密钥) instead, put that key in place of
-`<your LingXing MCP key>` above and use the whole block.
+## Step 2: Copy the JSON config from LingXing
 
-## Step 2: Paste it into Vibe Seller
+Open **AI Assistant** (top right), click **MCP**, scroll to the bottom,
+expand **Advanced: JSON configuration** and click **Copy JSON**.
 
-Same as for [Xiyou Insight](mcp-custom-xiyou.md): in **Settings → Integrations**, click **Add
-MCP** on the **Custom MCP servers** card, paste the config, name it
+![The JSON config in LingXing's AI Assistant](images/lingxing_mcp_json_en.png)
+
+## Step 3: Paste it into Vibe Seller
+
+In **Settings → Integrations**, click **Add MCP** on the **Custom MCP
+servers** card, paste what you copied as it is (no edits needed), name it
 "LingXing" and click **Save**.
 
-The saved server lists only a few tools — help, search, action and the
-like. That is expected: LingXing keeps its thousand-plus business tools
-behind these entry points, and a task looks up the tool it needs before
-calling it.
+![Pasting the LingXing config into Vibe Seller](images/custom_mcp_lingxing_paste_en.png)
+
+After saving, click **Test**, then **Show tools**: you see 4 tools, such
+as help, search and action. That is expected: LingXing keeps its
+thousand-plus business tools behind these entry points, and a task looks
+up the tool it needs before calling it.
+
+![LingXing MCP connected](images/custom_mcp_lingxing_connected_en.png)
 
 !!! warning "A successful save does not mean the key is right"
     LingXing does not check the key when you save, so a wrong key still
     shows as connected. After saving, run a small task first — it is set
     up once that task gets data back.
 
-## Step 3: Use it in a task
+## Step 4: Use it in a task
 
-> Use LingXing to find the 5 best-selling ASINs in the US over the last
-> 7 days, with units sold, sales and FBA available stock.
+> Use LingXing to show which marketplaces sold anything in the last 7
+> days, with units and sales, and the FBA available stock of the 5
+> best sellers. Read only; change nothing.
 
 ## LingXing notes
 
-- A task sees the same data as the LingXing account the key was copied
-  from sees in the ERP. To limit a task to some stores, copy the key
-  from a LingXing account that only has access to those stores.
-- LingXing limits how often it can be queried (once per second), so
-  pulling a lot of data takes a while.
-- If the key leaks, generate a new one under AI Assistant → Manage MCP
-  (AI 助手 → 管理 MCP) in LingXing, then swap it in as in
+!!! warning "Tasks can also change data in LingXing"
+    LingXing's MCP can create and update data as well as read it, with
+    the permissions of the account the key was copied from. If the AI
+    should only read, create an account without write permission under
+    Role Management (角色管理) and copy the key from it. LingXing's MCP
+    page also offers **Enable approval**.
+
+- That account also decides which stores a task can see.
+- Pulling a lot of data takes a while.
+- If the key leaks, click **Reset** on the **Access key** row under
+  AI Assistant → MCP in LingXing, then swap it in as in
   [Changing the token](mcp-custom.md#change-token).
 
 ## FAQ
@@ -72,5 +76,5 @@ calling it.
 {: #lingxing-key-invalid }
 
 The LingXing key is mistyped, or a new one was generated in LingXing.
-Copy the key again under AI Assistant → Manage MCP in LingXing and swap
+Copy the key again under AI Assistant → MCP in LingXing and swap
 it in as in [Changing the token](mcp-custom.md#change-token).
