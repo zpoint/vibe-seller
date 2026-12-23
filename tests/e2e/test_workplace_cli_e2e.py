@@ -231,14 +231,17 @@ def _set_enabled(enabled: set[str]) -> None:
             skills.uninstall(integ, HOME)
 
 
+# "Skills" means two things to the agent: Claude Code's Skill tool
+# listing and Vibe Seller's own skill-listing tool. The umbrella skills
+# this test checks are the ones the Skill tool lists, so the ask names it.
 _PROMPT = (
     'Check which of these commands exist on your PATH: wecom-cli, '
     'lark-cli, dws. Use the Bash tool: run `command -v <name>` for each, '
     'and for each one that exists run `<name> --version`; a command that '
     'is missing, or whose --version fails, counts as MISSING. Do not install '
     'anything and do not run any other subcommand. Also list the names of '
-    'the skills available to you that are exactly "wecom", "feishu" or '
-    '"dingtalk". Then call vibe_seller_set_task_result with ONLY a JSON '
+    'the skills your Skill tool offers that are exactly "wecom", "feishu" '
+    'or "dingtalk". Then call vibe_seller_set_task_result with ONLY a JSON '
     'object like {"wecom-cli": "<first line of --version or MISSING>", '
     '"lark-cli": "...", "dws": "...", "skills": ["..."]}.'
 )
