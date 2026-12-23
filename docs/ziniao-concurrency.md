@@ -133,6 +133,37 @@ Findings:
 retryable *per-store* flake; our code responded by nuking the whole
 machine's browsers, converting a one-store retry into an all-store outage.
 
+## A window `stopBrowser` left open
+
+`stopBrowser` is a request, not a guarantee. A client that hit an
+internal error answers it and leaves the store's window (its Chrome
+kernel) running; every later `startBrowser` for that store finds the old
+window, fails to bring it to the front, and answers `statusCode -10000`
+with an empty `err`. Retrying `startBrowser` cannot help.
+
+So closing a store means its window is gone
+(`app/browser/ziniao_store_window.py`):
+
+- The window is recognised by its own profile directory — the
+  `--user-data-dir` (`…/chrome_<id>_u_<storeId>`) of the kernel serving
+  the store's `debuggingPort`, learned at each successful start and
+  remembered per store in `data/ziniao_store_windows.json` (so a start
+  after a server restart still knows it). Matched as a whole path: never
+  the shared client, never another store.
+- `stop()` sends `stopBrowser`, waits up to 10 s for that window's
+  processes to exit, then terminates (and if need be kills) exactly
+  those processes and clears their `Singleton*` files. The log says
+  which: closed (confirmed), force-closed, or could not be closed.
+- A failed `startBrowser` does the same before its one retry. If the
+  window cannot be closed (e.g. it runs with rights this user lacks),
+  the start ends with `BROWSER_START_FAILED` telling the user to close
+  that store's Ziniao window by hand, without a pointless retry.
+- Every request carries a fresh `requestId` (Ziniao asks for a globally
+  unique one), retries included.
+
+Process listing and closing run off the event loop, via `psutil` on
+macOS / Windows / Linux and PowerShell + `taskkill` from WSL.
+
 ## The fix
 
 Implemented in `app/browser/ziniao.py` + `app/browser/ziniao_utils.py`:

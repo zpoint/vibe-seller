@@ -569,7 +569,9 @@ thousand-tab windows. Two mechanisms bound this
   upload awaiting approval, stays where the task left it.
 - **Ziniao envs really stop now**: `ZiniaoBackend.stop()` sends the
   per-store `stopBrowser` captured at start (previously it only tore
-  down the mux proxy and the Chromium env lived forever).
+  down the mux proxy and the Chromium env lived forever), then confirms
+  the store's own window is gone — see
+  [ziniao-concurrency.md § A window `stopBrowser` left open](ziniao-concurrency.md#a-window-stopbrowser-left-open).
 - **Relaunch circuit breaker** (`VIBE_BROWSER_RELAUNCH_MAX`, default 3,
   per `VIBE_BROWSER_RELAUNCH_WINDOW_S`, default 600s; 0 disables): the
   counterpart to `stop_session` above. `start_session` relaunches a
