@@ -104,6 +104,21 @@ def banner(page: Page):
     return page.get_by_role('button', name='Submit Answers')
 
 
+def option_label(asked: dict, choice: str) -> str:
+    """The label of the asked option that names *choice*.
+
+    A real model words its options itself ("Express", "Select Express"
+    — the page's button text), so the chip to click is read off the
+    server, like the question text: the one option whose label holds
+    *choice* as a word.
+    """
+    labels = [o['label'] for o in asked['questions'][0]['options']]
+    word = re.compile(rf'\b{re.escape(choice)}\b', re.IGNORECASE)
+    hits = [label for label in labels if word.search(label)]
+    assert len(hits) == 1, (choice, labels)
+    return hits[0]
+
+
 def run_park_flow(
     *,
     page: Page,
@@ -143,6 +158,7 @@ def run_park_flow(
         # A real model words the question itself: read it off the server.
         asked = pending(api, base_url, a)
         question_text = asked['questions'][0]['question']
+        chip_label = option_label(asked, answer_label)
         ev.mark('question_pending', task='A', question=question_text)
         ev.write_json('question-asked.json', asked)
         expect(banner(page)).to_be_visible(timeout=20000)
@@ -245,11 +261,11 @@ def run_park_flow(
         card = page.locator(
             'div', has=banner(page), has_text=question_text
         ).last
-        card.get_by_role('button', name=answer_label, exact=True).click()
+        card.get_by_role('button', name=chip_label, exact=True).click()
         expect(banner(page)).to_be_enabled(timeout=5000)
         banner(page).click()
         expect(banner(page)).to_have_count(0, timeout=20000)
-        ev.mark('answered', task='A', label=answer_label)
+        ev.mark('answered', task='A', label=chip_label)
         time.sleep(1)
         ev.shot(page, '06-a-resumed-running')
 
