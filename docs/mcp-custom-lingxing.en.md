@@ -17,8 +17,9 @@ listings, sales and profit, for example.
 
 As the LingXing super admin, open **Settings → Business Configuration →
 Basic → Open Interface** (设置 → 业务配置 → 基础 → 开放接口). The first visit
-asks for a notification email; enter it and continue. On the **MCP**
-row click **Edit**, choose **On** and save.
+asks for a notification email; enter it and click **Enter the open
+interface backend**. On the **MCP** row click **Edit**, choose **On**
+and save.
 
 ![The MCP switch on LingXing's Open Interface page](images/lingxing_mcp_switch_en.png)
 
