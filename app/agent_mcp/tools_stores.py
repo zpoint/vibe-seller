@@ -218,9 +218,17 @@ _BROWSER_ACTIONS = (
 
 @tool(
     'browser',
-    "Start a browser session: a store's main browser "
-    "(start_store), a store's login-less aux browser "
-    '(start_aux), or the store-less web browser (start_web). These '
+    "Open a store's browser, or check it is ready and logged in: use "
+    "it when the user asks to open a store's browser or whether its "
+    'login is fine (a task opens its own store browser by itself, so '
+    'none is needed before create_task). start_store opens '
+    "the store's own logged-in browser; a problem a person must fix "
+    '(an expired login, a client that will not start) comes back as an '
+    'error naming it — relay that to the user. start_aux opens the '
+    "store's login-less aux browser, and start_web the store-less web "
+    'browser for public pages. Opening a browser is all this tool '
+    'does: reading pages, reports, ads and other store work go to a '
+    'task (create_task), whose agent works in this browser. These '
     'are the SAME routes the store wrappers call lazily — a start '
     'REUSES a healthy running session and never kills a running '
     "task's browser (a full relaunch only happens when the session's "

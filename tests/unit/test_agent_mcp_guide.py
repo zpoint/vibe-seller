@@ -133,6 +133,29 @@ def test_served_instructions_stay_within_the_design_budget():
     assert 'guide' in INSTRUCTIONS[:512]
 
 
+def test_instructions_head_states_the_task_route_and_the_browser_tool():
+    """The head says who does the store work and which tool opens a
+    store's browser — stated positively. "You do not drive the
+    browser" was read by a client as "there is no browser tool", and
+    it created tasks when its user asked to open a store's browser."""
+    head = INSTRUCTIONS[:512]
+    assert 'create_task' in head
+    assert "To open a store's browser" in head
+    assert 'call browser' in head
+    assert 'do not drive the browser' not in INSTRUCTIONS
+
+
+def test_browser_description_leads_with_its_use():
+    """The first sentence of ``browser`` says what it is for and when
+    to call it, before any mechanics."""
+    by_name = {d['name']: d for d in tool_definitions()}
+    description = by_name['browser']['description']
+    first = re.split(r'\.\s', description, maxsplit=1)[0]
+    assert first.startswith("Open a store's browser")
+    assert 'logged in' in first
+    assert 'use it when the user asks' in first
+
+
 def test_every_guide_topic_named_by_an_error_is_served():
     """A ``ToolError(guide=...)`` names a playbook topic — the error
     contract's pointer into this tree. A name the ``guide`` tool does

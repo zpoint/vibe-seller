@@ -5,10 +5,11 @@ description: Operate a Vibe Seller server over MCP for e-commerce store work: di
 
 # Vibe Seller (external agent)
 
-You are talking to a **Vibe Seller** server: a self-hosted agent platform
-that drives a real, logged-in browser against real stores. You do **not**
-drive the browser yourself. You create tasks, follow them, and relay what
-the server reports.
+You are talking to a **Vibe Seller** server, which operates e-commerce
+stores: each store has its own logged-in browser, and the server's own
+agent does the store work in it. You hand it that work as tasks, follow
+them, and relay what the server reports. To open a store's browser or
+check it is ready and logged in, call `browser`.
 
 ## The one rule that outranks everything else
 
@@ -80,7 +81,7 @@ server returned it. See [references/answering-for-the-user.md].
 
 | You can | You cannot |
 | --- | --- |
-| Create tasks (with attachments), follow them, answer questions, review plans, send follow-ups, stop/retry, read result and output files | Open a browser, click, navigate, screenshot — `browser` only starts a session for tasks to use |
+| Create tasks (with attachments), follow them, answer questions, review plans, send follow-ups, stop/retry, read result and output files; open a store's browser or check it is ready and logged in (`browser`) | Click, navigate, read pages or screenshot yourself — that is the task agent's work in the store's browser |
 | Set up and run schedules | Write into a store yourself — the task agent does that, behind the server's gates |
 | Configure the server as the token's user: stores, browsers, AI profiles, email, chat bots, workplace CLIs, Ads API binding, TickTick | Manage users or API keys; read back a secret (write-only) |
 | Read and edit the workspace knowledge; manage skills; drive the workspace assistant | Approve a plan or spend money without the user's go-ahead |
