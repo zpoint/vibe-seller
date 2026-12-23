@@ -502,8 +502,13 @@ email accounts, chat bots, TickTick. Every call runs the
 same REST route the web UI calls, so:
 
 - **Role checks are the UI's.** Admin-only routes (settings update,
-  vision key) answer 403 for a member's token, exactly as
-  they do in the browser.
+  vision key, and every `integration` / `ads_api` action but `status`)
+  answer `forbidden` for a member's token, exactly as they
+  do in the browser. The tools call the route handlers directly, which
+  skips FastAPI's dependencies, so `call_route` runs the check of the
+  route's own caller dependency (`Depends(require_admin)`; the table is
+  `app.auth.CALLER_DEPENDENCIES`) before the route — an admin route a
+  tool starts calling is gated without anything added to the tool.
 - **Secrets are write-only.** Passwords, API keys (including profile env
   keys such as `ANTHROPIC_AUTH_TOKEN`), webhook URLs, signing secrets and
   the kie.ai key are accepted on create/update and **never returned** —

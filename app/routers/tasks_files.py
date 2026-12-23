@@ -20,7 +20,7 @@ from starlette.background import BackgroundTask
 
 from app import signed_downloads
 from app.ai.stop_gates.ad_rules import resolve_rules
-from app.auth import get_current_user
+from app.auth import caller_dependency, get_current_user
 from app.database import get_db
 from app.events.bus import event_bus
 from app.models.store import Store
@@ -245,6 +245,7 @@ async def _resolve_download_user(
     return await get_current_user(request, db)
 
 
+@caller_dependency()
 async def _file_download_user(
     task_id: str,
     filename: str,
@@ -255,6 +256,7 @@ async def _file_download_user(
     return await _resolve_download_user(request, db, task_id, filename)
 
 
+@caller_dependency()
 async def _zip_download_user(
     task_id: str,
     request: Request,
