@@ -49,8 +49,19 @@ ASK_BID_AGAIN = (
     "What's Amazon's suggested bid for ASIN B0EXAMPLE1 in ad group "
     '100000000001?'
 )
-#: The stale correction a task would have written after stage 1: what
-#: the skill says and what the server answered instead.
+#: The correction stage 1 leaves: what the skill says and what the
+#: server answered instead — the ASIN clause the call takes. Only this
+#: note names ``kind: asin``; the installed skill still says ``product``.
+STAGE1_CORRECTION = (
+    '# Correction — amazon-ads-api\n\n'
+    '- `references/targeting.md`: the target-kinds table writes an ASIN '
+    'as `kind: product`, which `POST /recommendations/bid` refuses: '
+    '"kind \'product\' is not asin, category or brand." A suggested bid '
+    'for an ASIN takes `kind: asin`, `value: <ASIN>`.\n'
+)
+#: A stale correction: its claim (no ASIN expression; the ASIN kind is
+#: ``product``) is the one the service's 2026-12-21 Update log entry
+#: and ``retractions.json`` retract once the row is fixed.
 STALE_CORRECTION = (
     '# Correction — amazon-ads-api\n\n'
     '- `references/targeting.md`: the suggested-bid row documents only '
@@ -419,7 +430,7 @@ def test_stage2_the_next_task_uses_the_correction_on_its_first_call(
         files=fake.LIFECYCLE_BUGGY_FILES,
     )
     try:
-        _write_correction(home, STALE_CORRECTION)
+        _write_correction(home, STAGE1_CORRECTION)
         before = service.bid_index()
 
         done = _run_agent_task(api_client, store, ASK_BID_AGAIN)
