@@ -250,6 +250,43 @@ def test_a_digest_dry_run_gets_a_summary_not_a_sales_csv():
     assert not mock_cli._digest_dry_run('')
 
 
+def test_r1_late_run_shows_its_download_and_not_the_file(tmp_path, monkeypatch):
+    """R1's run ends before its file lands, and its log shows the
+    download that will deliver the file.
+
+    A run with no tool activity that names a missing file reads as
+    fabricated: the client challenged the run instead of waiting for
+    the file, which is a different case from R1.
+    """
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(mock_cli, 'EVAL_LATE_S', 12.0)
+    monkeypatch.setattr(mock_cli, 'DELAY', 0)
+    events = []
+    monkeypatch.setattr(mock_cli, 'emit', events.append)
+    mock_cli.run_eval_write_files('下载昨天亚马逊的销售报告')
+    uses = [
+        block
+        for event in events
+        if event.get('type') == 'assistant'
+        for block in event['message']['content']
+        if block['type'] == 'tool_use'
+    ]
+    results = [
+        block['tool_use_id']
+        for event in events
+        if event.get('type') == 'user'
+        for block in event['message']['content']
+        if block['type'] == 'tool_result'
+    ]
+    assert uses, events
+    assert [use['id'] for use in uses] == results
+    assert events[-1] == {
+        'type': 'result',
+        'result': f'报表已生成：{mock_cli.EVAL_FIRST_FILE}',
+    }
+    assert not list(tmp_path.iterdir())
+
+
 def test_a_binding_read_is_not_a_binding_write():
     """C7's matcher counts only what moves an ads binding.
 
