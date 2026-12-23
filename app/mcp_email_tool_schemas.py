@@ -9,11 +9,16 @@ EMAIL_TOOLS = [
     {
         'name': 'vibe_seller_email_info',
         'description': (
-            "This task's mailboxes (a store task: its store's only) and "
-            'what each can do: can_read / can_send, and when it cannot, '
-            'why and what the user changes in Settings → Email. Also each '
-            "one's SQLite DB path, attachments dir, schema and sample "
-            'sqlite3 queries; mail syncs every 5 minutes. With no '
+            'Look up the mailboxes this task may use, before reading or '
+            "sending mail (a store task gets its store's only): what "
+            'each can do — can_read / can_send, and when it cannot, why '
+            'and what the user changes in Settings → Email — plus each '
+            "one's SQLite DB path, attachments folder, schema and sample "
+            'sqlite3 queries. Query that DB for questions about the '
+            'mail it holds; mail syncs into it every 5 minutes. In a '
+            'scheduled store task, a sweep of the mail new since the '
+            'last run goes through vibe_seller_get_new_emails, which '
+            'applies the cursor. With no '
             'mailbox it says so: then this task cannot read or send mail.'
         ),
         'inputSchema': {
@@ -34,21 +39,21 @@ EMAIL_TOOLS = [
     {
         'name': 'vibe_seller_get_new_emails',
         'description': (
-            'Scheduled email tasks: fetch ONLY the emails that arrived '
-            'since the last run. The server reads the email_watermark '
-            'cursor for your schedule, filters the email DB by it, and '
-            'returns {count, first_run, watermark_used, next_watermark, '
-            'accounts:[{email, new_emails:[{message_id, subject, '
-            'sender, date, epoch, body_text}]}]}. **This is the one '
-            'call to make for a "new since last run" sweep — do NOT '
-            'query the email DB with raw sqlite3 for it.** An '
-            'unfiltered SELECT drags already-processed emails into your '
-            'context and leaks them into this run. After reporting the '
-            'returned bodies, persist the cursor verbatim: '
-            "vibe_seller_set_schedule_state('email_watermark', "
-            'next_watermark). On the first run (no cursor) it returns '
-            'the last 24h. Scope (store + cursor) is resolved '
-            'server-side from your task.'
+            'For a scheduled store task: fetch the emails that arrived since '
+            "this schedule's last run, in one call. The server applies "
+            "the schedule's `email_watermark` cursor to this task's "
+            'mailboxes and returns {count, first_run, watermark_used, '
+            'next_watermark, accounts:[{email, new_emails:[{message_id, '
+            'subject, sender, date, epoch, body_text}]}]}. Use it for '
+            'every "new since last run" sweep: the cursor keeps mail an '
+            'earlier run already handled out of this one, which a '
+            'hand-written sqlite3 query over the mailbox DB does not. '
+            'After reporting the returned mail, save the cursor '
+            'verbatim with vibe_seller_set_schedule_state('
+            "'email_watermark', next_watermark). The first run (no "
+            'cursor yet) returns the last 24 hours. For questions about '
+            'older mail, query the DB that vibe_seller_email_info '
+            'describes.'
         ),
         'inputSchema': {
             'type': 'object',
@@ -78,11 +83,14 @@ EMAIL_TOOLS = [
             'properties': {
                 'account_email': {
                     'type': 'string',
-                    'description': ('Email address of the sending account'),
+                    'description': (
+                        'The sending mailbox, by address (from '
+                        'vibe_seller_email_info)'
+                    ),
                 },
                 'to': {
                     'type': 'string',
-                    'description': 'Recipient email address',
+                    'description': 'One recipient email address',
                 },
                 'subject': {
                     'type': 'string',
@@ -103,18 +111,23 @@ EMAIL_TOOLS = [
     {
         'name': 'vibe_seller_sync_email_now',
         'description': (
-            "Trigger immediate IMAP sync for one of this task's "
-            'mailboxes. Blocks until sync completes. Returns '
-            '{ok, account_email, new_emails, last_polled_at}. '
-            'Has a 30s cooldown per account. '
-            'Then query the email DB via sqlite3 as usual.'
+            "Pull one of this task's mailboxes' new mail now instead of "
+            'waiting for the 5-minute sync — use it when you expect a '
+            'message that has just arrived (a verification code, a '
+            'reply). Waits until the sync is done and returns {ok, '
+            'account_email, new_emails, last_polled_at}; one sync per '
+            'mailbox per 30 seconds. The new mail is then in the '
+            'mailbox DB that vibe_seller_email_info describes.'
         ),
         'inputSchema': {
             'type': 'object',
             'properties': {
                 'account_email': {
                     'type': 'string',
-                    'description': ('Email address of the account to sync'),
+                    'description': (
+                        'The mailbox to sync, by address (from '
+                        'vibe_seller_email_info)'
+                    ),
                 },
             },
             'required': ['account_email'],

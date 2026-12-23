@@ -20,6 +20,7 @@ Covers:
 - auth required (anonymous request gets 401)
 """
 
+from datetime import UTC, datetime
 import sqlite3
 
 from httpx import ASGITransport, AsyncClient
@@ -34,6 +35,8 @@ from app.main import app
 from app.mcp_tool_schemas import TOOLS
 from app.models.base import Base
 from app.models.chat_bot import ChatBot
+from app.models.task import Task
+from app.models.user import User
 from app.notifiers import wecom
 from app.notifiers.base import PLATFORMS, detect_platform, ensure_keyword
 
@@ -1273,6 +1276,98 @@ class TestChatBotSendFile:
             json={'path': '/tmp/x.pdf'},
         )
         assert r.status_code == 404
+
+    async def _seed_task(self, session_maker, task_id: str) -> None:
+        async with session_maker() as db:
+            admin = (await db.execute(select(User.id).limit(1))).scalar_one()
+            now = datetime.now(UTC).isoformat()
+            db.add(
+                Task(
+                    id=task_id,
+                    title='send a report',
+                    created_by=admin,
+                    status='running',
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            await db.commit()
+
+    async def test_send_file_takes_a_task_relative_path(
+        self, admin_client, monkeypatch, tmp_path, override_async_session
+    ):
+        """The in-task tool sends its task id: a relative path names a
+        file in that task's workspace, like the result's ``files``."""
+        calls = []
+
+        async def _fake_send_file(url, path):
+            calls.append(path)
+            return True, ''
+
+        monkeypatch.setattr(
+            'app.routers.chat_bots.send_file_webhook', _fake_send_file
+        )
+        monkeypatch.setattr('app.routers.chat_bots.VIBE_SELLER_DIR', tmp_path)
+        report = tmp_path / 'tasks' / 'task-rel-1' / 'reports' / 'r.xlsx'
+        report.parent.mkdir(parents=True)
+        report.write_bytes(b'xlsx')
+        await self._seed_task(override_async_session, 'task-rel-1')
+        created = await self._make_bot(admin_client)
+
+        r = await admin_client.post(
+            f'/api/chat-bots/{created["id"]}/send-file',
+            json={'path': 'reports/r.xlsx', 'task_id': 'task-rel-1'},
+        )
+
+        assert r.status_code == 200, r.text
+        assert calls == [str(report.resolve())]
+
+    @pytest.mark.parametrize(
+        ('rel', 'why'),
+        [
+            ('../other/secret.txt', 'outside your task workspace'),
+            ('.mcp.json', 'hidden or system file'),
+            ('missing.pdf', 'no such file'),
+        ],
+    )
+    async def test_send_file_task_path_stays_in_the_workspace(
+        self,
+        admin_client,
+        tmp_path,
+        monkeypatch,
+        override_async_session,
+        rel,
+        why,
+    ):
+        monkeypatch.setattr('app.routers.chat_bots.VIBE_SELLER_DIR', tmp_path)
+        root = tmp_path / 'tasks' / 'task-rel-2'
+        root.mkdir(parents=True)
+        (root / '.mcp.json').write_text('{}', encoding='utf-8')
+        (tmp_path / 'tasks' / 'other').mkdir()
+        (tmp_path / 'tasks' / 'other' / 'secret.txt').write_text(
+            'x', encoding='utf-8'
+        )
+        await self._seed_task(override_async_session, 'task-rel-2')
+        created = await self._make_bot(admin_client)
+
+        r = await admin_client.post(
+            f'/api/chat-bots/{created["id"]}/send-file',
+            json={'path': rel, 'task_id': 'task-rel-2'},
+        )
+
+        assert r.status_code == 400, r.text
+        assert why in r.json()['detail']
+
+    async def test_send_file_relative_path_without_task_is_refused(
+        self, admin_client
+    ):
+        created = await self._make_bot(admin_client)
+        r = await admin_client.post(
+            f'/api/chat-bots/{created["id"]}/send-file',
+            json={'path': 'reports/r.xlsx'},
+        )
+        assert r.status_code == 400
+        assert 'absolute' in r.json()['detail']
 
     async def test_send_file_failure_surfaces_error(
         self, admin_client, monkeypatch

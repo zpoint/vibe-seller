@@ -16,6 +16,7 @@ stored bot can never disagree with its own URL and a secret can never
 be posted to a host the user did not choose.
 """
 
+import asyncio
 from datetime import UTC, datetime
 import logging
 import os
@@ -27,9 +28,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import telemetry
 from app.auth import get_current_user
-from app.config import DOWNLOADS_DIR
+from app.config import DOWNLOADS_DIR, VIBE_SELLER_DIR
 from app.database import get_db
 from app.models.chat_bot import ChatBot
+from app.models.task import Task
 from app.models.user import User
 from app.notifiers import base
 from app.notifiers.base import PLATFORMS, Platform
@@ -45,6 +47,7 @@ from app.schemas.chat_bot import (
 )
 from app.telemetry_events import TelemetryEvent
 from app.telemetry_via import current_via
+from app.turn_files import resolve_task_file
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +96,26 @@ def _resolve_safe_file(raw_path: str) -> Path:
         status_code=400,
         detail='File path is outside the allowed directories',
     )
+
+
+async def _task_file(db: AsyncSession, task_id: str, raw: str) -> Path:
+    """The file *raw* names in task *task_id*'s workspace, or a 400."""
+    if await db.get(Task, task_id) is None:
+        raise HTTPException(status_code=404, detail='Task not found')
+    root = await asyncio.to_thread(
+        lambda: (VIBE_SELLER_DIR / 'tasks' / task_id).resolve()
+    )
+    target, reason = await asyncio.to_thread(resolve_task_file, raw, root)
+    if target is None:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f'{raw!r} cannot be sent: {reason}. Give a file in your '
+                'task workspace (relative path) or an absolute path '
+                'under the store downloads folder.'
+            ),
+        )
+    return target
 
 
 def _platform_or_400(url: str) -> Platform:
@@ -512,6 +535,11 @@ async def send_chat_file(
     allowed roots). Only WeCom group bots can carry files — the other
     platforms have no file endpoint, so the request is refused BEFORE
     the path is even looked at.
+
+    With ``task_id`` (the in-task MCP tool sends its own) a relative
+    path names a file in that task's workspace, resolved by the same
+    rule as the result's ``files`` (``app.turn_files``): inside the
+    workspace after symlinks, never a hidden or system file.
     """
     bot = await db.get(ChatBot, bot_id)
     if not bot:
@@ -532,7 +560,10 @@ async def send_chat_file(
     raw = (data.path or '').strip()
     if not raw:
         raise HTTPException(status_code=400, detail='path cannot be blank')
-    safe_path = _resolve_safe_file(raw)
+    if data.task_id and not os.path.isabs(os.path.expanduser(raw)):
+        safe_path = await _task_file(db, data.task_id, raw)
+    else:
+        safe_path = _resolve_safe_file(raw)
 
     ok, err = await send_file_webhook(bot.webhook_url, str(safe_path))
     _send_telemetry(bot, 'file', ok)

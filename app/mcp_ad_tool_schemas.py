@@ -44,26 +44,25 @@ AD_TOOLS = [
         'name': 'vibe_seller_declare_ad_task',
         **_ALWAYS_LOADED,
         'description': (
-            'Advertising work only. BEFORE opening a browser or reading '
-            'any ad data, declare what this phase of the task is for. '
-            'The declaration decides how much coverage the result check '
-            'asks of you, and whose judgement the store rules are applied '
-            'to — so a '
-            'narrow request stays narrow instead of being expanded into '
-            'a whole-store audit, and a change the user named stays one '
-            'row. Declaring is required: ad data with no '
-            'declaration is refused at submit.\n\n'
-            'Declare ONCE per user turn, before browsing. Within that '
-            'turn you may call it again for three reasons only: to '
-            'NARROW (same kind, same combos, plus a `campaigns` list you '
+            'Record what this phase of advertising work is for — its '
+            '`kind` and `scope` — before you open a browser or read ad '
+            'data. The result check holds the phase to this '
+            'declaration, so it decides what the result owes: an audit '
+            'owes coverage of its marketplaces, while a narrow request '
+            'stays narrow and a change the user named stays one row. Ad '
+            'data with no declaration is refused at submit.\n\n'
+            'Declare once per user turn, before browsing. Within that '
+            'turn a second call is for three things: to narrow (same '
+            'kind, same combos, plus a `campaigns` list you '
             'could only learn by enumerating the account); to correct '
             'kind="investigate" to kind="audit" when the work turned out '
             'to produce decisions (same combos or fewer, same campaigns '
             'or fewer); or to declare kind="execute" again (same scope or '
             'narrower) to re-freeze the approval from CHANGES.tsv, which '
-            'works only until the first change is logged. You cannot add '
-            'a marketplace, widen the campaign list, or move to a kind '
-            'that owes LESS than the one you declared. '
+            'works only until the first change is logged. A later call '
+            'keeps the declared marketplaces and campaign list or a '
+            'subset of them, and a kind that owes at least as much as '
+            'the one declared. '
             'If the user later sends another message that changes what '
             'you are doing (e.g. "now audit the ads for the listing you '
             'just created"), declare again for that new phase — the '
@@ -85,11 +84,11 @@ AD_TOOLS = [
                         'audit = judge existing ads and recommend changes '
                         '(the only kind that owes marketplace '
                         'coverage). '
-                        'change = the USER named the change — the row '
+                        'change = the user named the change — the row '
                         'and the value, in their message ("lower '
                         'widget-006 to 1.00"). Write those rows in '
                         'CHANGES.tsv and end your turn showing them. You '
-                        'owe NOTHING else for it: no CAMPAIGNS.tsv, no '
+                        'owe nothing else for it: no CAMPAIGNS.tsv, no '
                         'per-campaign drill, no search-term '
                         'reconciliation, and no store-rule argument with '
                         'their number — their instruction beats a '
@@ -100,14 +99,14 @@ AD_TOOLS = [
                         'accepted only after an audit or change phase '
                         'whose list the user has answered. '
                         'investigate = answer a question, change nothing. '
-                        '\n\nNUMBERS OR CHANGES is the line between '
+                        '\n\nNumbers or changes is the line between '
                         'investigate and audit, and it decides more than '
                         'any other field here. If what they want back is '
-                        'a FIGURE — what did we spend, what is our ROAS, '
+                        'a figure — what did we spend, what is our ROAS, '
                         'how did last month go — that is `investigate`, '
                         'however many marketplaces it spans: you are '
                         'reading, not proposing. If they want to know '
-                        'what to CHANGE, asked you to review/check '
+                        'what to change, asked you to review/check '
                         'something, or asked "is this right?", that is '
                         '`audit`, and it is the kind whose data the '
                         'result check holds to its declared '
@@ -116,8 +115,8 @@ AD_TOOLS = [
                         'When you cannot tell, ask yourself whether your '
                         'answer will contain a recommendation; if it '
                         'will, declare `audit`. '
-                        '\n\nWHOSE JUDGEMENT is the line between change '
-                        'and audit. They said the row AND the number → '
+                        '\n\nWhose judgement is the line between change '
+                        'and audit. They said the row and the number → '
                         '`change`. They said which rows to look at and '
                         'left the value to you ("lower the bids that '
                         'waste money", "is 1.20 the right bid?") → '
@@ -131,8 +130,8 @@ AD_TOOLS = [
                 'scope': {
                     'type': 'object',
                     'description': (
-                        'What the user actually asked about. OMIT '
-                        '`combos` ONLY when they asked about the whole '
+                        'What the user actually asked about. Omit '
+                        '`combos` only when they asked about the whole '
                         'store — an absent combo list means every '
                         'marketplace, and you will be held to all of '
                         'them.'
@@ -147,8 +146,20 @@ AD_TOOLS = [
                             'items': {
                                 'type': 'object',
                                 'properties': {
-                                    'platform': {'type': 'string'},
-                                    'country': {'type': 'string'},
+                                    'platform': {
+                                        'type': 'string',
+                                        'description': (
+                                            'The marketplace platform, '
+                                            'e.g. amazon or noon.'
+                                        ),
+                                    },
+                                    'country': {
+                                        'type': 'string',
+                                        'description': (
+                                            'Two-letter marketplace '
+                                            'code, e.g. SA, AE, US.'
+                                        ),
+                                    },
                                 },
                                 'required': ['platform', 'country'],
                             },
@@ -173,7 +184,7 @@ AD_TOOLS = [
                             'description': (
                                 'The SKUs/products the user named, for '
                                 'the human reading the report. Each '
-                                'entry NAMES one thing IN scope — '
+                                'entry names one thing in scope — '
                                 'exclusions are implied by omission, '
                                 'never written ("not X", "except X", '
                                 '"X out of scope" is refused). Does '
@@ -190,7 +201,7 @@ AD_TOOLS = [
         'name': 'vibe_seller_sync_ad_tables',
         **_ALWAYS_LOADED,
         'description': (
-            "Advertising work only. Push this run's ad tables into the "
+            "For advertising work: push this run's ad tables into the "
             "store's tables: the task-dir TARGETS.tsv / SEARCH_TERMS.tsv "
             'replace the rows of the campaigns they cover, and '
             'EXECUTION_LOG.tsv rows are appended to the store CHANGE_LOG '
@@ -201,10 +212,9 @@ AD_TOOLS = [
             'again after each change you record in EXECUTION_LOG.tsv — '
             'the cooldown check reads the change from the store tables, '
             'so it must see the change at once. If a file you wrote '
-            'cannot be used, the result says why; fix it in the TASK '
-            'DIR and call this again. Never write into '
-            'store-data/<slug>/ads/ yourself — that dir holds only the '
-            'three server-written tables.'
+            'cannot be used, the result says why; fix it in the task '
+            'dir and call this again. The store tables under '
+            'store-data/<slug>/ads/ are written only through this tool.'
         ),
         'inputSchema': {'type': 'object', 'properties': {}},
     },

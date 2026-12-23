@@ -26,6 +26,7 @@ from app.prompts import (
     DESIGN_SYSTEM_PROMPT,
     DESIGN_SYSTEM_PROMPT_AUTO,
     SCHEDULED_PRETASK_PROMPT,
+    SCHEDULED_STORE_MAIL_PROMPT,
     VISION_SETUP_BREADCRUMB,
     WAITING_INSTRUCTION_PROMPT,
     render_prompt,
@@ -244,7 +245,14 @@ async def build_system_extra(
     # Plan-only tasks (is_plan_only=True) are creation-time planners,
     # not scheduled runs — they get their own block instead.
     if task.schedule_id and not is_catalog and not task.is_plan_only:
-        parts.append(SCHEDULED_PRETASK_PROMPT)
+        # The new-mail sweep reads a store's mailboxes, so its line is
+        # there exactly when the tool is (a scheduled store task).
+        parts.append(
+            SCHEDULED_PRETASK_PROMPT.replace(
+                '{store_mail}',
+                SCHEDULED_STORE_MAIL_PROMPT + '\n' if task.store_id else '',
+            )
+        )
 
     # Plan-only authoring block: tells the agent it is writing a
     # reusable plan that will run N times across M stores, so the

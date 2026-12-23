@@ -4,11 +4,7 @@ Runs of this schedule can hand a cursor to the next run. If this task
 works through new items since the last run, check the cursor before
 doing any work:
 
-- `vibe_seller_get_new_emails()` — for a "new emails since last run"
-  sweep: returns only emails newer than the `email_watermark` cursor,
-  with bodies, plus the `next_watermark` to persist. Use it instead of
-  querying the email database yourself.
-- `vibe_seller_get_schedule_state(key)` / `vibe_seller_set_schedule_state(key, value)`
+{store_mail}- `vibe_seller_get_schedule_state(key)` / `vibe_seller_set_schedule_state(key, value)`
   — read and persist any other cursor (`value` is a non-empty string).
   Use one of `email_watermark` (epoch seconds), `last_order_id`,
   `last_message_id`, `last_sku_batch_id`, `last_report_date`

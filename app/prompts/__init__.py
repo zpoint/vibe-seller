@@ -58,6 +58,7 @@ DESIGN_SYSTEM_PROMPT_AUTO: str = re.sub(
     flags=re.DOTALL,
 ).strip()
 SCHEDULED_PRETASK_PROMPT: str = _load('scheduled_pretask.md')
+SCHEDULED_STORE_MAIL_PROMPT: str = _load('scheduled_store_mail.md')
 WAITING_INSTRUCTION_PROMPT: str = _load('waiting_instruction.md')
 BROWSER_FAILURE_RULES_PROMPT: str = _load('browser_failure_rules.md')
 DUAL_BROWSER_PROMPT: str = _load('dual_browser.md')
