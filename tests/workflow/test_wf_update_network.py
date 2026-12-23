@@ -297,9 +297,10 @@ async def test_the_background_download_gets_ready(net, _updates):
     snap = au.snapshot()
     assert snap['state'] == au.READY, (net.shape, snap['error'])
     assert snap['version'] == LATEST
-    # The check, then three uv fetches: the release, its browser, and
-    # the running version kept for a rollback.
-    assert len(net.uv_proxies()) == 3
+    # The check, then four uv runs: the release, its browser, its
+    # Claude Code CLI (every dependency, prepared before anything is
+    # switched), and the running version kept for a rollback.
+    assert len(net.uv_proxies()) == 4
     _uv_got_the_working_proxy(net)
     _took_the_working_path(net, '/pypi/vibe-seller/json', '/simple/')
 

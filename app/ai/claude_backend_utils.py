@@ -82,7 +82,7 @@ def resolve_claude_binary() -> str:
 
     Owning the copy vibe-seller uses, instead of trusting whatever the
     user has globally, means ``install.sh`` and ``vibe-seller upgrade``
-    decide its version (see ``app.cli._claude_cli_upgrade_cmd``).
+    decide its version (see ``app.claude_cli_install.prepare``).
 
     The contract is "a path THIS OS can execute" — see
     ``_is_spawnable`` and ``_claude_candidates`` for why that differs

@@ -37,6 +37,7 @@ point is called through ``asyncio.to_thread`` by ``app/auto_update.py``.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import json
 import logging
 import os
@@ -45,7 +46,7 @@ import shutil
 import subprocess
 import sys
 
-from app import bundle, download_sources, upgrade_restart
+from app import bundle, claude_cli_install, download_sources, upgrade_restart
 from app.version import get_version
 
 logger = logging.getLogger(__name__)
@@ -317,7 +318,9 @@ def apply_command(version: str, *, dry_run: bool = False) -> list[str]:
 # ── prefetch ─────────────────────────────────────────────────────────
 
 
-def _run(argv: list[str], timeout: float) -> subprocess.CompletedProcess:
+def _run(
+    argv: list[str], timeout: float, *, stream: bool = False
+) -> subprocess.CompletedProcess:
     """Run a uv command against the quickest package index, with the
     proxy decided for it, and once more against the next index if it
     fails (``app/download_sources.py``).
@@ -327,10 +330,16 @@ def _run(argv: list[str], timeout: float) -> subprocess.CompletedProcess:
     works, so the fetch would sit on a dead network until the timeout
     (15 minutes). An ``--offline`` command reads nothing from the
     network and is run as is.
+
+    *stream* leaves the output on this process's terminal instead of
+    capturing it: ``vibe-seller upgrade`` shows a person every
+    dependency as it is prepared.
     """
     logger.info('pip update: %s', ' '.join(argv))
 
     def run(env: dict[str, str] | None) -> subprocess.CompletedProcess:
+        if stream:
+            return subprocess.run(argv, timeout=timeout, env=env)
         return subprocess.run(  # noqa: S603
             argv,
             capture_output=True,
@@ -342,12 +351,45 @@ def _run(argv: list[str], timeout: float) -> subprocess.CompletedProcess:
 
     if '--offline' in argv:
         return run(None)
-    # The quickest index, then the next (app/download_sources.py).
-    return download_sources.run_pypi_install(run)
+    # The quickest index, then the next (app/download_sources.py). When
+    # every try fails, the FIRST failure is the one reported: a retry
+    # against another index only adds its own follow-on error (a missing
+    # find-links directory, a lagging mirror), and that must never
+    # replace the cause — an npm registry that could not be reached.
+    tried: list[subprocess.CompletedProcess] = []
+
+    def run_once(env: dict[str, str] | None) -> subprocess.CompletedProcess:
+        done = run(env)
+        tried.append(done)
+        return done
+
+    last = download_sources.run_pypi_install(run_once)
+    if last.returncode != 0 and tried:
+        return tried[0]
+    return last
+
+
+def _prepare_run(
+    argv: list[str], what: str, *, stream: bool
+) -> subprocess.CompletedProcess:
+    """:func:`_run` for one prepare step: a step that runs past the
+    prefetch bound is a step that failed, said as such."""
+    try:
+        if stream:
+            return _run(argv, PREFETCH_TIMEOUT_SECONDS, stream=True)
+        return _run(argv, PREFETCH_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise PrefetchError(
+            f'{what}: no answer within {PREFETCH_TIMEOUT_SECONDS:.0f}s'
+        ) from None
 
 
 def _tail(done: subprocess.CompletedProcess) -> str:
-    return ((done.stderr or '') + (done.stdout or '')).strip()[-400:]
+    """The end of what a failed command said, its ERRORS first: a step
+    that logs progress on stdout (npm's ``==>`` lines, uv's resolution)
+    would otherwise push the error itself out of the tail."""
+    err = (done.stderr or '').strip()
+    return err[-400:] if err else (done.stdout or '').strip()[-400:]
 
 
 def _assert_install_untouched() -> None:
@@ -361,9 +403,13 @@ def _assert_install_untouched() -> None:
         )
 
 
-def warm(version: str) -> None:
+def warm(version: str, *, stream: bool = False) -> None:
     """Fetch the target and its dependencies into the uv cache."""
-    done = _run(warm_cache_argv(version, '--version'), PREFETCH_TIMEOUT_SECONDS)
+    done = _prepare_run(
+        warm_cache_argv(version, '--version'),
+        f'fetching vibe-seller=={version}',
+        stream=stream,
+    )
     if done.returncode != 0:
         raise PrefetchError(
             f'uv could not fetch vibe-seller=={version} '
@@ -372,35 +418,122 @@ def warm(version: str) -> None:
     _assert_install_untouched()
 
 
-def pre_install_browser(version: str) -> None:
+def pre_install_browser(version: str, *, stream: bool = False) -> None:
     """Fetch the Chromium the TARGET's Playwright pins (macOS/Linux).
 
     Run from the target's ephemeral env, so it is the new version's code
     and the new Playwright choosing the revision — and it uses the same
-    npmmirror/CDN fallback ``vibe-seller install-browser`` has. Doing it
-    during the prefetch is what keeps the restart itself free of a
-    ~150 MB download: an unattended restart that stalls on a browser
-    fetch is an update that never finishes.
+    npmmirror/CDN fallback ``vibe-seller install-browser`` has. Chromium
+    installs into Playwright's own per-revision directory, beside the
+    one the running version uses, so this step already puts it in
+    place without touching the running install.
 
-    Best effort. A failure here costs a slower restart, not a broken
-    install — the server installs the browser at startup anyway
-    (``app/browser/chromium_engine.py``), so the update still applies.
+    Required: the update is ready only once the browser it needs is
+    there. A restart that would have to download ~150 MB is an update
+    that may never finish.
     """
     if is_windows_bundle():
         # The browser is part of the bundle: a pip update cannot change
         # which revision is installed, and the fingerprint already said
         # it did not.
         return
-    done = _run(
-        warm_cache_argv(version, 'install-browser'), PREFETCH_TIMEOUT_SECONDS
+    done = _prepare_run(
+        warm_cache_argv(version, 'install-browser'),
+        f'installing the browser of {version}',
+        stream=stream,
     )
     if done.returncode != 0:
-        logger.warning(
-            'could not pre-install the target browser (the server will '
-            'retry at startup): %s',
-            _tail(done),
+        raise PrefetchError(
+            f'could not install the browser vibe-seller {version} needs '
+            f'({done.returncode}): {_tail(done)}'
         )
     _assert_install_untouched()
+
+
+def prepare_claude_cli(
+    version: str, home: Path, *, stream: bool = False
+) -> None:
+    """Prepare the TARGET's Claude Code CLI, beside the running one.
+
+    The target's own ``vibe-seller prepare-claude-cli`` runs (so the pin
+    is the target's ``app/bundle_pins.json``) and installs the CLI into
+    ``<home>/updates/claude-cli/<version>/``, proving it runs there
+    (``app/claude_cli_install.py``). The switch then only moves that
+    directory into place — no npm at switch time.
+    """
+    if is_windows_bundle():
+        # The bundle ships claude.exe; a pip update on Windows exists
+        # only when the fingerprint says the bundled CLI did not change.
+        return
+    stage = claude_cli_install.stage_dir(home, version)
+    done = _prepare_run(
+        warm_cache_argv(version, 'prepare-claude-cli', '--into', str(stage)),
+        f'preparing the Claude Code CLI of {version}',
+        stream=stream,
+    )
+    if done.returncode != 0:
+        raise PrefetchError(
+            f'could not prepare the Claude Code CLI vibe-seller {version} '
+            f'needs ({done.returncode}): {_tail(done)}'
+        )
+    _assert_install_untouched()
+
+
+def latest_on_index() -> str:
+    """The newest stable vibe-seller the package index offers.
+
+    Asked of uv (``vibe-seller@latest``), so the answer comes from the
+    same sources an install reads — a configured mirror, a find-links
+    directory — and, like ``uv tool upgrade``, never names a
+    pre-release. It also warms the cache for that version.
+    """
+    argv = [
+        uv_binary(),
+        'tool',
+        'run',
+        '--from',
+        'vibe-seller@latest',
+        '--python',
+        prefetch_python(),
+        'vibe-seller',
+        '--version',
+    ]
+    done = _prepare_run(
+        argv, 'asking the index for the newest release', stream=False
+    )
+    words = (done.stdout or '').split()
+    if done.returncode != 0 or not words:
+        raise PrefetchError(
+            f'could not ask the index for the newest vibe-seller '
+            f'({done.returncode}): {_tail(done)}'
+        )
+    return words[-1]
+
+
+def prepare_steps(
+    version: str, home: Path, *, stream: bool = False
+) -> list[tuple[str, Callable[[], None]]]:
+    """Everything *version* needs, fetched while the running version is
+    left alone — THE list of steps, for the in-app update and for
+    ``vibe-seller upgrade`` alike.
+
+    Each step raises :class:`PrefetchError` when it cannot finish; the
+    update is ready only when all of them did. The switch that follows
+    (``vibe-seller upgrade --version X --prepared``) reads only what
+    these left on disk.
+    """
+    kw = {'stream': True} if stream else {}
+    return [
+        ('fetch the release', lambda: warm(version, **kw)),
+        (
+            'pre-install its browser',
+            lambda: pre_install_browser(version, **kw),
+        ),
+        (
+            'prepare its Claude Code CLI',
+            lambda: prepare_claude_cli(version, home, **kw),
+        ),
+    ]
 
 
 def keep_rollback_warm() -> None:

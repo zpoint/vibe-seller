@@ -405,6 +405,18 @@ def _boom(*_a, **_k):
     raise RuntimeError('events are down')
 
 
+def _prepared_otherwise(monkeypatch):
+    """Every prepare step after the release fetch succeeds, and the
+    rollback copy is warm: the test is about something else."""
+    monkeypatch.setattr(
+        au.pip_update, 'pre_install_browser', lambda v, **_: None
+    )
+    monkeypatch.setattr(
+        au.pip_update, 'prepare_claude_cli', lambda v, home, **_: None
+    )
+    monkeypatch.setattr(au.pip_update, 'keep_rollback_warm', lambda: None)
+
+
 # ── macOS / Linux ────────────────────────────────────────────────────
 
 
@@ -427,12 +439,17 @@ class TestUnixCycle:
         )
         ran = []
         monkeypatch.setattr(
-            au.pip_update, 'warm', lambda v: ran.append(('warm', v))
+            au.pip_update, 'warm', lambda v, **_: ran.append(('warm', v))
         )
         monkeypatch.setattr(
             au.pip_update,
             'pre_install_browser',
-            lambda v: ran.append(('browser', v)),
+            lambda v, **_: ran.append(('browser', v)),
+        )
+        monkeypatch.setattr(
+            au.pip_update,
+            'prepare_claude_cli',
+            lambda v, home, **_: ran.append(('claude', v)),
         )
         monkeypatch.setattr(
             au.pip_update,
@@ -445,11 +462,17 @@ class TestUnixCycle:
         assert snap['state'] == au.READY
         assert snap['version'] == '0.9.0'
         # No installer to fingerprint here: always the pip path, always
-        # with the target's browser fetched up front so the restart
-        # downloads nothing big.
+        # with every dependency of the target prepared up front — its
+        # browser and its Claude Code CLI — so the restart downloads
+        # nothing at all.
         assert snap['path'] == PIP
         assert snap['auto_apply'] is True
-        assert ran == [('warm', '0.9.0'), ('browser', '0.9.0'), ('rollback',)]
+        assert ran == [
+            ('warm', '0.9.0'),
+            ('browser', '0.9.0'),
+            ('claude', '0.9.0'),
+            ('rollback',),
+        ]
         evs = [e for e in events if e[0] == TelemetryEvent.UPDATE_DOWNLOADED]
         assert evs[0][1]['outcome'] == 'ok'
         assert evs[0][1]['path'] == PIP
@@ -470,11 +493,8 @@ class TestUnixCycle:
             '0.10.0.dev202610100000',
         )
         ran = []
-        monkeypatch.setattr(au.pip_update, 'warm', lambda v: ran.append(v))
-        monkeypatch.setattr(
-            au.pip_update, 'pre_install_browser', lambda v: None
-        )
-        monkeypatch.setattr(au.pip_update, 'keep_rollback_warm', lambda: None)
+        monkeypatch.setattr(au.pip_update, 'warm', lambda v, **_: ran.append(v))
+        _prepared_otherwise(monkeypatch)
         _record_events(monkeypatch)
         await au._cycle_unix()
         assert au.snapshot()['version'] == '0.10.0.dev202611010000'
@@ -490,7 +510,7 @@ class TestUnixCycle:
             '0.8.0',
         )
 
-        def cold(_v):
+        def cold(_v, **_):
             raise RuntimeError('no network')
 
         monkeypatch.setattr(au.pip_update, 'warm', cold)
@@ -519,7 +539,7 @@ class TestUnixCycle:
         monkeypatch.setattr(
             au.pip_update,
             'warm',
-            lambda v: (_ for _ in ()).throw(
+            lambda v, **_: (_ for _ in ()).throw(
                 pip_update.PrefetchError('both indexes failed')
             ),
         )
@@ -544,17 +564,14 @@ class TestUnixCycle:
         )
         cold = True
 
-        def warm(_v):
+        def warm(_v, **_):
             nonlocal cold
             if cold:
                 cold = False
                 raise pip_update.PrefetchError('no cache yet')
 
         monkeypatch.setattr(au.pip_update, 'warm', warm)
-        monkeypatch.setattr(
-            au.pip_update, 'pre_install_browser', lambda v: None
-        )
-        monkeypatch.setattr(au.pip_update, 'keep_rollback_warm', lambda: None)
+        _prepared_otherwise(monkeypatch)
         await au._cycle_unix()
         assert au.snapshot()['manual_due'] is True
         # The next cycle prefetches fine and reaches ready.
@@ -563,6 +580,39 @@ class TestUnixCycle:
         assert snap['state'] == au.READY
         assert snap['manual_due'] is False
         assert snap['download_failure'] is None
+
+    @pytest.mark.parametrize(
+        'failing', ['pre_install_browser', 'prepare_claude_cli']
+    )
+    async def test_a_dependency_that_cannot_be_prepared_is_not_ready(
+        self, tmp_path, monkeypatch, failing
+    ):
+        """pip's rule for the whole install: the target is switched to
+        only once ALL it needs is ready. Its browser or its Claude Code
+        CLI failing to prepare (a dead npm registry, a CDN that never
+        answers) leaves the update NOT ready — nothing can apply it — and
+        the admin is sent the manual route, as for a failed fetch."""
+        _pypi(
+            tmp_path,
+            monkeypatch,
+            {'info': {'version': '0.9.0'}, 'releases': {}},
+            '0.8.0',
+        )
+        monkeypatch.setattr(au.pip_update, 'warm', lambda v, **_: None)
+        _prepared_otherwise(monkeypatch)
+
+        def fails(*_a, **_k):
+            raise pip_update.PrefetchError(f'{failing}: registry unreachable')
+
+        monkeypatch.setattr(au.pip_update, failing, fails)
+        await au._cycle_unix()
+        snap = au.snapshot()
+        assert snap['state'] == au.ERROR
+        assert snap['state'] != au.READY
+        assert snap['manual_due'] is True
+        assert 'registry unreachable' in snap['download_failure']['error']
+        # Nothing ready means nothing an idle tick could apply.
+        assert await au.idle_tick(None, None) == 'not ready'
 
     async def test_up_to_date_is_idle(self, tmp_path, monkeypatch):
         _pypi(
@@ -1084,10 +1134,7 @@ class TestPrefetchSafety:
             '0.8.0',
         )
         monkeypatch.setattr(au.pip_update, 'warm', lambda v: None)
-        monkeypatch.setattr(
-            au.pip_update, 'pre_install_browser', lambda v: None
-        )
-        monkeypatch.setattr(au.pip_update, 'keep_rollback_warm', lambda: None)
+        _prepared_otherwise(monkeypatch)
         restarted = []
         monkeypatch.setattr(
             upgrade_restart,
@@ -1111,10 +1158,7 @@ class TestPrefetchSafety:
             '0.8.0',
         )
         monkeypatch.setattr(au.pip_update, 'warm', lambda v: None)
-        monkeypatch.setattr(
-            au.pip_update, 'pre_install_browser', lambda v: None
-        )
-        monkeypatch.setattr(au.pip_update, 'keep_rollback_warm', lambda: None)
+        _prepared_otherwise(monkeypatch)
         applied = []
         monkeypatch.setattr(
             au, 'apply_restart', lambda **kw: applied.append(kw)

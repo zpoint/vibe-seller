@@ -9,11 +9,9 @@ the source selection, and `vibe-seller upgrade`'s follow-up install.
 import asyncio
 from pathlib import Path
 import subprocess
-import sys
 
 import pytest
 
-from app import cli
 from app.browser import chromium_engine as ce
 
 MIRROR = ce.MIRROR_HOST
@@ -260,55 +258,6 @@ async def test_chrome_backend_gates_launch_on_the_engine(monkeypatch, tmp_path):
 def test_disabled_engine_is_a_no_op(monkeypatch):
     monkeypatch.setenv('VIBE_ENSURE_BROWSER_ENGINE', 'false')
     assert ce.start_background_check() is None
-
-
-# -- `vibe-seller upgrade` installs the new version's engine -------------
-
-
-def _record_runs(monkeypatch, rcs):
-    calls = []
-
-    def run(cmd, *a, **k):
-        calls.append(cmd)
-        return subprocess.CompletedProcess(cmd, rcs.pop(0) if rcs else 0)
-
-    monkeypatch.setattr(cli.subprocess, 'run', run)
-    return calls
-
-
-@pytest.mark.unit
-def test_upgrade_installs_browser_with_the_new_code(monkeypatch):
-    monkeypatch.setattr(cli, '_upgrade_package', lambda a: 0)
-    monkeypatch.setattr(cli, '_upgrade_claude_cli', lambda: 0)
-    calls = _record_runs(monkeypatch, [0])
-    assert cli._cmd_upgrade(None) == 0
-    # A fresh, isolated interpreter: the NEW app + Playwright, and not a
-    # source checkout that happens to be the cwd.
-    assert calls == [[sys.executable, '-I', '-m', 'app.cli', 'install-browser']]
-
-
-@pytest.mark.unit
-def test_upgrade_to_a_build_without_install_browser_falls_back(monkeypatch):
-    monkeypatch.setattr(cli, '_upgrade_package', lambda a: 0)
-    monkeypatch.setattr(cli, '_upgrade_claude_cli', lambda: 0)
-    calls = _record_runs(monkeypatch, [2, 0])
-    assert cli._cmd_upgrade(None) == 0
-    assert calls[1] == [
-        sys.executable,
-        '-I',
-        '-m',
-        'playwright',
-        'install',
-        'chromium',
-    ]
-
-
-@pytest.mark.unit
-def test_failed_upgrade_does_not_install_browser(monkeypatch):
-    monkeypatch.setattr(cli, '_upgrade_package', lambda a: 1)
-    calls = _record_runs(monkeypatch, [])
-    assert cli._cmd_upgrade(None) == 1
-    assert calls == []
 
 
 # -- proxies: the probe and the download take the same path --------------

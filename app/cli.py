@@ -16,26 +16,21 @@ daemonization is the equivalent for the wheel-installed path.
 import argparse
 import asyncio
 from contextlib import suppress
+import importlib
 from importlib.metadata import PackageNotFoundError, version as _pkg_version
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.request
 
-from packaging.version import Version
-
 from app import (
-    bundle,
     claude_cli_install,
     login_autostart,
     server_env,
     upstream,
-    uv_tool,
     windows_update,
 )
 from app.platform import (
@@ -45,7 +40,6 @@ from app.platform import (
     kill_process,
     reap_task_agents,
 )
-from app.release_channel import best_upgrade, channel_of, offered_versions
 from app.server_pid import read_server_pid
 
 
@@ -173,10 +167,11 @@ def _build_parser() -> argparse.ArgumentParser:
     up = subs.add_parser(
         'upgrade',
         help=(
-            'Upgrade vibe-seller in place. Uses `uv tool upgrade` when '
-            'uv is on PATH (the install.sh path), falls back to '
-            '`pip install --upgrade` otherwise, then moves the '
-            'project-local Claude Code CLI to its latest release.'
+            'Upgrade vibe-seller in place (needs uv, as install.sh sets '
+            'up). Everything the new version needs is prepared first — '
+            'the package, its Chromium and its Claude Code CLI — while '
+            'the installed version is left alone; only when all three '
+            'are ready is the install switched over.'
         ),
     )
     up.add_argument(
@@ -196,6 +191,14 @@ def _build_parser() -> argparse.ArgumentParser:
             'Install EXACTLY this version (required with --test-pypi, '
             'and what the in-app update passes so the release the check '
             'approved is the release installed — see app/uv_tool.py.',
+        ),
+    )
+    up.add_argument(
+        '--prepared',
+        action='store_true',
+        help=(
+            'Only switch to --version from what the update check prepared'
+            ' (no network; fails unchanged when something is missing).'
         ),
     )
     channel = up.add_mutually_exclusive_group()
@@ -223,6 +226,16 @@ def _build_parser() -> argparse.ArgumentParser:
             'server also does this by itself at startup.'
         ),
     )
+
+    # prepare-claude-cli ---------------------------------------------
+    prep = subs.add_parser(
+        'prepare-claude-cli',
+        help=(
+            "Install this version's Claude Code CLI into a staging "
+            'directory (used by upgrades, before they switch anything).'
+        ),
+    )
+    prep.add_argument('--into', required=True, help='The staging directory.')
 
     # reset-auth -----------------------------------------------------
     # Declared so it shows up in `vibe-seller --help`. The command is
@@ -413,170 +426,8 @@ def _pypi_versions() -> list[str]:
     ]
 
 
-def _upgrade_cmd(
-    *, current: str, nightly: bool, stable: bool, versions: list[str] | None
-) -> list[str] | None:
-    """The installer command for ``vibe-seller upgrade``, or None when
-    there is nothing newer to move to.
-
-    Stable: unchanged — `uv tool upgrade vibe-seller` (install.sh uses
-    `uv tool install`), else `pip install --upgrade`. Neither ever picks
-    a pre-release, which is what keeps a stable install on stable.
-
-    Nightly (a nightly install, or ``--nightly``): the same pick the
-    update popup shows. A nightly target is pinned — the only way to
-    allow a pre-release for vibe-seller alone, since `--prerelease
-    allow` / `--pre` apply to every dependency too (they once dragged in
-    an apscheduler 4.0 alpha; see install.sh).
-
-    A stable target — from a nightly that a stable release overtook, or
-    ``--stable`` — goes through uv *unpinned*: uv records the requirement
-    in the tool receipt, so a `==` pin there would freeze every later
-    `uv tool upgrade` at that version. Unpinned resolves stable-only, and
-    a forced reinstall can move below a nightly of the next version.
-    pip keeps no receipt, so pip pins either way.
-    """
-    has_uv = bool(shutil.which('uv'))
-    if not nightly and not stable:
-        if has_uv:
-            return ['uv', 'tool', 'upgrade', 'vibe-seller']
-        return [
-            sys.executable,
-            '-m',
-            'pip',
-            'install',
-            '--upgrade',
-            'vibe-seller',
-        ]
-    if stable:
-        target = max(
-            offered_versions(versions or [], 'stable'),
-            key=Version,
-            default=None,
-        )
-    else:
-        # `--nightly` from a stable install: pick as if already nightly.
-        target = best_upgrade(versions or [], current, channel='nightly')
-    if target is None:
-        return None
-    if channel_of(target) == 'stable':
-        return (
-            uv_tool.reinstall_argv('vibe-seller')
-            if has_uv
-            else uv_tool.pip_install_argv(f'vibe-seller=={target}')
-        )
-    spec = f'vibe-seller=={target}'
-    return (
-        uv_tool.reinstall_argv(spec)
-        if has_uv
-        else uv_tool.pip_install_argv(spec)
-    )
-
-
-#: The Claude Code CLI every agent task spawns lives here, project-local
-#: (``app.ai.claude_backend_utils.resolve_claude_binary``), so a global
-#: upgrade never reaches it. Presets lean on newer CLI behaviour (e.g.
-#: ``CLAUDE_CODE_MAX_CONTEXT_TOKENS`` for third-party models), so an
-#: upgrade of vibe-seller upgrades the CLI with it.
-CLAUDE_CODE_PACKAGE = '@anthropic-ai/claude-code'
-
-
-def _claude_cli_upgrade_cmd() -> list[str] | None:
-    """npm command that moves the project-local CLI to this release's CLI.
-
-    The version comes from ``app/bundle_pins.json`` — the same manifest
-    the Windows installer bundles ``claude.exe`` from. A release build
-    resolves it to an exact version (the newest one, unless the build
-    was told otherwise — ``scripts/resolve_bundle_pins.py``), so every
-    platform runs the CLI that release was built and tested with. A
-    source checkout carries ``latest``, which npm reads as the newest.
-
-    None without npm — the packaged Windows installer bundles its own
-    ``claude.exe`` and upgrades it by shipping a new installer.
-    """
-    npm = shutil.which('npm')
-    if not npm:
-        return None
-    return [
-        npm,
-        'install',
-        '--prefix',
-        str(_vibe_home()),
-        '--no-save',
-        f'{CLAUDE_CODE_PACKAGE}@{bundle.pinned_claude_version()}',
-    ]
-
-
-def _upgrade_claude_cli() -> int:
-    try:
-        cmd = _claude_cli_upgrade_cmd()
-    except (OSError, ValueError, KeyError) as exc:
-        # The manifest is package data; a wheel without it (or with a
-        # half-written one) must not strand the upgrade halfway with no
-        # explanation, and must not quietly move the CLI to latest.
-        print(
-            f'Cannot read the pinned Claude Code version ({exc}) — '
-            'skipped the CLI upgrade. Fix app/bundle_pins.json and run '
-            '`vibe-seller upgrade` again.',
-            file=sys.stderr,
-        )
-        return 1
-    if cmd is None:
-        print(
-            'npm not found — skipped the Claude Code CLI upgrade.',
-            file=sys.stderr,
-        )
-        return 0
-    rc = claude_cli_install.install(cmd)
-    if rc != 0:
-        print('Claude Code CLI upgrade failed.', file=sys.stderr)
-        return rc
-    return claude_cli_install.finish(_vibe_home())
-
-
-def _cmd_install_browser(args: argparse.Namespace) -> int:
-    from app.browser import chromium_engine  # noqa: PLC0415
-
-    return chromium_engine.install_foreground()
-
-
-def _install_browser_after_upgrade() -> None:
-    """Fetch the Chromium the just-installed Playwright pins.
-
-    Runs in a FRESH interpreter so it is the new version's code and the
-    new Playwright doing it — this process still has the old ones loaded.
-    A target too old to know `install-browser` gets a plain `playwright
-    install`. Never fails the upgrade: the server retries at startup.
-    `-I` keeps the cwd off sys.path, so running this from inside a
-    source checkout can't import that checkout's `app` instead.
-    """
-    cmd = [sys.executable, '-I', '-m', 'app.cli', 'install-browser']
-    print(f'==> {" ".join(cmd)}')
-    rc = subprocess.run(cmd).returncode
-    if rc == 2:  # argparse: unknown command → a pre-install-browser build
-        cmd = [sys.executable, '-I', '-m', 'playwright', 'install', 'chromium']
-        print(f'==> {" ".join(cmd)}')
-        rc = subprocess.run(cmd).returncode
-    if rc != 0:
-        print(
-            'Chromium install failed — the server retries it at startup, '
-            'or run `vibe-seller install-browser`.',
-            file=sys.stderr,
-        )
-
-
-def _cmd_upgrade(args: argparse.Namespace) -> int:
-    before = _resolve_version()
-    rc = _upgrade_package(args)
-    if rc != 0:
-        return rc
-    _install_browser_after_upgrade()
-    rc = _upgrade_claude_cli()
-    # The running server restarts ITSELF onto the new install
-    # (app/upgrade_restart.py); this only waits for it and says what
-    # happened, so the upgrade doesn't look finished while the old code
-    # is still serving.
-    return _await_servers_upgraded(before) or rc
+def _cmd_prepare_claude_cli(args: argparse.Namespace) -> int:
+    return claude_cli_install.prepare(Path(args.into))
 
 
 #: How long `vibe-seller upgrade` waits for a server to come back on the
@@ -692,84 +543,13 @@ def _new_cli_version() -> str | None:
     return words[-1] if out.returncode == 0 and words else None
 
 
-def _upgrade_package(args: argparse.Namespace) -> int:
-    if getattr(args, 'test_pypi', False):
-        return _upgrade_from_test_pypi(args.target_version)
-    exact = (getattr(args, 'target_version', None) or '').strip()
-    if exact:
-        return uv_tool.install_exactly(exact)
-    current = _resolve_version()
-    stable = bool(getattr(args, 'stable', False))
-    nightly = not stable and (
-        bool(getattr(args, 'nightly', False))
-        or channel_of(current) == 'nightly'
-    )
-    versions = None
-    if nightly or stable:
-        try:
-            versions = _pypi_versions()
-        except (OSError, ValueError, KeyError, TypeError) as exc:
-            print(f'could not read PyPI releases: {exc}', file=sys.stderr)
-            return 1
-    cmd = _upgrade_cmd(
-        current=current, nightly=nightly, stable=stable, versions=versions
-    )
-    if cmd is None:
-        print(f'vibe-seller {current} is already up to date.')
-        return 0
-    print(f'==> {" ".join(cmd)}')
-    return uv_tool.run_from_index(cmd)
-
-
-def _upgrade_from_test_pypi(version: str | None) -> int:
-    """Replace the current install with a specific TestPyPI wheel.
-
-    Release-candidate testing path — mirrors ``install.sh --test-pypi
-    --version``. TestPyPI hosts only this project and its wheels are
-    dev-versioned, so (like install.sh) we download the wheel by exact
-    version and ``uv tool install --force`` it, letting dependencies
-    resolve from real PyPI. Requires ``uv`` and an explicit version.
-    """
-    if not version:
-        print(
-            'vibe-seller upgrade --test-pypi requires --version <ver>',
-            file=sys.stderr,
-        )
-        return 2
-    if not shutil.which('uv'):
-        print(
-            'vibe-seller upgrade --test-pypi requires uv on PATH',
-            file=sys.stderr,
-        )
-        return 2
-    meta_url = f'https://test.pypi.org/pypi/vibe-seller/{version}/json'
-    try:
-        with upstream.urlopen(meta_url, timeout=30) as resp:
-            meta = json.loads(resp.read().decode())
-        wheel_url = next(
-            u['url'] for u in meta['urls'] if u['packagetype'] == 'bdist_wheel'
-        )
-    except (OSError, ValueError, KeyError, StopIteration) as exc:
-        print(
-            f'no TestPyPI wheel for vibe-seller=={version}: {exc}',
-            file=sys.stderr,
-        )
-        return 1
-    # Keep the wheel's real filename — uv reads name/version/tags from it.
-    tmp_dir = tempfile.mkdtemp(prefix='vibe-seller-wheel-')
-    wheel_path = os.path.join(tmp_dir, os.path.basename(wheel_url))
-    try:
-        with (
-            upstream.urlopen(wheel_url, timeout=300) as resp,
-            open(wheel_path, 'wb') as f,
-        ):
-            shutil.copyfileobj(resp, f)
-        cmd = ['uv', 'tool', 'install', '--force', wheel_path]
-        print(f'==> {" ".join(cmd)}')
-        # The dependencies still come from the index.
-        return uv_tool.run_from_index(cmd)
-    finally:
-        shutil.rmtree(tmp_dir, ignore_errors=True)
+#: Subcommands whose modules are heavy — they load the app's config (and
+#: create its data directory) or the browser engine — imported by name
+#: only when that subcommand runs, so `start`/`stop` stay light.
+_LOADED_WHEN_RUN = {
+    'upgrade': ('app.cli_upgrade', 'cmd_upgrade'),
+    'install-browser': ('app.browser.chromium_engine', 'cmd_install_browser'),
+}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -788,10 +568,12 @@ def main(argv: list[str] | None = None) -> int:
     handlers = {
         'start': _cmd_start,
         'stop': _cmd_stop,
-        'upgrade': _cmd_upgrade,
-        'install-browser': _cmd_install_browser,
+        'prepare-claude-cli': _cmd_prepare_claude_cli,
         'autostart': login_autostart.cmd_autostart,
     }
+    if args.command in _LOADED_WHEN_RUN:
+        module, name = _LOADED_WHEN_RUN[args.command]
+        return getattr(importlib.import_module(module), name)(args)
     return handlers[args.command](args)  # subparsers.required = True
 
 

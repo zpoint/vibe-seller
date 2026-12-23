@@ -119,7 +119,9 @@ def unpin_receipt() -> bool:
     return True
 
 
-def install_exactly(version: str) -> int:
+def install_exactly(
+    version: str, *, offline: bool = False, python: str | None = None
+) -> int:
     """Install EXACTLY *version*, and leave no pin behind.
 
     The in-app update calls this through `vibe-seller upgrade --version`
@@ -134,11 +136,24 @@ def install_exactly(version: str) -> int:
     Linux end-to-end measured exactly that (a fabricated broken 99.0.3
     installed in place of the approved 99.0.2, and an apply record
     describing an update that had never happened).
+
+    *offline*: the switch of a prepared upgrade — uv may read only its
+    cache, which the prepare filled by resolving the same requirement
+    with the same *python*. Nothing is fetched, so nothing can stall.
     """
     spec = f'vibe-seller=={version}'
-    cmd = reinstall_argv(spec) if has_uv() else pip_install_argv(spec)
-    print(f'==> {" ".join(cmd)}')
-    rc = run_from_index(cmd)
+    if has_uv():
+        flags = ['--offline'] if offline else []
+        if python:
+            flags += ['--python', python]
+        cmd = [*reinstall_argv(spec)[:-1], *flags, spec]
+    else:
+        cmd = pip_install_argv(spec)
+    print(f'==> {" ".join(cmd)}', flush=True)
+    if offline:
+        rc = subprocess.run(cmd).returncode
+    else:
+        rc = run_from_index(cmd)
     if rc != 0:
         return rc
     unpin_receipt()

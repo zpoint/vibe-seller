@@ -43,11 +43,15 @@ process outside the tree can decide to put the old one back.
 
 from __future__ import annotations
 
+import collections
 import json
 import os
 from pathlib import Path
+import shutil
+import signal
 import subprocess
 import sys
+import threading
 import time
 import traceback
 import urllib.request
@@ -70,7 +74,10 @@ STOP_TIMEOUT = 90.0
 #: last process using them exits (the same race that makes the Windows
 #: installer retry its venv teardown).
 RELEASE_TIMEOUT = 45.0
-INSTALL_TIMEOUT = 1800.0
+#: The install is a SWITCH from prepared files, with nothing to
+#: download: past this bound it is stuck, so it is stopped and rolled
+#: back, and the record lands inside the server's watcher.
+INSTALL_TIMEOUT = 420.0
 HEALTH_TIMEOUT = 300.0
 #: How long a healthy NEW version is given to come up on its own before
 #: this helper stops and starts the server itself.
@@ -84,6 +91,10 @@ RECOVERY_PROBE = 20.0
 #: mis-detected supervisor costs under a minute of darkness; long enough
 #: that a real launchd/systemd relaunch is not raced against us.
 SUPERVISOR_GRACE = 60.0
+
+
+#: ``claude_cli_install.PREVIOUS_NAME`` (no package imports here).
+CLI_PREVIOUS_NAME = 'node_modules.previous'
 
 
 class AnotherApplyInProgress(RuntimeError):
@@ -182,6 +193,64 @@ def run(argv, timeout: float = 120.0, env: dict | None = None):
         return subprocess.CompletedProcess(argv, 124, out, 'timed out')
 
 
+def run_logged(argv, timeout: float = 120.0, env: dict | None = None):
+    """:func:`run`, streaming the child's output into this helper's log
+    (``pip-apply.log``), so a stall names its step. On timeout the child's
+    whole process group is killed. Never raises."""
+    argv = [str(a) for a in argv]
+    child_env = dict(os.environ if env is None else env)
+    # A Python child would otherwise hold its output in a buffer, and a
+    # stall would leave nothing in the log.
+    child_env.setdefault('PYTHONUNBUFFERED', '1')
+    kwargs: dict = {}
+    if os.name != 'nt':
+        kwargs['start_new_session'] = True
+    try:
+        proc = subprocess.Popen(
+            argv,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+            env=child_env,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            **kwargs,
+        )
+    except OSError as exc:
+        return subprocess.CompletedProcess(argv, 127, '', str(exc))
+    tail: collections.deque[str] = collections.deque(maxlen=60)
+
+    def pump() -> None:
+        for line in proc.stdout:
+            tail.append(line)
+            print(f'  | {line.rstrip()}', flush=True)
+
+    reader = threading.Thread(target=pump, daemon=True)
+    reader.start()
+    try:
+        code = proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _log(f'no exit after {timeout:.0f}s — stopping it: {argv[0]}')
+        _kill_tree(proc)
+        proc.wait()
+        code = 124
+        tail.append(f'timed out after {timeout:.0f}s\n')
+    reader.join(timeout=5.0)
+    return subprocess.CompletedProcess(argv, code, ''.join(tail), '')
+
+
+def _kill_tree(proc) -> None:
+    """Stop *proc* and, on POSIX, its whole session."""
+    try:
+        if os.name != 'nt':
+            os.killpg(proc.pid, signal.SIGKILL)
+        else:
+            proc.kill()
+    except OSError:
+        pass
+
+
 def popen(argv, env: dict | None = None):
     """Start *argv* fully detached, so it outlives this helper."""
     argv = [str(a) for a in argv]
@@ -273,19 +342,52 @@ def install_target(args: dict) -> None:
 
     Windows runs the argv the update check dry-ran offline against this
     very venv — passed through verbatim, so the promise and the act
-    cannot diverge. macOS/Linux run the real ``vibe-seller upgrade``,
-    which is the whole contract of that command (package, Chromium,
-    Claude Code CLI) from a cache the update check already warmed.
+    cannot diverge. macOS/Linux run the real ``vibe-seller upgrade
+    --prepared``: the switch half of that command (package, Chromium,
+    Claude Code CLI), from what the update check already prepared —
+    offline, nothing to download.
     """
     argv = list(args['install_command'])
     if not argv:
         raise ApplyError(STAGE_INSTALL, 'no install command was recorded')
-    done = run(argv, timeout=INSTALL_TIMEOUT, env=env_for(args))
+    done = run_logged(argv, timeout=INSTALL_TIMEOUT, env=env_for(args))
     if done.returncode != 0:
         raise ApplyError(
             STAGE_INSTALL,
             f'the install failed ({done.returncode}): {_tail(done)}',
         )
+
+
+def _cli_dirs(args: dict) -> tuple[Path, Path] | None:
+    """(live, replaced) Claude Code CLI dirs; None on Windows."""
+    home = (args.get('env') or {}).get('VIBE_HOME')
+    if is_windows(args) or not home:
+        return None
+    return Path(home) / 'node_modules', Path(home) / CLI_PREVIOUS_NAME
+
+
+def forget_previous_cli(args: dict) -> None:
+    """Drop the replaced CLI: a stale one before installing, this run's
+    once the new version answered."""
+    dirs = _cli_dirs(args)
+    if dirs is not None:
+        shutil.rmtree(dirs[1], ignore_errors=True)
+
+
+def restore_previous_cli(args: dict) -> None:
+    """Put back the CLI the switch replaced: the old version returns
+    WITH the CLI it ran with."""
+    dirs = _cli_dirs(args)
+    if dirs is None or not dirs[1].exists():
+        return
+    live, previous = dirs
+    failed = live.with_name(live.name + '.failed')
+    shutil.rmtree(failed, ignore_errors=True)
+    if live.exists():
+        live.rename(failed)
+    previous.rename(live)
+    shutil.rmtree(failed, ignore_errors=True)
+    _log('put the previous Claude Code CLI back')
 
 
 def rollback(args: dict, current: dict) -> None:
@@ -314,6 +416,12 @@ def rollback(args: dict, current: dict) -> None:
             argv += ['--find-links', source]
         argv += ['-r', current['path']]
     else:
+        try:
+            restore_previous_cli(args)
+        except OSError as exc:
+            raise ApplyError(
+                STAGE_ROLLBACK, f'could not restore the Claude Code CLI: {exc}'
+            ) from exc
         spec = f'vibe-seller=={current["version"]}'
         base = [args['uv'], 'tool', 'install', '--force']
         done = run([*base, '--offline', spec], env=env_for(args))
@@ -594,6 +702,7 @@ def apply_update(args: dict) -> dict:
         # is exactly when a rollback is needed. Rolling back an install that
         # failed before touching anything is merely a no-op.
         attempted = True
+        forget_previous_cli(args)
         install_target(args)
         # On Windows nothing is left running to bring itself back: the
         # helper stopped it to unlock the files.
@@ -614,6 +723,7 @@ def apply_update(args: dict) -> dict:
                     f'{args["target_version"]} (last answer: '
                     f'{version_answered(args) or "nothing"})',
                 )
+        forget_previous_cli(args)
         return write_record(args, STATUS_OK, None, None, started, who=who)
     except BaseException as exc:  # noqa: BLE001 — every failure is recorded
         stage, error = stage, (str(exc) or type(exc).__name__)

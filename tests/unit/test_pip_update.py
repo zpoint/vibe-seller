@@ -8,6 +8,7 @@ construction and about which interpreter reaches which install.
 """
 
 from pathlib import Path
+import subprocess
 from unittest.mock import patch
 
 import pytest
@@ -186,11 +187,9 @@ class TestBrowser:
         assert ran[0][-2:] == ['vibe-seller', 'install-browser']
         assert ran[0][ran[0].index('--from') + 1] == 'vibe-seller==0.9.0'
 
-    def test_a_failed_browser_fetch_does_not_fail_the_update(
-        self, monkeypatch, caplog
-    ):
-        """The server retries the browser at startup, so this is only a
-        slower restart — never a reason to refuse the update."""
+    def test_a_failed_browser_fetch_fails_the_prepare(self, monkeypatch):
+        """A dependency of the target that is not there is an update that
+        is not ready: the restart must never be the one to download it."""
         monkeypatch.setattr(pu.sys, 'platform', 'linux')
         monkeypatch.setattr(
             pu, '_run', lambda argv, timeout: _done(1, err='cdn down')
@@ -199,7 +198,21 @@ class TestBrowser:
             pu.upgrade_restart, 'installed_version', lambda: '0.8.0'
         )
         monkeypatch.setattr(pu, 'get_version', lambda: '0.8.0')
-        pu.pre_install_browser('0.9.0')
+        with pytest.raises(pu.PrefetchError, match='cdn down'):
+            pu.pre_install_browser('0.9.0')
+
+    def test_a_step_that_never_answers_fails_the_prepare(self, monkeypatch):
+        """A stalled download (an npm registry that accepts the
+        connection and never answers) is a failed step at the prefetch
+        bound, not a hang."""
+        monkeypatch.setattr(pu.sys, 'platform', 'linux')
+
+        def hangs(argv, timeout):
+            raise subprocess.TimeoutExpired(argv, timeout)
+
+        monkeypatch.setattr(pu, '_run', hangs)
+        with pytest.raises(pu.PrefetchError, match='no answer within'):
+            pu.prepare_claude_cli('0.9.0', Path('/home'))
 
     def test_windows_needs_no_browser_fetch(self, bundle_home, monkeypatch):
         """The browser is part of the bundle, and the fingerprint already
@@ -389,3 +402,124 @@ class TestFindLinks:
         real = pu.apply_command('0.3.2')
         assert [a for a in gate if a != '--dry-run'] == real
         assert gate.count('--find-links') == real.count('--find-links') == 2
+
+
+class TestClaudeCli:
+    def test_the_targets_own_cli_is_prepared_beside_the_running_one(
+        self, monkeypatch
+    ):
+        """The target's CLI (its pin) is installed into a staging
+        directory under ``updates/``, never into the live one."""
+        ran = []
+        monkeypatch.setattr(pu.sys, 'platform', 'linux')
+        monkeypatch.setattr(
+            pu, '_run', lambda argv, timeout: ran.append(argv) or _done()
+        )
+        monkeypatch.setattr(
+            pu.upgrade_restart, 'installed_version', lambda: '0.8.0'
+        )
+        monkeypatch.setattr(pu, 'get_version', lambda: '0.8.0')
+        pu.prepare_claude_cli('0.9.0', Path('/home'))
+        assert ran[0][ran[0].index('--from') + 1] == 'vibe-seller==0.9.0'
+        assert ran[0][-4:] == [
+            'vibe-seller',
+            'prepare-claude-cli',
+            '--into',
+            str(Path('/home/updates/claude-cli/0.9.0')),
+        ]
+
+    def test_a_cli_that_cannot_be_prepared_fails_the_prepare(self, monkeypatch):
+        monkeypatch.setattr(pu.sys, 'platform', 'linux')
+        monkeypatch.setattr(
+            pu,
+            '_run',
+            lambda argv, timeout: _done(1, err='ETIMEDOUT registry'),
+        )
+        with pytest.raises(pu.PrefetchError, match='ETIMEDOUT'):
+            pu.prepare_claude_cli('0.9.0', Path('/home'))
+
+    def test_windows_prepares_no_cli(self, bundle_home, monkeypatch):
+        calls = []
+        monkeypatch.setattr(
+            pu, '_run', lambda argv, timeout: calls.append(argv)
+        )
+        pu.prepare_claude_cli('0.3.2', Path('/home'))
+        assert calls == []
+
+    def test_one_list_of_steps_in_order(self):
+        """The in-app update and `vibe-seller upgrade` read the same
+        list; a dependency added to one is added to both."""
+        names = [n for n, _ in pu.prepare_steps('0.9.0', Path('/home'))]
+        assert names == [
+            'fetch the release',
+            'pre-install its browser',
+            'prepare its Claude Code CLI',
+        ]
+
+
+class TestTheRootErrorIsReported:
+    """A failed step is recorded with ITS OWN error. Measured: npm could
+    not reach its registry, the uv run was retried on a second package
+    index, and the retry's unrelated error ("Failed to read
+    `--find-links` directory") became the recorded reason."""
+
+    NPM = (
+        'npm error code ECONNREFUSED\n'
+        'npm error network request to http://127.0.0.1:9/ failed\n'
+    )
+
+    def _two_indexes(self, monkeypatch, results):
+        monkeypatch.setattr(pu.sys, 'platform', 'linux')
+        monkeypatch.setattr(pu, 'is_windows_bundle', lambda: False)
+        monkeypatch.setattr(pu, 'uv_binary', lambda: '/usr/bin/uv')
+        monkeypatch.setattr(pu, 'prefetch_python', lambda: '/usr/bin/py')
+        monkeypatch.setattr(
+            pu.download_sources, '_tries', lambda: ['https://a/', 'https://b/']
+        )
+        monkeypatch.setattr(
+            pu.download_sources, 'pypi_install_env', lambda index: {}
+        )
+        monkeypatch.setattr(pu.download_sources, 'forget', lambda kind: None)
+        queue = list(results)
+        monkeypatch.setattr(
+            pu.subprocess, 'run', lambda argv, **kw: queue.pop(0)
+        )
+
+    def test_a_retry_on_another_index_never_replaces_the_cause(
+        self, monkeypatch
+    ):
+        self._two_indexes(
+            monkeypatch,
+            [
+                subprocess.CompletedProcess(
+                    [], 1, '==> npm install\n', self.NPM
+                ),
+                subprocess.CompletedProcess(
+                    [], 2, '', 'error: Failed to read `--find-links` directory'
+                ),
+            ],
+        )
+        with pytest.raises(pu.PrefetchError) as err:
+            pu.prepare_claude_cli('0.9.0', Path('/home'))
+        assert 'ECONNREFUSED' in str(err.value)
+        assert 'find-links' not in str(err.value)
+
+    def test_progress_on_stdout_does_not_push_the_error_out(self):
+        done = subprocess.CompletedProcess(
+            [], 1, '==> npm install x\n' * 200, self.NPM
+        )
+        assert 'ECONNREFUSED' in pu._tail(done)
+
+    def test_a_retry_that_works_is_the_answer(self, monkeypatch):
+        self._two_indexes(
+            monkeypatch,
+            [
+                subprocess.CompletedProcess([], 1, '', 'mirror lags'),
+                subprocess.CompletedProcess([], 0, 'ok', ''),
+            ],
+        )
+        monkeypatch.setattr(
+            pu.upgrade_restart, 'installed_version', lambda: '0.8.0'
+        )
+        monkeypatch.setattr(pu, 'get_version', lambda: '0.8.0')
+        pu.prepare_claude_cli('0.9.0', Path('/home'))

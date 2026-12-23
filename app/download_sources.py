@@ -39,11 +39,11 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-import concurrent.futures
 import dataclasses
 import html.parser
 import logging
 import os
+import queue
 import subprocess
 import threading
 import time
@@ -97,9 +97,17 @@ def _read(url: str, *, limit: int, ranged: bool = False) -> bytes:
         headers['Range'] = f'bytes=0-{limit - 1}'
     req = urllib.request.Request(url, headers=headers)
     buf = bytearray()
+    # A source that answers every read but trickles is as slow as a
+    # dead one: the whole probe is bounded, not only each read.
+    deadline = time.monotonic() + PROBE_TIMEOUT_S * 3
     with system_proxy.urlopen(req, timeout=PROBE_TIMEOUT_S) as resp:
-        while len(buf) < limit and (chunk := resp.read(64 * 1024)):
+        # `read1`: what has arrived, so the bound is checked as bytes
+        # trickle in — `read(n)` would wait for all n of them first.
+        read = getattr(resp, 'read1', resp.read)
+        while len(buf) < limit and (chunk := read(64 * 1024)):
             buf += chunk
+            if time.monotonic() > deadline:
+                raise TimeoutError(f'{url}: too slow ({len(buf)} bytes)')
     return bytes(buf)
 
 
@@ -205,27 +213,44 @@ def candidates(kind: Kind) -> list[str]:
 def race(urls: list[str], probe: Callable[[str], None]) -> list[str]:
     """*urls* with the first to pass *probe* in front, the rest in
     their given order. Nobody waits for the slow ones. When every
-    probe fails the order is unchanged — the installs still try."""
+    probe fails the order is unchanged — the installs still try.
+
+    Each probe runs on a DAEMON thread. A pool's worker threads are
+    joined at interpreter exit, so a losing probe still trickling a
+    slow mirror held a short-lived command (`vibe-seller
+    prepare-claude-cli`, `install-browser`) open after its work was
+    done — for as long as that mirror took, measured past six minutes
+    on a CI runner far from it.
+    """
     if len(urls) <= 1:
         return list(urls)
     start = time.monotonic()
-    pool = concurrent.futures.ThreadPoolExecutor(max_workers=len(urls))
-    futures = {pool.submit(probe, u): u for u in urls}
+    results: queue.Queue[tuple[str, BaseException | None]] = queue.Queue()
+
+    def attempt(url: str) -> None:
+        try:
+            probe(url)
+        except Exception as exc:  # a failed probe is a result too
+            results.put((url, exc))
+        else:
+            results.put((url, None))
+
+    for url in urls:
+        threading.Thread(target=attempt, args=(url,), daemon=True).start()
     first = None
-    try:
-        for fut in concurrent.futures.as_completed(
-            futures, timeout=PROBE_TIMEOUT_S * 3
-        ):
-            if fut.exception() is None:
-                first = futures[fut]
-                break
-            logger.info(
-                'source probe %s failed: %s', futures[fut], fut.exception()
+    deadline = start + PROBE_TIMEOUT_S * 3
+    for _ in urls:
+        try:
+            url, exc = results.get(
+                timeout=max(0.0, deadline - time.monotonic())
             )
-    except concurrent.futures.TimeoutError:
-        logger.info('source probes timed out: %s', urls)
-    finally:
-        pool.shutdown(wait=False, cancel_futures=True)
+        except queue.Empty:
+            logger.info('source probes timed out: %s', urls)
+            break
+        if exc is None:
+            first = url
+            break
+        logger.info('source probe %s failed: %s', url, exc)
     if first is None:
         return list(urls)
     logger.info(

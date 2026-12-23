@@ -56,7 +56,7 @@ HELPER_ARGS_NAME = 'pip-apply.json'
 def unix_upgrade_argv(version: str) -> list[str]:
     """How to run the REAL ``vibe-seller upgrade`` from this install —
     one source of truth for what an upgrade does (package + Chromium +
-    Claude Code CLI, app/cli.py) — pinned to *version*.
+    Claude Code CLI, app/cli.py) — pinned to *version*, switch only.
 
     The version travels because the update check already answered the
     question "which release, by which path": it fingerprinted this
@@ -70,19 +70,14 @@ def unix_upgrade_argv(version: str) -> list[str]:
     it was told about. ``app/cli.py`` keeps the tool receipt unpinned
     afterwards, so naming the version costs nothing the next upgrade
     needs.
+
+    ``--prepared`` makes it the SWITCH half alone: the update check
+    already prepared every dependency (``pip_update.prepare_steps`` —
+    the package in the uv cache, Chromium, the Claude Code CLI in its
+    staging directory), so the helper's command installs offline and
+    moves local files; it has nothing to wait on from the network.
     """
-    script = Path(sys.executable).parent / 'vibe-seller'
-    if script.exists():
-        return [str(script), 'upgrade', '--version', version]
-    return [
-        sys.executable,
-        '-I',
-        '-m',
-        'app.cli',
-        'upgrade',
-        '--version',
-        version,
-    ]
+    return _cli_argv('upgrade', '--prepared', '--version', version)
 
 
 def _cli_argv(*args: str) -> list[str]:

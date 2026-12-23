@@ -188,13 +188,16 @@ def test_claude_cli_install_step_asks_no_network(monkeypatch, tmp_path):
     assert probed == []
 
 
-def test_upgrade_of_the_claude_cli_through_npm(network, monkeypatch):
+def test_upgrade_of_the_claude_cli_through_npm(network, monkeypatch, tmp_path):
+    """The prepare of the next release's CLI is the npm download now."""
     monkeypatch.setattr(
-        cli, '_claude_cli_upgrade_cmd', lambda: ['npm', 'install', 'x']
+        claude_cli_install,
+        'npm_install_argv',
+        lambda prefix, spec: ['npm', 'install', 'x'],
     )
     monkeypatch.setattr(claude_cli_install, 'finish', lambda home: 0)
-    seen = _capture_run(monkeypatch, cli)
-    assert cli._upgrade_claude_cli() == 0
+    seen = _capture_run(monkeypatch, claude_cli_install)
+    assert claude_cli_install.prepare(tmp_path / 'stage') == 0
     assert seen['cmd'][0] == 'npm'
     _assert_env(seen['env'], network)
     assert [u for u, _ in network] == [system_proxy.NPM]
@@ -220,9 +223,15 @@ def uv_tool_install(monkeypatch):
     [
         lambda: pip_update.warm('9.9.9'),
         lambda: pip_update.pre_install_browser('9.9.9'),
+        lambda: pip_update.prepare_claude_cli('9.9.9', Path('/home')),
         pip_update.keep_rollback_warm,
     ],
-    ids=['the release', 'its browser', 'the rollback copy'],
+    ids=[
+        'the release',
+        'its browser',
+        'its Claude Code CLI',
+        'the rollback copy',
+    ],
 )
 def test_the_update_prefetch_asks_about_the_index(
     network, monkeypatch, uv_tool_install, step
@@ -248,6 +257,31 @@ def test_the_offline_check_asks_no_network(monkeypatch, uv_tool_install):
     assert seen['env'] is None
 
 
+def test_the_switch_asks_no_network(monkeypatch, tmp_path):
+    """``vibe-seller upgrade --prepared`` (what the apply helper runs)
+    installs from the cache the prepare filled: ``--offline``, no probe,
+    the env as it is."""
+    monkeypatch.setenv('HTTPS_PROXY', 'http://127.0.0.1:7890')
+    monkeypatch.setattr(uv_tool.shutil, 'which', lambda name: '/usr/bin/uv')
+    monkeypatch.setattr(uv_tool, 'receipt_path', lambda: tmp_path / 'r.toml')
+    monkeypatch.setattr(
+        system_proxy, 'reaches', lambda u, p: pytest.fail('probed')
+    )
+    seen = _capture_run(monkeypatch, uv_tool)
+    assert uv_tool.install_exactly('9.9.9', offline=True, python='/py') == 0
+    assert seen['cmd'] == [
+        'uv',
+        'tool',
+        'install',
+        '--force',
+        '--offline',
+        '--python',
+        '/py',
+        'vibe-seller==9.9.9',
+    ]
+    assert seen['env'] is None
+
+
 def test_the_apply_asks_about_the_index(network, monkeypatch, tmp_path):
     """``vibe-seller upgrade --version``, what the apply helper runs."""
     monkeypatch.setattr(uv_tool.shutil, 'which', lambda name: '/usr/bin/uv')
@@ -259,14 +293,27 @@ def test_the_apply_asks_about_the_index(network, monkeypatch, tmp_path):
     assert [u for u, _ in network] == _PYPI_INSTALL
 
 
-def test_a_plain_upgrade_asks_about_the_index(network, monkeypatch):
-    monkeypatch.setattr(cli.shutil, 'which', lambda name: '/usr/bin/uv')
-    monkeypatch.setattr(cli, '_resolve_version', lambda: '1.0.0')
-    seen = _capture_run(monkeypatch, cli)
-    assert (
-        cli._upgrade_package(cli._build_parser().parse_args(['upgrade'])) == 0
-    )
-    assert seen['cmd'] == ['uv', 'tool', 'upgrade', 'vibe-seller']
+def test_a_plain_upgrade_asks_about_the_index(
+    network, monkeypatch, uv_tool_install
+):
+    """A plain ``vibe-seller upgrade`` learns its target from the index,
+    through uv, on the decided path."""
+    seen = {}
+
+    def fake_run(cmd, *a, **kw):
+        seen['cmd'] = cmd
+        seen['env'] = kw.get('env')
+        return subprocess.CompletedProcess(cmd, 0, 'vibe-seller 9.9.9\n', '')
+
+    monkeypatch.setattr(pip_update.subprocess, 'run', fake_run)
+    assert pip_update.latest_on_index() == '9.9.9'
+    assert seen['cmd'][:5] == [
+        '/usr/bin/uv',
+        'tool',
+        'run',
+        '--from',
+        'vibe-seller@latest',
+    ]
     _assert_env(seen['env'], network)
     assert [u for u, _ in network] == _PYPI_INSTALL
 

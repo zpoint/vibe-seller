@@ -410,15 +410,14 @@ async def _cycle_unix() -> None:
         error=None,
     )
     try:
-        # One line per step with its duration: `downloading` covers three
+        # One line per step with its duration: `downloading` covers
         # fetches of very different size, and "why is this machine still
-        # downloading" has to be answerable from the log alone.
+        # downloading" has to be answerable from the log alone. Every
+        # dependency the target needs is prepared here, while this
+        # version keeps serving (`pip_update.prepare_steps`); any one
+        # that fails leaves the update not ready and nothing switched.
         for step, call in (
-            ('fetch the release', lambda: pip_update.warm(target)),
-            (
-                'pre-install its browser',
-                lambda: pip_update.pre_install_browser(target),
-            ),
+            *pip_update.prepare_steps(target, pip_update.vibe_home()),
             ('keep the rollback warm', pip_update.keep_rollback_warm),
         ):
             began = time.monotonic()

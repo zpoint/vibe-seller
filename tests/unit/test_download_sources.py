@@ -5,6 +5,9 @@ fast, slow, flaky, broken or down (``tests/fake_pypi_index.py``); the
 installs in ``test_download_sources_install.py`` then run real ``uv``.
 """
 
+from pathlib import Path
+import subprocess
+import sys
 import threading
 import time
 
@@ -520,3 +523,36 @@ async def test_the_async_runner_falls_back_too(monkeypatch):
 
     assert await ds.run_pypi_install_async(run) is True
     assert seen == ['https://a.test/s/', 'https://b.test/s/']
+
+
+def test_a_losing_probe_never_holds_the_process_open():
+    """A short-lived command that raced its sources (`vibe-seller
+    prepare-claude-cli`) must exit when its work is done, not when the
+    slowest mirror finishes answering its probe."""
+    code = (
+        'import time\n'
+        'from app import download_sources as ds\n'
+        "ds.race(['fast', 'slow'], "
+        "lambda u: time.sleep(0 if u == 'fast' else 60))\n"
+    )
+    start = time.monotonic()
+    subprocess.run(
+        [sys.executable, '-c', code],
+        cwd=Path(ds.__file__).resolve().parents[1],
+        check=True,
+        timeout=30,
+    )
+    assert time.monotonic() - start < 20
+
+
+def test_a_trickling_source_fails_its_probe_in_bounded_time(
+    indexes, monkeypatch
+):
+    """Every read answering within the socket timeout is not enough: a
+    source that trickles is a slow source, and its probe gives up."""
+    slow = indexes('slow', rate=8 * 1024)
+    monkeypatch.setattr(ds, 'PROBE_TIMEOUT_S', 0.5)
+    start = time.monotonic()
+    with pytest.raises(TimeoutError):
+        ds.probe_pypi(slow.url)
+    assert time.monotonic() - start < 10
