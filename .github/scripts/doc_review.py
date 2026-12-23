@@ -49,7 +49,11 @@ The answer's shape is not asked for in prose and scraped out of free
 text: ``--json-schema`` hands :data:`REVIEW_SCHEMA` to the CLI, which
 validates the model's answer itself and returns it as
 ``structured_output``. An answer without it is a failed call, never
-prose to search for a JSON object.
+prose to search for a JSON object. The schema also holds the summary
+to a readable shape (real line breaks, the two sections, no
+JSON-escaped text inside the string), so the CLI re-prompts a model
+that double-encodes it; the script checks the same pattern again
+and fails the call rather than post an unreadable review.
 
 Environment: ``DOC_REVIEW_PROVIDERS`` plus the provider's
 ``{NAME}_API_KEY`` / ``{NAME}_BASE_URL`` / ``{NAME}_MODEL``
@@ -259,16 +263,19 @@ INTERNAL runtime behavior — they do NOT need developer \
 documentation in CLAUDE.md or docs/. Only flag if the \
 prompt change reflects a new developer-facing feature or API.
 
-Your answer is the structured output whose schema you are given: \
-"summary", "comments" (each with the NEW-file "file", "line" and \
-"body") and "missing_docs" (e.g. "docs/api.md: Add endpoint X").
+Return the review as your structured output: "summary", \
+"comments" (each with the NEW-file "file", "line" and "body") and \
+"missing_docs" (e.g. "docs/api.md: Add endpoint X").
 
-The "summary" field MUST be GitHub-flavored markdown with clear \
-sections. Use ### headings and bullet points. Structure it as:
-1. **What changed** — 2-4 bullets summarizing the doc-relevant \
-changes in this PR.
-2. **Verdict** — one sentence: docs are adequate, or list what \
-is missing/stale.
+The "summary" is the review's GitHub-flavored markdown, written \
+exactly as GitHub should show it, with real line breaks. Lay it out \
+as these two sections, in this order:
+
+### What changed
+- 2-4 bullets summarizing the doc-relevant changes in this PR.
+
+### Verdict
+One sentence: docs are adequate, or list what is missing/stale.
 
 Do NOT write a wall of text. Keep it scannable.
 
@@ -277,12 +284,35 @@ Empty comments if docs are adequate.
 """
 
 
+#: A readable summary, as one JSON-schema ``pattern`` (the keyword every
+#: validator and gateway knows): it opens a "### What changed" section
+#: and has a "### Verdict" one after it, each heading on its own line —
+#: so the text has real line breaks — and it holds neither a
+#: two-character ``\n`` nor a closing ``"}`` at its end. Those two are
+#: the marks of a value JSON-encoded a second time inside the string,
+#: which GitHub renders as one line of literal ``\n``s ending in a
+#: stray ``"}``.
+SUMMARY_PATTERN = (
+    r'^(?![\s\S]*\\n)(?![\s\S]*"\}\s*$)'
+    r'\s*### What changed\n[\s\S]*\n### Verdict\n'
+)
+
 #: The review's output contract, enforced by the CLI (``--json-schema``)
-#: rather than asked for in prose: ``main`` reads exactly these keys.
+#: rather than asked for in prose: ``main`` reads exactly these keys,
+#: and the summary's pattern refuses an unreadable one, so the CLI
+#: re-prompts the model instead of handing it back.
 REVIEW_SCHEMA = {
     'type': 'object',
     'properties': {
-        'summary': {'type': 'string'},
+        'summary': {
+            'type': 'string',
+            'description': (
+                'GitHub markdown with real line breaks: a'
+                ' "### What changed" section of bullets, then a'
+                ' "### Verdict" section.'
+            ),
+            'pattern': SUMMARY_PATTERN,
+        },
         'comments': {
             'type': 'array',
             'items': {
@@ -301,6 +331,20 @@ REVIEW_SCHEMA = {
     'required': ['summary', 'comments', 'missing_docs'],
     'additionalProperties': False,
 }
+
+
+def summary_problem(summary: object) -> str | None:
+    """Why *summary* is not a readable review summary, or None.
+
+    The same pattern :data:`REVIEW_SCHEMA` hands the CLI, checked
+    again on the answer: a review is posted only when its summary
+    renders, whatever the CLI validated.
+    """
+    if not isinstance(summary, str):
+        return f'summary is {type(summary).__name__}, not text'
+    if not re.search(SUMMARY_PATTERN, summary):
+        return 'summary does not match SUMMARY_PATTERN'
+    return None
 
 
 def get_pr_diff(repo: str, pr_number: str, token: str) -> str:
@@ -480,6 +524,14 @@ def run_claude(prompt: str, root: Path) -> dict:
                 f'(subtype={answer.get("subtype")!r}, '
                 f'errors={answer.get("errors")!r}, '
                 f'result={str(answer.get("result"))[:300]!r})'
+            )
+        problem = summary_problem(review.get('summary'))
+        if problem:
+            # An unreadable summary fails the call like a missing one:
+            # it is retried, and never posted.
+            raise RuntimeError(
+                f'claude returned an unreadable summary ({problem}): '
+                f'{str(review.get("summary"))[:300]!r}'
             )
         print(
             f'claude: {answer.get("num_turns", "?")} turns, '

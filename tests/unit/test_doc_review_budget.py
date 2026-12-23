@@ -23,11 +23,16 @@ model behind the CLI:
 - the output contract is the CLI's ``--json-schema``: the review is
   read from the validated ``structured_output``, and an answer
   without one (a model that replied in prose) fails the call — prose
-  is never scraped for a JSON object.
+  is never scraped for a JSON object;
+- the summary is readable markdown: the schema's pattern refuses a
+  double-encoded one (literal backslash-n pairs, a trailing ``"}``),
+  so the CLI re-prompts the model, and the script refuses it again
+  rather than post it.
 """
 
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -94,7 +99,19 @@ def _fake_run(stdout: str, returncode: int = 0):
     return run
 
 
-REVIEW = {'summary': 'docs ok', 'comments': [], 'missing_docs': []}
+SUMMARY = (
+    '### What changed\n'
+    '- Adds a `widget` option to the settings API.\n'
+    '- Updates `docs/api.md` with the new field.\n'
+    '\n'
+    '### Verdict\n'
+    'Docs are adequate.'
+)
+REVIEW = {'summary': SUMMARY, 'comments': [], 'missing_docs': []}
+#: The summary a model double-encoded: the markdown JSON-escaped inside
+#: the string, with the object's own closing quote and brace left on
+#: the end. GitHub shows it as one line of literal backslash-n's.
+DOUBLE_ENCODED = json.dumps(SUMMARY)[1:-1] + '"}'
 
 
 def test_run_claude_runs_confined_and_answers_the_structured_review(
@@ -195,3 +212,49 @@ def test_the_schema_is_what_main_reads():
     item = schema['properties']['comments']['items']
     assert set(item['required']) == {'file', 'line', 'body'}
     assert item['properties']['line']['type'] == 'integer'
+
+
+def test_a_markdown_summary_is_accepted():
+    assert doc_review.summary_problem(SUMMARY) is None
+    assert re.search(doc_review.SUMMARY_PATTERN, SUMMARY)
+
+
+@pytest.mark.parametrize(
+    'summary',
+    [
+        DOUBLE_ENCODED,
+        # escaped line breaks alone, no stray closing brace
+        DOUBLE_ENCODED[:-2],
+        # real line breaks, but the object's closing "} left on the end
+        SUMMARY + '"}',
+        # one line, no sections
+        'The docs look fine.',
+        None,
+    ],
+    ids=[
+        'double-encoded',
+        'escaped-breaks',
+        'stray-brace',
+        'no-sections',
+        'none',
+    ],
+)
+def test_an_unreadable_summary_is_refused(summary):
+    assert doc_review.summary_problem(summary)
+    if isinstance(summary, str):
+        # The CLI applies the same pattern and re-prompts the model.
+        assert not re.search(
+            doc_review.REVIEW_SCHEMA['properties']['summary']['pattern'],
+            summary,
+        )
+
+
+def test_an_unreadable_summary_fails_the_call(monkeypatch):
+    review = dict(REVIEW, summary=DOUBLE_ENCODED)
+    monkeypatch.setattr(
+        doc_review.subprocess,
+        'run',
+        _fake_run(json.dumps({'structured_output': review})),
+    )
+    with pytest.raises(RuntimeError, match='unreadable summary'):
+        doc_review.call_llm_api('diff')
