@@ -239,6 +239,35 @@ class TestBoundedPark:
         assert s._is_error_result is False
 
 
+class TestHeartbeatNamesTheWork:
+    async def test_heartbeat_names_only_the_work_still_running(
+        self, monkeypatch
+    ):
+        """A wake names the work it is about and says no completion
+        notice for it arrived; work that ended is no longer named."""
+        monkeypatch.setattr(turns, 'heartbeat_ms', lambda: 1000)
+        s = _session()
+        wire = _wire(s)
+        _launch(s, 'bg-1')
+        _launch(s, 'bg-2')
+        await s._handle_result_event(_result('waiting on both'))
+        assert s._parked_with_open_work is True
+
+        s._last_activity_at = time.monotonic() - 2
+        await s._maybe_close_idle_turn()
+        assert len(wire.sent) == 1
+        assert 'shell bg-1' in wire.sent[0]
+        assert 'shell bg-2' in wire.sent[0]
+        assert 'no completion notice' in wire.sent[0]
+
+        s._track_async_agents(_task_updated('completed', 'bg-2'))
+        s._last_activity_at = time.monotonic() - 2
+        await s._maybe_close_idle_turn()
+        assert len(wire.sent) == 2
+        assert 'shell bg-1' in wire.sent[1]
+        assert 'bg-2' not in wire.sent[1]
+
+
 class TestResultWithNoLiveWork:
     async def test_result_is_held_while_work_is_verified_alive(
         self, monkeypatch
