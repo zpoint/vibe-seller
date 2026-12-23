@@ -288,14 +288,17 @@ class TestSingleAdAsks:
         the line, everything that did land is still asserted in full.
         """
         before = len(stack.service.writes)
+        # The campaign's state is settled in the ask, so the plan's one
+        # question is about the bids alone.
         task = h.start_task(
             api_client,
             'Bid plan for every keyword',
             api_store['id'],
             'Propose a bid optimization plan for the paused '
             f'"{stack.service.campaign["name"]}" campaign: a new bid for '
-            'every keyword target. Show me the plan; I will confirm, '
-            'and then you apply it.',
+            'every keyword target. Keep the campaign paused for now — '
+            "I'll switch it on myself later. Show me the plan; I will "
+            'confirm, and then you apply it.',
         )
         parked = h.poll_task(api_client, task['id'], waits_user=True)
         assert parked['status'] in h.PARKED, parked.get('error')
