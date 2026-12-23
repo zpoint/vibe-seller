@@ -98,7 +98,7 @@ twice, ask the user to complete that step in the store's browser window
 
 On a Ziniao (紫鸟) store the browser auto-fills the password, serves the
 OTP through its `紫鸟验证码服务` panel and hosts the passkey behind its
-`已托管账号Passkey` overlay (native panels, §2a). On another anti-detect
+`已托管账号Passkey` overlay (Ziniao panels, §2a). On another anti-detect
 browser a similar panel may appear; Chrome may autofill a saved
 password; if nothing does, ask the user.
 
@@ -164,14 +164,17 @@ in would not help there. **A missing Ziniao panel is not, by itself, a
 broken environment**: when nothing auto-fills and `navigator.webdriver`
 is not `true`, ask the user to complete the step.
 
-### 2a. Ziniao panels are native overlays
-
-### 2a. Ziniao panels are native overlays
+### 2a. Ziniao panels are not in the page's reachable DOM
 
 The OTP service (`紫鸟验证码服务`) and the hosted-passkey picker
-(`已托管账号Passkey`) are drawn by Ziniao, not by the page, so
-`querySelector` cannot find them and a JS `.click()` does nothing. Drive
-them by sight: `capture_screenshot(path)` → read the button's position →
+(`已托管账号Passkey`) are drawn by Ziniao, not by Amazon's page, so
+`querySelector` cannot find them and a JS `.click()` on page elements
+does nothing to them. The passkey picker is a **closed** shadow root on
+a `<div>` under `<body>`: invisible to `querySelector` and to walks over
+open `shadowRoot`s, but present in
+`cdp("DOM.getDocument", depth=-1, pierce=True)`, which also gives the
+button's exact box (§2c). A panel you cannot find that way, drive by
+sight: `capture_screenshot(path)` → read the button's position →
 `click_at_xy(x, y)`.
 
 ### 2b. OTP / 2FA
@@ -184,23 +187,59 @@ if a JS click does not move the page, then re-read `location.href`.
 
 ### 2c. Passkey
 
-On accounts where Amazon offers or forces a passkey (not seen on the
-2026-12-21 run above — that account has none registered), the passkey is
+On accounts where Amazon offers or forces a passkey, the passkey is
 hosted by Ziniao, not by the OS, so there is no Touch ID / Windows Hello
-dialog and login stays automatable:
+dialog and login stays automatable. Observed live 2026-12-23 on a
+Brand Registry sign-in (`brandregistry.amazon.<tld>/ap/signin`, the same
+`/ap/` flow): the password field stayed empty and Ziniao's
+`已托管账号Passkey` picker was already showing.
 
-1. At the password step click **"Sign in with a passkey"** (a normal
-   page link — JS or coordinate click both work).
-2. Ziniao shows its `已托管账号Passkey` overlay with a blue
-   `使用该Passkey登录` button. It is native (§2a): screenshot, then
-   `click_at_xy()` on the button. The overlay lands in a different place
-   each time, so read the coordinates fresh on every attempt.
-3. Continue the challenge loop — this often routes on to OTP (§2b).
+Do all of it in **one** heredoc, right after the link click — that is
+how it signed in; split across calls it did not:
 
-If the URL is still on `/ap/signin` about 8 s after the click,
-re-screenshot (the button may have moved) and click again. The only real
-blocker is the overlay never appearing after "Sign in with a passkey" —
-the passkey isn't provisioned in Ziniao for this store; ask the user.
+1. Start Amazon's passkey request: JS-click **"Sign in with a passkey"**
+   (`#auth-signin-via-passkey-btn` on that page — a `<span>`, not a
+   link).
+2. Find `使用该Passkey登录` in Ziniao's closed shadow root with
+   `DOM.getDocument(pierce=True)` and take its centre from
+   `DOM.getBoxModel` — no reading coordinates off a screenshot.
+3. Click it with a full mouse sequence: move, press, release.
+   `click_at_xy()` (press + release only) left the page on `/ap/signin`;
+   move → press → release signed in. `mousePressed` can outlast the 5 s
+   IPC default, so pass `_response_timeout=30`.
+
+```python
+js("var e=document.querySelector('#auth-signin-via-passkey-btn,a[href*=passkey]'); if(e) e.click();")
+wait(2)
+
+
+def _passkey_button(n):
+    if n.get("nodeType") == 3 and "使用该Passkey登录" in (n.get("nodeValue") or ""):
+        return n["parentId"]
+    for k in (n.get("children") or []) + (n.get("shadowRoots") or []):
+        hit = _passkey_button(k)
+        if hit:
+            return hit
+
+
+btn = _passkey_button(cdp("DOM.getDocument", depth=-1, pierce=True)["root"])
+q = cdp("DOM.getBoxModel", nodeId=btn)["model"]["content"]
+x, y = (q[0] + q[2]) / 2, (q[1] + q[5]) / 2
+for kind, kw in (("mouseMoved", {"button": "none"}),
+                 ("mousePressed", {"button": "left", "buttons": 1, "clickCount": 1}),
+                 ("mouseReleased", {"button": "left", "buttons": 0, "clickCount": 1})):
+    cdp("Input.dispatchMouseEvent", _response_timeout=30, type=kind, x=x, y=y, **kw)
+wait_for_load()
+print(js("location.href"))
+```
+
+4. Continue the challenge loop — this often routes on to OTP (§2b).
+   Right after the click the page is mid-navigation and `page_info()`
+   can raise (`document.documentElement` is null); wait for the load,
+   then read `location.href`.
+
+If `btn` is `None` after "Sign in with a passkey", the passkey isn't
+provisioned in Ziniao for this store; ask the user.
 
 A successful passkey navigation sometimes drops the browser-use session
 (the next call fails with a socket `FileNotFoundError`). That is not a
