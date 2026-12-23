@@ -13,6 +13,7 @@ e2e server alike. Whether a TASK then uses the server is
 """
 
 import json
+import uuid
 
 import httpx
 from playwright.sync_api import Page, expect
@@ -21,8 +22,6 @@ import pytest
 from tests.e2e import e2e_helpers, fake_mcp_server
 
 pytestmark = pytest.mark.e2e
-
-NAME = 'e2e-ui-widgets'
 
 
 @pytest.fixture
@@ -33,21 +32,26 @@ def mcp_server():
 
 
 @pytest.fixture
-def clean_servers(api_client):
-    """Leave no server of ours behind, pass or fail."""
+def server_name(api_client):
+    """A server name this test alone uses; none of it is left behind.
+
+    The e2e server is shared by every xdist worker, so a name two tests
+    share lets one test's cleanup delete the other's server mid-run.
+    """
+    name = f'e2e-ui-{uuid.uuid4().hex[:8]}'
 
     def _delete_ours():
         listed = api_client.get(
             f'{e2e_helpers.BASE_URL}/api/custom-mcp-servers'
         )
         for s in listed.json():
-            if s['name'] == NAME:
+            if s['name'] == name:
                 api_client.delete(
                     f'{e2e_helpers.BASE_URL}/api/custom-mcp-servers/{s["id"]}'
                 )
 
     _delete_ours()
-    yield
+    yield name
     _delete_ours()
 
 
@@ -63,21 +67,21 @@ def _open_integrations(page: Page):
 def test_add_toggle_delete_and_add_again(
     authenticated_page: Page,
     mcp_server,
-    clean_servers,
+    server_name: str,
     api_client: httpx.Client,
 ):
     page = authenticated_page
     card = _open_integrations(page)
 
     paste = 'Install this MCP: ' + json.dumps({
-        'mcpServers': {NAME: fake_mcp_server.http_config(mcp_server)}
+        'mcpServers': {server_name: fake_mcp_server.http_config(mcp_server)}
     })
     card.get_by_test_id('custom-mcp-add').click()
     card.get_by_test_id('custom-mcp-config').fill(paste)
-    card.get_by_test_id('custom-mcp-name').fill(NAME)
+    card.get_by_test_id('custom-mcp-name').fill(server_name)
     card.get_by_test_id('custom-mcp-save').click()
 
-    row = card.get_by_test_id(f'custom-mcp-row-{NAME}')
+    row = card.get_by_test_id(f'custom-mcp-row-{server_name}')
     expect(row).to_be_visible()
     expect(row.get_by_test_id('custom-mcp-state')).to_have_text('On')
     # Saving connected first and shows what it found.
@@ -105,7 +109,7 @@ def test_add_toggle_delete_and_add_again(
     row.get_by_test_id('custom-mcp-toggle').click()
     expect(row.get_by_test_id('custom-mcp-state')).to_have_text('Off')
     listed = api_client.get(f'{e2e_helpers.BASE_URL}/api/custom-mcp-servers')
-    (ours,) = [s for s in listed.json() if s['name'] == NAME]
+    (ours,) = [s for s in listed.json() if s['name'] == server_name]
     assert ours['enabled'] is False
     row.get_by_test_id('custom-mcp-toggle').click()
     expect(row.get_by_test_id('custom-mcp-state')).to_have_text('On')
@@ -114,23 +118,23 @@ def test_add_toggle_delete_and_add_again(
     row.get_by_test_id('custom-mcp-delete').click()
     expect(row).to_have_count(0)
     listed = api_client.get(f'{e2e_helpers.BASE_URL}/api/custom-mcp-servers')
-    assert NAME not in [s['name'] for s in listed.json()]
+    assert server_name not in [s['name'] for s in listed.json()]
 
     # Add the same server again: the name is free, and it connects.
     card.get_by_test_id('custom-mcp-add').click()
     card.get_by_test_id('custom-mcp-config').fill(paste)
-    card.get_by_test_id('custom-mcp-name').fill(NAME)
+    card.get_by_test_id('custom-mcp-name').fill(server_name)
     card.get_by_test_id('custom-mcp-save').click()
     expect(row.get_by_test_id('custom-mcp-test-result')).to_contain_text(
         f'Connected to {fake_mcp_server.SERVER_NAME} — 1 tools',
         timeout=30_000,
     )
     listed = api_client.get(f'{e2e_helpers.BASE_URL}/api/custom-mcp-servers')
-    assert [s['name'] for s in listed.json()].count(NAME) == 1
+    assert [s['name'] for s in listed.json()].count(server_name) == 1
 
 
 def test_a_paste_claude_code_would_refuse_is_explained_not_saved(
-    authenticated_page: Page, clean_servers
+    authenticated_page: Page, server_name: str
 ):
     """A token-in-a-variable config would be filled from the AGENT's
     environment (its model key); the form says what to do instead."""
@@ -140,23 +144,24 @@ def test_a_paste_claude_code_would_refuse_is_explained_not_saved(
     card.get_by_test_id('custom-mcp-config').fill(
         json.dumps({
             'mcpServers': {
-                NAME: {
+                server_name: {
                     'url': 'https://mcp.example.com/mcp',
                     'headers': {'Authorization': 'Bearer ${MY_TOKEN}'},
                 }
             }
         })
     )
-    card.get_by_test_id('custom-mcp-name').fill(NAME)
+    card.get_by_test_id('custom-mcp-name').fill(server_name)
     card.get_by_test_id('custom-mcp-save').click()
     expect(card.get_by_test_id('custom-mcp-error')).to_contain_text(
         'replace it with the real token'
     )
-    expect(card.get_by_test_id(f'custom-mcp-row-{NAME}')).to_have_count(0)
+    row = card.get_by_test_id(f'custom-mcp-row-{server_name}')
+    expect(row).to_have_count(0)
 
 
 def test_a_server_that_does_not_connect_is_not_saved(
-    authenticated_page: Page, mcp_server, clean_servers
+    authenticated_page: Page, mcp_server, server_name: str
 ):
     """Like the AI-profile save: the panel connects first and refuses
     to save a server that does not answer (here, a wrong token)."""
@@ -166,18 +171,19 @@ def test_a_server_that_does_not_connect_is_not_saved(
     card.get_by_test_id('custom-mcp-config').fill(
         json.dumps({
             'mcpServers': {
-                NAME: {
+                server_name: {
                     'url': fake_mcp_server.url_of(mcp_server),
                     'headers': {'Authorization': 'Bearer wrong-token'},
                 }
             }
         })
     )
-    card.get_by_test_id('custom-mcp-name').fill(NAME)
+    card.get_by_test_id('custom-mcp-name').fill(server_name)
     card.get_by_test_id('custom-mcp-save').click()
     expect(card.get_by_test_id('custom-mcp-error')).to_contain_text(
-        f"Couldn't connect to {NAME}, so it wasn't saved: the token is "
+        f"Couldn't connect to {server_name}, so it wasn't saved: the token is "
         'wrong or no longer valid'
     )
-    expect(card.get_by_test_id(f'custom-mcp-row-{NAME}')).to_have_count(0)
+    row = card.get_by_test_id(f'custom-mcp-row-{server_name}')
+    expect(row).to_have_count(0)
     expect(card.get_by_test_id('custom-mcp-form')).to_be_visible()
