@@ -270,7 +270,9 @@ async def test_stop_closes_the_window_stopbrowser_left_open(
     assert chrome.poll() is None
     assert 'force-closed' in caplog.text
     assert 'placeholder' not in caplog.text
-    assert 'placeholder' not in (tmp_path / 'windows.json').read_text()
+    assert 'placeholder' not in (tmp_path / 'windows.json').read_text(
+        encoding='utf-8'
+    )
 
 
 async def test_stop_confirms_a_window_that_closed(fake, tmp_path, caplog):
