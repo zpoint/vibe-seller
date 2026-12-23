@@ -51,7 +51,7 @@ from tests.e2e.e2e_helpers import BASE_URL
 
 logger = logging.getLogger(__name__)
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 SEND_TOOL = 'vibe_seller_send_email'
 # The refusal text the server returns (app/email/sender.py).

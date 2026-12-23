@@ -81,7 +81,7 @@ from tests.e2e.fake_ads_console import (
 logger = logging.getLogger(__name__)
 logging.getLogger('httpx').setLevel(logging.WARNING)
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 
 @pytest.fixture

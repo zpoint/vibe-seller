@@ -37,7 +37,7 @@ from tests.e2e.e2e_helpers import (
 from tests.e2e.mux_probe import assert_slots_isolated, parse
 
 logger = logging.getLogger(__name__)
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 
 # JS-rendered pages, not static HTML. The first version of this test

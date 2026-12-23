@@ -329,6 +329,7 @@ def test_one_ordinary_call_notices_a_new_skill_and_refreshes_it(
 # 100s end to end here (qwen), under the 240s the marker is for. CI
 # measures it into durations.json, and the marker gets added from that
 # number, not from a guess.
+@pytest.mark.real_model
 def test_the_next_agent_task_works_from_the_new_skill(
     api_client, service, own_stack
 ):

@@ -47,7 +47,7 @@ from tests.e2e.own_server import owned_agent_stack
 logger = logging.getLogger(__name__)
 logging.getLogger('httpx').setLevel(logging.WARNING)
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 # Pointed at by the module fixture (owned server).
 BASE = ''

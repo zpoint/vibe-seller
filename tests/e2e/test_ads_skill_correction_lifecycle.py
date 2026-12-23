@@ -37,7 +37,7 @@ from tests.e2e.e2e_helpers import create_store, create_task, poll_task_status
 from tests.e2e.own_server import owned_agent_stack, pick_free_port
 from tests.e2e.test_catalog_sync import trigger_catalog_sync
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 TERMINAL = {'completed', 'failed', 'cancelled'}
 CORRECTION_REL = 'knowledge/skills/amazon-ads-api.md'

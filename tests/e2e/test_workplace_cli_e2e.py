@@ -254,6 +254,7 @@ def _result_json(task: dict) -> dict:
     return json.loads(m.group(0))
 
 
+@pytest.mark.real_model
 @pytest.mark.parametrize(
     'enabled',
     [('wecom',), ('wecom', 'feishu'), ('wecom', 'feishu', 'dingtalk')],

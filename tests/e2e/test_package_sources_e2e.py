@@ -24,7 +24,7 @@ from tests.fake_pypi_index import FakeIndex, dead_url
 logger = logging.getLogger(__name__)
 logging.getLogger('httpx').setLevel(logging.WARNING)
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 # The relay stands in front of the real PyPI: in CI that is the
 # network the runner has; locally it is whatever this machine reaches.

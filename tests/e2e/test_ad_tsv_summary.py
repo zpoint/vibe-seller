@@ -56,7 +56,7 @@ from tests.e2e.ad_tsv_helpers import (
 from tests.e2e.e2e_helpers import create_task
 from tests.e2e.fake_ads_console import CAMPAIGN_A, CAMPAIGN_C
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 SELLER_FACTS = (
     'For context: we make about 40% margin, and the goal is profitable growth.'

@@ -33,7 +33,7 @@ from tests.e2e.e2e_helpers import (
 )
 from tests.e2e.own_server import owned_agent_stack
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 #: Production 120s cadence / 600s hard idle / 1800s parked bound shrunk
 #: together (15s / 75s / 225s). Timing only, same knobs production reads.

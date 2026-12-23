@@ -317,6 +317,7 @@ _PROMPT = (
 )
 
 
+@pytest.mark.real_model
 def test_agent_runs_the_managed_gws_only(api_client):
     card = _ensure_installed(api_client)
     integ = INTEGRATIONS[KEY]

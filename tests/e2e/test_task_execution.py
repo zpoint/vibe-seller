@@ -39,7 +39,7 @@ logger = logging.getLogger(__name__)
 
 # -- Secret resolution ---------------------------------------------------
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 # -- Fixtures --------------------------------------------------------------
 

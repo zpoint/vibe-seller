@@ -309,9 +309,12 @@ jobs:
   # every worker boots its own owned server); every other file stays
   # whole on one worker (--dist loadfile), longest files first in each
   # shard so the last file cannot form the tail. The headed
-  # store-browser module needs a display and shares shard 2 under
-  # xvfb-run. Every test file still runs on every PR. The required
-  # `e2e-mock-cli` check is the aggregator below.
+  # store-browser module needs a display and shares shard 4 under
+  # xvfb-run. Every e2e file that needs no model runs here on every
+  # PR (`-m "not real_model"`); a test that needs a real model carries
+  # `real_model` and runs only in the approval-gated e2e-test job.
+  # tests/unit/test_e2e_tiers.py holds every e2e file to one of the two.
+  # The required `e2e-mock-cli` check is the aggregator below.
   e2e-mock-cli-shards:
     needs: bundle-pins
     strategy:
@@ -342,6 +345,7 @@ jobs:
               tests/e2e/test_cdp_instance_ports.py
               tests/e2e/test_cli_port_reaches_mcp.py
               tests/e2e/test_task_usage_ui.py
+              tests/e2e/test_parallel_worker_tabs.py
           - shard: 5
             xvfb: ''
             dist: -n 4 --dist loadfile
@@ -378,6 +382,23 @@ jobs:
               tests/e2e/test_agent_mcp_workspace.py
               tests/e2e/test_create_task_dialog.py
               tests/e2e/test_submit_read_once_mock.py
+          - shard: 8
+            xvfb: ''
+            dist: -n 4 --dist loadfile
+            files: >-
+              tests/e2e/test_sync_mirror_e2e.py
+              tests/e2e/test_sync_scheduler_e2e.py
+              tests/e2e/test_ads_panel_store_check_e2e.py
+              tests/e2e/test_workplace_cli_e2e.py
+              tests/e2e/test_vision_image_ui.py
+              tests/e2e/test_gws_e2e.py
+              tests/e2e/test_ads_skill_refresh_e2e.py
+              tests/e2e/test_ai_setup_guide.py
+              tests/e2e/test_ads_prod_refusal_e2e.py
+              tests/e2e/test_all_store.py
+              tests/e2e/test_basic_flow.py
+              tests/e2e/test_onboarding_guide.py
+              tests/e2e/test_wait_gate_mock.py
     runs-on: ubuntu-latest
     # The hang guard lives on the TEST step below. A job-wide 10 minutes
     # also had to absorb `playwright install --with-deps`, whose apt fetch
@@ -541,13 +562,13 @@ jobs:
           cat logs/mock_server_stdout.log
           exit 1
 
-      - name: Run mock CLI E2E tests (shard ${{ matrix.shard }}/7)
+      - name: Run mock CLI E2E tests (shard ${{ matrix.shard }}/8)
         # A hung turn shows up here. Shard 1 is one file split over two
         # workers (--dist load), the rest are whole files per worker
         # (--dist loadfile: a module that owns its server boots it once).
         # A module that changes server-wide state (auth switch, settings)
         # owns its server (tests/e2e/own_server.py), never the shared one
-        # below. Shard 2 runs under xvfb-run for the headed store-browser
+        # below. Shard 4 runs under xvfb-run for the headed store-browser
         # module.
         timeout-minutes: 8
         env:
@@ -558,6 +579,7 @@ jobs:
           MOCK_SERVER_LOG: logs/mock_server_stdout.log
         run: >
           ${{ matrix.xvfb }} uv run pytest --e2e -v --log-cli-level=INFO
+          -m "not real_model"
           ${{ matrix.dist }}
           ${{ matrix.files }}
 
@@ -921,8 +943,8 @@ jobs:
             --only-rerun 'overloaded_error' \
             --only-rerun 'Agent stream stalled' \
             --only-rerun 'Connection closed mid-response' \
+            -m real_model \
             $XDIST_ARGS \
-            --ignore=tests/e2e/test_chrome_backend.py \
             --ignore=tests/e2e/test_ad_tsv_summary_local.py
 
       - name: Upload server logs

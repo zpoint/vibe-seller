@@ -351,6 +351,8 @@ pytest tiers never reach a real downstream service: tests/conftest.py pins or sw
 | **Workflow** | `@pytest.mark.workflow` | <60s | Real user journeys: API → DB → state transitions → response shapes |
 | **E2E** | `@pytest.mark.e2e` | Slow | Full browser + UI via browser-use / Playwright |
 
+An e2e test that needs a real model/agent also carries `pytest.mark.real_model` and runs only in the approval-gated `e2e-test` job; every other e2e file is listed in an `e2e-mock-cli-shards` list in `ci.yml` and runs free on every PR (`tests/unit/test_e2e_tiers.py` enforces it; see [docs/testing.md](docs/testing.md#3-tier-architecture)).
+
 ```bash
 pytest -m unit                # Unit only
 pytest -m workflow            # Workflow only

@@ -29,7 +29,7 @@ if os.environ.get('MOCK_CLI'):
         allow_module_level=True,
     )
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 TIMEOUT_S = 30
 BUDGET_S = 900

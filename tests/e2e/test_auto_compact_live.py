@@ -32,7 +32,7 @@ from tests.e2e.e2e_helpers import (
     worker_name,
 )
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 WINDOW_KEY = 'CLAUDE_CODE_AUTO_COMPACT_WINDOW'
 #: Claude Code's floor: any smaller window is treated as this one.

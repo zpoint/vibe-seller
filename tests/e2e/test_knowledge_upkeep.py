@@ -16,7 +16,7 @@ import pytest
 from app.config import VIBE_SELLER_DIR
 from tests.e2e.e2e_helpers import create_store, create_task, poll_task_status
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 STORES_DIR = VIBE_SELLER_DIR / 'stores'
 OLD_EMAIL = 'tickets-old@acme-widgets.test'

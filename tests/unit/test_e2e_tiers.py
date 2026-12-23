@@ -1,0 +1,131 @@
+"""Every e2e test runs in exactly the tier its needs decide.
+
+A test that needs a real model carries ``real_model`` and runs only in
+the approval-gated ``e2e-test`` job (``-m real_model``). Every other e2e
+test runs in a free ``e2e-mock-cli`` shard on every PR
+(``-m "not real_model"``), whose file lists are spelled out in ci.yml.
+A file in neither runs nowhere; a file wholly ``real_model`` listed in a
+shard is deselected there and only looks covered.
+"""
+
+import ast
+from pathlib import Path
+
+import pytest
+import yaml
+
+pytestmark = pytest.mark.unit
+
+ROOT = Path(__file__).resolve().parents[2]
+E2E = ROOT / 'tests' / 'e2e'
+CI = ROOT / '.github' / 'workflows' / 'ci.yml'
+
+
+def _ci() -> dict:
+    return yaml.safe_load(CI.read_text(encoding='utf-8'))
+
+
+def _shard_files() -> dict[str, list[int]]:
+    """``test_x.py`` -> the mock shards that list it."""
+    job = _ci()['jobs']['e2e-mock-cli-shards']
+    listed: dict[str, list[int]] = {}
+    for entry in job['strategy']['matrix']['include']:
+        for path in entry['files'].split():
+            listed.setdefault(Path(path).name, []).append(entry['shard'])
+    return listed
+
+
+def _names_real_model(node: ast.AST) -> bool:
+    return any(
+        isinstance(n, ast.Attribute) and n.attr == 'real_model'
+        for n in ast.walk(node)
+    )
+
+
+def _tiers(path: Path) -> tuple[bool, int, int]:
+    """(module marked, tests marked, tests) for one e2e module."""
+    tree = ast.parse(path.read_text(encoding='utf-8'))
+    module = False
+    marked = total = 0
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == 'pytestmark'
+            for t in node.targets
+        ):
+            module = module or _names_real_model(node.value)
+        funcs = []
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            funcs = [(node, [])]
+        elif isinstance(node, ast.ClassDef) and node.name.startswith('Test'):
+            funcs = [
+                (f, node.decorator_list)
+                for f in node.body
+                if isinstance(f, ast.FunctionDef | ast.AsyncFunctionDef)
+            ]
+        for func, outer in funcs:
+            if not func.name.startswith('test_'):
+                continue
+            total += 1
+            if any(
+                _names_real_model(d) for d in [*outer, *func.decorator_list]
+            ):
+                marked += 1
+    return module, marked, total
+
+
+def _wholly_real() -> dict[str, bool]:
+    """``test_x.py`` -> whether every test in it is ``real_model``."""
+    found = {}
+    for path in sorted(E2E.glob('test_*.py')):
+        module, marked, total = _tiers(path)
+        found[path.name] = module or (total > 0 and marked == total)
+    return found
+
+
+def test_every_e2e_file_runs_in_a_tier():
+    listed = _shard_files()
+    nowhere = [
+        name
+        for name, real in _wholly_real().items()
+        if not real and name not in listed
+    ]
+    assert not nowhere, (
+        'these e2e files need no model (not marked real_model) but no '
+        'e2e-mock-cli shard in ci.yml lists them, so no CI job runs '
+        f'them: {nowhere}. Add each to a shard, or mark it '
+        '`pytest.mark.real_model` if it needs a real model.'
+    )
+
+
+def test_no_shard_lists_a_wholly_real_model_file():
+    real = _wholly_real()
+    wasted = sorted(name for name in _shard_files() if real.get(name))
+    assert not wasted, (
+        f'{wasted} are wholly real_model, so the shard deselects every '
+        'test in them (-m "not real_model"): drop them from the shard.'
+    )
+
+
+def test_shards_list_existing_files_once():
+    real = _wholly_real()
+    listed = _shard_files()
+    missing = sorted(n for n in listed if n not in real)
+    twice = sorted(n for n, shards in listed.items() if len(shards) > 1)
+    assert not missing, f'shard lists name missing files: {missing}'
+    assert not twice, f'files listed in more than one shard: {twice}'
+
+
+def test_each_job_selects_its_tier():
+    jobs = _ci()['jobs']
+    mock = next(
+        s['run']
+        for s in jobs['e2e-mock-cli-shards']['steps']
+        if s.get('name', '').startswith('Run mock CLI E2E tests')
+    )
+    real = next(
+        s['run']
+        for s in jobs['e2e-test']['steps']
+        if s.get('name') == 'Run E2E tests'
+    )
+    assert '-m "not real_model"' in mock, mock
+    assert '-m real_model' in real, real

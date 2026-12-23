@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
 PROF_A = 'e2e-prof-a'
 PROF_B = 'e2e-prof-b'
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 
 # ── Helpers ─────────────────────────────────────────

@@ -38,7 +38,7 @@ import pytest
 from tests.e2e import e2e_helpers
 from tests.e2e.own_server import agent_cli_path, owned_agent_stack
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 #: The whole client run: its own turns plus the server agent's task.
 CLIENT_TIMEOUT_SECONDS = 15 * 60

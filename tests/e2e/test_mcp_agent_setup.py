@@ -18,7 +18,7 @@ from tests.e2e.mcp_agent_helpers import (
     pytest_requires_provider,
 )
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 pytest_requires_provider()
 

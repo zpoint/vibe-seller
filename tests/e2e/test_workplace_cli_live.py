@@ -31,7 +31,7 @@ import pytest
 from tests.e2e import e2e_helpers
 from tests.e2e.own_server import AGENT_SERVER_ENV, OwnServer, pick_free_port
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 LIVE = [k for k in os.environ.get('E2E_CLI_LIVE', '').split(',') if k]
 if not LIVE:

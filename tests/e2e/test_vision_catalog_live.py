@@ -39,7 +39,7 @@ import pytest
 from app import vision_catalog, vision_models
 from tests.e2e.own_server import owned_agent_stack
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 GEN_TIMEOUT_S = 330  # the server's own 2K poll budget (240s) + slack
 

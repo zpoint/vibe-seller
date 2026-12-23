@@ -51,7 +51,7 @@ from tests.e2e.e2e_helpers import (
 )
 from tests.e2e.own_server import owned_agent_stack
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 #: Production cadence 120s → 15s here; hard idle scaled to match
 #: (600s × 15/120 ≈ 75s). Same ratios, same knobs, no test-only
