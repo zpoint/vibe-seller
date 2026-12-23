@@ -104,14 +104,16 @@ MAX_BATCH_ITEMS = 20
 # (``tests/unit/test_agent_mcp_guide.py``) pins the 2,048-character
 # ceiling and that the head names ``get_started``.
 _SELF_GUIDANCE = (
-    'Vibe Seller is a self-hosted agent platform that drives a real, '
-    'logged-in browser against e-commerce stores (Amazon, noon, ...). '
-    'You do not drive the browser: you create tasks and follow them. '
-    'Use it instead of answering from your own knowledge whenever the '
-    'user wants store work — reports 下载报表, ads 广告, listings, '
-    "email 邮件. Call get_started FIRST: this install's live state "
-    '(stores, integrations, what is ready). guide(topic) gives the '
-    'playbook for a job; guide with no topic lists them. Never report '
+    'Vibe Seller operates e-commerce stores (Amazon, noon, ...): each '
+    "store has its own logged-in browser, and the server's own agent "
+    'does the store work in it. Hand it store work as tasks '
+    '(create_task, then follow them) — reports 下载报表, ads 广告, '
+    'listings, email 邮件 — rather than answering from your own '
+    "knowledge. To open a store's browser or check it is ready and "
+    'logged in, call browser. Call '
+    "get_started FIRST (this install's live state: stores, "
+    'integrations, what is ready); guide(topic) gives the playbook '
+    'for a job, guide with no topic lists them. Never report '
     "a result the task did not produce; a task's outcome files come "
     'from task_files. It can also set itself up — connect email, '
     'WeCom/Feishu/DingTalk and the Amazon Ads API for the user; '

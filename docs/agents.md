@@ -259,7 +259,7 @@ reconnect) see the truth.
 | `delete_schedule` | Delete a schedule (its fired tasks are kept; an in-flight planner is stopped, never left parked). |
 | `run_schedule` | Fire a schedule now, outside its cron. Refused while its plan is not ready; fires a paused schedule too (get your user's go-ahead first). |
 | `manage_store` | Stores: list/get/create/update/delete, and a store's browser bookmarks (Settings → Stores). `browser_backend` choices come from the live vendor registry, and `browser_oauth` is the selected vendor's profile reference. |
-| `browser` | Start a browser session a task uses (store main / aux / store-less web); the Ziniao Windows launcher download URL. |
+| `browser` | Open a store's browser or check it is ready and logged in (store main / aux / store-less web); the Ziniao Windows launcher download URL. Store work itself goes to a task. |
 | `manage_ziniao_account` | Ziniao accounts: CRUD, list their browser profiles (Ziniao is relaunched in WebDriver mode first when it is not answering). |
 | `manage_profile` | AI profiles: CRUD, set the default, validate (one tiny real model call), provider presets. |
 | `app_settings` | Server settings, Google Workspace enable/disable/status, the vision (kie.ai) key. |
@@ -539,9 +539,11 @@ same REST route the web UI calls, so:
 - `manage_ticktick(authorize)` returns an OAuth URL **only a human can
   finish** — hand it to the user and poll `status` until connected.
 
-The `browser` tool starts (or reuses) a browser session for tasks to use;
-it does not let the agent drive the browser. There is still no
-click/navigate/screenshot in the external toolset, on purpose.
+The `browser` tool opens (or reuses) a store's browser and reports
+whether it is ready — what an agent calls when its user asks to open a
+store's browser or whether the login is fine. The work inside that
+browser is the task agent's: the external toolset has no
+click/navigate/screenshot, on purpose.
 
 ## 4. What the agent can and cannot do
 
@@ -554,7 +556,8 @@ assistant — and, acting as the key's owner, manage the Settings pages
 accounts, chat bots, TickTick). Not users or API keys.
 
 **Cannot**: drive a browser (click, navigate, screenshot) or write into
-your store directly — `browser` only starts a session for tasks to use.
+your store directly — `browser` opens a store's browser and checks it is
+ready; the work in it is a task's.
 The store-facing agent inside Vibe Seller is the only thing that touches
 the store, and it runs behind the server's gates.
 
