@@ -159,7 +159,9 @@ So closing a store means its window is gone
   Playwright profile, or another store.
 - `stop()` sends `stopBrowser`, waits up to 10 s for that window's
   processes to exit, then terminates (and if need be kills) exactly
-  those processes and clears their `Singleton*` files. The log says
+  those processes and clears their `Singleton*` files (native
+  platforms only; skipped under WSL, where the profiles are Windows
+  paths). The log says
   which: closed (confirmed), force-closed, or could not be closed.
 - A failed `startBrowser` does the same before its one retry. If the
   window cannot be closed (e.g. it runs with rights this user lacks),
