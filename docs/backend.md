@@ -754,8 +754,10 @@ long-sleep deny threshold, and is rendered into the wait-rule text.
   apply unchanged. A loop that resumes after a wake is parked again,
   never killed, while the work is pending: each burst costs one loop
   window of calls, and the whole wait still ends at
-  `VIBE_PARKED_WORK_MAX_S` or the user's stop. With nothing pending,
-  the first firing kills, as ever.
+  `VIBE_PARKED_WORK_MAX_S` or the user's stop. If the work already
+  ended before the interrupted result arrives, the turn does not park:
+  one system note (`LOOP_PARK_WORK_DONE`) continues the task instead.
+  With nothing pending, the first firing kills, as ever.
 - **Invariant** — the cadence must stay under every silence bound that
   could reap a parked session: the CLI stream-idle watchdog
   (`CLAUDE_STREAM_IDLE_TIMEOUT_MS`, 420s), `VIBE_TURN_HARD_IDLE_S`
