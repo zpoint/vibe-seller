@@ -390,4 +390,101 @@ def test_stop_refusal_is_once_per_wait_episode():
     # a new episode may refuse once.
     s._release_async({'tu1'})
     assert not s._async_agents
-    assert s._stop_refused_episode is False
+    assert s._wait_taught_episode is False
+
+
+def _launch_bg(s: AgentSession, bg_id: str) -> None:
+    """A background-shell launch ack, as the CLI streams it."""
+    s._track_async_agents({
+        'type': 'user',
+        'message': {
+            'role': 'user',
+            'content': [
+                {
+                    'type': 'tool_result',
+                    'tool_use_id': f'call-{bg_id}',
+                    'content': f'Command running in background with ID: '
+                    f'{bg_id}. Output is being written to: /tmp/out',
+                }
+            ],
+        },
+    })
+
+
+def _stop_refused(s: AgentSession, rid: str) -> bool:
+    async def _mock_send(_rid, _out):
+        return None
+
+    async def _run():
+        with patch.object(s, '_send_hook_response', _mock_send):
+            return await s._deny_stop_if_async_agents_running(rid)
+
+    return asyncio.run(_run())
+
+
+def test_work_launched_mid_wait_does_not_re_teach():
+    """1a: a launch while a wait already runs joins THAT episode.
+
+    Observed: a foreground sleep the CLI auto-backgrounded, then a
+    timer of the agent's own, each re-armed the Stop refusal — two
+    extra refusals (and model calls) for a rule already given.
+    """
+    s = AgentSession(task_id='t-1a', prompt='t', mode='auto')
+    _launch_bg(s, 'job')
+    assert _stop_refused(s, 'r1') is True
+    _launch_bg(s, 'timer')  # launched while the job is still pending
+    assert _stop_refused(s, 'r2') is False
+    # The wait ends; a launch from nothing pending is a new episode.
+    s._release_async({'job', 'timer'})
+    _launch_bg(s, 'next')
+    assert _stop_refused(s, 'r3') is True
+
+
+def _hook_once(s: AgentSession, command: str) -> dict:
+    sent = []
+    s._send_hook_response = AsyncMock(
+        side_effect=lambda rid, out: sent.append(out)
+    )
+    request = {
+        'callback_id': AUTO_APPROVE_CALLBACK,
+        'input': {'tool_name': 'Bash', 'tool_input': {'command': command}},
+    }
+    asyncio.run(s._handle_hook_callback('req-1', request))
+    return sent[0].get('hookSpecificOutput', {})
+
+
+@pytest.mark.parametrize(
+    'cmd',
+    [
+        'sleep 15; tail -3 reconcile.log',
+        'sleep 2',
+        'until grep -q finished: reconcile.log; do sleep 2; done',
+    ],
+)
+def test_wait_inside_the_turn_is_refused_once_per_episode(cmd):
+    """1b: any foreground wait while work is pending, at or under the
+    cadence too, is refused once with the rule that ending the turn
+    is the wait; then the agent decides."""
+    s = AgentSession(task_id='t-1b', prompt='t', mode='auto')
+    _launch_bg(s, 'job')
+    first = _hook_once(s, cmd)
+    assert first.get('permissionDecision') == 'deny'
+    reason = first['permissionDecisionReason']
+    assert 'end your turn' in reason and 'shell job' in reason
+    assert _hook_once(s, cmd).get('permissionDecision') != 'deny'
+    # One teaching per episode: the Stop gate does not repeat it.
+    assert _stop_refused(s, 'r1') is False
+
+
+def test_wait_inside_the_turn_passes_with_nothing_pending():
+    s = AgentSession(task_id='t-1b0', prompt='t', mode='auto')
+    out = _hook_once(s, 'sleep 15; tail -3 reconcile.log')
+    assert out.get('permissionDecision') != 'deny'
+
+
+def test_the_wait_rule_says_ending_the_turn_is_the_wait():
+    """1b: the rule no longer permits a wait of the agent's own at the
+    cadence (the CLI auto-backgrounds a foreground sleep at its own
+    timeout); it says the turn end is the wait."""
+    assert 'end your turn' in WAIT_FOR_BACKGROUND
+    assert 'settle into' not in WAIT_FOR_BACKGROUND

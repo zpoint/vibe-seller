@@ -1,17 +1,24 @@
 """The wait rule for background work: come back on a cadence, not polling.
 
-Two rules live here:
+The rules that live here:
 
 - **An unbounded foreground ``sleep`` while background work is pending
   is denied.** A foreground ``sleep 200`` blocks for the full 200s even
   when the work finished in 60: its completion notice is delivered only
-  after the Bash call returns. The threshold is the wait cadence
-  (``HEARTBEAT_TIMEOUT_MS``): a delay up to the cadence is acceptable by
-  design — the completion notice may wait for the current call to
-  return — so only sleeps LONGER than the cadence are denied, and the
-  deny message states the rule. Narrow on purpose: only a ``sleep`` in
-  command position, only in a foreground call, and only while the
-  session tracks background work it launched.
+  after the Bash call returns. Sleeps LONGER than the wait cadence
+  (``HEARTBEAT_TIMEOUT_MS``) are denied every time, with the rule as
+  the message. Narrow on purpose: only a ``sleep`` in command position,
+  only in a foreground call, and only while the session tracks
+  background work it launched.
+
+- **Any foreground wait while background work is pending is refused
+  once per wait episode** (:func:`foreground_wait_deny`). Ending the
+  turn is the wait — the completion notice and the system check-in
+  bring the agent back — so a sleep-and-check inside the turn only
+  holds the user's messages and spends calls; a sleep bounded at the
+  cadence is also auto-backgrounded by the CLI at its own timeout and
+  becomes one more task to wake on. Refused once, then the agent
+  decides.
 
 - **``WAIT_FOR_BACKGROUND`` is the wait rule itself** — the text the
   Bash deny and the Stop gate both hand the agent. It replaces what the
@@ -82,14 +89,15 @@ WAIT_FOR_BACKGROUND = (
     'arrives between your tool calls, so keep working on anything else '
     'left to do, and never spend a model call every few seconds '
     'checking on it. A subagent needs no wait of yours — its return IS '
-    'the wait; never poll one. When nothing else is left, settle into '
-    'ONE wait that brings you back about every '
-    f'{HEARTBEAT_TIMEOUT_MS // 1000} seconds — or the moment the work '
-    'finishes, whichever comes first — and no oftener: every return '
-    'costs a model call, so do not peek between returns and do not '
-    'stack watchers on the same work — one thing watching is one '
-    'thing waking you. However you best arrange that with the tools '
-    'you have. Each time you come back, you know what this work '
+    'the wait; never poll one. When nothing else is left, end your '
+    "turn: that is the wait. The session stays open, and the work's "
+    'completion notice — or, while it still runs, a system check-in '
+    f'about every {HEARTBEAT_TIMEOUT_MS // 1000} seconds — brings you '
+    'back. Do not wait inside your turn instead (a sleep, a polling '
+    'loop, a watcher of your own on the same work): a wait inside '
+    "your turn holds the user's messages until it returns, and every "
+    'extra return costs a model call, so do not peek between returns. '
+    'Each time you come back, you know what this work '
     'should be producing: look at whatever evidence fits it (its '
     'output files, its log, the page, the process) and judge whether '
     "it is genuinely moving forward. If it isn't, or a notice you "
@@ -112,13 +120,13 @@ def _sleep_deny_threshold_s() -> float:
 
 def check_blocking_sleep(command: str, pending: str | None) -> str | None:
     """Deny a foreground ``sleep`` longer than the cadence while
-    background work is pending.
+    background work is pending — every time, since such a sleep holds
+    the user's messages past the cadence.
 
     ``pending`` names the still-running subagents / background commands
-    (``None`` or empty when there are none). A delay up to the cadence
-    is acceptable by design (the completion notice waits for the current
-    call), so the old flat 30s threshold — which pushed agents into
-    sub-30s polling — is gone; only unbounded long sleeps are denied.
+    (``None`` or empty when there are none). A shorter sleep is not
+    judged here: it is refused once per wait episode as a wait inside
+    the turn (:func:`foreground_wait_deny`), then the agent decides.
     """
     if not command or not pending:
         return None
@@ -145,6 +153,41 @@ def long_sleep_deny(tool_input: dict, async_agents) -> tuple | None:
     pending = ', '.join(v or k for k, v in (async_agents or {}).items())
     reason = check_blocking_sleep(tool_input.get('command', ''), pending)
     return ('long-sleep', reason) if reason else None
+
+
+#: A ``sleep`` that is a step of the command: at its start, after a
+#: separator, or as a loop/branch body (``do sleep 5``).
+_WAIT_STEP = re.compile(
+    r'(?:^|[;&|\n(`{])\s*(?:(?:do|then|else|sudo|time|exec|nohup)\s+)*'
+    r'sleep\s+\d'
+)
+
+
+def foreground_wait_deny(tool_input: dict, async_agents) -> tuple | None:
+    """``(label, reason)`` when a FOREGROUND call waits (sleeps) while
+    tracked background work is pending, else ``None``.
+
+    Any length, not only over the cadence: a sleep-and-check inside the
+    turn is not how this session waits — ending the turn is (the
+    completion notice and the system check-in bring the agent back),
+    and a foreground sleep bounded at the cadence is auto-backgrounded
+    by the CLI at its own timeout, becoming one more task to wake on.
+    The CALLER refuses this once per wait episode (the same one
+    teaching the Stop refusal gives — see
+    ``claude_backend_subagents._wait_taught_episode``); after that the
+    agent decides. A backgrounded call passes: it blocks nothing.
+    """
+    if tool_input.get('run_in_background') or not async_agents:
+        return None
+    command = tool_input.get('command') or ''
+    if not _WAIT_STEP.search(command):
+        return None
+    pending = ', '.join(v or k for k, v in async_agents.items())
+    return (
+        'foreground-wait',
+        'Blocked: a wait inside your turn while background work you '
+        f'launched is still running ({pending}). ' + WAIT_FOR_BACKGROUND,
+    )
 
 
 def bash_timeout_deny(

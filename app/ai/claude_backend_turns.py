@@ -70,6 +70,13 @@ EMPTY_TURN_CONTINUE = (
     "stream stopped early. Continue with the user's last request."
 )
 
+# The note a turn the loop breaker ended gets when its background
+# work finished before the turn closed: nothing is left to wake it.
+LOOP_PARK_WORK_DONE = (
+    'The system ended your last turn because it kept repeating the same '
+    'check. Your background work has finished since — continue the task.'
+)
+
 # The one nudge a planning turn gets when it ends without a plan; a
 # second such turn fails the run as a plan draft (_settle_missing_plan).
 PLAN_NUDGE = (
@@ -600,6 +607,23 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
         await accumulate_run_usage(self.task_id, event)
         text = event.get('result', '')
         is_error = event.get('is_error', False)
+        # ── The breaker's interrupt ─────────────────────────
+        # The loop breaker ended this turn for a looping agent
+        # (``_park_looping_turn``): the interrupted result is the
+        # system's turn end, never the agent's failure. It takes the
+        # open-work park below like any turn end; if the work already
+        # ended meanwhile, one note continues the task instead.
+        # A turn that ended on its own before the interrupt landed
+        # (a success result) is just that: the flag only clears.
+        if getattr(self, '_interrupted_for_park', False):
+            self._interrupted_for_park = False
+            if is_error:
+                text, is_error = text or '', False
+                if self._async_agents:
+                    self._release_inactive_async()
+                if self._executing and not self._async_agents:
+                    await self.send_user_message(LOOP_PARK_WORK_DONE)
+                    return
         # ── Open-work guard ─────────────────────────────────
         # A `result` while async subagents this turn launched are
         # still running is NOT the end of the turn: closing stdin here

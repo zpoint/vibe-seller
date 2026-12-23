@@ -544,6 +544,145 @@ def run_bg_park_user():
     emit_result(final)
 
 
+# - BG_LOOP_PARK: the looping-agent shape (observed on glm-5.3-flash):
+#   the background job launches, then the agent polls one progress
+#   file with the same call and gets the same answer, through the REAL
+#   PreToolUse hook. The breaker's first firing teaches; the second
+#   must end the turn with the SDK interrupt and park on the job, not
+#   kill it. The mock answers the interrupt like the pinned CLI (an
+#   ``error_during_execution`` result), waits for the system check-in,
+#   then reports the job's completion record and delivers.
+BG_LOOP_PARK_MARKER = '[[MOCK_BG_LOOP_PARK]]'
+
+
+def _next_queued(timeout: float) -> dict | None:
+    """The next stream-json message from the stdin queue, or None."""
+    q = _stdin_queue()
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            line = q.get(timeout=0.1)
+        except _queue.Empty:
+            continue
+        if line is None:
+            return None
+        try:
+            return json.loads(line.strip() or '{}')
+        except json.JSONDecodeError:
+            continue
+    return None
+
+
+def _loop_poll(i: int) -> str:
+    """One identical progress poll through the real hook; the verdict."""
+    tool_use_id = f'loop_poll_{i}'
+    tool_input = {'command': 'tail -1 reconcile.log'}
+    emit({
+        'type': 'assistant',
+        'message': {
+            'role': 'assistant',
+            'content': [
+                {
+                    'type': 'tool_use',
+                    'name': 'Bash',
+                    'input': tool_input,
+                    'id': tool_use_id,
+                }
+            ],
+        },
+    })
+    emit({
+        'type': 'control_request',
+        'request_id': f'hook-{tool_use_id}',
+        'request': {
+            'subtype': 'hook_callback',
+            'callback_id': 'auto_approve',
+            'input': {
+                'tool_name': 'Bash',
+                'tool_input': tool_input,
+                'tool_use_id': tool_use_id,
+            },
+        },
+    })
+    response = read_control_response(timeout=30.0)
+    decision = (
+        response.get('response', {}).get('response', {}) if response else {}
+    )
+    hook_out = decision.get('hookSpecificOutput', decision)
+    denied = hook_out.get('permissionDecision') == 'deny'
+    reason = hook_out.get('permissionDecisionReason', '')
+    emit({
+        'type': 'user',
+        'message': {
+            'role': 'user',
+            'content': [
+                {
+                    'type': 'tool_result',
+                    'tool_use_id': tool_use_id,
+                    'content': reason if denied else 'store 4/8 done',
+                    'is_error': denied,
+                }
+            ],
+        },
+    })
+    return reason if denied else ''
+
+
+def run_bg_loop_park():
+    emit_system()
+    time.sleep(DELAY)
+    _emit_bg_launch()
+    verdicts = []
+    for i in range(40):
+        verdict = _loop_poll(i)
+        if verdict:
+            verdicts.append(verdict)
+        if 'ending this turn' in verdict:
+            break
+    # The server ends the turn: answer its interrupt like the CLI.
+    while True:
+        msg = _next_queued(timeout=10.0)
+        if msg is None:
+            emit_text('no interrupt arrived')
+            emit_result('no interrupt arrived')
+            return
+        req = (
+            msg.get('request', {})
+            if msg.get('type') == 'control_request'
+            else {}
+        )
+        if req.get('subtype') == 'interrupt':
+            break
+    emit({
+        'type': 'result',
+        'subtype': 'error_during_execution',
+        'is_error': True,
+        'result': None,
+        'stop_reason': 'tool_use',
+    })
+    # Parked: the system check-in wakes the agent.
+    woken = ''
+    while not woken:
+        msg = _next_queued(timeout=10.0)
+        if msg is None:
+            break
+        if msg.get('type') == 'user':
+            woken = str(msg.get('message', {}).get('content', ''))
+    emit({
+        'type': 'system',
+        'subtype': 'task_updated',
+        'task_id': BG_TASK_ID,
+        'patch': {'status': 'completed'},
+    })
+    time.sleep(DELAY)
+    final = (
+        f'{RESULT} (looped, parked, woken: {bool(woken)}, '
+        f'refusals: {len(verdicts)})'
+    )
+    emit_text(final)
+    emit_result(final)
+
+
 # The orchestrator-spawn markers: the mock plays the part of an agent
 # splitting per-store work into sub-tasks. It reads the vibe-seller
 # entry from the launch's --mcp-config file (the SAME registration a
@@ -3107,6 +3246,8 @@ if __name__ == '__main__':
         run_bg_park_bound()
     elif BG_PARK_USER_MARKER in prompt:
         run_bg_park_user()
+    elif BG_LOOP_PARK_MARKER in prompt:
+        run_bg_loop_park()
     elif OUTPUT_FILES_MARKER in prompt:
         run_output_files()
     elif DOWNLOAD_PROOF_MARKER in prompt:

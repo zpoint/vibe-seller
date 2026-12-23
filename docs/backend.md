@@ -718,11 +718,21 @@ long-sleep deny threshold, and is rendered into the wait-rule text.
 
 - **The wait rule** (`WAIT_FOR_BACKGROUND`) — the text the Bash sleep
   deny and the Stop refusal both hand the agent: background work
-  reports back on its own, so settle into ONE wait that returns about
-  every cadence or the moment the work finishes, judge real progress
-  from the evidence that fits the work, and step in when it isn't
-  real. No tool is named — the agent picks whatever mechanism its
-  runtime offers.
+  reports back on its own, so when nothing else is left the agent ends
+  its turn — that is the wait: the completion notice, or the system
+  check-in about every cadence, brings it back. It does not wait
+  inside its turn (a sleep, a polling loop, a watcher of its own); on
+  each return it judges real progress from the evidence that fits the
+  work and steps in when it isn't real. No tool is named.
+- **One teaching per wait episode** — a wait episode starts when work
+  is launched while nothing was pending and ends when the pending set
+  empties; work launched mid-wait joins the running episode. The rule
+  is taught once per episode, by whichever comes first: the Stop
+  refusal, or the refusal of a wait inside the turn (any foreground
+  `sleep` step while tracked work is pending, at or under the cadence
+  too — a sleep bounded at the cadence is auto-backgrounded by the CLI
+  at its own timeout and becomes one more task to wake on). After it,
+  the agent decides.
 - **Foreground declared bound** — a foreground Bash call that DECLARES
   a `timeout` above the cadence is refused **once per call shape**,
   with or without work pending (a mid-wait user message waits for a
@@ -732,10 +742,17 @@ long-sleep deny threshold, and is rendered into the wait-rule text.
   cadence, pinned by unit test so a future CLI default above it is
   caught. Resubmitting the same command passes; a different
   over-cadence command later gets its own one refusal.
-- **Long-sleep deny** — only a `sleep` longer than the cadence, in
-  command position, in a foreground call, while tracked work is
-  pending. A delay up to the cadence is by design: the completion
-  notice may wait for the current call to return.
+- **Long-sleep deny** — a `sleep` longer than the cadence, in command
+  position, in a foreground call, while tracked work is pending, is
+  refused every time: it holds the user's messages past the cadence.
+- **Loop breaker with work pending** — identical calls with identical
+  answers while tracked background work runs: the first firing teaches
+  (a deny with the wait rule); the second denies, ends the turn with
+  the SDK interrupt (background tasks survive it) and parks the session
+  through the same open-work branch a self-ended turn takes, so the
+  heartbeat, the completion notice, the park bound and stop/cancel all
+  apply unchanged; a loop that resumes after that kills the session.
+  With nothing pending, the first firing kills, as ever.
 - **Invariant** — the cadence must stay under every silence bound that
   could reap a parked session: the CLI stream-idle watchdog
   (`CLAUDE_STREAM_IDLE_TIMEOUT_MS`, 420s), `VIBE_TURN_HARD_IDLE_S`

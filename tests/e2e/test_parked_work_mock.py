@@ -191,3 +191,35 @@ def test_user_message_during_park_is_delivered(parked_server, api):
     assert task['status'] == 'completed', task.get('error')
     assert 'PING-USER' in (task['result'] or '')
     assert 'user note: PING-USER' in (task['result'] or '')
+
+
+def test_looping_agent_is_parked_not_killed(parked_server, api):
+    """A looping agent with a background job running: the breaker's
+    second firing ends the turn and parks it on the job instead of
+    killing the session (which took a healthy job down with it, seen
+    live on glm-5.3-flash). The check-in wakes it; the task completes.
+    """
+    base = parked_server.base_url
+    task_id = _create(
+        api,
+        base,
+        '[[MOCK_BG_LOOP_PARK]]',
+        'looping agent parks on its job',
+    )
+    task = _wait(
+        api,
+        base,
+        task_id,
+        lambda t: t['status'] in {'completed', 'failed'},
+    )
+    assert task['status'] == 'completed', task.get('error')
+    result = task['result'] or ''
+    assert 'looped, parked, woken: True' in result
+    # One teaching, one park: two refusals, no third.
+    assert 'refusals: 2' in result
+
+    msgs = _messages(api, base, task_id)
+    assert _events(msgs, 'open_work_parked')
+    assert _events(msgs, 'parked_heartbeat')
+    cards = [m['content'] for m in msgs if m.get('role') == 'result']
+    assert len(cards) == 1 and 'looped, parked' in cards[0]

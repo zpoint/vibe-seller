@@ -10,6 +10,7 @@ never extends the parked clock.
 
 import json
 import time
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -352,3 +353,121 @@ class TestResultWithNoLiveWork:
         files_rows = [json.loads(c) for r, c in wire.emitted if r == 'files']
         assert files_rows and files_rows[0][0]['name'] == 'report.md'
         assert s._last_result_is_error is False
+
+
+def _interrupted() -> dict:
+    """The result the pinned CLI emits for an SDK-interrupted turn."""
+    return {
+        'type': 'result',
+        'subtype': 'error_during_execution',
+        'is_error': True,
+        'result': None,
+        'stop_reason': 'tool_use',
+    }
+
+
+class TestLoopBreakerParks:
+    """A looping agent with background work running: the breaker's
+    second firing ends the turn (SDK interrupt) and the interrupted
+    result parks through the same branch a self-ended turn takes."""
+
+    async def _fire_park(self, s: AgentSession) -> list[str]:
+        denied: list[str] = []
+
+        async def deny(reason):
+            denied.append(reason)
+
+        s._send_interrupt = AsyncMock()
+        s.stop = AsyncMock()
+        s._loop_taught_task = True  # the first firing already taught
+        s._recent_tool_calls.append({'id': 'x', 'sig': 's', 'result': 'r'})
+        await s._answer_tool_loop('Bash', {'command': 'cat log'}, deny)
+        return denied
+
+    async def test_second_firing_interrupts_and_parks_on_the_work(
+        self, monkeypatch
+    ):
+        monkeypatch.setattr(turns, 'heartbeat_ms', lambda: 1000)
+        s = _session()
+        wire = _wire(s)
+        _launch(s)
+        denied = await self._fire_park(s)
+        assert denied and 'ending this turn' in denied[0]
+        s._send_interrupt.assert_awaited_once()
+        s.stop.assert_not_awaited()
+        assert s._is_error_result is False
+        assert s._recent_tool_calls == []
+
+        await s._handle_result_event(_interrupted())
+        # Parked on the open work, exactly like a self-ended turn.
+        assert s._parked_with_open_work is True
+        assert s._parked_since is not None
+        assert wire.result_cards() == []
+        assert s._last_result_is_error is False
+        assert wire.events('open_work_parked')
+
+        # The system check-in wakes it like any park.
+        s._last_activity_at = time.monotonic() - 2
+        await s._maybe_close_idle_turn()
+        assert s._parked_heartbeats == 1
+        assert wire.sent and 'shell bg-1' in wire.sent[-1]
+
+        # The work completes; the agent's next turn delivers.
+        s._track_async_agents(_task_updated('completed'))
+        assert s._async_agents == {}
+        await s._handle_result_event(_result('report delivered'))
+        assert wire.result_cards() == ['report delivered']
+        assert s._is_error_result is False
+
+    async def test_interrupt_after_the_work_ended_continues_the_task(self):
+        s = _session()
+        wire = _wire(s)
+        _launch(s)
+        await self._fire_park(s)
+        s._track_async_agents(_task_updated('completed'))
+        await s._handle_result_event(_interrupted())
+        assert wire.sent == [turns.LOOP_PARK_WORK_DONE]
+        assert wire.result_cards() == []
+        assert s._last_result_is_error is False
+        assert s._parked_with_open_work is False
+
+    async def test_park_bound_still_applies_after_the_interrupt(
+        self, monkeypatch
+    ):
+        monkeypatch.setattr(turns, 'heartbeat_ms', lambda: 1000)
+        s = _session()
+        wire = _wire(s)
+        _launch(s)
+        await self._fire_park(s)
+        await s._handle_result_event(_interrupted())
+        assert s._parked_with_open_work is True
+        s._parked_since -= 61
+        s._last_activity_at = time.monotonic()
+        await s._maybe_close_idle_turn()
+        released = wire.events('open_work_released')
+        assert released and released[0]['reason'] == 'park_bound'
+        assert s._is_error_result is False
+
+    async def test_a_plain_interrupted_result_is_still_an_error(self):
+        """Only the breaker's own interrupt is the system's turn end."""
+        s = _session()
+        wire = _wire(s)
+        _launch(s)
+        await s._handle_result_event(_interrupted())
+        assert s._parked_with_open_work is False
+        assert s._last_result_is_error is True
+        assert wire.events('open_work_parked') == []
+
+
+async def test_a_turn_that_ended_on_its_own_before_the_interrupt_is_kept():
+    """The deny may land after the agent already ended its turn with a
+    real answer: that success result is the deliverable, not a note."""
+    s = _session()
+    wire = _wire(s)
+    _launch(s)
+    s._interrupted_for_park = True
+    s._track_async_agents(_task_updated('completed'))
+    await s._handle_result_event(_result('the real answer'))
+    assert wire.sent == []
+    assert wire.result_cards() == ['the real answer']
+    assert s._interrupted_for_park is False
