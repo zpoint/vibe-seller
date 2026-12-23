@@ -27,6 +27,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from app import (
+    ads_answer_state,
     ads_auth_notice,
     ads_auth_state,
     ads_client,
@@ -342,6 +343,15 @@ async def agent_call(
     params = dict(payload.params or {})
     store = await _store_for_task(db, payload.task_id, payload.store)
     await ads_auth_notice.maybe(db, payload.task_id, store)
+    if store is not None and ads_auth_state.of(store)['state'] in LAPSED:
+        # Its authorization lapsed: its ads go through the browser, and
+        # the agent is told so without a call to the service — unless a
+        # re-read finds it authorized again (renewed since).
+        await ads_stores.settle(db)
+        await db.refresh(store)
+        if ads_auth_state.of(store)['state'] in LAPSED:
+            await ads_auth_notice.maybe(db, payload.task_id, store)
+            raise _no_api(store)
     if store is not None:
         try:
             params['store_key'] = ads_client.resolve_store_key(
@@ -386,6 +396,20 @@ async def agent_call(
         ads_path_guard.record(
             payload.task_id, path, ads_path_guard.outcome_for(exc)
         )
+        if (
+            store is not None
+            and exc.code == ads_answer_state.AUTHORIZATION_LAPSED
+        ):
+            # The service's typed word that this store's authorization no
+            # longer works (it may have found out on this very call). The
+            # store leaves the API now — not at the next daily read —
+            # the task page shows the re-authorize note, and the agent
+            # hears it typed, then the service's own reason is read in.
+            await ads_stores.record_lapse(db, store)
+            await ads_auth_notice.maybe(db, payload.task_id, store)
+            await ads_stores.settle(db)
+            await db.refresh(store)
+            raise _no_api(store)
         detail = str(exc)
         if exc.unknown_route:
             detail += ads_path_guard.NOT_A_PATH
@@ -401,6 +425,46 @@ async def agent_call(
             )
         }
     return {'result': result}
+
+
+#: The states in which a store's authorization no longer works.
+LAPSED = (ads_auth_state.EXPIRED, ads_auth_state.REVOKED)
+
+#: The code an agent's ads call is answered with when its store cannot
+#: use the Ads API (any more): its ads go through the browser.
+ADS_API_UNAVAILABLE = 'ads_api_unavailable'
+
+
+def _no_api(store: Store) -> HTTPException:
+    """The typed answer for a store whose ads now go through the browser.
+
+    A running task learns it from its next ads call, with the one thing
+    to do about it: carry on in the store's browser. Its re-authorizing
+    is a person's, in Settings; the task page shows them the prompt.
+    """
+    state = ads_auth_state.of(store)['state']
+    why = {
+        ads_auth_state.REVOKED: 'is no longer valid (revoked)',
+        ads_auth_state.EXPIRED: 'has expired',
+    }.get(state, 'is not authorized')
+    again = 're-' if state in LAPSED else ''
+    return HTTPException(
+        status_code=409,
+        detail={
+            'code': ADS_API_UNAVAILABLE,
+            'state': state or 'not_authorized',
+            'message': (
+                f"Store {store.name!r}'s Amazon Ads API authorization "
+                f'{why}, so its ads go through the browser now, like a '
+                'store without the API. Do not call the ads service for '
+                'this store again in this task: continue the ad work in '
+                "the store's own ad console. In your reply, tell the user "
+                f'the store needs {again}authorizing in Settings → '
+                'Integrations → Amazon Ads (the task page already shows '
+                'them the prompt).'
+            ),
+        },
+    )
 
 
 #: A task id as the scheduler mints it. Anything else is refused before it

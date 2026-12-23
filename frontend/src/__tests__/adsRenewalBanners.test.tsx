@@ -106,7 +106,7 @@ describe('the top bar', () => {
     state.ads.items = [lapsed('s2', 'Shop B', 'revoked')]
     bar()
     expect(screen.getByTestId('ads-renewal-banner').textContent).toContain(
-      "Shop B's Ads API authorization is no longer valid",
+      "Shop B's Ads API authorization is no longer valid — its ads go through the browser until you re-authorize",
     )
   })
 
@@ -150,12 +150,22 @@ describe('the note on an ad task', () => {
     expect(screen.queryByTestId('ads-auth-task-note-renew')).toBeNull()
   })
 
-  it('says an expired store\'s task works in the browser', () => {
+  it('says an expired store needs re-authorizing', () => {
     state.ads.items = [lapsed('s1', 'Shop A', 'expired')]
     note()
     expect(screen.getByTestId('ads-auth-task-note').textContent).toContain(
-      'has expired; this task uses the browser',
+      "This store's Amazon Ads API authorization has expired. Please re-authorize.",
     )
+  })
+
+  it('says a revoked store needs re-authorizing, with the way to do it', () => {
+    state.ads.items = [lapsed('s1', 'Shop A', 'revoked')]
+    const open = note()
+    expect(screen.getByTestId('ads-auth-task-note').textContent).toContain(
+      "This store's Amazon Ads API authorization is no longer valid. Please re-authorize.",
+    )
+    fireEvent.click(screen.getByTestId('ads-auth-task-note-renew'))
+    expect(open).toHaveBeenCalledWith('integrations', 'ads-store-s1')
   })
 
   it('is gone once the store is renewed', () => {

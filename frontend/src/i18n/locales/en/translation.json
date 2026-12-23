@@ -1559,8 +1559,8 @@
     "expiring_one": "{{name}}'s Ads API authorization expires in {{count}} day — please re-authorize",
     "expiring_other": "{{name}}'s Ads API authorization expires in {{count}} days — please re-authorize",
     "expiringMany": "{{count}} stores' Ads API authorizations expire soon — please re-authorize",
-    "expired": "{{name}}'s Ads API authorization has expired — please re-authorize",
-    "revoked": "{{name}}'s Ads API authorization is no longer valid — please re-authorize",
+    "expired": "{{name}}'s Ads API authorization has expired — its ads go through the browser until you re-authorize",
+    "revoked": "{{name}}'s Ads API authorization is no longer valid — its ads go through the browser until you re-authorize",
     "lapsedMany": "{{count}} stores' Ads API authorizations have expired or stopped working — please re-authorize",
     "action": "Re-authorize"
   },
@@ -1569,10 +1569,10 @@
     "expiring_other": "{{name}}'s Ads API authorization expires in {{count}} days. Please re-authorize.",
     "expiringMember_one": "{{name}}'s Ads API authorization expires in {{count}} day. Ask an admin to re-authorize.",
     "expiringMember_other": "{{name}}'s Ads API authorization expires in {{count}} days. Ask an admin to re-authorize.",
-    "expired": "{{name}}'s Ads API authorization has expired; this task uses the browser. Please re-authorize.",
-    "expiredMember": "{{name}}'s Ads API authorization has expired; this task uses the browser. Ask an admin to re-authorize.",
-    "revoked": "{{name}}'s Ads API authorization is no longer valid; this task uses the browser. Please re-authorize.",
-    "revokedMember": "{{name}}'s Ads API authorization is no longer valid; this task uses the browser. Ask an admin to re-authorize.",
+    "expired": "This store's Amazon Ads API authorization has expired. Please re-authorize.",
+    "expiredMember": "This store's Amazon Ads API authorization has expired. Ask an admin to re-authorize.",
+    "revoked": "This store's Amazon Ads API authorization is no longer valid. Please re-authorize.",
+    "revokedMember": "This store's Amazon Ads API authorization is no longer valid. Ask an admin to re-authorize.",
     "action": "Re-authorize"
   },
   "connection": {

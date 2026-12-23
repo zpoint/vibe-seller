@@ -2237,6 +2237,38 @@ def _replay_calls(calls: list[dict]) -> list[str]:
 # run (cwd = the task workspace,
 # whose ``knowledge`` is the server's shared knowledge dir); a mention
 # in their output must not stop the task.
+# The ads-call marker, ``[[MOCK_ADS_CALL]]``: one live read of the
+# task's store through the REAL in-task tool (``vibe_seller_ads_call``),
+# reported as it came back — an answer, the typed refusal of a store
+# whose authorization lapsed, or the tool not being offered at all.
+ADS_CALL_MARKER = '[[MOCK_ADS_CALL]]'
+
+
+def run_ads_call():
+    emit_system()
+    time.sleep(DELAY)
+    # A refusal comes back as the tool's own text, never raised.
+    out = asyncio.run(
+        asyncio.wait_for(
+            _call_mcp_tools(
+                mcp_server_entry(),
+                [
+                    (
+                        'ads',
+                        'vibe_seller_ads_call',
+                        {'path': '/live/campaigns', 'method': 'GET'},
+                    )
+                ],
+            ),
+            timeout=60,
+        )
+    )
+    answer = out[0][1]
+    closing = f'ADS_CALL: {answer[:600]}'
+    emit_text(closing)
+    emit_result(closing)
+
+
 KNOWLEDGE_READ_MARKER = '[[MOCK_READ_KNOWLEDGE]]'
 
 
@@ -3301,6 +3333,8 @@ if __name__ == '__main__':
         run_spawn_subtasks(prompt)
     elif GUARD_REPLAY_MARKER in prompt:
         run_guard_replay()
+    elif ADS_CALL_MARKER in prompt:
+        run_ads_call()
     elif KNOWLEDGE_READ_MARKER in prompt:
         run_knowledge_read()
     elif WORKSPACE_FILE_OPS_MARKER in prompt:

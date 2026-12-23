@@ -867,13 +867,31 @@ not `authorized`).
   the state, reports a newly bound store, brings the ads skill along and
   emits `ads_auth` when anything changed. The settings panel's sync
   keeps its rule of refreshing the skill whenever a store is authorized;
-  the watcher and the daily `ads_auth` sync job ask only when one newly
-  is. The daily job is how a revocation is known within a day. The
+  the watcher and the hourly `ads_auth` sync job ask only when one newly
+  is. The
   consent-link route (`GET /api/ads/stores/{id}/auth-url`) refreshes
   too, before the link is asked for: the service mints a link only for
   a store it was sent, so a fresh install, a store added since the last
   upload, or a replaced key uploads the list first instead of failing
   the link with the service's 404.
+- **A lapse is known on the next contact** (`app/ads_answer_state.py`):
+  every answer from the service carries `X-Stores-State`, a digest of
+  this installation's stores' authorization. The digest of the last
+  store read is held; any other answer with a different one (the
+  service found a revocation on a live call, its nightly sync or its
+  hourly grant check, or a store was authorized again) has the stores
+  read again in the background. The hourly `ads_auth` job covers an
+  install that calls nothing.
+- **The first dead-grant answer moves the store off the API at once**
+  (`app/routers/ads.py`, `ads_stores.record_lapse`): an agent's call
+  answered with `X-Error-Code: authorization_lapsed` marks the store not
+  authorized and `revoked` before any re-read, notes the task
+  (`ads_auth`), emits `ads_auth`, and answers the agent 409
+  `ads_api_unavailable` (carry on in the store's browser; the user
+  re-authorizes in Settings). A later call for a store that reads
+  lapsed is answered the same way, with no call to the service unless a
+  store re-read finds it authorized again; the next task on the store
+  is not offered `vibe_seller_ads_call` at all.
 - **The consent is watched** (`app/ads_consent.py`): minting a link
   (`GET /api/ads/stores/{id}/auth-url`) stores it (`AppSettings`
   `ads_pending_consents`) and starts a watcher that asks the service every
