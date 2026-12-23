@@ -272,16 +272,25 @@ class TestBreakerWithBackgroundWork:
         assert not s._is_error_result
         s.stop.assert_not_awaited()
 
-    def test_continued_loop_after_teaching_stops(self):
+    def test_continued_loop_is_parked_every_time_never_killed(self):
         s, _ = self._session({'bash-1': 'reconcile'})
-        stop1, teach1 = s._tool_loop_breaker_action('Bash', self.TAIL)
-        assert not stop1 and 'background' in teach1
+        action1, teach = s._tool_loop_breaker_action('Bash', self.TAIL)
+        assert action1 == 'teach' and 'background' in teach
         # The deny changes the denied call's answer, so the window
         # needs a fresh streak of identical answers to fire again —
-        # the agent has that long to change its polling. When it
-        # does not, the second firing on the same shape stops.
-        stop2, teach2 = s._tool_loop_breaker_action('Bash', self.TAIL)
-        assert stop2 and teach2 is None
+        # the agent has that long to change its polling. When it does
+        # not, the next firing ends the turn and parks it on the work
+        # (the job keeps running) instead of killing it.
+        action2, reason2 = s._tool_loop_breaker_action('Bash', self.TAIL)
+        assert action2 == 'park' and 'pausing this turn so' in reason2
+        # A loop that resumes after the park is parked again, and says
+        # so: the work is still pending, so nothing is killed.
+        action3, reason3 = s._tool_loop_breaker_action('Bash', self.TAIL)
+        assert action3 == 'park' and 'pausing this turn again' in reason3
+        # Once nothing is pending, a loop is killed on its next firing.
+        s._async_agents = {}
+        action4, reason4 = s._tool_loop_breaker_action('Bash', self.TAIL)
+        assert action4 == 'kill' and reason4 is None
 
     def test_no_pending_work_stops_immediately(self):
         s, sent = self._session({})
@@ -297,8 +306,8 @@ class TestBreakerWithBackgroundWork:
         (``pwd && …``, a ``sleep 40`` variant, ``cat``, a bare
         ``true``) got its own "once" — four teachings before the kill
         landed on a session whose reconciliation still ran. The
-        teaching is once per TASK: the wait rule needs to be
-        understood once, and every firing after the first stops."""
+        teaching is once per TASK: the wait rule needs to be understood
+        once; every later firing with work pending parks."""
         s, _ = self._session({'bash-1': 'reconcile'})
         shapes = [
             {'command': 'pwd && python3 reconcile_week.py'},
@@ -306,10 +315,13 @@ class TestBreakerWithBackgroundWork:
             {'command': 'cat reconcile.log'},
             {'command': 'true'},
         ]
-        stop, teach = s._tool_loop_breaker_action('Bash', shapes[0])
-        assert not stop and teach, 'the first firing teaches'
+        action, teach = s._tool_loop_breaker_action('Bash', shapes[0])
+        assert action == 'teach' and teach, 'the first firing teaches'
         for shape in shapes[1:]:
-            stop_n, teach_n = s._tool_loop_breaker_action('Bash', shape)
-            assert stop_n and teach_n is None, (
+            action_n, reason_n = s._tool_loop_breaker_action('Bash', shape)
+            assert action_n == 'park' and 'Teach' not in (reason_n or ''), (
                 f'shape {shape!r} got its own teaching — one per task'
+            )
+            assert 'Your background work is still running, and' not in (
+                reason_n or ''
             )

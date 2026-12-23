@@ -28,7 +28,11 @@ import logging
 import re
 import time
 
-from app.ai.background_wait import WAIT_FOR_BACKGROUND, bash_timeout_deny
+from app.ai.background_wait import (
+    WAIT_FOR_BACKGROUND,
+    bash_timeout_deny,
+    foreground_wait_deny,
+)
 from app.ai.claude_backend_utils import BREAKER_LOOP_REASON
 
 logger = logging.getLogger(__name__)
@@ -101,6 +105,9 @@ class _SubagentMixin:
         """
         self._agent_spawn_ids: set[str] = set()
         self._async_agents: dict[str, str] = {}
+        # One teaching of the wait rule per wait episode (Stop refusal
+        # or the refusal of a wait inside the turn, whichever first).
+        self._wait_taught_episode: bool = False
         self._async_added_at: dict[str, float] = {}
         # The CLI's own live background-task snapshot (latest
         # ``system``/``background_tasks_changed``): task ids still
@@ -154,10 +161,26 @@ class _SubagentMixin:
             shapes.add(tool_input.get('command') or '')
         return deny
 
+    def _foreground_wait_deny(self, tool_input: dict) -> tuple | None:
+        """Refuse a wait inside the turn once per wait episode.
+
+        Shares the episode's one teaching with the Stop refusal: the
+        rule both give is the same ("ending your turn is the wait"),
+        so whichever comes first teaches it and the other stands down.
+        See ``background_wait.foreground_wait_deny``.
+        """
+        if getattr(self, '_wait_taught_episode', False):
+            return None
+        deny = foreground_wait_deny(tool_input, self._async_agents)
+        if deny is not None:
+            self._wait_taught_episode = True
+        return deny
+
     def _tool_loop_breaker_action(
         self, tool_name: str, tool_input: dict
-    ) -> tuple[bool, str | None]:
-        """Whether a proven identical-call loop stops the session.
+    ) -> tuple[str, str | None]:
+        """What a proven identical-call loop gets: ``(action, reason)``,
+        action ``'teach'``, ``'park'`` or ``'kill'``.
 
         A kill is the right answer only when nothing else explains the
         identical answers. While background work this session launched
@@ -169,31 +192,46 @@ class _SubagentMixin:
         about once a second while its reconciliation walked 20 stores;
         one slow store held the last line still for six polls and the
         breaker killed a job that was three quarters done). So with
-        work pending, the FIRST firing denies with the wait rule
-        instead, and only a loop that continues after being told stops
-        the session — there is no path that allows the loop forever.
+        work pending:
 
-        The teaching is once per TASK, not per call shape: the first
-        shape-hopping run (9bf45a21's job_error) spent its teaching
-        four times over — each rewritten command (``pwd && …``, a
-        ``sleep 40`` variant, ``cat``, a bare ``true``) got its own
-        "once" — and only the fifth firing killed a session whose
-        background reconciliation was still running. One teaching is
-        what the wait rule needs to be understood by; every firing
-        after that first one stops."""
+        - the FIRST firing teaches — a deny with the wait rule;
+        - every LATER firing ends the turn for the agent and parks it on
+          the work (``_park_looping_turn``): the same park a session
+          that ends its own turn gets, woken by the completion notice
+          or the system check-in. Observed on glm-5.3-flash: the agent
+          wrote "I must end my turn now" forty times and polled again
+          each time, until the kill took a healthy job down five
+          seconds before it finished; parked once, it woke and looped
+          again, so a resumed loop is parked again, never killed. The
+          loop stays bounded: each burst costs one loop window of
+          calls before the next park, and the whole wait ends at the
+          park bound (``VIBE_PARKED_WORK_MAX_S``) or the user's stop.
+
+        With nothing pending, the first firing kills, as ever. The
+        teaching is once per TASK, not per call shape:
+        shape hopping must not buy a fresh "once" (observed: 9bf45a21's
+        job_error, four teachings before the kill)."""
         if not getattr(self, '_async_agents', None):
-            return True, None
-        if getattr(self, '_loop_taught_task', False):
-            return True, None
-        self._loop_taught_task = True
-        return False, (
-            'Your background work is still running, and an answer '
-            'that has not changed does not mean it is stuck — its '
-            'progress can be slower than your checks. Wait in one '
-            'move that returns when there is news (the completion '
-            'notice arrives on its own) instead of checking every '
-            'few seconds. Continued rapid checks will stop this '
-            'session.'
+            return 'kill', None
+        if not getattr(self, '_loop_taught_task', False):
+            self._loop_taught_task = True
+            return 'teach', (
+                'Your background work is still running, and an answer '
+                'that has not changed does not mean it is stuck — its '
+                'progress can be slower than your checks. End your turn '
+                'to wait: the completion notice, or a system check-in, '
+                'brings you back. Continued rapid checks will end this '
+                'turn for you.'
+            )
+        parks = getattr(self, '_loop_parks', 0)
+        self._loop_parks = parks + 1
+        again = ' again' if parks else ''
+        return 'park', (
+            'Stopped: the same check, the same answer, again. The system '
+            f'is pausing this turn{again} so you wait without spending '
+            "calls — the interruption that follows is the system's, not "
+            "the user's. Your background work keeps running; its "
+            'completion notice, or the next system check-in, wakes you.'
         )
 
     async def _answer_tool_loop(
@@ -205,15 +243,25 @@ class _SubagentMixin:
         the surface speaks — the hook-callback response or the
         CanUseTool control response; the reason text is the surface's
         only difference."""
-        stop, teach = self._tool_loop_breaker_action(tool_name, tool_input)
-        if not stop:
+        action, reason = self._tool_loop_breaker_action(tool_name, tool_input)
+        if action == 'teach':
             logger.warning(
                 'Circuit breaker: agent %s looped (%s) with'
                 ' background work running — teaching once',
                 self.task_id[:8],
                 tool_name,
             )
-            await deny(teach)
+            await deny(reason)
+            return
+        if action == 'park':
+            logger.warning(
+                'Circuit breaker: agent %s looped (%s) again with'
+                ' background work running — ending the turn and parking',
+                self.task_id[:8],
+                tool_name,
+            )
+            await deny(reason)
+            await self._park_looping_turn()
             return
         logger.warning(
             'Circuit breaker: agent %s stuck in loop (%s), stopping',
@@ -224,6 +272,28 @@ class _SubagentMixin:
         self._is_error_result = True
         self._error_category = 'agent_loop'
         asyncio.create_task(self.stop())
+
+    async def _park_looping_turn(self) -> None:
+        """End the looping turn and let it park on its open work.
+
+        The SDK interrupt ends the CLI's turn without touching its
+        background tasks (verified on the pinned CLI: the interrupted
+        turn closes with ``error_during_execution`` and the background
+        job runs on; its completion notice then starts a new turn on its
+        own). ``_interrupted_for_park`` tells the result path that this
+        one interrupted result is the system's turn end, not the
+        agent's failure: it parks through the SAME branch a session that
+        ends its own turn takes (``_handle_result_event``) — one park
+        mechanism, one owner (the quiescence watchdog), one bound
+        (``VIBE_PARKED_WORK_MAX_S``). The loop window is cleared so a
+        resumed loop is judged on fresh evidence.
+        """
+        self._recent_tool_calls.clear()
+        # The loop teaching already gave the wait rule: the Stop gate
+        # must not refuse the turn end the system itself asks for.
+        self._wait_taught_episode = True
+        self._interrupted_for_park = True
+        await self._send_interrupt()
 
     def _track_async_agents(self, event: dict):
         """Maintain the set of still-running ASYNC work (subagents +
@@ -258,11 +328,17 @@ class _SubagentMixin:
 
     def _track_async(self, key: str, label: str):
         """One tracked async entry, stamped for snapshot freshness."""
+        if not self._async_agents:
+            # Nothing was pending: this launch starts a new wait
+            # episode, which may be taught the wait rule once. Work
+            # launched while a wait is already running joins THAT
+            # episode — re-teaching it spent a refusal and a model call
+            # on a rule the agent was already given (observed: a
+            # foreground sleep the CLI auto-backgrounded, then a timer
+            # of the agent's own, each re-armed the Stop refusal).
+            self._wait_taught_episode = False
         self._async_agents[key] = label
         self._async_added_at[key] = time.monotonic()
-        # New work = a new wait episode: the Stop gate may teach the
-        # park rule once for it.
-        self._stop_refused_episode = False
         # Selects the longer linger tier for this whole process: late
         # notifications and NESTED subagent spawns are invisible to
         # this tracker, so a process that used async work at all gets
@@ -421,9 +497,9 @@ class _SubagentMixin:
             del self._async_agents[k]
             self._async_added_at.pop(k, None)
         if matched and not self._async_agents:
-            # Episode over: nothing pending — the next wait episode's
-            # Stop may be refused once again.
-            self._stop_refused_episode = False
+            # Episode over: nothing pending — the next wait episode
+            # may be taught once again.
+            self._wait_taught_episode = False
             self._note_async_work_drained()
         return bool(matched)
 
@@ -473,9 +549,11 @@ class _SubagentMixin:
         the same episode, not a new one — refusing again after every
         heartbeat forced the agent into an extra reply per wake
         (measured live: one third of a parked Qwen run's calls were
-        stop-refusal echoes). ``_stop_refused_episode`` is set by the
-        first denial and cleared when the pending set empties (episode
-        over) or new work is launched (new episode).
+        stop-refusal echoes). ``_wait_taught_episode`` is set by the
+        first teaching of the episode — this refusal, or the refusal of
+        a wait inside the turn (``_foreground_wait_deny``) — and cleared
+        when the pending set empties (episode over) or work is launched
+        while nothing was pending (new episode).
 
         Bounded like every turn hold: past the re-drive
         budget the hook stands down so a lost completion notification
@@ -490,9 +568,9 @@ class _SubagentMixin:
         deny = self._async_agents_pending_reason()
         if not deny:
             return False
-        if getattr(self, '_stop_refused_episode', False):
+        if getattr(self, '_wait_taught_episode', False):
             return False  # already taught this episode; let it park
-        self._stop_refused_episode = True
+        self._wait_taught_episode = True
         logger.info(
             'Stop denied %s — %d async subagent(s) still running',
             self.task_id[:8],
