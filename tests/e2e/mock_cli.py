@@ -1509,8 +1509,7 @@ def run_ask_question():
     answers = {}
     if response:
         answers = (
-            response
-            .get('response', {})
+            response.get('response', {})
             .get('response', {})
             .get('updatedInput', {})
             .get('answers', {})
@@ -1597,8 +1596,7 @@ def run_ask_park(prompt: str):
     if response is None:
         sys.exit(130)  # interrupted while waiting, like a stopped CLI
     answers = (
-        response
-        .get('response', {})
+        response.get('response', {})
         .get('response', {})
         .get('updatedInput', {})
         .get('answers', {})
