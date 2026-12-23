@@ -9,8 +9,10 @@ once this store's own kernel processes are gone, and when they are not,
 they are closed here.
 
 A store's window is recognised by its own profile directory — the
-``--user-data-dir`` its kernel runs with (``…/chrome_<id>_u_<storeId>``),
-compared as a whole path. That directory is learned from the store's
+``--user-data-dir`` its kernel runs with (``…/ziniaobrowser/userdata/
+chrome_<browserId>`` on macOS; other builds name it
+``chrome_<id>_u_<storeId>``), compared as a whole path, whatever its
+shape. That directory is learned from the store's
 own successful start (:func:`learn_user_data_dir`) and remembered per
 store across restarts (:func:`remember_window` / :func:`recall_window`).
 Nothing else is ever matched: never the shared Ziniao client (it has no
@@ -39,6 +41,7 @@ from app.browser.ziniao_answers import answer_status
 from app.browser.ziniao_processes import (
     ZiniaoProcess,
     clear_singleton_locks,
+    in_ziniao_dir,
     is_main,
     is_ziniao_process,
 )
@@ -214,9 +217,10 @@ def learn_user_data_dir(
 
     The process that runs with ``--remote-debugging-port=<port>`` is the
     store's window. It counts only when it is a Ziniao kernel (its
-    executable lives in a directory Ziniao owns) or runs with the very
-    directory Ziniao reported for the start (``reported``), so a browser
-    of the user's own on the same port is never taken for a store.
+    executable or its profile lives in a directory Ziniao owns) or runs
+    with the very directory Ziniao reported for the start
+    (``reported``), so a browser of the user's own (Google Chrome, a
+    Playwright Chromium) on the same port is never taken for a store.
     """
     for p in _list(is_wsl()):
         if _flag_value(p.args, _PORT_FLAG) != str(debugging_port):
@@ -224,8 +228,10 @@ def learn_user_data_dir(
         udd = _flag_value(p.args, _UDD_FLAG)
         if not udd or _client(p):
             continue
-        if is_ziniao_process(p.name, p.exe) or (
-            reported and _norm(reported) == _norm(udd)
+        if (
+            is_ziniao_process(p.name, p.exe)
+            or in_ziniao_dir(udd)
+            or (reported and _norm(reported) == _norm(udd))
         ):
             return udd
     return None

@@ -145,8 +145,9 @@ So closing a store means its window is gone
 (`app/browser/ziniao_store_window.py`):
 
 - The window is recognised by its own profile directory — the
-  `--user-data-dir` (`…/chrome_<id>_u_<storeId>`) of the kernel serving
-  the store's `debuggingPort`, learned at each successful start and
+  `--user-data-dir` (`…/ziniaobrowser/userdata/chrome_<browserId>` on
+  macOS, `…/chrome_<id>_u_<storeId>` in other builds) of the Ziniao
+  kernel serving the store's `debuggingPort`, learned at each successful start and
   remembered per store in `data/ziniao_store_windows.json` (so a start
   after a server restart still knows it). Matched as a whole path: never
   the shared client, never another store.

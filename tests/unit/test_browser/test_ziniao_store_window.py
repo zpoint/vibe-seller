@@ -57,7 +57,9 @@ class FakeZiniao:
         self.root = profiles_root
         self.cdp_port = cdp_port
         self.windows: dict[str, subprocess.Popen] = {}
-        self.dirs = {STORE: 'chrome_9_u_41', SIBLING: 'chrome_9_u_42'}
+        # macOS shape: ``…/ziniaobrowser/userdata/chrome_<browserId>``
+        # (Ziniao's internal id, not the store's browserOauth).
+        self.dirs = {STORE: 'chrome_41', SIBLING: 'chrome_42'}
         # Stores whose stopBrowser is answered but does nothing — the
         # wedged client of the incident.
         self.wedged: set[str] = set()
@@ -113,26 +115,27 @@ class FakeZiniao:
             action = data.get('action')
             store = data.get('browserOauth')
             if action == 'updateCore':
-                return {'statusCode': '0'}
+                return {'statusCode': 0}
             if action == 'stopBrowser':
                 if store not in self.wedged and self.alive(store):
                     self.windows[store].terminate()
                     self.windows[store].wait(5)
-                return {'statusCode': '0', 'requestId': data.get('requestId')}
+                return {'statusCode': 0, 'requestId': data.get('requestId')}
             assert action == 'startBrowser', data
             if self.alive(store):
                 # The old window is open and cannot be brought to the
                 # front: Ziniao's unknown-error answer, no message.
                 return {
-                    'statusCode': '-10000',
-                    'err': '',
+                    'statusCode': -10000,
+                    'err': {},
                     'requestId': data.get('requestId'),
                 }
             self.open_window(store)
+            # No profile path in the answer: the backend finds the window
+            # by the debugging port its kernel runs with.
             return {
-                'statusCode': '0',
+                'statusCode': 0,
                 'debuggingPort': self.cdp_port,
-                'userData': self.user_data_dir(store),
                 'requestId': data.get('requestId'),
             }
 
@@ -152,7 +155,9 @@ class FakeZiniao:
 
 @pytest.fixture
 def fake(tmp_path, cdp_version_port, monkeypatch):
-    ziniao = FakeZiniao(tmp_path / 'userdata', cdp_version_port)
+    ziniao = FakeZiniao(
+        tmp_path / 'ziniaobrowser' / 'userdata', cdp_version_port
+    )
     monkeypatch.setattr(ziniao_utils, 'is_wsl', lambda: False)
     monkeypatch.setattr(window_mod, 'is_wsl', lambda: False)
     monkeypatch.setattr(ziniao_utils, 'ziniao_host', lambda: '127.0.0.1')
@@ -209,6 +214,14 @@ async def test_stop_closes_the_window_stopbrowser_left_open(
     fake, tmp_path, caplog
 ):
     client = fake.spawn(_SLEEPER, '--run_type=web_driver')
+    # The user's own browser on the same debugging port and a helper of
+    # the client: neither is a store window.
+    chrome = fake.spawn(
+        _SLEEPER,
+        f'--user-data-dir={tmp_path / "Google" / "Chrome"}',
+        f'--remote-debugging-port={fake.cdp_port}',
+    )
+    helper = fake.spawn(_SLEEPER, '--type=gateway')
     fake.window_code = _DEAF_SLEEPER
     backend = await _start(fake, STORE, tmp_path)
     await _start(fake, SIBLING, tmp_path)
@@ -223,6 +236,8 @@ async def test_stop_closes_the_window_stopbrowser_left_open(
     # Only this store's window: the sibling store and the client live on.
     assert fake.alive(SIBLING)
     assert client.poll() is None
+    assert chrome.poll() is None
+    assert helper.poll() is None
     assert 'force-closed' in caplog.text
     assert 'per-store stopBrowser sent' not in caplog.text
 
