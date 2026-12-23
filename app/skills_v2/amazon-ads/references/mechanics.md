@@ -75,8 +75,7 @@ hosted passkey in whatever order Amazon picks), and Ziniao fills each
 step it has stored. Its OTP panel and passkey picker are not reachable
 with `querySelector`; click them as `amazon-shared` § 2a / § 2c says.
 If a step needs a credential Ziniao does not hold, ask the user with
-`AskUserQuestion`;
-never type or store a credential yourself.
+`AskUserQuestion`; never type or store a credential yourself.
 
 **Entity ids.** A store's ad console can sit on a different Amazon
 account from its Seller Central (different email and entity id — see
