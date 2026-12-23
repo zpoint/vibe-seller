@@ -1035,11 +1035,11 @@
     "unbind": "取消授权",
     "unbindTitle": "取消 {{store}} 的授权",
     "unbindExplain": "取消后，广告 API 服务将不再为本机操作这个店铺的广告，AI 会改用浏览器操作。之后可以随时重新授权。",
-    "unbindPurge": "同时删除这个店铺的历史广告数据（如果其他电脑上的 vibe-seller 也授权了同一个亚马逊广告账户，数据会保留给它们）",
+    "unbindPurge": "同时删除这个店铺的历史广告数据",
     "unbindConfirm": "确认取消授权",
     "cancel": "取消",
     "unbound": "已取消 {{store}} 的授权。",
-    "unboundKeptShared": "已取消 {{store}} 的授权。其他电脑仍在使用同一个广告账户，历史数据已为它们保留。",
+    "unboundKeptShared": "已取消 {{store}} 的授权。其他电脑仍在使用同一个广告账户。",
     "status": {
       "ok": "正常",
       "expiring": "即将到期，请重新授权",

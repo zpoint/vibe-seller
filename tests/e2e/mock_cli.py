@@ -2264,9 +2264,28 @@ def run_ads_call():
         )
     )
     answer = out[0][1]
-    closing = f'ADS_CALL: {answer[:600]}'
+    closing = (
+        _review_reply(answer)
+        if SCENARIO.get('ads_call')
+        else f'ADS_CALL: {answer[:600]}'
+    )
     emit_text(closing)
     emit_result(closing)
+
+
+def _review_reply(answer: str) -> str:
+    """What an agent would tell the person, for a local review server."""
+    if 'A1234567' in answer:
+        return '今天有 1 个广告活动：widget-006 manual，日预算 20，投放中。'
+    if 'ads_api_unavailable' in answer:
+        return (
+            '这家店铺的亚马逊 Ads API 授权已失效，本次改用浏览器在广告后台'
+            '查看。请在「设置 → 集成 → 亚马逊广告」重新授权。'
+        )
+    if 'not available in this task' in answer:
+        return '这家店铺的广告 API 未授权，本次改用浏览器在广告后台查看。'
+    detail = answer.replace('\\"', '"')
+    return f'调用广告 API 失败：{detail[:300]}'
 
 
 KNOWLEDGE_READ_MARKER = '[[MOCK_READ_KNOWLEDGE]]'
@@ -3333,7 +3352,9 @@ if __name__ == '__main__':
         run_spawn_subtasks(prompt)
     elif GUARD_REPLAY_MARKER in prompt:
         run_guard_replay()
-    elif ADS_CALL_MARKER in prompt:
+    elif ADS_CALL_MARKER in prompt or SCENARIO.get('ads_call'):
+        # ``ads_call`` in the scenario: every task makes the read, for a
+        # local review server whose task prompts carry no marker.
         run_ads_call()
     elif KNOWLEDGE_READ_MARKER in prompt:
         run_knowledge_read()

@@ -1034,11 +1034,11 @@
     "unbind": "Revoke",
     "unbindTitle": "Revoke authorization for {{store}}",
     "unbindExplain": "The Ads API service will stop managing this store's ads from this computer, and the AI goes back to using the browser. You can authorize it again at any time.",
-    "unbindPurge": "Also delete this store’s ad history (kept if another vibe-seller has authorized the same Amazon ads account)",
+    "unbindPurge": "Also delete this store’s ad history",
     "unbindConfirm": "Revoke",
     "cancel": "Cancel",
     "unbound": "{{store}} is no longer authorized.",
-    "unboundKeptShared": "{{store}} is no longer authorized. Another machine still uses the same ads account, so its history was kept for it.",
+    "unboundKeptShared": "{{store}} is no longer authorized. Another machine still uses the same ads account.",
     "status": {
       "ok": "Active",
       "expiring": "Expiring soon, please re-authorize",
