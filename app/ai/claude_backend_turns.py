@@ -345,6 +345,15 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
         what "check briefly" means for the work it knows it launched.
         Marked as a system note (the same stdin channel every harness
         message uses) so it never reads as the user typing.
+
+        It names the work it is about and states that no completion
+        notice for it has arrived: both are facts this session tracks
+        (``_async_agents`` keeps an entry exactly until its completion
+        record), and a wake that only says "your work" leaves the
+        model to guess which of its watchers woke it. Guessing, an
+        agent has read a heartbeat as its job's completion notice,
+        found the job's output half-written, declared the job dead and
+        relaunched it beside the still-running original.
         """
         self._parked_heartbeats += 1
         logger.info(
@@ -356,8 +365,10 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
             'agent_event',
             json.dumps({'event': 'parked_heartbeat'}),
         )
+        running = ', '.join(v or k for k, v in self._async_agents.items())
         await self.send_user_message(
-            'Your background work is still running. Check on it '
+            f'Your background work is still running ({running}); no '
+            'completion notice for it has arrived yet. Check on it '
             'briefly and keep waiting, or step in if it is not moving.'
         )
         # The write itself is stream activity: the timer resets even

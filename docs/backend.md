@@ -632,8 +632,13 @@ agent; the deliverable is the post-work result (last-wins).
 background work can be silent for the work's whole run (a background
 shell job emits nothing to the stream), so the watchdog sends a short
 system note about every wait cadence (`heartbeat_ms()`, default 120s):
-"Your background work is still running. Check on it briefly and keep
-waiting, or step in if it is not moving." It goes over the same stdin
+"Your background work is still running (shell b1a2c3); no completion
+notice for it has arrived yet. Check on it briefly and keep waiting, or
+step in if it is not moving." The note names the tracked work (the same
+labels the stop gate uses) and states that its completion notice has not
+arrived — both facts the session tracks — so the agent never has to
+guess which watcher woke it or mistake the wake for the work finishing.
+It goes over the same stdin
 channel every harness message uses — a system message, never the
 user's. Any other wake (completion notice, user message) resets the
 timer; the heartbeat stops when no work is pending and never fires
