@@ -34,7 +34,10 @@ In plan mode the task stops at `planned` and offers its plan.
 `get_task` reads it.
 
 - **Show the plan to your user and approve only with their go-ahead**
-  — unless they already told you to proceed. This is the checkpoint
+  — unless they already told you to proceed. That earlier go-ahead
+  approves the plan once it is here (still show it, and still send
+  back one that acts beyond what they named); it is never a reason to
+  create the task without plan mode. This is the checkpoint
   where store changes and spending are sanctioned; the server cannot
   enforce it (a token acts as its owner), so the rule lives here.
 - Reject with `review_plan(approve=false, feedback=…)` when the plan

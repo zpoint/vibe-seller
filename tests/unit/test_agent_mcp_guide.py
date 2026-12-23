@@ -222,3 +222,29 @@ def test_the_routing_line_opens_the_discovery_descriptions():
     create = find_tool('create_task')
     assert create.description.startswith('Store work')
     assert 'not by scripting it yourself' in create.description
+
+
+def test_an_advance_go_ahead_never_turns_plan_mode_off():
+    """A user who says "the plan is fine, go ahead" before any plan
+    exists has approved the plan to come — not asked for a task
+    without one. A client read review_plan's "unless they already
+    told you to proceed" as leave to create an ads task with
+    plan_mode false, so the store change ran with no plan at all.
+    Every surface a client
+    reads the plan rule from says the advance go-ahead approves the
+    plan and keeps plan mode on.
+    """
+    create = find_tool('create_task')
+    assert 'it never turns planning off' in create.description
+    plan_mode = create.input_schema['properties']['plan_mode']
+    assert 'their go-ahead approves the plan' in plan_mode['description']
+
+    review = find_tool('review_plan')
+    assert 'never a reason' in review.description
+    assert 'without plan mode' in review.description
+
+    texts = _playbook_texts()
+    assert 'is still\n  created in plan mode' in texts['ads']
+    assert 'without plan mode' in texts['answering-for-the-user']
+    skill = MIRROR_DIR.joinpath('SKILL.md').read_text(encoding='utf-8')
+    assert 'never turns plan mode off' in skill

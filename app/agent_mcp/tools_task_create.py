@@ -112,7 +112,10 @@ async def upload_file(ctx: McpContext, args: dict) -> dict:
     'agent asks a question), and plan_mode: true to plan first and '
     'wait for review_plan. '
     'Plan first for anything that changes a store (ads, prices, '
-    'listings, money); run directly for read-only or reporting work.',
+    'listings, money); run directly for read-only or reporting work. '
+    'A go-ahead the user gives before the plan exists (e.g. "the '
+    'plan is fine, go ahead") approves that plan when it arrives — '
+    'it never turns planning off.',
     schema(
         {
             'description': {
@@ -145,7 +148,9 @@ async def upload_file(ctx: McpContext, args: dict) -> dict:
                 'description': (
                     'true to plan first and wait for review_plan; false '
                     "to run straight through. Omit to use the owner's "
-                    'default, as the web UI does.'
+                    'default, as the web UI does. Work that changes a '
+                    'store is true even when the user already said '
+                    'go ahead — their go-ahead approves the plan.'
                 ),
             },
             'profile_id': {
