@@ -130,7 +130,8 @@ async def test_send_chat_file_passes_the_task_for_relative_paths():
             {'bot_id': 'b1', 'path': 'reports/r.xlsx'},
         )
 
-    assert json.loads(out) == {'ok': True}
+    assert not out.get('isError')
+    assert json.loads(out['content'][0]['text']) == {'ok': True}
     api.assert_awaited_once_with(
         'POST',
         '/api/chat-bots/b1/send-file',
