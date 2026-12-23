@@ -121,7 +121,9 @@ def _manage_store_schema() -> dict:
 @tool(
     'manage_store',
     "Manage the server's stores — the Settings → Stores page over "
-    'MCP. Actions: list, get, create, update, delete, bookmarks '
+    'MCP. Actions: list (every store with its full settings row — '
+    'to pick a store for a task, list_stores is the short view), '
+    'get, create, update, delete, bookmarks '
     "(a store's browser bookmarks). Deleting a store deletes its "
     'tasks and schedules (the route refuses while a task on it is '
     'active); pass delete_files=true to also remove its workspace '

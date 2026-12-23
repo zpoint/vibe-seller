@@ -38,6 +38,8 @@ class ToolDef:
         handler: Callable[['McpContext', dict], Awaitable[Any]],
         annotations: dict | None = None,
         retired_args: dict[str, str] | None = None,
+        renamed_args: dict[str, str] | None = None,
+        retired_actions: dict[str, str] | None = None,
     ):
         self.name = name
         self.description = description
@@ -54,6 +56,16 @@ class ToolDef:
         # is a public interface — a removed argument is accepted for
         # one release cycle, never silently ignored without a note.
         self.retired_args = dict(retired_args or {})
+        # Argument names an older release served under another name
+        # (``{old: new}``). The dispatcher moves the value to the new
+        # name and says so in ``notes``: the call keeps working for
+        # one release while the client learns the current name.
+        self.renamed_args = dict(renamed_args or {})
+        # ``action`` values an older release served and the schema no
+        # longer advertises (``{action: note}``). The dispatcher still
+        # accepts them, with the note, for one release — the handler
+        # answers them through the tool that owns that work now.
+        self.retired_actions = dict(retired_actions or {})
 
     @property
     def input_schema(self) -> dict:
@@ -72,6 +84,8 @@ def tool(
     input_schema: dict | Callable[[], dict],
     annotations: dict | None = None,
     retired_args: dict[str, str] | None = None,
+    renamed_args: dict[str, str] | None = None,
+    retired_actions: dict[str, str] | None = None,
 ):
     """Register a tool: name, description and JSON Schema for its args.
 
@@ -81,8 +95,10 @@ def tool(
     until a schema is served or a call is validated. ``annotations``
     (optional) carries the MCP tool hints; see :class:`ToolDef`.
     ``retired_args`` (optional) names arguments an older release
-    served; the dispatcher drops them and says so in ``notes`` — see
-    :class:`ToolDef`.
+    served; the dispatcher drops them and says so in ``notes``.
+    ``renamed_args`` (optional, ``{old: new}``) and ``retired_actions``
+    (optional, ``{action: note}``) keep an older release's argument
+    names and actions working, with a note — see :class:`ToolDef`.
     """
 
     def decorator(func):
@@ -93,6 +109,8 @@ def tool(
             handler=func,
             annotations=annotations,
             retired_args=retired_args,
+            renamed_args=renamed_args,
+            retired_actions=retired_actions,
         )
         TOOLS.append(definition)
         _TOOLS_BY_NAME[name] = definition

@@ -404,9 +404,9 @@ class TestAppSettings:
         assert 'settings' in refused['text']
 
     def test_gws_status_reports_without_installing(self, mcp):
-        status = mcp.call_tool('app_settings', action='gws_status')
+        status = mcp.call_tool('integration', action='status', platform='gws')
         assert status['ok'], status['text']
-        assert 'binary' in status['data']
+        assert [c['key'] for c in status['data']['integrations']] == ['gws']
 
     def test_vision_key_is_write_only(self, mcp):
         empty = mcp.call_tool('app_settings', action='vision_get')
@@ -529,7 +529,7 @@ class TestManageEmailAccount:
         synced = mcp.call_tool(
             'manage_email_account',
             action='sync_now',
-            account_email=self.EMAIL,
+            account_id=account_id,
         )
         # The blocked sync surfaces the failure as a tool error naming
         # the account, not a hang.
@@ -552,7 +552,7 @@ class TestManageEmailAccount:
                 'manage_email_account',
                 action='link',
                 store_id=store_id,
-                email_account_id=account_id,
+                account_id=account_id,
             )
             assert linked['ok'], linked['text']
             assert linked['data']['linked']['store_id'] == store_id

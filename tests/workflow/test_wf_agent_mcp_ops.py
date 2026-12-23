@@ -519,6 +519,21 @@ class TestManageProfile:
         )
         assert envelope['isError'] is True
 
+    async def test_create_without_an_id_names_it_like_the_ui(
+        self, admin_client, isolated_profiles
+    ):
+        """create's profile_id is the id to GIVE the new profile, so
+        it is optional: omitted, the id is made from the name the way
+        the Settings → AI form makes it."""
+        created, _ = await call_tool(
+            admin_client,
+            'manage_profile',
+            {'action': 'create', 'name': 'Acme Large 2', 'env': PROFILE_ENV},
+        )
+        assert created['created']['id'] == 'acme-large-2'
+        stored = json.loads(isolated_profiles.read_text(encoding='utf-8'))
+        assert stored['profiles']['acme-large-2']['name'] == 'Acme Large 2'
+
     async def test_create_requires_a_name(self, admin_client):
         _, envelope = await call_tool(
             admin_client,
@@ -631,15 +646,18 @@ class TestAppSettings:
 
     async def test_gws_status(self, admin_client, tmp_path, monkeypatch):
         """Google Workspace's row of Settings → Integrations, read over
-        MCP — nothing downloaded or run for a platform not connected."""
+        MCP through its one owner, integration — nothing downloaded or
+        run for a platform not connected."""
         monkeypatch.setattr(config, 'VIBE_SELLER_DIR', tmp_path)
         data, _ = await call_tool(
-            admin_client, 'app_settings', {'action': 'gws_status'}
+            admin_client,
+            'integration',
+            {'action': 'status', 'platform': 'gws'},
         )
-        assert data['key'] == 'gws'
-        assert data['binary'] == 'gws'
-        assert data['installed'] is False
-        assert data['enabled'] is False
+        [card] = data['integrations']
+        assert card['key'] == 'gws'
+        assert card['installed'] is False
+        assert card['enabled'] is False
         assert not (tmp_path / 'tools' / 'gws').exists()
 
     async def test_gws_enable_disable(self, admin_client, monkeypatch):
@@ -648,11 +666,15 @@ class TestAppSettings:
         monkeypatch.setattr('app.cli_integrations.manager.enable', enable)
         monkeypatch.setattr('app.cli_integrations.manager.disable', disable)
         enabled, _ = await call_tool(
-            admin_client, 'app_settings', {'action': 'gws_enable'}
+            admin_client,
+            'integration',
+            {'action': 'enable', 'platform': 'gws'},
         )
         assert enabled['enabled'] is True
         disabled, _ = await call_tool(
-            admin_client, 'app_settings', {'action': 'gws_disable'}
+            admin_client,
+            'integration',
+            {'action': 'disable', 'platform': 'gws'},
         )
         assert disabled['enabled'] is False
         assert enable.await_args.args[0].key == 'gws'
@@ -665,11 +687,48 @@ class TestAppSettings:
         connected on the page it says so, and nothing changes."""
         monkeypatch.setattr(config, 'VIBE_SELLER_DIR', tmp_path)
         _, envelope = await call_tool(
-            admin_client, 'app_settings', {'action': 'gws_enable'}
+            admin_client,
+            'integration',
+            {'action': 'enable', 'platform': 'gws'},
         )
         assert envelope['isError'] is True
-        assert 'not_installed' in envelope['content'][0]['text']
+        assert 'not installed' in envelope['content'][0]['text']
         assert not (tmp_path / '.claude' / 'skills' / 'gws').exists()
+
+    async def test_retired_gws_actions_run_as_integration_with_a_note(
+        self, admin_client, tmp_path, monkeypatch
+    ):
+        """app_settings served gws_* until this release; a client on a
+        cached schema still gets its answer — from integration, the
+        one owner — plus a note naming the call to make instead."""
+        monkeypatch.setattr(config, 'VIBE_SELLER_DIR', tmp_path)
+        enable = mock.AsyncMock(return_value={'enabled': True, 'skills': []})
+        monkeypatch.setattr('app.cli_integrations.manager.enable', enable)
+        status, envelope = await call_tool(
+            admin_client, 'app_settings', {'action': 'gws_status'}
+        )
+        assert envelope['isError'] is False
+        assert [c['key'] for c in status['integrations']] == ['gws']
+        assert any(
+            'integration(action=status, platform=gws)' in note
+            for note in status['notes']
+        ), status
+        enabled, _ = await call_tool(
+            admin_client, 'app_settings', {'action': 'gws_enable'}
+        )
+        assert enabled['enabled'] is True
+        assert enable.await_args.args[0].key == 'gws'
+
+    async def test_gws_actions_are_not_advertised(self, admin_client):
+        """One tool owns each platform: app_settings no longer lists
+        the Google Workspace actions integration serves."""
+        response = await rpc(admin_client, 'tools/list', {})
+        tools = {t['name']: t for t in response.json()['result']['tools']}
+        actions = tools['app_settings']['inputSchema']['properties']['action'][
+            'enum'
+        ]
+        assert not [a for a in actions if a.startswith('gws_')], actions
+        assert 'Google Workspace' in tools['integration']['description']
 
     async def test_gws_enable_is_admin_only(self, member_client, monkeypatch):
         enable = mock.AsyncMock()
@@ -958,7 +1017,7 @@ class TestManageEmailAccount:
         assert 'subject' in envelope['content'][0]['text']
 
     async def test_sync_now(self, admin_client, monkeypatch):
-        await self._create(admin_client)
+        account_id = await self._create(admin_client)
         monkeypatch.setattr(
             'app.scheduler.email_sync.get_sync_state',
             lambda *a, **k: {},
@@ -973,10 +1032,53 @@ class TestManageEmailAccount:
         data, _ = await call_tool(
             admin_client,
             'manage_email_account',
-            {'action': 'sync_now', 'account_email': 'ops@acme.example'},
+            {'action': 'sync_now', 'account_id': account_id},
         )
         assert data['ok'] is True
         assert data['new_emails'] == 3
+
+    async def test_retired_account_names_still_work_with_a_note(
+        self, admin_client, monkeypatch
+    ):
+        """sync_now took the address as account_email and link took
+        email_account_id until this release; a client on a cached
+        schema still succeeds and is told the current name."""
+        account_id = await self._create(admin_client)
+        monkeypatch.setattr(
+            'app.scheduler.email_sync.get_sync_state',
+            lambda *a, **k: {},
+        )
+        monkeypatch.setattr(
+            'app.scheduler.email_sync.init_email_db', lambda *a, **k: None
+        )
+        monkeypatch.setattr(
+            'app.scheduler.email_sync.sync_account_emails',
+            mock.AsyncMock(return_value=1),
+        )
+        synced, _ = await call_tool(
+            admin_client,
+            'manage_email_account',
+            {'action': 'sync_now', 'account_email': 'ops@acme.example'},
+        )
+        assert synced['ok'] is True
+        assert any('account_id' in note for note in synced['notes'])
+        store = await admin_client.post(
+            '/api/stores', json={'name': 'Retired Name Store'}
+        )
+        linked, _ = await call_tool(
+            admin_client,
+            'manage_email_account',
+            {
+                'action': 'link',
+                'store_id': store.json()['id'],
+                'email_account_id': account_id,
+            },
+        )
+        assert linked['linked']['email_account_id'] == account_id
+        assert any(
+            'email_account_id is now called account_id' in note
+            for note in linked['notes']
+        )
 
     async def test_links_link_unlink(self, admin_client):
         account_id = await self._create(admin_client)
@@ -998,7 +1100,7 @@ class TestManageEmailAccount:
             {
                 'action': 'link',
                 'store_id': store_id,
-                'email_account_id': account_id,
+                'account_id': account_id,
             },
         )
         assert linked['linked']['store_id'] == store_id

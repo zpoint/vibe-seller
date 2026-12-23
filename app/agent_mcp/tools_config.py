@@ -28,6 +28,8 @@ Payload parity with the web UI:
   and clamps (int ranges) before storing.
 """
 
+import re
+
 from fastapi import HTTPException
 
 from app.agent_mcp.actions import (
@@ -46,7 +48,7 @@ from app.agent_mcp.support import (
     call_route,
     require,
 )
-from app.cli_integrations import manager as cli_manager
+from app.agent_mcp.tools_integrations import integration
 from app.models.ziniao_account import ZiniaoAccount
 from app.routers import (
     app_settings as settings_route,
@@ -269,6 +271,24 @@ async def _stored_profile_env(ctx: McpContext, profile_id: str) -> dict:
     return {}
 
 
+def _profile_id_from(name: str) -> str:
+    """The id the UI gives a new profile named *name*.
+
+    ``ProfileModal`` lower-cases the name, turns every run of other
+    characters into one dash and trims the dashes at the ends; a
+    create without an id gets the same id here.
+    """
+    profile_id = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')
+    if not profile_id:
+        raise ToolError(
+            f'Cannot make a profile id from the name {name!r}: pass '
+            'profile_id (letters, digits, dashes).',
+            code=ErrorCode.BAD_ARGUMENTS,
+            guide=GUIDE_TROUBLESHOOTING,
+        )
+    return profile_id
+
+
 def _merged_env(incoming: dict, stored: dict) -> dict:
     """The env to persist for an update: the stored env, overlaid
     with the incoming keys, minus the keys the caller set to null.
@@ -305,8 +325,11 @@ def _merged_env(incoming: dict, stored: dict) -> dict:
             'profile_id': {
                 'type': ['string', 'null'],
                 'description': (
-                    'Profile id (required for get/update/delete/'
-                    'set_default; the new id for create).'
+                    'The profile to act on, by its id from list '
+                    '(required for get/update/delete/set_default). '
+                    'create: the id to give the new profile — '
+                    'optional; omitted, it is made from name the way '
+                    'the UI makes it (lower-case, dashes).'
                 ),
             },
             'name': {
@@ -373,8 +396,8 @@ async def manage_profile(ctx: McpContext, args: dict) -> dict:
         )
 
     if action == 'create':
-        profile_id = require(args, 'profile_id')
         name = require(args, 'name')
+        profile_id = opt_str(args, 'profile_id') or _profile_id_from(name)
         body = {
             'id': profile_id,
             'name': name,
@@ -474,40 +497,20 @@ async def manage_profile(ctx: McpContext, args: dict) -> dict:
     return redact(result)
 
 
-async def _gws(ctx: McpContext, action: str) -> dict:
-    """Google Workspace's row of Settings → Integrations (the managed
-    ``gws``, ``app.cli_integrations``). The sign-in is not offered: it
-    happens in a browser, on the page."""
-    integ = cli_manager.get('gws')
-    if action == 'gws_status':
-        return await cli_manager.status(integ)
-    if ctx.user.role != 'admin':
-        raise ToolError(
-            'Admin access required',
-            code=ErrorCode.FORBIDDEN,
-            next_step={
-                'ask_user': (
-                    'Enabling or disabling a workplace CLI needs an '
-                    'admin — ask your user to do it in the Vibe Seller '
-                    'UI (Settings → Integrations), or reconnect with '
-                    'an admin token.'
-                )
-            },
-        )
-    try:
-        if action == 'gws_enable':
-            return await cli_manager.enable(integ)
-        return await cli_manager.disable(integ)
-    except cli_manager.IntegrationError as e:
-        raise ToolError(f'{e.code}: {e}', guide=GUIDE_TROUBLESHOOTING) from e
+#: Google Workspace's row was served here as well as by
+#: ``integration`` until this release; one tool owns each platform
+#: now. Clients on cached schemas still send these actions: each runs
+#: as the ``integration`` call it names, with that note.
+_RETIRED_GWS_ACTIONS = {
+    'gws_status': 'status',
+    'gws_enable': 'enable',
+    'gws_disable': 'disable',
+}
 
 
 _SETTINGS_ACTIONS = (
     'get',
     'update',
-    'gws_status',
-    'gws_enable',
-    'gws_disable',
     'vision_get',
     'vision_update',
 )
@@ -515,18 +518,13 @@ _SETTINGS_ACTIONS = (
 
 @tool(
     'app_settings',
-    'Server settings, the Google Workspace integration and the '
-    'vision (image-generation) key — the Settings → General / '
-    'Integrations / AI → Vision pages over MCP. Actions: get, '
-    'update (admin only; the update re-reads every value you sent '
-    'so you see what actually landed — the route normalizes and '
-    'clamps), gws_status, gws_enable, gws_disable (Google '
-    'Workspace, as its row in Settings → Integrations shows it; '
-    'enable/disable are admin only, and enable needs Google '
-    'Workspace connected and signed in on that page first — the '
-    'sign-in itself is page-only), vision_get, vision_update '
-    '(admin only; the kie.ai key is write-only and comes back only '
-    'masked).',
+    "Read or change this server's settings (Settings → General) and "
+    'the image-generation key (Settings → AI → Vision). Actions: get, '
+    'update (admin only; the update re-reads every value you sent so '
+    'you see what actually landed — the route normalizes and clamps), '
+    'vision_get, vision_update (admin only; the kie.ai key is '
+    'write-only and comes back only masked). Workplace platforms, '
+    'Google Workspace included, are connected with integration.',
     action_schema(
         {
             'settings': {
@@ -550,9 +548,16 @@ _SETTINGS_ACTIONS = (
         },
         actions=_SETTINGS_ACTIONS,
     ),
+    retired_actions={
+        old: (
+            f'{old} moved to integration(action={new}, platform=gws); '
+            'call that instead'
+        )
+        for old, new in _RETIRED_GWS_ACTIONS.items()
+    },
 )
 async def app_settings(ctx: McpContext, args: dict) -> dict:
-    action = action_arg(args, _SETTINGS_ACTIONS)
+    action = action_arg(args, (*_SETTINGS_ACTIONS, *_RETIRED_GWS_ACTIONS))
 
     if action == 'get':
         result = await call_route(settings_route.get_settings, db=ctx.db)
@@ -592,8 +597,24 @@ async def app_settings(ctx: McpContext, args: dict) -> dict:
             'values': {key: after.get(key) for key in body},
         })
 
-    if action in ('gws_status', 'gws_enable', 'gws_disable'):
-        return redact(await _gws(ctx, action))
+    if action in _RETIRED_GWS_ACTIONS:
+        if action != 'gws_status' and ctx.user.role != 'admin':
+            raise ToolError(
+                'Admin access required',
+                code=ErrorCode.FORBIDDEN,
+                next_step={
+                    'ask_user': (
+                        'Enabling or disabling a workplace CLI needs an '
+                        'admin — ask your user to do it in the Vibe '
+                        'Seller UI (Settings → Integrations), or '
+                        'reconnect with an admin token.'
+                    )
+                },
+            )
+        return await integration(
+            ctx,
+            {'action': _RETIRED_GWS_ACTIONS[action], 'platform': 'gws'},
+        )
 
     if action == 'vision_get':
         result = await call_route(

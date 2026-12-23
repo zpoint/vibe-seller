@@ -505,7 +505,9 @@ def _past_argument_keys() -> frozenset[str]:
     vocabulary and the grace path cannot drift apart.
     """
     return frozenset(
-        key for definition in TOOLS for key in definition.retired_args
+        key
+        for definition in TOOLS
+        for key in (*definition.retired_args, *definition.renamed_args)
     )
 
 
@@ -631,7 +633,9 @@ def _normalise_arguments(definition, arguments: dict) -> tuple[dict, list[str]]:
       in ``notes`` — the external MCP schema is a public interface,
       and clients cache schemas across releases (the
       ``messages_limit`` storm taught five installs that the hard
-      way).
+      way). A renamed argument (``ToolDef.renamed_args``) moves to its
+      new name and a retired action (``ToolDef.retired_actions``)
+      still runs — each with its note, for one release.
     * **Clamp past a declared ``maximum`` — those are transport
       caps**: page sizes bound the response, wait lengths stay under
       the ~60 s client tool timeout. A caller asking for a two-minute
@@ -662,6 +666,26 @@ def _normalise_arguments(definition, arguments: dict) -> tuple[dict, list[str]]:
                 for key, value in arguments.items()
                 if key not in retired
             }
+    renamed = definition.renamed_args
+    if renamed and any(old in arguments for old in renamed):
+        arguments = dict(arguments)
+        for old, new in renamed.items():
+            if old not in arguments:
+                continue
+            value = arguments.pop(old)
+            if arguments.get(new) is None:
+                arguments[new] = value
+                notes.append(f'{old} is now called {new}; send {new}')
+            else:
+                notes.append(f'{old} ignored: {new} was also sent')
+    action = arguments.get('action')
+    retired_action = (
+        definition.retired_actions.get(action)
+        if isinstance(action, str)
+        else None
+    )
+    if retired_action is not None:
+        notes.append(retired_action)
     unknown = sorted(key for key in arguments if key not in properties)
     if unknown:
         accepted = ', '.join(sorted(properties)) or '(none)'
@@ -706,7 +730,8 @@ def _normalise_arguments(definition, arguments: dict) -> tuple[dict, list[str]]:
                 f'bad_type:{name}',
             )
         enum = spec.get('enum')
-        if enum is not None and value not in enum:
+        retired_value = name == 'action' and retired_action is not None
+        if enum is not None and value not in enum and not retired_value:
             shown = repr(value)
             if len(shown) > 40:
                 shown = shown[:37] + '...'

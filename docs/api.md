@@ -317,7 +317,11 @@ or object sent as JSON text), a value past a declared `maximum` is
 clamped and the result carries a `notes` entry, an argument a release
 once served is dropped with a `notes` entry naming its replacement
 (`retired_args` — the external schema is a public interface; e.g.
-`get_task_log`'s removed `messages_limit`), and what would change
+`get_task_log`'s removed `messages_limit`), a renamed argument moves
+to its new name (`renamed_args`, e.g. `integration`'s `key` →
+`platform`) and an action a release once served still runs
+(`retired_actions`, e.g. `app_settings`'s `gws_*`, answered by
+`integration`) — each with a `notes` entry, for one release — and what would change
 meaning (unknown or missing arguments, a type that cannot be coerced,
 an enum miss, a value below a `minimum`) answers `isError` naming the
 argument and the accepted values — see
