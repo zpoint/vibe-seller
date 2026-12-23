@@ -40,7 +40,7 @@ from tests.e2e.e2e_helpers import (
 
 logger = logging.getLogger(__name__)
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 PLAN_STATES = {'planned', 'designing'}
 TERMINAL = {'completed', 'failed'}

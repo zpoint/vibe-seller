@@ -41,7 +41,11 @@ from tests.e2e.e2e_helpers import (
 )
 
 logger = logging.getLogger(__name__)
-pytestmark = [pytest.mark.e2e, pytest.mark.ziniao]
+pytestmark = [
+    pytest.mark.e2e,
+    pytest.mark.real_model,
+    pytest.mark.ziniao,
+]
 
 
 def _skip_if_no_ziniao():

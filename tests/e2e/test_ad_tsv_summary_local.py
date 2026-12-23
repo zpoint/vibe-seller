@@ -52,7 +52,7 @@ from tests.e2e.ad_tsv_helpers import (
 )
 from tests.e2e.e2e_helpers import create_task
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 
 def _seeded_check(

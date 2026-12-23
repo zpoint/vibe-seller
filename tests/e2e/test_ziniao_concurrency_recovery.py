@@ -48,7 +48,11 @@ from app.browser.ziniao_utils import is_wsl
 from tests.e2e.e2e_helpers import BASE_URL, login, server_log_path
 
 logger = logging.getLogger(__name__)
-pytestmark = [pytest.mark.e2e, pytest.mark.ziniao]
+pytestmark = [
+    pytest.mark.e2e,
+    pytest.mark.real_model,
+    pytest.mark.ziniao,
+]
 
 ZINIAO_PORT = 16851
 # The log strings that mark a SHARED-CLIENT restart. These must never be

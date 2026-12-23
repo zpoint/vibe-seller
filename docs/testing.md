@@ -8,6 +8,22 @@
 | **Workflow** | `@pytest.mark.workflow` | <60s | Real user journeys: API → DB → state transitions → response shapes. Mocks: agent, browser, filesystem |
 | **E2E** | `@pytest.mark.e2e` | Slow | Full browser + UI via Playwright |
 
+E2E splits in two by what a test needs, not by where it was written:
+
+- **Needs a real model or agent** (asserts on what an agent did, or drives a
+  real Claude Code client): mark it `pytest.mark.real_model` — module-level
+  `pytestmark = [pytest.mark.e2e, pytest.mark.real_model]`, or per test in a
+  mixed file. It runs only in the approval-gated `e2e-test` job
+  (`-m real_model`), on provider credits.
+- **Everything else** (UI, API, owned servers, fakes, the mock CLI): leave it
+  unmarked and add the file to an `e2e-mock-cli-shards` list in
+  `.github/workflows/ci.yml`. It runs free on every PR (`-m "not real_model"`);
+  a mixed file goes in a shard too, and only its unmarked tests run there.
+
+`tests/unit/test_e2e_tiers.py` fails when an e2e file runs nowhere (unmarked
+and in no shard) or sits in a shard that would deselect all of it. Release
+runs `ci.yml`, so it runs both.
+
 ## Running Tests
 
 Activate the project venv first: `source .venv/bin/activate`
@@ -393,6 +409,7 @@ tests/
 - `workflow` — Real user journey tests with mocked externals
 - `integration` — Integration tests (database, API)
 - `e2e` — End-to-end tests (browser + LLM, gated by `--e2e` flag)
+- `real_model` — e2e that needs a real model/agent; runs only in the gated `e2e-test` job (see [3-Tier Architecture](#3-tier-architecture))
 - `ai` — AI integration tests (requires API keys)
 - `windows` — Windows-specific tests (process management, venv wrappers). **Deselected by default**; run with `pytest --windows` or automatically on Windows (`os.name == 'nt'`). Cross-platform logic also has plain `unit` tests (`tests/unit/test_platform.py`) that run everywhere. The native Windows installer is built + smoke-tested on a `windows-latest` runner (`.github/workflows/windows-installer.yml`).
 

@@ -42,7 +42,7 @@ from tests.e2e.e2e_helpers import (
 )
 from tests.e2e.own_server import owned_agent_stack
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 FAKE_PLATFORM = 'amazon'
 FAKE_COUNTRY = 'PL'

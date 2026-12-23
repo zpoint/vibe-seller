@@ -59,7 +59,7 @@ from tests.e2e.own_server import owned_agent_stack, pick_free_port
 logger = logging.getLogger(__name__)
 logging.getLogger('httpx').setLevel(logging.WARNING)
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 TERMINAL = {'completed', 'failed', 'cancelled'}
 CONSOLE_SPEND = '300'

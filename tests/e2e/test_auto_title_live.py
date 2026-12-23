@@ -32,7 +32,7 @@ if os.environ.get('MOCK_CLI'):
         allow_module_level=True,
     )
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 # 2026-01-01 → 2026-03-15 is 73 days, and 2026-03-15 is a Sunday: a
 # title holding either is the answer, not a name for the task.

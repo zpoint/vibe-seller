@@ -25,7 +25,7 @@ import pytest
 from tests.e2e import e2e_helpers, fake_mcp_server
 from tests.e2e.own_server import owned_agent_stack
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 if os.environ.get('MOCK_CLI'):
     pytest.skip(

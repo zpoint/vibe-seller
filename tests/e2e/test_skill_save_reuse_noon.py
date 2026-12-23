@@ -40,6 +40,7 @@ _STORE_SLUG = os.environ.get('VIBE_E2E_STORE', '').strip()
 
 pytestmark = [
     pytest.mark.e2e,
+    pytest.mark.real_model,
     pytest.mark.skipif(
         not _STORE_SLUG,
         reason='set VIBE_E2E_STORE=<store-slug> to run the live Noon test',

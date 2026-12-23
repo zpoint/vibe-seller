@@ -31,7 +31,7 @@ if os.environ.get('MOCK_CLI'):
         allow_module_level=True,
     )
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 
 @pytest.fixture(scope='module')

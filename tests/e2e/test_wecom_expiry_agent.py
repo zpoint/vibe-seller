@@ -42,7 +42,7 @@ if sys.platform == 'win32':
         'the stand-in wecom-cli is a shebang script', allow_module_level=True
     )
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 DONE = {'completed', 'failed', 'waiting'}
 LINK = '](#integrations-wecom)'

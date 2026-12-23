@@ -26,7 +26,7 @@ import pytest
 from tests.e2e import ads_api_first_helpers as h, e2e_helpers
 from tests.e2e.fake_ads_console import CAMPAIGN_A, serve as serve_console
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 
 @pytest.fixture(scope='module', autouse=True)

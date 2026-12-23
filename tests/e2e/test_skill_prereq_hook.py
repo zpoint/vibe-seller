@@ -31,7 +31,7 @@ from tests.e2e.e2e_helpers import (
     server_log_candidates,
 )
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 # Appears only in noon-shared/SKILL.md among the loaded skills.
 NOON_SHARED_MARKER = 'https://login.noon.partners/en/'

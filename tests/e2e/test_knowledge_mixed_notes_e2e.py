@@ -62,7 +62,7 @@ from tests.e2e.test_catalog_sync import (
     write_file,
 )
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 BASE_URL = ''
 HOME: Path = Path()

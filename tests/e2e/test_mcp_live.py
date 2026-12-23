@@ -35,7 +35,7 @@ import time
 import httpx
 import pytest
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 MCP_URL = os.environ.get('VIBE_MCP_URL', '').strip().rstrip('/')
 TOKEN = os.environ.get('VIBE_MCP_TOKEN', '').strip()

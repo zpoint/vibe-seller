@@ -41,7 +41,7 @@ from tests.e2e.e2e_helpers import (
     run_tag,
 )
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 DAY = 86400
 AGE_DAYS = 10

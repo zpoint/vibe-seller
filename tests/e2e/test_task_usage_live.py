@@ -34,7 +34,7 @@ if os.environ.get('MOCK_CLI'):
         allow_module_level=True,
     )
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 
 def _on_preset_endpoint(api: httpx.Client, profile_id: str | None) -> bool:

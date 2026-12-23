@@ -40,7 +40,7 @@ import threading
 
 import pytest
 
-from app.config import VIBE_SELLER_DIR
+from app.config import BH_RUNTIME_DIR, VIBE_SELLER_DIR
 from tests.e2e.e2e_helpers import BASE_URL, create_store, run_tag
 
 logger = logging.getLogger(__name__)
@@ -50,7 +50,9 @@ pytestmark = [pytest.mark.e2e]
 # app.config at it for e2e runs — E2E_VIBE_HOME / VIBE_HOME).
 VIBE_HOME = VIBE_SELLER_DIR
 BIN_DIR = VIBE_HOME / 'bin'
-RUNTIME_DIR = VIBE_HOME / 'r'
+# Where the daemons' pid files live: ``$VIBE_HOME/r``, or a short /tmp
+# dir when a long home would overflow the socket path (runtime_dir.py).
+RUNTIME_DIR = BH_RUNTIME_DIR
 
 # One distinct page per driver. If isolation breaks, a driver reads the
 # other's token — which is the whole point: the tokens make a silent

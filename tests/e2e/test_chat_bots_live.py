@@ -90,7 +90,7 @@ import tests.e2e.e2e_helpers as e2e_helpers
 
 logger = logging.getLogger('e2e.chatbots')
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 # Skip the whole module when no server is up: without it the api_client
 # fixture would ERROR (connection refused) instead of skipping, and a

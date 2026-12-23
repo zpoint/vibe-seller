@@ -38,7 +38,7 @@ logging.getLogger('httpx').setLevel(logging.WARNING)
 PROF_A = 'e2e-compact-a'
 PROF_B = 'e2e-compact-b'
 
-pytestmark = [pytest.mark.e2e]
+pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
 
 # ── Helpers ─────────────────────────────────────────
