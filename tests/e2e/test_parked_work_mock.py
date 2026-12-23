@@ -193,33 +193,62 @@ def test_user_message_during_park_is_delivered(parked_server, api):
     assert 'user note: PING-USER' in (task['result'] or '')
 
 
-def test_looping_agent_is_parked_not_killed(parked_server, api):
-    """A looping agent with a background job running: the breaker's
-    second firing ends the turn and parks it on the job instead of
-    killing the session (which took a healthy job down with it, seen
-    live on glm-5.3-flash). The check-in wakes it; the task completes.
-    """
-    base = parked_server.base_url
-    task_id = _create(
-        api,
-        base,
-        '[[MOCK_BG_LOOP_PARK]]',
-        'looping agent parks on its job',
-    )
+def _run_to_end(api, base, marker, title) -> tuple[dict, list[dict]]:
+    task_id = _create(api, base, marker, title)
     task = _wait(
         api,
         base,
         task_id,
         lambda t: t['status'] in {'completed', 'failed'},
     )
-    assert task['status'] == 'completed', task.get('error')
-    result = task['result'] or ''
-    assert 'looped, parked, woken: True' in result
-    # One teaching, one park: two refusals, no third.
-    assert 'refusals: 2' in result
+    return task, _messages(api, base, task_id)
 
-    msgs = _messages(api, base, task_id)
+
+def test_looping_agent_is_parked_not_killed(parked_server, api):
+    """A looping agent with a background job running: the breaker ends
+    the turn and parks it on the job instead of killing the session
+    (which took a healthy job down with it, seen live on
+    glm-5.3-flash). The check-in wakes it; the task completes.
+    """
+    task, msgs = _run_to_end(
+        api,
+        parked_server.base_url,
+        '[[MOCK_BG_LOOP_PARK]]',
+        'looping agent parks on its job',
+    )
+    assert task['status'] == 'completed', task.get('error')
+    # One teaching, one park.
+    assert 'parks: 1, wakes: 1, refusals: 2' in (task['result'] or '')
     assert _events(msgs, 'open_work_parked')
     assert _events(msgs, 'parked_heartbeat')
     cards = [m['content'] for m in msgs if m.get('role') == 'result']
-    assert len(cards) == 1 and 'looped, parked' in cards[0]
+    assert len(cards) == 1 and 'looped, parks: 1' in cards[0]
+
+
+def test_a_resumed_loop_is_parked_again_and_succeeds(parked_server, api):
+    """Woken from the park, the agent loops again: it is parked again
+    (never killed) while the job runs, wakes again, and delivers on the
+    job's completion record."""
+    task, msgs = _run_to_end(
+        api,
+        parked_server.base_url,
+        '[[MOCK_BG_LOOP_PARK_TWICE]]',
+        'looping agent parks twice',
+    )
+    assert task['status'] == 'completed', task.get('error')
+    result = task['result'] or ''
+    assert 'parks: 2, wakes: 2, refusals: 3, again: 1' in result
+    assert len(_events(msgs, 'open_work_parked')) >= 2
+    assert len(_events(msgs, 'parked_heartbeat')) >= 2
+
+
+def test_a_loop_with_no_background_work_is_still_killed(parked_server, api):
+    """Nothing pending: the first firing kills, exactly as before."""
+    task, _ = _run_to_end(
+        api,
+        parked_server.base_url,
+        '[[MOCK_LOOP_NO_WORK]]',
+        'loop with nothing running',
+    )
+    assert task['status'] == 'failed'
+    assert task.get('error_category') == 'agent_loop', task

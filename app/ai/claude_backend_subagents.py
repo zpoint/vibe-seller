@@ -195,18 +195,20 @@ class _SubagentMixin:
         work pending:
 
         - the FIRST firing teaches — a deny with the wait rule;
-        - the SECOND ends the turn for the agent and parks it on the
-          work (``_park_looping_turn``): the same park a session that
-          ends its own turn gets, woken by the completion notice or
-          the system check-in. Observed on glm-5.3-flash: the agent
+        - every LATER firing ends the turn for the agent and parks it on
+          the work (``_park_looping_turn``): the same park a session
+          that ends its own turn gets, woken by the completion notice
+          or the system check-in. Observed on glm-5.3-flash: the agent
           wrote "I must end my turn now" forty times and polled again
           each time, until the kill took a healthy job down five
-          seconds before it finished;
-        - a loop that resumes after that park is killed — there is no
-          path that allows the loop forever.
+          seconds before it finished; parked once, it woke and looped
+          again, so a resumed loop is parked again, never killed. The
+          loop stays bounded: each burst costs one loop window of
+          calls before the next park, and the whole wait ends at the
+          park bound (``VIBE_PARKED_WORK_MAX_S``) or the user's stop.
 
         With nothing pending, the first firing kills, as ever. The
-        teaching and the park are once per TASK, not per call shape:
+        teaching is once per TASK, not per call shape:
         shape hopping must not buy a fresh "once" (observed: 9bf45a21's
         job_error, four teachings before the kill)."""
         if not getattr(self, '_async_agents', None):
@@ -221,18 +223,16 @@ class _SubagentMixin:
                 'brings you back. Continued rapid checks will end this '
                 'turn for you.'
             )
-        if not getattr(self, '_loop_parked_task', False):
-            self._loop_parked_task = True
-            return 'park', (
-                'Stopped: the same check, the same answer, again. The '
-                'system is ending this turn for you so you wait without '
-                'spending calls — the interruption that follows is the '
-                "system's, not the user's. Your background work keeps "
-                'running; its completion notice, or a system check-in, '
-                'brings you back. A loop that resumes after that stops '
-                'this session.'
-            )
-        return 'kill', None
+        parks = getattr(self, '_loop_parks', 0)
+        self._loop_parks = parks + 1
+        again = ' again' if parks else ''
+        return 'park', (
+            'Stopped: the same check, the same answer, again. The system '
+            f'is pausing this turn{again} so you wait without spending '
+            "calls — the interruption that follows is the system's, not "
+            "the user's. Your background work keeps running; its "
+            'completion notice, or the next system check-in, wakes you.'
+        )
 
     async def _answer_tool_loop(
         self, tool_name: str, tool_input: dict, deny

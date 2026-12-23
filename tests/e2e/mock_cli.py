@@ -552,7 +552,13 @@ def run_bg_park_user():
 #   kill it. The mock answers the interrupt like the pinned CLI (an
 #   ``error_during_execution`` result), waits for the system check-in,
 #   then reports the job's completion record and delivers.
+# - BG_LOOP_PARK_TWICE: woken, it loops again — parked again, never
+#   killed — and delivers on the completion record.
+# - LOOP_NO_WORK: the same loop with no background work: killed on the
+#   first firing, as ever.
 BG_LOOP_PARK_MARKER = '[[MOCK_BG_LOOP_PARK]]'
+BG_LOOP_PARK_TWICE_MARKER = '[[MOCK_BG_LOOP_PARK_TWICE]]'
+LOOP_NO_WORK_MARKER = '[[MOCK_LOOP_NO_WORK]]'
 
 
 def _next_queued(timeout: float) -> dict | None:
@@ -628,46 +634,63 @@ def _loop_poll(i: int) -> str:
     return reason if denied else ''
 
 
-def run_bg_loop_park():
-    emit_system()
-    time.sleep(DELAY)
-    _emit_bg_launch()
-    verdicts = []
-    for i in range(40):
-        verdict = _loop_poll(i)
-        if verdict:
-            verdicts.append(verdict)
-        if 'ending this turn' in verdict:
-            break
-    # The server ends the turn: answer its interrupt like the CLI.
+def _await_interrupt() -> bool:
+    """Wait for the server's SDK interrupt; True when it came."""
     while True:
         msg = _next_queued(timeout=10.0)
         if msg is None:
-            emit_text('no interrupt arrived')
-            emit_result('no interrupt arrived')
-            return
+            return False
         req = (
             msg.get('request', {})
             if msg.get('type') == 'control_request'
             else {}
         )
         if req.get('subtype') == 'interrupt':
-            break
-    emit({
-        'type': 'result',
-        'subtype': 'error_during_execution',
-        'is_error': True,
-        'result': None,
-        'stop_reason': 'tool_use',
-    })
-    # Parked: the system check-in wakes the agent.
-    woken = ''
-    while not woken:
+            return True
+
+
+def _await_wake() -> bool:
+    """Parked: wait for the next user-channel message (the check-in)."""
+    while True:
         msg = _next_queued(timeout=10.0)
         if msg is None:
-            break
+            return False
         if msg.get('type') == 'user':
-            woken = str(msg.get('message', {}).get('content', ''))
+            return True
+
+
+def run_bg_loop_park(rounds: int):
+    """Loop, get parked, wake on the check-in — ``rounds`` times — then
+    the job's completion record arrives and the agent delivers."""
+    emit_system()
+    time.sleep(DELAY)
+    _emit_bg_launch()
+    verdicts: list[str] = []
+    parks = wakes = 0
+    poll = 0
+    for _ in range(rounds):
+        for _ in range(40):
+            verdict = _loop_poll(poll)
+            poll += 1
+            if verdict:
+                verdicts.append(verdict)
+            if 'pausing this turn' in verdict or 'degenerate' in verdict:
+                break
+        if not _await_interrupt():
+            break
+        # Answer the interrupt like the pinned CLI.
+        emit({
+            'type': 'result',
+            'subtype': 'error_during_execution',
+            'is_error': True,
+            'result': None,
+            'stop_reason': 'tool_use',
+        })
+        if 'degenerate' in verdicts[-1]:
+            sys.exit(130)  # killed: a stopped CLI ends here
+        parks += 1
+        if _await_wake():
+            wakes += 1
     emit({
         'type': 'system',
         'subtype': 'task_updated',
@@ -676,11 +699,27 @@ def run_bg_loop_park():
     })
     time.sleep(DELAY)
     final = (
-        f'{RESULT} (looped, parked, woken: {bool(woken)}, '
-        f'refusals: {len(verdicts)})'
+        f'{RESULT} (looped, parks: {parks}, wakes: {wakes}, '
+        f'refusals: {len(verdicts)}, '
+        f'again: {sum("pausing this turn again" in v for v in verdicts)})'
     )
     emit_text(final)
     emit_result(final)
+
+
+def run_loop_no_work():
+    """The same loop with NO background work: killed on first firing."""
+    emit_system()
+    time.sleep(DELAY)
+    for i in range(20):
+        verdict = _loop_poll(i)
+        if verdict:
+            emit_text(f'refused: {verdict[:80]}')
+            break
+    if _await_interrupt():
+        sys.exit(130)
+    emit_text('never stopped')
+    emit_result('never stopped')
 
 
 # The orchestrator-spawn markers: the mock plays the part of an agent
@@ -1470,7 +1509,8 @@ def run_ask_question():
     answers = {}
     if response:
         answers = (
-            response.get('response', {})
+            response
+            .get('response', {})
             .get('response', {})
             .get('updatedInput', {})
             .get('answers', {})
@@ -1557,7 +1597,8 @@ def run_ask_park(prompt: str):
     if response is None:
         sys.exit(130)  # interrupted while waiting, like a stopped CLI
     answers = (
-        response.get('response', {})
+        response
+        .get('response', {})
         .get('response', {})
         .get('updatedInput', {})
         .get('answers', {})
@@ -3246,8 +3287,12 @@ if __name__ == '__main__':
         run_bg_park_bound()
     elif BG_PARK_USER_MARKER in prompt:
         run_bg_park_user()
+    elif BG_LOOP_PARK_TWICE_MARKER in prompt:
+        run_bg_loop_park(2)
     elif BG_LOOP_PARK_MARKER in prompt:
-        run_bg_loop_park()
+        run_bg_loop_park(1)
+    elif LOOP_NO_WORK_MARKER in prompt:
+        run_loop_no_work()
     elif OUTPUT_FILES_MARKER in prompt:
         run_output_files()
     elif DOWNLOAD_PROOF_MARKER in prompt:

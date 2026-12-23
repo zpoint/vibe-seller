@@ -392,7 +392,7 @@ class TestLoopBreakerParks:
         wire = _wire(s)
         _launch(s)
         denied = await self._fire_park(s)
-        assert denied and 'ending this turn' in denied[0]
+        assert denied and 'pausing this turn' in denied[0]
         s._send_interrupt.assert_awaited_once()
         s.stop.assert_not_awaited()
         assert s._is_error_result is False
@@ -447,6 +447,89 @@ class TestLoopBreakerParks:
         released = wire.events('open_work_released')
         assert released and released[0]['reason'] == 'park_bound'
         assert s._is_error_result is False
+
+    async def _breaker_parked(self, monkeypatch, wire_box: list):
+        monkeypatch.setattr(turns, 'heartbeat_ms', lambda: 1000)
+        s = _session()
+        wire_box.append(_wire(s))
+        _launch(s)
+        await self._fire_park(s)
+        await s._handle_result_event(_interrupted())
+        assert s._parked_with_open_work is True
+        return s
+
+    async def test_a_resumed_loop_is_parked_again_then_succeeds(
+        self, monkeypatch
+    ):
+        """Woken, the agent loops again: it is parked again (never
+        killed) while the job runs, and delivers on its completion."""
+        box: list = []
+        s = await self._breaker_parked(monkeypatch, box)
+        wire = box[0]
+        s._last_activity_at = time.monotonic() - 2
+        await s._maybe_close_idle_turn()  # check-in wakes it
+        assert s._parked_heartbeats == 1
+        s._parked_with_open_work = False  # the woken turn runs
+        denied = await self._fire_park(s)
+        assert 'pausing this turn again' in denied[0]
+        s.stop.assert_not_awaited()
+        assert s._is_error_result is False
+        await s._handle_result_event(_interrupted())
+        assert s._parked_with_open_work is True
+        s._track_async_agents(_task_updated('completed'))
+        await s._handle_result_event(_result('delivered after two parks'))
+        assert wire.result_cards() == ['delivered after two parks']
+        assert s._is_error_result is False
+
+    async def test_hard_idle_holds_a_breaker_parked_session(self, monkeypatch):
+        """The turn hard-idle never closes a breaker-parked session
+        while its work is tracked (unchanged rule for any park)."""
+        monkeypatch.setenv(Options.TURN_HARD_IDLE_S.env_var, '5')
+        box: list = []
+        s = await self._breaker_parked(monkeypatch, box)
+        s._last_activity_at = time.monotonic() - 30
+        await s._maybe_close_idle_turn()
+        assert s._input_closed is False
+        assert s._parked_heartbeats == 1
+
+    async def test_post_close_escalation_still_kills_a_wedged_cli(
+        self, monkeypatch
+    ):
+        """Stdin closed but the CLI will not die: the escalation runs
+        regardless of the breaker's park state."""
+        box: list = []
+        s = await self._breaker_parked(monkeypatch, box)
+        s._input_closed = True
+        s._stdin_closed_at = time.monotonic() - 500
+        s._force_kill = AsyncMock()
+        await s._maybe_close_idle_turn()
+        s._force_kill.assert_awaited_once()
+
+    async def test_user_stop_of_a_breaker_parked_session(self, monkeypatch):
+        """The user's stop reaches a breaker-parked session through the
+        same stop(): interrupt, then the signal escalation."""
+        box: list = []
+        s = await self._breaker_parked(monkeypatch, box)
+        s.stop = AgentSession.stop.__get__(s)
+        s._proc = type('P', (), {'returncode': None, 'pid': 1})()
+        s._send_interrupt = AsyncMock()
+        s._force_kill = AsyncMock()
+        s._cleanup_browser_daemons = AsyncMock()
+        s._task = None
+        await s.stop()
+        s._send_interrupt.assert_awaited_once()
+        s._force_kill.assert_awaited_once()
+
+    async def test_no_heartbeat_while_a_question_is_pending(self, monkeypatch):
+        """Waiting on the user is not touched by the breaker's park:
+        the check-in never pokes a pending question."""
+        box: list = []
+        s = await self._breaker_parked(monkeypatch, box)
+        s._pending_questions['q1'] = {'q': 'which store?'}
+        s._last_activity_at = time.monotonic() - 2
+        await s._maybe_close_idle_turn()
+        assert s._parked_heartbeats == 0
+        assert box[0].sent == []
 
     async def test_a_plain_interrupted_result_is_still_an_error(self):
         """Only the breaker's own interrupt is the system's turn end."""
