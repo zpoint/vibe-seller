@@ -49,11 +49,13 @@ logger = logging.getLogger(__name__)
 # writing was the bug class (the UI's 「让助手从URL安装」 promise had
 # no code path: the assistant could only curl and Write, bypassing
 # slug rules, size caps, symlink refusal, the overwrite gate and the
-# lockfile provenance). save_skill stays text authoring; import_skill
-# installs whole directories/URLs byte-for-byte.
+# lockfile provenance). save_skill stays text authoring, edit_skill
+# changes one passage of a user skill, and import_skill installs whole
+# directories/URLs byte-for-byte.
 ASSISTANT_SKILL_TOOLS = ','.join((
     'vibe_seller_list_skills',
     'vibe_seller_save_skill',
+    'vibe_seller_edit_skill',
     'vibe_seller_import_skill',
 ))
 

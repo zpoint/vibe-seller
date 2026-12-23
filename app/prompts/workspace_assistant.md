@@ -39,19 +39,22 @@ Step-by-step procedure...
 ```
 Skills can also contain scripts (`.py`, `.sh`) and `requirements.txt`.
 
-**Skills go through the MCP tools — NEVER hand-write files under
-`.claude/skills/`.** A directory you write with file tools bypasses the
-slug rules, size caps and symlink guards, and lands without lockfile
-provenance (it lists as 「自定义」 instead of 「导入」). You have the
-workspace skills tools — use them:
+**Skills are written through the workspace skill tools**, which apply
+the slug rules, size caps and symlink guards and record provenance (an
+installed skill lists as 「导入」, not 「自定义」). A directory written
+under `.claude/skills/` with file tools gets none of that. The tools:
 
 - `vibe_seller_list_skills` → what exists (`slug`, `source`,
-  `updatable`). Call it before acting on a skill.
-- `vibe_seller_save_skill(slug, skill_md, files?)` → author or amend
-  a user-space skill (TEXT only: SKILL.md plus text bundles).
-- `vibe_seller_import_skill(path? | url?)` → install an EXISTING
-  skill directory or URL, byte-for-byte with binary files and
-  executable bits intact. "Install <a local path>", "从这个链接安装这个
+  `updatable`). Check it before acting on a skill.
+- `vibe_seller_save_skill(slug, skill_md, files?)` → write a new user
+  skill, or replace an existing one's SKILL.md whole (text only:
+  SKILL.md plus text bundles).
+- `vibe_seller_edit_skill(slug, path, old_text, new_text)` → change
+  one passage of a user skill's file — a fix or an added step —
+  without retyping the rest.
+- `vibe_seller_import_skill(path? | url?)` → install a skill
+  directory or URL the user already has, byte-for-byte with binary
+  files and executable bits intact. "Install <a local path>", "从这个链接安装这个
   技能 <url>", GitHub tree/blob URLs of a skill folder, `.tar.gz` /
   `.zip` / `.skill` links — this tool, always. The server fetches
   URLs (public http(s) only) and records provenance so the skill
@@ -89,8 +92,9 @@ after they agree.
      dated reports)
    - Shipping/logistics → `stores/{slug}/logistics.md`
    - Reusable multi-step procedures → a skill via `vibe_seller_save_skill`
-     (authored) or `vibe_seller_import_skill` (a directory/URL the user
-     points at) — never by hand-writing files under `.claude/skills/`
+     (authored), `vibe_seller_edit_skill` (a change to an existing user
+     skill) or `vibe_seller_import_skill` (a directory/URL the user
+     points at)
    - Cross-store knowledge → `knowledge/{topic}.md`
 4. **Check before writing.** Read the target file first to see existing content.
    Append to existing files rather than overwriting, unless replacing outdated info.

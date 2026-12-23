@@ -99,8 +99,10 @@ class ChatBotSendFileRequest(BaseModel):
     """Send a local file through the bot.
 
     `path` is an absolute path on the server host (same host as the
-    agent task). The server reads it and uploads to the platform — the
+    agent task), or — with `task_id` — a path relative to that task's
+    workspace. The server reads it and uploads to the platform — the
     agent never handles the webhook secret.
     """
 
     path: str
+    task_id: str | None = None

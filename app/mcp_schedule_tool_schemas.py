@@ -18,16 +18,15 @@ SCHEDULE_DRAFT_TOOLS = [
         'name': 'vibe_seller_draft_schedule',
         **_ALWAYS_LOADED,
         'description': (
-            'Turn the work in this conversation into a schedule the USER '
+            'Turn the work in this conversation into a schedule the user '
             "saves. Call it when the user's words in this conversation "
             'ask for the work to repeat — '
             '"make this a scheduled task", "do this every Monday", '
             '"把这个创建成定时任务", "每天自动跑一次". A recurring-sounding '
             'title or a cadence you infer from the work is not a request: '
-            'do the work, and let them ask. You never create a '
-            "schedule yourself: this opens the app's create-schedule form "
-            'for the user, prefilled with your draft; they choose when it '
-            'runs and press Create.\n\n'
+            "do the work, and let them ask. This opens the app's "
+            'create-schedule form for the user, prefilled with your '
+            'draft; they choose when it runs and press Create.\n\n'
             'Asking for a schedule is not asking for the work now: what '
             'the runs will deliver (send to a group, post, email, change '
             'something) belongs in the prompt, not done in this turn, '

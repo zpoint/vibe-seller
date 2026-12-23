@@ -569,7 +569,9 @@ async def _dispatch(name: str, arguments: dict):
         result = await call_api(
             'POST',
             f'/api/chat-bots/{arguments["bot_id"]}/send-file',
-            {'path': arguments['path']},
+            # The task id lets a relative path name a file in this
+            # task's workspace, like the result's ``files``.
+            {'path': arguments['path'], 'task_id': _config['task_id']},
         )
     elif name == 'vibe_seller_set_task_result':
         # Save-result-only. Does NOT transition task status —

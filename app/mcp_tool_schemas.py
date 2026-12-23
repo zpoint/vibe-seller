@@ -10,6 +10,7 @@ from app.mcp_ad_tool_schemas import _ALWAYS_LOADED, AD_TOOLS
 from app.mcp_email_tool_schemas import EMAIL_TOOLS
 from app.mcp_report_tool_schemas import REPORT_TOOLS
 from app.mcp_schedule_tool_schemas import SCHEDULE_DRAFT_TOOLS
+from app.mcp_skill_tool_schemas import SKILL_TOOLS
 from app.mcp_tool_contract import close_schemas
 from app.mcp_workspace_tool_schemas import WORKSPACE_EDIT_TOOLS
 from app.turn_files import FILES_ARG_SCHEMA, FILES_TOOL_NOTE
@@ -109,26 +110,41 @@ TOOLS = close_schemas([
     },
     {
         'name': 'vibe_seller_list_stores',
-        'description': 'List all stores in Vibe Seller',
+        'description': (
+            'List the stores on this install: each with its `id`, '
+            '`name`, `slug` (its folder under stores/), browser and the '
+            'platforms and marketplace countries it sells on. Use it in '
+            'a task with no store to choose which stores to delegate '
+            'to: `vibe_seller_create_task` takes the `id` as '
+            '`store_id`. Takes no arguments.'
+        ),
         'inputSchema': {'type': 'object', 'properties': {}, 'required': []},
     },
     {
         'name': 'vibe_seller_list_tasks',
         'description': (
-            'List tasks, optionally filtered by store_id or parent_task_id'
+            "Read other tasks' outcomes: each task with its `id`, "
+            '`title`, `status`, `result`, `error` and timestamps, newest '
+            "first. Pass your own task's id as `parent_task_id` to read "
+            "your sub-tasks' results (for example when the user asks "
+            'about them in a later turn), or a `store_id` for one '
+            "store's recent work. With no filter it lists every task."
         ),
         'inputSchema': {
             'type': 'object',
             'properties': {
                 'store_id': {
                     'type': 'string',
-                    'description': 'Store ID to filter by (optional)',
+                    'description': (
+                        "Optional. Only this store's tasks (the `id` "
+                        'from vibe_seller_list_stores).'
+                    ),
                 },
                 'parent_task_id': {
                     'type': 'string',
                     'description': (
-                        'Parent task ID — returns only sub-tasks '
-                        'of this parent (optional)'
+                        'Optional. Only the sub-tasks of this task — '
+                        'usually your own task id.'
                     ),
                 },
             },
@@ -137,25 +153,57 @@ TOOLS = close_schemas([
     },
     {
         'name': 'vibe_seller_create_task',
-        'description': 'Create a new task in Vibe Seller',
+        'description': (
+            "Delegate store work to a sub-task that runs in that store's "
+            'own logged-in browser. Use it from a task with no store '
+            "when the work needs a store's seller center or other "
+            'store pages: one sub-task per store, which handles every '
+            'marketplace of that store. Pass the store as `store_id` '
+            '(from vibe_seller_list_stores), your own task id as '
+            '`parent_task_id`, a short `title`, and the full brief in '
+            "`description` — the sub-task's agent starts with none of "
+            'this conversation, so write what to do, for which '
+            'marketplaces and dates, and what to report back. A '
+            'sub-task always has a store, and only a top-level task '
+            'creates sub-tasks; a call outside that shape is refused '
+            'with the reason. Returns the new task (its `id`) and '
+            '`next`, which says what to do once every sub-task is '
+            'created.'
+        ),
         'inputSchema': {
             'type': 'object',
             'properties': {
-                'title': {'type': 'string', 'description': 'Task title'},
+                'title': {
+                    'type': 'string',
+                    'description': (
+                        'Short label shown in the task list, e.g. '
+                        '"acme — download the March settlement report".'
+                    ),
+                },
                 'store_id': {
                     'type': 'string',
-                    'description': 'Store ID (optional)',
+                    'description': (
+                        'The store the sub-task works in (its `id` from '
+                        'vibe_seller_list_stores). Required for a '
+                        'sub-task.'
+                    ),
                 },
                 'parent_task_id': {
                     'type': 'string',
                     'description': (
-                        'Parent task ID — set this when creating '
-                        'sub-tasks from an orchestrator task'
+                        'Your own task id: makes the new task your '
+                        'sub-task, so its result comes back to you.'
                     ),
                 },
                 'description': {
                     'type': 'string',
-                    'description': 'Task description (optional)',
+                    'description': (
+                        "The brief the sub-task's agent follows, written "
+                        'for a colleague who has not seen this '
+                        'conversation: the goal, the marketplaces and '
+                        'date range, any rules the user gave, and what '
+                        'the result should contain.'
+                    ),
                 },
             },
             'required': ['title'],
@@ -167,21 +215,23 @@ TOOLS = close_schemas([
         'name': 'vibe_seller_set_task_error',
         **_ALWAYS_LOADED,
         'description': (
-            'Record an unrecoverable error for the current task '
-            '(e.g. browser cannot start, required service down). '
-            'The error message is shown to the user in a red '
-            'banner. Does NOT transition task status — after you '
-            'call this, end your session; the infrastructure '
-            'detects the error on cleanup and transitions the '
-            'task to FAILED. This preserves post-task knowledge '
-            'commit and metadata sync even on failure.'
+            'End a task that has no usable deliverable at all — the '
+            'browser never started, the site or a required service is '
+            'unreachable. The message is shown to the user as the '
+            "task's error, and the task ends as failed once your "
+            'session ends, so end it after this call. A partial '
+            'deliverable goes to vibe_seller_set_task_result with its '
+            'gaps listed in `incomplete` instead.'
         ),
         'inputSchema': {
             'type': 'object',
             'properties': {
                 'error': {
                     'type': 'string',
-                    'description': ('Error message explaining the failure'),
+                    'description': (
+                        'What failed and what the user can do about it, '
+                        'in plain words.'
+                    ),
                 },
             },
             'required': ['error'],
@@ -190,24 +240,18 @@ TOOLS = close_schemas([
     {
         'name': 'vibe_seller_get_schedule_state',
         'description': (
-            'Scheduled tasks only. Read a value that a previous run '
-            'of the same schedule persisted under `key` — use it to '
-            'resume from where the last run left off (e.g. last '
-            'processed email timestamp). Returns an object with '
-            '`value` (string or null) plus metadata (`key`, '
-            '`updated_at`, `updated_by_task_id`). On null, the '
-            'response ALSO includes `other_known_keys` — a list of '
-            'keys that ARE populated on this schedule. **If your '
-            'target cursor appears in `other_known_keys` under a '
-            'different name, you hallucinated the key — retry GET '
-            'with the listed name instead of treating this as a '
-            'first-run.** An empty `other_known_keys` list means no '
-            'prior run has written any cursor yet (truly first run). '
-            'Scope is resolved server-side from the current task — '
-            'you never pass a schedule_id, and for fanout schedules '
-            'the cursor is automatically scoped to YOUR store, so '
-            'sibling tasks for other stores have their own cursors '
-            "and won't clobber yours."
+            'For a scheduled task: read the value an earlier run of '
+            'the same schedule saved under `key`, to resume where the '
+            'last run left off (e.g. the last processed order id). '
+            'Returns `value` (string or null) with `key`, `updated_at` '
+            'and `updated_by_task_id`. When `value` is null the reply '
+            'also lists `other_known_keys`, the keys this schedule '
+            'does have: if the cursor you want is there under another '
+            'name, read that key — it is the one an earlier run wrote. '
+            'An empty `other_known_keys` means this is the first run. '
+            'The schedule is the one this task belongs to, and in a '
+            'schedule that runs once per store the value is kept per '
+            'store, so each store resumes from its own cursor.'
         ),
         'inputSchema': {
             'type': 'object',
@@ -226,11 +270,12 @@ TOOLS = close_schemas([
     {
         'name': 'vibe_seller_set_schedule_state',
         'description': (
-            'Scheduled tasks only. Persist a value under `key` for '
-            'the next run of the same schedule to read. Upsert — '
-            'overwrites any previous value. Use when you consumed a '
-            'cursor-like resource (emails, orders, messages) and '
-            'want the next run to resume cleanly.'
+            'For a scheduled task: save a value under `key` for the '
+            'next run of the same schedule to read with '
+            'vibe_seller_get_schedule_state; it replaces any earlier '
+            'value. Use it after you have consumed something with a '
+            'cursor (emails, orders, messages) and reported it, so '
+            'the next run starts after it.'
         ),
         'inputSchema': {
             'type': 'object',
@@ -255,8 +300,9 @@ TOOLS = close_schemas([
                         'vibe_seller_get_new_emails, written verbatim — '
                         'the server rejects a hand-derived value or one '
                         'below the floor that tool established. Null '
-                        'and empty are rejected the same way — if you '
-                        'have nothing to persist, do not call this tool.'
+                        'and empty are rejected the same way: a run '
+                        'with nothing new to save leaves the cursor as '
+                        'it is.'
                     ),
                     'minLength': 1,
                 },
@@ -267,20 +313,19 @@ TOOLS = close_schemas([
     {
         'name': 'vibe_seller_register_finalize',
         'description': (
-            'PLAN PHASE, all-stores fanout schedules only. Register a '
-            'parent FINALIZE step. A fanout schedule runs this plan '
-            'once per store in parallel; normally each store finishes '
-            'on its own and nothing happens after. Call this tool if — '
-            'and only if — the task needs a SINGLE cross-store step '
-            'AFTER every store finishes: e.g. combine all stores into '
-            'ONE pull request / report / notification, or retry the '
-            'stores that failed. Pass a natural-language `description` '
-            'of what that final step should do; at run time ONE extra '
-            'task runs it, handed a batch_results.json listing every '
-            "store's status + result + output location. If the task is "
-            'fully independent per store (no combine, no cross-store '
-            'summary), do NOT call this. You never pass a schedule_id — '
-            'it is resolved from the current planning task.'
+            'Add one cross-store step to a schedule that runs once per '
+            'store: it runs after every store of a run has finished. '
+            'Use it while designing such a schedule, when the work '
+            'needs a single combined step at the end — one report, '
+            'pull request or message covering all stores, or a retry '
+            'of the stores that failed. Work that is complete per '
+            'store needs no such step, and the per-store steps stay '
+            "in the per-store work. `description` is that step's "
+            'instruction; at run time one extra task follows it, '
+            "handed a batch_results.json with every store's status, "
+            'result and output location. The schedule is the one this '
+            'task belongs to; a schedule that does not run once per '
+            'store refuses it.'
         ),
         'inputSchema': {
             'type': 'object',
@@ -288,10 +333,9 @@ TOOLS = close_schemas([
                 'description': {
                     'type': 'string',
                     'description': (
-                        'Natural-language instruction for the finalize '
-                        'step, e.g. "After all stores finish, bundle '
-                        'every store and open ONE PR + send ONE WeCom — '
-                        'never one per store." Required, non-empty.'
+                        'The combined step in plain words, e.g. "Bundle '
+                        "every store's report into one pull request and "
+                        'send one WeCom message listing them."'
                     ),
                     'minLength': 1,
                 },
@@ -302,21 +346,24 @@ TOOLS = close_schemas([
     {
         'name': 'vibe_seller_list_chat_bots',
         'description': (
-            'List configured chat bots (group robots). Supported '
-            'platforms: WeCom / WeChat Work (企业微信), DingTalk '
-            '(钉钉), Feishu / Lark (飞书) and Slack. Returns an array '
-            'of {id, name, platform, can_send_file, max_message} — '
-            'use the id with vibe_seller_send_chat_message. Webhook '
-            'URLs and signing secrets are never returned (they embed '
-            'secrets). Formerly vibe_seller_list_wecom_bots.'
+            'List the group chat bots configured on this install, to '
+            'find the one to post a report or alert to. Platforms: '
+            'WeCom / WeChat Work (企业微信), DingTalk (钉钉), Feishu / '
+            'Lark (飞书) and Slack. Returns an array of {id, name, '
+            'platform, can_send_file, max_message}: pass the `id` to '
+            'vibe_seller_send_chat_message or, where `can_send_file`, '
+            'vibe_seller_send_chat_file; `max_message` is the '
+            "platform's size limit. The webhook URLs and secrets stay "
+            'on the server. Takes no arguments.'
         ),
         'inputSchema': {'type': 'object', 'properties': {}, 'required': []},
     },
     {
         'name': 'vibe_seller_send_chat_message',
         'description': (
-            'Post a message to a group via its configured chat bot '
-            'webhook. Use msgtype="markdown" for reports with '
+            'Post a message to a group through its configured chat '
+            'bot — to deliver a report or an alert to the team chat '
+            'the user named. Use msgtype="markdown" for reports with '
             'headings/lists. The markdown dialect differs per '
             'platform:\n'
             '- WeCom (企业微信): a reduced subset — headings, '
@@ -331,8 +378,7 @@ TOOLS = close_schemas([
             'message.\n'
             '- Slack: standard markdown. Limit 12000 characters for '
             'markdown, 40000 for plain text.\n'
-            'Split longer content across multiple calls. Formerly '
-            'vibe_seller_send_wecom_message.'
+            'Split longer content across multiple calls.'
         ),
         'inputSchema': {
             'type': 'object',
@@ -358,15 +404,15 @@ TOOLS = close_schemas([
     {
         'name': 'vibe_seller_send_chat_file',
         'description': (
-            'Send a local file (PDF, image, xlsx, …) to a group via '
-            'its configured bot — e.g. a payment receipt '
-            '(comprovante) or a report. Only WeCom (企业微信) group '
-            'bots support files; the other platforms have no file '
-            'endpoint. Pass the bot_id and an absolute path on this '
-            'host (task captures under /tmp, browser downloads under '
-            '$VIBE_STORE_DOWNLOADS). Limit: 20 MB. The webhook '
-            'secret stays on the server. Formerly '
-            'vibe_seller_send_wecom_file.'
+            'Send a file (PDF, image, xlsx, …) to a group through its '
+            'configured bot — e.g. a payment receipt or an exported '
+            'report the user wants in the team chat. Only WeCom '
+            '(企业微信) group bots carry files (`can_send_file` in '
+            'vibe_seller_list_chat_bots). The file is one in your task '
+            'workspace (a relative path such as '
+            '"reports/settlement.xlsx") or a browser download under '
+            '$VIBE_STORE_DOWNLOADS (absolute path). Limit: 20 MB. The '
+            'webhook secret stays on the server.'
         ),
         'inputSchema': {
             'type': 'object',
@@ -377,7 +423,11 @@ TOOLS = close_schemas([
                 },
                 'path': {
                     'type': 'string',
-                    'description': ('Absolute path to the file on this host.'),
+                    'description': (
+                        'The file: a path relative to your task '
+                        'workspace, or an absolute path under '
+                        '$VIBE_STORE_DOWNLOADS or /tmp.'
+                    ),
                     'minLength': 1,
                 },
             },
@@ -388,8 +438,8 @@ TOOLS = close_schemas([
         'name': 'vibe_seller_set_task_result',
         **_ALWAYS_LOADED,
         'description': (
-            'Record the **final task result** shown to the user '
-            'in the GUI. The result field renders as markdown.\n'
+            "Record the task's answer — the result the user reads on "
+            'the task page, rendered as markdown.\n'
             '\n'
             'Record it as soon as the evidence answers '
             "the user's question — the answer, what it rests on, "
@@ -409,49 +459,40 @@ TOOLS = close_schemas([
             'it; opening the form to check it belongs to making the '
             'change, a separate request.\n'
             '\n'
-            'Pass exactly ONE of `result` / `result_file`:\n'
+            'Pass exactly one of `result` / `result_file`:\n'
             '\n'
             '1. **Direct content** — `result` is the text itself. '
-            'Use when the deliverable is short (roughly < 10 KB): '
+            'Use it when the deliverable is short (roughly < 10 KB): '
             'a one-line confirmation, a short summary, a JSON '
-            'payload, a metric row. `result` is ALWAYS read as '
-            'text — a short answer like `report.md` or `/2025-Q3` '
-            'is a valid result, not a path.\n'
+            'payload, a metric row. `result` is read as text, so a '
+            'short answer like `report.md` or `/2025-Q3` is a valid '
+            'result.\n'
             '\n'
             '2. **Declared file** — `result_file` is a path to a '
             'file you already wrote in your task workspace (e.g. '
-            '`"./NOON_AE_ADS_AUDIT_2026-04-30.md"`). The backend '
-            'reads that file and uses its contents as the '
-            'GUI-visible result. **Use this for long-form '
-            'deliverables (full reports, audits, plans).** Compose '
-            'those with the built-in `Write` tool first — `Write` '
-            'streams content as you compose it, which is much '
-            'faster than packing a 25KB payload into one MCP tool '
-            'call (some providers stall on large monolithic tool '
-            'inputs). A `result_file` that names no file in your '
-            'workspace is an error; writing the report is the '
-            'step you skipped.\n'
+            '`"./AD_AUDIT_2026-04-30.md"`); its contents become the '
+            'result. Use it for long-form deliverables (full '
+            'reports, audits, plans). Compose those with the '
+            'built-in `Write` tool first: `Write` streams content as '
+            'you compose it, which is much faster than packing a '
+            '25 KB payload into one tool call (some providers stall '
+            'on large tool inputs). A `result_file` that names no '
+            'file in your workspace is refused: write the file '
+            'first.\n'
             '\n'
-            '(Passing a real workspace path as `result` still '
-            'works, for calls written before `result_file` '
-            'existed — declare `result_file` instead.)\n'
+            'The task completes when your session ends; call this '
+            'again to update the result. If you never call it, your '
+            'last message is saved as the result.\n'
             '\n'
-            'Does NOT mark the task completed — completion is '
-            'automatic when your agent session ends and the '
-            'post-task cleanup runs. If you never call this, '
-            'your last assistant message is saved as the '
-            'result.\n'
-            '\n'
-            'Declares you have a deliverable. If it is PARTIAL, '
-            'still call this — pass the partial output and list '
-            'what is missing in `incomplete`. That is the right '
-            'way to end an unfinished-but-useful run.\n'
+            'A partial deliverable is still a deliverable: record '
+            'the partial output and list what is missing in '
+            '`incomplete`. That is how an unfinished but useful run '
+            'ends.\n'
             '\n' + FILES_TOOL_NOTE + '\n\n'
-            'Reserve `vibe_seller_set_task_error` for having '
-            '**no usable deliverable at all** (browser never '
-            'started, site unreachable). It means unrecoverable '
-            'failure — do not use it to explain caveats about '
-            'work you did produce.'
+            '`vibe_seller_set_task_error` is for a run with no '
+            'usable deliverable at all (browser never started, site '
+            'unreachable); caveats about work you did produce '
+            'belong in this result.'
         ),
         'inputSchema': {
             'type': 'object',
@@ -459,20 +500,19 @@ TOOLS = close_schemas([
                 'result': {
                     'type': 'string',
                     'description': (
-                        'The result TEXT to record. Alternative to '
-                        '`result_file` — send one of the two. Always '
-                        'treated as text, never as a path.'
+                        'The result text to record, read as text '
+                        '(markdown). Alternative to `result_file` — '
+                        'send one of the two.'
                     ),
                 },
                 'result_file': {
                     'type': 'string',
                     'description': (
-                        'Path to a file INSIDE the task workspace '
-                        'holding the deliverable (e.g. '
-                        '"./AD_AUDIT_2026-06-10.md"). The backend '
-                        'reads it and records its contents as the '
-                        'result. Alternative to `result` — send one '
-                        'of the two.'
+                        'Path to a file in your task workspace holding '
+                        'the deliverable (e.g. '
+                        '"./AD_AUDIT_2026-06-10.md"); its contents are '
+                        'recorded as the result. Alternative to '
+                        '`result` — send one of the two.'
                     ),
                 },
                 'incomplete': {
@@ -480,13 +520,10 @@ TOOLS = close_schemas([
                     'items': {'type': 'string'},
                     'description': (
                         'Optional. One short line per thing you could '
-                        'NOT finish. Use this — not '
-                        'vibe_seller_set_task_error — when you have a '
-                        'usable deliverable but it is partial. The '
-                        'items are shown to the user as caveats on the '
-                        'result. This does NOT skip any review: your '
-                        'result is checked exactly as it would be '
-                        'otherwise.'
+                        'not finish, when the deliverable is usable but '
+                        'partial. The items are shown to the user as '
+                        'caveats on the result; the result is checked '
+                        'the same way as a complete one.'
                     ),
                 },
                 'files': FILES_ARG_SCHEMA,
@@ -496,175 +533,7 @@ TOOLS = close_schemas([
             # rejects a top-level anyOf and the tool silently disappears.
         },
     },
-    {
-        'name': 'vibe_seller_list_skills',
-        'description': (
-            'List the skills available in this workspace so you can '
-            'decide whether to EXTEND an existing one or CREATE a new '
-            'one. Call this FIRST when the user asks to "save this '
-            'workflow as a skill" / "保存为技能". Returns an array of '
-            '{slug, name, description, source, updatable}. `source` is '
-            "'builtin' (maintainer-shipped, READ-ONLY — never edit; "
-            "reference it instead), 'imported' (installed from a URL), "
-            "or 'custom' (user-authored here). `updatable` is true only "
-            'for skills you may overwrite with vibe_seller_save_skill '
-            '(custom + imported; a skill a connected service delivers '
-            'also lists as built-in and is never updatable). Match on '
-            'the `description` — that is '
-            'the skill selection signal — not just the slug.'
-        ),
-        'inputSchema': {'type': 'object', 'properties': {}, 'required': []},
-    },
-    {
-        'name': 'vibe_seller_save_skill',
-        'description': (
-            'Create or extend a USER-space skill in the shared '
-            'workspace so it persists after this task and auto-loads '
-            'for future tasks. Writing via the built-in Write tool does '
-            "NOT persist — the task's .claude/ copy is discarded — so "
-            'this MCP tool is the ONLY way to save a skill.\n'
-            '\n'
-            'Pass `slug` (lowercase letters/digits/hyphens), the full '
-            '`skill_md` (SKILL.md content: YAML frontmatter with `name` '
-            'and a trigger-packed third-person `description`, then a '
-            'concise heuristic body), and optional `files` (a map of '
-            'relative-path → content for bundled references/scripts). '
-            'This tool authors TEXT — to install an EXISTING skill '
-            'directory (a local path or a URL, with binary files and '
-            'executable bits intact) use `vibe_seller_import_skill`; '
-            'never retype its files here. '
-            'If `slug` already names a custom/imported skill this '
-            'OVERWRITES it (extend by passing the merged full content — '
-            'read the current SKILL.md first). '
-            'HARD RULE: managed (read-only) slugs — maintainer-shipped '
-            'built-ins, and skills a connected service delivers — are '
-            'rejected. If the closest match is one of '
-            'them, choose a NEW slug and create a user-space skill that '
-            'may reference it.'
-        ),
-        'inputSchema': {
-            'type': 'object',
-            'properties': {
-                'slug': {
-                    'type': 'string',
-                    'description': (
-                        'Skill directory slug — lowercase letters, '
-                        'digits, hyphens (e.g. "revenue-report").'
-                    ),
-                },
-                'skill_md': {
-                    'type': 'string',
-                    'description': (
-                        'Full SKILL.md content (frontmatter + body).'
-                    ),
-                    'minLength': 1,
-                },
-                'files': {
-                    'type': 'object',
-                    'description': (
-                        'Optional bundled files: {relative_path: '
-                        'content}. Paths are relative to the skill '
-                        'directory; no absolute paths or "..".'
-                    ),
-                    'additionalProperties': {'type': 'string'},
-                },
-            },
-            'required': ['slug', 'skill_md'],
-        },
-    },
-    {
-        'name': 'vibe_seller_import_skill',
-        'description': (
-            'Install an EXISTING skill — a whole directory or a URL — '
-            'into the shared workspace as a user-space skill, so later '
-            'tasks auto-load it. Use this whenever the user points at '
-            'a skill they already have: "把我电脑上 <path> 这个 skill 装到 '
-            'Vibe Seller", "install the skill at ~/.codex/skills/foo", '
-            '"从这个链接安装这个技能 <url>". NEVER retype skill files '
-            'with save_skill or Write for this — this tool copies the '
-            'tree BYTE-FOR-BYTE (binary files, scripts, executable '
-            'bits included) and the bytes never pass through you.\n'
-            '\n'
-            'Pass exactly one source: `path` — a skill directory on '
-            'this machine (it must contain SKILL.md at its root); or '
-            '`url` — a GitHub tree/blob URL of a skill folder or a '
-            'direct archive URL (.tar.gz / .zip / .skill), which the '
-            'SERVER fetches. Pass the url EXACTLY as given (scheme, '
-            'host, port, path verbatim — never rewrite it into a raw '
-            'or API URL; the server resolves all supported forms). '
-            'Optional `slug` overrides the slug '
-            "derived from SKILL.md's frontmatter name. `origin_url` "
-            '(path imports: defaults to the path; URL imports: '
-            'defaults to the URL) records provenance so the skill '
-            'lists as imported. A directory inside your own task '
-            'workspace is a skill written in this task: it installs '
-            "as the user's own (custom) skill, with no origin.\n"
-            '\n'
-            "Guards are the server's: managed (read-only) slugs — "
-            'built-ins, and skills a connected service delivers — are '
-            'refused; an EXISTING user skill is refused '
-            'unless overwrite=true — ASK THE USER FIRST, it deletes '
-            'their current copy, then re-call with overwrite=true; '
-            'symlinks out of the directory, non-file entries, oversize '
-            'trees and too many files are refused naming what was '
-            'found; URL fetches go to public http(s) addresses only.'
-        ),
-        'inputSchema': {
-            'type': 'object',
-            'properties': {
-                'path': {
-                    'type': 'string',
-                    'description': (
-                        'Skill DIRECTORY on this machine — absolute '
-                        '(~/x works) or relative to the task '
-                        'workspace. Must hold SKILL.md at its root. '
-                        'Mutually exclusive with url.'
-                    ),
-                },
-                'url': {
-                    'type': 'string',
-                    'description': (
-                        'Skill URL: GitHub tree/blob of the skill '
-                        'folder (recommended) or a direct archive '
-                        'URL (.tar.gz/.zip/.skill). Pass EXACTLY the '
-                        'URL the user gave — scheme, host, port and '
-                        'path verbatim; do NOT rewrite it into a raw '
-                        'or API URL (the server resolves all '
-                        'supported forms itself, a rewritten '
-                        'origin fails). The server fetches it — '
-                        'public http(s) only. Mutually exclusive '
-                        'with path.'
-                    ),
-                },
-                'slug': {
-                    'type': 'string',
-                    'description': (
-                        'Optional: install under this slug instead '
-                        'of the one derived from SKILL.md frontmatter '
-                        'name. Lowercase letters, digits, hyphens.'
-                    ),
-                },
-                'overwrite': {
-                    'type': 'boolean',
-                    'description': (
-                        'Replace an existing USER skill at this slug. '
-                        'Refused without it — confirm with your user '
-                        'FIRST (it deletes their current copy), then '
-                        're-call with overwrite=true.'
-                    ),
-                },
-                'origin_url': {
-                    'type': 'string',
-                    'description': (
-                        'Provenance recorded in the skills lockfile '
-                        '(defaults: the path, or the url). Ignored for '
-                        'a directory inside your task workspace.'
-                    ),
-                },
-            },
-            'required': [],
-        },
-    },
+    *SKILL_TOOLS,
     {
         'name': 'vibe_seller_generate_image',
         'description': (
@@ -676,17 +545,17 @@ TOOLS = close_schemas([
             'For platform-specific image work (e.g. Amazon listing '
             'images), load the matching skill first if one exists; it '
             "carries that platform's requirements and workflows. "
-            "Contract: (1) Write the `prompt` in the USER's language. "
-            '(2) When the image must depict a REAL product or person, '
+            "Contract: (1) Write the `prompt` in the user's language. "
+            '(2) When the image must depict a real product or person, '
             'pass photos of it as `reference_images` and instruct the '
             'model to replicate them faithfully — never describe its '
             'appearance (material/texture/shape) in words, and state '
             "each reference image's role by position in the prompt "
             '("image 1 is the style reference; images 2-3 are the '
-            'product"). (3) This call PAUSES for the user to review and '
+            'product"). (3) This call pauses for the user to review and '
             'edit the prompt/model before anything is generated — that '
             'is expected; wait for the result. The model on the card is '
-            "the USER's choice — if a call fails, RETRY THE SAME MODEL. A "
+            "the user's choice — if a call fails, retry the same model. A "
             '504 "still running" means the job is alive on the provider '
             'and a retry with that same model resumes it at no extra '
             'cost; switching models abandons a paid image, produces a '
@@ -696,38 +565,38 @@ TOOLS = close_schemas([
             'in Settings → AI → Vision. On success it returns the saved '
             'workspace `path`; view the file to self-audit against the '
             'references and the requested text, and regenerate with a '
-            'corrected prompt if anything differs. If you CANNOT actually '
+            'corrected prompt if anything differs. If you cannot actually '
             'see the image (the Read comes back as something you cannot '
-            'look at), say so and let the USER judge — it is displayed '
+            'look at), say so and let the user judge — it is displayed '
             'inline in the task. Never substitute a pixel-measurement '
             'script for looking, and never act on what such a script '
-            'measured. (5) Every image THIS tool is asked to produce is '
-            'produced by the MODEL through this tool, and '
+            'measured. (5) Every image this tool is asked to produce is '
+            'produced by the model through this tool, and '
             "`generated_images/` is this tool's directory: each file's "
             "recorded prompt+model is what the user's inline card "
-            'claims, so nothing local may write into it or overwrite a '
-            'file there (a PreToolUse guard blocks it). A change to a '
-            'GENERATED image — "just remove the background", "only crop '
+            'claims, so nothing local writes into it or overwrites a '
+            'file there. A change to a '
+            'generated image — "just remove the background", "only crop '
             'it", "make it pure white" — is fixed the way (6) describes, '
             'not by post-processing it. Local image processing is '
             "otherwise ordinary work: resize a user's photo to a "
             "platform's minimum, webp→jpg, crop a screenshot, edit a "
-            'copy of a generated file you wrote OUT to work on — just '
+            'copy of a generated file you wrote out to work on — just '
             'deliver those as your own files, never under '
-            '`generated_images/`. (6) REVISING an image you '
-            'already generated — for ANY change, whether the USER asked '
+            '`generated_images/`. (6) Revising an image you '
+            'already generated — for any change, whether the user asked '
             'for it (lighter/darker, bigger/smaller, recolour, remove or '
-            'add an element, change composition) or YOUR OWN audit found '
+            'add an element, change composition) or your own audit found '
             'it (background not pure white, product touching the edges or '
             'filling too much of the frame, misspelt on-image text): call this tool again and '
-            'ALWAYS include the PREVIOUS generated image (its workspace '
+            'include the previous generated image (its workspace '
             '`path`, e.g. generated_images/…) as a reference_image, with a '
-            'prompt describing ONLY the change — so the model EDITS that '
+            'prompt describing only the change — so the model edits that '
             'result and preserves what the user already liked, instead of '
             'regenerating from scratch and drifting. If the user also '
-            'supplies NEW photo(s) for the change (e.g. "this image is good, '
-            'add the dog from this photo into the middle"), pass BOTH the '
-            'previous generated image AND the new photo(s) as '
+            'supplies new photo(s) for the change (e.g. "this image is good, '
+            'add the dog from this photo into the middle"), pass both the '
+            'previous generated image and the new photo(s) as '
             "reference_images, and state each image's role by position in "
             'the prompt (e.g. "image 1 is the current design to keep; image '
             '2 is the dog — place it in the center").'
@@ -742,7 +611,7 @@ TOOLS = close_schemas([
                         'composition, background, style, and any '
                         'on-image text (spelled exactly). If reference '
                         'images are passed, assign each a role by '
-                        'position and do NOT describe the referenced '
+                        'position and do not describe the referenced '
                         "subject's appearance in words."
                     ),
                     'minLength': 1,
@@ -755,13 +624,13 @@ TOOLS = close_schemas([
                         'file paths, in the order the prompt refers to '
                         "them. Up to 14. The referenced subject's true "
                         'appearance is taken from these. When the user '
-                        'provides MULTIPLE photos of the SAME product '
-                        '(different angles/views/details), pass them ALL '
-                        'as references for ONE generation — they are views '
-                        'of a single subject, not separate products. Do '
-                        'NOT generate one image per photo. Only make '
-                        'separate calls if the user clearly asked for '
-                        'several DISTINCT products/images; if unsure which '
+                        'provides multiple photos of the same product '
+                        '(different angles/views/details), pass them all '
+                        'as references for one generation — they are views '
+                        'of a single subject, so they make one image, '
+                        'not one per photo. Separate calls are for '
+                        'when the user clearly asked for several '
+                        'distinct products/images; if unsure which '
                         'they meant, ask before generating.'
                     ),
                 },
@@ -772,7 +641,7 @@ TOOLS = close_schemas([
                         'Image model + tier to use. The user can override '
                         'this on the confirm card, so pick a sensible '
                         'default and let them adjust. The default is the '
-                        'safest for on-image TEXT (infographics, banners) '
+                        'safest for on-image text (infographics, banners) '
                         'and high quality; cheaper lanes and higher '
                         'resolutions are available. ' + _IMAGE_MODEL_GUIDE + '.'
                     ),

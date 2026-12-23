@@ -21,14 +21,18 @@ WORKSPACE_EDIT_TOOLS = [
     {
         'name': 'vibe_seller_write_workspace_file',
         'description': (
-            'Write a whole file in the shared workspace from a relative '
-            'path (e.g. "stores/my-store/seller-info.md", '
-            '"store-data/my-store/ads/report.tsv", or a tier '
-            '"knowledge/CATALOG.md"). The built-in Write tool cannot write '
-            'through the workspace symlinks; this can, and creates parent '
-            'directories. It replaces what the file says: to add to an '
-            'existing file use vibe_seller_append_workspace_file; to '
-            'change a passage, vibe_seller_edit_workspace_file.'
+            'Create a file in the shared workspace, or replace one '
+            'whole — the store notes under stores/<slug>/ and the shared '
+            'knowledge under knowledge/ that later tasks read (e.g. '
+            '"stores/my-store/seller-info.md", "knowledge/CATALOG.md"). '
+            'Use it for a new file or a full rewrite. To add to an '
+            'existing file use vibe_seller_append_workspace_file, and to '
+            'change one passage vibe_seller_edit_workspace_file; both '
+            'leave the rest of the file as it is. It writes through the '
+            'workspace links the built-in Write cannot, and creates '
+            'parent folders. The store ad tables under '
+            'store-data/<slug>/ads/ are written by '
+            'vibe_seller_sync_ad_tables.'
         ),
         'inputSchema': {
             'type': 'object',
@@ -154,11 +158,13 @@ WORKSPACE_EDIT_TOOLS = [
         'name': 'vibe_seller_delete_workspace_file',
         'description': (
             'Delete one knowledge file under stores/ or knowledge/ once '
-            'its passages have moved to the files for their topics. Not a '
-            'directory, not knowledge/project/, and never a system file '
-            '(notes.md, STORE.md, CATALOG.md, logistics.md, '
-            'browser-routing.md, metadata.json). The workspace is '
-            'versioned, so a deleted file can be brought back.'
+            'its passages have moved to the files for their topics. Only '
+            'such files can be deleted: a directory, knowledge/project/ '
+            'and the system files (notes.md, STORE.md, CATALOG.md, '
+            'logistics.md, browser-routing.md, metadata.json) are kept, '
+            'and a system file is emptied of outdated passages instead. '
+            'The workspace is versioned, so a deleted file can be '
+            'brought back.'
         ),
         'inputSchema': {
             'type': 'object',
@@ -177,13 +183,14 @@ WORKSPACE_EDIT_TOOLS = [
     {
         'name': 'vibe_seller_edit_skill',
         'description': (
-            'Replace one passage in a file of a skill that is not '
-            'built-in (one the user wrote, imported, or got with an '
-            'integration). `old_text` must appear exactly once in the '
-            'file; include enough around it to be unique. Any file may be '
-            'changed, SKILL.md, scripts and requirements.txt included; '
-            "after changing code, run it to show it works (this task's "
-            'copy of the skill changes too). Read-only skills (built-in, '
+            "Change one passage of a skill's file (SKILL.md, a script, "
+            'requirements.txt) without rewriting the rest — the tool for '
+            'a fix or an added step in a skill the user wrote, imported '
+            'or got with an integration. `old_text` must appear exactly '
+            'once in the file; include enough around it to be unique. '
+            'After changing code, run it to show it works (in a task, '
+            "the task's own copy of the skill changes too). Read-only "
+            'skills (built-in, '
             'and skills a connected service delivers) refuse '
             'edits: write what is wrong in the correction file '
             'knowledge/skills/<skill>.md instead. Each change is '
@@ -192,7 +199,12 @@ WORKSPACE_EDIT_TOOLS = [
         'inputSchema': {
             'type': 'object',
             'properties': {
-                'slug': {'type': 'string', 'description': 'Skill slug'},
+                'slug': {
+                    'type': 'string',
+                    'description': (
+                        'Skill slug, as vibe_seller_list_skills lists it'
+                    ),
+                },
                 'path': {
                     'type': 'string',
                     'description': (
