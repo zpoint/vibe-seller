@@ -61,10 +61,38 @@ def parked_server():
         yield server
 
 
+#: The looping-agent cases wait through SEVERAL parks, and the park
+#: bound counts the whole wait episode from the first park. On the 4 s
+#: bound above, the bound raced the second check-in (observed in CI:
+#: released 1 s after the second park, before its heartbeat). These
+#: cases keep the production ratio instead (1800 s bound / 120 s
+#: cadence = 15 cadences), so the bound can never end the wait the
+#: script is driving; the bound itself is pinned by the 4 s case.
+LOOP_ENV = {**PARKED_ENV, 'VIBE_PARKED_WORK_MAX_S': '15'}
+
+
+@pytest.fixture(scope='module')
+def loop_server():
+    with owned_agent_stack(env=LOOP_ENV, auto_answer=False) as server:
+        yield server
+
+
+def _client(server):
+    client = httpx.Client(timeout=30)
+    login_client(client, server.base_url)
+    return client
+
+
 @pytest.fixture
 def api(parked_server):
-    client = httpx.Client(timeout=30)
-    login_client(client, parked_server.base_url)
+    client = _client(parked_server)
+    yield client
+    client.close()
+
+
+@pytest.fixture
+def loop_api(loop_server):
+    client = _client(loop_server)
     yield client
     client.close()
 
@@ -204,15 +232,15 @@ def _run_to_end(api, base, marker, title) -> tuple[dict, list[dict]]:
     return task, _messages(api, base, task_id)
 
 
-def test_looping_agent_is_parked_not_killed(parked_server, api):
+def test_looping_agent_is_parked_not_killed(loop_server, loop_api):
     """A looping agent with a background job running: the breaker ends
     the turn and parks it on the job instead of killing the session
     (which took a healthy job down with it, seen live on
     glm-5.3-flash). The check-in wakes it; the task completes.
     """
     task, msgs = _run_to_end(
-        api,
-        parked_server.base_url,
+        loop_api,
+        loop_server.base_url,
         '[[MOCK_BG_LOOP_PARK]]',
         'looping agent parks on its job',
     )
@@ -225,28 +253,30 @@ def test_looping_agent_is_parked_not_killed(parked_server, api):
     assert len(cards) == 1 and 'looped, parks: 1' in cards[0]
 
 
-def test_a_resumed_loop_is_parked_again_and_succeeds(parked_server, api):
+def test_a_resumed_loop_is_parked_again_and_succeeds(loop_server, loop_api):
     """Woken from the park, the agent loops again: it is parked again
     (never killed) while the job runs, wakes again, and delivers on the
     job's completion record."""
     task, msgs = _run_to_end(
-        api,
-        parked_server.base_url,
+        loop_api,
+        loop_server.base_url,
         '[[MOCK_BG_LOOP_PARK_TWICE]]',
         'looping agent parks twice',
     )
     assert task['status'] == 'completed', task.get('error')
     result = task['result'] or ''
     assert 'parks: 2, wakes: 2, refusals: 3, again: 1' in result
+    # Delivered on the job's completion record, not settled by the bound.
+    assert not _events(msgs, 'open_work_released')
     assert len(_events(msgs, 'open_work_parked')) >= 2
     assert len(_events(msgs, 'parked_heartbeat')) >= 2
 
 
-def test_a_loop_with_no_background_work_is_still_killed(parked_server, api):
+def test_a_loop_with_no_background_work_is_still_killed(loop_server, loop_api):
     """Nothing pending: the first firing kills, exactly as before."""
     task, _ = _run_to_end(
-        api,
-        parked_server.base_url,
+        loop_api,
+        loop_server.base_url,
         '[[MOCK_LOOP_NO_WORK]]',
         'loop with nothing running',
     )
