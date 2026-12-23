@@ -299,7 +299,7 @@ All LLM system prompts live in `app/prompts/*.md`, loaded once at import via `ap
 | File | Purpose |
 |------|---------|
 | `design_system.md` | Base agent instructions (knowledge recall, keeping knowledge correct, `{workspace_guidance}` slot for the nightly tidy, subagent rules) |
-| `scheduled_pretask.md` | Injected by `build_system_extra()` when `task.schedule_id` is set (non-catalog) — the cross-run cursor contract (`vibe_seller_get_schedule_state` / `set_schedule_state`) |
+| `scheduled_pretask.md` | Injected by `build_system_extra()` when `task.schedule_id` is set (non-catalog) — the cross-run cursor contract (`vibe_seller_get_schedule_state` / `set_schedule_state`); its `{store_mail}` slot takes `scheduled_store_mail.md` (the new-mail sweep) only for a store task, where that tool is offered |
 | `waiting_instruction.md` | Wait-condition signaling docs |
 | `browser_failure_rules.md` | Typed browser-start failures + the login-page credential rule (ask the user, never search the disk) |
 | `dual_browser.md` | Ziniao vs Chrome routing (injected by `build_store_context`) |

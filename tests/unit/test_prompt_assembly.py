@@ -1131,6 +1131,27 @@ class TestPlanOnlyBlock:
         assert 'ANYTHING is ambiguous' not in bundle.system_extra
 
     @pytest.mark.asyncio
+    async def test_scheduled_store_task_is_told_of_the_new_mail_sweep(
+        self, _patch_async_session, scheduled_task
+    ):
+        bundle = await build_system_extra(scheduled_task, None)
+        assert 'vibe_seller_get_schedule_state' in bundle.system_extra
+        assert 'vibe_seller_get_new_emails' in bundle.system_extra
+        assert '{store_mail}' not in bundle.system_extra
+
+    @pytest.mark.asyncio
+    async def test_scheduled_no_store_task_is_not_told_of_the_mail_sweep(
+        self, _patch_async_session, scheduled_task
+    ):
+        """The new-mail tool reads a store's mailboxes and is offered
+        only to a scheduled store task; the prompt names it only there."""
+        scheduled_task.store_id = None
+        bundle = await build_system_extra(scheduled_task, None)
+        assert 'vibe_seller_get_schedule_state' in bundle.system_extra
+        assert 'vibe_seller_get_new_emails' not in bundle.system_extra
+        assert '{store_mail}' not in bundle.system_extra
+
+    @pytest.mark.asyncio
     async def test_scheduled_pretask_suppressed_for_plan_only(
         self, _patch_async_session, scheduled_task
     ):

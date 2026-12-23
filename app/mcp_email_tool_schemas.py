@@ -16,8 +16,9 @@ EMAIL_TOOLS = [
             "one's SQLite DB path, attachments folder, schema and sample "
             'sqlite3 queries. Query that DB for questions about the '
             'mail it holds; mail syncs into it every 5 minutes. In a '
-            'scheduled sweep of the mail that is new since the last run, '
-            'vibe_seller_get_new_emails does the filtering. With no '
+            'scheduled store task, a sweep of the mail new since the '
+            'last run goes through vibe_seller_get_new_emails, which '
+            'applies the cursor. With no '
             'mailbox it says so: then this task cannot read or send mail.'
         ),
         'inputSchema': {
@@ -38,7 +39,7 @@ EMAIL_TOOLS = [
     {
         'name': 'vibe_seller_get_new_emails',
         'description': (
-            'For a scheduled task: fetch the emails that arrived since '
+            'For a scheduled store task: fetch the emails that arrived since '
             "this schedule's last run, in one call. The server applies "
             "the schedule's `email_watermark` cursor to this task's "
             'mailboxes and returns {count, first_run, watermark_used, '

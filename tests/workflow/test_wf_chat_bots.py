@@ -1342,9 +1342,11 @@ class TestChatBotSendFile:
         monkeypatch.setattr('app.routers.chat_bots.VIBE_SELLER_DIR', tmp_path)
         root = tmp_path / 'tasks' / 'task-rel-2'
         root.mkdir(parents=True)
-        (root / '.mcp.json').write_text('{}')
+        (root / '.mcp.json').write_text('{}', encoding='utf-8')
         (tmp_path / 'tasks' / 'other').mkdir()
-        (tmp_path / 'tasks' / 'other' / 'secret.txt').write_text('x')
+        (tmp_path / 'tasks' / 'other' / 'secret.txt').write_text(
+            'x', encoding='utf-8'
+        )
         await self._seed_task(override_async_session, 'task-rel-2')
         created = await self._make_bot(admin_client)
 
