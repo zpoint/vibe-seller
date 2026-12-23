@@ -196,7 +196,7 @@ curl -sS http://127.0.0.1:7777/api/mcp \
 ### How arguments are treated
 
 The endpoint enforces each tool's advertised `inputSchema` in one place,
-before the tool runs, with three rules an agent can rely on:
+before the tool runs, with four rules an agent can rely on:
 
 * **Unambiguous spellings are accepted.** A number sent as a JSON string
   (`"30"`), a boolean spelled out (`"true"`), or an integer-valued float
@@ -208,6 +208,12 @@ before the tool runs, with three rules an agent can rely on:
   `timeout_seconds: 120` waits 50 s, successfully. A number BELOW a
   declared `minimum` is refused naming the bound — a minimum is
   business logic (a schedule's interval), not a cap.
+* **A name an earlier release served keeps working for one release,
+  with a note.** A removed argument is dropped, a renamed one moves to
+  its new name (`integration(key=…)` is `platform`), and a removed
+  action still runs where that work lives now (`app_settings`
+  `gws_status` answers as `integration(action=status, platform=gws)`)
+  — each says so in `notes`.
 * **What would change meaning is still rejected** — unknown argument
   names, missing required ones, wrong types, values outside an `enum` —
   as an `isError` result naming the argument and the accepted values,
@@ -249,7 +255,7 @@ reconnect) see the truth.
 | `retry_task` | Re-run a task from scratch (the plan, transcript and workspace are wiped). |
 | `delete_task` | Remove a task and its workspace. Refused while the task or one of its children is running. |
 | `task_files` | The files a task produced: list, read (inline text, or download URL + blob — an image is also shown as an image), ZIP URL. |
-| `read_knowledge` | Read the store's `knowledge/` and `stores/` files. Read-only. |
+| `read_knowledge` | Look things up in `knowledge/` and `stores/`: list and read, read-only. To change a file, or for its history, use `workspace_file`. |
 | `workspace_file` | Read and edit the workspace the web UI edits: files, git history / version / reset, structured view, store profiles, knowledge sync. |
 | `manage_skill` | Manage the server's agent skills: list / get / create / update / **begin_upload** / **import** / delete / sync. |
 | `workspace_assistant` | Drive the workspace assistant (organize knowledge): send (waits for the reply), status, stop. |
@@ -262,7 +268,7 @@ reconnect) see the truth.
 | `browser` | Open a store's browser or check it is ready and logged in (store main / aux / store-less web); the Ziniao Windows launcher download URL. Store work itself goes to a task. |
 | `manage_ziniao_account` | Ziniao accounts: CRUD, list their browser profiles (Ziniao is relaunched in WebDriver mode first when it is not answering). |
 | `manage_profile` | AI profiles: CRUD, set the default, validate (one tiny real model call), provider presets. |
-| `app_settings` | Server settings, Google Workspace enable/disable/status, the vision (kie.ai) key. |
+| `app_settings` | Server settings and the vision (kie.ai) key. Google Workspace is connected with `integration`, like the other workplace platforms. |
 | `manage_email_account` | Email accounts: CRUD, IMAP/SMTP test, real send, sync-now, store links, per-store mail DB info. |
 | `manage_chat_bot` | Chat-bot webhooks (WeCom/DingTalk/Feishu/Slack): CRUD, test, real send, small file send. |
 | `manage_ticktick` | TickTick/Dida365: status, OAuth start (URL for a human), projects, configure, disconnect. |
@@ -491,12 +497,12 @@ are streamed live, not stored in the DB).
 ### Server administration (the Settings pages)
 
 The `manage_*` / `browser` / `app_settings` tools wrap the Settings pages:
-stores, Ziniao accounts, AI profiles, app settings + Google Workspace +
-the vision key, email accounts, chat bots, TickTick. Every call runs the
+stores, Ziniao accounts, AI profiles, app settings + the vision key,
+email accounts, chat bots, TickTick. Every call runs the
 same REST route the web UI calls, so:
 
-- **Role checks are the UI's.** Admin-only routes (settings update, GWS
-  enable/disable, vision key) answer 403 for a member's token, exactly as
+- **Role checks are the UI's.** Admin-only routes (settings update,
+  vision key) answer 403 for a member's token, exactly as
   they do in the browser.
 - **Secrets are write-only.** Passwords, API keys (including profile env
   keys such as `ANTHROPIC_AUTH_TOKEN`), webhook URLs, signing secrets and

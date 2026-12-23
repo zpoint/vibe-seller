@@ -308,10 +308,23 @@ class TestIntegration:
         result, _ = await call_tool(
             admin_client,
             'integration',
-            {'action': 'status', 'key': 'slack'},
+            {'action': 'status', 'platform': 'slack'},
         )
         assert 'error' in result
         assert 'wecom' in result['error']
+
+    async def test_retired_key_argument_still_names_the_platform(
+        self, admin_client
+    ):
+        """The platform argument was served as ``key`` until this
+        release: a client on a cached schema still gets that
+        platform's card, and a note naming the current argument."""
+        result, envelope = await call_tool(
+            admin_client, 'integration', {'action': 'status', 'key': 'gws'}
+        )
+        assert envelope['isError'] is False, result
+        assert [c['key'] for c in result['integrations']] == ['gws']
+        assert 'key is now called platform; send platform' in result['notes']
 
     async def test_install_calls_the_manager(
         self, admin_client, login_cli_home
@@ -323,7 +336,7 @@ class TestIntegration:
             result, _ = await call_tool(
                 admin_client,
                 'integration',
-                {'action': 'install', 'key': 'wecom'},
+                {'action': 'install', 'platform': 'wecom'},
             )
         assert install.await_count == 1
         assert result['ok'] is True
@@ -338,7 +351,7 @@ class TestIntegration:
         text, envelope = await call_tool(
             admin_client,
             'integration',
-            {'action': 'login', 'key': 'wecom'},
+            {'action': 'login', 'platform': 'wecom'},
         )
         assert envelope['isError'] is False
         action = text['needs_user_action']
@@ -347,7 +360,7 @@ class TestIntegration:
         assert action['ask_user']
         assert action['then'] == {
             'tool': 'integration',
-            'args': {'action': 'login_status', 'key': 'wecom'},
+            'args': {'action': 'login_status', 'platform': 'wecom'},
         }
         # The QR rides along as an image block the model can look at.
         assert [c for c in envelope['content'] if c['type'] == 'image'], (
@@ -357,7 +370,7 @@ class TestIntegration:
         status, _ = await call_tool(
             admin_client,
             'integration',
-            {'action': 'login_status', 'key': 'wecom'},
+            {'action': 'login_status', 'platform': 'wecom'},
         )
         assert status['login']['qr'] is True
 
@@ -367,7 +380,7 @@ class TestIntegration:
         result, _ = await call_tool(
             admin_client,
             'integration',
-            {'action': 'paste', 'key': 'wecom', 'address': 'https://x'},
+            {'action': 'paste', 'platform': 'wecom', 'address': 'https://x'},
         )
         assert 'error' in result
 
@@ -387,12 +400,12 @@ class TestIntegration:
             enabled, _ = await call_tool(
                 admin_client,
                 'integration',
-                {'action': 'enable', 'key': 'wecom'},
+                {'action': 'enable', 'platform': 'wecom'},
             )
             disabled, _ = await call_tool(
                 admin_client,
                 'integration',
-                {'action': 'disable', 'key': 'wecom'},
+                {'action': 'disable', 'platform': 'wecom'},
             )
         assert enabled['ok'] is True
         assert disabled['ok'] is True

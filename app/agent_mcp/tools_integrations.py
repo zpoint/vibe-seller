@@ -75,15 +75,15 @@ _INTEGRATION_ACTIONS = (
     'disable',
 )
 
-#: The integration keys the registry serves — the schema enum.
-_KEYS = sorted(INTEGRATIONS)
+#: The platforms the registry serves — the schema enum.
+_PLATFORMS = sorted(INTEGRATIONS)
 
 
-def _key_arg(args: dict) -> str:
-    value = args.get('key')
+def _platform_arg(args: dict) -> str:
+    value = args.get('platform')
     if value not in INTEGRATIONS:
         raise ToolError(
-            f'key must be one of: {", ".join(_KEYS)} (got {value!r})',
+            f'platform must be one of: {", ".join(_PLATFORMS)} (got {value!r})',
             code=ErrorCode.BAD_ARGUMENTS,
             next_step={
                 'tool': 'integration',
@@ -137,7 +137,7 @@ def _login_needs_user(key: str, view: dict) -> dict:
         'ask_user': ask,
         'then': {
             'tool': 'integration',
-            'args': {'action': 'login_status', 'key': key},
+            'args': {'action': 'login_status', 'platform': key},
         },
         'login': view,
     }
@@ -181,26 +181,28 @@ async def _first_useful_view(key: str, fallback: dict) -> dict:
 
 @tool(
     'integration',
-    'The workplace CLIs (Settings → Integrations): WeCom / Feishu / '
-    'DingTalk / Google Workspace. Tasks can only use an ENABLED '
-    'platform. Actions: status (every platform card, or one with '
-    'key), install (download the vendor CLI — network, admin), login '
-    '(start a sign-in: returns needs_user_action — relay ask_user, '
-    'show the QR or URL, then poll login_status; admin), '
-    'login_status (the running login or the card), paste (relay the '
-    'address the sign-in browser ended on, for a login on another '
-    'computer), enable / disable (admin). Confirm with your user '
-    'before install, login, enable or disable — admin actions that '
-    'change what every task can reach.',
+    'Connect a workplace platform — WeCom, Feishu, DingTalk or Google '
+    'Workspace (Settings → Integrations) — so tasks can use it: '
+    'install its CLI, sign in, enable. This tool owns all four, Google '
+    'Workspace included. Tasks can only use an enabled platform. '
+    'Actions: status (every platform card, or one with platform), '
+    'install (download the vendor CLI — network, admin), login (start '
+    'a sign-in: returns needs_user_action — relay ask_user, show the '
+    'QR or URL, then poll login_status; admin), login_status (the '
+    'running login or the card), paste (relay the address the sign-in '
+    'browser ended on, for a login on another computer), enable / '
+    'disable (admin). Confirm with your user before install, login, '
+    'enable or disable — admin actions that change what every task '
+    'can reach.',
     action_schema(
         {
-            'key': {
+            'platform': {
                 'type': ['string', 'null'],
-                'enum': [*_KEYS, None],
+                'enum': [*_PLATFORMS, None],
                 'description': (
-                    'The platform: wecom, feishu, dingtalk or gws. '
-                    'Optional for status; required for every other '
-                    'action.'
+                    'The platform: wecom, feishu, dingtalk or gws '
+                    '(Google Workspace). Optional for status; required '
+                    'for every other action.'
                 ),
             },
             'address': {
@@ -219,17 +221,20 @@ async def _first_useful_view(key: str, fallback: dict) -> dict:
         },
         actions=_INTEGRATION_ACTIONS,
     ),
+    # Served as ``key`` until this release; clients on cached schemas
+    # still send it.
+    renamed_args={'key': 'platform'},
 )
 async def integration(ctx: McpContext, args: dict) -> dict:
     action = action_arg(args, _INTEGRATION_ACTIONS)
 
     if action == 'status':
-        key = args.get('key')
+        key = args.get('platform')
         if key is not None:
-            _key_arg(args)
+            _platform_arg(args)
         return await _status_cards(ctx, key)
 
-    key = _key_arg(args)
+    key = _platform_arg(args)
     integ = INTEGRATIONS[key]
 
     if action == 'install':
@@ -238,7 +243,7 @@ async def integration(ctx: McpContext, args: dict) -> dict:
             **result,
             'note': (
                 f'{integ.title} installed. Sign in next: '
-                f'integration(action=login, key={key}).'
+                f'integration(action=login, platform={key}).'
             ),
         }
 
@@ -285,7 +290,7 @@ async def integration(ctx: McpContext, args: dict) -> dict:
             'ok': True,
             'then': {
                 'tool': 'integration',
-                'args': {'action': 'login_status', 'key': key},
+                'args': {'action': 'login_status', 'platform': key},
             },
         }
 

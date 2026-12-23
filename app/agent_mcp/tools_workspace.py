@@ -77,8 +77,10 @@ def _validated_path(raw: object) -> str:
 
 @tool(
     'list_stores',
-    'List the stores configured on this server. Use the store id when '
-    'creating a task that must act on a particular store.',
+    'List the stores configured on this server — id, name, browser '
+    'backend, platforms and countries — to pick the store a task acts '
+    "on: pass its id as store_id to create_task. For one store's full "
+    'settings (browser config, Ziniao binding) use manage_store.',
     schema(),
     annotations={'readOnlyHint': True},
 )
@@ -102,9 +104,13 @@ async def list_stores(ctx: McpContext, args: dict) -> dict:
 
 @tool(
     'read_knowledge',
-    "Read the server's knowledge base: shared platform notes under "
-    'knowledge/ and per-store notes under stores/. Read-only. Call it '
-    'with no path to list what is there.',
+    "Look things up in the server's knowledge base: shared platform "
+    'notes under knowledge/ and per-store notes under stores/. Call it '
+    'with no path to list what is there (store_id or section narrows '
+    'the list), or with a path to read one file a page at a time. '
+    'Read-only — to change a file, see its history or restore a '
+    'version, use workspace_file, which edits the same files the way '
+    'the web UI does.',
     schema({
         'path': {
             'type': ['string', 'null'],

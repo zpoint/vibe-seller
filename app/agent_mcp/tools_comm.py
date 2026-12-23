@@ -140,14 +140,16 @@ async def _stored_email_password(ctx: McpContext, account_id: str):
             'account_id': {
                 'type': ['string', 'null'],
                 'description': (
-                    'Account id (update/delete/test_smtp/send/links).'
+                    'The saved account to act on, by its id from list '
+                    '(get/update/delete/test_smtp/send/sync_now/links/'
+                    'link).'
                 ),
             },
             'email': {
                 'type': ['string', 'null'],
                 'description': (
-                    'Address; required for create and test. On update '
-                    'it changes the address (route allows it).'
+                    'The mailbox address itself: required for create '
+                    'and test; on update it changes the address.'
                 ),
             },
             'password': {
@@ -206,19 +208,9 @@ async def _stored_email_password(ctx: McpContext, account_id: str):
                 'type': ['string', 'null'],
                 'description': 'send: optional HTML body.',
             },
-            'account_email': {
-                'type': ['string', 'null'],
-                'description': (
-                    'sync_now: the account address to pull mail for.'
-                ),
-            },
             'store_id': {
                 'type': ['string', 'null'],
                 'description': 'link / unlink / info_by_store: store.',
-            },
-            'email_account_id': {
-                'type': ['string', 'null'],
-                'description': 'link: the account to link to the store.',
             },
             'link_id': {
                 'type': ['string', 'null'],
@@ -227,6 +219,13 @@ async def _stored_email_password(ctx: McpContext, account_id: str):
         },
         actions=_EMAIL_ACTIONS,
     ),
+    # Served until this release: sync_now took the address as
+    # account_email and link took email_account_id. One name now
+    # targets a saved account in every action.
+    renamed_args={
+        'account_email': 'account_id',
+        'email_account_id': 'account_id',
+    },
 )
 async def manage_email_account(ctx: McpContext, args: dict) -> dict:
     action = action_arg(args, _EMAIL_ACTIONS)
@@ -372,8 +371,12 @@ async def manage_email_account(ctx: McpContext, args: dict) -> dict:
         return redact(result)
 
     if action == 'sync_now':
+        account_id = require(args, 'account_id')
+        account = await ctx.db.get(EmailAccount, account_id)
+        # The route syncs by address. An address sent under the
+        # retired account_email name arrives here as account_id.
         data = _SyncEmailNowRequest(
-            account_email=require(args, 'account_email')
+            account_email=account.email if account else account_id
         )
         result = await call_route(
             email_route.sync_email_now, data, db=ctx.db, _user=ctx.user
@@ -395,9 +398,7 @@ async def manage_email_account(ctx: McpContext, args: dict) -> dict:
         result = await call_route(
             email_route.link_email_to_store,
             store_id,
-            StoreEmailLinkCreate(
-                email_account_id=require(args, 'email_account_id')
-            ),
+            StoreEmailLinkCreate(email_account_id=require(args, 'account_id')),
             db=ctx.db,
             _user=ctx.user,
         )

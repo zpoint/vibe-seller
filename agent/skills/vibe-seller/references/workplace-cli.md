@@ -18,12 +18,12 @@ Installing, signing in, enabling and disabling are admin actions.
 installed but signed out → signed in but disabled → enabled.
 
 **2. Install, if missing.** Offer first, then (with an admin token)
-`integration(action=install, key=…)`: downloads the vendor's current
+`integration(action=install, platform=…)`: downloads the vendor's current
 release over the network path that reaches it; failures name the
 addresses that were tried — relay them, the user decides about the
 network.
 
-**3. Sign in.** `integration(action=login, key=…)` returns a
+**3. Sign in.** `integration(action=login, platform=…)` returns a
 `needs_user_action` result: a QR image (`scan_qr`) or a URL
 (`open_url`), an `ask_user` sentence to relay VERBATIM, and the
 `then` call to make afterwards. Relay the sentence and show the QR /
@@ -39,9 +39,9 @@ URL — only the person can finish a sign-in.
   admin; `integration(action=status)` shows whether it is still
   missing before login can start.
 
-Then poll `integration(action=login_status, key=…)` until
+Then poll `integration(action=login_status, platform=…)` until
 `succeeded`. When the browser that must finish the login is on another
-computer, the view says so and `integration(action=paste, key=…,
+computer, the view says so and `integration(action=paste, platform=…,
 address=…)` relays the address it ended on.
 
 **4. Enable.** Signing in with `enable_after` (the default) enables
@@ -86,9 +86,9 @@ come back in the result. `task_files` if the run also produced files.
 User: "把这份周报写成企业微信文档发我"
 
 1. `get_started` → wecom: not installed.
-2. Offer (above). User: "好". `integration(install, key=wecom)` →
+2. Offer (above). User: "好". `integration(install, platform=wecom)` →
    installed.
-3. `integration(login, key=wecom)` → relay the QR and the ask_user
+3. `integration(login, platform=wecom)` → relay the QR and the ask_user
    sentence. User scans. `integration(login_status)` → succeeded,
    enabled.
 4. `create_task(description="把这份周报整理成表格，写进一个新的企业

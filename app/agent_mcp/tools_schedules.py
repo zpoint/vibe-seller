@@ -285,6 +285,68 @@ async def _create_paused_or_delete(ctx: McpContext, schedule):
         ) from exc
 
 
+# The schedule fields create_schedule and update_schedule share, one
+# definition each so the two tools cannot describe a field
+# differently. On update an omitted field keeps its value.
+_SCHEDULE_FIELDS = {
+    'title': {
+        'type': 'string',
+        'description': 'Short label for the schedule.',
+    },
+    'schedule_type': {
+        'type': 'string',
+        'enum': ['minutes', 'hours', 'days', 'weekly', 'monthly'],
+        'description': 'The recurrence unit.',
+    },
+    'schedule_time': {
+        'type': 'string',
+        'description': (
+            "'HH:MM' (or 'HH:MM:SS') fire time in timezone — used by "
+            'days/weekly/monthly, ignored for minutes/hours. Create '
+            "defaults to '09:00'."
+        ),
+    },
+    'schedule_day': {
+        'type': ['integer', 'null'],
+        'description': (
+            'Weekly: the weekday (1=Mon..7=Sun); monthly: the day of '
+            'the month (1..31); null for minutes/hours/days. Create '
+            'refuses a weekly or monthly schedule without it.'
+        ),
+    },
+    'interval_value': {
+        'type': 'integer',
+        'minimum': 1,
+        'description': (
+            'Every N units (e.g. 2 with days = every 2 days). Create '
+            'defaults to 1.'
+        ),
+    },
+    'timezone': {
+        'type': ['string', 'null'],
+        'description': (
+            'IANA zone schedule_time is read in (e.g. Asia/Riyadh). '
+            "Create defaults to the server's default zone."
+        ),
+    },
+    'fanout_serial': {
+        'type': ['boolean', 'null'],
+        'description': (
+            "Fanout schedules only: run the batch's stores one at a "
+            'time instead of all at once.'
+        ),
+    },
+    'finalize_description': {
+        'type': ['string', 'null'],
+        'description': (
+            'Fanout schedules only: after every store of a batch '
+            'finishes, run one task with this prompt to combine their '
+            'results. On update, null removes that step.'
+        ),
+    },
+}
+
+
 @tool(
     'list_schedules',
     'List the schedules configured on this server: when each fires '
@@ -323,10 +385,7 @@ async def list_schedules(ctx: McpContext, args: dict) -> dict:
     'fire time.',
     schema(
         {
-            'title': {
-                'type': 'string',
-                'description': 'Short label for the schedule.',
-            },
+            'title': _SCHEDULE_FIELDS['title'],
             'description': {
                 'type': ['string', 'null'],
                 'description': (
@@ -334,40 +393,11 @@ async def list_schedules(ctx: McpContext, args: dict) -> dict:
                     'the task agent, as if to a colleague.'
                 ),
             },
-            'schedule_type': {
-                'type': 'string',
-                'enum': ['minutes', 'hours', 'days', 'weekly', 'monthly'],
-                'description': 'The recurrence unit.',
-            },
-            'schedule_time': {
-                'type': 'string',
-                'description': (
-                    "'HH:MM' (or 'HH:MM:SS') fire time — required for "
-                    'days/weekly/monthly, ignored for minutes/hours. '
-                    "Default '09:00'."
-                ),
-            },
-            'schedule_day': {
-                'type': ['integer', 'null'],
-                'description': (
-                    'REQUIRED for weekly (the weekday: 1=Mon..7=Sun) '
-                    'and monthly (the day of the month: 1..31) — '
-                    'without it the schedule is refused. Null for '
-                    'minutes/hours/days.'
-                ),
-            },
-            'interval_value': {
-                'type': 'integer',
-                'minimum': 1,
-                'description': 'Every N units (e.g. every 2 days).',
-            },
-            'timezone': {
-                'type': ['string', 'null'],
-                'description': (
-                    'IANA zone for schedule_time. Omit for the '
-                    "server's default."
-                ),
-            },
+            'schedule_type': _SCHEDULE_FIELDS['schedule_type'],
+            'schedule_time': _SCHEDULE_FIELDS['schedule_time'],
+            'schedule_day': _SCHEDULE_FIELDS['schedule_day'],
+            'interval_value': _SCHEDULE_FIELDS['interval_value'],
+            'timezone': _SCHEDULE_FIELDS['timezone'],
             'store_id': {
                 'type': ['string', 'null'],
                 'description': (
@@ -383,20 +413,8 @@ async def list_schedules(ctx: McpContext, args: dict) -> dict:
                     'per store).'
                 ),
             },
-            'fanout_serial': {
-                'type': ['boolean', 'null'],
-                'description': (
-                    "Fanout only: run the batch's stores one at a "
-                    'time instead of all at once.'
-                ),
-            },
-            'finalize_description': {
-                'type': ['string', 'null'],
-                'description': (
-                    'Fanout only: after every store of a batch '
-                    'finishes, run one reduce task with this prompt.'
-                ),
-            },
+            'fanout_serial': _SCHEDULE_FIELDS['fanout_serial'],
+            'finalize_description': _SCHEDULE_FIELDS['finalize_description'],
             'ai_profile_id': {
                 'type': ['string', 'null'],
                 'description': (
@@ -467,7 +485,8 @@ async def create_schedule(ctx: McpContext, args: dict) -> dict:
 @tool(
     'update_schedule',
     'Edit a schedule, switch plan review on/off, pause/resume it, or '
-    're-plan it — one call can do several: the edit applies first, '
+    're-plan it. Fields you omit keep their value. One call can do '
+    'several: the edit applies first, '
     'then replan, then pause/resume (a refusal from a later step '
     'leaves earlier steps applied). On an AUTO schedule, an edited '
     'prompt simply runs from the next fire. On a REVIEW schedule, '
@@ -482,7 +501,7 @@ async def create_schedule(ctx: McpContext, args: dict) -> dict:
                 'type': 'string',
                 'description': 'The schedule id.',
             },
-            'title': {'type': 'string'},
+            'title': _SCHEDULE_FIELDS['title'],
             'description': {
                 'type': ['string', 'null'],
                 'description': (
@@ -498,26 +517,17 @@ async def create_schedule(ctx: McpContext, args: dict) -> dict:
                     'false: switch to AUTO (fires run the prompt).'
                 ),
             },
-            'schedule_type': {
-                'type': 'string',
-                'enum': ['minutes', 'hours', 'days', 'weekly', 'monthly'],
-            },
-            'schedule_time': {'type': 'string'},
-            'schedule_day': {
-                'type': ['integer', 'null'],
-                'description': (
-                    'Weekly: 1=Mon..7=Sun; monthly: 1..31. A weekly or '
-                    'monthly schedule always keeps one.'
-                ),
-            },
-            'interval_value': {'type': 'integer', 'minimum': 1},
-            'timezone': {'type': ['string', 'null']},
+            'schedule_type': _SCHEDULE_FIELDS['schedule_type'],
+            'schedule_time': _SCHEDULE_FIELDS['schedule_time'],
+            'schedule_day': _SCHEDULE_FIELDS['schedule_day'],
+            'interval_value': _SCHEDULE_FIELDS['interval_value'],
+            'timezone': _SCHEDULE_FIELDS['timezone'],
             'ai_profile_id': {
                 'type': ['string', 'null'],
                 'description': 'Pin an AI profile; omit to keep.',
             },
-            'fanout_serial': {'type': ['boolean', 'null']},
-            'finalize_description': {'type': ['string', 'null']},
+            'fanout_serial': _SCHEDULE_FIELDS['fanout_serial'],
+            'finalize_description': _SCHEDULE_FIELDS['finalize_description'],
             'plan_version': {
                 'type': ['integer', 'null'],
                 'description': (

@@ -160,8 +160,23 @@ async def upload_file(ctx: McpContext, args: dict) -> dict:
                     "owner's default profile."
                 ),
             },
-            'platform': {'type': ['string', 'null']},
-            'country': {'type': ['string', 'null']},
+            'platform': {
+                'type': ['string', 'null'],
+                'description': (
+                    'The marketplace this task targets on its store, '
+                    'e.g. amazon or noon (optional — narrows a store '
+                    'that sells on several; the store lists its '
+                    'platforms).'
+                ),
+            },
+            'country': {
+                'type': ['string', 'null'],
+                'description': (
+                    'The marketplace country code this task targets, '
+                    'e.g. SA or AE (optional; the store lists its '
+                    'countries).'
+                ),
+            },
             'attachments': {
                 'type': 'array',
                 'description': (

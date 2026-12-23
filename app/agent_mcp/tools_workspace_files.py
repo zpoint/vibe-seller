@@ -138,7 +138,8 @@ def _validated_prefix(raw: object) -> str:
     '(the grouped view), store_profile (scaffold a store folder), '
     'knowledge_sync / knowledge_status / knowledge_meta (the '
     'knowledge git sync). Writes are committed to the workspace git '
-    'history, exactly like a UI write.',
+    'history, exactly like a UI write. To only look something up in '
+    'knowledge/ or stores/, read_knowledge is the read-only view.',
     schema(
         {
             'action': {
