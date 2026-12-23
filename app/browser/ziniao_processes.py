@@ -120,6 +120,15 @@ def install_dirs_of(
     return {os.path.dirname(_norm(path)).rstrip('/') + '/' for path in paths}
 
 
+def in_ziniao_dir(path: str | None) -> bool:
+    """A path inside a directory only Ziniao uses (its profiles too:
+    ``…/ziniaobrowser/userdata/chrome_<id>``)."""
+    parts = [p for p in _norm(path).split('/') if p] if path else []
+    return any(p in _DIRS for p in parts) and not any(
+        p in _NEVER_DIRS for p in parts
+    )
+
+
 def is_ziniao_process(
     name: str,
     exe: str | None,

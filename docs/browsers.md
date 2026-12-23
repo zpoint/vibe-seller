@@ -121,6 +121,7 @@ Chrome 店铺本身就是普通 Chrome，没有这些限制，只用一个浏览
 
 - **「此账号未开通 WebDriver 权限」**（紫鸟）：主账号到紫鸟开放平台给这个子账号开通 WebDriver 登录，见[紫鸟配置指南](ziniao.md#开通前提开发者模式与-webdriver-登录)。
 - **「检测到您在新终端登录」**（紫鸟）：和第一次登录一样处理，见[「检测到您在新终端登录」](ziniao.md#报错检测到您在新终端登录)。
+- **「This store's Ziniao window from an earlier run is still open」**（紫鸟，上次打开的店铺窗口还开着）：在紫鸟里关掉这个店铺的窗口（或完全退出紫鸟）。
 - **启动请求没有任何回应**（原话里是 `HTTP 000` / no answer）：重启 Vibe Seller，再重试任务。
 
 </details>

@@ -18,7 +18,6 @@ import aiohttp
 from app.browser.base import BrowserBackend, BrowserSessionInfo
 from app.browser.cdp_mux_proxy import CDPMuxProxy
 from app.browser.downloads import KEEP_SINCE_KEY, prepare_download_dir
-from app.browser.inject.errors import NeedsHumanLogin
 from app.browser.vendors import (
     CARDINALITY_MULTI,
     CLIENT_LAUNCH_MODE,
@@ -29,7 +28,17 @@ from app.browser.vendors import (
     VendorDocsLink,
 )
 from app.browser.win_app_locator import WinAppSpec
+from app.browser.ziniao_answers import (
+    leftover_window_failure,
+    needs_human_login,
+    with_request_id,
+)
 from app.browser.ziniao_processes import clear_singleton_locks
+from app.browser.ziniao_store_window import (
+    SURVIVED,
+    browser_id_of,
+    confirm_closed,
+)
 from app.browser.ziniao_utils import (
     is_wsl,
     try_connect_ziniao,
@@ -47,39 +56,6 @@ logger = logging.getLogger(__name__)
 #: phase; a launch that outlives the agent's call still finishes, and
 #: the agent's next run finds the browser up.
 ZINIAO_START_BROWSER_TIMEOUT_S = 100
-
-# Ziniao's answers that mean "this account's login asks for a check
-# automation cannot pass": login two-step verification (statusCode
-# -10003, 「当前登录的账号要求进行二步验证」, 二次验证 in other builds),
-# the new-device check (「新终端登录」) and device authentication
-# (statusCode -10013, 「需要设备认证」). Matched on these exact phrases,
-# never on 验证 alone: Ziniao reuses -10003 for other refusals (WebDriver
-# not enabled, wrong company name — see routers/ziniao_accounts.py),
-# some of which also say 验证.
-_HUMAN_LOGIN_PHRASES = ('二步验证', '二次验证', '新终端登录', '需要设备认证')
-_DEVICE_AUTH_STATUS = '-10013'
-
-
-def needs_human_login(result: dict | None) -> NeedsHumanLogin | None:
-    """The typed failure when Ziniao's login asks for a check.
-
-    None for every other answer (those stay this module's untyped
-    failures, which the start route types generically).
-    """
-    if not result:
-        return None
-    err = str(result.get('err') or '').strip()
-    status = str(result.get('statusCode'))
-    if status != _DEVICE_AUTH_STATUS and not any(
-        phrase in err for phrase in _HUMAN_LOGIN_PHRASES
-    ):
-        return None
-    return NeedsHumanLogin(
-        f'Ziniao account login asks for a verification step that '
-        f'automation cannot pass (statusCode {result.get("statusCode")}): '
-        f'{err}'
-    )
-
 
 # Ziniao's install descriptor, carried on the spec so the locator serves
 # it from the registry (win_app_locator's ZINIAO_SPEC attribute resolves
@@ -145,13 +121,11 @@ async def update_ziniao_core(socket_port: int, user_info: dict) -> None:
     async with _core_lock:
         if _core_updated:
             return
-        data = {
-            'action': 'updateCore',
-            'requestId': str(uuid.uuid4()),
-            **user_info,
-        }
+        data = {'action': 'updateCore', **user_info}
         for _ in range(6):
-            result, _h = await try_connect_ziniao(socket_port, data, timeout=15)
+            result, _h = await try_connect_ziniao(
+                socket_port, with_request_id(data), timeout=15
+            )
             if result is None:
                 await asyncio.sleep(2)
                 continue
@@ -173,6 +147,26 @@ class ZiniaoBackend(BrowserBackend):
         # env only, never the shared Ziniao client.
         self._stop_data: dict | None = None
         self._socket_port: int | None = None
+        # This store's Ziniao browserId: its window's profile directory
+        # is named after it, so stop() and a failed start can check
+        # that window is really closed (ziniao_store_window).
+        self._browser_id: str | None = None
+
+    async def _close_own_window(self) -> str | None:
+        """stopBrowser this store, then make sure its window is gone.
+
+        Ziniao's answer alone proves nothing (a wedged client answers
+        and leaves the window open), so the store's own processes are
+        checked and, past a bounded wait, closed — only this store's,
+        matched by its browserId's profile directory. Returns the
+        outcome (``ABSENT`` / ``EXITED`` / ``FORCE_CLOSED`` /
+        ``SURVIVED``), or None when the window cannot be checked (the
+        browserId is not known).
+        """
+        result, _h = await try_connect_ziniao(
+            self._socket_port, with_request_id(self._stop_data), timeout=10
+        )
+        return await confirm_closed(self._browser_id, result)
 
     async def start(self, browser_config: dict) -> BrowserSessionInfo:
         """Start this store, cleaning up its env if any launch stage fails.
@@ -221,7 +215,6 @@ class ZiniaoBackend(BrowserBackend):
             'action': 'startBrowser',
             'isWaitPluginUpdate': 0,
             'isHeadless': 0,
-            'requestId': str(uuid.uuid4()),
             'isWebDriverReadOnlyMode': 0,
             'cookieTypeLoad': 0,
             'cookieTypeSave': 0,
@@ -252,6 +245,7 @@ class ZiniaoBackend(BrowserBackend):
             stop_data['browserOauth'] = browser_oauth
         self._stop_data = stop_data
         self._socket_port = socket_port
+        self._browser_id = await asyncio.to_thread(browser_id_of, browser_oauth)
         MAX_ZINIAO_ATTEMPTS = 4
         cdp_port = None
         target_host = None
@@ -266,21 +260,32 @@ class ZiniaoBackend(BrowserBackend):
             # try_connect_ziniao handles mirrored (127.0.0.1) and NAT
             # (gateway IP) modes on WSL.
             result, host_used = await try_connect_ziniao(
-                socket_port, start_data, timeout=ZINIAO_START_BROWSER_TIMEOUT_S
+                socket_port,
+                with_request_id(start_data),
+                timeout=ZINIAO_START_BROWSER_TIMEOUT_S,
             )
             if not result or str(result.get('statusCode')) != '0':
-                # Chrome killed but control app alive (stale browser
-                # state): stopBrowser to clean up, then retry once.
+                # Typically this store's window is still open from an
+                # earlier run (Ziniao then answers -10000: it cannot take
+                # the old window over). Close it — stopBrowser, then this
+                # store's own processes if they outlive it — and retry
+                # once. A window that cannot be closed fails every retry
+                # the same way, so it ends the start with what to do.
                 logger.warning(
-                    'startBrowser failed (%s), attempting stopBrowser + retry',
+                    'startBrowser failed (%s), closing this store window '
+                    'and retrying',
                     json.dumps(result, ensure_ascii=False)
                     if result
                     else 'no response',
                 )
-                await try_connect_ziniao(socket_port, stop_data, timeout=10)
+                if await self._close_own_window() == SURVIVED:
+                    human = needs_human_login(result)
+                    if human is not None:
+                        raise human
+                    raise leftover_window_failure(result)
                 result, host_used = await try_connect_ziniao(
                     socket_port,
-                    start_data,
+                    with_request_id(start_data),
                     timeout=ZINIAO_START_BROWSER_TIMEOUT_S,
                 )
                 if not result or str(result.get('statusCode')) != '0':
@@ -358,7 +363,7 @@ class ZiniaoBackend(BrowserBackend):
             # Per-store recovery: close THIS env and let the loop retry
             # startBrowser. Deliberately no shared-client restart — that
             # would tear down every other store's live browser.
-            await try_connect_ziniao(socket_port, stop_data, timeout=10)
+            await self._close_own_window()
             # A common cause of stale launches: an earlier unclean shutdown
             # (crash / SIGKILL) left stale Chrome SingletonLock/Socket/Cookie
             # files in this store's user-data dir, so Chrome comes up without
@@ -402,10 +407,10 @@ class ZiniaoBackend(BrowserBackend):
             it cannot recover.
             """
             try:
-                await try_connect_ziniao(socket_port, stop_data, timeout=10)
+                await self._close_own_window()
                 result, host_used = await try_connect_ziniao(
                     socket_port,
-                    start_data,
+                    with_request_id(start_data),
                     timeout=ZINIAO_START_BROWSER_TIMEOUT_S,
                 )
                 if not result or str(result.get('statusCode')) != '0':
@@ -759,10 +764,7 @@ class ZiniaoBackend(BrowserBackend):
         # tabs until store deletion or a machine reboot.
         if self._stop_data and self._socket_port:
             try:
-                await try_connect_ziniao(
-                    self._socket_port, self._stop_data, timeout=10
-                )
-                logger.info('Ziniao env stopped (per-store stopBrowser sent)')
+                await self._close_own_window()
             except Exception as e:
                 logger.warning('Ziniao stopBrowser failed: %s', e)
             finally:
