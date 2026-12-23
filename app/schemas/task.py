@@ -56,6 +56,11 @@ class TaskCreate(BaseModel):
         return data
 
 
+def field_hint(name: str) -> str | None:
+    """Where the content an unknown field *name* carried belongs, if known."""
+    return _FIELD_HINTS.get(name)
+
+
 def unknown_task_field(unknown: list[str]) -> str:
     """The refusal an unknown ``POST /api/tasks`` field gets: name the
     field, and where the thing it probably carried belongs. The

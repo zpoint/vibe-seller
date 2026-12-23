@@ -74,6 +74,7 @@ ASYNC_SESSION_MODULES = [
     # Records each mailbox sync's outcome (sync_and_record).
     'app.scheduler.email_sync',
     'app.ai.claude_backend',
+    'app.ai.claude_backend_mcp',
     'app.ai.claude_backend_manager',
     # Whether a run may wait on a person reads the task row.
     'app.ai.question_policy',

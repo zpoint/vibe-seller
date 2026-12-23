@@ -159,16 +159,19 @@ def _route_mcp_call_api(client, monkeypatch) -> None:
         resp = await client.request(
             method, path, content=content, json=body, headers=headers
         )
+        if resp.is_error:
+            raise mcp_server.ApiError(resp.status_code, resp.json())
         return resp.json()
 
     monkeypatch.setattr('app.mcp_server.call_api', _call_api)
 
 
 async def _import_tool(arguments) -> dict:
-    """What the task agent's tool call comes back as (JSON string)."""
-    return json.loads(
-        await mcp_server.handle_tool_call('vibe_seller_import_skill', arguments)
+    """What the task agent's tool call comes back as (its JSON text)."""
+    got = await mcp_server.handle_tool_call(
+        'vibe_seller_import_skill', arguments
     )
+    return json.loads(got['content'][0]['text'])
 
 
 # ── Loopback source server (archive + fake GitHub API) ─────────

@@ -37,7 +37,7 @@ framing in one place — and keeps the wire format a plain
 
 The protocol details that DO matter are taken from the reference
 implementation rather than from memory: the supported protocol
-revisions (``app/agent_mcp/protocol.py``) mirror the SDK's
+revisions (``app/mcp_versions.py``) mirror the SDK's
 ``SUPPORTED_PROTOCOL_VERSIONS``, and the negotiation rule (answer with
 the version the client asked for when we speak it, else our newest)
 is the SDK's own rule.

@@ -35,11 +35,14 @@ import httpx
 
 from app import vision
 from app.config import BACKEND_PORT, LOCALHOST, VIBE_SELLER_DIR
+from app.mcp_tool_contract import unknown_args_refusal
+from app.mcp_tool_gates import TaskContext, hidden_reason, hidden_refusal
 from app.mcp_tool_schemas import TOOLS
+from app.mcp_versions import negotiate_version
 from app.notifiers.base import PLATFORMS
-from app.schemas.task import unknown_task_field
 from app.skill_pack import pack_skill_dir
 from app.text_utils import sanitize_json
+from app.version import get_version
 
 # Returned with every sub-task a parent creates. The parent completes by
 # itself with its sub-tasks' results once its turn ends; a parent that
@@ -58,6 +61,29 @@ SUBTASK_NEXT = (
 # ``tools/list`` (the agent never sees the rest) and to dispatch (a
 # call for a hidden tool is refused here, not merely undiscovered).
 _ALLOWED_TOOLS: set[str] | None = None
+# The task's launch facts (``--task-context``, app/mcp_tool_gates.py):
+# tools that can only fail in this task are not offered, and a call to
+# one is refused with the reason. None = no facts given, nothing hidden.
+_TASK_CONTEXT: TaskContext | None = None
+_BY_NAME = {t['name']: t for t in TOOLS}
+
+# The server overview a client shows the model at connect time (MCP
+# ``InitializeResult.instructions``). What the tools are for as a set;
+# each tool's own description carries its contract.
+INSTRUCTIONS = (
+    "Vibe Seller's own tools for the task you are running: record its "
+    'result (or why it failed), delegate store work to sub-tasks, keep '
+    'the shared notes under stores/ and knowledge/ current, and the '
+    'store, advertising, report, email, chat-bot, skill and image tools '
+    "this task's setup provides. The workspace file tools write through "
+    'the workspace links that the built-in Write tool cannot follow, so '
+    'stores/ and knowledge/ are changed with them.'
+)
+# The workspace assistant's session (``--tools`` = the skill tools).
+SKILL_INSTRUCTIONS = (
+    "Vibe Seller's skill tools: list this workspace's skills, save a "
+    'skill written as text, or install a skill directory or URL as it is.'
+)
 
 
 # Tools that require a configured capability and are hidden from the
@@ -79,7 +105,24 @@ def _visible_tools() -> list:
         ]
     if _ALLOWED_TOOLS is not None:
         tools = [t for t in tools if t.get('name') in _ALLOWED_TOOLS]
+    if _TASK_CONTEXT is not None:
+        tools = [
+            t for t in tools if hidden_reason(t['name'], _TASK_CONTEXT) is None
+        ]
     return tools
+
+
+class ApiError(Exception):
+    """The API answered a tool's request with an error status.
+
+    Carries the response body, which is what the agent reads: the
+    route's ``detail`` already says what was wrong and how to fix it.
+    """
+
+    def __init__(self, status: int, body):
+        super().__init__(f'HTTP {status}')
+        self.status = status
+        self.body = body
 
 
 # MCP server runs as a standalone process, communicating via stdin/stdout JSON-RPC.
@@ -163,7 +206,16 @@ async def call_api(
             resp = await client.delete(url, headers=headers, cookies=cookies)
         else:
             raise ValueError(f'Unknown method: {method}')
-        return resp.json()
+        try:
+            body = resp.json()
+        except ValueError:
+            raise ApiError(
+                resp.status_code,
+                {'error': f'HTTP {resp.status_code}: {resp.text[:500]}'},
+            )
+        if resp.is_error:
+            raise ApiError(resp.status_code, body)
+        return body
 
 
 def _authored_in_this_task(path: str) -> bool:
@@ -234,329 +286,353 @@ async def _import_skill(arguments: dict) -> dict:
     )
 
 
-async def handle_tool_call(name: str, arguments: dict) -> str:
-    """Execute a tool and return the result as a string."""
+def _text_result(payload, *, is_error: bool = False) -> dict:
+    """An MCP ``CallToolResult`` carrying *payload* as JSON text.
+
+    ``isError`` marks a tool execution failure (MCP 2025-11-25, tools §
+    Error Handling): the call reached the tool and did not do its job,
+    and the text says why, so the model corrects the call.
+    """
+    result: dict = {
+        'content': [
+            {
+                'type': 'text',
+                'text': json.dumps(payload, ensure_ascii=False, indent=2),
+            }
+        ]
+    }
+    if is_error:
+        result['isError'] = True
+    return result
+
+
+def _error(message: str) -> dict:
+    return _text_result({'error': message}, is_error=True)
+
+
+async def handle_tool_call(name: str, arguments: dict) -> dict:
+    """Execute a tool; return the MCP ``CallToolResult`` for the call."""
+    tool = _BY_NAME.get(name)
+    if tool is None:
+        return _error(f'Unknown tool: {name}')
     if _ALLOWED_TOOLS is not None and name not in _ALLOWED_TOOLS:
         # The session was started with a tool allowlist (the workspace
         # assistant gets the skill tools only). Refuse on dispatch too,
         # not just in tools/list — defense in depth, and the message
         # says so instead of pretending the tool does not exist.
-        return json.dumps({
-            'error': f'tool {name!r} is not available in this session'
-        })
+        return _error(f'tool {name!r} is not available in this session')
+    reason = hidden_reason(name, _TASK_CONTEXT) if _TASK_CONTEXT else None
+    if reason:
+        return _error(hidden_refusal(name, reason))
+    arguments = arguments if isinstance(arguments, dict) else {}
+    refusal = unknown_args_refusal(tool, arguments)
+    if refusal:
+        return _error(refusal)
     try:
-        if name == 'vibe_seller_list_stores':
-            result = await call_api('GET', '/api/stores')
-        elif name == 'vibe_seller_ads_call':
-            result = await call_api(
-                'POST',
-                '/api/ads/call',
-                {
-                    'path': arguments['path'],
-                    'method': arguments.get('method', 'GET'),
-                    'params': arguments.get('params'),
-                    'body': arguments.get('body'),
-                    'store': arguments.get('store'),
-                    'marketplace': arguments.get('marketplace'),
-                    'task_id': _config['task_id'],
-                },
-            )
-        elif name == 'vibe_seller_list_tasks':
-            params = []
-            if arguments.get('store_id'):
-                params.append(f'store_id={arguments["store_id"]}')
-            if arguments.get('parent_task_id'):
-                params.append(f'parent_task_id={arguments["parent_task_id"]}')
-            qs = '&'.join(params)
-            path = f'/api/tasks?{qs}' if qs else '/api/tasks'
-            result = await call_api('GET', path)
-        elif name == 'vibe_seller_create_task':
-            # The tool's own fields, read from the schema it publishes
-            # (never a second hand-written list to drift from it). An
-            # argument outside them used to be dropped here and the
-            # task ran on its title alone (observed: an orchestrator
-            # sent the child's whole brief under 'prompt'); refused
-            # and named, one round fixes it.
-            allowed = next(
-                tool['inputSchema']['properties']
-                for tool in TOOLS
-                if tool['name'] == 'vibe_seller_create_task'
-            )
-            unknown = [k for k in arguments if k not in allowed]
-            if unknown:
-                return json.dumps({'error': unknown_task_field(unknown)})
-            result = await call_api(
-                'POST',
-                '/api/tasks',
-                {
-                    'title': arguments['title'],
-                    'store_id': arguments.get('store_id'),
-                    'parent_task_id': arguments.get('parent_task_id'),
-                    'description': arguments.get('description'),
-                },
-            )
-            if arguments.get('parent_task_id') and 'id' in result:
-                result = {**result, 'next': SUBTASK_NEXT}
-        elif name == 'vibe_seller_draft_schedule':
-            result = await call_api(
-                'POST',
-                f'/api/tasks/{_config["task_id"]}/schedule-draft',
-                arguments,
-            )
-        elif name == 'vibe_seller_email_info':
-            # The task's own mailboxes, scoped on the server; store_id
-            # only narrows a no-store task (app/routers/task_mailboxes.py).
-            store = arguments.get('store_id')
-            result = await call_api(
-                'GET',
-                f'/api/tasks/{_config["task_id"]}/mailboxes'
-                + (f'?{urlencode({"store_id": store})}' if store else ''),
-            )
-        elif name == 'vibe_seller_get_new_emails':
-            qs = ''
-            if arguments.get('lookback_hours') is not None:
-                qs = f'?lookback_hours={int(arguments["lookback_hours"])}'
-            result = await call_api(
-                'GET',
-                f'/api/tasks/{_config["task_id"]}/new-emails{qs}',
-            )
-        elif name == 'vibe_seller_send_email':
-            send_body: dict[str, str] = {
-                'account_email': arguments['account_email'],
-                'to': arguments['to'],
-                'subject': arguments['subject'],
-                'body': arguments['body'],
-            }
-            if arguments.get('body_html'):
-                send_body['body_html'] = arguments['body_html']
-            result = await call_api(
-                'POST',
-                f'/api/tasks/{_config["task_id"]}/mailboxes/send',
-                send_body,
-            )
-        elif name == 'vibe_seller_sync_email_now':
-            result = await call_api(
-                'POST',
-                f'/api/tasks/{_config["task_id"]}/mailboxes/sync',
-                {'account_email': arguments['account_email']},
-            )
-        elif name == 'vibe_seller_write_workspace_file':
-            # The task id lets the server apply the agent rules: a
-            # catalog run's tier (app/knowledge_contract.py), the
-            # correction-file names (app/workspace/corrections.py) and
-            # the system-file rule (app/workspace/agent_files.py).
-            tid = _config['task_id']
-            result = await call_api(
-                'PUT',
-                f'/api/workspace/file?path={quote(arguments["path"], safe="/")}'
-                + (f'&task_id={tid}' if tid else ''),
-                {'content': arguments['content']},
-            )
-        elif name == 'vibe_seller_append_workspace_file':
-            tid = _config['task_id']
-            result = await call_api(
-                'POST',
-                '/api/workspace/file/append'
-                f'?path={quote(arguments["path"], safe="/")}'
-                + (f'&task_id={tid}' if tid else ''),
-                {'content': arguments['content']},
-            )
-        elif name == 'vibe_seller_edit_workspace_file':
-            tid = _config['task_id']
-            result = await call_api(
-                'POST',
-                '/api/workspace/file/edit'
-                f'?path={quote(arguments["path"], safe="/")}'
-                + (f'&task_id={tid}' if tid else ''),
-                {
-                    'old_string': arguments['old_string'],
-                    'new_string': arguments['new_string'],
-                    'replace_all': bool(arguments.get('replace_all')),
-                },
-            )
-        elif name == 'vibe_seller_delete_workspace_file':
-            tid = _config['task_id']
-            result = await call_api(
-                'DELETE',
-                f'/api/workspace/file?path={quote(arguments["path"], safe="/")}'
-                + (f'&task_id={tid}' if tid else ''),
-            )
-        elif name == 'vibe_seller_edit_skill':
-            tid = _config['task_id']
-            result = await call_api(
-                'POST',
-                f'/api/workspace/skills/{quote(arguments["slug"], safe="")}'
-                '/edit' + (f'?task_id={tid}' if tid else ''),
-                {
-                    'path': arguments['path'],
-                    'old_text': arguments['old_text'],
-                    'new_text': arguments['new_text'],
-                },
-            )
-        elif name == 'vibe_seller_delete_workspace_lines':
-            tid = _config['task_id']
-            result = await call_api(
-                'POST',
-                f'/api/workspace/file/delete-lines?path={quote(arguments["path"], safe="/")}'
-                + (f'&task_id={tid}' if tid else ''),
-                {
-                    'line_count': arguments.get('line_count'),
-                    'ranges': arguments.get('ranges') or [],
-                },
-            )
-        elif name == 'vibe_seller_set_task_error':
-            # Annotate-only. Saves error + category, does NOT
-            # transition task status — status is managed by
-            # auto_run_task cleanup after the agent session
-            # ends. See app/routers/tasks.py:set_task_error.
-            result = await call_api(
-                'POST',
-                f'/api/tasks/{_config["task_id"]}/error',
-                {'error': arguments['error']},
-            )
-        elif name == 'vibe_seller_declare_ad_task':
-            result = await call_api(
-                'POST',
-                f'/api/tasks/{_config["task_id"]}/ad-declaration',
-                {
-                    'kind': arguments.get('kind'),
-                    'scope': arguments.get('scope') or {},
-                },
-            )
-        elif name == 'vibe_seller_sync_ad_tables':
-            # No arguments: the task id comes from --task-id, and the
-            # route resolves the store. The summary (counts, problems)
-            # is the result the agent reads.
-            result = await call_api(
-                'POST',
-                f'/api/tasks/{_config["task_id"]}/ad-tables/sync',
-                {},
-            )
-        elif name == 'vibe_seller_declare_report_run':
-            result = await call_api(
-                'POST',
-                f'/api/tasks/{_config["task_id"]}/report-declaration',
-                {'month': arguments.get('month')},
-            )
-        elif name == 'vibe_seller_get_schedule_state':
-            key = quote(arguments['key'], safe='')
-            result = await call_api(
-                'GET',
-                f'/api/tasks/{_config["task_id"]}/schedule-state/{key}',
-            )
-        elif name == 'vibe_seller_set_schedule_state':
-            key = quote(arguments['key'], safe='')
-            result = await call_api(
-                'PUT',
-                f'/api/tasks/{_config["task_id"]}/schedule-state/{key}',
-                {'value': arguments.get('value')},
-            )
-        elif name == 'vibe_seller_register_finalize':
-            result = await call_api(
-                'POST',
-                f'/api/tasks/{_config["task_id"]}/register-finalize',
-                {'description': arguments['description']},
-            )
-        elif name == 'vibe_seller_list_chat_bots':
-            # API returns masked URLs and no secrets; keep it that way
-            # and add the platform's size limit, which the agent needs
-            # to know before it writes a long report.
-            bots = await call_api('GET', '/api/chat-bots')
-            result = [
-                {
-                    'id': b['id'],
-                    'name': b['name'],
-                    'platform': b.get('platform', 'wecom'),
-                    'can_send_file': b.get('can_send_file', False),
-                    'max_message': _platform_limit(b.get('platform')),
-                }
-                for b in (bots if isinstance(bots, list) else [])
-            ]
-        elif name == 'vibe_seller_send_chat_message':
-            send_body = {
-                'content': arguments['content'],
-                'msgtype': arguments.get('msgtype', 'text'),
-            }
-            result = await call_api(
-                'POST',
-                f'/api/chat-bots/{arguments["bot_id"]}/send',
-                send_body,
-            )
-        elif name == 'vibe_seller_send_chat_file':
-            result = await call_api(
-                'POST',
-                f'/api/chat-bots/{arguments["bot_id"]}/send-file',
-                {'path': arguments['path']},
-            )
-        elif name == 'vibe_seller_set_task_result':
-            # Save-result-only. Does NOT transition task status —
-            # status is managed by auto_run_task cleanup after the
-            # agent session ends. See app/routers/tasks.py:set_task_result.
-            result = await call_api(
-                'POST',
-                f'/api/tasks/{_config["task_id"]}/result',
-                {
-                    # Pass both through as the agent sent them: exactly
-                    # one must be non-null, and the ROUTE enforces that.
-                    # An absent key is None, not a KeyError, so the
-                    # agent gets the readable 422 instead of a crash in
-                    # this process.
-                    'result': arguments.get('result'),
-                    'result_file': arguments.get('result_file'),
-                    'incomplete': arguments.get('incomplete') or [],
-                    'files': arguments.get('files') or [],
-                },
-            )
-        elif name == 'vibe_seller_generate_image':
-            # Blocks server-side awaiting the user's confirm/edit, then
-            # generates. NO timeout — like AskUserQuestion, it waits for
-            # the user however long they take.
-            result = await call_api(
-                'POST',
-                f'/api/tasks/{_config["task_id"]}/image/generate',
-                {
-                    'prompt': arguments['prompt'],
-                    'model': arguments.get('model'),
-                    'reference_images': arguments.get('reference_images', []),
-                    'output_name': arguments.get('output_name'),
-                    'kind': arguments.get('kind'),
-                },
-                timeout=None,
-            )
-        elif name == 'vibe_seller_list_skills':
-            # task_id scopes the list (ads routing); a session without
-            # one (the workspace assistant) gets the full list.
-            task = _config['task_id']
-            path = (
-                f'/api/workspace/skills?task_id={quote(task, safe="")}'
-                if task
-                else '/api/workspace/skills'
-            )
-            result = await call_api('GET', path)
-        elif name == 'vibe_seller_save_skill':
-            # Upsert a user-space skill in the SHARED workspace. The
-            # backend hard-rejects built-in (maintainer-synced) slugs.
-            slug = quote(arguments['slug'], safe='')
-            save_body: dict = {'skill_md': arguments['skill_md']}
-            if arguments.get('files'):
-                save_body['files'] = arguments['files']
-            result = await call_api(
-                'PUT',
-                f'/api/workspace/skills/{slug}',
-                save_body,
-            )
-        elif name == 'vibe_seller_import_skill':
-            result = await _import_skill(arguments)
-        else:
-            return json.dumps({'error': f'Unknown tool: {name}'})
-
-        return json.dumps(result, ensure_ascii=False, indent=2)
+        return _text_result(await _dispatch(name, arguments))
+    except ApiError as e:
+        return _text_result(e.body, is_error=True)
     except KeyError as e:
         # ``arguments['path']`` on a call without it: say what is missing
         # (a bare ``"'path'"`` named nothing the model could act on).
-        return json.dumps({'error': f'missing required argument {e}'})
+        return _error(f'missing required argument {e}')
     except Exception as e:
-        return json.dumps({'error': str(e)})
+        return _error(str(e) or type(e).__name__)
+
+
+async def _dispatch(name: str, arguments: dict):
+    """Run tool *name* (already admitted) and return its result."""
+    if name == 'vibe_seller_list_stores':
+        result = await call_api('GET', '/api/stores')
+    elif name == 'vibe_seller_ads_call':
+        result = await call_api(
+            'POST',
+            '/api/ads/call',
+            {
+                'path': arguments['path'],
+                'method': arguments.get('method', 'GET'),
+                'params': arguments.get('params'),
+                'body': arguments.get('body'),
+                'store': arguments.get('store'),
+                'marketplace': arguments.get('marketplace'),
+                'task_id': _config['task_id'],
+            },
+        )
+    elif name == 'vibe_seller_list_tasks':
+        params = []
+        if arguments.get('store_id'):
+            params.append(f'store_id={arguments["store_id"]}')
+        if arguments.get('parent_task_id'):
+            params.append(f'parent_task_id={arguments["parent_task_id"]}')
+        qs = '&'.join(params)
+        path = f'/api/tasks?{qs}' if qs else '/api/tasks'
+        result = await call_api('GET', path)
+    elif name == 'vibe_seller_create_task':
+        result = await call_api(
+            'POST',
+            '/api/tasks',
+            {
+                'title': arguments['title'],
+                'store_id': arguments.get('store_id'),
+                'parent_task_id': arguments.get('parent_task_id'),
+                'description': arguments.get('description'),
+            },
+        )
+        if arguments.get('parent_task_id') and 'id' in result:
+            result = {**result, 'next': SUBTASK_NEXT}
+    elif name == 'vibe_seller_draft_schedule':
+        result = await call_api(
+            'POST',
+            f'/api/tasks/{_config["task_id"]}/schedule-draft',
+            arguments,
+        )
+    elif name == 'vibe_seller_email_info':
+        # The task's own mailboxes, scoped on the server; store_id
+        # only narrows a no-store task (app/routers/task_mailboxes.py).
+        store = arguments.get('store_id')
+        result = await call_api(
+            'GET',
+            f'/api/tasks/{_config["task_id"]}/mailboxes'
+            + (f'?{urlencode({"store_id": store})}' if store else ''),
+        )
+    elif name == 'vibe_seller_get_new_emails':
+        qs = ''
+        if arguments.get('lookback_hours') is not None:
+            qs = f'?lookback_hours={int(arguments["lookback_hours"])}'
+        result = await call_api(
+            'GET',
+            f'/api/tasks/{_config["task_id"]}/new-emails{qs}',
+        )
+    elif name == 'vibe_seller_send_email':
+        send_body: dict[str, str] = {
+            'account_email': arguments['account_email'],
+            'to': arguments['to'],
+            'subject': arguments['subject'],
+            'body': arguments['body'],
+        }
+        if arguments.get('body_html'):
+            send_body['body_html'] = arguments['body_html']
+        result = await call_api(
+            'POST',
+            f'/api/tasks/{_config["task_id"]}/mailboxes/send',
+            send_body,
+        )
+    elif name == 'vibe_seller_sync_email_now':
+        result = await call_api(
+            'POST',
+            f'/api/tasks/{_config["task_id"]}/mailboxes/sync',
+            {'account_email': arguments['account_email']},
+        )
+    elif name == 'vibe_seller_write_workspace_file':
+        # The task id lets the server apply the agent rules: a
+        # catalog run's tier (app/knowledge_contract.py), the
+        # correction-file names (app/workspace/corrections.py) and
+        # the system-file rule (app/workspace/agent_files.py).
+        tid = _config['task_id']
+        result = await call_api(
+            'PUT',
+            f'/api/workspace/file?path={quote(arguments["path"], safe="/")}'
+            + (f'&task_id={tid}' if tid else ''),
+            {'content': arguments['content']},
+        )
+    elif name == 'vibe_seller_append_workspace_file':
+        tid = _config['task_id']
+        result = await call_api(
+            'POST',
+            '/api/workspace/file/append'
+            f'?path={quote(arguments["path"], safe="/")}'
+            + (f'&task_id={tid}' if tid else ''),
+            {'content': arguments['content']},
+        )
+    elif name == 'vibe_seller_edit_workspace_file':
+        tid = _config['task_id']
+        result = await call_api(
+            'POST',
+            '/api/workspace/file/edit'
+            f'?path={quote(arguments["path"], safe="/")}'
+            + (f'&task_id={tid}' if tid else ''),
+            {
+                'old_string': arguments['old_string'],
+                'new_string': arguments['new_string'],
+                'replace_all': bool(arguments.get('replace_all')),
+            },
+        )
+    elif name == 'vibe_seller_delete_workspace_file':
+        tid = _config['task_id']
+        result = await call_api(
+            'DELETE',
+            f'/api/workspace/file?path={quote(arguments["path"], safe="/")}'
+            + (f'&task_id={tid}' if tid else ''),
+        )
+    elif name == 'vibe_seller_edit_skill':
+        tid = _config['task_id']
+        result = await call_api(
+            'POST',
+            f'/api/workspace/skills/{quote(arguments["slug"], safe="")}'
+            '/edit' + (f'?task_id={tid}' if tid else ''),
+            {
+                'path': arguments['path'],
+                'old_text': arguments['old_text'],
+                'new_text': arguments['new_text'],
+            },
+        )
+    elif name == 'vibe_seller_delete_workspace_lines':
+        tid = _config['task_id']
+        result = await call_api(
+            'POST',
+            f'/api/workspace/file/delete-lines?path={quote(arguments["path"], safe="/")}'
+            + (f'&task_id={tid}' if tid else ''),
+            {
+                'line_count': arguments.get('line_count'),
+                'ranges': arguments.get('ranges') or [],
+            },
+        )
+    elif name == 'vibe_seller_set_task_error':
+        # Annotate-only. Saves error + category, does NOT
+        # transition task status — status is managed by
+        # auto_run_task cleanup after the agent session
+        # ends. See app/routers/tasks.py:set_task_error.
+        result = await call_api(
+            'POST',
+            f'/api/tasks/{_config["task_id"]}/error',
+            {'error': arguments['error']},
+        )
+    elif name == 'vibe_seller_declare_ad_task':
+        result = await call_api(
+            'POST',
+            f'/api/tasks/{_config["task_id"]}/ad-declaration',
+            {
+                'kind': arguments.get('kind'),
+                'scope': arguments.get('scope') or {},
+            },
+        )
+    elif name == 'vibe_seller_sync_ad_tables':
+        # No arguments: the task id comes from --task-id, and the
+        # route resolves the store. The summary (counts, problems)
+        # is the result the agent reads.
+        result = await call_api(
+            'POST',
+            f'/api/tasks/{_config["task_id"]}/ad-tables/sync',
+            {},
+        )
+    elif name == 'vibe_seller_declare_report_run':
+        result = await call_api(
+            'POST',
+            f'/api/tasks/{_config["task_id"]}/report-declaration',
+            {'month': arguments.get('month')},
+        )
+    elif name == 'vibe_seller_get_schedule_state':
+        key = quote(arguments['key'], safe='')
+        result = await call_api(
+            'GET',
+            f'/api/tasks/{_config["task_id"]}/schedule-state/{key}',
+        )
+    elif name == 'vibe_seller_set_schedule_state':
+        key = quote(arguments['key'], safe='')
+        result = await call_api(
+            'PUT',
+            f'/api/tasks/{_config["task_id"]}/schedule-state/{key}',
+            {'value': arguments.get('value')},
+        )
+    elif name == 'vibe_seller_register_finalize':
+        result = await call_api(
+            'POST',
+            f'/api/tasks/{_config["task_id"]}/register-finalize',
+            {'description': arguments['description']},
+        )
+    elif name == 'vibe_seller_list_chat_bots':
+        # API returns masked URLs and no secrets; keep it that way
+        # and add the platform's size limit, which the agent needs
+        # to know before it writes a long report.
+        bots = await call_api('GET', '/api/chat-bots')
+        result = [
+            {
+                'id': b['id'],
+                'name': b['name'],
+                'platform': b.get('platform', 'wecom'),
+                'can_send_file': b.get('can_send_file', False),
+                'max_message': _platform_limit(b.get('platform')),
+            }
+            for b in (bots if isinstance(bots, list) else [])
+        ]
+    elif name == 'vibe_seller_send_chat_message':
+        send_body = {
+            'content': arguments['content'],
+            'msgtype': arguments.get('msgtype', 'text'),
+        }
+        result = await call_api(
+            'POST',
+            f'/api/chat-bots/{arguments["bot_id"]}/send',
+            send_body,
+        )
+    elif name == 'vibe_seller_send_chat_file':
+        result = await call_api(
+            'POST',
+            f'/api/chat-bots/{arguments["bot_id"]}/send-file',
+            {'path': arguments['path']},
+        )
+    elif name == 'vibe_seller_set_task_result':
+        # Save-result-only. Does NOT transition task status —
+        # status is managed by auto_run_task cleanup after the
+        # agent session ends. See app/routers/tasks.py:set_task_result.
+        result = await call_api(
+            'POST',
+            f'/api/tasks/{_config["task_id"]}/result',
+            {
+                # Pass both through as the agent sent them: exactly
+                # one must be non-null, and the ROUTE enforces that.
+                # An absent key is None, not a KeyError, so the
+                # agent gets the readable 422 instead of a crash in
+                # this process.
+                'result': arguments.get('result'),
+                'result_file': arguments.get('result_file'),
+                'incomplete': arguments.get('incomplete') or [],
+                'files': arguments.get('files') or [],
+            },
+        )
+    elif name == 'vibe_seller_generate_image':
+        # Blocks server-side awaiting the user's confirm/edit, then
+        # generates. NO timeout — like AskUserQuestion, it waits for
+        # the user however long they take.
+        result = await call_api(
+            'POST',
+            f'/api/tasks/{_config["task_id"]}/image/generate',
+            {
+                'prompt': arguments['prompt'],
+                'model': arguments.get('model'),
+                'reference_images': arguments.get('reference_images', []),
+                'output_name': arguments.get('output_name'),
+                'kind': arguments.get('kind'),
+            },
+            timeout=None,
+        )
+    elif name == 'vibe_seller_list_skills':
+        # task_id scopes the list (ads routing); a session without
+        # one (the workspace assistant) gets the full list.
+        task = _config['task_id']
+        path = (
+            f'/api/workspace/skills?task_id={quote(task, safe="")}'
+            if task
+            else '/api/workspace/skills'
+        )
+        result = await call_api('GET', path)
+    elif name == 'vibe_seller_save_skill':
+        # Upsert a user-space skill in the SHARED workspace. The
+        # backend hard-rejects built-in (maintainer-synced) slugs.
+        slug = quote(arguments['slug'], safe='')
+        save_body: dict = {'skill_md': arguments['skill_md']}
+        if arguments.get('files'):
+            save_body['files'] = arguments['files']
+        result = await call_api(
+            'PUT',
+            f'/api/workspace/skills/{slug}',
+            save_body,
+        )
+    elif name == 'vibe_seller_import_skill':
+        result = await _import_skill(arguments)
+    else:
+        raise ValueError(f'Unknown tool: {name}')
+    return result
 
 
 def _configure(args: list[str]) -> None:
@@ -567,7 +643,7 @@ def _configure(args: list[str]) -> None:
     a restricted one — are unit-testable without running the stdio
     loop.
     """
-    global _ALLOWED_TOOLS
+    global _ALLOWED_TOOLS, _TASK_CONTEXT
     for i, arg in enumerate(args):
         if arg == '--token' and i + 1 < len(args):
             _config['auth_token'] = args[i + 1]
@@ -586,6 +662,14 @@ def _configure(args: list[str]) -> None:
                 )
                 sys.exit(1)
             _ALLOWED_TOOLS = names
+        elif arg == '--task-context' and i + 1 < len(args):
+            try:
+                _TASK_CONTEXT = TaskContext.from_arg(args[i + 1])
+            except ValueError as e:
+                # A garbled context would hide the wrong tools; the
+                # launcher writes it, so a bad one is a launch bug.
+                sys.stderr.write(f'ERROR: {e}\n')
+                sys.exit(1)
 
     if not _config['task_id'] and _ALLOWED_TOOLS is None:
         # Task-id keyed: the default full tool set. A restricted
@@ -593,6 +677,41 @@ def _configure(args: list[str]) -> None:
         # without task context, exactly like the external MCP's.
         sys.stderr.write('ERROR: --task-id is required\n')
         sys.exit(1)
+
+
+async def handle_request(request: dict) -> dict | None:
+    """Answer one JSON-RPC message; None for a notification."""
+    if not isinstance(request, dict) or 'id' not in request:
+        return None  # notifications/initialized, cancelled, …
+    method = request.get('method', '')
+    req_id = request.get('id')
+    params = request.get('params') or {}
+    if method == 'initialize':
+        result = {
+            'protocolVersion': negotiate_version(params.get('protocolVersion')),
+            'capabilities': {'tools': {'listChanged': False}},
+            'serverInfo': {'name': 'vibe-seller', 'version': get_version()},
+            'instructions': (
+                SKILL_INSTRUCTIONS
+                if _ALLOWED_TOOLS is not None
+                else INSTRUCTIONS
+            ),
+        }
+    elif method == 'ping':
+        result = {}
+    elif method == 'tools/list':
+        result = {'tools': _visible_tools()}
+    elif method == 'tools/call':
+        result = await handle_tool_call(
+            params.get('name', ''), params.get('arguments') or {}
+        )
+    else:
+        return {
+            'jsonrpc': '2.0',
+            'id': req_id,
+            'error': {'code': -32601, 'message': f'Method not found: {method}'},
+        }
+    return {'jsonrpc': '2.0', 'id': req_id, 'result': result}
 
 
 def main():
@@ -616,59 +735,14 @@ def main():
             line = sys.stdin.readline()
             if not line:
                 break
-
             try:
                 request = json.loads(line.strip())
             except json.JSONDecodeError:
                 continue
-
-            method = request.get('method', '')
-            req_id = request.get('id')
-
-            if method == 'initialize':
-                response = {
-                    'jsonrpc': '2.0',
-                    'id': req_id,
-                    'result': {
-                        'protocolVersion': '2024-11-05',
-                        'capabilities': {'tools': {}},
-                        'serverInfo': {
-                            'name': 'vibe-seller',
-                            'version': '0.1.0',
-                        },
-                    },
-                }
-            elif method == 'tools/list':
-                response = {
-                    'jsonrpc': '2.0',
-                    'id': req_id,
-                    'result': {'tools': _visible_tools()},
-                }
-            elif method == 'tools/call':
-                tool_name = request.get('params', {}).get('name', '')
-                arguments = request.get('params', {}).get('arguments', {})
-                result_text = await handle_tool_call(tool_name, arguments)
-                response = {
-                    'jsonrpc': '2.0',
-                    'id': req_id,
-                    'result': {
-                        'content': [{'type': 'text', 'text': result_text}],
-                    },
-                }
-            elif method == 'notifications/initialized':
-                continue  # No response needed
-            else:
-                response = {
-                    'jsonrpc': '2.0',
-                    'id': req_id,
-                    'error': {
-                        'code': -32601,
-                        'message': f'Method not found: {method}',
-                    },
-                }
-
-            sys.stdout.write(json.dumps(response) + '\n')
-            sys.stdout.flush()
+            response = await handle_request(request)
+            if response is not None:
+                sys.stdout.write(json.dumps(response) + '\n')
+                sys.stdout.flush()
 
     asyncio.run(run())
 

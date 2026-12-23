@@ -234,7 +234,7 @@ class TestMcpDispatch:
             mock_api.assert_awaited_once_with(
                 'GET', '/api/workspace/skills?task_id=t-1'
             )
-            assert json.loads(result)[0]['slug'] == 'x'
+            assert json.loads(result['content'][0]['text'])[0]['slug'] == 'x'
 
     async def test_save_skill_dispatch(self):
         with patch(
@@ -255,7 +255,9 @@ class TestMcpDispatch:
                 '/api/workspace/skills/revenue-report',
                 {'skill_md': SKILL_MD, 'files': {'references/n.md': '# n'}},
             )
-            assert json.loads(result)['action'] == 'created'
+            assert (
+                json.loads(result['content'][0]['text'])['action'] == 'created'
+            )
 
     async def test_save_skill_dispatch_no_files(self):
         with patch(

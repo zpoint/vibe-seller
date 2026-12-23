@@ -64,13 +64,16 @@ def tool(admin_client, monkeypatch):
 
     async def _call_api(method, path, body=None, timeout=60):
         resp = await admin_client.request(method, path, json=body)
+        if resp.is_error:
+            raise mcp_server.ApiError(resp.status_code, resp.json())
         return resp.json()
 
     monkeypatch.setattr('app.mcp_server.call_api', _call_api)
 
     async def call(task_id: str, name: str, **args) -> dict:
         monkeypatch.setitem(mcp_server._config, 'task_id', task_id)
-        return json.loads(await mcp_server.handle_tool_call(name, args))
+        got = await mcp_server.handle_tool_call(name, args)
+        return json.loads(got['content'][0]['text'])
 
     return call
 

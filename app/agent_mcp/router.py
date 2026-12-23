@@ -52,7 +52,6 @@ from app.agent_mcp.protocol import (
     UNAUTHORIZED,
     failure,
     is_notification,
-    negotiate_version,
     success,
 )
 from app.agent_mcp.redact import redact, rewrite_host_paths
@@ -66,6 +65,7 @@ from app.agent_mcp.tools import (
 from app.auth import get_current_user
 from app.config import CORS_ORIGINS
 from app.database import get_db
+from app.mcp_versions import negotiate_version
 from app.models.user import User
 from app.telemetry_events import McpErrorCategory, McpToolOutcome
 from app.telemetry_mcp import (

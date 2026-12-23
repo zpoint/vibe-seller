@@ -11,20 +11,19 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.mcp_server import SUBTASK_NEXT, handle_tool_call
+from app.mcp_server import SUBTASK_NEXT, ApiError, handle_tool_call
 
 pytestmark = pytest.mark.unit
 
 
-async def _create(args: dict, api_result: dict) -> dict:
+async def _create(args: dict, api_result) -> dict:
     with patch(
         'app.mcp_server.call_api',
         new_callable=AsyncMock,
-        return_value=api_result,
+        side_effect=[api_result],
     ):
-        return json.loads(
-            await handle_tool_call('vibe_seller_create_task', args)
-        )
+        got = await handle_tool_call('vibe_seller_create_task', args)
+    return json.loads(got['content'][0]['text'])
 
 
 async def test_a_created_subtask_says_end_your_turn():
@@ -49,9 +48,10 @@ async def test_a_refused_subtask_has_no_note():
     # The refusal is the whole answer — nothing was created.
     got = await _create(
         {'title': 'nested', 'store_id': 's-a', 'parent_task_id': 'c-1'},
-        {'detail': 'a sub-task cannot create sub-tasks'},
+        ApiError(400, {'detail': 'a sub-task cannot create sub-tasks'}),
     )
     assert 'next' not in got
+    assert got == {'detail': 'a sub-task cannot create sub-tasks'}
 
 
 async def test_a_brief_under_an_invented_field_is_refused_not_dropped():
@@ -70,15 +70,15 @@ async def test_a_brief_under_an_invented_field_is_refused_not_dropped():
     called.side_effect = _fail
     with patch('app.mcp_server.call_api', new=AsyncMock()) as api:
         api.side_effect = _fail
-        got = json.loads(
-            await handle_tool_call(
-                'vibe_seller_create_task',
-                {
-                    'title': 'Child work',
-                    'prompt': 'The whole brief, under a key nobody defined.',
-                },
-            )
+        result = await handle_tool_call(
+            'vibe_seller_create_task',
+            {
+                'title': 'Child work',
+                'prompt': 'The whole brief, under a key nobody defined.',
+            },
         )
+    assert result.get('isError') is True, result
+    got = json.loads(result['content'][0]['text'])
     assert 'error' in got, got
     assert "unknown field 'prompt'" in got['error'], got
     assert "goes in 'description'" in got['error'], got
