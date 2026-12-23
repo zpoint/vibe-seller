@@ -17,6 +17,7 @@ from app.browser.ziniao_startup import (
     ZiniaoStartingError,
     ensure_ziniao_running,
 )
+from app.browser.ziniao_store_window import note_browser_list
 from app.browser.ziniao_utils import is_ziniao_installed_mac, try_connect_ziniao
 from app.database import get_db
 from app.models.user import User
@@ -239,6 +240,7 @@ async def list_browsers(
             status_code=502,
             detail='No response from Ziniao client',
         )
+    await asyncio.to_thread(note_browser_list, result)
 
     status_code = str(result.get('statusCode', ''))
     # Default: surface Ziniao's own error message ("err" field)

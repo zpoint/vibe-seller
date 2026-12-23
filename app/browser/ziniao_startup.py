@@ -47,6 +47,7 @@ from app.browser.ziniao_processes import (
     kill_all_ziniao,
     wsl_port_has_listener,
 )
+from app.browser.ziniao_store_window import note_browser_list
 from app.browser.ziniao_utils import is_wsl, launch_ziniao, ziniao_host
 from app.config import LOCALHOST
 from app.env_options import Options
@@ -178,6 +179,9 @@ async def _probe(
     for host in hosts:
         p = await _probe_host(host, port, data, connect_s, read_s)
         if p.result is not None:
+            # Every store start probes here first: keep each store's
+            # browserId current, so its window can be told apart.
+            await asyncio.to_thread(note_browser_list, p.result)
             return p
         if worst is None or _FAILURE_RANK[p.failure] > _FAILURE_RANK[worst]:
             worst = p.failure

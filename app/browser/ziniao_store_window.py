@@ -8,16 +8,20 @@ finds the old window, fails to bring it to the front and answers
 once this store's own kernel processes are gone, and when they are not,
 they are closed here.
 
-A store's window is recognised by its own profile directory — the
-``--user-data-dir`` its kernel runs with (``…/ziniaobrowser/userdata/
-chrome_<browserId>`` on macOS; other builds name it
-``chrome_<id>_u_<storeId>``), compared as a whole path, whatever its
-shape. That directory is learned from the store's
-own successful start (:func:`learn_user_data_dir`) and remembered per
-store across restarts (:func:`remember_window` / :func:`recall_window`).
-Nothing else is ever matched: never the shared Ziniao client (it has no
-such profile directory, and the main client process is excluded by
-name), never another store (another directory), never this server.
+A store's window is recognised by its Ziniao ``browserId`` (the plain
+numeric store id): its kernel runs with a profile directory named
+``chrome_<browserId>`` (``chrome_<browserId>_u_<…>`` in some builds)
+under Ziniao's own ``…/ziniaobrowser/userdata``. The id is the store's
+own when it is configured by number; otherwise it comes from Ziniao's
+``getBrowserList`` (the entry whose ``browserOauth`` is the store's),
+which every start already asks for while checking the client is up
+(:func:`note_browser_list`). The id — never a store name — is
+remembered per store, so a start after a restart, or a client that
+stopped answering ``getBrowserList``, still knows it. Nothing else is
+ever matched: never the shared client, its gateway or env-kit (no such
+profile directory, and the main client is excluded by name), never a
+Google Chrome or Playwright profile (not under Ziniao's directory),
+never another store (another id).
 
 Every function here blocks — call each through ``asyncio.to_thread`` —
 except :func:`confirm_closed`, which does that itself.
@@ -33,6 +37,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import threading
 import time
 
 import psutil
@@ -43,7 +48,6 @@ from app.browser.ziniao_processes import (
     clear_singleton_locks,
     in_ziniao_dir,
     is_main,
-    is_ziniao_process,
 )
 from app.browser.ziniao_utils import is_wsl
 from app.config import DATA_DIR
@@ -57,8 +61,9 @@ STOP_EXIT_WAIT_S = 10.0
 TERM_GRACE_S = 3.0
 _POLL_S = 0.25
 
-#: Store → its window's profile directory, learned at start.
+#: Store (``browserOauth``) → its Ziniao ``browserId``.
 MEMO_PATH = DATA_DIR / 'ziniao_store_windows.json'
+_memo_lock = threading.Lock()
 
 _WSL_POWERSHELL = (
     '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe'
@@ -66,9 +71,7 @@ _WSL_POWERSHELL = (
 _WSL_TASKKILL = '/mnt/c/Windows/System32/taskkill.exe'
 _WSL_CWD = '/mnt/c/'
 _UDD_FLAG = '--user-data-dir'
-_PORT_FLAG = '--remote-debugging-port'
 _UDD_IN_CMDLINE = re.compile(r'--user-data-dir=(?:"([^"]+)"|(\S+))')
-_PORT_IN_CMDLINE = re.compile(r'--remote-debugging-port=(\d+)')
 
 # Outcomes of :func:`close_store_window`.
 ABSENT = 'absent'  # no process of this store's window was running
@@ -88,20 +91,31 @@ class _Proc:
     pid: int
     name: str
     exe: str | None
-    args: tuple[str, ...]
+    user_data_dir: str | None
 
 
 def _norm(path: str) -> str:
     return path.strip().strip('"').replace('\\', '/').rstrip('/').lower()
 
 
-def _flag_value(args: tuple[str, ...], flag: str) -> str | None:
+def _user_data_dir(args: list[str] | tuple[str, ...]) -> str | None:
     for i, arg in enumerate(args):
-        if arg.startswith(flag + '='):
+        if arg.startswith(_UDD_FLAG + '='):
             return arg.split('=', 1)[1].strip('"')
-        if arg == flag and i + 1 < len(args):
+        if arg == _UDD_FLAG and i + 1 < len(args):
             return args[i + 1].strip('"')
     return None
+
+
+def is_store_profile(user_data_dir: str | None, browser_id: str) -> bool:
+    """Is this the profile directory of the store with ``browser_id``?"""
+    if not user_data_dir or not browser_id.isdigit():
+        return False
+    name = _norm(user_data_dir).rsplit('/', 1)[-1]
+    want = f'chrome_{browser_id}'
+    return in_ziniao_dir(user_data_dir) and (
+        name == want or name.startswith(want + '_u_')
+    )
 
 
 def _own_lineage() -> set[int]:
@@ -134,18 +148,6 @@ def _powershell(script: str, timeout: float = 60) -> str:
     return result.stdout.decode('utf-8', errors='replace').strip()
 
 
-def _cmdline_args(cmdline: str) -> tuple[str, ...]:
-    """The two flags this module reads, out of a Windows command line."""
-    args: list[str] = []
-    m = _UDD_IN_CMDLINE.search(cmdline)
-    if m:
-        args.append(f'{_UDD_FLAG}={m.group(1) or m.group(2)}')
-    m = _PORT_IN_CMDLINE.search(cmdline)
-    if m:
-        args.append(f'{_PORT_FLAG}={m.group(1)}')
-    return tuple(args)
-
-
 def _list_wsl() -> list[_Proc]:
     """Windows processes that carry a profile directory, seen from WSL."""
     raw = _powershell(
@@ -159,16 +161,19 @@ def _list_wsl() -> list[_Proc]:
     rows = json.loads(raw)
     if isinstance(rows, dict):
         rows = [rows]
-    return [
-        _Proc(
-            pid=int(r['ProcessId']),
-            name=r.get('Name') or '',
-            exe=r.get('ExecutablePath'),
-            args=_cmdline_args(r.get('CommandLine') or ''),
-        )
-        for r in rows
-        if r.get('ProcessId')
-    ]
+    found = []
+    for r in rows:
+        m = _UDD_IN_CMDLINE.search(r.get('CommandLine') or '')
+        if r.get('ProcessId') and m:
+            found.append(
+                _Proc(
+                    int(r['ProcessId']),
+                    r.get('Name') or '',
+                    r.get('ExecutablePath'),
+                    m.group(1) or m.group(2),
+                )
+            )
+    return found
 
 
 def _list_native() -> list[_Proc]:
@@ -177,64 +182,26 @@ def _list_native() -> list[_Proc]:
     found = []
     for proc in psutil.process_iter(['pid', 'name', 'exe', 'cmdline']):
         info = proc.info
-        args = tuple(info.get('cmdline') or ())
-        if info['pid'] in own or not any(a.startswith(_UDD_FLAG) for a in args):
-            continue
-        found.append(
-            _Proc(info['pid'], info.get('name') or '', info.get('exe'), args)
-        )
+        udd = _user_data_dir(info.get('cmdline') or ())
+        if udd and info['pid'] not in own:
+            found.append(
+                _Proc(info['pid'], info.get('name') or '', info.get('exe'), udd)
+            )
     return found
 
 
-def _list(wsl: bool) -> list[_Proc]:
-    return _list_wsl() if wsl else _list_native()
-
-
-def _pids(wsl: bool, user_data_dir: str) -> list[int]:
-    want = _norm(user_data_dir)
+def _window(wsl: bool, browser_id: str) -> list[_Proc]:
     return [
-        p.pid
-        for p in _list(wsl)
-        if not _client(p)
-        and _norm(_flag_value(p.args, _UDD_FLAG) or '') == want
+        p
+        for p in (_list_wsl() if wsl else _list_native())
+        if not is_main(ZiniaoProcess(p.pid, p.name, p.exe))
+        and is_store_profile(p.user_data_dir, browser_id)
     ]
 
 
-def _client(p: _Proc) -> bool:
-    """The shared Ziniao client itself — never one store's window."""
-    return is_main(ZiniaoProcess(p.pid, p.name, p.exe))
-
-
-def store_window_pids(user_data_dir: str) -> list[int]:
-    """The processes running with exactly this profile directory."""
-    return _pids(is_wsl(), user_data_dir)
-
-
-def learn_user_data_dir(
-    debugging_port: int, reported: str | None = None
-) -> str | None:
-    """The profile directory of the store kernel serving this port.
-
-    The process that runs with ``--remote-debugging-port=<port>`` is the
-    store's window. It counts only when it is a Ziniao kernel (its
-    executable or its profile lives in a directory Ziniao owns) or runs
-    with the very directory Ziniao reported for the start
-    (``reported``), so a browser of the user's own (Google Chrome, a
-    Playwright Chromium) on the same port is never taken for a store.
-    """
-    for p in _list(is_wsl()):
-        if _flag_value(p.args, _PORT_FLAG) != str(debugging_port):
-            continue
-        udd = _flag_value(p.args, _UDD_FLAG)
-        if not udd or _client(p):
-            continue
-        if (
-            is_ziniao_process(p.name, p.exe)
-            or in_ziniao_dir(udd)
-            or (reported and _norm(reported) == _norm(udd))
-        ):
-            return udd
-    return None
+def store_window_pids(browser_id: str) -> list[int]:
+    """The processes of the window of the store with ``browser_id``."""
+    return [p.pid for p in _window(is_wsl(), browser_id)]
 
 
 def _signal(wsl: bool, pids: list[int], hard: bool) -> None:
@@ -257,17 +224,17 @@ def _signal(wsl: bool, pids: list[int], hard: bool) -> None:
             logger.warning('Could not close pid %d: %s', pid, e)
 
 
-def _wait_gone(wsl: bool, user_data_dir: str, seconds: float) -> list[int]:
+def _wait_gone(wsl: bool, browser_id: str, seconds: float) -> list[_Proc]:
     deadline = time.monotonic() + seconds
     while True:
-        alive = _pids(wsl, user_data_dir)
+        alive = _window(wsl, browser_id)
         if not alive or time.monotonic() >= deadline:
             return alive
         time.sleep(_POLL_S)
 
 
 def close_store_window(
-    user_data_dir: str,
+    browser_id: str,
     *,
     exit_wait_s: float | None = None,
 ) -> WindowCloseReport:
@@ -279,22 +246,25 @@ def close_store_window(
     forced close leaves behind, so the next start binds its port.
     """
     wsl = is_wsl()
-    pids = _pids(wsl, user_data_dir)
-    if not pids:
+    procs = _window(wsl, browser_id)
+    if not procs:
         return WindowCloseReport(ABSENT)
+    pids = [p.pid for p in procs]
     if exit_wait_s is None:
         exit_wait_s = STOP_EXIT_WAIT_S
-    alive = _wait_gone(wsl, user_data_dir, exit_wait_s)
+    alive = _wait_gone(wsl, browser_id, exit_wait_s)
     if not alive:
         return WindowCloseReport(EXITED, pids)
     for hard in (False, True):
-        _signal(wsl, alive, hard=hard)
-        alive = _wait_gone(wsl, user_data_dir, TERM_GRACE_S)
-        if not alive:
+        _signal(wsl, [p.pid for p in alive], hard=hard)
+        left = _wait_gone(wsl, browser_id, TERM_GRACE_S)
+        if not left:
             if not wsl:
-                clear_singleton_locks(user_data_dir)
+                for d in {p.user_data_dir for p in alive}:
+                    clear_singleton_locks(d)
             return WindowCloseReport(FORCE_CLOSED, pids)
-    return WindowCloseReport(SURVIVED, alive)
+        alive = left
+    return WindowCloseReport(SURVIVED, [p.pid for p in alive])
 
 
 def _read_memo() -> dict:
@@ -305,49 +275,71 @@ def _read_memo() -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def remember_window(store_key: str, user_data_dir: str) -> None:
-    """Record this store's profile directory (best-effort)."""
-    memo = _read_memo()
-    if memo.get(store_key) == user_data_dir:
+def note_browser_list(result: dict | None) -> None:
+    """Remember each store's ``browserId`` from a ``getBrowserList``.
+
+    Only ``browserOauth`` → ``browserId`` is kept; store names and every
+    other field of the answer are never logged or stored.
+    """
+    if not isinstance(result, dict):
         return
-    memo[store_key] = user_data_dir
-    try:
-        path = Path(MEMO_PATH)
-        tmp = path.with_suffix('.tmp')
-        tmp.write_text(json.dumps(memo, ensure_ascii=False), encoding='utf-8')
-        os.replace(tmp, path)
-    except OSError as e:
-        logger.warning('Could not record a Ziniao store window: %s', e)
+    entries = result.get('browserList') or result.get('data') or []
+    if not isinstance(entries, list):
+        return
+    ids = {
+        str(e['browserOauth']): str(e['browserId'])
+        for e in entries
+        if isinstance(e, dict)
+        and e.get('browserOauth')
+        and str(e.get('browserId', '')).isdigit()
+    }
+    if not ids:
+        return
+    with _memo_lock:
+        memo = _read_memo()
+        if all(memo.get(k) == v for k, v in ids.items()):
+            return
+        memo.update(ids)
+        try:
+            path = Path(MEMO_PATH)
+            tmp = path.with_suffix('.tmp')
+            tmp.write_text(json.dumps(memo), encoding='utf-8')
+            os.replace(tmp, path)
+        except OSError as e:
+            logger.warning('Could not record Ziniao store ids: %s', e)
 
 
-def recall_window(store_key: str) -> str | None:
-    """The profile directory this store's window ran with last time."""
-    value = _read_memo().get(store_key)
-    return value if isinstance(value, str) and value else None
+def browser_id_of(store_ref: str) -> str | None:
+    """The store's ``browserId``: its own when configured by number, else
+    the one last seen in ``getBrowserList``."""
+    if store_ref.isdigit():
+        return store_ref
+    value = _read_memo().get(store_ref)
+    return value if isinstance(value, str) and value.isdigit() else None
 
 
 async def confirm_closed(
-    window_dir: str | None, stop_answer: dict | None
+    browser_id: str | None, stop_answer: dict | None
 ) -> str | None:
     """After ``stopBrowser``: make sure the store's window is gone.
 
     Ziniao's answer alone proves nothing (a wedged client answers and
     leaves the window open), so the window's own processes are checked
     and, past a bounded wait, closed. Logs what really happened and
-    returns the outcome, or None when the window cannot be checked (its
-    profile directory is not known yet).
+    returns the outcome, or None when the window cannot be checked (the
+    store's ``browserId`` is not known).
     """
     answer = answer_status(stop_answer)
     if stop_answer and str(stop_answer.get('statusCode')) != '0':
         answer += f' ({stop_answer.get("err") or "no message"})'
-    if not window_dir:
+    if not browser_id:
         logger.info(
             'Ziniao stopBrowser answered %s; window not checked '
-            '(its profile directory is not known yet)',
+            "(the store's browserId is not known)",
             answer,
         )
         return None
-    report = await asyncio.to_thread(close_store_window, window_dir)
+    report = await asyncio.to_thread(close_store_window, browser_id)
     if report.outcome in (ABSENT, EXITED):
         logger.info(
             'Ziniao env stopped: stopBrowser answered %s, window '

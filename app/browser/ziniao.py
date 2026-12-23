@@ -36,10 +36,8 @@ from app.browser.ziniao_answers import (
 from app.browser.ziniao_processes import clear_singleton_locks
 from app.browser.ziniao_store_window import (
     SURVIVED,
+    browser_id_of,
     confirm_closed,
-    learn_user_data_dir,
-    recall_window,
-    remember_window,
 )
 from app.browser.ziniao_utils import (
     is_wsl,
@@ -149,11 +147,10 @@ class ZiniaoBackend(BrowserBackend):
         # env only, never the shared Ziniao client.
         self._stop_data: dict | None = None
         self._socket_port: int | None = None
-        # This store's window, by its profile directory (learned at a
-        # successful start, remembered across restarts): what stop()
-        # and a failed start check is really closed.
-        self._store_key: str | None = None
-        self._window_dir: str | None = None
+        # This store's Ziniao browserId: its window's profile directory
+        # is named after it, so stop() and a failed start can check
+        # that window is really closed (ziniao_store_window).
+        self._browser_id: str | None = None
 
     async def _close_own_window(self) -> str | None:
         """stopBrowser this store, then make sure its window is gone.
@@ -161,14 +158,15 @@ class ZiniaoBackend(BrowserBackend):
         Ziniao's answer alone proves nothing (a wedged client answers
         and leaves the window open), so the store's own processes are
         checked and, past a bounded wait, closed — only this store's,
-        matched by its profile directory. Returns the outcome
-        (``ABSENT`` / ``EXITED`` / ``FORCE_CLOSED`` / ``SURVIVED``), or
-        None when the window cannot be checked (directory unknown).
+        matched by its browserId's profile directory. Returns the
+        outcome (``ABSENT`` / ``EXITED`` / ``FORCE_CLOSED`` /
+        ``SURVIVED``), or None when the window cannot be checked (the
+        browserId is not known).
         """
         result, _h = await try_connect_ziniao(
             self._socket_port, with_request_id(self._stop_data), timeout=10
         )
-        return await confirm_closed(self._window_dir, result)
+        return await confirm_closed(self._browser_id, result)
 
     async def start(self, browser_config: dict) -> BrowserSessionInfo:
         """Start this store, cleaning up its env if any launch stage fails.
@@ -247,8 +245,7 @@ class ZiniaoBackend(BrowserBackend):
             stop_data['browserOauth'] = browser_oauth
         self._stop_data = stop_data
         self._socket_port = socket_port
-        self._store_key = browser_oauth
-        self._window_dir = await asyncio.to_thread(recall_window, browser_oauth)
+        self._browser_id = await asyncio.to_thread(browser_id_of, browser_oauth)
         MAX_ZINIAO_ATTEMPTS = 4
         cdp_port = None
         target_host = None
@@ -366,7 +363,6 @@ class ZiniaoBackend(BrowserBackend):
             # Per-store recovery: close THIS env and let the loop retry
             # startBrowser. Deliberately no shared-client restart — that
             # would tear down every other store's live browser.
-            await self._learn_window(int(cdp_port), result)
             await self._close_own_window()
             # A common cause of stale launches: an earlier unclean shutdown
             # (crash / SIGKILL) left stale Chrome SingletonLock/Socket/Cookie
@@ -375,7 +371,6 @@ class ZiniaoBackend(BrowserBackend):
             # safe to clear them before retrying. See docs/ziniao-concurrency.md.
             clear_singleton_locks(result.get('userData'))
         # cdp_port / target_host now point at a reachable browser.
-        await self._learn_window(int(cdp_port), result)
 
         # Stable per-store download directory so every browser-use
         # CLI invocation saves files to the same place (instead of
@@ -430,7 +425,6 @@ class ZiniaoBackend(BrowserBackend):
                 )
                 if not await self._cdp_port_reachable(new_host, int(new_port)):
                     return None
-                await self._learn_window(int(new_port), result)
                 logger.info(
                     'Ziniao upstream self-healed (per-store): fresh CDP %s:%s',
                     new_host,
@@ -516,16 +510,6 @@ class ZiniaoBackend(BrowserBackend):
         return BrowserSessionInfo(
             cdp_port=int(cdp_port),
         )
-
-    async def _learn_window(self, cdp_port: int, result: dict) -> None:
-        """Record which profile directory this store's window runs with."""
-        found = await asyncio.to_thread(
-            learn_user_data_dir, cdp_port, result.get('userData')
-        )
-        if not found or not self._store_key:
-            return
-        self._window_dir = found
-        await asyncio.to_thread(remember_window, self._store_key, found)
 
     @staticmethod
     async def _cdp_port_reachable(
