@@ -29,10 +29,11 @@ Prints exactly one ``RESULT {json}`` line:
                  CA_DOWNLOAD_DIR was given)
   marketplace -- ue_mid of the page; compare it with the target
   tile        -- the tile's title;  period -- the range the tile shows
-  totals      -- the tile's Total row as text; empty -- no data rows
+  totals      -- the tile's Total row as text
+  empty       -- the tile finished loading and has no data rows
   exported    -- Export was clicked;  file -- the landed file, if checked
-  needs       -- when not ok: 'signin', 'no_tile', 'chart_tile', 'range'
-                 or 'download';  reason -- what to do next
+  needs       -- when not ok: 'signin', 'no_tile', 'chart_tile', 'range',
+                 'loading' or 'download';  reason -- what to do next
 """
 
 import json
@@ -98,6 +99,29 @@ _TILE = (
 _APPLY = '/^(应用|Apply|Aplicar)$/.test(b.innerText.trim())'
 _TOUR = '/^(跳过演示|关闭|Close|Skip tour)$/.test(b.innerText.trim())'
 
+# A tile still fetching shows the grid's loading overlay or a skeleton; a
+# finished one shows rows or the grid's "no rows" overlay. Only the latter
+# two say anything about the data.
+_LOADING = '".ag-overlay-loading-wrapper,.MuiSkeleton-root"'
+_VISIBLE = 'var vis=s=>[...c.querySelectorAll(s)].some(e=>e.offsetParent);'
+# A range change refetches; this records that it happened, however briefly.
+_WATCH = (
+    'window.__caRefetched=0;window.__caWatch=new MutationObserver(()=>{'
+    'var c='
+    + _TILE
+    + ';if(!c)return;'
+    + _VISIBLE
+    + 'if(vis('
+    + _LOADING
+    + '))window.__caRefetched=1;});'
+    'window.__caWatch.observe(document.body,'
+    '{subtree:true,childList:true,attributes:true});'
+)
+
+
+def _loaded(st):
+    return bool(st and not st['loading'] and (st['rows'] or st['nodata']))
+
 
 def _click(expr):
     """A real click at the element's centre; False when it is absent.
@@ -118,8 +142,11 @@ def _click(expr):
 
 def _state():
     return js(
-        'var c=' + _TILE + ';if(!c)return null;'
-        'var tp=c.querySelector("[data-testid=time-period-row]");'
+        'var c='
+        + _TILE
+        + ';if(!c)return null;'
+        + _VISIBLE
+        + 'var tp=c.querySelector("[data-testid=time-period-row]");'
         'var tot=[...c.querySelectorAll(".ag-floating-top .ag-row")]'
         '.map(function(r){return r.innerText;}).join(" ");'
         'var t=c.querySelector(\'button[aria-label^="Actions for "]\');'
@@ -128,7 +155,11 @@ def _state():
         'totals:tot.replace(/\\s+/g," ").trim(),'
         'rows:c.querySelectorAll(".ag-center-cols-container .ag-row").length,'
         'export:!!c.querySelector("[data-testid=btn-export]"),'
-        'chart:!!c.querySelector("[data-testid=caw-metric-trend-tile]")};'
+        'grid:!!c.querySelector(".ag-root"),'
+        'chart:!!c.querySelector("[data-testid^=caw-][data-testid$=-tile]"),'
+        'loading:vis(' + _LOADING + '),'
+        'nodata:vis(".ag-overlay-no-rows-wrapper"),'
+        'refetched:!!window.__caRefetched};'
     )
 
 
@@ -173,17 +204,24 @@ out['marketplace'] = js('return typeof ue_mid!=="undefined"?ue_mid:null')
 
 # 2. Wait for the tile; tiles below the fold load once scrolled into view.
 st = None
+_seen = time.time()
 while time.time() < _DEADLINE - 50:
     js('var c=' + _TILE + ';if(c)c.scrollIntoView({block:"start"});')
     st = _state()
-    if st and (st['chart'] or (st['export'] and (st['totals'] or st['rows']))):
+    if st and (st['chart'] or (st['export'] and _loaded(st))):
         break
+    # Scorecards have neither a grid nor an Export button.
+    if st and not (st['grid'] or st['export'] or st['loading']):
+        if time.time() - _seen > 15:
+            break
     time.sleep(2)
 if not st:
     _finish('no_tile', f'the dashboard has no tile #{TILE}')
 out.update({k: st[k] for k in ('tile', 'period', 'totals')})
-if st['chart']:
-    _finish('chart_tile', 'chart tiles have no Export -- pick a table tile')
+if st['chart'] or not (st['grid'] or st['export'] or st['loading']):
+    _finish('chart_tile', 'only table tiles export -- try another CA_TILE')
+if not _loaded(st):
+    _finish('loading', 'the tile had not finished loading -- run it again')
 out['empty'] = not st['rows']
 
 # 3. Custom range: popover -> range dialog -> type both dates -> the
@@ -220,6 +258,7 @@ if START:
             'are at most 92 days): ' + msg[-120:],
         )
     before = _state()['totals']
+    js(_WATCH)
     # The popover's Apply: the last visible Apply on the page (the range
     # dialog, which has its own, is closed by now).
     _click(
@@ -227,15 +266,28 @@ if START:
         '&&' + _APPLY + ').pop()'
     )
     want = f'{START} — {END}'
-    while time.time() < _DEADLINE - 25:
-        time.sleep(2)
+    applied = time.time()
+    fresh = False
+    while not fresh and time.time() < _DEADLINE - 15:
+        time.sleep(1)
         st = _state()
-        if want in (st['period'] or '') and st['totals'] != before:
-            break
+        # No refetch and no change for 10s: the tile already had this range.
+        fresh = (
+            want in (st['period'] or '')
+            and _loaded(st)
+            and (
+                st['refetched']
+                or st['totals'] != before
+                or time.time() - applied >= 10
+            )
+        )
+    js('window.__caWatch&&window.__caWatch.disconnect();')
     out.update({k: st[k] for k in ('period', 'totals')})
-    out['empty'] = not st['rows']
     if want not in (st['period'] or ''):
         _finish('range', f'the tile still shows {st["period"]!r}')
+    if not fresh:
+        _finish('loading', 'the new range had not loaded -- run it again')
+    out['empty'] = not st['rows']
 
 # 4. Export. The file is always named metric-data.xlsx.
 if EXPORT:
