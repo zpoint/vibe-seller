@@ -98,9 +98,16 @@ def _error(page: Page):
 
 
 def _uploaded(page: Page, service: FakeAdsStores, store: dict) -> None:
-    """Precondition: this store's current list has been uploaded."""
-    _open_panel(page)
-    _settled(page, store['name'])
+    """Precondition: this store's current list has been uploaded.
+
+    Through the API, with no panel open: an open panel may look again on
+    the server's ``ads_auth`` event, after the calls are cleared.
+    """
+    response = page.request.post(
+        f'{e2e_helpers.BASE_URL}/api/ads/stores/sync', data={}, timeout=60_000
+    )
+    assert response.ok, response.text()
+    assert store['id'] in [s['local_id'] for s in response.json()['stores']]
     assert 'POST' in service.store_calls()
     service.clear_calls()
 

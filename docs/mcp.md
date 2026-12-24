@@ -1,11 +1,11 @@
 ---
 title: "MCP 接入：在 Claude、Codex 等 AI 工具里使用 Vibe Seller"
-description: 直接在你常用的 AI 工具里指挥 Vibe Seller——MCP 接入：创建一个 API Key，选择 Codex、WorkBuddy、Qoder、Hermes Agent、Pi 或 Claude 的接入页面，以及常见问题。
+description: 直接在你常用的 AI 工具里指挥 Vibe Seller——MCP 接入：创建一个 API Key，选择 Codex、WorkBuddy、DSH、Qoder、Hermes Agent、Pi 或 Claude 的接入页面，以及常见问题。
 ---
 
 # MCP 接入
 
-MCP 接入是让**外部的 AI 工具**——Codex、Claude、WorkBuddy、Qoder、Hermes Agent、
+MCP 接入是让**外部的 AI 工具**——Codex、Claude、WorkBuddy、DSH、Qoder、Hermes Agent、
 Pi——来调用 Vibe Seller。你在 Codex 的对话框里说话，Codex 通过 MCP 调用 Vibe Seller
 提供的工具：创建任务、查看进度、回答任务的提问、取回结果和文件。真正进店铺后台干活
 的，仍然是 Vibe Seller 里的任务；Codex 负责替你下达、跟进和整理。
@@ -108,6 +108,7 @@ Codex 更容易想到去调用它：
 |---|---|
 | [Codex](mcp-codex.md) | 界面填表 |
 | [WorkBuddy](mcp-workbuddy.md) | 粘贴 JSON |
+| [DSH](mcp-dsh.md) | 界面填表 |
 | [Qoder](mcp-qoder.md) | 粘贴 JSON |
 | [Hermes Agent](mcp-hermes.md) | 粘贴 JSON |
 | [Pi](mcp-pi.md) | 命令行 |
