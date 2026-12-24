@@ -1,11 +1,11 @@
 ---
 title: "MCP setup: use Vibe Seller from Claude, Codex and other AI tools"
-description: 'Drive Vibe Seller from the AI tool you already use — MCP setup: create one API key, then open the page for your tool (Codex / WorkBuddy / Qoder / Hermes Agent / Pi / Claude), plus troubleshooting.'
+description: 'Drive Vibe Seller from the AI tool you already use — MCP setup: create one API key, then open the page for your tool (Codex / WorkBuddy / DSH / Qoder / Hermes Agent / Pi / Claude), plus troubleshooting.'
 ---
 
 # MCP setup
 
-MCP setup lets an **outside AI tool** — Codex, Claude, WorkBuddy, Qoder, Hermes
+MCP setup lets an **outside AI tool** — Codex, Claude, WorkBuddy, DSH, Qoder, Hermes
 Agent, Pi — call Vibe Seller. You talk to Codex in its chat; Codex calls the tools
 Vibe Seller exposes over MCP: create tasks, check progress, answer the tasks'
 questions, fetch results and files. The work inside Seller Central is still done
@@ -119,6 +119,7 @@ Take the key you just created and open the page for the tool you use:
 |---|---|
 | [Codex](mcp-codex.md) | Fill a form in the app |
 | [WorkBuddy](mcp-workbuddy.md) | Paste JSON |
+| [DSH](mcp-dsh.md) | Fill in a form |
 | [Qoder](mcp-qoder.md) | Paste JSON |
 | [Hermes Agent](mcp-hermes.md) | Paste JSON |
 | [Pi](mcp-pi.md) | Command line |

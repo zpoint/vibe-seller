@@ -34,7 +34,7 @@ description: 跨境卖家的 AI 自动化框架——本地部署，AI 通过 CD
 🔥 *最新动态* 🔥
 
 - [2026 年 11 月] **让 AI 使用企业微信 / 飞书 / 钉钉**：点「开通」扫码或授权，AI 就能写文档和表格、发消息、排日程：[**详情**](workplace-cli.md)
-- [2026 年 11 月] **MCP 接入**：在 Claude、Codex、WorkBuddy、Qoder 这些 AI 工具里，一句话让 Vibe Seller 干活：[**详情**](mcp.md)
+- [2026 年 11 月] **MCP 接入**：在 Claude、Codex、WorkBuddy、DSH、Qoder 这些 AI 工具里，一句话让 Vibe Seller 干活：[**详情**](mcp.md)
 - [2026 年 11 月] **亚马逊广告直连 Ads API**：同一个广告优化任务从 147 分钟缩短到 11 分钟，人工介入更少：[**详情**](ads-api.md)
 
 ---
@@ -140,7 +140,7 @@ Vibe Seller 是一个 **AI 自动化框架**，浏览器只是它的工具之一
 
 除了浏览器，AI 还能直接调用这些外部服务，全部在「设置 → 集成」里配置，不需要写代码：
 
-- **MCP 接入**——在 Claude、Codex、WorkBuddy、Qoder、Hermes Agent、Pi 等 AI 工具里直接指挥 Vibe Seller，[接入步骤](mcp.md)
+- **MCP 接入**——在 Claude、Codex、WorkBuddy、DSH、Qoder、Hermes Agent、Pi 等 AI 工具里直接指挥 Vibe Seller，[接入步骤](mcp.md)
     - 反过来也行：把西柚洞察这类外部 MCP 服务接进 Vibe Seller，任务里的 AI 直接用它的工具，[添加自定义 MCP](mcp-custom.md)
 - **Amazon Ads API**——广告任务默认直连接口，不再逐页操作卖家后台；实测同一个任务从 147 分钟缩短到 11 分钟，[绑定步骤和实测对比](ads-api.md)
 - **邮件**（IMAP/SMTP）——读取绑定的店铺邮箱，分类、整理、起草并发送回复，支持 163、QQ、Gmail 等，[接入步骤](email.md)

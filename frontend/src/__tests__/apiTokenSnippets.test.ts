@@ -31,6 +31,10 @@ describe('buildSnippets', () => {
     expect(s.codex).toContain(
       `http_headers = { "Authorization" = "Bearer ${TOKEN}" }`,
     )
+    expect(s.dshForm.name).toBe('vibe-seller')
+    expect(s.dshForm.url).toBe(url)
+    expect(s.dshForm.token).toMatch(/^vst_/)
+
     const workbuddy = JSON.parse(s.workbuddy)
     expect(workbuddy.mcpServers['vibe-seller'].url).toBe(url)
     expect(workbuddy.mcpServers['vibe-seller'].headers.Authorization).toBe(
