@@ -910,7 +910,7 @@ never triggers this. Amazon stores only.
 | Method | Path | Description |
 |--------|------|-------------|
 | POST | `/api/ads/stores/sync` | Register if needed, upload the stores and record which are authorized; write an authorized store's marketplaces back onto its `platforms` / `countries` / `platform_countries` (add only). Also how a deployment learns a consent finished; pulls the skill once a store is authorized |
-| POST | `/api/ads/stores/{id}/unbind` | Revoke one store's authorization (admin only). Body `{"purge": bool}`: also delete its ad history, unless another installation still manages the same Amazon ads account (`kept_shared`). Removes the skill when no store is left authorized |
+| POST | `/api/ads/stores/{id}/unbind` | Revoke one store's authorization (admin only). Body `{"purge": bool}`: also delete its ad history, unless another installation still manages the same Amazon ads account (`kept_shared`). Removes the skill when no store is left authorized. A lapsed store (expired or revoked) can be unbound too. The answer also carries `auth` — each store's authorization state, the same summary `POST /api/ads/stores/sync` answers with — so the Settings row updates at once, and the route emits `ads_auth` so other open pages re-read |
 | GET | `/api/ads/stores/{id}/auth-url` | A consent link for the store (admin only). The store list is refreshed first (`ads_stores.refresh`: uploaded when it changed, otherwise read), so the service knows the store before the link is asked for — a fresh install, a store added since the last upload, or a replaced key no longer gets the service's 404 "No store". The service call includes the store's actual `browser_backend` and the app's `client_version`; a service-supplied non-secret `attempt_id` is returned unchanged, and older responses without it remain valid |
 | POST | `/api/ads/call` | The agent's one door (MCP tool `vibe_seller_ads_call`); the key is added here, never seen by the agent |
 | GET | `/api/ads/workspace` | Any signed-in user: `{"available": bool}` — exactly the `workspace.available` the ads service gave on the last store sync this process made, held in memory (`app/ads_workspace_state.py`). False until the first sync (one runs at boot), false while the service is unreachable or omits it, and false whenever the service says so. The sidebar's ads-workspace entry and the settings button show iff this is true |
@@ -923,6 +923,15 @@ never triggers this. Amazon stores only.
 - **Reserved paths.** `/me`, `/auth-url`, `/assignments`, `/ads-binding`,
   `/installations`, `/console` belong to a person, not an agent, and are
   refused.
+- **No API for this store.** A store whose authorization lapsed, or that
+  is not authorized (unbound in Settings, even mid-task), is answered
+  `409` with `detail = {"code": "ads_api_unavailable", "state":
+  "revoked" | "expired" | "not_authorized", "message": "..."}` and no
+  call to the ads service: its ads go through the browser. The first
+  typed dead-grant refusal from the service (`X-Error-Code:
+  authorization_lapsed`) is answered the same way, after the store is
+  recorded as lapsed and the task is noted. See
+  [subsystems.md § Ads authorization life](subsystems.md#ads-authorization-life).
 - **File answers.** A list the service answers as CSV is saved to
   `tasks/<id>/ads-data/`; the agent gets the path, the row count and the
   metadata from the `X-Meta` header.

@@ -60,7 +60,7 @@ Each subscriber gets its own `asyncio.Queue`. Events are JSON-serialized with `t
 | `ws_assistant_message` | `session_key`, `role`, `content` | `workspace_assistant.py` |
 | `ws_assistant_turn_done` | `session_key` | `workspace_assistant.py` — per turn: the CLI's `result` arrived, the process stays alive |
 | `ws_assistant_done` | `session_key`, `return_code`, `interrupted?` | `workspace_assistant.py` — PROCESS exit only (stop, crash, stdin EOF) |
-| `ads_auth` | `result` (`changed`, or how a watched consent ended: `bound` / `no_profiles` / `failed`), `store_id?` | `ads_stores.py` (a store sync changed a store's authorization or the ads workspace availability — including a failed sync that hides the entry), `ads_consent.py` (a watched consent ended) — the SPA re-reads the stores and the renewal bar ([subsystems.md § Ads authorization life](subsystems.md#ads-authorization-life)) |
+| `ads_auth` | `result` (`changed`, or how a watched consent ended: `bound` / `no_profiles` / `failed`), `store_id?` | `ads_stores.py` (a store sync changed a store's authorization or the ads workspace availability — including a failed sync that hides the entry), `ads_stores.record_lapse` (a typed dead-grant refusal on an agent's call marked a store lapsed), the unbind route in `routers/ads.py` (a store was unbound), `ads_consent.py` (a watched consent ended) — the SPA re-reads the stores and the renewal bar ([subsystems.md § Ads authorization life](subsystems.md#ads-authorization-life)) |
 | `ads_consent` | `store_id`, `status` (`opened` / `login` / `consent` / `returned` / `closed`) | `ads_consent_tab.py` — where the consent tab opened in the store's browser is; `returned` also makes the consent watcher look at once |
 | `ping` | (empty) | SSE keepalive |
 
