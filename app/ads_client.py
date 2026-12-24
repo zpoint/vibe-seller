@@ -51,7 +51,7 @@ import httpx
 from sqlalchemy import select
 
 from app import ads_auth_state, ads_workspace_state, telemetry
-from app.ads_envelope import error_code
+from app.ads_envelope import error_code, is_unknown_route
 from app.config import DEMO_MODE
 from app.loop_lock import LoopLock
 from app.models.app_settings import AppSettings
@@ -207,14 +207,6 @@ _REREGISTERED_NOTE = (
     'Integrations.'
 )
 
-#: How the service says it has no such path. Two spellings: FastAPI's
-#: own ``{"detail": "Not Found"}``, and the newer one that names the
-#: missing route and points at the service's own list of them. A route
-#: that 404s on purpose carries its own words instead — nothing else
-#: the service writes starts this way.
-_ROUTE_ABSENT = {'detail': 'Not Found'}
-#: The newer spelling's opening words.
-_NO_ROUTE = 'No route '
 
 #: The version of the skill the service is serving, on **every** answer
 #: it gives (documented with the service's API). Reading it here is
@@ -411,32 +403,6 @@ def _is_dead_key(response: httpx.Response) -> bool:
     return isinstance(body, dict) and body.get('detail') == _DEAD_KEY_DETAIL
 
 
-def _is_unknown_route(response: httpx.Response) -> bool:
-    """Whether the service answered that it has no such path.
-
-    A 404 status alone cannot say: the same status is how the service
-    answers for a store, a campaign or a search term it does not have,
-    and reading those as missing paths pushes the agent off a route
-    that works. The body decides: FastAPI's own answer for an unrouted
-    path is exactly ``{"detail": "Not Found"}``, and the service's
-    newer one opens by naming the missing route — any other body,
-    including one that is not JSON at all, is the route talking.
-    """
-    if response.status_code != 404:
-        return False
-    try:
-        body = response.json()
-    except ValueError:
-        return False
-    if body == _ROUTE_ABSENT:
-        return True
-    return (
-        isinstance(body, dict)
-        and isinstance(body.get('detail'), str)
-        and body['detail'].startswith(_NO_ROUTE)
-    )
-
-
 def _note_skill_version(path: str, headers: Any) -> None:
     """Hand the service's skill version to the module that owns it.
 
@@ -530,7 +496,7 @@ async def call(
             f'{method.upper()} {path} failed ({response.status_code}): '
             f'{response.text[:400]}{note}',
             status=response.status_code,
-            unknown_route=_is_unknown_route(response),
+            unknown_route=is_unknown_route(response),
             code=error_code(response),
         )
     if not response.content:

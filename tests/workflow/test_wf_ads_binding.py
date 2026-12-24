@@ -529,8 +529,12 @@ class TestAgentCall:
                 'task_id': test_task.id,
             },
         )
-        assert response.status_code == 400
-        assert 'Settings' in response.json()['detail']
+        # Typed, like a lapse: its ads go through the browser.
+        assert response.status_code == 409
+        detail = response.json()['detail']
+        assert detail['code'] == 'ads_api_unavailable'
+        assert detail['state'] == 'not_authorized'
+        assert 'Settings' in detail['message']
 
     async def test_two_marketplaces_without_a_name_is_refused(
         self,

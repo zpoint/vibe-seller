@@ -10,6 +10,7 @@ would leave the top bar or a task's routing behind the truth.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 import logging
 
 from sqlalchemy import select
@@ -99,3 +100,42 @@ async def refresh(db, *, skill_on_any_authorized: bool = False) -> list[dict]:
 def auth_summary(stores) -> dict[str, dict]:
     """Each store's authorization state, keyed by its id."""
     return {s.id: ads_auth_state.of(s) for s in stores}
+
+
+async def settle(db) -> None:
+    """Read the stores again now, for a caller that must know.
+
+    The relay of an agent's call refused for a dead grant uses this to
+    bring in the service's own reason and dates. A failed read leaves
+    what was recorded; the daily re-read tries again.
+    """
+    try:
+        await refresh(db)
+    except ads_client.AdsServiceError as exc:
+        logger.warning('ads stores re-read failed: %s', exc)
+
+
+async def record_lapse(db, store: Store) -> None:
+    """The service just refused *store*'s authorization: stop using it.
+
+    Recorded here at once, from the typed refusal itself, before any
+    re-read: the store is no longer authorized (its ad tasks go through
+    the browser), it reads lapsed (the top bar and Settings ask for a
+    re-authorization) and open pages hear it. The re-read that follows
+    (:func:`settle`) brings the service's own reason and dates; until it
+    lands, a refused grant reads revoked.
+    """
+    if (
+        store.ads_lapse_reason
+        in (
+            ads_auth_state.EXPIRED,
+            ads_auth_state.REVOKED,
+        )
+        and not store.ads_authorized
+    ):
+        return
+    store.ads_authorized = False
+    store.ads_lapse_reason = ads_auth_state.REVOKED
+    store.ads_lapsed_at = datetime.now(UTC).isoformat()
+    await db.commit()
+    await event_bus.emit(CHANGED_EVENT, {'result': 'changed'})

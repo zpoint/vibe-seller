@@ -9,6 +9,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
 import i18n from 'i18next'
 import enTranslation from '../i18n/locales/en/translation.json'
+import zhTranslation from '../i18n/locales/zh/translation.json'
 import type { AdsAttention } from '../hooks/useAdsAttention'
 
 const state = vi.hoisted(() => ({
@@ -106,7 +107,7 @@ describe('the top bar', () => {
     state.ads.items = [lapsed('s2', 'Shop B', 'revoked')]
     bar()
     expect(screen.getByTestId('ads-renewal-banner').textContent).toContain(
-      "Shop B's Ads API authorization is no longer valid",
+      "Shop B's Ads API authorization is no longer valid — its ads go through the browser until you re-authorize",
     )
   })
 
@@ -150,18 +151,71 @@ describe('the note on an ad task', () => {
     expect(screen.queryByTestId('ads-auth-task-note-renew')).toBeNull()
   })
 
-  it('says an expired store\'s task works in the browser', () => {
+  it('says an expired store needs re-authorizing', () => {
     state.ads.items = [lapsed('s1', 'Shop A', 'expired')]
     note()
     expect(screen.getByTestId('ads-auth-task-note').textContent).toContain(
-      'has expired; this task uses the browser',
+      "This store's Amazon Ads API authorization has expired. Please re-authorize.",
     )
+  })
+
+  it('says a revoked store needs re-authorizing, with the way to do it', () => {
+    state.ads.items = [lapsed('s1', 'Shop A', 'revoked')]
+    const open = note()
+    expect(screen.getByTestId('ads-auth-task-note').textContent).toContain(
+      "This store's Amazon Ads API authorization is no longer valid. Please re-authorize.",
+    )
+    fireEvent.click(screen.getByTestId('ads-auth-task-note-renew'))
+    expect(open).toHaveBeenCalledWith('integrations', 'ads-store-s1')
   })
 
   it('is gone once the store is renewed', () => {
     state.ads.items = []
     note()
     expect(screen.queryByTestId('ads-auth-task-note')).toBeNull()
+  })
+
+  it('says an authorization removed mid-task went to the browser, in each language', async () => {
+    state.ads.items = []
+    const open = vi.fn()
+    const { unmount } = render(
+      <I18nextProvider i18n={tr}>
+        <AdsAuthTaskNote storeId="s1" removed onOpenSettings={open} />
+      </I18nextProvider>,
+    )
+    const shown = screen.getByTestId('ads-auth-task-note')
+    expect(shown.dataset.state).toBe('removed')
+    expect(shown.textContent).toContain(
+      "This store's Amazon Ads API authorization was removed, so its ads now go through the browser. Re-authorize it to use the API again.",
+    )
+    fireEvent.click(screen.getByTestId('ads-auth-task-note-renew'))
+    expect(open).toHaveBeenCalledWith('integrations', 'ads-store-s1')
+    unmount()
+
+    const zh = i18n.createInstance()
+    await zh.use(initReactI18next).init({
+      resources: { zh: { translation: zhTranslation } },
+      lng: 'zh',
+      interpolation: { escapeValue: false },
+    })
+    render(
+      <I18nextProvider i18n={zh}>
+        <AdsAuthTaskNote storeId="s1" removed />
+      </I18nextProvider>,
+    )
+    expect(screen.getByTestId('ads-auth-task-note').textContent).toContain(
+      '该店铺的亚马逊 Ads API 授权已取消，广告将改用浏览器操作。如需继续使用 API，请重新授权。',
+    )
+  })
+
+  it('a lapsed store on the bar is worded as the bar says, removed or not', () => {
+    state.ads.items = [lapsed('s1', 'Shop A', 'revoked')]
+    render(
+      <I18nextProvider i18n={tr}>
+        <AdsAuthTaskNote storeId="s1" removed />
+      </I18nextProvider>,
+    )
+    expect(screen.getByTestId('ads-auth-task-note').dataset.state).toBe('revoked')
   })
 
   it('is not repeated in the conversation', () => {
