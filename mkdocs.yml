@@ -146,6 +146,8 @@ plugins:
             "HubStudio: Setup Guide": HubStudio：配置指南
             Cost & Model Choice: 费用与模型选择
             Login & Accounts: 登录与账号
+            Platforms & Stores: 平台与店铺
+            Proxy & Network: 代理与网络
             Deployment & Data: 部署与数据
             Ziniao Errors: 紫鸟浏览器报错
             Community & Feedback: 加入社区与问题反馈
@@ -288,6 +290,8 @@ nav:
       - FAQ:
           - Cost & Model Choice: faq-cost.md
           - Login & Accounts: faq-login.md
+          - Platforms & Stores: faq-platforms.md
+          - Proxy & Network: faq-network.md
           - Deployment & Data: faq-data.md
           - Ziniao Errors: faq-ziniao.md
       - Community & Feedback: community.md

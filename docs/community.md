@@ -14,6 +14,11 @@ description: 加入 Vibe Seller 用户群和 Slack，或者在 GitHub 上反馈�
 
 **Slack**：海外用户可以加入 [Vibe Seller Slack](https://join.slack.com/t/vibeseller/shared_invite/zt-4fjzkwkqs-L0pM6VS7~_2WsPCxTeLbew)。
 
+## 为什么做 Vibe Seller
+
+<a id="why"></a>卖家的日常工作里，很多是在各个后台里重复地看、判断、操作。Vibe Seller 想把这些
+交给 AI 来做，并让每家店彼此隔离、数据留在你自己的电脑上。项目开源免费，欢迎一起完善。
+
 ## 反馈问题或提建议
 
 点网页左上角的「意见反馈」按钮（信封图标），会自动打开一封写好版本号和系统的邮件，

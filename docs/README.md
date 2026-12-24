@@ -44,6 +44,8 @@ site they are marked as such.
 |------|--------|
 | [faq-cost.md](faq-cost.md) / [faq-cost.en.md](faq-cost.en.md) | Cost, which LLM to pick |
 | [faq-login.md](faq-login.md) / [faq-login.en.md](faq-login.en.md) | Login password setup / recovery, no `vibe-seller` command on Windows |
+| [faq-platforms.md](faq-platforms.md) / [faq-platforms.en.md](faq-platforms.en.md) | Supported and China-domestic platforms, Qianniu, expired store sign-in |
+| [faq-network.md](faq-network.md) / [faq-network.en.md](faq-network.en.md) | Proxy / VPN, proxy messages in a task |
 | [faq-data.md](faq-data.md) / [faq-data.en.md](faq-data.en.md) | Cloud servers, data privacy, where the agent's memory lives, why product names stay in English |
 | [faq-ziniao.md](faq-ziniao.md) / [faq-ziniao.en.md](faq-ziniao.en.md) | Ziniao errors — shows the same entries as the Ziniao page's error section, from `_includes/ziniao-errors*.md` |
 

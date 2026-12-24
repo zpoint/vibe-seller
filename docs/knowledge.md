@@ -119,7 +119,7 @@ Skill 是一份写给 AI 的操作手册（markdown 步骤说明，可以附带�
 如果你已经在 Codex、Claude Code 等工具中编写了 Skill，可以直接导入 Vibe Seller，
 无需重新编写。导入后的 Skill 显示在「我的技能」中，后续任务会自动加载。
 
-支持两种导入方式：
+支持三种导入方式：
 
 **通过任务导入**
 
@@ -136,9 +136,15 @@ Skill 是一份写给 AI 的操作手册（markdown 步骤说明，可以附带�
 
 ![「我的技能」里的导入技能](images/skill_import_mine_zh.png)
 
+**通过「AI 对话」导入**
+
+适用于 Skill 文件夹位于运行 Vibe Seller 的电脑上。在知识库页切到「AI 对话」，发送：
+
+> 把 ~/.codex/skills/invoice-check 这个 Skill 导入进来。
+
 **通过 MCP 导入**
 
-适用于已[接入 MCP](mcp.md) 的 AI 工具，如 Codex、WorkBuddy。在该工具的对话中发送：
+适用于已[接入 MCP](mcp.md) 的 AI 工具，如 Codex、DSH、WorkBuddy。在该工具的对话中发送：
 
 “把本地的 invoice-check skill 导入 Vibe Seller。”
 

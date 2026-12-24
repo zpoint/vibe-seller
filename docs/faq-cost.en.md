@@ -31,6 +31,24 @@ The biggest saving is authorizing the Amazon Ads API for a store: ad tasks no
 longer have the AI click through Seller Central page by page, so a run can cost
 about a cent and is much faster — see [Amazon Ads API setup](ads-api.en.md).
 
+<details markdown="1" id="amazon-costs">
+<summary><b>Can it work out my Amazon fees and costs?</b></summary>
+
+"Cost" can mean two things:
+
+- **What an Amazon task costs to run**: only the AI model's fee, see the table above.
+- **What selling costs you (referral, fulfilment, storage, ad fees and so on)**:
+  there is no separate cost calculator, but the AI can download the transaction
+  reports from Seller Central and total each fee by month and as a share of sales.
+  Figures Amazon does not have, such as purchase price or inbound freight, are for
+  you to provide.
+
+A task can simply say: "Download the monthly transaction reports for the last 3
+months and total sales, referral fees, FBA fulfilment, storage, advertising and
+refunds by month, with each as a share of sales."
+
+</details>
+
 ## Which AI model should I pick?
 
 In the model dropdown under **Settings → AI**, pick one marked **Vision**. The AI

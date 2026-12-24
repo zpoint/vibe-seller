@@ -14,6 +14,13 @@ Questions, usage tips, or a feature idea — here is where to find us.
 
 <img alt="Vibe Seller WeChat user group" src="../images/wecom_group_qr.png" width="200" />
 
+## Why Vibe Seller exists
+
+<a id="why"></a>Much of a seller's day is looking, deciding and acting, over and over, in one
+back office after another. Vibe Seller aims to hand that work to AI, with each
+store kept separate and the data on your own computer. It is open source and
+free, and contributions are welcome.
+
 ## Report a problem or suggest a feature
 
 Click **Contact us** (the envelope icon) at the top-left of the web page. It
