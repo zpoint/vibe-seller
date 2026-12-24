@@ -1268,11 +1268,17 @@ becomes the key check's verdict — one request, no second round.
 For **launches** (`apply_model_path`), the chosen path is expressed in
 both places the CLI reads: the spawn env and the launch `--settings`
 `env` block (which outranks the user's settings file). A chosen proxy
-is written into every proxy var; a chosen direct strips the vars and
-appends the model host to `NO_PROXY`, so the agent's OTHER traffic
-(web fetches, its own installs) keeps its own path. When nothing
-answered, the old #168 rule applies — a refusing proxy is stripped
-over all six keys (`ALL_PROXY` included) and the task is told.
+Model
+connections are direct first: within the best answer class direct
+wins and a proxy is only a failover. A chosen proxy is written into
+every proxy var. A chosen direct appends the model host to `NO_PROXY`
+and removes only proxy vars whose port refuses connections, so the
+agent's OTHER traffic (web fetches, its own installs) keeps a proxy
+that is running. A working path is silent; the task is told only when
+a refusing proxy was dropped and nothing else works (no path
+answered, or direct is refused or failing). When nothing answered,
+the old #168 rule applies — a refusing proxy is stripped over all six
+keys (`ALL_PROXY` included).
 
 `VIBE_SELLER_PROXY=off` forces the model path direct too, unprobed.
 Tests: `tests/unit/test_model_path.py`,
