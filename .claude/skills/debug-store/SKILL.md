@@ -23,13 +23,42 @@ a long-running CDP-mux proxy. The wrapper auto-starts the proxy and
 the browser via an internal API call (with a baked-in `ai_bot` JWT,
 so you don't need user creds). All you need is:
 
-1. A fresh `VIBE_TASK_ID` env var (lowercase UUID; first 8 chars must
-   be hex).
+1. No `VIBE_TASK_ID` in your shell (`unset VIBE_TASK_ID`): the session
+   is then the store's global `<slug>` one. A hand-made ID is reaped
+   within 5 minutes (see "VIBE_TASK_ID — the recurring footgun").
 2. The store slug (look it up in `~/.vibe-seller/data/vibe_seller.db` —
    `stores.name`, then slugify; or just list `~/.vibe-seller/bin/` for
    the directories that actually exist).
 
-Then `~/.vibe-seller/bin/<slug>/browser-use open <url>` works.
+The wrapper runs browser-use 0.13, which has **no subcommands**:
+`browser-use open <url>` / `browser-use sessions` only print an
+"install the CLI 3.0 skill" notice and do nothing. Pipe Python with the
+harness helpers on stdin instead:
+
+```bash
+unset VIBE_TASK_ID
+~/.vibe-seller/bin/<slug>/browser-use <<'PY'
+new_tab("<url>")
+wait_for_load()
+print(page_info())
+capture_screenshot("/tmp/<task-slug>/shot.png")
+PY
+```
+
+**No wrapper directory?** The idle sweep stops an unused store's browser
+and deletes `~/.vibe-seller/bin/<slug>/` with it (backend log:
+`Idle sweep: stopped browser for store <slug>`, then `Removed
+browser-use wrapper dir`), so there is no wrapper left to auto-start
+anything. Start the browser through the API with your own token
+(Option A below); that regenerates the wrapper:
+
+```bash
+curl -s --noproxy '*' -X POST -H "Authorization: Bearer $VIBE_SELLER_TOKEN" \
+  "$BASE/api/stores/<store_id>/browser/start"
+```
+
+Do not lift the `ai_bot` JWT out of another store's wrapper for this —
+that token is for the wrapper's own call.
 
 ## DB cheatsheet
 
@@ -119,8 +148,6 @@ task agent. Outside the task system, **rotate it manually after**:
 - Any time you see `Error: Session '<slug>-<8hex>' is already running
   with different config.` — means the daemon for that ID has stale
   CDP config.
-- Any time `browser-use sessions` shows the daemon for your ID with
-  `CONFIG=?` (TTY-detection failure mode).
 - Any time eval calls return `TimeoutError: timed out` or
   `Client is stopping` — daemon has wedged.
 
@@ -130,8 +157,9 @@ Rotate:
 NEW="$(uuidgen | tr '[:upper:]' '[:lower:]')"
 echo "export VIBE_TASK_ID='$NEW'" > /tmp/vs_session_env.sh
 . /tmp/vs_session_env.sh
-~/.vibe-seller/bin/<slug>/browser-use sessions
-~/.vibe-seller/bin/<slug>/browser-use open <some-url>
+~/.vibe-seller/bin/<slug>/browser-use <<'PY'
+new_tab("<some-url>")
+PY
 ```
 
 > **A rotated `VIBE_TASK_ID` gets REAPED within 5 minutes — do not use
@@ -154,17 +182,21 @@ echo "export VIBE_TASK_ID='$NEW'" > /tmp/vs_session_env.sh
 
 ## Reviving a wedged daemon
 
+Each session has one `python -m browser_harness.daemon` process; its
+pid and socket are `~/.vibe-seller/r/bu-<session>.pid` / `.sock`
+(`<session>` = `<slug>` or `<slug>-<8hex>`).
+
 ```bash
-# 1. List daemons to find the wedged one
-~/.vibe-seller/bin/<slug>/browser-use sessions
+# 1. List daemons and their pids
+for f in ~/.vibe-seller/r/bu-*.pid; do echo "$f $(cat "$f")"; done
+ps -axo pid,etime,command | grep browser_harness.daemon | grep -v grep
 
-# 2. Force-kill (the wrapper's `close` subcommand may itself hang)
-pkill -9 -f "skill_cli.daemon.*<slug>-<8hex>"
+# 2. Reload that session's daemon — what the wrapper itself does after
+#    a timeout (browser_harness restart_daemon(), scoped by BU_NAME)
+BU_NAME=<session> ~/.vibe-seller/bin/<slug>/browser-use --reload
 
-# 3. Rotate VIBE_TASK_ID and re-open
-NEW="$(uuidgen | tr '[:upper:]' '[:lower:]')"
-export VIBE_TASK_ID="$NEW"
-~/.vibe-seller/bin/<slug>/browser-use open about:blank
+# 3. Still wedged: kill it by its pid file; the next call starts a new one
+kill -9 "$(cat ~/.vibe-seller/r/bu-<session>.pid)"
 ```
 
 The Ziniao Chrome process and the CDP mux proxy survive daemon kills —
@@ -300,7 +332,7 @@ across all sessions.
 If your only goal is to drive a store's browser, you don't need the
 HTTP API at all. The wrapper itself authenticates the
 `browser/start` call with the `ai_bot` JWT baked into the script.
-Just rotate `VIBE_TASK_ID` and call `browser-use open <url>`.
+Just unset `VIBE_TASK_ID` and pipe a heredoc into the wrapper.
 
 This is the right choice when:
 
@@ -511,8 +543,14 @@ curl -s -H "Authorization: Bearer $VIBE_SELLER_TOKEN" -X POST "$BASE/api/tasks/$
 
 `stop` flips status → `cancelled` and signals the agent backend to
 terminate. If the daemon doesn't honor it within ~30 s, fall back to
-`pkill -9 -f "skill_cli.daemon.*$TASK_ID"` — and then mark the row
+killing the task's daemons by their pid files (`<slug>-<first 8 of the
+task id>`, plus `-w<N>` for worker slots) — and then mark the row
 manually:
+
+```bash
+for f in ~/.vibe-seller/r/bu-*-"${TASK_ID:0:8}"*.pid; do kill -9 "$(cat "$f")"; done
+```
+
 
 ```bash
 sqlite3 ~/.vibe-seller/data/vibe_seller.db \
@@ -539,13 +577,15 @@ Ad rows):
 
 ```bash
 # Get parent SKU for an ASIN — use the inventory page UI
-~/.vibe-seller/bin/<slug>/browser-use open \
-  "https://sellercentral.amazon.com/myinventory/inventory?searchKey=<ASIN>&status=all"
+~/.vibe-seller/bin/<slug>/browser-use <<'PY'
+new_tab("https://sellercentral.amazon.com/myinventory/inventory?searchKey=<ASIN>&status=all")
+wait_for_load()
+print(js("document.body.innerText"))
+PY
 # The "Parent SKU:" label in the page text is the parent SKU.
 
-# Get child SKUs by drilling down to SKU central
-~/.vibe-seller/bin/<slug>/browser-use open \
-  "https://sellercentral.amazon.com/skucentral?mSku=<parent-sku>&condition=New"
+# Get child SKUs by drilling down to SKU central:
+#   new_tab("https://sellercentral.amazon.com/skucentral?mSku=<parent-sku>&condition=New")
 # This page has Sales/Pricing/Inventory tabs. The variations expand
 # is in the "Inventory" tab on most SKUs.
 ```
@@ -580,9 +620,7 @@ The pinned path works, but a page's *visible* download link is often a
 `<p>`/label, not the clickable `<a>` — a coordinate/element click on the
 label silently fires **no** download and the dir stays empty, which reads
 as "the download dir is broken" when it isn't. Trigger the real anchor by
-`href` (JS `.click()` on `a[href*="…/download/…"]`, or `browser-use open
-<href>` — the latter returns a benign `net::ERR_ABORTED` but the file
-still lands). See `amazon-ads` mechanics § 2d for the worked example.
+`href` (JS `.click()` on `a[href*="…/download/…"]`). See `amazon-ads` mechanics § 2d for the worked example.
 Downloaded files carry Amazon's real name (`bulk-<entity>-<dates>-<ts>.xlsx`),
 never a fixed `BulkSheetExport.xlsx` — glob the newest `*.xlsx`, don't
 assume a name.
@@ -626,7 +664,8 @@ what worked, not the per-run captures.
 
 - **Browser sessions table != actual running daemons:** `browser_sessions`
   in DB is what the queue-scheduler thinks is running. The actual
-  daemon processes are visible via `ps aux | grep skill_cli.daemon`.
+  daemon processes are visible via `ps aux | grep browser_harness.daemon`
+  (pids in `~/.vibe-seller/r/bu-*.pid`).
   These can drift apart (DB says `idle`, daemon is wedged; or DB says
   `running`, daemon was killed). Trust `ps` for "what is actually
   running"; trust DB for "what task-queue-scheduler will do next".
