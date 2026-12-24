@@ -153,9 +153,9 @@ while time.time() < _DEADLINE:
             _finish(
                 'passkey',
                 'password is not filled and a passkey sign-in is offered: '
-                'follow SKILL.md §2c (click "Sign in with a passkey", find '
-                '使用该Passkey登录 with DOM.getDocument(pierce=True), then '
-                'move-press-release on it, all in one call).',
+                'follow SKILL.md §2c (click "Sign in with a passkey", then '
+                'click_at_xy the 使用该Passkey登录 button; its box comes from '
+                'DOM.getDocument(pierce=True)).',
             )
         time.sleep(3)  # Ziniao may still be filling it
         continue

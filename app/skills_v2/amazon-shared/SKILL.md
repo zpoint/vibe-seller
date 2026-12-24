@@ -189,57 +189,41 @@ if a JS click does not move the page, then re-read `location.href`.
 
 On accounts where Amazon offers or forces a passkey, the passkey is
 hosted by Ziniao, not by the OS, so there is no Touch ID / Windows Hello
-dialog and login stays automatable. Observed live 2026-12-23 on a
+dialog and login stays automatable. Observed live 2026-12-24 on a
 Brand Registry sign-in (`brandregistry.amazon.<tld>/ap/signin`, the same
-`/ap/` flow): the password field stayed empty and Ziniao's
-`已托管账号Passkey` picker was already showing.
+`/ap/` flow): the password field was empty and Ziniao's
+`已托管账号Passkey` picker was already showing; the steps below signed
+in within seconds.
 
-Do all of it in **one** heredoc, right after the link click — that is
-how it signed in; split across calls it did not:
+1. At the password step click **"Sign in with a passkey"** (a normal
+   page element — `#auth-signin-via-passkey-btn` on that page; JS or
+   coordinate click both work).
+2. Ziniao shows its `已托管账号Passkey` overlay with a blue
+   `使用该Passkey登录` button (§2a). `click_at_xy()` its centre. Take the
+   centre from the DOM rather than a screenshot — the button is in a
+   closed shadow root that `DOM.getDocument(pierce=True)` reaches:
 
-1. Start Amazon's passkey request: JS-click **"Sign in with a passkey"**
-   (`#auth-signin-via-passkey-btn` on that page — a `<span>`, not a
-   link).
-2. Find `使用该Passkey登录` in Ziniao's closed shadow root with
-   `DOM.getDocument(pierce=True)` and take its centre from
-   `DOM.getBoxModel` — no reading coordinates off a screenshot.
-3. Click it with a full mouse sequence: move, press, release.
-   `click_at_xy()` (press + release only) left the page on `/ap/signin`;
-   move → press → release signed in. `mousePressed` can outlast the 5 s
-   IPC default, so pass `_response_timeout=30`.
-
-```python
-js("var e=document.querySelector('#auth-signin-via-passkey-btn,a[href*=passkey]'); if(e) e.click();")
-wait(2)
-
-
-def _passkey_button(n):
-    if n.get("nodeType") == 3 and "使用该Passkey登录" in (n.get("nodeValue") or ""):
-        return n["parentId"]
-    for k in (n.get("children") or []) + (n.get("shadowRoots") or []):
-        hit = _passkey_button(k)
-        if hit:
-            return hit
+   ```python
+   def _passkey_button(n):
+       if n.get("nodeType") == 3 and "使用该Passkey登录" in (n.get("nodeValue") or ""):
+           return n["parentId"]
+       for k in (n.get("children") or []) + (n.get("shadowRoots") or []):
+           hit = _passkey_button(k)
+           if hit:
+               return hit
 
 
-btn = _passkey_button(cdp("DOM.getDocument", depth=-1, pierce=True)["root"])
-q = cdp("DOM.getBoxModel", nodeId=btn)["model"]["content"]
-x, y = (q[0] + q[2]) / 2, (q[1] + q[5]) / 2
-for kind, kw in (("mouseMoved", {"button": "none"}),
-                 ("mousePressed", {"button": "left", "buttons": 1, "clickCount": 1}),
-                 ("mouseReleased", {"button": "left", "buttons": 0, "clickCount": 1})):
-    cdp("Input.dispatchMouseEvent", _response_timeout=30, type=kind, x=x, y=y, **kw)
-wait_for_load()
-print(js("location.href"))
-```
+   btn = _passkey_button(cdp("DOM.getDocument", depth=-1, pierce=True)["root"])
+   q = cdp("DOM.getBoxModel", nodeId=btn)["model"]["content"]
+   click_at_xy((q[0] + q[2]) / 2, (q[1] + q[5]) / 2)
+   ```
 
-4. Continue the challenge loop — this often routes on to OTP (§2b).
-   Right after the click the page is mid-navigation and `page_info()`
-   can raise (`document.documentElement` is null); wait for the load,
-   then read `location.href`.
+3. Continue the challenge loop — this often routes on to OTP (§2b).
 
-If `btn` is `None` after "Sign in with a passkey", the passkey isn't
-provisioned in Ziniao for this store; ask the user.
+If the URL is still on `/ap/signin` about 8 s after the click, read the
+box again and click again. The only real blocker is the overlay never
+appearing after "Sign in with a passkey" (`btn` is `None`) — the passkey
+isn't provisioned in Ziniao for this store; ask the user.
 
 A successful passkey navigation sometimes drops the browser-use session
 (the next call fails with a socket `FileNotFoundError`). That is not a
