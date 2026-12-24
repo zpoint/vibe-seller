@@ -201,6 +201,8 @@ class TestRunawayShapes:
             'python3 -c "import json;'
             " json.load(open('$HOME/.vibe-seller/data/vibe_seller.db'))\"",
             'sqlite3 /opt/other-install/vibe_seller.db .tables',
+            'strings /opt/other-install/vibe_seller.db-wal',
+            'cat /opt/other-install/vibe_seller.db-shm',
             # a foreign home's OPEN children are not the task's either
             'cat ~/.vibe-seller-c2-e2e/stores/x/STORE.md',
         ],

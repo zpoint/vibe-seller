@@ -292,7 +292,19 @@ async def upgrade_schema(db_engine, home: Path) -> list[SlugAssignment]:
     return await migrate_store_slugs(db_engine, home)
 
 
+async def enable_wal() -> None:
+    """Let readers proceed while a write commits (stored in the file).
+
+    In SQLite's default rollback journal a commit locks readers out, and
+    one that outlasts the 5s busy wait answers a plain page load with
+    ``database is locked``.
+    """
+    async with engine.connect() as conn:
+        await conn.exec_driver_sql('PRAGMA journal_mode=WAL')
+
+
 async def init_db():
+    await enable_wal()
     await upgrade_schema(engine, VIBE_SELLER_DIR)
 
     async with async_session() as session:
