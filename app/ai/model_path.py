@@ -18,16 +18,15 @@ ONE decision, used everywhere:
   makes (a model-free ``GET <base>/v1/models`` bearing the profile's
   own auth headers; the key is never logged). Each answer is ranked by
   CLASS only: 2xx > any other HTTP answer except 403 (401/404/405 —
-  reached and serving) > 403 > 5xx > no answer. The best class wins,
-  the fastest within it; a path that did not answer is never the
-  chosen path, and when NOTHING answered there is no chosen path
-  (``usable`` False, the landing keeps today's strip rule). No provider-, status-body- or
-  message-specific branch anywhere.
-- When paths DISAGREE (direct 403, proxy 200/401) the difference was
-  the network and the better path is chosen. When every path answers
-  the same class, the class is about the key or the endpoint; the
-  fastest path is used and every consumer reports exactly what it
-  reported before.
+  reached and serving) > 403 > 5xx > no answer. The best class wins; a
+  path that did not answer is never the chosen path, and when NOTHING
+  answered there is no chosen path (``usable`` False, the landing keeps
+  today's strip rule). No provider-, status-body- or message-specific
+  branch anywhere.
+- Within the best class, ``direct_first`` decides. Model connections
+  pass it: DIRECT wins, and a proxy is a failover for when direct does
+  worse (region block 403, 5xx, no answer) — never for being a few
+  milliseconds quicker. Without it, the fastest path wins.
 - The answer of the CHOSEN path ships with the decision, so the key
   checks take their verdict from it without a second request.
 
@@ -219,6 +218,10 @@ class ModelPathDecision:
         return via
 
 
+# The worst class that still means the endpoint was reached and serving.
+_REACHED_RANK = 1
+
+
 def class_rank(status: int | None) -> int:
     """Rank an answer's CLASS: lower is better.
 
@@ -339,12 +342,14 @@ def decide_model_path(
     env: dict[str, str],
     *,
     user_settings: bool = True,
+    direct_first: bool = False,
 ) -> ModelPathDecision:
     """The network path the model endpoint at *base_url* is reached on.
 
     Every existing proxy path plus direct is probed in parallel with
     the key-check request (the profile's own credential, never logged);
-    answers are ranked by class, the fastest within the best class
+    answers are ranked by class. Within the best class *direct_first*
+    takes direct (a proxy only as failover); otherwise the fastest
     wins. Cached briefly per (endpoint, credential). Blocking — it
     makes real requests; run it in a thread
     (:func:`decide_model_path_async`).
@@ -359,6 +364,7 @@ def decide_model_path(
         base_url,
         _credential_fingerprint(headers),
         system_proxy.network_fingerprint(),
+        direct_first,
     )
     now = time.monotonic()
     hit = _decision_cache.get(key)
@@ -376,8 +382,21 @@ def decide_model_path(
         None,
     )
     if socks is not None:
-        # urllib cannot probe a socks proxy; trust it as set, exactly
-        # as system_proxy trusts one for a download.
+        # urllib cannot probe a socks proxy; it is trusted as set, like
+        # system_proxy trusts one for a download. Direct CAN be probed,
+        # so with *direct_first* the proxy is taken only if it fails.
+        if direct_first:
+            t0 = time.monotonic()
+            status, body = _probe_one(base_url, headers, None)
+            if class_rank(status) <= _REACHED_RANK:
+                answer = PathAnswer(
+                    'direct', None, status, time.monotonic() - t0
+                )
+                decision = ModelPathDecision(
+                    None, (answer,), status=status, body=body
+                )
+                _decision_cache[key] = (now, decision)
+                return decision
         decision = ModelPathDecision(socks.url, forced=True)
         _decision_cache[key] = (now, decision)
         return decision
@@ -412,7 +431,14 @@ def decide_model_path(
     # proxy.
     answered = [a for a in answers if a.status is not None]
     if answered:
-        best = min(answered, key=lambda a: (class_rank(a.status), a.elapsed))
+        best = min(
+            answered,
+            key=lambda a: (
+                class_rank(a.status),
+                direct_first and a.proxy is not None,
+                a.elapsed,
+            ),
+        )
         decision = ModelPathDecision(
             proxy=best.proxy,
             answers=tuple(answers),
@@ -441,8 +467,13 @@ async def decide_model_path_async(
     env: dict[str, str],
     *,
     user_settings: bool = True,
+    direct_first: bool = False,
 ) -> ModelPathDecision:
     """``decide_model_path`` off the event loop (it makes requests)."""
     return await asyncio.to_thread(
-        decide_model_path, base_url, env, user_settings=user_settings
+        decide_model_path,
+        base_url,
+        env,
+        user_settings=user_settings,
+        direct_first=direct_first,
     )

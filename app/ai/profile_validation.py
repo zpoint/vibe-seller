@@ -304,7 +304,9 @@ async def verify_key_via_models(
             'ANTHROPIC_API_KEY).',
         )
     if client is None:
-        decision = await decide_model_path_async(base_url, env)
+        decision = await decide_model_path_async(
+            base_url, env, direct_first=True
+        )
         if decision.status is None and decision.forced:
             # No probe was made (VIBE_SELLER_PROXY=off, or a socks
             # proxy trusted unprobed): the key check still needs an
@@ -478,7 +480,9 @@ async def validate_profile_env(
         # The model-path decision's probe (the free models GET above)
         # has already ranked the paths for this endpoint+credential;
         # the messages POST runs once, over the chosen one.
-        decision = await decide_model_path_async(base_url, env)
+        decision = await decide_model_path_async(
+            base_url, env, direct_first=True
+        )
         client = httpx.AsyncClient(
             proxy=decision.proxy, trust_env=False, timeout=_TIMEOUT_SECONDS
         )

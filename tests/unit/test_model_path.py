@@ -329,14 +329,10 @@ async def test_landing_no_answer_keeps_today_strip_rule(clean_env, monkeypatch):
 
 
 async def test_landing_notice_never_carries_credentials(clean_env, monkeypatch):
-    secret = 'http://alice:s3cret@127.0.0.1:7890/?token=abc'
-    _install(
-        monkeypatch,
-        ProbeStub(
-            {secret: (200, '{}'), None: (200, '{}')},
-            delay={secret: 0.2},
-        ),
-    )
+    # The dead-proxy notice is the only one a task gets.
+    port = _dead_url().rsplit(':', 1)[1]
+    secret = f'http://alice:s3cret@127.0.0.1:{port}/?token=abc'
+    _install(monkeypatch, ProbeStub({secret: (None, ''), None: (None, '')}))
     calls: list[tuple[str, str]] = []
 
     async def notify(role: str, text: str) -> None:
@@ -351,24 +347,37 @@ async def test_landing_notice_never_carries_credentials(clean_env, monkeypatch):
         assert leaked not in text
 
 
-async def test_landing_proxy_from_os_posts_a_notice(clean_env, monkeypatch):
-    # Row 1, live-verified: no env proxy anywhere, the OS proxy answers
-    # 401 while direct gets the region-block 403 — the OS proxy is
-    # landed (the CLI itself would have gone direct and failed), and
-    # the task is TOLD, because the model connection changed path.
+@pytest.mark.parametrize(
+    ('os_answer', 'direct_answer', 'chosen'),
+    [
+        # Live-verified: direct gets the region-block 403, the OS proxy
+        # answers — the path changes, and it works.
+        ((401, '{}'), (403, '{}'), OS_PROXY),
+        # Same answer on both, direct faster.
+        ((404, ''), (404, ''), None),
+    ],
+)
+async def test_landing_a_working_path_is_silent(
+    clean_env, monkeypatch, os_answer, direct_answer, chosen
+):
+    # A connection that works is nothing for the user to act on: the
+    # path decision is logged, never posted into the conversation.
     _os_proxy_on(monkeypatch)
-    _install(monkeypatch, ProbeStub({OS_PROXY: (401, '{}'), None: (403, '{}')}))
+    _install(
+        monkeypatch,
+        ProbeStub(
+            {OS_PROXY: os_answer, None: direct_answer},
+            delay={OS_PROXY: 0.2} if chosen is None else {},
+        ),
+    )
     calls: list[tuple[str, str]] = []
 
     async def notify(role: str, text: str) -> None:
         calls.append((role, text))
 
-    env = _env()
-    payload = launch_settings()
-    decision = await apply_model_path(env, 't1', payload, notify)
-    assert decision.proxy == OS_PROXY
-    assert calls and calls[0][0] == 'system'
-    assert OS_PROXY in calls[0][1]
+    decision = await apply_model_path(_env(), 't1', launch_settings(), notify)
+    assert decision.proxy == chosen
+    assert calls == []
 
 
 def test_proxy_keys_include_all_proxy():
