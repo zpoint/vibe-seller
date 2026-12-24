@@ -14,8 +14,8 @@ Prints exactly one ``RESULT {json}`` line:
   ok          -- true once the page is off /ap/ (signed in)
   steps       -- what was done, in order
   url         -- where it stopped
-  needs       -- when not ok: 'passkey' (Ziniao's hosted-passkey picker
-                 sits in a closed shadow root; click it as §2c says), 'human' (a
+  needs       -- when not ok: 'passkey' (Ziniao's hosted-passkey overlay is
+                 native and must be coordinate-clicked, §2c), 'human' (a
                  challenge the browser did not fill), 'broken_env'
                  (navigator.webdriver is true -- the browser reports
                  automated control; stop, §2) or 'stuck'
@@ -76,8 +76,7 @@ _STATE_JS = (
     'pw:!!pw,pw_filled:!!(pw&&pw.value),'
     'otp:!!otp,otp_filled:!!(otp&&otp.value),'
     'submit:!!q("#signInSubmit,#auth-signin-button"),'
-    'passkey:!!q("#auth-signin-via-passkey-btn,a[href*=passkey],'
-    '#passkey-sign-in,[data-passkey]")});'
+    'passkey:!!q("a[href*=passkey],#passkey-sign-in,[data-passkey]")});'
 )
 
 
@@ -154,8 +153,7 @@ while time.time() < _DEADLINE:
                 'passkey',
                 'password is not filled and a passkey sign-in is offered: '
                 'follow SKILL.md §2c (click "Sign in with a passkey", then '
-                'click_at_xy the 使用该Passkey登录 button; its box comes from '
-                'DOM.getDocument(pierce=True)).',
+                'coordinate-click the 已托管账号Passkey overlay).',
             )
         time.sleep(3)  # Ziniao may still be filling it
         continue

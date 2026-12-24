@@ -98,7 +98,7 @@ twice, ask the user to complete that step in the store's browser window
 
 On a Ziniao (紫鸟) store the browser auto-fills the password, serves the
 OTP through its `紫鸟验证码服务` panel and hosts the passkey behind its
-`已托管账号Passkey` overlay (Ziniao panels, §2a). On another anti-detect
+`已托管账号Passkey` overlay (native panels, §2a). On another anti-detect
 browser a similar panel may appear; Chrome may autofill a saved
 password; if nothing does, ask the user.
 
@@ -164,17 +164,14 @@ in would not help there. **A missing Ziniao panel is not, by itself, a
 broken environment**: when nothing auto-fills and `navigator.webdriver`
 is not `true`, ask the user to complete the step.
 
-### 2a. Ziniao panels are not in the page's reachable DOM
+### 2a. Ziniao panels are native overlays
+
+### 2a. Ziniao panels are native overlays
 
 The OTP service (`紫鸟验证码服务`) and the hosted-passkey picker
-(`已托管账号Passkey`) are drawn by Ziniao, not by Amazon's page, so
-`querySelector` cannot find them and a JS `.click()` on page elements
-does nothing to them. The passkey picker is a **closed** shadow root on
-a `<div>` under `<body>`: invisible to `querySelector` and to walks over
-open `shadowRoot`s, but present in
-`cdp("DOM.getDocument", depth=-1, pierce=True)`, which also gives the
-button's exact box (§2c). A panel you cannot find that way, drive by
-sight: `capture_screenshot(path)` → read the button's position →
+(`已托管账号Passkey`) are drawn by Ziniao, not by the page, so
+`querySelector` cannot find them and a JS `.click()` does nothing. Drive
+them by sight: `capture_screenshot(path)` → read the button's position →
 `click_at_xy(x, y)`.
 
 ### 2b. OTP / 2FA
@@ -187,43 +184,23 @@ if a JS click does not move the page, then re-read `location.href`.
 
 ### 2c. Passkey
 
-On accounts where Amazon offers or forces a passkey, the passkey is
+On accounts where Amazon offers or forces a passkey (not seen on the
+2026-12-21 run above — that account has none registered), the passkey is
 hosted by Ziniao, not by the OS, so there is no Touch ID / Windows Hello
-dialog and login stays automatable. Observed live 2026-12-24 on a
-Brand Registry sign-in (`brandregistry.amazon.<tld>/ap/signin`, the same
-`/ap/` flow): the password field was empty and Ziniao's
-`已托管账号Passkey` picker was already showing; the steps below signed
-in within seconds.
+dialog and login stays automatable:
 
 1. At the password step click **"Sign in with a passkey"** (a normal
-   page element — `#auth-signin-via-passkey-btn` on that page; JS or
-   coordinate click both work).
+   page link — JS or coordinate click both work).
 2. Ziniao shows its `已托管账号Passkey` overlay with a blue
-   `使用该Passkey登录` button (§2a). `click_at_xy()` its centre. Take the
-   centre from the DOM rather than a screenshot — the button is in a
-   closed shadow root that `DOM.getDocument(pierce=True)` reaches:
-
-   ```python
-   def _passkey_button(n):
-       if n.get("nodeType") == 3 and "使用该Passkey登录" in (n.get("nodeValue") or ""):
-           return n["parentId"]
-       for k in (n.get("children") or []) + (n.get("shadowRoots") or []):
-           hit = _passkey_button(k)
-           if hit:
-               return hit
-
-
-   btn = _passkey_button(cdp("DOM.getDocument", depth=-1, pierce=True)["root"])
-   q = cdp("DOM.getBoxModel", nodeId=btn)["model"]["content"]
-   click_at_xy((q[0] + q[2]) / 2, (q[1] + q[5]) / 2)
-   ```
-
+   `使用该Passkey登录` button. It is native (§2a): screenshot, then
+   `click_at_xy()` on the button. The overlay lands in a different place
+   each time, so read the coordinates fresh on every attempt.
 3. Continue the challenge loop — this often routes on to OTP (§2b).
 
-If the URL is still on `/ap/signin` about 8 s after the click, read the
-box again and click again. The only real blocker is the overlay never
-appearing after "Sign in with a passkey" (`btn` is `None`) — the passkey
-isn't provisioned in Ziniao for this store; ask the user.
+If the URL is still on `/ap/signin` about 8 s after the click,
+re-screenshot (the button may have moved) and click again. The only real
+blocker is the overlay never appearing after "Sign in with a passkey" —
+the passkey isn't provisioned in Ziniao for this store; ask the user.
 
 A successful passkey navigation sometimes drops the browser-use session
 (the next call fails with a socket `FileNotFoundError`). That is not a
