@@ -276,7 +276,8 @@ to set one up.
 
 - **`hooks/useAiSetupGate.tsx`** (owned by `App.tsx`): `guardOpen(open)`
   wraps every New Task and New Schedule button and the Workspace page's
-  AI chat switch (which gets its own dialog wording). It asks the server on
+  AI chat switch (`guardSwitch`: the view switches at once and switches
+  back, with its own dialog wording, when no AI is set up). It asks the server on
   each click and shows `components/AiSetupPrompt.tsx` instead of the
   form when not set up. When the request fails, the form opens: the
   prompt never blocks on our own error. The prompt offers *Got it*,

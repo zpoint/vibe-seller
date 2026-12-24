@@ -19,17 +19,28 @@ export function useAiSetupGate() {
   const [promptFor, setPromptFor] = useState<AiPromptPurpose | null>(null)
   const checking = useRef(false)
 
-  /** Open a create form or the AI chat, or the dialog when no AI is set up. */
-  const guardOpen = async (open: () => void, purpose: AiPromptPurpose = 'task') => {
+  /** Open a create form, or the dialog when no AI is set up. */
+  const guardOpen = async (
+    open: () => void, purpose: AiPromptPurpose = 'task', blocked?: () => void,
+  ) => {
     if (checking.current) return  // double click while asking
     checking.current = true
     try {
       const r = await fetchAiReadiness()
-      if (r && !r.ready) setPromptFor(purpose)
-      else open()
+      if (r && !r.ready) {
+        blocked?.()
+        setPromptFor(purpose)
+      } else open()
     } finally {
       checking.current = false
     }
+  }
+
+  /** A view switch happens at once; it is taken back, with the dialog,
+   *  when no AI is set up. */
+  const guardSwitch = (show: () => void, hide: () => void) => {
+    show()
+    return guardOpen(() => {}, 'chat', hide)
   }
 
   const prompt = promptFor ? (
@@ -46,5 +57,5 @@ export function useAiSetupGate() {
     />
   ) : null
 
-  return { guardOpen, prompt }
+  return { guardOpen, guardSwitch, prompt }
 }
