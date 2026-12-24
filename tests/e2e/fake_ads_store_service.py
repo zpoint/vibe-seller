@@ -56,12 +56,31 @@ class State:
     #: route answers from, so a client that reads the ads back sees
     #: what the task reported creating.
     campaigns: list[dict] = field(default_factory=list)
+    #: Stores whose advertiser revoked the app on Amazon's side, which
+    #: the service has not noticed yet: its next token refresh (a live
+    #: call, or :meth:`FakeAdsStores.check_grants`) finds it.
+    revoked_on_amazon: set[str] = field(default_factory=set)
+    #: Every store-data call (``/live/…``, ``/facts/…``) that reached the
+    #: service: (method, path, local_id, status).
+    api_calls: list[tuple[str, str, str, int]] = field(default_factory=list)
+    #: Which service this stands in for: ``fix`` names the dead-grant
+    #: refusal's code (``X-Error-Code: authorization_lapsed``); ``main``
+    #: as the service did before it (the same 502, untyped). Either way
+    #: every call for a lapsed store is refused 502.
+    server: str = field(
+        default_factory=lambda: os.environ.get('FAKE_ADS_SERVER', 'fix')
+    )
     lock: threading.Lock = field(default_factory=threading.Lock)
 
 
 class FakeAdsStores:
-    def __init__(self, port: int, marketplace: str = 'SA'):
+    def __init__(
+        self, port: int, marketplace: str = 'SA', host: str = '127.0.0.1'
+    ):
         self.port = port
+        #: Where it listens. A local review server's steering can be
+        #: reached from another device by listening wider.
+        self.host = host
         # The marketplace a bound store's row reports. A case whose
         # user asks for a specific marketplace registers the store on
         # that marketplace; the service's answer has to agree with it
@@ -89,13 +108,79 @@ class FakeAdsStores:
                 if os.environ.get('FAKE_ADS_LOG'):
                     print(fmt % args, flush=True)
 
-            def _send(self, status: int, body: dict) -> None:
+            def _send(
+                self,
+                status: int,
+                body: dict,
+                headers: dict[str, str] | None = None,
+            ) -> None:
                 raw = json.dumps(body).encode()
                 self.send_response(status)
                 self.send_header('Content-Type', 'application/json')
                 self.send_header('Content-Length', str(len(raw)))
+                for name, value in (headers or {}).items():
+                    self.send_header(name, value)
                 self.end_headers()
                 self.wfile.write(raw)
+
+            def _store_data(self, method: str, path: str, key: str) -> None:
+                """A live or synced read of one store, as the service
+                answers it in each grant state."""
+                q = parse_qs(urlparse(self.path).query)
+                sent = q.get('store_key', [''])[0]
+                local_id = next(
+                    (
+                        lid
+                        for lid in state.stores.get(key, {})
+                        if sent == f'sk_e2e_{lid[:8]}'
+                    ),
+                    None,
+                )
+                if local_id is None:
+                    return self._send(404, {'detail': 'Unknown store_key.'})
+                live = path.startswith('/live/')
+                if live and local_id in state.revoked_on_amazon:
+                    # This call's token refresh is what finds it.
+                    fake.lapse(local_id)
+                lapsed = bool(state.life.get(local_id, {}).get('lapsed'))
+                name = state.stores[key][local_id]
+                status, body, headers = 200, {}, {}
+                if lapsed:
+                    # A store the service already found lapsed (its
+                    # grant check) is refused the same typed way as the
+                    # call that finds it: the client flips at once.
+                    status = 502
+                    body = {
+                        'detail': (
+                            f'The authorization for store {name!r} '
+                            + (
+                                'no longer refreshes: LwA token call failed '
+                                '(400): invalid_grant.'
+                                if live
+                                else 'is no longer valid.'
+                            )
+                            + ' A person must re-authorize the store in '
+                            'Settings; nothing the caller sends can fix it.'
+                        )
+                    }
+                    if state.server == 'fix':
+                        headers['X-Error-Code'] = 'authorization_lapsed'
+                elif live:
+                    body = {
+                        'campaigns': [
+                            {
+                                'campaignId': 'A1234567',
+                                'name': 'widget-006 manual',
+                                'state': 'enabled',
+                                'budget': 20.0,
+                            }
+                        ]
+                    }
+                else:
+                    body = {'rows': [{'campaign': 'widget-006', 'cost': 12.5}]}
+                with state.lock:
+                    state.api_calls.append((method, path, local_id, status))
+                return self._send(status, body, headers)
 
             def _body(self) -> dict:
                 size = int(self.headers.get('Content-Length') or 0)
@@ -285,6 +370,13 @@ class FakeAdsStores:
                                 for s in self._body().get('stores', [])
                             }
                     return self._send(200, {'stores': self._rows(key)})
+                if path.startswith(('/live/', '/facts/')):
+                    return self._store_data(method, path, key)
+                if path.startswith('/me/stores/') and path.endswith('/unbind'):
+                    fake.unbind(path.split('/')[3])
+                    return self._send(
+                        200, {'stores': self._rows(key), 'kept_shared': []}
+                    )
                 if path == '/campaigns':
                     if method == 'POST':
                         body = self._body()
@@ -327,7 +419,7 @@ class FakeAdsStores:
                 self._handle('POST')
 
         server = http.server.ThreadingHTTPServer(
-            ('127.0.0.1', self.port), Handler
+            (self.host, self.port), Handler
         )
         server.daemon_threads = True
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -420,6 +512,57 @@ class FakeAdsStores:
             self.state.require_login = bool(command['on'])
         elif action == 'authorize':
             self.authorize(command['local_id'])
+        elif action == 'revoke_on_amazon':
+            self.revoke_on_amazon(command['local_id'])
+        elif action == 'check_grants':
+            self.check_grants()
+        elif action == 'unbind':
+            self.unbind(command['local_id'])
+        elif action == 'reauthorize':
+            self.reauthorize(command['local_id'])
+
+    def lapse(self, local_id: str) -> None:
+        """The service records that Amazon refused the store's grant."""
+        with self.state.lock:
+            self.state.revoked_on_amazon.discard(local_id)
+            life = self.state.life.setdefault(local_id, {})
+            life['lapsed'] = {
+                'reason': 'revoked',
+                'at': datetime.now(UTC).isoformat(),
+            }
+
+    def revoke_on_amazon(self, local_id: str) -> None:
+        """The advertiser removed the app on Amazon; nobody noticed yet."""
+        with self.state.lock:
+            self.state.revoked_on_amazon.add(local_id)
+
+    def check_grants(self) -> None:
+        """The service's periodic check: every revoked grant is found."""
+        for local_id in list(self.state.revoked_on_amazon):
+            self.lapse(local_id)
+
+    def unbind(self, local_id: str) -> None:
+        """A person revoked the store's authorization in Settings."""
+        with self.state.lock:
+            self.state.authorized = {
+                pair for pair in self.state.authorized if pair[1] != local_id
+            }
+            self.state.life.pop(local_id, None)
+            self.state.revoked_on_amazon.discard(local_id)
+
+    def reauthorize(self, local_id: str) -> None:
+        """The store's owner consented again: a fresh grant."""
+        with self.state.lock:
+            self.state.revoked_on_amazon.discard(local_id)
+        self.set_life(local_id, days_left=365)
+
+    def api_calls_for(self, local_id: str) -> list[tuple[str, str, int]]:
+        with self.state.lock:
+            return [
+                (m, p, status)
+                for m, p, lid, status in self.state.api_calls
+                if lid == local_id
+            ]
 
     def revoke_keys(self) -> None:
         """The service forgets every key it issued."""
@@ -428,7 +571,10 @@ class FakeAdsStores:
 
 
 if __name__ == '__main__':  # standalone, for a local review server
-    fake = FakeAdsStores(int(os.environ.get('FAKE_ADS_PORT', '7792')))
+    fake = FakeAdsStores(
+        int(os.environ.get('FAKE_ADS_PORT', '7792')),
+        host=os.environ.get('FAKE_ADS_HOST', '127.0.0.1'),
+    )
     fake.start()
     print(f'fake ads service on {fake.url}', flush=True)
     while True:

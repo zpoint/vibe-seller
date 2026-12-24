@@ -114,6 +114,16 @@ def _stub_real_bu(tmp_path: Path) -> str:
     return str(stub)
 
 
+#: A POST window with room for the re-POSTs a test expects. The default
+#: window (``phase_s - reserve_s`` = 2 s) equals the retry floor
+#: (``START_MIN_CALL_S`` + the pause, rounded up = 2 s), and the
+#: wrapper counts whole seconds (bash ``SECONDS``): a retry fits only
+#: while the clock has not ticked since the phase began, which a slow
+#: runner misses. A test that expects re-POSTs to happen inside the
+#: budget gets a budget they fit in; the run still ends at the 2xx.
+ROOMY_PHASE_S = 40
+
+
 def _generate(
     tmp_path: Path,
     responses: list[str],
@@ -359,14 +369,19 @@ class TestFirstFailureAsksForOneMoreRun:
 
     def test_transient_is_retried_once_per_phase(self, tmp_path):
         wrapper, env = _generate(
-            tmp_path, [_typed_500('CDP_UNREACHABLE')], repeat=True
+            tmp_path,
+            [_typed_500('CDP_UNREACHABLE')],
+            repeat=True,
+            phase_s=ROOMY_PHASE_S,
         )
         result = _run(wrapper, env)
         assert 'retrying once' in result.stderr
         assert len(_start_calls(Path(env['CURL_LOG']))) == 2
 
     def test_busy_is_re_posted_inside_the_budget(self, tmp_path):
-        wrapper, env = _generate(tmp_path, [BUSY, BUSY, OK])
+        wrapper, env = _generate(
+            tmp_path, [BUSY, BUSY, OK], phase_s=ROOMY_PHASE_S
+        )
         result = _run(wrapper, env)
         assert result.returncode == 0, result.stderr
         assert 'WRAP_EXEC_OK' in result.stdout

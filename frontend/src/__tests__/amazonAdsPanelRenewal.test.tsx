@@ -124,7 +124,9 @@ describe('AmazonAdsPanel renewal', () => {
       expect(cell.textContent).toMatch(/Expired \d{4}-\d{2}-\d{2}$/)
       expect(screen.getByTestId('ads-markets-s1').className).toContain('line-through')
       expect(screen.getByTestId('ads-authorize-s1').textContent).toBe('Re-authorize')
-      expect(screen.queryByTestId('ads-unbind-s1')).toBeNull()
+      // Not only re-authorizing: a store nobody wants on the API any more
+      // can be let go, and then leaves the bar at the top.
+      expect(screen.getByTestId('ads-unbind-s1').textContent).toBe('Revoke')
     })
 
     it('revoked, saying it is no longer valid', async () => {
@@ -134,6 +136,33 @@ describe('AmazonAdsPanel renewal', () => {
       const cell = await screen.findByTestId('ads-status-s1')
       expect(cell.textContent).toContain('Authorization no longer valid')
       expect(cell.textContent).toMatch(/Invalid since \d{4}-\d{2}-\d{2}$/)
+    })
+
+    it('lapsed, and can be unbound through the same confirmation', async () => {
+      answer.stores = [row('s1', 'Shop A', { authorized: false, lapsed: { reason: 'revoked', at: iso(-1) } })]
+      answer.auth = { s1: info('revoked', { lapsed_at: iso(-1) }) }
+      mockApi.post.mockImplementation((url: string) => {
+        if (url === '/api/ads/stores/sync') return Promise.resolve(answer)
+        if (url === '/api/ads/stores/s1/unbind')
+          return Promise.resolve({
+            stores: [unauthorized('s1', 'Shop A')],
+            auth: { s1: info(null, { authorized_at: null, expires_at: null, days_left: null }) },
+            kept_shared: [],
+          })
+        return Promise.resolve({})
+      })
+      renderPanel()
+      expect((await screen.findByTestId('ads-authorize-s1')).textContent).toBe('Re-authorize')
+      fireEvent.click(screen.getByTestId('ads-unbind-s1'))
+      expect(screen.getByTestId('ads-unbind-confirm')).toBeTruthy()
+      fireEvent.click(screen.getByTestId('ads-unbind-confirm-button'))
+      await waitFor(() =>
+        expect(mockApi.post).toHaveBeenCalledWith('/api/ads/stores/s1/unbind', { purge: false }),
+      )
+      // Let go: the row reads not authorized at once, with nothing to unbind.
+      await waitFor(() => expect(screen.getByTestId('ads-status-s1').textContent).toContain('Not authorized'))
+      expect(screen.queryByTestId('ads-unbind-s1')).toBeNull()
+      expect(screen.getByTestId('ads-authorize-s1').textContent).toBe('Authorize')
     })
 
     it('never authorized', async () => {
