@@ -84,7 +84,7 @@ src/
 
 - **TasksView**: Sub-tabs (One-time / Scheduled / Patrol), task list, conversation-first task detail rendered via `ConversationStream`
 - **WorkspaceView**: File editor for knowledge/skills files, file history viewer
-- **WorkspaceAssistantView**: AI chat for workspace organization (default when entering Workspace)
+- **WorkspaceAssistantView**: AI chat for workspace organization (the "AI Chat" side of the header switch; Workspace opens on "Files")
 - **SettingsView**: Tabbed settings — Stores, General (cross-cutting defaults: default execution mode [the shared `ModeSwitch`], task retention, max concurrency, default schedule timezone via `TimezoneSelect`, telemetry opt-out), AI (backend status + AI profiles), Email (email accounts), Account (auth toggle, profile, password, users), Integrations (API keys first — `ApiTokensPanel.tsx`, personal API keys for external agents: list, mint with a name and expiry [never by default], revoke behind a confirm; the plaintext is shown once, in `ApiTokenCreatedModal.tsx`, next to copy-paste configs for Claude Code / Codex / WorkBuddy / DSH / Qoder / Hermes Agent / Pi built by `lib/apiTokenSnippets.ts` — then Google Workspace toggle with prereq check, chat bots (WeCom/DingTalk/Feishu/Slack, `ChatBotSection.tsx` — live platform badge from `/api/chat-bots/platforms`, and a per-platform security section built ONLY from the registry's `security_options`/`security_required`: DingTalk requires at least one of 加签 / 自定义关键词 / IP 地址段, Feishu offers the same three all-optional, WeCom/Slack show none — each ticked option reveals its own field; the edit form holds the server's MASKS for the webhook URL + secret — untouched means keep, typing a new value replaces — and admins get Show/Copy buttons via `SecretReveal.tsx` → `POST /api/secrets/reveal`), Dida365/TickTick, then custom MCP servers — `CustomMcpPanel.tsx`: admins paste a vendor's MCP config and give it a name — required by the panel, any text (「西柚MCP」); the row shows that name and, when it differs, the ASCII key the AI's tool names use (derived from the domain), Save connects first and shows the tool list (a server that does not connect is not saved), and each row has Test / Turn off / Delete; config and connection errors arrive with codes the panel says in the UI language (`customMcp.configErrors.*`, `customMcp.reasons.*`), falling back to the server's sentence; members see the list only). Masked-secret handling is app-wide: the profile modal (`ProfileModal.tsx`) shows masked env keys, sends `profile_id` with the validate probe so untouched keys probe the stored secret, and offers admin reveal; the vision panel, email-account rows and the Ziniao account form (Sidebar) carry the same admin Show/Copy. Each tab's body is a separate `components/settings/*Panel.tsx` component. The `SettingsTab` union type is exported from `SettingsView.tsx` and reused by `App.tsx`; each tab has a URL slug in `lib/route.ts` (`ai` ↔ `aiAgent`); the retired `api-tokens` slug redirects to Integrations, where the API-key card lives.
 
 ## In-app update UI
@@ -271,10 +271,13 @@ contexts.
 
 While no AI is set up (`GET /api/profiles/readiness` → `{ready: false}`,
 see [backend.md § AI setup check](backend.md#ai-setup-check-aiai_readinesspy)),
-creating a task first asks the user to set one up.
+creating a task or opening the workspace's AI chat first asks the user
+to set one up.
 
 - **`hooks/useAiSetupGate.tsx`** (owned by `App.tsx`): `guardOpen(open)`
-  wraps every New Task and New Schedule button. It asks the server on
+  wraps every New Task and New Schedule button and the Workspace page's
+  AI chat switch (`guardSwitch`: the view switches at once and switches
+  back, with its own dialog wording, when no AI is set up). It asks the server on
   each click and shows `components/AiSetupPrompt.tsx` instead of the
   form when not set up. When the request fails, the form opens: the
   prompt never blocks on our own error. The prompt offers *Got it*,
