@@ -271,10 +271,12 @@ contexts.
 
 While no AI is set up (`GET /api/profiles/readiness` → `{ready: false}`,
 see [backend.md § AI setup check](backend.md#ai-setup-check-aiai_readinesspy)),
-creating a task first asks the user to set one up.
+creating a task or opening the workspace's AI chat first asks the user
+to set one up.
 
 - **`hooks/useAiSetupGate.tsx`** (owned by `App.tsx`): `guardOpen(open)`
-  wraps every New Task and New Schedule button. It asks the server on
+  wraps every New Task and New Schedule button and the Workspace page's
+  AI chat switch (which gets its own dialog wording). It asks the server on
   each click and shows `components/AiSetupPrompt.tsx` instead of the
   form when not set up. When the request fails, the form opens: the
   prompt never blocks on our own error. The prompt offers *Got it*,

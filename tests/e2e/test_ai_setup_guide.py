@@ -173,6 +173,18 @@ def test_new_task_shows_dialog_then_highlight_on_ai_page(page: Page, new_user):
     expect(page.get_by_text('Add AI Model').first).to_be_visible()
 
 
+def test_ai_chat_shows_the_same_dialog(page: Page, new_user):
+    _open_app(page, new_user)
+    page.goto(f'{BASE}/workspace')
+    page.get_by_role('button', name='AI Chat').click()
+
+    dialog = page.get_by_test_id('ai-setup-prompt')
+    expect(dialog).to_contain_text('then start chatting')
+    dialog.get_by_role('button', name='Set up AI').click()
+    expect(page).to_have_url(f'{BASE}/settings/ai')
+    expect(page.get_by_test_id('ai-setup-guide')).to_be_visible()
+
+
 def test_docs_links_target_the_setup_page(page: Page, new_user):
     _open_app(page, new_user, lang='en')
     page.get_by_role('button', name='New Task').first.click()

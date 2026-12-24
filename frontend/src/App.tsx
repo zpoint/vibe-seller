@@ -707,7 +707,7 @@ export default function App() {
                 <span className="text-[10px] opacity-60">{t('workspace.modeFilesSub')}</span>
               </button>
               <button
-                onClick={() => setWsAssistantActive(true)}
+                onClick={() => aiGate.guardOpen(() => setWsAssistantActive(true), 'chat')}
                 className={`px-4 py-1.5 rounded-md transition-colors flex flex-col items-center ${wsAssistantActive ? 'bg-indigo-50 text-indigo-600' : 'text-gray-400 hover:text-gray-600 hover:bg-gray-50'}`}
               >
                 <span className="text-sm font-medium">{t('workspace.modeAI')}</span>

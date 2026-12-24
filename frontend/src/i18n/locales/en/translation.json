@@ -1273,6 +1273,8 @@
     "prompt": {
       "title": "Set up AI first",
       "body": "Tasks are carried out by AI. This computer has no AI set up yet, so a task created now could not run.",
+      "chatTitle": "Set up AI first, then start chatting",
+      "chatBody": "The chat is answered by an AI. This computer has no AI ready yet, so a message sent now would get no reply.",
       "time": "It takes a few minutes, once: get an API key from an AI provider and paste it into Vibe Seller.",
       "gotIt": "Got it",
       "docs": "Read the setup guide",
