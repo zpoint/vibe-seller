@@ -1,7 +1,7 @@
 # Connect an external agent
 
 Vibe Seller can expose itself to **any external AI agent** — Claude Code,
-Codex, Tencent WorkBuddy, Hermes Agent, Pi, anything that speaks MCP over HTTP. The agent
+Codex, Tencent WorkBuddy, DeepSeek Harness (DSH), Hermes Agent, Pi, anything that speaks MCP over HTTP. The agent
 gets a URL and a token, and from then on it can create tasks against your
 stores, follow them, answer the task agent's questions and review plans.
 
@@ -128,6 +128,13 @@ settings — and re-trust it after every edit of the file.
 > there is no official Tencent documentation for it. If your WorkBuddy
 > build wants a `"type": "http"` key alongside `url` (as Claude Code does),
 > add it.
+
+### DeepSeek Harness (DSH)
+
+Desktop app: turn on **Connectors** under Plugins › Experimental plugins,
+then Plugins › Connectors › **Add MCP server**: connection **URL**
+`http://HOST:7777/api/mcp`, authentication **Bearer token**, token
+`vst_YOUR_TOKEN` (no `Bearer` prefix).
 
 ### Hermes Agent
 

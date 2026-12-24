@@ -248,6 +248,7 @@ nav:
               - MCP Overview: mcp.md
               - Codex: mcp-codex.md
               - WorkBuddy: mcp-workbuddy.md
+              - DSH: mcp-dsh.md
               - Qoder: mcp-qoder.md
               - Hermes Agent: mcp-hermes.md
               - Pi: mcp-pi.md

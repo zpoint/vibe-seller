@@ -73,9 +73,9 @@ function SnippetBlock({
   )
 }
 
-/** One field of the Codex desktop form: its label, the value to type
+/** One field of a GUI form: its label, the value to type
  *  in, and a copy button for that value alone. */
-function CodexFormRow({
+function FormRow({
   id,
   label,
   value,
@@ -106,6 +106,41 @@ function CodexFormRow({
         >
           {copied ? t('apiTokens.copied') : t('apiTokens.copy')}
         </button>
+      </div>
+    </div>
+  )
+}
+
+/** A GUI form that takes ONE value per field, so this block is a list
+ *  of copy targets rather than a paste block. */
+function FormBlock({
+  testid,
+  hint,
+  rows,
+  copied,
+  onCopy,
+}: {
+  testid: string
+  hint: string
+  rows: { id: string; label: string; value: string }[]
+  copied: string | null
+  onCopy: (id: string, text: string) => void
+}) {
+  return (
+    <div className="mt-3">
+      <p className="text-xs text-gray-500">{hint}</p>
+      <div
+        data-testid={testid}
+        className="mt-1.5 rounded border border-gray-200 px-2.5 py-0.5"
+      >
+        {rows.map(row => (
+          <FormRow
+            key={row.id}
+            {...row}
+            copied={copied === row.id}
+            onCopy={onCopy}
+          />
+        ))}
       </div>
     </div>
   )
@@ -149,22 +184,13 @@ function CodexFormBlock({
     },
   ]
   return (
-    <div className="mt-3">
-      <p className="text-xs text-gray-500">{t('apiTokens.codexFormHint')}</p>
-      <div
-        data-testid="api-token-codex-form"
-        className="mt-1.5 rounded border border-gray-200 px-2.5 py-0.5"
-      >
-        {rows.map(row => (
-          <CodexFormRow
-            key={row.id}
-            {...row}
-            copied={copied === row.id}
-            onCopy={onCopy}
-          />
-        ))}
-      </div>
-    </div>
+    <FormBlock
+      testid="api-token-codex-form"
+      hint={t('apiTokens.codexFormHint')}
+      rows={rows}
+      copied={copied}
+      onCopy={onCopy}
+    />
   )
 }
 
@@ -288,8 +314,8 @@ function ToolCard({
  *  second chance — the server keeps only a hash.
  *
  *  Each client is one card with up to two tabs — the GUI route first
- *  where the client has one (Codex's form, WorkBuddy's and Qoder's
- *  connector editors, Hermes Desktop's paste box), the command-line /
+ *  where the client has one (Codex's and DSH's forms, WorkBuddy's and
+ *  Qoder's connector editors, Hermes Desktop's paste box), the command-line /
  *  config-file route otherwise (Claude Code, Pi, and every client's
  *  config file). */
 export function ApiTokenCreatedModal({ token, onClose }: Props) {
@@ -461,6 +487,48 @@ export function ApiTokenCreatedModal({ token, onClose }: Props) {
                     testid="api-token-workbuddy-warning"
                     text={t('apiTokens.workbuddyTrustWarning')}
                     tone="warning"
+                  />
+                </>
+              ),
+            },
+          ]}
+        />
+
+        <ToolCard
+          tool="dsh"
+          title={t('apiTokens.dsh')}
+          tabs={[
+            {
+              id: 'app',
+              label: t('apiTokens.tabApp'),
+              body: (
+                <>
+                  <FormBlock
+                    testid="api-token-dsh-form"
+                    hint={t('apiTokens.dshFormHint')}
+                    rows={[
+                      {
+                        id: 'dsh-form-name',
+                        label: t('apiTokens.dshFormName'),
+                        value: snippets.dshForm.name,
+                      },
+                      {
+                        id: 'dsh-form-url',
+                        label: t('apiTokens.dshFormUrl'),
+                        value: snippets.dshForm.url,
+                      },
+                      {
+                        id: 'dsh-form-token',
+                        label: t('apiTokens.dshFormToken'),
+                        value: snippets.dshForm.token,
+                      },
+                    ]}
+                    copied={copied}
+                    onCopy={copy}
+                  />
+                  <CardNote
+                    testid="api-token-dsh-note"
+                    text={t('apiTokens.dshConnectorsNote')}
                   />
                 </>
               ),

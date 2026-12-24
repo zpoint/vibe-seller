@@ -66,6 +66,7 @@ const TOOL_TABS: Record<string, string[]> = {
   'claude-code': ['cli'],
   codex: ['app', 'cli'],
   workbuddy: ['app'],
+  dsh: ['app'],
   qoder: ['app'],
   hermes: ['app', 'cli'],
   pi: ['cli'],
@@ -163,6 +164,14 @@ describe('ApiTokensPanel', () => {
       'Bearer vst_secret',
     )
     expect(parsed.mcpServers['vibe-seller'].url).toContain('/api/mcp')
+
+    // DSH's form takes the bare token, not a `Bearer …` header value.
+    expect(screen.getByTestId('api-token-dsh-form-token').textContent).toBe(
+      'vst_secret',
+    )
+    expect(
+      screen.getByTestId('api-token-dsh-form-url').textContent,
+    ).toContain('/api/mcp')
 
     const qoder = screen.getByTestId('api-token-snippet-qoder')
     const qoderParsed = JSON.parse(qoder.textContent || '{}')
@@ -548,6 +557,11 @@ describe('ApiTokenCreatedModal — per-tool tabs', () => {
     const cards = Array.from(
       document.querySelectorAll('[data-testid^="api-token-card-"]'),
     ).map(el => el.getAttribute('data-testid'))
+    expect(cards.slice(0, 3)).toEqual([
+      'api-token-card-codex',
+      'api-token-card-workbuddy',
+      'api-token-card-dsh',
+    ])
     expect(cards[cards.length - 1]).toBe('api-token-card-claude-code')
     expect(screen.queryByTestId('api-token-claude-code-no-app')).toBeNull()
   })

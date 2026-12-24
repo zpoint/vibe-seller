@@ -27,6 +27,10 @@
  *                      a `bearer_token_env_var` token fails there
  *   - WorkBuddy:   `~/.workbuddy/mcp.json` → `mcpServers.<name>.headers`
  *                  (then enable/trust it in WorkBuddy's MCP settings)
+ *   - DSH:         DeepSeek Harness desktop, Plugins › Connectors ›
+ *                  Add MCP server (connection URL, authentication
+ *                  Bearer token) — `dshForm`, one value per field; the
+ *                  token field takes the bare token, without `Bearer`
  *   - Qoder:       `~/.qoder/settings.json` → `mcpServers.<name>` with
  *                  `type: "http"`, `url` and `headers` (desktop app)
  *   - Hermes:      two shapes, because the client takes this server
@@ -93,6 +97,15 @@ export interface CodexFormValues {
   headerValue: string
 }
 
+/** The fields of DeepSeek Harness's 「Add an MCP server」 form that the
+ *  user types into, in the order the form asks for them. */
+export interface DshFormValues {
+  name: string
+  url: string
+  /** The Bearer token field: the bare token. */
+  token: string
+}
+
 export interface TokenSnippets {
   /** The raw token — send as `Authorization: Bearer <token>`. */
   raw: string
@@ -104,6 +117,8 @@ export interface TokenSnippets {
   codex: string
   /** The `~/.workbuddy/mcp.json` document. */
   workbuddy: string
+  /** Values for the DeepSeek Harness 「Add an MCP server」 form. */
+  dshForm: DshFormValues
   /** The `~/.qoder/settings.json` `mcpServers` entry (Qoder desktop). */
   qoder: string
   /** The `~/.hermes/config.yaml` `mcp_servers` block. */
@@ -147,6 +162,7 @@ export const buildSnippets = (
       null,
       2,
     ),
+    dshForm: { name: 'vibe-seller', url, token },
     qoder: JSON.stringify(
       {
         mcpServers: {
