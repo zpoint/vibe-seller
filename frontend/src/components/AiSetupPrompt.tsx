@@ -1,5 +1,5 @@
-// "Set up AI first": shown instead of the new-task form when no AI the
-// task could run on is set up (see lib/aiSetup.ts). Two ways forward —
+// "Set up AI first": shown instead of the new-task form or the AI chat
+// when no usable AI is set up (see lib/aiSetup.ts). Two ways forward —
 // one click to the AI settings page (where AiSetupGuide opens), or the
 // setup tutorial in a new tab. Same card look as OnboardingGuide.
 import { useEffect } from 'react'
@@ -11,7 +11,10 @@ import { FrontendEvent } from '../lib/telemetryEvents'
 
 export type AiPromptChoice = 'settings' | 'docs' | 'later'
 
-export function AiSetupPrompt({ onChoose }: {
+export type AiPromptPurpose = 'task' | 'chat'
+
+export function AiSetupPrompt({ purpose, onChoose }: {
+  purpose: AiPromptPurpose
   /** 'settings' / 'later' close the dialog; 'docs' keeps it open. */
   onChoose: (choice: AiPromptChoice) => void
 }) {
@@ -39,7 +42,7 @@ export function AiSetupPrompt({ onChoose }: {
       >
         <div className="flex items-start justify-between gap-3 mb-2">
           <h2 id="ai-setup-prompt-title" className="text-lg font-semibold text-gray-900">
-            {t('aiSetup.prompt.title')}
+            {t(purpose === 'chat' ? 'aiSetup.prompt.chatTitle' : 'aiSetup.prompt.title')}
           </h2>
           <button
             onClick={() => choose('later')}
@@ -49,7 +52,7 @@ export function AiSetupPrompt({ onChoose }: {
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
           </button>
         </div>
-        <p className="text-base leading-relaxed text-gray-600">{t('aiSetup.prompt.body')}</p>
+        <p className="text-base leading-relaxed text-gray-600">{t(purpose === 'chat' ? 'aiSetup.prompt.chatBody' : 'aiSetup.prompt.body')}</p>
         <p className="text-base leading-relaxed text-gray-600 mt-2">{t('aiSetup.prompt.time')}</p>
         <div className="flex flex-wrap items-center justify-between gap-2 mt-5">
           <button onClick={() => choose('later')} className="px-3 py-2 text-sm text-gray-500 hover:text-gray-700">
