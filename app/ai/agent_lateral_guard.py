@@ -623,7 +623,7 @@ def wrapper_read_hit(text: str) -> str | None:
 # absolute path outside the task's own home. A RELATIVE profiles.json
 # (a file in the task's own workspace) stays allowed.
 _VIBE_HOME_FILE_RE = re.compile(
-    r'(?<![\w.-])(profiles\.json|vibe_seller\.db)(?![\w.-])'
+    r'(?<![\w.-])(profiles\.json|vibe_seller\.db(?:-wal|-shm)?)(?![\w.-])'
 )
 _PATH_CHARS = re.compile(r'[a-z0-9_\-./$%~]')
 

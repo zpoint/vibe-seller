@@ -14,11 +14,12 @@ decision on one launch:
 - proxy chosen ⇒ every proxy var in the spawn env AND in the launch
   ``--settings`` ``env`` block (which outranks the user's settings
   file) names that proxy;
-- direct chosen ⇒ every proxy var leaves the spawn env, and the model
-  host is APPENDED to ``NO_PROXY``/``no_proxy`` in both places — a
-  per-host entry outranks a proxy set in the user settings file, so
-  no empty-string blanks are written (proven live), and the agent's
-  other traffic (web fetches, its own installs) keeps its path;
+- direct chosen ⇒ the model host is APPENDED to
+  ``NO_PROXY``/``no_proxy`` in both places — a per-host entry outranks
+  a proxy set in the user settings file, so no empty-string blanks are
+  written (proven live). Only a proxy whose port refuses leaves the
+  env, so the agent's other traffic (web fetches, its own installs)
+  keeps its path;
 - no path answered ⇒ today's behaviour: a proxy whose port refuses
   connections is stripped from the env (all six keys now) and blanked
   in the launch settings, and the task is told.
@@ -36,15 +37,17 @@ from urllib.parse import urlsplit
 from app.ai import model_path
 from app.ai.claude_backend_utils import system_prompt_file
 from app.ai.model_path import (
+    REACHED_RANK,
     AgentProxy,
     ModelPathDecision,
+    class_rank,
     decide_model_path_async,
     model_path_candidates,
     resolve_agent_proxy,  # noqa: F401 — moved here from this module
     user_settings_env,
 )
 from app.ai.profile_validation import effective_base_url
-from app.system_proxy import PROXY_VARS, redact_proxy_url
+from app.system_proxy import PROXY_VARS
 
 logger = logging.getLogger(__name__)
 
@@ -183,51 +186,18 @@ def _land_direct(
     settings_env: dict[str, str],
     host: str,
     user_settings: bool,
+    drop: set[str] | None,
 ) -> None:
-    """Every proxy var leaves the env; the model host is named in
-    ``NO_PROXY`` (appended, never ``*``, never an empty-string blank —
-    a per-host entry outranks a user-settings proxy)."""
+    """The model host is named in ``NO_PROXY`` (appended, never ``*``,
+    never an empty-string blank — a per-host entry outranks a
+    user-settings proxy). Only the proxy vars naming a URL in *drop*
+    leave the env (None = all of them): the agent's other traffic
+    (web fetches, git, installs) keeps a proxy that works."""
     for key in PROXY_VARS:
-        env.pop(key, None)
+        if drop is None or env.get(key) in drop:
+            env.pop(key, None)
     entries = _no_proxy_entries(env, user_settings)
     _write_no_proxy(env, settings_env, [*entries, host])
-
-
-def _direct_notice(
-    candidates: list[AgentProxy],
-    decision: ModelPathDecision,
-    host: str,
-) -> str:
-    """Why the model connection goes direct, in one honest sentence."""
-    top = candidates[0]
-    via_proxy = next(
-        (a for a in decision.answers if a.proxy is not None and a.status),
-        None,
-    )
-    if via_proxy is not None:
-        reason = f'direct answers {host} better or faster'
-    else:
-        reason = f'it could not reach {host}'
-    return (
-        f'Proxy {top.display()} ({top.key}, from {top.source}) is not '
-        f'used for the model connection: {reason}. Other agent traffic '
-        'keeps its own path.'
-    )
-
-
-def _proxy_notice(decision: ModelPathDecision, host: str) -> str:
-    direct = next((a for a in decision.answers if a.proxy is None), None)
-    if direct is not None and direct.status is None:
-        reason = f'the direct network could not reach {host}'
-    elif direct is not None:
-        reason = f'the direct network answered HTTP {direct.status} for {host}'
-    else:
-        reason = f'the direct network is not usable for {host}'
-    return (
-        f'Model calls go through proxy '
-        f'{redact_proxy_url(decision.proxy or "")}; {reason}. Other agent '
-        'traffic keeps its own path.'
-    )
 
 
 async def _strip_refusing(
@@ -254,6 +224,16 @@ async def _strip_refusing(
     return notice
 
 
+async def _tell(
+    notice: str,
+    task_id: str,
+    notify: Callable[[str, str], Awaitable[None]] | None,
+) -> None:
+    logger.info('task %s: %s', task_id, notice)
+    if notify is not None:
+        await notify('system', notice)
+
+
 async def apply_model_path(
     env: dict[str, str],
     task_id: str,
@@ -268,8 +248,9 @@ async def apply_model_path(
     ``--settings`` payload (see :func:`launch_settings`) — which
     outranks every settings file claude loads, so a lower-ranked proxy
     can never step in. The CALLER writes the file and passes a single
-    ``--settings``; this function never touches *cmd*. *notify*
-    (role, text) tells the task what changed and why. Returns the
+    ``--settings``; this function never touches *cmd*. A working path
+    is applied silently (``model_path`` logs it); *notify* (role,
+    text) is called only for a dead proxy. Returns the
     decision, or None when there was nothing to decide (no proxy
     anywhere and the decision not switched off — the CLI is already
     going direct, and no probe is made).
@@ -281,33 +262,34 @@ async def apply_model_path(
         return None
     base_url = effective_base_url(env)
     decision = await decide_model_path_async(
-        base_url, env, user_settings=user_settings
+        base_url, env, user_settings=user_settings, direct_first=True
     )
     host = urlsplit(base_url).hostname or base_url
     settings_env = settings.setdefault('env', {})
-    notice: str | None = None
 
     if not decision.usable and not decision.forced:
-        # No path answered: today's behaviour.
+        # No path answered: drop a proxy that refuses connections. The
+        # ONLY case that tells the task — the user has something to fix.
         notice = await _strip_refusing(env, settings_env, user_settings)
+        if notice is not None:
+            await _tell(notice, task_id, notify)
     elif decision.proxy is not None:
-        # The proxy the CLI ITSELF would have used (None when it would
-        # go direct — it never reads the OS proxy): the notice tells
-        # the user when the decision hands it a different path.
-        own = resolve_agent_proxy(env, user_settings)
-        cli = own.url if own else None
         _land_proxy(env, settings_env, decision.proxy, host, user_settings)
-        if decision.proxy != cli:
-            notice = _proxy_notice(decision, host)
-    elif candidates:
-        _land_direct(env, settings_env, host, user_settings)
-        notice = _direct_notice(candidates, decision, host)
     else:
-        # Direct by the off switch, no proxy anywhere to bypass.
-        _land_direct(env, settings_env, host, user_settings)
-
-    if notice is not None:
-        logger.info('task %s: %s', task_id, notice)
-        if notify is not None:
-            await notify('system', notice)
+        # The off switch drops every proxy; a probed decision only the
+        # proxies whose port refuses. One that is running but did not
+        # answer for the model host may carry everything else.
+        dead = None
+        if not decision.forced:
+            dead = {
+                a.proxy
+                for a in decision.answers
+                if a.proxy and a.status is None and await proxy_refuses(a.proxy)
+            }
+        _land_direct(env, settings_env, host, user_settings, dead)
+        if dead and class_rank(decision.status) > REACHED_RANK:
+            # Direct does not work and the proxy that would have is
+            # not running: the user can fix that.
+            own = next(c for c in candidates if c.url in dead)
+            await _tell(dead_proxy_notice(own), task_id, notify)
     return decision
