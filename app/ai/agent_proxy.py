@@ -14,11 +14,12 @@ decision on one launch:
 - proxy chosen ⇒ every proxy var in the spawn env AND in the launch
   ``--settings`` ``env`` block (which outranks the user's settings
   file) names that proxy;
-- direct chosen ⇒ every proxy var leaves the spawn env, and the model
-  host is APPENDED to ``NO_PROXY``/``no_proxy`` in both places — a
-  per-host entry outranks a proxy set in the user settings file, so
-  no empty-string blanks are written (proven live), and the agent's
-  other traffic (web fetches, its own installs) keeps its path;
+- direct chosen ⇒ the model host is APPENDED to
+  ``NO_PROXY``/``no_proxy`` in both places — a per-host entry outranks
+  a proxy set in the user settings file, so no empty-string blanks are
+  written (proven live). Only a proxy whose port refuses leaves the
+  env, so the agent's other traffic (web fetches, its own installs)
+  keeps its path;
 - no path answered ⇒ today's behaviour: a proxy whose port refuses
   connections is stripped from the env (all six keys now) and blanked
   in the launch settings, and the task is told.
@@ -36,8 +37,10 @@ from urllib.parse import urlsplit
 from app.ai import model_path
 from app.ai.claude_backend_utils import system_prompt_file
 from app.ai.model_path import (
+    REACHED_RANK,
     AgentProxy,
     ModelPathDecision,
+    class_rank,
     decide_model_path_async,
     model_path_candidates,
     resolve_agent_proxy,  # noqa: F401 — moved here from this module
@@ -183,12 +186,16 @@ def _land_direct(
     settings_env: dict[str, str],
     host: str,
     user_settings: bool,
+    drop: set[str] | None,
 ) -> None:
-    """Every proxy var leaves the env; the model host is named in
-    ``NO_PROXY`` (appended, never ``*``, never an empty-string blank —
-    a per-host entry outranks a user-settings proxy)."""
+    """The model host is named in ``NO_PROXY`` (appended, never ``*``,
+    never an empty-string blank — a per-host entry outranks a
+    user-settings proxy). Only the proxy vars naming a URL in *drop*
+    leave the env (None = all of them): the agent's other traffic
+    (web fetches, git, installs) keeps a proxy that works."""
     for key in PROXY_VARS:
-        env.pop(key, None)
+        if drop is None or env.get(key) in drop:
+            env.pop(key, None)
     entries = _no_proxy_entries(env, user_settings)
     _write_no_proxy(env, settings_env, [*entries, host])
 
@@ -215,6 +222,16 @@ async def _strip_refusing(
     notice = dead_proxy_notice(proxy)
     logger.warning('%s', notice)
     return notice
+
+
+async def _tell(
+    notice: str,
+    task_id: str,
+    notify: Callable[[str, str], Awaitable[None]] | None,
+) -> None:
+    logger.info('task %s: %s', task_id, notice)
+    if notify is not None:
+        await notify('system', notice)
 
 
 async def apply_model_path(
@@ -255,12 +272,24 @@ async def apply_model_path(
         # ONLY case that tells the task — the user has something to fix.
         notice = await _strip_refusing(env, settings_env, user_settings)
         if notice is not None:
-            logger.info('task %s: %s', task_id, notice)
-            if notify is not None:
-                await notify('system', notice)
+            await _tell(notice, task_id, notify)
     elif decision.proxy is not None:
         _land_proxy(env, settings_env, decision.proxy, host, user_settings)
     else:
-        # Direct works, or the off switch.
-        _land_direct(env, settings_env, host, user_settings)
+        # The off switch drops every proxy; a probed decision only the
+        # proxies whose port refuses. One that is running but did not
+        # answer for the model host may carry everything else.
+        dead = None
+        if not decision.forced:
+            dead = {
+                a.proxy
+                for a in decision.answers
+                if a.proxy and a.status is None and await proxy_refuses(a.proxy)
+            }
+        _land_direct(env, settings_env, host, user_settings, dead)
+        if dead and class_rank(decision.status) > REACHED_RANK:
+            # Direct does not work and the proxy that would have is
+            # not running: the user can fix that.
+            own = next(c for c in candidates if c.url in dead)
+            await _tell(dead_proxy_notice(own), task_id, notify)
     return decision

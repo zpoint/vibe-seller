@@ -219,7 +219,7 @@ class ModelPathDecision:
 
 
 # The worst class that still means the endpoint was reached and serving.
-_REACHED_RANK = 1
+REACHED_RANK = 1
 
 
 def class_rank(status: int | None) -> int:
@@ -334,7 +334,7 @@ def model_path_candidates(
 
 
 # (endpoint, credential fingerprint) -> (monotonic time, decision).
-_decision_cache: dict[tuple[str, str], tuple[float, ModelPathDecision]] = {}
+_decision_cache: dict[tuple, tuple[float, ModelPathDecision]] = {}
 
 
 def decide_model_path(
@@ -357,13 +357,16 @@ def decide_model_path(
     if _proxy_off(env):
         return ModelPathDecision(None, forced=True)
     headers = auth_headers(env)
-    # Keyed on the network fingerprint too (``system_proxy``): a proxy
+    candidates = model_path_candidates(env, user_settings)
+    # Keyed on the network fingerprint (``system_proxy``): a proxy
     # switched off or on while the server runs re-decides on the next
-    # use, instead of serving the cached answer until the window ends.
+    # use. And on the candidate paths: a key check run on a form env
+    # with no exported proxy must not answer for a launch that has one.
     key = (
         base_url,
         _credential_fingerprint(headers),
         system_proxy.network_fingerprint(),
+        tuple(c.url for c in candidates),
         direct_first,
     )
     now = time.monotonic()
@@ -371,7 +374,6 @@ def decide_model_path(
     if hit is not None and now - hit[0] < _CACHE_TTL_S:
         return hit[1]
 
-    candidates = model_path_candidates(env, user_settings)
     socks = next(
         (
             c
@@ -388,7 +390,7 @@ def decide_model_path(
         if direct_first:
             t0 = time.monotonic()
             status, body = _probe_one(base_url, headers, None)
-            if class_rank(status) <= _REACHED_RANK:
+            if class_rank(status) <= REACHED_RANK:
                 answer = PathAnswer(
                     'direct', None, status, time.monotonic() - t0
                 )

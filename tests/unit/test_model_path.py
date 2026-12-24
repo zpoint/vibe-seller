@@ -242,9 +242,9 @@ async def test_landing_nothing_to_decide_is_a_no_op(clean_env):
 
 
 async def test_landing_direct_names_host_in_no_proxy(clean_env, monkeypatch):
-    # Row 5/S3: proxies exist, direct wins — every proxy var (ALL_PROXY
-    # included) leaves the env and the model host is APPENDED to
-    # NO_PROXY in both the env and the launch settings payload.
+    # Row 5/S3: proxies exist, direct wins — the model host is APPENDED
+    # to NO_PROXY in both the env and the launch settings payload, and
+    # the working proxy stays for the agent's other traffic.
     _install(
         monkeypatch,
         ProbeStub(
@@ -260,8 +260,8 @@ async def test_landing_direct_names_host_in_no_proxy(clean_env, monkeypatch):
     payload = launch_settings()
     decision = await apply_model_path(env, 't1', payload)
     assert decision is not None and decision.proxy is None
-    for key in model_path.PROXY_KEYS:
-        assert key not in env
+    assert env['HTTPS_PROXY'] == ENV_PROXY
+    assert env['all_proxy'] == ENV_PROXY
     assert 'model.example' in env['NO_PROXY']
     assert 'model.example' in payload['env']['NO_PROXY']
     # never an empty-string proxy value
@@ -378,6 +378,61 @@ async def test_landing_a_working_path_is_silent(
     decision = await apply_model_path(_env(), 't1', launch_settings(), notify)
     assert decision.proxy == chosen
     assert calls == []
+
+
+async def test_landing_direct_403_with_a_dead_proxy_tells(
+    clean_env, monkeypatch
+):
+    # Direct is refused and the proxy that would carry it is off.
+    dead = _dead_url()
+    _install(monkeypatch, ProbeStub({dead: (None, ''), None: (403, '{}')}))
+    calls: list[tuple[str, str]] = []
+
+    async def notify(role: str, text: str) -> None:
+        calls.append((role, text))
+
+    env = {**_env(), 'HTTPS_PROXY': dead}
+    await apply_model_path(env, 't1', launch_settings(), notify)
+    assert 'HTTPS_PROXY' not in env
+    assert calls and dead in calls[0][1]
+
+
+async def test_landing_direct_keeps_a_running_proxy_that_did_not_answer(
+    clean_env, monkeypatch
+):
+    # Nothing for the model host, but the proxy's port is open.
+    with socket.socket() as listener:
+        listener.bind(('127.0.0.1', 0))
+        listener.listen()
+        running = f'http://127.0.0.1:{listener.getsockname()[1]}'
+        _install(
+            monkeypatch,
+            ProbeStub({running: (None, ''), None: (403, '{}')}),
+        )
+        calls: list[tuple[str, str]] = []
+
+        async def notify(role: str, text: str) -> None:
+            calls.append((role, text))
+
+        env = {**_env(), 'HTTPS_PROXY': running}
+        await apply_model_path(env, 't1', launch_settings(), notify)
+    assert env['HTTPS_PROXY'] == running
+    assert calls == []
+
+
+def test_key_check_without_proxy_does_not_answer_for_a_launch(
+    clean_env, monkeypatch
+):
+    # A Settings key check probes the form env (no proxy); the launch
+    # that follows has one and must decide again.
+    _install(
+        monkeypatch,
+        ProbeStub({ENV_PROXY: (200, '{}'), None: (403, '{}')}),
+    )
+    assert decide_model_path(BASE, _env(), direct_first=True).proxy is None
+    launch = {**_env(), 'HTTPS_PROXY': ENV_PROXY}
+    decision = decide_model_path(BASE, launch, direct_first=True)
+    assert decision.proxy == ENV_PROXY
 
 
 def test_proxy_keys_include_all_proxy():
