@@ -1267,8 +1267,7 @@ becomes the key check's verdict — one request, no second round.
 
 For **launches** (`apply_model_path`), the chosen path is expressed in
 both places the CLI reads: the spawn env and the launch `--settings`
-`env` block (which outranks the user's settings file). A chosen proxy
-Model
+`env` block (which outranks the user's settings file). Model
 connections are direct first: within the best answer class direct
 wins and a proxy is only a failover. A chosen proxy is written into
 every proxy var. A chosen direct appends the model host to `NO_PROXY`
