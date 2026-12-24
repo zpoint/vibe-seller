@@ -2252,7 +2252,7 @@ def run_ads_call(go_file: str | None = None):
     emit_system()
     time.sleep(DELAY)
     if go_file:
-        Path(go_file + '.ready').write_text('waiting')
+        Path(go_file + '.ready').write_text('waiting', encoding='utf-8')
         deadline = time.time() + 120
         while not Path(go_file).exists() and time.time() < deadline:
             time.sleep(0.1)

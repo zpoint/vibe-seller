@@ -248,7 +248,7 @@ class TestRevokedInSettings:
             _url(lapse_server, f'/api/ads/stores/{sid}/unbind'), json={}
         ).raise_for_status()
         calls = _live_calls(sid)
-        go.write_text('go')
+        go.write_text('go', encoding='utf-8')
         _finished(api, lapse_server, task['id'])
 
         said = _result(api, lapse_server, task['id'])
