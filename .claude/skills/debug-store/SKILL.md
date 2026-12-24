@@ -38,7 +38,7 @@ harness helpers on stdin instead:
 ```bash
 unset VIBE_TASK_ID
 ~/.vibe-seller/bin/<slug>/browser-use <<'PY'
-goto_url("<url>")
+new_tab("<url>")
 wait_for_load()
 print(page_info())
 capture_screenshot("/tmp/<task-slug>/shot.png")
@@ -158,7 +158,7 @@ NEW="$(uuidgen | tr '[:upper:]' '[:lower:]')"
 echo "export VIBE_TASK_ID='$NEW'" > /tmp/vs_session_env.sh
 . /tmp/vs_session_env.sh
 ~/.vibe-seller/bin/<slug>/browser-use <<'PY'
-goto_url("<some-url>")
+new_tab("<some-url>")
 PY
 ```
 
@@ -578,14 +578,14 @@ Ad rows):
 ```bash
 # Get parent SKU for an ASIN — use the inventory page UI
 ~/.vibe-seller/bin/<slug>/browser-use <<'PY'
-goto_url("https://sellercentral.amazon.com/myinventory/inventory?searchKey=<ASIN>&status=all")
+new_tab("https://sellercentral.amazon.com/myinventory/inventory?searchKey=<ASIN>&status=all")
 wait_for_load()
 print(js("document.body.innerText"))
 PY
 # The "Parent SKU:" label in the page text is the parent SKU.
 
 # Get child SKUs by drilling down to SKU central:
-#   goto_url("https://sellercentral.amazon.com/skucentral?mSku=<parent-sku>&condition=New")
+#   new_tab("https://sellercentral.amazon.com/skucentral?mSku=<parent-sku>&condition=New")
 # This page has Sales/Pricing/Inventory tabs. The variations expand
 # is in the "Inventory" tab on most SKUs.
 ```
