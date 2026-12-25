@@ -42,7 +42,8 @@ By default 2 tasks run at once and the rest wait in a queue. With many stores, r
 number of tasks that run at once under **Settings → General**, in the task defaults, up to
 10; the more you run, the more memory the computer needs.
 
-For what else makes a task wait, see [Tasks](using-tasks.md).
+For what else makes a task wait, see
+[Concurrency and queueing](using-tasks.md#concurrency-and-queueing).
 
 </details>
 
@@ -51,7 +52,7 @@ For what else makes a task wait, see [Tasks](using-tasks.md).
 
 That depends on the store's browser; Vibe Seller itself provides no isolation:
 
-- **Anti-detect browsers** (Ziniao, Zhanfu, BitBrowser, WenMai, Yuehulian, AdsPower,
+- **Anti-detect browsers** (Ziniao, Zhanfu, BitBrowser, Wenmai, Yuehulian, AdsPower,
   HubStudio): the browser software isolates each store's fingerprint and network
   address, as you set it up there.
 - **Chrome**: each store's sign-in is kept apart. The network can be too: give each
@@ -64,7 +65,7 @@ anti-detect browser. Platforms also look at registration details, payout account
 more, which no browser can change, so no browser can guarantee that stores are never
 linked.
 
-To choose one, see [Browsers](browsers.md).
+To choose one, see [Which browser backend?](browsers.md#which-browser-backend).
 
 </details>
 
