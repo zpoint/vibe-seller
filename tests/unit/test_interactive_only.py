@@ -30,24 +30,11 @@ from app.interactive_only import (
     presents_machine_credential,
 )
 from app.main import app
+from tests.route_walk import api_routes
 
 pytestmark = pytest.mark.unit
 
 PATH = '/api/email-accounts/acct-1/send-permission'
-
-
-def _route_views(routes):
-    for route in routes:
-        candidates = getattr(route, 'effective_candidates', None)
-        if callable(candidates):
-            yield from _route_views(candidates())
-            continue
-        if hasattr(route, 'methods') and hasattr(route, 'dependant'):
-            yield route
-
-
-def _api_routes():
-    yield from _route_views(app.routes)
 
 
 def _norm(path: str) -> str:
@@ -81,7 +68,7 @@ _ASSIGNS = [
 class TestDriftGuard:
     def test_every_route_accepting_the_field_is_interactive_only(self):
         offenders = set()
-        for route in _api_routes():
+        for route in api_routes(app):
             if _body_fields(route) & INTERACTIVE_ONLY_FIELDS:
                 for method in route.methods - {'HEAD'}:
                     offenders.add((method, _norm(route.path)))
@@ -95,7 +82,7 @@ class TestDriftGuard:
 
     def test_every_handler_writing_the_field_is_interactive_only(self):
         offenders = set()
-        for route in _api_routes():
+        for route in api_routes(app):
             source = inspect.getsource(route.endpoint)
             if any(p.search(source) for p in _ASSIGNS):
                 for method in route.methods - {'HEAD'}:
@@ -107,7 +94,7 @@ class TestDriftGuard:
     def test_every_entry_targets_a_real_route(self):
         real = {
             (method, _norm(route.path))
-            for route in _api_routes()
+            for route in api_routes(app)
             for method in route.methods - {'HEAD'}
         }
         stale = _covered() - real
@@ -119,7 +106,7 @@ class TestDriftGuard:
         handler."""
         handlers = {
             route.endpoint.__name__
-            for route in _api_routes()
+            for route in api_routes(app)
             for method in route.methods
             if matching_route(method, re.sub(r'\{[^/]+\}', 'x', route.path))
         }

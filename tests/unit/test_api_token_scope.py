@@ -26,27 +26,11 @@ from app.api_token_scope import (
     matching_refusal,
 )
 from app.main import app
+from tests.route_walk import api_routes
 
 pytestmark = pytest.mark.unit
 
 _TOKEN_HEADER = (b'authorization', b'Bearer vst_scratch-token')
-
-
-def _route_views(routes):
-    """Flatten the app's route tree (same duck-typed walk as
-    ``test_api_token_secrets.py`` — the lazy ``_IncludedRouter``
-    wrapper hides plain APIRoutes behind candidates)."""
-    for route in routes:
-        candidates = getattr(route, 'effective_candidates', None)
-        if callable(candidates):
-            yield from _route_views(candidates())
-            continue
-        if hasattr(route, 'methods') and hasattr(route, 'dependant'):
-            yield route
-
-
-def _api_routes():
-    yield from _route_views(app.routes)
 
 
 def _norm(path: str) -> str:
@@ -69,7 +53,7 @@ _CREDENTIAL_WRITE_PATTERNS = (
 
 def _credential_writing_routes() -> set[tuple[str, str]]:
     found = set()
-    for route in _api_routes():
+    for route in api_routes(app):
         source = inspect.getsource(route.endpoint)
         if any(
             pattern.search(source) for pattern in _CREDENTIAL_WRITE_PATTERNS
@@ -97,7 +81,7 @@ class TestWriteDriftGuard:
     def test_every_refusal_targets_a_real_route(self):
         real = {
             (method, _norm(route.path))
-            for route in _api_routes()
+            for route in api_routes(app)
             for method in route.methods - {'HEAD'}
         }
         stale = {

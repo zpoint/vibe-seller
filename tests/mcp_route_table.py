@@ -14,6 +14,7 @@ from pathlib import Path
 import fastapi.params
 
 from app.auth import CALLER_DEPENDENCIES
+from tests.route_walk import api_routes
 
 _MCP_DIR = Path(__file__).resolve().parents[1] / 'app' / 'agent_mcp'
 
@@ -73,24 +74,7 @@ def route_id(route) -> str:
     return f'{route.__module__.rsplit(".", 1)[-1]}.{route.__qualname__}'
 
 
-def _route_views(routes):
-    """Flatten an app's route tree into its APIRoutes (the lazy
-    ``_IncludedRouter`` wrapper hides plain routes behind candidates;
-    the same walk as ``tests/unit/test_api_token_scope.py``)."""
-    for route in routes:
-        candidates = getattr(route, 'effective_candidates', None)
-        if callable(candidates):
-            yield from _route_views(candidates())
-            continue
-        if hasattr(route, 'methods') and hasattr(route, 'dependant'):
-            yield route
-
-
 def mcp_api_routes(app) -> list:
     """The app's APIRoutes whose endpoint an MCP adapter calls."""
     reachable = mcp_routes()
-    return [
-        route
-        for route in _route_views(app.routes)
-        if route.endpoint in reachable
-    ]
+    return [route for route in api_routes(app) if route.endpoint in reachable]
