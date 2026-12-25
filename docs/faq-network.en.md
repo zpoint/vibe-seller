@@ -37,6 +37,20 @@ store tasks run.
 
 </details>
 
+<details markdown="1" id="change-proxy">
+<summary><b>Where do I change the proxy settings?</b></summary>
+
+It depends on which proxy you mean:
+
+- **The proxy used to reach the AI model**: Vibe Seller has no setting for it, and
+  nothing needs changing. To take another route, switch node or use rule mode in
+  your proxy software (Clash, for example), or turn the system proxy off.
+- **A store browser's proxy**: Chrome stores only. Edit the store, tick **Use
+  proxy** and fill in **Proxy Server**. Ziniao, Zhanfu and similar browsers have
+  their proxy set in their own software.
+
+</details>
+
 <details markdown="1" id="env-vars">
 <summary><b>Do I need to set proxy environment variables?</b></summary>
 

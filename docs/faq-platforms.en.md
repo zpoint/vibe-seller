@@ -15,10 +15,10 @@ is a built-in skill (a ready-written way of doing the job):
 | Amazon | Ads, reports, listings, FBA inbound, invoices, main images, review collection and more |
 | Noon | Ads, report export, listings, FBN, review collection |
 | Taobao / Tmall (Qianniu) | Ads (Wanxiangtai), product listing and editing |
-| Others | No dedicated skill; the AI still works through the browser |
+| Others (Mercado Libre, AliExpress, Shopee, TikTok Shop…) | No dedicated skill; the AI still works through the browser |
 
 Built-in skills work by themselves: nothing to install or switch on. A new store
-does not ask for a platform either — just describe the job in the task.
+needs only a name and a browser, not a platform — just describe the job in the task.
 
 </details>
 
@@ -77,7 +77,8 @@ Platforms asking you to sign in again from time to time is normal.
 <details markdown="1" id="store-auto-login">
 <summary><b>Can it sign in to the store platform automatically?</b></summary>
 
-Not guaranteed. There are two different sign-ins:
+Not for Taobao / Qianniu: you scan the QR code yourself. For other platforms it is
+not guaranteed. There are two different sign-ins:
 
 - **The browser software's own account** (the Ziniao, Zhanfu… client): for some
   browsers Vibe Seller signs in by itself; see each

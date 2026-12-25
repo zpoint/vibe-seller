@@ -32,6 +32,18 @@ description: 代理与网络：要不要挂代理或 VPN、任务里的代理提
 
 </details>
 
+<details markdown="1" id="change-proxy">
+<summary><b>在哪里修改代理设置？</b></summary>
+
+先看你要改的是哪一种：
+
+- **连接 AI 模型的代理**：Vibe Seller 里没有这个设置，也不需要改。想换线路，在代理软件
+  （如 Clash）里切换节点、改用规则模式，或关掉系统代理。
+- **店铺浏览器的代理**：只有 Chrome 店铺有。编辑店铺，勾选「使用代理」，填写「代理
+  服务器」。紫鸟、站斧等浏览器的代理在它们自己的软件里设置。
+
+</details>
+
 <details markdown="1" id="env-vars">
 <summary><b>需要设置代理环境变量吗？</b></summary>
 
