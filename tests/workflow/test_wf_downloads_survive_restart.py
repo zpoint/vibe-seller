@@ -49,6 +49,9 @@ class _IdleProxy:
     def idle_seconds(self):
         return 1e9
 
+    def mark_activity(self):
+        """Stays idle, so the sweep right after a start still applies."""
+
 
 class _FakeBackend:
     """A browser whose start prepares the download dir like the real

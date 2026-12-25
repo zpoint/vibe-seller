@@ -55,7 +55,7 @@ def browsers(monkeypatch):
     monkeypatch.setenv(Options.BROWSER_IDLE_S.env_var, '300')
     stopped = []
 
-    async def _stop_session(store, db):
+    async def _stop_session(store, db, **_kwargs):
         stopped.append(store.id)
         # Model the REAL stop_session contract: both the session record
         # AND the backend go (the sweep iterates their union since PR
@@ -63,6 +63,7 @@ def browsers(monkeypatch):
         # sweepable forever).
         browser_manager._active_sessions.pop(store.id, None)
         browser_manager._backends.pop(store.id, None)
+        return True
 
     monkeypatch.setattr(browser_manager, 'stop_session', _stop_session)
     monkeypatch.setattr(browser_manager, '_active_sessions', {})

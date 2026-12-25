@@ -47,23 +47,25 @@ def env(monkeypatch):
     env_state = {'hold_ids': set(), 'nostore': False}
     monkeypatch.setattr(idle_sweep, '_live_task_bindings', _bindings)
 
-    async def _stop_session(store, db):
+    async def _stop_session(store, db, **_kwargs):
         stopped['stores'].append(store.id)
         browser_manager._active_sessions.pop(store.id, None)
+        return True
 
     monkeypatch.setattr(browser_manager, 'stop_session', _stop_session)
 
-    async def _stop_aux(store_id):
+    async def _stop_aux(store_id, **_kwargs):
         stopped['aux'].append(store_id)
         aux_browser._backends.pop(store_id, None)
         return True
 
     monkeypatch.setattr(idle_sweep.aux_browser, 'stop_aux', _stop_aux)
 
-    async def _stop_web():
+    async def _stop_web(**_kwargs):
         stopped['web'] += 1
         browser_manager._active_sessions.pop(WEB_BROWSER_SLUG, None)
         browser_manager._backends.pop(WEB_BROWSER_SLUG, None)
+        return True
 
     monkeypatch.setattr(idle_sweep, '_stop_web', _stop_web)
 
