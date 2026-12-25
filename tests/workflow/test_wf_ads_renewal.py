@@ -10,6 +10,8 @@ proxy speaking the few commands the consent tab sends. What these hold:
 * a minted link is watched in the background until the service reports
   how its consent ended — through an outage, and across a restart — and
   forgotten when it does or when the link expires;
+* stores waiting together share one look at the service, and each
+  still hears of its own consent for as long as its link can be used;
 * the consent tab opens in the store's browser, its moves are reported,
   and a return from Amazon makes the watcher look at once;
 * an ad task on a store to renew is noted once.
@@ -34,8 +36,12 @@ from app.models.store import Store
 from app.models.task import Task
 from app.models.task_message import TaskMessage
 from app.sync import jobs as sync_jobs
+from tests.workflow.conftest import real_sleep
 
 pytestmark = pytest.mark.workflow
+
+#: The product's own interval, before a test shortens it.
+LOOK_EVERY = ads_consent.POLL_SECONDS
 
 
 def _iso(days: float = 0.0) -> str:
@@ -49,6 +55,24 @@ class FakeService:
         self.rows: list[dict] = []
         self.failures = 0
         self.calls: list[str] = []
+        #: Cleared by a test to keep the store list unanswered; an answer
+        #: held back is still the one from when it was asked for.
+        self.answering = asyncio.Event()
+        self.answering.set()
+        self.unanswered = 0
+
+    def looks(self) -> int:
+        """How many times the store list was asked for."""
+        return self.calls.count('/me/stores')
+
+    async def store_list(self) -> dict:
+        answer = {'stores': list(self.rows)}
+        self.unanswered += 1
+        try:
+            await self.answering.wait()
+        finally:
+            self.unanswered -= 1
+        return answer
 
     def row(self, store_id: str, name: str, **kw) -> dict:
         base = {
@@ -82,7 +106,7 @@ def service(monkeypatch):
                 raise ads_client.AdsServiceError(
                     'Could not reach the ads service'
                 )
-            return {'stores': list(fake.rows)}
+            return await fake.store_list()
         if path == '/auth-url':
             return {
                 'url': f'https://www.amazon.com/ap/oa?client_id=x&state={uuid.uuid4().hex[:8]}',
@@ -283,6 +307,256 @@ class TestTheConsentIsWatched:
         await asyncio.sleep(0.2)
 
         assert a not in await _pending(override_async_session)
+
+
+async def _until(condition, timeout: float = 5.0) -> None:
+    deadline = asyncio.get_running_loop().time() + timeout
+    while not await condition():
+        assert asyncio.get_running_loop().time() < deadline
+        await real_sleep(0.01)
+
+
+class TestSeveralStoresWait:
+    """Stores waiting for a consent at the same time."""
+
+    @pytest.fixture
+    async def shops(self, stores, override_async_session):
+        """Four stores: enough that a look each stands out."""
+        async with override_async_session() as db:
+            more = [
+                Store(
+                    id=str(uuid.uuid4()),
+                    name=name,
+                    browser_backend='ziniao',
+                    created_at=_iso(),
+                    updated_at=_iso(),
+                )
+                for name in ('Shop C', 'Shop D')
+            ]
+            db.add_all(more)
+            await db.commit()
+            return [*stores, *((s.id, s.name) for s in more)]
+
+    @pytest.fixture
+    def clock(self, monkeypatch):
+        """The links' clock, moved by the test."""
+        clock = SimpleNamespace(now=datetime.now(UTC))
+        monkeypatch.setattr(ads_consent, '_now', lambda: clock.now)
+        return clock
+
+    async def _mint(self, client, *shops) -> None:
+        for store_id, _ in shops:
+            answer = await client.get(f'/api/ads/stores/{store_id}/auth-url')
+            assert answer.status_code == 200
+
+    def _ended(self, service, shop, result='bound', at=None) -> dict:
+        return service.row(
+            *shop,
+            authorized=result == 'bound',
+            last_consent={'result': result, 'at': at or _iso(0.0001)},
+        )
+
+    # What the service is asked.
+
+    async def test_more_stores_do_not_mean_more_looks(
+        self, admin_client, service, shops
+    ):
+        await self._mint(admin_client, *shops, *shops)
+        loop = asyncio.get_running_loop()
+        before, start = service.looks(), loop.time()
+        await real_sleep(20 * ads_consent.POLL_SECONDS)
+        ticks = (loop.time() - start) / ads_consent.POLL_SECONDS
+
+        assert 0 < service.looks() - before <= ticks + 1
+
+    async def test_the_looks_end_with_the_last_link(
+        self, admin_client, service, shops, clock, override_async_session
+    ):
+        a, b, *_ = shops
+        await self._mint(admin_client, a)
+        clock.now += timedelta(minutes=10)
+        await self._mint(admin_client, b)
+        clock.now += timedelta(minutes=20, seconds=1)
+
+        async def only_b():
+            return set(await _pending(override_async_session)) == {b[0]}
+
+        await _until(only_b)
+        clock.now += timedelta(minutes=10)
+
+        async def none():
+            return not await _pending(override_async_session)
+
+        await _until(none)
+        looks = service.looks()
+        await real_sleep(5 * ads_consent.POLL_SECONDS)
+        assert service.looks() == looks
+
+    # What the page is told, and when.
+
+    def test_a_finished_consent_is_looked_for_every_ten_seconds(self):
+        assert LOOK_EVERY <= 10
+
+    async def test_each_store_hears_of_its_own_consent(
+        self, admin_client, service, shops, events, override_async_session
+    ):
+        a, b, c, _ = shops
+        await self._mint(admin_client, a, b, c)
+
+        service.rows = [self._ended(service, a)]
+        assert (await _next(events, 'ads_auth', store_id=a[0]))[
+            'result'
+        ] == 'bound'
+        # What the page reads on that event.
+        body = (await admin_client.post('/api/ads/stores/sync', json={})).json()
+        assert body['auth'][a[0]]['state'] == 'ok'
+        assert body['auth'][b[0]]['state'] is None
+
+        service.rows.append(self._ended(service, b, 'failed'))
+        assert (await _next(events, 'ads_auth', store_id=b[0]))[
+            'result'
+        ] == 'failed'
+        service.rows.append(self._ended(service, c, 'no_profiles'))
+        assert (await _next(events, 'ads_auth', store_id=c[0]))[
+            'result'
+        ] == 'no_profiles'
+
+        async def none():
+            return not await _pending(override_async_session)
+
+        await _until(none)
+
+    async def test_a_return_from_amazon_is_looked_at_at_once(
+        self, admin_client, service, shops, events, monkeypatch
+    ):
+        # No tick comes in this test: only the return makes it look.
+        monkeypatch.setattr(ads_consent, 'POLL_SECONDS', 3600.0)
+        await self._mint(admin_client, *shops)
+        await real_sleep(0.05)
+        for shop in shops:
+            service.rows.append(self._ended(service, shop))
+            ads_consent.poke(shop[0])
+            await _next(events, 'ads_auth', store_id=shop[0])
+
+    async def test_a_return_during_a_look_gets_a_look_of_its_own(
+        self, admin_client, service, shops, events, monkeypatch
+    ):
+        monkeypatch.setattr(ads_consent, 'POLL_SECONDS', 3600.0)
+        a, b, *_ = shops
+        await self._mint(admin_client, a, b)
+        await real_sleep(0.05)
+        service.answering.clear()
+        ads_consent.poke(a[0])
+
+        async def asked():
+            return service.unanswered > 0
+
+        await _until(asked)
+        # The consent ends after that look asked, so it cannot say so.
+        service.rows = [self._ended(service, b)]
+        ads_consent.poke(b[0])
+        await real_sleep(0.05)
+        service.answering.set()
+
+        await _next(events, 'ads_auth', store_id=b[0])
+
+    async def test_a_link_minted_late_is_waited_for_to_its_own_end(
+        self, admin_client, service, shops, events, proxy, clock
+    ):
+        a, b, *_ = shops
+        await self._mint(admin_client, a, b)
+        clock.now += timedelta(minutes=25)
+        await self._mint(admin_client, a)
+        # Forty minutes after the first link, fifteen into this one.
+        clock.now += timedelta(minutes=15)
+        await real_sleep(5 * ads_consent.POLL_SECONDS)
+
+        opened = await admin_client.post(f'/api/ads/stores/{a[0]}/open-consent')
+        assert opened.json() == {'status': 'opened'}
+        service.rows = [
+            self._ended(service, a, at=clock.now.isoformat()),
+        ]
+        await _next(events, 'ads_auth', store_id=a[0], result='bound')
+
+    async def test_a_consent_in_the_links_last_seconds_is_found(
+        self, admin_client, service, shops, events, clock, monkeypatch
+    ):
+        monkeypatch.setattr(ads_consent, 'POLL_SECONDS', 3600.0)
+        a, *_ = shops
+        await self._mint(admin_client, a)
+        await real_sleep(0.05)
+        clock.now += timedelta(minutes=29, seconds=58)
+        service.rows = [
+            self._ended(service, a, at=clock.now.isoformat()),
+        ]
+        # The next look comes after the link's end.
+        clock.now += timedelta(seconds=5)
+        ads_consent.poke(a[0])
+
+        await _next(events, 'ads_auth', store_id=a[0], result='bound')
+
+    async def test_a_new_link_after_the_old_one_ended_is_waited_for(
+        self,
+        admin_client,
+        service,
+        shops,
+        events,
+        clock,
+        override_async_session,
+    ):
+        a, *_ = shops
+        await self._mint(admin_client, a)
+        clock.now += timedelta(minutes=31)
+
+        async def none():
+            return not await _pending(override_async_session)
+
+        await _until(none)
+        await self._mint(admin_client, a)
+        clock.now += timedelta(minutes=1)
+        service.rows = [
+            self._ended(service, a, at=clock.now.isoformat()),
+        ]
+
+        await _next(events, 'ads_auth', store_id=a[0], result='bound')
+
+    # What must not stop the others.
+
+    async def test_a_store_deleted_while_waiting_stops_only_it(
+        self, admin_client, service, shops, events, override_async_session
+    ):
+        a, b, *_ = shops
+        await self._mint(admin_client, a, b)
+        async with override_async_session() as db:
+            await db.delete(await db.get(Store, a[0]))
+            await db.commit()
+        service.rows = [self._ended(service, a), self._ended(service, b)]
+
+        await _next(events, 'ads_auth', store_id=b[0])
+
+    async def test_a_restart_resumes_every_link_still_usable(
+        self,
+        admin_client,
+        service,
+        shops,
+        events,
+        clock,
+        override_async_session,
+    ):
+        a, b, c, _ = shops
+        await self._mint(admin_client, a)
+        clock.now += timedelta(minutes=20)
+        await self._mint(admin_client, b, c)
+        await ads_consent.stop_all()  # the server stopping
+        clock.now += timedelta(minutes=11)
+        await ads_consent.resume_all()  # the server starting again
+
+        assert set(await _pending(override_async_session)) == {b[0], c[0]}
+        for shop in (b, c):
+            service.rows.append(
+                self._ended(service, shop, at=clock.now.isoformat())
+            )
+            await _next(events, 'ads_auth', store_id=shop[0])
 
 
 class FakeProxy:

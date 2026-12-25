@@ -894,9 +894,11 @@ not `authorized`).
   top bar.
 - **The consent is watched** (`app/ads_consent.py`): minting a link
   (`GET /api/ads/stores/{id}/auth-url`) stores it (`AppSettings`
-  `ads_pending_consents`) and starts a watcher that asks the service every
-  `POLL_SECONDS` until a `last_consent` stamped after the link appears or
-  the link expires, then emits `ads_auth` with the outcome. Only the
+  `ads_pending_consents`) and hands it to the one install-wide watcher.
+  It reads the store list once every `POLL_SECONDS`, however many stores
+  wait, and settles every store that answer covers. A store is waited for
+  until a `last_consent` stamped after its link appears or its latest
+  link expires; the watcher then emits `ads_auth` with the outcome. Only the
   service decides; a failed look proves nothing and is retried; a
   restart resumes every link not yet expired (`resume_all` at startup).
   The panel still has "I've authorized it"; it rarely needs it.
