@@ -285,7 +285,7 @@ curl -N http://localhost:7777/api/sse
 - Scheduled tasks (daily/weekly/monthly) with APScheduler MemoryJobStore
 - Schedule CRUD API with pause/resume/trigger, sub-tab UI (One-time / Scheduled)
 - Email account management with Fernet-encrypted passwords
-- IMAP auto-discovery for common providers (163, Gmail, QQ, Outlook, Yahoo, etc.)
+- IMAP and SMTP server auto-discovery: common providers (163, Gmail, QQ, Outlook, Yahoo, etc.), and company domains on Tencent Exmail, Alibaba Mail, NetEase or Google Workspace by MX record
 - Store-email linking; each mailbox syncs incrementally from its own watermark
 - Email context auto-injected into agent prompts for linked stores
 - Persistent Chrome profiles via `--user-data-dir` per store (`~/.vibe-seller/browser_profiles/`)

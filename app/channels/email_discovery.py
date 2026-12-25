@@ -7,6 +7,7 @@ it, so the domain's MX record is looked up: it names the mail service.
 
 from dataclasses import dataclass
 import logging
+import os
 import re
 
 import dns.exception
@@ -137,10 +138,22 @@ _HOSTED_BY_MX: tuple[tuple[re.Pattern[str], MailServers], ...] = (
 _MX_TIMEOUT_S = 3.0
 
 
+def _resolver() -> dns.resolver.Resolver:
+    """The machine's DNS, or the ``ip:port`` in ``VIBE_MAIL_DNS_SERVER``."""
+    server = os.environ.get('VIBE_MAIL_DNS_SERVER', '').strip()
+    if not server:
+        return dns.resolver.get_default_resolver()
+    resolver = dns.resolver.Resolver(configure=False)
+    host, _, port = server.rpartition(':')
+    resolver.nameservers = [host]
+    resolver.port = int(port)
+    return resolver
+
+
 def mx_hosts(domain: str) -> list[str]:
     """The domain's MX hosts, most preferred first ([] when unknown)."""
     try:
-        answer = dns.resolver.resolve(
+        answer = _resolver().resolve(
             domain, 'MX', lifetime=_MX_TIMEOUT_S, search=False
         )
     except (dns.exception.DNSException, OSError) as e:

@@ -267,6 +267,13 @@ configure their own server: `VIBE_DEMO_MODE=1` routes ads to the
 local stand-in. A new outside service gets its own line in that
 block of `tests/conftest.py`.
 
+Adding a mailbox on a company domain asks DNS for its MX record. The
+autouse `_no_mx_lookups` fixture answers "no MX", so no test queries a
+real DNS server; a test sets its own answer by patching
+`email_discovery.mx_hosts`. The e2e (`test_email_server_detection_ui.py`)
+runs the real lookup against a DNS server it serves itself, which its
+server is pointed at with `VIBE_MAIL_DNS_SERVER`.
+
 ## Sync scheduler knobs
 
 Nothing under `tests/` polls an outside host on its own.

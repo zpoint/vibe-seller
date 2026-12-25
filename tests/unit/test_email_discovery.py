@@ -81,11 +81,13 @@ def test_a_listed_provider_asks_no_dns(monkeypatch):
     assert discover_servers('User@QQ.com').imap_host == 'imap.qq.com'
 
 
-def testmx_hosts_come_most_preferred_first(monkeypatch):
+def test_mx_hosts_come_most_preferred_first(monkeypatch):
     answer = dns.rrset.from_text(
         'example.com.', 60, 'IN', 'MX', '10 B.example.net.', '5 a.example.net.'
     )
-    monkeypatch.setattr(dns.resolver, 'resolve', lambda *a, **k: answer)
+    monkeypatch.setattr(
+        dns.resolver.Resolver, 'resolve', lambda *a, **k: answer
+    )
     assert real_mx_hosts('example.com') == ['a.example.net', 'b.example.net']
 
 
@@ -103,7 +105,7 @@ def test_a_failed_lookup_is_no_mx(monkeypatch, error):
     def fail(*args, **kwargs):
         raise error
 
-    monkeypatch.setattr(dns.resolver, 'resolve', fail)
+    monkeypatch.setattr(dns.resolver.Resolver, 'resolve', fail)
     assert real_mx_hosts('example.com') == []
 
 

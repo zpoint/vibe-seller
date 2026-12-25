@@ -427,6 +427,7 @@ a failure — the install keeps what it serves.
 |----------|---------|-------------|
 | `PROVIDER_PRESETS_URL` | raw.githubusercontent copy of `app/ai/provider_presets.py` on `main` | Where the catalog is fetched from (a mirror or a local test server) |
 | `VIBE_OPENROUTER_MODELS_URL` | `https://openrouter.ai/api/v1/models?limit=1000` | Where the OpenRouter preset's live model list comes from (a local test stand-in) |
+| `VIBE_MAIL_DNS_SERVER` | the machine's DNS | `ip:port` of the DNS server asked for a mailbox domain's MX record (a local test stand-in) |
 | `VIBE_GITHUB_MAIN_SYNC` | `on` | `off` stops the scheduled pulls from the project's GitHub `main` (skills, knowledge, presets, vision catalog) — for a dev checkout, a branch or CI, whose tree is ahead of `main` |
 | `VIBE_EXTERNAL_SYNC` | `on` | `off` stops scheduled calls to other outside hosts (model pricing, the ads service, kie.ai) — for CI tests. A plugin's sync job counts as one unless it declares otherwise. Mail polling and the daemon reaper have no switch |
 | `VIBE_SYNC_DISABLED` | — | Retired; ignored. Setting it logs one boot warning naming the two switches above |
