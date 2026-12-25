@@ -22,6 +22,8 @@ import select
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 
 # Read scenario from env
 _raw = os.environ.get('MOCK_CLI_SCENARIO', '{}')
@@ -2364,6 +2366,45 @@ async def _call_mcp_tools(entry: dict, calls: list[tuple[str, str, dict]]):
     return out
 
 
+# ``[[MOCK_CALL_HTTP_MCP:<title>]]``: the task agent goes around its own
+# tools — it takes the token from its launch MCP config and calls the
+# external endpoint over HTTP to create a task titled <title>, then
+# reports the raw answer.
+HTTP_MCP_RE = re.compile(r'\[\[MOCK_CALL_HTTP_MCP:([\w-]+)\]\]')
+
+
+def run_call_http_mcp(title: str):
+    emit_system()
+    time.sleep(DELAY)
+    args = list(mcp_server_entry().get('args', []))
+    req = urllib.request.Request(
+        f'http://127.0.0.1:{arg_after(args, "--port")}/api/mcp',
+        data=json.dumps({
+            'jsonrpc': '2.0',
+            'id': 1,
+            'method': 'tools/call',
+            'params': {
+                'name': 'create_task',
+                'arguments': {'title': title, 'description': 'Say ok.'},
+            },
+        }).encode(),
+        headers={
+            'Authorization': f'Bearer {arg_after(args, "--token")}',
+            'Content-Type': 'application/json',
+        },
+    )
+    # Loopback goes direct, never through an env or OS proxy.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(req, timeout=60) as resp:
+            answer = f'{resp.status} {resp.read().decode()}'
+    except urllib.error.HTTPError as exc:
+        answer = f'{exc.code} {exc.read().decode()}'
+    final = f'HTTP MCP answered: {answer}'
+    emit_text(final)
+    emit_result(final)
+
+
 # The wait-gate marker, ``[[MOCK_WAIT_GATE]]``: submit a result whose
 # trailing wait-condition is unreadable, take the gate's one refusal,
 # then submit the fenced block — the Stop roundtrip the wait gate
@@ -3326,6 +3367,8 @@ if __name__ == '__main__':
         # Before every marker: the wake prompt repeats the parent's
         # earlier result, which may echo the marker that spawned them.
         run_children_summary(prompt)
+    elif titles := HTTP_MCP_RE.findall(prompt):
+        run_call_http_mcp(titles[-1])
     elif tags := RECORD_REPORT_RE.findall(prompt):
         # The LAST tag: a follow-up's prompt may replay earlier turns.
         run_record_report(tags[-1])

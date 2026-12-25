@@ -17,8 +17,9 @@ METHOD_NOT_FOUND = -32601
 INVALID_PARAMS = -32602
 # caller was not authenticated (HTTP 401).
 UNAUTHORIZED = -32001
-# Application-level code: the request was refused by the transport
-# guard — cross-site where that is not allowed (HTTP 403).
+# Application-level code: the request was refused — by the transport
+# guard (cross-site where that is not allowed), or because the caller
+# is an agent this server runs itself (HTTP 403).
 FORBIDDEN = -32002
 
 
