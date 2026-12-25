@@ -32,6 +32,10 @@ Yes to both. Each store uses its own browser window and they do not affect each 
   run at the same time.
 - **Several kinds of browser at once** also works. Store A on Ziniao, store B on Zhanfu,
   store C on BitBrowser and store D on Chrome can all run at the same time.
+- **One task for several stores** works too. Select **All Stores** in the store list on
+  the left, then create the task: the AI starts one sub-task per store and puts the
+  results together at the end.
+  To check yesterday's sales in five stores, for example, one task is enough.
 
 There is one limit: **for each kind of anti-detect browser, one computer uses one account
 at a time**. Stores under two different Ziniao accounts cannot run together; the first
