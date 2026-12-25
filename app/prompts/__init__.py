@@ -107,6 +107,8 @@ def _tidy_prompt(tier: str, tier_rule: str) -> str:
         'current. A file left with nothing of its own is deleted with '
         'vibe_seller_delete_workspace_file.\n'
         f'{tier_rule}\n\n'
+        'Nobody is watching this run, so a question would go unanswered: '
+        'decide, and note what you were unsure of in your result.\n\n'
         'You decide what goes. The workspace is versioned, so a wrong '
         'cut can be undone. List in your result what you moved, merged '
         'and removed. Then build the catalog as the task describes.'
@@ -142,7 +144,9 @@ CATALOG_TIDY_PROMPT_L2: str = _tidy_prompt(
 )
 CATALOG_TIDY_PROMPT_L3: str = _tidy_prompt(
     'stores/<slug>/',
-    '- `knowledge/` is read-only for this run. A platform fact it '
+    '- `knowledge/` is read-only for this run (the global run owns it), '
+    'so read "Put each fact where the next task will look for it" below '
+    "as being about this store's folder. A platform fact it "
     "already states leaves this store's files — the global run "
     'promoted it there. So before you move anything, list its own '
     "files (`Bash(\"find -L knowledge -name '*.md' ! -path "

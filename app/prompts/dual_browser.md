@@ -7,7 +7,8 @@ Any seller/merchant dashboard where this store holds an account goes
 through the main **__BROWSER_NAME__ browser** (the plain `browser-use` wrapper /
 per-task session):
 - It carries the store's logged-in seller session, so the account is
-  already authenticated — you never log in yourself.
+  normally already authenticated. If a login page does show, follow the
+  login-page rules in this prompt.
 - It provides IP isolation — the correct network environment for the
   seller account; logging in from anywhere else may trigger platform
   security alerts.
