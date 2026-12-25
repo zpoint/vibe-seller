@@ -1,5 +1,5 @@
 ---
-description: Platforms and stores — whether China-domestic stores work, using Taobao/Tmall (Qianniu), what to do when a store's sign-in expires, and whether sign-in is automatic.
+description: Platforms and stores — whether China-domestic stores work, using Taobao/Tmall (Qianniu), running several stores at once, whether stores get linked, what to do when a store's sign-in expires, and whether sign-in is automatic.
 ---
 
 # Platforms & Stores
@@ -19,6 +19,53 @@ is a built-in skill (a ready-written way of doing the job):
 
 Built-in skills work by themselves: nothing to install or switch on. A new store
 needs only a name and a browser, not a platform — just describe the job in the task.
+
+</details>
+
+<details markdown="1" id="parallel-stores">
+<summary><b>Can several stores run at once? Can I mix browsers?</b></summary>
+
+Yes to both. Each store uses its own browser window and they do not affect each other:
+
+- **Several stores under one browser account** can run together. With 5 stores in one
+  Ziniao account, for example, add them as 5 stores in Vibe Seller and their tasks can
+  run at the same time.
+- **Several kinds of browser at once** also works. Store A on Ziniao, store B on Zhanfu,
+  store C on BitBrowser and store D on Chrome can all run at the same time.
+
+There is one limit: **for each kind of anti-detect browser, one computer uses one account
+at a time**. Stores under two different Ziniao accounts cannot run together; the first
+account's stores have to stop first. One account each in Ziniao, Zhanfu and BitBrowser is
+fine. Chrome stores have no account limit.
+
+By default 2 tasks run at once and the rest wait in a queue. With many stores, raise the
+number of tasks that run at once under **Settings → General**, in the task defaults, up to
+10; the more you run, the more memory the computer needs.
+
+For what else makes a task wait, see
+[Concurrency and queueing](using-tasks.md#concurrency-and-queueing).
+
+</details>
+
+<details markdown="1" id="store-association">
+<summary><b>Will stores run on one computer be linked to each other?</b></summary>
+
+That depends on the store's browser; Vibe Seller itself provides no isolation:
+
+- **Anti-detect browsers** (Ziniao, Zhanfu, BitBrowser, Wenmai, Yuehulian, AdsPower,
+  HubStudio): the browser software isolates each store's fingerprint and network
+  address, as you set it up there.
+- **Chrome**: each store's sign-in is kept apart. The network can be too: give each
+  store its own proxy and they use different addresses; without one they share this
+  computer's network. The browser fingerprint is **not** isolated, with or without a
+  proxy. It suits a single store or public web pages.
+
+To manage several seller accounts that must stay separate on one computer, use an
+anti-detect browser. Platforms also look at registration details, payout accounts and
+more, which no browser can change, so no browser can guarantee that stores are never
+linked.
+
+To choose one, see [Which browser backend?](browsers.md#which-browser-backend).
 
 </details>
 

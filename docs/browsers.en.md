@@ -65,7 +65,7 @@ Before you bind a store, open its settings in the anti-detect browser and set th
 
 ## Which browser backend?
 
-| | Ziniao (Browser Backend) | Chrome | AdsPower (Browser Backend) | HubStudio (Browser Backend) | Zhanfu (Browser Backend) | BitBrowser (Browser Backend) | Wenmai (Browser Backend) | Yuehulian (Browser Backend) |
+| | Chrome | Ziniao (Browser Backend) | AdsPower (Browser Backend) | HubStudio (Browser Backend) | Zhanfu (Browser Backend) | BitBrowser (Browser Backend) | Wenmai (Browser Backend) | Yuehulian (Browser Backend) |
 |---|---|---|---|---|---|---|---|---|
 | What it is | Vibe Seller's own Chromium, launched by Playwright | A third-party anti-detect browser driven over CDP through its developer (WebDriver) mode | An anti-detect browser integrated through an API key | A Chinese anti-detect browser integrated through API credentials | An anti-detect browser from the Ziniao family | A Chinese anti-detect browser with a free plan | An anti-detect e-commerce browser with a built-in local API | A Chinese anti-detect e-commerce browser |
 | Good for | Running a single store yourself; public-web work | One team managing many accounts; strict risk control | One team managing many accounts | One team managing many accounts | One team managing many accounts; stores authorized per member | One team managing many accounts | One team managing many accounts | One team managing many accounts |
