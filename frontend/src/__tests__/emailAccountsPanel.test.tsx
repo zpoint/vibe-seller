@@ -11,7 +11,7 @@
  * ones are mapped to i18n keys so the zh UI never shows raw English.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
 import i18n from 'i18next'
 import enTranslation from '../i18n/locales/en/translation.json'
@@ -118,6 +118,51 @@ describe('EmailAccountsPanel failure reasons', () => {
         content.includes('Email account already exists'),
       ),
     ).toBeNull()
+  })
+})
+
+describe('EmailAccountsPanel server detection', () => {
+  const FOUND = {
+    imap_host: 'imap.exmail.qq.com',
+    imap_port: 993,
+    smtp_host: 'smtp.exmail.qq.com',
+    smtp_port: 465,
+    smtp_use_starttls: false,
+    source: 'mx',
+  }
+
+  function leaveAddressField() {
+    renderPanel()
+    fireEvent.click(screen.getByText(ADD_LABEL.en))
+    const address = screen.getByPlaceholderText('user@example.com')
+    fireEvent.change(address, { target: { value: 'ops@example.com' } })
+    fireEvent.blur(address)
+  }
+  const imapField = () =>
+    screen.getByPlaceholderText<HTMLInputElement>('imap.gmail.com')
+  const smtpField = () =>
+    screen.getByPlaceholderText<HTMLInputElement>('smtp.gmail.com')
+
+  beforeEach(() => vi.clearAllMocks())
+
+  it('fills both servers from one lookup', async () => {
+    mockApi.get.mockResolvedValue(FOUND)
+    leaveAddressField()
+    await waitFor(() => expect(imapField().value).toBe('imap.exmail.qq.com'))
+    expect(smtpField().value).toBe('smtp.exmail.qq.com')
+    expect(mockApi.get).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a server typed while the lookup was running', async () => {
+    let answer: (found: typeof FOUND) => void = () => {}
+    mockApi.get.mockReturnValue(
+      new Promise<typeof FOUND>((resolve) => { answer = resolve }),
+    )
+    leaveAddressField()
+    fireEvent.change(imapField(), { target: { value: 'mail.example.com' } })
+    await act(async () => answer(FOUND))
+    expect(imapField().value).toBe('mail.example.com')
+    expect(smtpField().value).toBe('')
   })
 })
 

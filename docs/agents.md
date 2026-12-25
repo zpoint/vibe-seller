@@ -542,8 +542,8 @@ same REST route the web UI calls, so:
   which refuses tokens; see docs/api.md).
 - **Payloads mirror the UI's**, defaults included: a store create gets
   `platforms=['amazon']`, `countries=['US']`; a Ziniao create defaults
-  `socket_port` to 16851; an email create auto-discovers IMAP when no
-  host is given.
+  `socket_port` to 16851; an email create auto-discovers the
+  IMAP and SMTP servers that are not given.
 - Some actions do real things to the world: `manage_email_account(send)`
   sends a real email (refused from a mailbox whose `allow_send` — the
   "Email sending permission" switch in Settings → Email — the user

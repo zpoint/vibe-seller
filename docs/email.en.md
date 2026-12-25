@@ -89,7 +89,8 @@ group bot, with screenshots of every step, see
 
 ## Add a mailbox
 
-163 / 126 / yeah.net, QQ Mail, Tencent Exmail, Gmail and other mailboxes that
+163 / 126 / yeah.net, QQ Mail, company mail on Tencent Exmail, Alibaba Mail or
+NetEase, Gmail and other mailboxes that
 offer IMAP / SMTP are supported. Outlook / Hotmail is
 [not supported](#outlook-not-supported).
 
@@ -133,12 +134,41 @@ Pick your provider:
 === "Tencent Exmail"
 
     1. Ask your mail administrator to open IMAP/SMTP in the admin console;
-    2. In the web mail, generate a client code under
-       **Settings → Email Associating** and copy it.
-       ([official guide](https://open.work.weixin.qq.com/help2/pc/19886))
+    2. In the web mail, turn on IMAP/SMTP under
+       **Settings → Sending/Receiving Settings**;
+    3. Generate a client code under **Settings → Email Associating** and
+       copy it.
 
-    When adding it in Vibe Seller, change the servers to
-    `imap.exmail.qq.com` (IMAP) and `smtp.exmail.qq.com` (SMTP).
+    ([official guide](https://open.work.weixin.qq.com/help2/pc/19886))
+
+=== "Alibaba Mail"
+
+    1. New Alibaba Mail accounts don't allow other software to sign in. Ask
+       your administrator to allow it in the admin console under
+       安全 → 账号安全 → 访问策略 (Security → Account security → Access policy)
+       ([official guide](https://help.aliyun.com/zh/document_detail/606337.html), in Chinese);
+    2. Sign in to the [web mail](https://qiye.aliyun.com/), open
+       设置 → 查看更多设置 → 账户与安全 → 账户安全 (Settings → More settings →
+       Account and security → Account security) and turn on 三方客户端安全密码
+       (third-party client password);
+    3. Click 生成新密码 (generate), verify with the SMS code and copy the
+       16-character password. It is shown **once**; use it when you add the
+       mailbox.
+
+    ([official guide](https://help.aliyun.com/zh/document_detail/444269.html), in Chinese)
+
+=== "NetEase company mail"
+
+    1. Sign in to the [web mail](https://mail.qiye.163.com/static/login/) and
+       open 设置 → 账户与安全 → 客户端设置 (Settings → Account and security →
+       Client settings);
+    2. Check that IMAP/SMTP is on (it is by default) and generate a client
+       authorization code;
+    3. Click 确认 (confirm) and copy the code. It is shown **once**.
+
+    By default only the last 30 days of mail are available; change 收取范围
+    (sync range) on the same page to get older mail.
+    ([official guide](https://office.163.com/helpCenter/mail/d/2057123645218729986.html), in Chinese)
 
 === "Gmail"
 
@@ -172,7 +202,7 @@ Pick your provider:
 Open **Settings → Email** and click **+ Add Email**:
 
 1. Type the full address, e.g. `yourname@163.com`; the servers are filled in
-   for you;
+   for you, also for company mail on your own domain;
 2. Paste the authorization code into "Password/App Key";
 3. Click **Test Connection**. Once it says "Connection successful", click
    **Save**.
@@ -235,8 +265,10 @@ option from "Last 30 days" to "All".
 <details markdown="1" id="servers-not-detected"><summary><b>What if the servers are not auto-detected?</b></summary>
 
 Auto-detection covers the common providers (163 / 126 / yeah.net, QQ,
-Gmail, …). For other domains it guesses `imap.yourdomain.com`, which is
-often wrong — fill in the servers your provider documents instead.
+Gmail, …) and company domains on Tencent Exmail, Alibaba Mail, NetEase and
+Google Workspace. For other domains it guesses `imap.yourdomain.com`, which is
+often wrong. It can also miss a company that puts a mail security gateway in
+front of its mailbox. In those cases, fill in the servers your provider documents instead.
 IMAP is usually port 993 (SSL); SMTP is 465 (SSL) or 587.
 </details>
 

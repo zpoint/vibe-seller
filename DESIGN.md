@@ -782,7 +782,7 @@ Store-level email connections with IMAP auto-discovery and watermark tracking.
 
 - **EmailAccount model**: Stores IMAP credentials with Fernet-encrypted passwords (key from `JWT_SECRET` via SHA-256)
 - **StoreEmailLink**: Many-to-many junction (store ↔ mailbox); a mailbox's sync state lives in its own SQLite DB
-- **IMAP auto-discovery**: Hardcoded table in `app/channels/imap_discovery.py` for top providers (163, Gmail, QQ, Outlook, Yahoo), heuristic fallback `imap.{domain}:993`
+- **IMAP auto-discovery**: `app/channels/email_discovery.py`: a table for top providers (163, Gmail, QQ, Outlook, Yahoo), the domain's MX record for company mailboxes (Tencent, Alibaba, NetEase, Google), heuristic fallback `imap.{domain}:993`
 - **Sync now**: `POST /api/email-accounts/sync-now` — 30 s cooldown per mailbox; the watermark advances on success
 - **Agent context**: Email tool instructions auto-injected into agent prompts for stores with linked emails
 

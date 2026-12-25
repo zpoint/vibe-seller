@@ -377,6 +377,7 @@ jobs:
             files: >-
               tests/e2e/test_waiting_banner_mock.py
               tests/e2e/test_update_failure_ui.py
+              tests/e2e/test_email_server_detection_ui.py
               tests/e2e/test_parked_work_mock.py
               tests/e2e/test_no_store_auto_mock.py
               tests/e2e/test_browser_start_failure_mock.py

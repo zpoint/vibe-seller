@@ -16,6 +16,8 @@ dependencies = [
     "aiosqlite",
     "pydantic",
     "email-validator",
+    # Imported directly by app/channels/email_discovery.py (MX lookup).
+    "dnspython>=2.0.0",
     "pydantic-settings",
     "sse-starlette",
     "httpx[socks]",

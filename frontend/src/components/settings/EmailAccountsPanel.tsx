@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../api'
 import { LONG_TIMEOUT_MS } from '../../lib/requestDeadline'
@@ -25,14 +25,10 @@ interface EmailAccountsPanelProps {
 // IMAP errors, etc.) is shown verbatim.
 const KNOWN_ERROR_KEYS: Record<string, string> = {
   'Email account already exists': 'email.errorExists',
-  'Could not auto-discover IMAP settings. Please provide imap_host manually.':
-    'email.errorAutoDiscover',
 }
 /** The docs FAQ entry for each of those. */
 const KNOWN_ERROR_HELP: Record<string, DocsHelpTopic> = {
   'Email account already exists': 'emailAlreadyAdded',
-  'Could not auto-discover IMAP settings. Please provide imap_host manually.':
-    'emailServersNotDetected',
 }
 
 export function EmailAccountsPanel({ emailAccounts, loadEmailAccounts, stores, isAdmin = false }: EmailAccountsPanelProps) {
@@ -40,6 +36,9 @@ export function EmailAccountsPanel({ emailAccounts, loadEmailAccounts, stores, i
   const [showAddEmail, setShowAddEmail] = useState(false)
   const [emailForm, setEmailForm] = useState({ email: '', imap_host: '', imap_port: 993, password: '', smtp_host: '', smtp_port: 465, smtp_use_tls: false })
   const [autoDetected, setAutoDetected] = useState(false)
+  // Bumped by every edit to the address or a server field, so a lookup
+  // that answers late never overwrites what the user typed meanwhile.
+  const serverEdits = useRef(0)
   const [testResult, setTestResult] = useState<'success' | 'failed' | null>(null)
   // Provider/server failure reason (empty when not failed). The API
   // returns it; the user needs it to tell a wrong authorization code
@@ -101,19 +100,19 @@ export function EmailAccountsPanel({ emailAccounts, loadEmailAccounts, stores, i
     } catch { /* ignore */ }
   }
 
-  const discoverImap = async (email: string) => {
+  const discoverServers = async (email: string) => {
     if (!email || !email.includes('@')) return
+    const edits = serverEdits.current
     try {
-      const data = await api.get(`/api/email-accounts/discover?email=${encodeURIComponent(email)}`)
-      if (data.imap_host) {
-        setEmailForm(prev => ({ ...prev, imap_host: data.imap_host, imap_port: data.imap_port || 993 }))
-        setAutoDetected(true)
-      }
-      // Also discover SMTP
-      const smtp = await api.get(`/api/email-accounts/discover-smtp?email=${encodeURIComponent(email)}`)
-      if (smtp.smtp_host) {
-        setEmailForm(prev => ({ ...prev, smtp_host: smtp.smtp_host, smtp_port: smtp.smtp_port || 465, smtp_use_tls: smtp.smtp_use_starttls ?? false }))
-      }
+      const found = await api.get(`/api/email-accounts/discover?email=${encodeURIComponent(email)}`)
+      if (!found.imap_host || serverEdits.current !== edits) return
+      setEmailForm(prev => ({
+        ...prev,
+        imap_host: found.imap_host, imap_port: found.imap_port,
+        smtp_host: found.smtp_host, smtp_port: found.smtp_port,
+        smtp_use_tls: found.smtp_use_starttls,
+      }))
+      setAutoDetected(true)
     } catch { /* ignore */ }
   }
 
@@ -203,8 +202,8 @@ export function EmailAccountsPanel({ emailAccounts, loadEmailAccounts, stores, i
             <label className="block text-xs font-medium text-gray-600 mb-1">{t('auth.email')}</label>
             <input
               value={emailForm.email}
-              onChange={e => { setEmailForm(prev => ({ ...prev, email: e.target.value })); setAutoDetected(false) }}
-              onBlur={() => discoverImap(emailForm.email)}
+              onChange={e => { serverEdits.current += 1; setEmailForm(prev => ({ ...prev, email: e.target.value })); setAutoDetected(false) }}
+              onBlur={() => discoverServers(emailForm.email)}
               placeholder="user@example.com"
               className="w-full px-3 py-2 border border-gray-300 rounded text-sm"
               autoFocus
@@ -218,7 +217,7 @@ export function EmailAccountsPanel({ emailAccounts, loadEmailAccounts, stores, i
               </label>
               <input
                 value={emailForm.imap_host}
-                onChange={e => setEmailForm(prev => ({ ...prev, imap_host: e.target.value }))}
+                onChange={e => { serverEdits.current += 1; setEmailForm(prev => ({ ...prev, imap_host: e.target.value })) }}
                 placeholder="imap.gmail.com"
                 className="w-full px-3 py-2 border border-gray-300 rounded text-sm"
               />
@@ -228,7 +227,7 @@ export function EmailAccountsPanel({ emailAccounts, loadEmailAccounts, stores, i
               <input
                 type="number"
                 value={emailForm.imap_port}
-                onChange={e => setEmailForm(prev => ({ ...prev, imap_port: Number(e.target.value) }))}
+                onChange={e => { serverEdits.current += 1; setEmailForm(prev => ({ ...prev, imap_port: Number(e.target.value) })) }}
                 className="w-full px-3 py-2 border border-gray-300 rounded text-sm"
               />
             </div>
@@ -251,7 +250,7 @@ export function EmailAccountsPanel({ emailAccounts, loadEmailAccounts, stores, i
               </label>
               <input
                 value={emailForm.smtp_host}
-                onChange={e => setEmailForm(prev => ({ ...prev, smtp_host: e.target.value }))}
+                onChange={e => { serverEdits.current += 1; setEmailForm(prev => ({ ...prev, smtp_host: e.target.value })) }}
                 placeholder="smtp.gmail.com"
                 className="w-full px-3 py-2 border border-gray-300 rounded text-sm"
               />
@@ -261,7 +260,7 @@ export function EmailAccountsPanel({ emailAccounts, loadEmailAccounts, stores, i
               <input
                 type="number"
                 value={emailForm.smtp_port}
-                onChange={e => setEmailForm(prev => ({ ...prev, smtp_port: Number(e.target.value) }))}
+                onChange={e => { serverEdits.current += 1; setEmailForm(prev => ({ ...prev, smtp_port: Number(e.target.value) })) }}
                 className="w-full px-3 py-2 border border-gray-300 rounded text-sm"
               />
             </div>

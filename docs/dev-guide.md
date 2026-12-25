@@ -188,7 +188,7 @@ See `CLAUDE.md` for Claude Code conventions and workflows. See `DESIGN.md` for t
 | POST | `/api/schedules/:id/trigger` | Manually trigger schedule (all-stores: fan-out) |
 | GET | `/api/email-accounts` | List email accounts |
 | POST | `/api/email-accounts` | Create email account (password encrypted) |
-| GET | `/api/email-accounts/discover` | Auto-discover IMAP settings |
+| GET | `/api/email-accounts/discover` | Auto-discover IMAP and SMTP servers |
 | POST | `/api/email-accounts/test` | Test IMAP connection (LOGIN + opens INBOX; refusal returns the server's text) |
 | DELETE | `/api/email-accounts/:id` | Delete email account |
 | GET | `/api/stores/:id/emails` | List linked emails for store |
@@ -285,7 +285,7 @@ curl -N http://localhost:7777/api/sse
 - Scheduled tasks (daily/weekly/monthly) with APScheduler MemoryJobStore
 - Schedule CRUD API with pause/resume/trigger, sub-tab UI (One-time / Scheduled)
 - Email account management with Fernet-encrypted passwords
-- IMAP auto-discovery for common providers (163, Gmail, QQ, Outlook, Yahoo, etc.)
+- IMAP and SMTP server auto-discovery: common providers (163, Gmail, QQ, Outlook, Yahoo, etc.), and company domains on Tencent Exmail, Alibaba Mail, NetEase or Google Workspace by MX record
 - Store-email linking; each mailbox syncs incrementally from its own watermark
 - Email context auto-injected into agent prompts for linked stores
 - Persistent Chrome profiles via `--user-data-dir` per store (`~/.vibe-seller/browser_profiles/`)
