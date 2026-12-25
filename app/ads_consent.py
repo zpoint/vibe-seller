@@ -14,10 +14,17 @@ link was minted — the same rule the button uses. What a browser tab
 showed (app/ads_consent_tab.py) only makes the next look come sooner.
 
 **A restart loses nothing.** The links waiting for an answer are stored,
-and the watchers resume at startup for those not yet expired.
+and the watcher resumes at startup for those not yet expired.
 
 **A failed look proves nothing.** The service unreachable, the network
 down: the watcher looks again at the next tick until the link expires.
+
+**One watcher for every waiting store.** A look reads the whole store
+list, so one answers all of them: the service is asked once per tick
+however many stores wait or links were minted. Each store is waited for
+until its own latest link expires — as long as a person can still finish
+the consent, the page must hear of it — and with no link left the
+watcher ends.
 """
 
 from __future__ import annotations
@@ -39,8 +46,12 @@ PENDING_KEY = 'ads_pending_consents'
 #: How often the service is asked while a consent is open.
 POLL_SECONDS = 10.0
 
-_watchers: dict[str, asyncio.Task] = {}
-_pokes: dict[str, asyncio.Event] = {}
+#: The latest link of every store waited for: what the watcher works
+#: from. :data:`PENDING_KEY` is the copy a restart reads.
+_live: dict[str, dict] = {}
+_watcher: asyncio.Task | None = None
+#: Set to have the watcher look now instead of at its next tick.
+_poke = asyncio.Event()
 
 
 def _now() -> datetime:
@@ -81,7 +92,8 @@ async def begin(db, store_id: str, url: str, expires_in: int) -> None:
     pending = await _load(db)
     pending[store_id] = entry
     await _save(db, pending)
-    _start(store_id, entry)
+    _live[store_id] = entry
+    _ensure_watcher()
 
 
 async def link(db, store_id: str) -> dict | None:
@@ -94,9 +106,8 @@ async def link(db, store_id: str) -> dict | None:
 
 def poke(store_id: str) -> None:
     """Look now: something suggests the consent just finished."""
-    event = _pokes.get(store_id)
-    if event is not None:
-        event.set()
+    if store_id in _live:
+        _poke.set()
 
 
 async def resume_all() -> None:
@@ -110,28 +121,31 @@ async def resume_all() -> None:
         }
         if live != pending:
             await _save(db, live)
-    for store_id, entry in live.items():
-        _start(store_id, entry)
+    _live.update(live)
+    if _live:
+        _ensure_watcher()
 
 
 async def stop_all() -> None:
-    for task in list(_watchers.values()):
-        task.cancel()
-    for task in list(_watchers.values()):
-        try:
-            await task
-        except (asyncio.CancelledError, Exception):
-            pass
-    _watchers.clear()
-    _pokes.clear()
+    """Stop watching; the stored links stay for the next start."""
+    global _watcher
+    task, _watcher = _watcher, None
+    _live.clear()
+    if task is None:
+        return
+    task.cancel()
+    try:
+        await task
+    except (asyncio.CancelledError, Exception):
+        pass
 
 
-def _start(store_id: str, entry: dict) -> None:
-    old = _watchers.pop(store_id, None)
-    if old is not None and not old.done():
-        old.cancel()
-    _pokes[store_id] = asyncio.Event()
-    _watchers[store_id] = asyncio.create_task(_watch(store_id, entry))
+def _ensure_watcher() -> None:
+    """Start the one watcher unless it is already running."""
+    global _watcher, _poke
+    if _watcher is None or _watcher.done():
+        _poke = asyncio.Event()
+        _watcher = asyncio.create_task(_watch(_poke))
 
 
 def outcome(rows: list[dict], store_id: str, minted_at: datetime) -> str | None:
@@ -156,48 +170,59 @@ def outcome(rows: list[dict], store_id: str, minted_at: datetime) -> str | None:
     return None
 
 
-async def _watch(store_id: str, entry: dict) -> None:
-    minted = _parse(entry['minted_at'])
-    ends = _parse(entry['expires_at'])
-    poked = _pokes[store_id]
-    # Only an answer or the link's end lets the stored link go. A
-    # cancellation (the server stopping) keeps it for the next start.
-    settled = False
+async def _watch(poked: asyncio.Event) -> None:
+    """Look every tick, or when poked, while any store is waited for.
+
+    Only an answer or its link's end lets a stored link go. A
+    cancellation (the server stopping) keeps them for the next start.
+    """
+    while True:
+        now = _now()
+        for store_id, entry in list(_live.items()):
+            if _parse(entry['expires_at']) <= now:
+                await _let_go(store_id, entry)
+        # Nothing is awaited between this check and the return, so a
+        # link minted meanwhile is either seen here or finds this
+        # watcher done and starts the next.
+        if not _live:
+            return
+        try:
+            await asyncio.wait_for(poked.wait(), timeout=POLL_SECONDS)
+        except TimeoutError:
+            pass
+        # Cleared before the look: a poke during it means another look.
+        poked.clear()
+        # Also for a link that ended during the wait: its consent may
+        # have finished in its last seconds.
+        await _look()
+
+
+async def _look() -> None:
+    """Ask the service once and settle every store it answers for."""
     try:
-        while _now() < ends:
-            try:
-                await asyncio.wait_for(poked.wait(), timeout=POLL_SECONDS)
-            except TimeoutError:
-                pass
-            poked.clear()
-            try:
-                async with async_session() as db:
-                    rows = await ads_stores.refresh(db)
-            except ads_client.AdsServiceError as exc:
-                logger.info('consent watch for %s: %s', store_id, exc)
-                continue
-            except Exception:
-                logger.warning(
-                    'consent watch for %s failed a look',
-                    store_id,
-                    exc_info=True,
-                )
-                continue
-            result = outcome(rows, store_id, minted)
-            if result:
-                await event_bus.emit(
-                    ads_stores.CHANGED_EVENT,
-                    {'store_id': store_id, 'result': result},
-                )
-                settled = True
-                return
-        settled = True
-    finally:
-        if settled:
-            await _forget(store_id, entry)
-        if _watchers.get(store_id) is asyncio.current_task():
-            _watchers.pop(store_id, None)
-            _pokes.pop(store_id, None)
+        async with async_session() as db:
+            rows = await ads_stores.refresh(db)
+    except ads_client.AdsServiceError as exc:
+        logger.info('consent watch: %s', exc)
+        return
+    except Exception:
+        logger.warning('consent watch failed a look', exc_info=True)
+        return
+    for store_id, entry in list(_live.items()):
+        result = outcome(rows, store_id, _parse(entry['minted_at']))
+        if result:
+            await event_bus.emit(
+                ads_stores.CHANGED_EVENT,
+                {'store_id': store_id, 'result': result},
+            )
+            await _let_go(store_id, entry)
+
+
+async def _let_go(store_id: str, entry: dict) -> None:
+    """Stop waiting on *entry* — unless a newer link replaced it."""
+    if _live.get(store_id) is entry:
+        del _live[store_id]
+    await _forget(store_id, entry)
 
 
 async def _forget(store_id: str, entry: dict) -> None:
