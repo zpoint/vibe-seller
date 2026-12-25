@@ -111,7 +111,7 @@ Vibe Seller 是一个 **AI 自动化框架**，浏览器只是它的工具之一
 | **广告调优** | 在 Campaign Manager 中找出花费过高或不足的活动，给出调价、调预算建议，审批后一键应用。| [分析广告 ACOS 并执行优化](example-ads-acos.md) |
 | **Listing 巡检** | 遍历所有店铺，标出下架、断货、异常的 SKU。| [每周巡检 Listing](example-listing-check.md) |
 | **税票 & 报表** | 下载税票库、Business Reports 和广告报表，完成后自动归档到 Google Drive。| [每月导出销售报表](example-daily-report.md) |
-| **邮件处理** | 给买家邮件分类，重要邮件转到企业微信，并起草回复。| [每天把重要邮件发到企业微信](example-email-wecom.md) |
+| **邮件处理** | 从店铺邮箱里挑出购物车折叠、入库差异、Case 回复等要处理的事，发到企业微信，并起草回复。| [每天把重要邮件发到企业微信](example-email-wecom.md) |
 | **在其他 AI 工具里调用** | 在 Codex、Claude 等工具里说一句，Vibe Seller 进后台取数据，那边的 AI 接着分析。| [用 Codex 导出紫鸟店铺财务数据进行分析](example-mcp.md) |
 | **上架 Listing** | 按模板创建新 Listing：标题、卖点、图片、A+、变体一次完成。| |
 | **库存检查** | 读取实时库存，低库存 SKU 自动推送到企业微信提醒。| |

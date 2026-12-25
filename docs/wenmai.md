@@ -13,7 +13,7 @@ description: 稳卖接入 Vibe Seller 的一页说明：下载安装、在主账
 
 ## 下载与安装
 
-1. 打开稳卖官网 <https://www.wenmai-ai.com>，下载对应系统的客户端（Windows / Mac）并安装。装在哪个目录都可以，Vibe Seller 会自己找到它。
+1. 打开 [稳卖官网](https://www.wenmai-ai.com)，下载对应系统的客户端（Windows / Mac）并安装。装在哪个目录都可以，Vibe Seller 会自己找到它。
 2. 安装后至少手动启动并登录一次稳卖客户端，确认账号正常、能看到你的店铺列表。之后 Vibe Seller 会自动拉起并自动登录这个客户端。
 
 ## 创建并授权子账号

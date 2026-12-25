@@ -1,7 +1,7 @@
 # Documentation Index
 
 This directory is the source of the docs site
-(<https://docs.vibe-sellers.com/>, built with MkDocs Material —
+([docs.vibe-sellers.com](https://docs.vibe-sellers.com/), built with MkDocs Material —
 config: [`mkdocs.yml`](../mkdocs.yml)). The GitHub READMEs are generated
 from the two homepage files by [`scripts/gen_readme.py`](../scripts/gen_readme.py);
 never edit `README.md` / `README_en.md` by hand.

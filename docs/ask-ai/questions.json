@@ -260,8 +260,8 @@
           "en": "What can the AI do once I add email?"
         },
         "anchor": {
-          "zh": "https://docs.vibe-sellers.com/email/#常见需求",
-          "en": "https://docs.vibe-sellers.com/en/email/#what-the-ai-can-do-with-it"
+          "zh": "https://docs.vibe-sellers.com/email/#能做什么",
+          "en": "https://docs.vibe-sellers.com/en/email/#what-it-can-do"
         }
       },
       {
@@ -270,8 +270,8 @@
           "en": "How do I add NetEase (163/126) mail?"
         },
         "anchor": {
-          "zh": "https://docs.vibe-sellers.com/email/#网易邮箱163--126--yeahnet",
-          "en": "https://docs.vibe-sellers.com/en/email/#netease-mail-163--126--yeahnet"
+          "zh": "https://docs.vibe-sellers.com/email/#获取授权码",
+          "en": "https://docs.vibe-sellers.com/en/email/#get-an-authorization-code"
         }
       },
       {
@@ -280,8 +280,8 @@
           "en": "Where do I get the QQ mail auth code?"
         },
         "anchor": {
-          "zh": "https://docs.vibe-sellers.com/email/#qq-邮箱",
-          "en": "https://docs.vibe-sellers.com/en/email/#qq-mail"
+          "zh": "https://docs.vibe-sellers.com/email/#获取授权码",
+          "en": "https://docs.vibe-sellers.com/en/email/#get-an-authorization-code"
         }
       },
       {
@@ -290,8 +290,8 @@
           "en": "How do I add Gmail?"
         },
         "anchor": {
-          "zh": "https://docs.vibe-sellers.com/email/#gmail",
-          "en": "https://docs.vibe-sellers.com/en/email/#gmail"
+          "zh": "https://docs.vibe-sellers.com/email/#获取授权码",
+          "en": "https://docs.vibe-sellers.com/en/email/#get-an-authorization-code"
         }
       }
     ],

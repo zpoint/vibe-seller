@@ -17,7 +17,7 @@ browsers too; see [Browsers](browsers.md).
 
 ## Download and install
 
-1. Open <https://www.adspower.net/download>, download the client for
+1. Open the [download page](https://www.adspower.net/download), download the client for
    your system (Windows or macOS, AdsPower Global) and install it.
 2. Launch and sign in to the client at least once, so you can confirm
    the account works and your profile list shows up.
@@ -79,7 +79,7 @@ The API key must match the account signed in to the AdsPower client: one AdsPowe
 !!! warning "Profiles must use SunBrowser (the Chrome kernel)"
     Vibe Seller can only drive SunBrowser profiles. When creating a profile, choose SunBrowser under "浏览器" (Browser).
     A profile that already uses the FlowerBrowser (Firefox) kernel cannot be switched: create a new SunBrowser profile, move the store account over, then re-bind the store to the new profile in Vibe Seller's store settings.
-    [Browsers → Stores must use the Chrome kernel](browsers.en.md#stores-must-use-the-chrome-kernel)
+    [Browsers → Stores must use the Chrome kernel](browsers.en.md#stores-must-use-a-chrome-kernel)
 
 ## Common messages / errors
 

@@ -172,7 +172,7 @@ A few things sellers commonly use it for:
 | **Ad tuning** | Reads Campaign Manager, finds under- and over-spenders, proposes bid / budget changes, applies them with your approval. | [Analyse ad ACOS and apply fixes](example-ads-acos.en.md) |
 | **Listing audit** | Walks every store's catalog, flags suppressed / out-of-stock / inactive items. | [Weekly listing check](example-listing-check.en.md) |
 | **Invoices & reports** | Crawls tax docs, business reports, advertising reports; downloads are archived to Google Drive. | [Monthly sales report](example-daily-report.en.md) |
-| **Email handling** | Sorts buyer messages, forwards important ones to the group chat, drafts replies. | [Daily email digest to WeCom](example-email-wecom.en.md) |
+| **Email handling** | Picks out lost Buy Boxes, inbound shortages, case replies and more from store mailboxes, posts them to the group chat, drafts replies. | [Daily email digest to WeCom](example-email-wecom.en.md) |
 | **From other AI tools** | Say it in Codex, Claude and the like — Vibe Seller fetches the data from Seller Central, that tool's AI analyses it. | [Export a Ziniao store's finances with Codex](example-mcp.en.md) |
 | **Listing publication** | Creates new listings from a template — title, bullets, photos, A+ content, variations. | |
 | **Inventory check** | Pulls stock levels; low-stock SKUs get pushed to the group chat automatically. | |

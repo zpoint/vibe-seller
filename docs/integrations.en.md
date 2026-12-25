@@ -26,7 +26,7 @@ Configuration lives in three places: `Settings → Integrations` (seven cards, i
 
 ### Two ways to read mail: Email vs Google Workspace
 
-- **Email** speaks plain IMAP / SMTP: any mailbox works (163, QQ, Gmail, self-hosted), the AI reads the copy that was synced down locally, and sending is governed by a switch you can set mailbox by mailbox. Right for "I just have this support inbox to work through".
+- **Email** speaks plain IMAP / SMTP: any mailbox works (163, QQ, Gmail, self-hosted), the AI reads the copy that was synced down locally, and sending is governed by a switch you can set mailbox by mailbox. Right for store mailboxes, where platform notices, case replies and buyer messages all arrive.
 - **Google Workspace** uses Google's own authorization: not just mail, but writing docs, creating calendar events, reading sheets — live from Google rather than a cache. The price: Google accounts only, a one-time sign-in key to create in Google Cloud, one Google account for the whole install, and no per-capability toggle to turn things off.
 - You can configure the same Gmail address on both sides — they are two independent roads that don't know about each other: one is a synced local copy of the inbox, the other calls Google live. So if you want the AI to reach that mailbox through exactly one door, connect only one of them; the other stays usable as long as it's set up.
 

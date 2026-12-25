@@ -351,7 +351,7 @@ Anti-detect browser with HTTP API (getBrowserList, startBrowser, stopBrowser). E
 - Each `startBrowser` call returns a unique `debuggingPort` → CDPProxy relays to it
 - The browser-use wrapper connects to the proxy via the `BU_CDP_WS` env var (0.13; was `--cdp-url`), not directly to Ziniao
 
-**API Documentation**: https://open.ziniao.com/docSupport?docId=147
+**API Documentation**: [Ziniao Open Platform, docId 147](https://open.ziniao.com/docSupport?docId=147)
 
 #### Ziniao API Behaviors (tested 2026-03-17)
 
@@ -438,7 +438,7 @@ On Mac, Ziniao runs as an Electron app at `/Applications/ziniao.app`. Two modes:
 Key behaviors:
 - `open -a ziniao` does NOT pass `--args` to an already-running instance — must kill first to switch modes
 - `pkill` (SIGTERM) may not fully terminate Ziniao (daemon auto-restarts); SIGKILL (`pkill -9`) is required
-- WebDriver permission error (`statusCode: -10003`) means the BOSS account hasn't enabled WebDriver on the Ziniao Open Platform. Guide: https://open.ziniao.com/docSupport?docId=99
+- WebDriver permission error (`statusCode: -10003`) means the BOSS account hasn't enabled WebDriver on the Ziniao Open Platform. See [Ziniao's official guide](https://open.ziniao.com/docSupport?docId=99)
 
 ### `adapters/yuehulian*.py` — Yuehulian Backend (Route B, Windows + macOS)
 

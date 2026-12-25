@@ -163,7 +163,7 @@ machine; put an HTTPS reverse proxy in front for remote use.
 
 **Codex on the web can't connect**
 
-Codex on the web (the one you use in a browser at chatgpt.com/codex) runs on
+Codex on the web (the one you use in a browser at [chatgpt.com/codex](https://chatgpt.com/codex)) runs on
 OpenAI's servers, not on your computer, so it can't reach the Vibe Seller
 installed on your computer. Use a Codex installed on your computer instead —
 the desktop app, the command line and the editor extension all work; see
