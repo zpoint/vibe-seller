@@ -1,6 +1,6 @@
 ---
 name: amazon-reports
-description: "Navigates and exports Amazon Seller Central and Amazon Ads reports: Custom Analytics (定制分析) dashboards and tile exports, Business Reports (retiring end of 2026), Fulfillment/FBA reports (storage fees, customer returns, inventory, removal orders), Tax Document Library invoices, listing reports, the Payments Reports Repository, and Unified Reporting ad reports; also Manage Orders (/orders-v3) reading and the Seller Central homepage sales card. Covers URLs, date ranges, filters, kat-* and Cloudscape controls, download-folder handling, the monthly report-run file layout, and file structures. Use when a task downloads, exports or analyses any Amazon Seller Central or advertising report, reads Amazon orders or today's Seller Central sales, or asks for sessions, page views or conversion by ASIN."
+description: "Navigates and exports Amazon Seller Central and Amazon Ads reports: Custom Analytics (自定义分析/定制分析) dashboards and tile exports, Business Reports (retiring end of 2026), Fulfillment/FBA reports (storage fees, customer returns, inventory, removal orders), Tax Document Library invoices, listing reports, the Payments Reports Repository, and Unified Reporting ad reports; also Manage Orders (/orders-v3) reading and the Seller Central homepage sales card. Covers URLs, date ranges, filters, kat-* and Cloudscape controls, download-folder handling, the monthly report-run file layout, and file structures. Use when a task downloads, exports or analyses any Amazon Seller Central or advertising report, reads Amazon orders or today's Seller Central sales, or asks for sessions, page views or conversion by ASIN."
 requires: [amazon-shared]
 ---
 
@@ -15,7 +15,7 @@ screenshots) are in the `browser-harness` skill.
 
 | Report | URL (Seller Central unless noted) | Export | Typical wait | Details |
 |---|---|---|---|---|
-| Custom Analytics (定制分析) — sales, traffic, conversion by ASIN | `/custom-analytics/dashboard/<slug>` | XLSX, instant | — | [custom-analytics.md](references/custom-analytics.md) |
+| Custom Analytics (自定义分析) — sales, traffic, conversion by ASIN | `/custom-analytics/dashboard/<slug>` | XLSX, instant | — | [custom-analytics.md](references/custom-analytics.md) |
 | Business Reports — **retiring end of 2026** | `/business-reports` (or `/gp/site-metrics/report.html`) | CSV, instant | — | [seller-central-reports.md](references/seller-central-reports.md#business-reports-retiring) |
 | Fulfillment / Return / inventory reports | `/reportcentral/WelcomePage` | Request → CSV/TSV | 1-5 min | [fulfillment-reports.md](references/fulfillment-reports.md) |
 | FBA Customer Returns | `/reportcentral/CUSTOMER_RETURNS/1` | Request → CSV | 1-5 min | [fulfillment-reports.md](references/fulfillment-reports.md#fba-customer-returns-exact-dates) |

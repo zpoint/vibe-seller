@@ -1,7 +1,7 @@
-# Custom Analytics (定制分析)
+# Custom Analytics (自定义分析 / 定制分析)
 
-Business Reports' replacement: dashboards of tiles, each tile a table or a
-chart over one dataset. Every fact here was exercised live on 2026-11-18
+Business Reports' replacement: dashboards of tiles. Only **table** tiles
+export; chart and scorecard tiles do not. Every fact here was exercised live on 2026-11-18
 on four stores (SA, AE and US marketplaces; `zh-CN` and `en-AE` UIs).
 
 ## Contents
@@ -59,6 +59,10 @@ Curated ("Amazon curated" / 亚马逊精选) dashboards, by slug:
 | `promos-performance-template` | coupons, deals, discounts, promos / 优惠券，特惠，折扣，促销绩效 |
 | `customer-satisfaction-dashboard` | Customer Satisfaction / 客户满意度 |
 
+Most dashboards open with charts or scorecards, so the first table is often
+not tile 0. For the figures behind a chart, export a table tile that has the
+same metrics (the daily tables sum to the monthly points).
+
 Seasonal recap dashboards (Prime event, Black Friday) carry the year in
 their slug. The "See all (N)" count differs per marketplace (13 on SA, 14
 on US), so list the left navigation rather than assume.
@@ -82,7 +86,10 @@ Parent Item (按父商品), By Child Item (按子商品), 搜索查询绩效, �
    placeholders and never request their data.
 2. **Scroll the tile into view.** Tiles load lazily; one below the fold
    has no controls until it is scrolled to. Wait for its Total row.
-3. **Dismiss the onboarding tour** on a first visit (popovers with
+3. **Wait until it has loaded.** An empty grid is not an answer: while it
+   fetches, the tile shows a loading overlay or skeleton. "No data" is
+   only the grid's own "no rows" message (「无可用数据」).
+4. **Dismiss the onboarding tour** on a first visit (popovers with
    「跳过演示」 / "Close") — it sits over the tiles.
 
 ## Export a tile with the helper
@@ -106,7 +113,7 @@ reads the tile. It prints one `RESULT {json}` line: `ok`, `marketplace`
 (`ue_mid`), `tile`, `period`, `totals`, `empty`, `exported`, `file`.
 `needs` names the stop: `signin` (run `amazon-shared`'s `bh_signin.py`),
 `range` (refused range — at most 92 days), `chart_tile`, `no_tile`,
-`download`. Move `metric-data.xlsx` out of the downloads dir before the
+`loading` (run it again), `download`. Move `metric-data.xlsx` out of the downloads dir before the
 next export (SKILL.md, Downloads) — every export has that name.
 
 ## Tile controls
