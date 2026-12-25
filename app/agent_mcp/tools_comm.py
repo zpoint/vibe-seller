@@ -164,8 +164,8 @@ async def _stored_email_password(ctx: McpContext, account_id: str):
                 'type': ['string', 'null'],
                 'description': (
                     'IMAP host; omit on create to auto-discover from '
-                    'the address (the route 400s when discovery '
-                    'fails).'
+                    'the address (a guess, imap.<domain>, when the '
+                    'provider is not recognised).'
                 ),
             },
             'imap_port': {

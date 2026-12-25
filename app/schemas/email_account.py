@@ -69,17 +69,15 @@ class EmailAccountResponse(BaseModel):
     # Never expose password
 
 
-class ImapDiscoverResponse(BaseModel):
-    imap_host: str | None
-    imap_port: int | None
-    source: str  # 'known' | 'heuristic' | 'unknown'
+class MailServersResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
 
-
-class SmtpDiscoverResponse(BaseModel):
-    smtp_host: str | None
-    smtp_port: int | None
-    smtp_use_starttls: bool | None = None
-    source: str  # 'known' | 'heuristic' | 'unknown'
+    imap_host: str
+    imap_port: int
+    smtp_host: str
+    smtp_port: int
+    smtp_use_starttls: bool
+    source: str  # 'known' | 'mx' | 'heuristic'
 
 
 class StoreEmailLinkCreate(BaseModel):

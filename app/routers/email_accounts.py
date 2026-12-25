@@ -13,10 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import telemetry
 from app.auth import get_current_user
-from app.channels.email_discovery import (
-    discover_imap,
-    discover_smtp,
-)
+from app.channels.email_discovery import discover_servers
 from app.database import get_db
 from app.email.imap import open_mailbox, select_readonly
 from app.email.info import mailbox_info, resolve_store
@@ -30,9 +27,8 @@ from app.schemas.email_account import (
     EmailAccountCreate,
     EmailAccountResponse,
     EmailAccountUpdate,
-    ImapDiscoverResponse,
+    MailServersResponse,
     SendPermissionUpdate,
-    SmtpDiscoverResponse,
     StoreEmailLinkCreate,
     StoreEmailLinkResponse,
 )
@@ -50,48 +46,14 @@ router = APIRouter(tags=['email-accounts'])
 
 @router.get(
     '/api/email-accounts/discover',
-    response_model=ImapDiscoverResponse,
+    response_model=MailServersResponse,
 )
-async def discover_imap_settings(
+async def discover_mail_servers(
     email: str = Query(..., description='Email address'),
     _user: User = Depends(get_current_user),
 ):
-    """Auto-discover IMAP settings for an email address."""
-    result = discover_imap(email)
-    if result:
-        return ImapDiscoverResponse(
-            imap_host=result[0],
-            imap_port=result[1],
-            source=result[2],
-        )
-    return ImapDiscoverResponse(
-        imap_host=None, imap_port=None, source='unknown'
-    )
-
-
-@router.get(
-    '/api/email-accounts/discover-smtp',
-    response_model=SmtpDiscoverResponse,
-)
-async def discover_smtp_settings(
-    email: str = Query(..., description='Email address'),
-    _user: User = Depends(get_current_user),
-):
-    """Auto-discover SMTP settings for an email address."""
-    result = discover_smtp(email)
-    if result:
-        return SmtpDiscoverResponse(
-            smtp_host=result[0],
-            smtp_port=result[1],
-            smtp_use_starttls=result[2],
-            source=result[3],
-        )
-    return SmtpDiscoverResponse(
-        smtp_host=None,
-        smtp_port=None,
-        smtp_use_starttls=None,
-        source='unknown',
-    )
+    """The IMAP and SMTP servers for an email address."""
+    return await asyncio.to_thread(discover_servers, email)
 
 
 class _TestConnectionRequest(BaseModel):
@@ -163,21 +125,6 @@ async def create_email_account(
     user: User = Depends(get_current_user),
 ):
     """Create a new email account with encrypted password."""
-    # Auto-discover IMAP if not provided
-    imap_host = data.imap_host
-    imap_port = data.imap_port
-    if not imap_host:
-        discovered = discover_imap(data.email)
-        if discovered:
-            imap_host = discovered[0]
-            imap_port = discovered[1]
-        else:
-            raise HTTPException(
-                status_code=400,
-                detail='Could not auto-discover IMAP settings. '
-                'Please provide imap_host manually.',
-            )
-
     # Check for duplicate email
     existing = await db.execute(
         select(EmailAccount).where(EmailAccount.email == data.email)
@@ -188,16 +135,18 @@ async def create_email_account(
             detail='Email account already exists',
         )
 
-    # Auto-discover SMTP if not provided
+    imap_host = data.imap_host
+    imap_port = data.imap_port
     smtp_host = data.smtp_host
     smtp_port = data.smtp_port
     smtp_use_tls = data.smtp_use_tls
-    if not smtp_host:
-        smtp_result = discover_smtp(data.email)
-        if smtp_result:
-            smtp_host = smtp_result[0]
-            smtp_port = smtp_result[1]
-            smtp_use_tls = smtp_result[2]
+    if not imap_host or not smtp_host:
+        found = await asyncio.to_thread(discover_servers, data.email)
+        if not imap_host:
+            imap_host, imap_port = found.imap_host, found.imap_port
+        if not smtp_host:
+            smtp_host, smtp_port = found.smtp_host, found.smtp_port
+            smtp_use_tls = found.smtp_use_starttls
 
     account = EmailAccount(
         email=data.email,

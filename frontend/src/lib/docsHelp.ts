@@ -147,10 +147,6 @@ export const DOCS_HELP = {
     zh: 'https://docs.vibe-sellers.com/email/#already-added',
     en: 'https://docs.vibe-sellers.com/en/email/#already-added',
   },
-  emailServersNotDetected: {
-    zh: 'https://docs.vibe-sellers.com/email/#servers-not-detected',
-    en: 'https://docs.vibe-sellers.com/en/email/#servers-not-detected',
-  },
 
   // ── Amazon Ads API ──
   adsServiceUnreachable: {

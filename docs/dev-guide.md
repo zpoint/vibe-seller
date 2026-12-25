@@ -188,7 +188,7 @@ See `CLAUDE.md` for Claude Code conventions and workflows. See `DESIGN.md` for t
 | POST | `/api/schedules/:id/trigger` | Manually trigger schedule (all-stores: fan-out) |
 | GET | `/api/email-accounts` | List email accounts |
 | POST | `/api/email-accounts` | Create email account (password encrypted) |
-| GET | `/api/email-accounts/discover` | Auto-discover IMAP settings |
+| GET | `/api/email-accounts/discover` | Auto-discover IMAP and SMTP servers |
 | POST | `/api/email-accounts/test` | Test IMAP connection (LOGIN + opens INBOX; refusal returns the server's text) |
 | DELETE | `/api/email-accounts/:id` | Delete email account |
 | GET | `/api/stores/:id/emails` | List linked emails for store |

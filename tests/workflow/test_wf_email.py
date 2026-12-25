@@ -81,15 +81,38 @@ class TestEmailAccountCRUD:
         assert r2.status_code == 200
         assert r2.json()['smtp_host'] == 'new.smtp.com'
 
-    async def test_smtp_discover_endpoint(self, admin_client):
+    async def test_discover_endpoint(self, admin_client):
         r = await admin_client.get(
-            '/api/email-accounts/discover-smtp',
+            '/api/email-accounts/discover',
             params={'email': 'user@gmail.com'},
         )
         assert r.status_code == 200
+        assert r.json() == {
+            'imap_host': 'imap.gmail.com',
+            'imap_port': 993,
+            'smtp_host': 'smtp.gmail.com',
+            'smtp_port': 587,
+            'smtp_use_starttls': True,
+            'source': 'known',
+        }
+
+    async def test_create_on_a_company_domain_uses_its_mail_host(
+        self, admin_client, monkeypatch
+    ):
+        monkeypatch.setattr(
+            'app.channels.email_discovery.mx_hosts',
+            lambda domain: ['mxbiz1.qq.com', 'mxbiz2.qq.com'],
+        )
+        r = await admin_client.post(
+            '/api/email-accounts',
+            json={'email': 'ops@example.com', 'password': 'pw'},
+        )
+        assert r.status_code == 200
         data = r.json()
-        assert data['smtp_host'] == 'smtp.gmail.com'
-        assert data['source'] == 'known'
+        assert data['imap_host'] == 'imap.exmail.qq.com'
+        assert data['smtp_host'] == 'smtp.exmail.qq.com'
+        assert data['smtp_port'] == 465
+        assert data['smtp_use_tls'] is False
 
     async def test_response_includes_smtp_fields(self, admin_client):
         r = await admin_client.post(

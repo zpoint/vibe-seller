@@ -81,7 +81,7 @@ AI 可以起草回复，也可以按你的要求直接发送。想先过目，�
 
 ## 添加邮箱
 
-支持 163 / 126 / yeah.net、QQ 邮箱、腾讯企业邮箱、Gmail，以及其他提供
+支持 163 / 126 / yeah.net、QQ 邮箱、腾讯 / 阿里 / 网易企业邮箱、Gmail，以及其他提供
 IMAP / SMTP 的邮箱。Outlook / Hotmail [暂不支持](#outlook-not-supported)。
 
 ### 获取授权码
@@ -119,11 +119,32 @@ IMAP / SMTP 的邮箱。Outlook / Hotmail [暂不支持](#outlook-not-supported)
 === "腾讯企业邮箱"
 
     1. 请企业邮箱管理员在管理后台开放 IMAP/SMTP 服务；
-    2. 登录网页版，在「设置 → 邮箱关联」中生成客户端授权码并复制。
-       （[官方说明](https://open.work.weixin.qq.com/help2/pc/19886)）
+    2. 登录网页版，在「设置 → 收发信设置」中开启 IMAP/SMTP 服务；
+    3. 在「设置 → 邮箱关联」中生成客户端授权码并复制。
 
-    在 Vibe Seller 里添加时，把服务器改成 `imap.exmail.qq.com`（IMAP）和
-    `smtp.exmail.qq.com`（SMTP）。
+    （[官方说明](https://open.work.weixin.qq.com/help2/pc/19886)）
+
+=== "阿里企业邮箱"
+
+    1. 新开通的阿里邮箱默认不允许其他软件登录，请管理员先在管理后台
+       「安全 → 账号安全 → 访问策略」中放开
+       （[官方说明](https://help.aliyun.com/zh/document_detail/606337.html)）；
+    2. 登录[网页版](https://qiye.aliyun.com/)，打开「设置 → 查看更多设置 →
+       账户与安全 → 账户安全」，开启「三方客户端安全密码」；
+    3. 点击「生成新密码」，用手机验证码验证后，复制 16 位安全密码——
+       **只显示这一次**，添加邮箱时就填它。
+
+    （[官方说明](https://help.aliyun.com/zh/document_detail/444269.html)）
+
+=== "网易企业邮箱"
+
+    1. 登录[网页版](https://mail.qiye.163.com/static/login/)，打开
+       「设置 → 账户与安全 → 客户端设置」；
+    2. 确认 IMAP/SMTP 已开启（默认开启），生成客户端授权码；
+    3. 点击「确认」并复制授权码，**只显示这一次**。
+
+    「收取范围」默认只有最近 30 天的邮件，需要更早的可以在同一页调整。
+    （[官方说明](https://office.163.com/helpCenter/mail/d/2057123645218729986.html)）
 
 === "Gmail"
 
@@ -153,7 +174,8 @@ IMAP / SMTP 的邮箱。Outlook / Hotmail [暂不支持](#outlook-not-supported)
 
 打开「设置 → 邮箱」，点击「+ 添加邮箱」：
 
-1. 「邮箱」填写完整地址，如 `yourname@163.com`，服务器会自动填好；
+1. 「邮箱」填写完整地址，如 `yourname@163.com`，服务器会自动填好，
+   使用公司域名的企业邮箱也可以；
 2. 「密码/授权码」粘贴刚才获取的授权码；
 3. 点击「测试连接」，看到「连接成功」后点击「保存」。
 
@@ -209,9 +231,10 @@ QQ 邮箱默认只向第三方客户端开放最近 30 天的邮件。在邮箱�
 
 <details markdown="1" id="servers-not-detected"><summary><b>添加时没有自动识别服务器怎么办？</b></summary>
 
-自动识别覆盖了常见邮箱（163、126、yeah.net、QQ、Gmail 等）。
-没有识别出的域名会按 `imap.你的域名` 猜测一个地址，通常不正确——
-请按邮箱服务商提供的服务器地址手动填写。IMAP 一般是 993 端口
+自动识别覆盖了常见邮箱（163、126、yeah.net、QQ、Gmail 等），以及使用公司
+域名的腾讯、阿里、网易企业邮箱和 Google Workspace。其他域名会按
+`imap.你的域名` 猜测一个地址，通常不正确。公司在邮箱前面加了邮件安全网关时，
+也可能识别不出来。这时请按邮箱服务商提供的服务器地址手动填写。IMAP 一般是 993 端口
 （SSL），SMTP 一般是 465（SSL）或 587。
 </details>
 

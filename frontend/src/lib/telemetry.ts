@@ -31,7 +31,7 @@ const API_STATIC_SEGMENTS = new Set([
   'ads', 'agent', 'answer', 'api', 'assistant', 'attachments', 'auth',
   'auth-url', 'authorize', 'browser', 'browsers', 'chat-bots', 'config',
   'configure', 'confirm', 'debug-mode', 'dida365', 'disable', 'disconnect',
-  'discover', 'discover-smtp', 'email-accounts', 'emails', 'enable',
+  'discover', 'email-accounts', 'emails', 'enable',
   'execute-plan', 'file', 'files', 'files-zip', 'google-workspace',
   'history', 'image', 'info', 'knowledge', 'launcher', 'links', 'locale',
   'login', 'logout', 'mcp', 'me', 'message', 'messages', 'password',

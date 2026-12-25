@@ -649,3 +649,13 @@ def _no_model_path_probes(monkeypatch):
     model_path._decision_cache.clear()  # noqa: SLF001 — test isolation
     yield
     model_path._decision_cache.clear()  # noqa: SLF001 — test isolation
+
+
+@pytest.fixture(autouse=True)
+def _no_mx_lookups(monkeypatch):
+    """Adding a mailbox on an unlisted domain looks up its MX record; a
+    test that has not set its own answer sees "no MX" instead of asking
+    a real DNS server."""
+    monkeypatch.setattr(
+        'app.channels.email_discovery.mx_hosts', lambda domain: []
+    )
