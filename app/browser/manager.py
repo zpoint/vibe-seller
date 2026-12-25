@@ -28,6 +28,8 @@ from app.browser.downloads import KEEP_SINCE_KEY, live_tasks_since
 from app.browser.launch_guards import (
     GlobalLaunchLock,
     RelaunchBudget,
+    StopIf,
+    mark_handed_out,
     start_backend_bounded,
 )
 from app.browser.proxy_ports import (
@@ -322,7 +324,9 @@ class BrowserManager:
         )
         wait = max(end - time.monotonic(), 1.0) if end else None
         async with self._lock.hold(f'start_session({store.name})', wait):
-            return await self._start_session_locked(store, db)
+            session = await self._start_session_locked(store, db)
+            mark_handed_out(self._backends.get(store.id))
+            return session
 
     @staticmethod
     async def _read_headless_setting(db: AsyncSession) -> bool:
@@ -541,9 +545,16 @@ class BrowserManager:
         await db.refresh(session)
         return session
 
-    async def stop_session(self, store: Store, db: AsyncSession) -> None:
+    async def stop_session(
+        self, store: Store, db: AsyncSession, *, only_if: StopIf | None = None
+    ) -> bool:
+        """Stop a store's browser; ``only_if`` is asked under the lock,
+        after any start this waited for. True when it was stopped."""
         async with self._lock.hold(f'stop_session({store.name})'):
+            if only_if is not None and not await only_if():
+                return False
             await self._stop_session_locked(store, db)
+            return True
 
     async def _stop_session_locked(
         self, store: Store, db: AsyncSession
@@ -705,6 +716,7 @@ class BrowserManager:
                 WEB_BROWSER_SLUG in self._active_sessions
                 and await self._cdp_alive_with_retry(proxy_port)
             ):
+                mark_handed_out(self._backends.get(WEB_BROWSER_SLUG))
                 return proxy_port  # already up
             # Tear down any stale backend before a fresh launch.
             if WEB_BROWSER_SLUG in self._backends:
@@ -730,6 +742,7 @@ class BrowserManager:
             logger.info('Starting orchestrator web browser (chrome)')
             info = await backend.start(browser_config)
             self._active_sessions[WEB_BROWSER_SLUG] = info
+            mark_handed_out(backend)
             # The mux owns the reservation socket now (see
             # _start_session_locked for the hand-off contract).
             self.ports.handoff(proxy_port)

@@ -15,6 +15,7 @@ manager is already at the repo's file-size ceiling.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 import logging
 import time
@@ -23,6 +24,9 @@ from app.browser.base import BrowserSessionInfo
 from app.env_options import Options
 
 logger = logging.getLogger(__name__)
+
+# The reason for a conditional stop, asked under the lock starts take.
+StopIf = Callable[[], Awaitable[bool]]
 
 
 class RelaunchBudget:
@@ -103,6 +107,19 @@ async def start_backend_bounded(backend, browser_config: dict, store_name: str):
             f'task — if it persists, restart Ziniao (close it completely; '
             f'the next start relaunches it).'
         ) from None
+
+
+def mark_handed_out(backend) -> None:
+    """Count handing *backend*'s browser to a caller as use of it.
+
+    Every start calls this before it releases its lock, also when it
+    reuses a running browser. The caller has not connected yet and may
+    have no task row, so without it a reused browser still reads as
+    idle since its last user, and the idle sweep could stop it.
+    """
+    proxy = getattr(backend, '_proxy', None)
+    if proxy is not None:
+        proxy.mark_activity()
 
 
 class BrowserBusyError(RuntimeError):

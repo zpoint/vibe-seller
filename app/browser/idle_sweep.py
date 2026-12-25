@@ -17,6 +17,11 @@ Sweep rule, per browser, both conditions required:
   timestamp also captures target events from a HUMAN using the window,
   so a browser being browsed by hand is not yanked away.
 
+Both are decided under the lock that starts take, together with the
+stop, and handing a browser to a caller counts as activity. So a sweep
+that overlaps a start can never stop the browser the start returned,
+also when its caller is not a task.
+
 Termination reuses the existing per-store-safe paths
 (``browser_manager.stop_session`` — which now really stops a Ziniao
 env via stopBrowser — and ``aux_browser.stop_aux``), so the shared
@@ -30,12 +35,14 @@ reaper — same sweep-with-guards shape, one import direction.
 
 from __future__ import annotations
 
+from functools import partial
 import logging
 
 from sqlalchemy import select
 
 from app.browser import aux_browser
 from app.browser.base import BrowserSessionInfo
+from app.browser.launch_guards import StopIf
 from app.browser.manager import WEB_BROWSER_SLUG, browser_manager
 from app.database import async_session
 from app.env_options import Options
@@ -79,9 +86,8 @@ async def _live_task_bindings() -> tuple[set[str], bool]:
 def _proxy_busy(backend, idle_s: float) -> bool:
     """True when the backend's mux says the browser is in use.
 
-    No proxy (already torn down / never started) reads as not-busy:
-    the remaining signal is the task binding, which the caller has
-    already checked.
+    No proxy reads as not-busy. That is also what a start in progress
+    looks like, so the answer only counts under the lock starts take.
     """
     proxy = getattr(backend, '_proxy', None)
     if proxy is None:
@@ -89,14 +95,71 @@ def _proxy_busy(backend, idle_s: float) -> bool:
     return proxy.has_active_clients() or proxy.idle_seconds() < idle_s
 
 
-async def _stop_web() -> None:
+async def _still_idle(backends: dict, key: str, idle_s: float) -> bool:
+    """Is the browser registered as *key* idle, as of now?
+
+    The whole sweep rule on fresh state. The stop paths ask it under
+    the lock that starts take, so no start is in progress and a backend
+    without a proxy really is a dead one. The backend is read after the
+    last await: nothing can change between this answer and the stop.
+    """
+    hold_store_ids, nostore_active = await _live_task_bindings()
+    if nostore_active if key == WEB_BROWSER_SLUG else key in hold_store_ids:
+        return False
+    backend = backends.get(key)
+    return backend is not None and not _proxy_busy(backend, idle_s)
+
+
+async def _stop_web(*, only_if: StopIf | None = None) -> bool:
     """Stop the store-less ``web`` browser (manager lock held); the
-    wrapper lazily restarts it via ``browser/web/start`` on next use."""
+    wrapper lazily restarts it via ``browser/web/start`` on next use.
+    ``only_if`` as in ``BrowserManager.stop_session``."""
     async with browser_manager._lock.hold('_stop_web'):
+        if only_if is not None and not await only_if():
+            return False
         info = browser_manager._active_sessions.pop(WEB_BROWSER_SLUG, None)
         backend = browser_manager._backends.pop(WEB_BROWSER_SLUG, None)
         if backend is not None:
             await backend.stop(info or BrowserSessionInfo())
+        return True
+
+
+async def _sweep_main(key: str, idle_s: float) -> bool:
+    """Stop one manager-owned browser if it is idle."""
+    if browser_manager._lock.holder is not None:
+        # A start (or stop) is in progress. Do not queue behind it: the
+        # next pass is a minute away.
+        return False
+    only_if = partial(_still_idle, browser_manager._backends, key, idle_s)
+    # Asked here too, so a busy browser never costs the global lock.
+    if not await only_if():
+        return False
+    if key == WEB_BROWSER_SLUG:
+        if not await _stop_web(only_if=only_if):
+            return False
+        logger.info('Idle sweep: stopped web browser')
+        return True
+    async with async_session() as db:
+        store = await db.get(Store, key)
+        if store is None or not await browser_manager.stop_session(
+            store, db, only_if=only_if
+        ):
+            return False
+        logger.info('Idle sweep: stopped browser for store %s', store.name)
+        return True
+
+
+async def _sweep_aux(store_id: str, idle_s: float) -> bool:
+    """Stop one aux browser if it is idle. Aux has its own lock."""
+    if aux_browser._lock.locked():
+        return False
+    only_if = partial(_still_idle, aux_browser._backends, store_id, idle_s)
+    if not await only_if():
+        return False
+    if not await aux_browser.stop_aux(store_id, only_if=only_if):
+        return False
+    logger.info('Idle sweep: stopped aux browser for store %s', store_id)
+    return True
 
 
 async def sweep_idle_browsers() -> int:
@@ -106,11 +169,8 @@ async def sweep_idle_browsers() -> int:
     if idle_s <= 0:
         return 0
 
-    hold_store_ids, nostore_active = await _live_task_bindings()
-    stopped = 0
-
-    # ── Store main browsers (Ziniao / Chrome / winchrome) ──
-    # Iterate the UNION of live sessions and registered backends: a
+    # Store main browsers (Ziniao / Chrome / winchrome) and ``web``:
+    # iterate the UNION of live sessions and registered backends. A
     # store whose active-session record was lost (an earlier stop that
     # failed midway) still has a backend — and its CDPMuxProxy still
     # LISTENS on the proxy port. That leaked listener kept holding the
@@ -118,63 +178,21 @@ async def sweep_idle_browsers() -> int:
     # store), and an occupied proxy port is exactly what the
     # cross-server allocator has to work around. The union makes the
     # sweep (and stop_session's total teardown) reap it.
-    store_keys = set(browser_manager._active_sessions) | set(
+    main_keys = set(browser_manager._active_sessions) | set(
         browser_manager._backends
     )
-    for key in sorted(store_keys):
-        if key == WEB_BROWSER_SLUG:
-            # Store-less web browser: held by any live no-store task.
-            if nostore_active:
-                continue
-            backend = browser_manager._backends.get(key)
-            if backend is None or _proxy_busy(backend, idle_s):
-                continue
-            try:
-                await _stop_web()
-                stopped += 1
-                logger.info('Idle sweep: stopped web browser')
-            except Exception:
-                logger.warning(
-                    'Idle sweep: web browser stop failed', exc_info=True
-                )
-            continue
-        if key in hold_store_ids:
-            continue
-        backend = browser_manager._backends.get(key)
-        if backend is None or _proxy_busy(backend, idle_s):
-            continue
-        async with async_session() as db:
-            store = await db.get(Store, key)
-            if store is None:
-                continue
-            try:
-                await browser_manager.stop_session(store, db)
-                stopped += 1
-                logger.info(
-                    'Idle sweep: stopped browser for store %s', store.name
-                )
-            except Exception:
-                logger.warning(
-                    'Idle sweep: stop failed for store %s',
-                    store.name,
-                    exc_info=True,
-                )
+    targets = [(_sweep_main, key) for key in sorted(main_keys)]
+    targets += [(_sweep_aux, key) for key in list(aux_browser._backends)]
 
-    # ── Aux browsers ──
-    for store_id in list(aux_browser._backends.keys()):
-        if store_id in hold_store_ids:
-            continue
-        if _proxy_busy(aux_browser._backends.get(store_id), idle_s):
-            continue
+    stopped = 0
+    for sweep_one, key in targets:
         try:
-            if await aux_browser.stop_aux(store_id):
-                stopped += 1
-                logger.info(
-                    'Idle sweep: stopped aux browser for store %s', store_id
-                )
+            stopped += await sweep_one(key, idle_s)
         except Exception:
             logger.warning(
-                'Idle sweep: aux stop failed for %s', store_id, exc_info=True
+                'Idle sweep: %s failed for %s',
+                sweep_one.__name__,
+                key,
+                exc_info=True,
             )
-
     return stopped
