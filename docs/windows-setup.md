@@ -251,8 +251,8 @@ Install Tailscale on Windows (downloads via proxy if needed) and join the
 tailnet with a **pre-authenticated auth key** (no browser needed — this is
 a headless/server scenario):
 
-1. Generate a reusable auth key at
-   https://login.tailscale.com/admin/settings/keys (Reusable ON, Ephemeral
+1. Generate a reusable auth key on the
+   [Tailscale keys page](https://login.tailscale.com/admin/settings/keys) (Reusable ON, Ephemeral
    **OFF** — it's a server).
 2. `tailscale up --authkey=tskey-auth-... --hostname=win-host`
 

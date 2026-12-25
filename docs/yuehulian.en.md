@@ -17,7 +17,7 @@ Not using Yuehulian? Skip this page. Vibe Seller supports other browsers too; se
 
 ## Download and install
 
-1. Open the Yuehulian site <https://kj.chinafic.com/>, go to the client
+1. Open the [Yuehulian site](https://kj.chinafic.com/), go to the client
    download on the home page, and install the client for your system:
    - **Windows**: download the Windows client and run the installer.
    - **macOS**: download the Mac client and drop "悦互联.app" into the
@@ -34,7 +34,7 @@ Not using Yuehulian? Skip this page. Vibe Seller supports other browsers too; se
 
 Yuehulian uses a **team login**: team name + sub-account + password.
 
-1. Register an enterprise account on <https://kj.chinafic.com/>.
+1. Register an enterprise account on the [Yuehulian site](https://kj.chinafic.com/).
 2. In the console / admin, create a sub-account for your operator under
    team (member) management and grant it per-store permissions —
    Yuehulian supports role authorization, device-login control, and

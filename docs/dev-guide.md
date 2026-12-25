@@ -63,7 +63,7 @@ browser-use doctor
 ```
 
 The script builds the frontend and starts the backend (which serves the SPA).
-Open http://localhost:7777 in your browser.
+Open <http://localhost:7777> in your browser.
 
 Other server commands:
 
@@ -248,7 +248,7 @@ curl -N http://localhost:7777/api/sse
 ### Full E2E Test
 
 1. Start server: `./start.sh`
-2. Open http://localhost:7777
+2. Open <http://localhost:7777>
 3. Create a store, send a task like "Navigate to github.com"
 4. Verify: Chromium launches, navigates, and the conversation streams the result and screenshots
 

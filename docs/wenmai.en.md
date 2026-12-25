@@ -13,7 +13,7 @@ Not using Wenmai? Skip this page; Vibe Seller supports other browsers too — se
 
 ## Download and install
 
-1. Open the official site <https://www.wenmai-ai.com>, download the client for your system (Windows / Mac) and install it. Any install folder works — Vibe Seller finds it on its own.
+1. Open the [Wenmai site](https://www.wenmai-ai.com), download the client for your system (Windows / Mac) and install it. Any install folder works — Vibe Seller finds it on its own.
 2. After installing, start and log into the Wenmai client once by hand to confirm the account works and you can see your store list. After that Vibe Seller launches and logs in for you.
 
 ## Create and authorise a sub-account

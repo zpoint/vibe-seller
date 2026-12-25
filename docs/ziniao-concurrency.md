@@ -30,7 +30,7 @@
 
 ## How Ziniao WebDriver mode works
 
-Reference: the official demo — **https://github.com/ziniao-open/ziniao_webdriver_demo**
+Reference: the official demo — [ziniao_webdriver_demo](https://github.com/ziniao-open/ziniao_webdriver_demo)
 (cloned to `~/Desktop/ziniao_webdriver_demo` during the investigation).
 Ziniao WebDriver docs: `open.ziniao.com` docId 98 (API) & 99 (enabling
 the WebDriver permission).

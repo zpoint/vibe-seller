@@ -1,225 +1,208 @@
 ---
-description: Email integration — connect a mailbox in Vibe Seller so AI can read, sort and reply to mail. How to get a 163/QQ authorization code or a Gmail app password, step by step.
+description: Email integration — connect your store mailboxes so the AI picks out lost Buy Boxes, restricted listings, inbound shortages, case replies and deal deadlines every day, sorted by store and marketplace.
 ---
 
 # Email Integration
 
-Connect your customer-service mailbox to Vibe Seller and the AI can pull
-up the inbox while running a task, sort messages the way you want, and
-draft and send replies — no more copying and pasting between windows.
-If you don't want the AI sending from a mailbox, turn off that
-mailbox's email sending permission.
+Amazon, noon and other platforms send everything about a store to the
+mailbox it is registered with: lost Buy Boxes, restricted listings, inbound
+shortages, case replies, deal deadlines, refunds, buyer messages… The few
+that matter are easily buried under routine notices.
 
-Everything runs over standard IMAP / SMTP. **You never type your email
-password** — 163 and QQ Mail use an *authorization code*, Gmail uses an
-*app password*. Each provider section below shows exactly how to get one.
+Connect the store's mailbox to Vibe Seller and link it to the store, and the
+AI can read it for you every day, pick out what needs handling, and send you
+a summary sorted by store and marketplace.
 
-Where each integration is configured and how they divide up: see the
-[Integrations overview](integrations.en.md).
+## What it can do
 
-## What you need
+### Pick out what needs handling
 
-- A mailbox you use (163 / 126 / yeah.net, QQ Mail and Gmail are all
-  supported);
-- Its **authorization code** (or Gmail app password) — one short section
-  per provider below;
-- Outlook / Hotmail is **not supported** — see the
-  [FAQ](#faq).
+| Mail in the store mailbox | What the AI gives you |
+|---|---|
+| **Buy Box and listings**: lost Buy Box, listing restricted or removed, item made unbuyable after complaints | Marketplace, ASIN / SKU, the reason and a suggested fix |
+| **Cases**: support replies, requests for more documents | Case number, what they want and when to reply by |
+| **Inbound and shipping**: shortages, delivery appointments, shipment problems | Shipment number, expected and received units, which SKU is short |
+| **Inventory**: low stock, removal or disposal deadlines for unsellable units | The products, quantities and deadline |
+| **Deals and events**: submission deadlines, deal prices that don't qualify | The deadline and which products to adjust |
+| **Money**: refunds, reimbursements, payouts | Amount, order number, refund reason and the refund total per marketplace |
+| **Account and compliance**: account security, tax and document requests | What to do and by when |
+| **Buyer messages** | What the buyer asks, with a draft reply |
 
-## NetEase Mail (163 / 126 / yeah.net)
+You can tell the AI to skip routine notices and marketing mail.
 
-The steps are the same for all three domains — the server settings get
-filled in automatically, so you only deal with the authorization code.
+### Draft and send mail
 
-### Step 1: Get the client authorization code
+The AI can draft replies, and send them when you ask. To check first, add
+“show me before sending” to the task; to stop it sending at all, see
+[Turn off the email sending permission](#turn-off-the-email-sending-permission).
 
-1. Sign in to the [web mail](https://email.163.com/) (126: [email.126.com](https://email.126.com/),
-   yeah.net likewise), click **Settings → POP/SMTP/IMAP** at the top;
-2. Turn **IMAP/SMTP service** on (IMAP is recommended — it stays in
-   sync with the web mail);
-3. Click "Continue" in the dialog and verify by SMS (scan the QR code
-   or send the message manually);
-4. A **16-character authorization code** appears — it is shown **once**,
-   so copy it right away. One code can serve several clients; use
-   "Add authorization password" whenever you need a fresh one.
+## Example: check every store's mailbox daily
 
-Full illustrated steps: NetEase help
-[How to enable client protocols](https://help.mail.163.com/faqDetail.do?code=d7a5dc8471cd0c0e8b4b8f4f8e49998b374173cfe9171305fa1ce630d7f67ac2a5feb28b66796d3b).
+First [add your mailboxes](#add-a-mailbox) and link them to their stores. Then
+open **Tasks**, pick **All Stores** on the left, switch to **Scheduled**,
+create a new schedule and set it to every day at 09:00. You can copy this
+description and change the group name to your own:
 
-### Step 2: Add it in Vibe Seller
+> Check the last 24 hours of new mail in every store's mailbox, pick out the
+> problems that need attention and send them to the "Ops group" bot.
+>
+> Problems include: lost Buy Box, listings restricted or removed, inbound
+> shortages, cases and buyer messages that need a reply, deal submission
+> deadlines, removal or disposal deadlines, and refunds, reimbursements and
+> payouts. Skip routine notices and marketing mail.
+>
+> Sort by store, then marketplace. For each item give the ASIN / SKU, the
+> deadline and a suggested fix. Put items with a deadline first.
 
-Open **Settings → Email** in Vibe Seller:
+The message in the group looks roughly like this (sample data):
 
-![Settings → Email](images/email_tab_en.png)
+> **Daily mail check · 2 stores · 40 new emails · 6 need attention**
+>
+> **With a deadline**
+>
+> - 🔴 Today | Store A · Amazon SA | Item unbuyable after a buyer complaint:
+>   B0EXAMPLE1, reply to case 10000000001 within 24 hours
+> - 🟡 Mar 20 | Store B · Amazon SA | 5 unsellable units will be disposed of
+>   unless a removal order is created
+>
+> **Store A**
+>
+> - Amazon SA
+>     - 🔴 Lost Buy Box: B0EXAMPLE2 / WIDGET-006. Check the current price
+>     - 🟠 Inbound shortage: shipment FBA00EXAMPLE, WIDGET-007 expected 100,
+>       received 90
+> - noon AE
+>     - 🟡 Delivery appointment: Mar 5, 10:00–12:00, deliver on time
+>
+> **Store B**
+>
+> - Amazon AE
+>     - 🟡 2 refunds, 100 AED in total: 1 refused by the buyer, 1 address
+>       undeliverable
 
-Click **+ Add Email**:
+To follow up on an item, just reply in that task, for example “draft a reply
+to the case about the inbound shortage”.
 
-1. Type the full address (e.g. `yourname@163.com`) — when the field
-   loses focus, the IMAP / SMTP servers are **auto-detected**
-   (`imap.163.com`, `smtp.163.com`);
-2. Paste the 16-character authorization code into "Password/App Key";
-3. Click **Test Connection**. Once it says "Connection successful",
-   click **Save**.
+To check one store only, create the schedule under that store. For adding a
+group bot, with screenshots of every step, see
+[Daily email digest to WeCom](example-email-wecom.md).
+
+## Add a mailbox
+
+163 / 126 / yeah.net, QQ Mail, Tencent Exmail, Gmail and other mailboxes that
+offer IMAP / SMTP are supported. Outlook / Hotmail is
+[not supported](#outlook-not-supported).
+
+### Get an authorization code
+
+You don't use your login password here. Mail providers issue a separate
+*authorization code* for other software (Gmail calls it an *app password*).
+Pick your provider:
+
+=== "163 / 126 / yeah.net"
+
+    1. Sign in to the [web mail](https://email.163.com/) (126: [email.126.com](https://email.126.com/),
+       yeah.net likewise), click **Settings → POP/SMTP/IMAP** at the top;
+    2. Turn **IMAP/SMTP service** on (IMAP is recommended — it stays in
+       sync with the web mail);
+    3. Click "Continue" in the dialog and verify by SMS (scan the QR code
+       or send the message manually);
+    4. A **16-character authorization code** appears — it is shown **once**,
+       so copy it right away. One code can serve several clients; use
+       "Add authorization password" whenever you need a fresh one.
+
+    Full illustrated steps: NetEase help
+    [How to enable client protocols](https://help.mail.163.com/faqDetail.do?code=d7a5dc8471cd0c0e8b4b8f4f8e49998b374173cfe9171305fa1ce630d7f67ac2a5feb28b66796d3b).
+
+=== "QQ Mail"
+
+    1. Sign in to [QQ Mail on the web](https://mail.qq.com/), open
+       **Settings → Account & Security** at the top;
+    2. Find "POP3/IMAP/SMTP/Exchange/CardDAV service" and turn
+       **IMAP/SMTP** on;
+    3. Verify by SMS with your bound phone number, then click "I have sent
+       it";
+    4. A **16-character authorization code** pops up — this, **not your QQ
+       password**, is what third-party clients sign in with. Copy and save
+       it.
+
+    Forgot or leaked it? Reset under **Settings → Account & Security →
+    Device management → Authorization codes** — old codes stop working
+    immediately. ([official guide](https://help.mail.qq.com/detail/0/1087))
+
+=== "Tencent Exmail"
+
+    1. Ask your mail administrator to open IMAP/SMTP in the admin console;
+    2. In the web mail, generate a client code under
+       **Settings → Email Associating** and copy it.
+       ([official guide](https://open.work.weixin.qq.com/help2/pc/19886))
+
+    When adding it in Vibe Seller, change the servers to
+    `imap.exmail.qq.com` (IMAP) and `smtp.exmail.qq.com` (SMTP).
+
+=== "Gmail"
+
+    **First turn on 2-Step Verification**
+
+    1. Open your [Google Account security page](https://myaccount.google.com/security);
+    2. Under "How you sign in to Google", start **2-Step Verification**
+       and follow the prompts
+       ([official guide](https://support.google.com/mail/answer/185839)).
+
+    **Then create an app password**
+
+    1. With 2-Step Verification on, open the
+       [App passwords](https://myaccount.google.com/apppasswords) page;
+    2. Pick "Other (custom name)", name it something recognisable (e.g.
+       `vibe-seller`) and click **Generate**;
+    3. Google shows a **16-character password** in four groups — copy it.
+       When you paste it into Vibe Seller, **ignore the spaces** and enter
+       it as one unbroken string.
+
+    ([official guide](https://support.google.com/mail/answer/185833))
+
+    !!! note "Google Workspace (work / school) accounts"
+        On a managed Google Workspace
+        account the administrator may have **disabled IMAP or app
+        passwords**. If you cannot find the "App passwords" page or the
+        "Forwarding and POP/IMAP" tab, ask your administrator.
+
+### Add it in Vibe Seller
+
+Open **Settings → Email** and click **+ Add Email**:
+
+1. Type the full address, e.g. `yourname@163.com`; the servers are filled in
+   for you;
+2. Paste the authorization code into "Password/App Key";
+3. Click **Test Connection**. Once it says "Connection successful", click
+   **Save**.
 
 ![Adding a mailbox — servers auto-detected](images/email_addform_en.png)
 
-If the code is wrong or the service is off, the provider's real error
-appears in the red box — fix it and test again:
+### Link it to a store
 
-![A failed test shows the provider's real error](images/email_testfail_en.png)
+On the mailbox card, pick its store and click **Link to Store**. That store's
+tasks can then read the mailbox, and in a summary the AI knows which store
+each message belongs to.
 
-The mailbox now appears in the list. Click **Link to Store** to attach
-it to a store — only linked mailboxes are visible to the AI in that
-store's tasks.
+- One store with several mailboxes (say, one per marketplace): link them all
+  to that store;
+- One mailbox for several marketplaces: link it once; the AI tells the
+  marketplaces apart from the messages.
 
-![Saved mailbox card with store linking](images/email_account_en.png)
-![Mailbox card linked to a store](images/email_linked_en.png)
-
-## QQ Mail
-
-### Step 1: Enable the service and get the code
-
-1. Sign in to [QQ Mail on the web](https://mail.qq.com/), open
-   **Settings → Account & Security** at the top;
-2. Find "POP3/IMAP/SMTP/Exchange/CardDAV service" and turn
-   **IMAP/SMTP** on;
-3. Verify by SMS with your bound phone number, then click "I have sent
-   it";
-4. A **16-character authorization code** pops up — this, **not your QQ
-   password**, is what third-party clients sign in with. Copy and save
-   it.
-
-Forgot or leaked it? Reset under **Settings → Account & Security →
-Device management → Authorization codes** — old codes stop working
-immediately. ([official guide](https://help.mail.qq.com/detail/0/1087))
-
-!!! note "Corporate mail (exmail)"
-    Tencent Exmail addresses (`you@yourcompany.com`) use different
-    servers (`imap.exmail.qq.com` / `smtp.exmail.qq.com`). An
-    administrator must first open IMAP/SMTP in the admin console, then
-    you generate a client code under **Settings → Email Associating**
-    in the web mail. Enter those two servers manually when adding the
-    account. See the
-    [Tencent guide](https://open.work.weixin.qq.com/help2/pc/19886).
-
-### Step 2: Add it in Vibe Seller
-
-Same as NetEase: **Settings → Email → + Add Email**, address
-`yourname@qq.com`, paste the 16-character code, **Test Connection**,
-save, link to a store. QQ servers are auto-detected too (`imap.qq.com`,
-`smtp.qq.com`).
-
-## Gmail
-
-Gmail uses an **app password** instead of your login password, and
-requires 2-Step Verification first.
-
-### Step 1: Turn on 2-Step Verification
-
-1. Open your [Google Account security page](https://myaccount.google.com/security);
-2. Under "How you sign in to Google", start **2-Step Verification**
-   and follow the prompts
-   ([official guide](https://support.google.com/mail/answer/185839)).
-
-### Step 2: Create an app password
-
-1. With 2-Step Verification on, open the
-   [App passwords](https://myaccount.google.com/apppasswords) page;
-2. Pick "Other (custom name)", name it something recognisable (e.g.
-   `vibe-seller`) and click **Generate**;
-3. Google shows a **16-character password** in four groups — copy it.
-   When you paste it into Vibe Seller, **ignore the spaces** and enter
-   it as one unbroken string.
-
-([official guide](https://support.google.com/mail/answer/185833))
-
-!!! note "Google Workspace (work / school) accounts"
-    On a managed Google Workspace
-    account the administrator may have **disabled IMAP or app
-    passwords**. If you cannot find the "App passwords" page or the
-    "Forwarding and POP/IMAP" tab, ask your administrator.
-
-### Step 3: Add it in Vibe Seller
-
-**Settings → Email → + Add Email**, address `yourname@gmail.com`, paste
-the 16-character app password (no spaces), **Test Connection**, save,
-link to a store. Servers auto-detect to `imap.gmail.com` /
-`smtp.gmail.com`.
-
-## Outlook / Hotmail: not supported
-
-**Outlook.com, Hotmail and Live mailboxes cannot be connected.**
-Microsoft has retired password sign-in (Basic Authentication) — those
-accounts require OAuth2, while Vibe Seller connects with
-an authorization code / password. Clicking "Test Connection" with an
-Outlook mailbox shows the provider's own error
-(`Basic authentication is disabled.`); it is not a configuration
-problem.
-If you need those messages, forward Outlook mail to a supported
-mailbox first.
-
-## Verify
-
-Three quick checks:
-
-1. **Test Connection** says "Connection successful" — this checks
-   incoming (IMAP) access;
-2. After **Save**, the mailbox is in the list and **linked to a store**;
-3. Create a task asking “what's the latest mail in this mailbox?” —
-   if the AI reports recent subjects and senders, you are done.
+![Picking a store on the mailbox card](images/email_linked_en.png)
 
 ## Turn off the email sending permission
 
-Every mailbox **can send** by default: the AI can read, sort, draft and
-send. If you don't want the AI sending from a mailbox (say, read and
-draft only), turn off its email sending permission **per mailbox**:
-
-1. Go to **Settings → Email** and find the mailbox in the list;
-2. Turn off the **"Email sending permission"** switch on its card
-   (grey means off);
-3. Each mailbox is separate: turning it off for mailbox A leaves
-   mailbox B sending as usual.
-
-To allow sending again, turn the same switch back on.
+Every mailbox **can send** by default. If you only want the AI to read and
+draft, go to **Settings → Email** and turn off **"Email sending permission"**
+on that mailbox's card. It takes effect at once: the AI gives you the draft
+and you send it yourself. Other mailboxes are not affected.
 
 ![The "Email sending permission" switch: off for the top mailbox, on for the bottom one](images/email_allow_send_en.png)
 
-**Verify**: create a task asking the AI to "send a test email from this
-mailbox to me" (give it another inbox of yours). With the switch on, the
-mail arrives within a few minutes; with it off, the AI tells you sending
-from that mailbox has been turned off and shows you the draft instead.
-
-Changes take effect immediately. The rule is enforced on the server, not
-left to the AI: a mailbox with sending turned off cannot send, whatever
-the task says.
-
-Only you can change the switch, signed in to the web UI: neither the AI
-inside a task nor an external AI client using an API key can. **This
-holds while login is turned on** — if you turn login off in Settings,
-the server cannot tell the web UI apart from an AI's request that
-carries no credential, so the switch cannot stop an AI that sets out to
-get around it. Keep login on if several people use the instance or this
-matters to you.
-
-## What the AI can do with it
-
-- **Read mail**: search the inbox by subject / sender / time, read
-  bodies and attachment lists. Mail syncs to a local database every
-  5 minutes, and a task can trigger an immediate sync;
-- **Sort and summarise**: group messages by your rules, extract the
-  key points, turn threads into tables or lists;
-- **Send mail**: draft replies and send them as instructed. Each
-  mailbox's "Email sending permission" switch is on by default and you
-  can turn it off per mailbox (see
-  [Turn off the email sending permission](#turn-off-the-email-sending-permission)).
-  While it is off, the AI
-  shows you the drafted email so you can send it yourself or turn the
-  switch back on and ask again. Asking “show me before sending” in
-  the task keeps you in the loop.
-
-Mail stays inside your own deployment: the mailbox password is stored
-encrypted, messages sync into a local database, and the AI accesses
-them through controlled tools.
+Only you can change this switch, on the web page; the AI in a task cannot.
+Keep login turned on in Vibe Seller, or this can't be guaranteed.
 
 ## FAQ
 
@@ -232,6 +215,8 @@ The mail server rejected the sign-in. Almost always one of:
 - **IMAP/SMTP is switched off** — check the provider's web settings.
 
 Fix it and test again — the exact reason is shown in the red box.
+
+![A failed test shows the provider's real error](images/email_testfail_en.png)
 </details>
 
 <details markdown="1" id="already-added"><summary><b>It says "This mailbox is already added"?</b></summary>
@@ -282,9 +267,16 @@ again with the new code. Deleting also unlinks its stores; the mail
 itself is untouched.
 </details>
 
-<details markdown="1"><summary><b>Does Outlook / Hotmail work?</b></summary>
+<details markdown="1"><summary><b>Where is my mail stored?</b></summary>
 
-Not at the moment — see
-[Outlook / Hotmail](#outlook--hotmail-not-supported). Microsoft requires OAuth2 now
-that password sign-in is gone.
+Mail is synced to and kept on the computer running Vibe Seller, and the
+authorization code is stored encrypted. When the AI works on a message, its
+content is sent to the AI model you configured.
+</details>
+
+<details markdown="1" id="outlook-not-supported"><summary><b>Does Outlook / Hotmail work?</b></summary>
+
+Not at the moment. Microsoft has retired password sign-in for these mailboxes,
+so **Test Connection** fails with `Basic authentication is disabled.` You can
+forward your Outlook mail to a supported mailbox and connect that one instead.
 </details>

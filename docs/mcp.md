@@ -151,7 +151,7 @@ Vibe Seller 只监听 `127.0.0.1`，就只有本机能连；要从其他电脑�
 
 **网页版 Codex 连不上**
 
-网页版 Codex（在浏览器里打开 chatgpt.com/codex 使用的那个）运行在 OpenAI
+网页版 Codex（在浏览器里打开 [chatgpt.com/codex](https://chatgpt.com/codex) 使用的那个）运行在 OpenAI
 的服务器上，不在你的电脑上，所以访问不到装在你电脑上的 Vibe Seller。请改用
 安装在电脑上的 Codex：桌面应用、命令行、编辑器插件都可以，接入方法见
 [Codex](mcp-codex.md)。其他在浏览器里使用的网页版 AI 工具也是一样。
