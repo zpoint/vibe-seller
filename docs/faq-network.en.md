@@ -1,5 +1,5 @@
 ---
-description: Proxy and network — whether you need a proxy or VPN, what the proxy messages in a task mean, whether Zhanfu and other browsers need a proxy, and whether to set environment variables.
+description: Proxy and network — whether you need a proxy or VPN, what to do when a task says the proxy refuses connections, whether Zhanfu and other browsers need a proxy, and whether to set environment variables.
 ---
 
 # Proxy & Network
@@ -63,21 +63,11 @@ see [Installation](install.md).
 </details>
 
 <details markdown="1" id="proxy-messages">
-<summary><b>A task shows a message about a proxy. What does it mean?</b></summary>
+<summary><b>A task says “Proxy … refuses connections”. What now?</b></summary>
 
-| Message | Meaning | What to do |
-|---|---|---|
-| `Proxy … is not used for the model connection` | The AI model is connected directly | Nothing; the task runs as usual (shown by v0.4.5 and earlier) |
-| `Model calls go through proxy …` | The AI model is connected through your proxy | Nothing; the task runs as usual (shown by v0.4.5 and earlier) |
-| `Proxy … refuses connections, so the agent connects directly instead` | A proxy is set on this computer but its software is not running | Start the proxy software, or switch the proxy setting off if you no longer use it |
-
-**Not sure what it means? That is fine.** These messages only say which way the
-connection to the AI model goes; they are not errors. If tasks run, do nothing.
-If they don't and you use a model from a Chinese provider, switch off the system
-proxy in your proxy software and run again.
-
-The proxy in these messages is for **connecting to the AI model**. It is not the
-browser proxy in a Chrome store's edit form.
+A proxy is set on this computer but its software is not running. Start the proxy
+software and run the task again; if you no longer use a proxy, turn it off in the
+system settings.
 
 </details>
 
@@ -87,8 +77,8 @@ browser proxy in a Chrome store's edit form.
 Vibe Seller needs no proxy to control them; they talk to each other on the same
 computer.
 
-A proxy message in a task is about the network used to **reach the AI model**,
-whatever the browser. The address the store itself uses to reach the platform
-still follows your settings in the browser software.
+The address a store uses to reach the platform follows your settings in the browser
+software. Whether the AI model needs a proxy is a separate matter, see
+[Do I have to use a proxy?](#need-proxy)
 
 </details>
