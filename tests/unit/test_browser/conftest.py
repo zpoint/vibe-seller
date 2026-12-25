@@ -6,6 +6,9 @@ import json
 import threading
 
 import pytest
+import pytest_asyncio
+
+from tests.unit.test_browser.idle_sweep_env import SweepEnv
 
 
 class _VersionHandler(BaseHTTPRequestHandler):
@@ -51,3 +54,10 @@ def cdp_version_port() -> Iterator[int]:
     finally:
         server.shutdown()
         server.server_close()
+
+
+@pytest_asyncio.fixture
+async def sweep_env(monkeypatch, tmp_path):
+    env = SweepEnv(monkeypatch, tmp_path / 'bin')
+    yield env
+    await env.close()

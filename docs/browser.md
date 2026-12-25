@@ -553,7 +553,12 @@ thousand-tab windows. Two mechanisms bound this
   CDP mux reports no connected clients and ≥ `VIBE_BROWSER_IDLE_S`
   (default 300s; 0 disables) since the last activity. Activity = any
   client CDP message or upstream `Target.*` event (the latter also
-  captures a HUMAN using the window). Termination uses the existing
+  captures a HUMAN using the window) or a start handing the browser to
+  its caller, also when it reuses a running one — an API client that is
+  not a task has no other hold until it connects. The sweep decides
+  under the lock that starts take, together with the stop, and skips a
+  pass while a start is in progress, so it never stops a browser that
+  was just started. Termination uses the existing
   per-store-safe paths — `stop_session` / `stop_aux` — and never
   touches the shared Ziniao client (see docs/ziniao-concurrency.md).
 - **A restart keeps a live task's downloads**: every browser start

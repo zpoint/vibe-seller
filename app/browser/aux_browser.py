@@ -30,6 +30,7 @@ import socket
 from app.browser.cdp_probe import cdp_proxy_alive
 from app.browser.chrome import ChromeBackend, _free_port
 from app.browser.downloads import KEEP_SINCE_KEY
+from app.browser.launch_guards import StopIf, mark_handed_out
 from app.browser.proxy_ports import resolve_proxy_base
 from app.config import LOCALHOST
 from app.models.store import Store
@@ -93,6 +94,7 @@ async def start_aux(
     async with _lock:
         port = _ports.get(store.id)
         if port and store.id in _backends and await _alive(port):
+            mark_handed_out(_backends[store.id])
             return {'ok': True, 'proxy_port': port, 'ws': _ws(port)}
 
         # Stale/dead instance — tear down before relaunch. Bounded: a
@@ -136,15 +138,22 @@ async def start_aux(
             raise
         _backends[store.id] = backend
         _ports[store.id] = port
+        mark_handed_out(backend)
         logger.info(
             'Aux browser started for store %s (proxy=%d)', store.name, port
         )
         return {'ok': True, 'proxy_port': port, 'ws': _ws(port)}
 
 
-async def stop_aux(store_id: str) -> bool:
-    """Stop a store's aux browser if running. True when one was stopped."""
+async def stop_aux(store_id: str, *, only_if: StopIf | None = None) -> bool:
+    """Stop a store's aux browser if running. True when one was stopped.
+
+    ``only_if`` is asked under the lock starts take, as in
+    ``BrowserManager.stop_session``.
+    """
     async with _lock:
+        if only_if is not None and not await only_if():
+            return False
         backend = _backends.pop(store_id, None)
         _ports.pop(store_id, None)
         if backend is None:
