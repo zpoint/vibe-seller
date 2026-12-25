@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import pytest
+import pytest_asyncio
 
 from app import bundle, system_proxy
 from app.ai import claude_backend_manager as mgr_mod
 import app.pip_update as pu
 from app.workspace import env_prepare
+from tests.unit.engine_disposal import disposing_engines
 
 
 @pytest.fixture(name='bundle_home')
@@ -33,6 +35,13 @@ def _bundle_home(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(bundle, 'app_root', lambda: app)
     return app
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _no_leaked_engines(monkeypatch):
+    """See ``engine_disposal``: every test's engines die with its loop."""
+    async with disposing_engines(monkeypatch):
+        yield
 
 
 @pytest.fixture(autouse=True)

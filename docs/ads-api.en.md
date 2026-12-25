@@ -129,6 +129,19 @@ The Ads workspace is the web view provided by the ads service for the stores thi
 
 ## Troubleshooting
 
+<details markdown="1" id="bound-vs-unbound"><summary><b>How do I bind the Amazon Ads API, and what changes if I don't?</b></summary>
+
+Signed in as an admin, open **Settings → Integrations**, authorize the store in the
+Vibe Seller ads API service card, then open the consent page in the browser and
+sign in with that store's Amazon seller account. Steps with screenshots:
+[Prerequisites and binding](#prerequisites-and-binding-4-steps).
+
+**Ad tasks work without binding too**: the AI operates the ad console in the
+browser. It is slower, costs more, and is more likely to stop when a page changes
+or loads slowly. See [What binding buys you](#what-binding-buys-you).
+
+</details>
+
 <details markdown="1" id="ziniao-blocked"><summary><b>Ziniao says the page "may contain content that does not comply with laws, regulations and policies" (您所访问的网页可能涉及不符合相关法律法规和政策的内容)</b></summary>
 
 The consent page's domain, listwizard.cloud, is still going through its ICP filing, and Ziniao blocks it until the filing is done. Allowlist it yourself on the block page first:

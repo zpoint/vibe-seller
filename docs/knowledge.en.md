@@ -142,7 +142,7 @@ If you've already written a skill for Codex, Claude Code or another tool, you
 can import it into Vibe Seller as it is — no need to rewrite it. Imported skills
 appear under **My Skills**, and later tasks load them automatically.
 
-There are two ways to import:
+There are three ways to import:
 
 **Import with a task**
 
@@ -160,9 +160,16 @@ Once imported, it shows under **My Skills**:
 
 ![An imported skill under My Skills](images/skill_import_mine_en.png)
 
+**Import in AI Chat**
+
+For a skill folder on the machine that runs Vibe Seller. On the Knowledge page,
+switch to **AI Chat** and send:
+
+> Import the skill at ~/.codex/skills/invoice-check.
+
 **Import over MCP**
 
-For AI tools [connected over MCP](mcp.md), such as Codex or WorkBuddy. In that
+For AI tools [connected over MCP](mcp.md), such as Codex, DSH or WorkBuddy. In that
 tool's chat, send:
 
 “Import my local invoice-check skill into Vibe Seller.”

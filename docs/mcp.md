@@ -117,6 +117,19 @@ Codex 更容易想到去调用它：
 使用其他支持 MCP 的工具，或想看技术细节（协议、全部 32 个工具、curl
 示例），请阅读[连接外部 Agent](agents.md)。
 
+<details markdown="1" id="sync-knowledge">
+<summary><b>接入后，怎么把知识库同步到 DSH（或 Codex、Claude 等）？</b></summary>
+
+**不需要同步，也不需要复制任何文件或代码。** 知识库留在 Vibe Seller 里，接好 MCP 后，
+外部 AI 工具可以直接读取和修改。也不需要你自己调用任何接口，在对话里说就行：
+
+- “看一下 Vibe Seller 知识库里店铺A的记录”
+- “把这条规则记到 Vibe Seller 店铺A的知识库里：……”
+
+使用时 Vibe Seller 需要保持运行。
+
+</details>
+
 ## 常见问题
 
 **提示 401 Unauthorized**

@@ -128,6 +128,20 @@ Take the key you just created and open the page for the tool you use:
 Using another MCP-capable tool, or after the technical details (the protocol,
 all 32 tools, curl examples)? See [Connect an External Agent](agents.md).
 
+<details markdown="1" id="sync-knowledge">
+<summary><b>How do I sync the knowledge base to DSH (or Codex, Claude…)?</b></summary>
+
+**There is nothing to sync, and no files or code to copy.** The knowledge base
+stays in Vibe Seller; once connected over MCP, the outside AI tool reads and edits
+it directly. You do not call any API yourself either — just say it:
+
+- "Look at what Vibe Seller's knowledge base says about store A"
+- "Add this rule to store A's knowledge in Vibe Seller: …"
+
+Vibe Seller has to be running.
+
+</details>
+
 ## Troubleshooting
 
 **401 Unauthorized**
