@@ -438,11 +438,15 @@ def run_linger_wait():
 #   completion record) past the server's shortened parked bound: the
 #   bound must release the unverifiable entry and settle the held
 #   result.
+# - BG_PARK_BOUND_LISTED: the same, with the shell in the CLI's live
+#   list (``background_tasks_changed``) like the real CLI — so the
+#   bound must stop it with ``stop_task`` before closing stdin.
 # - BG_PARK_USER: same launch + premature result, then wait for a
 #   PING-USER follow-up (skipping parked heartbeats), echo it, and
 #   finish via task_updated.
 BG_PARK_RELEASE_MARKER = '[[MOCK_BG_PARK_RELEASE]]'
 BG_PARK_BOUND_MARKER = '[[MOCK_BG_PARK_BOUND]]'
+BG_PARK_BOUND_LISTED_MARKER = '[[MOCK_BG_PARK_BOUND_LISTED]]'
 BG_PARK_USER_MARKER = '[[MOCK_BG_PARK_USER]]'
 BG_TASK_ID = 'mockbg1'
 BG_BOUND_WAIT_S = float(os.environ.get('MOCK_BG_BOUND_WAIT_S', '7'))
@@ -468,6 +472,47 @@ def _live_list(tasks: list):
         'subtype': 'background_tasks_changed',
         'tasks': tasks,
     })
+
+
+#: File under VIBE_HOME where the mock records every ``stop_task``
+#: control request it honored (the e2e asserts the server sent one for
+#: each listed task at the park bound, before closing stdin).
+STOP_LOG_NAME = 'mock-stop-log'
+
+
+def _record_stop(task_id: str) -> None:
+    home = os.environ.get('VIBE_HOME')
+    if not home:
+        return
+    try:
+        with open(
+            os.path.join(home, STOP_LOG_NAME), 'a', encoding='utf-8'
+        ) as fh:
+            fh.write(f'{task_id}\n')
+    except OSError:
+        pass
+
+
+def _stop_task_id(line: str) -> str | None:
+    """The task id of a ``stop_task`` control_request line, else None."""
+    try:
+        msg = json.loads(line)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(msg, dict) or msg.get('type') != 'control_request':
+        return None
+    req = msg.get('request')
+    if not isinstance(req, dict) or req.get('subtype') != 'stop_task':
+        return None
+    tid = req.get('task_id')
+    return tid if isinstance(tid, str) else None
+
+
+def _await_stdin_close() -> None:
+    """Stay up, like the CLI does, until the backend closes stdin."""
+    while True:
+        if _stdin_queue().get() is None:
+            return
 
 
 def _emit_monitor_launch():
@@ -574,6 +619,11 @@ def run_monitor(event_after_s: float | None):
         if line is None:
             _kill_watcher_on_closed_stdin()
             return
+        if _stop_task_id(line) == MONITOR_TASK_ID:
+            _record_stop(MONITOR_TASK_ID)
+            _end_monitor('stopped')
+            _await_stdin_close()
+            return
         if '"type": "user"' in line or '"type":"user"' in line:
             emit_text('No reply yet.')
             emit_result('No reply yet; still watching.')
@@ -656,14 +706,53 @@ def run_bg_park_release():
     emit_result(final)
 
 
-def run_bg_park_bound():
+def run_bg_park_bound(listed: bool = False):
     emit_system()
     time.sleep(DELAY)
     _emit_bg_launch()
+    if listed:
+        _live_list([
+            {
+                'task_id': BG_TASK_ID,
+                'task_type': 'local_bash',
+                'description': 'Mock background job',
+            }
+        ])
     time.sleep(DELAY)
     emit_text('Waiting for the background job.')
     emit_result('parked: background job still running')
-    time.sleep(BG_BOUND_WAIT_S)
+    # Stay parked until the bound. Like the pinned CLI, a ``stop_task``
+    # control request kills the listed job at once and the process
+    # stays up until stdin closes; closing stdin alone leaves the job
+    # running (that is the bug the server's stop request fixes).
+    deadline = time.time() + BG_BOUND_WAIT_S
+    q = _stdin_queue()
+    while time.time() < deadline:
+        try:
+            line = q.get(timeout=0.1)
+        except _queue.Empty:
+            continue
+        if line is None:
+            return
+        if _stop_task_id(line) != BG_TASK_ID:
+            continue
+        _record_stop(BG_TASK_ID)
+        emit({
+            'type': 'system',
+            'subtype': 'task_updated',
+            'task_id': BG_TASK_ID,
+            'patch': {'status': 'killed'},
+        })
+        emit({
+            'type': 'system',
+            'subtype': 'task_notification',
+            'task_id': BG_TASK_ID,
+            'status': 'stopped',
+            'summary': 'Mock background job',
+        })
+        _live_list([])
+        _await_stdin_close()
+        return
 
 
 def run_bg_park_user():
@@ -3549,6 +3638,8 @@ if __name__ == '__main__':
         run_bg_park_release()
     elif BG_PARK_BOUND_MARKER in prompt:
         run_bg_park_bound()
+    elif BG_PARK_BOUND_LISTED_MARKER in prompt:
+        run_bg_park_bound(listed=True)
     elif MONITOR_EVENT_MARKER in prompt:
         run_monitor(event_after_s=5.0)
     elif MONITOR_OUTLIVES_MARKER in prompt:
