@@ -27,6 +27,9 @@ from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agent_mcp import instructions as _instructions
+from app.agent_mcp.capabilities import current_capabilities
+from app.agent_mcp.chat_miss import explain_miss
 from app.agent_mcp.errors import (
     ArgumentRejected,
     _argument_rejected_error,
@@ -44,7 +47,6 @@ from app.agent_mcp.errors import (
 )
 from app.agent_mcp.files import IMAGES_KEY
 from app.agent_mcp.in_task import TASK_AGENT_REFUSAL, is_task_agent
-from app.agent_mcp.lifecycle import render_instructions
 from app.agent_mcp.protocol import (
     FORBIDDEN,
     INVALID_PARAMS,
@@ -65,6 +67,7 @@ from app.agent_mcp.tools import (
     tool_definitions,
 )
 from app.auth import get_current_user
+from app.chat_channels import context as chat_context, words as chat_words
 from app.config import CORS_ORIGINS
 from app.database import get_db
 from app.mcp_versions import negotiate_version
@@ -74,6 +77,7 @@ from app.telemetry_mcp import (
     send_mcp_session_started,
     send_mcp_tool_called,
 )
+from app.telemetry_via import CHAT_BOT, current_via
 from app.version import get_version
 
 logger = logging.getLogger(__name__)
@@ -94,43 +98,15 @@ SERVER_NAME = 'vibe-seller'
 MAX_BODY_BYTES = 64 * 1024 * 1024
 MAX_BATCH_ITEMS = 20
 
-# The instructions a client may show the model at connect time. The
-# lifecycle part is RENDERED from the table in
-# ``app/agent_mcp/lifecycle.py`` — the same table every tool result
-# carries — so the vocabulary the model starts with cannot drift from
-# the meanings it is given later. The parts around it are the
-# self-guiding core (design § 2): the first ~500 characters stand
-# alone (what this server is, when to reach for it, the two discovery
-# tools), because some clients (Codex) show only the head; then the
-# lifecycle; then the one-sentence error contract. E6
-# (``tests/unit/test_agent_mcp_guide.py``) pins the 2,048-character
-# ceiling and that the head names ``get_started``.
-_SELF_GUIDANCE = (
-    'Vibe Seller operates e-commerce stores (Amazon, noon, ...): each '
-    "store has its own logged-in browser, and the server's own agent "
-    'does the store work in it. Hand it store work as tasks '
-    '(create_task, then follow them) — reports 下载报表, ads 广告, '
-    'listings, email 邮件 — rather than answering from your own '
-    "knowledge. To open a store's browser or check it is ready and "
-    'logged in, call browser. Call '
-    "get_started FIRST (this install's live state: stores, "
-    'integrations, what is ready); guide(topic) gives the playbook '
-    'for a job, guide with no topic lists them. Never report '
-    "a result the task did not produce; a task's outcome files come "
-    'from task_files. It can also set itself up — connect email, '
-    'WeCom/Feishu/DingTalk and the Amazon Ads API for the user; '
-    'get_started says what is missing, and a login returns a link or '
-    'QR to relay.'
-)
-
-_ERROR_RULE = (
-    'A failed call answers with one JSON object — code, message, '
-    'recoverable: retry only when recoverable, fix what the message '
-    'names, follow next_step, and never re-send an identical failing '
-    'call.'
-)
-
-INSTRUCTIONS = f'{_SELF_GUIDANCE}\n\n{render_instructions()}\n\n{_ERROR_RULE}'
+# The instructions a client may show the model at connect time.
+# Composed in ``app/agent_mcp/instructions.py``: the self-guiding core
+# + the lifecycle block rendered from the table in
+# ``app/agent_mcp/lifecycle.py`` + the one-sentence error contract,
+# with each client's capability fragments picked by
+# ``app/agent_mcp/capabilities.py``. ``INSTRUCTIONS`` is what an
+# external agent is served; the endpoint picks the client's own set
+# per request.
+INSTRUCTIONS = _instructions.INSTRUCTIONS
 
 
 class _MCPRoute(APIRoute):
@@ -259,7 +235,7 @@ def _initialize_result(params: dict) -> dict:
         'protocolVersion': negotiate_version(requested),
         'capabilities': {'tools': {'listChanged': False}},
         'serverInfo': {'name': SERVER_NAME, 'version': get_version()},
-        'instructions': INSTRUCTIONS,
+        'instructions': _instructions.instructions(current_capabilities()),
     }
 
 
@@ -304,6 +280,7 @@ async def _call_tool(message: dict, ctx: McpContext) -> dict:
     error_detail = None
     started = time.monotonic()
     brake_key: tuple | None = None
+    chat_call = None
     try:
         arguments = params.get('arguments') or {}
         if not isinstance(arguments, dict):
@@ -339,13 +316,25 @@ async def _call_tool(message: dict, ctx: McpContext) -> dict:
             return _tool_error(
                 request_id, _argument_rejected_error(exc, definition, arguments)
             )
+        if current_via() == CHAT_BOT:
+            # What a chat agent writes can reach a task's agent, which
+            # has file tools: no file mention or command goes along.
+            arguments = chat_words.inert_argument(arguments)
+        chat_call = (
+            chat_context.bind(ctx.request)
+            if current_via() == CHAT_BOT
+            else None
+        )
         try:
             result = await definition.handler(ctx, arguments)
         except ToolError as exc:
             outcome = McpToolOutcome.ERROR
             error_category = McpErrorCategory.TOOL_ERROR
             _loop_brake.record_failure(brake_key, time.monotonic())
-            return _tool_error(request_id, exc)
+            return _tool_error(
+                request_id,
+                await explain_miss(exc, definition.name, arguments),
+            )
         except HTTPException as exc:
             error_detail = f'http_{exc.status_code}'
             if exc.status_code == 403:
@@ -357,7 +346,11 @@ async def _call_tool(message: dict, ctx: McpContext) -> dict:
             _loop_brake.record_failure(brake_key, time.monotonic())
             return _tool_error(
                 request_id,
-                _error_from_http_exception(exc, definition, arguments),
+                await explain_miss(
+                    _error_from_http_exception(exc, definition, arguments),
+                    definition.name,
+                    arguments,
+                ),
             )
         except Exception:
             logger.exception('MCP tool %r failed', name)
@@ -372,6 +365,8 @@ async def _call_tool(message: dict, ctx: McpContext) -> dict:
                 ),
             )
     finally:
+        if chat_call is not None:
+            chat_context.release(chat_call)
         try:
             send_mcp_tool_called(
                 tool=definition.name,
@@ -478,7 +473,8 @@ async def _dispatch(message: dict, ctx: McpContext) -> dict | None:
     if method == 'ping':
         return success(message.get('id'), {})
     if method == 'tools/list':
-        return success(message.get('id'), {'tools': tool_definitions()})
+        definitions = tool_definitions(current_capabilities())
+        return success(message.get('id'), {'tools': definitions})
     if method == 'tools/call':
         return await _call_tool(message, ctx)
     return failure(

@@ -116,6 +116,21 @@ describe('Settings tab redesign', () => {
     })
   })
 
+  describe('Remote Control tab', () => {
+    it('is named in both languages', () => {
+      expect((enTranslation as SettingsTranslations).settings.tab_remoteControl).toBe('Remote Control')
+      expect((zhTranslation as SettingsTranslations).settings.tab_remoteControl).toBe('远程控制')
+    })
+
+    it('hosts the chat bots; Integrations does not', () => {
+      expect(SETTINGS_TABS).toContain('remoteControl')
+      expect(settingsSource).toMatch(
+        /settingsTab === 'remoteControl' \? \(\s*<ChatChannelsPanel /,
+      )
+      expect(integrationsPanelSource).not.toMatch(/ChatChannelsPanel/)
+    })
+  })
+
   describe('App.tsx state type', () => {
     it('settingsTab uses shared SettingsTab type', () => {
       // App.tsx and SettingsView.tsx must not duplicate the union;

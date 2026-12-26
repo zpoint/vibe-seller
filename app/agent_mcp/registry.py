@@ -10,8 +10,18 @@ import time via the :func:`tool` decorator.
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
+from app.agent_mcp.capabilities import EXTERNAL, Capabilities
+
 if TYPE_CHECKING:
     from app.agent_mcp.support import McpContext
+
+
+def capability_schema(factory: Callable[[Capabilities], dict]):
+    """Mark a schema factory that composes its argument text for a
+    client's capabilities: evaluated with the :class:`Capabilities` on
+    every access, like the shared registry-backed schemas."""
+    factory.takes_capabilities = True
+    return factory
 
 
 class ToolDef:
@@ -33,7 +43,7 @@ class ToolDef:
     def __init__(
         self,
         name: str,
-        description: str,
+        description: str | Callable[[Capabilities], str],
         input_schema: dict | Callable[[], dict],
         handler: Callable[['McpContext', dict], Awaitable[Any]],
         annotations: dict | None = None,
@@ -42,7 +52,7 @@ class ToolDef:
         retired_actions: dict[str, str] | None = None,
     ):
         self.name = name
-        self.description = description
+        self._description = description
         self._input_schema = input_schema
         self.handler = handler
         self.annotations = annotations or {}
@@ -68,8 +78,26 @@ class ToolDef:
         self.retired_actions = dict(retired_actions or {})
 
     @property
+    def description(self) -> str:
+        """The text served to an external agent (the full client)."""
+        return self.description_for(EXTERNAL)
+
+    def description_for(self, caps: Capabilities) -> str:
+        """The text served to a client with *caps*: the shared
+        description, or the shared text composed with the capability
+        fragments."""
+        if callable(self._description):
+            return self._description(caps)
+        return self._description
+
+    @property
     def input_schema(self) -> dict:
+        return self.schema_for(EXTERNAL)
+
+    def schema_for(self, caps: Capabilities) -> dict:
         if callable(self._input_schema):
+            if getattr(self._input_schema, 'takes_capabilities', False):
+                return self._input_schema(caps)
             return self._input_schema()
         return self._input_schema
 
@@ -80,7 +108,7 @@ _TOOLS_BY_NAME: dict[str, ToolDef] = {}
 
 def tool(
     name: str,
-    description: str,
+    description: str | Callable[[Capabilities], str],
     input_schema: dict | Callable[[], dict],
     annotations: dict | None = None,
     retired_args: dict[str, str] | None = None,
@@ -137,8 +165,9 @@ def schema(
     }
 
 
-def tool_definitions() -> list[dict]:
-    """The ``tools/list`` payload, sorted by name.
+def tool_definitions(caps: Capabilities = EXTERNAL) -> list[dict]:
+    """The ``tools/list`` payload for a client with *caps*, sorted by
+    name.
 
     Registration order is import order, which moves whenever a tool
     moves between modules — not something a client should ever see.
@@ -151,8 +180,8 @@ def tool_definitions() -> list[dict]:
     for definition in sorted(TOOLS, key=lambda d: d.name):
         entry = {
             'name': definition.name,
-            'description': definition.description,
-            'inputSchema': definition.input_schema,
+            'description': definition.description_for(caps),
+            'inputSchema': definition.schema_for(caps),
         }
         if definition.annotations:
             entry['annotations'] = definition.annotations

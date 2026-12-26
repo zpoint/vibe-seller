@@ -97,6 +97,28 @@ TOKEN_REFUSALS: tuple[TokenRefusal, ...] = (
     # session outliving the token. Adding/replacing one is a sign-in
     # action; toggling, testing or deleting a saved one is not.
     _refusal({'POST'}, '/api/custom-mcp-servers', 'add custom MCP servers'),
+    # A bot credential gives a chat the run of this install, and a bind
+    # code turns a chat identity into a user: both are sign-in actions.
+    _refusal(
+        {'PUT', 'DELETE'},
+        '/api/chat-channels/{platform}',
+        'connect or remove chat bots',
+    ),
+    _refusal(
+        {'POST'},
+        '/api/chat-channels/{platform}/reconnect',
+        'reconnect chat bots',
+    ),
+    _refusal(
+        {'POST'},
+        '/api/chat-channels/{platform}/bind-code',
+        'link a chat account',
+    ),
+    _refusal(
+        {'DELETE'},
+        '/api/chat-channels/bindings/{binding_id}',
+        'unlink a chat account',
+    ),
 )
 
 _DETAIL = 'An API token cannot {action} — sign in to the web UI to do this'

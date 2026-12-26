@@ -21,6 +21,8 @@ from app.models.api_token import ApiToken
 
 #: Marker that identifies a credential as a personal API token.
 TOKEN_PREFIX = 'vst_'
+#: ``ApiToken.kind`` of the token behind a chat binding.
+CHAT_BOT_KIND = 'chat_bot'
 #: Random bytes behind the token (base64url-encoded into the plaintext).
 TOKEN_ENTROPY_BYTES = 32
 #: How many leading characters of the plaintext are kept for display.
@@ -117,6 +119,7 @@ async def create_token_row(
     user_id: str,
     name: str,
     expires_in_days: int | None = DEFAULT_EXPIRY_DAYS,
+    kind: str | None = None,
 ) -> tuple[ApiToken, str]:
     """Create a token for ``user_id``.
 
@@ -133,6 +136,7 @@ async def create_token_row(
         last_used_at=None,
         expires_at=expiry_for_days(expires_in_days),
         revoked_at=None,
+        kind=kind,
     )
     db.add(row)
     await db.commit()

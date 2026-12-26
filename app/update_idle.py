@@ -167,6 +167,14 @@ def live_agents(agents: Any = None) -> int:
     return agents.live_agent_count() if agents is not None else 0
 
 
+def chat_work() -> int:
+    """Chat messages being answered and reports going out: a restart now
+    would drop them."""
+    from app.chat_channels.manager import chat_manager  # noqa: PLC0415
+
+    return chat_manager.busy()
+
+
 async def evaluate(agents: Any = None) -> Verdict:
     """Whether the server may restart itself right now.
 
@@ -179,6 +187,9 @@ async def evaluate(agents: Any = None) -> Verdict:
     queued = await busy_task_count()
     if queued:
         return Verdict(False, f'{queued} task(s) queued or waiting to start')
+    chats = chat_work()
+    if chats:
+        return Verdict(False, f'{chats} chat message(s) or report(s) in flight')
     due = schedule_due_within(SCHEDULE_LOOKAHEAD_SECONDS)
     if due:
         return Verdict(False, f'schedule {due} fires within the window')

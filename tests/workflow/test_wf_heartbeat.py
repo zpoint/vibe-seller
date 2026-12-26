@@ -48,6 +48,8 @@ EXPECTED = {
     'custom_mcp_count': int,
     'vision_key_set': bool,
     'chat_bot_platforms': list,
+    'chat_channel_platforms': list,
+    'chat_bound_user_count': int,
     'api_token_count': int,
     'mcp_calls_last_24h': int,
     'ai_custom_providers': list,

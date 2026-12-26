@@ -12,7 +12,11 @@ instead (slower and costlier).
 
 ## Flow
 
-**1. Offer the binding when it is missing.** A bound store reads and
+**1. The Ads API binding.** Binding is optional: an agent with the
+`ads_api` tool offers it when it is missing; a chat session cannot
+authorize it, so it comes up there when the user asks about the API or
+how to make ads work faster, and they connect it in Settings →
+Integrations. A bound store reads and
 changes ads through the Amazon Ads API directly — faster, stabler, and
 with change history. Only an admin token can authorize; the person must
 click approve on Amazon's page.
@@ -34,7 +38,7 @@ click approve on Amazon's page.
 **2. Create the task in plan mode.** Ads work changes the store:
 `create_task(plan_mode=true)` with a description naming the store, the
 marketplace (US / AE / … — the agent will not guess between a store's
-sites), the period, and the user's line (e.g. "ACOS 超过 30% 的给出
+sites), the period the user named, and the user's line (e.g. "ACOS 超过 30% 的给出
 建议并执行"). Thresholds and standards the user has stated belong in
 the task description or the store's notes (`read_knowledge` shows what
 a store already records); if the user gives one, pass it through.

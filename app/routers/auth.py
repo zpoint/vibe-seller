@@ -292,6 +292,8 @@ async def list_api_tokens(
         select(ApiToken)
         .where(ApiToken.user_id == current_user.id)
         .where(ApiToken.revoked_at.is_(None))
+        # A chat binding's token is managed by unbinding it.
+        .where(ApiToken.kind.is_(None))
         .order_by(ApiToken.created_at.desc())
     )
     return list(result.scalars().all())
@@ -356,6 +358,7 @@ async def revoke_api_token(
             ApiToken.id == token_id,
             ApiToken.user_id == current_user.id,
             ApiToken.revoked_at.is_(None),
+            ApiToken.kind.is_(None),
         )
     )
     row = result.scalar_one_or_none()

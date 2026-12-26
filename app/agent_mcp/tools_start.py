@@ -21,6 +21,7 @@ import json
 from sqlalchemy import select
 
 from app import ads_auth_state
+from app.agent_mcp.capabilities import Capabilities, current_capabilities
 from app.agent_mcp.registry import schema, tool
 from app.agent_mcp.support import McpContext, call_route
 from app.models.store import Store
@@ -78,6 +79,14 @@ _PROFILE_ASK = (
 )
 
 
+#: What the chat reads instead of ``not_bound``: the state, and that it
+#: stops nothing.
+_UNBOUND_CHAT = 'not connected (optional: tasks use the ads console)'
+_ADS_CHAT_NEXT = {
+    'info': 'An admin connects it in Settings → Integrations (optional).'
+}
+
+
 def _ads_state(store) -> str | None:
     """The playbook vocabulary for a store's Ads API binding."""
     state = ads_auth_state.of(store)['state']
@@ -133,6 +142,7 @@ def _ready_for(
     chat_channels: bool,
     ai_ready: bool,
     is_admin: bool,
+    self_directed: bool,
 ) -> dict[str, dict]:
     """The common intents, each ready / missing / next step.
 
@@ -174,6 +184,8 @@ def _ready_for(
                 )
             },
         )
+    if ads_next and not self_directed:
+        ads_next = _ADS_CHAT_NEXT
     ads_api = _intent(bound, ads_missing, ads_next)
 
     digest_missing = []
@@ -207,20 +219,38 @@ def _ready_for(
     }
 
 
-@tool(
-    'get_started',
-    'Call this FIRST whenever the user asks anything about their '
-    'online stores, ads, reports, email or WeCom/Feishu/DingTalk '
-    'work: Vibe Seller does that work through its own logged-in '
-    'browsers and integrations; do not build your own scripts or '
-    'API clients for it. What THIS install can do right now, for '
-    'your user: '
+_GET_STARTED_CORE = (
+    'What THIS install can do right now, for your user: '
     'stores (browser, marketplaces, Amazon Ads API binding), email '
     'accounts, chat bots and workplace CLIs (WeCom/Feishu/DingTalk), '
     'schedules, the AI profile, and for each common intent (download '
     'reports, ads, email digest to a chat group, scheduled jobs, '
-    'filing store knowledge 整理资料) '
-    'whether it is ready and the next step when it is not. Read-only.',
+    'filing store knowledge 整理资料) whether it is ready and the '
+    'next step when it is not. Read-only.'
+)
+
+_GET_STARTED_LEAD = (
+    'Call this FIRST whenever the user asks anything about their '
+    'online stores, ads, reports, email or WeCom/Feishu/DingTalk '
+    'work. Vibe Seller does that work through its own logged-in '
+    'browsers and integrations; do not build your own scripts or API '
+    'clients for it. '
+)
+
+_GET_STARTED_CHAT = (
+    ' The user connects the Ads API in Vibe Seller → Settings → Integrations.'
+)
+
+
+def _get_started_description(caps: Capabilities) -> str:
+    if caps.self_directed:
+        return _GET_STARTED_LEAD + _GET_STARTED_CORE
+    return _GET_STARTED_CORE + _GET_STARTED_CHAT
+
+
+@tool(
+    'get_started',
+    _get_started_description,
     schema({}),
     annotations={'readOnlyHint': True},
 )
@@ -263,7 +293,14 @@ async def get_started(ctx: McpContext, args: dict) -> dict:
 
     return {
         'user': {'role': ctx.user.role},
-        'stores': store_blocks,
+        'stores': store_blocks
+        if current_capabilities().self_directed
+        else [
+            {**b, 'ads_api': _UNBOUND_CHAT}
+            if b['ads_api'] == 'not_bound'
+            else b
+            for b in store_blocks
+        ],
         'email': {
             'accounts': [
                 {'address': a.email, 'allow_send': a.allow_send} for a in emails
@@ -287,10 +324,13 @@ async def get_started(ctx: McpContext, args: dict) -> dict:
                 chat_channels=chat_channels,
                 ai_ready=bool(ai.get('ready')),
                 is_admin=is_admin,
+                self_directed=current_capabilities().self_directed,
             ).items()
         ],
         'note': (
             'guide(topic) carries the playbook for each intent; the '
             'Ads API binding shows for admins only.'
+            if current_capabilities().self_directed
+            else 'The Ads API binding shows for admins only.'
         ),
     }

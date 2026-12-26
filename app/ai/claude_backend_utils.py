@@ -23,7 +23,12 @@ from app.cli_integrations.registry import (
 from app.config import WEB_BROWSER_SLUG
 from app.env_options import Options
 from app.models.task_message import TaskMessage
-from app.platform import IS_WINDOWS, prepend_to_path, venv_bin_dir
+from app.platform import (
+    IS_WINDOWS,
+    prepend_to_path,
+    safe_chmod,
+    venv_bin_dir,
+)
 from app.workspace.manager import VIBE_SELLER_DIR
 
 logger = logging.getLogger(__name__)
@@ -252,6 +257,9 @@ def write_mcp_config_file(
     """
     path = system_prompt_file(task_id, task_dir).with_suffix(suffix)
     path.parent.mkdir(parents=True, exist_ok=True)
+    # It carries credentials: owner-only before the first byte.
+    path.touch(mode=0o600)
+    safe_chmod(path, 0o600)
     path.write_text(json.dumps(mcp_config), encoding='utf-8')
     return path
 

@@ -87,6 +87,13 @@ def _ensure_added_columns(conn) -> None:
     is already present — safe to re-run forever.
     """
     added: list[tuple[str, str, str]] = [
+        ('api_tokens', 'kind', 'TEXT'),
+        ('chat_sessions', 'unsent', 'TEXT'),
+        ('chat_sessions', 'history', 'TEXT'),
+        ('chat_sessions', 'context_tokens', 'INTEGER'),
+        ('chat_watches', 'reported_at', 'TEXT'),
+        ('chat_watches', 'files_sent', 'TEXT'),
+        ('chat_sessions', 'pending', 'TEXT'),
         ('schedules', 'finalize_description', 'TEXT'),
         # Backfilled below — see _backfill_finalize_enabled_at.
         ('schedules', 'finalize_enabled_at', 'TEXT'),

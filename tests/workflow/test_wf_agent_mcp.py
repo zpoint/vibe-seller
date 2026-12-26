@@ -18,6 +18,7 @@ FakeAgent (``tests/workflow/fake_agent.py``), never a mock of
 
 import asyncio
 import json
+import re
 
 import pytest
 
@@ -1220,6 +1221,18 @@ class TestListTasksCursor:
         # A fresh listing DOES see the interlopers, at the head.
         fresh, _ = await call_tool(admin_client, 'list_tasks', {'limit': 3})
         assert {t['id'] for t in fresh['tasks']} == set(interlopers)
+
+    async def test_a_listing_says_when_it_was_taken(
+        self, admin_client, install_fake_agent
+    ):
+        """A list says when it was read: an agent quoting it later can
+        see how old it is."""
+        await self._pending_tasks(admin_client, 2, 'snap')
+        page, _ = await call_tool(admin_client, 'list_tasks', {'limit': 5})
+        assert re.search(
+            r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2} \([A-Za-z]+, UTC[+-]\d{2}:\d{2}\)$',
+            page['listed_at'],
+        ), page['listed_at']
 
     async def test_a_garbage_cursor_is_a_named_refusal(
         self, admin_client, install_fake_agent

@@ -158,6 +158,8 @@ plugins:
             Amazon Ads API: 广告 API 绑定
             Email: 邮件
             Chat Bots: 群机器人
+            Chat With the Bot: 和机器人对话
+            Bot Chat Overview: 总览
             WeCom / Feishu / DingTalk: 企业微信 / 飞书 / 钉钉
             MCP Overview: MCP 接入总览
             Custom MCP Overview: 自定义 MCP 总览
@@ -270,6 +272,9 @@ nav:
               - DingTalk: chat-bots-dingtalk.md
               - Feishu / Lark: chat-bots-feishu.md
               - Slack: chat-bots-slack.md
+          - Chat With the Bot:
+              - Bot Chat Overview: chat-channels.md
+              - WeCom: chat-wecom.md
           - WeCom / Feishu / DingTalk:
               - WeCom / Feishu / DingTalk Overview: workplace-cli.md
               - WeCom: workplace-cli-wecom.md

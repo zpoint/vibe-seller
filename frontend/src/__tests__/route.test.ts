@@ -109,6 +109,8 @@ describe('settings slug ↔ tab id', () => {
   })
   it('passes other tabs through unchanged', () => {
     expect(parseNav('/settings/email').settingsTab).toBe('email')
+    expect(parseNav('/settings/remote-control').settingsTab).toBe('remoteControl')
+    expect(settingsTabToSlug('remoteControl')).toBe('remote-control')
     expect(settingsTabToSlug('integrations')).toBe('integrations')
   })
   it('defaults to the first tab, AI', () => {

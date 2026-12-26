@@ -20,6 +20,9 @@ name: Release
 #                         real-LLM e2e included) and the Windows installer
 #                         suite (windows-installer.yml), on the pair this
 #                         release bundles. Both gate publish-testpypi.
+#   0c. chatbot-e2e-test  The chat bots against a real model
+#                         (chatbot-e2e.yml), every platform. Also gates
+#                         publish-testpypi.
 #   1. windows-upgrade-test  Calls windows-upgrade.yml (reusable). Proves
 #                         the native Windows in-place upgrade works
 #                         end-to-end. Gates publish-testpypi — nothing
@@ -55,7 +58,8 @@ name: Release
 #                         `build`, all four upgrade gates
 #                         (`windows-upgrade-test`, `sync-upgrade-test`,
 #                         `cli-upgrade-test`, `pip-upgrade-gate-test`),
-#                         `ci-test` and `windows-installer-test`.
+#                         `ci-test`, `chatbot-e2e-test` and
+#                         `windows-installer-test`.
 #   4. verify-testpypi    Fresh runner: install via `install.sh --test-pypi
 #                         --version <dev>`, start server, run
 #                         `tests/releases/verify_install.sh <dev>` — asserts
@@ -263,6 +267,16 @@ jobs:
       playwright_version: ${{ needs.bundle-pins.outputs.playwright }}
     secrets: inherit
 
+  chatbot-e2e-test:
+    name: Chat bot real-model e2e (gate)
+    if: ${{ !inputs.skip_gates }}
+    needs: bundle-pins
+    uses: ./.github/workflows/chatbot-e2e.yml
+    with:
+      claude_version: ${{ needs.bundle-pins.outputs.claude }}
+      playwright_version: ${{ needs.bundle-pins.outputs.playwright }}
+    secrets: inherit
+
   windows-installer-test:
     name: Windows installer suite (gate)
     if: ${{ !inputs.skip_gates }}
@@ -454,7 +468,7 @@ jobs:
     # stops here (every job after this one needs it).
     needs: [plan, build, windows-upgrade-test, sync-upgrade-test,
            cli-upgrade-test, pip-upgrade-gate-test, ci-test,
-           windows-installer-test]
+           windows-installer-test, chatbot-e2e-test]
     # A gate skipped by skip_gates does not stop the publish; a failed
     # or cancelled one does.
     if: >-

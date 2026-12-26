@@ -150,6 +150,13 @@ def pending_question_for(task_id: str, task: Task | None) -> dict | None:
 
     Returns ``{'request_id', 'questions', 'source'}`` or None.
     """
+    if task is not None and task.status in (
+        TaskStatus.COMPLETED,
+        TaskStatus.FAILED,
+    ):
+        # A task that has ended has nothing left to answer: a live or
+        # half-parked question it left behind is no longer pending.
+        return None
     live = agent_manager.get_pending_questions(task_id)
     if live:
         return {

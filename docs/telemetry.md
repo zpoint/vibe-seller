@@ -23,6 +23,25 @@ The same goes for the name an MCP client reports about itself when it
 connects (e.g. `claude-code`): it is sent lowercased and cut to 40
 characters, so the maintainers can see which agents drive vibe-seller.
 
+## Chat channels
+
+A bot you chat with (Settings → Remote Control) reports only that it is used,
+never what is said: message text, file names, chat ids and bot credentials are
+not sent. Platform, chat type, outcome and reason are fixed lists; the person
+is the same one-way pseudonym.
+
+| Event | Properties |
+| --- | --- |
+| `chat_channel_connected` | `platform` |
+| `chat_channel_disconnected` | `platform`, `reason` |
+| `chat_user_bound` / `chat_user_unbound` | `platform`, `user_hash` |
+| `chat_message_received` | `platform`, `chat_type`, `has_file`, `user_hash` |
+| `chat_reply_sent` | `platform`, `chat_type`, `outcome`, `duration_bucket`, `sent_file` |
+
+The daily heartbeat adds `chat_channel_platforms` and `chat_bound_user_count`.
+The bot reaches Vibe Seller through a token of its own, which is not counted as
+MCP or API-token use.
+
 ## Repeated events
 
 An event that can repeat in a loop is counted, not sent each time, and

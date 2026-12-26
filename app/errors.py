@@ -25,14 +25,17 @@ FALLBACK_PATTERNS = [
     ),
     (
         re.compile(
-            r'authentication failed|invalid.*api.?key|unauthorized',
+            r'authentication failed|failed to authenticate'
+            r'|invalid.*api.?key|incorrect.*api.?key|unauthorized',
             re.IGNORECASE,
         ),
         'auth_failed',
     ),
     (
         re.compile(
-            r'billing|insufficient.?credit|usage.?limit',
+            r'billing|insufficient.?credit|insufficient.?balance'
+            r'|insufficient.?quota|credit balance is too low'
+            r'|out of credit|usage.?limit|余额不足|欠费',
             re.IGNORECASE,
         ),
         'billing_error',
@@ -60,6 +63,29 @@ _GENERIC_CATEGORIES = frozenset({'unknown', 'server_error'})
 
 _HTTP_STATUS_RE = re.compile(r'API Error:\s*(\d{3})\b')
 
+# HTTP statuses whose meaning is unambiguous whatever the provider's
+# body says. Providers word the same condition differently ("Insufficient
+# Balance", "insufficient credits", "Your credit balance is too low"),
+# so the status decides first for :func:`categorize_error_text`.
+_STATUS_CATEGORIES = {
+    401: 'auth_failed',
+    402: 'billing_error',
+    429: 'rate_limit',
+    500: 'server_error',
+    502: 'server_error',
+    503: 'server_error',
+    504: 'server_error',
+    529: 'overloaded',
+}
+
+
+#: A provider saying the account itself has nothing left.
+_SPENT_RE = re.compile(
+    r'insufficient.?(credit|balance|quota)|credit balance is too low'
+    r'|out of credit|余额不足|欠费',
+    re.IGNORECASE,
+)
+
 
 def http_status_from_text(text: str | None) -> int | None:
     """The HTTP status in a CLI ``API Error: <code> …`` line, if any.
@@ -76,6 +102,12 @@ def categorize_error_text(text: str) -> str | None:
     """
     if not text:
         return None
+    status = http_status_from_text(text)
+    # A spent quota or balance also answers 429; waiting does not help.
+    if status == 429 and _SPENT_RE.search(text):
+        return 'billing_error'
+    if status in _STATUS_CATEGORIES:
+        return _STATUS_CATEGORIES[status]
     for pattern, category in FALLBACK_PATTERNS:
         if pattern.search(text):
             return category

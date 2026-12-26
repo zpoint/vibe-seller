@@ -44,6 +44,7 @@ from app.agent_mcp.support import (
     McpContext,
     ToolError,
 )
+from app.chat_channels import context as chat_context
 from app.uploads import ATTACHMENT_MAX_UPLOAD_BYTES
 
 logger = logging.getLogger(__name__)
@@ -558,10 +559,26 @@ def consume_upload_files(ctx: McpContext, upload_ids) -> list[tuple]:
     try:
         staged = attachment_uploads.consume_uploads(ctx.user.id, upload_ids)
     except attachment_uploads.UploadError as exc:
-        raise ToolError(exc.message, guide=GUIDE_TROUBLESHOOTING) from exc
+        raise ToolError(
+            _with_staged_files(exc.message),
+            guide=GUIDE_TROUBLESHOOTING,
+        ) from exc
     return [
         (item['filename'], item['mime_type'], item['data']) for item in staged
     ]
+
+
+def _with_staged_files(message: str) -> str:
+    """*message*, plus the files a chat has staged when it has any: an
+    upload id copied by hand is easy to mistype, and the notice that
+    carried it is not in front of the model any more."""
+    files = chat_context.staged_files()
+    if not files:
+        return message
+    return (
+        f'{message}. Files this chat has staged: {"; ".join(files)} — '
+        'pass the upload_id alone in attachment_uploads.'
+    )
 
 
 def safe_filename(raw: str, taken: set[str]) -> str:

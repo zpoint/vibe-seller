@@ -19,7 +19,6 @@ from app.ai.claude_backend_utils import (
     write_system_prompt_file,
 )
 from app.ai.claude_isolation import read_user_mcp_servers
-from app.platform import safe_chmod
 
 
 def build_launch_artifacts(
@@ -85,8 +84,6 @@ def build_launch_artifacts(
             task_dir,
             suffix=CUSTOM_MCP_SUFFIX,
         )
-        # It carries the servers' credentials.
-        safe_chmod(custom_mcp_path, 0o600)
     return {
         'system_prompt': prompt_path,
         'settings': settings_path,

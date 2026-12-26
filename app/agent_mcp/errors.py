@@ -37,6 +37,7 @@ import time
 
 from fastapi import HTTPException
 
+from app.agent_mcp.capabilities import current_capabilities
 from app.agent_mcp.files import attachment_problem
 from app.agent_mcp.protocol import success
 from app.agent_mcp.redact import redact, rewrite_host_paths
@@ -57,8 +58,13 @@ def _tool_error(request_id, error: ToolError) -> dict:
     ``recoverable``, and wherever the fix is a known call the
     ``next_step`` that makes it. The same object rides
     ``structuredContent`` for clients that read it over the text.
+    ``guide`` names a playbook topic; a caller without ``guide`` (the
+    chat bot) is not told of one it cannot open.
     """
     payload = error.wire()
+    caps = current_capabilities()
+    if caps.tools is not None and 'guide' not in caps.tools:
+        payload.pop('guide', None)
     # Outbound metadata is host-path-rewritten like every other
     # non-file content (redact.py), and a next_step that echoes
     # caller arguments is redacted too — an id or path is fine to

@@ -13,6 +13,7 @@ from collections.abc import Callable
 import json
 import logging
 import os
+from pathlib import Path
 import sys
 
 from app import download_sources
@@ -161,10 +162,7 @@ class WorkspaceAgentSession(AgentSession):
             # Busy closes BEFORE the event goes out, so a consumer
             # waking on it reads a consistent ``status`` (not running).
             self.turn_in_flight = False
-            await event_bus.emit(
-                'ws_assistant_turn_done',
-                {'session_key': self.task_id},
-            )
+            await self._turn_done()
 
         elif etype == 'content_block_delta':
             delta = event.get('delta', {})
@@ -266,6 +264,58 @@ class WorkspaceAgentSession(AgentSession):
     async def _persist_todos(self, todos: list[dict]):
         """No-op — no task record."""
 
+    # ── Launch seams (the chat-channel session overrides these) ──
+
+    def _cwd(self) -> Path:
+        return VIBE_SELLER_DIR
+
+    def _tool_flags(self) -> list[str]:
+        flags = []
+        if VIBE_SELLER_DIR.exists():
+            flags += ['--add-dir', str(VIBE_SELLER_DIR)]
+        # Block global browser MCP tools
+        return flags + [
+            '--disallowedTools',
+            'mcp__playwright__*,mcp__browser-use__*',
+        ]
+
+    def _load_global_mcp(self) -> bool:
+        return ProfileManager.get_load_global_mcp(self.profile_id)
+
+    def _mcp_config(self) -> dict:
+        # Skill tools over the SAME stdio MCP the task agents run,
+        # restricted by --tools (module constant). NEVER the shared
+        # workspace-root .mcp.json: store-less tasks write that file
+        # with their full task toolset and their own task id — two
+        # writers, one file. Each session owns its per-launch config.
+        return {
+            'mcpServers': {
+                'vibe-seller': {
+                    'command': sys.executable,
+                    'args': [
+                        '-m',
+                        'app.mcp_server',
+                        '--token',
+                        create_token(AI_BOT_USER_ID, 'ai_bot'),
+                        '--port',
+                        str(BACKEND_PORT),
+                        '--tools',
+                        ASSISTANT_SKILL_TOOLS,
+                    ],
+                    'cwd': str(BASE_DIR),
+                }
+            }
+        }
+
+    def _adjust_env(self, env: dict, settings: dict) -> None:
+        """Last word on the launch environment (after the model path)."""
+
+    async def _turn_done(self):
+        await event_bus.emit(
+            'ws_assistant_turn_done',
+            {'session_key': self.task_id},
+        )
+
     async def start(self):
         """Spawn claude with workspace mode."""
         await workspace_manager.ensure_init()
@@ -303,15 +353,7 @@ class WorkspaceAgentSession(AgentSession):
                 'stdio',
             ]
 
-        ws_dir = VIBE_SELLER_DIR
-        if ws_dir.exists():
-            cmd.extend(['--add-dir', str(ws_dir)])
-
-        # Block global browser MCP tools
-        cmd.extend([
-            '--disallowedTools',
-            'mcp__playwright__*,mcp__browser-use__*',
-        ])
+        cmd.extend(self._tool_flags())
 
         logger.info(
             'Starting workspace assistant %s (profile=%s)',
@@ -321,7 +363,7 @@ class WorkspaceAgentSession(AgentSession):
 
         env = ProfileManager.get_env_for_profile(self.profile_id)
         user_settings = uses_user_settings(self.profile_id)
-        load_global_mcp = ProfileManager.get_load_global_mcp(self.profile_id)
+        load_global_mcp = self._load_global_mcp()
         # The machine user's own Claude Code setup stays out of a
         # non-default profile's session (app.ai.claude_isolation).
         if not mock_cli:
@@ -342,6 +384,7 @@ class WorkspaceAgentSession(AgentSession):
             self._emit_message,
             user_settings=user_settings,
         )
+        self._adjust_env(env, settings)
         # The launch artifacts (system-prompt file + --settings payload)
         # are written in ONE thread hop — start() is async and the
         # event loop must never touch the disk. By file: the store list
@@ -357,26 +400,7 @@ class WorkspaceAgentSession(AgentSession):
         # profile that loads global MCP servers gets the per-session
         # file merged in WITHOUT --strict-mcp-config; the default
         # (globals off) gets the strict pair.
-        mcp_config = None
-        if not mock_cli:
-            mcp_config = {
-                'mcpServers': {
-                    'vibe-seller': {
-                        'command': sys.executable,
-                        'args': [
-                            '-m',
-                            'app.mcp_server',
-                            '--token',
-                            create_token(AI_BOT_USER_ID, 'ai_bot'),
-                            '--port',
-                            str(BACKEND_PORT),
-                            '--tools',
-                            ASSISTANT_SKILL_TOOLS,
-                        ],
-                        'cwd': str(BASE_DIR),
-                    }
-                }
-            }
+        mcp_config = None if mock_cli else self._mcp_config()
         artifacts = await asyncio.to_thread(
             build_launch_artifacts,
             self.task_id,
@@ -404,6 +428,7 @@ class WorkspaceAgentSession(AgentSession):
                 user_config=artifacts['user_mcp_config'],
             )
         )
+        cwd = self._cwd()
         venv_bin = venv_bin_dir(VIBE_SELLER_DIR / '.venv')
         if venv_bin.is_dir():
             prepend_to_path(env, venv_bin)
@@ -418,7 +443,10 @@ class WorkspaceAgentSession(AgentSession):
             stderr=asyncio.subprocess.PIPE,
             limit=100 * 1024 * 1024,
             env=env,
-            cwd=str(ws_dir) if ws_dir.exists() else None,
+            cwd=str(cwd) if cwd.exists() else None,
+            # Its own process group, as ``_force_kill`` assumes: without
+            # it the signals reach nobody and the process stays.
+            start_new_session=True,
         )
 
         # ONE user message: the earlier conversation folded in as

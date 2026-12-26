@@ -3,6 +3,13 @@ from app.models.api_token import ApiToken
 from app.models.app_settings import AppSettings
 from app.models.browser_session import BrowserSession
 from app.models.chat_bot import ChatBot
+from app.models.chat_channel import (
+    ChatBinding,
+    ChatChannel,
+    ChatLanguage,
+    ChatSession,
+    ChatWatch,
+)
 from app.models.custom_mcp_server import CustomMcpServer
 from app.models.email_account import EmailAccount
 from app.models.report_declaration import ReportRunDeclaration
@@ -38,4 +45,9 @@ _all_models = [
     SyncState,
     ChatBot,
     CustomMcpServer,
+    ChatChannel,
+    ChatBinding,
+    ChatWatch,
+    ChatSession,
+    ChatLanguage,
 ]

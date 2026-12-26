@@ -25,6 +25,8 @@ name: Nightly
 #                `force`); compute the version. target=pypi is main-only.
 #   2. test      The full PR CI suite (ci.yml) on this commit. Nothing is
 #                published if it fails.
+#                chatbot-e2e.yml (the chat bots against a real model)
+#                gates the same way.
 #   3. build     Wheel (version pinned via SETUPTOOLS_SCM_PRETEND_VERSION)
 #                and, in parallel, the Windows installer.
 #   4. publish   PyPI (dispatch target=pypi) or TestPyPI
@@ -171,9 +173,19 @@ jobs:
       playwright_version: ${{ needs.plan.outputs.playwright }}
     secrets: inherit
 
+  chatbot-test:
+    name: Test (chat bots, real model)
+    needs: plan
+    if: needs.plan.outputs.should_run == 'true'
+    uses: ./.github/workflows/chatbot-e2e.yml
+    with:
+      claude_version: ${{ needs.plan.outputs.claude }}
+      playwright_version: ${{ needs.plan.outputs.playwright }}
+    secrets: inherit
+
   build:
     name: Build wheel
-    needs: [plan, test]
+    needs: [plan, test, chatbot-test]
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.plan.outputs.version }}
@@ -236,7 +248,7 @@ jobs:
 
   build-windows-installer:
     name: Build Windows installer
-    needs: [plan, test]
+    needs: [plan, test, chatbot-test]
     runs-on: windows-latest
     timeout-minutes: 45
     env:

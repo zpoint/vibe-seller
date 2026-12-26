@@ -21,9 +21,10 @@ import time
 from sqlalchemy import select
 
 from app import database
-from app.agent_mcp.files import consume_upload_files, decode_uploads
+from app.agent_mcp.capabilities import Capabilities, current_capabilities
 from app.agent_mcp.lifecycle import plan_guidance
-from app.agent_mcp.registry import schema, tool
+from app.agent_mcp.registry import capability_schema, schema, tool
+from app.agent_mcp.schedule_args import _edit_fields, _file_args, _staged_files
 from app.agent_mcp.support import (
     GUIDE_TROUBLESHOOTING,
     MAX_TEXT_CHARS,
@@ -32,102 +33,13 @@ from app.agent_mcp.support import (
     ToolError,
     call_route,
     require,
+    store_id_for,
     trim,
 )
 from app.models.task import Task
 from app.routers import schedules as schedules_route
-from app.schedule_attachments import stage_bytes
 from app.schemas.schedule import ScheduleCreate, ScheduleUpdate
 from app.task_states import TaskStatus
-
-# Fields update_schedule forwards to the PUT route, mapped from the
-# tool's arguments. ``paused`` and ``replan`` are NOT here — they map
-# to the /pause, /resume and /replan routes (and ScheduleUpdate
-# rejects unknown fields outright).
-_EDIT_FIELDS = (
-    'title',
-    'description',
-    'schedule_type',
-    'schedule_time',
-    'schedule_day',
-    'interval_value',
-    'timezone',
-    'ai_profile_id',
-    'fanout_serial',
-    'finalize_description',
-    'plan_version',
-)
-# For these, an explicit null is a real edit (clear the finalize
-# step, unpin the profile, turn fanout_serial off); for the rest a
-# null can only mean "leave alone" and is dropped.
-# The files every fire gets, the two ways a file reaches /api/mcp —
-# the same arguments create_task takes.
-_FILE_ARGS = {
-    'attachments': {
-        'type': 'array',
-        'description': (
-            'Files every run gets as its uploaded files (a SKU list, a '
-            'template): {filename, mime_type, content_base64, sha256?}, '
-            'each up to 10 MB — exactly like an upload in the web UI '
-            'schedule form. PREFER upload_file + attachment_uploads '
-            'when you have a shell.'
-        ),
-        'items': {
-            'type': 'object',
-            'properties': {
-                'filename': {'type': 'string'},
-                'mime_type': {'type': 'string'},
-                'content_base64': {'type': 'string'},
-                'sha256': {'type': 'string'},
-            },
-            'required': ['filename', 'mime_type', 'content_base64'],
-            'additionalProperties': False,
-        },
-    },
-    'attachment_uploads': {
-        'type': 'array',
-        'items': {'type': 'string'},
-        'description': (
-            'Files staged with upload_file, by upload_id — the same files '
-            'as attachments, without base64.'
-        ),
-    },
-}
-
-
-async def _staged_files(ctx: McpContext, args: dict) -> list[str]:
-    """Stage the call's files as the schedule form does; their ids."""
-    uploads = decode_uploads(args.get('attachments') or [])
-    uploads.extend(
-        consume_upload_files(ctx, args.get('attachment_uploads') or [])
-    )
-    return [
-        (await asyncio.to_thread(stage_bytes, name, data, mime)).id
-        for name, mime, data in uploads
-    ]
-
-
-_PRESENCE_FIELDS = frozenset({
-    'description',
-    'schedule_day',
-    'timezone',
-    'ai_profile_id',
-    'finalize_description',
-    'fanout_serial',
-})
-
-
-def _edit_fields(args: dict) -> dict:
-    """The PUT body fields actually present in the tool arguments."""
-    fields: dict = {}
-    for key in _EDIT_FIELDS:
-        if key in _PRESENCE_FIELDS:
-            if key in args:
-                fields[key] = args[key]
-        elif args.get(key) is not None:
-            fields[key] = args[key]
-    return fields
-
 
 _AUTO_NOTE = (
     'AUTO schedule: every fire runs the prompt above directly, on its '
@@ -179,7 +91,7 @@ async def _plan_fields(ctx: McpContext, schedule) -> dict:
         'plan_status': guidance['plan_status'],
         'plan_status_meaning': guidance['plan_status_meaning'],
         'fires': guidance['fires'],
-        'next_actions': guidance['next_actions'],
+        'next_actions': current_capabilities().usable(guidance['next_actions']),
     }
 
 
@@ -347,43 +259,76 @@ _SCHEDULE_FIELDS = {
 }
 
 
-@tool(
-    'list_schedules',
+_LIST_SCHEDULES = (
     'List the schedules configured on this server: when each fires '
     '(cron fields + next_run), whether it is paused, whether it is '
     'auto or reviews a plan first (review_plan), its plan status and '
-    'what to do next.',
-    schema({
-        'store_id': {
-            'type': ['string', 'null'],
-            'description': 'Only schedules for this store.',
-        },
-    }),
-    annotations={'readOnlyHint': True},
+    "what to do next. Its last_run_status is the latest run's "
+    'outcome; a run is an ordinary task too, so get_task on its id '
+    'shows schedule_id (there is no filter by schedule).'
 )
-async def list_schedules(ctx: McpContext, args: dict) -> dict:
-    schedules = await call_route(
-        schedules_route.list_schedules,
-        store_id=args.get('store_id') or None,
-        db=ctx.db,
-        _user=ctx.user,
-    )
-    return {'schedules': [await schedule_summary(ctx, s) for s in schedules]}
 
-
-@tool(
-    'create_schedule',
+_CREATE_SCHEDULE = (
     'Create a scheduled task. By default it is AUTO and ACTIVE: every '
     'fire runs your prompt (description) directly on its cron — the '
-    'same as creating it in the web UI. Pass review_plan=true when '
-    'your user wants to read and approve a plan before anything runs: '
-    'a plan-only task writes the plan, the schedule waits for approval '
-    '(no time limit), and you show the plan to your user and call '
-    'review_schedule_plan. Pass paused=true only to set it up without '
-    'arming it. '
+    'same as creating it in the web UI.'
+)
+
+_CREATE_SCHEDULE_REVIEW = (
+    ' Pass review_plan=true when your user wants to read and approve '
+    'a plan before anything runs: a plan-only task writes the plan, '
+    'the schedule waits for approval (no time limit), and you show '
+    'the plan to your user and call review_schedule_plan.'
+)
+
+_CREATE_SCHEDULE_REVIEW_CHAT = (
+    ' review_plan=true works from a chat: the plan waits until a human '
+    'approves it on the schedule page of Vibe Seller, so say that to '
+    'the user.'
+)
+
+_CREATE_SCHEDULE_TAIL = (
+    ' Pass paused=true only to set it up without arming it. '
     "Omit ai_profile_id to inherit the owner's default AI profile at "
-    'fire time.',
-    schema(
+    'fire time.'
+)
+
+_REVIEW_PLAN_ARG = (
+    'true: the agent writes a plan first and the schedule runs '
+    'nothing until a human approves it (review_schedule_plan). '
+    'Omit/false: AUTO — each fire runs the prompt directly.'
+)
+
+_REVIEW_PLAN_ARG_CHAT = (
+    'true: a plan is written first and nothing runs until a human '
+    'approves it on the schedule page. Omit: each fire runs the prompt.'
+)
+
+_PAUSED_ARG = (
+    'true creates it PAUSED (nothing fires until '
+    'update_schedule(paused=false)). Omit to create it active, like '
+    'the web UI.'
+)
+
+_PAUSED_ARG_CHAT = (
+    'true creates it PAUSED (nothing fires until the user resumes it '
+    'on the schedule page in Vibe Seller). Omit to create it active, '
+    'like the web UI.'
+)
+
+
+def _create_schedule_description(caps: Capabilities) -> str:
+    review = (
+        _CREATE_SCHEDULE_REVIEW
+        if caps.schedule_admin
+        else _CREATE_SCHEDULE_REVIEW_CHAT
+    )
+    return f'{_CREATE_SCHEDULE}{review}{_CREATE_SCHEDULE_TAIL}'
+
+
+@capability_schema
+def _create_schedule_schema(caps: Capabilities) -> dict:
+    return schema(
         {
             'title': _SCHEDULE_FIELDS['title'],
             'description': {
@@ -425,30 +370,50 @@ async def list_schedules(ctx: McpContext, args: dict) -> dict:
             'review_plan': {
                 'type': ['boolean', 'null'],
                 'description': (
-                    'true: the agent writes a plan first and the '
-                    'schedule runs nothing until a human approves it '
-                    '(review_schedule_plan). Omit/false: AUTO — each '
-                    'fire runs the prompt directly.'
+                    _REVIEW_PLAN_ARG
+                    if caps.schedule_admin
+                    else _REVIEW_PLAN_ARG_CHAT
                 ),
             },
             'paused': {
                 'type': ['boolean', 'null'],
                 'description': (
-                    'true creates it PAUSED (nothing fires until '
-                    'update_schedule(paused=false)). Omit to create '
-                    'it active, like the web UI.'
+                    _PAUSED_ARG if caps.schedule_admin else _PAUSED_ARG_CHAT
                 ),
             },
-            **_FILE_ARGS,
+            **_file_args(caps),
         },
         required=['title', 'schedule_type'],
-    ),
+    )
+
+
+@tool(
+    'list_schedules',
+    _LIST_SCHEDULES,
+    schema({
+        'store_id': {
+            'type': ['string', 'null'],
+            'description': 'Only schedules for this store.',
+        },
+    }),
+    annotations={'readOnlyHint': True},
 )
+async def list_schedules(ctx: McpContext, args: dict) -> dict:
+    schedules = await call_route(
+        schedules_route.list_schedules,
+        store_id=args.get('store_id') or None,
+        db=ctx.db,
+        _user=ctx.user,
+    )
+    return {'schedules': [await schedule_summary(ctx, s) for s in schedules]}
+
+
+@tool('create_schedule', _create_schedule_description, _create_schedule_schema)
 async def create_schedule(ctx: McpContext, args: dict) -> dict:
     data = ScheduleCreate(
         title=require(args, 'title'),
         description=args.get('description') or None,
-        store_id=args.get('store_id') or None,
+        store_id=await store_id_for(ctx, args.get('store_id')),
         schedule_type=require(args, 'schedule_type'),
         schedule_time=args.get('schedule_time') or '09:00',
         schedule_day=args.get('schedule_day'),
@@ -482,8 +447,7 @@ async def create_schedule(ctx: McpContext, args: dict) -> dict:
     }
 
 
-@tool(
-    'update_schedule',
+_UPDATE_SCHEDULE = (
     'Edit a schedule, switch plan review on/off, pause/resume it, or '
     're-plan it. Fields you omit keep their value. One call can do '
     'several: the edit applies first, '
@@ -494,8 +458,13 @@ async def create_schedule(ctx: McpContext, args: dict) -> dict:
     'until that plan is approved (review_schedule_plan). '
     'review_plan=true turns review on (same effect); false turns it '
     'off (the plan is dropped; fires run the prompt). replan spawns '
-    'a fresh plan-only task (follow it with wait_task).',
-    schema(
+    'a fresh plan-only task (follow it with wait_task).'
+)
+
+
+@capability_schema
+def _update_schedule_schema(caps: Capabilities) -> dict:
+    return schema(
         {
             'schedule_id': {
                 'type': 'string',
@@ -550,7 +519,7 @@ async def create_schedule(ctx: McpContext, args: dict) -> dict:
                     'approval.'
                 ),
             },
-            **_FILE_ARGS,
+            **_file_args(caps),
             'remove_attachment_ids': {
                 'type': 'array',
                 'items': {'type': 'string'},
@@ -558,8 +527,10 @@ async def create_schedule(ctx: McpContext, args: dict) -> dict:
             },
         },
         required=['schedule_id'],
-    ),
-)
+    )
+
+
+@tool('update_schedule', _UPDATE_SCHEDULE, _update_schedule_schema)
 async def update_schedule(ctx: McpContext, args: dict) -> dict:
     schedule_id = require(args, 'schedule_id')
     fields = _edit_fields(args)
