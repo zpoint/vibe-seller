@@ -28,8 +28,8 @@ from app.models.task import Task
 
 async def validate_parent_task(
     db: AsyncSession, parent_task_id: str, store_id: str | None
-) -> None:
-    """Raise 400 when a sub-task with this shape must not exist."""
+) -> Task:
+    """The parent task; 400 when a sub-task with this shape must not exist."""
     parent = await db.get(Task, parent_task_id)
     if parent is None:
         raise HTTPException(
@@ -62,10 +62,10 @@ async def validate_parent_task(
             ),
         )
     if not parent.schedule_id or parent.is_finalize:
-        return
+        return parent
     sched = await db.get(Schedule, parent.schedule_id)
     if sched is None or sched.phase_mode != PhaseMode.FANOUT:
-        return
+        return parent
     raise HTTPException(
         status_code=400,
         detail=(

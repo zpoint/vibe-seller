@@ -227,8 +227,11 @@ async def create_task(
         store = await db.get(Store, data.store_id)
         if not store:
             raise HTTPException(status_code=404, detail='Store not found')
+    parent = None
     if data.parent_task_id:
-        await validate_parent_task(db, data.parent_task_id, data.store_id)
+        parent = await validate_parent_task(
+            db, data.parent_task_id, data.store_id
+        )
 
     # Provenance is derived from the via channel (who is calling —
     # app.telemetry_via), never from a request field: a sub-task is
@@ -261,6 +264,14 @@ async def create_task(
             False if data.parent_task_id else (current_user.plan_mode_default)
         )
 
+    # A sub-task runs on its parent's AI unless the caller chose one.
+    # The caller of an agent's sub-task is the bot account, whose
+    # fallback is the default admin's profile, not the one in use.
+    if parent:
+        inherited_profile = parent.ai_profile_id
+    else:
+        inherited_profile = await resolve_owner_profile(current_user, db)
+
     task = Task(
         store_id=data.store_id,
         parent_task_id=data.parent_task_id,
@@ -274,9 +285,7 @@ async def create_task(
         plan_mode=plan_mode,
         source=source,
         ai_profile_id=(
-            data.profile_id
-            or await resolve_owner_profile(current_user, db)
-            or DEFAULT_PROFILE_ID
+            data.profile_id or inherited_profile or DEFAULT_PROFILE_ID
         ),
     )
     db.add(task)
