@@ -24,7 +24,11 @@ from app.events.bus import event_bus
 from app.models.schedule import Schedule
 from app.models.schedule_constants import PhaseMode
 from app.models.task import Task
-from app.plan_states import fire_plan, schedule_fires
+from app.plan_states import (
+    fire_plan,
+    schedule_fires,
+    seed_approved_plan,
+)
 from app.schedule_timing import schedule_day_error
 from app.scheduler.fanout import (
     _cancel_prior_waiting,
@@ -275,9 +279,7 @@ async def _run_task_job(
         # If the schedule has a saved plan, pre-load it so the
         # child task can skip the design phase.
         if saved_plan:
-            task.plan = saved_plan
-            task.plan_version = saved_plan_version
-            task.status = TaskStatus.PLANNED
+            seed_approved_plan(task, saved_plan, saved_plan_version)
         db.add(task)
         await db.commit()
         await db.refresh(task)

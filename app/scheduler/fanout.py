@@ -34,7 +34,11 @@ from app.models.schedule import Schedule
 from app.models.schedule_constants import PhaseMode, StalenessCheck
 from app.models.store import Store
 from app.models.task import Task
-from app.plan_states import fire_plan, schedule_fires
+from app.plan_states import (
+    fire_plan,
+    schedule_fires,
+    seed_approved_plan,
+)
 from app.prompts import (
     CATALOG_DESC_L2,
     CATALOG_DESC_L3,
@@ -253,9 +257,7 @@ async def run_fanout_job(
                     batch_id=batch_id,
                 )
                 if saved_plan:
-                    task.plan = saved_plan
-                    task.plan_version = saved_plan_version
-                    task.status = TaskStatus.PLANNED
+                    seed_approved_plan(task, saved_plan, saved_plan_version)
                 db.add(task)
                 await db.commit()
                 await db.refresh(task)
@@ -375,9 +377,7 @@ async def run_single_job(
             ai_profile_id=resolved_profile,
         )
         if saved_plan:
-            task.plan = saved_plan
-            task.plan_version = saved_plan_version
-            task.status = TaskStatus.PLANNED
+            seed_approved_plan(task, saved_plan, saved_plan_version)
         db.add(task)
         await db.commit()
         send_task_created(task)
@@ -452,8 +452,7 @@ async def _run_l2_phase(
             batch_id=batch_id,
         )
         if saved_plan:
-            task.plan = saved_plan
-            task.status = TaskStatus.PLANNED
+            seed_approved_plan(task, saved_plan, None)
         db.add(task)
         await db.commit()
         send_task_created(task)
@@ -544,9 +543,7 @@ async def create_manual_trigger_task(schedule: Schedule, created_by, db):
         ai_profile_id=await resolve_schedule_profile(schedule, db),
     )
     if plan:
-        task.plan = plan
-        task.plan_version = plan_version
-        task.status = TaskStatus.PLANNED
+        seed_approved_plan(task, plan, plan_version)
     db.add(task)
     await db.commit()
     await db.refresh(task)

@@ -374,7 +374,13 @@ class TestAttention:
             },
         )
         assert r.status_code == 201, r.text
-        await _edit(maker, fire, schedule_id=r.json()['id'])
+        # As a fire is created: with the plan its schedule approved.
+        await _edit(
+            maker,
+            fire,
+            schedule_id=r.json()['id'],
+            plan_approved_at='2026-01-01T00:00:00+00:00',
+        )
 
         kinds = {
             i['task_id']: i['kind'] for i in await self._items(admin_client)

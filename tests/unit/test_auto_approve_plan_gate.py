@@ -10,7 +10,7 @@ rule shows up in this table.
 - A task of an AUTO schedule runs without review, as its schedule does.
 - A task of a REVIEW schedule that plans for itself waits.
 - A standalone task honours its own ``plan_mode``.
-- A plan is reviewed once per task: after approval (``started_at``),
+- A plan is reviewed once per task: after approval,
   the agent's re-plans run.
 """
 
@@ -25,7 +25,11 @@ pytestmark = pytest.mark.unit
 
 def _task(**kw):
     base = dict(
-        schedule_id=None, plan_mode=True, is_plan_only=False, started_at=None
+        schedule_id=None,
+        plan_mode=True,
+        is_plan_only=False,
+        started_at=None,
+        plan_approved_at=None,
     )
     return SimpleNamespace(**{**base, **kw})
 
@@ -66,4 +70,8 @@ class TestAutoApproveGate:
 
     def test_approved_task_is_not_reviewed_again(self):
         task = _task(started_at='2026-01-01T00:00:00+00:00')
+        assert plan_auto_accepted(task) is True
+
+    def test_approved_but_not_started_is_not_reviewed_again(self):
+        task = _task(plan_approved_at='2026-01-01T00:00:00+00:00')
         assert plan_auto_accepted(task) is True

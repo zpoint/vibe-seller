@@ -32,6 +32,7 @@ from app.auth import get_current_user
 from app.database import get_db
 from app.models.task import Task
 from app.models.user import User
+from app.plan_states import awaits_plan_review
 from app.question_park import pending_question_for
 from app.scheduler.waiting import wait_deadline
 from app.schemas.task import TaskAttentionResponse, WaitingTaskItem
@@ -55,17 +56,6 @@ def _condition(task: Task) -> dict:
     except (json.JSONDecodeError, TypeError):
         return {}
     return cond if isinstance(cond, dict) else {}
-
-
-def awaits_plan_review(task: Task) -> bool:
-    """A plan-mode task whose plan waits for the user's review — the
-    rule the task view shows Approve by (``TasksView``): a scheduled
-    fire sits in PLANNED only while queued, its plan already approved."""
-    return (
-        task.status == TaskStatus.PLANNED
-        and bool(task.plan_mode)
-        and not task.schedule_id
-    )
 
 
 def waiting_on_person(task: Task) -> WaitingTaskItem | None:

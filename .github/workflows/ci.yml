@@ -366,6 +366,7 @@ jobs:
               tests/e2e/test_agent_mcp.py
               tests/e2e/test_question_park_mock.py
               tests/e2e/test_woken_plan_mock.py
+              tests/e2e/test_plan_approval_mock.py
               tests/e2e/test_conversation_ui.py
               tests/e2e/test_ad_tsv_summary_mock.py
               tests/e2e/test_workplace_expiry_ui.py

@@ -64,7 +64,11 @@ from pathlib import Path
 
 from app.models.schedule import Schedule
 from app.models.task import Task
-from app.plan_states import PlanStatus, schedule_fires
+from app.plan_states import (
+    PlanStatus,
+    plan_approved,
+    schedule_fires,
+)
 from app.routers.schedule_planning import schedule_needs_plan
 from app.task_states import (
     ACTIVE,
@@ -327,13 +331,16 @@ def _task_next_actions(
 def schedule_fired(task) -> bool:
     """Whether *task* runs its schedule's FROZEN plan (a fire).
 
-    True exactly for tasks with a ``schedule_id`` that are NOT
-    plan-only authors: their ``plan`` was pre-seeded by the trigger /
-    cron path and the queue auto-executes it. The one guidance
-    consequence is at ``planned`` (see ``_SCHEDULE_FIRED_MEANINGS``).
+    True for tasks with a ``schedule_id`` that are NOT plan-only
+    authors and whose plan is approved: the queue executes it. (A fire
+    whose plan the user asked to change awaits review like any task.)
+    The one guidance consequence is at ``planned`` (see
+    ``_SCHEDULE_FIRED_MEANINGS``).
     """
-    return bool(getattr(task, 'schedule_id', None)) and not bool(
-        getattr(task, 'is_plan_only', False)
+    return (
+        bool(getattr(task, 'schedule_id', None))
+        and not bool(getattr(task, 'is_plan_only', False))
+        and plan_approved(task)
     )
 
 

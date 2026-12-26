@@ -18,7 +18,7 @@ import { i18nTestInstance } from '../test/helpers'
 import en from '../i18n/locales/en/translation.json'
 import zh from '../i18n/locales/zh/translation.json'
 
-function badgeText(task: { status: string; plan_mode?: boolean; schedule_id?: string | null }) {
+function badgeText(task: { status: string; plan_mode?: boolean; plan_approved_at?: string | null }) {
   render(
     <I18nextProvider i18n={i18nTestInstance}>
       <StatusBadge task={task} />
@@ -29,20 +29,20 @@ function badgeText(task: { status: string; plan_mode?: boolean; schedule_id?: st
 
 describe('task status badge', () => {
   it('a plan waiting for review reads like a schedule plan waiting for approval', () => {
-    const task = { status: 'planned', plan_mode: true, schedule_id: null }
+    const task = { status: 'planned', plan_mode: true, plan_approved_at: null }
     expect(awaitsPlanReview(task)).toBe(true)
     expect(badgeText(task)).toBe(en.schedules.planStatus.pending_approval)
   })
 
   it('a scheduled fire queued in PLANNED reads queued, nothing to approve', () => {
-    const task = { status: 'planned', plan_mode: true, schedule_id: 'sch-1' }
+    const task = { status: 'planned', plan_mode: true, plan_approved_at: '2026-01-01T00:00:00+00:00' }
     expect(awaitsPlanReview(task)).toBe(false)
     expect(badgeText(task)).toBe(en.status.queued)
   })
 
   it('every other status is shown as itself', () => {
     for (const status of ['pending', 'queued', 'designing', 'running', 'waiting', 'completed', 'failed']) {
-      expect(badgeStatus({ status, plan_mode: true, schedule_id: null })).toBe(status)
+      expect(badgeStatus({ status, plan_mode: true, plan_approved_at: null })).toBe(status)
     }
   })
 

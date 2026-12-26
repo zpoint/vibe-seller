@@ -28,7 +28,11 @@ from app.models.store import Store
 from app.models.task import Task
 from app.models.task_message import TaskMessage
 from app.models.user import User
-from app.plan_states import plan_auto_accepted, plan_phase_active
+from app.plan_states import (
+    plan_auto_accepted,
+    plan_phase_active,
+    seed_approved_plan,
+)
 from app.question_park import (
     answer_parked_question,
     pending_payload,
@@ -377,6 +381,8 @@ async def send_task_message(
         # Transition planned → designing so UI updates
         assert_transition(task.status, TaskStatus.DESIGNING)
         task.status = TaskStatus.DESIGNING
+        # Asking for changes withdraws the approval a queued plan had.
+        task.plan_approved_at = None
         task.updated_at = datetime.now(UTC).isoformat()
         await db.commit()
         await event_bus.emit(
@@ -384,6 +390,7 @@ async def send_task_message(
             {
                 'task_id': task_id,
                 'status': TaskStatus.DESIGNING,
+                'plan_approved_at': None,
             },
         )
 
@@ -681,6 +688,7 @@ async def retry_task(
     # the previous run's duration mid-retry (execute_planned_task's resume
     # branch uses ``task.started_at or now()``, preserving a stale value).
     task.started_at = None
+    task.plan_approved_at = None
     task.completed_at = None
     task.paused_seconds = 0
     task.paused_since = None
@@ -692,9 +700,7 @@ async def retry_task(
     if reseed is not None:
         task.plan_mode, plan, version = reseed
         if plan:
-            task.plan = plan
-            task.plan_version = version
-            task.status = TaskStatus.PLANNED
+            seed_approved_plan(task, plan, version)
 
     task.retry_count = (task.retry_count or 0) + 1
     task.updated_at = datetime.now(UTC).isoformat()
@@ -711,6 +717,7 @@ async def retry_task(
         {
             'task_id': task_id,
             'status': task.status,
+            'plan_approved_at': task.plan_approved_at,
         },
     )
     # If this child was retried, revert parent to WAITING

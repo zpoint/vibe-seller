@@ -69,6 +69,14 @@ def _task(status, *, plan='plan text', is_plan_only=False):
     )
 
 
+def _fired(status):
+    """A schedule fire, as the fire paths create it."""
+    task = _task(status)
+    task.schedule_id = 'sched-1'
+    task.plan_approved_at = '2026-01-01T00:00:00+00:00'
+    return task
+
+
 def _sched(
     plan_status,
     *,
@@ -628,8 +636,7 @@ def test_schedule_fired_planned_offers_no_review_and_waits():
     away. The state is pre-execution, so wait_task (which blocks
     there) IS the guidance.
     """
-    task = _task(TaskStatus.PLANNED)
-    task.schedule_id = 'sched-1'
+    task = _fired(TaskStatus.PLANNED)
     guidance = task_guidance(task, has_pending_question=False)
     assert 'review_plan' not in guidance['next_actions']
     assert 'wait_task' in guidance['next_actions']
@@ -646,8 +653,7 @@ def test_schedule_fired_variants_only_where_they_differ():
         base = task_guidance(_task(status), has_pending_question=False)[
             'status_meaning'
         ]
-        fired = _task(status)
-        fired.schedule_id = 'sched-1'
+        fired = _fired(status)
         overridden = task_guidance(fired, has_pending_question=False)[
             'status_meaning'
         ]
@@ -673,8 +679,7 @@ def test_wait_task_instant_carves_out_the_fired_planned():
     plain = _task(TaskStatus.PLANNED)
     assert wait_task_instant(plain) is True
 
-    fired = _task(TaskStatus.PLANNED)
-    fired.schedule_id = 'sched-1'
+    fired = _fired(TaskStatus.PLANNED)
     assert wait_task_instant(fired) is False, (
         'a schedule-fired planned task is pre-execution — the poll '
         'must keep waiting, not report needs_operator'
@@ -737,8 +742,7 @@ def test_planned_meaning_warns_a_message_is_a_rejection():
     """
     base = TASK_STATUS_MEANINGS[TaskStatus.PLANNED].lower()
     assert 'rejection' in base or 'rejects' in base
-    task = _task(TaskStatus.PLANNED)
-    task.schedule_id = 'sched-1'
+    task = _fired(TaskStatus.PLANNED)
     fired = task_guidance(task, has_pending_question=False)['status_meaning']
     assert 'messaging the task' in fired.lower()
     assert 'schedule-fired task' in render_instructions().lower()

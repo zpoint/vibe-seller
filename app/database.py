@@ -98,6 +98,7 @@ def _ensure_added_columns(conn) -> None:
         ('tasks', 'plan_mode', 'BOOLEAN NOT NULL DEFAULT 0'),
         ('tasks', 'is_plan_only', 'BOOLEAN NOT NULL DEFAULT 0'),
         ('tasks', 'plan_version', 'INTEGER'),
+        ('tasks', 'plan_approved_at', 'TEXT'),
         # Outcome model: submission is retained separately from the
         # accepted deliverable, and streamed prose no longer shares a
         # column with it. See app/task_outcome.py.
@@ -173,6 +174,7 @@ def _ensure_added_columns(conn) -> None:
         ('email_accounts', 'sync_error', 'TEXT'),
         ('email_accounts', 'synced_at', 'TEXT'),
     ]
+    new_columns = set()
     for table, column, sqltype in added:
         cols = {
             row[1]
@@ -184,11 +186,31 @@ def _ensure_added_columns(conn) -> None:
             conn.exec_driver_sql(
                 f'ALTER TABLE {table} ADD COLUMN {column} {sqltype}'
             )
+            new_columns.add((table, column))
+    if ('tasks', 'plan_approved_at') in new_columns:
+        _backfill_plan_approved_at(conn)
     _drop_retired_columns(conn)
     _backfill_finalize_enabled_at(conn)
     backfill_schedule_day(conn)
     _backfill_children_snapshot(conn)
     migrate_defaulted_platforms(conn)
+
+
+def _backfill_plan_approved_at(conn) -> None:
+    """Record the approval of plans copied from a schedule.
+
+    ``plan_version`` is set only by that copy. A fire the user sent a
+    message to may hold a revision nobody approved, so it is left out
+    (one that already ran counts by ``started_at``). Runs once, when the
+    column is added.
+    """
+    conn.exec_driver_sql(
+        'UPDATE tasks SET plan_approved_at = updated_at '
+        'WHERE plan IS NOT NULL AND plan_version IS NOT NULL '
+        'AND schedule_id IS NOT NULL AND is_plan_only = 0 '
+        'AND NOT EXISTS (SELECT 1 FROM task_messages m '
+        "WHERE m.task_id = tasks.id AND m.role = 'user')"
+    )
 
 
 def _backfill_children_snapshot(conn) -> None:

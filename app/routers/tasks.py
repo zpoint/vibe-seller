@@ -26,7 +26,11 @@ from app.models.schedule import Schedule
 from app.models.store import Store
 from app.models.task import Task
 from app.models.user import User
-from app.plan_states import plan_auto_accepted
+from app.plan_states import (
+    approve_task_plan,
+    awaits_plan_review,
+    plan_auto_accepted,
+)
 from app.routers.task_submission import (
     SetTaskResultRequest,
     apply_round,
@@ -406,7 +410,22 @@ async def start_task(
         if not store:
             raise HTTPException(status_code=404, detail='Store not found')
 
-    queued = await schedule_or_run(task_id, store)
+    # A task stopped before it started may hold a plan; the executor
+    # runs it only if it was approved, else it plans again. A direct
+    # (no-store) launch only takes QUEUED or PENDING rows.
+    if task.status == TaskStatus.FAILED or task.plan:
+        assert_transition(task.status, TaskStatus.QUEUED)
+        task.status = TaskStatus.QUEUED
+        task.error = None
+        task.error_category = None
+        task.updated_at = datetime.now(UTC).isoformat()
+        await db.commit()
+        await event_bus.emit(
+            'task_update',
+            {'task_id': task_id, 'status': TaskStatus.QUEUED, 'error': None},
+        )
+    launcher = execute_planned_task if task.plan else None
+    queued = await schedule_or_run(task_id, store, launcher=launcher)
 
     return {
         'ok': True,
@@ -435,6 +454,8 @@ async def toggle_task_mode(
     if not task:
         raise HTTPException(status_code=404, detail='Task not found')
 
+    # Read before the switch: in Auto nothing awaits review.
+    was_awaiting_review = awaits_plan_review(task)
     if body.plan_mode is not None:
         task.plan_mode = body.plan_mode
 
@@ -454,9 +475,8 @@ async def toggle_task_mode(
     # for an approval whose button exists only in Review mode.
     if (
         body.plan_mode is False
-        and task.status == TaskStatus.PLANNED
+        and was_awaiting_review
         and task.plan is not None
-        and not task.schedule_id
     ):
         started = await execute_plan(task_id, db, current_user)
         return {
@@ -487,6 +507,11 @@ async def execute_plan(
         )
     if task.plan is None:
         raise HTTPException(status_code=400, detail='Task has no plan')
+    if task.is_plan_only:
+        raise HTTPException(
+            status_code=400,
+            detail='This plan is approved on its schedule',
+        )
 
     store = None
     if task.store_id:
@@ -495,11 +520,14 @@ async def execute_plan(
     # Transition PLANNED → QUEUED before enqueueing so a
     # second call to execute-plan is rejected (guard above
     # requires PLANNED) and no duplicate queue entries.
-    if store and task_queue_scheduler.is_running:
+    approve_task_plan(task)
+    queued = bool(store and task_queue_scheduler.is_running)
+    if queued:
         assert_transition(task.status, TaskStatus.QUEUED)
         task.status = TaskStatus.QUEUED
-        task.updated_at = datetime.now(UTC).isoformat()
-        await db.commit()
+    task.updated_at = datetime.now(UTC).isoformat()
+    await db.commit()
+    if queued:
         await event_bus.emit(
             'task_update',
             {'task_id': task_id, 'status': TaskStatus.QUEUED},

@@ -88,6 +88,10 @@ class Task(Base):
     # Snapshot of Schedule.plan_version at fire time (audit only —
     # NOT used to cascade edits onto in-flight child tasks).
     plan_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # When the plan on this row was approved: by a person (Confirm), or
+    # on the schedule it was copied from. NULL = nobody approved it, so
+    # it must not run (app/plan_states.py ``plan_approved``).
+    plan_approved_at: Mapped[str | None] = mapped_column(String, nullable=True)
     wait_condition: Mapped[str | None] = mapped_column(SafeText, nullable=True)
     batch_id: Mapped[str | None] = mapped_column(
         String, nullable=True, index=True

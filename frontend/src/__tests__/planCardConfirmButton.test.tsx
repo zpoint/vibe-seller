@@ -27,7 +27,8 @@ function plan(overrides: Partial<PlanVersion> = {}): PlanVersion {
 function renderCard(props: {
   taskStatus?: string
   planMode?: boolean
-  scheduleId?: string | null
+  planApprovedAt?: string | null
+  isPlanOnly?: boolean
   onConfirm?: (() => void) | undefined
 }) {
   const onConfirm = props.onConfirm === undefined ? vi.fn() : props.onConfirm
@@ -39,7 +40,8 @@ function renderCard(props: {
         taskId="t-plan-test"
         taskStatus={props.taskStatus ?? 'planned'}
         planMode={props.planMode ?? true}
-        scheduleId={props.scheduleId ?? null}
+        planApprovedAt={props.planApprovedAt ?? null}
+        isPlanOnly={props.isPlanOnly}
         onConfirm={onConfirm ?? undefined}
       />
     </I18nextProvider>,
@@ -48,7 +50,7 @@ function renderCard(props: {
 
 describe('PlanCard approve button', () => {
   it('shows confirm for an ad-hoc plan-mode task (no schedule)', () => {
-    renderCard({ scheduleId: null })
+    renderCard({})
     // The confirm text comes from i18n `tasks.confirmAndExecute`.
     // We don't check the exact wording — just that something
     // clickable appears in the confirm slot.
@@ -58,9 +60,8 @@ describe('PlanCard approve button', () => {
     ).toBe(true)
   })
 
-  it('HIDES confirm for a scheduled fire (schedule_id set, not plan-only)', () => {
-    // Scheduled fires auto-approve server-side; button must not show.
-    renderCard({ scheduleId: 'sched-1' })
+  it('HIDES confirm for a scheduled fire (plan approved on the schedule)', () => {
+    renderCard({ planApprovedAt: '2026-01-01T00:00:00+00:00' })
     const buttons = screen.queryAllByRole('button').map(b => b.textContent || '')
     expect(
       buttons.some(t => t.includes('Confirm') || t.includes('Execute')),
@@ -68,12 +69,8 @@ describe('PlanCard approve button', () => {
   })
 
   it('HIDES confirm for a plan-only task owned by a schedule', () => {
-    // Plan-only tasks are now auto-approved server-side (the gate
-    // in app/task_runner_auto.py auto-approves any schedule_id
-    // task). Surfacing a confirm button would be misleading — the
-    // task is already COMPLETED by the time the UI paints, and a
-    // click would POST /execute-plan on a COMPLETED task and 400.
-    renderCard({ scheduleId: 'sched-1' })
+    // Its plan is approved on the schedule, never on the task.
+    renderCard({ isPlanOnly: true })
     const buttons = screen.queryAllByRole('button').map(b => b.textContent || '')
     expect(
       buttons.some(t => t.includes('Confirm') || t.includes('Approve')),
@@ -81,7 +78,7 @@ describe('PlanCard approve button', () => {
   })
 
   it('hides confirm when task is not in planned status', () => {
-    renderCard({ taskStatus: 'running', scheduleId: 'sched-1' })
+    renderCard({ taskStatus: 'running' })
     const buttons = screen.queryAllByRole('button').map(b => b.textContent || '')
     expect(
       buttons.some(t => t.includes('Confirm') || t.includes('Execute')),
@@ -89,7 +86,7 @@ describe('PlanCard approve button', () => {
   })
 
   it('hides confirm when plan_mode is false', () => {
-    renderCard({ planMode: false, scheduleId: 'sched-1' })
+    renderCard({ planMode: false })
     const buttons = screen.queryAllByRole('button').map(b => b.textContent || '')
     expect(
       buttons.some(t => t.includes('Confirm') || t.includes('Execute')),

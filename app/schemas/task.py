@@ -122,6 +122,8 @@ class TaskResponse(BaseModel):
     cost_basis: str | None = None
     num_turns: int | None = None
     started_at: str | None
+    # When the plan on this row was approved (null: it waits for review).
+    plan_approved_at: str | None = None
     completed_at: str | None
     created_by_name: str | None = None
     created_at: str
