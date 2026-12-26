@@ -903,6 +903,7 @@ jobs:
           # The two-model tests (profile switch, compaction) take the
           # first two DISTINCT entries.
           E2E_PROVIDER_MAP: ${{ vars.E2E_PROVIDER_MAP }}
+          E2E_BASE_URL: http://127.0.0.1:7777
           VIBE_ADS_SERVICE_URL: http://127.0.0.1:7791
         run: |
           # One worker per map entry.

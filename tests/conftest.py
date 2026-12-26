@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 
+from tests import host_guard
 from tests.collection_order import long_budget_order
 
 # Disable telemetry across the entire test suite. Set BEFORE any
@@ -182,6 +183,10 @@ os.environ.setdefault('VIBE_SELLER_MIRROR', 'off')
 # Same for the boot-time browser-engine check: it runs a Playwright
 # subprocess and may download Chromium. Its own tests enable it.
 os.environ.setdefault('VIBE_ENSURE_BROWSER_ENGINE', 'false')
+# No test launches or drives a real app (tests/host_guard.py). Not for
+# e2e, which drives a server and browsers the run did not start.
+if not _E2E_RUN:
+    host_guard.install()
 
 from collections.abc import AsyncGenerator  # noqa: E402
 from datetime import UTC, datetime  # noqa: E402
@@ -659,3 +664,12 @@ def _no_mx_lookups(monkeypatch):
     monkeypatch.setattr(
         'app.channels.email_discovery.mx_hosts', lambda domain: []
     )
+
+
+@pytest.fixture(autouse=True)
+def _no_real_app_access():
+    """Fails a test whose code swallowed a refused launch or connection."""
+    before = len(host_guard.refused())
+    yield
+    swallowed = host_guard.refused()[before:]
+    assert not swallowed, f'reached the real machine: {swallowed}'

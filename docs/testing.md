@@ -34,7 +34,7 @@ Activate the project venv first: `source .venv/bin/activate`
 pytest -m unit                # Unit only
 pytest -m workflow            # Workflow only
 pytest -m "unit or workflow"  # Fast CI
-pytest --e2e tests/e2e        # E2E only (requires running server + secrets)
+pytest --e2e tests/e2e        # E2E only (running server, E2E_BASE_URL, secrets)
 pytest --e2e                  # Everything including e2e
 ```
 
@@ -92,6 +92,10 @@ regresses):
   path. A remote `E2E_BASE_URL` cannot work with it — run those
   suites from a checkout on the server's host (or in the same
   container; see [docker/E2E_TESTING.md](https://github.com/zpoint/vibe-seller/blob/main/docker/E2E_TESTING.md)).
+
+There is no default server: name it with `E2E_BASE_URL` (or
+`E2E_PORT`). Without one, the shared-server tests fail before sending
+anything, so a run never logs in to the instance you use day to day.
 
 ```bash
 # e2e against a server on an isolated home + port
@@ -253,6 +257,21 @@ instance's leftover task agents machine-wide — which is right for
 cleaning up a crashed production server and wrong for a throwaway one
 next to other people's work. `tests/unit/test_stop_sh.py` pins the
 scoped contract.
+
+## No real apps on the machine
+
+Outside `--e2e`, a test never launches or drives an app on the machine
+it runs on. `tests/host_guard.py` is a Python audit hook, so it sees
+the real call however it was imported and never fires for a faked one.
+It refuses `open` / `osascript` / `xdg-open` / `launchctl` /
+`killall`, anything installed in `/Applications`, a browser window,
+SIGUSR1 to a process the run did not create, and a connection to a real
+client's local port or to port 7777 that the test process does not
+serve itself. A refusal fails the test even if the code under test
+catches it. It does not see inside child processes.
+
+A test that fakes one platform's layer pins the platform too
+(`get_platform`); otherwise another host runs the real layer.
 
 ## No real outside services
 
@@ -602,9 +621,11 @@ By default the suite logs in as the seeded admin
 e2e fails at fixture setup with a 401, because `api_client` authenticates
 before any test body runs.
 
-Point the suite at your own already-running server and account instead:
+Point the suite at your own already-running server and account instead.
+Name the server with `E2E_BASE_URL` (there is no default):
 
 ```bash
+E2E_BASE_URL=http://127.0.0.1:<port> \
 E2E_ADMIN_IDENTIFIER=<your username or email> \
 E2E_ADMIN_PASSWORD=<your password> \
   pytest tests/e2e/test_ad_declaration_scoping.py --e2e
@@ -704,7 +725,9 @@ Tests that use `api_client` get question handling automatically — no per-test 
 E2E tests run in parallel via `pytest-xdist`, one worker per `E2E_PROVIDER_MAP` entry:
 
 ```bash
-E2E_PROVIDER_MAP=<providerA>,<providerB> pytest tests/e2e/ --e2e -n 2 --dist load --maxschedchunk 1 -v
+E2E_VIBE_HOME=~/.vibe-seller-e2e E2E_BASE_URL=http://127.0.0.1:7799 \
+E2E_PROVIDER_MAP=<providerA>,<providerB> \
+  pytest tests/e2e/ --e2e -n 2 --dist load --maxschedchunk 1 -v
 ```
 
 - **`--dist load --maxschedchunk 1`, and longest test first.** The controller hands the head of the collection to whichever worker frees up (xdist still keeps two tests pending per worker), so collection order is start order — and `tests/e2e/conftest.py` sorts the tier by the measured seconds in `tests/e2e/durations.json`, longest first. A 6-worker run measured 4880s of work in 1344s of wall time (four workers idle for the last ~600s) because two ~400s tests started at 910s; ordered longest-first the same durations finish in ~814s, the floor. Regenerate the file after a green CI run:
@@ -751,10 +774,10 @@ For browser integration tests without real LLM credentials, use `MOCK_CLI` mode:
 
 ```bash
 # Start server with mock CLI (outputs deterministic stream-json events)
-MOCK_CLI=tests/e2e/mock_cli.py ./start.sh 7777
+MOCK_CLI=tests/e2e/mock_cli.py VIBE_HOME=~/.vibe-seller-e2e ./start.sh 7799
 
 # Run Playwright tests against mock server
-E2E_BASE_URL=http://localhost:7777 pytest tests/e2e/test_conversation_ui.py -m e2e
+E2E_VIBE_HOME=~/.vibe-seller-e2e E2E_BASE_URL=http://localhost:7799 pytest tests/e2e/test_conversation_ui.py -m e2e
 ```
 
 The mock CLI script (`tests/e2e/mock_cli.py`) simulates the Claude CLI stream-json protocol — it outputs thinking deltas, tool_use blocks, ExitPlanMode control requests, and results. The real `ClaudeCodeBackend` processes these through the full pipeline (`_handle_event` → `_emit_message`/`_emit_ephemeral` → SSE → frontend), so the test covers the entire stack.
