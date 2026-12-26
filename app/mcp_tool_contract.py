@@ -44,7 +44,13 @@ def unknown_args_refusal(tool: dict, arguments: dict) -> str | None:
     noun = 'field' if len(unknown) == 1 else 'fields'
     said = f'unknown {noun} ' + ', '.join(repr(k) for k in unknown)
     if tool['name'] == 'vibe_seller_create_task':
-        hints = [h for h in (field_hint(k) for k in unknown) if h]
+        hints = [
+            'leave it out: the new task is already your sub-task'
+            if k in ('parent', 'parent_task_id')
+            else field_hint(k)
+            for k in unknown
+        ]
+        hints = [h for h in hints if h]
         if hints:
             said += f' ({"; ".join(dict.fromkeys(hints))})'
     takes = ', '.join(sorted(accepted)) or 'no arguments'

@@ -368,17 +368,22 @@ async def _dispatch(name: str, arguments: dict):
         path = f'/api/tasks?{qs}' if qs else '/api/tasks'
         result = await call_api('GET', path)
     elif name == 'vibe_seller_create_task':
+        # A task an agent creates is its sub-task. The parent is this
+        # task's own id, from the launch (--task-id), never an argument:
+        # left to the agent, a sub-task without it was nobody's, so the
+        # parent ended without its results and the depth and fanout
+        # rules did not apply to it (app/subtask_rules.py).
         result = await call_api(
             'POST',
             '/api/tasks',
             {
                 'title': arguments['title'],
                 'store_id': arguments.get('store_id'),
-                'parent_task_id': arguments.get('parent_task_id'),
+                'parent_task_id': _config['task_id'],
                 'description': arguments.get('description'),
             },
         )
-        if arguments.get('parent_task_id') and 'id' in result:
+        if 'id' in result:
             result = {**result, 'next': SUBTASK_NEXT}
     elif name == 'vibe_seller_draft_schedule':
         result = await call_api(

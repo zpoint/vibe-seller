@@ -158,9 +158,10 @@ TOOLS = close_schemas([
             'own logged-in browser. Use it from a task with no store '
             "when the work needs a store's seller center or other "
             'store pages: one sub-task per store, which handles every '
-            'marketplace of that store. Pass the store as `store_id` '
-            '(from vibe_seller_list_stores), your own task id as '
-            '`parent_task_id`, a short `title`, and the full brief in '
+            'marketplace of that store. The new task is always your '
+            'sub-task, and its result comes back to you. Pass the '
+            'store as `store_id` (from vibe_seller_list_stores), a '
+            'short `title`, and the full brief in '
             "`description` — the sub-task's agent starts with none of "
             'this conversation, so write what to do, for which '
             'marketplaces and dates, and what to report back. A '
@@ -184,15 +185,7 @@ TOOLS = close_schemas([
                     'type': 'string',
                     'description': (
                         'The store the sub-task works in (its `id` from '
-                        'vibe_seller_list_stores). Required for a '
-                        'sub-task.'
-                    ),
-                },
-                'parent_task_id': {
-                    'type': 'string',
-                    'description': (
-                        'Your own task id: makes the new task your '
-                        'sub-task, so its result comes back to you.'
+                        'vibe_seller_list_stores).'
                     ),
                 },
                 'description': {
@@ -206,7 +199,7 @@ TOOLS = close_schemas([
                     ),
                 },
             },
-            'required': ['title'],
+            'required': ['title', 'store_id'],
         },
     },
     *SCHEDULE_DRAFT_TOOLS,

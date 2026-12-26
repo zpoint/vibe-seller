@@ -728,8 +728,10 @@ def run_loop_no_work():
 # real task agent is given, written by
 # ClaudeCodeBackend._register_vibe_seller_mcp), spawns that server
 # over stdio, and calls the real in-task tool vibe_seller_create_task
-# once per store listed in the prompt (``stores: <id1>,<id2>``), with
-# parent_task_id = its own task id. It then tries the two spawns the
+# once per store listed in the prompt (``stores: <id1>,<id2>``). It never
+# names a parent: the server derives it from the calling task, and an
+# agent that leaves it out must still own its sub-tasks. It then tries
+# the two spawns the
 # server must refuse — a no-store child, and (with
 # [[MOCK_TRY_GRANDCHILD]]) a child of a sub-task — and echoes every
 # tool result into its final text, so the e2e can assert on the
@@ -814,7 +816,6 @@ def run_spawn_subtasks(prompt: str):
             {
                 'title': f'store work {sid[:8]}',
                 'store_id': sid,
-                'parent_task_id': own_id,
                 'description': (
                     f'{PARK_MARKER} ' if CHILD_ASKS_MARKER in prompt else ''
                 )
@@ -827,11 +828,9 @@ def run_spawn_subtasks(prompt: str):
         'NO_STORE',
         {
             'title': 'cross-store leftover',
-            'parent_task_id': own_id,
             'description': 'No store on purpose — must be refused.',
         },
     ))
-    child_ids = []
     try:
         results = asyncio.run(
             asyncio.wait_for(_create_via_mcp(entry, bodies), timeout=60)
@@ -841,18 +840,8 @@ def run_spawn_subtasks(prompt: str):
     lines = []
     for tag, text in results:
         lines.append(f'{tag}: {text}')
-        if tag.startswith('SPAWN'):
-            try:
-                parsed = json.loads(text)
-                if parsed.get('id'):
-                    child_ids.append(parsed['id'])
-            except (json.JSONDecodeError, TypeError):
-                pass
     if TRY_GRANDCHILD_MARKER in prompt:
-        # A spawn UNDER a sub-task: under the first child this run
-        # created, or — when every own spawn was refused — under
-        # itself, which is already a sub-task.
-        parent_id = child_ids[0] if child_ids else own_id
+        # One more spawn from a task that is itself a sub-task.
         store_for = stores[0] if stores else own_id
         try:
             nested = asyncio.run(
@@ -865,7 +854,6 @@ def run_spawn_subtasks(prompt: str):
                                 {
                                     'title': 'nested work',
                                     'store_id': store_for,
-                                    'parent_task_id': parent_id,
                                     'description': 'A child of a child.',
                                 },
                             )
