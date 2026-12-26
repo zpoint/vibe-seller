@@ -39,8 +39,11 @@ from app.models.store_email_link import StoreEmailLink
 from app.models.task import Task
 from app.prompts import (
     CATALOG_TIDY_PROMPT_L2,
+    CATALOG_TIDY_PROMPT_L3,
     DESIGN_SYSTEM_PROMPT,
     DESIGN_SYSTEM_PROMPT_AUTO,
+    DUAL_BROWSER_PROMPT,
+    SCHEDULED_STORE_MAIL_PROMPT,
     WAITING_INSTRUCTION_PROMPT,
 )
 from app.task_runner import (
@@ -1500,3 +1503,150 @@ class TestReadOnlySkillAudience:
         assert 'Read-only skills: amazon-ads-api, review-collect.' in prompt
         assert 'ads service' in prompt
         assert 'POST /feedback' in prompt
+
+
+class TestPromptConsistencyFixes:
+    """The prompt texts that used to contradict each other or the code.
+    Each assertion quotes the replacement that keeps one truth."""
+
+    @staticmethod
+    def _flat(text: str) -> str:
+        return ' '.join(text.split())
+
+    def test_a_needed_answer_goes_through_the_question_card(self):
+        for prompt in (DESIGN_SYSTEM_PROMPT, DESIGN_SYSTEM_PROMPT_AUTO):
+            flat = self._flat(prompt)
+            assert (
+                'a question written as plain text never reaches the user'
+                not in flat
+            )
+            assert (
+                'When you need the answer to finish the work, ask with the '
+                'AskUserQuestion tool' in flat
+            )
+            assert 'their reply continues the task' in flat
+
+    def test_plan_output_says_the_user_reviews_a_one_off_plan(self):
+        flat = self._flat(DESIGN_SYSTEM_PROMPT)
+        assert 'The plan is what the user reviews and approves' in flat
+        assert 'schedule owner' not in flat
+
+    def test_catalog_tidy_is_the_one_exception_to_other_stores_files(self):
+        flat = self._flat(DESIGN_SYSTEM_PROMPT)
+        assert "The one exception is the server's catalog tidy" in flat
+        assert (
+            "other stores' files, other tasks' directories and "
+            "transcripts, and the app's own data are not yours to read" in flat
+        )
+        tidy = self._flat(CATALOG_TIDY_PROMPT_L2)
+        assert 'You are the only run that sees every store' in tidy
+
+    def test_store_knowledge_precedence_and_the_browser_default(self):
+        flat = self._flat(DESIGN_SYSTEM_PROMPT)
+        assert (
+            "The user's rules in the store's knowledge (`notes.md`, "
+            '`knowledge/notes.md`) take precedence' in flat
+        )
+        assert "The browser's safety rules" in flat
+        assert 'apply whatever the source' in flat
+
+    @pytest.mark.asyncio
+    async def test_store_browser_section_is_a_default_and_email_has_a_path(
+        self, _patch_async_session, task, store
+    ):
+        bundle = await build_system_extra(
+            task, store, header=TaskHeader.AUTO, store_emails=TEST_EMAILS
+        )
+        flat = self._flat(bundle.system_extra)
+        assert 'This BROWSER section is the default' in flat
+        assert "where the store's notes or knowledge name another way" in flat
+        assert 'A mailbox the email tools can read' in flat
+        assert 'load the browser-harness skill first with the Skill tool' in (
+            flat
+        )
+        assert '(`/browser-harness`)' not in flat
+        assert 'the catalog (Phase 1) lists the knowledge files' in flat
+
+    @pytest.mark.asyncio
+    async def test_no_store_prompt_loads_the_skill_with_the_skill_tool(
+        self, _patch_async_session, no_store_task
+    ):
+        bundle = await build_system_extra(
+            no_store_task, None, header=TaskHeader.AUTO
+        )
+        flat = self._flat(bundle.system_extra)
+        assert '/browser-harness' not in flat
+        assert 'browser-harness skill first with the Skill tool' in flat
+
+    @pytest.mark.asyncio
+    async def test_plan_only_block_does_not_promise_fire_time_waiting(
+        self, _patch_async_session, scheduled_task
+    ):
+        scheduled_task.is_plan_only = True
+        scheduled_task.plan_mode = True
+        bundle = await build_system_extra(
+            scheduled_task, None, header=TaskHeader.DESIGN
+        )
+        flat = self._flat(bundle.system_extra)
+        assert 'A scheduled fire never prompts its user' in flat
+        assert 'A fire has nobody to ask either' in flat
+        assert 'fire-time agents park in WAITING' not in flat
+
+    @pytest.mark.asyncio
+    async def test_all_stores_task_may_read_store_notes_and_follows_them(
+        self, _patch_async_session, no_store_task
+    ):
+        async with _patch_async_session() as db:
+            db.add(Store(id='s-notes', name='Acme A', slug='acme-a'))
+            await db.commit()
+        bundle = await build_system_extra(
+            no_store_task, None, header=TaskHeader.AUTO
+        )
+        flat = self._flat(bundle.system_extra)
+        assert "You may read every store's knowledge" in flat
+        assert "a store's `notes.md` apply to that store's work" in flat
+        assert 'email providers, admin panels' not in flat
+        assert 'A mailbox the email tools can read' in flat
+        assert '"Keeping knowledge correct" covers `knowledge/`' in flat
+        assert 'With no `vibe_seller_set_task_result`' in flat
+
+    @pytest.mark.asyncio
+    async def test_scheduled_run_is_told_nobody_answers(
+        self, _patch_async_session, scheduled_task, task, store
+    ):
+        scheduled = await build_system_extra(
+            scheduled_task, None, header=TaskHeader.AUTO
+        )
+        one_off = await build_system_extra(
+            task, store, header=TaskHeader.AUTO, store_emails=TEST_EMAILS
+        )
+        assert 'nobody is watching' in self._flat(scheduled.system_extra)
+        assert 'nobody is watching' not in self._flat(one_off.system_extra)
+
+    @pytest.mark.asyncio
+    async def test_tidy_runs_are_told_not_to_ask(
+        self, _patch_async_session, catalog_task, catalog_l2_task, store
+    ):
+        for tidy_task, tidy_store in (
+            (catalog_task, store),
+            (catalog_l2_task, None),
+        ):
+            bundle = await build_system_extra(
+                tidy_task, tidy_store, header=TaskHeader.AUTO
+            )
+            assert (
+                'Nobody is watching this run, so a question would go'
+                in self._flat(bundle.system_extra)
+            )
+        assert "below as being about this store's folder" in self._flat(
+            CATALOG_TIDY_PROMPT_L3
+        )
+
+    def test_antidetect_routing_allows_for_a_login_page(self):
+        flat = self._flat(DUAL_BROWSER_PROMPT)
+        assert 'you never log in yourself' not in flat
+        assert 'follow the login-page rules' in flat
+
+    def test_mail_sweep_line_is_conditional_on_a_mailbox(self):
+        flat = self._flat(SCHEDULED_STORE_MAIL_PROMPT)
+        assert flat.startswith('- If this store has a connected mailbox')

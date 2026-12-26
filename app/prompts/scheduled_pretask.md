@@ -15,3 +15,14 @@ Advance a cursor only after the items before it are processed, and
 after each batch rather than only at the end. A `null` value means
 nothing was saved yet — unless `other_known_keys` lists a similar name,
 which means you have the key wrong.
+
+## Scheduled run — nobody is watching
+
+This run was started by a schedule, so nobody is there to answer: an
+`AskUserQuestion` comes back declined, and a turn that ends on a
+question simply completes the run. So decide as the user would want:
+take the option you would recommend, or when unsure the one that
+changes and spends nothing (leave a step out when no option is safe
+without them), and list each open question in your result with the
+choice you made and why, so they can correct it. Waiting on an outside
+party with a `wait-condition` works as usual.

@@ -170,8 +170,9 @@ def build_store_context(
     ctx = (
         f"You are working on store '{store.name}'.\n"
         f'Store profile: stores/{slug}/ — read STORE.md and '
-        f'notes.md (the rules the user set), then the catalog as '
-        f'Phase 1 describes. Files you produce (audit reports, '
+        f'notes.md (the rules the user set); the catalog (Phase 1) '
+        f'lists the knowledge files to read before opening a '
+        f'platform. Files you produce (audit reports, '
         f'plans, captures, scripts, downloads) go to your CWD; '
         f'stores/{slug}/ holds only knowledge, kept correct as the '
         f'system prompt describes.\n'
@@ -199,13 +200,19 @@ def build_store_context(
         f'opened is gone and you pay a new navigation every time.'
         f'\n'
         f'Before using any browser-use commands, load the '
-        f'browser-harness skill first (`/browser-harness`); '
+        f'browser-harness skill first with the Skill tool; '
         f'do not guess helper names or syntax — the skill '
         f'documents the heredoc API.\n'
-        f'Authenticated pages (seller center, '
-        f'email providers, admin panels) require JavaScript '
-        f'and login cookies. Do not use WebFetch or curl '
-        f'for these — use browser-use.\n'
+        f'Authenticated web pages (seller center, admin panels, '
+        f"a provider's webmail) require JavaScript and login "
+        f'cookies: do not use WebFetch or curl for these — use '
+        f'browser-use. A mailbox the email tools can read '
+        f'(`vibe_seller_email_info` says which) is read through them '
+        f"and its synced database, not the provider's web page. "
+        f'This BROWSER section is the '
+        f"default: where the store's notes or knowledge name another "
+        f'way to get the data (an API, an export, a local command, '
+        f'another tool), follow them.\n'
         f'{parallel_worker_prompt()}'
     )
     if is_antidetect(backend):
@@ -360,9 +367,10 @@ async def build_system_context(task: Task) -> str:
                 lines.append(
                     'Previous run completed at: '
                     f'{prev_completed}\n'
-                    'Use this timestamp to determine '
-                    'what is new or changed since the '
-                    'last successful run.'
+                    'Where the task looks for what is new or '
+                    'changed and no saved cursor covers it (see '
+                    'the cross-run state section), use this '
+                    'timestamp.'
                 )
             else:
                 lines.append(
@@ -387,10 +395,12 @@ async def build_system_context(task: Task) -> str:
 
     if not is_store_task:
         lines.append(
-            'Authenticated pages (seller center, email providers, admin '
-            'panels) need login cookies, so WebFetch and curl cannot read '
-            'them: use your "web" browser for public pages and delegate '
-            'seller-center work to store sub-tasks.'
+            'Authenticated web pages (seller center, admin panels, a '
+            "provider's webmail) need login cookies, so WebFetch and curl "
+            'cannot read them: use your "web" browser for public pages and '
+            'delegate seller-center work to store sub-tasks. A mailbox the '
+            'email tools can read (`vibe_seller_email_info` says which) is '
+            "read through them, not the provider's web page."
         )
 
     # Files the user uploaded to this task (create-time attachments or
@@ -412,10 +422,12 @@ _NO_STORE_WRITE_POLICY = [
     '- Do NOT write to `stores/<name>/…` — those directories '
     'are owned by individual stores and their L3 catalog. '
     'Writing a cross-store artifact there pollutes one '
-    "store's knowledge with data about the others.",
-    '- Your last assistant message is automatically persisted '
-    'as `task.result` and shown in the UI; use it for the '
-    'final summary / hand-off message.',
+    "store's knowledge with data about the others. So here "
+    '"Keeping knowledge correct" covers `knowledge/`, and a fact about '
+    "one store is recorded by that store's own task.",
+    '- With no `vibe_seller_set_task_result`, your last message is '
+    'the result shown in the UI; use it for the final summary / '
+    'hand-off message.',
 ]
 
 
@@ -435,7 +447,8 @@ async def build_all_stores_context(
             '"web" browser (Chrome, not tied to any store) for neutral '
             'public web work — web search, tracking/logistics/carrier '
             'pages, public research. Run `browser-use` via Bash (load '
-            'the /browser-harness skill first for exact CLI syntax).',
+            'the browser-harness skill first with the Skill tool for '
+            'exact CLI syntax).',
             '',
             'The web browser has NO store login/cookies and no per-store '
             'IP isolation. NEVER open a seller/merchant center or log '
@@ -454,7 +467,8 @@ async def build_all_stores_context(
         '"web" browser (Chrome, not tied to any store) for neutral '
         'public web work — web search, tracking/logistics/carrier '
         'pages, public research. Run `browser-use` via Bash (load the '
-        '/browser-harness skill first for exact CLI syntax).',
+        'browser-harness skill first with the Skill tool for exact CLI '
+        'syntax).',
         '',
         'The web browser has NO store login/cookies and no per-store IP '
         'isolation. NEVER open a seller/merchant center or log into any '
@@ -488,6 +502,13 @@ async def build_all_stores_context(
         'means the store has never run a task — it does NOT '
         'mean it has no countries. Do not skip a store just '
         'because its metadata is empty.',
+        '',
+        "You may read every store's knowledge (`stores/<slug>/`, where "
+        "`<slug>` is a store's folder name) to answer or to plan the "
+        "work. The user's rules in a store's `notes.md` apply to that "
+        "store's work: where they name another way to get data (an API, "
+        'an export, a local command, another tool), follow them, here '
+        "or in that store's sub-task.",
         '',
         'To run browser tasks, create sub-tasks for specific '
         'stores '
