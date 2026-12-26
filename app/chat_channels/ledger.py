@@ -185,9 +185,12 @@ async def watches_of(
         if is_group
         else ChatWatch.binding_id == binding_id
     )
+    # A scheduled check's own tasks are not the user's list.
     rows = (
         await db.scalars(
-            select(ChatWatch).where(mine).order_by(ChatWatch.created_at.desc())
+            select(ChatWatch)
+            .where(mine, ChatWatch.own.is_not(True))
+            .order_by(ChatWatch.created_at.desc())
         )
     ).all()
     if is_group:

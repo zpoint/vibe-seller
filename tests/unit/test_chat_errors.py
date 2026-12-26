@@ -103,6 +103,7 @@ def _bare_chat():
     session.task_id = '__chat_errors_utest__'
     session.profile_id = 'test-profile'
     session._pending = {}
+    session._cron_calls = {}
     session._on_result = None
     session._reply = asyncio.get_running_loop().create_future()
     session._result_text = ''

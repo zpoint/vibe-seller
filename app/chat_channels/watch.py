@@ -42,6 +42,8 @@ async def watch_task(
     chat_id: str,
     is_group: bool,
     task_id: str,
+    *,
+    own: bool = False,
 ) -> bool:
     """Subscribe one chat to one task (or start its report over).
 
@@ -49,7 +51,8 @@ async def watch_task(
     its members steer it; the latest of them owns it. Only one-off tasks:
     a schedule's runs are looked up when asked about. True when this
     started something: a task new to the chat, or one that had ended and
-    runs again.
+    runs again. *own*: a scheduled turn's task, whose end goes back to the
+    chat's session (``follow.read_back``) and not to the chat.
     """
     async with _subscribing:
         task = await db.get(Task, task_id)
@@ -72,11 +75,32 @@ async def watch_task(
             row = ChatWatch(chat_id=chat_id, is_group=is_group, task_id=task_id)
             db.add(row)
         row.binding_id = binding_id
+        row.own = own
         row.last_status = ''
         row.reported_at = None
         row.created_at = datetime.now(UTC).isoformat()
         await db.commit()
         return started
+
+
+async def on_chat_task(manager, conversation, task_id: str) -> None:
+    """The chat's session started or steered *task_id*: subscribe the
+    chat to it."""
+    async with manager.sessions() as db:
+        started = await watch_task(
+            db,
+            conversation.binding_id,
+            conversation.chat_id,
+            conversation.is_group,
+            task_id,
+        )
+    # The session's own doing: it knows this task is at work.
+    conversation.told[task_id] = 'running'
+    chat = (conversation.platform, conversation.chat_id)
+    if started and (timer := manager._timers.get(chat)):
+        timer.restart()
+    # A new watch needs its timer now, not at the next event.
+    manager._wake()
 
 
 @dataclass(frozen=True)

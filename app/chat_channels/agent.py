@@ -18,6 +18,7 @@ from app.ai.claude_backend_utils import system_prompt_file
 from app.ai.profiles import DEFAULT_PROFILE_ID
 from app.ai.workspace_assistant import WorkspaceAgentSession
 from app.chat_channels import words
+from app.chat_channels.jobs import CRON_TOOLS, Jobs
 from app.chat_channels.words import inert_text
 from app.config import BACKEND_PORT, VIBE_SELLER_DIR
 from app.errors import STREAM_ERROR_MAP, terminal_error_category
@@ -62,11 +63,27 @@ _GROUP_CHAT = (
     'This is a **group chat**: every member sees your replies, and results '
     'come back to this group.'
 )
+_NOTICE_ONLY = (
+    'This is a **wording turn**: your tools only read the tasks a server '
+    'notice is about, and you word that notice. You cannot start tasks or '
+    'schedule; the chat conversation itself has those tools.'
+)
+
+#: A scheduled turn with nothing for the user answers with this.
+SILENT = 'SILENT'
 
 OnTask = Callable[[str], Awaitable[None]]
+#: (error category, the CLI's error line).
+OnFailure = Callable[[str, str], Awaitable[None]]
 
 
 class ChatAgentSession(WorkspaceAgentSession):
+    #: The id and the text of a turn a scheduled job started, and the
+    #: CLI's error line when its model call failed.
+    _wake: str | None = None
+    _wake_text = ''
+    _wake_error = ''
+
     def __init__(
         self,
         *,
@@ -74,6 +91,10 @@ class ChatAgentSession(WorkspaceAgentSession):
         on_task: OnTask,
         read_only: bool = False,
         resume: str = '',
+        jobs: Jobs | None = None,
+        on_wake: Callable[[str], Awaitable[None]] | None = None,
+        on_own_task: OnTask | None = None,
+        on_wake_failed: OnFailure | None = None,
         **kwargs,
     ):
         super().__init__(**kwargs)
@@ -93,7 +114,20 @@ class ChatAgentSession(WorkspaceAgentSession):
         self._config_on_disk = False
         #: tool_use id -> task id ('' until ``create_task`` returns it).
         self._pending: dict[str, str] = {}
+        #: The same ids for calls a scheduled turn made on its own.
+        self._own: set[str] = set()
         self._reply: asyncio.Future | None = None
+        #: The session's scheduled jobs, shared with its chat.
+        self.jobs = Jobs() if jobs is None else jobs
+        self._on_wake = on_wake
+        self._on_own_task = on_own_task
+        self._on_wake_failed = on_wake_failed
+        #: The server is ending this session.
+        self._stopped_here = False
+        #: Started to run its jobs and has not said anything since.
+        self.resumed_only = False
+        #: tool_use id -> (scheduling tool, job prompt), until its result.
+        self._cron_calls: dict[str, tuple[str, str]] = {}
 
     # ── Launch ───────────────────────────────────────────
 
@@ -101,10 +135,12 @@ class ChatAgentSession(WorkspaceAgentSession):
         return VIBE_SELLER_DIR / 'chat'
 
     def _tool_flags(self) -> list[str]:
-        # No built-in tools at all; wait_task would hold the chat.
+        # The only built-in tools are the CLI's own scheduling ones;
+        # wait_task would hold the chat.
         allowed, limit = DISPATCH_TOOLS, []
+        builtin = ','.join(CRON_TOOLS)
         if self._read_only:
-            allowed = _NOTICE_TOOLS
+            allowed, builtin = _NOTICE_TOOLS, ''
             limit = ['--max-turns', str(_NOTICE_MAX_TURNS)]
         # Taken out of the model's reach, not just asked of it; a tool
         # added later is out until listed above.
@@ -114,7 +150,7 @@ class ChatAgentSession(WorkspaceAgentSession):
             if d['name'] not in allowed
         )
         resume = ['--resume', self._resume] if self._resume else []
-        return ['--tools', '', '--disallowedTools', names, *limit, *resume]
+        return ['--tools', builtin, '--disallowedTools', names, *limit, *resume]
 
     def _adjust_env(self, env: dict, settings: dict) -> None:
         # Second line behind ``inert_text``: no file is read, by any
@@ -172,7 +208,9 @@ class ChatAgentSession(WorkspaceAgentSession):
 
     async def stop(self):
         # End of input is how this CLI exits on its own; the signals are
-        # for one that does not.
+        # for one that does not. A run ended by the model-error stop
+        # (``_fatal_error``) is still a failure to tell.
+        self._stopped_here = True
         if self._proc and self._proc.returncode is None:
             await self._close_stdin('chat_stop', emit=False)
             try:
@@ -200,6 +238,32 @@ class ChatAgentSession(WorkspaceAgentSession):
         self._command = True
         await self.ask('/compact')
         return self._compacted
+
+    async def listen(self) -> None:
+        """Resume with no message: only the session's jobs speak."""
+        self.resumed_only = True
+        await asyncio.to_thread(self._cwd().mkdir, 0o700, True, True)
+        await self.start()
+
+    def _awaited(self) -> bool:
+        """Whether a user's turn is waiting for this session."""
+        return bool(self._reply and not self._reply.done())
+
+    async def _say(self) -> None:
+        """Hand what a scheduled turn said to the chat, once; a turn
+        the model service failed hands over the failure instead."""
+        text, self._wake_text = self._wake_text, ''
+        error, self._wake_error = self._wake_error, ''
+        if error:
+            category = terminal_error_category(
+                self._error_category,
+                error,
+                fatal_error=bool(self._fatal_error),
+            )
+            if self._on_wake_failed:
+                await self._on_wake_failed(category or 'unknown', error)
+        elif text and self._on_wake:
+            await self._on_wake(text)
 
     async def ask(self, text: str) -> str:
         """Run one turn and return the agent's reply."""
@@ -238,12 +302,34 @@ class ChatAgentSession(WorkspaceAgentSession):
             self._reply.set_result(text)
 
     async def _turn_done(self):
-        self._finish(self._result_text or '')
+        if self._awaited():
+            # A user's message that arrived during a scheduled turn is
+            # answered in it: this is their answer.
+            self._wake_text = ''
+            self._finish(self._result_text or '')
+        elif self._wake:
+            # Every text block the turn wrote was kept as it came; the
+            # result repeats the last one when the CLI sends it.
+            self._wake_text = self._wake_text or self._result_text or ''
+            if self.error_category:
+                self._wake_error = self._wake_error or (
+                    self._last_result_event or self.error_category
+                )
+            await self._say()
         self._result_text = None
 
     async def _emit_process_done(self, **extra):
         await self._discard_config()
         self.turn_in_flight = False
+        # A scheduled turn the process did not live to finish.
+        if (
+            self._wake
+            and not self._awaited()
+            and (self._fatal_error or not self._stopped_here)
+        ):
+            self._wake = None
+            self._wake_error = self._fatal_error or 'the session ended'
+            await self._say()
         self._finish('')
 
     async def _emit_message(self, role: str, content: str):
@@ -260,14 +346,68 @@ class ChatAgentSession(WorkspaceAgentSession):
             self.cli_session_id = event.get('session_id') or ''
         if event.get('subtype') == 'compact_boundary':
             self._compacted = True
+        self.resumed_only = False
+        if event.get('type') == 'command_lifecycle':
+            await self._note_wake(event)
+            return
+        if self._wake and event.get('type') == 'assistant':
+            for block in event.get('message', {}).get('content', []):
+                if block.get('type') == 'text':
+                    # The CLI words a failed model call as a reply.
+                    if event.get('error'):
+                        self._wake_error = block['text']
+                    elif block['text'].strip() != SILENT:
+                        # Every text block of the turn, not only the last:
+                        # text written before a tool call is said too.
+                        self._wake_text = '\n\n'.join(
+                            filter(None, (self._wake_text, block['text']))
+                        )
+                        self._wake_error = ''
         self._note_error(event)
         await self._note_tasks(event)
+        await self._note_jobs(event)
         if event.get('type') == 'result' and event.get('is_error'):
             # An error result is not a reply: the server words the failure
             # (``app.chat_channels.errors``) from its category.
             await self._finish_error(event.get('result') or '')
             return
         await super()._handle_event(event)
+
+    async def _note_wake(self, event: dict) -> None:
+        """The CLI brackets a turn a scheduled job started."""
+        if event.get('wakeup_source') and event.get('state') == 'started':
+            if not self._awaited():
+                self._clear_errors()
+            self._wake = event.get('command_uuid')
+            self._wake_text = self._wake_error = ''
+        elif (
+            # ``cancelled`` is how a turn the model call failed ends.
+            event.get('state') in ('completed', 'cancelled')
+            and event.get('command_uuid') == self._wake
+        ):
+            # A user message queued behind it swallows its ``result``.
+            await self._say()
+            self._wake = None
+
+    async def _note_jobs(self, event: dict) -> None:
+        content = event.get('message', {}).get('content')
+        if not isinstance(content, list):
+            return
+        for block in content:
+            if block.get('type') == 'tool_use':
+                if block.get('name') in CRON_TOOLS:
+                    self._cron_calls[block.get('id')] = (
+                        block['name'],
+                        (block.get('input') or {}).get('prompt', ''),
+                    )
+                continue
+            tool, prompt = self._cron_calls.pop(
+                block.get('tool_use_id'), (None, '')
+            )
+            result = event.get('tool_use_result')
+            if tool and isinstance(result, dict):
+                if self.jobs.apply(tool, result, prompt) and self.jobs.save:
+                    await self.jobs.save()
 
     def _note_error(self, event: dict) -> None:
         """Read the same structured error signals the task session reads,
@@ -306,6 +446,10 @@ class ChatAgentSession(WorkspaceAgentSession):
         content = event.get('message', {}).get('content')
         if not isinstance(content, list):
             return
+        # What a scheduled turn starts or steers is reported back to the
+        # session, not to the chat: each run of a job would otherwise
+        # send the chat a report.
+        own = bool(self._wake) and not self._awaited()
         for block in content:
             if block.get('type') == 'tool_use':
                 raw = str(block.get('name') or '')
@@ -331,18 +475,29 @@ class ChatAgentSession(WorkspaceAgentSession):
                     self._pending[block.get('id')] = ''
                 elif task_id and name in _STEERING:
                     self._pending[block.get('id')] = task_id
+                else:
+                    continue
+                if own:
+                    self._own.add(block.get('id'))
             elif (
                 block.get('type') == 'tool_result'
                 and block.get('tool_use_id') in self._pending
             ):
                 # Subscribe once the call has run: the task's status now
                 # reflects it.
-                task_id = self._pending.pop(block.get('tool_use_id'))
+                call = block.get('tool_use_id')
+                task_id = self._pending.pop(call)
                 if block.get('is_error'):
                     continue
                 task_id = task_id or _created_task_id(block.get('content'))
-                if task_id:
+                if not task_id:
+                    continue
+                if call not in self._own:
                     await self._on_task(task_id)
+                    continue
+                self._own.discard(call)
+                if self._on_own_task:
+                    await self._on_own_task(task_id)
 
 
 def _created_task_id(content) -> str | None:
@@ -367,18 +522,26 @@ def new_session(
     is_group: bool,
     read_only: bool = False,
     resume: str = '',
+    jobs: Jobs | None = None,
+    on_wake: Callable[[str], Awaitable[None]] | None = None,
+    on_own_task: OnTask | None = None,
+    on_wake_failed: OnFailure | None = None,
 ) -> ChatAgentSession:
+    where = _GROUP_CHAT if is_group else _PRIVATE_CHAT
+    if read_only:
+        where = f'{where}\n{_NOTICE_ONLY}'
     return ChatAgentSession(
         read_only=read_only,
         resume=resume,
+        jobs=jobs,
+        on_wake=on_wake,
+        on_own_task=on_own_task,
+        on_wake_failed=on_wake_failed,
         token=token,
         on_task=on_task,
         session_key=key,
         prompt='',
-        system_prompt_extra=(
-            f'{CHAT_CHANNEL_PROMPT}\n'
-            f'{_GROUP_CHAT if is_group else _PRIVATE_CHAT}'
-        ),
+        system_prompt_extra=f'{CHAT_CHANNEL_PROMPT}\n{where}',
         profile_id=profile_id or DEFAULT_PROFILE_ID,
         message_history=history,
     )

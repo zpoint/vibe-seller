@@ -135,6 +135,31 @@ def test_the_session_knows_where_its_replies_land(is_group, said, unsaid):
     assert said in where and unsaid not in where
 
 
+def test_a_wording_turn_only_words_the_notice():
+    """A notice session has read tools only; it is told so, rather than
+    reading the chat's scheduling tools into its own reach."""
+    wording = new_session(
+        'k-notice',
+        token='vst_test',
+        profile_id='',
+        history=[],
+        on_task=None,
+        is_group=False,
+        read_only=True,
+    )
+    assert 'wording turn' in wording.system_prompt_extra
+    assert 'private chat' in wording.system_prompt_extra
+    chat = new_session(
+        'k',
+        token='vst_test',
+        profile_id='',
+        history=[],
+        on_task=None,
+        is_group=False,
+    )
+    assert 'wording turn' not in chat.system_prompt_extra
+
+
 def test_weekdays_are_counted_from_the_date_line_with_dates():
     """A reply named the wrong weekday; the chat's per-turn date line
     gives the weekday, and any weekday must come with its date."""

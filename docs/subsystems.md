@@ -716,7 +716,9 @@ silently when the binding's user is deactivated.
 
 A message from a bound account runs one agent turn (`agent.py`,
 `ChatAgentSession`): a Claude Code session with the chat's system
-prompt, no shell or file tools, and an MCP config pointing at the
+prompt, no shell or file tools (only the CLI's own scheduling tools are
+allowed — see [Follow-ups](#follow-ups-with-the-clis-own-cron-followpy-jobspy)),
+and an MCP config pointing at the
 server's `/api/mcp` with the binding's `chat_bot`-kind token and the
 `x-vibe-chat` header naming the conversation. A turn that creates a
 task, or steers one (`send_message`, `answer_question`,
@@ -752,6 +754,53 @@ session knows what the old one did. A notice turn gets the same list
 as reference only. `prune` drops a watch that ended and was reported
 more than 7 days ago.
 
+### Follow-ups with the CLI's own cron (`follow.py`, `jobs.py`)
+
+The chat session may use the CLI's built-in scheduling tools
+(`jobs.CRON_TOOLS`: `CronCreate`, `CronDelete`, `CronList`) so a person
+can ask it to follow something up regularly; notice wording turns keep
+no built-in tools (`_notice_only`). The jobs live inside the CLI
+process and its stored `session_id` (`--resume` restores them); the
+server tracks them from the tools' structured results
+(`jobs.Jobs.apply`: `CronCreate` / `CronDelete` / `CronList`) and
+persists them in `ChatSession.jobs` — JSON `{job id: {until, prompt}}`
+plus `told`, the failure category → when it was last told — on every
+change (`follow.save_jobs`).
+
+- **Waking turns.** The CLI brackets a turn a job started with a
+  `command_lifecycle` event (`wakeup_source`, `started` / `completed`
+  / `cancelled`). Every text block of such a turn is forwarded to the
+  chat as a new message (`follow.post`, retried like other sends); a
+  final reply of exactly `SILENT` posts nothing. A model error is
+  handed to `follow.failed` instead: the product's error sentence for
+  its category (`app/errors.py`), told at most once per category per
+  `TELL_AGAIN_SECONDS = 6` h (persisted in `jobs.told`), the job kept.
+- **Own tasks read back.** A task a scheduled turn creates or steers is
+  watched with `ChatWatch.own = True`: no chat report, progress update
+  or task-list entry. When such a task ends, `follow.read_back` gives
+  the chat's session its end as a notice turn (under the chat's turn
+  lock; `SILENT` posts nothing) and posts its reply, sending the result
+  files; the own watch is then deleted. Questions and plans still take
+  the normal report path. Tasks started inside a read-back turn are not
+  followed.
+- **Keepalive.** A chat with jobs keeps its process: `resume.due` does
+  not compact it (the CLI compacts itself), `slots.evict_idle` skips it
+  and `slots.make_room` stops job-less chats first; `slots.evict_idle`
+  prunes expired jobs (`jobs.prune`). `follow.rearm` (at boot and on
+  the upkeep pass) resumes every chat whose stored row has jobs with
+  `--resume` and no first message.
+- **Stopping.** `follow.sweep` (the upkeep pass) closes a deactivated
+  account's session (its jobs stay stored and return when the account
+  is reactivated), forgets an unlinked or revoked binding, and on an AI
+  profile or model change (`resume.launch_key`) closes the session and
+  drops its jobs. Saving bot credentials calls `manager.retire_jobs`:
+  `follow.adopt` loads every chat of that platform whose stored row has
+  jobs, then `follow.retire` closes each and drops its jobs.
+  `Conversation.drop_jobs` (also used by the next turn under another
+  model) posts `texts.JOBS_STOPPED` with the job prompts
+  (`texts.JOBS_SETTINGS` / `LOST`) and leaves the full prompts in
+  `ChatSession.unsent` for the next turn.
+
 ### Progress timers (`progress.py`)
 
 One timer per chat covers every task it watches, sub-tasks included.
@@ -767,7 +816,9 @@ fixed line goes out and no model is called. `VIBE_CHAT_PROGRESS_S` /
 
 ### Session resume and compaction (`resume.py`, `conversation.py`)
 
-A chat's agent process is stopped when idle; its CLI `session_id` is
+A chat's agent process is stopped when idle unless it has scheduled
+jobs (see [Follow-ups](#follow-ups-with-the-clis-own-cron-followpy-jobspy));
+its CLI `session_id` is
 stored per `(binding_id, chat_id)` in `chat_sessions` with `launch_key`
 — the profile and model it was started under — so the next message
 resumes the conversation (`claude --resume`), also after a server
@@ -779,11 +830,13 @@ the chat that no agent turn was told yet are kept in
 `ChatSession.unsent` (the last `_NOTES = 10`) and handed to the next
 user turn (`_hand_over`); a notice wording turn only reads them.
 
-A chat left alone for `COMPACT_AFTER = 1` h whose latest main-agent
-call's context is above `COMPACT_MIN_CONTEXT = 400 000` tokens is
-compacted once (`/compact` on the stored session, never during a turn;
-`Compactor` checks every `CHECK_SECONDS = 60` s). Smaller context
-windows rely on the CLI's own auto-compact.
+A chat without scheduled jobs, left alone for `COMPACT_AFTER = 1` h
+whose latest main-agent call's context is above
+`COMPACT_MIN_CONTEXT = 400 000` tokens, is compacted once (`/compact`
+on the stored session, never during a turn; `Compactor` checks every
+`CHECK_SECONDS = 60` s and skips a chat with jobs — its process stays
+up and compacts itself). Smaller context windows rely on the CLI's own
+auto-compact.
 
 ### Restart cut-off (`inflight.py`)
 
@@ -803,8 +856,10 @@ concurrency: a chat turn takes no task slot, and a running task takes
 none of these. `MAX_CHATS = 10` turns run at once (a fixed cap, not a
 setting); a chat already busy queues behind itself. When a new chat
 needs an agent session and `MAX_CHATS` sessions are already open, the
-longest-idle unused ones are stopped to make room (`make_room`), and a
-session idle for `IDLE_SECONDS = 900` s is stopped (`evict_idle`).
+longest-idle unused ones are stopped to make room (`make_room`, a chat
+with scheduled jobs last), and a session idle for `IDLE_SECONDS = 900` s
+is stopped (`evict_idle`) unless it has scheduled jobs — its jobs only
+run while the process does (see [Follow-ups](#follow-ups-with-the-clis-own-cron-followpy-jobspy)).
 Server pushes (reports, progress) are not counted.
 
 ### Restart gate (`app/update_idle.py`)

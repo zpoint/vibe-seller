@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.context_window import main_model
 from app.ai.profiles import DEFAULT_PROFILE_ID, ProfileManager
+from app.chat_channels import texts
 from app.chat_channels.agent import new_session
 from app.chat_channels.conversation import Conversation, Turn, moment
 from app.chat_channels.stopping import stopping
@@ -92,6 +93,7 @@ async def _remember(
     row.history = json.dumps(conversation.history, ensure_ascii=False)
     row.used_at = datetime.now(UTC).isoformat()
     row.compacted_at = None
+    row.jobs = conversation.jobs.dumps()
     await db.commit()
 
 
@@ -111,6 +113,8 @@ async def due(db: AsyncSession) -> list[tuple[ChatSession, ChatBinding]]:
         .join(ChatBinding, ChatBinding.id == ChatSession.binding_id)
         .where(
             ChatSession.compacted_at.is_(None),
+            # A chat with jobs keeps its process, which compacts itself.
+            ChatSession.jobs.is_(None),
             ChatSession.context_tokens > COMPACT_MIN_CONTEXT,
             ChatSession.used_at < quiet,
         )
@@ -133,9 +137,28 @@ async def ask(
     key = await launch_key(profile_id)
     async with sessions() as db:
         previous = await stored_id(db, conversation, key)
+        if not conversation.session:
+            row = await db.get(
+                ChatSession, (conversation.binding_id, conversation.chat_id)
+            )
+            if row and row.jobs:
+                conversation.jobs.load(row.jobs)
+    # A session is only good with the profile and model it started
+    # under, and its jobs are its own. Before the hand-over: this turn
+    # is told what was dropped.
+    if conversation.session:
+        changed = conversation.jobs and conversation.launch != key
+    else:
+        changed = not previous
+    if changed:
+        await conversation.close()
+        await conversation.drop_jobs(texts.JOBS_SETTINGS)
+    async with sessions() as db:
         await _hand_over(db, conversation)
-    if conversation.session is None and not previous:
-        conversation.told.clear()  # a new session knows no task
+    if conversation.session is None:
+        if not previous:
+            conversation.told.clear()  # a new session knows no task
+        conversation.launch = key
     answer = await conversation.ask(
         text,
         profile_id=profile_id,

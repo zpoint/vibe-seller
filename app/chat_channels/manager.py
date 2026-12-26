@@ -18,6 +18,7 @@ from app.chat_channels import (
     context as chat_context,
     delivery,
     errors,
+    follow,
     inflight,
     language,
     ledger,
@@ -47,9 +48,9 @@ from app.chat_channels.watch import (
     family,
     is_end,
     load_tasks,
+    on_chat_task,
     result_files,
     titled,
-    watch_task,
 )
 from app.chat_channels.wording import Wording
 from app.database import async_session
@@ -245,6 +246,10 @@ class ChatManager:
         """Messages being answered and reports being delivered."""
         return len(self._jobs | self._turns)
 
+    def sessions(self):
+        """A database session, for what runs beside this module."""
+        return async_session()
+
     def _spawn(self, coroutine) -> None:
         job = asyncio.create_task(coroutine)
         self._jobs.add(job)
@@ -422,6 +427,7 @@ class ChatManager:
             )
             self._conversations[key] = conversation
             chat_context.track(conversation)
+            follow.attach(self, conversation)
         return self._conversations[key]
 
     async def _turn(
@@ -461,30 +467,13 @@ class ChatManager:
         async with async_session() as db:
             user = await db.get(User, conversation.user_id)
 
-        async def on_task(task_id: str) -> None:
-            async with async_session() as db:
-                started = await watch_task(
-                    db,
-                    conversation.binding_id,
-                    conversation.chat_id,
-                    conversation.is_group,
-                    task_id,
-                )
-            # The session's own doing: it knows this task is at work.
-            conversation.told[task_id] = 'running'
-            chat = (conversation.platform, conversation.chat_id)
-            if started and (timer := self._timers.get(chat)):
-                timer.restart()
-            # A new watch needs its timer now, not at the next event.
-            self._wake()
-
         profile_id = (user and user.default_profile_id) or DEFAULT_PROFILE_ID
         turn = await resume.ask(
             async_session,
             conversation,
             text,
             profile_id=profile_id,
-            on_task=on_task,
+            on_task=partial(on_chat_task, self, conversation),
             task_list=ledger.for_turn(async_session, conversation),
             language=reads,
         )
@@ -505,8 +494,10 @@ class ChatManager:
             while not stopping():
                 await self._next_wake(events)
                 try:
+                    await follow.sweep(self)
                     await evict_idle(self._conversations.values())
                     await self.check_watches()
+                    await follow.rearm(self)
                     if self._compactor.due_now():
                         self._spawn(self._compactor.run(self._conversation))
                 except Exception:
@@ -556,7 +547,7 @@ class ChatManager:
                     user = await db.get(User, binding.user_id)
                     if user and not user.is_active:
                         continue
-                if found.active and binding:
+                if found.active and binding and not watch.own:
                     chat = (binding.platform, watch.chat_id)
                     running.setdefault(chat, {})[watch.task_id] = watch
                 if watch.id in self._reporting:
@@ -717,6 +708,9 @@ class ChatManager:
         reads = await language.of(
             async_session, adapter, watch.chat_id, binding.external_id
         )
+        if watch.own and is_end(key):
+            await follow.read_back(self, conversation, watch, found, reads)
+            return
         entry = (watch_id, created, key)
         draft = self._drafts.setdefault(entry, inflight.draft_of(watch, key))
         try:

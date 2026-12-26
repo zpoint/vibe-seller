@@ -103,6 +103,16 @@ but **their runs are not pushed to you**: ask when you want to see them.
 
 </details>
 
+<details markdown="1"><summary><b>Can it check something for me regularly?</b></summary>
+
+Ask in the chat, e.g. "check this case every 10 minutes and tell me when they
+reply". The bot sets up its own check in this conversation and only writes when
+there is news; say "stop following" to end it. The check belongs to the chat's
+AI profile: changing the profile or model, or saving the bot's credentials
+again, stops it and tells you. It expires after 30 days.
+
+</details>
+
 ## Answering questions and approving plans
 
 When a task needs an answer the bot sends the question to the chat. Press a

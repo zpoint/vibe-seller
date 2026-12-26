@@ -13,6 +13,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import get_current_user, require_admin
+from app.chat_channels import follow
 from app.chat_channels.bindings import CODE_TTL_SECONDS
 from app.chat_channels.manager import chat_manager
 from app.chat_channels.registry import ADAPTERS
@@ -120,12 +121,14 @@ async def save_channel(
         await _unlink_all(db, platform)
     row.credentials_enc = encrypt_password(json.dumps(values))
     # New credentials: no chat resumes what the old ones started.
+    await follow.adopt(chat_manager, db, platform)
     linked = select(ChatBinding.id).where(ChatBinding.platform == platform)
     await db.execute(
         delete(ChatSession).where(ChatSession.binding_id.in_(linked))
     )
     await db.commit()
     await chat_manager.restart(platform)
+    await follow.retire(chat_manager, platform)
     return {'ok': True}
 
 

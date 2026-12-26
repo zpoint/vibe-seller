@@ -1,6 +1,7 @@
 """One chat with one bound user: its agent session and its files."""
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 import hashlib
@@ -9,8 +10,9 @@ import mimetypes
 import time
 
 from app import attachment_uploads
-from app.chat_channels import words
+from app.chat_channels import texts, words
 from app.chat_channels.agent import ChatAgentSession, new_session
+from app.chat_channels.jobs import Jobs
 from app.chat_channels.language import writes_in
 from app.uploads import ATTACHMENT_MAX_UPLOAD_BYTES
 from app.utils.moment import moment
@@ -168,6 +170,18 @@ class Conversation:
     #: Task id -> the state the agent's session knows it in
     #: (``ledger.render``).
     told: dict[str, str] = field(default_factory=dict)
+    #: The session's scheduled jobs; while any, its process is kept.
+    jobs: Jobs = field(default_factory=Jobs)
+    #: Sends what a scheduled turn says into the chat.
+    on_wake: Callable[[str], Awaitable[None]] | None = None
+    #: Called with a task a scheduled turn started or steered.
+    on_own_task: Callable[[str], Awaitable[None]] | None = None
+    #: Tells the chat of a scheduled turn that failed.
+    on_wake_failed: Callable[[str, str], Awaitable[None]] | None = None
+    #: Tells the chat its jobs are gone: (jobs, the reason's ``texts.Line``).
+    on_jobs_dropped: Callable[..., Awaitable[None]] | None = None
+    #: The ``resume.launch_key`` the live session was started under.
+    launch: str = ''
     history: list[dict] = field(default_factory=list)
     #: Main-agent context size of the last turn's latest call (tokens).
     last_context_tokens: int | None = None
@@ -198,6 +212,19 @@ class Conversation:
         session, self.session = self.session, None
         if session:
             await session.stop()
+
+    async def drop_jobs(self, reason) -> None:
+        """The session that held the jobs will not be resumed: end them,
+        and tell the chat."""
+        jobs = dict(self.jobs)
+        if not jobs:
+            return
+        self.jobs.clear()
+        self.jobs.told.clear()
+        if self.jobs.save:
+            await self.jobs.save()
+        if self.on_jobs_dropped:
+            await self.on_jobs_dropped(jobs, reason)
 
     async def ask(
         self,
@@ -231,6 +258,7 @@ class Conversation:
             # gone): start over, with the recent messages inline.
             logger.warning('chat session %s not resumed', self.key)
             await self.close()
+            await self.drop_jobs(texts.JOBS_LOST)
             answer, outcome, category, detail = await self._run(
                 prompt, text, profile_id, on_task, ''
             )
@@ -270,6 +298,10 @@ class Conversation:
                 on_task=on_task,
                 is_group=self.is_group,
                 resume=resume,
+                jobs=self.jobs,
+                on_wake=self.on_wake,
+                on_own_task=self.on_own_task,
+                on_wake_failed=self.on_wake_failed,
             )
             # A new session reports its own size; an older turn's is moot.
             self.last_context_tokens = None

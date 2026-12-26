@@ -23,7 +23,8 @@ def _reachable(read_only: bool) -> dict[str, dict]:
         prompt='',
     )
     flags = session._tool_flags()
-    assert flags[:2] == ['--tools', ''], 'no built-in tools'
+    builtin = '' if read_only else 'CronCreate,CronDelete,CronList'
+    assert flags[:2] == ['--tools', builtin], 'scheduling tools at most'
     denied = set(flags[flags.index('--disallowedTools') + 1].split(','))
     return {
         d['name']: d

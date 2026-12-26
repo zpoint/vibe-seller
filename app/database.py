@@ -93,7 +93,9 @@ def _ensure_added_columns(conn) -> None:
         ('chat_sessions', 'context_tokens', 'INTEGER'),
         ('chat_watches', 'reported_at', 'TEXT'),
         ('chat_watches', 'files_sent', 'TEXT'),
+        ('chat_watches', 'own', 'INTEGER'),
         ('chat_sessions', 'pending', 'TEXT'),
+        ('chat_sessions', 'jobs', 'TEXT'),
         ('schedules', 'finalize_description', 'TEXT'),
         # Backfilled below — see _backfill_finalize_enabled_at.
         ('schedules', 'finalize_enabled_at', 'TEXT'),

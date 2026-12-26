@@ -197,3 +197,34 @@ def numbered(labels) -> list[str]:
     "1) x" are markdown lists, whose numbers some clients drop, leaving
     buttons 1/2/3 matching nothing."""
     return [f'{number}）{label}' for number, label in enumerate(labels, 1)]
+
+
+#: A scheduled turn the model service failed; ``reason`` is the sentence
+#: for its category.
+JOB_FAILED = Line(
+    zh=(
+        '定时跟进这次没跑成：{reason}\n'
+        '跟进还在，到点会再试；同样的问题 6 小时内不重复提醒。'
+    ),
+    en=(
+        'A scheduled follow-up did not run: {reason}\n'
+        'It stays scheduled and tries again; I will not repeat this same '
+        'problem for 6 hours.'
+    ),
+)
+#: Why scheduled follow-ups ended.
+JOBS_SETTINGS = Line(
+    zh='AI 或机器人设置改过了',
+    en='the AI or bot settings changed',
+)
+JOBS_LOST = Line(
+    zh='之前的对话没能恢复',
+    en='the earlier conversation could not be restored',
+)
+JOBS_STOPPED = Line(
+    zh='{reason}，这个聊天里的定时跟进已停止：\n{jobs}\n要继续的话，回复“继续跟进”。',
+    en=(
+        'Scheduled follow-ups in this chat have stopped because {reason}:'
+        '\n{jobs}\nReply "keep following" to set them up again.'
+    ),
+)

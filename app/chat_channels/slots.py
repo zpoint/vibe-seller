@@ -41,8 +41,10 @@ async def make_room(conversations, current: Conversation) -> None:
     if current.session:
         return
     live = [c for c in conversations if c.session]
+    # A chat with scheduled jobs is stopped last: it is started again.
     idle = sorted(
-        (c for c in live if not c.lock.locked()), key=lambda c: c.last_used
+        (c for c in live if not c.lock.locked()),
+        key=lambda c: (bool(c.jobs), c.last_used),
     )
     for conversation in idle[: max(len(live) - MAX_CHATS + 1, 0)]:
         await conversation.close()
@@ -51,9 +53,13 @@ async def make_room(conversations, current: Conversation) -> None:
 async def evict_idle(conversations) -> None:
     cutoff = time.monotonic() - IDLE_SECONDS
     for conversation in list(conversations):
+        if conversation.jobs.prune() and conversation.jobs.save:
+            await conversation.jobs.save()
         if (
             conversation.session
             and not conversation.lock.locked()
             and conversation.last_used < cutoff
+            # Its jobs only run while the process does.
+            and not conversation.jobs
         ):
             await conversation.close()

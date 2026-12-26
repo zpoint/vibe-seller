@@ -456,7 +456,9 @@ class WorkspaceAgentSession(AgentSession):
         # and the caller collected an old turn's reply as the answer to
         # the new one. Same shape as a task's restart (AgentSession).
         prompt = await asyncio.to_thread(self._prompt_with_history)
-        delivered = await self._send_stdin({
+        # No prompt: a resumed session started to run its scheduled
+        # jobs, with nothing to say to it.
+        delivered = bool(prompt) and await self._send_stdin({
             'type': 'user',
             'message': {'role': 'user', 'content': prompt},
         })

@@ -66,6 +66,9 @@ class ChatWatch(Base):
     # JSON: the result files of a report that are already in the chat
     # (``chat_channels.inflight``).
     files_sent: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Started or steered by a scheduled turn of the chat's session: the
+    # session reads it when it ends (``chat_channels.follow``).
+    own: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
 
 class ChatSession(Base):
@@ -94,6 +97,9 @@ class ChatSession(Base):
     # call, from the stream usage (``app.ai.usage_meter``); idle
     # compaction only runs above ``resume.COMPACT_MIN_CONTEXT``.
     context_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # JSON of the session's scheduled jobs and the failures already told
+    # (``chat_channels.jobs``).
+    jobs: Mapped[str | None] = mapped_column(Text, nullable=True)
     # JSON list of [run, message id] being answered; what an earlier run
     # left here was cut off by a restart.
     pending: Mapped[str | None] = mapped_column(Text, nullable=True)
