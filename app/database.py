@@ -37,7 +37,13 @@ from app.wait_reason_migration import code_legacy_wait_reasons
 
 logger = logging.getLogger(__name__)
 
-engine = create_async_engine(DATABASE_URL, echo=False)
+# No cap on open connections (``max_overflow=-1``; five stay pooled). A
+# request's session keeps its connection from the sign-in lookup until
+# the response is sent, so under a cap, requests that were slow for any
+# reason (a remote service, a client being started) took every
+# connection and all the others waited behind them. A SQLite connection
+# is a file handle: there is nothing to ration.
+engine = create_async_engine(DATABASE_URL, echo=False, max_overflow=-1)
 async_session = async_sessionmaker(
     engine, class_=AsyncSession, expire_on_commit=False
 )

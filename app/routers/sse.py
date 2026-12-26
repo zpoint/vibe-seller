@@ -24,9 +24,8 @@ async def sse_events(
     one the auth lookup above just used, and a request's session is
     closed only after its response is fully sent — which for this
     response is when the client goes away. Held that long, each open
-    tab took one of the engine's pooled connections for as long as it
-    stayed open, and once open streams filled the pool every request
-    that needs the database waited for one to close.
+    tab would keep one database connection open for as long as it
+    stayed open.
     """
     await db.close()
     queue = event_bus.subscribe()

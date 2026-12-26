@@ -79,9 +79,8 @@ async def db_default_admin(db) -> None:
 async def test_an_open_stream_holds_no_database_connection(
     tmp_path, monkeypatch
 ):
-    """Every open page keeps one stream open for as long as it is open;
-    the pool is a fixed size, so a stream that keeps its connection
-    lets open tabs starve every other request of the database."""
+    """Every open page keeps one stream open for as long as it is open,
+    and a stream never reads the database: it keeps no connection."""
     # A file database with the server's own kind of pool — the shared
     # in-memory test engine would hand every session the same
     # connection and could not show one being held.
