@@ -126,8 +126,12 @@ def chromium(browser_type, tmp_path_factory):
         deadline = time.time() + 30
         while True:
             try:
+                # Direct: a shell's proxy answers 502, not a refused
+                # connection, while Chromium is still starting.
                 info = httpx.get(
-                    f'http://127.0.0.1:{port}/json/version', timeout=2
+                    f'http://127.0.0.1:{port}/json/version',
+                    timeout=2,
+                    trust_env=False,
                 )
                 yield info.json()['webSocketDebuggerUrl']
                 break
