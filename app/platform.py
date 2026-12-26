@@ -185,7 +185,7 @@ async def find_processes_by_pattern(
 def find_pid_listening_on_port(port: int) -> int | None:
     """Return the PID LISTENING on *port*, or ``None``.
 
-    Pid-file-independent — mirrors ``stop.sh``'s ``lsof -ti:PORT`` so
+    Pid-file-independent — mirrors ``stop.sh``'s ``lsof -iTCP:PORT`` so
     the CLI can terminate a server whose pid file was lost, or one
     started outside the CLI (the case the Windows tray 'restart' relied
     on). ``psutil.net_connections`` returns owning PIDs for the current

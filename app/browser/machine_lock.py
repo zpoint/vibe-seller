@@ -55,7 +55,8 @@ class MachineLock:
         self.path = (directory or Path.home()) / f'.vibe-seller-{name}.lock'
         self._fd: int | None = None
 
-    def _try(self) -> bool:
+    def try_acquire(self) -> bool:
+        """Take the lock if it is free; never waits."""
         fd = os.open(str(self.path), os.O_RDWR | os.O_CREAT, 0o644)
         try:
             _lock_byte0(fd)
@@ -90,7 +91,7 @@ class MachineLock:
         started = time.monotonic()
         waited = False
         while True:
-            if await asyncio.to_thread(self._try):
+            if await asyncio.to_thread(self.try_acquire):
                 return waited
             waited = True
             elapsed = time.monotonic() - started

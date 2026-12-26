@@ -32,6 +32,7 @@ import importlib
 import os
 from pathlib import Path
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -607,6 +608,25 @@ def test_a_picked_port_is_one_the_kernel_never_hands_out():
     # 32768 is where the lowest default ephemeral range starts.
     assert all(1024 < port < 32768 for port in ports), ports
     assert len(set(ports)) == len(ports), ports
+
+
+@pytest.mark.skipif(not shutil.which('lsof'), reason='needs lsof')
+def test_claiming_a_port_opens_no_socket_on_it():
+    """``lsof`` lists sockets of every protocol under a port number.
+
+    Observed: a claim held as a UDP socket made ``start.sh`` refuse the
+    picked port ("already in use"), and put the test process among what
+    ``stop.sh <port>`` signals.
+    """
+    port = pick_free_port()
+    holders = subprocess.run(
+        ['lsof', '-nP', '-t', f'-i:{port}'],
+        capture_output=True,
+        text=True,
+        check=False,
+        encoding='utf-8',
+    ).stdout.split()
+    assert not holders, f'port {port} is held by pid(s) {holders}'
 
 
 def test_a_picked_port_is_refused_to_every_other_picker():

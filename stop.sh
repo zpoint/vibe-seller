@@ -12,10 +12,11 @@
 #                                 # other instances' agents
 #        ./stop.sh --all        # stops all uvicorn app.main:app processes from this project
 #
-# The default path is broad ON PURPOSE: `lsof -ti:PORT` stops everyone
-# attached to the port and `reap_agents` clears leftover task
+# The default path is broad ON PURPOSE: `lsof -iTCP:PORT` stops everyone
+# attached to the TCP port and `reap_agents` clears leftover task
 # agents/daemons machine-wide — that is how a crashed server's orphans
-# get cleaned up. On a shared machine that blast radius is wrong for a
+# get cleaned up. A UDP socket on the same number is unrelated and is
+# left alone. On a shared machine that blast radius is wrong for a
 # throwaway test/demo/e2e server, so `--scoped` opts out of it (see
 # scripts/stop_lib.sh for the selection rules).
 
@@ -172,7 +173,7 @@ fi
 
 # Gracefully stop processes using the port (SIGTERM first so the
 # server's shutdown handler reaps its task agents), then SIGKILL.
-for pid in $(lsof -ti:"$PORT" 2>/dev/null); do
+for pid in $(lsof -nP -iTCP:"$PORT" -t 2>/dev/null); do
     stop_pid_graceful "$pid"
 done
 

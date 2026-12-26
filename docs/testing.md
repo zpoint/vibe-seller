@@ -148,7 +148,8 @@ teardown.
 
 Owned servers take their port from 20000-29999 (`own_server.pick_free_port`),
 below the range the OS hands out, and a pick stays claimed until the picking
-process exits: keep other long-lived services on a test machine out of it.
+process exits (a lock file per port in `~/.vibe-seller-e2e-ports/`, no socket
+on the port itself): keep other long-lived services on a test machine out of it.
 
 Ownership replaced a cross-worker `flock` around the catalog sync. A lock
 serialises two drivers of ONE tree; it never separates the trees, and a
