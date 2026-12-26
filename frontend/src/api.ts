@@ -7,7 +7,8 @@ import type { ApiToken, CreatedApiToken, ScheduleAttachment } from './types'
 import {
   DEFAULT_TIMEOUT_MS, RequestTimeoutError, type RequestOptions,
 } from './lib/requestDeadline'
-import { apiRouteShape, sendEvent } from './lib/telemetry'
+import { apiRouteShape } from './lib/telemetry'
+import { recordRepeated, recoverRepeated } from './lib/eventAggregator'
 import { FrontendEvent } from './lib/telemetryEvents'
 import { reportReachable, reportTrouble, ServerUnreachableError } from './lib/serverConnection'
 
@@ -110,13 +111,19 @@ async function request(
     // then stall mid-body.
     const response = await fetch(url, { ...init, signal: ctrl.signal })
     reportReachable()
-    return await handleResponse(response, requestGeneration)
+    const result = await handleResponse(response, requestGeneration)
+    reportRecovery(url, init.method ?? 'GET')
+    return result
   } catch (e) {
     const status = (e as { status?: number })?.status
     const kind = timedOut ? 'timeout'
       : e instanceof TypeError ? 'network'
         : status !== undefined && status >= 500 ? 'http_5xx' : null
-    if (kind) reportFailure(url, init.method ?? 'GET', kind, ms)
+    if (kind) {
+      reportFailure(url, init.method ?? 'GET', kind, ms, status)
+    } else if (status !== undefined) {
+      reportRecovery(url, init.method ?? 'GET')
+    }
     if (kind === 'timeout' || kind === 'network') reportTrouble()
     if (timedOut) throw new RequestTimeoutError(url, ms)
     if (kind === 'network') throw new ServerUnreachableError()
@@ -126,16 +133,43 @@ async function request(
   }
 }
 
-function reportFailure(url: string, method: string, kind: string, ms: number) {
+// The route shape telemetry reports; null for the telemetry routes.
+function reportedPath(url: string): string | null {
+  const path = new URL(url, window.location.origin).pathname
+  if (path.startsWith('/api/telemetry')) return null
+  return apiRouteShape(path).split('/').slice(0, 5).join('/')
+}
+
+function reportFailure(
+  url: string,
+  method: string,
+  kind: 'timeout' | 'network' | 'http_5xx',
+  ms: number,
+  status?: number,
+) {
   try {
-    const path = new URL(url, window.location.origin).pathname
-    if (path.startsWith('/api/telemetry')) return
-    sendEvent(FrontendEvent.API_REQUEST_FAILED, {
-      path: apiRouteShape(path).split('/').slice(0, 5).join('/'),
-      method,
-      kind,
-      timeout_ms: ms,
-    })
+    const path = reportedPath(url)
+    if (path === null) return
+    recordRepeated(
+      FrontendEvent.API_REQUEST_FAILED,
+      {
+        method,
+        path,
+        kind,
+        status: kind === 'http_5xx' ? status : undefined,
+      },
+      { timeout_ms: ms },
+    )
+  } catch {
+    // ignore
+  }
+}
+
+function reportRecovery(url: string, method: string) {
+  try {
+    const path = reportedPath(url)
+    if (path === null) return
+    recoverRepeated(FrontendEvent.API_REQUEST_FAILED, { method, path })
   } catch {
     // ignore
   }

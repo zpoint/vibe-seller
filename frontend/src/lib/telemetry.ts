@@ -399,12 +399,26 @@ export function telemetryEnabled(): boolean {
 
 // ─── Custom events ──────────────────────────────────────────────
 
-export function sendEvent(name: string, props: Record<string, unknown> = {}) {
-  if (!_enabled) return
+/** Returns whether the event was handed to PostHog. `unloading` is for
+ *  a `pagehide` handler: PostHog has already flushed its batch queue by
+ *  then, so the event must go out on its own, by beacon. */
+export function sendEvent(
+  name: string,
+  props: Record<string, unknown> = {},
+  opts: { unloading?: boolean } = {},
+): boolean {
+  if (!_enabled) return false
   try {
-    posthog.capture(name, props)
+    posthog.capture(
+      name,
+      props,
+      opts.unloading
+        ? { send_instantly: true, transport: 'sendBeacon' }
+        : undefined,
+    )
+    return true
   } catch {
-    // ignore
+    return false
   }
 }
 

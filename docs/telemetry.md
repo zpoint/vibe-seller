@@ -23,6 +23,24 @@ The same goes for the name an MCP client reports about itself when it
 connects (e.g. `claude-code`): it is sent lowercased and cut to 40
 characters, so the maintainers can see which agents drive vibe-seller.
 
+## Repeated events
+
+An event that can repeat in a loop is counted, not sent each time, and
+none is dropped: `calls` is the number of occurrences an event stands for
+(sum it to count them) and `window_s` how long they were collected.
+
+The MCP events are sent once an hour per key (`app/telemetry_rollup.py`).
+
+`api_request_failed` (timeout, network error or 5xx) carries the route
+shape, method, kind, status for a 5xx, the deadline of the first failure
+(`timeout_ms`), and no names. The first failure of a method + route +
+kind + status is sent at once; later ones are summarised after 5 minutes,
+then at doubling intervals up to 1 hour, when the route answers again,
+and when the page is closed (`frontend/src/lib/eventAggregator.ts`). After
+an hour without one, the next failure is sent at once again.
+`report` says why it was sent, and `first_at` / `last_at` / `duration_s`
+give the span since the first failure. Each open tab counts on its own.
+
 ## Opt out
 
 Pick whichever fits:
