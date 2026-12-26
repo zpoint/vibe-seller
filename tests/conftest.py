@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 
-from tests import host_guard
+from tests import host_guard, signal_guard
 from tests.collection_order import long_budget_order
 
 # Disable telemetry across the entire test suite. Set BEFORE any
@@ -187,6 +187,10 @@ os.environ.setdefault('VIBE_ENSURE_BROWSER_ENGINE', 'false')
 # e2e, which drives a server and browsers the run did not start.
 if not _E2E_RUN:
     host_guard.install()
+    # A test may signal only processes it created (tests/signal_guard.py).
+    # Second: audit hooks run in this order, and host_guard's refusal of
+    # an inspector signal is the more specific one.
+    signal_guard.install()
 
 from collections.abc import AsyncGenerator  # noqa: E402
 from datetime import UTC, datetime  # noqa: E402
@@ -282,6 +286,15 @@ assert_test_home_isolated(
 # Tests marked @pytest.mark.e2e are deselected (not collected) unless
 # --e2e is passed.  This prevents e2e conftest from loading and
 # trying to connect to a server that doesn't exist.
+
+
+@pytest.fixture(autouse=True)
+def _no_foreign_signals():
+    """Fails a test whose code or script swallowed a refused signal."""
+    before = len(signal_guard.refused())
+    yield
+    foreign = signal_guard.refused()[before:]
+    assert not foreign, f'signalled processes it did not create: {foreign}'
 
 
 @pytest.fixture(autouse=True)

@@ -52,9 +52,9 @@ source .venv/bin/activate  # Activate venv first
 ```
 
 Test/demo/e2e servers on a side port: stop with
-`./stop.sh <port> --scoped` (default `stop.sh` also kills everything
-connected to the port — e.g. a local proxy relaying to it — and reaps
-every instance's agents machine-wide).
+`./stop.sh <port> --scoped` (default `stop.sh` kills everything
+connected to the port except proxy/VPN programs and your own browser,
+and reaps every instance's agents machine-wide).
 
 Start every test/demo/e2e server with its own `VIBE_HOME` and the
 outside-call switches CI's e2e server uses (`.github/workflows/ci.yml`),

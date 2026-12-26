@@ -139,9 +139,12 @@ def test_kill_all_remembers_the_main_exe_it_stopped():
     kernel = zp.ZiniaoProcess(
         22, 'ziniaobrowser.exe', 'C:\\Users\\u\\ziniaobrowser\\kernel.exe'
     )
-    with mock.patch(
-        'app.browser.ziniao_processes.list_ziniao_processes'
-    ) as list_mock:
+    with (
+        mock.patch(
+            'app.browser.ziniao_processes.list_ziniao_processes'
+        ) as list_mock,
+        mock.patch.object(zp, '_kill'),
+    ):
         # First listing: main + kernel alive; second: none (killed).
         list_mock.side_effect = [[main, kernel], []]
         report = zp.kill_all_ziniao(wsl=False)

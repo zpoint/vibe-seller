@@ -5,22 +5,20 @@
 #        ./stop.sh 7780         # stops port 7780
 #        ./stop.sh 7780 --scoped  # TEST/DEV SERVERS: stop only the
 #                                 # server on that port and its own
-#                                 # children — never anything merely
-#                                 # CONNECTED to the port (a local
-#                                 # proxy relaying to it gets killed
-#                                 # by the default path) and never
-#                                 # other instances' agents
+#                                 # children, never other instances'
+#                                 # agents
 #        ./stop.sh --all        # stops all uvicorn app.main:app processes from this project
 #
-# The default path is broad ON PURPOSE: `lsof -iTCP:PORT` stops everyone
-# attached to the TCP port and `reap_agents` clears leftover task
-# agents/daemons machine-wide — that is how a crashed server's orphans
-# get cleaned up. A UDP socket on the same number is unrelated and is
-# left alone. On a shared machine that blast radius is wrong for a
-# throwaway test/demo/e2e server, so `--scoped` opts out of it (see
-# scripts/stop_lib.sh for the selection rules).
+# The default path is broad ON PURPOSE, so nothing leaks: everything with
+# a socket on the port, the server's process tree and profile browsers,
+# then `reap_agents`, which clears leftover task agents/daemons
+# machine-wide by command line. What survives: proxy/VPN programs and
+# your own browser (add more with VIBE_STOP_KEEP=name,name). On a shared
+# machine that blast radius is wrong for a throwaway test/demo/e2e
+# server, so `--scoped` opts out of it (see scripts/stop_lib.sh).
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+. "$SCRIPT_DIR/scripts/stop_lib.sh"
 
 # Reap any task agents / browser daemons that outlived the server.
 #
@@ -79,7 +77,6 @@ stop_pid_graceful() {
 # --scoped: stop the selected server(s) and only THEIR own children.
 # Selection + reaping live in scripts/stop_lib.sh (testable there).
 stop_scoped() {
-    . "$SCRIPT_DIR/scripts/stop_lib.sh"
     local pid found=0
     local snap
     for pid in $(scoped_server_pids_for_port "$1"); do
@@ -132,7 +129,6 @@ if [ "$ALL" = true ]; then
         echo "No running servers found."
     else
         if [ "$SCOPED" = true ]; then
-            . "$SCRIPT_DIR/scripts/stop_lib.sh"
             snap="$(mktemp)"
             echo "Stopping PIDs (scoped): $pids..."
             for pid in $pids; do
@@ -171,20 +167,16 @@ if [ "$SCOPED" = true ]; then
     exit 0
 fi
 
-# Gracefully stop processes using the port (SIGTERM first so the
-# server's shutdown handler reaps its task agents), then SIGKILL.
-for pid in $(lsof -nP -iTCP:"$PORT" -t 2>/dev/null); do
-    stop_pid_graceful "$pid"
-done
-
-# Also stop by PID file if it exists
-PID_FILE="$SCRIPT_DIR/.pids_$PORT"
-if [ -f "$PID_FILE" ]; then
-    for pid in $(cat "$PID_FILE"); do
-        stop_pid_graceful "$pid"
-    done
-    rm -f "$PID_FILE"
-fi
+# Gracefully (SIGTERM first so the server's shutdown handler reaps its
+# task agents), then SIGKILL. The command line is re-checked so a PID
+# reused while earlier ones were stopping is left alone.
+plan="$(mktemp)"
+default_stop_plan "$PORT" > "$plan"
+while IFS="$(printf '\t')" read -r pid cmd; do
+    [ "$(ps -ww -o command= -p "$pid" 2>/dev/null)" = "$cmd" ] \
+        && stop_pid_graceful "$pid"
+done < "$plan"
+rm -f "$plan" "$SCRIPT_DIR/.pids_$PORT"
 
 reap_agents
 

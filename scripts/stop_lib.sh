@@ -1,11 +1,15 @@
-# Helpers for stop.sh's --scoped mode. Sourced by stop.sh and called
-# directly by tests/unit/test_stop_sh.py; never executed on its own.
+# Helpers for stop.sh. Sourced by it and called directly by
+# tests/unit/test_stop_sh.py; never executed on its own.
 #
-# The invariant --scoped pins: on a port, only THIS project's uvicorn
-# server (the process LISTENing there with our command line) and that
-# server's own descendants may be signalled. A client merely connected
-# to the port — a local proxy relaying to it, an editor, anything — and
-# every unrelated process on the machine are out of bounds.
+# The default stop is broad, so nothing of the server's leaks: every
+# process with a socket on the port, plus the server's process tree and
+# the browsers running its profiles. Only a process that is NOT the
+# server's own may be spared, and only two kinds: a proxy/VPN program
+# and the user's everyday browser (``spared_process``).
+#
+# --scoped is narrow: only THIS project's uvicorn server and that
+# server's own descendants may be signalled; every unrelated process on
+# the machine is out of bounds.
 
 # Repo root (the directory that holds .pids_<port>, one up from here).
 STOP_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,7 +19,7 @@ STOP_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # other listener on the port) never qualifies.
 is_project_uvicorn() {
     local pid="$1" cmd
-    cmd=$(ps -o command= -p "$pid" 2>/dev/null)
+    cmd=$(ps -ww -o command= -p "$pid" 2>/dev/null)
     [ -n "$cmd" ] || return 1
     case "$cmd" in
         *"uvicorn app.main:app"*) return 0 ;;
@@ -23,27 +27,34 @@ is_project_uvicorn() {
     return 1
 }
 
+# Print the PIDs LISTENing on the TCP port.
+port_listener_pids() {
+    lsof -nP -iTCP:"$1" -sTCP:LISTEN -t 2>/dev/null
+}
+
+# Print the PIDs recorded in .pids_<port> that still run the server: a
+# stale file can name a reused PID, i.e. a stranger.
+recorded_server_pids() {
+    local pid file="$STOP_LIB_DIR/.pids_$1"
+    [ -f "$file" ] || return 0
+    for pid in $(cat "$file"); do
+        is_project_uvicorn "$pid" && echo "$pid"
+    done
+    return 0
+}
+
 # Print the PIDs stop.sh --scoped may signal for the given port: the
-# project's uvicorn LISTENing on it (never a client of the port) and/or
-# the one recorded in .pids_<port> — each re-checked against the
-# command line so a stale PID file cannot name a stranger.
+# project's uvicorn LISTENing on it and/or recorded for it.
 scoped_server_pids_for_port() {
     local port="$1" pid seen=" " out=""
-    for pid in $(lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null); do
+    for pid in $(port_listener_pids "$port") $(recorded_server_pids "$port")
+    do
+        case "$seen" in *" $pid "*) continue ;; esac
         if is_project_uvicorn "$pid"; then
             out="$out $pid"
             seen="$seen$pid "
         fi
     done
-    if [ -f "$STOP_LIB_DIR/.pids_$port" ]; then
-        for pid in $(cat "$STOP_LIB_DIR/.pids_$port"); do
-            case "$seen" in *" $pid "*) continue ;; esac
-            if is_project_uvicorn "$pid"; then
-                out="$out $pid"
-                seen="$seen$pid "
-            fi
-        done
-    fi
     out=$(echo "$out" | xargs)
     [ -n "$out" ] && echo "$out"
     return 0
@@ -66,7 +77,7 @@ snapshot_process_tree() {
     local pid="$1" out="$2" p
     : > "$out"
     for p in $pid $(descendant_pids "$pid"); do
-        printf '%s\t%s\n' "$p" "$(ps -o command= -p "$p" 2>/dev/null)" >> "$out"
+        printf '%s\t%s\n' "$p" "$(ps -ww -o command= -p "$p" 2>/dev/null)" >> "$out"
     done
 }
 
@@ -78,7 +89,7 @@ reap_tree_snapshot() {
     local snap="$1" pid cmd live victims=""
     while IFS="$(printf '\t')" read -r pid cmd; do
         [ -n "$pid" ] || continue
-        live=$(ps -o command= -p "$pid" 2>/dev/null)
+        live=$(ps -ww -o command= -p "$pid" 2>/dev/null)
         [ -n "$live" ] || continue
         [ "$live" = "$cmd" ] || continue
         victims="$victims $pid"
@@ -90,7 +101,7 @@ reap_tree_snapshot() {
     victims=""
     while IFS="$(printf '\t')" read -r pid cmd; do
         [ -n "$pid" ] || continue
-        live=$(ps -o command= -p "$pid" 2>/dev/null)
+        live=$(ps -ww -o command= -p "$pid" 2>/dev/null)
         [ -n "$live" ] || continue
         [ "$live" = "$cmd" ] || continue
         victims="$victims $pid"
@@ -170,4 +181,106 @@ reap_home_leftovers() {
     rm -f "$home"/r/bu-*.pid "$home"/r/bu-*.sock 2>/dev/null
     [ "$count" -gt 0 ] && echo "  reaped $count leftover(s) of VIBE_HOME=$home"
     return 0
+}
+
+# The executable PID is really running: not argv[0], which any process
+# can set.
+exe_path() {
+    local exe
+    if [ -d /proc ]; then
+        exe=$(readlink "/proc/$1/exe" 2>/dev/null)
+        echo "${exe% (deleted)}"
+    else
+        lsof -a -p "$1" -d txt -Fn 2>/dev/null | sed -n 's/^n//p' | head -1
+    fi
+}
+
+# True when PID is a proxy/VPN program or a web browser, by executable.
+# A browser with the web UI open, or a proxy relaying to the server,
+# holds a socket on the port and must survive the stop. Add executable
+# names (globs, comma-separated) with VIBE_STOP_KEEP. Never ask this
+# about the server's own processes: their names prove nothing.
+spared_process() {
+    local exe base pattern patterns
+    exe=$(exe_path "$1" | tr '[:upper:]' '[:lower:]')
+    [ -n "$exe" ] || return 1
+    base="${exe##*/}"
+    case "$base" in
+        clash* | *mihomo* | v2ray* | xray | sing-box* | surge* \
+            | shadowsocks* | ss-local | ss-redir | sslocal | trojan* \
+            | hysteria* | hiddify* | nekoray* | nekobox* | stash \
+            | shadowrocket | privoxy | proxyman | charles | tailscale* \
+            | openvpn | wireguard-go | ssh | sshd*) return 0 ;;
+        chrome | chromium | chromium-browser | firefox | firefox-bin \
+            | firefox-esr | msedge | brave | brave-browser | opera \
+            | vivaldi-bin | safari | webkitnetworkprocess \
+            | com.apple.webkit.networking) return 0 ;;
+    esac
+    # macOS app bundles, whose helper processes are named otherwise.
+    case "$exe" in
+        */"google chrome"*.app/* | */"microsoft edge"*.app/* \
+            | */"brave browser"*.app/* | */firefox*.app/* \
+            | */safari.app/* | */arc.app/* | */opera*.app/* \
+            | */vivaldi.app/* | */chromium.app/*) return 0 ;;
+    esac
+    IFS=',' read -r -a patterns <<< "${VIBE_STOP_KEEP:-}"
+    for pattern in "${patterns[@]}"; do
+        pattern=$(echo "$pattern" | tr '[:upper:]' '[:lower:]')
+        # shellcheck disable=SC2254  # a glob on purpose
+        case "$base" in $pattern) return 0 ;; esac
+    done
+    return 1
+}
+
+# Print the browsers (and their children) running a profile under home
+# $1: ours even after they detached from the server's process tree.
+profile_browser_pids() {
+    local pid
+    for pid in $(ps -ww -A -o pid=,command= \
+        | grep -F -- "--user-data-dir=$1/" | awk '{print $1}'); do
+        echo "$pid"
+        descendant_pids "$pid"
+    done
+    return 0
+}
+
+# Print "PID<TAB>COMMAND" for everything the default stop signals on
+# port $1, the server first. Collected before anything is killed: once
+# the server dies, its children are reparented and no longer findable.
+default_stop_plan() {
+    local port="$1" pid home roots own="" self
+    roots=$({
+        for pid in $(port_listener_pids "$port"); do
+            is_project_uvicorn "$pid" && echo "$pid"
+        done
+        recorded_server_pids "$port"
+    } | awk '!seen[$0]++')
+    for pid in $roots; do
+        home="$(server_vibe_home "$pid")"
+        own="$own $(descendant_pids "$pid")"
+        own="$own $(profile_browser_pids "${home:-$HOME/.vibe-seller}")"
+    done
+    own=" $(echo $roots $own) "
+    # Never this script, its subshells, or the restart.sh waiting on it.
+    self=" $$ $(echo $(descendant_pids $$)) "
+    case "$(ps -ww -o command= -p "$PPID" 2>/dev/null)" in
+        *restart.sh*) self="$self$PPID " ;;
+    esac
+    for pid in $({
+        printf '%s\n' $own
+        lsof -nP -iTCP:"$port" -t 2>/dev/null
+    } | awk '!seen[$0]++'); do
+        case "$self" in *" $pid "*) continue ;; esac
+        case "$own" in
+            *" $pid "*) ;;
+            *)
+                if spared_process "$pid"; then
+                    echo "  leaving PID $pid running (proxy or your own" \
+                        "browser): $(exe_path "$pid")" >&2
+                    continue
+                fi
+                ;;
+        esac
+        printf '%s\t%s\n' "$pid" "$(ps -ww -o command= -p "$pid" 2>/dev/null)"
+    done
 }
