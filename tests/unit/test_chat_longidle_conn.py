@@ -19,11 +19,12 @@ import pytest
 import websockets
 
 from app import config
-from app.chat_channels import dingtalk, feishu, wecom
+from app.chat_channels import dingtalk, feishu, slack, wecom
 from app.chat_channels.base import ChannelRefused
 from tests.e2e import (
     chat_standin_dingtalk as ding_si,
     chat_standin_feishu as fei_si,
+    chat_standin_slack as sla_si,
     chat_standin_wecom as we_si,
 )
 
@@ -222,6 +223,46 @@ class WeCom(Platform):
         return self.server.texts(self.chat)
 
 
+class Slack(Platform):
+    name = 'slack'
+
+    def _make(self):
+        return sla_si.SlackStandIn()
+
+    def _address(self):
+        return '127.0.0.1', self.server._port
+
+    def route(self, proxy):
+        origin = (
+            f'http://127.0.0.1:{proxy.port}' if proxy else self.server._origin
+        )
+        self.server.public_origin = origin if proxy else ''
+        self.monkeypatch.setenv('VIBE_SLACK_API_URL', f'{origin}/api')
+
+    def adapter(self):
+        return slack.SlackAdapter(dict(self.server.credentials))
+
+    def say(self, text):
+        self.server.deliver('acme-user', text=text)
+
+    @property
+    def chat(self):
+        return f'{sla_si.DM_PREFIX}acme-user'
+
+    @property
+    def connections(self):
+        return self.server.connections
+
+    def expire_token(self):
+        self.server.expire_bot_token()
+
+    def drop(self):
+        self.server.drop()
+
+    def texts(self):
+        return self.server.texts('acme-user')
+
+
 class Feishu(Platform):
     name = 'feishu'
 
@@ -302,7 +343,7 @@ class DingTalk(Platform):
         return self.server.texts(self.chat)
 
 
-PLATFORM_CLASSES = [WeCom, Feishu, DingTalk]
+PLATFORM_CLASSES = [WeCom, Feishu, DingTalk, Slack]
 
 
 @pytest.fixture(params=PLATFORM_CLASSES, ids=lambda c: c.name)
@@ -419,6 +460,9 @@ async def test_an_expired_token_recovers_without_stopping_the_bot(
     """(c) The token the adapter cached is no longer accepted (expired
     while the machine slept or rotated by the platform): the next reply
     and push still arrive, and a reconnect still identifies the bot."""
+    if isinstance(platform, Slack):
+        await _slack_revoked_token(platform)
+        return
     bot = Bot(platform.adapter())
     async with bot:
         await _push_and_check(platform, bot, 'prime')
@@ -442,6 +486,28 @@ async def test_an_expired_token_recovers_without_stopping_the_bot(
     await bot.connect()
     async with bot:
         await _push_and_check(platform, bot, 'after reconnect')
+
+
+async def _slack_revoked_token(platform: Slack):
+    """Slack tokens do not expire by themselves; a rotated/revoked token
+    fails every call. The socket is dropped so reconnect refuses it for
+    good (the channel stops and Settings says why); a valid token saved
+    again connects."""
+    bot = Bot(platform.adapter())
+    async with bot:
+        await _push_and_check(platform, bot, 'prime')
+        await asyncio.to_thread(platform.expire_token)
+        await asyncio.to_thread(platform.say, 'needs a reply')
+        message = await bot.heard()
+        with pytest.raises(slack.SlackError):
+            await bot.adapter.reply(message, 'cannot', final=True)
+        await bot.connection_ended()
+    with pytest.raises(ChannelRefused) as refused:
+        await platform.adapter().run(lambda: None, asyncio.Queue().put)
+    assert refused.value.code == 'bad_credentials'
+    await asyncio.to_thread(platform.server.restore_tokens)
+    async with Bot(platform.adapter()) as fresh:
+        await _push_and_check(platform, fresh, 'token replaced')
 
 
 async def test_the_wecom_heartbeat_ping_runs_while_the_connection_is_quiet(

@@ -1593,7 +1593,8 @@
     "platform": {
       "wecom": "WeCom",
       "feishu": "Feishu",
-      "dingtalk": "DingTalk"
+      "dingtalk": "DingTalk",
+      "slack": "Slack"
     },
     "state": {
       "connected": "Connected",
@@ -1605,7 +1606,8 @@
       "bad_credentials": "The platform rejected the credentials. Check them and save again.",
       "connection_limit": "This app already has as many connections open as the platform allows. Stop the other programs using it, then reconnect.",
       "bot_not_enabled": "The bot is not enabled for this app. Turn on the bot capability on the platform, publish the app version, then reconnect.",
-      "replaced": "Another program connected with this bot, so this one was disconnected. A bot holds one connection: stop the other, then reconnect."
+      "replaced": "Another program connected with this bot, so this one was disconnected. A bot holds one connection: stop the other, then reconnect.",
+      "socket_mode_off": "Socket Mode is off for this Slack app. Turn it on in the app settings, then reconnect."
     },
     "link": "Link my account",
     "codeHint": "Send this code to the bot in a private chat (valid for 10 minutes):",
