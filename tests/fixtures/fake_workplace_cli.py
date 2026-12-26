@@ -53,6 +53,13 @@ def say(text: str) -> None:
     sys.stdout.flush()
 
 
+def publish_pid() -> None:
+    """Write ``login-pid`` whole: a test reads it once it exists."""
+    part = state / 'login-pid.part'
+    part.write_text(str(os.getpid()), encoding='utf-8')
+    part.replace(state / 'login-pid')
+
+
 def wait_for_approval() -> None:
     deadline = time.time() + float(os.environ.get('FAKE_CLI_WAIT_S', '30'))
     while time.time() < deadline:
@@ -100,7 +107,7 @@ if args[:3] == ['auth', 'login', '--listen']:
     srv.listen(1)
     srv.settimeout(float(os.environ.get('FAKE_CLI_WAIT_S', '30')))
     port = srv.getsockname()[1]
-    (state / 'login-pid').write_text(str(os.getpid()), encoding='utf-8')
+    publish_pid()
     say('Open this URL in your browser to authenticate:')
     say(
         '  https://accounts.fake.example/o/auth?scope=a%20b&'
@@ -140,7 +147,7 @@ if args[:2] == ['auth', 'login']:
         say('scan the QR code with the app')
     else:
         say('Visit https://fake.example/device and enter code WXYZ-1234')
-    (state / 'login-pid').write_text(str(os.getpid()), encoding='utf-8')
+    publish_pid()
     wait_for_approval()
     (state / 'token').write_text(
         os.environ.get('FAKE_CLI_USER', 'Alice'), encoding='utf-8'

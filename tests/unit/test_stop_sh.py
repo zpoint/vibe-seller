@@ -88,10 +88,12 @@ def _fake_server_script(dir_: Path) -> Path:
         'srv = socket.socket()\n'
         'srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n'
         "srv.bind(('127.0.0.1', port))\n"
-        'srv.listen(8)\n'
         "child = subprocess.Popen([python, '-c',\n"
         "                          'import time; time.sleep(300)'])\n"
         "open(child_file, 'w').write(str(child.pid))\n"
+        # Listening is what the test waits for, so it comes last: the
+        # pid file is whole by then.
+        'srv.listen(8)\n'
         'time.sleep(300)\n',
         encoding='utf-8',
     )
