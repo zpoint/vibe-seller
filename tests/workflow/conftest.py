@@ -392,6 +392,7 @@ async def live_queue(
     for site in (
         'app.routers.tasks',
         'app.routers.tasks_conversation',
+        'app.task_launch',
         'app.scheduler.waiting',
         'app.scheduler.queue_reconciler',
     ):
