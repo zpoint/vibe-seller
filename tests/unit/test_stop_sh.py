@@ -384,25 +384,18 @@ def _pid_alive(pid: int) -> bool:
     return bool(out) and not out.startswith('Z')
 
 
-def _spawn_home_leftover(home: str, task_id: str):
-    """A detached leftover of an instance: setsid (escapes the group,
-    like the incident's nohup/ssh -f children) carrying its
-    instance's VIBE_HOME and a task marker."""
+def _spawn_home_leftover(home: str, task_id: str, setup: str = ''):
+    """A detached leftover of an instance: its own session (escapes
+    the group, like the incident's nohup/ssh -f children) carrying its
+    instance's VIBE_HOME and a task marker. A Python child, not
+    ``sleep``: macOS hides the environment of Apple's own binaries."""
     return subprocess.Popen(
-        ['setsid', 'sh', '-c', 'exec sleep 300'],
+        [sys.executable, '-c', f'{setup}import time; time.sleep(300)'],
         env={**_child_env(), 'VIBE_HOME': home, 'VIBE_TASK_ID': task_id},
+        start_new_session=True,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-
-
-def _proc_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-        with open(f'/proc/{pid}/stat', encoding='utf-8') as fh:
-            return fh.read().rsplit(')', 1)[1].split()[0] != 'Z'
-    except (ProcessLookupError, OSError):
-        return False
 
 
 def test_scoped_reaps_its_own_homes_leftovers_only(tmp_path):
@@ -438,20 +431,68 @@ def test_scoped_reaps_its_own_homes_leftovers_only(tmp_path):
         mine = scene.add(_spawn_home_leftover(str(home_a), 'task-a-123'))
         other = scene.add(_spawn_home_leftover(str(home_b), 'task-b-456'))
         time.sleep(0.3)
-        assert _proc_alive(mine.pid) and _proc_alive(other.pid)
+        assert _pid_alive(mine.pid) and _pid_alive(other.pid)
 
         result = _run_stop(port, '--scoped')
         assert result.returncode == 0, result.stderr
 
         _wait_dead([server])
         deadline = time.time() + 10
-        while _proc_alive(mine.pid) and time.time() < deadline:
+        while _pid_alive(mine.pid) and time.time() < deadline:
             time.sleep(0.05)
-        assert not _proc_alive(mine.pid), (
+        assert not _pid_alive(mine.pid), (
             'a leftover of THIS home survived the scoped stop'
         )
-        assert _proc_alive(other.pid), (
+        assert _pid_alive(other.pid), (
             "another instance's leftover was reaped by this stop"
         )
+    finally:
+        scene.close()
+
+
+def test_scoped_kills_a_leftover_that_ignores_sigterm(tmp_path):
+    """The reap escalates to SIGKILL on every platform."""
+    scene = _Scene()
+    try:
+        port = _free_port()
+        home = tmp_path / 'home'
+        home.mkdir()
+        env = _faked_argv0_env()
+        env['VIBE_HOME'] = str(home)
+        server = scene.add(
+            subprocess.Popen(
+                [
+                    'uvicorn app.main:app',
+                    str(_fake_server_script(tmp_path)),
+                    str(port),
+                    str(tmp_path / 'child.pid'),
+                    sys.executable,
+                ],
+                executable=sys.executable,
+                env=env,
+            )
+        )
+        _wait_port_listening(port)
+        ready = tmp_path / 'ignoring'
+        stubborn = scene.add(
+            _spawn_home_leftover(
+                str(home),
+                'task-c-789',
+                setup=(
+                    'import signal; '
+                    'signal.signal(signal.SIGTERM, signal.SIG_IGN); '
+                    f'open({str(ready)!r}, "w").close(); '
+                ),
+            )
+        )
+        deadline = time.time() + 10
+        while not ready.exists() and time.time() < deadline:
+            time.sleep(0.05)
+        assert ready.exists()
+
+        result = _run_stop(port, '--scoped')
+        assert result.returncode == 0, result.stderr
+
+        _wait_dead([server, stubborn])
     finally:
         scene.close()
