@@ -19,7 +19,10 @@ from app.chat_channels import (
 )
 from app.chat_channels.manager import chat_manager
 from app.models.chat_channel import ChatBinding, ChatWatch
-from tests.e2e import chat_standin_wecom as we_si
+from tests.e2e import (
+    chat_standin_feishu as fei_si,
+    chat_standin_wecom as we_si,
+)
 from tests.workflow import test_wf_chat_channels as base
 
 pytestmark = pytest.mark.workflow
@@ -105,7 +108,32 @@ class WeComCase(BotCase):
         return self.server.subscriptions
 
 
-CASES = [WeComCase]
+class FeishuCase(BotCase):
+    name = 'feishu'
+    secret_field = 'app_secret'
+
+    def _make(self):
+        return fei_si.FeishuStandIn()
+
+    def route(self):
+        self.monkeypatch.setenv('VIBE_FEISHU_API_URL', self.server.url)
+
+    def say(self, text):
+        self.server.say(text)
+
+    @property
+    def chat(self):
+        return fei_si.USER
+
+    def texts(self):
+        return self.server.shown(self.chat)
+
+    @property
+    def connections(self):
+        return self.server.connections
+
+
+CASES = [WeComCase, FeishuCase]
 
 
 async def _until(predicate, timeout: float = WAIT_S):

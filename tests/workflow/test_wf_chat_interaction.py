@@ -252,8 +252,9 @@ async def run(
         f'/api/chat-channels/{platform}/bind-code'
     )
     scenario.say(code.json()['code'])
+    linked = texts.BOUND.of(ADAPTERS[platform].default_language)
     await scenario.until(
-        lambda: any(t == texts.BOUND.zh for _, t in scenario.timeline())
+        lambda: any(t == linked for _, t in scenario.timeline())
     )
     yield scenario
     await chat_manager.stop()

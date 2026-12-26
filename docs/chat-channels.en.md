@@ -1,5 +1,5 @@
 ---
-description: Talk to Vibe Seller from WeCom - connect a bot, link your account, then ask for tasks, progress, results and files in private and group chats.
+description: Talk to Vibe Seller from WeCom or Feishu - connect a bot, link your account, then ask for tasks, progress, results and files in private and group chats.
 ---
 
 # Use Vibe Seller from a chat app
@@ -14,9 +14,10 @@ two-way conversation.
 
 ## Pick your chat app
 
-To create the bot:
+Only creating the bot differs:
 
 - [WeCom](chat-wecom.md)
+- [Feishu](chat-with-bot-feishu.md)
 
 ## Connect and link
 
