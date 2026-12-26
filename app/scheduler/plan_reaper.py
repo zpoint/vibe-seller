@@ -19,8 +19,8 @@ has been waiting:
 - **Dead → failed.** A DESIGNING/PLANNED/RUNNING planner nothing can
   advance any more (process gone, e.g. after a crash) is failed with
   ``error_category='planner_died'``; the owner re-plans.
-- **A written plan is never lost.** A PLANNED planner with a saved plan
-  and no live agent (the server died between saving the plan and
+- **A written plan is never lost.** A DESIGNING/PLANNED planner with a
+  saved plan and no live agent (the server died between saving the plan and
   handing it over) becomes the schedule's proposal, as the hook would
   have made it.
 - Terminal planners are reconciled: COMPLETED with a plan → proposal,
@@ -140,7 +140,10 @@ async def reap_stuck_planning_tasks() -> None:
                 continue
             if _planner_live(task, now):
                 continue
-            if task.status == TaskStatus.PLANNED and task.plan:
+            if (
+                task.status in (TaskStatus.DESIGNING, TaskStatus.PLANNED)
+                and task.plan
+            ):
                 # Died between saving the plan and the hand-over.
                 proposals.append((task, sched.id))
                 continue

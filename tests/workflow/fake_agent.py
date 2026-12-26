@@ -691,15 +691,17 @@ class FakeAgent(AIAgentBackend):
         # Save plan — the same write the real ExitPlanMode hook makes
         # (``save_agent_plan``): only from a planning status, so a task
         # that already finished is not reopened (the hook denies).
+        # As AgentSession: the mode is read once at plan save (it may
+        # have been switched mid-run), and only a waiting plan parks.
+        auto = bool(session and session.auto_approve_plan)
         async with _db.async_session() as db:
-            if not await save_agent_plan(db, task_id, scenario.plan):
+            if not await save_agent_plan(
+                db, task_id, scenario.plan, waits_for_approval=not auto
+            ):
                 return
 
         await self._create_message(task_id, 'plan', scenario.plan)
 
-        # As AgentSession: the mode is read once at plan save (it may
-        # have been switched mid-run), and only a waiting plan parks.
-        auto = bool(session and session.auto_approve_plan)
         if session:
             session._plan_saved = True
             if not auto:
@@ -719,7 +721,9 @@ class FakeAgent(AIAgentBackend):
                 session._plan_approval_event.clear()
                 revised = f'{scenario.plan}\n\n(revised #{replan_count})'
                 async with _db.async_session() as db:
-                    if not await save_agent_plan(db, task_id, revised):
+                    if not await save_agent_plan(
+                        db, task_id, revised, waits_for_approval=True
+                    ):
                         return
                 await self._create_message(task_id, 'plan', revised)
                 if replan_count >= 3:

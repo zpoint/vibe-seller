@@ -583,11 +583,13 @@ class _HookMixin:
         # agent's later re-plans in this session run without waiting.
         self.auto_approve_plan = True
 
-        # Regular plan-mode execution: PLANNED → RUNNING
+        # Regular plan-mode execution → RUNNING, from PLANNED (a person
+        # approved) or DESIGNING (accepted at once, never ``planned``).
         try:
             async with async_session() as db:
                 task = await db.get(Task, self.task_id)
                 if task and task.status in (
+                    TaskStatus.DESIGNING,
                     TaskStatus.PLANNED,
                     TaskStatus.QUEUED,
                 ):

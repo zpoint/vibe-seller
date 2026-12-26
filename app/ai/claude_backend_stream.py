@@ -30,7 +30,6 @@ from app.errors import (
 from app.events.bus import event_bus
 from app.models.task import Task
 from app.models.task_message import TaskMessage
-from app.task_states import TaskStatus
 from app.task_status_cas import save_agent_plan
 from app.task_usage import meter_event
 from app.todos import valid_todos
@@ -587,8 +586,8 @@ class _StreamMixin(_TripwireMixin):
         """Save the plan to DB and emit SSE update.
 
         ``waits_for_approval`` False: the plan runs at once, so the
-        session is not parked and the lifecycle owner keeps waiting for
-        the session to end.
+        task is never ``planned``, the session is not parked and the
+        lifecycle owner keeps waiting for the session to end.
 
         Returns False when the task is no longer in a planning status —
         another path (the hand-off of a schedule planner's plan, a stop)
@@ -602,10 +601,14 @@ class _StreamMixin(_TripwireMixin):
                 # For --resume runs the session id is a no-op (value
                 # already in DB); for fresh runs it's the
                 # end-of-plan-phase checkpoint.
-                saved = await save_agent_plan(
-                    db, self.task_id, plan_text, session_id=self.session_id
+                status = await save_agent_plan(
+                    db,
+                    self.task_id,
+                    plan_text,
+                    waits_for_approval=waits_for_approval,
+                    session_id=self.session_id,
                 )
-            if not saved:
+            if status is None:
                 logger.warning(
                     'Task %s is no longer planning; its late ExitPlanMode '
                     'plan was not saved',
@@ -616,7 +619,7 @@ class _StreamMixin(_TripwireMixin):
                 'task_update',
                 {
                     'task_id': self.task_id,
-                    'status': TaskStatus.PLANNED,
+                    'status': status,
                     'plan': plan_text,
                     'error': None,
                 },

@@ -7,6 +7,7 @@ failed; a plan that was written is never lost.
 """
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 import uuid
 
 import pytest
@@ -25,6 +26,7 @@ from app.models.schedule import Schedule
 from app.models.task import Task
 import app.scheduler.plan_reaper as _reaper
 import app.scheduler.stall_reaper as _stall
+from app.scheduler.task_queue import TaskQueueScheduler
 
 pytestmark = pytest.mark.unit
 
@@ -273,6 +275,45 @@ class TestDeadPlanner:
         assert s.proposed_plan == 'the plan'
         assert s.plan is None
         assert t.status == 'completed'
+
+    async def test_a_plan_saved_while_designing_is_proposed_too(
+        self, reaper_env
+    ):
+        """A planner stays DESIGNING between saving its plan and the
+        hand-over (``save_agent_plan``)."""
+        maker, _ = reaper_env
+        sched_id, task_id = await _mk(
+            maker,
+            plan_status='planning',
+            task_status='designing',
+            minutes_ago=20,
+            plan='the plan',
+        )
+        await _reaper.reap_stuck_planning_tasks()
+        s, t = await _state(maker, sched_id, task_id)
+        assert s.plan_status == 'pending_approval'
+        assert s.proposed_plan == 'the plan'
+        assert t.status == 'completed'
+
+    async def test_a_restart_does_not_lose_a_saved_plan(self, reaper_env):
+        """Boot recovery runs before the reaper: it must leave the
+        planner's saved plan to be proposed, not fail it as cut."""
+        maker, _ = reaper_env
+        sched_id, task_id = await _mk(
+            maker,
+            plan_status='planning',
+            task_status='designing',
+            minutes_ago=5,
+            plan='the plan',
+        )
+        with patch('app.scheduler.task_queue.async_session', maker):
+            await TaskQueueScheduler()._recover_from_db()
+        await _reaper.reap_stuck_planning_tasks()
+        s, t = await _state(maker, sched_id, task_id)
+        assert s.plan_status == 'pending_approval'
+        assert s.proposed_plan == 'the plan'
+        assert t.status == 'completed'
+        assert t.error_category is None
 
 
 class TestTerminalReconcile:

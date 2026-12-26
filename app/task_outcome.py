@@ -251,9 +251,11 @@ def mark_cut_by_restart(task, now_iso: str) -> None:
     for what a crash left RUNNING. An accepted deliverable means the
     work passed every gate and was taken, so the restart cut the
     transport, not the job: the task completes with that deliverable.
+    A schedule planner's saved plan is its deliverable: it completes,
+    and the plan reaper proposes the plan.
     Anything else fails as ``server_restart``. Does NOT commit.
     """
-    if task.accepted_result:
+    if task.accepted_result or (task.is_plan_only and task.plan):
         task.status = TaskStatus.COMPLETED
         if not task.result:
             task.result = task.accepted_result

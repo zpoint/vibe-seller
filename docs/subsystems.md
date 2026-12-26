@@ -137,9 +137,12 @@ forgotten user question.
 ### Plan-only Task flow
 
 A plan-only Task (`Task.is_plan_only=True`) writes the plan and ends
-without executing. Its ExitPlanMode is accepted at the agent level
+without executing: `designing` → `completed`. Its ExitPlanMode is
+accepted at the agent level
 (`plan_states.plan_auto_accepted` — the one rule for every launch path),
-but that is only the **hand-off**: `record_plan_proposal`
+so saving the plan keeps the task's status (`planned` means a person has
+a plan to review in the task). That acceptance is only the
+**hand-off**: `record_plan_proposal`
 (`app/schedule_plan_review.py`, called by the hook and by the test
 FakeAgent) runs one transaction:
 
@@ -152,9 +155,12 @@ FakeAgent) runs one transaction:
    the agent slot is free while the owner takes their time. An
    ExitPlanMode the agent sends after that deny (it may read the deny as
    "revise the plan") is denied too and changes nothing: an agent's plan
-   save is a `transition_if` from `AGENT_PLAN_SOURCES` only
-   (`task_status_cas.save_agent_plan`), so the planner stays
-   COMPLETED and the proposal it made stays the one awaiting approval.
+   save is a compare-and-set that applies only from
+   `AGENT_PLAN_SOURCES` (`task_status_cas.save_agent_plan`: a
+   `transition_if` to `planned` for a plan that waits for approval, a
+   conditional UPDATE that keeps the status for one accepted at once),
+   so the planner stays COMPLETED and the proposal it made stays the one
+   awaiting approval.
 4. Emits `schedule_plan_pending_approval` after commit.
 
 A task of a review schedule that ends up planning for itself (a retry
@@ -223,10 +229,13 @@ advance it — never by elapsed time:
 - Dead (no live agent and the row older than the 3-min hand-over grace)
   → Task FAILED `planner_died`, `plan_status='failed'` with a
   plain-language `plan_error`; emits `schedule_plan_failed`.
-- A PLANNED planner with a saved plan and no live agent (server died
-  between saving the plan and the hand-off) → its plan becomes the
-  proposal. Boot recovery (`task_queue._recover_from_db`) never
-  re-queues a plan-only PLANNED task — it would EXECUTE it.
+- A DESIGNING or PLANNED planner with a saved plan and no live agent
+  (it died between saving the plan and the hand-off) → its plan becomes
+  the proposal, not a failure. A server stop or restart in that window
+  marks the planner COMPLETED, not `server_restart`
+  (`task_outcome.mark_cut_by_restart`), so the next bullet proposes it.
+  Boot recovery (`task_queue._recover_from_db`) never re-queues a
+  plan-only PLANNED task — it would EXECUTE it.
 - COMPLETED with a plan → proposal; COMPLETED without / FAILED →
   `failed` with the reason.
 
