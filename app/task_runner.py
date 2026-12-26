@@ -69,9 +69,9 @@ class PromptBundle:
     prompt: str
     system_extra: str
     mode: str
-    # True when ``maybe_inject_pending_answers`` put the operator's
-    # answers into ``prompt``: the launch then persists no opening
-    # bubble (the answer route already wrote the answer as one).
+    # True when a reply (answers, or a wake) was put into ``prompt``:
+    # the launch then persists no opening bubble (the route that took
+    # the reply already wrote it as one).
     answered: bool = False
 
 

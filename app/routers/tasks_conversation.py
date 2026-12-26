@@ -28,7 +28,7 @@ from app.models.store import Store
 from app.models.task import Task
 from app.models.task_message import TaskMessage
 from app.models.user import User
-from app.plan_states import plan_auto_accepted
+from app.plan_states import plan_auto_accepted, plan_phase_active
 from app.question_park import (
     answer_parked_question,
     pending_payload,
@@ -345,33 +345,8 @@ async def send_task_message(
             task_id,
         )
 
-    # Plan approval is a ONE-WAY exit from plan mode: ``started_at`` is
-    # stamped at approval and only reset by a full retry, so a task is
-    # "planning" only if it hasn't started executing AND is pre-execution.
-    # Past that a follow-up resumes and keeps executing, never re-plans
-    # (Bug: approved plan tasks sat in DESIGNING/COMPLETED and re-planned
-    # every turn). ``is_plan_only`` tasks only ever plan; PLANNED
-    # plan-feedback routes above. FAILED counts ONLY with ``started_at is
-    # None`` — a plan-mode task that failed BEFORE plan approval died in
-    # planning, so a follow-up must resume PLANNING (else it fell through
-    # to auto and executed a plan-mode task whose plan nobody ever
-    # reviewed, under bypass). A
-    # COMPLETED task with no ``started_at`` (plan-skip: result without
-    # ExitPlanMode) stays auto — its work is done, per the plan-skip
-    # contract.
-    plan_phase_active = task.plan_mode and (
-        task.is_plan_only
-        or (
-            task.started_at is None
-            and task.status
-            in (
-                TaskStatus.PENDING,
-                TaskStatus.QUEUED,
-                TaskStatus.DESIGNING,
-                TaskStatus.FAILED,
-            )
-        )
-    )
+    # Read before the branches below move the status.
+    planning = plan_phase_active(task)
 
     conversation_context = await build_chat_context(
         task,
@@ -454,7 +429,7 @@ async def send_task_message(
         if task.error:
             task.error = None
             task.error_category = None
-        if plan_phase_active:
+        if planning:
             # Plan-mode task whose plan was never approved/executed —
             # a follow-up on it is still plan feedback: keep planning.
             start_as = TaskStatus.DESIGNING
@@ -466,6 +441,9 @@ async def send_task_message(
             # re-plan. Clear stale run-scoped state and resume.
             clear_run_state(task)
             task.todos = None
+            # This turn executes. Stamped now, with the QUEUED write, so
+            # a restart that delivers the message decides the same.
+            task.started_at = task.started_at or datetime.now(UTC).isoformat()
             start_as = TaskStatus.RUNNING
             follow_up_mode = 'auto'
         launch_token = await requeue_for_followup(db, task, content)
@@ -505,7 +483,7 @@ async def send_task_message(
         # (else ExitPlanMode errors "not in plan mode"). Non-plan task →
         # auto. Plan-mode task past its plan phase → execute (bypass,
         # continues with context, no re-plan) — like a non-plan follow-up.
-        if plan_phase_active:
+        if planning:
             follow_up_mode = 'plan_then_execute'
         elif not task.plan_mode:
             follow_up_mode = 'auto'

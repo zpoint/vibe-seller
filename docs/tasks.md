@@ -252,6 +252,7 @@ Orchestrator (non-store) tasks can create per-store sub-tasks via `parent_task_i
 - **Query**: `GET /api/tasks?parent_task_id=` returns all sub-tasks for a given parent
 - **Wait-for-children**: When the parent agent finishes creating sub-tasks, the parent transitions to `WAITING` (with `wait_condition: {"strategy": "children"}`) instead of completing immediately. As each sub-task reaches a terminal state (completed/failed), `check_parent_completion()` checks all siblings — when all are terminal, the parent is **woken** (`wake_if_children_done` → `wake_for_children`: WAITING → QUEUED, `wait_condition.woken_by = "children"`), and `execute_woken_task` runs the parent's own agent with every sub-task's outcome (`app/subtask_results.children_done_context`, read from the DB at wake time). The parent's answer is always written by its agent; the server never assembles one. A children wait never times out. The waiting checker owns every WAITING row, so it runs the same check on each children wait it sees: a child ended by a path that skipped the per-run re-check (a server restart marking it failed, or a sub-task stopped at its own wait deadline) still wakes its parent at the next check instead of leaving it WAITING forever
 - **A sub-task that ends while its parent is busy** (the parent is still in the turn that created it, or in a follow-up turn): at the end of that run `maybe_wait_for_children` compares the sub-tasks' outcomes with `tasks.children_snapshot`, the fingerprint of the outcomes the parent's agent was last handed in a summary turn (`execute_woken_task` records the outcomes it puts in the turn's prompt as `wait_condition.children_delivered`, and the turn's completion stores their fingerprint in `tasks.children_snapshot`; a parent completed before the column existed has it backfilled at upgrade and stamped when a follow-up or retry reopens it). If the outcomes differ (or none was ever delivered), the run's end queues the summary turn (status QUEUED with the same wake condition) instead of completing; the wait and the queue are conditional SQL writes whose WHERE clause reads the sub-task rows, so a sub-task ending as the run ends cannot be missed by either side. It cannot submit the task from inside its own run (that would start the next turn beside it), so `adopt_once_released` (`app/scheduler/queue_reconciler.py`) hands the row to its lane the moment the run's holders let go; the periodic queue reconciler is the backstop
+- **A parent woken while still planning** (`plan_phase_active`; see "A reply is not an approval"): the children wake does not get an executing summary turn. `execute_woken_task` hands it to `auto_run_task`, whose planning turn gets the sub-task outcomes in its prompt (`inject_planning_wake`, `app/task_wake.py`). The launch's status transition stores their fingerprint in `tasks.children_snapshot` and clears `wait_condition`, so no `children_delivered` is recorded; until the run holds its slot the row keeps the wake, and a restart still delivers it
 
 ## Execution Pipeline
 
@@ -301,6 +302,14 @@ writes again — in the live session or a new one — runs without another
 Confirm. The task's Auto/Review switch also reaches a running session
 (`set_auto_approve_plan`): switched to Auto while planning, the plan
 runs as soon as it is written.
+
+**A reply is not an approval.** Until then, a task that gets one — a
+follow-up, a chat message or answered question on a parked task, or the
+same delivered after a restart — runs another planning turn
+(`plan_phase_active`, the one rule for all of them). A woken task in
+that state goes to `auto_run_task` (`app/task_wake.py`), not to the
+execute-mode executor, even when the row holds a rejected or unreviewed
+`plan`.
 
 ### System Prompt
 

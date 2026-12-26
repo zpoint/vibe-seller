@@ -19,8 +19,8 @@ from app.events.bus import event_bus
 from app.models.store import Store
 from app.models.task import Task
 from app.models.task_message import TaskMessage
+from app.plan_states import plan_phase_active
 from app.question_park import settle_question_park
-from app.subtask_results import children_done_context, children_snapshot
 from app.task_children import maybe_wait_for_children
 from app.task_finalize import check_parent_after_run
 from app.task_outcome import OutcomeKind, apply_outcome, resolve_outcome
@@ -29,11 +29,11 @@ from app.task_runner import (
     TaskHeader,
     build_system_extra,
     coalesce_history,
-    format_trigger_context,
     has_incomplete_todos,
     mark_waiting_for_input,
     maybe_inject_pending_answers,
 )
+from app.task_runner_auto import auto_run_task
 from app.task_session_lifecycle import (
     _wait_for_session_end,
     make_exec_on_start as _make_exec_on_start,
@@ -44,7 +44,7 @@ from app.task_states import (
     assert_transition,
     can_transition,
 )
-from app.telemetry_tasks import send_task_resumed
+from app.task_wake import read_wake, task_history
 from app.workspace.manager import workspace_manager
 
 logger = logging.getLogger(__name__)
@@ -76,6 +76,16 @@ async def _fail_on_agent_error(db, task, task_id, outcome) -> bool:
     return True
 
 
+async def _answered_while_planning(task_id: str) -> bool:
+    """A question answered while the task was still planning."""
+    async with async_session() as db:
+        task = await db.get(Task, task_id)
+    if not task or task.status != TaskStatus.QUEUED:
+        return False
+    condition = json.loads(task.wait_condition or '{}')
+    return bool(condition.get('answers')) and plan_phase_active(task)
+
+
 @holds_task
 async def execute_planned_task(task_id: str, store: Store | None):
     """Background pipeline for executing a planned task.
@@ -95,6 +105,10 @@ async def execute_planned_task(task_id: str, store: Store | None):
             TaskStatus.QUEUED,
         ):
             return
+    if await _answered_while_planning(task_id):
+        # An answer is not an approval, whatever plan the row holds.
+        await auto_run_task(task_id, store)
+        return
     reset_ledger(task_id)  # new turn — see reset_ledger
     try:
         # Write browser config (needed for retry — server may have
@@ -424,6 +438,12 @@ async def execute_planned_task(task_id: str, store: Store | None):
 @holds_task
 async def execute_woken_task(task_id: str, store: Store | None):
     """Resume a woken waiting task with trigger context."""
+    async with async_session() as db:
+        task = await db.get(Task, task_id)
+    if task and plan_phase_active(task):
+        # A reply is not an approval: the turn it wakes plans.
+        await auto_run_task(task_id, store)
+        return
     reset_ledger(task_id)  # new turn — see reset_ledger
     try:
         async with async_session() as db:
@@ -440,41 +460,12 @@ async def execute_woken_task(task_id: str, store: Store | None):
             ):
                 return
             condition = json.loads(task.wait_condition or '{}')
-            trigger_data = condition.get('trigger_data')
-            strategy = condition.get('check_strategy', 'manual')
-            woken_by = condition.get('woken_by', strategy)
-
-            wait_started = condition.get('waiting_since')
-            wait_secs: float | None = None
-            if wait_started:
-                try:
-                    wait_secs = (
-                        datetime.now(UTC) - datetime.fromisoformat(wait_started)
-                    ).total_seconds()
-                except (ValueError, TypeError):
-                    wait_secs = None
-            send_task_resumed(task, wait_secs=wait_secs, wake_reason=woken_by)
-
-            if woken_by == 'children':
-                # Read now, not at wake: a sub-task the user followed up
-                # on meanwhile counts with its latest outcome.
-                kids = (
-                    await db.execute(
-                        select(Task)
-                        .where(Task.parent_task_id == task_id)
-                        .order_by(Task.created_at)
-                    )
-                ).scalars()
-                kid_rows = list(kids)
-                trigger_context = children_done_context(kid_rows)
+            trigger_context, delivered = await read_wake(db, task, condition)
+            if delivered is not None:
                 # The exact outcomes this turn's prompt hands the agent:
                 # the run's end compares them with the sub-tasks' state
                 # to decide whether another summary turn is owed.
-                condition['children_delivered'] = children_snapshot(kid_rows)
-            else:
-                trigger_context = format_trigger_context(
-                    strategy, woken_by, trigger_data
-                )
+                condition['children_delivered'] = delivered
 
             prompt = (
                 f'You were working on: {task.title}\n\n'
@@ -488,13 +479,7 @@ async def execute_woken_task(task_id: str, store: Store | None):
                 prompt += f' Your previous plan was:\n{task.plan}\n\n'
             prompt += f'Your previous result/progress:\n{task.result or "N/A"}'
 
-            # Load prior message history for continuity
-            msgs = await db.execute(
-                select(TaskMessage)
-                .where(TaskMessage.task_id == task_id)
-                .order_by(TaskMessage.seq)
-            )
-            history = coalesce_history(msgs.scalars().all())
+            history = await task_history(db, task_id)
 
             # Preserve wait_condition bookkeeping now; the RUNNING
             # transition itself is deferred to on_start so a wake that

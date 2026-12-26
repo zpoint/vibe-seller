@@ -29,6 +29,8 @@ so while a revision is in progress). See ``docs/subsystems.md``
 
 import enum
 
+from app.task_states import TaskStatus
+
 
 class PlanStatus(enum.StrEnum):
     NONE = 'none'
@@ -93,6 +95,32 @@ def schedule_fires(sched) -> bool:
     if not is_review_schedule(sched):
         return True
     return review_plan_fires(sched)
+
+
+def plan_phase_active(task) -> bool:
+    """Whether *task* is still planning, so its next run must plan.
+
+    The ONE rule for every path that launches another turn of a task
+    that already ran: a follow-up, a woken task, an answered question.
+    A run outside the plan phase has full permissions, so none of them
+    may decide this from anything else (a saved ``plan`` is no proof of
+    approval: a rejected or unreviewed one is saved too).
+
+    - a non-plan-mode task never plans;
+    - a plan-only planner only ever plans;
+    - otherwise the task plans until ``started_at`` is stamped (at
+      approval; reset only by a full retry). Two statuses are past
+      planning without one: RUNNING is executing, and COMPLETED skipped
+      planning and delivered its result (its work is done).
+    """
+    if not task.plan_mode:
+        return False
+    if task.is_plan_only:
+        return True
+    return task.started_at is None and task.status not in (
+        TaskStatus.RUNNING,
+        TaskStatus.COMPLETED,
+    )
 
 
 def plan_auto_accepted(task, schedule=None) -> bool:
