@@ -34,6 +34,12 @@ describe('api_request_failed', () => {
       method: 'POST',
       kind: 'timeout',
       timeout_ms: DEFAULT_TIMEOUT_MS,
+      report: 'first',
+      calls: 1,
+      window_s: 0,
+      first_at: expect.any(String),
+      last_at: expect.any(String),
+      duration_s: 0,
     })
   })
 

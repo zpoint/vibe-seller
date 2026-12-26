@@ -10,11 +10,11 @@ per key.
 import asyncio
 import logging
 import os
-import threading
 import time
 
 from app import telemetry
 from app.telemetry_events import McpClientName, TelemetryEvent
+from app.telemetry_rollup import Rollup
 
 logger = logging.getLogger(__name__)
 
@@ -42,18 +42,24 @@ def mcp_calls_last_24h() -> int:
 # holds calls, duration_ms_sum, duration_ms_max and the distinct
 # session ids seen. Sessions are keyed by
 # (client_name bucket, protocol_version) and hold a count.
-_tool_usage: dict[tuple, dict] = {}
-_session_usage: dict[tuple[str, str], int] = {}
-_usage_lock = threading.Lock()
-_window_started_at = time.monotonic()
+def _new_tool_entry() -> dict:
+    return {
+        'calls': 0,
+        'duration_ms_sum': 0,
+        'duration_ms_max': 0,
+        'sessions': set(),
+    }
+
+
+_tool_usage: Rollup[tuple, dict] = Rollup(_new_tool_entry)
+_session_usage: Rollup[tuple[str, str], int] = Rollup(int)
 
 
 def send_mcp_session_started(
     *, client_name: str | None, protocol_version: str
 ) -> None:
     key = (McpClientName.bucket(client_name), protocol_version)
-    with _usage_lock:
-        _session_usage[key] = _session_usage.get(key, 0) + 1
+    _session_usage.add(key, lambda sessions: sessions + 1)
 
 
 def send_mcp_tool_called(
@@ -75,16 +81,8 @@ def send_mcp_tool_called(
         error_detail,
         telemetry.user_hash(user_id),
     )
-    with _usage_lock:
-        entry = _tool_usage.get(key)
-        if entry is None:
-            entry = {
-                'calls': 0,
-                'duration_ms_sum': 0,
-                'duration_ms_max': 0,
-                'sessions': set(),
-            }
-            _tool_usage[key] = entry
+
+    def _count(entry: dict) -> dict:
         entry['calls'] += 1
         entry['duration_ms_sum'] += duration
         if duration > entry['duration_ms_max']:
@@ -94,23 +92,15 @@ def send_mcp_tool_called(
             # a random uuid the endpoint issued, or a digest — never the
             # token or anything the caller supplied.
             entry['sessions'].add(session_id)
+        return entry
 
-
-def _swap_usage() -> tuple[dict, dict, int]:
-    """Take the counters accumulated since the last flush."""
-    global _tool_usage, _session_usage, _window_started_at
-    now = time.monotonic()
-    with _usage_lock:
-        tool_usage, _tool_usage = _tool_usage, {}
-        session_usage, _session_usage = _session_usage, {}
-        window_s = max(0, int(now - _window_started_at))
-        _window_started_at = now
-    return tool_usage, session_usage, window_s
+    _tool_usage.add(key, _count)
 
 
 def flush_mcp_usage() -> None:
     """Send the accumulated counters as one event per key."""
-    tool_usage, session_usage, window_s = _swap_usage()
+    tool_usage, window_s = _tool_usage.drain()
+    session_usage, session_window_s = _session_usage.drain()
     for key, entry in tool_usage.items():
         tool, outcome, error_category, error_detail, user_hash = key
         props = {
@@ -136,7 +126,7 @@ def flush_mcp_usage() -> None:
                 'client_name': client_name,
                 'protocol_version': protocol_version,
                 'sessions': sessions,
-                'window_s': window_s,
+                'window_s': session_window_s,
             },
         )
 
