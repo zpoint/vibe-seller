@@ -664,12 +664,19 @@ result is promoted through the same acceptance path a live result uses
 and the held result settles the turn — a completion record the tracker
 missed for any reason can no longer keep a task RUNNING forever.
 Work the live list still names at that point is alive, and ending the
-run stops it, so the run says it did not finish: a caveat on the task
+run stops it explicitly: the server sends a `stop_task` control request
+for each listed task (`_send_stop_task`) BEFORE closing stdin, then
+closes stdin at once. The CLI honors `stop_task` by killing the task
+and reporting `system/task_updated` `killed` (verified against CLI
+2.1.358); closing stdin alone does not stop a `run_in_background`
+shell within the ceiling — it waited out the post-close kill instead.
+The run says it did not finish: a caveat on the task
 (`review_gaps`, rendered under the result), an open-work banner on the
-result card, stdin closed at once, and that work never holds the run
-again. The agent env sets `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=5000`,
-so the CLI stops what is left 5s after stdin closes instead of waiting
-10 minutes. The CLI's `keep_alive` lines are not turn activity.
+result card, and that work never holds the run again. The agent env
+also sets `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=5000`, so the CLI stops
+what the request could not reach 5s after stdin closes instead of
+waiting 10 minutes. The CLI's `keep_alive` lines are not turn
+activity.
 
 **A process hosts many turns** (parked-work wakes, `<task-notification>`
 continuations, injected follow-ups): every accepted execute-phase

@@ -417,9 +417,12 @@ class _SubagentMixin:
 
         Work the CLI no longer vouches for may simply have lost its
         completion record. Work it still LISTS is alive, and ending the
-        run stops it — so that is recorded on the task and on the result
-        card: a run never reads as finished, or as still watching, over
-        a watcher it killed.
+        run stops it — so each listed task gets a ``stop_task`` control
+        request BEFORE the caller closes stdin (closing alone leaves a
+        ``run_in_background`` shell running past the post-close wait
+        ceiling, until the post-close kill), and that is recorded on
+        the task and on the result card: a run never reads as
+        finished, or as still watching, over a watcher it killed.
         """
         live = self._live_background_ids or set()
         running = [
@@ -427,11 +430,24 @@ class _SubagentMixin:
             for k, v in self._async_agents.items()
             if k in live or v in live
         ]
+        stop_ids: list[str] = []
+        for k, v in running:
+            tid = k if k in live else v
+            if tid and tid not in stop_ids:
+                stop_ids.append(tid)
         ids = sorted(self._async_agents)
         self._release_async(set(ids))
         if not running:
             return ids
         self._abandoned_ids |= {i for pair in running for i in pair}
+        for tid in stop_ids:
+            sent = await self._send_stop_task(tid)
+            logger.info(
+                'Parked %s: stop_task for %s %s',
+                self.task_id[:8],
+                tid,
+                'sent' if sent else 'not delivered',
+            )
         names = ', '.join(
             self._live_descriptions.get(v)
             or self._live_descriptions.get(k)

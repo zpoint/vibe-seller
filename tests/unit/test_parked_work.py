@@ -645,6 +645,104 @@ async def test_listed_work_at_the_bound_is_reported_unfinished(when):
     assert not s._async_agents
 
 
+def _capture_stdin(s: AgentSession) -> list[dict]:
+    sent: list[dict] = []
+
+    async def send(msg, label='stdin'):
+        sent.append(msg)
+        return True
+
+    s._send_stdin = send
+    return sent
+
+
+def _stop_task_ids(sent: list[dict]) -> list[str]:
+    return [
+        m['request']['task_id']
+        for m in sent
+        if m.get('type') == 'control_request'
+        and m.get('request', {}).get('subtype') == 'stop_task'
+    ]
+
+
+@pytest.mark.parametrize(
+    ('tasks', 'expected'),
+    [
+        ([_MONITOR], ['mon-1']),
+        (
+            [
+                {'task_id': 'bg-1', 'description': 'Mock background job'},
+                _MONITOR,
+            ],
+            ['bg-1', 'mon-1'],
+        ),
+        ([{'task_id': 'ag-1'}], ['ag-1']),
+    ],
+)
+async def test_park_bound_stops_listed_tasks_before_closing_stdin(
+    tasks, expected
+):
+    """Closing stdin alone does not stop a background shell within the
+    post-close ceiling; each task the CLI's live list still names gets a
+    ``stop_task`` control request first. A subagent is stopped by its
+    CLI task id (its agentId), not the tool_use id."""
+    s = _session()
+    _wire(s)
+    sent: list[dict] = []
+    order: list[str] = []
+
+    async def send(msg, label='stdin'):
+        sent.append(msg)
+        if msg.get('request', {}).get('subtype') == 'stop_task':
+            order.append(f'stop:{msg["request"]["task_id"]}')
+        return True
+
+    async def close(reason, emit=True):
+        order.append(f'close:{reason}')
+
+    s._send_stdin = send
+    s._close_stdin = close
+    s._record_unfinished = AsyncMock()
+    if expected == ['ag-1']:
+        s._agent_spawn_ids.add('call_agent')
+        s._track_async_agents(
+            _tool_result(
+                'Async agent launched successfully.\nagentId: ag-1',
+                'call_agent',
+            )
+        )
+    else:
+        _launch(s)
+    s._track_async_agents(_listed(*tasks))
+    await s._handle_result_event(_result('I will keep watching'))
+    s._parked_since = time.monotonic() - 61
+
+    await s._maintain_parked_turn(time.monotonic())
+
+    assert _stop_task_ids(sent) == expected
+    # Every stop request precedes the stdin close that ends the run.
+    assert order[-1] == 'close:park_bound'
+    assert all(item.startswith('stop:') for item in order[:-1])
+    assert len(order) == len(expected) + 1
+
+
+async def test_park_bound_without_a_live_list_sends_no_stop_task():
+    """An older CLI that never sends ``background_tasks_changed`` names
+    no live task to stop; closing stdin stays the only terminator."""
+    s = _session()
+    _wire(s)
+    sent = _capture_stdin(s)
+    s._record_unfinished = AsyncMock()
+    _launch(s)
+    await s._handle_result_event(_result('I will keep watching'))
+    s._parked_since = time.monotonic() - 61
+
+    await s._maintain_parked_turn(time.monotonic())
+
+    assert _stop_task_ids(sent) == []
+    assert s._async_agents == {}
+
+
 async def test_a_keep_alive_is_not_turn_activity():
     """A CLI waiting out background work after stdin closed sends one
     every 30s; it must tick the watchdog, not reset it."""

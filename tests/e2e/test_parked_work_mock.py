@@ -122,6 +122,14 @@ def _wait(api, base, task_id, pred, timeout=TASK_TIMEOUT_S):
     raise AssertionError(f'task {task_id[:8]} never reached the condition')
 
 
+def _stop_log(server) -> list[str]:
+    """Task ids the mock recorded stopping on a ``stop_task`` request."""
+    path = server.home / 'mock-stop-log'
+    if not path.exists():
+        return []
+    return path.read_text(encoding='utf-8').split()
+
+
 def _events(msgs: list[dict], name: str) -> list[dict]:
     out = []
     for m in msgs:
@@ -187,6 +195,26 @@ def test_parked_bound_releases_and_settles_held_result(parked_server, api):
     assert released and released[0]['reason'] == 'park_bound'
     cards = [m['content'] for m in msgs if m.get('role') == 'result']
     assert cards == ['parked: background job still running']
+
+
+def test_a_listed_background_shell_is_stopped_at_the_bound(parked_server, api):
+    """A shell the CLI's live list still names at the bound (the real
+    CLI's shape for ``run_in_background``) is stopped with a
+    ``stop_task`` request before stdin closes, and the run says it did
+    not finish."""
+    task, msgs = _run_to_end(
+        api,
+        parked_server.base_url,
+        '[[MOCK_BG_PARK_BOUND_LISTED]]',
+        'parked bound stops a listed shell',
+    )
+    assert task['status'] == 'completed', task.get('error')
+    result = task['result'] or ''
+    assert 'Not finished' in result
+    assert 'Mock background job' in result
+    cards = [m['content'] for m in msgs if m.get('role') == 'result']
+    assert len(cards) == 1 and 'Ended with open work' in cards[0]
+    assert 'mockbg1' in _stop_log(parked_server)
 
 
 def test_user_message_during_park_is_delivered(parked_server, api):
@@ -255,6 +283,7 @@ def test_a_watch_that_outlives_the_run_is_reported_unfinished(
     assert released and released[0]['reason'] == 'park_bound'
     cards = [m['content'] for m in msgs if m.get('role') == 'result']
     assert len(cards) == 1 and 'Ended with open work' in cards[0]
+    assert 'mockmon1' in _stop_log(parked_server)
 
 
 def _run_to_end(api, base, marker, title) -> tuple[dict, list[dict]]:

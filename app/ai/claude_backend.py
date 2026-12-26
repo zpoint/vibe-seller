@@ -580,6 +580,26 @@ class AgentSession(
             'request': {'subtype': 'interrupt'},
         })
 
+    async def _send_stop_task(self, task_id: str) -> bool:
+        """Ask the CLI to stop one background task.
+
+        ``stop_task`` takes the id the CLI's live list
+        (``system/background_tasks_changed``) names. Verified against
+        CLI 2.1.358: the task is killed at once and the CLI reports
+        ``system/task_updated`` with ``patch.status: killed``. Closing
+        stdin does NOT stop a ``run_in_background`` shell that fast —
+        it outlives the 5s post-close ceiling and only the post-close
+        kill ends it.
+        """
+        return await self._send_stdin(
+            {
+                'type': 'control_request',
+                'request_id': str(uuid.uuid4()),
+                'request': {'subtype': 'stop_task', 'task_id': task_id},
+            },
+            label='stop_task',
+        )
+
     async def _force_kill(self):
         """Escalate signals: SIGINT → SIGTERM → SIGKILL.
 
