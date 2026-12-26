@@ -9,8 +9,11 @@ Covers:
 - Mixed child statuses (some complete, some fail)
 """
 
+import asyncio
+
 import pytest
 
+from app import task_children, task_finalize, task_runner_exec
 from tests.workflow.conftest import wait_for_task
 from tests.workflow.fake_agent import FakeAgentScenario
 
@@ -135,6 +138,62 @@ class TestParentWaitsForChildren:
         woken = install_fake_agent.get_calls(task_id=parent_id, action='run')
         assert '### \u2713 Success child' in woken[-1].prompt
         assert '### \u2717 Fail child' in woken[-1].prompt
+
+    async def test_a_subtask_added_as_the_parent_finishes_is_waited_for(
+        self, admin_client, install_fake_agent, monkeypatch
+    ):
+        """A sub-task added after the parent's run decided it may
+        complete, and before it did, is not left behind."""
+        store_id = await _create_store(admin_client, 'Late Store')
+        parent_id = await _create_parent_and_execute(admin_client)
+        added = []
+        late_child_added = asyncio.Event()
+
+        async def add_late_child():
+            r = await admin_client.post(
+                '/api/tasks',
+                json={
+                    'title': 'Late child',
+                    'store_id': store_id,
+                    'parent_task_id': parent_id,
+                    'plan_mode': False,
+                },
+            )
+            added.append(r.json()['id'])
+            late_child_added.set()
+
+        decide = task_children.maybe_wait_for_children
+
+        async def decide_then_add(task, task_id, db):
+            outcome = await decide(task, task_id, db)
+            may_complete = outcome is not None and outcome is not True
+            if may_complete and task_id == parent_id and not added:
+                await add_late_child()
+            return outcome
+
+        for module in (task_children, task_finalize, task_runner_exec):
+            if hasattr(module, 'maybe_wait_for_children'):
+                monkeypatch.setattr(
+                    module, 'maybe_wait_for_children', decide_then_add
+                )
+
+        r = await admin_client.post(
+            '/api/tasks',
+            json={
+                'title': 'First child',
+                'store_id': store_id,
+                'parent_task_id': parent_id,
+                'plan_mode': False,
+            },
+        )
+        await wait_for_task(admin_client, r.json()['id'], timeout=10)
+        await asyncio.wait_for(late_child_added.wait(), 10)
+        await wait_for_task(admin_client, added[0], timeout=10)
+        await wait_for_task(
+            admin_client, parent_id, target='completed', timeout=10
+        )
+        woken = install_fake_agent.get_calls(task_id=parent_id, action='run')
+        assert '### \u2713 Late child' in woken[-1].prompt
 
 
 class TestParentReopensOnChildResume:

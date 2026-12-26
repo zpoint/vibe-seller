@@ -21,7 +21,7 @@ from app.models.task import Task
 from app.models.task_message import TaskMessage
 from app.plan_states import plan_phase_active
 from app.question_park import settle_question_park
-from app.task_children import maybe_wait_for_children
+from app.task_children import complete_run
 from app.task_finalize import check_parent_after_run
 from app.task_outcome import OutcomeKind, apply_outcome, resolve_outcome
 from app.task_owners import holds_task
@@ -389,20 +389,7 @@ async def execute_planned_task(task_id: str, store: Store | None):
                     )
                     return
 
-                if await maybe_wait_for_children(task, task_id, db):
-                    return
-                assert_transition(task.status, TaskStatus.COMPLETED)
-                task.status = TaskStatus.COMPLETED
-                task.completed_at = datetime.now(UTC).isoformat()
-                task.updated_at = datetime.now(UTC).isoformat()
-                await db.commit()
-                await event_bus.emit(
-                    'task_update',
-                    {
-                        'task_id': task_id,
-                        'status': TaskStatus.COMPLETED,
-                    },
-                )
+                await complete_run(task, task_id, db)
 
     except Exception as e:
         logger.exception(
@@ -657,23 +644,7 @@ async def execute_woken_task(task_id: str, store: Store | None):
 
                 # The summary turn may delegate more work; and a
                 # sub-task that ended during it was never seen.
-                if await maybe_wait_for_children(task, task_id, db):
-                    return
-
-                # Clear old wait_condition on completion
-                task.wait_condition = None
-                assert_transition(task.status, TaskStatus.COMPLETED)
-                task.status = TaskStatus.COMPLETED
-                task.completed_at = datetime.now(UTC).isoformat()
-                task.updated_at = datetime.now(UTC).isoformat()
-                await db.commit()
-                await event_bus.emit(
-                    'task_update',
-                    {
-                        'task_id': task_id,
-                        'status': TaskStatus.COMPLETED,
-                    },
-                )
+                await complete_run(task, task_id, db)
 
     except Exception as e:
         logger.exception(
