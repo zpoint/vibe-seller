@@ -782,6 +782,8 @@ E2E_VIBE_HOME=~/.vibe-seller-e2e E2E_BASE_URL=http://localhost:7799 pytest tests
 
 The mock CLI script (`tests/e2e/mock_cli.py`) simulates the Claude CLI stream-json protocol — it outputs thinking deltas, tool_use blocks, ExitPlanMode control requests, and results. The real `ClaudeCodeBackend` processes these through the full pipeline (`_handle_event` → `_emit_message`/`_emit_ephemeral` → SSE → frontend), so the test covers the entire stack.
 
+The mock is launched with the same `--permission-mode` as the real CLI and refuses ExitPlanMode exactly when the real CLI does: outside `plan` mode it answers a tool error and a result instead of the control request (pinned against the real binary by `tests/integration/test_claude_cli_plan_mode.py`). Run by hand, it needs `--permission-mode plan` for the plan flow.
+
 Configure mock behavior via `MOCK_CLI_SCENARIO` env var (JSON):
 ```bash
 MOCK_CLI_SCENARIO='{"plan":"## Custom Plan","skip_plan":true}' ...

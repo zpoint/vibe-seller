@@ -286,7 +286,14 @@ class AgentSession(
             # Test mode: use mock CLI script instead of real claude.
             # Resolve to absolute path since cwd may differ.
             mock_cli_abs = os.path.abspath(mock_cli)
-            cmd = [sys.executable, mock_cli_abs, f'--mode={self.mode}']
+            cmd = [
+                sys.executable,
+                mock_cli_abs,
+                f'--mode={self.mode}',
+                # The mock refuses what the real CLI refuses in this mode.
+                '--permission-mode',
+                perm_mode,
+            ]
             # The mock also gets the real vibe-seller MCP registration
             # (mock_cli.py's [[MOCK_SPAWN_SUBTASKS]] spawns it).
             await self._register_vibe_seller_mcp(ws_dir)
