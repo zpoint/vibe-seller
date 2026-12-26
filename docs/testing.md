@@ -26,6 +26,8 @@ runs `ci.yml`, so it runs both.
 
 ## Running Tests
 
+The test tools live in the `dev` extra: install them with `uv sync --extra dev`.
+
 Activate the project venv first: `source .venv/bin/activate`
 
 ```bash
