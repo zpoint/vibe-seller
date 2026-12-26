@@ -51,7 +51,7 @@ or with `VIBE_SELLER_TELEMETRY=0`. See [telemetry.md](telemetry.md).
 
 ```bash
 # Install backend dependencies (creates .venv automatically)
-uv sync
+uv sync --extra dev   # --extra dev: pytest and the test floors
 source .venv/bin/activate
 
 # Verify browser-use CLI is available
@@ -259,7 +259,7 @@ curl -N http://localhost:7777/api/sse
 
 | Layer | Technology | Version |
 |-------|-----------|---------|
-| Backend | FastAPI | 0.115.6 |
+| Backend | FastAPI | unpinned (latest); the `dev` extra needs >=0.137.2 |
 | ORM | SQLAlchemy (async) | 2.0.36 |
 | Database | SQLite + aiosqlite | 0.20.0 |
 | Validation | Pydantic | 2.10.4 |
