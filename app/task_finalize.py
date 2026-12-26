@@ -15,6 +15,7 @@ status for a RUNNING/DESIGNING task.
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from functools import partial
 import json
 import logging
 
@@ -29,7 +30,7 @@ from app.database import async_session
 from app.events.bus import event_bus
 from app.models.task import Task
 from app.question_park import settle_question_park
-from app.task_children import check_parent_completion, maybe_wait_for_children
+from app.task_children import check_parent_completion, complete_run
 from app.task_outcome import (
     OutcomeKind,
     apply_outcome,
@@ -223,17 +224,13 @@ async def _finalize_terminal_state_impl(
             # (Normal plan-mode tasks only — the is_plan_only branch
             # above already returned.)
             if task.result and not is_error:
-                if await maybe_wait_for_children(task, task_id, db):
-                    return
-                await _mark_catalog_reviewed(catalog_rotation, catalog_root)
-                assert_transition(task.status, TaskStatus.COMPLETED)
-                task.status = TaskStatus.COMPLETED
-                task.completed_at = datetime.now(UTC).isoformat()
-                task.updated_at = datetime.now(UTC).isoformat()
-                await db.commit()
-                await event_bus.emit(
-                    'task_update',
-                    {'task_id': task_id, 'status': TaskStatus.COMPLETED},
+                await complete_run(
+                    task,
+                    task_id,
+                    db,
+                    before_commit=partial(
+                        _mark_catalog_reviewed, catalog_rotation, catalog_root
+                    ),
                 )
                 return
             # Otherwise → fail.  Preserve any error annotated by the
@@ -269,20 +266,13 @@ async def _finalize_terminal_state_impl(
             session = agent_manager.get_session(task_id)
             is_error = session and getattr(session, '_is_error_result', False)
             if task.result and not is_error:
-                if await maybe_wait_for_children(task, task_id, db):
-                    return
-                await _mark_catalog_reviewed(catalog_rotation, catalog_root)
-                assert_transition(task.status, TaskStatus.COMPLETED)
-                task.status = TaskStatus.COMPLETED
-                task.completed_at = datetime.now(UTC).isoformat()
-                task.updated_at = datetime.now(UTC).isoformat()
-                await db.commit()
-                await event_bus.emit(
-                    'task_update',
-                    {
-                        'task_id': task_id,
-                        'status': TaskStatus.COMPLETED,
-                    },
+                await complete_run(
+                    task,
+                    task_id,
+                    db,
+                    before_commit=partial(
+                        _mark_catalog_reviewed, catalog_rotation, catalog_root
+                    ),
                 )
                 return
             assert_transition(task.status, TaskStatus.FAILED)
@@ -475,18 +465,13 @@ async def _finalize_terminal_state_impl(
         ):
             await park_waiting_for_text_only_response(task, db, task_id)
             return
-        if await maybe_wait_for_children(task, task_id, db):
-            return
-
-        await _mark_catalog_reviewed(catalog_rotation, catalog_root)
-        assert_transition(task.status, TaskStatus.COMPLETED)
-        task.status = TaskStatus.COMPLETED
-        task.completed_at = datetime.now(UTC).isoformat()
-        task.updated_at = datetime.now(UTC).isoformat()
-        await db.commit()
-        await event_bus.emit(
-            'task_update',
-            {'task_id': task_id, 'status': TaskStatus.COMPLETED},
+        await complete_run(
+            task,
+            task_id,
+            db,
+            before_commit=partial(
+                _mark_catalog_reviewed, catalog_rotation, catalog_root
+            ),
         )
 
 

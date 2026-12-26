@@ -6,6 +6,7 @@ agent, never assembled by the server. See ``wake_if_children_done``.
 """
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 import json
 
@@ -44,11 +45,77 @@ def _has_unfinished_child(task_id: str):
     )
 
 
+async def _children(db: AsyncSession, task_id: str) -> list[Task]:
+    """The sub-task rows as they are now, oldest first."""
+    rows = await db.execute(
+        select(Task)
+        .where(Task.parent_task_id == task_id)
+        .order_by(Task.created_at, Task.id)
+        # A row this session has already read must not stay as it was.
+        .execution_options(populate_existing=True)
+    )
+    return list(rows.scalars().all())
+
+
+async def complete_run(
+    task: 'Task',
+    task_id: str,
+    db: AsyncSession,
+    *,
+    before_commit: Callable[[], Awaitable[None]] | None = None,
+) -> None:
+    """THE writer of ``completed`` for a run that succeeded — or, for a
+    parent with sub-tasks it does not yet account for, of the wait.
+
+    THE CONTRACT: a task never completes past a sub-task. Deciding and
+    writing are separate steps, and a sub-task can be added, restart or
+    end between them; its own side then sees a parent still busy and
+    does nothing. So the completion opens its write transaction first
+    and re-reads the sub-task rows inside it, where none can change
+    until the commit; if they moved, decide again. One added after the
+    commit finds a completed parent and reopens it.
+
+    *before_commit* runs once this run is known to complete, before the
+    status is visible; it must not write the database.
+    """
+    while True:
+        accepted = await maybe_wait_for_children(task, task_id, db)
+        if accepted is None:
+            return
+        if before_commit:
+            await before_commit()
+        # A write that changes nothing anyone reads: it takes SQLite's
+        # write lock, and re-checks that the run is still this one's.
+        held = await db.execute(
+            update(Task)
+            .where(Task.id == task_id, Task.status.in_(_ACTIVE))
+            .values(status=Task.status)
+            .execution_options(synchronize_session=False)
+        )
+        if held.rowcount != 1:
+            await db.commit()
+            return
+        if children_snapshot(await _children(db, task_id)) == accepted:
+            break
+        await db.commit()
+
+    assert_transition(task.status, TaskStatus.COMPLETED)
+    task.wait_condition = None
+    task.status = TaskStatus.COMPLETED
+    task.completed_at = datetime.now(UTC).isoformat()
+    task.updated_at = datetime.now(UTC).isoformat()
+    await db.commit()
+    await event_bus.emit(
+        'task_update',
+        {'task_id': task_id, 'status': TaskStatus.COMPLETED},
+    )
+
+
 async def maybe_wait_for_children(
     task: 'Task',
     task_id: str,
     db: AsyncSession,
-) -> bool:
+) -> str | None:
     """Decide, against the current sub-task rows, what the end of this
     run means for a parent task (status RUNNING/DESIGNING).
 
@@ -59,11 +126,11 @@ async def maybe_wait_for_children(
       with the children wake condition).
     * Every sub-task has ended and the agent was already handed these
       exact outcomes (this run is the summary turn, or a follow-up on
-      a parent that already summarised them): return False so the
-      caller completes normally.
-    * No sub-tasks at all: return False.
+      a parent that already summarised them): the run may complete.
+    * No sub-tasks at all: the run may complete.
 
-    Returns True when the caller must ``return`` instead of completing.
+    Returns None when the run must not complete, else the fingerprint
+    of the sub-task rows that allowed it (:func:`complete_run`).
 
     Each transition is ONE conditional UPDATE whose WHERE clause reads
     the sub-task rows, and every loop re-reads fresh DB state: a
@@ -98,7 +165,7 @@ async def maybe_wait_for_children(
                 'task_update',
                 {'task_id': task_id, 'status': TaskStatus.WAITING},
             )
-            return True
+            return None
 
         status, seen = (
             await db.execute(
@@ -109,21 +176,11 @@ async def maybe_wait_for_children(
         ).one_or_none() or (None, None)
         if status not in _ACTIVE:
             # Stopped, or another writer owns the row now.
-            return True
+            return None
 
-        kids = list(
-            (
-                await db.execute(
-                    select(Task)
-                    .where(Task.parent_task_id == task_id)
-                    .order_by(Task.created_at, Task.id)
-                )
-            )
-            .scalars()
-            .all()
-        )
+        kids = await _children(db, task_id)
         if not kids:
-            return False
+            return children_snapshot(kids)
         if any(k.status not in _TERMINAL for k in kids):
             continue  # a sub-task appeared or restarted meanwhile
 
@@ -137,7 +194,7 @@ async def maybe_wait_for_children(
                 # them so a later follow-up does not summarise again.
                 # The caller's completion commit persists it.
                 task.children_snapshot = current
-            return False
+            return current
 
         # 2. Every sub-task ended and the agent has not seen these
         #    outcomes: queue the summary turn, but do not hand it to
@@ -178,7 +235,7 @@ async def maybe_wait_for_children(
         )
         _HANDOFFS.add(handoff)
         handoff.add_done_callback(_HANDOFFS.discard)
-        return True
+        return None
 
 
 # Hand-offs in flight (a bare create_task may be garbage-collected).
