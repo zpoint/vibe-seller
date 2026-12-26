@@ -6,8 +6,8 @@
 #        ./restart.sh --dev    # dev mode (DEBUG logs + AGENT_DEBUG)
 #        ./restart.sh 7780 --scoped   # test/dev servers: stop only
 #                              # that server + its own children (see
-#                              # stop.sh --scoped), never clients of
-#                              # the port or other instances' agents
+#                              # stop.sh --scoped), never other
+#                              # instances' agents
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 

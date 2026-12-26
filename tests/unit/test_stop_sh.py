@@ -1,4 +1,4 @@
-"""``stop.sh --scoped`` stops only its own server and that server's kids.
+"""What ``stop.sh`` kills, and what it must leave running.
 
 The invariant --scoped pins (stop.sh <port> --scoped, for test/demo
 servers on shared machines):
@@ -11,25 +11,29 @@ servers on shared machines):
 * S2 — the selected server's own descendants are reaped from a
   pre-stop snapshot, and an unrelated process (even one that looks
   like a vibe-seller task agent) is never signalled;
-* D1 — the default (non-scoped) path is unchanged: it still stops
-  everyone attached to the port and still runs the machine-wide agent
-  reap.
+* D1 — the default (non-scoped) path kills everything with a socket on
+  the port, the server's process tree, browsers running its profiles,
+  and runs the agent reap. It spares a proxy and the user's own browser
+  (recognised by executable) unless they are the server's own, and a
+  stranger a stale PID file names.
 
-D1 runs with ``pgrep``/``pkill`` stubbed to *recording no-ops* so the
-machine-wide reap can never actually signal anything while tests run
-(that reap is exactly the blast radius the flag exists to avoid — the
-suite must not reproduce it). The recorder proves the reap still runs.
+Every run goes through ``tests/signal_guard.sh``, so the script's
+machine-wide reap sees only this run's processes.
 """
 
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import sys
 import threading
 import time
+import uuid
 
 import pytest
+
+from tests.signal_guard import GUARD_SH
 
 REPO = Path(__file__).resolve().parents[2]
 STOP_SH = REPO / 'stop.sh'
@@ -37,8 +41,17 @@ STOP_LIB = REPO / 'scripts' / 'stop_lib.sh'
 
 pytestmark = pytest.mark.unit
 
+
+@pytest.fixture(autouse=True)
+def _own_marker(monkeypatch):
+    """The reap these tests run is machine-wide: give each test its own
+    ownership marker, or it takes the look-alikes another xdist worker
+    of this run is using."""
+    monkeypatch.setenv('VIBE_TEST_RUN', uuid.uuid4().hex)
+
+
 # The agent pattern reap_agents scans for machine-wide (kept in sync
-# with stop.sh; the D1 stub assertions key off it).
+# with stop.sh).
 AGENT_PATTERN = 'output-format stream-json --input-format stream-json'
 
 
@@ -59,6 +72,9 @@ def _child_env() -> dict:
         env.pop(key, None)
     env['no_proxy'] = '127.0.0.1,localhost'
     env['NO_PROXY'] = '127.0.0.1,localhost'
+    # A narrow terminal (xdist workers export COLUMNS too): ``ps`` cuts
+    # command lines to it unless told not to, hiding a profile path.
+    env['COLUMNS'] = '80'
     return env
 
 
@@ -216,11 +232,14 @@ class _Scene:
         _kill(*self.procs)
 
 
-def _run_stop(*args, env=None, timeout=90):
+def _run_stop(*args, timeout=90):
+    env = _child_env()
+    # Never run the real script unguarded (e.g. under --noconftest).
+    assert env.get('BASH_ENV') == str(GUARD_SH), 'signal guard not installed'
     return subprocess.run(
         ['bash', str(STOP_SH), *[str(a) for a in args]],
         cwd=str(REPO),
-        env=env or _child_env(),
+        env=env,
         capture_output=True,
         text=True,
         timeout=timeout,
@@ -312,45 +331,168 @@ def test_scoped_selection_picks_only_project_uvicorn(tmp_path):
         scene.close()
 
 
-def test_default_path_is_unchanged(tmp_path):
-    """D1: the non-scoped path still stops everyone on the port and
-    still machine-reaps agents — proven with pgrep/pkill as recording
-    no-ops, so the reap never signals anything real."""
+def _stand_in(dir_: Path, name: str, *args: str, code: str = ''):
+    """(argv, env) for a process whose real executable is *name*: a copy
+    of the interpreter, sleeping."""
+    exe = dir_ / name
+    if not exe.exists():
+        shutil.copy(os.path.realpath(sys.executable), exe)
+    env = _faked_argv0_env()
+    env['LD_LIBRARY_PATH'] = str(Path(sys.base_prefix) / 'lib')
+    return [str(exe), '-c', code or 'import time; time.sleep(300)', *args], env
+
+
+def _connected(scene, dir_: Path, name: str, port: int):
+    """A process called *name* holding a connection to the port."""
+    argv, env = _stand_in(
+        dir_,
+        name,
+        code='import socket, time\n'
+        f"sock = socket.create_connection(('127.0.0.1', {port}))\n"
+        'time.sleep(300)\n',
+    )
+    return scene.add(subprocess.Popen(argv, env=env))
+
+
+def _server_with_children(dir_: Path, port: int, home: Path):
+    """The server, with a forked child, a detached browser it spawned
+    and a child that is merely NAMED like a proxy. Returns the server
+    and the file listing those three PIDs."""
+    sleeper = [sys.executable, '-c', 'import time; time.sleep(300)']
+    spawns = [
+        (sleeper, None, False),
+        (*_stand_in(dir_, 'chrome'), True),
+        (*_stand_in(dir_, 'mihomo'), False),
+    ]
+    pids_file = dir_ / 'children.pids'
+    script = dir_ / 'server.py'
+    script.write_text(
+        'import socket, subprocess, time\n'
+        'srv = socket.socket()\n'
+        'srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n'
+        f"srv.bind(('127.0.0.1', {port}))\n"
+        'pids = [subprocess.Popen(a, env=e, start_new_session=d).pid\n'
+        f'        for a, e, d in {spawns!r}]\n'
+        f"open({str(pids_file)!r}, 'w').write(' '.join(map(str, pids)))\n"
+        'srv.listen(8)\n'
+        'time.sleep(300)\n',
+        encoding='utf-8',
+    )
+    env = _faked_argv0_env()
+    env['VIBE_HOME'] = str(home)
+    server = subprocess.Popen(
+        ['uvicorn app.main:app', str(script)],
+        executable=sys.executable,
+        env=env,
+    )
+    return server, pids_file
+
+
+def _orphan_browser(dir_: Path, profile: Path) -> int:
+    """A browser on *profile* whose launcher has exited."""
+    argv, env = _stand_in(dir_, 'chrome', f'--user-data-dir={profile}')
+    launcher = (
+        'import subprocess\n'
+        f'p = subprocess.Popen({argv!r}, env={env!r},\n'
+        '    start_new_session=True, stdout=subprocess.DEVNULL,\n'
+        '    stderr=subprocess.DEVNULL)\n'
+        'print(p.pid)\n'
+    )
+    done = subprocess.run(
+        [sys.executable, '-c', launcher],
+        env=_child_env(),
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+        encoding='utf-8',
+    )
+    return int(done.stdout)
+
+
+def _wait_pids_dead(pids: dict, timeout: float = 8.0) -> None:
+    deadline = time.time() + timeout
+    for name, pid in pids.items():
+        while _pid_alive(pid) and time.time() < deadline:
+            time.sleep(0.05)
+        assert not _pid_alive(pid), f'{name} ({pid}) survived'
+
+
+def test_default_path_kills_broadly_and_spares_proxy_and_browser(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv('VIBE_STOP_KEEP', 'acme-v*')
     scene = _Scene()
-    stub_dir = tmp_path / 'stub'
-    stub_dir.mkdir()
-    stub_log = tmp_path / 'stub.log'
-    for name in ('pgrep', 'pkill'):
-        stub = stub_dir / name
-        stub.write_text(
-            f'#!/bin/bash\necho "{name} $*" >> "{stub_log}"\nexit 1\n',
-            encoding='utf-8',
-        )
-        stub.chmod(0o755)
-
+    port = _free_port()
+    home = tmp_path / 'home'
+    strays = []
     try:
-        port = _free_port()
-        listener = scene.add(_spawn_foreign_listener(port))
+        server, pids_file = _server_with_children(tmp_path, port, home)
+        scene.add(server)
         _wait_port_listening(port)
+        children = [
+            int(p) for p in pids_file.read_text(encoding='utf-8').split()
+        ]
+        ours = _orphan_browser(tmp_path, home / 'browser_profiles' / 'acme')
+        theirs = _orphan_browser(tmp_path, tmp_path / 'their-profile')
+        strays = [*children, ours, theirs]
         client = scene.add(_spawn_client(port))
+        proxy = _connected(scene, tmp_path, 'mihomo', port)
+        browser = _connected(scene, tmp_path, 'firefox', port)
+        extra = _connected(scene, tmp_path, 'acme-vpn', port)
         decoy = scene.add(_spawn_agent_decoy())
-        time.sleep(0.2)
-        assert decoy.poll() is None
+        time.sleep(0.5)
+        kept = [proxy, browser, extra]
+        assert all(p.poll() is None for p in [client, decoy, *kept])
+        assert all(_pid_alive(p) for p in strays)
 
-        env = _child_env()
-        env['PATH'] = f'{stub_dir}{os.pathsep}{env.get("PATH", "")}'
-        result = _run_stop(port, env=env)
+        result = _run_stop(port)
         assert result.returncode == 0, result.stderr
 
-        _wait_dead([listener, client])
-        # The machine-wide agent reap still RUNS unchanged (its scan
-        # pattern reaches pgrep); it is inert only because the stub is.
-        scan = stub_log.read_text(encoding='utf-8')
-        assert 'pgrep -f' in scan and AGENT_PATTERN in scan
-        # Unstubbed, that scan would kill this decoy — the stub is the
-        # only reason it survives, which is the point of --scoped.
-        assert decoy.poll() is None
+        _wait_dead([server, client, decoy])
+        forked, detached, proxy_named = children
+        _wait_pids_dead({
+            'forked child': forked,
+            'detached browser': detached,
+            'own child named like a proxy': proxy_named,
+            'orphan browser on our profile': ours,
+        })
+        assert all(p.poll() is None for p in kept), result.stderr
+        assert _pid_alive(theirs), 'a browser on another profile was killed'
     finally:
+        for pid in strays:
+            if _pid_alive(pid):
+                os.kill(pid, 9)
+        scene.close()
+
+
+def test_default_path_ignores_a_stale_pid_file():
+    scene = _Scene()
+    port = _free_port()
+    pid_file = REPO / f'.pids_{port}'
+    try:
+        # A PID file left behind, its PID since reused by a stranger.
+        stranger = scene.add(
+            subprocess.Popen(
+                [sys.executable, '-c', 'import time; time.sleep(300)'],
+                env=_child_env(),
+            )
+        )
+        recorded = scene.add(_spawn_sleeping_uvicorn())
+        pid_file.write_text(f'{stranger.pid}\n', encoding='utf-8')
+
+        result = _run_stop(port)
+        assert result.returncode == 0, result.stderr
+        assert stranger.poll() is None, 'stale PID file killed a stranger'
+        assert not pid_file.exists()
+
+        # A recorded server that no longer listens is still stopped.
+        pid_file.write_text(f'{recorded.pid}\n', encoding='utf-8')
+        result = _run_stop(port)
+        assert result.returncode == 0, result.stderr
+        _wait_dead([recorded])
+    finally:
+        pid_file.unlink(missing_ok=True)
         scene.close()
 
 

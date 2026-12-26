@@ -251,12 +251,22 @@ Stop a test/demo/e2e server on a side port with
 **`./stop.sh <port> --scoped`** (also `./restart.sh <port> --scoped`).
 Scoped stops only the server that listens on that port and its own
 child processes. The default `./stop.sh <port>` is deliberately
-broader — it also kills anything merely *connected* to the port (a
-local proxy relaying to it holds a socket there) and reaps every
-instance's leftover task agents machine-wide — which is right for
+broader, so nothing leaks: everything with a socket on the port, the
+server's process tree, browsers running its profiles, and every
+instance's leftover task agents machine-wide. That is right for
 cleaning up a crashed production server and wrong for a throwaway one
-next to other people's work. `tests/unit/test_stop_sh.py` pins the
-scoped contract.
+next to other people's work. What it spares, unless it is the server's
+own process: proxy/VPN programs and web browsers, recognised by their
+executable (add names with `VIBE_STOP_KEEP=name,name`).
+`tests/unit/test_stop_sh.py` pins both modes.
+
+Outside `--e2e`, a test run may signal only processes it created:
+`tests/signal_guard.py` audits `os.kill` / `os.killpg`, and
+`tests/signal_guard.sh` (loaded through `BASH_ENV`) wraps `kill`,
+`pgrep` and `pkill` in every bash script a test starts. A refused signal
+fails the test. It is a net, not a sandbox: `sh` / `zsh` scripts, other
+child processes, `command kill` / `xargs kill`, a replaced environment,
+`--e2e` runs and Windows are not covered.
 
 ## No real apps on the machine
 
