@@ -22,7 +22,6 @@ import httpx
 
 from tests.e2e import case_budget
 
-
 # ── The shared e2e server's address: ONE definition ────────────
 #
 # Everything derived from "which server are the tests talking to" —
@@ -32,12 +31,31 @@ from tests.e2e import case_budget
 # for backend_7811.log while the server wrote backend_7777.log).
 # E2E_PORT, where it still appears in run commands, feeds BASE_URL
 # rather than living as a side channel.
+#
+# There is no default server: an unset address once meant :7777, the
+# developer's own instance, and test runs logged in to it. CI and
+# docker name theirs.
+NO_SERVER = 'http://127.0.0.1:9'
+
+
 def _base_url() -> str:
     explicit = os.environ.get('E2E_BASE_URL')
     if explicit:
         return explicit
     port = os.environ.get('E2E_PORT')
-    return f'http://127.0.0.1:{port}' if port else 'http://127.0.0.1:7777'
+    return f'http://127.0.0.1:{port}' if port else NO_SERVER
+
+
+def require_server(url: str) -> str:
+    """*url*, unless it stands for "no server was named"."""
+    if url.startswith(NO_SERVER):
+        raise RuntimeError(
+            'E2E_BASE_URL is not set: name the test server this run '
+            'drives (never your own instance), e.g. '
+            'E2E_BASE_URL=http://127.0.0.1:7799 '
+            '(docs/testing.md, Test-home isolation)'
+        )
+    return url
 
 
 def _port_of(url: str) -> int:
@@ -68,7 +86,7 @@ def ui_text(key: str) -> str:
 
 #: The shared server's port — same value tests/conftest.py feeds to
 #: ``BACKEND_PORT`` (a URL without an explicit port means the scheme's
-#: default; the app's own default is 7777 when no URL is set at all).
+#: default).
 SHARED_PORT = _port_of(BASE_URL)
 
 
@@ -258,7 +276,9 @@ def get_distinct_providers() -> tuple[str, str]:
 
 def login(client: httpx.Client) -> dict:
     """Login and return user info. Sets auth cookie on client."""
-    resp = client.post(f'{BASE_URL}/api/auth/login', json=admin_credentials())
+    resp = client.post(
+        f'{require_server(BASE_URL)}/api/auth/login', json=admin_credentials()
+    )
     resp.raise_for_status()
     return resp.json()
 
@@ -647,7 +667,7 @@ def login_client(client: httpx.Client, base_url: str | None = None) -> None:
     may still be starting. Credentials come from
     :func:`admin_credentials`.
     """
-    url = f'{base_url or BASE_URL}/api/auth/login'
+    url = f'{require_server(base_url or BASE_URL)}/api/auth/login'
     for attempt in range(5):
         try:
             client.post(url, json=admin_credentials()).raise_for_status()

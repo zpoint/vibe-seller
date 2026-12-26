@@ -232,6 +232,14 @@ class _NotReadyInspector(_FakeInspector):
         return await super().eval_in_renderer(js, **kw)
 
 
+@pytest.fixture(autouse=True)
+def _windows_host(monkeypatch):
+    """The fakes here replace the Windows layers, so the client must pick
+    those whatever host runs the suite: on a Mac it otherwise drove the
+    real client. The Mac pick has its own test below."""
+    monkeypatch.setattr(mod, 'get_platform', lambda: 'windows')
+
+
 def _patched(proc, insp):
     return (
         mock.patch.object(mod, 'ProcessLayer', return_value=proc),

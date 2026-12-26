@@ -92,19 +92,22 @@ logger = logging.getLogger('e2e.chatbots')
 
 pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 
-# Skip the whole module when no server is up: without it the api_client
-# fixture would ERROR (connection refused) instead of skipping, and a
-# clean skip with no env vars set is part of this module's contract.
-try:
-    _probe = httpx.Client(timeout=3)
-    _probe.get(f'{BASE_URL}/api/health').raise_for_status()
-    _probe.close()
-except Exception:
-    pytest.skip(
-        'chat-bot live e2e needs a running server '
-        f'({BASE_URL}) and E2E_<PLATFORM>_WEBHOOK env vars',
-        allow_module_level=True,
-    )
+
+@pytest.fixture(scope='module', autouse=True)
+def _needs_a_server():
+    """Skip the whole module when no server is up: without this the
+    api_client fixture would ERROR (connection refused) instead of
+    skipping. A fixture, never at import: every run collects this file,
+    and BASE_URL defaults to the developer's own server."""
+    try:
+        with httpx.Client(timeout=3) as probe:
+            probe.get(f'{BASE_URL}/api/health').raise_for_status()
+    except Exception:
+        pytest.skip(
+            'chat-bot live e2e needs a running server '
+            f'({BASE_URL}) and E2E_<PLATFORM>_WEBHOOK env vars'
+        )
+
 
 SCREENSHOT_DIR = os.environ.get(
     'E2E_CHATBOT_SHOT_DIR',

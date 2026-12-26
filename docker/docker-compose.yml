@@ -99,6 +99,7 @@ services:
       - ../logs:/app/logs
     environment:
       <<: *e2e-env
+      E2E_BASE_URL: http://127.0.0.1:7777
     # Default: run all e2e tests with xdist workers
     command:
       - uv
@@ -121,6 +122,9 @@ services:
       - ../logs:/app/logs
     environment:
       <<: *e2e-env
+      # Host networking: 7777 here is the host's own instance.
+      BACKEND_PORT: "7799"
+      E2E_BASE_URL: http://127.0.0.1:7799
     command:
       - uv
       - run

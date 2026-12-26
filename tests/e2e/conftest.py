@@ -154,7 +154,7 @@ def authenticated_page(page: Page):
     page must load the app the test is driving.
     """
     # First go to the page (needed for cookie context)
-    page.goto(e2e_helpers.BASE_URL)
+    page.goto(e2e_helpers.require_server(e2e_helpers.BASE_URL))
 
     # Deterministic UI language: the app's initial-language detection
     # falls through to the OS time zone, so a runner in a mainland-China

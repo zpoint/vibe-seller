@@ -40,7 +40,9 @@ import threading
 import time
 from types import SimpleNamespace
 
+import httpx
 import pytest
+import yaml
 
 from app.ai import claude_backend_utils
 from tests.e2e import e2e_helpers, own_server, test_catalog_sync
@@ -57,6 +59,7 @@ E2E_DIR = Path(__file__).resolve().parents[2] / 'tests' / 'e2e'
 OWNED_HELPERS = {'own_server.py'}
 # e2e_helpers.py IS the one definition of the shared address.
 ADDRESS_HOME = 'e2e_helpers.py'
+WORKFLOWS = E2E_DIR.parents[1] / '.github' / 'workflows'
 FORBIDDEN_TOKENS = ('stop.sh', '.pids_', "'./start.sh", '"./start.sh')
 
 
@@ -199,7 +202,7 @@ def _helpers_under(env: dict):
 
 
 def test_shared_address_defaults_agree():
-    """Unset the vars and EVERY derivation must say 7777.
+    """Unset the vars and EVERY derivation must say "no server".
 
     The bug this pins: three fallbacks for one fact, two of them
     wrong — a reader went looking for backend_7811.log while the
@@ -207,12 +210,10 @@ def test_shared_address_defaults_agree():
     follow it.
     """
     with _helpers_under({}) as (helpers, own):
-        assert helpers.SHARED_PORT == 7777
-        assert own.shared_port() == 7777
+        assert helpers.SHARED_PORT == 9
+        assert own.shared_port() == 9
         names = [p.name for p in helpers.server_log_candidates()]
-        assert names and all(name == 'backend_7777.log' for name in names), (
-            names
-        )
+        assert names and all(name == 'backend_9.log' for name in names), names
     with _helpers_under({'E2E_BASE_URL': 'http://127.0.0.1:7899'}) as (
         helpers,
         own,
@@ -223,6 +224,67 @@ def test_shared_address_defaults_agree():
         assert names and all(name == 'backend_7899.log' for name in names), (
             names
         )
+
+
+class _RecordingClient:
+    """Stands in for httpx.Client: records, never sends."""
+
+    def __init__(self):
+        self.posted = []
+
+    def post(self, url, **_kwargs):
+        self.posted.append(url)
+        return httpx.Response(200, request=httpx.Request('POST', url), json={})
+
+
+def test_no_login_is_sent_when_no_server_is_named():
+    """An unset address once meant the developer's own instance."""
+    with _helpers_under({}) as (helpers, _own):
+        client = _RecordingClient()
+        for log_in in (helpers.login, helpers.login_client):
+            with pytest.raises(RuntimeError, match='E2E_BASE_URL'):
+                log_in(client)
+        assert client.posted == []
+
+
+def test_every_workflow_e2e_step_names_its_server():
+    missing = []
+    for path in sorted(WORKFLOWS.glob('*.yml')):
+        workflow = yaml.safe_load(path.read_text(encoding='utf-8'))
+        for name, job in workflow['jobs'].items():
+            for step in job.get('steps', []):
+                run = step.get('run', '')
+                code = [
+                    line
+                    for line in run.splitlines()
+                    if not line.lstrip().startswith('#')
+                ]
+                if not any('--e2e' in line for line in code):
+                    continue
+                env = {
+                    **workflow.get('env', {}),
+                    **job.get('env', {}),
+                    **step.get('env', {}),
+                }
+                if 'E2E_BASE_URL' not in env:
+                    missing.append(f'{path.name}: {name}: {step.get("name")}')
+    assert not missing, missing
+
+
+def test_every_compose_e2e_service_names_its_server():
+    compose = WORKFLOWS.parents[1] / 'docker' / 'docker-compose.yml'
+    services = yaml.safe_load(compose.read_text(encoding='utf-8'))['services']
+    checked = 0
+    for name, service in services.items():
+        if '--e2e' not in service.get('command', []):
+            continue
+        checked += 1
+        env = service['environment']
+        port = env['BACKEND_PORT']
+        assert env.get('E2E_BASE_URL') == f'http://127.0.0.1:{port}', name
+        # On the host's network 7777 is the developer's own instance.
+        assert service.get('network_mode') != 'host' or port != '7777', name
+    assert checked
 
 
 _ADDRESS_TOKENS = (

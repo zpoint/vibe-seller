@@ -26,10 +26,11 @@ Provider names must match env var prefixes (uppercased):
 `provider_a` reads `PROVIDER_A_API_KEY`, `PROVIDER_A_BASE_URL`,
 `PROVIDER_A_MODEL`.
 
-In Docker the server and the tests share one home, so nothing else is
-needed. Running e2e against a server on a DIFFERENT home (a dev box
-with `VIBE_HOME` isolation) additionally needs `E2E_VIBE_HOME` and
-`E2E_BASE_URL` — see *Test-home isolation* in
+Every e2e run names its server with `E2E_BASE_URL`; there is no
+default. The compose services set it, and in Docker the server and the
+tests share one home, so nothing else is needed. Running e2e against a
+server on a DIFFERENT home (a dev box with `VIBE_HOME` isolation)
+additionally needs `E2E_VIBE_HOME` — see *Test-home isolation* in
 [docs/testing.md](../docs/testing.md).
 
 ## Quick Start — Single Provider
@@ -165,6 +166,10 @@ ports that the container must reach directly. Use the dedicated
 docker compose -f docker/docker-compose.yml run --rm e2e-ziniao
 ```
 
+With host networking the container's ports are the host's, so this
+service runs its server on port 7799 (`BACKEND_PORT` and
+`E2E_BASE_URL`), away from an instance you have on 7777.
+
 > **Note:** `network_mode: host` requires Docker Desktop with
 > "Enable host networking" turned on (Settings → Resources → Network).
 > Normal e2e tests do NOT need this — they run entirely inside the
@@ -176,7 +181,8 @@ docker compose -f docker/docker-compose.yml run --rm e2e-ziniao
   user `vibe` for server + tests (Claude CLI requires non-root
   for `bypassPermissions` mode)
 - **Playwright** system deps installed via `--with-deps` flag
-- **Server** runs in background on port 7777 with `AGENT_DEBUG=1`
+- **Server** runs in background on `BACKEND_PORT` (7777; 7799 for
+  `e2e-ziniao`) with `AGENT_DEBUG=1`
 - **Network mode** — default (bridge) for `e2e`, host for
   `e2e-ziniao` only (Ziniao CDP ports need direct host access)
 
