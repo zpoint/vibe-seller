@@ -15,7 +15,6 @@ outside-call switches CI uses), so it does not need E2E_BASE_URL.
 import json
 import os
 from pathlib import Path
-import socket
 import subprocess
 import sys
 import time
@@ -23,18 +22,12 @@ import time
 import httpx
 import pytest
 
-from tests.e2e.own_server import neutral_home
+from tests.e2e.own_server import neutral_home, pick_free_port
 
 pytestmark = [pytest.mark.e2e]
 
 REPO = Path(__file__).resolve().parents[2]
 MOCK_CLI = REPO / 'tests' / 'e2e' / 'mock_cli.py'
-
-
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(('127.0.0.1', 0))
-        return s.getsockname()[1]
 
 
 def _cli(env: dict, *args: str) -> subprocess.CompletedProcess:
@@ -51,7 +44,7 @@ def _cli(env: dict, *args: str) -> subprocess.CompletedProcess:
 
 @pytest.fixture
 def cli_server():
-    port = _free_port()
+    port = pick_free_port()
     home = neutral_home()
     env = {k: v for k, v in os.environ.items() if k != 'BACKEND_PORT'}
     env.update(
@@ -151,7 +144,7 @@ def test_a_bare_uvicorn_start_logs_the_port_mismatch(tmp_path):
     time it is called, instead of leaving only "All connection attempts
     failed" in each task.
     """
-    port = _free_port()
+    port = pick_free_port()
     logs = tmp_path / 'logs'
     env = {k: v for k, v in os.environ.items() if k != 'BACKEND_PORT'}
     env.update(

@@ -15,6 +15,7 @@ the helpers below — can ever stop or restart it.
 from contextlib import contextmanager
 import os
 from pathlib import Path
+import random
 import shutil
 import socket
 import subprocess
@@ -83,11 +84,45 @@ def _path_with_the_agent_cli() -> str:
     return str(Path(cli).parent) + (os.pathsep + rest if rest else '')
 
 
+#: Where the harness takes its ports: below every OS's ephemeral range
+#: (Linux from 32768, macOS and Windows from 49152), so the kernel never
+#: hands one to another process's ``bind(0)`` or outgoing connection.
+PORT_RANGE = range(20000, 30000)
+
+
+def _claim(port: int) -> bool:
+    """Make *port* this process's: False if another picker holds it or
+    something already listens on it.
+
+    The claim is the port's UDP side. One socket can hold it on the
+    whole machine, the OS drops it when the process dies, and the TCP
+    port stays free for the server that will listen there.
+    """
+    claim = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        claim.bind(('127.0.0.1', port))
+        with socket.socket() as probe:
+            probe.bind(('0.0.0.0', port))
+    except OSError:
+        claim.close()
+        return False
+    # A bare descriptor: nothing can close it before the process ends.
+    claim.detach()
+    return True
+
+
 def pick_free_port() -> int:
-    """A port nothing is listening on right now."""
-    with socket.socket() as sock:
-        sock.bind(('127.0.0.1', 0))
-        return sock.getsockname()[1]
+    """A port that stays this process's until it exits.
+
+    The server starts seconds after the pick (``start.sh`` checks its
+    dependencies first), so a port that is only free NOW can be taken by
+    then. This one cannot: see :data:`PORT_RANGE` and :func:`_claim`.
+    """
+    first = random.randrange(len(PORT_RANGE))
+    for port in [*PORT_RANGE[first:], *PORT_RANGE[:first]]:
+        if _claim(port):
+            return port
+    raise RuntimeError(f'every port of {PORT_RANGE} is taken')
 
 
 #: Every VIBE_HOME this harness creates lives under the system temp dir

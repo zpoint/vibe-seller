@@ -146,6 +146,10 @@ helpers at it (`e2e_helpers.point_at_server` — target, worker profile
 and SSE auto-answer) and hands the shared server's values back on
 teardown.
 
+Owned servers take their port from 20000-29999 (`own_server.pick_free_port`),
+below the range the OS hands out, and a pick stays claimed until the picking
+process exits: keep other long-lived services on a test machine out of it.
+
 Ownership replaced a cross-worker `flock` around the catalog sync. A lock
 serialises two drivers of ONE tree; it never separates the trees, and a
 locked test still sees another worker's knowledge file land between its
