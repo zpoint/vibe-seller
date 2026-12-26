@@ -6,6 +6,7 @@ while it waits.
 """
 
 import asyncio
+import os
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -23,6 +24,14 @@ def _fresh_state(monkeypatch):
     monkeypatch.setattr(upgrade_restart, '_restart_requested', False)
     monkeypatch.setattr(upgrade_restart, '_drain_started_at', None)
     monkeypatch.setattr(upgrade_restart, 'get_version', lambda: '1.0.0')
+
+
+@pytest.fixture(autouse=True)
+def _own_os(monkeypatch):
+    """The module gets its own ``os``: patching ``os.kill`` in place
+    would also record every other signal this process sends, such as
+    GitPython ending its ``cat-file`` children at garbage collection."""
+    monkeypatch.setattr(upgrade_restart, 'os', MagicMock(spec=os))
 
 
 class _Agents:
