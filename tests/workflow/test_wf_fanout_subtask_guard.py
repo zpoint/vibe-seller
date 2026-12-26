@@ -20,6 +20,7 @@ import uuid
 
 import pytest
 
+from app.models.task import Task
 from tests.workflow.fake_agent import FakeAgentScenario
 
 pytestmark = pytest.mark.workflow
@@ -98,6 +99,41 @@ class TestFanoutChildCannotSpawn:
             await admin_client.get(f'/api/tasks?parent_task_id={fire_id}')
         ).json()
         assert children == []
+
+    async def test_the_finalize_task_may_delegate(
+        self, admin_client, override_async_session
+    ):
+        """The batch's one finalize task runs once, so its sub-tasks
+        (retrying the failed stores) do not fan out again."""
+        store_id = await _store(admin_client, 'Finalize Retry Store')
+        sched_id = await _schedule(
+            admin_client, 'finalize', phase_mode='fanout'
+        )
+        finalize_id = str(uuid.uuid4())
+        me = (await admin_client.get('/api/auth/me')).json()['id']
+        async with override_async_session() as db:
+            db.add(
+                Task(
+                    id=finalize_id,
+                    schedule_id=sched_id,
+                    is_finalize=True,
+                    created_by=me,
+                    title='finalize',
+                )
+            )
+            await db.commit()
+
+        r = await admin_client.post(
+            '/api/tasks',
+            json={
+                'title': 'retry one store',
+                'store_id': store_id,
+                'parent_task_id': finalize_id,
+                'plan_mode': False,
+                'defer_start': True,
+            },
+        )
+        assert r.status_code == 200, r.text
 
     async def test_subtask_under_a_single_mode_task_is_allowed(
         self, admin_client

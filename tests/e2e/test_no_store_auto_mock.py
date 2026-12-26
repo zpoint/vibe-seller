@@ -15,6 +15,8 @@ home), and it is a fresh install: no other task rows exist, so the
   action, no extra rows.
 * M3 (API): a CHILD running the same spawn (plus
   ``[[MOCK_TRY_GRANDCHILD]]``) is refused — depth stays 1.
+* M5 (API): the agent's create_task names no parent; the sub-tasks are
+  still its own, and its final answer is written from their results.
 * M4 (UI): with the user default Review, a no-store task parks at
   planned; the footer switch flips it to Auto, which runs the plan.
 """
@@ -262,6 +264,34 @@ class TestM3DepthCapped:
         # Depth stays 1: no row was created under the child.
         assert _children(api, base, child_id) == []
         assert (_all_task_ids(api, base) - before) == {child_id}
+
+
+class TestM5ParentAnswersFromSubtasks:
+    def test_parent_answer_is_written_from_subtask_results(
+        self, auto_server, api
+    ):
+        """The parent does not end on "I delegated": it is resumed with
+        its sub-tasks' results, though its agent never named a parent."""
+        base = auto_server.base_url
+        sa = create_store(api, f'nostore-d-{int(time.time())}')['id']
+        sb = create_store(api, f'nostore-e-{int(time.time())}')['id']
+        parent_id = create_task(
+            api,
+            'Total across stores',
+            description=f'{SPAWN} stores: {sa},{sb}',
+            profile_id=e2e_helpers.DEFAULT_PROFILE_ID,
+        )['id']
+
+        e2e_helpers.poll_task_status(
+            api,
+            parent_id,
+            {'completed'},
+            fail_statuses={'failed'},
+            timeout=TERMINAL_S,
+        )
+
+        answer = _result_row(api, base, parent_id)
+        assert answer.startswith('SUMMARY: 2 sub-task(s) done'), answer[-800:]
 
 
 class TestM4ReviewDefault:

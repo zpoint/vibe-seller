@@ -11,7 +11,8 @@ make the shapes that break the system impossible:
   orchestrator tree is flat and recursion is impossible by
   construction;
 * a FANOUT-schedule fire may not parent — its batch already creates
-  one task per store per fire, and a child would fan out again.
+  one task per store per fire, and a child would fan out again. The
+  batch's one finalize task may (retrying the failed stores).
 
 Each violation answers one clear 400 naming the way out — never a
 repeated round.
@@ -60,7 +61,7 @@ async def validate_parent_task(
                 'not do in your result.'
             ),
         )
-    if not parent.schedule_id:
+    if not parent.schedule_id or parent.is_finalize:
         return
     sched = await db.get(Schedule, parent.schedule_id)
     if sched is None or sched.phase_mode != PhaseMode.FANOUT:
