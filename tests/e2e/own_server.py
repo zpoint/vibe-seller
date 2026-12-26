@@ -25,7 +25,7 @@ import time
 import httpx
 
 from app.browser.machine_lock import MachineLock
-from tests.e2e import e2e_helpers
+from tests.e2e import e2e_helpers, fake_ads_service
 from tests.e2e.e2e_helpers import SHARED_PORT, start_sh_log_path
 
 
@@ -232,6 +232,10 @@ def owned_agent_stack(
         CWD sits inside it);
       * ``AGENT_SERVER_ENV`` — the shared server's agent capacity and
         its no-outside-calls switches;
+      * an ads stand-in of its own: demo mode's default address is the
+        one the SHARED server's stand-in listens on, which only exists
+        when whoever started that server started it too. An ``env``
+        naming a service still wins;
       * ``e2e_helpers.point_at_server`` — the helpers, the worker's
         provider profile and an SSE auto-answer for THIS server.
 
@@ -241,19 +245,28 @@ def owned_agent_stack(
     point of owning one).
     """
     home = neutral_home()
-    server = OwnServer(
-        port=pick_free_port(),
-        home=home,
-        env={**AGENT_SERVER_ENV, **(env or {})},
-    )
-    server.start()
+    ads = fake_ads_service.serve(port=0)
     try:
-        with e2e_helpers.point_at_server(
-            server.base_url, auto_answer=auto_answer
-        ):
-            yield server
+        server = OwnServer(
+            port=pick_free_port(),
+            home=home,
+            env={
+                **AGENT_SERVER_ENV,
+                'VIBE_ADS_SERVICE_URL': fake_ads_service.url_of(ads),
+                **(env or {}),
+            },
+        )
+        server.start()
+        try:
+            with e2e_helpers.point_at_server(
+                server.base_url, auto_answer=auto_answer
+            ):
+                yield server
+        finally:
+            server.stop()
     finally:
-        server.stop()
+        ads.shutdown()
+        ads.server_close()
 
 
 #: Every server THIS process started and has not stopped, kept for the
