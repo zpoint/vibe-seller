@@ -470,10 +470,15 @@ def _emit_terminal_on_commit(sync_session) -> None:
 
 
 async def drain_terminal_emits() -> None:
-    while _pending_terminal_emits:
-        await asyncio.gather(
-            *list(_pending_terminal_emits), return_exceptions=True
-        )
+    """Wait until every commit-spawned emit has finished.
+
+    The loop asks each task whether it is done, never the set whether it
+    is empty: a finished task leaves the set by a done callback, which
+    cannot run while this coroutine does not yield, and awaiting only
+    finished tasks does not yield.
+    """
+    while pending := [t for t in _pending_terminal_emits if not t.done()]:
+        await asyncio.wait(pending)
 
 
 def _spawn_emit(loop, coro) -> None:
