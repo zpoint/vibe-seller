@@ -122,6 +122,14 @@ def test_orphan_bg_task_started_without_completion_is_true(
     assert mgr.session_has_orphaned_bg_task('t', 's1') is True
 
 
+def test_orphan_monitor_without_completion_is_true(tmp_path, monkeypatch):
+    """A Monitor stopped with the session: resuming it makes the CLI
+    reconcile it first, like an orphaned background shell."""
+    body = '{"content":"Monitor started (task mon1, expires in 30m)"}\n'
+    _write_transcript(tmp_path, monkeypatch, 't', 's1', body)
+    assert mgr.session_has_orphaned_bg_task('t', 's1') is True
+
+
 def test_orphan_bg_task_completed_is_false(tmp_path, monkeypatch):
     _write_transcript(tmp_path, monkeypatch, 't', 's1', _BG_START + _BG_DONE)
     assert mgr.session_has_orphaned_bg_task('t', 's1') is False

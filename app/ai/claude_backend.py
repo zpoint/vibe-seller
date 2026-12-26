@@ -424,6 +424,11 @@ class AgentSession(
         # Pass task ID for multi-client CDP proxy isolation
         env['VIBE_TASK_ID'] = self.task_id
 
+        # Closing stdin ends the run (claude_backend_turns), so background
+        # work left at that point is stopped now, by the CLI that owns
+        # its processes, not after the CLI's own 10 minute wait.
+        env.setdefault('CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS', '5000')
+
         # The store's download dir, RESOLVED for this server's VIBE_HOME.
         # The one path an agent must never guess from a doc: hardcoded
         # default-home spellings sent a test task's agent into another

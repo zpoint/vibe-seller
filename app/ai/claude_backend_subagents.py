@@ -8,9 +8,13 @@ mixins (``_send_hook_response``).
 
 Two structural rules live here:
 
-- **A turn cannot end under running async work it launched.** The CLI
-  emits its ``result`` as soon as the MAIN agent stops, but two kinds of
-  async work it launched keep running: async **subagents** (Agent tool)
+- **A turn cannot end under running async work it launched.** What is
+  running is what the CLI's own live list says
+  (``system``/``background_tasks_changed``: shells, Monitor watches,
+  subagents, workflows, whatever tool comes next); launch acks are read
+  as well, for CLIs that send no list. The CLI
+  emits its ``result`` as soon as the MAIN agent stops, while that work
+  keeps running: async **subagents** (Agent tool)
   and **background shell commands** (Claude Code auto-backgrounds any
   Bash that exceeds its blocking budget — a slow ``find`` is the classic
   case — and ``run_in_background`` does so explicitly). Closing stdin
@@ -34,6 +38,8 @@ from app.ai.background_wait import (
     foreground_wait_deny,
 )
 from app.ai.claude_backend_utils import BREAKER_LOOP_REASON
+from app.database import async_session
+from app.models.task import Task
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +57,8 @@ _BG_LAUNCH_RE = re.compile(
     r'(?:moved to the background|backgrounded by user|running in '
     r'background)\s*(?:with\s+ID:|\(ID:)\s*([A-Za-z0-9_-]+)'
 )
+#: Opens the caveat on a run that ended over work still running.
+UNFINISHED_WORK_MARK = '后台任务未完成 / Not finished:'
 # Terminal task states the CLI reports (``task_notification.status`` or
 # ``task_updated.patch.status``). ``running`` and other in-flight states
 # are not terminal.
@@ -115,6 +123,11 @@ class _SubagentMixin:
         # None until the CLI reports one (older CLIs never do).
         self._live_background_ids: set[str] | None = None
         self._live_background_at: float = 0.0
+        self._live_descriptions: dict[str, str] = {}
+        # Live work the park bound gave up on (never held again), and
+        # the note that says so on everything the run ships.
+        self._abandoned_ids: set[str] = set()
+        self._unfinished_note: str | None = None
         # tool_use ids a SUBAGENT made (its events carry a parent id), so
         # the PreToolUse hook can tell who is calling — see
         # tool_call_guards.subagent_finish_deny.
@@ -337,6 +350,10 @@ class _SubagentMixin:
             # foreground sleep the CLI auto-backgrounded, then a timer
             # of the agent's own, each re-armed the Stop refusal).
             self._wait_taught_episode = False
+        # One piece of work, one entry: a subagent's launch ack keys
+        # by tool_use id what the live list already keyed by agent id.
+        if label != key:
+            self._async_agents.pop(label, None)
         self._async_agents[key] = label
         self._async_added_at[key] = time.monotonic()
         # Selects the longer linger tier for this whole process: late
@@ -372,6 +389,80 @@ class _SubagentMixin:
             live |= {i for i in (event.get('waiting_task_ids') or []) if i}
             self._live_background_ids = live
             self._live_background_at = time.monotonic()
+            self._hold_listed_work(event.get('tasks') or [])
+
+    def _hold_listed_work(self, tasks: list):
+        """Track every live task the CLI lists, whatever launched it.
+
+        The list is the CLI's own answer to "what is still running"; a
+        tool whose launch ack nobody parses (Monitor) is otherwise
+        invisible, and the run ends on top of it. ``ambient``
+        (housekeeping) and ``off_host`` (runs outside this process)
+        entries are the ones the CLI says not to stay up for.
+        """
+        for t in tasks:
+            if not isinstance(t, dict) or not t.get('task_id'):
+                continue
+            if t.get('ambient') or t.get('off_host'):
+                continue
+            tid = t['task_id']
+            self._live_descriptions[tid] = t.get('description') or tid
+            if tid in self._abandoned_ids or tid in self._async_agents:
+                continue
+            if tid not in self._async_agents.values():
+                self._track_async(tid, tid)
+
+    async def _release_at_park_bound(self) -> list[str]:
+        """Stop holding the run for tracked work; returns the ids.
+
+        Work the CLI no longer vouches for may simply have lost its
+        completion record. Work it still LISTS is alive, and ending the
+        run stops it — so that is recorded on the task and on the result
+        card: a run never reads as finished, or as still watching, over
+        a watcher it killed.
+        """
+        live = self._live_background_ids or set()
+        running = [
+            (k, v)
+            for k, v in self._async_agents.items()
+            if k in live or v in live
+        ]
+        ids = sorted(self._async_agents)
+        self._release_async(set(ids))
+        if not running:
+            return ids
+        self._abandoned_ids |= {i for pair in running for i in pair}
+        names = ', '.join(
+            self._live_descriptions.get(v)
+            or self._live_descriptions.get(k)
+            or v
+            or k
+            for k, v in running
+        )
+        self._unfinished_note = (
+            f'{UNFINISHED_WORK_MARK} 本次运行结束时后台任务仍在运行，已被'
+            '停止，之后不会再有人盯着，也不会再发通知。 / Background work '
+            f'was still running when this run ended ({names}). It has been '
+            'stopped: nothing is watching any more, and no later update '
+            'will come.'
+        )
+        await self._record_unfinished(self._unfinished_note)
+        return ids
+
+    async def _record_unfinished(self, note: str):
+        """The note as a caveat on the row, so every deliverable the
+        run resolves to carries it (:mod:`app.task_outcome`)."""
+        async with async_session() as db:
+            task = await db.get(Task, self.task_id)
+            if not task or not self._owns_run(task):
+                return
+            gaps = [
+                g
+                for g in json.loads(task.review_gaps or '[]')
+                if not g.startswith(UNFINISHED_WORK_MARK)
+            ]
+            task.review_gaps = json.dumps([*gaps, note], ensure_ascii=False)
+            await db.commit()
 
     @staticmethod
     def _tool_result_text(raw) -> str:

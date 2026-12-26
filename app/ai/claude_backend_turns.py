@@ -54,7 +54,7 @@ import logging
 import time
 
 from app.ai.background_wait import heartbeat_ms
-from app.ai.claude_backend_turn_hold import _TurnHoldMixin
+from app.ai.claude_backend_turn_hold import _TurnHoldMixin, open_work_banner
 from app.env_options import Options
 from app.errors import is_credential_error_result
 from app.telemetry_tasks import accumulate_run_usage
@@ -255,6 +255,8 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
             if not files:
                 files = parked.get('files') or []
         card = recorded or text
+        if self._unfinished_note:
+            card = open_work_banner(self._unfinished_note) + (card or '')
         self._recorded_result = None
         self._recorded_files = []
         if not (is_error and is_credential_error_result(text)):
@@ -316,11 +318,10 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
         if self._async_agents and self._parked_since is not None:
             max_s = _parked_work_max_s()
             if max_s > 0 and now - self._parked_since >= max_s:
-                ids = sorted(self._async_agents)
-                self._release_async(set(ids))
+                ids = await self._release_at_park_bound()
                 released_bound = True
                 logger.warning(
-                    'Parked %s: background work unverified after %.0fs '
+                    'Parked %s: background work still tracked after %.0fs '
                     '— releasing %d task(s): %s',
                     self.task_id[:8],
                     now - self._parked_since,
@@ -338,6 +339,10 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
         if not self._async_agents:
             if released_bound:
                 await self._promote_parked_result('park_bound')
+                if self._unfinished_note:
+                    # Closing is what stops the work; don't linger while
+                    # it goes on waking turns.
+                    await self._close_stdin('park_bound')
                 return
             settle = max(0.0, heartbeat_ms() / 1000)
             if self._work_released_at is None:
@@ -655,7 +660,7 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
             if self._async_agents and self._parked_since is not None:
                 max_s = _parked_work_max_s()
                 if max_s > 0 and time.monotonic() - self._parked_since >= max_s:
-                    self._release_async(set(self._async_agents))
+                    await self._release_at_park_bound()
             hold_reason = self._async_agents_pending_reason()
             if hold_reason:
                 # PARK, don't redrive. The Stop gate already refused
@@ -756,5 +761,7 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
         if not self._plan_saved and not self._executing:
             if not await self._nudge_for_plan(is_error):
                 await self._close_stdin('plan_skip', emit=False)
+        elif self._executing and self._unfinished_note:
+            await self._close_stdin('park_bound')
         elif self._executing and self._turn_linger_seconds() <= 0:
             await self._close_stdin('legacy_result_close', emit=False)

@@ -448,6 +448,141 @@ BG_TASK_ID = 'mockbg1'
 BG_BOUND_WAIT_S = float(os.environ.get('MOCK_BG_BOUND_WAIT_S', '7'))
 
 
+# Monitor watchers (tests/e2e/test_parked_work_mock.py), shaped like the
+# pinned CLI (2.1.358, captured live): the launch is announced by
+# ``background_tasks_changed`` / ``task_started`` and an ack no background
+# regex matches. And as that CLI does, closing stdin over a live watcher
+# gets it killed after CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS (10 minutes
+# there, MOCK_BG_CEILING_MS here), with keep_alive lines until then.
+# - MONITOR_EVENT: the watched change arrives after a few seconds.
+# - MONITOR_OUTLIVES: it never arrives within the server's parked bound.
+MONITOR_EVENT_MARKER = '[[MOCK_MONITOR_EVENT]]'
+MONITOR_OUTLIVES_MARKER = '[[MOCK_MONITOR_OUTLIVES]]'
+MONITOR_TASK_ID = 'mockmon1'
+MONITOR_DESCRIPTION = 'Watch the mock case for a reply'
+
+
+def _live_list(tasks: list):
+    emit({
+        'type': 'system',
+        'subtype': 'background_tasks_changed',
+        'tasks': tasks,
+    })
+
+
+def _emit_monitor_launch():
+    call_id = 'call_mock_monitor'
+    tool_input = {
+        'command': 'sleep 600; echo CHECK',
+        'description': MONITOR_DESCRIPTION,
+        'timeout_ms': 1800000,
+    }
+    emit({
+        'type': 'assistant',
+        'message': {
+            'role': 'assistant',
+            'content': [
+                {
+                    'type': 'tool_use',
+                    'id': call_id,
+                    'name': 'Monitor',
+                    'input': tool_input,
+                }
+            ],
+        },
+    })
+    _live_list([
+        {
+            'task_id': MONITOR_TASK_ID,
+            'task_type': 'local_bash',
+            'description': MONITOR_DESCRIPTION,
+        }
+    ])
+    emit({
+        'type': 'system',
+        'subtype': 'task_started',
+        'task_id': MONITOR_TASK_ID,
+        'tool_use_id': call_id,
+        'task_type': 'local_bash',
+        'is_backgrounded': True,
+    })
+    emit({
+        'type': 'user',
+        'message': {
+            'role': 'user',
+            'content': [
+                {
+                    'type': 'tool_result',
+                    'tool_use_id': call_id,
+                    'content': (
+                        f'Monitor started (task {MONITOR_TASK_ID}, expires '
+                        'in 30m unless the source ends first).'
+                    ),
+                }
+            ],
+        },
+        'tool_use_result': {
+            'taskId': MONITOR_TASK_ID,
+            'timeoutMs': 1800000,
+            'persistent': False,
+        },
+    })
+
+
+def _end_monitor(status: str):
+    emit({
+        'type': 'system',
+        'subtype': 'task_updated',
+        'task_id': MONITOR_TASK_ID,
+        'patch': {'status': status},
+    })
+    emit({
+        'type': 'system',
+        'subtype': 'task_notification',
+        'task_id': MONITOR_TASK_ID,
+        'status': status,
+    })
+    _live_list([])
+
+
+def _kill_watcher_on_closed_stdin():
+    """What the CLI does when stdin closes over a live watcher."""
+    ceiling_ms = os.environ.get(
+        'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS',
+        os.environ.get('MOCK_BG_CEILING_MS', '8000'),
+    )
+    deadline = time.time() + int(ceiling_ms) / 1000
+    while time.time() < deadline:
+        emit({'type': 'keep_alive'})
+        time.sleep(0.5)
+    print('Background tasks still running; stopping them.', file=sys.stderr)
+    _end_monitor('stopped')
+
+
+def run_monitor(event_after_s: float | None):
+    emit_system()
+    time.sleep(DELAY)
+    _emit_monitor_launch()
+    emit_text('Watching the case.')
+    emit_result('I will keep watching and report the reply.')
+    started = time.time()
+    while event_after_s is None or time.time() - started < event_after_s:
+        try:
+            line = _stdin_queue().get(timeout=0.1)
+        except _queue.Empty:
+            continue
+        if line is None:
+            _kill_watcher_on_closed_stdin()
+            return
+        if '"type": "user"' in line or '"type":"user"' in line:
+            emit_text('No reply yet.')
+            emit_result('No reply yet; still watching.')
+    final = f'{RESULT} (MONITOR_SAW_REPLY)'
+    emit_text(final)
+    _end_monitor('completed')
+    emit_result(final)
+
+
 def _emit_bg_launch():
     """A background shell launch ack naming BG_TASK_ID."""
     call_id = 'call_mock_bg_task'
@@ -3414,6 +3549,10 @@ if __name__ == '__main__':
         run_bg_park_release()
     elif BG_PARK_BOUND_MARKER in prompt:
         run_bg_park_bound()
+    elif MONITOR_EVENT_MARKER in prompt:
+        run_monitor(event_after_s=5.0)
+    elif MONITOR_OUTLIVES_MARKER in prompt:
+        run_monitor(event_after_s=None)
     elif BG_PARK_USER_MARKER in prompt:
         run_bg_park_user()
     elif BG_LOOP_PARK_TWICE_MARKER in prompt:

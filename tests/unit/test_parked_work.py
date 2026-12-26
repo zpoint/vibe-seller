@@ -554,3 +554,116 @@ async def test_a_turn_that_ended_on_its_own_before_the_interrupt_is_kept():
     assert wire.sent == []
     assert wire.result_cards() == ['the real answer']
     assert s._interrupted_for_park is False
+
+
+def _listed(*tasks: dict) -> dict:
+    return {
+        'type': 'system',
+        'subtype': 'background_tasks_changed',
+        'tasks': list(tasks),
+    }
+
+
+_MONITOR = {'task_id': 'mon-1', 'description': 'Watch the case'}
+
+
+async def test_a_listed_monitor_holds_the_turn():
+    """A Monitor's ack matches no launch pattern; the CLI's live list is
+    what says it is running."""
+    s = _session()
+    wire = _wire(s)
+    s._track_async_agents(_listed(_MONITOR))
+    s._track_async_agents(
+        _tool_result('Monitor started (task mon-1, expires in 30m)')
+    )
+
+    await s._handle_result_event(_result('I will keep watching'))
+
+    assert wire.result_cards() == []
+    assert s._parked_with_open_work
+    s._track_async_agents(_task_updated('completed', 'mon-1'))
+    assert not s._async_agents
+
+
+async def test_work_the_cli_does_not_stay_up_for_is_not_held():
+    s = _session()
+    s._track_async_agents(
+        _listed(
+            {'task_id': 'a', 'ambient': True},
+            {'task_id': 'r', 'off_host': True},
+        )
+    )
+    assert not s._async_agents
+
+
+async def test_a_subagent_listed_and_acked_is_one_entry():
+    s = _session()
+    s._agent_spawn_ids.add('call_agent')
+    s._track_async_agents(_listed({'task_id': 'ag1'}))
+    s._track_async_agents(
+        _tool_result(
+            'Async agent launched successfully.\nagentId: ag1', 'call_agent'
+        )
+    )
+    assert s._async_agents == {'call_agent': 'ag1'}
+
+
+@pytest.mark.parametrize('when', ['watchdog', 'result'])
+async def test_listed_work_at_the_bound_is_reported_unfinished(when):
+    """Still listed as running when the bound ends the run: the card and
+    the task's caveats say so, the control channel closes, and a later
+    list does not hold the run again."""
+    s = _session()
+    wire = _wire(s)
+    notes: list[str] = []
+    closed: list[str] = []
+
+    async def record(note):
+        notes.append(note)
+
+    async def close(reason, emit=True):
+        closed.append(reason)
+
+    s._record_unfinished = record
+    s._close_stdin = close
+    s._track_async_agents(_listed(_MONITOR))
+    await s._handle_result_event(_result('I will keep watching'))
+    s._parked_since = time.monotonic() - 61
+
+    if when == 'watchdog':
+        await s._maintain_parked_turn(time.monotonic())
+    else:
+        await s._handle_result_event(_result('I will keep watching'))
+
+    [card] = wire.result_cards()
+    assert card.startswith('> ⚠️ **Ended with open work.**')
+    assert 'I will keep watching' in card
+    [note] = notes
+    assert 'Watch the case' in note
+    assert closed == ['park_bound']
+    s._track_async_agents(_listed(_MONITOR))
+    assert not s._async_agents
+
+
+async def test_a_keep_alive_is_not_turn_activity():
+    """A CLI waiting out background work after stdin closed sends one
+    every 30s; it must tick the watchdog, not reset it."""
+    s = _session()
+    ticks: list[int] = []
+    s._maybe_close_idle_turn = AsyncMock(side_effect=lambda: ticks.append(1))
+    s._maybe_bump_updated_at = AsyncMock()
+    s._handle_event = AsyncMock()
+    s._wait_process_exit_after_close = AsyncMock(return_value=0)
+    s._settle_missing_plan = AsyncMock()
+    s._save_result = AsyncMock()
+    s._emit_message = AsyncMock()
+    s._proc = AsyncMock()
+    s._proc.stdout.readline.side_effect = [b'{"type":"keep_alive"}\n', b'']
+    s._proc.stdin = None
+    before = s._last_activity_at
+
+    await s._stream_output()
+
+    assert ticks == [1]
+    assert s._last_activity_at == before
+    s._handle_event.assert_not_called()
