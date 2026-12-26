@@ -1592,7 +1592,8 @@
     "description": "Connect a bot, then ask for things in your chat app: it creates tasks, reports progress and sends back results and files.",
     "platform": {
       "wecom": "WeCom",
-      "feishu": "Feishu"
+      "feishu": "Feishu",
+      "dingtalk": "DingTalk"
     },
     "state": {
       "connected": "Connected",

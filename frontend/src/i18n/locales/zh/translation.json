@@ -1592,7 +1592,8 @@
     "description": "接入机器人后，直接在聊天软件里提需求：它会创建任务、汇报进度，并把结果和文件发回来。",
     "platform": {
       "wecom": "企业微信",
-      "feishu": "飞书"
+      "feishu": "飞书",
+      "dingtalk": "钉钉"
     },
     "state": {
       "connected": "已连接",

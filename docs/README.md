@@ -61,6 +61,7 @@ site they are marked as such.
 | [chat-channels.md](chat-channels.md) / [chat-channels.en.md](chat-channels.en.md) | Two-way chat bots (Settings → Remote Control): tasks, progress, results and files in a private or group chat |
 | [chat-wecom.md](chat-wecom.md) / [chat-wecom.en.md](chat-wecom.en.md) | WeCom chat bot: create the bot, connect it, bind your account |
 | [chat-with-bot-feishu.md](chat-with-bot-feishu.md) / [chat-with-bot-feishu.en.md](chat-with-bot-feishu.en.md) | Feishu chat bot: create the app in one click, connect it, link your account |
+| [chat-dingtalk.md](chat-dingtalk.md) / [chat-dingtalk.en.md](chat-dingtalk.en.md) | DingTalk chat bot (Stream mode): create the bot, connect it, bind your account |
 | [ticktick.md](ticktick.md) / [ticktick.en.md](ticktick.en.md) | TickTick / Dida365 todos |
 | [google-workspace.md](google-workspace.md) / [google-workspace.en.md](google-workspace.md) | Gmail, Drive, Docs, Sheets, Slides, Calendar |
 

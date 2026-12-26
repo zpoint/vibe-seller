@@ -19,9 +19,10 @@ import pytest
 import websockets
 
 from app import config
-from app.chat_channels import feishu, wecom
+from app.chat_channels import dingtalk, feishu, wecom
 from app.chat_channels.base import ChannelRefused
 from tests.e2e import (
+    chat_standin_dingtalk as ding_si,
     chat_standin_feishu as fei_si,
     chat_standin_wecom as we_si,
 )
@@ -260,7 +261,48 @@ class Feishu(Platform):
         return self.server.shown(self.chat)
 
 
-PLATFORM_CLASSES = [WeCom, Feishu]
+class DingTalk(Platform):
+    name = 'dingtalk'
+
+    def _make(self):
+        return ding_si.DingTalkStandIn()
+
+    def _address(self):
+        return '127.0.0.1', self.server._ws_port
+
+    def route(self, proxy):
+        # DingTalk's HTTP API and its stream listen on two ports: the
+        # HTTP API stays direct and only the stream crosses the proxy.
+        self.server.public_ws_url = (
+            f'ws://127.0.0.1:{proxy.port}' if proxy else ''
+        )
+        self.monkeypatch.setenv('VIBE_DINGTALK_API_URL', self.server.url)
+
+    def adapter(self):
+        return dingtalk.DingTalkAdapter(dict(self.server.credentials))
+
+    def say(self, text):
+        self.server.deliver('acme-user', text=text)
+
+    @property
+    def chat(self):
+        return 'acme-user'
+
+    @property
+    def connections(self):
+        return self.server.connections
+
+    def expire_token(self):
+        self.server.expire_tokens()
+
+    def drop(self):
+        self.server.drop()
+
+    def texts(self):
+        return self.server.texts(self.chat)
+
+
+PLATFORM_CLASSES = [WeCom, Feishu, DingTalk]
 
 
 @pytest.fixture(params=PLATFORM_CLASSES, ids=lambda c: c.name)
