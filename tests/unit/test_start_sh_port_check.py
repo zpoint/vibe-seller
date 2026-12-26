@@ -46,6 +46,15 @@ def test_a_listener_makes_the_port_busy():
         srv.close()
 
 
+def test_a_udp_socket_does_not():
+    udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    udp.bind(('127.0.0.1', 0))
+    try:
+        assert not _in_use(udp.getsockname()[1])
+    finally:
+        udp.close()
+
+
 def test_a_leftover_client_connection_does_not():
     srv = socket.socket()
     srv.bind(('127.0.0.1', 0))

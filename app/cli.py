@@ -371,7 +371,7 @@ def _cmd_start(args: argparse.Namespace) -> int:
 def _cmd_stop(args: argparse.Namespace) -> int:
     port: int = args.port
     # The PORT is authoritative for "which process is the server": kill
-    # whatever is LISTENING on it (like stop.sh's `lsof -ti:PORT`); the
+    # whatever is LISTENING on it (like stop.sh's `lsof -iTCP:PORT`); the
     # pid file is only a fallback for a server that somehow isn't holding
     # the port. This closes two failure modes: (a) a missing/stale pid
     # file making stop a silent no-op — which left the Windows tray

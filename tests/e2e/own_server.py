@@ -24,6 +24,7 @@ import time
 
 import httpx
 
+from app.browser.machine_lock import MachineLock
 from tests.e2e import e2e_helpers
 from tests.e2e.e2e_helpers import SHARED_PORT, start_sh_log_path
 
@@ -89,25 +90,32 @@ def _path_with_the_agent_cli() -> str:
 #: hands one to another process's ``bind(0)`` or outgoing connection.
 PORT_RANGE = range(20000, 30000)
 
+#: One lock file per claimed port. In the user's home, so that every
+#: process finds the same files whatever its ``TMPDIR``. The files stay;
+#: a lock on one goes with its process.
+PORT_LOCKS = Path.home() / '.vibe-seller-e2e-ports'
+
 
 def _claim(port: int) -> bool:
     """Make *port* this process's: False if another picker holds it or
     something already listens on it.
 
-    The claim is the port's UDP side. One socket can hold it on the
-    whole machine, the OS drops it when the process dies, and the TCP
-    port stays free for the server that will listen there.
+    The claim is a lock file, not a socket on the port: ``lsof`` lists a
+    socket of any protocol under its port number, so ``start.sh`` took a
+    claim made that way for a server and ``stop.sh`` would have killed
+    the process holding it.
     """
-    claim = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    PORT_LOCKS.mkdir(exist_ok=True)
+    claim = MachineLock(f'e2e-port-{port}', PORT_LOCKS)
+    if not claim.try_acquire():
+        return False
     try:
-        claim.bind(('127.0.0.1', port))
         with socket.socket() as probe:
             probe.bind(('0.0.0.0', port))
     except OSError:
-        claim.close()
+        claim.release()
         return False
-    # A bare descriptor: nothing can close it before the process ends.
-    claim.detach()
+    # Never released: the OS drops the lock when this process ends.
     return True
 
 
