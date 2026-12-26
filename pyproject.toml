@@ -143,6 +143,9 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+    # The route guards walk the app with ``iter_route_contexts``
+    # (tests/route_walk.py), new in 0.137.2.
+    "fastapi>=0.137.2",
     "pytest>=8.0.0",
     "pytest-asyncio>=0.23.0",
     "pytest-cov>=5.0.0",

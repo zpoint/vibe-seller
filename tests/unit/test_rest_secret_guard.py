@@ -42,6 +42,7 @@ from app.rest_secret_guard import (
     compile_template,
     mark_secret_disclosure,
 )
+from tests.route_walk import api_routes
 
 pytestmark = pytest.mark.unit
 
@@ -99,28 +100,6 @@ SECRET_DISCLOSURE_ROUTES = {
 }
 
 
-def _route_views(routes):
-    """Flatten the app's route tree into introspectable route views.
-
-    This FastAPI wraps every ``include_router`` in a lazy
-    ``_IncludedRouter`` whose *effective candidate contexts* carry the
-    path/methods/models (plugin-aware); plain APIRoutes sit on the
-    app directly. Duck-typed on purpose — the wrapper type is private
-    to FastAPI and may change again.
-    """
-    for route in routes:
-        candidates = getattr(route, 'effective_candidates', None)
-        if callable(candidates):
-            yield from _route_views(candidates())
-            continue
-        if hasattr(route, 'methods') and hasattr(route, 'dependant'):
-            yield route
-
-
-def _api_routes():
-    yield from _route_views(app.routes)
-
-
 def _norm(path: str) -> str:
     """A path template with its params normalised, so a rule's
     ``{profile_id}`` compares equal to the route's own spelling."""
@@ -140,7 +119,7 @@ def _secret_fields(model) -> list[str]:
 class TestReadDriftGuard:
     def test_every_secret_response_route_is_curated(self):
         found = set()
-        for route in _api_routes():
+        for route in api_routes(app):
             for field in _secret_fields(route.response_model):
                 for method in route.methods - {'HEAD'}:
                     found.add((method, route.path))
@@ -156,7 +135,7 @@ class TestReadDriftGuard:
     def test_curated_routes_are_real_routes(self):
         real = {
             (method, route.path)
-            for route in _api_routes()
+            for route in api_routes(app)
             for method in route.methods - {'HEAD'}
         }
         stale = set(SECRET_READ_ROUTES) - real
@@ -168,7 +147,7 @@ class TestReadDriftGuard:
         rots silently."""
         real = {
             (method, route.path)
-            for route in _api_routes()
+            for route in api_routes(app)
             for method in route.methods - {'HEAD'}
         }
         missing = SECRET_DICT_BODY_ROUTES - real
@@ -190,7 +169,7 @@ def _body_models_of(endpoint) -> list[type[BaseModel]]:
 class TestWriteDriftGuard:
     def _secret_body_routes(self) -> set[tuple[str, str]]:
         found = set()
-        for route in _api_routes():
+        for route in api_routes(app):
             for model in _body_models_of(route.endpoint):
                 for _field in _secret_fields(model):
                     for method in route.methods - {'HEAD'}:
@@ -220,7 +199,7 @@ class TestWriteDriftGuard:
     def test_every_rule_targets_a_real_route(self):
         real = {
             (method, _norm(route.path))
-            for route in _api_routes()
+            for route in api_routes(app)
             for method in route.methods - {'HEAD'}
         }
         stale = {
@@ -246,7 +225,7 @@ class TestDisclosureDriftGuard:
     def test_disclosure_routes_are_real_routes(self):
         real = {
             (method, route.path)
-            for route in _api_routes()
+            for route in api_routes(app)
             for method in route.methods - {'HEAD'}
         }
         stale = SECRET_DISCLOSURE_ROUTES - real
@@ -271,7 +250,7 @@ class TestDisclosureDriftGuard:
         look right.
         """
         marking_routes = set()
-        for route in _api_routes():
+        for route in api_routes(app):
             source = inspect.getsource(route.endpoint)
             if 'mark_secret_disclosure' in source:
                 marking_routes.add((
