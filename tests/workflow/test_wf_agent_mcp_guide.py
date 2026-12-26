@@ -44,6 +44,7 @@ _ONE_PX_PNG = bytes.fromhex(
 _LOGIN_CLI = f"""#!/usr/bin/env python3
 import sys, time
 from pathlib import Path
+QR_DELAY_S = 0
 args = sys.argv[1:]
 if args[:1] in (['--version'], ['-V']):
     print('wecom-cli {WECOM_VERSION} (workflow stand-in)', flush=True)
@@ -56,6 +57,7 @@ elif args[:2] == ['auth', 'init']:
         'Open https://work.weixin.qq.com/ca/EXAMPLE to scan',
         flush=True,
     )
+    time.sleep(QR_DELAY_S)
     Path('qr.png').write_bytes(bytes.fromhex('{_ONE_PX_PNG.hex()}'))
     print('QR code saved to qr.png', flush=True)
     time.sleep(300)
@@ -65,13 +67,22 @@ else:
 
 
 @pytest.fixture
-def login_cli_home(tmp_path):
+def qr_delay_s():
+    """How long after its link the stand-in saves the QR."""
+    return 0
+
+
+@pytest.fixture
+def login_cli_home(tmp_path, qr_delay_s):
     """The test vibe home with a sign-in-capable stand-in wecom-cli."""
     home = tmp_path / 'home'
     vdir = paths.version_dir('wecom', WECOM_VERSION, home)
     vdir.mkdir(parents=True, exist_ok=True)
     script = tmp_path / 'wecom-cli'
-    script.write_text(_LOGIN_CLI, encoding='utf-8')
+    script.write_text(
+        _LOGIN_CLI.replace('QR_DELAY_S = 0', f'QR_DELAY_S = {qr_delay_s}'),
+        encoding='utf-8',
+    )
     install_executable(script, vdir / paths.exe_name('wecom-cli'))
     paths.write_manifest(
         'wecom', {'version': WECOM_VERSION, 'source': 'workflow'}, home
@@ -373,6 +384,20 @@ class TestIntegration:
             {'action': 'login_status', 'platform': 'wecom'},
         )
         assert status['login']['qr'] is True
+
+    @pytest.mark.parametrize('qr_delay_s', [0.5])
+    async def test_login_waits_for_a_qr_saved_after_the_link(
+        self, admin_client, login_cli_home
+    ):
+        text, envelope = await call_tool(
+            admin_client,
+            'integration',
+            {'action': 'login', 'platform': 'wecom'},
+        )
+        assert text['needs_user_action']['kind'] == 'scan_qr'
+        assert [c for c in envelope['content'] if c['type'] == 'image'], (
+            envelope['content']
+        )
 
     async def test_paste_without_a_login_is_refused(
         self, admin_client, login_cli_home

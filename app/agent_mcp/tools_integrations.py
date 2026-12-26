@@ -156,27 +156,23 @@ async def _qr_image(key: str) -> list[dict]:
 
 
 async def _first_useful_view(key: str, fallback: dict) -> dict:
-    """The first login view that says something, bounded.
+    """The first login view worth relaying, bounded.
 
     ``start_login`` returns while the CLI is still starting — the
     page polls for the link and the QR. An agent gets ONE result, so
-    it must be the view worth relaying: a URL, a QR, or a terminal
-    state. A couple of seconds covers a CLI's startup; past that the
-    caller polls ``login_status`` like the page does.
+    it must be a presentable view (``LoginSession.presentable``). A
+    couple of seconds covers a CLI's startup; past that the agent gets
+    what there is and polls ``login_status`` like the page does.
     """
     deadline = time.monotonic() + _LOGIN_SETTLE_SECONDS
-    while time.monotonic() < deadline:
+    while True:
         session = login_manager.get(key)
-        if session is not None:
-            view = session.view.public()
-            if (
-                view.get('url')
-                or view.get('qr')
-                or view.get('state') in ('failed', 'cancelled')
-            ):
-                return view
+        if session is not None and session.presentable():
+            break
+        if time.monotonic() >= deadline:
+            break
         await asyncio.sleep(0.1)
-    return fallback
+    return session.view.public() if session is not None else fallback
 
 
 @tool(

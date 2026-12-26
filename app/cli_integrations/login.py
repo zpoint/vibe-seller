@@ -140,6 +140,16 @@ class LoginSession:
             return self._qr
         return None
 
+    def presentable(self) -> bool:
+        """Whether the view holds all the person needs, or the sign-in
+        is over. A CLI prints its link before it saves the QR, so for a
+        step with a QR the link alone is not enough."""
+        if self.view.state in ('failed', 'cancelled'):
+            return True
+        if self._qr is not None:
+            return self.view.qr
+        return bool(self.view.url)
+
     def start(self) -> None:
         self.task = asyncio.create_task(
             self._run(), name=f'login-{self.integ.key}'
