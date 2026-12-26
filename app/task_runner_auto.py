@@ -40,6 +40,7 @@ from app.task_states import (
     can_transition,
 )
 from app.task_status_cas import transition_if
+from app.task_wake import inject_planning_wake
 from app.telemetry_harness import send_cleanup_finished
 from app.workspace import agent_files, catalog_index, corrections
 from app.workspace.actor import clear_request_actor
@@ -198,6 +199,11 @@ async def auto_run_task(task_id: str, store: Store | None):
         # the AskUserQuestion tool call in its transcript, so the
         # agent just needs the answers delivered as a follow-up turn.
         bundle = await maybe_inject_pending_answers(task_id, bundle)
+        # A reply that woke a task still planning (see
+        # execute_woken_task) is delivered the same way.
+        bundle, wake_writes, history = await inject_planning_wake(
+            task_id, bundle
+        )
 
         async def _on_start() -> bool:
             """Transition status after concurrency slot acquired.
@@ -219,6 +225,7 @@ async def auto_run_task(task_id: str, store: Store | None):
                     (TaskStatus.PENDING, TaskStatus.QUEUED),
                     to,
                     **extra,
+                    **wake_writes,
                 )
             if not moved:
                 return False
@@ -264,6 +271,7 @@ async def auto_run_task(task_id: str, store: Store | None):
             on_start=_on_start,
             resume=resume_existing_session,
             persist_prompt=not bundle.answered,
+            message_history=history,
         )
         if not started:
             return

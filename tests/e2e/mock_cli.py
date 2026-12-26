@@ -1617,6 +1617,27 @@ def run_ask_on_execute():
     emit_result(result)
 
 
+# A task that asks while it is still planning. The reply's turn does what
+# its permission mode allows: planning submits a plan, anything else acts.
+ASK_WHILE_PLANNING_MARKER = '[[MOCK_ASK_WHILE_PLANNING]]'
+ACTED_RESULT = 'Acted without a reviewed plan.'
+
+
+def run_ask_while_planning(prompt: str, mode: str):
+    emit_system()
+    time.sleep(DELAY)
+    replied = answer_in_prompt(prompt) is not None or 'User message:' in prompt
+    if not replied:
+        if ask_shipping('planning-ask-001') is None:
+            sys.exit(130)  # parked: stopped while waiting
+        return
+    if mode == 'plan_then_execute':
+        run_plan_then_execute()
+        return
+    emit_text(ACTED_RESULT)
+    emit_result(ACTED_RESULT)
+
+
 def wait_for_stdin_response(timeout: float = 30.0):
     """Read and return a control_response JSON message from stdin.
 
@@ -3363,6 +3384,8 @@ if __name__ == '__main__':
     elif turns := TURN_FILES_RE.findall(prompt):
         # The LAST marker: a follow-up's prompt may replay earlier turns.
         run_turn_files(*turns[-1])
+    elif ASK_WHILE_PLANNING_MARKER in prompt:
+        run_ask_while_planning(prompt, mode)
     elif PARK_MARKER in prompt:
         run_ask_park(prompt)
     elif ASK_ON_EXECUTE_MARKER in prompt and mode == 'execute':

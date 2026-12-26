@@ -65,6 +65,7 @@ ASYNC_SESSION_MODULES = [
     'app.task_runner_auto',
     'app.task_runner_context',
     'app.task_runner_exec',
+    'app.task_wake',
     'app.task_runner_followup',
     'app.task_session_lifecycle',
     'app.routers.schedules',
