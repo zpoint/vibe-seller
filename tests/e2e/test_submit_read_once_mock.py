@@ -28,7 +28,6 @@ import json
 import os
 from pathlib import Path
 import shutil
-import socket
 import subprocess
 import sys
 import threading
@@ -39,6 +38,7 @@ import pytest
 
 from app.browser.wrapper_files import ensure_agent_helpers
 from tests.e2e.fake_seller_shipping import FakeSellerShipping
+from tests.e2e.own_server import pick_free_port
 
 pytestmark = [pytest.mark.e2e]
 
@@ -57,12 +57,6 @@ print('RESULT ' + json.dumps({'loaded': loaded,
     'seconds': round(time.time() - started, 2),
     'url': info['url'], 'title': info['title']}))
 """
-
-
-def _free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(('127.0.0.1', 0))
-        return sock.getsockname()[1]
 
 
 class _Downloads(BaseHTTPRequestHandler):
@@ -114,7 +108,7 @@ def chromium(browser_type, tmp_path_factory):
     loop the sync API refuses to nest in).
     """
     binary = browser_type.executable_path
-    port = _free_port()
+    port = pick_free_port()
     profile = tmp_path_factory.mktemp('submit-read-profile')
     proc = subprocess.Popen(
         [

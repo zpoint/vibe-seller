@@ -596,6 +596,37 @@ def test_e2e_helpers_import_without_posix_only_modules():
     assert done.returncode == 0, done.stderr
 
 
+def test_a_picked_port_is_one_the_kernel_never_hands_out():
+    """The server listens seconds after the pick, so the port must not
+    be one another process can be given meanwhile.
+
+    Observed: ``Error: Port 60670 is already in use`` from ``start.sh``
+    for a port picked a moment before, out of the ephemeral range.
+    """
+    ports = [pick_free_port() for _ in range(20)]
+    # 32768 is where the lowest default ephemeral range starts.
+    assert all(1024 < port < 32768 for port in ports), ports
+    assert len(set(ports)) == len(ports), ports
+
+
+def test_a_picked_port_is_refused_to_every_other_picker():
+    """Another xdist worker (another process) must not get it either."""
+    port = pick_free_port()
+    other = (
+        'from tests.e2e import own_server\n'
+        f'own_server.PORT_RANGE = range({port}, {port} + 1)\n'
+        'own_server.pick_free_port()\n'
+    )
+    done = subprocess.run(
+        [sys.executable, '-c', other],
+        cwd=E2E_DIR.parents[1],
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+    )
+    assert 'is taken' in done.stderr, done.stderr
+
+
 def test_stopping_an_owned_server_frees_its_port(tmp_path, monkeypatch):
     """Stopped means the port is free, or start.sh refuses the restart.
 
