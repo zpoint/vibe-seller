@@ -40,6 +40,7 @@ from app.config import AI_BOT_ROLE, AI_BOT_USER_ID, DEFAULT_USER_ID
 from app.main import app
 from app.models.schedule import Schedule
 from app.models.schedule_constants import PhaseMode
+from app.models.store import Store
 from app.models.task import Task
 from app.models.user import User
 from app.routers.schedule_planning import spawn_planning_task
@@ -158,6 +159,65 @@ class TestBotCreatedTaskUsesAdminProfile:
         async with override_async_session() as db:
             task = await _created_task(db, 'no pref')
         assert task.ai_profile_id == DEFAULT_PROFILE_ID
+
+
+class TestSubtaskRunsOnParentProfile:
+    """An agent's sub-task runs on the AI its parent runs on.
+
+    The agent calls as the bot, whose fallback is the default admin's
+    profile: not what a parent pinned or switched to is running on.
+    """
+
+    async def _subtask(
+        self, client, override_async_session, parent_profile, **body
+    ):
+        async with override_async_session() as db:
+            store = Store(name='acme', slug=f'acme-{uuid.uuid4().hex[:8]}')
+            db.add(store)
+            await db.commit()
+        r = await client.post(
+            '/api/tasks',
+            json={
+                'title': 'parent',
+                'profile_id': parent_profile,
+                'defer_start': True,
+            },
+        )
+        assert r.status_code == 200, r.text
+        r = await client.post(
+            '/api/tasks',
+            json={
+                'title': 'store work',
+                'store_id': store.id,
+                'parent_task_id': r.json()['id'],
+                'defer_start': True,
+                **body,
+            },
+        )
+        assert r.status_code == 200, r.text
+        return r.json()['ai_profile_id']
+
+    @pytest.mark.parametrize(
+        'parent_profile', ['parent-profile', DEFAULT_PROFILE_ID]
+    )
+    async def test_inherits_the_parents(
+        self, bot_client, override_async_session, parent_profile
+    ):
+        got = await self._subtask(
+            bot_client, override_async_session, parent_profile
+        )
+        assert got == parent_profile
+
+    async def test_explicit_choice_wins(
+        self, bot_client, override_async_session
+    ):
+        got = await self._subtask(
+            bot_client,
+            override_async_session,
+            'parent-profile',
+            profile_id='chosen-profile',
+        )
+        assert got == 'chosen-profile'
 
 
 class TestHumanCreatedTaskUnaffected:

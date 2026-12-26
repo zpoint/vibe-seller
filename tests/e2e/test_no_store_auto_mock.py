@@ -294,6 +294,56 @@ class TestM5ParentAnswersFromSubtasks:
         assert answer.startswith('SUMMARY: 2 sub-task(s) done'), answer[-800:]
 
 
+class TestM6SubtasksUseParentProfile:
+    def test_subtasks_launch_on_the_parents_ai(self, auto_server, api):
+        """A task run on a chosen AI delegates on that AI, not on the
+        account default."""
+        base = auto_server.base_url
+        stamp = int(time.time())
+        profile_id = f'e2e-parent-ai-{stamp}'
+        model = 'claude-e2e-parent'
+        api.post(
+            f'{base}/api/profiles',
+            json={
+                'id': profile_id,
+                'name': 'Parent AI',
+                'env': {
+                    'ANTHROPIC_BASE_URL': 'http://127.0.0.1:9',
+                    'ANTHROPIC_AUTH_TOKEN': 'placeholder',
+                    'ANTHROPIC_MODEL': model,
+                },
+            },
+        ).raise_for_status()
+        sa = create_store(api, f'nostore-f-{stamp}')['id']
+        sb = create_store(api, f'nostore-g-{stamp}')['id']
+
+        parent_id = create_task(
+            api,
+            'Delegate on my AI',
+            description=f'{SPAWN} stores: {sa},{sb}',
+            profile_id=profile_id,
+        )['id']
+        e2e_helpers.poll_task_status(
+            api,
+            parent_id,
+            {'completed'},
+            fail_statuses={'failed'},
+            timeout=TERMINAL_S,
+        )
+
+        kids = _children(api, base, parent_id)
+        assert [k['ai_profile_id'] for k in kids] == [profile_id] * 2, kids
+        # What the server actually launched each sub-task's agent with.
+        log = auto_server.log.read_text(encoding='utf-8', errors='replace')
+        for k in kids:
+            launches = re.findall(
+                rf'Starting agent for task {k["id"]} \(mode=\w+, '
+                r'profile=([^,]+), base_url=[^,]+, model=([^)]+)\)',
+                log,
+            )
+            assert set(launches) == {(profile_id, model)}, launches
+
+
 class TestM4ReviewDefault:
     def test_review_default_parks_then_switch_to_auto(
         self, auto_server, authenticated_page: Page
