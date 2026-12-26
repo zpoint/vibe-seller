@@ -246,6 +246,12 @@ jobs:
           tests/unit/test_download_sources.py
           tests/unit/test_download_sources_install.py
 
+      # stop.sh --scoped reads environments with `ps` on macOS and
+      # /proc on Linux; only this runner exercises the first.
+      - name: stop.sh tests on macOS
+        if: runner.os == 'macOS'
+        run: uv run pytest -v tests/unit/test_stop_sh.py
+
   workflow-test-shards:
     needs: bundle-pins
     strategy:
