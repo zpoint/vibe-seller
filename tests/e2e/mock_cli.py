@@ -160,12 +160,24 @@ def emit_text(text: str):
     _end_call()
 
 
+#: The real CLI's answer to ExitPlanMode outside plan mode. Pinned
+#: against the real binary by tests/integration/test_claude_cli_plan_mode.py.
+NOT_IN_PLAN_MODE = '<tool_use_error>You are not in plan mode.'
+
+
 def emit_exit_plan_mode(plan_text: str):
     """Emit a control_request for ExitPlanMode.
+
+    Like the real CLI, a session not launched in plan mode gets a tool
+    error instead and the server never hears of the plan.
 
     Uses legacy format matching what _handle_control_request expects:
     top-level request_id + request.tool_name + request.input.
     """
+    if arg_after(sys.argv, '--permission-mode') != 'plan':
+        emit_tool_result('toolu_plan', NOT_IN_PLAN_MODE, is_error=True)
+        emit_result(NOT_IN_PLAN_MODE)
+        sys.exit(0)
     emit({
         'type': 'control_request',
         'request_id': 'plan-req-001',

@@ -1,6 +1,6 @@
 # API Routes
 
-All routes prefixed with `/api/`. When `auth_required` is enabled (see Settings), all routes except `/api/auth/status`, `/api/auth/login`, and `/api/health` require JWT auth via httpOnly cookie. In particular, anonymous consumers cannot open the `/api/sse` event stream when auth is required. When `auth_required` is disabled (default), all routes return the default admin user without authentication.
+All routes prefixed with `/api/`. When `auth_required` is enabled (see Settings), routes require JWT auth via httpOnly cookie, except a short public list: the sign-in and status probes, health and version, reading settings, what the login page loads (system info, update check, plugins, language), one-time upload links, the OAuth callback and the like. The exact list, with the reason for each, is `PUBLIC` in `tests/workflow/test_wf_every_route_needs_auth.py`, which fails when the routes and the list differ. In particular, anonymous consumers cannot open the `/api/sse` event stream when auth is required. When `auth_required` is disabled (default), all routes return the default admin user without authentication.
 
 A request may also carry a personal API token (`vst_…`) as `Authorization: Bearer vst_…`. Such a token is always checked against the token table — an unknown, revoked or expired one is a **401 even when `auth_required` is off**. Any other bearer value keeps the JWT/cookie behaviour described above.
 

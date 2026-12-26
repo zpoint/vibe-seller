@@ -226,6 +226,16 @@ jobs:
           PLAYWRIGHT_VERSION: ${{ needs.bundle-pins.outputs.playwright }}
         run: uv pip install -e ".[dev]" "playwright==$PLAYWRIGHT_VERSION"
 
+      # lsof and ports behave differently on macOS, and the Linux tiers
+      # cannot see it: a port claim Linux ignored once broke every
+      # owned-server e2e on a Mac.
+      - name: start.sh and the e2e harness on macOS
+        if: runner.os == 'macOS'
+        run: >-
+          uv run pytest -v -rs
+          tests/unit/test_start_sh_port_check.py
+          tests/unit/test_e2e_harness_guard.py
+
       # -rs: the log lists every skipped test with its reason, so a
       # windows-real test skipping on windows-latest cannot hide.
       - name: Workplace CLI + Windows app-locator tests on ${{ matrix.os }}
