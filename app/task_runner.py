@@ -289,6 +289,21 @@ async def build_system_extra(
                 '- Do NOT reference a specific store slug, store name,'
                 ' or hard-coded file path from any one store.\n'
             )
+        if store_bound:
+            each_fire = (
+                'each fire re-injects the store context and runs the plan'
+                ' against that store.'
+            )
+        elif schedule is not None and schedule.phase_mode == 'fanout':
+            each_fire = (
+                'each fire re-injects per-store context and runs the plan'
+                ' against each store.'
+            )
+        else:
+            each_fire = (
+                'each fire runs the plan as one all-stores task, which'
+                ' delegates store work to sub-tasks.'
+            )
         plan_only_block = (
             scope_intro + '\n\nRequirements for this plan:\n'
             '- **You MUST call ExitPlanMode with your plan text.**'
@@ -304,9 +319,7 @@ async def build_system_extra(
             ' session terminates and the plan goes to the schedule'
             ' owner, who reviews and approves it; nothing runs until'
             ' they do. That review is theirs — submit the plan and'
-            ' your work here is done. Once approved, each fire'
-            ' re-injects per-store context and runs the plan against'
-            ' that store.\n'
+            ' your work here is done. Once approved, ' + each_fire + '\n'
             '- A scheduled fire never prompts its user, so settle'
             ' now whatever only they can decide; anything else you'
             ' can find or infer, find or infer. A fire has nobody to'
@@ -345,7 +358,9 @@ async def build_system_extra(
             plan_only_block += (
                 '\n- This schedule is FANOUT mode: the scheduler'
                 ' already creates one per-store Task per fire and'
-                ' runs this plan once per store. Do NOT call'
+                ' runs this plan once per store, so the sub-task'
+                ' notes above, written for a task that works across'
+                ' the stores itself, do not apply to it. Do NOT call'
                 ' `vibe_seller_create_task`, do NOT design an'
                 ' orchestrator step, and do NOT reference'
                 ' parent_task_id or sub-task spawning. The plan'

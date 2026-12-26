@@ -169,10 +169,12 @@ CATALOG_TIDY_PROMPT_L3: str = _tidy_prompt(
 CATALOG_REORG_PROMPT: str = (
     '\n\nThis is the first tidy since an upgrade changed where '
     'knowledge goes. Notes used to collect in one `notes.md` per store; '
-    'split them into topic files now, and tidy as you go: a passage that '
+    'split the ones of your tier into topic files now, and tidy as you '
+    'go: a passage that '
     'is a run log or a result, or that a skill already says, does not '
     'move — it goes. A `## Skill follow-ups` entry about a built-in skill '
-    "moves to that skill's correction file (append); one about any other "
+    "moves to that skill's correction file (append, the one write to "
+    "knowledge/ that a store's run makes this once); one about any other "
     'skill is fixed in that skill (vibe_seller_edit_skill); an entry the '
     'skill already covers is dropped.'
 )
