@@ -345,5 +345,34 @@ class TestV11AgentHelpersReap:
         content = (bin_dir / 'store-a' / 'browser-use').read_text(
             encoding='utf-8'
         )
-        assert f'{WRAPPER_FORMAT_MARKER} 11' in content
+        # The current format, which is past v11 — so the v10 reap above
+        # holds through every later bump.
+        assert WRAPPER_FORMAT_VERSION >= 11
+        assert f'{WRAPPER_FORMAT_MARKER} {WRAPPER_FORMAT_VERSION}' in content
         assert 'export BH_AGENT_WORKSPACE=' in content
+
+
+class TestV12TelemetryOffReap:
+    """The v12 bump exists so a v11 wrapper (no ``BH_TELEMETRY=0``, so
+    the harness uploads every script and its output) is reaped on boot
+    and regenerated with telemetry off."""
+
+    def test_a_v11_wrapper_is_wiped(self, tmp_path: Path):
+        bin_dir = tmp_path / 'bin'
+        w = _write_versioned_wrapper(bin_dir, 'store-a', 11)
+        with mock.patch('app.browser.wrapper_files._BIN_DIR', bin_dir):
+            removed = _wipe_generated_wrappers()
+        assert removed == 1
+        assert not w.exists()
+
+    def test_generated_wrapper_is_v12_with_telemetry_off(self, tmp_path: Path):
+        bin_dir = tmp_path / 'bin'
+        with mock.patch('app.browser.wrapper._BIN_DIR', bin_dir):
+            write_browser_use_wrapper(
+                'store-a', 'chrome', 9222, store_id='s1', slug='store-a'
+            )
+        content = (bin_dir / 'store-a' / 'browser-use').read_text(
+            encoding='utf-8'
+        )
+        assert WRAPPER_FORMAT_VERSION >= 12
+        assert 'export BH_TELEMETRY=0' in content

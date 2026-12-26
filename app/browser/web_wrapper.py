@@ -145,6 +145,10 @@ def write_web_browser_use_wrapper(
         # No horse-emoji title prefix on driven tabs (pages can observe
         # it) — same as the per-store wrapper.
         export BH_TAB_MARKER=0
+        # No telemetry upload of scripts or output — same as the
+        # per-store wrapper.
+        export BH_TELEMETRY=0
+        export ANONYMIZED_TELEMETRY=false
 
         # Per-task session: each task gets its own daemon so concurrent
         # orchestrator tasks never collide on one session config.

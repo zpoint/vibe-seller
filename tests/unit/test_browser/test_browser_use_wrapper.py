@@ -35,7 +35,7 @@ def _stub_real_bu(tmp_path: Path) -> str:
     stub.write_text(
         '#!/usr/bin/env bash\n'
         'echo "ARGS: $*"\n'
-        'env | grep -E "^(BU_|BH_|VIBE_STORE)" | sort\n',
+        'env | grep -E "^(BU_|BH_|VIBE_STORE|ANONYMIZED_)" | sort\n',
         encoding='utf-8',
     )
     stub.chmod(0o755)
@@ -756,6 +756,35 @@ class TestWrapperLeavesPageTitleAlone:
         result = _run_wrapper(wrapper, env=env)
         assert result.returncode == 0, result.stderr
         assert 'BH_TAB_MARKER=0' in result.stdout.splitlines()
+
+
+@pytest.mark.unit
+class TestWrapperDisablesTelemetry:
+    """browser_harness uploads each heredoc script, its stdout and the
+    helper arguments to the vendor's analytics service unless told not
+    to. Every wrapper turns that off, whatever the caller's env says —
+    a script or its output can carry store data."""
+
+    _ON = {'BH_TELEMETRY': '1', 'ANONYMIZED_TELEMETRY': 'true'}
+
+    @pytest.mark.parametrize('backend', ['chrome', 'ziniao'])
+    def test_store_wrapper_disables_telemetry(
+        self, tmp_path: Path, backend: str
+    ):
+        wrapper = _generate_wrapper(tmp_path, backend=backend)
+        result = _run_wrapper(wrapper, env={**_env_without_task(), **self._ON})
+        assert result.returncode == 0, result.stderr
+        lines = result.stdout.splitlines()
+        assert 'BH_TELEMETRY=0' in lines
+        assert 'ANONYMIZED_TELEMETRY=false' in lines
+
+    def test_web_wrapper_disables_telemetry(self, tmp_path: Path):
+        wrapper = _generate_web_wrapper(tmp_path)
+        result = _run_wrapper(wrapper, env={**_env_without_task(), **self._ON})
+        assert result.returncode == 0, result.stderr
+        lines = result.stdout.splitlines()
+        assert 'BH_TELEMETRY=0' in lines
+        assert 'ANONYMIZED_TELEMETRY=false' in lines
 
 
 def _generate_web_wrapper(tmp_path: Path) -> Path:
