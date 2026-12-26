@@ -16,6 +16,9 @@ For the user-facing landing page, see [`../README.md`](../README.md).
   `readme-sync` pre-commit hook fail if they drift.
 - Preview the site with `mkdocs serve` (deps: `docs/requirements.txt`,
   config: `mkdocs.yml`; see the header comment there).
+- Images the READMEs show live in `docs/images/` and stay at or under 5 MB:
+  GitHub's image proxy refuses larger off-site images
+  (`tests/unit/test_gen_readme.py` checks both).
 
 ## What it does
 

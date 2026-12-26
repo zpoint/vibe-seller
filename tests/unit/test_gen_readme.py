@@ -19,6 +19,10 @@ _SPEC = importlib.util.spec_from_file_location(
 gen_readme = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(gen_readme)
 
+# GitHub serves a README's off-site images through its camo proxy, which
+# refuses anything larger than this ("Content length exceeded").
+_CAMO_LIMIT = 5 * 1024 * 1024
+
 
 @pytest.mark.parametrize(
     ('locale', 'expected'),
@@ -157,3 +161,20 @@ def test_headings_and_code_keep_their_brackets_in_the_readme():
     out = gen_readme.generate(src, 'x.md', 'zh')
     assert '## 「标题」' in out
     assert '「代码」' in out
+
+
+@pytest.mark.parametrize('readme', ['README.md', 'README_en.md'])
+def test_readme_images_exist_and_fit_the_github_proxy(readme):
+    root = Path(gen_readme.DOCS).parent
+    text = (root / readme).read_text(encoding='utf-8')
+    sources = re.findall(r'<img\b[^>]*?\bsrc="([^"]+)"', text)
+    sources += re.findall(r'!\[[^\]]*\]\(([^)\s]+)', text)
+    # badges come from their own hosts; ours live in docs/images
+    sources = [s for s in sources if 'img.shields.io/' not in s]
+    assert sources
+    for source in sources:
+        name = source.removeprefix('https://docs.vibe-sellers.com/')
+        image = root / 'docs' / name.removeprefix('docs/')
+        assert image.parent == root / 'docs' / 'images', source
+        assert image.is_file(), source
+        assert image.stat().st_size <= _CAMO_LIMIT, source
