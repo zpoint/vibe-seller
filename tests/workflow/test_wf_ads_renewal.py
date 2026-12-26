@@ -256,8 +256,7 @@ class TestTheConsentIsWatched:
         assert done['result'] == 'bound'
         async with override_async_session() as db:
             assert (await db.get(Store, b)).ads_authorized is True
-        await asyncio.sleep(0.05)
-        assert b not in await _pending(override_async_session)
+        await _let_go(override_async_session, b)
 
     async def test_an_outage_is_waited_out(
         self, admin_client, service, stores, events
@@ -304,9 +303,18 @@ class TestTheConsentIsWatched:
         (a, _), _ = stores
         async with override_async_session() as db:
             await ads_consent.begin(db, a, 'https://www.amazon.com/ap/oa?x', 0)
-        await asyncio.sleep(0.2)
 
-        assert a not in await _pending(override_async_session)
+        await _let_go(override_async_session, a)
+
+
+async def _let_go(maker, store_id: str) -> None:
+    """Wait for the watcher to drop the store's stored link. Not a fixed
+    sleep: ``fast_polling`` cuts every ``asyncio.sleep`` to 10 ms."""
+
+    async def gone() -> bool:
+        return store_id not in await _pending(maker)
+
+    await _until(gone)
 
 
 async def _until(condition, timeout: float = 5.0) -> None:
