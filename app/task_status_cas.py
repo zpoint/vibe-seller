@@ -91,16 +91,23 @@ async def save_agent_plan(
     task_id: str,
     plan_text: str,
     *,
+    waits_for_approval: bool,
     session_id: str | None = None,
-) -> bool:
-    """Save an agent session's plan and move the task to ``planned`` —
-    only from :data:`~app.task_states.AGENT_PLAN_SOURCES`; commit, and
-    say whether it landed.
+) -> str | None:
+    """Save an agent session's plan — only while the task is in
+    :data:`~app.task_states.AGENT_PLAN_SOURCES`; commit, and return the
+    task's status after the save (None: nothing was saved).
 
-    The status check and the write are ONE statement
-    (:func:`transition_if`), so a hand-off or a stop that lands first
-    always wins. The plan is appended to ``plan_history`` as the next
-    version.
+    ``planned`` means a person has a plan to review, so only a plan that
+    *waits_for_approval* moves the task there. One accepted without a
+    person (:func:`app.plan_states.plan_auto_accepted`) keeps the status:
+    the hand-over or execution that follows makes the next move. A
+    passing ``planned`` was read as the outcome — ``wait_task`` returned
+    for a schedule's planner whose proposal had not landed yet.
+
+    The status check and the write are ONE statement, so a hand-off or a
+    stop that lands first always wins. The plan is appended to
+    ``plan_history`` as the next version.
 
     A blank plan is never saved (False, nothing written): it would be
     put up for review with nothing to review, and approving it would
@@ -108,10 +115,10 @@ async def save_agent_plan(
     """
     if not has_plan_text(plan_text):
         logger.warning('Task %s: a blank plan was not saved', task_id[:8])
-        return False
+        return None
     task = await db.get(Task, task_id)
     if task is None:
-        return False
+        return None
     try:
         history = json.loads(task.plan_history or '[]')
     except (json.JSONDecodeError, TypeError):
@@ -138,6 +145,19 @@ async def save_agent_plan(
         (TaskStatus.PENDING, TaskStatus.QUEUED),
         TaskStatus.DESIGNING,
     )
-    return await transition_if(
-        db, task_id, AGENT_PLAN_SOURCES, TaskStatus.PLANNED, **values
+    if waits_for_approval:
+        moved = await transition_if(
+            db, task_id, AGENT_PLAN_SOURCES, TaskStatus.PLANNED, **values
+        )
+        return TaskStatus.PLANNED if moved else None
+    values['updated_at'] = datetime.now(UTC).isoformat()
+    result = await db.execute(
+        update(Task)
+        .where(Task.id == task_id, Task.status.in_(AGENT_PLAN_SOURCES))
+        .values(**values)
+        .returning(Task.status)
+        .execution_options(synchronize_session=False)
     )
+    status = result.scalar_one_or_none()
+    await db.commit()
+    return status

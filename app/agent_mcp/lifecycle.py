@@ -152,12 +152,12 @@ TASK_STATUS_MEANINGS: dict[TaskStatus, str] = {
 # can present to an operator differ.
 _PLAN_ONLY_MEANINGS: dict[TaskStatus, str] = {
     TaskStatus.PLANNED: (
-        "Momentary: this task only writes its schedule's plan, which "
-        "is being handed to the schedule for the owner's approval. "
-        'The decision is on the schedule (get_attention, then '
-        'review_schedule_plan). If it stays here, it holds one of the '
-        "server's agent slots — never abandon one: review_plan hands "
-        'the plan over, stop_task frees the slot.'
+        "Not a normal step: this task only writes its schedule's plan "
+        'and goes from designing straight to completed, and the plan '
+        "then waits for the owner's approval on the schedule. A task "
+        "found here holds one of the server's agent slots — never "
+        'abandon one: review_plan hands the plan over, stop_task frees '
+        'the slot.'
     ),
     TaskStatus.COMPLETED: (
         "Done — it wrote its schedule's plan; nothing was executed. "

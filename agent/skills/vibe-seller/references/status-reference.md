@@ -48,7 +48,7 @@ does not offer it.
 A plan-only task (one authoring a schedule's plan) reads
 differently at the two statuses that matter:
 
-- `planned` — Momentary: this task only writes its schedule's plan, which is being handed to the schedule for the owner's approval. The decision is on the schedule (get_attention, then review_schedule_plan). If it stays here, it holds one of the server's agent slots — never abandon one: review_plan hands the plan over, stop_task frees the slot.
+- `planned` — Not a normal step: this task only writes its schedule's plan and goes from designing straight to completed, and the plan then waits for the owner's approval on the schedule. A task found here holds one of the server's agent slots — never abandon one: review_plan hands the plan over, stop_task frees the slot.
 - `completed` — Done — it wrote its schedule's plan; nothing was executed. The plan now waits for approval on the schedule (review_schedule_plan); asking for changes there starts a new planning run.
 
 A task FIRED by its schedule (schedule_id set) runs the

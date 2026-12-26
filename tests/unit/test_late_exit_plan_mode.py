@@ -178,6 +178,30 @@ class TestPlannerHandsItsPlanOverOnce:
             ('r2', 'deny'),
         ]
 
+    async def test_the_planner_is_never_planned(self, maker, monkeypatch):
+        """``planned`` asks a person to review. A planner's plan asks
+        nobody until the hand-over makes it the schedule's proposal, so
+        no reader may see the task ``planned`` with the schedule still
+        ``planning`` (``wait_task`` returned in that window)."""
+        schedule_id, task_id = await _planner(maker)
+        session = _session(task_id, auto=True)
+        seen: list[tuple[str, str]] = []
+        approve = session._approve_plan_request
+
+        async def _observe(*args):
+            task = await _row(maker, Task, task_id)
+            sched = await _row(maker, Schedule, schedule_id)
+            seen.append((task.status, sched.plan_status))
+            await approve(*args)
+
+        monkeypatch.setattr(session, '_approve_plan_request', _observe)
+
+        await session._handle_exit_plan_mode_can_use_tool('r1', {'plan': PLAN})
+
+        assert seen == [('designing', 'planning')]
+        sched = await _row(maker, Schedule, schedule_id)
+        assert sched.proposed_plan == PLAN
+
 
 class TestFinishedTaskIsNotReopened:
     @pytest.mark.parametrize('status', ['completed', 'failed'])
@@ -225,6 +249,20 @@ class TestPlanningTaskStillSavesItsPlan:
         assert task.plan == PLAN
         assert session._sent == []  # parked for the user's decision
         call.cancel()
+
+    async def test_a_plan_accepted_at_once_goes_straight_to_running(
+        self, maker
+    ):
+        task_id = await _task(maker, 'designing')
+        session = _session(task_id, auto=True)
+
+        await session._handle_exit_plan_mode_can_use_tool('r1', {'plan': PLAN})
+
+        task = await _row(maker, Task, task_id)
+        assert task.status == 'running'
+        assert task.plan == PLAN
+        assert task.started_at
+        assert [(r, b) for r, b, _ in session._sent] == [('r1', 'allow')]
 
     async def test_replan_during_execution_runs_at_once(self, maker):
         # Approved earlier (``started_at``): a re-plan in the same

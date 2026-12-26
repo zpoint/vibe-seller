@@ -285,7 +285,10 @@ async def _noop_stop(*_a, **_k):
 async def test_save_agent_plan_never_stores_a_blank_plan(maker, blank):
     task_id = await _task(maker)
     async with maker() as db:
-        assert await save_agent_plan(db, task_id, blank) is False
+        saved = await save_agent_plan(
+            db, task_id, blank, waits_for_approval=True
+        )
+        assert saved is None
     task = await _row(maker, Task, task_id)
     assert task.status == 'designing'
     assert task.plan is None
