@@ -38,6 +38,7 @@ from app.models.store import Store
 from app.models.store_email_link import StoreEmailLink
 from app.models.task import Task
 from app.prompts import (
+    CATALOG_REORG_PROMPT,
     CATALOG_TIDY_PROMPT_L2,
     CATALOG_TIDY_PROMPT_L3,
     DESIGN_SYSTEM_PROMPT,
@@ -1533,10 +1534,14 @@ class TestPromptConsistencyFixes:
 
     def test_catalog_tidy_is_the_one_exception_to_other_stores_files(self):
         flat = self._flat(DESIGN_SYSTEM_PROMPT)
-        assert "The one exception is the server's catalog tidy" in flat
+        assert "a store task works from its own store's" in flat
         assert (
-            "other stores' files, other tasks' directories and "
-            "transcripts, and the app's own data are not yours to read" in flat
+            "an all-stores task and the server's catalog tidy span stores"
+            in flat
+        )
+        assert (
+            "Other tasks' directories and transcripts and the app's own "
+            'data belong to other work' in flat
         )
         tidy = self._flat(CATALOG_TIDY_PROMPT_L2)
         assert 'You are the only run that sees every store' in tidy
@@ -1611,6 +1616,23 @@ class TestPromptConsistencyFixes:
         assert 'With no `vibe_seller_set_task_result`' in flat
 
     @pytest.mark.asyncio
+    async def test_all_stores_prompt_states_store_reading_once(
+        self, _patch_async_session, no_store_task
+    ):
+        """The base prompt and the all-stores context are one prompt:
+        what the first says about other stores must include this task."""
+        async with _patch_async_session() as db:
+            db.add(Store(id='s-one', name='Acme A', slug='acme-a'))
+            await db.commit()
+        bundle = await build_system_extra(
+            no_store_task, None, header=TaskHeader.AUTO
+        )
+        flat = self._flat(bundle.system_extra)
+        assert "You may read every store's knowledge" in flat
+        assert 'an all-stores task' in flat
+        assert "other stores' files" not in flat
+
+    @pytest.mark.asyncio
     async def test_scheduled_run_is_told_nobody_answers(
         self, _patch_async_session, scheduled_task, task, store
     ):
@@ -1620,8 +1642,68 @@ class TestPromptConsistencyFixes:
         one_off = await build_system_extra(
             task, store, header=TaskHeader.AUTO, store_emails=TEST_EMAILS
         )
-        assert 'nobody is watching' in self._flat(scheduled.system_extra)
+        flat = self._flat(scheduled.system_extra)
+        assert 'nobody is watching' in flat
+        assert 'works as usual' not in flat
+        assert '`check_strategy: email` waits for an outside party' in flat
+        assert 'the run completes instead' in flat
         assert 'nobody is watching' not in self._flat(one_off.system_extra)
+
+    @pytest.mark.asyncio
+    async def test_plan_only_says_what_a_fire_does_for_its_schedule(
+        self, _patch_async_session, store
+    ):
+        """One block serves three schedule shapes; each must describe
+        what the server does at fire time."""
+        rows = {
+            'one-run': {'phase_mode': 'single'},
+            'per-store': {'phase_mode': 'fanout'},
+            'bound': {'phase_mode': 'single', 'store_id': store.id},
+        }
+        async with _patch_async_session() as db:
+            for sched_id, kw in rows.items():
+                db.add(
+                    Schedule(
+                        id=sched_id,
+                        title=sched_id,
+                        schedule_type='days',
+                        schedule_time='03:00',
+                        created_by='user-1',
+                        **kw,
+                    )
+                )
+            await db.commit()
+        got = {}
+        for sched_id in rows:
+            planner = Task(
+                id=f'plan-{sched_id}',
+                title='Check orders',
+                store_id=rows[sched_id].get('store_id'),
+                schedule_id=sched_id,
+                is_plan_only=True,
+                plan_mode=True,
+                created_by='user-1',
+            )
+            bundle = await build_system_extra(
+                planner,
+                store if planner.store_id else None,
+                header=TaskHeader.DESIGN,
+                store_emails=[],
+            )
+            got[sched_id] = self._flat(bundle.system_extra)
+        assert 'as one all-stores task' in got['one-run']
+        assert 'against that store' not in got['one-run']
+        assert 'sub-task notes above' in got['per-store']
+        assert 'against that store' in got['bound']
+
+    def test_prompts_name_what_the_server_accepts(self):
+        flat = self._flat(DESIGN_SYSTEM_PROMPT_AUTO)
+        assert 'is passed as `result_file`' in flat
+        assert 'leave them to it' not in flat
+        # The reorganisation note rides on both tiers' tidy.
+        reorg = self._flat(CATALOG_REORG_PROMPT)
+        assert 'split the ones of your tier' in reorg
+        assert "the one write to knowledge/ that a store's run" in reorg
 
     @pytest.mark.asyncio
     async def test_tidy_runs_are_told_not_to_ask(

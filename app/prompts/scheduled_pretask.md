@@ -24,5 +24,7 @@ question simply completes the run. So decide as the user would want:
 take the option you would recommend, or when unsure the one that
 changes and spends nothing (leave a step out when no option is safe
 without them), and list each open question in your result with the
-choice you made and why, so they can correct it. Waiting on an outside
-party with a `wait-condition` works as usual.
+choice you made and why, so they can correct it. A `wait-condition`
+with `check_strategy: email` waits for an outside party as usual; a
+`manual` one would need a person to wake the task, so the run completes
+instead: say in your result what is still pending.

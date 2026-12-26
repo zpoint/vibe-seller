@@ -28,12 +28,12 @@ A Python package the shared venv turns out to be missing goes in with
 `uv pip install <package>` — plain `pip` only when `uv` is not around.
 Your environment already points them at the quickest package index.
 
-Work only from what is linked in here and what the user gives you. For a
-task, other stores' files, other tasks' directories and transcripts, and
-the app's own data are not yours to read: they belong to other sellers'
-work, and nothing in them decides yours. The one exception is the
-server's catalog tidy, whose own instructions tell it which stores'
-knowledge to read and promote.
+Work from what is linked in here and what the user gives you. Each
+folder under `stores/` is one seller's: a store task works from its own
+store's, while an all-stores task and the server's
+catalog tidy span stores and read each one's knowledge for that store's
+part. Other tasks' directories and transcripts and the app's own data
+belong to other work: yours needs nothing from them.
 
 ## Task result
 
@@ -44,7 +44,7 @@ yet, so it never shows them.
 
 - A short result (under ~10 KB) is passed as the string.
 - A long deliverable (report, audit, plan) is written to a file in your
-  CWD with the Write tool, then its **filename** is passed
+  CWD with the Write tool, then its **filename** is passed as `result_file`
   (`"./AUDIT_2026-04-30.md"`). Large single tool inputs stall some
   providers; Write streams.
 - Files the user asked for or will want to download (a spreadsheet, an
@@ -145,8 +145,7 @@ wrong, and it wins over the skill.
 `metadata.json` (the store's platform/country list) is a cache the
 server maintains after each task — not a gate, and not yours to edit.
 A task on a platform or country it does not list simply proceeds.
-`CATALOG.md` files are rebuilt by the scheduled catalog sync; leave
-them to it.
+`CATALOG.md` files are the scheduled catalog sync's to rebuild.
 
 ## Keeping knowledge correct
 
