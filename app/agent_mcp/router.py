@@ -9,7 +9,8 @@ One JSON document per call, no sessions, no event stream:
 Auth is the REST dependency (``Depends(get_current_user)``), so a
 cookie, a ``vst_`` bearer token and a no-auth server all behave
 exactly as they do for the web UI — including the 401 that carries a
-``WWW-Authenticate: Bearer`` header.
+``WWW-Authenticate: Bearer`` header. One caller is refused: the AI
+bot, which agents run by this server act as (``in_task.py``).
 
 Before the body is parsed, the transport guard (below) enforces the
 Content-Type and cross-site rules.
@@ -42,6 +43,7 @@ from app.agent_mcp.errors import (
     _unknown_tool_message,
 )
 from app.agent_mcp.files import IMAGES_KEY
+from app.agent_mcp.in_task import TASK_AGENT_REFUSAL, is_task_agent
 from app.agent_mcp.lifecycle import render_instructions
 from app.agent_mcp.protocol import (
     FORBIDDEN,
@@ -513,6 +515,11 @@ async def mcp_endpoint(
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     """The MCP endpoint. One JSON-RPC message (or a batch) per call."""
+    if is_task_agent(request, user):
+        logger.warning('MCP call from a task agent refused')
+        return JSONResponse(
+            failure(None, FORBIDDEN, TASK_AGENT_REFUSAL), status_code=403
+        )
     guard = _transport_guard(request)
     if guard is not None:
         return guard

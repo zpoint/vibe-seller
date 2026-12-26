@@ -264,6 +264,12 @@ session cookie, a `vst_` API token as `Authorization: Bearer vst_…`, and a
 server with `auth_required` off all behave exactly as they do for the web
 UI. A 401 carries `WWW-Authenticate: Bearer`.
 
+One caller is refused with **403**: the AI bot, which the agents this server
+runs act as (its JWT as a cookie or a Bearer header). They have their own
+in-task tools, and the error names them. On a server with `auth_required` off,
+a request with no credential cannot be told apart from the owner's and is
+served as before.
+
 **Transport rules** (checked before the body is parsed): the request's
 `Content-Type` must be `application/json` (or any `+json` type; parameters
 like `charset` allowed), else **415** — this keeps the endpoint out of the

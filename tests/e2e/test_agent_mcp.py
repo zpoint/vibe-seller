@@ -506,6 +506,39 @@ class TestMcpTaskLifecycle:
             waited = wait_for_terminal(mcp, task_id)
             assert waited['status'] == 'completed', waited
 
+    def test_task_agent_cannot_use_the_external_endpoint(self, mcp):
+        """``/api/mcp`` serves outside agents, not the server's own.
+
+        The task is created with an ordinary ``vst_`` token. Its agent
+        then takes the AI-bot token from its own launch MCP config and
+        calls the same endpoint: it is refused, and nothing is created.
+        """
+        smuggled = f'via-http-mcp-{run_tag()}'
+        created = mcp.call_tool(
+            'create_task',
+            title='MCP e2e task agent',
+            description=f'[[MOCK_CALL_HTTP_MCP:{smuggled}]]',
+            plan_mode=False,
+        )
+        assert created['ok'], created['text']
+        task_id = created['data']['task_id']
+
+        waited = wait_for_terminal(mcp, task_id)
+        assert waited['status'] == 'completed', waited
+
+        detail = mcp.call_tool('get_task', task_id=task_id)
+        assert detail['ok'], detail['text']
+        result = detail['data']['result'] or ''
+        assert 'HTTP MCP answered: 403' in result, result
+        assert '-32002' in result, result
+        assert 'mcp__vibe-seller__vibe_seller_create_task' in result, result
+
+        listing = mcp.call_tool('list_tasks', limit=50)
+        assert listing['ok'], listing['text']
+        titles = {t['title'] for t in listing['data']['tasks']}
+        assert 'MCP e2e task agent' in titles, titles
+        assert smuggled not in titles, titles
+
     def test_read_knowledge_is_read_only(self, mcp):
         """The knowledge tool lists, and refuses to write."""
         listed = mcp.call_tool('read_knowledge', section='knowledge')
