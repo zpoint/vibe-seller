@@ -513,6 +513,12 @@ def write_browser_use_wrapper(
         # a horse emoji — a change the page itself can observe, and no
         # person's browser does that. Keep store pages untouched.
         export BH_TAB_MARKER=0
+        # browser_harness otherwise posts every script, its output and
+        # each helper's arguments to the vendor's analytics service —
+        # store data must not leave this machine. Overwrites any
+        # inherited value.
+        export BH_TELEMETRY=0
+        export ANONYMIZED_TELEMETRY=false
         # The store's download dir, resolved for THIS server's home.
         # Skills and scripts reference $VIBE_STORE_DOWNLOADS instead of
         # spelling a default-home path (wrong on any machine running

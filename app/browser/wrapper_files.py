@@ -73,7 +73,10 @@ _BIN_DIR = BROWSER_USE_BIN_DIR
 # while a submitted form's response was still in flight, the agent read
 # the old page, and clicked the submit again. A v10 wrapper runs the
 # harness's helpers, so it is reaped and regenerated.
-WRAPPER_FORMAT_VERSION = 11
+# v12: exports BH_TELEMETRY=0 and ANONYMIZED_TELEMETRY=false — the
+# harness's default is to upload each script and its output. A v11
+# wrapper still uploads, so it is reaped and regenerated.
+WRAPPER_FORMAT_VERSION = 12
 WRAPPER_FORMAT_MARKER = 'vibe-seller-wrapper-format:'
 
 
