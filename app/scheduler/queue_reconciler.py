@@ -80,12 +80,19 @@ async def reconcile_orphaned_tasks() -> int:
                     or_(
                         Task.status == TaskStatus.QUEUED,
                         and_(
-                            Task.status.in_([
-                                TaskStatus.PENDING,
-                                TaskStatus.PLANNED,
-                            ]),
+                            Task.status == TaskStatus.PENDING,
                             Task.schedule_id.is_not(None),
                             Task.is_plan_only.is_not(True),
+                        ),
+                        # A PLANNED task only with an approved plan; an
+                        # unapproved one waits for a person.
+                        and_(
+                            Task.status == TaskStatus.PLANNED,
+                            Task.is_plan_only.is_not(True),
+                            or_(
+                                Task.plan_approved_at.is_not(None),
+                                Task.started_at.is_not(None),
+                            ),
                         ),
                         and_(
                             Task.status == TaskStatus.PENDING,

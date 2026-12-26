@@ -158,6 +158,8 @@ export function useSSE({
           // that set only `error` showed the raw backend text until reload.
           const patch: Partial<Task> = { status: data.status, error: data.error, error_category: data.error_category }
           if (data.plan !== undefined) patch.plan = data.plan
+          // Null: asking for plan changes withdrew the approval.
+          if (data.plan_approved_at !== undefined) patch.plan_approved_at = data.plan_approved_at
           if (typeof data.result === 'string' && data.result) {
             // A result set by the server, not an agent message — e.g. a
             // parent completed with its subtasks' combined answer.

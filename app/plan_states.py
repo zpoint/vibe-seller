@@ -27,6 +27,7 @@ so while a revision is in progress). See ``docs/subsystems.md``
 § Plan review.
 """
 
+from datetime import UTC, datetime
 import enum
 
 from app.task_states import TaskStatus
@@ -97,27 +98,61 @@ def schedule_fires(sched) -> bool:
     return review_plan_fires(sched)
 
 
+def plan_approved(task) -> bool:
+    """Whether *task* may act on a plan: the ONE record of approval.
+
+    ``plan_approved_at`` is written where approval happens (Confirm, or
+    a plan copied from a schedule that approved it); ``started_at``
+    covers a task that already ran (a plan accepted inside its own run).
+    Both are cleared by a full retry. A saved ``plan`` proves nothing: a
+    rejected or unreviewed one is saved too.
+    """
+    return bool(task.plan_approved_at or task.started_at)
+
+
+def approve_task_plan(task) -> None:
+    """Record that the plan on *task* is approved."""
+    task.plan_approved_at = datetime.now(UTC).isoformat()
+
+
+def seed_approved_plan(task, plan: str, plan_version: int | None) -> None:
+    """Give *task* a plan its schedule approved: ready to execute."""
+    task.plan = plan
+    task.plan_version = plan_version
+    task.status = TaskStatus.PLANNED
+    approve_task_plan(task)
+
+
+def awaits_plan_review(task) -> bool:
+    """Whether *task*'s plan waits for a person to approve it."""
+    return (
+        task.status == TaskStatus.PLANNED
+        and bool(task.plan_mode)
+        and not task.is_plan_only
+        and not plan_approved(task)
+    )
+
+
 def plan_phase_active(task) -> bool:
     """Whether *task* is still planning, so its next run must plan.
 
-    The ONE rule for every path that launches another turn of a task
-    that already ran: a follow-up, a woken task, an answered question.
-    A run outside the plan phase has full permissions, so none of them
-    may decide this from anything else (a saved ``plan`` is no proof of
-    approval: a rejected or unreviewed one is saved too).
+    The ONE rule for every path that launches a task holding state from
+    before: a follow-up, a woken task, an answered question, the Run
+    button, a restart. A run outside the plan phase has full
+    permissions, so none of them may decide this from anything else.
 
     - a non-plan-mode task never plans;
     - a plan-only planner only ever plans;
-    - otherwise the task plans until ``started_at`` is stamped (at
-      approval; reset only by a full retry). Two statuses are past
-      planning without one: RUNNING is executing, and COMPLETED skipped
-      planning and delivered its result (its work is done).
+    - otherwise the task plans until its plan is approved
+      (:func:`plan_approved`). Two statuses are past planning without
+      that: RUNNING is executing, and COMPLETED skipped planning and
+      delivered its result (its work is done).
     """
     if not task.plan_mode:
         return False
     if task.is_plan_only:
         return True
-    return task.started_at is None and task.status not in (
+    return not plan_approved(task) and task.status not in (
         TaskStatus.RUNNING,
         TaskStatus.COMPLETED,
     )
@@ -131,9 +166,8 @@ def plan_auto_accepted(task, schedule=None) -> bool:
     the task's schedule row, if it has one:
 
     - a non-plan-mode task has no plan to review;
-    - a task whose plan was already approved (``started_at`` is
-      stamped at approval, reset only by a full retry): a plan is
-      reviewed once per task, so the agent's later re-plans run;
+    - a task whose plan was already approved (:func:`plan_approved`): a
+      plan is reviewed once per task, so the agent's later re-plans run;
     - a plan-only planner's "approval" is only the hand-off of its plan
       to the schedule as a PROPOSAL — the owner still approves it;
     - a task of an AUTO schedule runs without review, as its
@@ -145,7 +179,7 @@ def plan_auto_accepted(task, schedule=None) -> bool:
     """
     if task.is_plan_only or not task.plan_mode:
         return True
-    if task.started_at:
+    if plan_approved(task):
         return True
     return schedule is not None and not is_review_schedule(schedule)
 

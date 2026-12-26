@@ -293,7 +293,8 @@ export function ConversationStream({
                 taskId={task.id}
                 taskStatus={task.status}
                 planMode={task.plan_mode}
-                scheduleId={task.schedule_id}
+                planApprovedAt={task.plan_approved_at ?? task.started_at}
+                isPlanOnly={task.is_plan_only}
                 onConfirm={item.plan!.isCurrent ? onConfirmPlan : undefined}
                 onRequestChanges={item.plan!.isCurrent ? onRequestChanges : undefined}
               />

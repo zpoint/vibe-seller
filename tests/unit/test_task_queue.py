@@ -59,6 +59,7 @@ async def store_and_task(db_session):
         schedule_id=None,
         store_id='store-1',
         is_plan_only=False,
+        plan_approved_at=None,
     ):
         async with db_session() as db:
             # Only create store if it doesn't exist yet
@@ -84,6 +85,7 @@ async def store_and_task(db_session):
                 schedule_id=schedule_id,
                 store_id=store_id,
                 is_plan_only=is_plan_only,
+                plan_approved_at=plan_approved_at,
                 created_by='test-user',
                 created_at=datetime.now(UTC).isoformat(),
                 updated_at=datetime.now(UTC).isoformat(),
@@ -349,6 +351,7 @@ class TestRecovery:
             status=TaskStatus.PLANNED,
             plan_mode=True,
             plan='## frozen plan',
+            plan_approved_at='2026-01-01T00:00:00+00:00',
             schedule_id='sched-1',
         )
         scheduler = TaskQueueScheduler()
@@ -410,6 +413,7 @@ class TestRecovery:
             status=TaskStatus.PLANNED,
             plan_mode=True,
             plan='## frozen plan',
+            plan_approved_at='2026-01-01T00:00:00+00:00',
             schedule_id='sched-1',
             store_id=None,
         )

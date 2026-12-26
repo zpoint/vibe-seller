@@ -20,7 +20,7 @@ import enum
 import json
 import logging
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from app import task_owners
 from app.browser.manager import browser_manager
@@ -533,34 +533,29 @@ class TaskQueueScheduler:
                 # /start) where "no store" silently meant "never runs".
                 self._queues.setdefault(task.store_id, []).append(task.id)
 
-            # Scheduled plan-mode tasks left in PLANNED (frozen plan
-            # copied by the fanout/cron fire, awaiting a concurrency
-            # slot) must ALSO resume — the dispatcher routes
-            # PLANNED → execute_planned_task. Without this they were
-            # ORPHANED across a restart: the in-memory queue is gone and
-            # PLANNED wasn't otherwise recovered, so a scheduled task sat
-            # at PLANNED forever. Only auto-executing SCHEDULED tasks
-            # (schedule_id set) qualify; an interactive plan-mode task
-            # (schedule_id NULL) is waiting for the user to press Run and
-            # MUST stay PLANNED. A plan-only PLANNER at PLANNED (the
-            # server died between saving its plan and handing it to
-            # the schedule) must NOT be re-queued either: the dispatcher
-            # would EXECUTE the plan it was only meant to write. The
-            # plan reaper turns it into the schedule's proposal.
+            # Tasks left in PLANNED with an APPROVED plan (a schedule
+            # fire waiting for a slot, or a confirmed plan not started
+            # yet) resume: the dispatcher routes them to
+            # execute_planned_task. An unapproved plan stays PLANNED —
+            # it waits for a person. A plan-only PLANNER is never
+            # approved here: the plan reaper turns its plan into the
+            # schedule's proposal.
             planned = await db.execute(
                 select(Task)
                 .where(
                     Task.status == TaskStatus.PLANNED,
-                    Task.schedule_id.is_not(None),
                     Task.is_plan_only.is_not(True),
+                    or_(
+                        Task.plan_approved_at.is_not(None),
+                        Task.started_at.is_not(None),
+                    ),
                 )
                 .order_by(Task.created_at)
             )
             for task in planned.scalars().all():
                 # store_id may be None (no-store / phase_mode='single'
                 # schedule); the queue uses None as a valid lane key, so
-                # append unconditionally — else a no-store scheduled task
-                # is left orphaned at PLANNED across a restart.
+                # append unconditionally.
                 self._queues.setdefault(task.store_id, []).append(task.id)
 
             # Reset all browser sessions to idle

@@ -17,7 +17,8 @@ interface PlanCardProps {
   taskId: string
   taskStatus: string
   planMode: boolean
-  scheduleId: string | null
+  planApprovedAt: string | null
+  isPlanOnly?: boolean
   onConfirm?: () => void
   onRequestChanges?: () => void
 }
@@ -42,7 +43,7 @@ function parsePlanSections(plan: string) {
   return sections
 }
 
-export function PlanCard({ plan, allVersions, todoItems, taskId, taskStatus, planMode, scheduleId, onConfirm, onRequestChanges }: PlanCardProps) {
+export function PlanCard({ plan, allVersions, todoItems, taskId, taskStatus, planMode, planApprovedAt, isPlanOnly, onConfirm, onRequestChanges }: PlanCardProps) {
   const { t } = useTranslation()
   const [viewingVersion, setViewingVersion] = useState(plan.version)
   // No pin = follow the default (open only while the plan waits for the
@@ -78,16 +79,9 @@ export function PlanCard({ plan, allVersions, todoItems, taskId, taskStatus, pla
   const sections = parsePlanSections(displayedPlan.content)
   const collapsibleKeywords = (t('tasks.collapsibleSectionKeywords', { returnObjects: true }) as string[]) || []
   const isCollapsibleSection = (h: string) => collapsibleKeywords.some(kw => h.toLowerCase().includes(kw.toLowerCase()))
-  // Approve button is only for ad-hoc plan-mode tasks (no schedule
-  // attached). ANY schedule-owned task — plan-only authoring OR a
-  // fire — is auto-approved at ExitPlanMode by the gate in
-  // `app/task_runner_auto.py`
-  // (`auto_approve_plan = bool(task.schedule_id) or not task.plan_mode`),
-  // so surfacing the button for plan-only would be misleading:
-  // the task has already transitioned COMPLETED by the time the UI
-  // paints, and clicking POST /execute-plan would 400.
+  // Approve shows exactly while the plan waits for a person.
   const awaitingConfirm =
-    awaitsPlanReview({ status: taskStatus, plan_mode: planMode, schedule_id: scheduleId }) && !!onConfirm
+    awaitsPlanReview({ status: taskStatus, plan_mode: planMode, plan_approved_at: planApprovedAt, is_plan_only: isPlanOnly }) && !!onConfirm
   const showConfirm = isViewingCurrent && awaitingConfirm
   // The full plan is shown only when the user has to read it to decide.
   // Otherwise — running, finished, or a revision nobody has to approve —

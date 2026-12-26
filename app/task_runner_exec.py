@@ -76,19 +76,14 @@ async def _fail_on_agent_error(db, task, task_id, outcome) -> bool:
     return True
 
 
-async def _answered_while_planning(task_id: str) -> bool:
-    """A question answered while the task was still planning."""
-    async with async_session() as db:
-        task = await db.get(Task, task_id)
-    if not task or task.status != TaskStatus.QUEUED:
-        return False
-    condition = json.loads(task.wait_condition or '{}')
-    return bool(condition.get('answers')) and plan_phase_active(task)
-
-
 @holds_task
 async def execute_planned_task(task_id: str, store: Store | None):
     """Background pipeline for executing a planned task.
+
+    The ONLY executor of a saved plan, so the approval check lives here:
+    a task still in its plan phase (:func:`plan_phase_active`) never
+    runs the plan on its row, whoever asked — QUEUED, it takes a
+    planning turn instead; PLANNED, it keeps waiting for review.
 
     First tries to approve the pending plan in a running session
     (native plan mode). If the session died, starts a new execute
@@ -105,9 +100,9 @@ async def execute_planned_task(task_id: str, store: Store | None):
             TaskStatus.QUEUED,
         ):
             return
-    if await _answered_while_planning(task_id):
-        # An answer is not an approval, whatever plan the row holds.
-        await auto_run_task(task_id, store)
+    if plan_phase_active(guard_task):
+        if guard_task.status == TaskStatus.QUEUED:
+            await auto_run_task(task_id, store)
         return
     reset_ledger(task_id)  # new turn — see reset_ledger
     try:
