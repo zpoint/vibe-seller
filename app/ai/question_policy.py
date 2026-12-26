@@ -9,6 +9,10 @@ bounds every question; this decides that a scheduled run's question is
 not asked at all — the hook declines it at once, and the agent decides
 for itself and lists what it would have asked in its result.
 
+A sub-task of a scheduled run has no ``schedule_id`` of its own, but
+nobody is watching it either: ``Task.parent_unattended`` carries the
+fact, set when the sub-task is created.
+
 The plan-authoring run of a schedule (``is_plan_only``) is exempt: the
 user has just created the schedule and is reviewing its plan, so a
 question there has someone to answer it.
@@ -45,10 +49,10 @@ UNATTENDED_QUESTION_DENY = (
 
 
 def policy_for(task: Task | None) -> QuestionPolicy:
-    """``decline`` for a scheduled fire, ``ask`` for everything else."""
-    if task is None:
+    """``decline`` for a scheduled fire and its sub-tasks, else ``ask``."""
+    if task is None or task.is_plan_only:
         return 'ask'
-    if task.schedule_id and not task.is_plan_only:
+    if task.schedule_id or task.parent_unattended:
         return 'decline'
     return 'ask'
 

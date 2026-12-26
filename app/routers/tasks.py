@@ -13,6 +13,7 @@ from app.ai.profiles import (
     DEFAULT_PROFILE_ID,
     resolve_owner_profile,
 )
+from app.ai.question_policy import policy_for
 from app.ai.stop_gates import (
     clear_skill_bindings,
     reset_attempts,
@@ -284,6 +285,8 @@ async def create_task(
         status=TaskStatus.PENDING,
         plan_mode=plan_mode,
         source=source,
+        # Its sub-task, too: the flag travels with the delegation.
+        parent_unattended=bool(parent) and policy_for(parent) == 'decline',
         ai_profile_id=(
             data.profile_id or inherited_profile or DEFAULT_PROFILE_ID
         ),

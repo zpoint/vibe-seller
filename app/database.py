@@ -85,6 +85,7 @@ def _ensure_added_columns(conn) -> None:
         # Backfilled below — see _backfill_finalize_enabled_at.
         ('schedules', 'finalize_enabled_at', 'TEXT'),
         ('tasks', 'is_finalize', 'BOOLEAN NOT NULL DEFAULT 0'),
+        ('tasks', 'parent_unattended', 'BOOLEAN NOT NULL DEFAULT 0'),
         ('schedules', 'fanout_serial', 'BOOLEAN NOT NULL DEFAULT 0'),
         # Plan review (app/plan_states.py): a proposal awaiting the
         # owner's approval, and their requested changes.

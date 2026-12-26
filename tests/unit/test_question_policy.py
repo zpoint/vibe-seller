@@ -17,7 +17,11 @@ pytestmark = pytest.mark.unit
 
 
 def _task(schedule_id=None, is_plan_only=False):
-    return SimpleNamespace(schedule_id=schedule_id, is_plan_only=is_plan_only)
+    return SimpleNamespace(
+        schedule_id=schedule_id,
+        is_plan_only=is_plan_only,
+        parent_unattended=False,
+    )
 
 
 def test_scheduled_fire_declines():
@@ -72,7 +76,12 @@ def test_scheduled_fire_keeps_its_wait_on_an_outside_event():
 
 
 def test_attended_task_keeps_its_wait_for_a_person():
-    task = SimpleNamespace(id='t' * 8, schedule_id=None, is_plan_only=False)
+    task = SimpleNamespace(
+        id='t' * 8,
+        schedule_id=None,
+        is_plan_only=False,
+        parent_unattended=False,
+    )
     assert agent_wait_condition(task, MANUAL_WAIT)['check_strategy'] == (
         'manual'
     )

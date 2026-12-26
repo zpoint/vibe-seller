@@ -101,6 +101,11 @@ class Task(Base):
     is_finalize: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False
     )
+    # A sub-task of an unattended run is unattended too: nobody reads
+    # its questions either (app/ai/question_policy.py). Set at create.
+    parent_unattended: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
+    )
     ai_profile_id: Mapped[str | None] = mapped_column(
         String(50), nullable=True, default='default'
     )
