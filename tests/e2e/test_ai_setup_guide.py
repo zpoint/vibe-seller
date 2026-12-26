@@ -141,6 +141,10 @@ def _create_task(page: Page, title: str):
     page.get_by_role('button', name='New Task').first.click()
     page.locator('#task-prompt').fill(title)
     page.get_by_role('button', name='Create', exact=True).click()
+    # The form closes once the server has answered the create. Until
+    # then its textarea still holds the title, so a text match alone
+    # is satisfied before the task exists.
+    expect(page.locator('#task-prompt')).to_have_count(0)
 
 
 def _task_titles(user: tuple[str, str]) -> list[str]:
