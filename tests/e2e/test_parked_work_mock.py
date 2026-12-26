@@ -221,6 +221,42 @@ def test_user_message_during_park_is_delivered(parked_server, api):
     assert 'user note: PING-USER' in (task['result'] or '')
 
 
+def test_a_monitor_watch_holds_the_run_until_it_reports(loop_server, loop_api):
+    """A Monitor watcher is background work: the run stays open past the
+    linger, and its event is delivered."""
+    task, msgs = _run_to_end(
+        loop_api,
+        loop_server.base_url,
+        '[[MOCK_MONITOR_EVENT]]',
+        'monitor watch reports',
+    )
+    assert task['status'] == 'completed', task.get('error')
+    assert 'MONITOR_SAW_REPLY' in (task['result'] or '')
+    assert 'Not finished' not in task['result']
+    assert _events(msgs, 'open_work_parked')
+
+
+def test_a_watch_that_outlives_the_run_is_reported_unfinished(
+    parked_server, api
+):
+    """Still watching at the parked bound: the run ends (stopping the
+    watcher) and says so, on the result and on its card."""
+    task, msgs = _run_to_end(
+        api,
+        parked_server.base_url,
+        '[[MOCK_MONITOR_OUTLIVES]]',
+        'monitor watch outlives the run',
+    )
+    assert task['status'] == 'completed', task.get('error')
+    result = task['result'] or ''
+    assert 'Not finished' in result
+    assert 'Watch the mock case for a reply' in result
+    released = _events(msgs, 'open_work_released')
+    assert released and released[0]['reason'] == 'park_bound'
+    cards = [m['content'] for m in msgs if m.get('role') == 'result']
+    assert len(cards) == 1 and 'Ended with open work' in cards[0]
+
+
 def _run_to_end(api, base, marker, title) -> tuple[dict, list[dict]]:
     task_id = _create(api, base, marker, title)
     task = _wait(

@@ -595,9 +595,13 @@ branch).
 
 **When stdin may close (soft linger)** — ALL of:
 - an accepted result exists for the current turn (`_turn_result_seen`),
-- no tracked async work is pending — **async subagents (Agent tool) OR
-  background shell commands** (Bash/PowerShell auto-backgrounded past the
-  blocking budget or `run_in_background`). Both register in `_async_agents`
+- no tracked async work is pending. What is running is what the CLI's
+  own live list says (`system/background_tasks_changed`, minus
+  `ambient` / `off_host` entries): shells, `Monitor` watches, subagents,
+  workflows. Launch acks are read too, for **async subagents (Agent
+  tool) and background shell commands** (Bash/PowerShell
+  auto-backgrounded past the blocking budget or `run_in_background`).
+  All register in `_async_agents`
   (`ai/claude_backend_subagents.py::_track_async_agents`): subagents on
   their "Async agent launched" ack, shells on their `backgroundTaskId` /
   "…background… with ID: <id>" / "…(ID: <id>)" ack. An entry is released
@@ -659,6 +663,13 @@ result is promoted through the same acceptance path a live result uses
 1800s) whatever remains unverified is released (reason `park_bound`)
 and the held result settles the turn — a completion record the tracker
 missed for any reason can no longer keep a task RUNNING forever.
+Work the live list still names at that point is alive, and ending the
+run stops it, so the run says it did not finish: a caveat on the task
+(`review_gaps`, rendered under the result), an open-work banner on the
+result card, stdin closed at once, and that work never holds the run
+again. The agent env sets `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=5000`,
+so the CLI stops what is left 5s after stdin closes instead of waiting
+10 minutes. The CLI's `keep_alive` lines are not turn activity.
 
 **A process hosts many turns** (parked-work wakes, `<task-notification>`
 continuations, injected follow-ups): every accepted execute-phase

@@ -637,11 +637,13 @@ def reset_task_runtime_state(task_id: str) -> None:
 
 
 # A background shell command's launch marker in the transcript (the same
-# BashTool/PowerShellTool phrasing tracked live by _track_async_agents).
+# BashTool/PowerShellTool phrasing tracked live by _track_async_agents),
+# or a Monitor's.
 _BG_START_RE = re.compile(
     r'backgroundTaskId"\s*:\s*"([\w-]+)"'
     r'|(?:moved to the background|running in background'
     r'|backgrounded by user)\s*(?:with ID:|\(ID:)\s*([\w-]+)'
+    r'|Monitor started \(task ([\w-]+)'
 )
 # A completed/stopped background task carries its id inside a
 # ``<task-notification>`` block; an orphan (killed by teardown) never does.
@@ -668,7 +670,7 @@ def _session_transcript_path(task_id: str, session_id: str) -> Path:
 
 
 def session_has_orphaned_bg_task(task_id: str, session_id: str | None) -> bool:
-    """True if the prior session left a background shell command running.
+    """True if the prior session left a shell command or Monitor running.
 
     The RUNAWAY backstop paired with the turn-level wait (a turn now
     holds open for a background shell until its ``<task-notification>``;
@@ -693,7 +695,7 @@ def session_has_orphaned_bg_task(task_id: str, session_id: str | None) -> bool:
         text = path.read_text(encoding='utf-8', errors='ignore')
     except OSError:
         return False
-    started = {a or b for a, b in _BG_START_RE.findall(text)}
+    started = {a or b or c for a, b, c in _BG_START_RE.findall(text)}
     started.discard('')
     if not started:
         return False

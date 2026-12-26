@@ -205,9 +205,7 @@ class _StreamMixin(_TripwireMixin):
                         # keeping the heartbeat then would shield a
                         # wedged process from every backstop (the
                         # documented GLM stall-after-result).
-                        await self._maybe_close_idle_turn()
-                        if self._stdin_closed_at is None:
-                            await self._maybe_bump_updated_at()
+                        await self._idle_tick()
                         continue
                     # Subprocess died with no output — exit loop so
                     # the wait/cleanup path runs.
@@ -216,6 +214,13 @@ class _StreamMixin(_TripwireMixin):
                     break
                 text = line.decode('utf-8', errors='replace').strip()
                 if not text:
+                    continue
+                # A keep_alive says the process exists, not that the turn
+                # is moving: a CLI waiting out its background work after
+                # stdin closed sends one every 30s, which held off the
+                # post-close escalation and every other backstop.
+                if text.startswith('{"type":"keep_alive"'):
+                    await self._idle_tick()
                     continue
                 # Any stdout traffic (events, control requests,
                 # subagent activity) means the turn is alive — reset
@@ -358,6 +363,13 @@ class _StreamMixin(_TripwireMixin):
             # and a retry registering a fresh session under the same
             # task_id.
             self.done.set()
+
+    async def _idle_tick(self):
+        """The process is alive and the turn is quiet: watchdog, then
+        the stall-reaper heartbeat (not after stdin closed)."""
+        await self._maybe_close_idle_turn()
+        if self._stdin_closed_at is None:
+            await self._maybe_bump_updated_at()
 
     async def _handle_event(self, event: dict):
         """Route stream-json events to SSE."""
