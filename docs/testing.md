@@ -200,11 +200,14 @@ What an owned server deliberately takes from the shared install, and why:
   and a plain `OwnServer` go through. Without it the ads client
   defaults to the production service, and the first Settings →
   Integrations visit registers a real installation there; with it, ads
-  point at the local stand-in (and the CDP proxy port base moves to
-  the test range, 9322). An explicit `env` still wins — the ads
-  modules point their own servers at a fake they own. The mock-CLI CI
-  job starts the shared local stand-in on port 7791 before launching
-  either its shared server or any owned server.
+  point at a local stand-in (and the CDP proxy port base moves to
+  the test range, 9322). Each `owned_agent_stack` starts a stand-in of
+  its own on a free port, names it in `VIBE_ADS_SERVICE_URL` and shuts
+  it down after its server. A plain `OwnServer` keeps demo mode's
+  default, the shared stand-in on port 7791, which the mock-CLI CI job
+  starts before launching its shared server or any owned one. An
+  explicit `env` still wins in both cases — the ads modules point their
+  own servers at a fake they own.
 - **The app refuses production under test.** Demo mode and the
   conftest pin are call-site protections; the floor under them is in
   `app/ads_client.py` itself: a process running under pytest, or one

@@ -489,7 +489,8 @@ jobs:
       - name: Clean stale data from previous runs
         run: rm -rf ~/.vibe-seller
 
-      # Demo mode defaults every owned server to this stand-in on 7791.
+      # Demo mode defaults a plain owned server to this stand-in on 7791
+      # (an owned agent stack starts one of its own).
       # Without the process, the Integrations panel's automatic store sync
       # correctly stays local but answers 400 whenever it cannot register.
       - name: Start fake ads service
