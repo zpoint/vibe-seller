@@ -109,6 +109,10 @@ async def test_plugin_bundle_route_is_revalidated(monkeypatch):
     monkeypatch.setattr(
         main, '_plugin_bundle_paths', lambda: {'/api/test-plugin.js'}
     )
+    # The route goes on a copy of the shared app's routes, so this test
+    # leaves the app it borrows as it found it (a route walker in the
+    # same process must not see it).
+    monkeypatch.setattr(main.app.router, 'routes', [*main.app.router.routes])
     main.app.add_api_route(
         '/api/test-plugin.js',
         lambda: Response('x', media_type='application/javascript'),
