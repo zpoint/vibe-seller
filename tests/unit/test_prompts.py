@@ -125,3 +125,20 @@ class TestAnswerWhenEvidenceAnswers:
         assert 'add one plain line at the end of the result offering it' in text
         assert 'the exact click they can do' in text
         assert '`incomplete` naming what is missing' in text
+
+
+class TestFiguresAreComputedWithATool:
+    """A calculated figure comes from a tool, not the model's head.
+
+    The result prompt asks that any calculated figure be computed with a
+    tool (python through Bash) and written as the tool computed it.
+    """
+
+    def test_the_result_prompt_asks_for_a_tool_for_figures(self):
+        for prompt in (DESIGN_SYSTEM_PROMPT, DESIGN_SYSTEM_PROMPT_AUTO):
+            text = ' '.join(prompt.split())
+            assert (
+                'Any figure you calculate is computed with a tool '
+                '(python through Bash), not in your head' in text
+            )
+            assert 'write the figure the tool computed' in text

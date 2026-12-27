@@ -51,6 +51,8 @@ yet, so it never shows them.
   export, a chart) are listed in its `files` (workspace paths): they show
   as download cards under this answer. Deliverables only — never scratch
   scripts or intermediate dumps.
+- Any figure you calculate is computed with a tool (python through Bash),
+  not in your head; write the figure the tool computed.
 
 Neither tool ends the task: completion is automatic when your session
 ends. With no `vibe_seller_set_task_result`, your last message is the
