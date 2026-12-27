@@ -752,6 +752,21 @@ def test_stopping_an_owned_server_frees_its_port(tmp_path, monkeypatch):
         subprocess.run(['pkill', '-P', str(parent.pid)], check=False)
 
 
+def test_a_stale_pid_file_from_a_killed_session_is_no_server_to_stop(
+    tmp_path, monkeypatch
+):
+    """A pid that has already exited is nothing to stop."""
+    port = pick_free_port()
+    gone = subprocess.Popen([sys.executable, '-c', 'pass'])
+    gone.wait()
+    monkeypatch.chdir(tmp_path)
+    pidfile = tmp_path / f'.pids_{port}'
+    pidfile.write_text(str(gone.pid), encoding='utf-8')
+    server = OwnServer(port=port, home=tmp_path / 'home')
+    server._stop_own()
+    assert not pidfile.exists()
+
+
 # ── The session-end leak check (Brief r8 item 5) ──────────────────
 
 

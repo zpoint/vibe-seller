@@ -366,13 +366,16 @@ class OwnServer:
                 text=True,
                 encoding='utf-8',
             ).stdout.split()
-            os.kill(pid, 15)
+            try:
+                os.kill(pid, 15)
+            except ProcessLookupError:
+                pid = 0  # a pid file from a killed session: already exited
             for kid in kids:
                 try:
                     os.kill(int(kid), 15)
                 except (ProcessLookupError, ValueError):
                     pass
-            for _ in range(150):
+            for _ in range(150 if pid else 0):
                 try:
                     os.kill(pid, 0)
                 except ProcessLookupError:
