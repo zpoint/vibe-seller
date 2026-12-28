@@ -342,16 +342,25 @@ async def reopen_parent_if_child_active(
     When a completed/failed child gets a follow-up message and
     re-enters RUNNING, the parent (which auto-completed) must
     go back to WAITING until the child finishes again.
+
+    The parent's current status is read from the database, not the
+    session's copy of it: a request that creates a child has already
+    loaded the parent (``validate_parent_task``), and with
+    ``expire_on_commit=False`` that instance stays cached after the
+    child's commit — showing the parent as it was when the request
+    began, a parent that has completed since included.
     """
     if not task.parent_task_id:
         return
-    parent = await db.get(Task, task.parent_task_id)
+    parent = await db.get(Task, task.parent_task_id, populate_existing=True)
     if not parent or parent.status != TaskStatus.COMPLETED:
         return
     # Only revert if parent was auto-completed by children strategy
     # (indicated by parent having children at all)
     result = await db.execute(
-        select(Task).where(Task.parent_task_id == task.parent_task_id)
+        select(Task)
+        .where(Task.parent_task_id == task.parent_task_id)
+        .execution_options(populate_existing=True)
     )
     kids = list(result.scalars().all())
     if not kids:
