@@ -1,5 +1,5 @@
 ---
-description: Talk to Vibe Seller from WeCom, Feishu or DingTalk - connect a bot, link your account, then ask for tasks, progress, results and files in private and group chats.
+description: Talk to Vibe Seller from WeCom, Feishu, DingTalk or Slack - connect a bot, link your account, then ask for tasks, progress, results and files in private and group chats.
 ---
 
 # Use Vibe Seller from a chat app
@@ -19,6 +19,7 @@ Only creating the bot differs:
 - [WeCom](chat-wecom.md)
 - [Feishu](chat-with-bot-feishu.md)
 - [DingTalk](chat-dingtalk.md)
+- [Slack](chat-channel-slack.md)
 
 ## Connect and link
 

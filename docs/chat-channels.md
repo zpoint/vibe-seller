@@ -1,5 +1,5 @@
 ---
-description: 在企业微信、飞书或钉钉里和 Vibe Seller 对话：接入机器人、绑定账号，私聊和群聊里下达任务、看进展、收结果和文件。
+description: 在企业微信、飞书、钉钉或 Slack 里和 Vibe Seller 对话：接入机器人、绑定账号，私聊和群聊里下达任务、看进展、收结果和文件。
 ---
 
 # 在聊天软件里使用 Vibe Seller
@@ -17,6 +17,7 @@ description: 在企业微信、飞书或钉钉里和 Vibe Seller 对话：接入
 - [企业微信](chat-wecom.md)
 - [飞书](chat-with-bot-feishu.md)
 - [钉钉](chat-dingtalk.md)
+- [Slack](chat-channel-slack.md)
 
 ## 接入和绑定
 

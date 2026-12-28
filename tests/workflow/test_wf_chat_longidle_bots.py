@@ -22,6 +22,7 @@ from app.models.chat_channel import ChatBinding, ChatWatch
 from tests.e2e import (
     chat_standin_dingtalk as ding_si,
     chat_standin_feishu as fei_si,
+    chat_standin_slack as sla_si,
     chat_standin_wecom as we_si,
 )
 from tests.workflow import test_wf_chat_channels as base
@@ -109,6 +110,31 @@ class WeComCase(BotCase):
         return self.server.subscriptions
 
 
+class SlackCase(BotCase):
+    name = 'slack'
+    secret_field = 'app_token'
+
+    def _make(self):
+        return sla_si.SlackStandIn()
+
+    def route(self):
+        self.monkeypatch.setenv('VIBE_SLACK_API_URL', self.server.url)
+
+    def say(self, text):
+        self.server.deliver(USER, text=text)
+
+    @property
+    def chat(self):
+        return f'{sla_si.DM_PREFIX}{USER}'
+
+    def texts(self):
+        return self.server.texts(USER)
+
+    @property
+    def connections(self):
+        return self.server.connections
+
+
 class FeishuCase(BotCase):
     name = 'feishu'
     secret_field = 'app_secret'
@@ -159,7 +185,7 @@ class DingTalkCase(BotCase):
         return self.server.connections
 
 
-CASES = [WeComCase, FeishuCase, DingTalkCase]
+CASES = [WeComCase, FeishuCase, DingTalkCase, SlackCase]
 
 
 async def _until(predicate, timeout: float = WAIT_S):
