@@ -4,38 +4,29 @@ description: Remote Control - use Vibe Seller from the chat app on your phone or
 
 # Remote Control: use Vibe Seller from your chat app
 
-Remote Control lets you use Vibe Seller from a chat app on your phone or
-computer: send the bot a sentence and it creates a task on the computer
-running Vibe Seller, tells you how it is going, and sends the result and
-files back to the same chat. Keep that computer on; no public address or
-domain is needed.
-
-The bot is how you direct Vibe Seller from your chat app: create one bot
-in each chat app and connect it once; once team members link their chat
-account, they can create and follow tasks, see progress, answer a task's
-questions and receive results and files from the chat.
-
-This is **Remote Control**, a two-way conversation. To only post task
-results one way into a group, a [group bot](chat-bots.md) is enough. For
-how Remote Control, chat bots and the office-suite CLIs compare, see the
-[FAQ](#chat-integrations).
+Remote Control lets you direct Vibe Seller on your computer even when you
+are away from it: send the bot a message in WeCom, Feishu, DingTalk or
+Slack on your phone or computer, and it creates a task, tells you how it
+is going, and sends the result and files back to the same chat when it
+finishes. The computer running Vibe Seller must be on and online; no
+public address or domain is needed.
 
 ## When to use it
 
-Remote Control means **you can direct the Vibe Seller on that computer
-even when you are away from it**: you are out with WeCom, Feishu,
-DingTalk or Slack on your phone or computer, and the tasks run on the
-computer running Vibe Seller as usual.
-
-- **Ask for something and a file from anywhere**: check the day's sales
-  or export an ad report; the result and files come straight back to the
-  chat.
-- **Answer a task's question on the spot**: press a button or send a
-  reply, and the task carries on.
-- **Follow progress without watching the web page**: the bot reports
-  while a task runs, and tells you when it ends, fails or needs you.
+- **Ask for a number or a file from outside**: ask how much the store
+  sold today or for an ad report; the result and files come straight
+  back to the chat.
+- **A task is waiting for your answer**: press the button on the card or
+  send a reply, and the task carries on.
+- **No need to watch the web page**: it reports while a task runs, and
+  tells you as soon as a task ends, fails or needs you.
 - **Use it together in a group**: add the bot to the group and @-mention
   it; only people who linked their account can set it to work.
+
+This is **Remote Control**, a two-way conversation; to only post task
+results one way into a group, a [group bot](chat-bots.md) is enough, and
+the [FAQ](#chat-integrations) compares Remote Control, chat bots and the
+office-suite CLIs.
 
 ## Supported chat apps
 
