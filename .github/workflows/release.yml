@@ -16,16 +16,25 @@ name: Release
 #                         variable BUNDLE_FULL_UPGRADE=true for a tag
 #                         push) takes the newest of both, and every gate
 #                         below then tests that newest pair.
-#   0b. ci-test / windows-installer-test  The whole PR suite (ci.yml,
-#                         real-LLM e2e included) and the Windows installer
-#                         suite (windows-installer.yml), on the pair this
-#                         release bundles. Both gate publish-testpypi.
+#   0b. ci-test          The whole PR suite (ci.yml, real-LLM e2e
+#                         included) on the pair this release bundles.
+#                         Gates publish-testpypi. Runs first of the
+#                         model-running gates.
 #   0c. chatbot-e2e-test  The chat bots against a real model
-#                         (chatbot-e2e.yml), every platform. Also gates
+#                         (chatbot-e2e.yml), every platform, one
+#                         platform leg at a time. Waits for ci-test —
+#                         the real-model gates share one set of provider
+#                         keys and do not run together. Also gates
 #                         publish-testpypi.
+#   0d. windows-installer-test  The Windows installer suite
+#                         (windows-installer.yml; one light agent e2e on
+#                         the smoke provider). Waits for chatbot-e2e-test
+#                         for the same reason, and gates publish-testpypi.
 #   1. windows-upgrade-test  Calls windows-upgrade.yml (reusable). Proves
 #                         the native Windows in-place upgrade works
-#                         end-to-end. Gates publish-testpypi — nothing
+#                         end-to-end. Waits for the Windows installer
+#                         gate (its before/after agent e2e uses the same
+#                         provider keys). Gates publish-testpypi — nothing
 #                         is published anywhere, not even TestPyPI, if
 #                         the Windows upgrade path is broken.
 #   1b. sync-upgrade-test   Calls sync-upgrade.yml (reusable). Proves an
@@ -246,7 +255,10 @@ jobs:
   windows-upgrade-test:
     name: Windows Upgrade Test (gate)
     if: ${{ !inputs.skip_gates }}
-    needs: bundle-pins
+    # Last of the model-running gates: its before/after agent e2e shares
+    # the provider keys with the CI, chat bot and installer gates, so it
+    # waits for them rather than running beside them.
+    needs: [bundle-pins, windows-installer-test]
     uses: ./.github/workflows/windows-upgrade.yml
     with:
       claude_version: ${{ needs.bundle-pins.outputs.claude }}
@@ -270,7 +282,11 @@ jobs:
   chatbot-e2e-test:
     name: Chat bot real-model e2e (gate)
     if: ${{ !inputs.skip_gates }}
-    needs: bundle-pins
+    # Runs after the CI gate: the real-model gates share one set of
+    # provider keys, and overlapping worker pools rate-limited the
+    # provider. A failed or cancelled CI gate skips this one and still
+    # stops publish-testpypi (its result is in that job's needs).
+    needs: [bundle-pins, ci-test]
     uses: ./.github/workflows/chatbot-e2e.yml
     with:
       claude_version: ${{ needs.bundle-pins.outputs.claude }}
@@ -280,7 +296,9 @@ jobs:
   windows-installer-test:
     name: Windows installer suite (gate)
     if: ${{ !inputs.skip_gates }}
-    needs: bundle-pins
+    # After the chat bot gate, for the same shared provider keys (its
+    # light agent e2e uses one model worker).
+    needs: [bundle-pins, chatbot-e2e-test]
     uses: ./.github/workflows/windows-installer.yml
     with:
       claude_version: ${{ needs.bundle-pins.outputs.claude }}

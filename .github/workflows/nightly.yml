@@ -24,11 +24,14 @@ name: Nightly
 #                points at AND that release has both assets (unless
 #                `force`); compute the version. target=pypi is main-only.
 #   2. test      The full PR CI suite (ci.yml) on this commit. Nothing is
-#                published if it fails.
+#                published if it fails. Runs first of the two
+#                model-running gates.
 #                chatbot-e2e.yml (the chat bots against a real model)
-#                gates the same way.
+#                waits for `test` (one shared set of provider keys,
+#                never two worker pools at once) and gates the same way.
 #   3. build     Wheel (version pinned via SETUPTOOLS_SCM_PRETEND_VERSION)
-#                and, in parallel, the Windows installer.
+#                and, in parallel (neither runs a model), the Windows
+#                installer.
 #   4. publish   PyPI (dispatch target=pypi) or TestPyPI
 #                (dispatch target=testpypi — a dry run that touches neither
 #                PyPI nor the `nightly` release).
@@ -175,7 +178,11 @@ jobs:
 
   chatbot-test:
     name: Test (chat bots, real model)
-    needs: plan
+    # After the CI gate: both share one set of provider keys, and
+    # running 8 CI workers beside four 8-worker chat legs rate-limited
+    # the provider. A failed or cancelled CI gate skips this one, which
+    # still stops build / publish (they need it too).
+    needs: [plan, test]
     if: needs.plan.outputs.should_run == 'true'
     uses: ./.github/workflows/chatbot-e2e.yml
     with:

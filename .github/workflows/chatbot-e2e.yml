@@ -120,6 +120,11 @@ jobs:
     timeout-minutes: 78
     strategy:
       fail-fast: false
+      # One platform leg at a time: every leg shares the same provider
+      # keys (E2E_PROVIDER_MAP), and the four legs at once (8 workers
+      # each) rate-limited the provider (429s). fail-fast stays false
+      # so a failing platform does not hide the others.
+      max-parallel: 1
       matrix:
         platform: ${{ fromJSON(needs.platforms.outputs.platforms) }}
     steps:

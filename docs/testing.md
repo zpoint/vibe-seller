@@ -45,7 +45,10 @@ Run one platform locally with
 scheme as `ci.yml`'s `e2e-test` (worker `gw<i>` runs on `providers[i]`; see
 [Parallel Execution](#parallel-execution-pytest-xdist)). Each worker's chat
 stack owns its server, `VIBE_HOME`, port and platform stand-in, so the cases
-of one platform run concurrently. Reproduce that locally with e.g.
+of one platform run concurrently. The platform legs themselves run one at a
+time (`max-parallel: 1`, `fail-fast: false`): every leg shares the same
+`E2E_PROVIDER_MAP` keys, and four legs of 8 workers each at once rate-limited
+the provider. Reproduce that locally with e.g.
 `E2E_PROVIDER_MAP=<providerA>,<providerB> pytest --e2e tests/e2e/test_chat_wecom.py -n 2 --dist load --maxschedchunk 1`
 (plus `E2E_BASE_URL` and `VIBE_HOME` as above).
 Accepting against the real platform is manual: the steps are in each test
@@ -578,6 +581,15 @@ the PR). Each new push waits again. Nightly and `workflow_dispatch` runs
 skip the gate — including a dispatched `ci.yml`, which runs the
 credit-spending real-LLM e2e straight away: the dispatch is the
 deliberate trigger. Mock CLI e2e (`e2e-mock-cli`) never needs approval.
+
+The model-running gates share one set of provider keys and never run at the
+same time: in `release.yml` and `nightly.yml` the chat bot gate waits for
+the CI gate (`needs: ci-test` / `needs: test`), and in `release.yml` the
+Windows installer and Windows upgrade gates wait behind the chat bot gate.
+A failed or cancelled gate skips the ones after it and still stops the
+publish; `skip_gates` behaves as before. On a PR the three workflows are
+separate, so approve them one at a time: CI e2e first, then the chat bot run
+and the Windows installer after it has finished.
 
 Which models CI runs on is repository configuration, not code. The
 repo variable `E2E_PROVIDER_MAP` names one preset per worker, and CI runs

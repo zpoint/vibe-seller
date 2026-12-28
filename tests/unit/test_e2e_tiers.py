@@ -196,3 +196,55 @@ def test_chatbot_workflow_is_approval_gated_and_gates_releases():
     assert 'chatbot-e2e-test' in release['publish-testpypi']['needs']
     for job in ('build', 'build-windows-installer'):
         assert 'chatbot-test' in nightly[job]['needs'], job
+
+
+def _needs(job: dict) -> set[str]:
+    needs = job.get('needs')
+    if not needs:
+        return set()
+    return {needs} if isinstance(needs, str) else set(needs)
+
+
+def test_the_real_model_gates_run_one_at_a_time():
+    """The model-running gates share one set of provider keys, so they
+    never run beside one another: the chat bot platform legs are
+    serialized, and in release and nightly the later gates wait for the
+    earlier ones instead of overlapping."""
+    bot = yaml.safe_load(CHATBOT.read_text(encoding='utf-8'))['jobs']
+    strategy = bot['chatbot-e2e']['strategy']
+    assert strategy.get('max-parallel') == 1
+    assert strategy.get('fail-fast') is False
+
+    workflows = CI.parent
+    release = yaml.safe_load(
+        (workflows / 'release.yml').read_text(encoding='utf-8')
+    )['jobs']
+    # One chain: CI -> chat bots -> Windows installer -> Windows upgrade.
+    assert 'ci-test' in _needs(release['chatbot-e2e-test'])
+    assert 'chatbot-e2e-test' in _needs(release['windows-installer-test'])
+    assert 'windows-installer-test' in _needs(release['windows-upgrade-test'])
+    # skip_gates and the implicit success() gating are unchanged.
+    for job in (
+        'chatbot-e2e-test',
+        'windows-installer-test',
+        'windows-upgrade-test',
+    ):
+        assert release[job]['if'] == '${{ !inputs.skip_gates }}', job
+    # A failed or cancelled gate still stops the publish.
+    publish = release['publish-testpypi']
+    assert {
+        'ci-test',
+        'chatbot-e2e-test',
+        'windows-installer-test',
+        'windows-upgrade-test',
+    } <= _needs(publish)
+    assert "!contains(needs.*.result, 'failure')" in publish['if']
+    assert "!contains(needs.*.result, 'cancelled')" in publish['if']
+    assert 'inputs.skip_gates ||' in publish['if']
+
+    nightly = yaml.safe_load(
+        (workflows / 'nightly.yml').read_text(encoding='utf-8')
+    )['jobs']
+    assert 'test' in _needs(nightly['chatbot-test'])
+    for job in ('build', 'build-windows-installer'):
+        assert {'test', 'chatbot-test'} <= _needs(nightly[job]), job
