@@ -12,6 +12,7 @@ import json
 import pytest
 
 from app import ads_client, ads_path_guard, ads_skill
+from app.config import VIBE_SELLER_DIR
 
 pytestmark = pytest.mark.workflow
 
@@ -154,6 +155,39 @@ class TestWhatTheAgentIsTold:
         blocked = await _call(authenticated_client, test_task.id, '/guess/more')
         assert blocked.status_code == 400
         assert 'Blocked' in blocked.json()['detail']
+
+    async def test_a_400_names_this_installs_ads_skill_correction_file(
+        self, authenticated_client, test_task, service, authorized_store
+    ):
+        """A refused call can mean the shipped skill describes it
+        wrongly: the 400 names the install's correction file when the
+        ads skill and its correction are present, and stays the
+        service's own text when they are not."""
+        service.answer(
+            400, {'detail': "kind 'product' is not asin, category or brand."}
+        )
+        plain = await _call(authenticated_client, test_task.id, '/facts/rollup')
+        assert plain.status_code == 400, plain.text
+        detail = plain.json()['detail']
+        assert "kind 'product' is not asin" in detail
+        assert 'correction file' not in detail
+
+        skill = VIBE_SELLER_DIR / '.claude' / 'skills' / 'amazon-ads-api'
+        skill.mkdir(parents=True, exist_ok=True)
+        correction = (
+            VIBE_SELLER_DIR / 'knowledge' / 'skills' / 'amazon-ads-api.md'
+        )
+        correction.parent.mkdir(parents=True, exist_ok=True)
+        correction.write_text('# Correction\n', encoding='utf-8')
+
+        pointed = await _call(
+            authenticated_client, test_task.id, '/facts/rollup'
+        )
+        assert pointed.status_code == 400, pointed.text
+        detail = pointed.json()['detail']
+        assert "kind 'product' is not asin" in detail
+        assert 'knowledge/skills/amazon-ads-api.md' in detail
+        assert 'correction file' in detail
 
 
 class TestWhatCountsAgainstTheTask:
