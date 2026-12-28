@@ -88,6 +88,24 @@ def test_a_port_the_system_assigned_to_this_process_is_its_own(monkeypatch):
         client.connect(('127.0.0.1', port))
 
 
+def test_a_socket_wrapped_from_a_bound_one_is_still_this_process(monkeypatch):
+    """A test's HTTPS server wraps its listening socket: ``wrap_socket``
+    detaches the bound socket the guard tracked and the new socket
+    never passed through ``bind``. Port 0 can hand that server a
+    client's number, and the connect is to its own server."""
+    server = socket.socket()
+    server.bind(('127.0.0.1', 0))
+    server.listen()
+    port = server.getsockname()[1]
+    wrapped = socket.socket(fileno=server.detach())
+    try:
+        monkeypatch.setattr(host_guard, 'REAL_CLIENT_PORTS', frozenset({port}))
+        with socket.socket() as client:
+            client.connect(('127.0.0.1', port))
+    finally:
+        wrapped.close()
+
+
 def test_a_udp_socket_does_not_serve_a_clients_port(refusals, monkeypatch):
     with (
         socket.socket(type=socket.SOCK_DGRAM) as udp,

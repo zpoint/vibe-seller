@@ -154,7 +154,16 @@ def _serves(port: int) -> bool:
                 return True
         except OSError:  # its bind failed
             continue
-    return False
+    # A socket a wrapper took over (``SSLContext.wrap_socket`` detaches
+    # the bound socket it wrapped) no longer shows its port above: ask
+    # the OS what this process itself listens on.
+    try:
+        return any(
+            conn.status == psutil.CONN_LISTEN and conn.laddr.port == port
+            for conn in psutil.Process().net_connections(kind='tcp')
+        )
+    except psutil.Error:
+        return False
 
 
 def _on_connect(args) -> None:
