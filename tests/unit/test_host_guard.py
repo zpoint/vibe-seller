@@ -114,3 +114,16 @@ def test_every_vendor_api_port_is_guarded():
     ports = {port for spec in specs for port in spec.local_ports}
     assert ports
     assert ports <= host_guard.REAL_CLIENT_PORTS
+
+
+def test_a_port_beside_a_fake_skips_the_reserved_ones(monkeypatch):
+    """A fake server's random port can sit right below a client's own
+    (50324 → 50325): the beside port steps over every reserved one."""
+    for reserved in host_guard.REAL_CLIENT_PORTS:
+        port = host_guard.beside_port(reserved - 1)
+        assert port not in host_guard.REAL_CLIENT_PORTS
+        assert port >= reserved
+    assert host_guard.beside_port(12345) == 12346
+    # Consecutive reserved numbers are skipped one by one.
+    monkeypatch.setattr(host_guard, 'REAL_CLIENT_PORTS', frozenset({100, 101}))
+    assert host_guard.beside_port(99) == 102
