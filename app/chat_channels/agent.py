@@ -17,7 +17,7 @@ from app.agent_mcp.registry import tool_definitions
 from app.ai.claude_backend_utils import system_prompt_file
 from app.ai.profiles import DEFAULT_PROFILE_ID
 from app.ai.workspace_assistant import WorkspaceAgentSession
-from app.chat_channels import words
+from app.chat_channels import progress, words
 from app.chat_channels.words import inert_text
 from app.config import BACKEND_PORT, VIBE_SELLER_DIR
 from app.errors import STREAM_ERROR_MAP, terminal_error_category
@@ -357,6 +357,15 @@ def _created_task_id(content) -> str | None:
     return value.get('task_id') if isinstance(value, dict) else None
 
 
+def system_prompt(is_group: bool) -> str:
+    """The chat bot's instructions: the channel prompt with the live
+    progress cadence filled in, and the chat's kind."""
+    channel = CHAT_CHANNEL_PROMPT
+    for key, value in progress.prompt_facts().items():
+        channel = channel.replace('{' + key + '}', value)
+    return f'{channel}\n{_GROUP_CHAT if is_group else _PRIVATE_CHAT}'
+
+
 def new_session(
     key: str,
     *,
@@ -375,10 +384,7 @@ def new_session(
         on_task=on_task,
         session_key=key,
         prompt='',
-        system_prompt_extra=(
-            f'{CHAT_CHANNEL_PROMPT}\n'
-            f'{_GROUP_CHAT if is_group else _PRIVATE_CHAT}'
-        ),
+        system_prompt_extra=system_prompt(is_group),
         profile_id=profile_id or DEFAULT_PROFILE_ID,
         message_history=history,
     )

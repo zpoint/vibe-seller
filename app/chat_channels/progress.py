@@ -52,6 +52,16 @@ def every(seconds: float, language: str = 'en') -> str:
     return f'{round(seconds)} {"秒" if zh else "s"}'
 
 
+def prompt_facts() -> dict[str, str]:
+    """The values the chat prompt's progress paragraph is rendered with
+    (``app/prompts/chat_channel.md``): the live cadence in words."""
+    return {
+        'first_every': every(first_interval()),
+        'later_every': every(later_interval()),
+        'early_updates': str(EARLY_UPDATES),
+    }
+
+
 @dataclass
 class ProgressTimer:
     due: float
