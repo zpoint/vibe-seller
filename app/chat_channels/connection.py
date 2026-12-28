@@ -42,7 +42,9 @@ async def hold(manager, channel: Channel) -> None:
             telemetry_chat.channel_connected(adapter.platform)
             # Anything that ended while the bot was away is due now.
             manager._wake()
-            manager._spawn(manager.messages.tell_cut_off(adapter))
+            manager._spawn(
+                manager.messages.tell_cut_off(adapter, manager.delivering)
+            )
 
         async def received(message) -> None:
             manager._spawn(manager.handle(adapter, message))

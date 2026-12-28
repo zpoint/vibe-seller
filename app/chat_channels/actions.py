@@ -223,10 +223,14 @@ async def _clicked(manager, adapter: ChatAdapter, message: Inbound) -> None:
         manager._slots.leave(conversation.key)
     if conversation.closed:
         return
-    if await manager._answer(
-        adapter, message, turn.text or texts.FAILED.of(reads), in_reply=False
-    ):
-        await manager.messages.answered(conversation, message.message_id)
+    with manager.delivering():
+        if await manager._answer(
+            adapter,
+            message,
+            turn.text or texts.FAILED.of(reads),
+            in_reply=False,
+        ):
+            await manager.messages.answered(conversation, message.message_id)
     await offer(manager, adapter, conversation)
     telemetry_chat.reply_sent(
         adapter.platform,
