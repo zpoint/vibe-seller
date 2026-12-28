@@ -275,6 +275,7 @@ nav:
           - Chat With the Bot:
               - Bot Chat Overview: chat-channels.md
               - WeCom: chat-wecom.md
+              - Feishu: chat-with-bot-feishu.md
           - WeCom / Feishu / DingTalk:
               - WeCom / Feishu / DingTalk Overview: workplace-cli.md
               - WeCom: workplace-cli-wecom.md

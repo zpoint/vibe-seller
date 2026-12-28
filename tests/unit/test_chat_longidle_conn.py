@@ -19,9 +19,12 @@ import pytest
 import websockets
 
 from app import config
-from app.chat_channels import wecom
+from app.chat_channels import feishu, wecom
 from app.chat_channels.base import ChannelRefused
-from tests.e2e import chat_standin_wecom as we_si
+from tests.e2e import (
+    chat_standin_feishu as fei_si,
+    chat_standin_wecom as we_si,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -218,7 +221,46 @@ class WeCom(Platform):
         return self.server.texts(self.chat)
 
 
-PLATFORM_CLASSES = [WeCom]
+class Feishu(Platform):
+    name = 'feishu'
+
+    def _make(self):
+        return fei_si.FeishuStandIn()
+
+    def _address(self):
+        port = int(self.server.url.rsplit(':', 1)[1])
+        return '127.0.0.1', port
+
+    def route(self, proxy):
+        url = f'http://127.0.0.1:{proxy.port}' if proxy else self.server.url
+        self.server.public_url = url if proxy else ''
+        self.monkeypatch.setenv('VIBE_FEISHU_API_URL', url)
+
+    def adapter(self):
+        return feishu.FeishuAdapter(dict(self.server.credentials))
+
+    def say(self, text):
+        self.server.say(text)
+
+    @property
+    def chat(self):
+        return fei_si.USER
+
+    @property
+    def connections(self):
+        return self.server.connections
+
+    def expire_token(self):
+        self.server.rotate_token()
+
+    def drop(self):
+        self.server.drop()
+
+    def texts(self):
+        return self.server.shown(self.chat)
+
+
+PLATFORM_CLASSES = [WeCom, Feishu]
 
 
 @pytest.fixture(params=PLATFORM_CLASSES, ids=lambda c: c.name)
