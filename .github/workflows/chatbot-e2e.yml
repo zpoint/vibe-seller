@@ -215,8 +215,21 @@ jobs:
           E2E_PROVIDER_MAP: ${{ vars.E2E_PROVIDER_MAP }}
           PLATFORM: ${{ matrix.platform }}
           E2E_BASE_URL: http://127.0.0.1:7777
-        # The same reruns as ci.yml e2e-test: provider-side errors only.
+        # The same workers and reruns as ci.yml e2e-test: one xdist
+        # worker per E2E_PROVIDER_MAP entry (worker i runs on providers[i],
+        # tests/e2e/conftest.py), --dist load --maxschedchunk 1 so a free
+        # worker takes the next case, and provider-side errors are the
+        # only ones rerun.
         run: |
+          # One worker per map entry, as ci.yml e2e-test: worker i gets
+          # providers[i] (a single entry runs one worker). Every chat
+          # worker owns its server, VIBE_HOME, port and stand-in, so the
+          # cases of one platform run in parallel.
+          E2E_N=$(printf '%s' "$E2E_PROVIDER_MAP" | tr ',' '\n' | grep -c .)
+          XDIST_ARGS=""
+          if [ "$E2E_N" -gt 1 ] 2>/dev/null; then
+            XDIST_ARGS="-n $E2E_N --dist load --maxschedchunk 1"
+          fi
           uv run pytest "tests/e2e/test_chat_${PLATFORM}.py" --e2e -v \
             --log-cli-level=INFO \
             --durations=0 \
@@ -225,7 +238,8 @@ jobs:
             --only-rerun 'overloaded_error' \
             --only-rerun 'Agent stream stalled' \
             --only-rerun 'Connection closed mid-response' \
-            -m real_model
+            -m real_model \
+            $XDIST_ARGS
 
       - name: Upload server logs
         if: always()
