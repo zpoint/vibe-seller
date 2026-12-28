@@ -11,6 +11,7 @@ import { addLiveResult, appendTurnFiles, refreshLatestResult } from '../lib/conv
 import { FILES_ROLE } from '../lib/turnFiles'
 import { ADS_AUTH_EVENT, ADS_CONSENT_EVENT, ADS_RECHECK_EVENT } from '../lib/adsAuth'
 import { INTEGRATION_ATTENTION_EVENT } from './useIntegrationAttention'
+import { SETTINGS_CHANGED_EVENT } from '../lib/settingsChanged'
 import { CONNECTION_RESTORED_EVENT, noteStreamAlive, reportReachable, reportTrouble } from '../lib/serverConnection'
 
 /** Finalize any streaming thinking block — set isStreaming to false. */
@@ -239,6 +240,15 @@ export function useSSE({
           // tab moved: every view showing it re-reads (lib/adsAuth.ts).
           window.dispatchEvent(new CustomEvent(
             data.type === 'ads_auth' ? ADS_AUTH_EVENT : ADS_CONSENT_EVENT,
+            { detail: data },
+          ))
+          return
+        }
+        if (data.type === 'settings_changed') {
+          // An admin saved an app setting: every view that the setting
+          // gates re-reads it (lib/settingsChanged.ts).
+          window.dispatchEvent(new CustomEvent(
+            SETTINGS_CHANGED_EVENT,
             { detail: data },
           ))
           return

@@ -62,6 +62,7 @@ Each subscriber gets its own `asyncio.Queue`. Events are JSON-serialized with `t
 | `ws_assistant_done` | `session_key`, `return_code`, `interrupted?` | `workspace_assistant.py` — PROCESS exit only (stop, crash, stdin EOF) |
 | `ads_auth` | `result` (`changed`, or how a watched consent ended: `bound` / `no_profiles` / `failed`), `store_id?` | `ads_stores.py` (a store sync changed a store's authorization or the ads workspace availability — including a failed sync that hides the entry), `ads_stores.record_lapse` (a typed dead-grant refusal on an agent's call marked a store lapsed), the unbind route in `routers/ads.py` (a store was unbound), `ads_consent.py` (a watched consent ended) — the SPA re-reads the stores and the renewal bar ([subsystems.md § Ads authorization life](subsystems.md#ads-authorization-life)) |
 | `ads_consent` | `store_id`, `status` (`opened` / `login` / `consent` / `returned` / `closed`) | `ads_consent_tab.py` — where the consent tab opened in the store's browser is; `returned` also makes the consent watcher look at once |
+| `settings_changed` | `key`, `value` | `routers/app_settings.py` — after an admin saved a setting (currently `telemetry_enabled`); every open page re-reads what that setting gates, e.g. the web-access poll hides at once when telemetry is switched off |
 | `ping` | (empty) | SSE keepalive |
 
 ### `task_created` — live task list

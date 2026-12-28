@@ -85,7 +85,7 @@ and the reveal endpoint below.
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/settings` | Return app settings (public). Also carries server capabilities that are not stored settings: `max_agent_concurrency`, `default_schedule_timezone`, `install_id`, and `max_upload_size` (bytes, from `MAX_UPLOAD_SIZE` in `app/uploads.py` — the browser reads this instead of hardcoding a cap; see [Upload limits](#upload-limits)) |
-| PUT | `/api/settings` | Update settings (admin only). Keys: `auth_required`, `max_agent_concurrency` (int, 1-10; resizes the agent limiter in place — raising it starts already-queued tasks at once, lowering it never stops running agents and only caps new starts; see `app/ai/concurrency.py`), `default_schedule_timezone` (IANA name, validated via `ZoneInfo`; GET seeds with `get_server_timezone()` when unset), `task_retention_days` (int, 0-3650, default 30; controls the daily auto-cleanup job — 0 keeps tasks forever; run data (window capped at 180 days) and the transcripts of deleted tasks are still cleaned daily. See [docs/tasks.md § Task deletion + auto-cleanup](tasks.md#task-deletion--auto-cleanup)) |
+| PUT | `/api/settings` | Update settings (admin only). Keys: `auth_required`, `telemetry_enabled`, `max_agent_concurrency` (int, 1-10; resizes the agent limiter in place — raising it starts already-queued tasks at once, lowering it never stops running agents and only caps new starts; see `app/ai/concurrency.py`), `default_schedule_timezone` (IANA name, validated via `ZoneInfo`; GET seeds with `get_server_timezone()` when unset), `task_retention_days` (int, 0-3650, default 30; controls the daily auto-cleanup job — 0 keeps tasks forever; run data (window capped at 180 days) and the transcripts of deleted tasks are still cleaned daily. See [docs/tasks.md § Task deletion + auto-cleanup](tasks.md#task-deletion--auto-cleanup)). A `telemetry_enabled` change also broadcasts `settings_changed` (`key`, `value`) on the SSE bus (see [events.md](events.md)) so open pages re-read what the switch gates (the web-access poll hides at once). |
 
 ## `cli_integrations.py` — Workplace CLIs (WeCom / Feishu / DingTalk / Google Workspace)
 
@@ -867,6 +867,16 @@ Rules:
   progress and results are sent into the chat by the server
   (`app/chat_channels/watch.py`, `progress.py`, `cards.py`), not by the
   agent.
+
+## `web_access_poll.py` — Remote Control web-access interest poll
+
+The one-time poll below the bot configuration in Settings → Remote
+Control. The feature does not exist; it only counts interest.
+
+| Method | Path | Who | Description |
+|--------|------|-----|-------------|
+| GET | `/api/web-access-poll` | any user | `{eligible}` — whether this account should still be asked. False once it has answered, and while telemetry is off (the poll is hidden then) |
+| POST | `/api/web-access-poll` | any user | Body `{wants: bool, pay: bool \| null}` (`pay` counts only when `wants`). Returns `{ok, recorded}`. Records the answer on the user's row only when none is recorded yet — an atomic `UPDATE … WHERE web_access_poll_answer IS NULL`, so a repeat or a tab-close beacon changes nothing — and emits one `web_access_poll_answered` event (`recorded: true`). While telemetry is off nothing is recorded or sent and `recorded` is `false`, so a card left open in another tab hides instead of thanking the user. Shared with `vst_` token callers (it is a preference, not a credential) |
 
 ## `sse.py` — Server-Sent Events
 

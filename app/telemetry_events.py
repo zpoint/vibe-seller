@@ -45,6 +45,7 @@ class TelemetryEvent:
 
     SETTING_CHANGED = 'setting_changed'
     USER_PREF_CHANGED = 'user_pref_changed'
+    WEB_ACCESS_POLL_ANSWERED = 'web_access_poll_answered'
 
     AI_PROFILE_CREATED = 'ai_profile_created'
     AI_PROFILE_DELETED = 'ai_profile_deleted'

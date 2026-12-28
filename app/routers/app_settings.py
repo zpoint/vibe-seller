@@ -12,6 +12,7 @@ from app.auth import get_current_user, is_auth_required
 from app.browser.manager import kill_aux_daemons
 from app.database import get_db
 from app.env_options import Options
+from app.events.bus import event_bus
 from app.models.app_settings import AppSettings
 from app.models.user import User
 from app.scheduler.task_cleanup import (
@@ -25,6 +26,10 @@ from app.utils.timezone import get_server_timezone
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix='/api/settings', tags=['settings'])
+
+# Broadcast after a setting is saved so every open page re-reads what
+# the setting gates (the SSE type has the same name).
+SETTINGS_CHANGED_EVENT = 'settings_changed'
 
 # Keys that can be read/written via the generic GET/PUT /api/settings.
 ALLOWED_KEYS = {
@@ -198,9 +203,18 @@ async def update_settings(
     # Update the telemetry opt-out cache BEFORE firing setting_changed
     # so a re-enable transition (false → true) actually emits — without
     # this, ``send`` no-ops on the very event recording the toggle.
-    if 'telemetry_enabled' in body:
+    if 'telemetry_enabled' in accepted_settings:
         row = await db.get(AppSettings, 'telemetry_enabled')
         telemetry.set_db_disabled(bool(row and row.value == 'false'))
+        # Every open page re-reads what the switch gates: the web-access
+        # poll hides at once instead of waiting for its next request.
+        await event_bus.emit(
+            SETTINGS_CHANGED_EVENT,
+            {
+                'key': 'telemetry_enabled',
+                'value': accepted_settings['telemetry_enabled'],
+            },
+        )
 
     # Project browser_headless onto BROWSER_USE_HEADLESS env so the
     # next agent / browser-use subprocess inherits the new value

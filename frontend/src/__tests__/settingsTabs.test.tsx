@@ -122,12 +122,14 @@ describe('Settings tab redesign', () => {
       expect((zhTranslation as SettingsTranslations).settings.tab_remoteControl).toBe('远程控制')
     })
 
-    it('hosts the chat bots; Integrations does not', () => {
+    it('hosts the chat bots and the web-access poll; Integrations does not', () => {
       expect(SETTINGS_TABS).toContain('remoteControl')
       expect(settingsSource).toMatch(
-        /settingsTab === 'remoteControl' \? \(\s*<ChatChannelsPanel /,
+        /settingsTab === 'remoteControl' \? \([\s\S]*?<ChatChannelsPanel /,
       )
+      expect(settingsSource).toMatch(/<WebAccessPoll \/>/)
       expect(integrationsPanelSource).not.toMatch(/ChatChannelsPanel/)
+      expect(integrationsPanelSource).not.toMatch(/WebAccessPoll/)
     })
   })
 
