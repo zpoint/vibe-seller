@@ -1,7 +1,6 @@
 """Runs the connected bots: connections, messages, task reports."""
 
 import asyncio
-from contextlib import contextmanager
 from datetime import UTC, datetime
 from functools import partial
 import json
@@ -40,6 +39,7 @@ from app.chat_channels.cards import (
 )
 from app.chat_channels.connection import Channel as _Channel, hold
 from app.chat_channels.conversation import Conversation, Turn
+from app.chat_channels.deliveries import Deliveries
 from app.chat_channels.inflight import Messages
 from app.chat_channels.registry import ADAPTERS
 from app.chat_channels.slots import ChatSlots, evict_idle, make_room
@@ -97,9 +97,8 @@ class ChatManager:
         self._jobs: set[asyncio.Task] = set()
         #: Message turns running or waiting for their chat's turn.
         self._turns: set[asyncio.Task] = set()
-        #: Jobs inside a send-and-record section (``delivering``): stop()
-        #: never cancels one of them.
-        self._delivering: set[asyncio.Task] = set()
+        #: Jobs inside a send-and-record section: stop() spares them.
+        self._deliveries = Deliveries()
         #: (card id, sender) of clicks being handled.
         self._clicking: set[tuple[str, str]] = set()
         #: Watch ids being reported right now.
@@ -121,27 +120,9 @@ class ChatManager:
 
     # ── Lifecycle ────────────────────────────────────────
 
-    @contextmanager
     def delivering(self):
-        """Hold off shutdown's cancel while a sent message is recorded.
-
-        Every path that puts a message into a chat and then records that
-        it went out (a task report and its files, a message's or a
-        click's answer, a cut-off notice) runs both halves inside this.
-        A job in here is never cancelled by ``stop()``: cutting between
-        the send and its record makes the next boot send it again. The
-        mark is set before the caller's first await, so ``stop()`` sees
-        it in time; a send that will not finish is still cancelled after
-        the second wait, and logged.
-        """
-        task = asyncio.current_task()
-        if task is not None:
-            self._delivering.add(task)
-        try:
-            yield
-        finally:
-            if task is not None:
-                self._delivering.discard(task)
+        """Hold off shutdown's cancel while a sent message is recorded."""
+        return self._deliveries.section()
 
     async def start(self) -> None:
         async with async_session() as db:
@@ -163,19 +144,11 @@ class ChatManager:
         for platform in list(self._channels):
             await self.disconnect(platform)
         for task in tasks:
-            if task and task not in self._delivering:
+            if task and not self._deliveries.holding(task):
                 task.cancel()
         # Sending and recording is never cut in half: the ones already
-        # in it get a second wait of their own. One still not done after
-        # that (a send retrying for minutes) is cancelled and logged.
-        live = [task for task in tasks if task and task in self._delivering]
-        if live:
-            _, stuck = await asyncio.wait(live, timeout=STOP_GRACE)
-            for task in stuck:
-                logger.warning(
-                    'chat delivery still running at shutdown: cancelled'
-                )
-                task.cancel()
+        # in it get a second wait of their own.
+        await self._deliveries.wait(tasks, STOP_GRACE)
         await asyncio.gather(*filter(None, tasks), return_exceptions=True)
         for conversation in list(self._conversations.values()):
             await conversation.close()
@@ -792,10 +765,9 @@ class ChatManager:
         draft: delivery.Undelivered,
         sent_line: str | None,
     ) -> None:
-        """Record what the report did: the watch's last status and when
-        it was told (so a restart does not tell it again), and the
-        "already sent" lines the next agent turn is shown. *sent_line*
-        is None when no message went out."""
+        """Record the watch's last status and when it was told (a
+        restart must not tell it again) and the "already sent" lines;
+        *sent_line* is None when no message went out."""
         del self._drafts[entry]
         async with async_session() as db:
             row = await db.get(ChatWatch, watch_id)
