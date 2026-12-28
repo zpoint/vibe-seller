@@ -12,6 +12,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import telemetry, vision
+from app.agent_mcp.in_task import is_agent_credential
 from app.ai.claude_backend_manager import agent_manager
 from app.ai.profiles import DEFAULT_PROFILE_ID
 from app.ai.unseen_images import chat_attachment_lines, record_notice
@@ -189,6 +190,9 @@ async def send_task_message(
         content=display_content,
         seq=seq,
         profile_id=requested_profile_id if is_profile_switch else None,
+        # An agent's own credential speaking in a task is shown as its
+        # message but never counts as the user's reply.
+        actor='service' if is_agent_credential(request, _user) else None,
     )
     db.add(user_message)
     # What the user did with a schedule draft (saved / closed the form)
@@ -561,14 +565,12 @@ async def answer_question(
     note_answer_via(request_id)
     # A card answer counts as the user's reply to what they were shown
     # when it came from a person (the app or their API token, the chat
-    # bot relaying their words) — not from the service credential an
-    # agent's environment holds. Every answer is recorded as before; a
-    # service credential's answer is marked so counting leaves it out.
-    actor = (
-        None
-        if getattr(request.state, 'auth_via', None) != 'service'
-        else 'service'
-    )
+    # bot relaying their words) — not from an agent's own credential
+    # (the in-task MCP sends the AI bot's JWT as the auth cookie, the
+    # workspace assistant as a Bearer token). Every answer is recorded
+    # as before; an agent credential's answer is marked so counting
+    # leaves it out.
+    actor = 'service' if is_agent_credential(request, _user) else None
 
     # Path 1: live session
     live = agent_manager.get_pending_questions(task_id) or {}

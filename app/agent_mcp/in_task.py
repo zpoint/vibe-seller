@@ -65,3 +65,13 @@ def is_task_agent(request: Request, user: User) -> bool:
         for credential in (request.cookies.get(COOKIE_NAME, ''), bearer)
         if credential
     )
+
+
+def is_agent_credential(request: Request, user: User) -> bool:
+    """Whether the caller is an agent's own credential, not a person's:
+    the AI bot by any credential it presented (the in-task MCP sends its
+    JWT as the auth cookie, the workspace assistant as a Bearer token),
+    or any other service JWT."""
+    return getattr(
+        request.state, 'auth_via', None
+    ) == 'service' or is_task_agent(request, user)

@@ -504,6 +504,151 @@ class TestTheirReplyOpensExecute:
         r = await _declare(admin_client, task, 'execute')
         assert r.status_code == 409, r.text
 
+    async def test_the_in_task_agents_cookie_answer_is_shown_not_counted_live(
+        self, admin_client, ai_bot_client, install_fake_agent, monkeypatch
+    ):
+        """The in-task MCP sends the AI bot's JWT as the auth cookie;
+        that credential's card answer is shown and opens nothing."""
+        task = await _running(
+            admin_client, install_fake_agent, monkeypatch, 'K18'
+        )
+        assert (
+            await _declare(admin_client, task, 'change', _THEIR_CAMPAIGN)
+        ).status_code == 200
+        task.changes([their_value()])
+        monkeypatch.setattr(
+            'app.routers.tasks_conversation.agent_manager.'
+            'get_pending_questions',
+            lambda _t: {
+                'request_id': 'req-bot',
+                'questions': [{'question': 'Apply?'}],
+            },
+        )
+
+        async def _takes(_t, _r, _a):
+            return True
+
+        monkeypatch.setattr(
+            'app.routers.tasks_conversation.agent_manager.submit_answer',
+            _takes,
+        )
+        r = await ai_bot_client.post(
+            f'/api/tasks/{task.id}/questions/answer',
+            json={'request_id': 'req-bot', 'answers': {'Apply?': 'Yes'}},
+        )
+        assert r.status_code == 200, r.text
+        async with _db.async_session() as db:
+            row = await db.scalar(
+                select(TaskMessage).where(
+                    TaskMessage.task_id == task.id,
+                    TaskMessage.role == 'answer',
+                )
+            )
+            assert row is not None and row.actor == 'service', row
+        msgs = (await admin_client.get(f'/api/tasks/{task.id}/messages')).json()
+        assert any(
+            m['role'] == 'answer' and 'A: Yes' in m['content'] for m in msgs
+        ), msgs
+        r = await _declare(admin_client, task, 'execute')
+        assert r.status_code == 409, r.text
+
+    async def test_the_in_task_agents_cookie_answer_is_shown_not_counted_parked(
+        self, admin_client, ai_bot_client, install_fake_agent, monkeypatch
+    ):
+        task = await _running(
+            admin_client, install_fake_agent, monkeypatch, 'K19'
+        )
+        assert (
+            await _declare(admin_client, task, 'change', _THEIR_CAMPAIGN)
+        ).status_code == 200
+        task.changes([their_value()])
+        async with _db.async_session() as db:
+            row = await db.get(Task, task.id)
+            row.status = TaskStatus.WAITING
+            row.wait_condition = json.dumps({
+                'pending_question': {
+                    'request_id': 'req-botpark',
+                    'questions': [{'question': 'Apply?'}],
+                }
+            })
+            await db.commit()
+
+        async def _noop(*_a, **_k):
+            return None
+
+        async def _no_answer(*_a):
+            return False
+
+        monkeypatch.setattr(
+            'app.routers.tasks_conversation.agent_manager.'
+            'get_pending_questions',
+            lambda _t: None,
+        )
+        monkeypatch.setattr(
+            'app.routers.tasks_conversation.agent_manager.submit_answer',
+            _no_answer,
+        )
+        monkeypatch.setattr(
+            'app.routers.tasks_conversation.agent_manager.'
+            'wait_question_park_settled',
+            _noop,
+        )
+        monkeypatch.setattr(
+            'app.routers.tasks_conversation.schedule_or_run', _noop
+        )
+        r = await ai_bot_client.post(
+            f'/api/tasks/{task.id}/questions/answer',
+            json={'request_id': 'req-botpark', 'answers': {'Apply?': 'Yes'}},
+        )
+        assert r.status_code == 200, r.text
+        msgs = (await admin_client.get(f'/api/tasks/{task.id}/messages')).json()
+        assert any(
+            m['role'] == 'user' and 'A: Yes' in m['content'] for m in msgs
+        ), msgs
+        async with _db.async_session() as db:
+            row = await db.scalar(
+                select(TaskMessage).where(
+                    TaskMessage.task_id == task.id,
+                    TaskMessage.role == 'user',
+                    TaskMessage.content.like('%A: Yes%'),
+                )
+            )
+            assert row is not None and row.actor == 'service', row
+        r = await _declare(admin_client, task, 'execute')
+        assert r.status_code == 409, r.text
+
+    async def test_an_in_task_agents_message_is_shown_but_not_counted(
+        self, admin_client, ai_bot_client, install_fake_agent, monkeypatch
+    ):
+        task = await _running(
+            admin_client, install_fake_agent, monkeypatch, 'K20'
+        )
+        assert (
+            await _declare(admin_client, task, 'change', _THEIR_CAMPAIGN)
+        ).status_code == 200
+        task.changes([their_value()])
+        r = await ai_bot_client.post(
+            f'/api/tasks/{task.id}/messages',
+            json={'content': 'yes, apply it'},
+        )
+        assert r.status_code == 200, r.text
+        msgs = (await admin_client.get(f'/api/tasks/{task.id}/messages')).json()
+        assert any(
+            m['role'] == 'user' and 'yes, apply it' in m['content']
+            for m in msgs
+        ), msgs
+        async with _db.async_session() as db:
+            row = await db.scalar(
+                select(TaskMessage).where(
+                    TaskMessage.task_id == task.id,
+                    TaskMessage.role == 'user',
+                    TaskMessage.content.contains('yes, apply it'),
+                )
+            )
+            assert row is not None and row.actor == 'service', row
+        r = await _declare(admin_client, task, 'execute')
+        assert r.status_code == 409, r.text
+
 
 class TestTheDeclarationSaysWhatTheKindOwes:
     """The declaration answer names the data contract to load when no ad
@@ -655,6 +800,40 @@ class TestExecuteAfterACreateNamesTheCreatePath:
         detail = r.json()['detail']
         assert 'The user has replied since your create draft' in detail
         assert 'apply the create with the ads tool' in detail
+
+    async def test_create_refusal_sees_a_card_answer_as_a_reply(
+        self, admin_client, install_fake_agent, monkeypatch
+    ):
+        task = await _running(
+            admin_client, install_fake_agent, monkeypatch, 'K9'
+        )
+        assert (
+            await _declare(admin_client, task, 'create', _THEIR_CAMPAIGN)
+        ).status_code == 200
+        await _answered_on_a_card(task)
+
+        r = await _declare(admin_client, task, 'execute')
+        assert r.status_code == 409, r.text
+        assert (
+            'The user has replied since your create draft' in r.json()['detail']
+        )
+
+    async def test_execute_without_a_changes_file_says_it_was_not_found(
+        self, admin_client, install_fake_agent, monkeypatch
+    ):
+        task = await _running(
+            admin_client, install_fake_agent, monkeypatch, 'K21'
+        )
+        assert (
+            await _declare(admin_client, task, 'change', _THEIR_CAMPAIGN)
+        ).status_code == 200
+        await _user_replies(task)
+        r = await _declare(admin_client, task, 'execute')
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body['approved'] == [], body
+        assert 'CHANGES.tsv was not found' in body['changes_error'], body
+        assert 'Nothing was frozen' in body['note'], body
 
     async def test_execute_after_a_change_keeps_the_change_wording(
         self, admin_client, install_fake_agent, monkeypatch

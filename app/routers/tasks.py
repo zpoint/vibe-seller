@@ -591,8 +591,9 @@ async def _ad_correction_facts(db: AsyncSession, task_id: str, loaded) -> dict:
     Returned with the result so a task that loaded its ads skill and
     made an ad-task declaration is reminded, at the finish, of the
     correction files on this install and of the skill's Update-log
-    check. A task that declared no ad work, or whose loaded ad skill
-    has no correction file, gets nothing.
+    check (only when the corrected skill's installed copy carries one,
+    ``references/updates.md``). A task that declared no ad work, or
+    whose loaded ad skill has no correction file, gets nothing.
     """
     used = set(loaded or ()) & (AD_SKILLS | {ADS_SKILL})
     if not used:
@@ -604,22 +605,31 @@ async def _ad_correction_facts(db: AsyncSession, task_id: str, loaded) -> dict:
     )
     if declared is None:
         return {}
-    pairs = await asyncio.to_thread(
-        corrections.for_skills, VIBE_SELLER_DIR, used
-    )
+    pairs, with_log = await asyncio.to_thread(_ad_corrections, used)
     if not pairs:
         return {}
     listed = '; '.join(
         f'{path} (corrects skill {slug})' for path, slug in pairs
     )
+    note = f'Correction files on this install for read-only skills: {listed}.'
+    if with_log:
+        note += ' Check them against the skill Update log before finishing.'
     return {
         'correction_files': [path for path, _ in pairs],
-        'note': (
-            'Correction files on this install for read-only skills: '
-            f'{listed}. Check them against the skill Update log before '
-            'finishing.'
-        ),
+        'note': note,
     }
+
+
+def _ad_corrections(used: set[str]) -> tuple[list[tuple[str, str]], bool]:
+    """(correction path, skill slug) pairs for *used*, and whether any
+    of those skills' installed trees carries an Update log."""
+    pairs = corrections.for_skills(VIBE_SELLER_DIR, used)
+    skills = VIBE_SELLER_DIR / '.claude' / 'skills'
+    with_log = any(
+        (skills / slug / 'references' / 'updates.md').is_file()
+        for _, slug in pairs
+    )
+    return pairs, with_log
 
 
 @router.post('/{task_id}/result')

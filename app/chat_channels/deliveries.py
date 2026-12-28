@@ -21,7 +21,9 @@ class Deliveries:
     """The jobs inside a send-and-record section right now."""
 
     def __init__(self):
-        self._tasks: set[asyncio.Task] = set()
+        #: task -> how many sections it is inside (nested sections stay
+        #: held until the outermost one ends).
+        self._tasks: dict[asyncio.Task, int] = {}
 
     @contextmanager
     def section(self):
@@ -31,13 +33,18 @@ class Deliveries:
         sees it in time: nothing awaits between the mark and the send.
         """
         task = asyncio.current_task()
-        if task is not None:
-            self._tasks.add(task)
+        if task is None:
+            yield
+            return
+        held = self._tasks.get(task, 0)
+        self._tasks[task] = held + 1
         try:
             yield
         finally:
-            if task is not None:
-                self._tasks.discard(task)
+            if held:
+                self._tasks[task] = held
+            else:
+                self._tasks.pop(task, None)
 
     def holding(self, task: asyncio.Task) -> bool:
         """Whether *task* is inside a section now."""

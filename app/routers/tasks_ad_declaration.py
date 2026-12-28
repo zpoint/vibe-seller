@@ -132,6 +132,28 @@ async def _not_named_since_last_execute(
     ]
 
 
+async def _replied_since(
+    db: AsyncSession, task_id: str, user_turn: int, created_at: str
+) -> bool:
+    """Whether a person replied after a declaration (its ``user_turn``
+    and ``created_at``): a user message, or an answer given on a
+    question card — never an agent credential's message (actor
+    ``service``)."""
+    if await _user_turns(db, task_id) > user_turn:
+        return True
+    answered = await db.scalar(
+        select(TaskMessage.id)
+        .where(
+            TaskMessage.task_id == task_id,
+            TaskMessage.role == 'answer',
+            TaskMessage.created_at > created_at,
+            func.coalesce(TaskMessage.actor, '') != 'service',
+        )
+        .limit(1)
+    )
+    return answered is not None
+
+
 async def _user_replied_to_a_proposal(db: AsyncSession, task: Task) -> bool:
     """Whether the user has answered the changes they were shown.
 
@@ -170,19 +192,9 @@ async def _user_replied_to_a_proposal(db: AsyncSession, task: Task) -> bool:
         ).first()
         if shown is None:
             continue
-        if await _user_turns(db, owner_id) > shown.user_turn:
-            return True
-        answered = await db.scalar(
-            select(TaskMessage.id)
-            .where(
-                TaskMessage.task_id == owner_id,
-                TaskMessage.role == 'answer',
-                TaskMessage.created_at > shown.created_at,
-                func.coalesce(TaskMessage.actor, '') != 'service',
-            )
-            .limit(1)
-        )
-        if answered is not None:
+        if await _replied_since(
+            db, owner_id, shown.user_turn, shown.created_at
+        ):
             return True
     return False
 
@@ -297,7 +309,9 @@ async def _declare(
                 # model read the bare path note as "execute is not for
                 # creates, so POST now" and posted the create before the
                 # user had said yes (a6, e2e-test).
-                if turns > latest.user_turn:
+                if await _replied_since(
+                    db, task_id, latest.user_turn, latest.created_at
+                ):
                     next_step = (
                         'The user has replied since your create draft; '
                         'if that reply is the go-ahead, apply the '
@@ -499,15 +513,18 @@ AD_APPLY_MARK = {
 
 
 def _approval_read_error(task_id: str) -> str | None:
-    """Why the CHANGES.tsv an execute freeze copied cannot be read.
+    """Why the CHANGES.tsv an execute freeze copies cannot be read.
 
     Names the file as CHANGES.tsv (the frozen copy is named after the
-    task) so the agent sees which file to fix and what is wrong with it.
+    task) so the agent sees which file to fix and what is wrong with it;
+    an absent file is reported as such.
     """
     path = VIBE_SELLER_DIR / 'tasks' / task_id / 'CHANGES.tsv'
     if not path.exists():
         path = find_approved(task_id)
-    table = read_table(path, CHANGE_COLUMNS) if path else None
+    if path is None:
+        return "CHANGES.tsv was not found in this task's workspace"
+    table = read_table(path, CHANGE_COLUMNS)
     if table is None or not table.error:
         return None
     return 'CHANGES.tsv: ' + table.error.split(': ', 1)[-1]

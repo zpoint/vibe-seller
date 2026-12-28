@@ -603,10 +603,18 @@ class TestTheResultNamesTheAdsSkillsCorrections:
     ):
         home = VIBE_SELLER_DIR
         skill_md = home / '.claude' / 'skills' / 'amazon-ads-api' / 'SKILL.md'
+        updates = (
+            home
+            / '.claude'
+            / 'skills'
+            / 'amazon-ads-api'
+            / 'references'
+            / 'updates.md'
+        )
         corr = home / 'knowledge' / 'skills' / 'amazon-ads-api.md'
         project = home / 'knowledge' / 'project' / 'acme-note.md'
         project_corr = home / 'knowledge' / 'skills' / 'project-acme-note.md'
-        files = (skill_md, corr, project, project_corr)
+        files = (skill_md, updates, corr, project, project_corr)
         dirs = [p.parent for p in files]
         dirs += [d.parent for d in dirs]
         had_dir = {d: d.exists() for d in dirs}
@@ -616,6 +624,8 @@ class TestTheResultNamesTheAdsSkillsCorrections:
             skill_md.write_text(
                 '---\nname: amazon-ads-api\n---\n', encoding='utf-8'
             )
+            updates.parent.mkdir(parents=True, exist_ok=True)
+            updates.write_text('# Update log\n', encoding='utf-8')
             corr.parent.mkdir(parents=True, exist_ok=True)
             corr.write_text('# Correction\n', encoding='utf-8')
             project.parent.mkdir(parents=True, exist_ok=True)
@@ -644,6 +654,23 @@ class TestTheResultNamesTheAdsSkillsCorrections:
             ) in body['note'], body
             assert 'Update log' in body['note'], body
             assert 'project-acme-note' not in body['note'], body
+
+            # A skill whose installed tree has no Update log gets the
+            # files without the Update-log sentence.
+            updates.unlink()
+            no_log = await _running(
+                admin_client, install_fake_agent, monkeypatch, 'A33'
+            )
+            assert (
+                await _declare(admin_client, no_log, 'investigate', {})
+            ).status_code == 200
+            r = await _submit(admin_client, no_log)
+            assert r.status_code == 200, r.text
+            body = r.json()
+            assert body.get('correction_files') == [
+                'knowledge/skills/amazon-ads-api.md'
+            ], body
+            assert 'Update log' not in body['note'], body
 
             # A task that made no ad-task declaration gets nothing.
             plain = await _running(

@@ -7,6 +7,7 @@ import pytest
 
 from app.chat_channels import delivery, manager as manager_module, resume
 from app.chat_channels.base import Inbound
+from app.chat_channels.deliveries import Deliveries
 from app.chat_channels.manager import ChatManager
 
 pytestmark = pytest.mark.unit
@@ -110,3 +111,14 @@ async def test_the_compactor_leaves_the_rest(monkeypatch):
     monkeypatch.setattr(compactor, '_one', swallow)
     await _finish(compactor.run(None))
     assert compacted == [1]
+
+
+async def test_nested_delivery_sections_stay_held_until_the_outermost_ends():
+    deliveries = Deliveries()
+    task = asyncio.current_task()
+    with deliveries.section():
+        assert deliveries.holding(task)
+        with deliveries.section():
+            assert deliveries.holding(task)
+        assert deliveries.holding(task)
+    assert not deliveries.holding(task)
