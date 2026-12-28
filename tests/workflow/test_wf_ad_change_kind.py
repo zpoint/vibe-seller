@@ -404,6 +404,46 @@ class TestExecuteAfterACreateNamesTheCreatePath:
         r = await _declare(admin_client, task, 'execute')
         assert r.status_code == 200, r.text
 
+    async def test_create_refusal_says_the_user_has_not_replied_yet(
+        self, admin_client, install_fake_agent, monkeypatch
+    ):
+        """The refusal states the fact (no reply since the draft) and
+        the next step (show the change, end the turn)."""
+        task = await _running(
+            admin_client, install_fake_agent, monkeypatch, 'K9'
+        )
+        assert (
+            await _declare(admin_client, task, 'create', _THEIR_CAMPAIGN)
+        ).status_code == 200
+
+        r = await _declare(admin_client, task, 'execute')
+        assert r.status_code == 409, r.text
+        detail = r.json()['detail']
+        assert 'The user has not replied since your create draft' in detail
+        assert 'do not send the create to the ads service yet' in detail
+        assert 'Show them the exact change' in detail
+        assert 'end your turn' in detail
+        assert 'apply the create only after they reply' in detail
+
+    async def test_create_refusal_after_a_user_reply_names_the_create_call(
+        self, admin_client, install_fake_agent, monkeypatch
+    ):
+        """With a user reply since the draft, the refusal says so and
+        names the call that applies the create."""
+        task = await _running(
+            admin_client, install_fake_agent, monkeypatch, 'K9'
+        )
+        assert (
+            await _declare(admin_client, task, 'create', _THEIR_CAMPAIGN)
+        ).status_code == 200
+        await _user_replies(task, 'Yes, create it exactly like that.')
+
+        r = await _declare(admin_client, task, 'execute')
+        assert r.status_code == 409, r.text
+        detail = r.json()['detail']
+        assert 'The user has replied since your create draft' in detail
+        assert 'apply the create with the ads tool' in detail
+
     async def test_execute_after_a_change_keeps_the_change_wording(
         self, admin_client, install_fake_agent, monkeypatch
     ):

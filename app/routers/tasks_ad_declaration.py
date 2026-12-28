@@ -273,13 +273,32 @@ async def _declare(
             # change/audit wording.
             latest = await _latest(db, task_id)
             if latest and latest.kind == KIND_CREATE:
+                # State the fact the agent needs and the next step: a
+                # model read the bare path note as "execute is not for
+                # creates, so POST now" and posted the create before the
+                # user had said yes (a6, e2e-test).
+                if turns > latest.user_turn:
+                    next_step = (
+                        'The user has replied since your create draft; '
+                        'if that reply is the go-ahead, apply the '
+                        'create with the ads tool directly.'
+                    )
+                else:
+                    next_step = (
+                        'The user has not replied since your create '
+                        'draft — do not send the create to the ads '
+                        'service yet. Show them the exact change (the '
+                        'campaign and its values) and end your turn; '
+                        'apply the create only after they reply in a '
+                        'new message.'
+                    )
                 raise HTTPException(
                     status_code=409,
                     detail=(
                         "A create is applied on the user's go-ahead "
                         "after they've seen the draft — execute and "
                         'its frozen approval are for the changes in '
-                        'CHANGES.tsv.'
+                        f'CHANGES.tsv. {next_step}'
                     ),
                 )
             raise HTTPException(
