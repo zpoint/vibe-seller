@@ -23,10 +23,64 @@ export const DOCS_HELP = {
     en: 'https://docs.vibe-sellers.com/en/using-tasks/#two-scopes-where-you-create-a-task-decides-what-it-can-do',
   },
 
-  /** Chatting with Vibe Seller from an IM bot. */
+  /** Remote control (Settings → Remote Control): the help icon beside the
+   *  card's title opens the overview page. */
   chatChannels: {
     zh: 'https://docs.vibe-sellers.com/chat-channels/',
     en: 'https://docs.vibe-sellers.com/en/chat-channels/',
+  },
+  /** One page per chat app, for the help icon beside its row. */
+  chatChannelsWecom: {
+    zh: 'https://docs.vibe-sellers.com/chat-wecom/',
+    en: 'https://docs.vibe-sellers.com/en/chat-wecom/',
+  },
+  chatChannelsFeishu: {
+    zh: 'https://docs.vibe-sellers.com/chat-with-bot-feishu/',
+    en: 'https://docs.vibe-sellers.com/en/chat-with-bot-feishu/',
+  },
+  chatChannelsDingtalk: {
+    zh: 'https://docs.vibe-sellers.com/chat-dingtalk/',
+    en: 'https://docs.vibe-sellers.com/en/chat-dingtalk/',
+  },
+  chatChannelsSlack: {
+    zh: 'https://docs.vibe-sellers.com/chat-channel-slack/',
+    en: 'https://docs.vibe-sellers.com/en/chat-channel-slack/',
+  },
+  /** A bot the chat app refused to connect, or that stopped working. */
+  chatChannelsBadCredentials: {
+    zh: 'https://docs.vibe-sellers.com/chat-channels/#chat-credentials-rejected',
+    en: 'https://docs.vibe-sellers.com/en/chat-channels/#chat-credentials-rejected',
+  },
+  chatChannelsConnectionLimit: {
+    zh: 'https://docs.vibe-sellers.com/chat-channels/#chat-connection-limit',
+    en: 'https://docs.vibe-sellers.com/en/chat-channels/#chat-connection-limit',
+  },
+  chatChannelsBotNotEnabled: {
+    zh: 'https://docs.vibe-sellers.com/chat-channels/#chat-bot-not-enabled',
+    en: 'https://docs.vibe-sellers.com/en/chat-channels/#chat-bot-not-enabled',
+  },
+  chatChannelsReplaced: {
+    zh: 'https://docs.vibe-sellers.com/chat-channels/#chat-replaced',
+    en: 'https://docs.vibe-sellers.com/en/chat-channels/#chat-replaced',
+  },
+  chatChannelsSocketModeOff: {
+    zh: 'https://docs.vibe-sellers.com/chat-channels/#chat-socket-mode-off',
+    en: 'https://docs.vibe-sellers.com/en/chat-channels/#chat-socket-mode-off',
+  },
+  /** Saving, linking, unlinking or reconnecting failed in the panel. */
+  chatChannelsActionFailed: {
+    zh: 'https://docs.vibe-sellers.com/chat-channels/#chat-action-failed',
+    en: 'https://docs.vibe-sellers.com/en/chat-channels/#chat-action-failed',
+  },
+  /** The bot keeps retrying: this computer cannot reach the chat app. */
+  chatChannelsRetrying: {
+    zh: 'https://docs.vibe-sellers.com/chat-channels/#chat-network-unreachable',
+    en: 'https://docs.vibe-sellers.com/en/chat-channels/#chat-network-unreachable',
+  },
+  /** The platform refused to let the bot send (missing send permission). */
+  chatChannelsSendPermissionDenied: {
+    zh: 'https://docs.vibe-sellers.com/chat-channels/#chat-send-permission-denied',
+    en: 'https://docs.vibe-sellers.com/en/chat-channels/#chat-send-permission-denied',
   },
 
   // ── Ziniao (store setup, task errors) ──
@@ -323,6 +377,17 @@ export function docsHelpUrl(topic: DocsHelpTopic, language: string | undefined):
 
 // Which failure is which topic, per screen. A failure missing here has
 // no section in the docs yet.
+
+/** Remote Control: a bot the panel says is stopped, by its error code
+ *  (app/chat_channels/manager.py + the platform adapters). */
+export const CHAT_CHANNEL_ERROR_HELP: Partial<Record<string, DocsHelpTopic>> = {
+  bad_credentials: 'chatChannelsBadCredentials',
+  connection_limit: 'chatChannelsConnectionLimit',
+  bot_not_enabled: 'chatChannelsBotNotEnabled',
+  replaced: 'chatChannelsReplaced',
+  socket_mode_off: 'chatChannelsSocketModeOff',
+  send_permission_denied: 'chatChannelsSendPermissionDenied',
+}
 
 /** Workplace CLI / Google Workspace errors (``integrations.cli.error.<code>``). */
 export const CLI_ERROR_HELP: Partial<Record<string, DocsHelpTopic>> = {

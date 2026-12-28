@@ -12,7 +12,11 @@ Slack 都支持。
 进群了。想确认是否连通，随时点击「测试」。机器人只负责向外发送，
 读取群消息的能力目前尚未提供。
 
-各集成分别配在哪里、彼此怎么分工，见[集成总览](integrations.md)。
+本页是**群机器人**：只能把消息单向发到群里，不能对话。想在聊天软件里和
+Vibe Seller 双向对话、远程创建和跟进任务，见[远程控制](chat-channels.md)。
+
+各集成分别配在哪里、彼此怎么分工，见[集成总览](integrations.md)；三种聊天集成（远程控制、
+群机器人、办公套件）怎么选，见[常见问题](#chat-integrations)。
 
 > 文中的 `~` 指你的
 > 用户目录，Windows 上就是 `C:\Users\<你的用户名>`。
@@ -130,6 +134,8 @@ Vibe Seller 粘贴并测试。差别只在入口位置和安全设置。
   | Slack | 标准 Markdown（Block Kit） |
 
 ## 常见问题
+
+<!-- include chat-integrations.md -->
 
 <details markdown="1"><summary><b>群机器人和开通企业微信 / 飞书 / 钉钉，有什么区别？</b></summary>
 

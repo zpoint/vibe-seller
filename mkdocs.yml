@@ -158,8 +158,8 @@ plugins:
             Amazon Ads API: 广告 API 绑定
             Email: 邮件
             Chat Bots: 群机器人
-            Chat With the Bot: 和机器人对话
-            Bot Chat Overview: 总览
+            Remote Control: 远程控制
+            Remote Control Overview: 远程控制总览
             WeCom / Feishu / DingTalk: 企业微信 / 飞书 / 钉钉
             MCP Overview: MCP 接入总览
             Custom MCP Overview: 自定义 MCP 总览
@@ -272,17 +272,20 @@ nav:
               - DingTalk: chat-bots-dingtalk.md
               - Feishu / Lark: chat-bots-feishu.md
               - Slack: chat-bots-slack.md
-          - Chat With the Bot:
-              - Bot Chat Overview: chat-channels.md
-              - WeCom: chat-wecom.md
-              - Feishu: chat-with-bot-feishu.md
-              - DingTalk: chat-dingtalk.md
-              - Slack: chat-channel-slack.md
           - WeCom / Feishu / DingTalk:
               - WeCom / Feishu / DingTalk Overview: workplace-cli.md
               - WeCom: workplace-cli-wecom.md
               - Feishu / Lark: workplace-cli-feishu.md
               - DingTalk: workplace-cli-dingtalk.md
+      # Remote Control is its own top-level directory, matching the
+      # Settings → Remote Control tab: chat with a bot to drive Vibe
+      # Seller from a phone or chat app (not the one-way group bots).
+      - Remote Control:
+          - Remote Control Overview: chat-channels.md
+          - WeCom: chat-wecom.md
+          - Feishu / Lark: chat-with-bot-feishu.md
+          - DingTalk: chat-dingtalk.md
+          - Slack: chat-channel-slack.md
       - Examples:
           - All Examples: examples.md
           - Daily Email Digest to WeCom: example-email-wecom.md

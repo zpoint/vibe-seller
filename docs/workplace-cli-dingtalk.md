@@ -8,6 +8,8 @@ description: 让 AI 使用钉钉：在 Vibe Seller 里点「开通」，打开�
 钉盘、知识库、日程、待办、邮箱、听记、通讯录、DING。总体说明见
 [企业微信 / 飞书 / 钉钉](workplace-cli.md)。
 
+三种聊天集成（远程控制、群机器人、办公套件）怎么选，见[对比表](chat-channels.md#chat-integrations)。
+
 钉钉要**组织管理员先放行**，否则授权会失败。第一次开通前，先按
 [管理员：在钉钉后台放行](#admin)做一遍。
 

@@ -15,6 +15,7 @@ import httpx
 import websockets
 
 from app.chat_channels.base import (
+    SEND_PERMISSION_DENIED,
     Attachment,
     Card,
     ChannelRefused,
@@ -24,6 +25,7 @@ from app.chat_channels.base import (
     OnMessage,
     OnReady,
     Pick,
+    SendRefused,
 )
 from app.chat_channels.endpoints import api_url, fetch, is_loopback, ws_proxy
 from app.update_check import release_client
@@ -58,6 +60,8 @@ _REFUSALS = {
 
 #: The token itself is refused: the open socket is of no use either.
 _TOKEN_REFUSALS = _REFUSALS - {'missing_scope'}
+#: Chat API answers that mean the bot may not send (missing OAuth scope).
+_SEND_REFUSAL_CODES = frozenset({'missing_scope'})
 
 
 def _literal(text: str) -> str:
@@ -277,6 +281,16 @@ class SlackAdapter(ChatAdapter):
             except Exception as error:
                 logger.warning('Slack socket close failed: %s', error)
 
+    async def _send_api(self, method: str, **kwargs) -> dict:
+        """An outbound chat call: a missing send scope becomes a
+        :class:`SendRefused` the settings row can show."""
+        try:
+            return await self._api(method, **kwargs)
+        except SlackError as error:
+            if error.code in _SEND_REFUSAL_CODES:
+                raise SendRefused(SEND_PERMISSION_DENIED, str(error)) from error
+            raise
+
     # ── Connection ───────────────────────────────────────
 
     async def _open(self) -> str:
@@ -334,13 +348,13 @@ class SlackAdapter(ChatAdapter):
         body = {'channel': channel, 'markdown_text': _literal(text)}
         if thread:
             body['thread_ts'] = thread
-        return (await self._api('chat.postMessage', json=body))['ts']
+        return (await self._send_api('chat.postMessage', json=body))['ts']
 
     async def reply(self, message: Inbound, text: str, *, final: bool) -> None:
         first, *rest = split_text(text)
         ts = self._progress.get(message.message_id)
         if ts:
-            await self._api(
+            await self._send_api(
                 'chat.update',
                 json={
                     'channel': message.chat_id,
@@ -378,7 +392,7 @@ class SlackAdapter(ChatAdapter):
             for index, label in enumerate(card.buttons)
         ]
         try:
-            await self._api(
+            await self._send_api(
                 'chat.postMessage',
                 json={
                     'channel': chat_id,
@@ -399,7 +413,7 @@ class SlackAdapter(ChatAdapter):
         self, message: Inbound, card: Card, note: str
     ) -> None:
         text = _card_text(card)
-        await self._api(
+        await self._send_api(
             'chat.update',
             json={
                 'channel': message.chat_id,
@@ -444,7 +458,7 @@ class SlackAdapter(ChatAdapter):
     async def send_file(
         self, chat_id: str, is_group: bool, name: str, data: bytes
     ) -> None:
-        slot = await self._api(
+        slot = await self._send_api(
             'files.getUploadURLExternal',
             data={'filename': name, 'length': str(len(data))},
         )
@@ -454,7 +468,7 @@ class SlackAdapter(ChatAdapter):
             content=data,
             headers={'Content-Type': 'application/octet-stream'},
         )
-        await self._api(
+        await self._send_api(
             'files.completeUploadExternal',
             json={
                 'files': [{'id': slot['file_id'], 'title': name}],

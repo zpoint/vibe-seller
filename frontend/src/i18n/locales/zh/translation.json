@@ -1588,8 +1588,8 @@
     "unreachable": "连不上 Vibe Seller 服务，请检查网络并确认 Vibe Seller 是否开启"
   },
   "chatChannels": {
-    "title": "在聊天软件里用 Vibe Seller",
-    "description": "接入机器人后，直接在聊天软件里提需求：它会创建任务、汇报进度，并把结果和文件发回来。",
+    "title": "远程控制",
+    "description": "通过聊天软件远程控制 Vibe Seller：在手机或电脑上的企业微信、飞书、钉钉或 Slack 里，远程帮你创建和跟进任务，随时看进度、收结果和文件。",
     "platform": {
       "wecom": "企业微信",
       "feishu": "飞书",
@@ -1597,20 +1597,23 @@
       "slack": "Slack"
     },
     "state": {
+      "notConnected": "未接入",
       "connected": "已连接",
       "connecting": "连接中",
       "retrying": "重连中",
       "stopped": "已停止"
     },
     "error": {
-      "bad_credentials": "平台拒绝了这组凭据，请核对后重新保存。",
-      "connection_limit": "这个应用的连接数已达平台上限。停掉其他使用它的程序后点重新连接。",
-      "bot_not_enabled": "这个应用还没有启用机器人能力。在开放平台开启机器人能力并发布版本后点重新连接。",
-      "replaced": "另一个程序用同一个机器人建立了连接，本连接已被断开。一个机器人只能保持一个连接：停掉另一个后点重新连接。",
-      "socket_mode_off": "这个 Slack App 没有打开 Socket Mode。在 App 设置里打开后点重新连接。"
+      "bad_credentials": "聊天平台没有接受这组凭据。请回到平台后台重新复制，再点「修改」保存。",
+      "connection_limit": "这个机器人可用的连接数已达平台上限。请停掉其他正在使用它的程序（比如另一台电脑上的 Vibe Seller），再点「重新连接」。",
+      "bot_not_enabled": "这个应用还没有开启机器人能力。请在平台后台开启机器人能力并发布版本，再点「重新连接」。",
+      "replaced": "另一个程序也用这个机器人连上了，所以这里断开了。一个机器人同时只能连一个程序：停掉另一个程序，再点「重新连接」。",
+      "socket_mode_off": "这个 Slack 应用还没有打开 Socket Mode。请在 Slack 应用设置里打开，再点「重新连接」。",
+      "send_permission_denied": "聊天平台拒绝了机器人发送消息（缺少发消息权限）。机器人收到了你的消息，但回复发不出来。"
     },
+    "retryingHint": "连接中断，正在自动重试。如果一直停在这里，请检查这台电脑能否上网、代理是否正常。",
     "link": "绑定我的账号",
-    "codeHint": "把下面的绑定码私聊发给机器人（10 分钟内有效）：",
+    "codeHint": "在聊天软件里私聊机器人，把下面的绑定码发给它（10 分钟内有效）：",
     "linked": "{{user}} — 聊天账号 {{account}}",
     "unlink": "解除绑定",
     "connect": "接入",
@@ -1619,6 +1622,6 @@
     "remove": "移除",
     "removeConfirm": "移除{{name}}机器人并解除所有人的绑定？",
     "reconnect": "重新连接",
-    "adminOnly": "由管理员接入机器人。"
+    "adminOnly": "管理员接入机器人后，你就可以绑定自己的聊天账号。"
   }
 }

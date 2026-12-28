@@ -8,6 +8,8 @@ Vibe Seller itself only schedules and executes. Getting into a store, reading ma
 
 Configuration lives in three places: `Settings → Integrations` (seven cards, in this order: ads, API keys, chat bots, WeCom / Feishu / DingTalk, Google Workspace, custom MCP servers, TickTick), `Settings → Email` (its own tab), and `Settings → AI` (image generation is the card at the bottom).
 
+`Settings → Remote Control` is separate: it is where you connect a chat bot to drive Vibe Seller from a chat app, and it has its own section: [Remote Control](chat-channels.md).
+
 ## What you can connect
 
 | Integration | What it does | Where you set it up | What it attaches to | What the AI may do | Details |

@@ -9,6 +9,9 @@ direct and group chats, AI tables, docs, drive, wiki, calendar, to-dos,
 mail, minutes, contacts, DING. The overview is at
 [WeCom / Feishu / DingTalk](workplace-cli.en.md).
 
+How Remote Control, chat bots and the office-suite CLIs compare: see the
+[comparison](chat-channels.md#chat-integrations).
+
 DingTalk needs **an admin of your organization to allow it first**,
 otherwise authorizing fails. Before connecting the first time, go
 through [Admin: allow it in the DingTalk console](#admin).

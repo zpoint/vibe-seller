@@ -1588,8 +1588,8 @@
     "unreachable": "Can't reach the Vibe Seller service. Check your network and make sure Vibe Seller is running"
   },
   "chatChannels": {
-    "title": "Chat with Vibe Seller",
-    "description": "Connect a bot, then ask for things in your chat app: it creates tasks, reports progress and sends back results and files.",
+    "title": "Remote Control",
+    "description": "Control Vibe Seller remotely from your chat app: create and follow tasks from WeCom, Feishu, DingTalk or Slack on your phone or computer, see progress, and get results and files back.",
     "platform": {
       "wecom": "WeCom",
       "feishu": "Feishu",
@@ -1597,18 +1597,21 @@
       "slack": "Slack"
     },
     "state": {
+      "notConnected": "Not connected",
       "connected": "Connected",
       "connecting": "Connecting",
       "retrying": "Reconnecting",
       "stopped": "Stopped"
     },
     "error": {
-      "bad_credentials": "The platform rejected the credentials. Check them and save again.",
-      "connection_limit": "This app already has as many connections open as the platform allows. Stop the other programs using it, then reconnect.",
-      "bot_not_enabled": "The bot is not enabled for this app. Turn on the bot capability on the platform, publish the app version, then reconnect.",
-      "replaced": "Another program connected with this bot, so this one was disconnected. A bot holds one connection: stop the other, then reconnect.",
-      "socket_mode_off": "Socket Mode is off for this Slack app. Turn it on in the app settings, then reconnect."
+      "bad_credentials": "The chat app did not accept these credentials. Copy them again from the app's console, then click Change and save.",
+      "connection_limit": "The platform allows no more connections for this bot. Stop the other programs using it (such as Vibe Seller on another computer), then click Reconnect.",
+      "bot_not_enabled": "The bot capability is not turned on for this app. Turn it on in the app's console, publish a new version, then click Reconnect.",
+      "replaced": "Another program connected with the same bot, so this connection was dropped. A bot can only be connected to one program at a time: stop the other program, then click Reconnect.",
+      "socket_mode_off": "Socket Mode is off for this Slack app. Turn it on in the Slack app settings, then click Reconnect.",
+      "send_permission_denied": "The chat platform refused to let the bot send messages (a send permission is missing). The bot received your message but could not deliver the reply."
     },
+    "retryingHint": "The connection dropped; retrying automatically. If it stays here, check this computer's internet connection and proxy.",
     "link": "Link my account",
     "codeHint": "Send this code to the bot in a private chat (valid for 10 minutes):",
     "linked": "{{user}} — chat account {{account}}",
@@ -1619,6 +1622,6 @@
     "remove": "Remove",
     "removeConfirm": "Remove the {{name}} bot and unlink everyone?",
     "reconnect": "Reconnect",
-    "adminOnly": "An administrator connects the bot."
+    "adminOnly": "Once an administrator connects the bot, you can link your chat account."
   }
 }

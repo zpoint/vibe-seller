@@ -704,6 +704,18 @@ buttons; `False` → the server sends a numbered text list instead) and
 any agent turn). Inbound messages arrive as `Inbound` (text, files, or
 a button `picked`); files stay `Attachment` refs until downloaded.
 
+A send the platform refuses for a missing permission raises
+`SendRefused` (`SEND_PERMISSION_DENIED = 'send_permission_denied'`, the
+adapters' classification of Feishu 99991672/99991679/230027, Slack
+`missing_scope`, DingTalk `Forbidden.AccessDenied` /
+`AccessTokenPermissionDenied` and WeCom 48001/48002/60011/301002);
+unlike `ChannelRefused` the connection stays up. Every outbound send
+goes through `delivery.tracked` (`post`, `post_card`, `try_reply`,
+`send_file`; `actions.settle_question` likewise), which calls the
+adapter's `on_send` callback with the refusal code or `None` on
+success. The manager (`_note_send`) shows `send_permission_denied` as a
+connected row's `error` and clears it after the next successful send.
+
 ### Connections, watches and reports (`manager.py`, `watch.py`, `cards.py`, `ledger.py`)
 
 `ChatManager` owns one connection per configured platform: connect at

@@ -4,6 +4,9 @@ description: 'Steps to create a WeCom group bot: the internal-group rule, where 
 
 # WeCom (企业微信)
 
+How Remote Control, chat bots and the office-suite CLIs compare: see the
+[comparison](chat-channels.md#chat-integrations).
+
 ## Create the bot in WeCom
 
 1. Open the WeCom **desktop** client (mobile works too) and enter the

@@ -4,6 +4,8 @@ description: Slack 群机器人的创建步骤：新建 App、打开 Incoming We
 
 # Slack
 
+三种聊天集成（远程控制、群机器人、办公套件）怎么选，见[对比表](chat-channels.md#chat-integrations)。
+
 ## 在 Slack 里创建机器人
 
 1. 打开 [api.slack.com/apps](https://api.slack.com/apps)，点击 **Create New

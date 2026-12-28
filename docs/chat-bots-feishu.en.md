@@ -4,6 +4,9 @@ description: 'Steps to create a Feishu / Lark group bot: the custom-bot entry, c
 
 # Feishu / Lark (飞书)
 
+How Remote Control, chat bots and the office-suite CLIs compare: see the
+[comparison](chat-channels.md#chat-integrations).
+
 ## Create the bot in Feishu
 
 1. In the group, click **More → Settings → Group bots → Add bot** at

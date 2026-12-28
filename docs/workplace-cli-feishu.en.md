@@ -9,6 +9,9 @@ Base, drive, wiki, calendar, meetings and minutes, tasks, mail,
 approvals, contacts. The overview is at
 [WeCom / Feishu / DingTalk](workplace-cli.en.md).
 
+How Remote Control, chat bots and the office-suite CLIs compare: see the
+[comparison](chat-channels.md#chat-integrations).
+
 ## Steps
 
 Two steps; the first is needed only once.
@@ -96,13 +99,19 @@ If the message lists a different permission, the steps are the same.
 
 <details markdown="1" id="no-refresh-token"><summary><b>"This sign-in can't renew itself"?</b></summary>
 
+Normally the sign-in with your Feishu account renews itself and needs no
+new sign-in: the refresh credential lasts about 7 days (the exact time is
+what Feishu returns) and using it before then renews it; after about 7
+days without use you sign in again, and after 365 days of continuous
+authorization you re-authorize.
+
 The sign-in worked, but Feishu did not issue the credential used to
 renew it: what the AI does as your Feishu account stops working at the
 time shown (about 2 hours after signing in), and you have to sign in
 again; what it does as the Feishu app is not affected. The reason is
 that the Feishu app has not turned on "Refresh user_access_token" under
-its security settings in the developer console, or has not published a
-version since.
+its security settings in the developer console (when you do not see the
+switch, it is on by default), or has not published a version since.
 
 To fix it, ask the admin of the Feishu app to open the link in the
 notice, turn on "Refresh user_access_token", create and publish a new

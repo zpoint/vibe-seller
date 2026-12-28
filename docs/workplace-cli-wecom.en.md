@@ -9,6 +9,9 @@ docs, sheets and smart sheets, reads mail, schedules events and
 meetings, creates to-dos and sends you messages. The overview is at
 [WeCom / Feishu / DingTalk](workplace-cli.en.md).
 
+How Remote Control, chat bots and the office-suite CLIs compare: see the
+[comparison](chat-channels.md#chat-integrations).
+
 ## Steps
 
 You need a WeCom account (a company or a team you set up yourself can
@@ -72,6 +75,8 @@ the Settings page.
 
 A bar at the top of the app also tells admins when an enabled platform's
 authorization expires. A platform that was never connected never alerts.
+
+Official docs: [API-mode bot document usage](https://developer.work.weixin.qq.com/document/path/101468).
 </details>
 
 <details markdown="1"><summary><b>The AI can't message a colleague directly?</b></summary>

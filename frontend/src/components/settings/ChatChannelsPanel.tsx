@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../api'
-import { DocsIconButton } from '../ui/DocsHelpLink'
+import { CHAT_CHANNEL_ERROR_HELP, type DocsHelpTopic } from '../../lib/docsHelp'
+import { DocsHelpLink, DocsIconButton } from '../ui/DocsHelpLink'
 
 // Bots the user chats with (backend: app/routers/chat_channels.py).
 // The panel is generic over the platforms the server lists; secrets
@@ -17,13 +18,26 @@ export interface ChatChannelView {
 
 const URL = '/api/chat-channels'
 const POLL_MS = 3000
-const BUTTON = 'px-3 py-1.5 border border-gray-300 rounded text-sm hover:bg-gray-50 disabled:opacity-50'
-const PRIMARY = 'px-3 py-1.5 bg-indigo-600 text-white rounded text-sm hover:bg-indigo-700 disabled:opacity-50'
-const STATE_STYLE: Record<ChatChannelView['state'], string> = {
-  connected: 'bg-green-50 text-green-700',
-  connecting: 'bg-amber-50 text-amber-700',
-  retrying: 'bg-amber-50 text-amber-700',
-  stopped: 'bg-red-50 text-red-700',
+// Same button and row styles as the 企业微信 / 飞书 / 钉钉 cards
+// (WorkplaceCliPanel) so the Settings pages read as one family.
+const BUTTON = 'px-3 py-1.5 text-sm rounded bg-gray-200 text-gray-800 hover:bg-gray-300 disabled:opacity-40'
+const PRIMARY = 'px-3 py-1.5 text-sm rounded font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40'
+// The unbind button looks like the Amazon Ads card's: red outline beside
+// the row's other buttons.
+const UNBIND = 'rounded border border-red-300 px-2 py-1 text-xs text-red-600 hover:border-red-500 hover:bg-red-50 hover:text-red-700 cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50'
+const STATE_TEXT: Record<ChatChannelView['state'], string> = {
+  connected: 'text-green-700',
+  connecting: 'text-amber-700',
+  retrying: 'text-amber-700',
+  stopped: 'text-red-700',
+}
+
+/** Each platform's own docs page, linked from the help icon on its row. */
+const ROW_DOCS: Partial<Record<string, DocsHelpTopic>> = {
+  wecom: 'chatChannelsWecom',
+  feishu: 'chatChannelsFeishu',
+  dingtalk: 'chatChannelsDingtalk',
+  slack: 'chatChannelsSlack',
 }
 
 export function ChatChannelsPanel({ isAdmin = false }: { isAdmin?: boolean }) {
@@ -48,12 +62,12 @@ export function ChatChannelsPanel({ isAdmin = false }: { isAdmin?: boolean }) {
 
   return (
     <div className="bg-white rounded-lg border border-gray-200 p-4" data-testid="chat-channels-card">
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1 mb-1">
         <h3 className="font-semibold">{t('chatChannels.title')}</h3>
         <DocsIconButton topic="chatChannels" />
       </div>
-      <p className="text-sm text-gray-500 mt-1">{t('chatChannels.description')}</p>
-      <div className="mt-3 space-y-2">
+      <p className="text-xs text-gray-500 mb-3">{t('chatChannels.description')}</p>
+      <div className="space-y-3">
         {channels.map(channel => (
           <ChannelRow key={channel.platform} channel={channel} isAdmin={isAdmin} refresh={refresh} />
         ))}
@@ -75,6 +89,7 @@ function ChannelRow({ channel, isAdmin, refresh }: {
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
   const name = t(`chatChannels.platform.${platform}`, platform)
+  const rowDocs = ROW_DOCS[platform]
 
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true)
@@ -96,17 +111,39 @@ function ChannelRow({ channel, isAdmin, refresh }: {
   })
 
   return (
-    <div className="border border-gray-200 rounded-lg p-3" data-testid={`chat-channel-${platform}`}>
+    <div className="p-3 bg-gray-50 rounded-lg space-y-2" data-testid={`chat-channel-${platform}`}>
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-medium">{name}</span>
-          {configured && (
-            <span className={`px-1.5 py-0.5 text-[11px] rounded ${STATE_STYLE[state]}`}>
-              {t(`chatChannels.state.${state}`)}
-            </span>
-          )}
+        <div className="min-w-0">
+          <div className="flex items-center gap-1">
+            <p className="text-sm font-medium">{name}</p>
+            {rowDocs && <DocsIconButton topic={rowDocs} />}
+          </div>
+          <p
+            className={`text-xs ${configured ? STATE_TEXT[state] : 'text-gray-500'}`}
+            data-testid={`chat-channel-status-${platform}`}
+          >
+            {configured
+              ? t(`chatChannels.state.${state}`)
+              : t('chatChannels.state.notConnected')}
+          </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {channel.bindings.map(binding => (
+            <span
+              key={binding.id}
+              className="inline-flex items-center gap-1.5 text-xs text-gray-600"
+              data-testid={`chat-binding-${binding.id}`}
+            >
+              {t('chatChannels.linked', { user: binding.username, account: binding.account })}
+              <button
+                className={UNBIND}
+                disabled={busy}
+                onClick={() => run(() => api.del(`${URL}/bindings/${binding.id}`))}
+              >
+                {t('chatChannels.unlink')}
+              </button>
+            </span>
+          ))}
           {configured && state === 'connected' && (
             <button
               className={PRIMARY}
@@ -125,7 +162,7 @@ function ChannelRow({ channel, isAdmin, refresh }: {
             </button>
           )}
           {isAdmin && (
-            <button className={BUTTON} onClick={() => setEditing(!editing)}>
+            <button className={configured ? BUTTON : PRIMARY} onClick={() => setEditing(!editing)}>
               {t(configured ? 'chatChannels.change' : 'chatChannels.connect')}
             </button>
           )}
@@ -146,24 +183,38 @@ function ChannelRow({ channel, isAdmin, refresh }: {
       </div>
 
       {error && (
-        <p className="text-sm text-red-700 mt-2">{t(`chatChannels.error.${error}`, error)}</p>
+        <p className="flex flex-wrap items-center gap-x-1 text-sm text-red-600" data-testid={`chat-channel-error-${platform}`}>
+          <span>{t(`chatChannels.error.${error}`, error)}</span>
+          <DocsHelpLink topic={CHAT_CHANNEL_ERROR_HELP[error] ?? 'chatChannelsActionFailed'} />
+        </p>
       )}
-      {failure && <p className="text-sm text-red-700 mt-2">{failure}</p>}
+      {state === 'retrying' && !error && (
+        <p className="flex flex-wrap items-center gap-x-1 text-sm text-amber-700" data-testid={`chat-channel-retrying-${platform}`}>
+          <span>{t('chatChannels.retryingHint')}</span>
+          <DocsHelpLink topic="chatChannelsRetrying" />
+        </p>
+      )}
+      {failure && (
+        <p className="flex flex-wrap items-center gap-x-1 text-sm text-red-600" data-testid={`chat-channel-failure-${platform}`}>
+          <span>{failure}</span>
+          <DocsHelpLink topic="chatChannelsActionFailed" />
+        </p>
+      )}
       {!configured && !isAdmin && (
-        <p className="text-xs text-gray-400 mt-2">{t('chatChannels.adminOnly')}</p>
+        <p className="text-xs text-gray-500" data-testid="chat-channel-admin-only">{t('chatChannels.adminOnly')}</p>
       )}
 
       {editing && (
-        <div className="mt-3 space-y-2">
+        <div className="p-3 bg-white rounded border border-indigo-200 space-y-2" data-testid={`chat-channel-form-${platform}`}>
           {channel.fields.map(field => (
-            <label key={field.key} className="block text-xs font-medium text-gray-600">
+            <label key={field.key} className="block text-xs text-gray-600">
               {field.label}
               <input
                 type={field.secret ? 'password' : 'text'}
                 autoComplete="off"
                 value={values[field.key] ?? ''}
                 onChange={e => setValues({ ...values, [field.key]: e.target.value })}
-                className="mt-1 w-full px-3 py-2 border border-gray-300 rounded text-sm font-mono"
+                className="mt-1 w-full px-2 py-1.5 text-sm border border-gray-300 rounded font-mono"
               />
             </label>
           ))}
@@ -178,26 +229,10 @@ function ChannelRow({ channel, isAdmin, refresh }: {
       )}
 
       {code && (
-        <div className="mt-3 bg-indigo-50 border border-indigo-200 rounded-lg p-3 text-sm">
+        <div className="p-3 bg-white rounded border border-indigo-200 space-y-1 text-sm" data-testid="chat-bind-code-box">
           <p>{t('chatChannels.codeHint')}</p>
-          <p className="font-mono text-lg mt-1 select-all" data-testid="chat-bind-code">{code}</p>
+          <p className="font-mono text-lg select-all" data-testid="chat-bind-code">{code}</p>
         </div>
-      )}
-
-      {channel.bindings.length > 0 && (
-        <ul className="mt-2 space-y-1">
-          {channel.bindings.map(binding => (
-            <li key={binding.id} className="flex items-center justify-between text-xs text-gray-600">
-              <span>{t('chatChannels.linked', { user: binding.username, account: binding.account })}</span>
-              <button
-                className="text-red-600 hover:text-red-800"
-                onClick={() => run(() => api.del(`${URL}/bindings/${binding.id}`))}
-              >
-                {t('chatChannels.unlink')}
-              </button>
-            </li>
-          ))}
-        </ul>
       )}
     </div>
   )
