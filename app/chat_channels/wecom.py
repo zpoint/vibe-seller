@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 import websockets
 
 from app.chat_channels.base import (
+    SEND_PERMISSION_DENIED,
     Attachment,
     Card,
     ChannelRefused,
@@ -27,6 +28,7 @@ from app.chat_channels.base import (
     OnMessage,
     OnReady,
     Pick,
+    SendRefused,
 )
 from app.chat_channels.endpoints import api_url, fetch, ws_proxy
 from app.chat_channels.texts import Line
@@ -37,6 +39,16 @@ logger = logging.getLogger(__name__)
 #: subscribe frame is the bot's secret.
 _SOCKET_LOG = logging.getLogger(f'{__name__}.socket')
 _SOCKET_LOG.setLevel(logging.INFO)
+#: Errcodes that mean the bot may not send a message (API forbidden /
+#: no privilege to access the API).
+_SEND_PERMISSION_CODES = {48001, 48002, 60011, 301002}
+_SEND_PERMISSION_TEXT = (
+    'permission',
+    'forbidden',
+    'unauthorized',
+    '无权限',
+    '禁止',
+)
 
 ENDPOINT = 'wss://openws.work.weixin.qq.com'
 HEARTBEAT_SECONDS = 30
@@ -231,10 +243,16 @@ class WeComAdapter(ChatAdapter):
         finally:
             self._acks.pop(req_id, None)
         if frame.get('errcode') != 0:
-            raise ConnectionError(
-                f'WeCom {cmd} failed: {frame.get("errcode")} '
-                f'{frame.get("errmsg")}'
-            )
+            code = frame.get('errcode')
+            message = str(frame.get('errmsg') or '')
+            if code in _SEND_PERMISSION_CODES or any(
+                word in message.lower() for word in _SEND_PERMISSION_TEXT
+            ):
+                raise SendRefused(
+                    SEND_PERMISSION_DENIED,
+                    f'WeCom {cmd} failed: {code} {message}',
+                )
+            raise ConnectionError(f'WeCom {cmd} failed: {code} {message}')
         return frame.get('body') or {}
 
     async def run(self, on_ready: OnReady, on_message: OnMessage) -> None:

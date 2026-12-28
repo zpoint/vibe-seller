@@ -22,6 +22,7 @@ import httpx
 import websockets
 
 from app.chat_channels.base import (
+    SEND_PERMISSION_DENIED,
     Attachment,
     Card,
     ChannelRefused,
@@ -31,6 +32,7 @@ from app.chat_channels.base import (
     OnMessage,
     OnReady,
     Pick,
+    SendRefused,
 )
 from app.chat_channels.endpoints import api_url, fetch, is_loopback, ws_proxy
 from app.chat_channels.wecom import split_text
@@ -208,6 +210,29 @@ def _token_expired(response: httpx.Response) -> bool:
     )
 
 
+_SEND_PERMISSION_TEXT = (
+    'accessdenied',
+    'permissiondenied',
+    'permission denied',
+    'no permission',
+    'not authorized',
+    '无权限',
+    '没有调用该接口的权限',
+)
+
+
+def _is_send_permission(error: DingTalkError) -> bool:
+    """DingTalk refused an outgoing call for a missing permission."""
+    text = str(error).lower()
+    return any(words in text for words in _SEND_PERMISSION_TEXT)
+
+
+def _raise_send(error: DingTalkError) -> None:
+    if _is_send_permission(error):
+        raise SendRefused(SEND_PERMISSION_DENIED, str(error)) from error
+    raise error
+
+
 class DingTalkAdapter(ChatAdapter):
     platform = 'dingtalk'
     fields = (
@@ -301,16 +326,19 @@ class DingTalkAdapter(ChatAdapter):
             'msgKey': key,
             'msgParam': json.dumps(param, ensure_ascii=False),
         }
-        if is_group:
-            await self._api(
-                '/v1.0/robot/groupMessages/send',
-                {**body, 'openConversationId': chat_id},
+        try:
+            if is_group:
+                await self._api(
+                    '/v1.0/robot/groupMessages/send',
+                    {**body, 'openConversationId': chat_id},
+                )
+                return
+            result = await self._api(
+                '/v1.0/robot/oToMessages/batchSend',
+                {**body, 'userIds': [chat_id]},
             )
-            return
-        result = await self._api(
-            '/v1.0/robot/oToMessages/batchSend',
-            {**body, 'userIds': [chat_id]},
-        )
+        except DingTalkError as error:
+            _raise_send(error)
         if result.get('invalidStaffIdList'):
             raise DingTalkError('send: the recipient is unknown to the bot')
 
@@ -462,15 +490,18 @@ class DingTalkAdapter(ChatAdapter):
     async def settle_question(
         self, message: Inbound, card: Card, note: str
     ) -> None:
-        await self._api(
-            '/v1.0/card/instances',
-            {
-                'outTrackId': card.id,
-                'cardData': _card_data(card, note),
-                'userIdType': 1,
-            },
-            'PUT',
-        )
+        try:
+            await self._api(
+                '/v1.0/card/instances',
+                {
+                    'outTrackId': card.id,
+                    'cardData': _card_data(card, note),
+                    'userIdType': 1,
+                },
+                'PUT',
+            )
+        except DingTalkError as error:
+            _raise_send(error)
 
     # ── Messages ─────────────────────────────────────────
 
@@ -494,7 +525,10 @@ class DingTalkAdapter(ChatAdapter):
                 'reply',
                 json={'msgtype': 'markdown', 'markdown': _markdown(part)},
             )
-            _checked(response, 'reply')
+            try:
+                _checked(response, 'reply')
+            except DingTalkError as error:
+                _raise_send(error)
 
     async def send(self, chat_id: str, is_group: bool, text: str) -> None:
         for part in split_text(text, MAX_BYTES):
@@ -537,7 +571,10 @@ class DingTalkAdapter(ChatAdapter):
             if attempt == 0 and _token_expired(response):
                 self._forget_token()
                 continue
-            media_id = _checked(response, 'upload')['media_id']
+            try:
+                media_id = _checked(response, 'upload')['media_id']
+            except DingTalkError as error:
+                _raise_send(error)
             break
         await self._post(
             chat_id,

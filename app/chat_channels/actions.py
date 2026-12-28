@@ -19,7 +19,7 @@ from app.chat_channels.cards import (
     new_card,
 )
 from app.chat_channels.conversation import Conversation, Turn
-from app.chat_channels.delivery import post, post_card
+from app.chat_channels.delivery import post, post_card, tracked
 from app.chat_channels.watch import watch_task
 from app.database import async_session
 from app.models.task import Task
@@ -175,8 +175,11 @@ async def _clicked(manager, adapter: ChatAdapter, message: Inbound) -> None:
         confirm.said(adapter.platform, message.chat_id)
     choice = sent.card.choices[message.picked.choice]
     try:
-        await adapter.settle_question(
-            message, sent.card, texts.PICKED.of(reads, choice=choice)
+        await tracked(
+            adapter,
+            adapter.settle_question(
+                message, sent.card, texts.PICKED.of(reads, choice=choice)
+            ),
         )
     except Exception as error:
         logger.warning('%s card not updated: %s', adapter.platform, error)

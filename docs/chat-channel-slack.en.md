@@ -1,28 +1,38 @@
 ---
-description: DM the bot or @mention it in a Slack channel to have Vibe Seller create tasks, report progress, send results and exchange files. Slack app (Socket Mode) setup.
+description: Remote Control in Slack - chat with a Vibe Seller bot to create and follow tasks, see progress and get results and files. Create a Slack app, connect it, link your account, and the platform limits.
 ---
 
-# Chat with Vibe Seller in Slack
+# Remote Control: Slack
 
-DM the bot, or @mention it in a channel: it creates tasks, tells you how
-they are going, and sends results and files back. No public address is
-needed (Socket Mode: Vibe Seller connects out to Slack).
+Chat with the Vibe Seller bot in Slack: message it privately or
+@-mention it in a channel to have Vibe Seller create tasks, report
+progress and send results and files back to the same conversation.
 
-Only want results posted into a channel? The
-[webhook chat bot](chat-bots-slack.md) is simpler.
+This is **Remote Control**, a two-way conversation. To only post task
+results one way into a channel, the simpler
+[group bot (Slack)](chat-bots-slack.md) is enough.
 
-## 1. Create the Slack app
+How connecting works in WeCom, Feishu and DingTalk is on the
+[overview](chat-channels.md).
+
+How Remote Control, chat bots and the office-suite CLIs compare: see the
+[comparison](chat-channels.md#chat-integrations).
+
+## Step 1: create the Slack app
 
 1. Open [api.slack.com/apps](https://api.slack.com/apps) and click
-    **Create an App**.
-2. In **Create new app**, under From scratch pick **Paste a manifest**,
-    then **Continue**.
+   **Create an App**.
 
-    ![Create new app dialog with Paste a manifest](images/chat_slack_create.png)
+    ![The Your Apps page: click Create an App](images/chat_slack_create.png)
+
+2. In the **Create new app** dialog, under From scratch pick **Paste a
+   manifest** and click **Continue**.
+
+    ![Create new app: pick Paste a manifest and click Continue](images/chat_slack_create_new.png)
 
 3. The editor opens on JSON: switch to the **YAML** tab, replace the
-    content with the text below, pick your workspace, click **Next**, then
-    **Create**.
+   content with the text below, pick your workspace and click **Next**;
+   then click **Create** on the review page.
 
 ```yaml
 display_information:
@@ -54,9 +64,11 @@ settings:
   token_rotation_enabled: false
 ```
 
-![The manifest pasted in the YAML tab](images/chat_slack_manifest.png)
+![The manifest pasted in the YAML tab, with Next highlighted](images/chat_slack_manifest.png)
 
-<details markdown="1"><summary>Red errors and Next stays grey</summary>
+![The review page: click Create on the bottom right](images/chat_slack_review.png)
+
+<details markdown="1"><summary><b>Red errors and Next stays grey</b></summary>
 
 The pasted text is incomplete or was changed, for example
 `socket_mode_enabled` set to `false`. Copy the whole block again.
@@ -65,95 +77,100 @@ The pasted text is incomplete or was changed, for example
 
 </details>
 
-## 2. Copy the two tokens
+## Step 2: copy the two tokens
 
-1. **Basic Information → App-Level Tokens → Generate Token and Scopes**:
-    give it a name, **Add Scope** `connections:write`, click **Generate**.
+1. Under **Basic Information → App-Level Tokens → Generate Token and
+   Scopes**, give it a name, **Add Scope** `connections:write` and click
+   **Generate**.
 
     ![Generating the app-level token](images/chat_slack_app_token.png)
 
-2. **Copy** the **App-Level Token** (`xapp-`).
+2. Click **Copy** to copy the **App-Level Token** that starts with `xapp-`.
 
     ![Copying the app-level token](images/chat_slack_app_token_copy.png)
 
-3. Open **Install App**, click **Install to (your workspace name)**, then
-    **Allow**.
+3. Open **Install App**, click **Install to …**, then click **Allow** on
+   the Slack authorization page.
 
-    ![The Install App page](images/chat_slack_install.png)
+    ![The Install App page: click Install to your workspace](images/chat_slack_install.png)
 
-4. Copy the **Bot User OAuth Token** (`xoxb-`).
+    ![The Slack authorization page: click Allow](images/chat_slack_oauth_allow.png)
+
+4. Back on the **Install App** page, copy the **Bot User OAuth Token** that
+   starts with `xoxb-`.
 
     ![Copying the bot token](images/chat_slack_bot_token.png)
 
-## 3. Connect it in Vibe Seller
+## Step 3: connect it in Vibe Seller
 
-1. An admin opens **Settings → Remote Control**,
-    clicks **Connect** on Slack, pastes both tokens, clicks **Save and
-    connect** and waits for **Connected**.
-2. Each person who will use it clicks **Link my account** there and sends
-    the code (`VS-…`, valid 10 minutes) to the bot in a **private** chat
-    until it answers "Linked". A code posted in a channel is voided at once.
+1. An administrator opens **Settings → Remote Control** and clicks
+   **Connect** on the Slack row.
 
-The form that **Connect** opens:
+    ![Settings → Remote Control: Connect on the Slack row](images/chat_channels_list_en.png)
 
-![The Slack connect form](images/chat_channels_form_slack_en.png)
+2. Paste the two tokens and click **Save and connect**. Wait until the
+   state reads **Connected**.
 
-The code that **Link my account** shows (an example):
+    ![The Slack connect form: two tokens, then Save and connect](images/chat_channels_form_slack_en.png)
 
-![Slack connected, with a bind code](images/chat_channels_code_slack_en.png)
+## Step 4: link your account
 
-How asking, progress and task questions work in every app:
-[Chat with Vibe Seller](chat-channels.md).
+1. In **Settings → Remote Control** click **Link my account** on the Slack
+   row to get a code that starts with `VS-` and is valid for 10 minutes.
 
-Use one Slack app per Vibe Seller install: two installs on one app each
-receive a random share of the messages.
+    ![The code shown after Link my account (an example)](images/chat_channels_code_slack_en.png)
 
-When a task needs an answer or a plan approval, the bot sends buttons:
-click one, or just type your reply.
+2. Open the bot under **Apps** in Slack and send it the code in a **private
+   chat**; wait for it to answer "Linked". A code posted in a channel is
+   voided at once. Once linked, the row shows your chat account; an
+   administrator can click the red **Unlink** button beside it to unlink
+   someone.
 
-## Private chat
+    ![Sending the code in a Slack private chat and getting the Linked reply](images/chat_slack_linked_en.png)
 
-Open the bot under **Apps** and just type. With made-up stores, the messages in
-order: "List my stores", "How much did acme-home sell today?", "Where are you
-with it?", "How much did acme-outdoor spend on ads?", "Send me acme-home's sales
-report for the last 7 days" and "Also check whether acme-outdoor has any
-delisted products".
+Code lifetime and permissions are on the [overview](chat-channels.md#chat-codes-permissions).
 
-![A private chat in Slack](images/chat_slack_demo_en.gif){ width="560" }
+## Step 5: check it works and start using it
 
-When you give no period for ad spend, pick one with a button:
+### Check it works: open the bot under Apps in Slack and message it privately with "hello" or "list my stores"
 
-![The period buttons](images/chat_slack_demo_ask_en.png){ width="560" }
+A reply means connecting and linking both worked.
 
-Results and report files come back to the same chat:
+![A reply from the bot in a Slack private chat](images/chat_slack_works_en.png){ width="560" }
 
-![The report file and the results](images/chat_slack_demo_results_en.png){ width="560" }
+### When a task needs your choice, press a button or just reply
 
-A file sent with no text makes the bot ask what to do with it.
+For example, when an ad-spend question has no period, the bot sends the
+options as buttons on a card; click one, or type a number or your own
+reply.
 
-Voice messages are not read: send text, or use Slack's own speech-to-text.
+![A task question: pick an option with a button on the card](images/chat_slack_demo_ask_en.png){ width="560" }
 
-## Channels
+### Progress and results come back to the same chat
 
-Run `/invite @vibe-seller` in the channel first, then **@mention it in every
-message**:
+While a task runs the bot reports progress on its own, and when it
+finishes it sends the result and report files back. You can also ask
+"How is it going?" at any time. A file sent with no text makes the bot
+ask what to do with it.
 
-![@mentioning the bot in a channel](images/chat_slack_demo_channel_en.png){ width="560" }
+![The result and report files come back to the same chat](images/chat_slack_demo_results_en.png){ width="560" }
 
-It replies in the message's thread:
+### In a channel: run `/invite @vibe-seller` first, then @-mention it in every message
+
+The bot replies in the message's thread; only people who linked their
+account are answered, and everyone in the channel sees the reply, so ask
+about sensitive figures in private. To send a file, attach it to the same
+message that mentions the bot.
+
+![@-mentioning the bot in a channel](images/chat_slack_demo_channel_en.png){ width="560" }
 
 ![The reply in the thread](images/chat_slack_demo_thread_en.png){ width="300" }
 
-- Only people who bound their account are answered; everyone in the channel sees
-  the reply.
-- To send a file, attach it to the same message that mentions the bot.
+## Platform limits
 
-## If it does not connect
-
-| Message | Fix |
-|---|---|
-| Bad credentials | check the two tokens are not swapped; after changing scopes, **Install to Workspace** again |
-| Socket Mode is off | app settings → **Socket Mode**, turn it on and reconnect |
-| Silent in a channel | make sure the bot was `/invite`d and the message mentions it |
+- **Voice messages**: Slack voice messages are not read directly: send
+  text, or use Slack's own speech-to-text first.
+- **File size**: a file sent to the bot can be at most 100 MB; compress or
+  split larger files and send again.
 
 Official docs: [Using Socket Mode](https://docs.slack.dev/apis/events-api/using-socket-mode)

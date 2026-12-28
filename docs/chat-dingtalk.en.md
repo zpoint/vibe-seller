@@ -1,70 +1,80 @@
 ---
-description: Message or @-mention a DingTalk bot to query data, start tasks and receive result files from Vibe Seller — how to create, connect and use it.
+description: Remote Control in DingTalk - chat with a Vibe Seller bot to create and follow tasks, see progress and get results and files. Create the bot in the DingTalk developer console, connect it, link your account, and the platform limits and known situations.
 ---
 
-# Chat with Vibe Seller in DingTalk
+# Remote Control: DingTalk
 
-Once a bot is connected, message it privately or @-mention it in a group:
-Vibe Seller starts tasks, reports progress and sends results back. The bot
-uses DingTalk's **Stream mode**, so the computer running Vibe Seller needs no
-public address.
+Chat with the Vibe Seller bot in DingTalk: message it privately or
+@-mention it in a group to have Vibe Seller create tasks, report progress
+and send results and files back to the same chat.
 
-Usage, progress updates and answering questions are described in
-[Chat with Vibe Seller](chat-channels.md). To only post task results into a group, a
-[group bot](chat-bots-dingtalk.md) is enough.
+This is **Remote Control**, a two-way conversation. To only post task
+results one way into a group, a
+[group bot (DingTalk)](chat-bots-dingtalk.md) is enough.
 
-## Create the bot on the DingTalk developer platform
+How connecting works in WeCom, Feishu and Slack is on the
+[overview](chat-channels.md).
 
-You need developer rights in your DingTalk organisation. The console is in
-Chinese only; the labels to click are given as they appear.
+How Remote Control, chat bots and the office-suite CLIs compare: see the
+[comparison](chat-channels.md#chat-integrations).
+
+## Step 1: create the bot in the DingTalk developer console
+
+You need developer rights in your DingTalk organisation. The DingTalk
+developer console is in Chinese only; the labels are given as they appear.
 
 1. Open the [DingTalk developer console](https://open-dev.dingtalk.com/),
-   「应用开发」→「钉钉应用」→「创建应用」 (create app). Enter a name and a
-   description, and save. Leave parentheses and similar symbols out of the
-   description.
+   go to 「应用开发 → 钉钉应用 → 创建应用」 (Application Development → DingTalk
+   Apps → Create app), enter a name and a description, and save. Leave
+   parentheses and similar symbols out of the description.
 
-   ![Create the app](images/chat_dingtalk_create.png)
+    ![Create the app](images/chat_dingtalk_create.png)
 
-2. 「添加应用能力」→「机器人」→「添加」 (add the robot capability).
+2. Under 「添加应用能力」 (Add features), add the **机器人** (bot) capability.
 
-   ![Add the robot capability](images/chat_dingtalk_capability.png)
+    ![Add the bot capability](images/chat_dingtalk_capability.png)
 
-3. Switch on 「机器人配置」 and fill in name, icon, **简介** (short intro, at most
-   10 characters), **描述** (description) and **消息预览图** (message preview
-   image). All are required.
+3. Switch on 「机器人配置」 (Bot settings) and fill in the name, icon,
+   **简介** (short intro, at most 10 characters), **描述** (description) and
+   **消息预览图** (message preview image). All are required.
 
-   ![Robot settings](images/chat_dingtalk_robot.png)
+    ![Bot settings](images/chat_dingtalk_robot.png)
 
-4. Set 「消息接收模式」 (message mode) to **Stream 模式**.
+4. Set 「消息接收模式」 (message receiving mode) to **Stream 模式**.
 
-   ![Choose Stream mode](images/chat_dingtalk_stream.png)
+    ![Choose Stream mode](images/chat_dingtalk_stream.png)
 
-5. Click 「发布」 (publish), then 「发布」 again in the confirm dialog.
+5. Click 「发布」 (Publish), then 「发布」 again in the confirmation dialog.
 
-   ![Confirm publishing the robot](images/chat_dingtalk_robot_publish.png)
+    ![Confirm publishing the bot](images/chat_dingtalk_robot_publish.png)
 
-6. 「权限管理」 (permissions): **企业内机器人发消息权限** (`qyapi_robot_sendmsg`)
-   is normally already granted (已开通) once the robot is enabled. For
-   **buttons** on questions and plan approvals, search `Card.Instance.Write`
-   and grant **互动卡片实例写权限** (no approval needed; not the “AI 卡片” one).
-   Without it questions arrive as a numbered list you answer by typing.
+6. Under 「权限管理」 (Permissions), check that 「企业内机器人发消息权限」
+   (`qyapi_robot_sendmsg`) is already granted (已开通; normally it is once
+   the bot is enabled). For **buttons** on questions and plan approvals,
+   search for `Card.Instance.Write` and grant 「互动卡片实例写权限」 (no
+   approval needed; not the “AI 卡片” one). Without it the bot still works:
+   questions arrive as a numbered list you answer by typing.
 
-   ![Grant the interactive card permission](images/chat_dingtalk_card_permission.png)
+    ![Grant the interactive card permission](images/chat_dingtalk_card_permission.png)
 
-7. 「版本管理与发布」→「创建新版本」 (new version): enter a version description,
-   choose who can use the app under 「应用可用范围」 (全部员工 everyone /
-   部分员工 selected people / 仅限管理员 admins / 仅我可见 only me), and save.
+7. Under 「版本管理与发布」 (Version management & release), click
+   「创建新版本」 (Create version), enter a version description, choose who
+   can use the app under 「应用可用范围」 (Availability: all employees /
+   selected employees / admins only / only me) and save.
 
-   ![Version and visibility](images/chat_dingtalk_version.png)
+    ![Version management & release: click Create version](images/chat_dingtalk_version_button.png)
 
-8. Click 「发布」→「确认发布」. Without a released version DingTalk does not say
-   who sent a message.
+    ![Version details: enter the description and choose who may use it under Availability](images/chat_dingtalk_version.png)
 
-   ![Confirm the release](images/chat_dingtalk_publish.png)
+8. Click 「发布」 (Publish) → 「确认发布」 (Confirm). Without a released
+   version DingTalk does not tell who sent a message.
 
-9. Copy the **Client ID** and **Client Secret** from 「凭证与基础信息」.
+    ![Confirm the release](images/chat_dingtalk_publish.png)
 
-   ![App credentials](images/chat_dingtalk_credentials.png)
+9. Under 「凭证与基础信息」 (Credentials & basic info), copy the **Client ID**
+   and **Client Secret** for the next step in Vibe Seller.
+
+    ![App credentials](images/chat_dingtalk_credentials.png)
 
 ??? note "An error when saving?"
 
@@ -72,7 +82,7 @@ Chinese only; the labels to click are given as they appear.
 
       ![Description error](images/chat_dingtalk_err_desc.png)
 
-    - The robot's short intro, description or preview image is missing:
+    - The bot's short intro, description or preview image is missing:
 
       ![Required robot fields](images/chat_dingtalk_err_robot.png)
 
@@ -80,60 +90,92 @@ Chinese only; the labels to click are given as they appear.
 
       ![Version description error](images/chat_dingtalk_err_version.png)
 
-## Connect it to Vibe Seller
+## Step 2: connect it in Vibe Seller
 
-1. An admin opens **Settings → Remote Control**, clicks
-   **Connect** on DingTalk, pastes the Client ID and Client Secret and clicks
-   **Save and connect**.
-2. Each user clicks **Link my account** there and sends the code to the bot in
-   a **private chat**.
+1. An administrator opens **Settings → Remote Control** and clicks
+   **Connect** on the DingTalk row.
 
-The form that **Connect** opens:
+    ![Settings → Remote Control: Connect on the DingTalk row](images/chat_channels_list_en.png)
 
-![The DingTalk connect form](images/chat_channels_form_dingtalk_en.png)
+2. Paste the Client ID and Client Secret and click **Save and connect**.
+   When the state reads **Connected**, it is connected.
 
-The code that **Link my account** shows (an example):
+    ![The DingTalk connect form: Client ID and Client Secret, then Save and connect](images/chat_channels_form_dingtalk_en.png)
 
-![DingTalk connected, with a bind code](images/chat_channels_code_dingtalk_en.png)
+## Step 3: link your account
 
-For a group: group settings → Robots → Add robot, and pick the released bot
-(the group must be an internal group of the same organisation).
+1. In **Settings → Remote Control** click **Link my account** on the DingTalk
+   row to get a code that is valid for 10 minutes.
 
-## Private chat
+    ![The code shown after Link my account (an example)](images/chat_channels_code_dingtalk_en.png)
 
-With made-up stores (Chinese interface), the messages are, in order: "List my
-stores", "How much did acme-home sell today?", "Where are you with it?", "How
-much did acme-outdoor spend on ads?", "Send me acme-home's sales report for the
-last 7 days" and "Also check whether acme-outdoor has any delisted products".
+2. Search DingTalk for the bot, open a private chat with it and send it the
+   code in a **private chat**. Once it confirms the link, the row shows
+   your chat account; an administrator can click the red **Unlink** button
+   beside it to unlink someone.
 
-![A private chat in DingTalk](images/chat_dingtalk_demo.gif){ width="980" }
+    ![Linked: the row shows the chat account and Unlink](images/chat_channels_linked_dingtalk_en.png)
 
-When you give no period for ad spend, pick one with a button on the card:
+Code lifetime and permissions are on the [overview](chat-channels.md#chat-codes-permissions).
 
-![The card with period buttons](images/chat_dingtalk_demo_ask.png){ width="560" }
+## Step 4: check it works and start using it
 
-Results and report files come back to the same chat:
+### Check it works: message the bot privately in DingTalk with "hello" or "list my stores"
 
-![The report file and the results](images/chat_dingtalk_demo_results.png){ width="560" }
+A reply means connecting and linking both worked.
 
-## Group chat
+### When a task needs your choice, press a button or just reply
 
-@-mention the bot. Only linked people get answers, and everyone in the group
-sees them.
+For example, when an ad-spend question has no period, the bot sends the
+options as buttons on a card; click one, or type a number or your own
+reply.
 
-![Asking for the store list in a group](images/chat_dingtalk_demo_group_stores.png){ width="560" }
+![A task question: pick an option with a button on the card](images/chat_dingtalk_demo_ask_en.png){ width="560" }
 
-![Asking for today's sales in a group](images/chat_dingtalk_demo_group.png){ width="560" }
+### Progress and results come back to the same chat
 
-## DingTalk's limits
+While a task runs the bot reports progress on its own, and when it
+finishes it sends the result and report files back. You can also ask
+"How is it going?" at any time.
 
-- **Group members cannot send a bot files**: DingTalk does not deliver them.
-  Send files in the private chat.
-- **Voice messages use DingTalk's own speech recognition text** (private chat
-  only): if there is none, the bot asks you to type instead.
-- **CSV and other types arrive zipped**: a DingTalk bot can only send xlsx,
-  pdf, zip, rar, doc and docx. One file is at most 20 MB.
-- While a task runs, the first three updates come about every 2 minutes, then
-  every 5, and you can ask at any time. Each update is a new message; nothing is edited in place.
-- Do not connect one bot to two Vibe Seller installs: DingTalk hands each
-  message to one of them at random.
+![The result and report files come back to the same chat](images/chat_dingtalk_demo_results_en.png){ width="560" }
+
+### In a group: open the group settings → 「机器人」 → 「添加机器人」 (Add bot) and pick the bot just released
+
+The group must be an internal group of the same organisation. Then
+@-mention the bot in every message. Only people who linked their account
+can set it to work; everyone in the group sees the replies and results,
+so ask about sensitive figures in private.
+
+![Asking for the store list in a group](images/chat_dingtalk_demo_group_stores_en.png){ width="560" }
+
+![Asking for today's sales in a group](images/chat_dingtalk_demo_group_en.png){ width="560" }
+
+## When the bot stays silent
+
+<details markdown="1"><summary><b>The bot settings switch is off and published</b></summary>
+
+After the 「机器人配置」 (bot settings) switch on the app's 「机器人」 page is
+turned off and published, organization members can no longer talk to the bot
+and the bot receives no messages; the row in **Settings → Remote Control**
+still reads **Connected**. Turn the switch back on, click 「发布」 (Publish),
+then send the bot a message in DingTalk to verify.
+
+</details>
+
+## Platform limits
+
+- **No files in a group**: DingTalk does not deliver group files to a bot.
+  Send the file in the private chat instead.
+- **Why does a CSV arrive as a zip?**: a DingTalk bot can only send xlsx,
+  pdf, zip, rar, doc and docx; Vibe Seller zips other file types before
+  sending. One file is at most 20 MB.
+- **Why do the progress updates arrive as separate messages?**: while a
+  task runs, the first three updates come about every 2 minutes and then
+  every 5, and you can ask at any time. Each update is a new message;
+  nothing is edited in place.
+- **Voice messages**: a voice message in a private chat uses DingTalk's
+  own speech recognition; when there is no recognised text, the bot asks
+  for text or another voice message.
+- **File size**: a file sent to the bot can be at most 100 MB; a file the
+  bot sends can be at most 20 MB. Compress or split it and send again.

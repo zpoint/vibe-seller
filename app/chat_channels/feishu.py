@@ -26,6 +26,7 @@ import websockets
 
 from app.chat_channels import feishu_frame
 from app.chat_channels.base import (
+    SEND_PERMISSION_DENIED,
     Attachment,
     Card,
     ChannelRefused,
@@ -35,6 +36,7 @@ from app.chat_channels.base import (
     OnMessage,
     OnReady,
     Pick,
+    SendRefused,
 )
 from app.chat_channels.endpoints import (
     api_url,
@@ -65,6 +67,18 @@ _TOO_MANY_CONNECTIONS = 1000040350
 _TOKEN_CODES = {99991661, 99991663, 99991665, 99991671, 20013}
 #: Failed to obtain a tenant token: the app id / secret themselves.
 _TOKEN_REFUSED = {10003, 10012, 10013, 10014}
+#: Outgoing calls refused because the app lacks a send permission/scope
+#: (``99991672`` is the real "Access denied. One of the following scopes
+#: is required: [im:message:send_as_bot]" reply).
+_SEND_PERMISSION_CODES = {99991672, 99991679, 230027}
+_SEND_PERMISSION_TEXT = (
+    'access denied',
+    'scope is required',
+    'scopes is required',
+    'lack of necessary permissions',
+    'permission denied',
+    'no permission',
+)
 _REMEMBERED = 1000
 _FILE_TYPES = {
     '.pdf': 'pdf',
@@ -342,6 +356,16 @@ class FeishuAdapter(ChatAdapter):
                 raise
         raise AssertionError('unreachable')
 
+    async def _send_call(self, method: str, path: str, **kwargs) -> dict:
+        """An outbound call: a missing send permission is a
+        :class:`SendRefused` the settings row can show."""
+        try:
+            return await self._call(method, path, **kwargs)
+        except FeishuError as error:
+            if _is_send_permission(error):
+                raise SendRefused(SEND_PERMISSION_DENIED, str(error)) from error
+            raise
+
     # ── Connection ───────────────────────────────────────
 
     async def _endpoint(self) -> str:
@@ -548,13 +572,13 @@ class FeishuAdapter(ChatAdapter):
     async def _show(self, message: Inbound, text: str) -> None:
         shown = self._cards.get(message.message_id)
         if shown:
-            await self._call(
+            await self._send_call(
                 'PATCH',
                 f'/open-apis/im/v1/messages/{shown}',
                 json={'content': card(text)},
             )
             return
-        value = await self._call(
+        value = await self._send_call(
             'POST',
             f'/open-apis/im/v1/messages/{message.reply_to}/reply',
             json={'msg_type': 'interactive', 'content': card(text)},
@@ -562,7 +586,7 @@ class FeishuAdapter(ChatAdapter):
         self._cards[message.message_id] = value['data']['message_id']
 
     async def _create(self, chat_id: str, msg_type: str, content: str) -> None:
-        await self._call(
+        await self._send_call(
             'POST',
             '/open-apis/im/v1/messages',
             params={'receive_id_type': 'chat_id'},
@@ -592,7 +616,7 @@ class FeishuAdapter(ChatAdapter):
     async def settle_question(
         self, message: Inbound, card: Card, note: str
     ) -> None:
-        await self._call(
+        await self._send_call(
             'PATCH',
             f'/open-apis/im/v1/messages/{message.reply_to}',
             json={'content': _settled(card, note)},
@@ -627,7 +651,7 @@ class FeishuAdapter(ChatAdapter):
             raise ValueError(
                 f'Feishu takes files of 1 byte to 30 MB, not {len(data)} bytes'
             )
-        value = await self._call(
+        value = await self._send_call(
             'POST',
             '/open-apis/im/v1/files',
             data={
@@ -655,6 +679,14 @@ def _transient(status: int) -> bool:
 def _token_expired(error: FeishuError) -> bool:
     """The call failed because the cached tenant token is not accepted."""
     return error.status == 401 or error.code in _TOKEN_CODES
+
+
+def _is_send_permission(error: FeishuError) -> bool:
+    """Feishu refused an outgoing call for a missing send permission."""
+    text = str(error).lower()
+    return error.code in _SEND_PERMISSION_CODES or any(
+        words in text for words in _SEND_PERMISSION_TEXT
+    )
 
 
 def _checked(response: httpx.Response) -> dict:

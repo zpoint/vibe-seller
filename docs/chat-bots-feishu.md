@@ -4,6 +4,8 @@ description: 飞书（Lark）群机器人的创建步骤：自定义机器人入
 
 # 飞书（Feishu / Lark）
 
+三种聊天集成（远程控制、群机器人、办公套件）怎么选，见[对比表](chat-channels.md#chat-integrations)。
+
 ## 在飞书里创建机器人
 
 1. 进入群聊，点击右上角「更多 → 设置 → 群机器人 → 添加机器人」，选择

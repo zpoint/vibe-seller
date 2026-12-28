@@ -25,7 +25,7 @@ from app.chat_channels import (
     resume,
     texts,
 )
-from app.chat_channels.base import ChannelRefused, ChatAdapter, Inbound
+from app.chat_channels.base import ChatAdapter, Inbound
 from app.chat_channels.bindings import (
     BindCodes,
     binding_token,
@@ -37,6 +37,7 @@ from app.chat_channels.cards import (
     CardBook,
     send_report,
 )
+from app.chat_channels.connection import Channel as _Channel, hold
 from app.chat_channels.conversation import Conversation, Turn
 from app.chat_channels.inflight import Messages
 from app.chat_channels.registry import ADAPTERS
@@ -77,23 +78,10 @@ _TASK_EVENTS = frozenset({
 })
 #: Finish a progress reply this long before the platform closes it.
 WINDOW_MARGIN = 30
-MAX_BACKOFF = 60
 #: Tries at one task report, and the wait before the second (doubling).
 REPORT_ATTEMPTS = 6
 REPORT_RETRY_SECONDS = 30
 _CODE_SHAPE = re.compile(r'^\s*VS-[A-Z0-9]{8}\s*$', re.IGNORECASE)
-
-
-class _Channel:
-    """One platform's connection, kept open until told otherwise."""
-
-    def __init__(self, adapter: ChatAdapter):
-        self.adapter = adapter
-        #: connecting | connected | retrying | stopped
-        self.state = 'connecting'
-        #: A stable code the UI translates, when stopped.
-        self.error: str | None = None
-        self.task: asyncio.Task | None = None
 
 
 class ChatManager:
@@ -206,40 +194,7 @@ class ChatManager:
             await conversation.close()
 
     async def _hold(self, channel: _Channel) -> None:
-        adapter = channel.adapter
-        delay = 1
-        while not stopping():
-
-            def ready() -> None:
-                nonlocal delay
-                delay = 1
-                channel.state, channel.error = 'connected', None
-                telemetry_chat.channel_connected(adapter.platform)
-                # Anything that ended while the bot was away is due now.
-                self._wake()
-                self._spawn(self.messages.tell_cut_off(adapter))
-
-            async def received(message: Inbound) -> None:
-                self._spawn(self.handle(adapter, message))
-
-            try:
-                await adapter.run(ready, received)
-            except ChannelRefused as refused:
-                telemetry_chat.channel_disconnected(
-                    adapter.platform, refused.code
-                )
-                channel.state, channel.error = 'stopped', refused.code
-                logger.warning('%s bot stopped: %s', adapter.platform, refused)
-                return
-            except Exception as error:
-                logger.warning('%s bot dropped: %s', adapter.platform, error)
-            if stopping():
-                return
-            if channel.state == 'connected':
-                telemetry_chat.channel_disconnected(adapter.platform, 'dropped')
-            channel.state = 'retrying'
-            await asyncio.sleep(delay)
-            delay = min(delay * 2, MAX_BACKOFF)
+        await hold(self, channel)
 
     def busy(self) -> int:
         """Messages being answered and reports being delivered."""
@@ -279,13 +234,18 @@ class ChatManager:
                 async_session, message, platform, codes, reads
             )
             if answer:
-                await adapter.reply(message, answer, final=True)
+                await delivery.tracked(
+                    adapter, adapter.reply(message, answer, final=True)
+                )
             return
         async with async_session() as db:
             binding = await find_binding(db, platform, message.sender_id)
         if binding is None:
             reads = language.read(message.text, adapter.default_language)
-            await adapter.reply(message, texts.NOT_BOUND.of(reads), final=True)
+            await delivery.tracked(
+                adapter,
+                adapter.reply(message, texts.NOT_BOUND.of(reads), final=True),
+            )
             return
         conversation = self._conversation(
             binding, message.chat_id, message.is_group

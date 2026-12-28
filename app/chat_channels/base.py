@@ -82,6 +82,23 @@ class ChannelRefused(Exception):
         self.code = code
 
 
+#: Stable code shown on the channel row when the platform refuses to let
+#: the bot send (missing send permission/scope).
+SEND_PERMISSION_DENIED = 'send_permission_denied'
+
+
+class SendRefused(Exception):
+    """The platform refused an outgoing message: the bot may not send.
+
+    Unlike :class:`ChannelRefused` the connection stays up; the row shows
+    the code until a later send succeeds.
+    """
+
+    def __init__(self, code: str = SEND_PERMISSION_DENIED, detail: str = ''):
+        super().__init__(detail or code)
+        self.code = code
+
+
 OnMessage = Callable[[Inbound], Awaitable[None]]
 OnReady = Callable[[], None]
 
@@ -106,6 +123,9 @@ class ChatAdapter(ABC):
 
     def __init__(self, credentials: dict[str, str]):
         self.credentials = credentials
+        #: Set by the manager: called with a :class:`SendRefused` code
+        #: when a send is refused, or ``None`` after a send succeeds.
+        self.on_send: Callable[[str | None], None] | None = None
 
     @classmethod
     def bot_identity(cls, credentials: dict[str, str]) -> tuple:

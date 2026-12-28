@@ -127,7 +127,7 @@ Vibe Seller 是一个 **AI 自动化框架**，浏览器只是它的工具之一
 |---|---|
 | **入门** | [安装](install.md) · [快速开始](quickstart.md) · [配置 AI 模型](llm-keys.md) · [核心概念](concepts.md) |
 | **浏览器** | [浏览器总览](browsers.md) · [Chrome：配置指南](chrome.md) · [紫鸟：配置指南](ziniao.md) · [站斧：配置指南](zhanfu.md) · [比特浏览器：配置指南](bitbrowser.md) · [稳卖：配置指南](wenmai.md) · [悦互联：配置指南](yuehulian.md) · [AdsPower：配置指南](adspower.md) · [HubStudio：配置指南](hubstudio.md) |
-| **集成** | [集成总览](integrations.md) · [MCP 接入](mcp.md) · [广告 API 绑定](ads-api.md) · [邮件](email.md) · [群机器人](chat-bots.md) · [和机器人对话](chat-channels.md) · [企业微信 / 飞书 / 钉钉](workplace-cli.md) · [滴答清单 / TickTick](ticktick.md) · [Google Workspace](google-workspace.md) |
+| **集成** | [集成总览](integrations.md) · [MCP 接入](mcp.md) · [广告 API 绑定](ads-api.md) · [邮件](email.md) · [群机器人](chat-bots.md) · [远程控制](chat-channels.md) · [企业微信 / 飞书 / 钉钉](workplace-cli.md) · [滴答清单 / TickTick](ticktick.md) · [Google Workspace](google-workspace.md) |
 | **使用示例** | [全部示例](examples.md) · [每天把重要邮件发到企业微信](example-email-wecom.md) · [分析广告 ACOS 并执行优化](example-ads-acos.md) · [每周巡检 Listing](example-listing-check.md) · [每月导出销售报表](example-daily-report.md) · [用 Codex 导出紫鸟店铺财务数据进行分析](example-mcp.md) |
 | **使用指南** | [店铺与浏览器](stores.md) · [任务](using-tasks.md) · [定时任务](schedules.md) · [知识库与 Skill](knowledge.md) |
 | **常见问题** | [费用与模型选择](faq-cost.md) · [登录与账号](faq-login.md) · [平台与店铺](faq-platforms.md) · [代理与网络](faq-network.md) · [部署与数据](faq-data.md) · [紫鸟浏览器报错](faq-ziniao.md) |
@@ -145,7 +145,7 @@ Vibe Seller 是一个 **AI 自动化框架**，浏览器只是它的工具之一
 - **Amazon Ads API**——广告任务默认直连接口，不再逐页操作卖家后台；实测同一个任务从 147 分钟缩短到 11 分钟，[绑定步骤和实测对比](ads-api.md)
 - **邮件**（IMAP/SMTP）——读取绑定的店铺邮箱，分类、整理、起草并发送回复，支持 163、QQ、Gmail 等，[接入步骤](email.md)
 - **群机器人**（企业微信、钉钉、飞书、Slack）——让 AI 把结果、报表、提醒直接发到群里，企业微信还支持发送文件，[接入步骤](chat-bots.md)
-- **和机器人对话**（企业微信）——在私聊或群里和 Vibe Seller 双向对话：发一句话就让 AI 创建任务、看进展、收结果和文件，[接入步骤](chat-channels.md)
+- **远程控制**（企业微信、飞书、钉钉、Slack）——用聊天软件远程控制 Vibe Seller：在私聊或群里发一句话，AI 创建任务、汇报进展，把结果和文件发回同一个对话，[接入步骤](chat-channels.md)
 - **企业微信 / 飞书 / 钉钉**——用三家的官方程序，AI 直接写文档和表格、发消息、排日程、建待办，扫码或授权就能开通，[开通步骤](workplace-cli.md)
 - **滴答清单 / TickTick**——自动创建待办（追单、跟进、定期检查），[接入步骤](ticktick.md)
 - **Google Workspace**——用 Google 官方程序，AI 收发 Gmail、读写表格和文档、上传到云端硬盘、安排日历，点「开通」按步骤登录 Google 即可，[开通步骤](google-workspace.md)

@@ -8,6 +8,8 @@ description: 让 AI 使用企业微信：在 Vibe Seller 里点「开通」，�
 智能表格，查邮件、排日程和会议、建待办，给你发消息。总体说明见
 [企业微信 / 飞书 / 钉钉](workplace-cli.md)。
 
+三种聊天集成（远程控制、群机器人、办公套件）怎么选，见[对比表](chat-channels.md#chat-integrations)。
+
 ## 开通步骤
 
 需要：一个企业微信账号（企业或个人组建的团队都可以注册），以及
@@ -66,6 +68,8 @@ AI 的每一个操作都由这个机器人完成，代扫码的人做事，不�
 
 企业微信授权过期时，页面顶部也会提醒管理员去重新授权。没有开通过的
 平台不会显示这个提醒。
+
+官方说明：[API模式机器人文档使用说明](https://developer.work.weixin.qq.com/document/path/101468)。
 </details>
 
 <details markdown="1"><summary><b>想让 AI 私信同事，但发不出去？</b></summary>

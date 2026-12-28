@@ -8,6 +8,8 @@ description: 让 AI 使用企业微信 / 飞书 / 钉钉：在 Vibe Seller 里�
 发消息、排日程、建待办。比如让它把店铺的销售数据整理成一份企业微信
 文档，再把链接发给你。
 
+三种聊天集成（远程控制、群机器人、办公套件）怎么选，见[常见问题](#chat-integrations)。
+
 AI 用的是三家平台**官方**的命令行程序和官方技能。下载、登录、每天
 更新都由 Vibe Seller 完成：**不用装 Node.js，也不用打开终端**。
 Windows、macOS、Linux 都支持。
@@ -109,6 +111,8 @@ Vibe Seller 给每个平台的官方技能加了几条规则，优先于官方�
   文档。
 
 ## 常见问题
+
+<!-- include chat-integrations.md -->
 
 <details markdown="1"><summary><b>群机器人和开通企业微信 / 飞书 / 钉钉，有什么区别？</b></summary>
 

@@ -4,6 +4,9 @@ description: 'Steps to create a DingTalk group bot: the custom-robot entry, keyw
 
 # DingTalk (钉钉)
 
+How Remote Control, chat bots and the office-suite CLIs compare: see the
+[comparison](chat-channels.md#chat-integrations).
+
 ## Create the bot in DingTalk
 
 1. Open DingTalk, enter the group and click the **group settings** gear

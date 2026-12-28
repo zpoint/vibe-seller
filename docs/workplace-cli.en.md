@@ -9,6 +9,9 @@ and DingTalk (钉钉) for you: write docs and sheets, send messages,
 schedule events, create to-dos. For example, it can put a store's
 sales numbers into a WeCom document and send you the link.
 
+How Remote Control, chat bots and the office-suite CLIs compare: see the
+[FAQ](#chat-integrations).
+
 The AI uses each platform's **official** command-line program and
 official skills. Vibe Seller downloads, signs in and updates them every
 day: **no Node.js, no terminal**. Windows, macOS and Linux are
@@ -126,6 +129,8 @@ win over the official text:
   documents only when the task asks for it.
 
 ## FAQ
+
+<!-- include chat-integrations.en.md -->
 
 <details markdown="1"><summary><b>How is a chat bot different from connecting WeCom / Feishu / DingTalk?</b></summary>
 

@@ -6,7 +6,14 @@ from dataclasses import dataclass, field
 import logging
 
 from app.chat_channels import confirm, texts
-from app.chat_channels.base import Attachment, Card, ChatAdapter, Inbound
+from app.chat_channels.base import (
+    SEND_PERMISSION_DENIED,
+    Attachment,
+    Card,
+    ChatAdapter,
+    Inbound,
+    SendRefused,
+)
 from app.chat_channels.conversation import (
     PENDING_FILES,
     Conversation,
@@ -21,6 +28,35 @@ logger = logging.getLogger(__name__)
 
 #: Waits before an answer whose send failed is tried again.
 SEND_RETRY_SECONDS = (1, 5, 15, 30, 60, 120, 300)
+
+
+def _note(adapter: ChatAdapter, code: str | None) -> None:
+    if adapter.on_send is not None:
+        adapter.on_send(code)
+
+
+async def tracked(adapter: ChatAdapter, send):
+    """Await one outbound send, telling the manager whether the platform
+    refused it (a :class:`SendRefused` code) or it succeeded (``None``)."""
+    try:
+        result = await send
+    except SendRefused as error:
+        _note(adapter, error.code)
+        raise
+    _note(adapter, None)
+    return result
+
+
+def note_send(channel, code: str | None) -> None:
+    """A send was refused (*code*) or succeeded (``None``): a connected
+    row shows the refused send and clears it once a later send gets
+    through."""
+    if channel.state != 'connected':
+        return
+    if code:
+        channel.error = code
+    elif channel.error == SEND_PERMISSION_DENIED:
+        channel.error = None
 
 
 async def take_files(
@@ -65,15 +101,20 @@ async def post(
 ) -> None:
     """Every message the server puts into a chat goes through this module:
     a confirmation asked before it has lapsed."""
-    await adapter.send(chat_id, is_group, text)
+    await tracked(adapter, adapter.send(chat_id, is_group, text))
     confirm.said(adapter.platform, chat_id)
 
 
 async def post_card(
     adapter: ChatAdapter, chat_id: str, is_group: bool, card: Card
 ) -> bool:
-    shown = await adapter.send_question(chat_id, is_group, card)
+    try:
+        shown = await adapter.send_question(chat_id, is_group, card)
+    except SendRefused as error:
+        _note(adapter, error.code)
+        raise
     if shown:
+        _note(adapter, None)
         confirm.said(adapter.platform, chat_id)
     return shown
 
@@ -82,7 +123,7 @@ async def try_reply(
     adapter: ChatAdapter, message: Inbound, text: str, *, final: bool
 ) -> bool:
     try:
-        await adapter.reply(message, text, final=final)
+        await tracked(adapter, adapter.reply(message, text, final=final))
         confirm.said(adapter.platform, message.chat_id)
     except Exception as error:
         logger.warning('%s reply failed: %s', adapter.platform, error)
@@ -138,8 +179,11 @@ async def send_results(
             continue
         if item.data is not None:
             try:
-                await adapter.send_file(
-                    watch.chat_id, watch.is_group, item.name, item.data
+                await tracked(
+                    adapter,
+                    adapter.send_file(
+                        watch.chat_id, watch.is_group, item.name, item.data
+                    ),
                 )
                 confirm.said(adapter.platform, watch.chat_id)
                 draft.done.add(index)
