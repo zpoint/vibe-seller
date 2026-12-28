@@ -292,6 +292,73 @@ class TestTheirReplyOpensExecute:
         shown = await _shown(admin_client, task)
         assert shown and 'NOT confirmed' in shown[-1], shown
 
+    async def test_execute_on_an_unreadable_changes_file_names_the_error(
+        self, admin_client, install_fake_agent, monkeypatch
+    ):
+        """An empty `approved` list reads as "no changes to apply"; when
+        the list is empty because CHANGES.tsv cannot be read, the answer
+        says so (the missing header columns) and that nothing froze."""
+        task = await _running(
+            admin_client, install_fake_agent, monkeypatch, 'K13'
+        )
+        assert (
+            await _declare(admin_client, task, 'change', _THEIR_CAMPAIGN)
+        ).status_code == 200
+        (task.dir / 'CHANGES.tsv').write_text(
+            'campaign_id\ttarget_id\tfield\told_value\tnew_value\tstate\n'
+            'A1234567\twidget\tbid\t1.20\t1.00\tproposed\n',
+            encoding='utf-8',
+        )
+        await _user_replies(task)
+        r = await _declare(admin_client, task, 'execute')
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body['approved'] == [], body
+        assert 'CHANGES.tsv' in body['changes_error'], body
+        assert 'missing columns' in body['changes_error'], body
+        assert 'Nothing was frozen' in body['note'], body
+        shown = await _shown(admin_client, task)
+        assert shown and 'not frozen' in shown[-1], shown
+
+    async def test_the_no_reply_refusal_says_a_card_answer_does_not_count(
+        self, admin_client, install_fake_agent, monkeypatch
+    ):
+        """The refusal names the real missing thing — a user message
+        after the change was shown — instead of saying the user has not
+        seen or answered it."""
+        task = await _running(
+            admin_client, install_fake_agent, monkeypatch, 'K14'
+        )
+        assert (
+            await _declare(admin_client, task, 'change', _THEIR_CAMPAIGN)
+        ).status_code == 200
+        task.changes([their_value()])
+        r = await _declare(admin_client, task, 'execute')
+        assert r.status_code == 409, r.text
+        detail = r.json()['detail']
+        assert 'question card' in detail, detail
+        assert 'user message' in detail, detail
+        assert 'Nothing the user has seen and answered' not in detail
+
+    async def test_the_card_refusal_does_not_claim_the_user_named_nothing(
+        self, admin_client, install_fake_agent, monkeypatch
+    ):
+        task = await _running(
+            admin_client, install_fake_agent, monkeypatch, 'K15'
+        )
+        assert (
+            await _declare(admin_client, task, 'change', _THEIR_CAMPAIGN)
+        ).status_code == 200
+        task.changes([their_value()])
+        await _user_replies(task)
+        question_cards.note(task.id)
+        r = await _declare(admin_client, task, 'execute')
+        assert r.status_code == 409, r.text
+        detail = r.json()['detail']
+        assert 'question card answer does not approve' in detail, detail
+        assert 'did not name it in a message' not in detail
+        assert 'reply in a new message' in detail, detail
+
 
 class TestTheDeclarationSaysWhatTheKindOwes:
     """The declaration answer names the data contract to load when no ad

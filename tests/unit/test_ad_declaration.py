@@ -21,6 +21,7 @@ import pytest
 
 from app.ai import ad_declaration as ad
 from app.ai.stop_gates import ad_scope
+from app.mcp_ad_tool_schemas import AD_TOOLS
 
 pytestmark = pytest.mark.unit
 
@@ -487,3 +488,16 @@ class TestScopeEntriesNameWhatIsInScope:
                 'campaigns': ['A1234567'],
                 'products': ['not A7654321'],
             })
+
+
+class TestTheDeclareToolSaysACardIsNotAReply:
+    """The always-loaded declare tool teaches the confirmation rule the
+    server enforces: a question card answer does not open execute."""
+
+    def test_the_description_says_a_card_answer_does_not_open_execute(self):
+        tool = next(
+            t for t in AD_TOOLS if t['name'] == 'vibe_seller_declare_ad_task'
+        )
+        kind = tool['inputSchema']['properties']['kind']['description']
+        assert 'question card' in kind, kind
+        assert 'does not open' in kind, kind
