@@ -1,5 +1,5 @@
 ---
-description: Talk to Vibe Seller from WeCom or Feishu - connect a bot, link your account, then ask for tasks, progress, results and files in private and group chats.
+description: Talk to Vibe Seller from WeCom, Feishu or DingTalk - connect a bot, link your account, then ask for tasks, progress, results and files in private and group chats.
 ---
 
 # Use Vibe Seller from a chat app
@@ -18,6 +18,7 @@ Only creating the bot differs:
 
 - [WeCom](chat-wecom.md)
 - [Feishu](chat-with-bot-feishu.md)
+- [DingTalk](chat-dingtalk.md)
 
 ## Connect and link
 
@@ -47,10 +48,10 @@ Connecting a different bot unlinks everyone.
 
 ### A conversation from start to finish
 
-The recording was made in WeCom, with a Chinese interface. Stores
-and figures are made up.
+Recorded in DingTalk with a Chinese interface; the other apps work
+the same way. Stores and figures are made up.
 
-![List stores, follow a task and get results and files in WeCom](images/chat_wecom_demo.gif){ width="560" }
+![List stores, follow a task and get results and files in DingTalk](images/chat_dingtalk_demo.gif){ width="980" }
 
 The messages, in order:
 
@@ -58,7 +59,7 @@ The messages, in order:
 2. "How much did acme-home sell today?"
 3. "Where are you with it?"
 4. "How much did acme-outdoor spend on ads?" (no period given:
-   the bot sends a card with period buttons)
+   pick one with a button on the card)
 5. "Send me acme-home's sales report for the last 7 days" (it arrives as a file)
 6. "Also check whether acme-outdoor has any delisted products" (runs alongside
    the report)

@@ -296,6 +296,26 @@ async def test_engine(tmp_path, _schema_template):
     await engine.dispose()
 
 
+@pytest_asyncio.fixture
+async def async_engine(tmp_path):
+    """A database file with a connection per session, as in production.
+
+    tests/conftest.py's engine is ONE in-memory connection shared by
+    every session (StaticPool): a chat agent's turn, the watcher and
+    the test's own session then run inside one sqlite transaction, and
+    returning that connection rolls the whole transaction back — a
+    flushed INSERT the test was about to commit vanished (the next
+    UPDATE matched 0 rows: StaleDataError on ``tasks``). A file gives
+    each session its own connection, so sessions no longer share a
+    transaction.
+    """
+    engine = create_async_engine(f'sqlite+aiosqlite:///{tmp_path}/wf.db')
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    yield engine
+    await engine.dispose()
+
+
 @pytest_asyncio.fixture(autouse=True)
 async def _stop_ads_consent_watchers():
     """No consent watcher or held consent tab outlives its test.

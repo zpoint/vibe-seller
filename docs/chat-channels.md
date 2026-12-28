@@ -1,5 +1,5 @@
 ---
-description: 在企业微信或飞书里和 Vibe Seller 对话：接入机器人、绑定账号，私聊和群聊里下达任务、看进展、收结果和文件。
+description: 在企业微信、飞书或钉钉里和 Vibe Seller 对话：接入机器人、绑定账号，私聊和群聊里下达任务、看进展、收结果和文件。
 ---
 
 # 在聊天软件里使用 Vibe Seller
@@ -16,6 +16,7 @@ description: 在企业微信或飞书里和 Vibe Seller 对话：接入机器人
 
 - [企业微信](chat-wecom.md)
 - [飞书](chat-with-bot-feishu.md)
+- [钉钉](chat-dingtalk.md)
 
 ## 接入和绑定
 
@@ -43,16 +44,16 @@ description: 在企业微信或飞书里和 Vibe Seller 对话：接入机器人
 
 ### 一次完整的对话
 
-下面的演示录于企业微信。店铺和数据为虚构的演示内容。
+下面的演示录于钉钉，其他聊天软件用法相同。店铺和数据为虚构的演示内容。
 
-![在企业微信里查店铺、看进展、收结果和文件](images/chat_wecom_demo.gif){ width="560" }
+![在钉钉里查店铺、看进展、收结果和文件](images/chat_dingtalk_demo.gif){ width="980" }
 
 依次发的是：
 
 1. “列一下店铺”
 2. “帮我看一下 acme-home 今天的销售额”
 3. “查到哪了？”
-4. “acme-outdoor 广告花了多少？”（没说时间段，机器人发来选时间段的按钮卡片）
+4. “acme-outdoor 广告花了多少？”（没说时间段，点卡片上的按钮选）
 5. “把 acme-home 近7天的销售报表发给我”（报表以文件发来）
 6. “顺便看看 acme-outdoor 有没有下架的商品”（和上一个任务同时运行）
 

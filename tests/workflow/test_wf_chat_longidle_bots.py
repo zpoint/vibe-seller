@@ -20,6 +20,7 @@ from app.chat_channels import (
 from app.chat_channels.manager import chat_manager
 from app.models.chat_channel import ChatBinding, ChatWatch
 from tests.e2e import (
+    chat_standin_dingtalk as ding_si,
     chat_standin_feishu as fei_si,
     chat_standin_wecom as we_si,
 )
@@ -133,7 +134,32 @@ class FeishuCase(BotCase):
         return self.server.connections
 
 
-CASES = [WeComCase, FeishuCase]
+class DingTalkCase(BotCase):
+    name = 'dingtalk'
+    secret_field = 'client_secret'
+
+    def _make(self):
+        return ding_si.DingTalkStandIn()
+
+    def route(self):
+        self.monkeypatch.setenv('VIBE_DINGTALK_API_URL', self.server.url)
+
+    def say(self, text):
+        self.server.deliver(USER, text=text)
+
+    @property
+    def chat(self):
+        return USER
+
+    def texts(self):
+        return self.server.texts(self.chat)
+
+    @property
+    def connections(self):
+        return self.server.connections
+
+
+CASES = [WeComCase, FeishuCase, DingTalkCase]
 
 
 async def _until(predicate, timeout: float = WAIT_S):
