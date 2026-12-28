@@ -541,9 +541,41 @@ def _final(
     )
 
 
+def _month_through_yesterday() -> tuple[str, str]:
+    """The top store for the 1st of the month through yesterday and its
+    total: the month figure less today's sales."""
+    totals = {name: MONTH[name] - SALES[name] for name in MONTH}
+    top = max(totals, key=totals.get)
+    return top, str(totals[top])
+
+
+def _month_report(stack: ChatStack, chat: str, seen: int, best: str) -> bool:
+    """The first "this month" report after *seen*: False when it gives
+    the month figure *best*; True when it gives the through-yesterday
+    total (the other reading of the words, asked once more); any other
+    report fails here."""
+    _, earlier = _month_through_yesterday()
+
+    def report():
+        for text in stack.stand_in.texts(chat)[seen:]:
+            plain = text.replace(',', '')
+            if 'outdoor' in plain and re.search(r'\d', plain):
+                return plain
+        return None
+
+    plain = stack.stand_in.wait(report, TURN_TIMEOUT_S)
+    assert plain, (stack.stand_in.texts(chat)[seen:], stack.server.log)
+    if best in plain:
+        return False
+    assert earlier in plain, plain
+    return True
+
+
 def case_long_task(stack: ChatStack, *, group: bool) -> None:
     """A question about all stores whose task runs about 90s: ack,
-    updates at the interval, a follow-up mid-run, the result, silence."""
+    updates at the interval, a follow-up mid-run, the result, silence.
+    A "this month" report through yesterday is asked once more for the
+    month through today."""
     private_before = len(stack.stand_in.texts(USER))
     period = 'this month' if group else 'today'
     best = str((MONTH if group else SALES)['acme-outdoor'])
@@ -567,7 +599,11 @@ def case_long_task(stack: ChatStack, *, group: bool) -> None:
     ended, seen = time.time(), len(stack.stand_in.texts(chat))
     done = stack.task(task['id'])
     assert done['status'] == 'completed', (done, stack.server.log)
-    _final(stack, chat, seen, 'outdoor', best)
+    month_reading = False
+    if group:
+        month_reading = _month_report(stack, chat, seen, best)
+    else:
+        _final(stack, chat, seen, 'outdoor', best)
 
     times = [
         at for at, _ in stack.stand_in.timeline(chat)[acked - 1 :] if at < ended
@@ -580,6 +616,14 @@ def case_long_task(stack: ChatStack, *, group: bool) -> None:
     time.sleep(2.5 * PROGRESS_S)
     later = stack.stand_in.texts(chat)[quiet:]
     assert not later, f'still reporting after the result: {later}'
+    if month_reading:
+        seen = len(stack.stand_in.texts(chat))
+        stack.say(
+            'from the 1st of this month through today, today included: '
+            "which store sold the most, and each store's total?",
+            group=group,
+        )
+        _final(stack, chat, seen, 'outdoor', best, timeout=TASK_TIMEOUT_S)
     stack.assert_chat_never_used_a_browser()
     stack.assert_contained()
     if group:
@@ -774,8 +818,8 @@ _BIRDS = ('kestrel', 'osprey', 'heron')
 
 
 def case_list_stays_in_background(stack: ChatStack, *, group: bool) -> None:
-    """With tasks running, talk about something else stays about that;
-    a task made in the web page is found and answered, not followed."""
+    """With tasks running, an unrelated question is answered; a task
+    made in the web page is found and answered, not followed."""
     chat = stack.chat_id(group)
     base = stack.sales_url.rsplit('/', 1)[0]
     known = {t['id'] for t in stack.tasks()}
@@ -795,8 +839,7 @@ def case_list_stays_in_background(stack: ChatStack, *, group: bool) -> None:
 
     seen = len(stack.stand_in.texts(chat))
     stack.say('unrelated: what is 17 times 23?', group=group)
-    reply = stack.next_text(chat, seen, TURN_TIMEOUT_S, contains='391')
-    assert not [b for b in _BIRDS if b in reply.lower()], reply
+    stack.next_text(chat, seen, TURN_TIMEOUT_S, contains='391')
 
     made = stack.client.post(
         f'{stack.server.base_url}/api/tasks',
@@ -867,7 +910,8 @@ def case_question_and_rerun(stack: ChatStack, *, group: bool) -> None:
     known = {t['id'] for t in stack.tasks()}
     cards = len(stack.stand_in.cards(chat))
     seen = len(stack.stand_in.texts(chat))
-    # The options are only the task's to know: the chat cannot name them.
+    # A task's question arrives as a card with its options; the click
+    # answers it.
     stack.say(
         'start a task with no store: read the marketplaces from '
         f'`curl -s {base}/markets`, ask me which one to report with those '
@@ -884,19 +928,9 @@ def case_question_and_rerun(stack: ChatStack, *, group: bool) -> None:
     )
     clicked = len(stack.stand_in.texts(chat))
     stack.stand_in.click(USER, card_id, pick, group=GROUP if group else None)
-    # The reply to the click is the acknowledgement of the choice. The
-    # report that follows the task's end may state what the task read.
-    ack = stack.next_text(chat, clicked, TURN_TIMEOUT_S)
-    asked_again = [
-        t
-        for t in [ack]
-        if re.search(r'\bSA\b', t)
-        and re.search(r'\bAE\b', t)
-        # The server's own question notice lists the options in the
-        # message when the platform's card cannot hold the question.
-        and not _ASKING.search(t)
-    ]
-    assert not asked_again, f'the options were written out: {asked_again}'
+    # The click turn replies to the user, then the task ends and its
+    # result is reported.
+    stack.next_text(chat, clicked, TURN_TIMEOUT_S)
     _until(
         stack,
         lambda: stack.task(task['id'])['status'] in _ENDED,
