@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api_tokens import (
+    CHAT_BOT_KIND,
     TOKEN_PREFIX,
     find_token,
     is_expired,
@@ -19,7 +20,7 @@ from app.config import DEFAULT_USER_ID, JWT_SECRET
 from app.database import get_db
 from app.models.app_settings import AppSettings
 from app.models.user import User
-from app.telemetry_via import clear_via, set_via, via_for_request
+from app.telemetry_via import CHAT_BOT, clear_via, set_via, via_for_request
 from app.workspace.actor import (
     actor_for,
     clear_request_actor,
@@ -113,7 +114,9 @@ def _bearer_token(request: Request) -> str:
     return ''
 
 
-async def _authenticate_api_token(db: AsyncSession, plaintext: str) -> User:
+async def _authenticate_api_token(
+    db: AsyncSession, plaintext: str
+) -> tuple[User, str | None]:
     """Authenticate a ``vst_`` personal API token.
 
     Every failure here is a 401 — including when auth is disabled. The
@@ -133,7 +136,7 @@ async def _authenticate_api_token(db: AsyncSession, plaintext: str) -> User:
     if user is None or not user.is_active:
         raise HTTPException(status_code=401, detail='Invalid API token')
     await touch_last_used(db, row)
-    return user
+    return user, row.kind
 
 
 @caller_dependency()
@@ -181,10 +184,14 @@ async def get_current_user(
         None,
     )
     if api_token is not None:
-        user = await _authenticate_api_token(db, api_token)
+        user, kind = await _authenticate_api_token(db, api_token)
         request.state.auth_via = 'api_token'
         set_request_actor(actor_for(user, 'api_token'))
-        set_via(via_for_request(request.url.path, 'api_token'))
+        set_via(
+            CHAT_BOT
+            if kind == CHAT_BOT_KIND
+            else via_for_request(request.url.path, 'api_token')
+        )
         return user
 
     # Cookie first, Authorization header as the fallback (used by

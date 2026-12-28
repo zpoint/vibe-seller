@@ -62,6 +62,7 @@ Route guards each derivation cites (verified 2026-11-04):
 
 from pathlib import Path
 
+from app.agent_mcp.capabilities import EXTERNAL, Capabilities
 from app.models.schedule import Schedule
 from app.models.task import Task
 from app.plan_states import (
@@ -115,8 +116,9 @@ _TERMINAL = {TaskStatus.COMPLETED, TaskStatus.FAILED}
 # member without an entry here fails the exhaustive unit test.
 TASK_STATUS_MEANINGS: dict[TaskStatus, str] = {
     TaskStatus.PENDING: (
-        'Created, not started yet; it launches on its own. stop_task '
-        'cancels it before it starts.'
+        'Created; it starts at once on its own (only a task that had to '
+        'wait for a free run slot is "queued"). stop_task cancels it '
+        'before it starts.'
     ),
     TaskStatus.QUEUED: (
         "Waiting for a free run slot (the store's browser session is "
@@ -509,7 +511,7 @@ def plan_guidance(
     }
 
 
-def render_instructions() -> str:
+def render_instructions(caps: Capabilities = EXTERNAL) -> str:
     """The ``initialize.instructions`` lifecycle block (< ~400 tokens).
 
     The full status vocabulary is named, so a client that shows the
@@ -518,27 +520,50 @@ def render_instructions() -> str:
     repeated here: every tool result carries ``status_meaning`` and
     ``next_actions``, so this block keeps only the rules an agent
     cannot learn from a result (the ones pinned by
-    ``test_agent_mcp_lifecycle.py``).
+    ``test_agent_mcp_lifecycle.py``). A sentence that depends on what
+    the client can do (wait in a loop, open an image proposal, decide
+    a schedule plan, ask what waits for a human) is composed from
+    *caps*; every other rule is shared.
     """
+    wait_part = (
+        'Follow live tasks with wait_task (not get_task polling); '
+        'every result carries status_meaning and next_actions — '
+        'trust them. '
+        if caps.waits
+        else 'Every result carries status_meaning and next_actions — '
+        'trust them. '
+    )
+    image_part = (
+        'An image proposal parks the agent: needs_operator '
+        'pending.kind=image_confirm → image_request. '
+        if caps.images
+        else ''
+    )
+    plan_part = (
+        'review_plan=true adds planning → pending_approval (waits '
+        'for a human, never expires; show proposed_plan, then '
+        'review_schedule_plan) → ready (fires); failed/stale: '
+        're-plan.'
+        if caps.schedule_admin
+        else 'review_plan=true adds planning → pending_approval (a '
+        'human approves it on the schedule page; it never expires) '
+        '→ ready (fires); failed/stale: re-plan.'
+    )
+    attention_part = (
+        ' get_attention lists what waits for a human.' if caps.attention else ''
+    )
     return (
         'Task lifecycle: pending → queued → designing → planned → '
-        'running → waiting → completed/failed. Follow live tasks with '
-        'wait_task (not get_task polling); every result carries '
-        'status_meaning and next_actions — trust them. Non-obvious '
-        'rules: answer_question is keyed by the full question text as '
-        'returned; a planned task holds an agent slot until approved, '
-        'rejected or stopped — never abandon one, and a message to it '
-        'is itself a rejection; a schedule-fired task auto-runs its '
-        'approved plan — never review or message it; retry_task '
-        'starts over (the workspace is wiped), send_message '
-        'continues. An image proposal parks the agent: '
-        'needs_operator pending.kind=image_confirm → image_request. '
-        'Schedules are auto by default (plan none: every fire runs '
-        'the prompt); review_plan=true adds planning → '
-        'pending_approval (waits for a human, never expires; show '
-        'proposed_plan, then review_schedule_plan) → ready (fires); '
-        'failed/stale: re-plan. get_attention lists what waits for a '
-        'human.'
+        'running → waiting → completed/failed. '
+        f'{wait_part}Non-obvious rules: answer_question is keyed by '
+        'the full question text as returned; a planned task holds an '
+        'agent slot until approved, rejected or stopped — never '
+        'abandon one, and a message to it is itself a rejection; a '
+        'schedule-fired task auto-runs its approved plan — never '
+        'review or message it; retry_task starts over (the workspace '
+        'is wiped), send_message continues. '
+        f'{image_part}Schedules are auto by default (plan none: every '
+        f'fire runs the prompt); {plan_part}{attention_part}'
     )
 
 

@@ -10,6 +10,7 @@ shard is deselected there and only looks covered.
 
 import ast
 from pathlib import Path
+import subprocess
 
 import pytest
 import yaml
@@ -19,6 +20,7 @@ pytestmark = pytest.mark.unit
 ROOT = Path(__file__).resolve().parents[2]
 E2E = ROOT / 'tests' / 'e2e'
 CI = ROOT / '.github' / 'workflows' / 'ci.yml'
+CHATBOT = ROOT / '.github' / 'workflows' / 'chatbot-e2e.yml'
 
 
 def _ci() -> dict:
@@ -129,3 +131,68 @@ def test_each_job_selects_its_tier():
     )
     assert '-m "not real_model"' in mock, mock
     assert '-m real_model' in real, real
+
+
+def _step(job: dict, name: str) -> str:
+    return next(s['run'] for s in job['steps'] if s.get('name') == name)
+
+
+def _chat_files() -> set[str]:
+    """What scripts/chat_e2e_files.sh names, as both workflows ask it."""
+    listed = subprocess.run(
+        ['bash', str(ROOT / 'scripts' / 'chat_e2e_files.sh')],
+        capture_output=True,
+        text=True,
+        check=True,
+        encoding='utf-8',
+    ).stdout.split()
+    return {Path(line).name for line in listed}
+
+
+def _runs_in() -> dict[str, set[str]]:
+    """workflow job -> the real_model files it runs."""
+    real = {
+        path.name for path in E2E.glob('test_*.py') if any(_tiers(path)[:2])
+    }
+    ci = _step(_ci()['jobs']['e2e-test'], 'Run E2E tests')
+    jobs = yaml.safe_load(CHATBOT.read_text(encoding='utf-8'))['jobs']
+    legs = _step(jobs['platforms'], 'List')
+    run = _step(jobs['chatbot-e2e'], 'Run the chat bot E2E')
+    left_out, taken = set(), set()
+    listed, _, pytest_line = ci.partition('uv run pytest')
+    if 'scripts/chat_e2e_files.sh' in listed and '$CHAT_IGNORES' in pytest_line:
+        left_out = _chat_files()
+    if (
+        'scripts/chat_e2e_files.sh' in legs
+        and 'tests/e2e/test_chat_${PLATFORM}.py' in run
+        and '-m real_model' in run
+    ):
+        taken = {n for n in _chat_files() if n.startswith('test_chat_')}
+    return {'ci': real - left_out, 'chatbot': real & taken}
+
+
+def test_every_real_model_file_runs_in_exactly_one_workflow():
+    runs = _runs_in()
+    real = {
+        path.name for path in E2E.glob('test_*.py') if any(_tiers(path)[:2])
+    }
+    assert runs['chatbot'], 'no chat file found'
+    both = runs['ci'] & runs['chatbot']
+    neither = real - runs['ci'] - runs['chatbot']
+    assert not both and not neither, f'{both=} {neither=}'
+
+
+def test_chatbot_workflow_is_approval_gated_and_gates_releases():
+    jobs = yaml.safe_load(CHATBOT.read_text(encoding='utf-8'))['jobs']
+    assert jobs['e2e-approval']['environment'] == 'e2e'
+    assert 'e2e-approval' in jobs['chatbot-e2e']['needs']
+    workflows = CI.parent
+    release = yaml.safe_load(
+        (workflows / 'release.yml').read_text(encoding='utf-8')
+    )['jobs']
+    nightly = yaml.safe_load(
+        (workflows / 'nightly.yml').read_text(encoding='utf-8')
+    )['jobs']
+    assert 'chatbot-e2e-test' in release['publish-testpypi']['needs']
+    for job in ('build', 'build-windows-installer'):
+        assert 'chatbot-test' in nightly[job]['needs'], job

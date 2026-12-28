@@ -1,0 +1,8 @@
+"""The platforms a chat bot can be connected on."""
+
+from app.chat_channels.base import ChatAdapter
+from app.chat_channels.wecom import WeComAdapter
+
+ADAPTERS: dict[str, type[ChatAdapter]] = {
+    WeComAdapter.platform: WeComAdapter,
+}

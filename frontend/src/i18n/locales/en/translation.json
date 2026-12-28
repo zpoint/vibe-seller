@@ -139,10 +139,10 @@
     "noticeAdApply": "Applying the approved ad changes:",
     "noticeAdApplyUnconfirmed": "Applying ad changes you have NOT confirmed:",
     "noticeAdApplyNone": "(none)",
-    "error_auth_failed": "API authentication failed. Check your API key in Settings.",
-    "error_connection_failed": "Can't reach the AI service. Check the service address in Settings → AI, or check your network and click Retry.",
+    "error_auth_failed": "API authentication failed. Check or replace your API key in Settings → AI.",
+    "error_connection_failed": "Can't reach the AI service. Check the service address in Settings → AI, or check your network and try again.",
     "error_claude_not_logged_in": "Claude is not logged in on this computer, so the task cannot run. The simplest fix: add an AI provider in Settings → AI (DeepSeek is a good choice) — no Claude account needed.",
-    "error_billing_error": "Your AI service account is out of credit or has a billing problem. Check it on the provider's site.",
+    "error_billing_error": "Your AI service account is out of credit or has a billing problem. Top up or check billing on the provider's site.",
     "error_overloaded": "API is overloaded. Please try again later.",
     "error_server_error": "API server error. Please try again later.",
     "error_invalid_request": "The AI service rejected the request. Check the model and API key in Settings → AI.",
@@ -429,6 +429,7 @@
     "proxyHint": "Route browser traffic through a proxy",
     "tab_stores": "Stores",
     "tab_integrations": "Integrations",
+    "tab_remoteControl": "Remote Control",
     "visionConfig": "AI Images",
     "visionHint": "Add a kie.ai API key and the AI can make product main images and infographics for you.",
     "visionKeySet": "Key set",
@@ -1585,5 +1586,35 @@
   },
   "connection": {
     "unreachable": "Can't reach the Vibe Seller service. Check your network and make sure Vibe Seller is running"
+  },
+  "chatChannels": {
+    "title": "Chat with Vibe Seller",
+    "description": "Connect a bot, then ask for things in your chat app: it creates tasks, reports progress and sends back results and files.",
+    "platform": {
+      "wecom": "WeCom"
+    },
+    "state": {
+      "connected": "Connected",
+      "connecting": "Connecting",
+      "retrying": "Reconnecting",
+      "stopped": "Stopped"
+    },
+    "error": {
+      "bad_credentials": "The platform rejected the credentials. Check them and save again.",
+      "connection_limit": "This app already has as many connections open as the platform allows. Stop the other programs using it, then reconnect.",
+      "bot_not_enabled": "The bot is not enabled for this app. Turn on the bot capability on the platform, publish the app version, then reconnect.",
+      "replaced": "Another program connected with this bot, so this one was disconnected. A bot holds one connection: stop the other, then reconnect."
+    },
+    "link": "Link my account",
+    "codeHint": "Send this code to the bot in a private chat (valid for 10 minutes):",
+    "linked": "{{user}} — chat account {{account}}",
+    "unlink": "Unlink",
+    "connect": "Connect",
+    "change": "Change",
+    "save": "Save and connect",
+    "remove": "Remove",
+    "removeConfirm": "Remove the {{name}} bot and unlink everyone?",
+    "reconnect": "Reconnect",
+    "adminOnly": "An administrator connects the bot."
   }
 }

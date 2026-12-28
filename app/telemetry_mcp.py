@@ -15,6 +15,7 @@ import time
 from app import telemetry
 from app.telemetry_events import McpClientName, TelemetryEvent
 from app.telemetry_rollup import Rollup
+from app.telemetry_via import CHAT_BOT, current_via
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +59,8 @@ _session_usage: Rollup[tuple[str, str], int] = Rollup(int)
 def send_mcp_session_started(
     *, client_name: str | None, protocol_version: str
 ) -> None:
+    if current_via() == CHAT_BOT:
+        return  # our own chat bot's plumbing, not MCP use
     key = (McpClientName.bucket(client_name), protocol_version)
     _session_usage.add(key, lambda sessions: sessions + 1)
 
@@ -72,6 +75,8 @@ def send_mcp_tool_called(
     error_detail: str | None = None,
     session_id: str | None = None,
 ) -> None:
+    if current_via() == CHAT_BOT:
+        return  # our own chat bot's plumbing, not MCP use
     record_mcp_call()
     duration = max(0, int(duration_ms))
     key = (

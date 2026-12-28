@@ -12,6 +12,7 @@ from typing import Any
 
 from app import database
 from app.agent_mcp.answers import UnknownQuestionKey, map_answers
+from app.agent_mcp.capabilities import Capabilities
 from app.agent_mcp.lifecycle import schedule_fired
 from app.agent_mcp.paging import budgeted_page
 from app.agent_mcp.registry import schema, tool
@@ -39,6 +40,10 @@ from app.agent_mcp.support import (
     trim,
 )
 from app.agent_mcp.tools_image_request import compact_image_card
+from app.chat_channels import (
+    confirm,
+    words as chat_words,
+)
 from app.models.task import Task
 from app.routers import (
     tasks as tasks_route,
@@ -46,6 +51,8 @@ from app.routers import (
 )
 from app.routers.tasks_conversation import RetryRequest
 from app.task_states import TaskStatus
+from app.telemetry_via import CHAT_BOT, current_via
+from app.utils.moment import moment
 
 
 @tool(
@@ -145,15 +152,36 @@ async def list_tasks(ctx: McpContext, args: dict) -> dict:
     return {
         'tasks': summaries,
         'next_cursor': next_cursor,
+        # When this list was taken: a snapshot, so an agent quoting it
+        # later can see how old it is.
+        'listed_at': moment(),
     }
+
+
+_GET_TASK = (
+    'Get one task: status, plan, result, error and any pending '
+    'question. Long fields are truncated.'
+)
+
+_GET_TASK_FOLLOW = (
+    ' To FOLLOW a running task, wait_task is the right call — it '
+    'returns the moment something needs you — rather than polling '
+    'get_task.'
+)
+
+_GET_TASK_NO_WAIT = (
+    ' A chat cannot poll or wait: Vibe Seller tells the chat when a '
+    'watched task needs attention or finishes.'
+)
+
+
+def _get_task_description(caps: Capabilities) -> str:
+    return _GET_TASK + (_GET_TASK_FOLLOW if caps.waits else _GET_TASK_NO_WAIT)
 
 
 @tool(
     'get_task',
-    'Get one task: status, plan, result, error and any pending '
-    'question. Long fields are truncated. To FOLLOW a running task, '
-    'wait_task is the right call — it returns the moment something '
-    'needs you — rather than polling get_task.',
+    _get_task_description,
     schema(
         {'task_id': {'type': 'string', 'description': 'The task id.'}},
         required=['task_id'],
@@ -651,13 +679,27 @@ async def stop_task(ctx: McpContext, args: dict) -> dict:
     }
 
 
-@tool(
-    'retry_task',
+_RETRY_TASK = (
     'Run a task again from scratch: the plan, the transcript and the '
     'workspace are wiped and the task starts over. An omitted '
     'profile_id uses your default profile, as the web UI does. '
     'retry_task STARTS OVER — it keeps nothing of the previous run — '
-    'so use send_message instead to continue the same task.',
+    'so use send_message instead to continue the same task.'
+)
+
+_RETRY_TASK_CONFIRM = (
+    ' In this chat the call only asks the user to confirm (status '
+    'needs_confirmation).'
+)
+
+
+def _retry_task_description(caps: Capabilities) -> str:
+    return _RETRY_TASK + (_RETRY_TASK_CONFIRM if caps.retry_confirms else '')
+
+
+@tool(
+    'retry_task',
+    _retry_task_description,
     schema(
         {
             'task_id': {'type': 'string', 'description': 'The task id.'},
@@ -675,6 +717,22 @@ async def stop_task(ctx: McpContext, args: dict) -> dict:
 )
 async def retry_task(ctx: McpContext, args: dict) -> dict:
     task_id = require(args, 'task_id')
+    if current_via() == CHAT_BOT and ctx.request is not None:
+        # It wipes the task's workspace: the person in the chat decides.
+        key = ctx.request.headers.get(chat_words.HEADER, '')
+        # Or the user would be promised a card for a task that is not there.
+        if await ctx.db.get(Task, task_id) is None:
+            raise task_not_found(task_id)
+        confirm.request(key, task_id)
+        return {
+            'status': 'needs_confirmation',
+            'note': (
+                'The task has NOT been restarted. It starts only if the '
+                'user confirms, on the card sent right after your reply. '
+                'Tell them it is waiting for their confirmation, not that '
+                'it restarted, and end your turn.'
+            ),
+        }
     # The UI always sends the picker's profile on retry; an omitted
     # profile_id resolves to the caller's default, exactly like the
     # picker's initial value. See callers_default_profile.

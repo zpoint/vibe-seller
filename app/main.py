@@ -26,6 +26,7 @@ from app.ai.skill_gate_loader import preload_skill_gates
 from app.api_token_scope import ApiTokenScopeMiddleware
 from app.browser import chromium_engine
 from app.browser.manager import browser_manager
+from app.chat_channels.manager import chat_manager
 from app.cli_integrations import gws_legacy, manager as cli_manager
 from app.cli_integrations.login import login_manager as cli_login_manager
 from app.config import (
@@ -57,6 +58,7 @@ from app.routers.auth import router as auth_router
 from app.routers.browser import router as browser_router
 from app.routers.browser_vendors import router as browser_vendors_router
 from app.routers.chat_bots import router as chat_bots_router
+from app.routers.chat_channels import router as chat_channels_router
 from app.routers.cli_integrations import router as cli_integrations_router
 from app.routers.custom_mcp import router as custom_mcp_router
 from app.routers.dida365_oauth import (
@@ -411,7 +413,10 @@ async def lifespan(app: FastAPI):
     idle_apply_task = asyncio.create_task(
         auto_update.idle_watch(task_queue_scheduler, agent_manager)
     )
+    await chat_manager.start()
     yield
+    # Before anything its agent sessions use goes away.
+    await chat_manager.stop()
     # Cancel background tasks
     for t in [
         mcp_usage_flush_task,
@@ -534,6 +539,7 @@ app.include_router(profiles_router)
 app.include_router(dida365_oauth_router)
 app.include_router(ws_assistant_router)
 app.include_router(chat_bots_router)
+app.include_router(chat_channels_router)
 app.include_router(cli_integrations_router)
 app.include_router(custom_mcp_router)
 app.include_router(system_router)

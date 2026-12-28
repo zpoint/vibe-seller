@@ -12,9 +12,11 @@ import enum
 import inspect
 
 import fastapi.params
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import Request
 
+from app.agent_mcp.capabilities import current_capabilities
 from app.agent_mcp.lifecycle import schedule_fired, task_guidance
 from app.auth import CALLER_DEPENDENCIES, CallerCheck
 from app.models.store import Store
@@ -283,6 +285,25 @@ async def store_slug_for(ctx: McpContext, store_id: str) -> str:
     return store.slug
 
 
+async def store_id_for(ctx: McpContext, value: str | None) -> str | None:
+    """The store *value* names: an id, or a store's exact name or slug.
+
+    A caller names stores; copying an opaque id from a list is where
+    another store's gets picked. Anything else is passed on unchanged,
+    for the route to refuse.
+    """
+    if not value or await ctx.db.get(Store, value):
+        return value or None
+    named = (
+        await ctx.db.scalars(
+            select(Store.id).where(
+                or_(Store.name == value, Store.slug == value)
+            )
+        )
+    ).all()
+    return named[0] if len(named) == 1 else value
+
+
 def callers_default_profile(ctx: McpContext) -> str:
     """The profile the web UI would run under — the caller's default.
 
@@ -516,13 +537,15 @@ async def guidance_for(ctx: McpContext, task) -> dict:
     has_files = False
     if task.status == TaskStatus.COMPLETED:
         has_files = await asyncio.to_thread(task_has_files, task.id)
-    return task_guidance(
+    found = task_guidance(
         task,
         has_pending_question=pending is not None,
         has_active_descendant=await subtree_has_active(ctx, task),
         has_pending_image=pending_image is not None,
         has_files=has_files,
     )
+    found['next_actions'] = current_capabilities().usable(found['next_actions'])
+    return found
 
 
 def task_summary(task: TaskResponse) -> dict:

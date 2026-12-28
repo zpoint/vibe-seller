@@ -20,6 +20,7 @@ from urllib.parse import quote
 from fastapi import HTTPException
 
 from app import signed_downloads
+from app.agent_mcp.capabilities import Capabilities, current_capabilities
 from app.agent_mcp.files import (
     DEFAULT_PAGE_CHARS,
     MAX_PAGE_CHARS,
@@ -178,29 +179,102 @@ def _workspace_exists(task_id: str) -> bool:
     return (tasks_files_route._TASKS_DIR / task_id).is_dir()
 
 
-@tool(
-    'task_files',
-    'The files a task produced — the OUTCOME of a download or export '
-    'job: after wait_task reports the run finished, list them here, '
-    'and report figures only from what you read. Every signed URL '
-    'comes with save_to_disk, the ready-to-run shell command that '
-    'fetches it — running save_to_disk is how the FILE reaches the '
-    "user's machine; the url itself is what save_to_disk fetches, "
-    'not something to hand the user as "downloaded". action=list '
-    'names the files (each with its url and save_to_disk); '
-    "action=read returns one file's CONTENT for "
-    'analysing or quoting (text paged inline; an image is SHOWN as '
-    'an image content block — a large one as a downscaled preview, '
-    'with the original as base64 when it fits; other binaries as a '
-    'signed download URL plus base64 when small) — reading is NOT '
-    'downloading, and a link alone is not a download either; '
+_TASK_FILES = (
+    'The files a task produced — the OUTCOME of a download or export job: '
+)
+
+_TASK_FILES_WAIT = (
+    'after wait_task reports the run finished, list them here, and '
+    'report figures only from what you read.'
+)
+
+_TASK_FILES_WATCHED = (
+    "a finished task's result files are sent into this chat by the "
+    'server and named in its notice; use this tool to name what a '
+    'task produced, and report figures only from what you read.'
+)
+
+_TASK_FILES_SHELL_URLS = (
+    ' Every signed URL comes with save_to_disk, the ready-to-run '
+    'shell command that fetches it — running save_to_disk is how the '
+    "FILE reaches the user's machine; the url itself is what "
+    'save_to_disk fetches, not something to hand the user as '
+    '"downloaded".'
+)
+
+_TASK_FILES_NO_SHELL_URLS = (
+    ' Result files are already sent into this chat by the server.'
+)
+
+_TASK_FILES_READ = (
+    "action=read returns one file's CONTENT for analysing or quoting "
+    '(text paged inline; an image is SHOWN as an image content '
+    'block — a large one as a downscaled preview, with the original '
+    'as base64 when it fits; other binaries as a signed download URL '
+    'plus base64 when small) — reading is NOT downloading, and a '
+    'link alone is not a download either; '
+)
+
+_TASK_FILES_ZIP_SHELL = (
     'action=zip_url returns a signed URL (with its own save_to_disk) '
     'that downloads everything as one ZIP — the channel for handing '
-    'over several files. The signed '
-    'URLs work with a plain GET — no token needed — and expire '
-    '(~15 min); call task_files again for a fresh one. Download a '
-    'document (PDF, docx, xlsx) and read it with your own tools; the '
-    'server does not parse them. Omit action to list.',
+    'over several files.'
+)
+
+_TASK_FILES_URLS = (
+    ' The signed URLs work with a plain GET — no token needed — and '
+    'expire (~15 min); call task_files again for a fresh one.'
+)
+
+_TASK_FILES_DOCUMENTS = (
+    ' Download a document (PDF, docx, xlsx) and read it with your '
+    'own tools; the server does not parse them.'
+)
+
+_TASK_FILES_NO_DOCUMENTS = (
+    ' A chat cannot read PDF/docx/xlsx binaries: the server does not '
+    'parse them.'
+)
+
+_TASK_FILES_UNITS = (
+    ' Give money with the currency the task wrote (sellers run stores in '
+    'several countries, so a bare $ is ambiguous). Convert only when the '
+    'user asks, and say the rate.'
+)
+
+#: The note action=read returns with a file's content: the currency rule
+#: lives here, where an amount is read, not in the tool listing a chat's
+#: brief copies from.
+_TASK_FILES_READ_NOTE = (
+    'You have READ this file — the user still does not have it. To '
+    'deliver it, run save_to_disk and report the local path; a link '
+    'alone is not a download, so never say the file is downloaded '
+    "unless it exists on the user's machine."
+    f'{_TASK_FILES_UNITS}'
+)
+
+
+def _task_files_description(caps: Capabilities) -> str:
+    start = _TASK_FILES_WAIT if caps.waits else _TASK_FILES_WATCHED
+    urls = _TASK_FILES_SHELL_URLS if caps.shell else _TASK_FILES_NO_SHELL_URLS
+    listed = 'action=list names the files' + (
+        ' (each with its url and save_to_disk)' if caps.shell else ''
+    )
+    zip_part = _TASK_FILES_ZIP_SHELL if caps.shell else ''
+    documents = (
+        _TASK_FILES_DOCUMENTS if caps.shell else _TASK_FILES_NO_DOCUMENTS
+    )
+    return (
+        f'{_TASK_FILES}{start}{urls} {listed}; '
+        f'{_TASK_FILES_READ}{zip_part}'
+        f'{_TASK_FILES_URLS if caps.shell else ""}'
+        f'{documents} Omit action to list.'
+    )
+
+
+@tool(
+    'task_files',
+    _task_files_description,
     schema(
         {
             'task_id': {'type': 'string', 'description': 'The task id.'},
@@ -241,6 +315,26 @@ def _workspace_exists(task_id: str) -> bool:
     annotations={'readOnlyHint': True},
 )
 async def task_files(ctx: McpContext, args: dict) -> dict:
+    found = await _task_files(ctx, args)
+    if current_capabilities().shell:
+        return found
+    for entry in [found, *found.get('files', [])]:
+        for key in _FOR_A_SHELL:
+            entry.pop(key, None)
+    return found
+
+
+#: Result fields that only tell a client with a shell how to download.
+_FOR_A_SHELL = (
+    'save_to_disk',
+    'save_to_disk_windows',
+    'deliver',
+    'download_note',
+    'note',
+)
+
+
+async def _task_files(ctx: McpContext, args: dict) -> dict:
     task_id = require(args, 'task_id')
     # A bare "what did it produce?" call means list — the same
     # default read_knowledge gives a bare path-less call.
@@ -371,12 +465,7 @@ async def task_files(ctx: McpContext, args: dict) -> dict:
             result['url_expires_at'] = signed_downloads.expires_at_iso(
                 expires_at
             )
-            result['note'] = (
-                'You have READ this file — the user still does not have '
-                'it. To deliver it, run save_to_disk and report the local '
-                'path; a link alone is not a download, so never say the '
-                "file is downloaded unless it exists on the user's machine."
-            )
+            result['note'] = _TASK_FILES_READ_NOTE
         return result
 
     if action == 'zip_url':

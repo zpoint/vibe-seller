@@ -268,6 +268,9 @@ RESTORE_RULES: tuple[RestoreRule, ...] = (
     # Chat bots — the webhook URL embeds the key; the secret signs.
     _rule({'POST'}, '/api/chat-bots', _nothing),
     _rule({'PUT'}, '/api/chat-bots/{bot_id}', _stored_chat_bot),
+    # Chat platform credentials. The GET never returns a value, so a
+    # mask is never an echo: refuse it rather than store it.
+    _rule({'PUT'}, '/api/chat-channels/{platform}', _nothing),
     # Vision — the kie.ai key.
     _rule({'PUT'}, '/api/vision/config', _stored_vision_key),
     # Email accounts — IMAP/SMTP password. The /test route probes

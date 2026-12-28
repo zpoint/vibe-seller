@@ -48,3 +48,7 @@ class ApiToken(Base):
     # Set when the owner revokes it. The row is kept (not deleted) so a
     # revoked token can never be resurrected by a stale client.
     revoked_at: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Null = a token a user made for an external agent. Set
+    # (``app.api_tokens.CHAT_BOT_KIND``) on the server's own tokens for
+    # a chat binding: not listed, not counted as MCP use.
+    kind: Mapped[str | None] = mapped_column(String, nullable=True)

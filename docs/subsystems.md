@@ -679,6 +679,141 @@ Store-rule thresholds (`acos_no_lower`, `cpc_floor_multiplier`,
 `noon_reconcile_floor`) are defaults, not laws: one `key: value` line in
 `stores/<slug>/notes.md` overrides one (`ad_rules.resolve_rules`).
 
+## Chat channels
+
+The two-way chat bots (Settings → Remote Control; user guide
+[chat-channels.md](chat-channels.md)). A person writes to a bot in a
+private or group chat; the server runs a Claude Code dispatcher session
+for that chat over `/api/mcp`, which creates and steers tasks as the
+bound user, and reports the tasks' progress and results back into the
+chat. Routes: [api.md § chat_channels.py](api.md#chat_channelspy--remote-control-chat-bots-you-talk-to).
+
+### Adapter contract (`chat_channels/base.py`)
+
+Each platform implements `ChatAdapter` (`wecom.py` here;
+`registry.ADAPTERS` maps the platform key to the class; `fields` lists
+the `CredentialField`s the admin pastes). The server calls only:
+`run(on_ready, on_message)` — hold one connection until it drops
+(return to reconnect with backoff; raise `ChannelRefused` when retrying
+cannot help); `reply(message, text, final=…)` — answer a message in
+place (a non-final call shows progress); `send(chat_id, is_group,
+text)`; `download(attachment)` / `download_named`; `send_file(...)`;
+and the optional `send_question(chat_id, is_group, card)` (native
+buttons; `False` → the server sends a numbered text list instead) and
+`settle_question(message, card, note)` (mark the clicked card before
+any agent turn). Inbound messages arrive as `Inbound` (text, files, or
+a button `picked`); files stay `Attachment` refs until downloaded.
+
+### Connections, watches and reports (`manager.py`, `watch.py`, `cards.py`, `ledger.py`)
+
+`ChatManager` owns one connection per configured platform: connect at
+boot and on `PUT`, reconnect with backoff on a dropped connection
+(`MAX_BACKOFF = 60` s), stop on `DELETE` or a changed bot, and expose
+`state` / `error` for the settings page. Every inbound message is
+deduplicated by `message_id`, checked against a bind code
+(`bindings.py`: one-time codes, `CODE_TTL_SECONDS = 600`), and dropped
+silently when the binding's user is deactivated.
+
+A message from a bound account runs one agent turn (`agent.py`,
+`ChatAgentSession`): a Claude Code session with the chat's system
+prompt, no shell or file tools, and an MCP config pointing at the
+server's `/api/mcp` with the binding's `chat_bot`-kind token and the
+`x-vibe-chat` header naming the conversation. A turn that creates a
+task, or steers one (`send_message`, `answer_question`,
+`review_plan`), subscribes the chat to it (`watch.watch_task` → a
+`ChatWatch` row).
+
+`watch.family` reads a watched task and its sub-tasks: a member that
+needs the user (a pending question, a `planned` task) is reported at
+once — as a button `Card` when it is a single-choice question or a
+plan (`cards.card_for`), else as text; otherwise the end is reported
+when no member is active any more. `cards.py` renders the report;
+`delivery.Undelivered` decides which result files this chat has not
+been sent yet (`delivery.send_results`); every post goes through
+`delivery.py`. A report that fails to send is retried
+(`REPORT_ATTEMPTS = 6`, the wait doubling from
+`REPORT_RETRY_SECONDS = 30` s); the files already dealt with are noted
+on the watch (`files_sent`, `inflight.draft_of` / `note_files`), so a
+report cut off half way goes on from there. A report's words are
+composed by one short agent turn (`wording.py`, at most
+`_NOTICE_MAX_TURNS = 6` turns); when that fails the server sends
+`watch.plain_result` — the task's own result text. The server's
+messages to the user follow the language the person writes in
+(`language.py`, `chat_languages`).
+
+The chat's task list is the server's (`ledger.py`): every user turn
+gets the chat's watched tasks rendered fresh — open ones first (up to
+`OPEN_LIMIT = 20`), then ended ones (up to `ENDED_LIMIT = 5`); a
+private chat sees the person's tasks with the bot, a group the tasks
+asked in that group. Entries whose state the session was already told
+are marked as already known to the user (nothing changed since the
+last reply → a "known, unchanged" list), so a restarted or compacted
+session knows what the old one did. A notice turn gets the same list
+as reference only. `prune` drops a watch that ended and was reported
+more than 7 days ago.
+
+### Progress timers (`progress.py`)
+
+One timer per chat covers every task it watches, sub-tasks included.
+Updates come every `PROGRESS_SECONDS = 120` s for the first
+`EARLY_UPDATES = 3`, then every `LATER_SECONDS = 300` s; a new watched
+task brings the close ones back. While the user is talking to the bot
+no update is pushed; one current update follows once the chat has been
+quiet for the interval. A wording turn words one update for all
+running tasks; when nothing moved since the last update (`snapshot`), a
+fixed line goes out and no model is called. `VIBE_CHAT_PROGRESS_S` /
+`VIBE_CHAT_PROGRESS_LATER_S` override the intervals on a
+`VIBE_DEMO_MODE` server (tests).
+
+### Session resume and compaction (`resume.py`, `conversation.py`)
+
+A chat's agent process is stopped when idle; its CLI `session_id` is
+stored per `(binding_id, chat_id)` in `chat_sessions` with `launch_key`
+— the profile and model it was started under — so the next message
+resumes the conversation (`claude --resume`), also after a server
+restart, but only under the same profile/model (another one starts
+fresh). `Conversation` holds the pending files (up to
+`PENDING_FILES = 10`) and the history handed to a new session
+(`_HISTORY_MESSAGES = 12`, 2000 chars each). Lines the server sent into
+the chat that no agent turn was told yet are kept in
+`ChatSession.unsent` (the last `_NOTES = 10`) and handed to the next
+user turn (`_hand_over`); a notice wording turn only reads them.
+
+A chat left alone for `COMPACT_AFTER = 1` h whose latest main-agent
+call's context is above `COMPACT_MIN_CONTEXT = 400 000` tokens is
+compacted once (`/compact` on the stored session, never during a turn;
+`Compactor` checks every `CHECK_SECONDS = 60` s). Smaller context
+windows rely on the CLI's own auto-compact.
+
+### Restart cut-off (`inflight.py`)
+
+What a restart must not lose or repeat: a message being answered is
+noted in `ChatSession.pending` and struck off once the answer is in the
+chat. A row still naming an earlier run when the server comes up again
+was cut off mid-turn, so the chat is told to send it again
+(`texts.CUT_OFF`) — never replayed, because a half-done turn may
+already have created a task. Message ids are deduplicated per run
+(`Messages`, the last 1000 per chat). A report cut off half way resumes
+from the watch's delivered-files record.
+
+### Chat slots vs task concurrency (`slots.py`)
+
+Chat agents have their own concurrency, separate from task
+concurrency: a chat turn takes no task slot, and a running task takes
+none of these. `MAX_CHATS = 10` turns run at once (a fixed cap, not a
+setting); a chat already busy queues behind itself. When a new chat
+needs an agent session and `MAX_CHATS` sessions are already open, the
+longest-idle unused ones are stopped to make room (`make_room`), and a
+session idle for `IDLE_SECONDS = 900` s is stopped (`evict_idle`).
+Server pushes (reports, progress) are not counted.
+
+### Restart gate (`app/update_idle.py`)
+
+An idle auto-update restart waits for chat work too: `update_idle.evaluate`
+is not idle while `chat_manager.busy()` > 0 — a chat message being
+answered or a report being delivered — beside the live-agent,
+queued-task and schedule checks (see [Idle](#in-app-auto-update-two-paths-pip-applies-when-idle-installer-on-a-click)).
+
 ## Result Gates (`set_task_result`)
 
 When the agent calls `vibe_seller_set_task_result`, the server retains the
@@ -1026,7 +1161,9 @@ against the real venv (`pip_update.offline_apply_proven`); if it
 fails, the cycle stages the installer instead.
 
 **Idle** (`update_idle.evaluate`) means no live task agent, no task in
-PENDING / QUEUED / DESIGNING / PLANNED / RUNNING / WAITING, and no
+PENDING / QUEUED / DESIGNING / PLANNED / RUNNING / WAITING, no chat work
+in flight (`chat_manager.busy()` — a chat message being answered or a
+report being delivered; see [Chat channels](#chat-channels)), and no
 user schedule due in the next 10 minutes (the system catalog sync does
 not count). The tick pauses dispatch before it reads the live-agent
 count, so nothing can start between the check and the restart, and it

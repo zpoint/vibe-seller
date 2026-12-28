@@ -30,6 +30,7 @@ from app.cli_integrations import paths as cli_paths, registry as cli_registry
 from app.database import async_session
 from app.models.api_token import ApiToken
 from app.models.chat_bot import ChatBot
+from app.models.chat_channel import ChatBinding, ChatChannel
 from app.models.custom_mcp_server import CustomMcpServer
 from app.models.email_account import EmailAccount
 from app.models.schedule import Schedule
@@ -194,10 +195,20 @@ async def send_install_heartbeat() -> None:
                 await db.execute(
                     select(func.count(ApiToken.id))
                     .where(ApiToken.revoked_at.is_(None))
+                    # Chat bindings' own tokens are not MCP adoption.
+                    .where(ApiToken.kind.is_(None))
                     .where(
                         (ApiToken.expires_at.is_(None))
                         | (ApiToken.expires_at > now_iso)
                     )
+                )
+            ).scalar() or 0
+            chat_channel_platforms = sorted(
+                await db.scalars(select(ChatChannel.platform))
+            )
+            chat_bound_user_count = (
+                await db.execute(
+                    select(func.count(func.distinct(ChatBinding.user_id)))
                 )
             ).scalar() or 0
         sync_failed_jobs = await sync_scheduler.failed_jobs()
@@ -237,6 +248,8 @@ async def send_install_heartbeat() -> None:
         'vision_key_set': get_kie_api_key() is not None,
         'chat_bot_platforms': chat_bot_platforms,
         'api_token_count': api_token_count,
+        'chat_channel_platforms': chat_channel_platforms,
+        'chat_bound_user_count': chat_bound_user_count,
         'mcp_calls_last_24h': mcp_calls_last_24h(),
         'ai_custom_providers': custom_provider_entries(),
         'schedules_fired_7d': schedules_fired_7d,

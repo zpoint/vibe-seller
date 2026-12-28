@@ -15,10 +15,12 @@ import type { SettingsTab } from '../views/SettingsView'
 // to Integrations, where the API-key card now lives.
 const SLUG_TO_TAB: Record<string, SettingsTab> = {
   ai: 'aiAgent',
+  'remote-control': 'remoteControl',
   'api-tokens': 'integrations',
 }
 const TAB_TO_SLUG: Partial<Record<SettingsTab, string>> = {
   aiAgent: 'ai',
+  remoteControl: 'remote-control',
 }
 
 export function settingsTabToSlug(tab: SettingsTab): string {
@@ -33,6 +35,7 @@ export function slugToSettingsTab(slug: string): SettingsTab {
 export const SETTINGS_TABS: readonly SettingsTab[] = [
   'aiAgent',
   'integrations',
+  'remoteControl',
   'email',
   'general',
   'account',

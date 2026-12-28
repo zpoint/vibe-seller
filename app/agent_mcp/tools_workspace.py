@@ -6,6 +6,7 @@ limit; the contract they follow is documented there.
 
 import posixpath
 
+from app.agent_mcp.capabilities import Capabilities
 from app.agent_mcp.files import (
     DEFAULT_PAGE_CHARS,
     normalise_separators,
@@ -75,12 +76,25 @@ def _validated_path(raw: object) -> str:
     return normalized
 
 
-@tool(
-    'list_stores',
+_LIST_STORES = (
     'List the stores configured on this server — id, name, browser '
     'backend, platforms and countries — to pick the store a task acts '
-    "on: pass its id as store_id to create_task. For one store's full "
-    'settings (browser config, Ziniao binding) use manage_store.',
+    'on: pass its id as store_id to create_task.'
+)
+
+_LIST_STORES_ADMIN = (
+    " For one store's full settings (browser config, Ziniao binding) "
+    'use manage_store.'
+)
+
+
+def _list_stores_description(caps: Capabilities) -> str:
+    return _LIST_STORES + (_LIST_STORES_ADMIN if caps.self_directed else '')
+
+
+@tool(
+    'list_stores',
+    _list_stores_description,
     schema(),
     annotations={'readOnlyHint': True},
 )

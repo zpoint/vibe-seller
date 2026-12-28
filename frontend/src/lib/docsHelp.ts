@@ -23,6 +23,12 @@ export const DOCS_HELP = {
     en: 'https://docs.vibe-sellers.com/en/using-tasks/#two-scopes-where-you-create-a-task-decides-what-it-can-do',
   },
 
+  /** Chatting with Vibe Seller from an IM bot. */
+  chatChannels: {
+    zh: 'https://docs.vibe-sellers.com/chat-channels/',
+    en: 'https://docs.vibe-sellers.com/en/chat-channels/',
+  },
+
   // ── Ziniao (store setup, task errors) ──
   ziniaoNoPermission: {
     zh: 'https://docs.vibe-sellers.com/ziniao/#报错无权限通过-webdriver-登录',

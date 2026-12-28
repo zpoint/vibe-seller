@@ -93,6 +93,8 @@ class UsageMeter:
         #: Context windows the CLI itself reported, which beat the
         #: catalog's (see app.task_usage.meter_event for when).
         self.cli_windows: dict[str, int] = {}
+        #: Main-agent prompt + output size of its latest call, else None.
+        self.context_tokens: int | None = None
 
     def feed(self, event: dict) -> UsageDelta | None:
         etype = event.get('type')
@@ -172,6 +174,7 @@ class UsageMeter:
                 + call.counts['cache_write_tokens']
                 + call.counts['output_tokens']
             )
+            self.context_tokens = context
         return UsageDelta(
             **{n: call.counts[n] - before[n] for n, _ in _FIELDS},
             cost_usd=cost_delta,

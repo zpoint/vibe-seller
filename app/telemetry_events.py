@@ -71,6 +71,14 @@ class TelemetryEvent:
     CHAT_BOT_ADDED = 'chat_bot_added'
     CHAT_BOT_REMOVED = 'chat_bot_removed'
     CHAT_BOT_MESSAGE_SENT = 'chat_bot_message_sent'
+    # A bot the user chats with (app/chat_channels), distinct from the
+    # send-only webhook ``chat_bot_*`` events above.
+    CHAT_CHANNEL_CONNECTED = 'chat_channel_connected'
+    CHAT_CHANNEL_DISCONNECTED = 'chat_channel_disconnected'
+    CHAT_USER_BOUND = 'chat_user_bound'
+    CHAT_USER_UNBOUND = 'chat_user_unbound'
+    CHAT_MESSAGE_RECEIVED = 'chat_message_received'
+    CHAT_REPLY_SENT = 'chat_reply_sent'
     CUSTOM_MCP_ADDED = 'custom_mcp_added'
     CUSTOM_MCP_REMOVED = 'custom_mcp_removed'
     CUSTOM_MCP_TESTED = 'custom_mcp_tested'
@@ -154,6 +162,30 @@ class TaskSource(enum.StrEnum):
     CHAT_BOT = 'chat_bot'
     WORKSPACE_ASSISTANT = 'workspace_assistant'
     OTHER = 'other'
+
+
+class ChatDisconnectReason:
+    """Why a chat bot's connection ended."""
+
+    DROPPED = 'dropped'
+    REPLACED = 'replaced'
+    BAD_CREDENTIALS = 'bad_credentials'
+    RESTARTED = 'restarted'
+    CONNECTION_LIMIT = 'connection_limit'
+    BOT_NOT_ENABLED = 'bot_not_enabled'
+    REFUSED = 'refused'
+
+    @classmethod
+    def bucket(cls, raw: str) -> str:
+        known = (
+            cls.DROPPED,
+            cls.REPLACED,
+            cls.BAD_CREDENTIALS,
+            cls.RESTARTED,
+            cls.CONNECTION_LIMIT,
+            cls.BOT_NOT_ENABLED,
+        )
+        return raw if raw in known else cls.REFUSED
 
 
 class BrowserFailureReason:

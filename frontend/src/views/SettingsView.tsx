@@ -6,6 +6,7 @@ import { GeneralPanel } from '../components/settings/GeneralPanel'
 import { StoresPanel } from '../components/settings/StoresPanel'
 import { EmailAccountsPanel } from '../components/settings/EmailAccountsPanel'
 import { IntegrationsPanel } from '../components/settings/IntegrationsPanel'
+import { ChatChannelsPanel } from '../components/settings/ChatChannelsPanel'
 import { VisionPanel } from '../components/settings/VisionPanel'
 import { AiSetupGuide } from '../components/AiSetupGuide'
 import { useAiSetupGuide } from '../hooks/useAiSetupGuide'
@@ -19,6 +20,7 @@ export type SettingsTab =
   | 'email'
   | 'account'
   | 'integrations'
+  | 'remoteControl'
 
 interface SettingsViewProps {
   currentUser: AuthUser
@@ -254,6 +256,8 @@ export function SettingsView({
         </div>
       ) : settingsTab === 'integrations' ? (
         <IntegrationsPanel isAdmin={currentUser?.role === 'admin'} />
+      ) : settingsTab === 'remoteControl' ? (
+        <ChatChannelsPanel isAdmin={currentUser?.role === 'admin'} />
       ) : null}
 
     </div>

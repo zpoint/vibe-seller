@@ -272,6 +272,17 @@ in-task tools, and the error names them. On a server with `auth_required` off,
 a request with no credential cannot be told apart from the owner's and is
 served as before.
 
+The MCP text is composed per caller (`app/agent_mcp/capabilities.py`). A
+request authenticated with a `chat_bot`-kind token (`ApiToken.kind`, the
+server's own token for a chat binding — see [`chat_channels.py`](#chat_channelspy--remote-control-chat-bots-you-talk-to))
+is the chat dispatcher: `initialize`'s instructions, `tools/list` and dispatch
+are restricted to `CHAT_TOOLS` (find stores and tasks, start and steer them,
+read their summaries, schedules — no `wait_task`, `guide`, workspace, settings
+or skill tools), and filtered tool descriptions, `next_actions` and miss
+hints follow the same set. A tool error that would point at a playbook drops
+its `guide` field for a caller that cannot open one. Every other caller (a
+user's own `vst_` token) gets the full external toolset.
+
 **Transport rules** (checked before the body is parsed): the request's
 `Content-Type` must be `application/json` (or any `+json` type; parameters
 like `charset` allowed), else **415** — this keeps the endpoint out of the
@@ -802,6 +813,60 @@ size guard; one module per platform (`wecom.py`, `dingtalk.py`,
 explicit timestamp (unit-tested against independent reference
 implementations). Errors are logged server-side; the response message
 never echoes the URL back to the client.
+
+## `chat_channels.py` — Remote Control (chat bots you talk to)
+
+The two-way bots (Settings → Remote Control): a person messages the
+bot in a private or group chat and it creates tasks, reports progress
+and sends results back. Not the same rows as [`chat_bots.py`](#chat_botspy--chat-bot-webhooks-wecom--dingtalk--feishu--slack)
+(send-only webhooks): a channel is one bot **connection** per platform
+with its own credentials. User guide: [chat-channels.md](chat-channels.md);
+design: [subsystems.md § Chat channels](subsystems.md#chat-channels).
+
+| Method | Path | Who | Description |
+|--------|------|-----|-------------|
+| GET | `/api/chat-channels` | any user | Every platform with its form fields (`{key, label, secret}` per credential), whether it is configured, its connection `state` and `error`, and the linked accounts — a member sees their own links, an admin everyone's (`username`, masked `account` = last 4 of the external id) |
+| PUT | `/api/chat-channels/{platform}` | admin, **refused for `vst_` tokens** | Body `{credentials: {field: value}}` — the full set of the platform's fields. Any field blank/missing → 400 `Missing: …`. Stores them Fernet-encrypted and connects (restarts the connection). Saving a **different** bot (a changed non-secret field — `bot_identity`) disconnects the old one, unlinks everyone on the platform and deletes the stored chat sessions; saving new credentials for the same bot also drops stored sessions, so no chat resumes what the old ones started. The response is `{ok: true}` — no credential ever comes back |
+| POST | `/api/chat-channels/{platform}/reconnect` | admin, **refused for `vst_` tokens** | Connect again after the platform stopped the bot (`ChannelRefused`) |
+| DELETE | `/api/chat-channels/{platform}` | admin, **refused for `vst_` tokens** | Disconnect, forget the credentials, unlink everyone |
+| POST | `/api/chat-channels/{platform}/bind-code` | any user, **refused for `vst_` tokens** | Mint a one-time code (`{code, expires_in}`, 600 s) the user sends the bot in a private chat; the binding gives that chat account the user's identity and role |
+| DELETE | `/api/chat-channels/bindings/{binding_id}` | own, or any as admin, **refused for `vst_` tokens** | Unlink a chat account: revokes its token and drops its watches. Someone else's id → 404 `Not linked` |
+
+Rules:
+
+- **`vst_` tokens never touch the channel routes that write.** Connecting,
+  removing or reconnecting a bot, minting a bind code and unlinking a chat
+  account are sign-in actions (a bot credential is the run of the install; a
+  bind code turns a chat identity into a user), so they are rows in
+  `TOKEN_REFUSALS` (`app/api_token_scope.py`) → 403. `GET` stays open to a
+  token, as to any user.
+- **Credentials are write-only, like every stored secret** (see [Stored
+  secrets are write-only](#secretspy--stored-secrets-are-write-only-for-every-caller)):
+  `GET` returns only field metadata, and the request-side guard's
+  `RESTORE_RULES` maps `PUT /api/chat-channels/{platform}` to "nothing stored
+  to restore" — a mask posted back is refused rather than stored as a
+  credential. An unknown platform is 404 `Unknown platform`.
+- **The chat speaks to `/api/mcp` as its user.** Each binding mints an
+  `ApiToken` with `kind='chat_bot'` (`app/api_tokens.CHAT_BOT_KIND`); that
+  kind is not listed in the user's tokens and not counted as MCP use, and a
+  request that authenticates with it is served the chat dispatcher's
+  restricted toolset (see [agent_mcp](#agent_mcp--hosted-mcp-endpoint-external-agents)).
+  The chat's Claude Code session carries the `x-vibe-chat` header naming the
+  conversation, which is how the server tells a chat-created task's request
+  (and the user's own words behind it) from any other `/api/mcp` call. A task
+  created by a chat turn records `source='chat_bot'` (telemetry `via`
+  `chat_bot`).
+- **Cards and reports go back through the same connection.** A watched task
+  that needs the user is reported at once: a pending question, or a plan
+  waiting for approval. A single-choice question or a plan is posted as an
+  answer card with buttons (`ChatAdapter.send_question`; a platform that
+  cannot show one, or a question buttons cannot express, gets a numbered
+  text list instead), and the click arrives through `run` as a message —
+  the server hands the chosen option to the task as the answer. A retry the
+  chat asks for is confirmed by a yes/no card first (`actions.py`). Task
+  progress and results are sent into the chat by the server
+  (`app/chat_channels/watch.py`, `progress.py`, `cards.py`), not by the
+  agent.
 
 ## `sse.py` — Server-Sent Events
 

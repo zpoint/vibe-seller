@@ -7,12 +7,13 @@ documented in ``tools.py``.
 
 from typing import Any
 
+from app.agent_mcp.capabilities import Capabilities
 from app.agent_mcp.files import (
     as_upload_file,
     consume_upload_files,
     decode_upload,
 )
-from app.agent_mcp.registry import schema, tool
+from app.agent_mcp.registry import capability_schema, schema, tool
 from app.agent_mcp.support import (
     GUIDE_TROUBLESHOOTING,
     McpContext,
@@ -28,23 +29,73 @@ from app.routers import (
     tasks_files as tasks_files_route,
 )
 
-
-@tool(
-    'send_message',
+_SEND_MESSAGE = (
     'Send a follow-up message to a task. It reaches the running agent '
     'as its next turn; on a finished task it resumes the work, and on '
     'a waiting task it wakes it. send_message CONTINUES the same task '
     '— it keeps the plan, the transcript and the progress — so use it '
     'for a mid-way or transient error and for follow-ups; use '
-    'retry_task when the approach or the inputs were wrong. '
+    'retry_task when the approach or the inputs were wrong. Use '
+    'send_message for the SAME request — an answer, a correction, '
+    'more detail or a continuation; a new ask or deliverable (another '
+    'period, a report or file, a separate check) is a new create_task, '
+    'even while another task on that store is running. '
     'WARNING: on a task parked at `planned` the message is a plan '
     'REJECTION — the text becomes the re-plan feedback (the route '
     'treats any incoming message as the reject verdict). Use '
-    'review_plan there, never a clarification. '
-    'attachments: files the agent should work on next (same shape and '
+    'review_plan there, never a clarification.'
+)
+
+_SEND_MESSAGE_ATTACHMENTS = (
+    ' attachments: files the agent should work on next (same shape and '
     'limits as create_task) — they reach the agent with this message, '
-    'as an upload in the chat bar does.',
-    schema(
+    'as an upload in the chat bar does.'
+)
+
+_SEND_MESSAGE_STAGED = (
+    ' Files the user sent are listed in a notice with upload_id: pass '
+    'those ids in attachment_uploads.'
+)
+
+_ATTACHMENTS_ARG = (
+    'Files to attach to this message: {filename, mime_type, '
+    'content_base64, sha256?}, each up to 10 MB (png, jpeg, gif, '
+    'webp, pdf). They become visible to the agent when the message is '
+    'delivered.'
+)
+
+_ATTACHMENTS_SHELL = (
+    ' PREFER upload_file + attachment_uploads when you have a shell '
+    '— hand-copied base64 corrupts files; when you do send base64, '
+    'include the sha256 so a truncated copy is refused instead of '
+    'stored.'
+)
+
+_SEND_UPLOADS_ARG = (
+    'Files staged with upload_file, by upload_id — the shell-friendly '
+    'alternative to attachments. They reach the agent with the '
+    'message the same way base64 attachments do.'
+)
+
+_SEND_UPLOADS_CHAT = (
+    'Files the user sent are listed in a notice with upload_id: pass '
+    'those ids here. They reach the agent with this message.'
+)
+
+
+def _send_message_description(caps: Capabilities) -> str:
+    return _SEND_MESSAGE + (
+        _SEND_MESSAGE_STAGED
+        if caps.staged_uploads
+        else _SEND_MESSAGE_ATTACHMENTS
+    )
+
+
+@capability_schema
+def _send_message_schema(caps: Capabilities) -> dict:
+    attachments = _ATTACHMENTS_ARG + _ATTACHMENTS_SHELL
+    uploads = _SEND_UPLOADS_CHAT if caps.staged_uploads else _SEND_UPLOADS_ARG
+    built = schema(
         {
             'task_id': {'type': 'string', 'description': 'The task id.'},
             'message': {
@@ -61,17 +112,7 @@ from app.routers import (
             },
             'attachments': {
                 'type': 'array',
-                'description': (
-                    'Files to attach to this message: {filename, '
-                    'mime_type, content_base64, sha256?}, each up to '
-                    '10 MB (png, jpeg, gif, webp, pdf). They become '
-                    'visible to the agent when the message is '
-                    'delivered. PREFER upload_file + '
-                    'attachment_uploads when you have a shell — '
-                    'hand-copied base64 corrupts files; when you do '
-                    'send base64, include the sha256 so a truncated '
-                    'copy is refused instead of stored.'
-                ),
+                'description': attachments,
                 'items': {
                     'type': 'object',
                     'properties': {
@@ -97,17 +138,18 @@ from app.routers import (
             'attachment_uploads': {
                 'type': 'array',
                 'items': {'type': 'string'},
-                'description': (
-                    'Files staged with upload_file, by upload_id — '
-                    'the shell-friendly alternative to attachments. '
-                    'They reach the agent with the message the same '
-                    'way base64 attachments do.'
-                ),
+                'description': uploads,
             },
         },
         required=['task_id'],
-    ),
-)
+    )
+    if caps.staged_uploads:
+        # A chat has no bytes to encode: its files are already staged.
+        del built['properties']['attachments']
+    return built
+
+
+@tool('send_message', _send_message_description, _send_message_schema)
 async def send_message(ctx: McpContext, args: dict) -> dict:
     task_id = require(args, 'task_id')
     # The send bar sends text only, attachments only, or both — the

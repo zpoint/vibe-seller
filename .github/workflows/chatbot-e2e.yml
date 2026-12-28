@@ -1,0 +1,239 @@
+name: Chatbot E2E
+
+# The chat bots against a real model: each platform's real adapter talks to
+# a local stand-in of that platform, with a real chat agent and real task
+# agents behind it (tests/e2e/test_chat_<platform>.py, one matrix leg per
+# file). Its own workflow, with its own approval, so these cases do not
+# share the step budget of ci.yml's e2e-test.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/chat_channels/**'
+      - 'app/routers/chat_channels.py'
+      - 'app/models/chat_channel.py'
+      - 'app/telemetry_chat.py'
+      - 'app/prompts/**'
+      - 'app/agent_mcp/**'
+      # The chat agent and the task agents are launched from here.
+      - 'app/ai/**'
+      - 'app/task_runner*.py'
+      - 'app/routers/tasks*.py'
+      - 'app/auth.py'
+      - 'app/database.py'
+      - 'app/main.py'
+      - 'app/bundle_pins.json'
+      - 'tests/e2e/test_chat_*.py'
+      - 'tests/e2e/chat_*.py'
+      # What the harness stands on.
+      - 'tests/e2e/conftest.py'
+      - 'tests/e2e/e2e_helpers.py'
+      - 'tests/e2e/own_server.py'
+      - 'tests/conftest.py'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - 'install.sh'
+      - 'start.sh'
+      - 'scripts/llm_provider_env.sh'
+      - 'scripts/chat_e2e_files.sh'
+      - 'scripts/resolve_bundle_pins.py'
+      - '.github/workflows/chatbot-e2e.yml'
+  # release.yml and nightly.yml run it as a publish gate, on the claude /
+  # Playwright they bundle.
+  workflow_call:
+    inputs:
+      claude_version:
+        description: The Claude Code CLI version the caller bundles.
+        required: false
+        default: ''
+        type: string
+      playwright_version:
+        description: The Playwright version the caller bundles.
+        required: false
+        default: ''
+        type: string
+  workflow_dispatch:
+    inputs:
+      claude_version:
+        description: 'Claude Code CLI version to test (empty = the pinned one).'
+        required: false
+        default: ''
+        type: string
+      playwright_version:
+        description: 'Playwright version to test (empty = the pinned one).'
+        required: false
+        default: ''
+        type: string
+
+concurrency:
+  # A literal: inside workflow_call, github.workflow is the caller's name.
+  group: chatbot-e2e-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Real models spend provider credits, so on PRs a reviewer approves the
+  # `e2e` environment first (the same gate as ci.yml and
+  # windows-installer.yml). Releases, nightlies and dispatches skip it.
+  e2e-approval:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    environment: e2e
+    steps:
+      - run: echo "e2e approved"
+
+  platforms:
+    name: List the platform files
+    runs-on: ubuntu-latest
+    outputs:
+      platforms: ${{ steps.list.outputs.platforms }}
+      claude: ${{ steps.pins.outputs.claude }}
+      playwright: ${{ steps.pins.outputs.playwright }}
+    steps:
+      - uses: actions/checkout@v6
+      # Discovered, so a new platform's test file needs no edit here.
+      - name: List
+        id: list
+        run: |
+          set -euo pipefail
+          names=$(bash scripts/chat_e2e_files.sh \
+            | sed 's#.*/test_chat_##; s#\.py$##' | jq -R . | jq -sc .)
+          echo "platforms=$names" >> "$GITHUB_OUTPUT"
+      - name: Resolve the bundled claude / Playwright
+        id: pins
+        env:
+          BUNDLE_CLAUDE_VERSION: ${{ inputs.claude_version || vars.BUNDLE_CLAUDE_VERSION }}
+          BUNDLE_PLAYWRIGHT_VERSION: ${{ inputs.playwright_version || vars.BUNDLE_PLAYWRIGHT_VERSION }}
+          BUNDLE_FULL_UPGRADE: ${{ vars.BUNDLE_FULL_UPGRADE }}
+        run: python3 scripts/resolve_bundle_pins.py
+
+  chatbot-e2e:
+    name: Chat bot (${{ matrix.platform }})
+    needs: [e2e-approval, platforms]
+    if: >-
+      !cancelled() &&
+      needs.platforms.result == 'success' &&
+      (needs.e2e-approval.result == 'success' ||
+       needs.e2e-approval.result == 'skipped')
+    runs-on: ubuntu-latest
+    # The 60-minute test step plus the setup headroom, as ci.yml e2e-test.
+    timeout-minutes: 78
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(needs.platforms.outputs.platforms) }}
+    steps:
+      - uses: actions/checkout@v6
+
+      # The same providers, chosen the same way, as ci.yml e2e-test
+      # (scripts/llm_provider_env.sh; no provider name in YAML).
+      - name: Resolve the LLM providers from the repo variable
+        id: llm_providers
+        shell: bash
+        env:
+          E2E_PROVIDER_MAP: ${{ vars.E2E_PROVIDER_MAP }}
+        run: |
+          slots=$(bash scripts/llm_provider_env.sh resolve \
+            E2E_PROVIDER_MAP "$E2E_PROVIDER_MAP")
+          echo "slots=$slots" >> "$GITHUB_OUTPUT"
+
+      - name: Pass the named providers' secrets to the job
+        shell: bash
+        env:
+          E2E_PROVIDER_MAP: ${{ vars.E2E_PROVIDER_MAP }}
+          LLM_SLOT0_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[0])] }}
+          LLM_SLOT0_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[0])] }}
+          LLM_SLOT0_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[0])] }}
+          LLM_SLOT1_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[1])] }}
+          LLM_SLOT1_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[1])] }}
+          LLM_SLOT1_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[1])] }}
+          LLM_SLOT2_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[2])] }}
+          LLM_SLOT2_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[2])] }}
+          LLM_SLOT2_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[2])] }}
+          LLM_SLOT3_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[3])] }}
+          LLM_SLOT3_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[3])] }}
+          LLM_SLOT3_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[3])] }}
+          LLM_SLOT4_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[4])] }}
+          LLM_SLOT4_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[4])] }}
+          LLM_SLOT4_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[4])] }}
+          LLM_SLOT5_API_KEY: ${{ secrets[format('{0}_API_KEY', fromJSON(steps.llm_providers.outputs.slots)[5])] }}
+          LLM_SLOT5_BASE_URL: ${{ secrets[format('{0}_BASE_URL', fromJSON(steps.llm_providers.outputs.slots)[5])] }}
+          LLM_SLOT5_MODEL: ${{ secrets[format('{0}_MODEL', fromJSON(steps.llm_providers.outputs.slots)[5])] }}
+        run: bash scripts/llm_provider_env.sh export "$E2E_PROVIDER_MAP"
+
+      - name: Clean stale data from previous runs
+        run: rm -rf ~/.vibe-seller
+
+      - name: Use the bundled claude / Playwright
+        env:
+          BUNDLE_CLAUDE_VERSION: ${{ needs.platforms.outputs.claude }}
+          BUNDLE_PLAYWRIGHT_VERSION: ${{ needs.platforms.outputs.playwright }}
+        run: python3 scripts/resolve_bundle_pins.py
+
+      - name: Install via install.sh --dev
+        run: ./install.sh --dev
+
+      - name: Install pytest test-runner deps
+        run: |
+          source .venv/bin/activate
+          uv pip install -e ".[dev]" pytest-playwright
+
+      - name: Configure git identity
+        run: |
+          git config --local user.email "ci@vibe-seller.test"
+          git config --local user.name "CI Bot"
+
+      # The shared server the e2e session fixtures expect. The chat cases
+      # start their own, pointed at the platform stand-in.
+      - name: Start server
+        env:
+          API_TIMEOUT_MS: 3000000
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: 1
+          VIBE_SELLER_TELEMETRY: '0'
+          VIBE_GITHUB_MAIN_SYNC: 'off'
+          VIBE_EXTERNAL_SYNC: 'off'
+          VIBE_DEMO_MODE: '1'
+        run: |
+          source .venv/bin/activate
+          vibe-seller start --port 7777
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:7777/api/health > /dev/null 2>&1; then
+              echo "Server healthy after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "ERROR: Server failed to respond to health check"
+          tail -50 ~/.vibe-seller/logs/backend_7777.log 2>/dev/null || true
+          exit 1
+
+      - name: Run the chat bot E2E
+        timeout-minutes: 60
+        env:
+          API_TIMEOUT_MS: 3000000
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: 1
+          E2E_PROVIDER_MAP: ${{ vars.E2E_PROVIDER_MAP }}
+          PLATFORM: ${{ matrix.platform }}
+          E2E_BASE_URL: http://127.0.0.1:7777
+        # The same reruns as ci.yml e2e-test: provider-side errors only.
+        run: |
+          uv run pytest "tests/e2e/test_chat_${PLATFORM}.py" --e2e -v \
+            --log-cli-level=INFO \
+            --durations=0 \
+            --reruns 1 \
+            --only-rerun 'API Error: 529' \
+            --only-rerun 'overloaded_error' \
+            --only-rerun 'Agent stream stalled' \
+            --only-rerun 'Connection closed mid-response' \
+            -m real_model
+
+      - name: Upload server logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: chatbot-e2e-logs-${{ matrix.platform }}
+          path: |
+            ~/.vibe-seller/logs/*.log
+            logs/*.log
+            logs/agent-dumps/
+          retention-days: 14

@@ -2,11 +2,15 @@
 
 The playbooks live in ``agent/skills/vibe-seller/references/`` and are
 mirrored into this package for the wheel (see
-``app/agent_mcp/playbooks``). ``guide`` serves them to ANY client —
-the ~4% on the Claude Code plugin get them as a skill; everyone else
+``app/agent_mcp/playbooks``). ``guide`` serves them to external agents
+— the ~4% on the Claude Code plugin get them as a skill; everyone else
 (Codex, Hermes, WorkBuddy, …) gets them here. That is the point of
 the tool: a playbook a client can only reach through a plugin reaches
-nobody on the clients that make most of the traffic.
+nobody on the clients that make most of the traffic. The chat bot's
+dispatcher does not get ``guide``: the playbooks are written for an
+agent with its own loop (a shell, ``wait_task``, setting Vibe Seller
+up), and the dispatcher's rules are in its prompt and tool
+descriptions.
 
 Served from the MIRROR, never the repo tree: an installed server has
 no ``agent/`` directory, and reading one source everywhere keeps the
@@ -114,8 +118,7 @@ def guide_version() -> str:
     return digest.hexdigest()[:16]
 
 
-@tool(
-    'guide',
+_GUIDE = (
     'The Vibe Seller playbook for a job: the whole flow as tool '
     'calls, when to ask the user, how to get the outcome, and what to '
     'do when it fails. Call with no topic to list every topic with a '
@@ -123,7 +126,13 @@ def guide_version() -> str:
     'that matches one (reports 下载报表, ads 广告, email digests 邮件摘要, '
     'schedules 定时任务, onboarding a store 加店铺, troubleshooting 排错). '
     'Read-only. The version field is a content hash: re-read a topic '
-    'when it changes.',
+    'when it changes.'
+)
+
+
+@tool(
+    'guide',
+    _GUIDE,
     schema({
         'topic': {
             'type': ['string', 'null'],

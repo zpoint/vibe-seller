@@ -14,15 +14,34 @@ E2E splits in two by what a test needs, not by where it was written:
   real Claude Code client): mark it `pytest.mark.real_model` — module-level
   `pytestmark = [pytest.mark.e2e, pytest.mark.real_model]`, or per test in a
   mixed file. It runs only in the approval-gated `e2e-test` job
-  (`-m real_model`), on provider credits.
+  (`-m real_model`), on provider credits. The chat bot files
+  (`tests/e2e/test_chat_<platform>.py`, those built on `chat_harness`, as
+  `scripts/chat_e2e_files.sh` lists them) are the exception: they run only in
+  `.github/workflows/chatbot-e2e.yml`, a workflow with its own approval, one
+  matrix leg per file (a new platform's file is picked up by itself).
 - **Everything else** (UI, API, owned servers, fakes, the mock CLI): leave it
   unmarked and add the file to an `e2e-mock-cli-shards` list in
   `.github/workflows/ci.yml`. It runs free on every PR (`-m "not real_model"`);
   a mixed file goes in a shard too, and only its unmarked tests run there.
 
 `tests/unit/test_e2e_tiers.py` fails when an e2e file runs nowhere (unmarked
-and in no shard) or sits in a shard that would deselect all of it. Release
-runs `ci.yml`, so it runs both.
+and in no shard) or sits in a shard that would deselect all of it, and when a
+real-model file would run in both `ci.yml` and `chatbot-e2e.yml` or in
+neither. Release and nightly run both workflows, so they run everything.
+
+### Chat bot e2e
+
+Each case starts its own server, pointed at a local stand-in that speaks the
+platform's wire protocol (`tests/e2e/chat_standin_<platform>.py`): the bot
+adapter, the chat agent and the task agents are real, the IM service is not.
+The server has no browser at all, and the stores' data comes from a loopback
+server, so no case can reach a real site. Cases assert on the database and on
+what the stand-in received, not on the model's wording.
+Run one platform locally with
+`E2E_BASE_URL=http://127.0.0.1:<unused port> VIBE_HOME=<scratch dir> pytest --e2e tests/e2e/test_chat_wecom.py`
+— set both, or the suite's shared fixtures talk to the server on 7777.
+Accepting against the real platform is manual: the steps are in each test
+file's docstring.
 
 ## Running Tests
 
@@ -542,7 +561,8 @@ Run it with `python tests/fixtures/fake_anthropic_server.py PORT`. It is how the
 ### CI approval gate
 
 LLM-dependent e2e spends provider credits, so on PRs it does not start on
-its own: `ci.yml`'s `e2e-test` and `windows-installer.yml`'s `build` wait
+its own: `ci.yml`'s `e2e-test`, `windows-installer.yml`'s `build` and
+`chatbot-e2e.yml`'s `chatbot-e2e` (three separate approvals on a PR) each wait
 on an `e2e-approval` job bound to the `e2e` environment. If a PR's e2e sits
 in "Waiting", a reviewer must open the run page and click **Review
 deployments → e2e → Approve and deploy** (this approves the test run, not
