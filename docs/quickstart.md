@@ -76,6 +76,22 @@ AI 会自己打开浏览器去做，做完给你一份结果报告。它做的�
 !!! tip "想让 AI 先给你看方案，再动手？"
     到「设置 → 通用 → 任务默认设置」，把「执行模式」改成「先审核」。之后新建的任务，AI 会先写好方案，你看过点「确认并执行」它才开始做。
 
+## 常见问题
+
+<details markdown="1" id="connection-refused">
+<summary><b>页面打不开，显示「无法访问此网站」或「127.0.0.1 拒绝了我们的连接请求」？</b></summary>
+
+Vibe Seller 的后台服务没有在运行。启动它：
+
+- **Windows**：看任务栏右下角有没有 Vibe Seller 的图标（可能收在「^」里）。右键点它，选「重启服务」；或者直接双击图标打开 Vibe Seller。找不到图标的话，点开始菜单里的 Vibe Seller，它会启动服务并打开网页。
+- **macOS / Linux**：在「终端」执行 `vibe-seller start`，再在浏览器打开 <http://localhost:7777>。提示找不到 `vibe-seller` 命令，就关掉终端、重新打开一个再试。
+
+服务启动后刷新一下网页即可。
+
+如果是**局域网里其他电脑**打不开，不能访问 `localhost`，要访问装 Vibe Seller 那台电脑的地址，见[局域网访问](install.md#局域网访问)。
+
+</details>
+
 ## 下一步
 
 - [使用示例](examples.md)：跟着完整场景操作一遍。

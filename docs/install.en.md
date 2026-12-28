@@ -170,6 +170,15 @@ The engine check also runs by itself at every server start, so you rarely need t
 
 Teammates install nothing — they open `http://<your-machine's-ip>:7777`. On Windows, tray → **Copy LAN address** lists both the IP and the machine-name URL and puts one on your clipboard. On macOS / Linux, use that machine's own address.
 
+??? note "Can't reach it from another Windows computer? (click to expand)"
+    First check you're using this computer's IP address (tray → **Copy LAN address**), not `localhost`. Still blocked? Windows Firewall is probably blocking port 7777 — add an inbound rule:
+
+    1. Open **Windows Defender Firewall → Advanced settings → Inbound Rules → New Rule**;
+    2. Rule type **Port** → **TCP**, specific local port `7777`;
+    3. Choose **Allow the connection**, click through, give it a name (e.g. Vibe Seller) and click **Finish**.
+
+    Tick the network types (Private / Public) that match the network this computer is on; tick both if unsure.
+
 !!! warning "There is no login by default"
     Anyone who can reach the port is acting as the default administrator. That's fine on a trusted LAN — **don't expose it to the public internet.** For remote access use a VPN / Tailscale; see the Tailscale section of the [Windows + WSL2 Deployment Guide](windows-setup.md).
     To make colleagues log in first, turn on **Require Login** in **Settings → Account** — see [How do I set up or recover the login password?](faq-login.en.md#how-do-i-set-up-or-recover-the-login-password).

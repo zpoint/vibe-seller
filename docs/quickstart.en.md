@@ -76,6 +76,22 @@ The AI opens the browser and does the work itself, then hands you a report. Ever
 !!! tip "Want to see the AI's plan before it acts?"
     In **Settings → General → Task Defaults**, set **Execution mode** to **Review**. From then on, the AI writes a plan for each new task and only starts once you click **Confirm & Execute**.
 
+## FAQ
+
+<details markdown="1" id="connection-refused">
+<summary><b>The page won't open — “This site can't be reached” or “127.0.0.1 refused to connect”?</b></summary>
+
+The Vibe Seller server isn't running. Start it:
+
+- **Windows**: look for the Vibe Seller icon in the notification area at the bottom right (it may be folded under the `^` arrow). Right-click it and choose **Restart server**; or double-click the icon to open Vibe Seller. No icon? Click Vibe Seller in the Start menu — it starts the server and opens the page.
+- **macOS / Linux**: run `vibe-seller start` in a terminal, then open <http://localhost:7777> in your browser. If it says `vibe-seller` is not found, close the terminal and open a new one.
+
+Refresh the page once the server is running.
+
+Opening it from **another computer on your network**? `localhost` won't work — use the address of the computer running Vibe Seller; see [Access from the local network](install.md#access-from-the-local-network).
+
+</details>
+
 ## What's next
 
 - [Examples](examples.md): walk through a complete scenario.
