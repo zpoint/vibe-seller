@@ -80,11 +80,13 @@ async def answer_poll(
     A repeat (a second tab, the countdown plus a page-hide beacon, a
     retry) changes nothing and sends nothing: the UPDATE matches only
     a row whose answer is still NULL, so exactly one request wins the
-    transition. While telemetry is off the poll is not asked and
-    nothing is recorded.
+    transition. While telemetry is off the poll is not asked, nothing
+    is recorded or sent, and ``recorded`` is false so a card left open
+    in another tab hides instead of thanking the user for an answer
+    that was not kept.
     """
     if not telemetry.is_enabled():
-        return {'ok': True}
+        return {'ok': True, 'recorded': False}
     answer = canonical_answer(body.wants, body.pay)
     result = await db.execute(
         update(User)
@@ -101,4 +103,4 @@ async def answer_poll(
             TelemetryEvent.WEB_ACCESS_POLL_ANSWERED,
             telemetry_properties(answer, user.id),
         )
-    return {'ok': True}
+    return {'ok': True, 'recorded': True}

@@ -29,6 +29,7 @@ import {
   THANKS_MS,
   WebAccessPoll,
 } from '../components/settings/WebAccessPoll'
+import { SETTINGS_CHANGED_EVENT } from '../lib/settingsChanged'
 
 const EN = enTranslation.webAccessPoll
 const ZH = zhTranslation.webAccessPoll
@@ -55,6 +56,14 @@ const flush = async () => {
   await act(async () => {
     await Promise.resolve()
     await Promise.resolve()
+  })
+}
+
+async function announceSetting(key: string, value: string) {
+  await act(async () => {
+    window.dispatchEvent(new CustomEvent(SETTINGS_CHANGED_EVENT, {
+      detail: { key, value },
+    }))
   })
 }
 
@@ -107,7 +116,7 @@ beforeEach(() => {
     json: async () => ({ ok: true }),
   })
   vi.stubGlobal('fetch', fetchMock)
-  mockApi.post.mockResolvedValue({ ok: true })
+  mockApi.post.mockResolvedValue({ ok: true, recorded: true })
 })
 
 afterEach(() => {
@@ -335,5 +344,71 @@ describe('WebAccessPoll', () => {
     expect(screen.getByTestId('web-access-poll-countdown')).toHaveTextContent(
       ZH.countdown.replace('{{seconds}}', String(COUNTDOWN_SECONDS)),
     )
+  })
+
+  it('hides the open card when telemetry is switched off', async () => {
+    await renderPoll()
+    expect(screen.getByTestId('web-access-poll')).toBeInTheDocument()
+
+    await announceSetting('telemetry_enabled', 'false')
+    expect(screen.queryByTestId('web-access-poll')).toBeNull()
+    // Nothing was chosen, so leaving sends nothing either way.
+    window.dispatchEvent(new Event('pagehide'))
+    expect(beacon).not.toHaveBeenCalled()
+    expect(mockApi.post).not.toHaveBeenCalled()
+  })
+
+  it('hides the card and cancels the countdown when telemetry is switched off mid-countdown', async () => {
+    const view = await renderPoll()
+    fireEvent.click(button(EN.want))
+    fireEvent.click(button(EN.willing))
+    expect(screen.getByTestId('web-access-poll-countdown')).toBeInTheDocument()
+
+    await announceSetting('telemetry_enabled', 'false')
+    expect(screen.queryByTestId('web-access-poll')).toBeNull()
+
+    // Neither the countdown, nor a page hide, nor unmounting sends the
+    // dropped answer.
+    await tick(COUNTDOWN_SECONDS * 1000)
+    await flush()
+    expect(mockApi.post).not.toHaveBeenCalled()
+    window.dispatchEvent(new Event('pagehide'))
+    view.unmount()
+    expect(beacon).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('ignores other setting changes', async () => {
+    await renderPoll()
+    fireEvent.click(button(EN.dontWant))
+    await announceSetting('max_agent_concurrency', '4')
+    expect(screen.getByTestId('web-access-poll')).toBeInTheDocument()
+    expect(screen.getByTestId('web-access-poll-countdown')).toBeInTheDocument()
+  })
+
+  it('shows the card again when telemetry is switched back on', async () => {
+    await renderPoll('en', false)
+    expect(screen.queryByTestId('web-access-poll')).toBeNull()
+
+    mockApi.get.mockResolvedValue({ eligible: true })
+    await announceSetting('telemetry_enabled', 'true')
+    await flush()
+    expect(mockApi.get).toHaveBeenCalledTimes(2)
+    expect(screen.getByTestId('web-access-poll')).toBeInTheDocument()
+  })
+
+  it('hides the card without thanks when the server says nothing was recorded', async () => {
+    mockApi.post.mockResolvedValueOnce({ ok: true, recorded: false })
+    const view = await renderPoll()
+    fireEvent.click(button(EN.dontWant))
+    await tick(COUNTDOWN_SECONDS * 1000)
+    await flush()
+
+    expect(mockApi.post).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('web-access-poll-thanks')).toBeNull()
+    expect(screen.queryByTestId('web-access-poll')).toBeNull()
+    window.dispatchEvent(new Event('pagehide'))
+    view.unmount()
+    expect(beacon).not.toHaveBeenCalled()
   })
 })

@@ -65,8 +65,14 @@ give the span since the first failure. Each open tab counts on its own.
 Settings → Remote Control asks each user account once whether they
 want remote web access and, if so, whether they would pay for it. The
 feature does not exist yet: the answer only counts interest, is stored
-on this machine (on the user's row) and is reported once. While
-telemetry is off the poll is hidden — nothing is recorded or sent.
+on this machine (on the user's row) and is reported once. The poll
+uses the same `telemetry.is_enabled()` gate as every other event:
+while telemetry is off (the `VIBE_SELLER_TELEMETRY=0` env var, the
+Settings toggle, or a built-in guard) it is hidden and nothing is
+recorded or sent. Switching telemetry off while a card is open or
+counting down hides the card at once (the `settings_changed` SSE
+event); an answer that reaches the server while it is off is refused
+(`recorded: false`) and changes nothing.
 
 | Event | Properties |
 | --- | --- |

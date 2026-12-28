@@ -876,7 +876,7 @@ Control. The feature does not exist; it only counts interest.
 | Method | Path | Who | Description |
 |--------|------|-----|-------------|
 | GET | `/api/web-access-poll` | any user | `{eligible}` — whether this account should still be asked. False once it has answered, and while telemetry is off (the poll is hidden then) |
-| POST | `/api/web-access-poll` | any user | Body `{wants: bool, pay: bool \| null}` (`pay` counts only when `wants`). Records the answer on the user's row only when none is recorded yet — an atomic `UPDATE … WHERE web_access_poll_answer IS NULL`, so a repeat or a tab-close beacon changes nothing — and emits one `web_access_poll_answered` event. While telemetry is off nothing is recorded or sent. Shared with `vst_` token callers (it is a preference, not a credential) |
+| POST | `/api/web-access-poll` | any user | Body `{wants: bool, pay: bool \| null}` (`pay` counts only when `wants`). Returns `{ok, recorded}`. Records the answer on the user's row only when none is recorded yet — an atomic `UPDATE … WHERE web_access_poll_answer IS NULL`, so a repeat or a tab-close beacon changes nothing — and emits one `web_access_poll_answered` event (`recorded: true`). While telemetry is off nothing is recorded or sent and `recorded` is `false`, so a card left open in another tab hides instead of thanking the user. Shared with `vst_` token callers (it is a preference, not a credential) |
 
 ## `sse.py` — Server-Sent Events
 

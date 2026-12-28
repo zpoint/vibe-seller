@@ -1630,9 +1630,9 @@
     "q1": "Would this be useful to you?",
     "want": "Yes, I'd use it",
     "dontWant": "Not right now",
-    "q2": "If it were a paid feature, would you consider it?",
-    "willing": "Yes, I'd pay",
-    "notWilling": "Only if it's free",
+    "q2": "If it were a paid feature, would you still use it?",
+    "willing": "Yes, I'd pay for it",
+    "notWilling": "Then I'll skip it, thanks",
     "countdown": "Sending in {{seconds}}s. You can still change your answer.",
     "thanks": "Thanks, this helps us decide.",
     "error": "Couldn't send your answer. Pick again to retry."

@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../api'
+import {
+  SETTINGS_CHANGED_EVENT,
+  type SettingsChangedDetail,
+} from '../../lib/settingsChanged'
 
 // Settings → Remote Control: a one-time interest poll for remote web
 // access. The feature does not exist; the answer is kept per user
@@ -61,6 +65,19 @@ export function WebAccessPoll() {
   const flushedRef = useRef(false)
   const submittingRef = useRef(false)
 
+  /** Telemetry is off: the poll is hidden and a pending answer is
+   *  dropped without sending — the same server gate hides it on the
+   *  next request. */
+  const hideAndForget = useCallback(() => {
+    pendingRef.current = null
+    setSeconds(null)
+    setDone(false)
+    setFailed(false)
+    setWants(null)
+    setPay(null)
+    setEligible(false)
+  }, [])
+
   useEffect(() => {
     let cancelled = false
     api.get(URL)
@@ -70,6 +87,27 @@ export function WebAccessPoll() {
       .catch(() => { /* hidden when the server cannot tell */ })
     return () => { cancelled = true }
   }, [])
+
+  useEffect(() => {
+    const onSettingsChanged = (e: Event) => {
+      const detail = (e as CustomEvent<SettingsChangedDetail>).detail
+      if (detail?.key !== 'telemetry_enabled') return
+      if (detail.value === 'false') {
+        // Switched off in another tab while the card was open or
+        // counting down: hide it at once, cancel the countdown, and
+        // send nothing.
+        hideAndForget()
+        return
+      }
+      api.get(URL)
+        .then((res: { eligible?: boolean }) =>
+          setEligible(Boolean(res?.eligible)))
+        .catch(() => { /* hidden when the server cannot tell */ })
+    }
+    window.addEventListener(SETTINGS_CHANGED_EVENT, onSettingsChanged)
+    return () =>
+      window.removeEventListener(SETTINGS_CHANGED_EVENT, onSettingsChanged)
+  }, [hideAndForget])
 
   useEffect(() => {
     if (seconds === null || seconds <= 0) return
@@ -87,7 +125,13 @@ export function WebAccessPoll() {
     setSubmitting(true)
     setFailed(false)
     try {
-      await api.post(URL, answer)
+      const res = (await api.post(URL, answer)) as { recorded: boolean }
+      if (!res.recorded) {
+        // Telemetry was off when the answer arrived: nothing was
+        // stored or sent, so the poll is gone (not thanked).
+        hideAndForget()
+        return
+      }
       confirmedRef.current = true
       pendingRef.current = null
       setSeconds(null)
@@ -99,7 +143,7 @@ export function WebAccessPoll() {
       submittingRef.current = false
       setSubmitting(false)
     }
-  }, [])
+  }, [hideAndForget])
 
   useEffect(() => {
     if (seconds === 0) void submitNow()

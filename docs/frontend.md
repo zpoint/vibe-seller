@@ -431,6 +431,7 @@ missing from those maps has no docs section yet and shows no link.
 | `ws_assistant_message` | Append workspace assistant message |
 | `ws_assistant_turn_done` | TURN end — the assistant process lives across turns, so this is what clears `wsAssistantRunning` (composer back to Send, thinking indicator gone) and refreshes the workspace tree after the assistant's edits |
 | `ws_assistant_done` | PROCESS exit (stop/crash/EOF) — clears `wsAssistantRunning` too, as the backstop so the flag has one clear rule |
+| `settings_changed` | A saved app setting changed: re-dispatches `SETTINGS_CHANGED_EVENT` (`lib/settingsChanged.ts`) so views the setting gates re-read it (the web-access poll hides at once when `telemetry_enabled` turns false, without waiting for its next submit) |
 
 ### When the page loses the server
 
