@@ -27,6 +27,8 @@ from app.browser.inject.errors import (
     StoreUnavailable,
     UnsupportedKernel,
 )
+from tests import host_guard
+from tests.host_guard import beside_port
 from tests.unit.test_browser.fake_wenmai_api import (
     FakeMiddlePageCdp,
     FakeWenmaiApi,
@@ -295,7 +297,7 @@ async def test_recover_wedged_env_recovers_a_dead_endpoint(api, monkeypatch):
     cdp = FakeMiddlePageCdp()
     await cdp.start()
     try:
-        api.cdp_port = cdp.port + 1  # dead: nothing listens there
+        api.cdp_port = beside_port(cdp.port)  # dead: nothing listens there
         client = _client(api)
         flips = {'n': 0}
 
@@ -307,7 +309,7 @@ async def test_recover_wedged_env_recovers_a_dead_endpoint(api, monkeypatch):
         monkeypatch.setattr(mod.asyncio, 'sleep', fake_sleep)
         # (the real probe is used; a refused port fails fast)
         opened = await client.recover_wedged_env(
-            '100000000001', OpenedStore('127.0.0.1', cdp.port + 1)
+            '100000000001', OpenedStore('127.0.0.1', beside_port(cdp.port))
         )
         assert opened.cdp_port == cdp.port
         assert 'closeEnv' in api.call_log  # the dead env was closed
@@ -324,7 +326,7 @@ async def test_recover_wedged_env_dead_twice_is_cdp_unreachable(
     cdp = FakeMiddlePageCdp()
     await cdp.start()
     try:
-        api.cdp_port = cdp.port + 1  # dead now and after the recovery
+        api.cdp_port = beside_port(cdp.port)  # dead now and after
         client = _client(api)
         monkeypatch.setattr(
             client, '_endpoint_answers', mock.AsyncMock(return_value=False)
@@ -340,11 +342,11 @@ async def test_recover_wedged_env_dead_twice_is_cdp_unreachable(
         )
         with pytest.raises(CdpUnreachable) as ei:
             await client.recover_wedged_env(
-                '100000000001', OpenedStore('127.0.0.1', cdp.port + 1)
+                '100000000001', OpenedStore('127.0.0.1', beside_port(cdp.port))
             )
         assert 'never answered' in str(ei.value)
         assert 'closeEnv' in api.call_log
-        assert kills == [(cdp.port + 1, '100000000001')]
+        assert kills == [(beside_port(cdp.port), '100000000001')]
     finally:
         await cdp.stop()
 
@@ -358,7 +360,7 @@ async def test_recover_wedged_env_unidentified_kernel_is_a_safe_refusal(
     cdp = FakeMiddlePageCdp()
     await cdp.start()
     try:
-        api.cdp_port = cdp.port + 1
+        api.cdp_port = beside_port(cdp.port)
         client = _client(api)
         monkeypatch.setattr(
             client, '_endpoint_answers', mock.AsyncMock(return_value=False)
@@ -374,7 +376,7 @@ async def test_recover_wedged_env_unidentified_kernel_is_a_safe_refusal(
         )
         with pytest.raises(CdpUnreachable) as ei:
             await client.recover_wedged_env(
-                '100000000001', OpenedStore('127.0.0.1', cdp.port + 1)
+                '100000000001', OpenedStore('127.0.0.1', beside_port(cdp.port))
             )
         assert 'could not be identified for a safe kill' in str(ei.value)
         assert '稳卖 client' in str(ei.value)  # the operator hint
@@ -489,7 +491,7 @@ async def test_ensure_running_launches_when_the_api_is_dead(monkeypatch):
         # an async fake would return an un-awaited coroutine and the
         # readiness loop would spin on the dead port for its 120 s
         # budget (this exact hang was why the suite stalled).
-        client = RealWenmaiClient({'api_port': api.port + 1})
+        client = RealWenmaiClient({'api_port': beside_port(api.port)})
 
         def fake_launch():
             proc.launched = True
@@ -576,7 +578,7 @@ async def test_recovery_kills_our_stale_client_and_relaunches(api, monkeypatch):
     proc.kill_count = 3
     monkeypatch.setattr(mod, 'get_platform', lambda: 'windows')
     monkeypatch.setattr(mod, 'WenmaiProcessLayer', lambda _p=None: proc)
-    client = RealWenmaiClient({'api_port': api.port + 1})
+    client = RealWenmaiClient({'api_port': beside_port(api.port)})
     monkeypatch.setattr(RealWenmaiClient, 'connect_timeout_s', 0.2)
     monkeypatch.setattr(client, 'relay_timeout_s', 0.6)
     monkeypatch.setattr(client, 'relay_poll_s', 0.05)
@@ -680,7 +682,7 @@ async def test_recovery_is_bounded_to_one_round(api, monkeypatch):
     proc.kill_count = 2
     monkeypatch.setattr(mod, 'get_platform', lambda: 'windows')
     monkeypatch.setattr(mod, 'WenmaiProcessLayer', lambda _p=None: proc)
-    client = RealWenmaiClient({'api_port': api.port + 1})
+    client = RealWenmaiClient({'api_port': beside_port(api.port)})
     monkeypatch.setattr(RealWenmaiClient, 'connect_timeout_s', 0.2)
     monkeypatch.setattr(client, 'relay_timeout_s', 0.4)
     monkeypatch.setattr(client, 'relay_poll_s', 0.05)
@@ -695,6 +697,33 @@ async def test_recovery_is_bounded_to_one_round(api, monkeypatch):
         await client.ensure_running()
     assert 'relaunched' in str(exc.value)
     assert proc.killed == 1  # exactly one round
+
+
+async def test_the_dead_port_beside_the_fake_is_never_a_guarded_one(
+    api, monkeypatch
+):
+    """The fake API's port is whatever the system gave it; the dead
+    port the client starts on used to be ``+ 1``. When the fake landed
+    just below a port tests/host_guard.py reserves (50324 → 50325, the
+    AdsPower default), the guard refused that connect."""
+    proc = _FakeProc()
+    monkeypatch.setattr(mod, 'get_platform', lambda: 'windows')
+    monkeypatch.setattr(mod, 'WenmaiProcessLayer', lambda _p=None: proc)
+    monkeypatch.setattr(
+        host_guard,
+        'REAL_CLIENT_PORTS',
+        host_guard.REAL_CLIENT_PORTS | {api.port + 1},
+    )
+    client = RealWenmaiClient({'api_port': beside_port(api.port)})
+
+    def fake_launch():
+        proc.launched = True
+        client._port = api.port
+        return True
+
+    proc.launch = fake_launch
+    await client.ensure_running()
+    assert proc.launched
 
 
 async def test_ensure_running_waits_for_the_account_state(api, monkeypatch):
@@ -761,7 +790,7 @@ async def test_ensure_running_requires_stability_after_a_launch(monkeypatch):
     api.user_info_script = [False, True, False]
     await api.start()
     try:
-        client = RealWenmaiClient({'api_port': api.port + 1})
+        client = RealWenmaiClient({'api_port': beside_port(api.port)})
 
         def fake_launch():
             proc.launched = True

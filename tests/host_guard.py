@@ -28,7 +28,13 @@ import weakref
 
 import psutil
 
-__all__ = ['REAL_CLIENT_PORTS', 'HostAccessRefused', 'install', 'refused']
+__all__ = [
+    'REAL_CLIENT_PORTS',
+    'HostAccessRefused',
+    'beside_port',
+    'install',
+    'refused',
+]
 
 # The app server's default, the Electron inspector, then each browser
 # vendor's local API (test_host_guard.py pins the vendor ports against
@@ -43,6 +49,22 @@ REAL_CLIENT_PORTS = frozenset({
     50325,
     54345,
 })
+
+
+def beside_port(port: int) -> int:
+    """The first port after *port* that is not reserved for a real client.
+
+    A fake server bound to port 0 gets whatever number the system hands
+    out, including the one just below a client's own (50324 → 50325,
+    the AdsPower default). A test that needs an address nothing listens
+    on asks for it here rather than adding 1 itself: the guard would
+    refuse a connect to a reserved port.
+    """
+    candidate = port + 1
+    while candidate in REAL_CLIENT_PORTS:
+        candidate += 1
+    return candidate
+
 
 _LAUNCHERS = frozenset({
     'killall',
