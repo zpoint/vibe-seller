@@ -739,8 +739,9 @@ long-sleep deny threshold, and is rendered into the wait-rule text.
 - **The wait rule** (`WAIT_FOR_BACKGROUND`) — the text the Bash sleep
   deny and the Stop refusal both hand the agent: background work
   reports back on its own, so when nothing else is left the agent ends
-  its turn — that is the wait: the completion notice, or the system
-  check-in about every cadence, brings it back. It does not wait
+  its turn — that is the wait, and it needs nothing from the user: the
+  completion notice, or the system check-in about every cadence,
+  brings it back. It does not wait
   inside its turn (a sleep, a polling loop, a watcher of its own); on
   each return it judges real progress from the evidence that fits the
   work and steps in when it isn't real. No tool is named.
@@ -757,6 +758,11 @@ long-sleep deny threshold, and is rendered into the wait-rule text.
   a `timeout` above the cadence is refused **once per call shape**,
   with or without work pending (a mid-wait user message waits for a
   foreground call to return, so its bound must respect the cadence).
+  The refusal tells the agent where a step belongs: a step that ends
+  within the cadence (a command with its own deadline, or work
+  expected well under it) runs in the foreground with no declared
+  timeout or one no larger than the cadence; only work that may
+  outlive the cadence goes to the background.
   Judged only on the declared value — an absent timeout always passes;
   the pinned CLI's own default (120000) sits exactly at the production
   cadence, pinned by unit test so a future CLI default above it is
