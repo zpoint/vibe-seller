@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 from app import main, telemetry, telemetry_mcp
+from app.ai.claude_backend_manager import agent_manager
 
 pytestmark = pytest.mark.unit
 
@@ -15,6 +16,25 @@ pytestmark = pytest.mark.unit
 def _clean_usage(monkeypatch):
     monkeypatch.setattr(telemetry, 'send', lambda event, props=None: None)
     telemetry_mcp.flush_mcp_usage()
+
+
+@pytest.fixture
+def app_under_test(monkeypatch):
+    """The app for one test that starts and stops its lifespan
+    in-process.
+
+    Shutting the app down stops every agent and closes
+    ``agent_manager``'s process-wide slot limiter for good — a
+    server-exit action: every later test in this process that takes an
+    agent slot would wait on a limiter that never grants again. Stub
+    that step; these tests are about the rest of the shutdown.
+    """
+
+    async def no_agents() -> None:
+        return None
+
+    monkeypatch.setattr(main, 'stop_agents_for_shutdown', no_agents)
+    return main.app
 
 
 def _events(monkeypatch):
@@ -188,9 +208,9 @@ async def test_usage_flush_loop_flushes_each_interval(monkeypatch):
     assert len(flushed) == 2
 
 
-def test_lifespan_shutdown_flushes_counted_usage(monkeypatch):
+def test_lifespan_shutdown_flushes_counted_usage(monkeypatch, app_under_test):
     events = _events(monkeypatch)
-    with TestClient(main.app):
+    with TestClient(app_under_test):
         telemetry_mcp.send_mcp_tool_called(
             tool='list_tasks',
             outcome='ok',
@@ -210,3 +230,17 @@ def test_lifespan_shutdown_flushes_counted_usage(monkeypatch):
     sessions = [p for e, p in events if e == 'mcp_session_started']
     assert len(sessions) == 1
     assert sessions[0]['sessions'] == 1
+
+    # The shutdown must leave the shared agent limiter open for the rest
+    # of this process: a later test taking an agent slot (test_wf_chat_
+    # limits) would wait forever on a limiter closed by a server-exit
+    # action.
+    async def takes_a_slot() -> bool:
+        try:
+            await asyncio.wait_for(agent_manager._slots.acquire(), 0.2)
+        except TimeoutError:
+            return False
+        agent_manager._slots.release()
+        return True
+
+    assert asyncio.run(takes_a_slot()), 'the agent slot limiter was closed'
