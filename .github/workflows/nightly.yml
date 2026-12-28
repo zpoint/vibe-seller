@@ -186,6 +186,9 @@ jobs:
     if: needs.plan.outputs.should_run == 'true'
     uses: ./.github/workflows/chatbot-e2e.yml
     with:
+      # Its own concurrency lane: a nightly run never cancels (or is
+      # cancelled by) a release or PR chat run.
+      lane: nightly
       claude_version: ${{ needs.plan.outputs.claude }}
       playwright_version: ${{ needs.plan.outputs.playwright }}
     secrets: inherit

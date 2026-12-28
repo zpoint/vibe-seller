@@ -289,6 +289,9 @@ jobs:
     needs: [bundle-pins, ci-test]
     uses: ./.github/workflows/chatbot-e2e.yml
     with:
+      # Its own concurrency lane: a release run never cancels (or is
+      # cancelled by) a nightly or PR chat run.
+      lane: release
       claude_version: ${{ needs.bundle-pins.outputs.claude }}
       playwright_version: ${{ needs.bundle-pins.outputs.playwright }}
     secrets: inherit

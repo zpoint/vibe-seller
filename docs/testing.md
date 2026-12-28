@@ -16,9 +16,12 @@ E2E splits in two by what a test needs, not by where it was written:
   mixed file. It runs only in the approval-gated `e2e-test` job
   (`-m real_model`), on provider credits. The chat bot files
   (`tests/e2e/test_chat_<platform>.py`, those built on `chat_harness`, as
-  `scripts/chat_e2e_files.sh` lists them) are the exception: they run only in
-  `.github/workflows/chatbot-e2e.yml`, a workflow with its own approval, one
-  matrix leg per file (a new platform's file is picked up by itself).
+  `scripts/chat_e2e_files.sh` lists them) are the exception: they run only
+  in `.github/workflows/chatbot-e2e.yml` (the one implementation), one
+  matrix leg per file (a new platform's file is picked up by itself). On a
+  PR one thin caller per platform (`.github/workflows/chatbot-e2e-<platform>.yml`,
+  one on `pull_request`, same path filter) calls it with that platform, so
+  each platform is its own workflow run and its own approval.
 - **Everything else** (UI, API, owned servers, fakes, the mock CLI): leave it
   unmarked and add the file to an `e2e-mock-cli-shards` list in
   `.github/workflows/ci.yml`. It runs free on every PR (`-m "not real_model"`);
@@ -48,7 +51,10 @@ stack owns its server, `VIBE_HOME`, port and platform stand-in, so the cases
 of one platform run concurrently. The platform legs themselves run one at a
 time (`max-parallel: 1`, `fail-fast: false`): every leg shares the same
 `E2E_PROVIDER_MAP` keys, and four legs of 8 workers each at once rate-limited
-the provider. Reproduce that locally with e.g.
+the provider. On a PR each platform runs through its own thin caller
+(`chatbot-e2e-<platform>.yml`, `platform` and `lane: pr` inputs), so a
+reviewer approves or re-runs one platform without the others; a manual
+dispatch runs any or all platforms in one run. Reproduce that locally with e.g.
 `E2E_PROVIDER_MAP=<providerA>,<providerB> pytest --e2e tests/e2e/test_chat_wecom.py -n 2 --dist load --maxschedchunk 1`
 (plus `E2E_BASE_URL` and `VIBE_HOME` as above).
 Accepting against the real platform is manual: the steps are in each test
@@ -572,24 +578,31 @@ Run it with `python tests/fixtures/fake_anthropic_server.py PORT`. It is how the
 ### CI approval gate
 
 LLM-dependent e2e spends provider credits, so on PRs it does not start on
-its own: `ci.yml`'s `e2e-test`, `windows-installer.yml`'s `build` and
-`chatbot-e2e.yml`'s `chatbot-e2e` (three separate approvals on a PR) each wait
-on an `e2e-approval` job bound to the `e2e` environment. If a PR's e2e sits
-in "Waiting", a reviewer must open the run page and click **Review
-deployments → e2e → Approve and deploy** (this approves the test run, not
-the PR). Each new push waits again. Nightly and `workflow_dispatch` runs
-skip the gate — including a dispatched `ci.yml`, which runs the
-credit-spending real-LLM e2e straight away: the dispatch is the
-deliberate trigger. Mock CLI e2e (`e2e-mock-cli`) never needs approval.
+its own: `ci.yml`'s `e2e-test`, each chat platform caller's
+`chatbot-e2e` (`chatbot-e2e-<platform>.yml` → `chatbot-e2e.yml`) and
+`windows-installer.yml`'s `build` each wait on an `e2e-approval` job bound
+to the `e2e` environment. GitHub approves an environment per workflow run,
+so each chat platform's approval covers only that platform — approve, or
+re-run, just the one you need. If a PR's e2e sits in "Waiting", a reviewer
+must open the run page and click **Review deployments → e2e → Approve and
+deploy** (this approves the test run, not the PR). Each new push waits
+again. Nightly and `workflow_dispatch` runs skip the gate — including a
+dispatched `ci.yml`, which runs the credit-spending real-LLM e2e straight
+away: the dispatch is the deliberate trigger. Mock CLI e2e (`e2e-mock-cli`)
+never needs approval.
 
-The model-running gates share one set of provider keys and never run at the
-same time: in `release.yml` and `nightly.yml` the chat bot gate waits for
-the CI gate (`needs: ci-test` / `needs: test`), and in `release.yml` the
-Windows installer and Windows upgrade gates wait behind the chat bot gate.
-A failed or cancelled gate skips the ones after it and still stops the
-publish; `skip_gates` behaves as before. On a PR the three workflows are
-separate, so approve them one at a time: CI e2e first, then the chat bot run
-and the Windows installer after it has finished.
+The model-running gates share one set of provider keys, so keep about 8
+model workers running at once (one gate at a time; each chat platform leg
+is 8 workers): on a PR approve them one at a time — CI e2e first, then the
+chat platform callers, then the Windows installer. In `release.yml` and
+`nightly.yml` the gates are chained with `needs`: the chat bot gate waits
+for the CI gate (`needs: ci-test` / `needs: test`), and in `release.yml`
+the Windows installer and Windows upgrade gates wait behind the chat bot
+gate. A failed or cancelled gate skips the ones after it and still stops
+the publish; `skip_gates` behaves as before. Each caller has its own
+concurrency lane (`lane: pr` per platform, `release`, `nightly`, and
+`dispatch` for a manual dispatch), so independent runs never cancel each
+other on one ref.
 
 Which models CI runs on is repository configuration, not code. The
 repo variable `E2E_PROVIDER_MAP` names one preset per worker, and CI runs

@@ -248,3 +248,94 @@ def test_the_real_model_gates_run_one_at_a_time():
     assert 'test' in _needs(nightly['chatbot-test'])
     for job in ('build', 'build-windows-installer'):
         assert {'test', 'chatbot-test'} <= _needs(nightly[job]), job
+
+
+def _triggers(doc: dict) -> dict:
+    return doc.get('on', doc.get(True)) or {}
+
+
+def _chat_platforms() -> set[str]:
+    listed = subprocess.run(
+        ['bash', str(ROOT / 'scripts' / 'chat_e2e_files.sh')],
+        capture_output=True,
+        text=True,
+        check=True,
+        encoding='utf-8',
+    ).stdout.split()
+    return {
+        Path(line).name.removeprefix('test_chat_').removesuffix('.py')
+        for line in listed
+        if Path(line).name.startswith('test_chat_')
+    }
+
+
+def _caller(path: Path) -> dict:
+    return yaml.safe_load(path.read_text(encoding='utf-8'))
+
+
+def test_each_chat_platform_is_its_own_pr_run_behind_the_shared_workflow():
+    """One thin PR caller per chat platform, all calling the ONE
+    chatbot-e2e.yml: GitHub approves the environment per workflow run,
+    so a reviewer can approve (or re-run) a single platform's run."""
+    platforms = _chat_platforms()
+    assert platforms
+    callers = {
+        p.name.removeprefix('chatbot-e2e-').removesuffix('.yml'): p
+        for p in sorted(CHATBOT.parent.glob('chatbot-e2e-*.yml'))
+    }
+    assert set(callers) == platforms
+
+    path_lists = set()
+    for platform, path in callers.items():
+        doc = _caller(path)
+        triggers = _triggers(doc)
+        assert set(triggers) == {'pull_request'}, (platform, list(triggers))
+        request = triggers['pull_request']
+        assert request.get('branches') == ['main'], platform
+        path_lists.add(tuple(request.get('paths') or ()))
+        jobs = doc['jobs']
+        assert list(jobs) == ['chat'], platform
+        job = jobs['chat']
+        assert job['uses'] == './.github/workflows/chatbot-e2e.yml'
+        assert job['with'] == {'platform': platform, 'lane': 'pr'}
+        assert job.get('secrets') == 'inherit'
+    # One path list across the four callers, covering the shared
+    # implementation and every caller.
+    assert len(path_lists) == 1, path_lists
+    assert '.github/workflows/chatbot-e2e*.yml' in next(iter(path_lists))
+
+    # The shared workflow has no pull_request trigger of its own: on a
+    # PR it runs only through the platform callers.
+    shared = _caller(CHATBOT)
+    assert set(_triggers(shared)) == {'workflow_call', 'workflow_dispatch'}
+
+
+def test_chat_concurrency_keeps_caller_runs_apart():
+    """The PR platform callers, release, nightly and a manual dispatch
+    never cancel each other on one ref."""
+    shared = _caller(CHATBOT)
+    conc = shared['concurrency']
+    group = conc['group']
+    assert conc['cancel-in-progress'] is True
+    assert "inputs.lane || 'dispatch'" in group
+    assert "inputs.platform || 'all'" in group
+    assert 'github.head_ref || github.ref' in group
+    assert 'github.workflow' not in group
+    # A manual dispatch declares no lane input: its group uses 'dispatch'.
+    assert 'lane' not in _triggers(shared)['workflow_dispatch']['inputs']
+    default_lane = 'dispatch'
+    assert default_lane not in {'pr', 'release', 'nightly'}
+
+    workflows = CI.parent
+    release = yaml.safe_load(
+        (workflows / 'release.yml').read_text(encoding='utf-8')
+    )['jobs']
+    nightly = yaml.safe_load(
+        (workflows / 'nightly.yml').read_text(encoding='utf-8')
+    )['jobs']
+    release_lane = release['chatbot-e2e-test']['with']['lane']
+    nightly_lane = nightly['chatbot-test']['with']['lane']
+    assert release_lane == 'release'
+    assert nightly_lane == 'nightly'
+    # The PR callers' lane and the all-platform lanes are all different.
+    assert len({release_lane, nightly_lane, 'pr', default_lane}) == 4
