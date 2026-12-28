@@ -122,6 +122,8 @@ def _ensure_added_columns(conn) -> None:
         ('tasks', 'transcript_tail', 'TEXT'),
         # User pref: re-pin owned schedules on default-profile change.
         ('users', 'sync_profile_to_schedules', 'BOOLEAN NOT NULL DEFAULT 0'),
+        # Settings → Remote Control's one-time web-access interest poll.
+        ('users', 'web_access_poll_answer', 'TEXT'),
         # What a store can actually produce (FBA / ads / FBN), as opposed
         # to where it sells. See app/deliverables/manifest.py.
         ('stores', 'capabilities', "TEXT NOT NULL DEFAULT '{}'"),

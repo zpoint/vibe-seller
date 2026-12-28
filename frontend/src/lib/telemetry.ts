@@ -44,7 +44,7 @@ const API_STATIC_SEGMENTS = new Set([
   'structured', 'sync', 'system', 'tasks', 'telemetry', 'test', 'tokens',
   'trigger', 'unbind', 'update', 'update-check', 'update-status',
   'upload-reference', 'users',
-  'validate', 'version', 'vision', 'web', 'workspace', 'ziniao',
+  'validate', 'version', 'vision', 'web', 'web-access-poll', 'workspace', 'ziniao',
   'ziniao-accounts',
 ])
 

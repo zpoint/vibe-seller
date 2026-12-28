@@ -1623,5 +1623,18 @@
     "removeConfirm": "Remove the {{name}} bot and unlink everyone?",
     "reconnect": "Reconnect",
     "adminOnly": "Once an administrator connects the bot, you can link your chat account."
+  },
+  "webAccessPoll": {
+    "title": "Remote web access",
+    "description": "Use Vibe Seller from a browser outside your local network. This feature doesn't exist yet — tell us whether you'd want it.",
+    "q1": "Do you want remote web access?",
+    "want": "I want remote web access",
+    "dontWant": "I don't want it",
+    "q2": "Would you be willing to pay for it?",
+    "willing": "Willing to pay",
+    "notWilling": "Not willing to pay",
+    "countdown": "Submitting in {{seconds}}s — you can still change your choice.",
+    "thanks": "Thanks for the feedback.",
+    "error": "Couldn't send your answer. Pick again to retry."
   }
 }

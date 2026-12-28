@@ -1623,5 +1623,18 @@
     "removeConfirm": "移除{{name}}机器人并解除所有人的绑定？",
     "reconnect": "重新连接",
     "adminOnly": "管理员接入机器人后，你就可以绑定自己的聊天账号。"
+  },
+  "webAccessPoll": {
+    "title": "远程网页访问",
+    "description": "在本地网络之外用浏览器访问 Vibe Seller。这个功能还没做，先了解一下你想不想要。",
+    "q1": "你想要远程网页访问吗？",
+    "want": "我想要远程网页访问",
+    "dontWant": "不想要",
+    "q2": "你愿意为它付费吗？",
+    "willing": "愿意付费",
+    "notWilling": "不愿意付费",
+    "countdown": "{{seconds}} 秒后自动提交，可以改选。",
+    "thanks": "感谢你的反馈。",
+    "error": "提交失败，重新选择即可重试。"
   }
 }

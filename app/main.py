@@ -97,6 +97,7 @@ from app.routers.tasks_schedule_state import (
 from app.routers.telemetry import router as telemetry_router
 from app.routers.users import router as users_router
 from app.routers.vision import router as vision_router
+from app.routers.web_access_poll import router as web_access_poll_router
 from app.routers.workspace import router as workspace_router
 from app.routers.workspace_assistant import router as ws_assistant_router
 from app.routers.ziniao_accounts import router as ziniao_accounts_router
@@ -540,6 +541,7 @@ app.include_router(dida365_oauth_router)
 app.include_router(ws_assistant_router)
 app.include_router(chat_bots_router)
 app.include_router(chat_channels_router)
+app.include_router(web_access_poll_router)
 app.include_router(cli_integrations_router)
 app.include_router(custom_mcp_router)
 app.include_router(system_router)

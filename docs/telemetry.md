@@ -60,6 +60,22 @@ an hour without one, the next failure is sent at once again.
 `report` says why it was sent, and `first_at` / `last_at` / `duration_s`
 give the span since the first failure. Each open tab counts on its own.
 
+## Web access poll
+
+Settings → Remote Control asks each user account once whether they
+want remote web access and, if so, whether they would pay for it. The
+feature does not exist yet: the answer only counts interest, is stored
+on this machine (on the user's row) and is reported once. While
+telemetry is off the poll is hidden — nothing is recorded or sent.
+
+| Event | Properties |
+| --- | --- |
+| `web_access_poll_answered` | `wants_access`, `willing_to_pay` (`yes` / `no` / `unknown` / `not_asked`), `user_hash` |
+
+`willing_to_pay` is `unknown` when the user said they want it but did
+not answer the second question, and `not_asked` when they said they do
+not want it.
+
 ## Opt out
 
 Pick whichever fits:

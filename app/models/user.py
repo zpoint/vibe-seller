@@ -38,6 +38,11 @@ class User(Base):
     sync_profile_to_schedules: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False
     )
+    # Settings → Remote Control's one-time web-access poll: the answer
+    # once given (NULL = still to ask). See app/routers/web_access_poll.py.
+    web_access_poll_answer: Mapped[str | None] = mapped_column(
+        Text, nullable=True
+    )
     created_at: Mapped[str] = mapped_column(
         String, default=lambda: datetime.now(UTC).isoformat()
     )

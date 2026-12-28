@@ -7,6 +7,7 @@ import { StoresPanel } from '../components/settings/StoresPanel'
 import { EmailAccountsPanel } from '../components/settings/EmailAccountsPanel'
 import { IntegrationsPanel } from '../components/settings/IntegrationsPanel'
 import { ChatChannelsPanel } from '../components/settings/ChatChannelsPanel'
+import { WebAccessPoll } from '../components/settings/WebAccessPoll'
 import { VisionPanel } from '../components/settings/VisionPanel'
 import { AiSetupGuide } from '../components/AiSetupGuide'
 import { useAiSetupGuide } from '../hooks/useAiSetupGuide'
@@ -257,7 +258,10 @@ export function SettingsView({
       ) : settingsTab === 'integrations' ? (
         <IntegrationsPanel isAdmin={currentUser?.role === 'admin'} />
       ) : settingsTab === 'remoteControl' ? (
-        <ChatChannelsPanel isAdmin={currentUser?.role === 'admin'} />
+        <div className="space-y-4">
+          <ChatChannelsPanel isAdmin={currentUser?.role === 'admin'} />
+          <WebAccessPoll />
+        </div>
       ) : null}
 
     </div>
