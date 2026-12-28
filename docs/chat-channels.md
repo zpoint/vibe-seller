@@ -239,7 +239,7 @@ Vibe Seller 连不上聊天平台，正在自动重试。按下面的顺序检�
     - 显示「已连接」以外的状态，按这一行的提示处理（上面各条）。
     - 在群里提问时，每条消息都要 **@ 机器人**。
     - 已经绑定过账号（这一行显示你的聊天账号）；没绑定会收到上面那条「你还没有绑定账号」的提示。
-2. 按对应聊天软件页面里的「发了消息机器人不回复」检查应用设置：[企业微信](chat-wecom.md) · [飞书](chat-with-bot-feishu.md) · [钉钉](chat-dingtalk.md) · [Slack](chat-channel-slack.md)。
+2. 按对应聊天软件页面检查应用设置（飞书、钉钉页有「发了消息机器人不回复」的详细排查）：[企业微信](chat-wecom.md) · [飞书](chat-with-bot-feishu.md) · [钉钉](chat-dingtalk.md) · [Slack](chat-channel-slack.md)。
 3. 同一个机器人不要同时接到两套程序（另一台电脑上的 Vibe Seller 也一样）：平台会把消息随机分给其中一个，表现就是有时回、有时不回。
 4. 还不行就重启 Vibe Seller，再发一次。
 

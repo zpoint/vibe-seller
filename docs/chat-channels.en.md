@@ -182,10 +182,10 @@ program on this bot from now on.
 <details markdown="1" id="chat-socket-mode-off"><summary><b>"Socket Mode is off for this Slack app"</b></summary>
 
 Find **Socket Mode** in the Slack app's settings and turn it on, then
-click **Reconnect** in **Settings → Remote Control**. The manifest on the
-[Slack page](chat-channel-slack.md) already enables Socket Mode; if the
-settings were edited by hand, paste the manifest again or turn it on
-there.
+click **Reconnect** in **Settings → Remote Control**. Creating the app as
+shown on the [Slack page](chat-channel-slack.md) already enables Socket
+Mode; if the settings were edited by hand, repeat the Slack page setup or
+turn it on there.
 
 </details>
 
