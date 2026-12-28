@@ -40,6 +40,14 @@ what the stand-in received, not on the model's wording.
 Run one platform locally with
 `E2E_BASE_URL=http://127.0.0.1:<unused port> VIBE_HOME=<scratch dir> pytest --e2e tests/e2e/test_chat_wecom.py`
 — set both, or the suite's shared fixtures talk to the server on 7777.
+`chatbot-e2e.yml` runs each platform leg with one xdist worker per
+`E2E_PROVIDER_MAP` entry — `-n $E2E_N --dist load --maxschedchunk 1`, the same
+scheme as `ci.yml`'s `e2e-test` (worker `gw<i>` runs on `providers[i]`; see
+[Parallel Execution](#parallel-execution-pytest-xdist)). Each worker's chat
+stack owns its server, `VIBE_HOME`, port and platform stand-in, so the cases
+of one platform run concurrently. Reproduce that locally with e.g.
+`E2E_PROVIDER_MAP=<providerA>,<providerB> pytest --e2e tests/e2e/test_chat_wecom.py -n 2 --dist load --maxschedchunk 1`
+(plus `E2E_BASE_URL` and `VIBE_HOME` as above).
 Accepting against the real platform is manual: the steps are in each test
 file's docstring.
 
@@ -776,7 +784,7 @@ E2E_PROVIDER_MAP=<providerA>,<providerB> \
 
 | Variable | Layer | Default | Purpose |
 |---|---|---|---|
-| `E2E_PROVIDER_MAP` | Test runner | (empty) | Comma-separated provider per worker (e.g., `<providerA>,<providerA>,<providerB>`); the number of entries is the number of xdist workers (CI and the Docker runner pass `-n` from it). Each worker creates a profile for its assigned provider so tasks are spread across APIs. |
+| `E2E_PROVIDER_MAP` | Test runner | (empty) | Comma-separated provider per worker (e.g., `<providerA>,<providerA>,<providerB>`); the number of entries is the number of xdist workers (CI's `e2e-test`, `chatbot-e2e.yml` and the Docker runner pass `-n` from it). Each worker creates a profile for its assigned provider so tasks are spread across APIs. |
 | `MAX_AGENT_CONCURRENCY` | Server (`app/ai/claude_backend.py`) | 2 | Max simultaneous Claude CLI agent subprocesses. Semaphore gate — exceeding this blocks new tasks until a slot opens. |
 
 **Relationship**: `MAX_AGENT_CONCURRENCY` must be ≥ 2× the number of `E2E_PROVIDER_MAP` entries to avoid test timeouts from semaphore contention. CI runs one worker per `E2E_PROVIDER_MAP` entry (a repo variable) with `MAX_AGENT_CONCURRENCY=16`; tests that need two models (profile switch, compaction) take the first two *distinct* providers from the map.
