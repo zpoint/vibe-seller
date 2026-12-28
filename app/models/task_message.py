@@ -23,6 +23,10 @@ class TaskMessage(Base):
     content: Mapped[str] = mapped_column(SafeText, nullable=False)
     seq: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     profile_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    # Who produced a message where the source changes its meaning: the
+    # answer route writes 'service' on an answer the agent's service
+    # credential gave (shown as before, never counted as the user's).
+    actor: Mapped[str | None] = mapped_column(String(20), nullable=True)
     created_at: Mapped[str] = mapped_column(
         String, default=lambda: datetime.now(UTC).isoformat()
     )

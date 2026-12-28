@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import question_cards, telemetry, vision
+from app import telemetry, vision
 from app.ai.claude_backend_manager import agent_manager
 from app.ai.profiles import DEFAULT_PROFILE_ID
 from app.ai.unseen_images import chat_attachment_lines, record_notice
@@ -534,6 +534,7 @@ async def get_pending_questions(
 async def answer_question(
     task_id: str,
     body: dict,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ):
@@ -558,7 +559,16 @@ async def answer_question(
     # The answer lands on the agent's own task later — hand the
     # answering channel over by request_id (see app.telemetry_via).
     note_answer_via(request_id)
-    question_cards.note(task_id)
+    # A card answer counts as the user's reply to what they were shown
+    # when it came from a person (the app or their API token, the chat
+    # bot relaying their words) — not from the service credential an
+    # agent's environment holds. Every answer is recorded as before; a
+    # service credential's answer is marked so counting leaves it out.
+    actor = (
+        None
+        if getattr(request.state, 'auth_via', None) != 'service'
+        else 'service'
+    )
 
     # Path 1: live session
     live = agent_manager.get_pending_questions(task_id) or {}
@@ -566,7 +576,7 @@ async def answer_question(
     if submitted:
         if live.get('request_id') == request_id:
             await record_live_answer(
-                db, task_id, live.get('questions', []), answers
+                db, task_id, live.get('questions', []), answers, actor=actor
             )
             await db.commit()
         return {'ok': True}
@@ -578,7 +588,7 @@ async def answer_question(
         raise HTTPException(status_code=404, detail='Task not found')
     if cond is not None:
         questions = cond['pending_question'].get('questions', [])
-        await record_answer_bubble(db, task_id, questions, answers)
+        await record_answer_bubble(db, task_id, questions, answers, actor=actor)
         now = datetime.now(UTC).isoformat()
         cond['answers'] = answers
         cond['answered_at'] = now

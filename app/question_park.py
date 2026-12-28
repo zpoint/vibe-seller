@@ -197,7 +197,12 @@ async def answer_parked_question(db, task_id: str, request_id: str):
 
 
 async def record_answer_bubble(
-    db, task_id: str, questions: list[dict], answers: dict
+    db,
+    task_id: str,
+    questions: list[dict],
+    answers: dict,
+    *,
+    actor: str | None = None,
 ) -> None:
     """Show the answer in the transcript as the user's own turn (the
     resumed launch persists no second opening prompt). Added to the
@@ -208,6 +213,7 @@ async def record_answer_bubble(
             task_id=task_id,
             role='user',
             content=content,
+            actor=actor,
             seq=await get_next_seq(db, task_id),
         )
     )
@@ -225,7 +231,12 @@ async def record_answer_bubble(
 
 
 async def record_live_answer(
-    db, task_id: str, questions: list[dict], answers: dict
+    db,
+    task_id: str,
+    questions: list[dict],
+    answers: dict,
+    *,
+    actor: str | None = None,
 ) -> None:
     """Show an answer the live session took (role ``answer``: shown as
     the parked answer is, never read as a user turn). Added to the
@@ -236,6 +247,7 @@ async def record_live_answer(
             task_id=task_id,
             role='answer',
             content=content,
+            actor=actor,
             seq=await get_next_seq(db, task_id),
         )
     )

@@ -20,6 +20,7 @@ correction can always be found from its target and back.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 import hashlib
 import json
 from pathlib import Path
@@ -77,6 +78,23 @@ def existing(root: Path) -> dict[str, Path]:
         for path, target in targets(root).items()
         if (root / path).is_file()
     }
+
+
+def for_skills(root: Path, slugs: Iterable[str]) -> list[tuple[str, str]]:
+    """(correction path, skill slug) for correction files of *slugs*.
+
+    Only a correction that names one of *slugs* and exists on disk is
+    returned; a file whose target is another skill or a project file is
+    left out.
+    """
+    found = existing(root)
+    out: list[tuple[str, str]] = []
+    for slug in sorted(set(slugs)):
+        rel = for_skill(slug)
+        target = found.get(rel)
+        if target == root / '.claude' / 'skills' / slug:
+            out.append((rel, slug))
+    return out
 
 
 def is_correction_path(rel: str) -> bool:

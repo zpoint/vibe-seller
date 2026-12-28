@@ -75,10 +75,7 @@ before declaring.
   the user has seen the exact change and answered. This holds when they
   insist or say they know the trade-off: the confirmation costs them one
   reply and is what makes the change theirs. Any task — a one-time one
-  too — can end its turn to wait; the reply continues it. Confirm by
-  ending the turn, not with `AskUserQuestion`: an answer on a question
-  card is not a reply that opens `execute` (the server counts the user's
-  messages), so executing after one changes money nobody confirmed.
+  too — can end its turn to wait; the reply continues it.
 - **No audit to execute against** (no report or `CHANGES.tsv` in this
   task or its parent): ask with `AskUserQuestion` whether to run an audit
   first, rather than re-auditing silently.

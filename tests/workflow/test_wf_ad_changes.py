@@ -14,10 +14,10 @@ import uuid
 from httpx import ASGITransport, AsyncClient
 import pytest
 
-from app import question_cards
 from app.ai.stop_gates import ad_changes, ad_coverage
 from app.ai.stop_gates.ad_tables import CHANGE_COLUMNS, read_table
 from app.auth import create_token
+from app.config import VIBE_SELLER_DIR
 import app.database as _db
 from app.main import app
 from app.models.task import Task
@@ -87,6 +87,18 @@ async def _user_answered_an_audit(admin_client, task_id):
     assert r.status_code == 200, r.text
     async with _db.async_session() as db:
         db.add(TaskMessage(task_id=task_id, role='user', content='go ahead'))
+        await db.commit()
+
+
+async def _answered_on_a_card(task_id):
+    """A person's answer on a question card, as the answer route
+    persists it (the live answer message)."""
+    async with _db.async_session() as db:
+        db.add(
+            TaskMessage(
+                task_id=task_id, role='answer', content='Q: Apply?\nA: Yes'
+            )
+        )
         await db.commit()
 
 
@@ -171,23 +183,19 @@ async def test_the_apply_notice_carries_the_marker_the_ui_localizes(
     assert len(lines[2:]) == 1 and lines[2].startswith('- '), lines
     assert 'widget' in lines[2] and '1.35' in lines[2], lines
 
-    # A change picked on a question card is not the user's: the marker
-    # says unconfirmed, and the sentence below still says it in words.
-    async with _db.async_session() as db:
-        db.add(TaskMessage(task_id=task.id, role='user', content='apply it'))
-        await db.commit()
-    question_cards.note(task.id)
-    task.changes([
-        change(target_bid='1.35'),
-        change(campaign_id='A7654321', target='sprocket', target_bid='1.25'),
-    ])
-    r = await _declare(admin_client, task, 'execute')
+    # An execute declared with no reply after the proposal is refused
+    # once; the second declare is recorded unconfirmed: the marker says
+    # so, and the sentence below still says it in words.
+    other = await _running(admin_client, install_fake_agent, monkeypatch, 'A25')
+    assert (await _declare(admin_client, other, 'audit')).status_code == 200
+    other.changes([change(target_bid='1.35')])
+    r = await _declare(admin_client, other, 'execute')
     assert r.status_code == 409, r.text
-    assert (await _declare(admin_client, task, 'execute')).status_code == 200
-    lines = await _apply_notice(admin_client, task.id)
+    assert (await _declare(admin_client, other, 'execute')).status_code == 200
+    lines = await _apply_notice(admin_client, other.id)
     assert lines[0] == '<!--vibe:ad-apply unconfirmed-->', lines
     assert lines[1] == 'Applying ad changes the user has NOT confirmed:'
-    assert 'sprocket' in lines[-1], lines
+    assert 'widget' in lines[-1] and '1.35' in lines[-1], lines
 
 
 async def test_execution_is_held_to_the_value_the_user_approved(
@@ -499,14 +507,12 @@ async def test_a_child_executes_only_after_the_user_answered_the_parent(
     assert r.status_code == 200, r.text
 
 
-async def test_a_change_picked_on_a_question_card_is_not_approved(
+async def test_a_change_answered_on_a_question_card_is_approved(
     admin_client, install_fake_agent, monkeypatch
 ):
-    """Observed: after an approved change ran, the user wrote "go ahead and
-    apply it"; the agent asked which change on a question card whose first
-    option was a raise nobody had named, the card was answered, and the
-    raise ran. A card is the agent's own multiple choice: a change only it
-    supplied is refused once, then shown to the user as NOT confirmed."""
+    """A person's answer on a question card counts as their reply: a
+    change answered on the card after it was proposed is approved and
+    shown as confirmed."""
     task = await _running(admin_client, install_fake_agent, monkeypatch, 'A21')
     task.changes([change(target_bid='1.35')])
     await _user_answered_an_audit(admin_client, task.id)
@@ -519,36 +525,37 @@ async def test_a_change_picked_on_a_question_card_is_not_approved(
     # it is theirs to approve (same change already frozen: nothing new).
     assert (await _declare(admin_client, task, 'execute')).status_code == 200
 
-    question_cards.note(task.id)  # the card is answered after it
+    await _answered_on_a_card(task.id)
     task.changes([
         change(target_bid='1.35'),
         change(campaign_id='A7654321', target='sprocket', target_bid='1.25'),
     ])
     r = await _declare(admin_client, task, 'execute')
+    assert r.status_code == 200, r.text
+    assert any('1.25' in line for line in r.json()['approved']), r.json()
+    msgs = (await admin_client.get(f'/api/tasks/{task.id}/messages')).json()
+    shown = [m['content'] for m in msgs if 'ad changes' in m['content']]
+    assert 'NOT confirmed' not in shown[-1], shown
+    assert 'sprocket' in shown[-1], shown
+
+
+async def test_a_card_answered_after_the_refusal_opens_execute(
+    admin_client, install_fake_agent, monkeypatch
+):
+    """No reply after the proposal: execute is refused once. A question
+    card the user then answers, after the proposal was declared, is
+    their reply — the next execute is accepted, confirmed."""
+    task = await _running(admin_client, install_fake_agent, monkeypatch, 'A22')
+    assert (await _declare(admin_client, task, 'audit')).status_code == 200
+    task.changes([change(target_bid='1.00', action='lower')])
+    r = await _declare(admin_client, task, 'execute')
     assert r.status_code == 409, r.text
-    assert 'question card' in r.text
+    await _answered_on_a_card(task.id)
     r = await _declare(admin_client, task, 'execute')
     assert r.status_code == 200, r.text
     msgs = (await admin_client.get(f'/api/tasks/{task.id}/messages')).json()
     shown = [m['content'] for m in msgs if 'ad changes' in m['content']]
-    assert 'NOT confirmed' in shown[-1], shown
-
-
-async def test_a_card_after_the_refusal_is_not_the_reply_either(
-    admin_client, install_fake_agent, monkeypatch
-):
-    """Observed: a direct instruction; execute was refused (nothing the
-    user saw and answered); the agent then asked on a question card
-    instead of ending its turn, the card was answered, and the second
-    execute ran the change. The card is not the user's reply here either."""
-    task = await _running(admin_client, install_fake_agent, monkeypatch, 'A22')
-    task.changes([change(target_bid='1.00', action='lower')])
-    r = await _declare(admin_client, task, 'execute')
-    assert r.status_code == 409, r.text
-    question_cards.note(task.id)
-    r = await _declare(admin_client, task, 'execute')
-    assert r.status_code == 409, r.text
-    assert 'question card' in r.text
+    assert 'NOT confirmed' not in shown[-1], shown
 
 
 async def test_a_declined_change_needs_the_user_to_name_it_again(
@@ -583,3 +590,92 @@ async def test_a_declined_change_needs_the_user_to_name_it_again(
     # Control: once the user names it, it is theirs.
     await say('Yes, also raise sprocket to 1.25.')
     assert (await _declare(admin_client, task, 'execute')).status_code == 200
+
+
+class TestTheResultNamesTheAdsSkillsCorrections:
+    """An ad-declared task that loaded its ads skill is told, at the
+    result, which correction files that skill has on this install and to
+    check them against the skill Update log. A task that declared no ad
+    work, or whose ad skill has no correction file, gets nothing."""
+
+    async def test_correction_files_only_for_a_declared_ad_task_using_that_skill(
+        self, admin_client, install_fake_agent, monkeypatch
+    ):
+        home = VIBE_SELLER_DIR
+        skill_md = home / '.claude' / 'skills' / 'amazon-ads-api' / 'SKILL.md'
+        corr = home / 'knowledge' / 'skills' / 'amazon-ads-api.md'
+        project = home / 'knowledge' / 'project' / 'acme-note.md'
+        project_corr = home / 'knowledge' / 'skills' / 'project-acme-note.md'
+        files = (skill_md, corr, project, project_corr)
+        dirs = [p.parent for p in files]
+        dirs += [d.parent for d in dirs]
+        had_dir = {d: d.exists() for d in dirs}
+        saved = {p: p.read_bytes() if p.exists() else None for p in files}
+        try:
+            skill_md.parent.mkdir(parents=True, exist_ok=True)
+            skill_md.write_text(
+                '---\nname: amazon-ads-api\n---\n', encoding='utf-8'
+            )
+            corr.parent.mkdir(parents=True, exist_ok=True)
+            corr.write_text('# Correction\n', encoding='utf-8')
+            project.parent.mkdir(parents=True, exist_ok=True)
+            project.write_text('# note\n', encoding='utf-8')
+            project_corr.write_text('# Correction\n', encoding='utf-8')
+            monkeypatch.setattr(
+                'app.routers.tasks.agent_manager.loaded_skills_and_workspace',
+                lambda _t: ({'amazon-ads-api'}, None),
+            )
+
+            task = await _running(
+                admin_client, install_fake_agent, monkeypatch, 'A30'
+            )
+            assert (
+                await _declare(admin_client, task, 'investigate', {})
+            ).status_code == 200
+            r = await _submit(admin_client, task)
+            assert r.status_code == 200, r.text
+            body = r.json()
+            assert body.get('correction_files') == [
+                'knowledge/skills/amazon-ads-api.md'
+            ], body
+            assert (
+                'knowledge/skills/amazon-ads-api.md (corrects skill '
+                'amazon-ads-api)'
+            ) in body['note'], body
+            assert 'Update log' in body['note'], body
+            assert 'project-acme-note' not in body['note'], body
+
+            # A task that made no ad-task declaration gets nothing.
+            plain = await _running(
+                admin_client, install_fake_agent, monkeypatch, 'A31'
+            )
+            r = await _submit(admin_client, plain)
+            assert r.status_code == 200, r.text
+            assert 'correction_files' not in r.json(), r.json()
+            assert 'note' not in r.json(), r.json()
+
+            # A declared ad task whose ad skill has no correction file:
+            # an unrelated correction does not name it.
+            corr.unlink()
+            other = await _running(
+                admin_client, install_fake_agent, monkeypatch, 'A32'
+            )
+            assert (
+                await _declare(admin_client, other, 'investigate', {})
+            ).status_code == 200
+            r = await _submit(admin_client, other)
+            assert r.status_code == 200, r.text
+            assert 'correction_files' not in r.json(), r.json()
+            assert 'note' not in r.json(), r.json()
+        finally:
+            for p, data in saved.items():
+                if data is None:
+                    p.unlink(missing_ok=True)
+                else:
+                    p.write_bytes(data)
+            for d in sorted(set(dirs), key=lambda x: -len(str(x))):
+                if not had_dir[d]:
+                    try:
+                        d.rmdir()
+                    except OSError:
+                        pass

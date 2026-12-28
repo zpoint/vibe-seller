@@ -188,6 +188,9 @@ def _ensure_added_columns(conn) -> None:
         # (and no time yet) until the next sync records one.
         ('email_accounts', 'sync_error', 'TEXT'),
         ('email_accounts', 'synced_at', 'TEXT'),
+        # The answer route marks 'service' on an answer the agent's
+        # service credential gave (app/models/task_message.py).
+        ('task_messages', 'actor', 'TEXT'),
     ]
     new_columns = set()
     for table, column, sqltype in added:

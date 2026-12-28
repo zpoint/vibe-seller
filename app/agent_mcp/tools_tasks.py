@@ -548,6 +548,7 @@ async def answer_question(ctx: McpContext, args: dict) -> dict:
         conversation_route.answer_question,
         task_id,
         {'request_id': request_id, 'answers': mapped},
+        request=ctx.request,
         db=ctx.db,
         _user=ctx.user,
     )

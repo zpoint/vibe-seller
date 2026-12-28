@@ -33,7 +33,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import ads_auth_notice, ads_routing, question_cards
+from app import ads_auth_notice, ads_routing
 from app.ai import ad_declaration
 from app.ai.claude_backend_manager import agent_manager
 from app.ai.claude_backend_utils import get_next_seq
@@ -75,7 +75,8 @@ class DeclareAdTaskRequest(BaseModel):
 
 
 async def _user_turns(db: AsyncSession, task_id: str) -> int:
-    """How many user messages this task has had."""
+    """How many user messages this task has had (not an answer the
+    agent's service credential gave)."""
     return (
         await db.scalar(
             select(func.count())
@@ -83,6 +84,7 @@ async def _user_turns(db: AsyncSession, task_id: str) -> int:
             .where(
                 TaskMessage.task_id == task_id,
                 TaskMessage.role == 'user',
+                func.coalesce(TaskMessage.actor, '') != 'service',
             )
         )
     ) or 0
@@ -113,6 +115,7 @@ async def _not_named_since_last_execute(
                     TaskMessage.task_id == task.id,
                     TaskMessage.role == 'user',
                     TaskMessage.created_at > since,
+                    func.coalesce(TaskMessage.actor, '') != 'service',
                 )
             )
         ).all()
@@ -129,26 +132,20 @@ async def _not_named_since_last_execute(
     ]
 
 
-async def _last_user_message_at(db: AsyncSession, task_id: str) -> str | None:
-    return await db.scalar(
-        select(func.max(TaskMessage.created_at)).where(
-            TaskMessage.task_id == task_id,
-            TaskMessage.role == 'user',
-        )
-    )
-
-
 async def _user_replied_to_a_proposal(db: AsyncSession, task: Task) -> bool:
     """Whether the user has answered the changes they were shown.
 
     Execution may start only after a phase that PROPOSES a list — an
     ``audit``, or a ``change`` the user named — (this task's, or the
-    parent's for an execution task spawned from it) and a USER message
-    that came after that phase's turn. Without it a phase could apply
-    changes nobody saw: an agent acting on its own audit in the same
-    turn, or an orchestrator's child executing a plan the user was never
-    asked about. Whether the reply means yes is still the agent's reading
-    of it; that the user saw the list and answered is enforced.
+    parent's for an execution task spawned from it) and a reply from the
+    user that came after the proposal: a user message, or an answer the
+    user gave on a question card after the proposal was declared (the
+    persisted ``answer`` message the answer route records for a
+    person's credential). Without it a phase could apply changes nobody
+    saw: an agent acting on its own audit in the same turn, or an
+    orchestrator's child executing a plan the user was never asked
+    about. Whether the reply means yes is still the agent's reading of
+    it; that the user saw the list and answered is enforced.
 
     A ``change`` counts exactly as an ``audit`` does here: naming the
     value themselves does not skip the confirmation, it only changes what
@@ -157,15 +154,35 @@ async def _user_replied_to_a_proposal(db: AsyncSession, task: Task) -> bool:
     for owner_id in (task.id, task.parent_task_id):
         if not owner_id:
             continue
-        shown_turn = await db.scalar(
-            select(func.max(AdTaskDeclaration.user_turn)).where(
-                AdTaskDeclaration.task_id == owner_id,
-                AdTaskDeclaration.kind.in_(ad_declaration.PROPOSAL_KINDS),
+        shown = (
+            await db.execute(
+                select(
+                    AdTaskDeclaration.user_turn,
+                    AdTaskDeclaration.created_at,
+                )
+                .where(
+                    AdTaskDeclaration.task_id == owner_id,
+                    AdTaskDeclaration.kind.in_(ad_declaration.PROPOSAL_KINDS),
+                )
+                .order_by(AdTaskDeclaration.seq.desc())
+                .limit(1)
             )
+        ).first()
+        if shown is None:
+            continue
+        if await _user_turns(db, owner_id) > shown.user_turn:
+            return True
+        answered = await db.scalar(
+            select(TaskMessage.id)
+            .where(
+                TaskMessage.task_id == owner_id,
+                TaskMessage.role == 'answer',
+                TaskMessage.created_at > shown.created_at,
+                func.coalesce(TaskMessage.actor, '') != 'service',
+            )
+            .limit(1)
         )
-        if shown_turn is not None and (
-            await _user_turns(db, owner_id) > shown_turn
-        ):
+        if answered is not None:
             return True
     return False
 
@@ -307,48 +324,17 @@ async def _declare(
             raise HTTPException(
                 status_code=409,
                 detail=(
-                    'No user message has come after a change or audit '
-                    'declaration showing what will change, so no change '
-                    'is approved yet. An answer on a question card does '
-                    'not count — only a user message sent after the '
-                    'turn that showed the change opens execute. Declare '
-                    'kind="change" (a value they named) or kind="audit" '
-                    '(one you are judging), list the changes in '
-                    'CHANGES.tsv, and end your turn showing them to the '
-                    'user in a message; declare "execute" once they '
-                    'reply in a new message.'
+                    'No reply has come after a change or audit '
+                    'declaration showing what will change — no user '
+                    'message and no answered question card — so no '
+                    'change is approved yet. Declare kind="change" (a '
+                    'value they named) or kind="audit" (one you are '
+                    'judging), list the changes in CHANGES.tsv, and end '
+                    'your turn showing them to the user; declare '
+                    '"execute" once they reply.'
                 ),
             )
-        # A change the user's message did not name, picked on a question
-        # card since: the card is the agent's own multiple choice, not the
-        # user approving a money change (observed: "go ahead and apply
-        # it", a card whose first option was a raise, and the raise ran).
-        # Also after the refusal above: an agent told to show the user the
-        # change asked on a card instead, and the card is not a reply.
         new = await asyncio.to_thread(unfrozen_changes, task_id)
-        picked_on_a_card = bool(new) and question_cards.answered_after(
-            task_id, await _last_user_message_at(db, task_id)
-        )
-        if picked_on_a_card:
-            # Declared again after being told: recorded, and posted to
-            # the user as NOT confirmed by them.
-            confirmed = False
-        if (
-            picked_on_a_card
-            and record_attempt(task_id, 'declare:execute_card') == 1
-        ):
-            raise HTTPException(
-                status_code=409,
-                detail=(
-                    'A question card answer does not approve a change to '
-                    'ads: CHANGES.tsv now holds a change no earlier '
-                    "approval did, and the user's last message did not "
-                    'approve that exact change after it was shown to '
-                    'them. End your turn showing the exact change in a '
-                    'message; declare "execute" once they reply in a '
-                    'new message.'
-                ),
-            )
         # A change the user declined at an earlier approval (it froze as
         # `hold`) and has not named since (observed: "only lower widget
         # red, leave everything else"; the agent re-offered the declined
