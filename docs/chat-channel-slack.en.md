@@ -172,5 +172,3 @@ message that mentions the bot.
   text, or use Slack's own speech-to-text first.
 - **File size**: a file sent to the bot can be at most 100 MB; compress or
   split larger files and send again.
-
-Official docs: [Using Socket Mode](https://docs.slack.dev/apis/events-api/using-socket-mode)

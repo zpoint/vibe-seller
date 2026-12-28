@@ -10,7 +10,7 @@ description: 远程控制：在 Slack 里和 Vibe Seller 机器人对话，远�
 这是**远程控制**，可以双向对话。只想让任务结果单向发到频道，用更简单的
 [群机器人（Slack）](chat-bots-slack.md) 就够了。
 
-Slack、企业微信、飞书和钉钉的接入方式见[总览](chat-channels.md)。Slack 控制台只有
+Slack、企业微信、飞书和钉钉的接入方式见[总览](chat-channels.md)。Slack 的后台只有
 英文界面，下面的按钮名称按英文给出。
 
 三种聊天集成（远程控制、群机器人、办公套件）怎么选，见[对比表](chat-channels.md#chat-integrations)。
@@ -153,5 +153,3 @@ settings:
 
 - **语音消息**：Slack 语音不会直接读取；请发文字，或先用 Slack 自带的语音转文字。
 - **文件大小**：发给机器人的单个文件最大 100 MB；更大的文件请压缩或拆开再发。
-
-官方说明：[Using Socket Mode](https://docs.slack.dev/apis/events-api/using-socket-mode)

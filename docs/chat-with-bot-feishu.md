@@ -81,9 +81,9 @@ description: 远程控制：在飞书里和 Vibe Seller 机器人对话，远程
 
     ![复制 App ID 和 App Secret](images/chat_feishu_credentials_zh.png)
 
-6. 先在下面「第 2 步：在 Vibe Seller 里接入」把应用接好（连上之后，下面的长连接方式
-   才保存得了），再回到「事件与回调 → 事件配置」，把订阅方式选为**使用长连接接收
-   事件**，添加事件**接收消息**（`im.message.receive_v1`）。
+6. 先在下面「第 2 步：在 Vibe Seller 里接入」把应用接好（接入之后这里才能保存），
+   再回到「事件与回调 → 事件配置」，把订阅方式选为**使用长连接接收事件**，添加
+   事件**接收消息**（`im.message.receive_v1`）。
 
     ![事件配置：长连接，已添加「接收消息」](images/chat_feishu_manual_event_zh.png){ width="600" }
 
@@ -164,42 +164,43 @@ description: 远程控制：在飞书里和 Vibe Seller 机器人对话，远程
 
 ## 发了消息机器人不回复
 
-「设置 → 远程控制」这一行仍可能显示「已连接」，但机器人不回答。下面三种原因都在飞书
-测试应用上实际复现过（截图为英文界面）：
+「设置 → 远程控制」这一行显示「已连接」，但机器人不回答？按下面三种常见原因检查。
 
 <details markdown="1"><summary><b>「接收消息」事件被关掉了</b></summary>
 
-没有这个事件，飞书根本不会把你的消息交给 Vibe Seller：聊天里只有你发的消息，没有回复。
+没有「接收消息」这个事件，飞书不会把你的消息交给 Vibe Seller：聊天里只有你发的
+消息，没有回复。
 
-![消息发出去了，但机器人没有回复](images/chat_feishu_event_off_en.png)
+![消息发出去了，但机器人没有回复](images/chat_feishu_event_off_zh.png)
 
 1. 打开应用的「事件与回调 → 事件配置」，确认事件列表里有**接收消息**
    （`im.message.receive_v1`）。
-2. 没有的话点「添加事件」（Add Events），搜索 `im.message.receive_v1`，勾选**接收消息**
-   后点「添加」。
+2. 没有的话点「添加事件」，搜索 `im.message.receive_v1`，勾选**接收消息**后点
+   「添加」。
 
-    ![Add Events：搜索 im.message.receive_v1 并选中 Message received](images/chat_feishu_fix_add_event_en.png)
+    ![添加事件：搜索 im.message.receive_v1 并选中接收消息](images/chat_feishu_fix_add_event_zh.png)
 
 3. 发布修改：「版本管理与发布 → 创建版本」，填版本号和更新说明，点「保存」，再点
-   「发布」，直到显示「The current changes have been published」。
+   「确认发布」。
 4. 回到飞书再发一次，机器人就会回复。
 
 </details>
 
-<details markdown="1"><summary><b>「以应用身份发消息」权限被移除了</b></summary>
+<details markdown="1"><summary><b>「以应用的身份发消息」权限被移除了</b></summary>
 
-Vibe Seller 收到了消息、也执行了这一轮，但飞书拒绝发送回复（接口报错
-`im:message:send_as_bot` / `99991672`），聊天里同样只有你的消息；
-「设置 → 远程控制」这一行虽然还显示「已连接」，但会显示「聊天平台拒绝了机器人发送
-消息（缺少发消息权限）」和「查看解决办法」，下一条回复发成功后提示自动消失：
+Vibe Seller 收到了消息、也开始处理了，但飞书拒绝让机器人发送回复：聊天里同样只有
+你的消息；「设置 → 远程控制」这一行虽然还显示「已连接」，但会提示「聊天平台拒绝了
+机器人发送消息（缺少发消息权限）」和「查看解决办法」，下一条回复发成功后提示自动
+消失：
 
-![消息发出去了，但因为不能发消息而没有回复](images/chat_feishu_permission_off_en.png)
+![消息发出去了，但因为没有发消息权限而没有回复](images/chat_feishu_permission_off_zh.png)
 
-1. 打开「权限管理」，确认**以应用身份发消息**（`im:message:send_as_bot`）在权限列表里。
-2. 没有的话点「添加权限」（Add permission scopes to app），搜索 `im:message:send_as_bot`，
-   勾选后点「添加权限」（Add Scopes）。
+1. 打开「权限管理」，确认**以应用的身份发消息**（`im:message:send_as_bot`）在权限
+   列表里。
+2. 没有的话点「开通权限」，搜索 `im:message:send_as_bot`，勾选**以应用的身份发消息**，
+   再点「确认开通权限」。
 
-    ![Add permission scopes：搜索 im:message:send_as_bot 并选中该权限](images/chat_feishu_fix_add_scope_en.png)
+    ![开通权限：搜索 im:message:send_as_bot 并选中该权限](images/chat_feishu_fix_add_scope_zh.png)
 
 3. 回到飞书再发一次，机器人就会回复。
 
@@ -207,12 +208,12 @@ Vibe Seller 收到了消息、也执行了这一轮，但飞书拒绝发送回�
 
 <details markdown="1"><summary><b>机器人没有被添加进群</b></summary>
 
-群里没有机器人时，消息发出去没有人回复；群的「机器人」设置里是空的（网页端只能查看，
-添加机器人在飞书电脑端：群设置 → 机器人 → 添加机器人）：
+群里没有机器人时，消息发出去没有人回复；在飞书电脑端的「群设置 → 机器人」里也
+看不到它（网页端只能查看，添加机器人要用飞书电脑端）：
 
-![群里的机器人列表是空的](images/chat_feishu_group_bots_empty_en.png)
+![群里的机器人列表是空的](images/chat_feishu_group_bots_empty_zh.png)
 
-![群里没有机器人时，发消息没有回复](images/chat_feishu_group_no_bot_en.png)
+![群里没有机器人时，发消息没有回复](images/chat_feishu_group_no_bot_zh.png)
 
 1. 在群设置里把机器人添加进群，并在群里确认它出现在「机器人」列表里。
 2. 群里每条消息都要 **@ 机器人**。
@@ -222,6 +223,6 @@ Vibe Seller 收到了消息、也执行了这一轮，但飞书拒绝发送回�
 
 ## 平台限制
 
-- **群里发文件**：群里发文件时带不了 @：先发文件，再**回复那条文件消息**并 @ 机器人。这需要敏感权限 `im:message.group_msg`（一键创建不含）：在「权限管理」开通后发布新版本；没开的话，请私聊把文件发给它。
+- **群里发文件**：想让机器人处理文件：最简单的办法是私聊把文件发给它。如果要在群里处理：飞书发文件时没法同时 @ 机器人，所以先把文件发到群里，再对这条文件消息点「回复」，在回复里 @ 机器人说要做什么。这种方式需要管理员先在「权限管理」开通「获取群组中所有消息」（im:message.group_msg），并发布新版本。
 - **语音消息**：飞书语音不会直接读取；请发文字，或先用飞书自带的语音转文字。
 - **文件大小**：发给机器人的单个文件最大 100 MB；机器人发出的文件最大 30 MB。超过时请压缩或拆开再发。
