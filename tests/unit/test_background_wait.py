@@ -273,6 +273,29 @@ def test_over_cadence_timeout_refused_even_with_nothing_pending():
     assert _timeout_hook('x', {}, timeout=360000, refused=('x',)) is None
 
 
+def test_a_step_within_the_cadence_is_told_to_stay_in_the_foreground():
+    """The over-cadence refusal names where a step belongs — foreground
+    (no declared timeout, or one no larger than the cadence) for a step
+    that ends within it, background only for work that may outlive it —
+    so a short step is not pushed into a background wait. The wait rule
+    says ending the turn is a wait that needs nothing from the user."""
+    deny = _timeout_hook(
+        'curl -s --max-time 120 http://127.0.0.1/sales/collect',
+        {},
+        timeout=130000,
+    )
+    assert deny is not None and deny[0] == 'wait-cadence'
+    _, reason = deny
+    assert (
+        'runs in the foreground with no declared timeout, or one no '
+        'larger than 120000ms' in reason
+    )
+    assert 'Only work that may outlive the cadence goes to the background' in (
+        reason
+    )
+    assert 'it needs nothing from the user' in WAIT_FOR_BACKGROUND
+
+
 class TestParkedHeartbeat:
     """The system heartbeat: one wake per cadence while parked with
     tracked open work, never during a question wait, never for a

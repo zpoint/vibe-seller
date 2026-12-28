@@ -90,9 +90,10 @@ WAIT_FOR_BACKGROUND = (
     'left to do, and never spend a model call every few seconds '
     'checking on it. A subagent needs no wait of yours — its return IS '
     'the wait; never poll one. When nothing else is left, end your '
-    "turn: that is the wait. The session stays open, and the work's "
-    'completion notice — or, while it still runs, a system check-in '
-    f'about every {HEARTBEAT_TIMEOUT_MS // 1000} seconds — brings you '
+    'turn: that is the wait, and it needs nothing from the user. The '
+    "session stays open, and the work's completion notice — or, while "
+    'it still runs, a system check-in about every '
+    f'{HEARTBEAT_TIMEOUT_MS // 1000} seconds — brings you '
     'back. Do not wait inside your turn instead (a sleep, a polling '
     'loop, a watcher of your own on the same work): a wait inside '
     "your turn holds the user's messages until it returns, and every "
@@ -234,13 +235,15 @@ def bash_timeout_deny(
     )
     return (
         'wait-cadence',
-        'Blocked: a foreground Bash call bounded at '
+        'Blocked: a foreground Bash call has a declared timeout of '
         f'{bound}ms{scope}. A user message that arrives mid-wait '
-        'waits for a foreground call to return, so while you wait, a '
-        'foreground bound must stay at about the wait cadence '
-        f'({heartbeat_ms()}ms) — or run the call in the '
-        'background. A long declared bound belongs only on work you '
-        'expect to run that long: an ordinary command needs no '
-        'declared timeout, and long work goes to the background. '
-        + WAIT_FOR_BACKGROUND,
+        'waits for a foreground call to return, so a foreground call '
+        'must return within the wait cadence '
+        f'({heartbeat_ms()}ms). A step that ends within the cadence — '
+        'a command with its own deadline (for example '
+        f'`curl --max-time {heartbeat_ms() // 1000}`), or work you '
+        f'expect to take well under {heartbeat_ms()}ms — runs in the '
+        'foreground with no declared timeout, or one no larger than '
+        f'{heartbeat_ms()}ms. Only work that may outlive the cadence '
+        'goes to the background. ' + WAIT_FOR_BACKGROUND,
     )
