@@ -144,6 +144,13 @@ dev = [
     "pytest-rerunfailures>=14.0",
     "httpx>=0.27.0",
     "ruff>=0.6.0",
+    # Test-only imports that used to arrive only through browser-use:
+    # the mock agent CLI (tests/e2e/mock_cli.py) is an MCP *client* of
+    # the in-task stdio server, and the invoice skill's test renders a
+    # PDF with reportlab (the skill itself installs it from its own
+    # requirements.txt into the agents' shared venv).
+    "mcp>=2.1,<3",
+    "reportlab>=4.2.5",
     # openpyxl is a RUNTIME dep now (the gate's export cross-checks) —
     # see [project].dependencies. The skill's ads_bulk.py and its test
     # use the same install.
