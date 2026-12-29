@@ -1,0 +1,55 @@
+name: Refill the download mirror
+
+# Copies a published release's Windows assets to the R2 bucket behind
+# dl.vibe-sellers.com again (release.yml does it once, while creating
+# the release). Actions → Refill the download mirror → Run workflow.
+# The bucket keeps the newest stable release only (r2_publish.sh), so
+# name the latest one.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'An existing release tag, e.g. v1.2.3.'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  refill:
+    name: GitHub release -> R2
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the release's Windows assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::tag must be vX.Y.Z (got '$TAG')"
+            exit 1
+          fi
+          gh release download "$TAG" --dir dist \
+            --pattern VibeSeller-Setup.exe --pattern bundle.json
+
+      - name: Verify the installer carries the release's version
+        run: >-
+          python3 scripts/check_installer_version.py
+          dist/VibeSeller-Setup.exe "${TAG#v}"
+
+      - name: Copy to dl.vibe-sellers.com (R2)
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        # The script only warns without the secrets (a release goes on
+        # without its mirror); here the copy is the whole job.
+        run: |
+          : "${R2_ACCOUNT_ID:?}" "${R2_ACCESS_KEY_ID:?}"
+          : "${R2_SECRET_ACCESS_KEY:?}"
+          scripts/r2_publish.sh "$TAG" dist/VibeSeller-Setup.exe dist/bundle.json
