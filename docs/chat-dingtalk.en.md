@@ -145,7 +145,9 @@ finishes it sends the result and report files back. You can also ask
 The group must be an internal group of the same organisation. Then
 @-mention the bot in every message. Only people who linked their account
 can set it to work; everyone in the group sees the replies and results,
-so ask about sensitive figures in private.
+so ask about sensitive figures in private. Being in a group is for talking to
+it and @-mentioning it; to only post task results into a DingTalk group, use a
+[chat bot](chat-bots-dingtalk.md).
 
 ![Asking for the store list in a group](images/chat_dingtalk_demo_group_stores_en.png){ width="560" }
 

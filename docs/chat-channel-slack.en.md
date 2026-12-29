@@ -160,7 +160,9 @@ ask what to do with it.
 The bot replies in the message's thread; only people who linked their
 account are answered, and everyone in the channel sees the reply, so ask
 about sensitive figures in private. To send a file, attach it to the same
-message that mentions the bot.
+message that mentions the bot. Being in a channel is for talking to it and
+@-mentioning it; to only post task results into a Slack channel, use a
+[chat bot](chat-bots-slack.md).
 
 ![@-mentioning the bot in a channel](images/chat_slack_demo_channel_en.png){ width="560" }
 
