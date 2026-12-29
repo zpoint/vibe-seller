@@ -585,18 +585,46 @@ WORKSPACE_NOTE = {
     ),
 }
 
-#: The skill's section on review lists, for a bundle a test publishes.
-WORKSPACE_SKILL_SECTION = """
+#: The skill as served while the workspace is on: it says who it is for
+#: (every store, by the tool its task has) and how a review list is made.
+_AUTHORIZED_ONLY = SKILL_MD[: SKILL_MD.index('The API is usually the best')]
+WORKSPACE_SKILL_MD = (
+    SKILL_MD.replace(
+        _AUTHORIZED_ONLY,
+        """---
+name: amazon-ads-api
+description: "For every store while the ads workspace is on. Load this BEFORE any advertising work: a store authorized with the ads service reads and changes its ads through `vibe_seller_ads_call`; any store puts changes up for review through `vibe_seller_ads_workspace_call`."
+---
+
+# Amazon Ads — over the ads service
+
+A task has the tool for what its store has enabled:
+
+    vibe_seller_ads_call(path, method?, params?, body?, store, marketplace?)
+    vibe_seller_ads_workspace_call(path, method?, params?, body?, store)
+
+The first is the Ads API, only for a store authorized with the service.
+The second is the ads workspace, for every store.
+
+""",
+    )
+    + """
 ## A review list in the ads workspace
 
-When the person wants to review changes before anything runs, open a
-review list with the workspace tool, then end the turn saying it is ready.
-Opening a list changes no ads.
+When the person wants to review changes before anything runs, open one
+review list, then end the turn saying it is ready. Opening a list changes
+no ads.
 
     vibe_seller_ads_workspace_call(path="/stand-in/reviews", method="POST",
         body={"title": "<short title>", "platform": "amazon",
-              "marketplaces": ["SA"], "summary_md": "<the changes>"})
+              "marketplaces": ["SA"], "summary_md": "<the changes>"},
+        store="<store name>")
+
+These four fields are the whole list: `summary_md` holds each change with
+its present and new value, in words. There is nothing else to fill in or
+look up, and no other call to make.
 """
+)
 
 OVERVIEW_NOTE = {
     'en': (
@@ -1379,6 +1407,11 @@ def _workspace_routes(handler, method, path, query, body) -> bool:
         refused = _other_store(handler, store_id)
         if refused:
             return _sent(handler._reply, *refused)
+        if not str(body.get('title') or '').strip():
+            return _sent(
+                handler._reply,
+                *_refusal(400, 'title_required', 'A list needs a title.'),
+            )
         ws = runs.open(body, store_id, handler.headers.get(ORIGIN_TASK))
         return _sent(
             handler._reply, 201, {'workspace': _with_card(handler, ws, query)}

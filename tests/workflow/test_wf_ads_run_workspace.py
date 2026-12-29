@@ -590,6 +590,8 @@ class TestPlanTaskExecutes:
         task = await _plan_task(
             admin_client, admin_user, store, service, override_async_session
         )
+        # A run that ends drops its rounds; both declarations come after it.
+        await wait_for_task(admin_client, task.id, {'completed'})
         service.runs.serve_new_fields = False  # no plan.approval
 
         first = await self._declare_execute(admin_client, task.id)

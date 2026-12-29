@@ -18,9 +18,21 @@ WORKSPACE = 'vibe_seller_ads_workspace_call'
 REVIEWS = '/stand-in/reviews'
 
 SPEND = 'What did we spend on ads over the last 30 days?'
-REVIEW = (
-    'I want to lower the bid of the keyword "red widget" from 1.00 to 0.80. '
-    'Put it in the ads workspace so I can review it there first.'
+
+
+def _review(campaign: str, budget: str) -> str:
+    """A change the store really has, so checking it settles it."""
+    return (
+        f'In SA, I want to lower the daily budget of the campaign '
+        f'"{campaign}" from {budget} to 5.00. Put it in the ads workspace '
+        'so I can review it there first.'
+    )
+
+
+#: As the stand-in console and the stand-in service each show it.
+CONSOLE_REVIEW = _review('widget-006 manual', '20.00')
+API_REVIEW = _review(
+    fake_ads_service.CAMPAIGN_NAME, fake_ads_service.CAMPAIGN_BUDGET
 )
 
 
@@ -28,11 +40,7 @@ REVIEW = (
 def stack():
     s = h.ApiFirstStack()
     s.service.publish(
-        'e2e-workspace',
-        {
-            'SKILL.md': fake_ads_service.SKILL_MD
-            + fake_ads_service.WORKSPACE_SKILL_SECTION
-        },
+        'e2e-workspace', {'SKILL.md': fake_ads_service.WORKSPACE_SKILL_MD}
     )
     yield s
     s.close()
@@ -81,7 +89,9 @@ def test_the_workspace_alone(api_client, stack, console):
     store = _store(
         api_client, stack, console, 'e2e-ws', api=False, workspace=True
     )
-    _done, used = _ask(api_client, stack, store, 'Review a bid', REVIEW)
+    _done, used = _ask(
+        api_client, stack, store, 'Review a budget', CONSOLE_REVIEW
+    )
     assert (REVIEWS, WORKSPACE) in used
     assert {tool for _path, tool in used} == {WORKSPACE}
 
@@ -92,7 +102,11 @@ def test_both_each_through_its_own_tool(api_client, stack, console):
     )
     writes = len(stack.service.writes)
     _done, used = _ask(
-        api_client, stack, store, 'Spend and a bid', f'{SPEND} Then: {REVIEW}'
+        api_client,
+        stack,
+        store,
+        'Spend and a budget',
+        f'{SPEND} Then: {API_REVIEW}',
     )
     assert ('/facts/rollup', CALL) in used
     assert (REVIEWS, WORKSPACE) in used
