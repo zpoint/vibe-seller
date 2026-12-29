@@ -1,15 +1,15 @@
 ---
 name: browser-harness
-description: "Drives the browser through browser-use 0.13, which has no subcommands (no open/click/state): you pipe Python helper code to `browser-use` in a heredoc. Covers the helper API, the per-store wrapper and its sessions, parallel workers, file uploads, and reading pages without vision. Load it before the first browser-use command in any task."
+description: "Drives the browser through the browser-use command, which has no subcommands (no open/click/state): you pipe Python helper code to `browser-use` in a heredoc. Covers the helper API, the per-store wrapper and its sessions, parallel workers, file uploads, and reading pages without vision. Load it before the first browser-use command in any task."
 allowed-tools: Bash(browser-use:*)
 ---
 
 <!-- Adapted from the upstream 0.13 skill in the browser_use wheel; see
      docs/browser-use-0.13-migration.md before re-syncing. -->
 
-# Browser automation with browser-use (0.13, heredoc interface)
+# Browser automation with browser-use (heredoc interface)
 
-browser-use 0.13 has **no subcommands** — `browser-use open <url>` is gone.
+`browser-use` has **no subcommands** — `browser-use open <url>` is gone.
 You pipe Python to `browser-use`; the helpers below are pre-imported and the
 harness attaches a daemon to the store's browser before your code runs.
 
@@ -413,6 +413,26 @@ cookies, same downloads dir, no second login.
 - Downloads are shared across slots (`$VIBE_STORE_DOWNLOADS/`),
   so have workers report the filenames they downloaded rather than assume
   the newest file is theirs.
+
+## Forms from older versions
+
+A note, skill or script written for an older `browser-use` may still carry
+one of these. Use the current form, and where you find an old one in a note
+or skill, replace it there — rewrite it, never delete it.
+
+| Old | Now |
+|---|---|
+| `browser-use open <url>` | `new_tab(url)` in the heredoc |
+| `browser-use state` / `get` | `page_info()`, `js(expression)` |
+| `browser-use click <n>` | `click_at_xy(x, y)` from a `getBoundingClientRect` point, or `js(...)` |
+| `browser-use input` / `keys` | `fill_input(selector, text)`, `press_key(key)` |
+| `browser-use eval` | `js(expression)` |
+| `browser-use screenshot` | `capture_screenshot()` |
+| `browser-use sessions` / `close` | not needed: the wrapper owns the session |
+| `--session` (anything but `<slug>-aux`), `--cdp-url`, `--connect`, `--headed`, `--profile`, `--mcp` | refused: the wrapper manages the connection |
+| `upload_file(selector=..., path=...)` | pass both arguments by position: `upload_file(selector, path)` |
+| reading all of stdout as JSON | `new_tab()` prints a `new_tab: <id> <url>` line, so parse only what you print |
+| `close_tab()` returning `None` | it returns the id of the tab it closed; do not rely on either |
 
 ## Troubleshooting
 

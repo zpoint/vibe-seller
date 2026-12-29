@@ -787,6 +787,148 @@ class TestWrapperDisablesTelemetry:
         assert 'ANONYMIZED_TELEMETRY=false' in lines
 
 
+_TASK = 'a1b2c3d4-0000-0000-0000-000000000000'
+
+
+def _wrappers(tmp_path: Path) -> dict[str, Path]:
+    """One wrapper of every kind, keyed by its session prefix."""
+    return {
+        'test-store': _generate_wrapper(tmp_path, store_name='test-store'),
+        'web': _generate_web_wrapper(tmp_path),
+    }
+
+
+@pytest.mark.unit
+class TestWrapperSessionIdentity:
+    """browser-harness gives every tab an owner and refuses a session
+    that moves to another CDP endpoint, so what the wrapper hands the
+    harness has to stay the same for the same task, whatever else
+    changes around it."""
+
+    @pytest.mark.parametrize('kind', ['test-store', 'web'])
+    def test_owner_is_the_task_session(self, tmp_path: Path, kind: str):
+        wrapper = _wrappers(tmp_path)[kind]
+        # The harness would otherwise default to the agent's session id,
+        # which changes when Claude Code resumes and is shared by its
+        # sub-agents; an owner the agent set itself must not win either.
+        env = {
+            **os.environ,
+            'VIBE_TASK_ID': _TASK,
+            'BH_OWNER': 'chosen-by-the-agent',
+            'CLAUDE_CODE_SESSION_ID': 'a-session-id',
+        }
+        result = _run_wrapper(wrapper, env=env)
+        assert result.returncode == 0, result.stderr
+        assert f'BH_OWNER={kind}-a1b2c3d4' in result.stdout.splitlines()
+
+    @pytest.mark.parametrize('kind', ['test-store', 'web'])
+    def test_worker_slot_has_its_own_owner_and_client(
+        self, tmp_path: Path, kind: str
+    ):
+        wrapper = _wrappers(tmp_path)[kind]
+        env = {**os.environ, 'VIBE_TASK_ID': _TASK}
+        result = _run_wrapper(wrapper, '--worker', '1', env=env)
+        assert result.returncode == 0, result.stderr
+        lines = result.stdout.splitlines()
+        assert f'BH_OWNER={kind}-a1b2c3d4-w1' in lines
+        assert any(
+            ln.startswith('BU_CDP_WS=') and ln.endswith(f'/client-{_TASK}-w1')
+            for ln in lines
+        ), lines
+
+    @pytest.mark.parametrize('kind', ['test-store', 'web'])
+    def test_a_session_without_a_task_keeps_one_client_id(
+        self, tmp_path: Path, kind: str
+    ):
+        wrapper = _wrappers(tmp_path)[kind]
+        seen = set()
+        for _ in range(2):
+            result = _run_wrapper(wrapper, env=_env_without_task())
+            assert result.returncode == 0, result.stderr
+            seen.update(
+                ln
+                for ln in result.stdout.splitlines()
+                if ln.startswith('BU_CDP_WS=')
+            )
+        assert len(seen) == 1, seen
+        assert next(iter(seen)).endswith(f'/client-manual-{kind}')
+
+    @pytest.mark.parametrize('kind', ['test-store', 'web'])
+    def test_the_cli_names_the_wrapper_and_skips_its_update_check(
+        self, tmp_path: Path, kind: str
+    ):
+        wrapper = _wrappers(tmp_path)[kind]
+        env = {**_env_without_task(), 'BH_UPDATE_CHECK': '1'}
+        result = _run_wrapper(wrapper, env=env)
+        lines = result.stdout.splitlines()
+        assert 'BH_CLI_NAME=browser-use' in lines
+        assert 'BH_UPDATE_CHECK=0' in lines
+
+
+@pytest.mark.unit
+class TestWrapperAnswersOlderCommandForms:
+    """An agent working from an older note types ``browser-use open <url>``
+    or ``-c '<code>'``. The real CLI answers those with a bare usage
+    text; the wrapper says what to do instead."""
+
+    @pytest.mark.parametrize('kind', ['test-store', 'web'])
+    @pytest.mark.parametrize(
+        'args',
+        [['open', 'https://example.com'], ['state'], ['-c', 'print(1)']],
+        ids=lambda a: a[0],
+    )
+    def test_names_the_replacement(
+        self, tmp_path: Path, kind: str, args: list[str]
+    ):
+        wrapper = _wrappers(tmp_path)[kind]
+        result = _run_wrapper(wrapper, *args, env=_env_without_task())
+        assert result.returncode == 2
+        assert f"'{args[0]}' is not a browser-use command" in result.stderr
+        assert "browser-use <<'PY'" in result.stderr
+        assert 'Forms from older versions' in result.stderr
+        assert 'ARGS:' not in result.stdout
+
+
+@pytest.mark.unit
+class TestWrapperRefusesTheClisOwnManagement:
+    """The install is Vibe Seller's: an agent never signs in, sends
+    feedback, installs skills or updates the CLI through the wrapper."""
+
+    _REFUSED = [
+        ['auth', 'login'],
+        ['feedback', 'it broke'],
+        ['skill'],
+        ['telemetry', 'enable'],
+        ['recordings', 'enable'],
+        ['video', 'export', 'x'],
+        ['mac-approve'],
+        ['--update', '-y'],
+        ['--update'],
+    ]
+
+    @pytest.mark.parametrize('kind', ['test-store', 'web'])
+    @pytest.mark.parametrize('args', _REFUSED, ids=lambda a: ' '.join(a))
+    def test_refused(self, tmp_path: Path, kind: str, args: list[str]):
+        wrapper = _wrappers(tmp_path)[kind]
+        result = _run_wrapper(wrapper, *args, env=_env_without_task())
+        assert result.returncode == 1
+        assert 'not available' in result.stderr or 'not allowed' in (
+            result.stderr
+        )
+        # Refused before the real CLI is reached.
+        assert 'ARGS:' not in result.stdout
+
+    @pytest.mark.parametrize('kind', ['test-store', 'web'])
+    @pytest.mark.parametrize('arg', ['--doctor', 'doctor', '--reload'])
+    def test_diagnostics_still_reach_the_cli(
+        self, tmp_path: Path, kind: str, arg: str
+    ):
+        wrapper = _wrappers(tmp_path)[kind]
+        result = _run_wrapper(wrapper, arg, env=_env_without_task())
+        assert result.returncode == 0, result.stderr
+        assert f'ARGS: {arg}' in result.stdout
+
+
 def _generate_web_wrapper(tmp_path: Path) -> Path:
     """Generate the store-less orchestrator web wrapper, REAL_BU/curl
     stubbed so it runs offline (the ownership probe must see this

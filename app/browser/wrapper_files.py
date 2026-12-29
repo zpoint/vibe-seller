@@ -9,9 +9,11 @@ generator.
 """
 
 import logging
+import os
 from pathlib import Path
 import re
 import shutil
+import tempfile
 
 from app.config import BH_AGENT_WORKSPACE, BROWSER_USE_BIN_DIR, DOWNLOADS_DIR
 
@@ -76,7 +78,13 @@ _BIN_DIR = BROWSER_USE_BIN_DIR
 # v12: exports BH_TELEMETRY=0 and ANONYMIZED_TELEMETRY=false — the
 # harness's default is to upload each script and its output. A v11
 # wrapper still uploads, so it is reaped and regenerated.
-WRAPPER_FORMAT_VERSION = 12
+# v13: execs browser-harness (not the browser-use shim) and exports
+# BH_OWNER=$SESSION, BH_CLI_NAME and BH_UPDATE_CHECK=0; a session with no
+# task keeps one CDP client id; the CLI's auth/feedback/skill/update
+# commands are refused. A v12 wrapper execs a binary the new install no
+# longer has, and would give its tabs to whichever session id Claude Code
+# happens to carry, so it is reaped and regenerated.
+WRAPPER_FORMAT_VERSION = 13
 WRAPPER_FORMAT_MARKER = 'vibe-seller-wrapper-format:'
 
 
@@ -101,9 +109,21 @@ def ensure_agent_helpers() -> Path:
             return target
     except OSError:
         pass
-    staging = target.with_name(f'.{target.name}.tmp')
-    staging.write_bytes(source)
-    staging.replace(target)
+    # A staging name of its own: two writers of one home (two servers,
+    # or two test workers) must not share a temp file, or the second
+    # rename finds it already moved.
+    fd, staging_name = tempfile.mkstemp(
+        dir=BH_AGENT_WORKSPACE, prefix=f'.{target.name}.', suffix='.tmp'
+    )
+    staging = Path(staging_name)
+    try:
+        with os.fdopen(fd, 'wb') as staged:
+            staged.write(source)
+        staging.chmod(0o644)
+        staging.replace(target)
+    except BaseException:
+        staging.unlink(missing_ok=True)
+        raise
     return target
 
 

@@ -55,11 +55,11 @@ def _imports():
                 )
 
 
-def test_browser_use_is_capped_below_the_next_minor():
+def test_browser_harness_is_capped_below_the_next_minor():
     with open(ROOT / 'pyproject.toml', 'rb') as f:
         deps = tomllib.load(f)['project']['dependencies']
-    (spec,) = [d for d in deps if _norm(d).startswith('browser-use')]
-    assert '<0.14' in spec.replace(' ', ''), spec
+    (spec,) = [d for d in deps if _norm(d).startswith('browser-harness')]
+    assert '<0.2' in spec.replace(' ', ''), spec
 
 
 def test_every_server_import_is_declared():

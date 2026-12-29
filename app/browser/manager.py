@@ -20,7 +20,7 @@ from app.browser.bh_daemons import (  # noqa: F401 — re-export
     kill_bh_daemons,
 )
 from app.browser.bu_binary import (  # noqa: F401 — re-export
-    warn_on_browser_use_version_mismatch,
+    warn_on_harness_version_mismatch,
 )
 from app.browser.cdp_probe import OURS, cdp_proxy_alive, proxy_ownership
 from app.browser.daemon_reaper import reap_orphaned_daemons
@@ -256,7 +256,7 @@ class BrowserManager:
         #  (b) reap orphaned daemons (both 0.13 pid-file + legacy 0.12
         #      cmdline) — preserves daemons for active tasks (e.g. WAITING
         #      tasks that survive a restart).
-        warn_on_browser_use_version_mismatch()
+        warn_on_harness_version_mismatch()
         async with async_session() as db:
             rows = await db.execute(select(Store.id))
             live_store_ids = {sid for (sid,) in rows.all()}

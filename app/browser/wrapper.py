@@ -30,7 +30,7 @@ import textwrap
 import unicodedata
 
 from app.browser.base import is_antidetect
-from app.browser.bu_binary import resolve_browser_use
+from app.browser.bu_binary import resolve_harness
 from app.browser.downloads import store_downloads_dir
 from app.browser.worker_slots import (
     indent_block,
@@ -237,7 +237,7 @@ def write_browser_use_wrapper(
     # An absolute REAL_BU is a correctness requirement, not a nicety —
     # see app/browser/bu_binary.py. Raises rather than emitting a
     # wrapper that would exec itself.
-    real_bu = resolve_browser_use()
+    real_bu = resolve_harness()
 
     port = api_port or BACKEND_PORT
 
@@ -338,7 +338,11 @@ def write_browser_use_wrapper(
         export BU_NAME="$SESSION"
         case "$SESSION" in
           {aux_env_arm}{slug}|{slug}-*)
-            CLIENT_ID="${{VIBE_TASK_ID:-$(uuidgen 2>/dev/null || echo t$(date +%s)$$-$RANDOM)}}${{WORKER_SUFFIX}}"
+            if [ -n "${{VIBE_TASK_ID:-}}" ]; then
+              CLIENT_ID="${{VIBE_TASK_ID}}${{WORKER_SUFFIX}}"
+            else
+              CLIENT_ID="manual-$SESSION"
+            fi
             export BU_CDP_WS="ws://{LOCALHOST}:$PROXY_PORT/client-${{CLIENT_ID}}"
             ;;
         esac
@@ -519,6 +523,12 @@ def write_browser_use_wrapper(
         # inherited value.
         export BH_TELEMETRY=0
         export ANONYMIZED_TELEMETRY=false
+        # The CLI names itself in its hints (`--reload`, doctor): the
+        # agent only ever has the wrapper, called browser-use. The
+        # update check would otherwise tell the agent to upgrade an
+        # install that Vibe Seller manages.
+        export BH_CLI_NAME=browser-use
+        export BH_UPDATE_CHECK=0
         # The store's download dir, resolved for THIS server's home.
         # Skills and scripts reference $VIBE_STORE_DOWNLOADS instead of
         # spelling a default-home path (wrong on any machine running
@@ -537,9 +547,9 @@ def write_browser_use_wrapper(
         # Parallel worker slots (--worker N). Declared before the arg
         # loop so `set -u` holds even when the flag is absent.
         {worker_init}
-        # 0.13 has no subcommands — the agent pipes Python via stdin
-        # (heredoc) or -c. We intercept only the isolation-relevant flags
-        # and pass everything else (e.g. -c '<code>') straight through.
+        # The CLI has no subcommands: the agent pipes Python on stdin
+        # (heredoc). We intercept the isolation-relevant flags and the
+        # commands that manage the install, and pass the rest through.
         PASSTHROUGH=()
         while [ $# -gt 0 ]; do
           case "$1" in
@@ -558,6 +568,10 @@ def write_browser_use_wrapper(
               ;;
             --cdp-url|--cdp-url=*|--cdp-ws|--cdp-ws=*)
               echo "ERROR: the CDP endpoint is managed by the wrapper" >&2
+              exit 1
+              ;;
+            --update|--update=*)
+              echo "ERROR: --update is not allowed" >&2
               exit 1
               ;;
             --mcp|--mcp=*)
@@ -579,6 +593,30 @@ def write_browser_use_wrapper(
           esac
         done
 
+        # The install is managed by Vibe Seller: the agent never signs
+        # in, sends feedback, installs skills or updates the CLI.
+        case "${{PASSTHROUGH[0]:-}}" in
+          auth|feedback|skill|telemetry|recordings|video|mac-approve)
+            echo "ERROR: '${{PASSTHROUGH[0]}}' is not available through this wrapper" >&2
+            exit 1
+            ;;
+        esac
+
+        # Command forms older versions had. The real CLI answers them with
+        # a bare usage text; say what to do instead.
+        case "${{PASSTHROUGH[0]:-}}" in
+          open|state|screenshot|eval|cookies|python|run|connect|close|sessions|profile|cloud|daemon|record|mcp|click|input|type|keys|scroll|get|tab|-c|--code|--json|--headed)
+            echo "ERROR: '${{PASSTHROUGH[0]}}' is not a browser-use command any more." >&2
+            echo "browser-use runs Python that you pipe in on stdin:" >&2
+            echo "  browser-use <<'PY'" >&2
+            echo "  new_tab(\"https://example.com\")" >&2
+            echo "  print(page_info())" >&2
+            echo "  PY" >&2
+            echo "Each old command and its replacement: the browser-harness skill, \"Forms from older versions\"." >&2
+            exit 2
+            ;;
+        esac
+
         {worker_resolve}
         # Validate session format: {slug}, {slug}-aux, {slug}-{{8hex}},
         # optionally with a `-w<N>` parallel-worker tail.
@@ -590,6 +628,12 @@ def write_browser_use_wrapper(
         # capture_screenshot() writes a fixed shot.png into BH_TMP_DIR, so
         # one dir for every session handed a task another store's picture.
         export BH_TMP_DIR="{BH_TMP_DIR}/$SESSION"
+        # Tabs belong to an owner, by default the agent's session id,
+        # which changes whenever Claude Code resumes and is shared by
+        # its sub-agents. The session this wrapper resolved is stable
+        # per task and per --worker slot, so a resumed task keeps its
+        # tabs and parallel slots never share them.
+        export BH_OWNER="$SESSION"
 
     """)
 

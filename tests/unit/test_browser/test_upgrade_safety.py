@@ -14,7 +14,7 @@ from unittest import mock
 import pytest
 
 from app.browser import wrapper as wrapper_mod
-from app.browser.manager import warn_on_browser_use_version_mismatch
+from app.browser.manager import warn_on_harness_version_mismatch
 from app.browser.wrapper import (
     WRAPPER_FORMAT_MARKER,
     WRAPPER_FORMAT_VERSION,
@@ -167,26 +167,26 @@ class TestWipeOrphanedWrappers:
 
 class TestVersionAssertion:
     def test_warns_on_old_version(self, caplog):
-        with mock.patch('app.browser.bu_binary.version', return_value='0.12.6'):
+        with mock.patch('app.browser.bu_binary.version', return_value='0.1.15'):
             with caplog.at_level(logging.ERROR):
-                ver = warn_on_browser_use_version_mismatch()
-        assert ver == '0.12.6'
+                ver = warn_on_harness_version_mismatch()
+        assert ver == '0.1.15'
         assert any('too old' in r.message for r in caplog.records)
 
     def test_ok_on_new_version(self, caplog):
-        with mock.patch('app.browser.bu_binary.version', return_value='0.13.3'):
+        with mock.patch('app.browser.bu_binary.version', return_value='0.1.16'):
             with caplog.at_level(logging.ERROR):
-                ver = warn_on_browser_use_version_mismatch()
-        assert ver == '0.13.3'
+                ver = warn_on_harness_version_mismatch()
+        assert ver == '0.1.16'
         assert not any('too old' in r.message for r in caplog.records)
 
     def test_missing_package_is_handled(self, caplog):
         with mock.patch(
             'app.browser.bu_binary.version',
-            side_effect=PackageNotFoundError('browser-use'),
+            side_effect=PackageNotFoundError('browser-harness'),
         ):
             with caplog.at_level(logging.ERROR):
-                ver = warn_on_browser_use_version_mismatch()
+                ver = warn_on_harness_version_mismatch()
         assert ver is None
         assert any('not installed' in r.message for r in caplog.records)
 

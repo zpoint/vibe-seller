@@ -362,6 +362,7 @@ jobs:
               tests/e2e/test_cli_port_reaches_mcp.py
               tests/e2e/test_task_usage_ui.py
               tests/e2e/test_parallel_worker_tabs.py
+              tests/e2e/test_wrapper_runtime_mock.py
           - shard: 5
             xvfb: ''
             dist: -n 4 --dist loadfile

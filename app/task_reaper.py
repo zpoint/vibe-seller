@@ -158,7 +158,7 @@ async def reap_task_processes(task_id: str) -> int:
                 elif r:
                     killed += 1
             for _pid, pf, sock in daemon_files:
-                unlink_quiet(pf, sock)
+                unlink_quiet(*daemon_files(pf))
         if killed:
             logger.info(
                 'Reaped %d leftover process(es) for ended task %s',

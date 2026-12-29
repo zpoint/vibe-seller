@@ -34,7 +34,9 @@ from sqlalchemy import select
 from app.browser.bh_daemons import (
     LEGACY_DAEMON_PATTERN,
     NEW_DAEMON_PATTERN,
+    daemon_files,
     iter_pidfiles,
+    sweep_orphan_state_files,
     unlink_quiet,
 )
 from app.browser.process_utils import kill_with_escalation
@@ -102,7 +104,8 @@ class DaemonInfo:
     full_task_id: str | None = None
     # 8-char task-id prefix (0.13 pid-file BU_NAME, or legacy --session)
     task_id_prefix: str | None = None
-    # 0.13 daemon runtime files to clean up after a kill (pid + sock)
+    # The daemon's runtime files to clean up after a kill
+    # (``bh_daemons.daemon_files``)
     cleanup_paths: list[Path] = field(default_factory=list)
 
 
@@ -119,11 +122,11 @@ async def _get_new_daemon_pids() -> dict[int, DaemonInfo]:
     for bu_name, pid, pf, sock in iter_pidfiles():
         if pid is None or pid not in live_pids:
             # Unreadable, daemon gone, or PID reused — stale file.
-            unlink_quiet(pf, sock)
+            unlink_quiet(*daemon_files(pf))
             continue
         result[pid] = DaemonInfo(
             task_id_prefix=task_prefix_for_bu_name(bu_name),
-            cleanup_paths=[pf, sock],
+            cleanup_paths=daemon_files(pf),
         )
     return result
 
@@ -162,6 +165,7 @@ async def reap_orphaned_daemons() -> int:
     Reaps both 0.13 (pid-file) and legacy 0.12 (argv) daemons. Returns
     the number of daemons killed.
     """
+    await asyncio.to_thread(sweep_orphan_state_files)
     new_daemons = await _get_new_daemon_pids()
     legacy_daemons = await _get_legacy_daemon_pids()
     # New wins on a PID collision (a live browser_harness.daemon can't

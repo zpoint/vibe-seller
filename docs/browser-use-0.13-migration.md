@@ -511,3 +511,17 @@ use it (psutil, not `ps`/`os.kill`). Reuse it — don't add platform branches.
   CLI snippets from synced knowledge? (§4.6)
 - **Aux/`web` session semantics** under `BU_NAME` (naming collisions across
   concurrent tasks on the same store).
+
+## 11. Update — the engine without the shim (wrapper format 13)
+
+The `browser-use` package was only a shell around browser-harness (and an
+agent library nothing here uses), and it pins harness. The server now
+depends on `browser-harness>=0.1.16,<0.2` directly, the wrappers exec its
+CLI, and the `browser-use` console script no longer exists in the install.
+The agent-facing command keeps its name — it is the wrapper — so notes and
+skills that say `browser-use <<'PY'` keep working and no stored knowledge
+is rewritten for the rename. What the shim answered for older command
+forms (`open`, `state`, `-c`) the wrapper now answers itself. An installed
+format-12 wrapper execs a binary the upgraded install lacks, so the boot
+wipe reaps it and the server writes a new one. See
+[browser.md § browser-harness contract](browser.md#browser-harness-contract).

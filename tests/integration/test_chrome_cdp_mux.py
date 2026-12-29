@@ -17,12 +17,12 @@ import json
 import socket
 
 import aiohttp
-from browser_use import BrowserSession
 import pytest
 import websockets
 
 from app.browser.cdp_mux_proxy import CDPMuxProxy
 from app.browser.chrome import PROFILES_DIR, ChromeBackend
+from tests.integration.cdp_session import CdpSession
 from tests.integration.conftest import cleanup_browser_tabs
 
 SESSION_TIMEOUT = 15
@@ -40,10 +40,8 @@ def _free_port() -> int:
 
 
 async def make_session(proxy_port, client_id):
-    """Create+start a BrowserSession through the proxy."""
-    s = BrowserSession(
-        cdp_url=f'ws://127.0.0.1:{proxy_port}/client-{client_id}'
-    )
+    """Create+start a client session through the proxy."""
+    s = CdpSession(cdp_url=f'ws://127.0.0.1:{proxy_port}/client-{client_id}')
     await asyncio.wait_for(s.start(), timeout=SESSION_TIMEOUT)
     return s
 
@@ -280,7 +278,7 @@ class TestChromeBackendLifecycle:
 @pytest.mark.integration
 class TestChromeIndependentNavigation:
     async def test_two_clients_navigate_independently(self, chrome_env):
-        """Two BrowserSessions through Chrome proxy navigate to
+        """Two client sessions through Chrome proxy navigate to
         different data: URLs without interference."""
         pp = chrome_env['proxy_port']
         sa = await make_session(pp, 'nav-a')

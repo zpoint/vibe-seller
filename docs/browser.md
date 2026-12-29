@@ -219,11 +219,11 @@ Singleton that orchestrates browser sessions across all stores:
 
 **Wrapper script generation**: `write_browser_use_wrapper()` in `app/browser/wrapper.py` generates a bash script per store. Session validation uses a regex check (`^{slug}(-aux|-{8hex})?$`). For both Chrome and Ziniao stores, the wrapper auto-starts the CDP proxy and injects `BU_CDP_WS=ws://…/client-{task_id}` (the 0.13 replacement for `--cdp-url`) pointing at CDPMuxProxy. EVERY session — aux included, both backends — gets an explicit `BU_CDP_WS` on its own store's proxy: per-task sessions use `client-{task_id}`, aux uses the stable `client-aux`. (The former Ziniao-aux "Chrome direct" exemption exported no endpoint; `browser_harness`'s ambient discovery then attached to a *different store's* browser — wrong Amazon account, wrong downloads dir — observed live with two Ziniao stores. Wrapper format v3 removed it.) The auto-start probe is an OWNERSHIP check (wrapper format v9): the listener on the baked port must answer `/vibe/instance` with this server instance's id — a foreign server's proxy or an agent-spawned CDP bridge reads as down, the wrapper calls the start API and follows the typed `proxy_port` it returns. The block checks the browser start API's HTTP status and exits with a clear error on non-2xx responses. A final readiness check after the poll loop catches cases where the browser started but the proxy isn't answering as ours.
 
-**Wrapper safety — the agent must never touch a local Chrome**: the agent's `PATH` prepends the store `bin/<slug>` dir, so bare `browser-use` resolves to the wrapper. Three layers keep it from ever falling through to the real `browser-use` binary (which would attach to the user's own Chrome):
+**Wrapper safety — the agent must never touch a local Chrome**: the agent's `PATH` prepends the store `bin/<slug>` dir, so bare `browser-use` resolves to the wrapper. Three layers keep it from ever falling through to the real `browser-harness` binary (which would attach to the user's own Chrome):
 1. **Written before start** — `write_browser_use_wrapper()` runs *before* `backend.start()` in `_start_session_locked`, so a failed/stale launch still leaves a working wrapper (its auto-start block retries `browser/start` on the next call).
 2. **Version-aware boot wipe** — each wrapper embeds a monotonic `WRAPPER_FORMAT_VERSION`; `_wipe_generated_wrappers()` deletes only *older* wrappers and keeps current+newer, so a restart never leaves a wrapper-less window (and never nukes a newer version — rollback-safe). It **also reaps orphans**: a wrapper whose embedded `store_id` is no longer in the DB. Version alone never caught those, so a deleted store's wrapper lived forever holding a *frozen* `proxy_port` — and since ports are re-allocated from the base every boot, that number eventually lands on a live store. The orphan then finds the port already up, skips the start API (so its dead `store_id` never 404s) and points `BU_CDP_WS` at **another store's** browser: wrong account, wrong downloads dir — the same cross-store hole v3 closed for aux. A wrapper with no parseable store id (the store-less `_web`) is kept, so the check can never mass-reap.
 3. **Guard** — `apply_agent_venv_path` puts a guard `browser-use` (`bin/_guard`) on `PATH` below the wrapper but above the venvs; if the wrapper is somehow missing, bare `browser-use` hits the guard and **exits non-zero** instead of reaching the real binary. The guard also shims the raw console-script aliases (`bu`, `browser`, `browseruse`, `browser-use-tui`, `browser-harness`, `browser-harness-mcp`) — each reaches the real binary and would skip wrapper *and* guard, so they error and point at `browser-use` (the shims are extensionless bash scripts: same Windows caveat as the `browser-use` guard itself, no `.exe` interception).
-4. **Absolute `REAL_BU`, or no wrapper at all** — `app/browser/bu_binary.py` is the only producer of the path a wrapper forwards to, and it either returns an absolute path or raises `BrowserUseNotFound`. There is deliberately no bare-name fallback: since the agent's PATH puts the wrapper dir *first*, a wrapper forwarding to bare `browser-use` re-resolves to **itself**. That is what happened on native Windows, where the console shim is `browser-use.exe` with no extensionless sibling — the wrapper recursed until the guard rejected the inherited `BU_NAME`. Refusing to write the wrapper is safe precisely because of layer 3.
+4. **Absolute `REAL_BU`, or no wrapper at all** — `app/browser/bu_binary.py` is the only producer of the path a wrapper forwards to, and it either returns an absolute path to `browser-harness` or raises `HarnessNotFound`. There is deliberately no bare-name fallback: since the agent's PATH puts the wrapper dir *first*, a wrapper forwarding to a bare name can re-resolve to **itself**. That is what happened on native Windows with the old `browser-use` console shim, which was `browser-use.exe` with no extensionless sibling — the wrapper recursed until the guard rejected the inherited `BU_NAME`. Refusing to write the wrapper is safe precisely because of layer 3.
 
 See [docs/browser-use-0.13-migration.md § wrapper-format versioning](browser-use-0.13-migration.md) and [docs/ziniao-concurrency.md](ziniao-concurrency.md).
 
@@ -337,7 +337,7 @@ Launches the store's Chromium with Playwright's `launch_persistent_context` (pro
 - `channel='chromium'` — the full Chromium build in both modes. Headless otherwise runs `chromium-headless-shell`, which drops every session cookie at startup (it ignores the restore-on-startup pref `_enable_session_restore` sets), so turning on 「后台运行浏览器」 logged Taobao-style stores out.
 - The store's own proxy (`browser_config.proxy_server` / `proxy_bypass` from the store form) becomes Playwright's `proxy`; credentials in the URL (`http://user:pass@host:port`) move to its username/password, since Chromium rejects them inside `--proxy-server`. Without a store proxy the browser follows the system proxy, like any browser.
 
-`tests/integration/test_chrome_store_launch.py` pins all four on a real Chromium. The wrappers also export `BH_TAB_MARKER=0`: browser_harness would otherwise prefix every driven tab's `document.title` with a horse emoji, which the page can observe. They also export `BH_TELEMETRY=0` and `ANONYMIZED_TELEMETRY=false`: browser_harness otherwise posts every script, its output and each helper's arguments to the vendor's analytics service, and a store script can carry store data.
+`tests/integration/test_chrome_store_launch.py` pins all four on a real Chromium. The wrappers also export `BH_TAB_MARKER=0`: browser_harness would otherwise prefix every driven tab's `document.title` with a horse emoji, which the page can observe. They also export `BH_TELEMETRY=0` and `ANONYMIZED_TELEMETRY=false`: browser_harness otherwise posts every script, its output and each helper's arguments to the vendor's analytics service, and a store script can carry store data. Tab ownership, the CLI name and the refused commands are in [§ browser-harness contract](#browser-harness-contract).
 
 The wrappers also export `BH_AGENT_WORKSPACE`, where browser_harness loads `agent_helpers.py` over its own helpers: Vibe Seller's (`app/browser/bh_agent_helpers.py`, installed by every wrapper write). Its `wait_for_load()` waits for the page a click or Enter opened before checking `readyState`. The harness's own returned at once while a submitted form's response was in flight (the old page is still `complete`), so the agent read the form again, decided the click was lost, and submitted twice. A click that stays on the page waits a short settle window; one whose response is a download returns when the main frame stops loading. `tests/e2e/test_submit_read_once_mock.py` pins all of it on a real Chromium.
 
@@ -661,28 +661,51 @@ Cleanup at `start()` was removed because it caused a race condition: if a task w
 
 **Note**: Live-process discovery goes through `find_processes_by_pattern` and killing through `kill_with_escalation` (`process_utils.py`), both `psutil`-backed for cross-platform support.
 
-## browser-use 0.13 version notes (audited 2026-11-05)
+## browser-harness contract
 
-The server pins `browser-use>=0.13.14,<0.14` (`pyproject.toml`); the
-cap keeps a newer uv from resolving a 1.0 pre-release. The
-integration surface we depend on is unchanged from 0.13.3 through
-0.13.14: the `browser-use`/`bu`/`browser` console scripts, the heredoc
-code-eval CLI, `BU_NAME`/`BU_CDP_WS`/`BU_CDP_URL`/
-`BH_RUNTIME_DIR(_SHARED)`/`BH_TMP_DIR(_SHARED)`, daemon files
-`bu-<BU_NAME>.pid`/`.sock` under `BH_RUNTIME_DIR`, `--doctor`,
-`--reload`. What changed between those versions:
+The server pins `browser-harness>=0.1.16,<0.2` (`pyproject.toml`) and
+no longer installs the `browser-use` package: the agent-facing command
+is still called `browser-use`, but that is the wrapper's name, and what
+it execs is the `browser-harness` CLI (`app/browser/bu_binary.py`).
+What we depend on: the heredoc code-eval CLI, `BU_NAME` / `BU_CDP_WS` /
+`BH_RUNTIME_DIR(_SHARED)` / `BH_TMP_DIR(_SHARED)` / `BH_AGENT_WORKSPACE`,
+daemon files `bu-<BU_NAME>.pid` / `.sock` (plus `.owners.json`,
+`.remote` and `.spawnlock`, which the reaper removes with them),
+`--doctor` and `--reload`.
 
-| Version | Change | Affects us |
-|---|---|---|
-| 0.13.9 (browser-harness 0.1.12) | daemon pid records *can* be JSON (`{"pid", "started"}`) — the local-Chrome spawn path publishes it and the daemon retains it; our wrapper path (always `BU_CDP_WS`) still writes plain ints | yes — `parse_pid_record` accepts both shapes |
-| 0.13.9 | `-c`/`--code` become an explicit removal hint (exit 2) — they never executed code on any 0.13.x (0.13.3 already fell through to the harness USAGE); heredoc stdin works on every 0.13.x | skill mandates the heredoc form |
-| 0.13.9 | new helpers `activate_tab`, `start_recording`/`stop_recording`; `switch_tab` gains an `activate=` kwarg | optional; marked "(browser-use ≥ 0.13.9)" in the skill |
-| 0.13.14 | nothing in the harness layer — `browser-harness` 0.1.13 is byte-identical to 0.1.12 (changes are in browser-use's own agent/LLM/integration code) | no |
+What a wrapper sets, beyond the connection (`BU_NAME`, `BU_CDP_WS`):
 
-The agent-facing skill (`app/skills_v2/browser-harness/SKILL.md`) stays
-valid across 0.13.3–0.13.14 — it syncs to clients on any of them, so
-version-specific helpers there carry an explicit minimum-version note.
-Full diff record: [browser-use-0.13-migration.md](browser-use-0.13-migration.md).
+| Env | Why |
+|---|---|
+| `BH_OWNER=$SESSION` | Every tab has an owner. The harness defaults to the agent's session id, which changes when Claude Code resumes a task and is shared by its sub-agents, so a resumed task would lose its tabs (`tab-taken`). The session the wrapper resolves is stable per task and per `--worker` slot. |
+| `BH_CLI_NAME=browser-use` | Hints the CLI prints name the command the agent has. |
+| `BH_UPDATE_CHECK=0` | The install is managed by Vibe Seller; the CLI must not tell the agent to upgrade it. |
+| `BH_TELEMETRY=0`, `ANONYMIZED_TELEMETRY=false` | The harness uploads each script and its output otherwise. |
+
+A session with no task keeps one CDP client id (`manual-<session>`): the
+harness refuses a session whose endpoint changes (`cdp-mismatch`).
+
+The wrapper refuses the CLI's own `auth`, `feedback`, `skill`,
+`telemetry`, `recordings`, `video`, `mac-approve` and `--update`, and
+answers the command forms older versions had (`open`, `state`, `-c`, ...)
+with the heredoc form and a pointer to the skill's "Forms from older
+versions" table, which is also what the nightly tidy rewrites old notes
+by.
+
+What an agent sees that older versions did not: `new_tab()` prints a
+`new_tab: <id> <url>` line, `close_tab()` returns the closed tab's id,
+`list_tabs()` gives each tab an `owner`, and `upload_file`'s first
+parameter is `target` (the skill passes it by position). The skill
+(`app/skills_v2/browser-harness/SKILL.md`) is written to hold on both
+this and the 0.13 runtime, because it syncs to clients on either.
+
+The harness checks the length of its daemon socket path (AF_UNIX allows
+104 bytes on macOS); `runtime_dir.py` keeps the runtime dir short for
+that reason, and a test that points `BH_RUNTIME_DIR` into a long pytest
+temp dir needs a short `--basetemp` on macOS.
+
+Full diff record of the 0.13 line:
+[browser-use-0.13-migration.md](browser-use-0.13-migration.md).
 
 ## Adding a New Backend / Vendor
 

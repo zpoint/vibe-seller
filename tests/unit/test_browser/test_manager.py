@@ -6,7 +6,7 @@ from unittest import mock
 import pytest
 
 from app.browser.adapters.yuehulian import YuehulianBackend
-from app.browser.bu_binary import BrowserUseNotFound
+from app.browser.bu_binary import HarnessNotFound
 from app.browser.chrome import ChromeBackend
 from app.browser.manager import (
     BrowserManager,
@@ -325,7 +325,7 @@ class TestWriteBrowserUseWrapper:
             'app.browser.bu_binary.shutil.which',
             lambda x: None,
         )
-        with pytest.raises(BrowserUseNotFound):
+        with pytest.raises(HarnessNotFound):
             write_browser_use_wrapper(
                 'test-store', 'ziniao', 9222, store_id='s1', slug='test-store'
             )
