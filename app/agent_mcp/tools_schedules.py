@@ -346,7 +346,9 @@ def _create_schedule_schema(caps: Capabilities) -> dict:
             'store_id': {
                 'type': ['string', 'null'],
                 'description': (
-                    'Bind to one store. Omit for an all-stores schedule.'
+                    'Bind to one store: its name as list_stores shows '
+                    'it (preferred), or its slug or id. Omit for an '
+                    'all-stores schedule.'
                 ),
             },
             'phase_mode': {

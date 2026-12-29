@@ -511,10 +511,11 @@ async def build_all_stores_context(
         "or in that store's sub-task.",
         '',
         'To run browser tasks, create sub-tasks for specific '
-        'stores '
-        "using `vibe_seller_create_task` with the store's "
-        '`store_id`. Each sub-task auto-runs with its own browser '
-        'session.',
+        "stores using `vibe_seller_create_task` with the store's "
+        'name as `store_id` — the quoted name above (its id or '
+        'slug also works). Each sub-task auto-runs with its own '
+        'browser session. The result names the store it was created '
+        'on (`store`); check it is the store you named.',
         '',
         'Default: create ONE sub-task per store. Each store '
         'sub-task runs in its own browser session and should '

@@ -45,12 +45,23 @@ from app.routers.tasks_files import resolve_store_rules
 from app.scheduler.task_queue import task_queue_scheduler
 from app.schemas.task import TaskCreate, TaskResponse
 from app.schemas.user import TaskModeToggle
+from app.store_refs import (
+    StoreRefError,
+    as_http_error,
+    resolve_store_ref,
+    store_names_for,
+)
 from app.subtask_rules import validate_parent_task
 from app.task_children import reopen_parent_if_child_active
 from app.task_delete import delete_task as delete_task_record
 from app.task_finalize import stop_as_failed
 from app.task_launch import schedule_or_run
 from app.task_outcome import apply_outcome, resolve_outcome
+from app.task_responses import (
+    resolve_creator_names,
+    task_responses,
+    tasks_with_creator,
+)
 from app.task_runner_exec import execute_planned_task
 from app.task_states import (
     STARTABLE,
@@ -73,33 +84,6 @@ logger = logging.getLogger(__name__)
 # ── Router ───────────────────────────────────────────────────
 
 router = APIRouter(prefix='/api/tasks', tags=['tasks'])
-
-
-async def _resolve_creator_names(
-    tasks: list[Task],
-    db: AsyncSession,
-) -> dict[str, str]:
-    """Build {user_id: username} map for task creators."""
-    user_ids = {t.created_by for t in tasks if t.created_by}
-    if not user_ids:
-        return {}
-    result = await db.execute(
-        select(User.id, User.username).where(User.id.in_(user_ids))
-    )
-    return {uid: uname for uid, uname in result.all()}
-
-
-def _tasks_with_creator(
-    tasks: list[Task],
-    names: dict[str, str],
-) -> list[TaskResponse]:
-    """Convert Task ORM objects to responses with creator name."""
-    out = []
-    for t in tasks:
-        resp = TaskResponse.model_validate(t)
-        resp.created_by_name = names.get(t.created_by, 'admin')
-        out.append(resp)
-    return out
 
 
 # ── the listing cursor (one encoding, both halves of the contract) ──
@@ -206,6 +190,11 @@ async def list_tasks(
     if store_id == '__none__':
         q = q.where(Task.store_id.is_(None))
     elif store_id:
+        # A store reference — id, exact name or slug — names one store.
+        try:
+            store_id = (await resolve_store_ref(db, store_id)).id
+        except StoreRefError as exc:
+            raise as_http_error(exc) from exc
         q = q.where(Task.store_id == store_id)
     if parent_task_id:
         q = q.where(Task.parent_task_id == parent_task_id)
@@ -220,8 +209,7 @@ async def list_tasks(
         q = q.limit(limit)
     result = await db.execute(q)
     tasks = list(result.scalars().all())
-    names = await _resolve_creator_names(tasks, db)
-    return _tasks_with_creator(tasks, names)
+    return await task_responses(tasks, db)
 
 
 @router.post('', response_model=TaskResponse)
@@ -232,14 +220,14 @@ async def create_task(
 ):
     store = None
     if data.store_id:
-        store = await db.get(Store, data.store_id)
-        if not store:
-            raise HTTPException(status_code=404, detail='Store not found')
+        try:
+            store = await resolve_store_ref(db, data.store_id)
+        except StoreRefError as exc:
+            raise as_http_error(exc) from exc
+    store_id = store.id if store else None
     parent = None
     if data.parent_task_id:
-        parent = await validate_parent_task(
-            db, data.parent_task_id, data.store_id
-        )
+        parent = await validate_parent_task(db, data.parent_task_id, store_id)
 
     # Provenance is derived from the via channel (who is calling —
     # app.telemetry_via), never from a request field: a sub-task is
@@ -281,7 +269,7 @@ async def create_task(
         inherited_profile = await resolve_owner_profile(current_user, db)
 
     task = Task(
-        store_id=data.store_id,
+        store_id=store_id,
         parent_task_id=data.parent_task_id,
         schedule_id=data.schedule_id,
         created_by=current_user.id,
@@ -307,8 +295,9 @@ async def create_task(
     # refetch.  Emitted before schedule_or_run so any subsequent
     # task_update (QUEUED → RUNNING) arrives after task_created
     # — the client relies on that ordering to apply the patch.
-    names = await _resolve_creator_names([task], db)
-    payload = _tasks_with_creator([task], names)[0]
+    names = await resolve_creator_names([task], db)
+    store_names = await store_names_for(db, {task.store_id} - {None})
+    payload = tasks_with_creator([task], names, store_names)[0]
     await event_bus.emit(
         TelemetryEvent.TASK_CREATED,
         {
@@ -336,7 +325,7 @@ async def create_task(
     if not data.defer_start:
         await schedule_or_run(task.id, store)
 
-    return task
+    return payload
 
 
 @router.get('/{task_id}', response_model=TaskResponse)
@@ -348,8 +337,7 @@ async def get_task(
     task = await db.get(Task, task_id)
     if not task:
         raise HTTPException(status_code=404, detail='Task not found')
-    names = await _resolve_creator_names([task], db)
-    return _tasks_with_creator([task], names)[0]
+    return (await task_responses([task], db))[0]
 
 
 @router.delete('/{task_id}')

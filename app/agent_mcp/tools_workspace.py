@@ -79,7 +79,8 @@ def _validated_path(raw: object) -> str:
 _LIST_STORES = (
     'List the stores configured on this server — id, name, browser '
     'backend, platforms and countries — to pick the store a task acts '
-    'on: pass its id as store_id to create_task.'
+    'on: pass its name as store_id to create_task (its slug or id '
+    'works too).'
 )
 
 _LIST_STORES_ADMIN = (

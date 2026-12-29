@@ -238,8 +238,9 @@ def _create_task_schema(caps: Capabilities) -> dict:
             'store_id': {
                 'type': ['string', 'null'],
                 'description': (
-                    'The store to act on: its id, or its exact name. '
-                    'Omit for a store-less task.'
+                    'The store to act on: its name as list_stores shows '
+                    'it (preferred), or its slug or id. Omit for a '
+                    'store-less task.'
                 ),
             },
             'plan_mode': {

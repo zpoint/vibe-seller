@@ -148,7 +148,8 @@ SCHEDULE_DRAFT_TOOLS = [
                     'type': 'string',
                     'description': (
                         'scope "store" in a task across all stores: '
-                        'the store the runs work on.'
+                        'the store the runs work on — its name '
+                        '(preferred), slug or id.'
                     ),
                 },
             },

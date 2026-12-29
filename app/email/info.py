@@ -8,8 +8,6 @@ from ``app.email.access``, the one place that decides.
 
 import asyncio
 
-from fastapi import HTTPException
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import telemetry
@@ -21,32 +19,24 @@ from app.email.access import (
 )
 from app.email.db import init_email_db
 from app.models.store import Store
+from app.store_refs import StoreRefError, as_http_error, resolve_store_ref
 from app.telemetry_events import TelemetryEvent
 from app.telemetry_via import current_via
 
 
 async def resolve_store(db: AsyncSession, store: str) -> Store:
-    """The store named by id or slug; 404 when it names none.
+    """The store named by id, exact name, or slug; 404 when it names none.
 
-    Agents see a store's slug in every path (``stores/<slug>/``) and pass
-    it as often as the id. A value that names no store is refused, never
-    answered as "no mailbox": that would tell an agent it cannot do what
-    it can.
+    Agents see a store's slug in every path (``stores/<slug>/``) and its
+    name in the prompt, and pass either as often as the id. Resolution
+    goes through the one shared resolver (``app.store_refs``). A value
+    that names no store is refused, never answered as "no mailbox": that
+    would tell an agent it cannot do what it can.
     """
-    found = await db.get(Store, store)
-    if found is None:
-        found = (
-            await db.execute(select(Store).where(Store.slug == store))
-        ).scalar_one_or_none()
-    if found is None:
-        raise HTTPException(
-            status_code=404,
-            detail=(
-                f'No store {store!r}. Pass the store id, or its slug (the '
-                'folder name under stores/).'
-            ),
-        )
-    return found
+    try:
+        return await resolve_store_ref(db, store)
+    except StoreRefError as exc:
+        raise as_http_error(exc) from exc
 
 
 async def mailbox_info(db: AsyncSession, store_id: str | None) -> dict:

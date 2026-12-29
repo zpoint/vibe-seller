@@ -115,8 +115,8 @@ TOOLS = close_schemas([
             '`name`, `slug` (its folder under stores/), browser and the '
             'platforms and marketplace countries it sells on. Use it in '
             'a task with no store to choose which stores to delegate '
-            'to: `vibe_seller_create_task` takes the `id` as '
-            '`store_id`. Takes no arguments.'
+            'to: `vibe_seller_create_task` takes the store `name` (or '
+            'its `slug` or `id`) as `store_id`. Takes no arguments.'
         ),
         'inputSchema': {'type': 'object', 'properties': {}, 'required': []},
     },
@@ -136,8 +136,9 @@ TOOLS = close_schemas([
                 'store_id': {
                     'type': 'string',
                     'description': (
-                        "Optional. Only this store's tasks (the `id` "
-                        'from vibe_seller_list_stores).'
+                        "Optional. Only this store's tasks: its `name` "
+                        'from vibe_seller_list_stores (preferred), or its '
+                        'slug or id.'
                     ),
                 },
                 'parent_task_id': {
@@ -160,16 +161,18 @@ TOOLS = close_schemas([
             'store pages: one sub-task per store, which handles every '
             'marketplace of that store. The new task is always your '
             'sub-task, and its result comes back to you. Pass the '
-            'store as `store_id` (from vibe_seller_list_stores), a '
-            'short `title`, and the full brief in '
+            'store as `store_id` — its `name` from '
+            'vibe_seller_list_stores is preferred (its `slug` or `id` '
+            'works too) — a short `title`, and the full brief in '
             "`description` — the sub-task's agent starts with none of "
             'this conversation, so write what to do, for which '
             'marketplaces and dates, and what to report back. A '
             'sub-task always has a store, and only a top-level task '
             'creates sub-tasks; a call outside that shape is refused '
-            'with the reason. Returns the new task (its `id`) and '
-            '`next`, which says what to do once every sub-task is '
-            'created.'
+            'with the reason. Returns the new task (its `id`, and '
+            '`store` — the name of the store it was created on, so you '
+            'can check it against the store you named) and `next`, '
+            'which says what to do once every sub-task is created.'
         ),
         'inputSchema': {
             'type': 'object',
@@ -184,8 +187,9 @@ TOOLS = close_schemas([
                 'store_id': {
                     'type': 'string',
                     'description': (
-                        'The store the sub-task works in (its `id` from '
-                        'vibe_seller_list_stores).'
+                        'The store the sub-task works in: its `name` '
+                        'from vibe_seller_list_stores (preferred), or '
+                        'its slug or id.'
                     ),
                 },
                 'description': {
