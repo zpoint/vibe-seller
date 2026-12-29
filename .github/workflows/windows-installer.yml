@@ -273,6 +273,10 @@ jobs:
           }
           $env:SETUPTOOLS_SCM_PRETEND_VERSION = $ver
           .\installer\windows\build.ps1 -AppVersion $ver
+          # The same read the release does before publishing, proven here
+          # on a real Inno Setup output.
+          python scripts/check_installer_version.py installer\windows\out\VibeSeller-Setup.exe $ver
+          if ($LASTEXITCODE -ne 0) { throw "installer version check failed" }
 
       - name: Report the bundle pins this build resolved
         id: pins
@@ -286,7 +290,7 @@ jobs:
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VibeSeller-Setup
+          name: VibeSeller-Setup-test
           path: installer/windows/out/VibeSeller-Setup.exe
           if-no-files-found: error
           retention-days: 14
@@ -642,7 +646,7 @@ jobs:
       - name: Download the built installer
         uses: actions/download-artifact@v4
         with:
-          name: VibeSeller-Setup
+          name: VibeSeller-Setup-test
           path: installer-dl
 
       - name: Install
@@ -985,7 +989,7 @@ jobs:
       - name: Download the installer under test
         uses: actions/download-artifact@v4
         with:
-          name: VibeSeller-Setup
+          name: VibeSeller-Setup-test
           path: ${{ runner.temp }}\setup
 
       - name: Silent-install the release the legs upgrade FROM
