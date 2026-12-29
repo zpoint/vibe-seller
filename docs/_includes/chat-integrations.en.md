@@ -1,6 +1,6 @@
 <details markdown="1" id="chat-integrations"><summary><b>Which chat integration do I need?</b></summary>
 
-Vibe Seller has three settings that involve chat apps, and they are easy to mix up. **First ask who uses it**:
+Vibe Seller has three settings that involve chat apps, and they do different jobs. Pick by what you want to do; **first ask who uses it**:
 
 - **[Remote Control](chat-channels.md): you use it.** You message Vibe Seller's bot in WeCom, Feishu, DingTalk or Slack like you would message a colleague: it creates tasks, checks progress and sends results, and it answers you and asks you questions. The one chatting is **you**.
 - **[Chat bots](chat-bots.md): the AI in a task uses them.** When a task runs, the AI in it posts the conclusion or report to the group you picked. You are not in that conversation, and you cannot give Vibe Seller commands through it.

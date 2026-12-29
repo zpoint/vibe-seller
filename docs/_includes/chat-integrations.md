@@ -1,6 +1,6 @@
 <details markdown="1" id="chat-integrations"><summary><b>三种聊天集成怎么选？</b></summary>
 
-Vibe Seller 里和聊天软件有关的设置有三处，容易混。**先分清是谁在用**：
+Vibe Seller 里和聊天软件有关的设置有三处，作用不同，按你要做的事选。**先分清是谁在用**：
 
 - **[远程控制](chat-channels.md)：你自己用。** 你在企业微信、飞书、钉钉或 Slack 里给 Vibe Seller 的机器人发消息，像给同事发消息一样：让它建任务、查进度、收结果，它也会回你、问你。聊天这头是**你**。
 - **[群机器人](chat-bots.md)：任务里的 AI 用。** 任务跑起来后，任务里的 AI 把结论、报表发到你指定的群里。你不在这个对话里，也不能通过它给 Vibe Seller 下指令。
