@@ -4,6 +4,9 @@ description: Slack 群机器人的创建步骤：新建 App、打开 Incoming We
 
 # Slack
 
+**群机器人只往外发消息**：配置后，任务里的 AI 可以用它把结果发到群里。要在聊天里给 Vibe Seller 下指令、
+收回复，用[远程控制](chat-channels.md)，入口在「设置 → 远程控制」。
+
 三种聊天集成（远程控制、群机器人、办公套件）怎么选，见[对比表](chat-channels.md#chat-integrations)。
 
 ## 在 Slack 里创建机器人

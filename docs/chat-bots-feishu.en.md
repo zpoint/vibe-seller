@@ -4,6 +4,10 @@ description: 'Steps to create a Feishu / Lark group bot: the custom-bot entry, c
 
 # Feishu / Lark (飞书)
 
+**A chat bot only sends outward**: once set up, the AI in a task can use it to post results to the group.
+To give Vibe Seller instructions and get replies in the chat, use
+[Remote Control](chat-channels.md); it is set up under **Settings → Remote Control**.
+
 How Remote Control, chat bots and the office-suite CLIs compare: see the
 [comparison](chat-channels.md#chat-integrations).
 
