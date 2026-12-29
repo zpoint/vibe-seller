@@ -133,6 +133,8 @@ async def test_each_route_lets_through_what_is_enabled(
     else:
         assert api.status_code == 409, api.text
         assert api.json()['detail']['code'] == 'ads_api_unavailable'
+        # It never talks the agent out of the tool it does have.
+        assert (WORKSPACE in api.json()['detail']['message']) == workspace
 
     room = await _post(
         admin_client, 'workspace-call', task_id, '/stand-in/rules'

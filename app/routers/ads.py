@@ -441,7 +441,7 @@ async def _relay(payload: CallIn, db, *, workspace: bool) -> dict:
             await ads_auth_notice.maybe(
                 db, payload.task_id, store, removed=True
             )
-        raise _no_api(store)
+        raise _no_api(store, workspace=await ads_workspace_state.enabled(db))
     # A service that takes the acting store is told who it is and reads
     # its data itself. One that does not is sent the store's key, as
     # before.
@@ -508,7 +508,9 @@ async def _relay(payload: CallIn, db, *, workspace: bool) -> dict:
             await ads_stores.settle(db)
             await db.refresh(store)
             if not workspace:
-                raise _no_api(store)
+                raise _no_api(
+                    store, workspace=await ads_workspace_state.enabled(db)
+                )
             raise HTTPException(
                 status_code=409,
                 detail={
@@ -580,7 +582,7 @@ LAPSED_IN_WORKSPACE = (
 ADS_API_UNAVAILABLE = 'ads_api_unavailable'
 
 
-def _no_api(store: Store) -> HTTPException:
+def _no_api(store: Store, *, workspace: bool) -> HTTPException:
     """The typed answer for a store whose ads now go through the browser.
 
     A running task learns it from its next ads call, with the one thing
@@ -592,6 +594,14 @@ def _no_api(store: Store) -> HTTPException:
         ads_auth_state.REVOKED: 'is no longer valid (revoked)',
         ads_auth_state.EXPIRED: 'has expired',
     }.get(state, 'was removed (the store is not authorized)')
+    rest = (
+        'Do not call the Ads API for this store again in this task: '
+        "continue the ad work in the store's own ad console."
+        ' `vibe_seller_ads_workspace_call` still works for it.'
+        if workspace
+        else 'Do not call the ads service for this store again in this task: '
+        "continue the ad work in the store's own ad console."
+    )
     return HTTPException(
         status_code=409,
         detail={
@@ -600,9 +610,7 @@ def _no_api(store: Store) -> HTTPException:
             'message': (
                 f"Store {store.name!r}'s Amazon Ads API authorization "
                 f'{why}, so its ads go through the browser now, like a '
-                'store without the API. Do not call the ads service for '
-                'this store again in this task: continue the ad work in '
-                "the store's own ad console. In your reply, tell the user "
+                f'store without the API. {rest} In your reply, tell the user '
                 'the store needs re-authorizing in Settings → '
                 'Integrations → Amazon Ads (the task page already shows '
                 'them the prompt).'
