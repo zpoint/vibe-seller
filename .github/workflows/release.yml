@@ -20,12 +20,11 @@ name: Release
 #                         included) on the pair this release bundles.
 #                         Gates publish-testpypi. Runs first of the
 #                         model-running gates.
-#   0c. chatbot-e2e-test  The chat bots against a real model
-#                         (chatbot-e2e.yml): the full scenario set on
-#                         WeCom, one smoke case per other platform, one
-#                         platform leg at a time. Waits for ci-test —
-#                         the real-model gates share one set of provider
-#                         keys and do not run together. Also gates
+#   0c. chatbot-e2e-test  The chat bot against a real model
+#                         (chatbot-e2e.yml): WeCom's full scenario set,
+#                         the one platform. Waits for ci-test — the
+#                         real-model gates share one set of provider keys
+#                         and do not run together. Also gates
 #                         publish-testpypi.
 #   0d. windows-installer-test  The Windows installer suite
 #                         (windows-installer.yml; one light agent e2e on

@@ -1045,14 +1045,13 @@ def case_connected(stack: ChatStack) -> None:
     assert stack._query(*binding) == rows, 'the restart dropped the binding'
 
 
-def case_group_chat(stack: ChatStack) -> None:
-    """In a group: a stranger gets the link hint and starts nothing; a
-    linked member's question starts a task for that store, and its
-    result is reported to the group only."""
-    case_stranger(stack, group=True)
-    private_before = len(stack.stand_in.texts(USER))
+def case_store_question(stack: ChatStack, *, group: bool) -> None:
+    """A question about one store becomes that store's task; the figure
+    is reported to that chat only, and the answer talks of no files."""
+    other = stack.chat_id(not group)
+    before = len(stack.stand_in.texts(other))
     chat, task = _ask_for_task(
-        stack, 'what did acme-home sell yesterday?', group=True
+        stack, 'what did acme-home sell yesterday?', group=group
     )
     assert task['store_id'] == stack.stores['acme-home'], task
     assert 'acme-home' in task['description'].lower(), task['description']
@@ -1066,7 +1065,16 @@ def case_group_chat(stack: ChatStack) -> None:
     done = stack.task(task['id'])
     assert done['status'] == 'completed', (done, stack.server.log)
     _final(stack, chat, seen, '990')
+    for text in stack.stand_in.texts(chat)[seen:]:
+        _assert_silent_on_files(text)
     stack.assert_chat_never_used_a_browser()
     stack.assert_contained()
-    leaked = stack.stand_in.texts(USER)[private_before:]
-    assert not leaked, f'a group task reached the private chat: {leaked}'
+    assert len(stack.stand_in.texts(other)) == before
+
+
+def case_group_chat(stack: ChatStack) -> None:
+    """In a group: a stranger gets the link hint and starts nothing; a
+    linked member's question starts a task for that store, and its
+    result is reported to the group only."""
+    case_stranger(stack, group=True)
+    case_store_question(stack, group=True)

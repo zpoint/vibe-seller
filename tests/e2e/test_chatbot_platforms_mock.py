@@ -1,9 +1,9 @@
 """Every chat platform's mechanics, without a model.
 
-The real-model chat files (``tests/e2e/test_chat_<platform>.py``) run
-the whole scenario set on WeCom and keep one smoke case on each other
-platform; see ``docs/testing.md`` § Chat bot e2e. What every platform
-shares — the adapter connecting, the bind code linking an account, a
+Real-model chat e2e runs on WeCom only (``tests/e2e/test_chat_wecom.py``:
+chat behaviour, the full scenario set; see ``docs/testing.md`` § Chat bot
+e2e). The platform side — the adapter connecting (and reconnecting after
+a server restart), the bind code, a store question answered end to end, a
 question shown as a card whose button answers it, the re-run
 confirmation, a result file sent and a file received, and a group chat —
 is pinned here for every platform, against the same stand-ins and the
@@ -47,6 +47,10 @@ def _isolated(stack):
 
 def test_the_bot_connects_and_the_bind_code_links_the_sender(stack):
     chat_harness.case_connected(stack)
+
+
+def test_one_store_question_goes_to_that_store(stack):
+    chat_harness.case_store_question(stack, group=False)
 
 
 def test_a_question_card_is_clicked_and_a_rerun_is_confirmed(stack):

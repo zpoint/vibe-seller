@@ -26,9 +26,8 @@ name: Nightly
 #   2. test      The full PR CI suite (ci.yml) on this commit. Nothing is
 #                published if it fails. Runs first of the two
 #                model-running gates.
-#                chatbot-e2e.yml (the chat bots against a real model:
-#                WeCom's full scenario set, one smoke case per other
-#                platform)
+#                chatbot-e2e.yml (the chat bot against a real model:
+#                WeCom's full scenario set, the one platform)
 #                waits for `test` (one shared set of provider keys,
 #                never two worker pools at once) and gates the same way.
 #   3. build     Wheel (version pinned via SETUPTOOLS_SCM_PRETEND_VERSION)
