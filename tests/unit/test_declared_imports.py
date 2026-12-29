@@ -15,6 +15,8 @@ import tomllib
 
 import pytest
 
+from app.browser.bu_binary import HARNESS_VERSION
+
 pytestmark = pytest.mark.unit
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -55,11 +57,15 @@ def _imports():
                 )
 
 
-def test_browser_harness_is_capped_below_the_next_minor():
+def test_browser_harness_is_pinned_to_the_reviewed_version():
+    """The wrappers and the skill follow one exact harness version."""
     with open(ROOT / 'pyproject.toml', 'rb') as f:
         deps = tomllib.load(f)['project']['dependencies']
     (spec,) = [d for d in deps if _norm(d).startswith('browser-harness')]
-    assert '<0.2' in spec.replace(' ', ''), spec
+    assert spec.replace(' ', '') == f'browser-harness=={HARNESS_VERSION}', (
+        'review the new version first: '
+        'docs/browser.md § Upgrading browser-harness'
+    )
 
 
 def test_every_server_import_is_declared():

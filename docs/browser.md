@@ -654,7 +654,7 @@ accepted as known limitation.
 **Three-layer cleanup**:
 1. **Per-task** (`_cleanup_browser_daemons()` in `claude_backend.py`): kills task-specific daemons on agent **stop** (not start, to avoid race conditions with fast retries). Calls `kill_bh_daemons(lambda name: name.endswith(f'-{tid8}'))` — matching the pid-file `BU_NAME` for this task's id8 (legacy `pgrep` on `browser_use.skill_cli.daemon` argv kept for upgrade compat)
 2. **Periodic reaper** (`daemon_reaper` job of the central sync scheduler, `daemon_reaper.py`): every 5 minutes and once at boot, same orphan detection logic
-3. **Server startup** (`cleanup_stale_sessions()` in `manager.py`): in-place-upgrade safety — warns if the installed browser-harness is older than 0.1.16 (`warn_on_harness_version_mismatch()`), wipes stale auto-generated wrapper scripts (`_wipe_generated_wrappers()`, so a pre-upgrade 0.12-shaped wrapper is never invoked before the next task regenerates it), then calls `reap_orphaned_daemons()` to clean up daemons from the previous run (both 0.13 pid-file and legacy 0.12 argv) while preserving daemons for active tasks (e.g. WAITING tasks that survive restart)
+3. **Server startup** (`cleanup_stale_sessions()` in `manager.py`): in-place-upgrade safety — logs an error if the installed browser-harness is not the pinned version (`warn_on_harness_version_mismatch()`), wipes stale auto-generated wrapper scripts (`_wipe_generated_wrappers()`, so a pre-upgrade 0.12-shaped wrapper is never invoked before the next task regenerates it), then calls `reap_orphaned_daemons()` to clean up daemons from the previous run (both 0.13 pid-file and legacy 0.12 argv) while preserving daemons for active tasks (e.g. WAITING tasks that survive restart)
 
 **Design Rationale**:
 Cleanup at `start()` was removed because it caused a race condition: if a task was retried quickly, the new session could start its daemon, then the cleanup from the new `start()` would kill the freshly-started daemon. Cleanup now only happens at `stop()` (guaranteed to kill the old daemon) and via the periodic reaper (for orphaned daemons when server restarts).
@@ -663,8 +663,9 @@ Cleanup at `start()` was removed because it caused a race condition: if a task w
 
 ## browser-harness contract
 
-The server pins `browser-harness>=0.1.16,<0.2` (`pyproject.toml`) and
-no longer installs the `browser-use` package: the agent-facing command
+The server pins one exact version, `browser-harness==0.1.16`
+(`pyproject.toml`; see [Upgrading browser-harness](#upgrading-browser-harness)),
+and does not install the `browser-use` package: the agent-facing command
 is still called `browser-use`, but that is the wrapper's name, and what
 it execs is the `browser-harness` CLI (`app/browser/bu_binary.py`).
 What we depend on: the heredoc code-eval CLI, `BU_NAME` / `BU_CDP_WS` /
@@ -706,6 +707,31 @@ temp dir needs a short `--basetemp` on macOS.
 
 Full diff record of the 0.13 line:
 [browser-use-0.13-migration.md](browser-use-0.13-migration.md).
+
+### Upgrading browser-harness
+
+Always a manual review, for a patch release too: the wrappers, the helper
+overrides and the skill are written against one version, and nothing
+upstream promises that a patch leaves them alone. The review, in order:
+
+1. Diff the two released packages (`pip download --no-deps` each) and read
+   the changes to `helpers.py` (names, signatures, what is printed or
+   returned), `run.py` (command forms), the daemon and its state files,
+   and every `BU_*` / `BH_*` variable.
+2. Check each change against `wrapper.py` / `web_wrapper.py` (exports,
+   refused commands), `bh_agent_helpers.py` (helpers overridden by name),
+   `bh_daemons.py` / `daemon_reaper.py` (state files) and the
+   browser-harness skill. Bump `WRAPPER_FORMAT_VERSION` if the wrapper
+   changes. The skill also syncs to installs on older versions, so a
+   breaking change there needs a new skills tree.
+3. Move the pin in `pyproject.toml` and `HARNESS_VERSION` in
+   `app/browser/bu_binary.py` together; `test_declared_imports.py` fails
+   while they differ.
+4. Run `tests/e2e/test_wrapper_runtime_mock.py`, the CDP mux integration
+   tests, and one read-only task on a real Ziniao store.
+
+An install that ends up with another version logs an error at startup
+(`warn_on_harness_version_mismatch()`).
 
 ## Adding a New Backend / Vendor
 

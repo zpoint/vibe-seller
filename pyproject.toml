@@ -42,10 +42,12 @@ dependencies = [
     # app/browser/bh_agent_helpers.py overrides helpers by name
     # (click_at_xy, press_key, wait_for_load, drain_events). Its CLI is
     # the only thing the wrappers exec; the browser-use package (an agent
-    # library on top of it) is not used. Capped below 0.2: raising the
-    # cap is a migration — audit docs/browser.md and the wrappers first,
-    # as for 0.13.
-    "browser-harness>=0.1.16,<0.2",
+    # library on top of it) is not used. Pinned to the exact version all
+    # of that was reviewed against: any release, a patch included, can
+    # change a helper, env var or command form. Every bump is a manual
+    # review — docs/browser.md § Upgrading browser-harness — and moves
+    # HARNESS_VERSION in app/browser/bu_binary.py with it.
+    "browser-harness==0.1.16",
     # Imported directly by the Chrome/Ziniao/winchrome backends and the
     # CDP mux upstream. It used to arrive only through browser-use, so a
     # browser-use release that dropped it broke every import of

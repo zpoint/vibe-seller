@@ -518,7 +518,7 @@ use it (psutil, not `ps`/`os.kill`). Reuse it — don't add platform branches.
 
 The `browser-use` package was only a shell around browser-harness (and an
 agent library nothing here uses), and it pins harness. The server now
-depends on `browser-harness>=0.1.16,<0.2` directly, the wrappers exec its
+depends on `browser-harness==0.1.16` directly, the wrappers exec its
 CLI, and the `browser-use` console script no longer exists in the install.
 The agent-facing command keeps its name — it is the wrapper — so notes and
 skills that say `browser-use <<'PY'` keep working and no stored knowledge

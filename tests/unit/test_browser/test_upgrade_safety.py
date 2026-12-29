@@ -14,6 +14,7 @@ from unittest import mock
 import pytest
 
 from app.browser import wrapper as wrapper_mod
+from app.browser.bu_binary import HARNESS_VERSION
 from app.browser.manager import warn_on_harness_version_mismatch
 from app.browser.wrapper import (
     WRAPPER_FORMAT_MARKER,
@@ -166,19 +167,27 @@ class TestWipeOrphanedWrappers:
 
 
 class TestVersionAssertion:
-    def test_warns_on_old_version(self, caplog):
-        with mock.patch('app.browser.bu_binary.version', return_value='0.1.15'):
+    @pytest.mark.parametrize('installed', ['0.1.15', '0.1.17', '0.2.0rc1'])
+    def test_warns_on_any_other_version(self, caplog, installed):
+        with mock.patch(
+            'app.browser.bu_binary.version', return_value=installed
+        ):
             with caplog.at_level(logging.ERROR):
                 ver = warn_on_harness_version_mismatch()
-        assert ver == '0.1.15'
-        assert any('too old' in r.message for r in caplog.records)
+        assert ver == installed
+        assert any(
+            f'browser-harness {installed} is installed' in r.message
+            for r in caplog.records
+        )
 
-    def test_ok_on_new_version(self, caplog):
-        with mock.patch('app.browser.bu_binary.version', return_value='0.1.16'):
+    def test_ok_on_the_pinned_version(self, caplog):
+        with mock.patch(
+            'app.browser.bu_binary.version', return_value=HARNESS_VERSION
+        ):
             with caplog.at_level(logging.ERROR):
                 ver = warn_on_harness_version_mismatch()
-        assert ver == '0.1.16'
-        assert not any('too old' in r.message for r in caplog.records)
+        assert ver == HARNESS_VERSION
+        assert not caplog.records
 
     def test_missing_package_is_handled(self, caplog):
         with mock.patch(

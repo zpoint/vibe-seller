@@ -121,22 +121,22 @@ def _is_within(path: Path, parent: Path) -> bool:
     return True
 
 
-#: The oldest browser-harness the wrappers can drive: they set
-#: ``BH_OWNER`` (tab ownership, 0.1.14) and give every session one fixed
-#: CDP endpoint (``cdp-mismatch``, 0.1.14), and the 0.1.16 build is the one
-#: this release was verified against.
-MIN_HARNESS_VERSION = (0, 1, 16)
+#: The one browser-harness version the wrappers, the helper overrides and
+#: the browser-harness skill are reviewed against; pyproject.toml pins the
+#: same one (``test_declared_imports`` compares them). Changing it is a
+#: manual review: docs/browser.md § Upgrading browser-harness.
+HARNESS_VERSION = '0.1.16'
 
 
 def warn_on_harness_version_mismatch() -> str | None:
-    """Warn loudly if the installed browser-harness can't drive our wrappers.
+    """Warn loudly if the installed browser-harness is not the pinned one.
 
-    In-place-upgrade safety: a skewed upgrade could leave an older
-    browser-harness installed (user-pinned, offline), and the wrappers
-    would misbehave silently. We surface it at boot rather than at first
-    task. Returns the detected version string (or None if undetectable).
-    Never raises — a version probe must not keep the server from
-    starting.
+    In-place-upgrade safety: an install can end up with another version
+    (a skewed or offline upgrade, a manual ``pip install -U``), and the
+    wrappers and skill would misbehave silently. We surface it at boot
+    rather than at first task. Returns the detected version string (or
+    None if undetectable). Never raises — a version probe must not keep
+    the server from starting.
     """
     try:
         try:
@@ -144,18 +144,18 @@ def warn_on_harness_version_mismatch() -> str | None:
         except PackageNotFoundError:
             logger.error(
                 'browser-harness is not installed — browser tasks will '
-                'fail. Install browser-harness>=%s.',
-                '.'.join(map(str, MIN_HARNESS_VERSION)),
+                'fail. Install browser-harness==%s.',
+                HARNESS_VERSION,
             )
             return None
-        parts = tuple(int(p) for p in ver.split('.')[:3])
-        if parts < MIN_HARNESS_VERSION:
+        if ver != HARNESS_VERSION:
             logger.error(
-                'browser-harness %s is too old for this build (needs '
-                '>=%s). Browser wrappers will misbehave — upgrade '
-                'browser-harness.',
+                'browser-harness %s is installed, but this build is '
+                'reviewed against %s only. Browser tasks may misbehave — '
+                'install browser-harness==%s.',
                 ver,
-                '.'.join(map(str, MIN_HARNESS_VERSION)),
+                HARNESS_VERSION,
+                HARNESS_VERSION,
             )
         return ver
     except Exception:
