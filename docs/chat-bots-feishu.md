@@ -4,6 +4,9 @@ description: 飞书（Lark）群机器人的创建步骤：自定义机器人入
 
 # 飞书（Feishu / Lark）
 
+**群机器人只往外发消息**：任务完成后把结果发到群里。要在聊天里给 Vibe Seller 下指令、
+收回复，用[远程控制](chat-channels.md)，入口在「设置 → 远程控制」。
+
 三种聊天集成（远程控制、群机器人、办公套件）怎么选，见[对比表](chat-channels.md#chat-integrations)。
 
 ## 在飞书里创建机器人

@@ -102,6 +102,13 @@ and results, so ask about sensitive figures in private.
 
 <!-- include chat-integrations.en.md -->
 
+<details markdown="1"><summary><b>Does it work with personal WeChat?</b></summary>
+
+No. Remote Control connects only to WeCom, Feishu / Lark, DingTalk or
+Slack; personal WeChat is not supported.
+
+</details>
+
 <details markdown="1"><summary><b>How often does it report?</b></summary>
 
 The first three times about 2 minutes apart, then every 5 minutes (a new

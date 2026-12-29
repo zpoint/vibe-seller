@@ -4,6 +4,10 @@ description: 'Steps to create a DingTalk group bot: the custom-robot entry, keyw
 
 # DingTalk (钉钉)
 
+**A chat bot only sends outward**: when a task finishes, the result goes to the group.
+To give Vibe Seller instructions and get replies in the chat, use
+[Remote Control](chat-channels.md); it is set up under **Settings → Remote Control**.
+
 How Remote Control, chat bots and the office-suite CLIs compare: see the
 [comparison](chat-channels.md#chat-integrations).
 

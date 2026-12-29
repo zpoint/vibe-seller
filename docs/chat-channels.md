@@ -80,6 +80,12 @@ description: 远程控制：在手机或电脑的聊天软件里远程使用 Vib
 
 <!-- include chat-integrations.md -->
 
+<details markdown="1"><summary><b>支持个人微信吗？</b></summary>
+
+不支持。远程控制只能接入企业微信、飞书 / Lark、钉钉或 Slack；个人微信没有接入。
+
+</details>
+
 <details markdown="1"><summary><b>多久汇报一次？</b></summary>
 
 前三次大约每 2 分钟一次，之后每 5 分钟一次（新开任务后重新从 2 分钟起）。你正在
