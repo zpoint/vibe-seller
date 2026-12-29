@@ -23,10 +23,11 @@ public address or domain is needed.
 - **Use it together in a group**: add the bot to the group and @-mention
   it; only people who linked their account can set it to work.
 
-This is **Remote Control**, a two-way conversation; to only post task
-results one way into a group, a [group bot](chat-bots.md) is enough, and
-the [FAQ](#chat-integrations) compares Remote Control, chat bots and the
-office-suite CLIs.
+This is **Remote Control**: you talk to Vibe Seller's bot in your chat app to
+create tasks and get their results. If you want the AI in a task to post
+messages to a group or write documents, use [chat bots](chat-bots.md) or the
+[office suite](workplace-cli.md). The [FAQ](#chat-integrations) compares all
+three.
 
 ## Supported chat apps
 

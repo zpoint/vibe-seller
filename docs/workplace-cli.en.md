@@ -23,9 +23,10 @@ supported.
 | Feishu / Lark (飞书) | `lark-cli` ([larksuite/cli](https://github.com/larksuite/cli)) | Messages and chats, docs, sheets, Base, drive, wiki, calendar, meetings and minutes, tasks, mail, approvals, contacts | [Feishu](workplace-cli-feishu.en.md) |
 | DingTalk (钉钉) | `dws` ([DingTalk-Real-AI/dingtalk-workspace-cli](https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli)) | Direct, group and robot messages, AI tables, docs, drive, wiki, calendar, to-dos, mail, minutes, contacts, DING | [DingTalk](workplace-cli-dingtalk.en.md) |
 
-Compared with [chat bots](chat-bots.md): a chat bot only pushes
-messages into a group; this connects the whole office suite, read and
-write. You can use both.
+Compared with [chat bots](chat-bots.md): both are for the AI in a task. A
+chat bot only pushes messages into a group; this connects the whole office
+suite, read and write. You can use both. To direct Vibe Seller yourself
+from a chat app, use [Remote Control](chat-channels.md).
 
 ## See it work
 
@@ -136,7 +137,7 @@ win over the official text:
 
 |  | Chat bot | Connecting WeCom / Feishu / DingTalk |
 |---|---|---|
-| How you set it up | Paste the group bot's webhook URL — no sign-in, no authorization | An admin scans a QR code or opens a link and authorizes once |
+| How you set it up | Paste the chat bot's webhook URL — no sign-in, no authorization | An admin scans a QR code or opens a link and authorizes once |
 | What the AI can do | Only post messages to the one group the bot is in (WeCom bots can also send files) | Work fully within the authorized account's permissions: read and write docs, sheets, calendars, to-dos and mail, and send messages |
 | Can it read anything? | No, it only posts | Yes — what the authorized account can see |
 | Good for | Pushing task results, daily reports and reminders into a fixed group | Having the AI actually work on the platform: write docs, tidy sheets, schedule events, message people |
