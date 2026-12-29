@@ -1,0 +1,48 @@
+name: Verify Installer
+
+# Called by release.yml before anything is published: the installer
+# artifact carries the planned version and has the sha256 the upgrade
+# gate recorded.
+
+on:
+  workflow_call:
+    inputs:
+      installer_artifact:
+        description: Artifact of this run holding VibeSeller-Setup.exe.
+        required: true
+        type: string
+      version:
+        description: The planned release version (X.Y.Z).
+        required: true
+        type: string
+      expected_sha256:
+        description: The sha256 the installer must have.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Version and sha256
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the installer
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.installer_artifact }}
+          path: dist-win/
+      - name: Verify the installer carries the planned version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: >-
+          python3 scripts/check_installer_version.py
+          dist-win/VibeSeller-Setup.exe "$VERSION"
+      - name: Verify the installer is the tested file
+        env:
+          EXPECTED: ${{ inputs.expected_sha256 }}
+        run: >-
+          bash scripts/verify_tested_installer.sh
+          dist-win/VibeSeller-Setup.exe "$EXPECTED"

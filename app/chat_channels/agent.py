@@ -132,6 +132,9 @@ class ChatAgentSession(WorkspaceAgentSession):
     def _load_global_mcp(self) -> bool:
         return False
 
+    def _mock_mcp_config(self) -> dict | None:
+        return self._mcp_config()
+
     def _mcp_config(self) -> dict:
         self._config_on_disk = True
         return {

@@ -20,11 +20,11 @@ name: Release
 #                         included) on the pair this release bundles.
 #                         Gates publish-testpypi. Runs first of the
 #                         model-running gates.
-#   0c. chatbot-e2e-test  The chat bots against a real model
-#                         (chatbot-e2e.yml), every platform, one
-#                         platform leg at a time. Waits for ci-test —
-#                         the real-model gates share one set of provider
-#                         keys and do not run together. Also gates
+#   0c. chatbot-e2e-test  The chat bot against a real model
+#                         (chatbot-e2e.yml): WeCom's full scenario set,
+#                         the one platform. Waits for ci-test — the
+#                         real-model gates share one set of provider keys
+#                         and do not run together. Also gates
 #                         publish-testpypi.
 #   0d. windows-installer-test  The Windows installer suite
 #                         (windows-installer.yml; one light agent e2e on
@@ -32,7 +32,10 @@ name: Release
 #                         for the same reason, and gates publish-testpypi.
 #   1. windows-upgrade-test  Calls windows-upgrade.yml (reusable). Proves
 #                         the native Windows in-place upgrade works
-#                         end-to-end. Waits for the Windows installer
+#                         end-to-end, onto the very installer this run
+#                         publishes (build-windows-installer's), which
+#                         must report the planned version. Records that
+#                         file's sha256. Waits for the Windows installer
 #                         gate (its before/after agent e2e uses the same
 #                         provider keys). Gates publish-testpypi — nothing
 #                         is published anywhere, not even TestPyPI, if
@@ -67,8 +70,9 @@ name: Release
 #                         `build`, all four upgrade gates
 #                         (`windows-upgrade-test`, `sync-upgrade-test`,
 #                         `cli-upgrade-test`, `pip-upgrade-gate-test`),
-#                         `ci-test`, `chatbot-e2e-test` and
-#                         `windows-installer-test`.
+#                         `ci-test`, `chatbot-e2e-test`,
+#                         `windows-installer-test` and
+#                         `installer-verified`.
 #   4. verify-testpypi    Fresh runner: install via `install.sh --test-pypi
 #                         --version <dev>`, start server, run
 #                         `tests/releases/verify_install.sh <dev>` — asserts
@@ -87,6 +91,16 @@ name: Release
 #   6. verify-pypi        Re-run the same smoke against PyPI (post-publish
 #                         audit; same script, different version + source).
 #   7. github-release     Draft a GitHub Release with auto-generated notes.
+#                         Attaches the installer whose sha256 the upgrade
+#                         gate recorded.
+#
+# build-windows-installer (windows-release-installer.yml) runs early: it
+# builds the one installer of this release and checks the version it
+# carries. installer-verified (verify-installer.yml) then holds that file
+# to the sha256 the upgrade gate recorded, and publish-testpypi (so
+# everything after it) needs it. skip_gates skips the install tests, not
+# these checks: the installer of such a run is a new build that no job
+# installed.
 #
 # Prerequisites (one-time, per index):
 #
@@ -258,11 +272,15 @@ jobs:
     # Last of the model-running gates: its before/after agent e2e shares
     # the provider keys with the CI, chat bot and installer gates, so it
     # waits for them rather than running beside them.
-    needs: [bundle-pins, windows-installer-test]
+    needs: [plan, bundle-pins, windows-installer-test, build-windows-installer]
     uses: ./.github/workflows/windows-upgrade.yml
     with:
       claude_version: ${{ needs.bundle-pins.outputs.claude }}
       playwright_version: ${{ needs.bundle-pins.outputs.playwright }}
+      # Upgrade onto the file this release publishes, not a rebuild.
+      installer_artifact: VibeSeller-Setup
+      test_inputs_artifact: installer-upgrade-inputs
+      new_version: ${{ needs.plan.outputs.version }}
     # The provider keys for the agent e2e before/after the upgrade.
     secrets: inherit
 
@@ -487,8 +505,8 @@ jobs:
     name: Publish to TestPyPI (dev-versioned)
     # Nothing is published until every gate above has passed; a dry run
     # stops here (every job after this one needs it).
-    needs: [plan, build, windows-upgrade-test, sync-upgrade-test,
-           cli-upgrade-test, pip-upgrade-gate-test, ci-test,
+    needs: [plan, build, installer-verified,
+           windows-upgrade-test, sync-upgrade-test, cli-upgrade-test, pip-upgrade-gate-test, ci-test,
            windows-installer-test, chatbot-e2e-test]
     # A gate skipped by skip_gates does not stop the publish; a failed
     # or cancelled one does.
@@ -496,6 +514,7 @@ jobs:
       !cancelled()
       && needs.plan.outputs.publish == 'true'
       && needs.build.result == 'success'
+      && needs.installer-verified.result == 'success'
       && !contains(needs.*.result, 'failure')
       && !contains(needs.*.result, 'cancelled')
       && (inputs.skip_gates || !contains(needs.*.result, 'skipped'))
@@ -897,58 +916,35 @@ jobs:
   build-windows-installer:
     name: Build Windows installer (for the release)
     needs: [plan, bundle-pins]
-    runs-on: windows-latest
-    timeout-minutes: 45
-    env:
-      # build.ps1 stamps these (scripts/resolve_bundle_pins.py), so the
-      # installer bundles the pair the PyPI wheel requires.
-      BUNDLE_CLAUDE_VERSION: ${{ needs.bundle-pins.outputs.claude }}
-      BUNDLE_PLAYWRIGHT_VERSION: ${{ needs.bundle-pins.outputs.playwright }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0  # setuptools-scm needs tag history for the version
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Install Inno Setup
-        run: choco install innosetup --no-progress -y
-      - name: Build installer (the planned version)
-        shell: pwsh
-        env:
-          # A button run has no tag yet, and the stamp leaves the tree
-          # dirty: setuptools-scm would give the bundled wheel a
-          # `+d<date>` local version.
-          SETUPTOOLS_SCM_PRETEND_VERSION: ${{ needs.plan.outputs.version }}
-        run: |
-          .\installer\windows\build.ps1 -AppVersion $env:SETUPTOOLS_SCM_PRETEND_VERSION
-      - name: Upload installer artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: VibeSeller-Setup
-          path: installer/windows/out/VibeSeller-Setup.exe
-          if-no-files-found: error
-      # The document the installer embedded as {app}\bundle.json, from
-      # the same build. It goes on the release page as the asset
-      # `bundle.json` (below), and an installed app compares its own copy
-      # with that one to decide whether the new release is a few-MB pip
-      # update or this ~700 MB installer (app/bundle.py). Publishing the
-      # staged file — not a freshly generated one — is what makes the two
-      # sides of the comparison the same bytes.
-      - name: Upload the bundle manifest
-        uses: actions/upload-artifact@v4
-        with:
-          name: bundle-json
-          path: installer/windows/staging/bundle.json
-          if-no-files-found: error
+    uses: ./.github/workflows/windows-release-installer.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      claude_version: ${{ needs.bundle-pins.outputs.claude }}
+      playwright_version: ${{ needs.bundle-pins.outputs.playwright }}
+
+  # Before anything is published: the built installer carries the planned
+  # version and is the file the upgrade gate installed (with skip_gates
+  # nothing installed it, so only the version is proven).
+  installer-verified:
+    name: Verify the release installer
+    needs: [plan, build-windows-installer, windows-upgrade-test]
+    if: >-
+      !cancelled()
+      && needs.plan.result == 'success'
+      && needs.build-windows-installer.result == 'success'
+      && (inputs.skip_gates || needs.windows-upgrade-test.result == 'success')
+    uses: ./.github/workflows/verify-installer.yml
+    with:
+      installer_artifact: VibeSeller-Setup
+      version: ${{ needs.plan.outputs.version }}
+      expected_sha256: ${{ inputs.skip_gates && needs.build-windows-installer.outputs.sha256 || needs.windows-upgrade-test.outputs.installer_sha256 }}
 
   github-release:
     name: Create GitHub Release
-    needs: [plan, verify-pypi, build-windows-installer]
-    # Each job it needs succeeded, named one by one: in a job's `if`,
+    needs: [plan, verify-pypi, build-windows-installer, windows-upgrade-test]
+    # windows-upgrade-test is needed for the sha256 it recorded;
+    # skip_gates skips it, and verify-pypi already implies it otherwise.
+    # Each other job it needs succeeded, named one by one: in a job's `if`,
     # needs.*.result also sees the gates skip_gates skipped upstream.
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.verify-pypi.result == 'success' && needs.build-windows-installer.result == 'success' }}
     runs-on: ubuntu-latest
@@ -976,6 +972,16 @@ jobs:
         with:
           name: bundle-json
           path: dist-bundle/
+
+      # Byte for byte the file the upgrade gate installed (its version was
+      # checked before PyPI). With skip_gates nothing installed it, so it
+      # is held to what build-windows-installer recorded.
+      - name: Verify the installer is the tested file
+        env:
+          EXPECTED: ${{ inputs.skip_gates && needs.build-windows-installer.outputs.sha256 || needs.windows-upgrade-test.outputs.installer_sha256 }}
+        run: >-
+          bash scripts/verify_tested_installer.sh
+          dist-win/VibeSeller-Setup.exe "$EXPECTED"
 
       - name: Copy the Windows assets to dl.vibe-sellers.com (R2)
         # Before the release exists, so the mirror already has the

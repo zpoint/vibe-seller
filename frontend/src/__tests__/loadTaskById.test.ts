@@ -21,15 +21,21 @@ function deferred<T>() {
 
 function makeDeps(getImpl: (url: string) => Promise<unknown>) {
   const seqRef = { current: 0 }
+  // The two values the load merges into are held, so a functional update
+  // applies the way React applies it.
+  const state = { items: [] as { id: string; type: string }[], question: null as unknown }
+  const apply = <T,>(cur: T, v: unknown): T =>
+    typeof v === 'function' ? (v as (p: T) => T)(cur) : v as T
   const fns = {
     setSelectedTask: vi.fn(),
     setAgentMessages: vi.fn(), setTodoItems: vi.fn(), setSelectedAnswers: vi.fn(),
     setOtherInputs: vi.fn(), setShowOtherInput: vi.fn(), setChatInput: vi.fn(),
-    setChatAttachments: vi.fn(), setPendingQuestions: vi.fn(),
-    setConversationItems: vi.fn(),
+    setChatAttachments: vi.fn(),
+    setPendingQuestions: vi.fn((v: unknown) => { state.question = apply(state.question, v) }),
+    setConversationItems: vi.fn((v: unknown) => { state.items = apply(state.items, v) }),
   }
   const deps = { api: { get: getImpl }, seqRef, ...fns } as unknown as LoadTaskDeps
-  return { deps, seqRef, fns }
+  return { deps, seqRef, fns, state }
 }
 
 // Immediate responses for the secondary fetches; the task GET is routed
@@ -108,10 +114,10 @@ describe('loadTaskById stale-response guard', () => {
       if (url.endsWith('/questions/pending')) return Promise.resolve({ pending: false })
       return Promise.resolve([])  // messages
     }
-    const { deps, fns } = makeDeps(get)
+    const { deps, state } = makeDeps(get)
     await loadTaskById('T', deps)
     // The final conversation set includes the re-rendered confirm card.
-    const items = fns.setConversationItems.mock.calls.at(-1)![0] as { type: string; imageRequest?: { requestId: string; resolved?: boolean; referenceImages?: string[] } }[]
+    const items = state.items as unknown as { type: string; imageRequest?: { requestId: string; resolved?: boolean; referenceImages?: string[] } }[]
     const card = items.find(i => i.type === 'image_request')
     expect(card).toBeTruthy()
     expect(card!.imageRequest!.requestId).toBe('r9')
@@ -120,9 +126,9 @@ describe('loadTaskById stale-response guard', () => {
   })
 
   it('does not add a card when no image is pending', async () => {
-    const { deps, fns } = makeDeps(router(id => Promise.resolve({ id, todos: null })))
+    const { deps, state } = makeDeps(router(id => Promise.resolve({ id, todos: null })))
     await loadTaskById('none', deps)
-    const items = fns.setConversationItems.mock.calls.at(-1)![0] as { type: string }[]
+    const items = state.items
     expect(items.some(i => i.type === 'image_request')).toBe(false)
   })
 
@@ -149,31 +155,26 @@ describe('loadTaskById keeps cards that arrive while it loads', () => {
       if (url.endsWith('/messages')) return msgs.promise
       return Promise.resolve([])
     }
-    const { deps, fns } = makeDeps(get)
-    const before = new Date(Date.now() - 60_000).toISOString()
-    let onScreen: { id: string; type: string; timestamp: string }[] = [
-      { id: 'imgreq-old', type: 'image_request', timestamp: before },
-    ]
+    const { deps, state } = makeDeps(get)
+    // The previous task's card is on screen when the load starts.
+    state.items = [{ id: 'imgreq-old', type: 'image_request' }]
     const liveQ = { request_id: 'q1', questions: [{ question: 'Which?' }] }
-    deps.liveItems = () => onScreen as never
-    deps.livePendingQuestions = () => liveQ
 
     const p = loadTaskById('T', deps)
     await new Promise(r => setTimeout(r, 0))
-    const now = new Date(Date.now() + 1).toISOString()
-    onScreen = [
-      ...onScreen,
-      { id: 'imgreq-r1', type: 'image_request', timestamp: now },
-      { id: 'question-q1', type: 'question', timestamp: now },
+    state.items = [
+      ...state.items,
+      { id: 'imgreq-r1', type: 'image_request' },
+      { id: 'question-q1', type: 'question' },
     ]
+    state.question = liveQ
     msgs.resolve([])
     await p
 
-    const items = fns.setConversationItems.mock.calls.at(-1)![0] as { id: string }[]
-    const ids = items.map(i => i.id)
+    const ids = state.items.map(i => i.id)
     expect(ids).toContain('imgreq-r1')
     expect(ids).toContain('question-q1')
     expect(ids).not.toContain('imgreq-old')
-    expect(fns.setPendingQuestions).toHaveBeenLastCalledWith(liveQ)
+    expect(state.question).toEqual(liveQ)
   })
 })

@@ -14,14 +14,13 @@ E2E splits in two by what a test needs, not by where it was written:
   real Claude Code client): mark it `pytest.mark.real_model` — module-level
   `pytestmark = [pytest.mark.e2e, pytest.mark.real_model]`, or per test in a
   mixed file. It runs only in the approval-gated `e2e-test` job
-  (`-m real_model`), on provider credits. The chat bot files
-  (`tests/e2e/test_chat_<platform>.py`, those built on `chat_harness`, as
-  `scripts/chat_e2e_files.sh` lists them) are the exception: they run only
-  in `.github/workflows/chatbot-e2e.yml` (the one implementation), one
-  matrix leg per file (a new platform's file is picked up by itself). On a
-  PR one thin caller per platform (`.github/workflows/chatbot-e2e-<platform>.yml`,
-  one on `pull_request`, same path filter) calls it with that platform, so
-  each platform is its own workflow run and its own approval.
+  (`-m real_model`), on provider credits. The chat bot e2e file
+  (`tests/e2e/test_chat_wecom.py`, built on `chat_harness`, as
+  `scripts/chat_e2e_files.sh` lists it) is the exception: it runs only in
+  `.github/workflows/chatbot-e2e.yml`, one workflow triggered on a PR
+  directly behind one `e2e` approval. Real-model chat e2e tests chat
+  BEHAVIOUR on ONE platform (WeCom's whole scenario set); every platform's
+  connection and mechanics run free with the scripted fake agent (below).
 - **Everything else** (UI, API, owned servers, fakes, the mock CLI): leave it
   unmarked and add the file to an `e2e-mock-cli-shards` list in
   `.github/workflows/ci.yml`. It runs free on every PR (`-m "not real_model"`);
@@ -34,31 +33,52 @@ neither. Release and nightly run both workflows, so they run everything.
 
 ### Chat bot e2e
 
+Real-model chat e2e runs on **WeCom only** (`tests/e2e/test_chat_wecom.py`,
+the full scenario set): chat behaviour — what an agent says and does when
+driven from a chat. Every platform's side of the integration — connect and
+reconnect after a server restart, bind code, a store question answered end
+to end, the question card and its buttons, the re-run confirmation, a
+result file sent and a file received, the group chat — runs free with the
+scripted fake agent (`tests/e2e/test_chatbot_platforms_mock.py`), below.
+
 Each case starts its own server, pointed at a local stand-in that speaks the
 platform's wire protocol (`tests/e2e/chat_standin_<platform>.py`): the bot
 adapter, the chat agent and the task agents are real, the IM service is not.
 The server has no browser at all, and the stores' data comes from a loopback
 server, so no case can reach a real site. Cases assert on the database and on
 what the stand-in received, not on the model's wording.
-Run one platform locally with
+Run it locally with
 `E2E_BASE_URL=http://127.0.0.1:<unused port> VIBE_HOME=<scratch dir> pytest --e2e tests/e2e/test_chat_wecom.py`
 — set both, or the suite's shared fixtures talk to the server on 7777.
-`chatbot-e2e.yml` runs each platform leg with one xdist worker per
-`E2E_PROVIDER_MAP` entry — `-n $E2E_N --dist load --maxschedchunk 1`, the same
-scheme as `ci.yml`'s `e2e-test` (worker `gw<i>` runs on `providers[i]`; see
-[Parallel Execution](#parallel-execution-pytest-xdist)). Each worker's chat
-stack owns its server, `VIBE_HOME`, port and platform stand-in, so the cases
-of one platform run concurrently. The platform legs themselves run one at a
-time (`max-parallel: 1`, `fail-fast: false`): every leg shares the same
-`E2E_PROVIDER_MAP` keys, and four legs of 8 workers each at once rate-limited
-the provider. On a PR each platform runs through its own thin caller
-(`chatbot-e2e-<platform>.yml`, `platform` and `lane: pr` inputs), so a
-reviewer approves or re-runs one platform without the others; a manual
-dispatch runs any or all platforms in one run. Reproduce that locally with e.g.
+`chatbot-e2e.yml` is one workflow, run directly on PRs (one `e2e` approval)
+and called by release and nightly. It runs the file with one xdist worker
+per `E2E_PROVIDER_MAP` entry — `-n $E2E_N --dist load --maxschedchunk 1`,
+the same scheme as `ci.yml`'s `e2e-test` (worker `gw<i>` runs on
+`providers[i]`; see [Parallel Execution](#parallel-execution-pytest-xdist)).
+Each worker's chat stack owns its server, `VIBE_HOME`, port and WeCom
+stand-in, so the cases run concurrently. Reproduce that locally with e.g.
 `E2E_PROVIDER_MAP=<providerA>,<providerB> pytest --e2e tests/e2e/test_chat_wecom.py -n 2 --dist load --maxschedchunk 1`
 (plus `E2E_BASE_URL` and `VIBE_HOME` as above).
-Accepting against the real platform is manual: the steps are in each test
+Accepting against the real platform is manual: the steps are in the test
 file's docstring.
+
+**The scripted-fake-agent tier** (`tests/e2e/test_chatbot_platforms_mock.py`)
+runs the same server, stand-ins and product code with the scripted fake
+agent (`tests/e2e/mock_cli.py`) instead of a model: it plays the chat agent
+(calling the product's own MCP tools over HTTP — `create_task`,
+`get_pending_questions`, `answer_question`, `retry_task`, `get_task`) and
+the task agents. For **every** platform it pins connect + bind code + the
+stranger hint + reconnect after a restart, a store question answered end to
+end, the question card and its buttons (click answers; re-run waits for the
+confirm button), a sent result file, a received file, and the group chat.
+It carries no `real_model` mark, runs free in `ci.yml`'s `e2e-mock-cli`
+shards (its own shard, 9: one worker, four platform servers in turn), and
+needs no approval. `tests/unit/test_e2e_tiers.py` pins the split: WeCom is
+the one real-model chat file, and the mock tier is in a shard and not a
+`chatbot-e2e` file.
+Run it locally with
+`MOCK_CLI=$PWD/tests/e2e/mock_cli.py E2E_BASE_URL=http://127.0.0.1:<unused port> VIBE_HOME=<scratch dir> pytest --e2e tests/e2e/test_chatbot_platforms_mock.py`
+(the module skips itself without `MOCK_CLI`).
 
 ## Running Tests
 
@@ -385,7 +405,7 @@ touch their surface.
 | `cli-upgrade.yml` (ubuntu + macOS) | `tests/releases/test_cli_upgrade_restart.sh` | `vibe-seller upgrade` restarts the running server: builds the checkout as 99.0.1/99.0.2, `uv tool install`s the first, starts it, runs the real upgrade, and requires the command to report the server on 99.0.2, a **second boot** in the daemon log, and `vibe-seller stop` still working. Around the upgrade, `tests/releases/mcp_upgrade_state.py` mints a `vst_` token and creates a schedule and a task through `/api/mcp` on the OLD release, then verifies on the NEW one that the same token works, `tools/list` carries the current tool set, `get_started` reflects the schedule, an old-client call with a removed argument still succeeds (the one-release grace path), and the old task is readable |
 | `cli-upgrade.yml` (ubuntu + macOS) | `tests/releases/test_auto_update.sh` | In-app auto-update scenarios S1, S2, S5, S5b, S5c, S7 (one leg per job — see the table below) |
 | `sync-upgrade.yml` | `tests/releases/test_upgrade_sync_state.sh` | an older release's sync bookkeeping migrates into `sync_state` |
-| `windows-upgrade.yml` | inline pwsh | the native installer upgrades in place, including a silent upgrade over a running server that must come back on its own under a new PID |
+| `windows-upgrade.yml` | inline pwsh | the native installer upgrades in place, including a silent upgrade over a running server that must come back on its own under a new PID. In a release it installs the installer that release publishes, which must report the planned version; `verify-installer.yml` and the release page hold the file to the recorded sha256; a manual run builds its own |
 | `pip-upgrade-gate.yml` | `test_auto_update.sh` (`LEG=s9`) + `tests/releases/win_gate_leg.ps1` | S9: the previous PUBLISHED release moves onto the candidate over the pip path, or the gate skips green and prints why that pair cannot take it |
 
 ### In-app update scenarios and twists
@@ -578,31 +598,28 @@ Run it with `python tests/fixtures/fake_anthropic_server.py PORT`. It is how the
 ### CI approval gate
 
 LLM-dependent e2e spends provider credits, so on PRs it does not start on
-its own: `ci.yml`'s `e2e-test`, each chat platform caller's
-`chatbot-e2e` (`chatbot-e2e-<platform>.yml` → `chatbot-e2e.yml`) and
+its own: `ci.yml`'s `e2e-test`, `chatbot-e2e.yml` and
 `windows-installer.yml`'s `build` each wait on an `e2e-approval` job bound
 to the `e2e` environment. GitHub approves an environment per workflow run,
-so each chat platform's approval covers only that platform — approve, or
-re-run, just the one you need. If a PR's e2e sits in "Waiting", a reviewer
-must open the run page and click **Review deployments → e2e → Approve and
-deploy** (this approves the test run, not the PR). Each new push waits
-again. Nightly and `workflow_dispatch` runs skip the gate — including a
-dispatched `ci.yml`, which runs the credit-spending real-LLM e2e straight
-away: the dispatch is the deliberate trigger. Mock CLI e2e (`e2e-mock-cli`)
-never needs approval.
+so each run's gate is approved (or re-run) by itself. If a PR's e2e sits
+in "Waiting", a reviewer must open the run page and click **Review
+deployments → e2e → Approve and deploy** (this approves the test run, not
+the PR). Each new push waits again. Nightly and `workflow_dispatch` runs
+skip the gate — including a dispatched `ci.yml`, which runs the
+credit-spending real-LLM e2e straight away: the dispatch is the deliberate
+trigger. Mock CLI e2e (`e2e-mock-cli`) never needs approval.
 
 The model-running gates share one set of provider keys, so keep about 8
-model workers running at once (one gate at a time; each chat platform leg
-is 8 workers): on a PR approve them one at a time — CI e2e first, then the
-chat platform callers, then the Windows installer. In `release.yml` and
-`nightly.yml` the gates are chained with `needs`: the chat bot gate waits
-for the CI gate (`needs: ci-test` / `needs: test`), and in `release.yml`
-the Windows installer and Windows upgrade gates wait behind the chat bot
-gate. A failed or cancelled gate skips the ones after it and still stops
-the publish; `skip_gates` behaves as before. Each caller has its own
-concurrency lane (`lane: pr` per platform, `release`, `nightly`, and
-`dispatch` for a manual dispatch), so independent runs never cancel each
-other on one ref.
+model workers running at once (one gate at a time; the chat bot run is 8
+workers): on a PR approve them one at a time — CI e2e first, then the chat
+bot run, then the Windows installer. In `release.yml` and `nightly.yml` the
+gates are chained with `needs`: the chat bot gate waits for the CI gate
+(`needs: ci-test` / `needs: test`), and in `release.yml` the Windows
+installer and Windows upgrade gates wait behind the chat bot gate. A failed
+or cancelled gate skips the ones after it and still stops the publish;
+`skip_gates` behaves as before. `chatbot-e2e.yml` takes a concurrency lane
+(`release`, `nightly`, and `dispatch` for a PR run or a manual dispatch), so
+independent runs never cancel each other on one ref.
 
 Which models CI runs on is repository configuration, not code. The
 repo variable `E2E_PROVIDER_MAP` names one preset per worker, and CI runs
@@ -853,6 +870,21 @@ MOCK_CLI_SCENARIO='{"plan":"## Custom Plan","skip_plan":true}' ...
 ```
 
 CI runs this automatically in the `e2e-mock-cli` job (no LLM secrets required).
+
+**The scripted chat agents** (`tests/e2e/test_chatbot_platforms_mock.py`,
+see [Chat bot e2e](#chat-bot-e2e)): the same mock CLI plays a chat bot's
+agent and its tasks. Its launch is recognised by the chat prompt file
+(`app/prompts/chat_channel.md`) it is given, and the product passes it the
+session's own `--mcp-config` (the HTTP `/api/mcp` endpoint carrying the
+binding's token and `x-vibe-chat` header) — the mock emits the assistant's
+`tool_use` event, calls the real MCP tool over HTTP, emits its `tool_result`,
+then its reply. A read-only notice session (`--max-turns`) words a report by
+calling `get_task` and returning the result. The task agents it starts carry
+`[[MOCK_CHAT_TASK:<kind>]]` in the brief (`ask`, `report`, `file`,
+`result:<text>`): `ask` reads the markets URL the brief names and asks
+through the real `AskUserQuestion` control path; `report` writes
+`revenue.csv`; `file` reads `uploads/units.csv`; every one submits its result
+through the real in-task `vibe_seller_set_task_result` tool.
 
 **The scripted catalog tidy** (`test_knowledge_promotion_e2e.py`, `test_ad_tsv_summary_mock.py`): the mock recognises a catalog-sync fanout task by its `CATALOG_DESC_L2`/`CATALOG_DESC_L3` prompt and performs the tidy — every move is a call over the real workspace-file tools, so the product's own gates judge it: the tier gate (a store's run never writes `knowledge/`; the global run never writes a store file), the system-file guard (`STORE.md` and the shared notes are never deleted) and the catalog table gate. Seeds mark each passage's destination with the tag convention documented in `mock_cli.py`. The knowledge tidy is split the same way as the rest of the suite: the judgement — which file each passage belongs in — stays on a real agent (`test_knowledge_mixed_notes_e2e.py`, one messy store); the machinery — the exchange, the gates, the quiet night, the correction bookkeeping — is pinned here in the mock tier.
 

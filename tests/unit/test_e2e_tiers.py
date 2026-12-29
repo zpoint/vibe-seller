@@ -156,18 +156,13 @@ def _runs_in() -> dict[str, set[str]]:
     }
     ci = _step(_ci()['jobs']['e2e-test'], 'Run E2E tests')
     jobs = yaml.safe_load(CHATBOT.read_text(encoding='utf-8'))['jobs']
-    legs = _step(jobs['platforms'], 'List')
     run = _step(jobs['chatbot-e2e'], 'Run the chat bot E2E')
     left_out, taken = set(), set()
     listed, _, pytest_line = ci.partition('uv run pytest')
     if 'scripts/chat_e2e_files.sh' in listed and '$CHAT_IGNORES' in pytest_line:
         left_out = _chat_files()
-    if (
-        'scripts/chat_e2e_files.sh' in legs
-        and 'tests/e2e/test_chat_${PLATFORM}.py' in run
-        and '-m real_model' in run
-    ):
-        taken = {n for n in _chat_files() if n.startswith('test_chat_')}
+    if 'scripts/chat_e2e_files.sh' in run and '-m real_model' in run:
+        taken = _chat_files()
     return {'ci': real - left_out, 'chatbot': real & taken}
 
 
@@ -207,13 +202,11 @@ def _needs(job: dict) -> set[str]:
 
 def test_the_real_model_gates_run_one_at_a_time():
     """The model-running gates share one set of provider keys, so they
-    never run beside one another: the chat bot platform legs are
-    serialized, and in release and nightly the later gates wait for the
+    never run beside one another: the chat bot run is ONE leg (no
+    matrix), and in release and nightly the later gates wait for the
     earlier ones instead of overlapping."""
     bot = yaml.safe_load(CHATBOT.read_text(encoding='utf-8'))['jobs']
-    strategy = bot['chatbot-e2e']['strategy']
-    assert strategy.get('max-parallel') == 1
-    assert strategy.get('fail-fast') is False
+    assert 'strategy' not in bot['chatbot-e2e'], 'one chat leg, no matrix'
 
     workflows = CI.parent
     release = yaml.safe_load(
@@ -254,77 +247,49 @@ def _triggers(doc: dict) -> dict:
     return doc.get('on', doc.get(True)) or {}
 
 
-def _chat_platforms() -> set[str]:
-    listed = subprocess.run(
-        ['bash', str(ROOT / 'scripts' / 'chat_e2e_files.sh')],
-        capture_output=True,
-        text=True,
-        check=True,
-        encoding='utf-8',
-    ).stdout.split()
-    return {
-        Path(line).name.removeprefix('test_chat_').removesuffix('.py')
-        for line in listed
-        if Path(line).name.startswith('test_chat_')
-    }
-
-
 def _caller(path: Path) -> dict:
     return yaml.safe_load(path.read_text(encoding='utf-8'))
 
 
-def test_each_chat_platform_is_its_own_pr_run_behind_the_shared_workflow():
-    """One thin PR caller per chat platform, all calling the ONE
-    chatbot-e2e.yml: GitHub approves the environment per workflow run,
-    so a reviewer can approve (or re-run) a single platform's run."""
-    platforms = _chat_platforms()
-    assert platforms
-    callers = {
-        p.name.removeprefix('chatbot-e2e-').removesuffix('.yml'): p
-        for p in sorted(CHATBOT.parent.glob('chatbot-e2e-*.yml'))
-    }
-    assert set(callers) == platforms
-
-    path_lists = set()
-    for platform, path in callers.items():
-        doc = _caller(path)
-        triggers = _triggers(doc)
-        assert set(triggers) == {'pull_request'}, (platform, list(triggers))
-        request = triggers['pull_request']
-        assert request.get('branches') == ['main'], platform
-        path_lists.add(tuple(request.get('paths') or ()))
-        jobs = doc['jobs']
-        assert list(jobs) == ['chat'], platform
-        job = jobs['chat']
-        assert job['uses'] == './.github/workflows/chatbot-e2e.yml'
-        assert job['with'] == {'platform': platform, 'lane': 'pr'}
-        assert job.get('secrets') == 'inherit'
-    # One path list across the four callers, covering the shared
-    # implementation and every caller.
-    assert len(path_lists) == 1, path_lists
-    assert '.github/workflows/chatbot-e2e*.yml' in next(iter(path_lists))
-
-    # The shared workflow has no pull_request trigger of its own: on a
-    # PR it runs only through the platform callers.
+def test_one_chat_e2e_workflow_runs_on_prs_behind_one_approval():
+    """The chat bot's real-model run is ONE workflow — chatbot-e2e.yml —
+    triggered directly on a PR and behind ONE `e2e` approval; there are
+    no per-platform caller files. release.yml and nightly.yml call the
+    same workflow."""
+    assert list(CHATBOT.parent.glob('chatbot-e2e-*.yml')) == []
     shared = _caller(CHATBOT)
-    assert set(_triggers(shared)) == {'workflow_call', 'workflow_dispatch'}
+    triggers = _triggers(shared)
+    assert set(triggers) == {
+        'pull_request',
+        'workflow_call',
+        'workflow_dispatch',
+    }
+    request = triggers['pull_request']
+    assert request.get('branches') == ['main']
+    paths = request.get('paths') or []
+    assert '.github/workflows/chatbot-e2e.yml' in paths
+    assert 'tests/e2e/chat_*.py' in paths
+    assert 'tests/e2e/test_chat_*.py' in paths
+    jobs = shared['jobs']
+    assert jobs['e2e-approval']['environment'] == 'e2e'
+    assert jobs['e2e-approval']['if'] == "github.event_name == 'pull_request'"
+    assert 'e2e-approval' in jobs['chatbot-e2e']['needs']
 
 
 def test_chat_concurrency_keeps_caller_runs_apart():
-    """The PR platform callers, release, nightly and a manual dispatch
-    never cancel each other on one ref."""
+    """A PR run, release, nightly and a manual dispatch never cancel
+    each other on one ref."""
     shared = _caller(CHATBOT)
     conc = shared['concurrency']
     group = conc['group']
     assert conc['cancel-in-progress'] is True
     assert "inputs.lane || 'dispatch'" in group
-    assert "inputs.platform || 'all'" in group
     assert 'github.head_ref || github.ref' in group
     assert 'github.workflow' not in group
     # A manual dispatch declares no lane input: its group uses 'dispatch'.
     assert 'lane' not in _triggers(shared)['workflow_dispatch']['inputs']
     default_lane = 'dispatch'
-    assert default_lane not in {'pr', 'release', 'nightly'}
+    assert default_lane not in {'release', 'nightly'}
 
     workflows = CI.parent
     release = yaml.safe_load(
@@ -333,9 +298,50 @@ def test_chat_concurrency_keeps_caller_runs_apart():
     nightly = yaml.safe_load(
         (workflows / 'nightly.yml').read_text(encoding='utf-8')
     )['jobs']
-    release_lane = release['chatbot-e2e-test']['with']['lane']
-    nightly_lane = nightly['chatbot-test']['with']['lane']
-    assert release_lane == 'release'
-    assert nightly_lane == 'nightly'
-    # The PR callers' lane and the all-platform lanes are all different.
-    assert len({release_lane, nightly_lane, 'pr', default_lane}) == 4
+    assert release['chatbot-e2e-test']['with']['lane'] == 'release'
+    assert nightly['chatbot-test']['with']['lane'] == 'nightly'
+    # release, nightly and the default (a PR run / dispatch) are distinct.
+    assert len({'release', 'nightly', default_lane}) == 3
+
+
+CHAT_MOCK = 'test_chatbot_platforms_mock.py'
+
+
+def test_the_real_model_chat_tier_is_wecoms_full_scenario_set():
+    """Real-model chat e2e runs on ONE platform — WeCom's whole scenario
+    set; no other platform file carries chat_harness tests."""
+    files = _chat_files()
+    assert files == {'test_chat_wecom.py'}, files
+    module, _marked, total = _tiers(E2E / 'test_chat_wecom.py')
+    assert module and total > 1, 'module-level real_model, the full set'
+    built = {
+        path.name
+        for path in E2E.glob('test_chat_*.py')
+        if 'chat_harness' in path.read_text(encoding='utf-8')
+    }
+    assert built == {'test_chat_wecom.py'}, built
+
+
+def test_every_platforms_chat_mechanics_run_free_with_the_scripted_agent():
+    """Each platform's connect, store question, buttons, files and group
+    chat run with the scripted fake agent (no real_model mark) in a free
+    e2e-mock-cli shard; the mock module is no real-model chat file."""
+    assert CHAT_MOCK not in _chat_files(), 'the mock tier is no chat e2e file'
+    path = E2E / CHAT_MOCK
+    assert path.is_file(), f'{CHAT_MOCK} is missing'
+    module, marked, total = _tiers(path)
+    assert not module and marked == 0 and total > 0, (
+        'the chat mock tier spends no model'
+    )
+    assert CHAT_MOCK in _shard_files(), 'no e2e-mock-cli shard runs it'
+    source = path.read_text(encoding='utf-8')
+    assert 'STAND_INS' in source, 'it covers every platform stand-in'
+    for case in (
+        'case_connected',
+        'case_store_question',
+        'case_question_and_rerun',
+        'case_report',
+        'case_inbound_file',
+        'case_group_chat',
+    ):
+        assert case in source, f'{case} is not run for the platforms'

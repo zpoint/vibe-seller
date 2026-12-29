@@ -2,12 +2,12 @@ name: Windows Upgrade Test
 
 # Release-only: proves the native Windows in-place upgrade from the
 # previous release works end-to-end, including a store task that drives
-# Chromium before and after. Heavy (an installer build + two agent
-# runs), so it's called as a gate from release.yml (must pass before
-# publish-testpypi; needs `secrets: inherit` for the provider) rather
-# than triggered on pull requests — kept in its own file (no
-# pull_request trigger) so it never shows up as a skipped check on
-# PRs. `workflow_call` lets release.yml depend on it via `needs:`;
+# Chromium before and after. A release hands it the installer it is about
+# to publish; a manual run builds one. Heavy (two agent runs), so it's
+# called as a gate from release.yml (must pass before publish-testpypi;
+# needs `secrets: inherit` for the provider) rather than triggered on
+# pull requests — kept in its own file (no pull_request trigger) so it
+# never shows up as a skipped check on PRs. `workflow_call` lets release.yml depend on it via `needs:`;
 # `workflow_dispatch` keeps ad-hoc manual runs available. See
 # installer/windows/README.md.
 
@@ -24,6 +24,30 @@ on:
         required: false
         default: ''
         type: string
+      installer_artifact:
+        description: >-
+          Artifact of this run holding the VibeSeller-Setup.exe to upgrade
+          to. Empty builds one from the checkout.
+        required: false
+        default: ''
+        type: string
+      test_inputs_artifact:
+        description: >-
+          With installer_artifact, the artifact holding that build's
+          wheels/ and browser-dirs.txt.
+        required: false
+        default: ''
+        type: string
+      new_version:
+        description: >-
+          With installer_artifact, the version that installer must report.
+        required: false
+        default: ''
+        type: string
+    outputs:
+      installer_sha256:
+        description: The sha256 of the installer that was upgraded to.
+        value: ${{ jobs.upgrade.outputs.installer_sha256 }}
   workflow_dispatch:
     inputs:
       full_upgrade:
@@ -37,14 +61,16 @@ on:
 
 jobs:
   # Install the PREVIOUS RELEASE's real installer (what users have),
-  # run a store task on it, upgrade to an installer built from this
-  # commit, and run the same task again: the user's actual upgrade path,
+  # run a store task on it, upgrade to the NEW installer (the release's
+  # own, else one built from this commit), and run the same task again: the user's actual upgrade path,
   # e.g. v0.2.0 (browser downloaded after install) -> a build that
   # bundles Chromium. The updater is pointed at a LOCAL mock release.
   upgrade:
     name: Upgrade previous release -> new (in-place)
     runs-on: windows-latest
     timeout-minutes: 90
+    outputs:
+      installer_sha256: ${{ steps.installer.outputs.sha256 }}
     env:
       # The light agent e2e (same test + provider as
       # windows-installer.yml), run before and after the upgrade. The
@@ -111,38 +137,52 @@ jobs:
         with:
           node-version: '22'
       - name: Install Inno Setup
+        if: ${{ !inputs.installer_artifact }}
         run: choco install innosetup --no-progress -y
 
       - name: Download the previous release's installer (OLD)
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          PLANNED: ${{ inputs.new_version }}
         run: |
           # The latest STABLE release (nightlies are prereleases, never
           # "latest") — during a release run, the one before this tag.
           $tag = gh release view -R $env:GITHUB_REPOSITORY --json tagName --jq .tagName
           if ($LASTEXITCODE -ne 0 -or -not $tag) { throw "no previous release found" }
           $old = $tag.TrimStart('v')
-          # NEW is labelled with the release tag being built when there is
-          # one above OLD; otherwise (a manual run) OLD's next patch.
-          $new = ''
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -match '^v(\d+\.\d+\.\d+)$') {
-            if ([version]$Matches[1] -gt [version]$old) { $new = $Matches[1] }
-          }
+          # NEW is the release's planned version; a manual run labels
+          # its own build OLD's next patch.
+          $new = $env:PLANNED
           if (-not $new) {
             $p = $old.Split('.')
             $new = "$($p[0]).$($p[1]).$([int]$p[2] + 1)"
           }
+          if ([version]$new -le [version]$old) { throw "NEW $new does not sort above the latest release $old" }
           gh release download $tag -R $env:GITHUB_REPOSITORY `
             --pattern VibeSeller-Setup.exe --dir "$env:GITHUB_WORKSPACE\installer\windows\outA"
           if ($LASTEXITCODE -ne 0) { throw "could not download $tag's VibeSeller-Setup.exe" }
-          Write-Host "OLD = $tag (released installer), NEW = $new (this commit)"
+          Write-Host "OLD = $tag (released installer), NEW = $new"
           echo "OLD_VER=$old" >> $env:GITHUB_ENV
           echo "NEW_VER=$new" >> $env:GITHUB_ENV
 
-      # The NEW version has to sort above OLD for the updater; the code
-      # is this commit either way.
+      # A release: NEW is the exe it publishes, with that build's wheels.
+      - name: Download the release's installer (NEW)
+        if: ${{ inputs.installer_artifact }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.installer_artifact }}
+          path: installer/windows/outB
+      - name: Download the wheels and browser list of that build
+        if: ${{ inputs.installer_artifact }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.test_inputs_artifact }}
+          path: installer/windows/stagingB
+
+      # A manual run: build NEW from the checkout.
       - name: Build NEW installer (this commit)
+        if: ${{ !inputs.installer_artifact }}
         shell: pwsh
         env:
           # The release's pair; empty (a dispatch) is a light release:
@@ -155,6 +195,17 @@ jobs:
           .\installer\windows\build.ps1 -AppVersion $env:NEW_VER `
             -StagingDir "$env:GITHUB_WORKSPACE\installer\windows\stagingB" `
             -OutputDir  "$env:GITHUB_WORKSPACE\installer\windows\outB"
+          (Get-ChildItem "$env:GITHUB_WORKSPACE\installer\windows\stagingB\ms-playwright" -Directory).Name |
+            Set-Content "$env:GITHUB_WORKSPACE\installer\windows\stagingB\browser-dirs.txt"
+
+      - name: Record which installer is tested
+        id: installer
+        shell: pwsh
+        run: |
+          $exe = "$env:GITHUB_WORKSPACE\installer\windows\outB\VibeSeller-Setup.exe"
+          $sha = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLower()
+          Write-Host "NEW installer sha256 $sha"
+          "sha256=$sha" >> $env:GITHUB_OUTPUT
 
       # The pytest client for the agent e2e: this commit's wheels, in a
       # venv of its own, so the installed app's venv is never touched.
@@ -163,9 +214,14 @@ jobs:
         run: |
           $venv = "$env:RUNNER_TEMP\e2e-client"
           python -m venv $venv
+          # The NEW build's own wheel, whatever version it carries: the
+          # version is asserted on the upgraded server, below.
+          $wheels = "$env:GITHUB_WORKSPACE\installer\windows\stagingB\wheels"
+          $own = @(Get-ChildItem $wheels -Filter 'vibe_seller-*.whl')
+          if ($own.Count -ne 1) { throw "expected one vibe_seller wheel in $wheels, found $($own.Count)" }
           & "$venv\Scripts\python.exe" -m pip install -q `
-            --find-links "$env:GITHUB_WORKSPACE\installer\windows\stagingB\wheels" `
-            "vibe-seller==$env:NEW_VER" pytest pytest-asyncio httpx pytest-playwright
+            --find-links $wheels `
+            $own[0].FullName pytest pytest-asyncio httpx pytest-playwright
           if ($LASTEXITCODE -ne 0) { throw "e2e client install failed" }
           echo "E2E_PY=$venv\Scripts\python.exe" >> $env:GITHUB_ENV
           # Browser dirs present before anything is installed: the
@@ -363,7 +419,8 @@ jobs:
             if (-not (Test-Path "$profiles\$p")) { throw "store browser profile lost by the upgrade: $p" }
           }
           $b = "$env:LOCALAPPDATA\ms-playwright"
-          $bundled = @((Get-ChildItem "$env:GITHUB_WORKSPACE\installer\windows\stagingB\ms-playwright" -Directory).Name)
+          $bundled = @(Get-Content "$env:GITHUB_WORKSPACE\installer\windows\stagingB\browser-dirs.txt" | Where-Object { $_ })
+          if (-not $bundled) { throw "the NEW build lists no bundled browser dirs" }
           foreach ($d in $bundled) {
             if (-not (Test-Path "$b\$d\INSTALLATION_COMPLETE")) { throw "bundled browser dir incomplete after upgrade: $d" }
           }
