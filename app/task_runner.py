@@ -231,7 +231,6 @@ async def build_system_extra(
     parts.append(await asyncio.to_thread(knowledge_context))
     if not is_catalog:
         parts.append(ticktick_context())
-        parts.append(prompt_note(await load_prompt_servers()) or '')
     parts.append(await build_system_context(task))
 
     # Image-gen breadcrumb — same gate the MCP server uses to hide the
@@ -403,6 +402,10 @@ async def build_system_extra(
         parts.append(header_extra)
     if extra_context:
         parts.append(extra_context)
+    # Near the end, after the plan: a plan or a skill describes pages, and
+    # a note placed early is lost under them.
+    if not is_catalog:
+        parts.append(prompt_note(await load_prompt_servers()) or '')
     # After the plan, so it is the last word: a fanout plan is shared.
     if store:
         parts.append(await ads_store_note(store))
