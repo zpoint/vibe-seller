@@ -33,6 +33,7 @@ description: AI automation framework for cross-border sellers — locally deploy
 
 🔥 *News* 🔥
 
+- [Jan 2027] **Remote Control: run Vibe Seller from a chat app**: away from your computer, send tasks and follow progress in WeCom / Feishu / DingTalk / Slack, and get results and files back in the chat: [**details**](chat-channels.en.md)
 - [Nov 2026] **Let the AI use WeCom / Feishu / DingTalk**: click Connect, scan or authorize, and the AI writes docs and sheets, sends messages and schedules events: [**details**](workplace-cli.en.md)
 - [Nov 2026] **MCP setup**: drive Vibe Seller from the AI tool you already use — Claude, Codex, WorkBuddy, DSH, Qoder: [**details**](mcp.en.md)
 - [Nov 2026] **Amazon ads over the Ads API**: the same ad-optimization task went from 147 minutes to 11, with less need to step in: [**details**](ads-api.en.md)
