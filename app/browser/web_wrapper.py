@@ -139,9 +139,7 @@ def write_web_browser_use_wrapper(
         # Isolate browser_harness daemon state under vibe-seller (SHARED so
         # each daemon file carries its BU_NAME for the reaper).
         export BH_RUNTIME_DIR="{BH_RUNTIME_DIR}"
-        export BH_RUNTIME_DIR_SHARED=1
         export BH_TMP_DIR="{BH_TMP_DIR}"
-        export BH_TMP_DIR_SHARED=1
         # Vibe Seller's helpers — same as the per-store wrapper.
         export BH_AGENT_WORKSPACE="{BH_AGENT_WORKSPACE}"
         # No horse-emoji title prefix on driven tabs (pages can observe

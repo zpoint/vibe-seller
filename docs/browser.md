@@ -205,7 +205,7 @@ Singleton that orchestrates browser sessions across all stores:
 
 **Multiple server instances on one machine (known limitation)**: the port ownership above makes two servers safe at the CDP level, but two servers can still both drive the *single GUI client* of an inject-driven vendor (悦互联, 稳卖's login form). The machine-wide inspector lock serialises inspector sessions, not whole GUI flows across servers — one server's store-form listing while another server runs a task can interleave in the client. Production runs one server per machine, so this is a test-environment hazard, not a user-facing bug.
 
-**Per-store isolation**: Each store gets its own `browser-use` wrapper script at `~/.vibe-seller/bin/{slug}/browser-use` — the agent's only entry to the browser-harness engine. The engine has no subcommands (`open`/`state`/`click` do not exist): the agent drives the browser by piping Python helpers via a heredoc (`browser-use <<'PY' … PY`), and connection identity is carried by **environment variables**. The wrapper enforces session isolation: it auto-assigns the per-task session, accepts only `--session {slug}-aux` as an override (mapped to `BU_NAME`), blocks `--cdp-url`/`--mcp`/`--connect`/`--profile` flags plus any agent-supplied `BU_*` env var, and injects the session name (`BU_NAME`) and CDP endpoint (`BU_CDP_WS`) as env vars — along with `BH_RUNTIME_DIR`/`BH_RUNTIME_DIR_SHARED` for daemon state and `VIBE_STORE_DOWNLOADS` (the store's download dir, resolved for this server's `VIBE_HOME`; skills reference it instead of a hardcoded default-home path, and the agent's launch env sets the same value). `VIBE_STORE_DOWNLOADS` arrived with **wrapper format v10** — v9 is C1's ownership-checked liveness; v10 exists so a wrapper written by v9 (no export) is reaped on boot and regenerated with the export, rather than surviving without it forever. An asyncio lock serializes `start/stop`.
+**Per-store isolation**: Each store gets its own `browser-use` wrapper script at `~/.vibe-seller/bin/{slug}/browser-use` — the agent's only entry to the browser-harness engine. The engine has no subcommands (`open`/`state`/`click` do not exist): the agent drives the browser by piping Python helpers via a heredoc (`browser-use <<'PY' … PY`), and connection identity is carried by **environment variables**. The wrapper enforces session isolation: it auto-assigns the per-task session, accepts only `--session {slug}-aux` as an override (mapped to `BU_NAME`), refuses every command line but Python on stdin and a few diagnostics (`wrapper_args.py`), plus any agent-supplied `BU_*` env var, and injects the session name (`BU_NAME`) and CDP endpoint (`BU_CDP_WS`) as env vars — along with `BH_RUNTIME_DIR` for daemon state and `VIBE_STORE_DOWNLOADS` (the store's download dir, resolved for this server's `VIBE_HOME`; skills reference it instead of a hardcoded default-home path, and the agent's launch env sets the same value). `VIBE_STORE_DOWNLOADS` arrived with **wrapper format v10** — v9 is C1's ownership-checked liveness; v10 exists so a wrapper written by v9 (no export) is reaped on boot and regenerated with the export, rather than surviving without it forever. An asyncio lock serializes `start/stop`.
 
 **Store slug (folder name)**: a store's slug is a stored, unique column, `Store.slug` — every caller reads it; nothing derives it from the name at runtime. It is picked by `new_store_slug()` in `app/store_slugs.py` when the store is created or renamed: the ASCII leftovers of the name (`[A-Za-z0-9_-]`, separators collapsed; entirely non-ASCII → `store-<store_id[:8]>`) whenever that is free — the same folder names as always — and, only where it is taken, part of the store id appended (`示例乙1店` → `1-7d41e0` next to an existing `示例甲1店` → `1`). The ASCII constraint comes from browser-use 0.13's `BU_NAME` validation (`browser_harness` `_check`, regex `[A-Za-z0-9_-]{1,64}`), so a slug is also capped at 52 characters, and is never another store's session name (`<slug>-aux`, `<slug>-<8 hex>`). Before the column existed the slug was recomputed from the name, and two different Chinese names with the same digit (both `1`) were refused as a collision — or, before that guard, shared one folder and browser. On upgrade, `migrate_store_slugs()` (run by `init_db`) gives each existing store exactly the slug it had, so no folder moves; stores an older version let share one slug are split, the oldest keeping it and each other getting its own slug plus a copy of the shared folders.
 
@@ -233,7 +233,7 @@ See [docs/browser-use-0.13-migration.md § wrapper-format versioning](browser-us
 
 No-store (orchestrator) tasks — those created in the general/all-stores task list with `store_id=None` — get a single generic Chrome browser that is **not tied to any store**, for neutral public web work (search, tracking/logistics/carrier pages, research). Store-specific seller-center work still requires delegating to a per-store sub-task.
 
-- **Wrapper**: `write_web_browser_use_wrapper()` in `app/browser/web_wrapper.py` generates `~/.vibe-seller/bin/_web/browser-use` (reserved slug `_web` = `config.WEB_BROWSER_SLUG`, which no store slug can be — they never start with `_`). Session names are `web` / `web-{VIBE_TASK_ID[:8]}`. Like the per-store wrapper it targets browser-use 0.13 — it injects `BU_NAME`/`BU_CDP_WS` env vars (not flags) and the agent drives it by piping Python via a heredoc. It is Chrome-only — no Ziniao routing, no `{slug}-aux` split — so it is a deliberately simpler sibling of the per-store wrapper (they share the env-injection + wedge-recovery logic conceptually; keep them in sync).
+- **Wrapper**: `write_web_browser_use_wrapper()` in `app/browser/web_wrapper.py` generates `~/.vibe-seller/bin/_web/browser-use` (reserved slug `_web` = `config.WEB_BROWSER_SLUG`, which no store slug can be — they never start with `_`). Session names are `web` / `web-{VIBE_TASK_ID[:8]}`. Like the per-store wrapper it drives browser-harness — it injects `BU_NAME`/`BU_CDP_WS` env vars (not flags) and the agent drives it by piping Python via a heredoc. It is Chrome-only — no Ziniao routing, no `{slug}-aux` split — so it is a deliberately simpler sibling of the per-store wrapper (they share the env-injection + wedge-recovery logic conceptually; keep them in sync).
 - **PATH**: `apply_agent_venv_path()` prepends `bin/_web` for no-store tasks (store tasks use `bin/{slug}`).
 - **Lifecycle**: `BrowserManager.start_web_session()` launches one shared Chrome (`ChromeBackend`, keyed on `_web`) + CDPMuxProxy; per-task tab isolation is by `VIBE_TASK_ID` exactly like stores. The proxy port persists across restarts in `AppSettings['web_browser_proxy_port']` (stores use `BrowserSession.proxy_port`; the web browser has no such row). Started lazily by the wrapper via `POST /api/browser/web/start` on first use.
 - **Isolation caveat**: the `_web` profile is shared and has no per-store IP masking or store login — the agent prompt hard-forbids opening any seller center or logging into store/platform accounts on it.
@@ -637,8 +637,8 @@ files without killing it. It runs every 5 minutes:
 3. Extracts the 8-char task-id suffix from `BU_NAME`
    (`bu-{slug}-{id8}.pid`)
 4. Queries DB for active tasks (pending/designing/running/etc.)
-5. Kills any daemon whose task ID is not in the active set and removes
-   its pid/sock files
+5. Kills any daemon whose task ID is not in the active set, and removes
+   every `bu-*` file of such a task's sessions, daemon or not
 6. Skips daemons without an identifiable task ID — bare `{slug}` /
    `{slug}-aux` / manual sessions
 
@@ -652,7 +652,7 @@ sock). 8-char prefix matching has ~1/4B collision chance per pair —
 accepted as known limitation.
 
 **Three-layer cleanup**:
-1. **Per-task** (`_cleanup_browser_daemons()` in `claude_backend.py`): kills task-specific daemons on agent **stop** (not start, to avoid race conditions with fast retries). Calls `kill_bh_daemons(lambda name: name.endswith(f'-{tid8}'))` — matching the pid-file `BU_NAME` for this task's id8 (legacy `pgrep` on `browser_use.skill_cli.daemon` argv kept for upgrade compat)
+1. **Per-task** (`_cleanup_browser_daemons()` in `claude_backend.py`): kills task-specific daemons on agent **stop** (not start, to avoid race conditions with fast retries). Calls `kill_bh_daemons` for the sessions whose `BU_NAME` carries this task's id8, `--worker` slots included (legacy `pgrep` on `browser_use.skill_cli.daemon` argv kept for upgrade compat)
 2. **Periodic reaper** (`daemon_reaper` job of the central sync scheduler, `daemon_reaper.py`): every 5 minutes and once at boot, same orphan detection logic
 3. **Server startup** (`cleanup_stale_sessions()` in `manager.py`): in-place-upgrade safety — logs an error if the installed browser-harness is not the pinned version (`warn_on_harness_version_mismatch()`), wipes stale auto-generated wrapper scripts (`_wipe_generated_wrappers()`, so a pre-upgrade 0.12-shaped wrapper is never invoked before the next task regenerates it), then calls `reap_orphaned_daemons()` to clean up daemons from the previous run (both 0.13 pid-file and legacy 0.12 argv) while preserving daemons for active tasks (e.g. WAITING tasks that survive restart)
 
@@ -669,7 +669,7 @@ and does not install the `browser-use` package: the agent-facing command
 is still called `browser-use`, but that is the wrapper's name, and what
 it execs is the `browser-harness` CLI (`app/browser/bu_binary.py`).
 What we depend on: the heredoc code-eval CLI, `BU_NAME` / `BU_CDP_WS` /
-`BH_RUNTIME_DIR(_SHARED)` / `BH_TMP_DIR(_SHARED)` / `BH_AGENT_WORKSPACE`,
+`BH_RUNTIME_DIR` / `BH_TMP_DIR` / `BH_AGENT_WORKSPACE`,
 the files a session keeps, all named `bu-<BU_NAME>.<something>`, and
 `--doctor`, `--reload` and `--version`.
 
@@ -684,7 +684,7 @@ What a wrapper sets, beyond the connection (`BU_NAME`, `BU_CDP_WS`):
 
 | Env | Why |
 |---|---|
-| `BH_OWNER=$SESSION` | Every tab has an owner. The harness defaults to the agent's session id, which changes when Claude Code resumes a task and is shared by its sub-agents, so a resumed task would lose its tabs (`tab-taken`). The session the wrapper resolves is stable per task and per `--worker` slot. |
+| `BH_OWNER=$SESSION` (aux: `$SESSION-<task id8>`) | Every tab has an owner. The harness defaults to the agent's session id, which changes when Claude Code resumes a task and is shared by its sub-agents, so a resumed task would lose its tabs (`tab-taken`). The session the wrapper resolves is stable per task and per `--worker` slot; the aux session is one per store, so there the owner also names the task. |
 | `BH_CLI_NAME=browser-use` | Hints the CLI prints name the command the agent has. |
 | `BH_UPDATE_CHECK=0` | The install is managed by Vibe Seller; the CLI must not tell the agent to upgrade it. |
 | `BH_TELEMETRY=0`, `ANONYMIZED_TELEMETRY=false` | The harness uploads each script and its output otherwise. |

@@ -90,7 +90,7 @@ def unlink_quiet(*paths: Path) -> None:
 
 
 def list_session_files() -> list[tuple[str, Path]]:
-    """``(bu_name, path)`` of every file a session keeps, daemon or not.
+    """``(bu_name, path)`` of a session's harness files, daemon or not.
 
     The harness names them all ``bu-<BU_NAME>.<something>``: the pid file
     and socket it removes on exit, and state the session's NEXT daemon

@@ -132,8 +132,7 @@ DOWNLOADS_DIR.mkdir(parents=True, exist_ok=True)
 # The ``browser_harness`` package spawns a
 # per-``BU_NAME`` daemon and records it as ``bu-<BU_NAME>.pid`` +
 # ``bu-<BU_NAME>.sock`` under its runtime dir. The wrapper points that dir
-# here (with ``BH_RUNTIME_DIR_SHARED=1``) so every daemon file carries its
-# ``BU_NAME`` — the reaper enumerates them to map daemons back to tasks
+# here, and the reaper enumerates those files to map daemons back to tasks
 # without any cmdline/env scraping (portable; avoids macOS's
 # ``psutil.environ()`` AccessDenied).
 #

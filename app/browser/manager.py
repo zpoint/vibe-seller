@@ -242,13 +242,12 @@ class BrowserManager:
         any DB session still marked 'running' is stale.
         Also kills any orphaned browser-harness daemons from the
         previous server run, wipes stale wrapper scripts, and warns
-        on a browser-use version mismatch (in-place-upgrade safety —
-        see docs/browser-use-0.13-migration.md §8.4).
+        when the installed browser-harness is not the pinned version.
         Returns the number of sessions cleaned up.
         """
         # In-place-upgrade safety, in order:
-        #  (c) warn if the installed browser-use can't drive the wrapper
-        #      shape this code emits (>=0.13),
+        #  (c) warn if the installed browser-harness is not the version
+        #      the wrappers are reviewed against,
         #  (a) wipe stale wrapper scripts so a pre-upgrade (0.12-shaped)
         #      wrapper is never invoked before it self-heals on the next
         #      task launch, and orphaned ones whose store is gone (their

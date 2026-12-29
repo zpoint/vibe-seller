@@ -97,20 +97,8 @@ async def start_aux(
             mark_handed_out(_backends[store.id])
             return {'ok': True, 'proxy_port': port, 'ws': _ws(port)}
 
-        # Stale/dead instance — tear down before relaunch. Bounded: a
-        # hung teardown must not hold _lock forever. Drop the registry
-        # entry up front so a timed-out stop can't leave a dead port
-        # advertised.
-        old = _backends.pop(store.id, None)
-        _ports.pop(store.id, None)
-        if old is not None:
-            try:
-                await asyncio.wait_for(old.stop(), timeout=_STOP_TIMEOUT)
-            except Exception:
-                logger.warning(
-                    'aux stop before relaunch failed/timed out',
-                    exc_info=True,
-                )
+        # Stale/dead instance — tear down before relaunch.
+        await _stop_locked(store.id)
 
         slug = store.slug
         port = _aux_port()
@@ -154,18 +142,31 @@ async def stop_aux(store_id: str, *, only_if: StopIf | None = None) -> bool:
     async with _lock:
         if only_if is not None and not await only_if():
             return False
-        backend = _backends.pop(store_id, None)
-        _ports.pop(store_id, None)
-        if backend is None:
-            return False
-        try:
-            await backend.stop()
-        except Exception:
-            logger.warning('aux browser stop failed', exc_info=True)
-        return True
+        return await _stop_locked(store_id)
 
 
 async def stop_all_aux() -> None:
-    """Stop every running aux browser; each starts again when next used."""
-    for store_id in list(_backends):
-        await stop_aux(store_id)
+    """Stop every aux browser; each starts again when next used.
+
+    Under the lock starts take, so one that is still starting is
+    registered by the time this looks, and is stopped too.
+    """
+    async with _lock:
+        await asyncio.gather(*(_stop_locked(s) for s in list(_backends)))
+
+
+async def _stop_locked(store_id: str) -> bool:
+    """Stop one store's aux browser; the caller holds ``_lock``.
+
+    Bounded, and dropped from the registry first: a stop that hangs can
+    neither hold the lock nor leave a dead port advertised.
+    """
+    backend = _backends.pop(store_id, None)
+    _ports.pop(store_id, None)
+    if backend is None:
+        return False
+    try:
+        await asyncio.wait_for(backend.stop(), timeout=_STOP_TIMEOUT)
+    except Exception:
+        logger.warning('aux browser stop failed/timed out', exc_info=True)
+    return True

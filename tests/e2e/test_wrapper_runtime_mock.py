@@ -122,10 +122,9 @@ def _make_store(api_client, label: str):
     )
     if resp.status_code >= 300:
         api_client.delete(f'{BASE_URL}/api/stores/{store["id"]}', timeout=60)
-        pytest.skip(f'browser/start failed: {resp.status_code}')
+        pytest.fail(f'browser/start failed: {resp.status_code} {resp.text}')
     wrapper = BIN_DIR / slug / 'browser-use'
-    if not wrapper.is_file():
-        pytest.skip(f'wrapper not generated at {wrapper}')
+    assert wrapper.is_file(), f'wrapper not generated at {wrapper}'
     return {'id': store['id'], 'slug': slug, 'wrapper': wrapper}
 
 
@@ -137,10 +136,11 @@ def _daemon_pid(session: str) -> int:
 
 def _drop_store(api_client, store) -> None:
     # A session with no task is never reaped, so its daemon is stopped here.
-    try:
-        os.kill(_daemon_pid(store['slug']), signal.SIGTERM)
-    except (OSError, ValueError, KeyError):
-        pass
+    for session in (store['slug'], f'{store["slug"]}-aux'):
+        try:
+            os.kill(_daemon_pid(session), signal.SIGTERM)
+        except (OSError, ValueError, KeyError):
+            pass
     try:
         api_client.delete(f'{BASE_URL}/api/stores/{store["id"]}', timeout=60)
     except Exception:
@@ -488,6 +488,32 @@ print('RESULT ' + json.dumps({{
         'gamma': 'TOKEN_GAMMA',
     }
     assert got['owners'] == ['you'] * 3
+
+
+def test_two_tasks_on_the_aux_browser_keep_their_own_tabs(
+    stores, test_site, live_task_id
+):
+    """Both use the store's one aux session; each stays on its own page."""
+    store = stores[0]
+    aux = ('--session', f'{store["slug"]}-aux')
+    first, second = live_task_id(store), live_task_id(store)
+    for task, page in ((first, 'alpha'), (second, 'beta')):
+        rc, _, err = _run(
+            store['wrapper'],
+            f'new_tab("{test_site}/{page}")\nwait_for_load()',
+            *aux,
+            task_id=task,
+        )
+        assert rc == 0, err
+    read = f"""
+import json
+print('RESULT ' + json.dumps({{'token': js('{_TOKEN_JS}')}}))
+"""
+    got = [
+        _result(*_run(store['wrapper'], read, *aux, task_id=task))['token']
+        for task in (first, second)
+    ]
+    assert got == ['TOKEN_ALPHA', 'TOKEN_BETA']
 
 
 def test_two_stores_side_by_side_see_only_their_own_tabs(

@@ -509,9 +509,7 @@ def write_browser_use_wrapper(
         # keeps the BU_NAME in each daemon file (bu-<BU_NAME>.pid/.sock)
         # so the reaper can map daemons back to tasks.
         export BH_RUNTIME_DIR="{BH_RUNTIME_DIR}"
-        export BH_RUNTIME_DIR_SHARED=1
         export BH_TMP_DIR="{BH_TMP_DIR}"
-        export BH_TMP_DIR_SHARED=1
         # Vibe Seller's helpers (wait_for_load waits for the page a click
         # opened) — see app/browser/bh_agent_helpers.py.
         export BH_AGENT_WORKSPACE="{BH_AGENT_WORKSPACE}"
@@ -591,8 +589,12 @@ def write_browser_use_wrapper(
         # which changes whenever Claude Code resumes and is shared by
         # its sub-agents. The session this wrapper resolved is stable
         # per task and per --worker slot, so a resumed task keeps its
-        # tabs and parallel slots never share them.
+        # tabs and parallel slots never share them. The aux session is
+        # one per store: there the task is what tells the owners apart.
         export BH_OWNER="$SESSION"
+        if [ "$SESSION" = "{slug}-aux" ] && [ -n "${{VIBE_TASK_ID:-}}" ]; then
+          export BH_OWNER="$SESSION-${{VIBE_TASK_ID:0:8}}"
+        fi
 
     """)
 

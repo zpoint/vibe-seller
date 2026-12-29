@@ -3,9 +3,9 @@
 Runs on the central sync scheduler's ``daemon_reaper`` job (every 5
 minutes, and once at boot), comparing running daemons against active
 tasks in the DB. Any daemon whose task ID is not in the
-active set is killed.
+active set is killed, and that task's session files are removed.
 
-browser-use 0.13 (browser_harness) spawns each daemon as
+browser-harness spawns each daemon as
 ``python -m browser_harness.daemon`` with the session name in the
 ``BU_NAME`` *env var* (not argv) and records it as
 ``<BH_RUNTIME_DIR>/bu-<BU_NAME>.pid`` (+ ``.sock``). So identity comes

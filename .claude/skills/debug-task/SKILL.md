@@ -263,7 +263,7 @@ Agent invents CLI syntax that doesn't exist instead of using the commands
 documented in the loaded skill. For the browser the engine has no
 subcommands, so these are the usual ones:
 - `browser-use open <url>`, `browser-use click 3`, `browser-use -c '...'`:
-  the wrapper refuses them (exit 2) and points at the heredoc form and the
+  the wrapper refuses them (exit 1) and points at the heredoc form and the
   skill's "Forms from older versions" table
 - `upload_file(selector=...)` by keyword (pass both arguments by position)
 - `browser-use screenshot` without path then searching for .png files

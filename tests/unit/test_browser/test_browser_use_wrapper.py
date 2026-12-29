@@ -297,7 +297,6 @@ class TestWrapperEnvInjection:
         assert 'export BU_NAME="$SESSION"' in content
         assert 'export BU_CDP_WS="ws://' in content
         assert 'export BH_RUNTIME_DIR=' in content
-        assert 'BH_RUNTIME_DIR_SHARED=1' in content
         # No 0.12-style flag INJECTION into the exec line (only the
         # blocking case-arm may still mention --cdp-url).
         assert 'CDP_ARGS' not in content
@@ -820,6 +819,29 @@ class TestWrapperSessionIdentity:
         result = _run_wrapper(wrapper, env=env)
         assert result.returncode == 0, result.stderr
         assert f'BH_OWNER={kind}-a1b2c3d4' in result.stdout.splitlines()
+
+    def test_tasks_sharing_the_aux_browser_own_their_own_tabs(
+        self, tmp_path: Path
+    ):
+        """The aux session is one per store, so its name says nothing
+        about which task is calling."""
+        wrapper = _wrappers(tmp_path)['test-store']
+        owners = []
+        for task in (_TASK, _TASK.replace('a1b2c3d4', 'e5f6a7b8')):
+            result = _run_wrapper(
+                wrapper,
+                '--session',
+                'test-store-aux',
+                env={**os.environ, 'VIBE_TASK_ID': task},
+            )
+            assert result.returncode == 0, result.stderr
+            lines = result.stdout.splitlines()
+            assert 'BU_NAME=test-store-aux' in lines
+            owners += [ln for ln in lines if ln.startswith('BH_OWNER=')]
+        assert owners == [
+            'BH_OWNER=test-store-aux-a1b2c3d4',
+            'BH_OWNER=test-store-aux-e5f6a7b8',
+        ]
 
     @pytest.mark.parametrize('kind', ['test-store', 'web'])
     def test_worker_slot_has_its_own_owner_and_client(
