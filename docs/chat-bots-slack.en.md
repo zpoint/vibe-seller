@@ -4,7 +4,7 @@ description: 'Steps to create a Slack bot: new app, Incoming Webhooks toggle, au
 
 # Chat bots: Slack
 
-**A chat bot only sends outward**: once set up, the AI in a task can use it to post results to the group.
+**A chat bot posts task results to a Slack channel**: it only sends outward; once set up, the AI in a task can use it for conclusions and reports.
 To give Vibe Seller instructions and get replies in the chat, use
 [Remote Control](chat-channels.md); it is set up under **Settings → Remote Control**.
 

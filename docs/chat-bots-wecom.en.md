@@ -4,7 +4,7 @@ description: 'Steps to create a WeCom group bot: the internal-group rule, where 
 
 # Chat bots: WeCom (企业微信)
 
-**A chat bot only sends outward**: once set up, the AI in a task can use it to post results to the group.
+**A chat bot posts task results to a WeCom group**: it only sends outward; once set up, the AI in a task can use it for conclusions and reports.
 To give Vibe Seller instructions and get replies in the chat, use
 [Remote Control](chat-channels.md); it is set up under **Settings → Remote Control**.
 
