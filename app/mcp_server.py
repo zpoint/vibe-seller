@@ -340,22 +340,20 @@ async def handle_tool_call(name: str, arguments: dict) -> dict:
         return _error(str(e) or type(e).__name__)
 
 
-#: The two ads tools take the same arguments; the server route each one
-#: reaches decides which paths it answers.
-_ADS_CALL_ROUTES = {
-    'vibe_seller_ads_call': '/api/ads/call',
-    'vibe_seller_ads_workspace_call': '/api/ads/workspace-call',
-}
-
-
 async def _dispatch(name: str, arguments: dict):
     """Run tool *name* (already admitted) and return its result."""
     if name == 'vibe_seller_list_stores':
         result = await call_api('GET', '/api/stores')
-    elif name in _ADS_CALL_ROUTES:
+    elif (
+        name == 'vibe_seller_ads_call'
+        or name == 'vibe_seller_ads_workspace_call'
+    ):
+        # The same arguments; the server route each tool reaches decides
+        # what is enabled for it.
+        route = 'call' if name == 'vibe_seller_ads_call' else 'workspace-call'
         result = await call_api(
             'POST',
-            _ADS_CALL_ROUTES[name],
+            f'/api/ads/{route}',
             {
                 'path': arguments['path'],
                 'method': arguments.get('method', 'GET'),

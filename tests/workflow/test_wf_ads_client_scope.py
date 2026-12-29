@@ -374,6 +374,12 @@ class TestUpload:
 
 
 class TestServedTexts:
+    @pytest.fixture(autouse=True)
+    async def _workspace_off(self, service):
+        async with _db.async_session() as db:
+            await ads_workspace_state.set_enabled(db, False)
+            await db.commit()
+
     async def test_the_store_note_is_the_services_in_the_admins_language(
         self, admin_client, store, service
     ):

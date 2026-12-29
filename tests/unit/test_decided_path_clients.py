@@ -18,7 +18,7 @@ land silently.
 """
 
 import asyncio
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -229,7 +229,7 @@ async def test_ads_request_rides_the_decided_path(monkeypatch):
         return 'https://ads.test-service.example', 'vas_test'
 
     monkeypatch.setattr(ads_client, '_credentials', fake_credentials)
-    out = await ads_client.call(MagicMock(), '/facts')
+    out = await ads_client.call(AsyncMock(), '/facts')
     assert out == {'ok': True}
     assert calls == [('https://ads.test-service.example',)]
 
@@ -274,7 +274,7 @@ async def test_ads_loopback_stays_direct_past_a_dead_proxy(
         monkeypatch.setenv('https_proxy', 'http://127.0.0.1:9')
         monkeypatch.setenv('http_proxy', 'http://127.0.0.1:9')
         monkeypatch.setattr('app.system_proxy.os_proxy', lambda: None)
-        out = await ads_client.call(MagicMock(), '/facts', timeout=10)
+        out = await ads_client.call(AsyncMock(), '/facts', timeout=10)
         assert out == {'ok': True}
     finally:
         server.close()

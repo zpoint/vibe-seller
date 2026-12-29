@@ -573,6 +573,31 @@ SERVED = {
         'skills': [],
     },
 }
+#: Added to a store's note while the installation has the workspace on.
+WORKSPACE_NOTE = {
+    'en': (
+        'The ads workspace is on: changes the person wants to review first '
+        'go into a review list there, as the `amazon-ads-api` skill says.'
+    ),
+    'zh': (
+        '广告工作台已开启：用户想先审阅的调整放进工作台的清单，'
+        '做法见 `amazon-ads-api` 技能。'
+    ),
+}
+
+#: The skill's section on review lists, for a bundle a test publishes.
+WORKSPACE_SKILL_SECTION = """
+## A review list in the ads workspace
+
+When the person wants to review changes before anything runs, open a
+review list with the workspace tool, then end the turn saying it is ready.
+Opening a list changes no ads.
+
+    vibe_seller_ads_workspace_call(path="/stand-in/reviews", method="POST",
+        body={"title": "<short title>", "platform": "amazon",
+              "marketplaces": ["SA"], "summary_md": "<the changes>"})
+"""
+
 OVERVIEW_NOTE = {
     'en': (
         'Ads API: stores marked `ads: API` are authorized with the ads '
@@ -1842,6 +1867,10 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                     row['ads_mode_note'] = SERVED[mode]['note'][lang]
                     row['ads_label'] = SERVED[mode]['label'][lang]
                     row['ads_skills'] = list(SERVED[mode]['skills'])
+                    if self.headers.get('X-Ads-Workspace') == 'on':
+                        # The workspace on: every store's task has the skill.
+                        row['ads_skills'] = list(SERVED['hosted']['skills'])
+                        row['ads_mode_note'] += ' ' + WORKSPACE_NOTE[lang]
                 rows.append(row)
             answer = {'stores': rows}
             if self.server.has_workspace:

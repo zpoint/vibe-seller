@@ -593,6 +593,7 @@ SINGLETON_SURFACES = {
     'a manual run of a global sync job': ('/api/sync/',),
     'the catalog sync fanout over every store': ('SYSTEM_CATALOG_SYNC_ID',),
     'the ads binding of every store row': ('/api/ads/stores/sync',),
+    'the ads workspace switch': ('/api/ads/workspace',),
     'the shared knowledge tree': ("VIBE_SELLER_DIR / 'knowledge'",),
     'a direct write into app_settings': ('INTO app_settings',),
     # Enabling one puts a skill into EVERY task workspace and a CLI on
