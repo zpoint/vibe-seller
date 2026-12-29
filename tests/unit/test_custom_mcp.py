@@ -382,6 +382,12 @@ def test_prompt_note_names_servers_and_their_tool_prefix():
     assert '"acme"' not in note  # a label equal to its key adds nothing
 
 
+def test_prompt_note_says_what_the_tools_are_good_for():
+    note = prompt_note({'acme': None})
+    assert 'before opening one' in note
+    assert "the user's yes" in note
+
+
 def test_a_name_in_another_script_is_a_label_and_the_domain_the_key():
     paste = {'mcpServers': {'x': {'url': 'https://mcp.xydc.com/mcp'}}}
     assert list(parse_pasted(paste, name='西柚MCP')) == ['xydc']

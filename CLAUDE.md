@@ -326,12 +326,13 @@ All LLM system prompts live in `app/prompts/*.md`, loaded once at import via `ap
 3. Browser failure rules (typed start-error + login-page credential rule)
 4. Store context OR all-stores context
 5. Corrections to shipped knowledge (`task_runner_context.knowledge_context`: the naming rule + the correction files that exist)
-6. TickTick integration (if configured), then the custom MCP servers line (if any are enabled — `app/custom_mcp.prompt_note`)
+6. TickTick integration (if configured)
 7. System context (task type, integrations)
 8. Vision-setup breadcrumb (only when no image key is configured), scheduled-task / plan-only blocks
 9. Header-derived extra (plan text for execute/woken)
 10. Caller extra context (conversation history, wake trigger)
-11. Store ads note (the last word — a fanout plan is shared), then plugin `system_extra` fragments
+11. The custom MCP servers note (if any are enabled — `app/custom_mcp.prompt_note`), after the plan and caller context
+12. Store ads note (the last word — a fanout plan is shared), then plugin `system_extra` fragments
 
 There is no language hint; a catalog-sync run gets a lean subset ([docs/workspace.md § Nightly tidy](docs/workspace.md#nightly-tidy)).
 

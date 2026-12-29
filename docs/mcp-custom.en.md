@@ -32,8 +32,8 @@ Every service is added the same way:
 
 1. Copy the service's MCP config (a `{"mcpServers": …}` block), or get its key.
 2. In Vibe Seller open **Settings → Integrations**, click **Add MCP** on the
-   **Custom MCP servers** card, paste the config, give it a **name** you'll
-   recognise and click **Save**.
+   **Custom MCP servers** card, paste the config, give it a **name** that says
+   what it does ("Acme ERP (ads, orders)") and click **Save**.
 3. Saving connects to the service first and saves only if it connects;
    **Show tools** lists everything it offers.
 4. Name it in a task ("use Xiyou MCP…").
