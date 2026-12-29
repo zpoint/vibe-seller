@@ -41,10 +41,12 @@ from app import (
     ads_uploads,
     ads_workspace,
     ads_workspace_state,
+    mcp_tool_gates,
     telemetry,
 )
 from app.ads_envelope import AUTHORIZATION_LAPSED
 from app.ai.ad_scope_access import ads_call_refusal
+from app.ai.claude_backend_mcp import read_tool_context
 from app.auth import get_current_user, require_admin
 from app.browser.base import is_antidetect
 from app.config import VIBE_SELLER_DIR
@@ -270,29 +272,15 @@ async def workspace_link(
     """A one-time link to the hosted ads workspace, for any signed-in user.
 
     The installation's key stays on this side: the browser only ever
-    receives the one-time URL. A service that holds no authorized store
-    for this installation answers 403 ``no_authorized_store`` — the
-    workspace is not available yet, so 409 ``ads_workspace_unavailable``.
-    Any other failure — the service unreachable, or failing — is 503
-    ``ads_service_unavailable``. The 409 therefore happens only when the
-    service itself says the workspace is not available (403
-    ``no_authorized_store``), which also hides the entry.
+    receives the one-time URL. 409 ``ads_workspace_unavailable`` while the
+    workspace is off here; any failure of the service is 503
+    ``ads_service_unavailable``.
     """
+    if not await ads_workspace_state.enabled(db):
+        raise HTTPException(status_code=409, detail=WORKSPACE_CLOSED)
     try:
         body = await ads_workspace.request_link(db)
     except ads_client.AdsServiceError as exc:
-        if exc.status == 403 and exc.code == 'no_authorized_store':
-            ads_workspace_state.record({'available': False})
-            raise HTTPException(
-                status_code=409,
-                detail={
-                    'code': WORKSPACE_UNAVAILABLE,
-                    'message': (
-                        'No store is authorized for Amazon Ads yet. '
-                        'Authorize one in Settings → Integrations.'
-                    ),
-                },
-            )
         raise HTTPException(
             status_code=503,
             detail={
@@ -313,16 +301,38 @@ async def workspace_link(
 
 
 @router.get('/workspace')
-async def workspace_available(
-    _user: User = Depends(get_current_user),
+async def workspace_enabled(
+    db=Depends(get_db), _user: User = Depends(get_current_user)
 ) -> dict:
-    """Whether the ads workspace entry shows, for any signed-in user.
+    """Whether the ads workspace is turned on, for any signed-in user."""
+    return {'enabled': await ads_workspace_state.enabled(db)}
 
-    Exactly the ``workspace.available`` the ads service gave on the last
-    store sync this process made: false until then, false when the
-    service was unreachable, and false whenever it says so.
+
+class WorkspaceIn(BaseModel):
+    enabled: bool
+
+
+@router.put('/workspace')
+async def set_workspace_enabled(
+    payload: WorkspaceIn,
+    db=Depends(get_db),
+    _user: User = Depends(require_admin),
+) -> dict:
+    """Turn the ads workspace on or off for everyone here. Admin only.
+
+    Separate from the Ads API: no store needs an authorization. 503 when
+    it could not be turned on, which leaves it off.
     """
-    return {'available': ads_workspace_state.available()}
+    try:
+        await ads_stores.set_workspace(
+            db, payload.enabled, lang=_user.ui_language
+        )
+    except ads_client.AdsServiceError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={'code': ADS_SERVICE_UNAVAILABLE, 'message': str(exc)},
+        )
+    return {'enabled': await ads_workspace_state.enabled(db)}
 
 
 @router.get('/attention')
@@ -365,7 +375,22 @@ async def agent_call(
     db=Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> dict:
-    """The agent's only door to the ads service.
+    """``vibe_seller_ads_call``: the Ads API, for an authorized store."""
+    return await _relay(payload, db, workspace=False)
+
+
+@router.post('/workspace-call')
+async def agent_workspace_call(
+    payload: CallIn,
+    db=Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> dict:
+    """``vibe_seller_ads_workspace_call``: the ads workspace."""
+    return await _relay(payload, db, workspace=True)
+
+
+async def _relay(payload: CallIn, db, *, workspace: bool) -> dict:
+    """The agent's door to the ads service, behind both ads tools.
 
     Generic on purpose. A typed route per service endpoint would make
     every new endpoint a vibe-seller release that every deployment has to
@@ -383,7 +408,7 @@ async def agent_call(
                 f'Settings — not something a task may call.'
             ),
         )
-    if ads_uploads.is_upload_tool_path(path):
+    if await ads_uploads.is_upload_call(db, payload.method, path):
         raise HTTPException(
             status_code=400,
             detail=ads_uploads.UPLOAD_TOOL_REFUSAL.format(path=path),
@@ -397,20 +422,21 @@ async def agent_call(
     body = payload.body
     store = await _store_for_task(db, payload.task_id, payload.store)
     await ads_auth_notice.maybe(db, payload.task_id, store)
-    # Two modules, two rules. The Ads API needs the store's Amazon grant.
-    # The ads workspace needs the service to have opened it, and the store
-    # it is called for.
+    # Two modules, two tools, two rules. The Ads API needs the store's
+    # Amazon grant; the ads workspace needs its switch on.
     lapsed = store is not None and ads_auth_state.of(store)['state'] in LAPSED
+    authorized = store is not None and store.ads_authorized and not lapsed
     acting = await ads_served.acting_store(db)
-    if (
-        store is not None
-        and (lapsed or not store.ads_authorized)
-        and not (acting and _workspace_open_for(path, lapsed=lapsed))
-    ):
-        # No Ads API authorization: its ads go through the browser, told
-        # typed, with a note on the task and no call to the service. A
-        # person may have removed it in Settings while this task ran; a
-        # renewal is a consent made from Settings, which records it here.
+    if workspace:
+        if not await ads_workspace_state.enabled(db):
+            raise HTTPException(status_code=409, detail=WORKSPACE_CLOSED)
+        await _require_acting_store(db)
+        acting = True
+    if not workspace and store is not None and not authorized:
+        # Its ads go through the browser, told typed, with a note on
+        # the task and no call to the service. A person may have removed
+        # it in Settings while this task ran; a renewal is a consent made
+        # from Settings, which records it here.
         if not lapsed:
             await ads_auth_notice.maybe(
                 db, payload.task_id, store, removed=True
@@ -420,6 +446,12 @@ async def agent_call(
     # its data itself. One that does not is sent the store's key, as
     # before.
     headers = _acting_headers(store, payload.task_id) if acting else {}
+    headers[TOOL_HEADER] = (
+        'vibe_seller_ads_workspace_call'
+        if workspace
+        else 'vibe_seller_ads_call'
+    )
+    headers[OFFERED_HEADER] = await _offered(db, payload.task_id)
     if store is not None and not acting:
         try:
             params['store_key'] = ads_client.resolve_store_key(
@@ -475,7 +507,15 @@ async def agent_call(
             await ads_auth_notice.maybe(db, payload.task_id, store)
             await ads_stores.settle(db)
             await db.refresh(store)
-            raise _no_api(store)
+            if not workspace:
+                raise _no_api(store)
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    'code': AUTHORIZATION_LAPSED,
+                    'message': f'{exc} {LAPSED_IN_WORKSPACE}',
+                },
+            )
         detail = str(exc)
         if exc.unknown_route:
             detail += ads_path_guard.NOT_A_PATH
@@ -485,9 +525,10 @@ async def agent_call(
     ads_path_guard.record(
         payload.task_id, path, ads_path_guard.Outcome.ANSWERED
     )
-    # The service recorded any workspace this call opened against the
-    # task (X-Origin-Task); an open task page re-reads its cards.
-    await ads_run_workspaces.nudge(payload.task_id, payload.method, path)
+    if workspace:
+        # The service recorded any workspace this call opened against the
+        # task (X-Origin-Task); an open task page re-reads its cards.
+        await ads_run_workspaces.nudge(payload.task_id, payload.method)
     if isinstance(result, ads_client.AdsFile):
         # The file write (and its mkdir) is one thread hop.
         return {
@@ -498,43 +539,41 @@ async def agent_call(
     return {'result': result}
 
 
-#: The workspace's own calls: review workspaces and execution plans.
-WORKSPACE_PREFIXES = ('/v1/workspaces', '/v1/plans', '/v1/rules')
+#: The typed answer of the workspace tool while the workspace is off.
+WORKSPACE_CLOSED = {
+    'code': WORKSPACE_UNAVAILABLE,
+    'message': (
+        'The ads workspace is turned off. An admin turns it on in '
+        'Settings → Integrations.'
+    ),
+}
 
-#: What a workspace of a never-authorized store reads: the reports that
-#: store uploaded, and the service's help about them.
-UPLOADED_DATA_PREFIXES = (
-    '/v1/uploads',
-    '/facts',
-    '/data',
-    '/suggestions',
-    '/query',
-    '/thresholds',
-    '/notes',
-    '/feedback',
-    '/routes',
-    '/skill',
-)
+#: Which of the two ads tools a call came through. The service decides
+#: what each one may reach; a service that does not read it ignores it.
+TOOL_HEADER = 'X-Ads-Tool'
+
+#: The ads tools the calling task has, so a refusal names no other.
+OFFERED_HEADER = 'X-Ads-Tools-Offered'
 
 
-def _workspace_open_for(path: str, *, lapsed: bool) -> bool:
-    """Whether a store without a working grant may call *path*.
-
-    Only with the workspace open on the service. A lapsed store keeps the
-    workspace calls; its data reads stay with the Ads API rule. Uploading
-    goes through its own tool, and the service decides it.
-    """
-    if not ads_workspace_state.available():
-        return False
-    prefixes = WORKSPACE_PREFIXES
-    if not lapsed:
-        prefixes += UPLOADED_DATA_PREFIXES
-    bare = path.split('?', 1)[0]
-    return any(bare == p or bare.startswith(p + '/') for p in prefixes)
+async def _offered(db, task_id: str | None) -> str:
+    context = await read_tool_context(db, str(task_id))
+    if context is None:
+        return ''
+    return ','.join(mcp_tool_gates.ads_tools_offered(context))
 
 
 #: The states in which a store's authorization no longer works.
 LAPSED = (ads_auth_state.EXPIRED, ads_auth_state.REVOKED)
+
+#: What a workspace call hears when the store's Ads API grant turned out
+#: to be dead: the workspace itself goes on.
+LAPSED_IN_WORKSPACE = (
+    "The store's Amazon Ads API authorization no longer works, so this step "
+    'cannot be done through the API. The ads workspace still works: carry '
+    'the step out another way the store has (its browser), and tell the '
+    'user the store needs re-authorizing in Settings → Integrations.'
+)
 
 #: The code an agent's ads call is answered with when its store cannot
 #: use the Ads API (any more): its ads go through the browser.

@@ -1,9 +1,6 @@
 /**
- * The sidebar's ads-workspace entry: shown while the ads service's latest
- * `workspace.available`, as the server last heard it, is true — never
- * derived from which stores are authorized right now — re-read when the server
- * says the ads authorization changed, and a click opens the one-time
- * link in a new window or shows the refusal's reason in a toast.
+ * The sidebar's ads workspace entry shows while an admin has the
+ * workspace turned on.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { fireEvent, screen, waitFor, act } from '@testing-library/react'
@@ -34,12 +31,12 @@ describe('sidebar ads workspace entry', () => {
     vi.restoreAllMocks()
   })
 
-  it('is hidden when the workspace is not available', async () => {
+  it('is hidden while the workspace is off', async () => {
     window.history.pushState({}, '', '/tasks')
     await bootApp({
       route: url => {
         if (url === '/api/stores') return stores
-        if (url === '/api/ads/workspace') return { available: false }
+        if (url === '/api/ads/workspace') return { enabled: false }
         return undefined
       },
     })
@@ -47,12 +44,12 @@ describe('sidebar ads workspace entry', () => {
     expect(screen.queryByTestId('nav-ads-workspace')).toBeNull()
   })
 
-  it('is shown when the workspace is available, even with no store authorized now', async () => {
+  it('is shown while the workspace is on, with no store authorized', async () => {
     window.history.pushState({}, '', '/tasks')
     await bootApp({
       route: url => {
         if (url === '/api/stores') return stores
-        if (url === '/api/ads/workspace') return { available: true }
+        if (url === '/api/ads/workspace') return { enabled: true }
         return undefined
       },
     })
@@ -67,7 +64,7 @@ describe('sidebar ads workspace entry', () => {
     const { fetchMock } = await bootApp({
       route: u => {
         if (u === '/api/stores') return stores
-        if (u === '/api/ads/workspace') return { available: true }
+        if (u === '/api/ads/workspace') return { enabled: true }
         if (u === '/api/ads/workspace-link') return { url }
         return undefined
       },
@@ -92,7 +89,7 @@ describe('sidebar ads workspace entry', () => {
     await bootApp({
       route: u => {
         if (u === '/api/stores') return stores
-        if (u === '/api/ads/workspace') return { available: true }
+        if (u === '/api/ads/workspace') return { enabled: true }
         if (u === '/api/ads/workspace-link') {
           return new Response(
             JSON.stringify({
@@ -122,7 +119,7 @@ describe('sidebar ads workspace entry', () => {
     const { emit } = await bootApp({
       route: u => {
         if (u === '/api/stores') return stores
-        if (u === '/api/ads/workspace') return { available }
+        if (u === '/api/ads/workspace') return { enabled: available }
         return undefined
       },
     })
@@ -140,7 +137,7 @@ describe('sidebar ads workspace entry', () => {
     const { emit } = await bootApp({
       route: u => {
         if (u === '/api/stores') return stores
-        if (u === '/api/ads/workspace') return { available }
+        if (u === '/api/ads/workspace') return { enabled: available }
         return undefined
       },
     })
@@ -160,7 +157,7 @@ describe('sidebar ads workspace entry', () => {
     await bootApp({
       route: u => {
         if (u === '/api/stores') return stores
-        if (u === '/api/ads/workspace') return { available }
+        if (u === '/api/ads/workspace') return { enabled: available }
         return undefined
       },
     })

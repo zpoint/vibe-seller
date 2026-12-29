@@ -29,6 +29,8 @@ export interface AdsRunWorkspaceCard {
   /** Set only once a second round exists. */
   round_label?: string | null
   expires_at?: string | null
+  /** When the agent opened it (UTC ISO time). */
+  opened_at?: string | null
   /** What failed, summed up by cause in one line ("1 条需要重新登录卖家
    *  后台", null when only ``cap`` is set); ``cap`` when the plan kept
    *  stopping ("这份计划连续 3 次没执行完，需要你看一下。"); the words of
@@ -147,15 +149,6 @@ export function countSegments(card: AdsRunWorkspaceCard): { text: string; failed
   return parts.map((text, i) => ({ text, failed: keys[i] === 'failed' }))
 }
 
-/** Whether a tool call is the agent opening a run workspace. */
-function opensWorkspace(item: ConversationItem): boolean {
-  const call = item.type === 'tool_call' ? item.toolCall : undefined
-  if (!call || !call.tool.endsWith('vibe_seller_ads_call')) return false
-  const input = call.input ?? {}
-  const path = `/${String(input.path ?? '').replace(/^\/+|\/+$/g, '')}`
-  return path === '/v1/workspaces' && String(input.method ?? 'GET').toUpperCase() === 'POST'
-}
-
 export interface PlacedRunWorkspaceCards {
   /** Cards to show right after the item with this id (its turn's reply). */
   after: Record<string, AdsRunWorkspaceCard[]>
@@ -164,24 +157,22 @@ export interface PlacedRunWorkspaceCards {
 }
 
 /**
- * Where each card goes in the conversation: under the reply of the turn
- * whose agent opened it. The n-th workspace-opening call is the n-th
- * card, oldest first (`cards` in that order); a card whose turn has not
- * replied yet, or that no call in view accounts for, goes at the end.
+ * Where each card goes in the conversation: under the first reply after
+ * the service opened it (`cards` oldest first). A card whose turn has not
+ * replied yet, or that carries no time, goes at the end.
  */
 export function placeRunWorkspaceCards(
   items: ConversationItem[],
   cards: AdsRunWorkspaceCard[],
 ): PlacedRunWorkspaceCards {
   const after: Record<string, AdsRunWorkspaceCard[]> = {}
-  let next = 0
-  let pending: AdsRunWorkspaceCard[] = []
-  for (const item of items) {
-    if (opensWorkspace(item) && next < cards.length) pending.push(cards[next++])
-    else if (item.type === 'result' && pending.length) {
-      after[item.id] = pending
-      pending = []
-    }
+  const tail: AdsRunWorkspaceCard[] = []
+  const replies = items.filter(item => item.type === 'result')
+  for (const card of cards) {
+    const opened = Date.parse(card.opened_at ?? '')
+    const reply = replies.find(r => Date.parse(r.timestamp) >= opened)
+    if (reply) (after[reply.id] ??= []).push(card)
+    else tail.push(card)
   }
-  return { after, tail: [...pending, ...cards.slice(next)] }
+  return { after, tail }
 }

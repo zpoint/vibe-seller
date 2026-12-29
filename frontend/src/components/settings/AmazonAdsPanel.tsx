@@ -13,9 +13,6 @@ import {
 } from '../../lib/adsAuth'
 import { AdsAuthStatus } from './AdsAuthStatus'
 import { AdsAuthorizedDialog } from './AdsAuthorizedDialog'
-import { Toast } from '../ui'
-import { useAdsWorkspaceLink } from '../../hooks/useAdsWorkspaceLink'
-import { useAdsWorkspaceAvailable } from '../../hooks/useAdsWorkspaceAvailable'
 
 /** How the service says the store's last Amazon consent ended. Amazon
  *  accepts a consent from a login with no Ads access and hands back zero
@@ -154,11 +151,6 @@ export function AmazonAdsPanel() {
    *  store's own button starts again. */
   const [failed, setFailed] = useState<{ storeId: string; note: 'noAdPermission' | 'consentFailed' } | null>(null)
   const [done, setDone] = useState<{ storeId: string; store: string; markets: string } | null>(null)
-  /** The ads workspace button shows only while the ads service says the
-   *  workspace is available (useAdsWorkspaceAvailable); otherwise the card
-   *  has no workspace entry at all. */
-  const adsWorkspace = useAdsWorkspaceLink()
-  const adsWorkspaceAvailable = useAdsWorkspaceAvailable()
 
   /** Copy to the clipboard, falling back to a selected-text copy when the
    *  async Clipboard API is refused (some embedded browsers do). Returns
@@ -511,24 +503,6 @@ export function AmazonAdsPanel() {
           <li>{t('ads.step2')}</li>
           <li>{t('ads.step3')}</li>
         </ol>
-        {/* Quiet entry, matching the sidebar's icon + text item and the
-            card's outline buttons; the "?" right after it links the
-            workspace docs section. Only while the workspace is available. */}
-        {adsWorkspaceAvailable && (
-          <div className="flex items-center gap-1">
-            <button
-              data-testid="ads-open-workspace"
-              disabled={adsWorkspace.busy}
-              onClick={adsWorkspace.open}
-              className="inline-flex items-center gap-1.5 rounded border px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <svg aria-hidden="true" className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
-              {adsWorkspace.busy ? t('ads.openingWorkspace') : t('ads.openWorkspace')}
-            </button>
-            <DocsIconButton topic="adsWorkspace" />
-          </div>
-        )}
-
       </section>
 
       {loaded && (
@@ -661,9 +635,6 @@ export function AmazonAdsPanel() {
           markets={done.markets}
           onClose={() => setDone(null)}
         />
-      )}
-      {adsWorkspace.error && (
-        <Toast message={adsWorkspace.error} onClose={adsWorkspace.clearError} />
       )}
     </div>
   )

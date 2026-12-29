@@ -38,20 +38,21 @@ async def task_tool_context(task_id: str) -> TaskContext | None:
     """
     try:
         async with async_session() as db:
-            task = await db.get(Task, task_id)
-            if task is None:
-                return None
-            store = (
-                await db.get(Store, task.store_id) if task.store_id else None
-            )
-            sched = (
-                await db.get(Schedule, task.schedule_id)
-                if task.schedule_id
-                else None
-            )
+            return await read_tool_context(db, task_id)
     except Exception:
         logger.exception('in-task tool context read failed for %s', task_id)
         return None
+
+
+async def read_tool_context(db, task_id: str) -> TaskContext | None:
+    """:func:`task_tool_context` on the caller's session."""
+    task = await db.get(Task, task_id)
+    if task is None:
+        return None
+    store = await db.get(Store, task.store_id) if task.store_id else None
+    sched = (
+        await db.get(Schedule, task.schedule_id) if task.schedule_id else None
+    )
     return TaskContext(
         scheduled=bool(task.schedule_id),
         store=bool(task.store_id),
@@ -61,7 +62,7 @@ async def task_tool_context(task_id: str) -> TaskContext | None:
             and sched.phase_mode == PhaseMode.FANOUT
         ),
         ads_api=bool(store is not None and store.ads_authorized),
-        ads_workspace=ads_workspace_state.available(),
+        ads_workspace=await ads_workspace_state.enabled(db),
     )
 
 

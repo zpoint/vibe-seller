@@ -538,6 +538,8 @@ class TestAgentCall:
         assert seen['headers'] == {
             'X-Acting-Store': test_store.id,
             'X-Origin-Task': test_task.id,
+            'X-Ads-Tool': 'vibe_seller_ads_call',
+            'X-Ads-Tools-Offered': 'vibe_seller_ads_call',
         }
         # What the agent sent goes as it is: the service checks a key
         # against the store it acts for.

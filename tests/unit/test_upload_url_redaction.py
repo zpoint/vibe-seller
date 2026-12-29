@@ -24,9 +24,9 @@ def _line(url: str) -> str:
 
 
 def test_a_path_token_is_masked():
-    line = _line('https://ads.example/v1/uploads/blob/AbC123tokenXYZ987')
+    line = _line('https://ads.example/stand-in/reports/blob/AbC123tokenXYZ987')
     assert 'AbC123tokenXYZ987' not in line
-    assert '/v1/uploads/blob/****' in line
+    assert '/stand-in/reports/blob/****' in line
 
 
 def test_a_query_signature_is_masked_and_ids_in_paths_stay():

@@ -28,6 +28,7 @@ from app import (
     ads_plan_tasks,
     ads_skill,
     ads_stores,
+    ads_workspace_state,
 )
 from app.builtin_plugin import BuiltinPlugin
 import app.database as _db
@@ -97,6 +98,7 @@ async def store(override_async_session, service) -> Store:
             countries='["SA"]',
         )
         db.add(row)
+        await ads_workspace_state.set_enabled(db, True)
         await db.commit()
     async with override_async_session() as db:
         await ads_stores.refresh(db)
@@ -120,12 +122,17 @@ async def _task(admin_user, store, status=TaskStatus.COMPLETED) -> str:
     return task_id
 
 
+async def _switch(client, on: bool) -> None:
+    r = await client.put('/api/ads/workspace', json={'enabled': on})
+    assert r.status_code == 200, r.text
+
+
 async def _open_workspace(client, task_id, store) -> str:
     """The agent opens a workspace through its one door to the service."""
     r = await client.post(
-        '/api/ads/call',
+        '/api/ads/workspace-call',
         json={
-            'path': '/v1/workspaces',
+            'path': '/stand-in/reviews',
             'method': 'POST',
             'body': {
                 'store_id': store.id,
@@ -168,9 +175,11 @@ class TestCard:
         # The service recorded the task from the call's header, and its
         # card is passed on as it came (in the page's language).
         assert service.runs.get(ws_id)['origin_task'] == task_id
-        assert card == fake_ads_service.card(
-            _Handler(service), service.runs.get(ws_id), 'zh'
-        )
+        ws = service.runs.get(ws_id)
+        assert card == {
+            **fake_ads_service.card(_Handler(service), ws, 'zh'),
+            'opened_at': ws['created_at'],
+        }
         assert card['status_label'] == '待你审阅'
         assert fake_ads_service.INSTALLATION_KEY not in r.text
 
@@ -199,7 +208,7 @@ class TestCard:
 
         r = await admin_client.post(
             '/api/ads/call',
-            json={'path': f'/v1/workspaces/{ws_id}', 'task_id': reader},
+            json={'path': f'/stand-in/reviews/{ws_id}', 'task_id': reader},
         )
         assert r.status_code == 200, r.text
 
@@ -214,7 +223,7 @@ class TestCard:
         r = await admin_client.post(
             '/api/ads/call',
             json={
-                'path': '/v1/workspaces',
+                'path': '/stand-in/reviews',
                 'method': 'POST',
                 'body': {'title': 'x'},
                 'params': {'origin_task': 'someone-else'},
@@ -519,9 +528,9 @@ class TestLauncher:
             (p, q)
             for _m, p, q in service.calls_since(0)
             if p.endswith('/launched')
-        ] == [(f'/v1/plans/{plan["id"]}/launched', {})]
+        ] == [(f'/stand-in/changes/{plan["id"]}/launched', {})]
         assert all(
-            path != f'/v1/plans/{plan["id"]}/launched'
+            path != f'/stand-in/changes/{plan["id"]}/launched'
             for path, _store, _key in service.runs.acting
         )
 
@@ -628,7 +637,7 @@ JOB_ID = f'schedule_{SYSTEM_ADS_PLANS_ID}'
 
 class TestTheSystemSchedule:
     """The launcher is a system schedule: shown, every 10 minutes, only
-    while the ads workspace is available; a fire with nothing due
+    while the ads workspace is on; a fire with nothing due
     starts no task."""
 
     async def _sync(self, admin_client) -> None:
@@ -643,10 +652,9 @@ class TestTheSystemSchedule:
         """Created with the workspace, disabled (still listed, never
         firing) without it, enabled again with it."""
         await self._sync(admin_client)
-        assert await self._schedule() is None  # no workspace yet
+        assert await self._schedule() is None  # not turned on yet
 
-        service.workspace_unlocked = True
-        await self._sync(admin_client)
+        await _switch(admin_client, True)
         sched = await self._schedule()
         assert (sched.is_system, sched.store_id, sched.phase_mode) == (
             True,
@@ -656,8 +664,7 @@ class TestTheSystemSchedule:
         assert (sched.schedule_type, sched.interval_value) == ('minutes', 10)
         assert sched.is_active and cron.scheduler.get_job(JOB_ID)
 
-        service.workspace_gated = True  # the service hides the workspace
-        await self._sync(admin_client)
+        await _switch(admin_client, False)
         sched = await self._schedule()
         assert sched is not None and not sched.is_active
         assert cron.scheduler.get_job(JOB_ID) is None
@@ -666,8 +673,7 @@ class TestTheSystemSchedule:
             s['is_active'] for s in listed if s['id'] == SYSTEM_ADS_PLANS_ID
         ] == [False]
 
-        service.workspace_gated = False
-        await self._sync(admin_client)
+        await _switch(admin_client, True)
         assert (await self._schedule()).is_active
         assert cron.scheduler.get_job(JOB_ID)
 
@@ -676,8 +682,7 @@ class TestTheSystemSchedule:
     ):
         """Nothing keeps running out of sight: the schedule goes, and
         every live task it started is stopped (a finished one stays)."""
-        service.workspace_unlocked = True
-        await self._sync(admin_client)
+        await _switch(admin_client, True)
         ids = {}
         async with _db.async_session() as db:
             for status in (
@@ -697,8 +702,10 @@ class TestTheSystemSchedule:
                 ids[status] = task.id
             await db.commit()
 
-        service.workspace_gated = True
-        await self._sync(admin_client)
+        ws_id = await _open_workspace(
+            admin_client, await _task(admin_user, store), store
+        )
+        await _switch(admin_client, False)
 
         assert not (await self._schedule()).is_active
         async with _db.async_session() as db:
@@ -708,25 +715,21 @@ class TestTheSystemSchedule:
             assert got[status].error == ads_plan_schedule.STOPPED
         assert got[TaskStatus.COMPLETED].status == TaskStatus.COMPLETED
         # And a fire while disabled launches nothing, even with a plan due.
-        ws_id = await _open_workspace(
-            admin_client, await _task(admin_user, store), store
-        )
         service.runs.press_execute(ws_id)
         index = service.log_index()
         await ads_plan_tasks.run_schedule_fire(SYSTEM_ADS_PLANS_ID)
         assert service.calls_since(index) == []
 
-    async def test_its_words_follow_each_sync(
+    async def test_its_words_are_current_when_turned_on(
         self, admin_client, store, service
     ):
-        service.workspace_unlocked = True
-        await self._sync(admin_client)
+        await _switch(admin_client, True)
         async with _db.async_session() as db:
             row = await db.get(Schedule, SYSTEM_ADS_PLANS_ID)
             row.title, row.description = 'old name', 'old words'
             await db.commit()
 
-        await self._sync(admin_client)
+        await _switch(admin_client, True)
 
         row = await self._schedule()
         assert (row.title, row.description) == (
@@ -737,8 +740,7 @@ class TestTheSystemSchedule:
     async def test_an_empty_fire_starts_no_task(
         self, admin_client, admin_user, store, service
     ):
-        service.workspace_unlocked = True
-        await self._sync(admin_client)
+        await _switch(admin_client, True)
         before = await _tasks_for(store)
 
         await ads_plan_tasks.run_schedule_fire(SYSTEM_ADS_PLANS_ID)
@@ -758,8 +760,7 @@ class TestTheSystemSchedule:
         install_fake_agent,
     ):
         install_fake_agent.default_scenario = FakeAgentScenario(result='ok')
-        service.workspace_unlocked = True
-        await self._sync(admin_client)
+        await _switch(admin_client, True)
         origin = await _task(admin_user, store)
         ws_id = await _open_workspace(admin_client, origin, store)
         service.runs.press_execute(ws_id)
@@ -782,8 +783,7 @@ class TestTheSystemSchedule:
     async def test_a_manual_run_is_the_same_check(
         self, admin_client, store, service
     ):
-        service.workspace_unlocked = True
-        await self._sync(admin_client)
+        await _switch(admin_client, True)
 
         r = await admin_client.post(
             f'/api/schedules/{SYSTEM_ADS_PLANS_ID}/trigger'

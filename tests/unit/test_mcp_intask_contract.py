@@ -357,15 +357,26 @@ async def test_a_hidden_tool_is_refused_with_its_reason(tool, monkeypatch):
         ({'ads_api': True}, {'vibe_seller_ads_call'}),
         (
             {'ads_workspace': True},
-            {'vibe_seller_ads_call', 'vibe_seller_ads_upload'},
+            {'vibe_seller_ads_workspace_call', 'vibe_seller_ads_upload'},
         ),
-        ({'ads_api': True, 'ads_workspace': True}, {'vibe_seller_ads_call'}),
+        (
+            {'ads_api': True, 'ads_workspace': True},
+            {
+                'vibe_seller_ads_call',
+                'vibe_seller_ads_workspace_call',
+                'vibe_seller_ads_upload',
+            },
+        ),
     ],
 )
 def test_ads_service_tools_need_something_enabled(facts, offered):
     """Nothing enabled, nothing offered; the Ads API and the workspace
     each bring the tools behind them."""
-    tools = ('vibe_seller_ads_call', 'vibe_seller_ads_upload')
+    tools = (
+        'vibe_seller_ads_call',
+        'vibe_seller_ads_workspace_call',
+        'vibe_seller_ads_upload',
+    )
     ctx = TaskContext(store=True, **facts)
     assert {t for t in tools if hidden_reason(t, ctx) is None} == offered
     no_store = TaskContext(**facts)

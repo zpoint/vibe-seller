@@ -45,7 +45,7 @@ function bootWithWorkspace(options: Parameters<typeof bootApp>[0] = {}) {
   return bootApp({
     ...options,
     route: (u, ...rest) =>
-      u === '/api/ads/workspace' ? { available: true } : options.route?.(u, ...rest),
+      u === '/api/ads/workspace' ? { enabled: true } : options.route?.(u, ...rest),
   })
 }
 
@@ -73,39 +73,35 @@ describe('readExecuteReturn', () => {
 })
 
 const OPEN_CALL = JSON.stringify({
-  tool: 'mcp__vibe-seller__vibe_seller_ads_call',
-  input: { path: '/v1/workspaces', method: 'POST', body: { title: 'SA last week' } },
+  tool: 'mcp__vibe-seller__vibe_seller_ads_workspace_call',
+  input: { path: '/reviews', method: 'POST', body: { title: 'SA last week' } },
 })
 
 describe('placeRunWorkspaceCards', () => {
-  const item = (id: string, type: ConversationItem['type'], extra: Partial<ConversationItem> = {}) =>
-    ({ id, type, timestamp: '', ...extra }) as ConversationItem
-  const opens = (id: string) => item(id, 'tool_call', {
-    toolCall: { tool: 'mcp__vibe-seller__vibe_seller_ads_call', input: { path: 'v1/workspaces/', method: 'post' } },
-  })
-  const read = (id: string) => item(id, 'tool_call', {
-    toolCall: { tool: 'mcp__vibe-seller__vibe_seller_ads_call', input: { path: '/facts/rollup' } },
-  })
-  const second = { ...card, workspace_id: 'ws-2' }
+  const at = (minute: number) => `2026-12-29T00:0${minute}:00+00:00`
+  const item = (id: string, type: ConversationItem['type'], minute: number) =>
+    ({ id, type, timestamp: at(minute) }) as ConversationItem
+  const first = { ...card, opened_at: at(1) }
+  const second = { ...card, workspace_id: 'ws-2', opened_at: at(4) }
 
   it('puts each card under the reply of the turn that opened it', () => {
     const items = [
-      item('u1', 'user_message'), read('t0'), opens('t1'), item('r1', 'result'),
-      item('u2', 'user_message'), opens('t2'), item('r2', 'result'),
+      item('u1', 'user_message', 0), item('r1', 'result', 2),
+      item('u2', 'user_message', 3), item('r2', 'result', 5),
     ]
-    expect(placeRunWorkspaceCards(items, [card, second])).toEqual({
-      after: { r1: [card], r2: [second] },
+    expect(placeRunWorkspaceCards(items, [first, second])).toEqual({
+      after: { r1: [first], r2: [second] },
       tail: [],
     })
   })
 
   it('keeps a card whose turn has not replied yet at the end', () => {
-    const placed = placeRunWorkspaceCards([item('u1', 'user_message'), opens('t1')], [card])
-    expect(placed).toEqual({ after: {}, tail: [card] })
+    const items = [item('r1', 'result', 2), item('u2', 'user_message', 3)]
+    expect(placeRunWorkspaceCards(items, [second])).toEqual({ after: {}, tail: [second] })
   })
 
-  it('shows a card no call in view accounts for at the end', () => {
-    expect(placeRunWorkspaceCards([item('r1', 'result')], [card]).tail).toEqual([card])
+  it('shows a card with no time at the end', () => {
+    expect(placeRunWorkspaceCards([item('r1', 'result', 2)], [card]).tail).toEqual([card])
   })
 })
 
@@ -184,12 +180,14 @@ describe('run workspace card', () => {
     window.history.pushState({}, '', '/tasks/task-1')
     await bootWithWorkspace({
       messages: [
-        { role: 'user', content: 'Review last week' },
-        { role: 'tool_use', content: OPEN_CALL },
-        { role: 'result', content: 'Three changes are ready for your review.' },
-        { role: 'user', content: 'Thanks' },
+        { role: 'user', content: 'Review last week', created_at: '2026-12-28T08:00:00+00:00' },
+        { role: 'tool_use', content: OPEN_CALL, created_at: '2026-12-28T08:01:00+00:00' },
+        { role: 'result', content: 'Three changes are ready for your review.', created_at: '2026-12-28T08:03:00+00:00' },
+        { role: 'user', content: 'Thanks', created_at: '2026-12-28T08:04:00+00:00' },
       ],
-      route: u => (u.startsWith(LIST) ? { workspaces: [card] } : undefined),
+      route: u => (u.startsWith(LIST)
+        ? { workspaces: [{ ...card, opened_at: '2026-12-28T08:01:30+00:00' }] }
+        : undefined),
     })
 
     const shown = await screen.findByTestId('ads-run-workspace-card')

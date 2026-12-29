@@ -1027,11 +1027,11 @@ def _other_store(handler, owner: str | None) -> tuple[int, dict] | None:
 
 
 def _upload_routes(handler, method, path, query, body) -> bool:
-    """``/v1/uploads*``: grants → send → POST with file_refs; scopes."""
+    """``/stand-in/reports*``: grants → send → POST with file_refs; scopes."""
     runs: RunWorkspaces = handler.server.runs
     base = f'http://127.0.0.1:{handler.server.server_address[1]}'
     store = _acting(handler) or str(body.get('store') or '')
-    if path == '/v1/uploads/url' and method == 'POST':
+    if path == '/stand-in/reports/url' and method == 'POST':
         files = body.get('files') or []
         if not files:
             return _sent(
@@ -1055,16 +1055,16 @@ def _upload_routes(handler, method, path, query, body) -> bool:
                     'size': item.get('size'),
                     'sha256': item.get('sha256'),
                     'method': 'PUT',
-                    'url': f'{base}/v1/uploads/blob/{token}',
+                    'url': f'{base}/stand-in/reports/blob/{token}',
                     'headers': {'Content-Type': 'application/octet-stream'},
                 })
         public = {k: v for k, v in scope.items() if k != 'store_key'}
         return _sent(handler._reply, 200, {'scope': public, 'grants': grants})
-    if path == '/v1/uploads/scopes' and method == 'GET':
+    if path == '/stand-in/reports/scopes' and method == 'GET':
         with runs.lock:
             rows = [s for s in runs.scopes if not store or s['store'] == store]
         return _sent(handler._reply, 200, {'scopes': rows})
-    if path == '/v1/uploads' and method == 'POST':
+    if path == '/stand-in/reports' and method == 'POST':
         refs = [r for r in str(body.get('file_refs') or '').split(',') if r]
         with runs.lock:
             runs.uploads.append(dict(body))
@@ -1139,7 +1139,11 @@ def _launch_block(handler, plan: dict, query: dict) -> dict:
 def _plan_routes(handler, method, path, query, body) -> bool:
     runs: RunWorkspaces = handler.server.runs
     acting = _acting(handler)
-    if path == '/v1/plans' and method == 'GET' and query.get('needs_task'):
+    if (
+        path == '/stand-in/changes'
+        and method == 'GET'
+        and query.get('needs_task')
+    ):
         with runs.lock:
             rows = [dict(p) for p in runs.plans if p['status'] == 'open']
         # A plan a runner holds is the service's ``claimed``: no task.
@@ -1202,7 +1206,7 @@ def _plan_routes(handler, method, path, query, body) -> bool:
             200,
             {'launch': {'plan_id': plan_id, 'task_id': body.get('task_id')}},
         )
-    if path == '/v1/plans' and method == 'GET':
+    if path == '/stand-in/changes' and method == 'GET':
         with runs.lock:
             rows = [
                 dict(p)
@@ -1319,14 +1323,33 @@ def card(handler, ws: dict, lang: str) -> dict:
 
 
 def _with_card(handler, ws: dict, query: dict) -> dict:
-    return {**ws, 'card': card(handler, ws, lang_of(query))}
+    served = card(handler, ws, lang_of(query))
+    return {**ws, 'card': {**served, 'opened_at': ws.get('created_at')}}
+
+
+#: Where this stand-in keeps what the client itself asks for. The paths
+#: are its own: a client reads them here and knows none.
+ACTIONS = {
+    'task_cards': ('GET', '/stand-in/reviews'),
+    'open_link': ('POST', '/stand-in/reviews/{workspace_id}/link'),
+    'go_ahead_return': ('POST', '/stand-in/reviews/{workspace_id}/return'),
+    'plans_due': ('GET', '/stand-in/changes?needs_task=true'),
+    'plan_launched': ('POST', '/stand-in/changes/{plan_id}/launched'),
+    'plan_read': ('GET', '/stand-in/changes/{plan_id}'),
+    'upload_grant': ('POST', '/stand-in/reports/url'),
+    'upload_commit': ('POST', '/stand-in/reports'),
+}
+
+
+def served_actions() -> dict[str, dict[str, str]]:
+    return {n: {'method': m, 'path': p} for n, (m, p) in ACTIONS.items()}
 
 
 def _workspace_routes(handler, method, path, query, body) -> bool:
     runs: RunWorkspaces = handler.server.runs
     base = f'http://{PUBLIC_HOST}:{handler.server.server_address[1]}'
     acting = _acting(handler)
-    if path.rstrip('/') == '/v1/workspaces' and method == 'POST':
+    if path.rstrip('/') == '/stand-in/reviews' and method == 'POST':
         store_id = str(body.get('store_id') or acting or '')
         refused = _other_store(handler, store_id)
         if refused:
@@ -1335,7 +1358,7 @@ def _workspace_routes(handler, method, path, query, body) -> bool:
         return _sent(
             handler._reply, 201, {'workspace': _with_card(handler, ws, query)}
         )
-    if path.rstrip('/') == '/v1/workspaces' and method == 'GET':
+    if path.rstrip('/') == '/stand-in/reviews' and method == 'GET':
         with runs.lock:
             rows = [
                 dict(ws)
@@ -1393,6 +1416,8 @@ def _workspace_routes(handler, method, path, query, body) -> bool:
         )
     if parts[3:] == ['link'] and method == 'POST':
         chrome = body.get('chrome') or 'none'
+        if body.get('origin_task_url'):
+            runs.patch(parts[2], {'origin_task_url': body['origin_task_url']})
         token = runs.link(parts[2], body, query)
         return _sent(
             handler._reply,
@@ -1462,15 +1487,19 @@ def _run_routes(
         )
     if method == 'GET' and path in ('/run-console', '/run-console/'):
         return _sent(handler._html, 200, RUN_WORKSPACE_PAGE)
-    if not path.startswith(('/v1/workspaces', '/v1/plans', '/v1/uploads')):
+    if not path.startswith((
+        '/stand-in/reviews',
+        '/stand-in/changes',
+        '/stand-in/reports',
+    )):
         return False
     if handler.headers.get('X-Api-Key') != INSTALLATION_KEY:
         return _sent(
             handler._reply, 401, {'detail': 'missing or wrong X-Api-Key'}
         )
-    if path.startswith('/v1/uploads'):
+    if path.startswith('/stand-in/reports'):
         return _upload_routes(handler, method, path, query, body)
-    if path.startswith('/v1/plans'):
+    if path.startswith('/stand-in/changes'):
         return _plan_routes(handler, method, path, query, body)
     return _workspace_routes(handler, method, path, query, body)
 
@@ -1502,14 +1531,15 @@ class AdsService(http.server.ThreadingHTTPServer):
         self.uploaded: list[dict] = []
         # The bodies every POST /console/session carried, in order.
         self.console_sessions: list[dict] = []
-        # The workspace availability, sticky (once visible, forever): set
-        # the first time a store is authorized, never cleared — the real
-        # service's tenants.workspace_unlocked_at.
-        self.workspace_unlocked = False
-        # The service's beta gate: a tenant off its allowlist is answered
-        # ``available: false`` whatever it unlocked. POST
-        # /e2e/workspace-gate flips it on a standalone run.
-        self.workspace_gated = False
+        # ``(path, X-Ads-Tool)`` of every call an ads tool made.
+        self.tools_used: list[tuple[str, str]] = []
+        # ``X-Ads-Tools-Offered`` of each of them.
+        self.offered: list[str | None] = []
+        # Whether this service has the ads workspace at all (an older one
+        # serves no actions).
+        self.has_workspace = True
+        # ``X-Ads-Workspace`` of every store read or upload, in order.
+        self.switches: list[str | None] = []
         # Every write the service accepted, in order — the ground truth
         # a "no write without the user's yes" assertion reads.
         self.writes: list[dict] = []
@@ -1561,14 +1591,6 @@ class AdsService(http.server.ThreadingHTTPServer):
         """
         with self._lock:
             self.consents[local_id] = {'result': result, 'at': at}
-
-    def workspace_available(self, stores: list[dict]) -> bool:
-        """Whether the workspace is available: sticky once unlocked, unless
-        the tenant is gated off."""
-        with self._lock:
-            if any(AUTHORIZED_MARK in s['name'] for s in stores):
-                self.workspace_unlocked = True
-            return self.workspace_unlocked and not self.workspace_gated
 
     def served_version(self) -> str:
         with self._lock:
@@ -1688,8 +1710,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def _console_session(self, method: str, body: dict) -> None:
-        """POST /console/session: a one-time workspace link when a store
-        is authorized, in the real service's error envelope."""
+        """POST /console/session: a one-time workspace link, with the
+        service's error envelope."""
 
         def error(status: int, code: str, message: str, next_step: str):
             return self._reply(
@@ -1724,25 +1746,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             )
         with self.server._lock:
             self.server.console_sessions.append(body)
-            uploaded = list(self.server.uploaded)
         chrome = body.get('chrome')
         if chrome not in ('none', 'full'):
             return error(400, 'invalid_chrome', 'chrome must be none|full', '')
-        store_id = body.get('store_id')
-        available = self.server.workspace_available(uploaded)
-        authorized = [
-            s
-            for s in uploaded
-            if AUTHORIZED_MARK in s['name']
-            and (store_id is None or s['local_id'] == store_id)
-        ]
-        if not available or (store_id is not None and not authorized):
-            return error(
-                403,
-                'no_authorized_store',
-                'No authorized store for this installation.',
-                'Authorize a store first.',
-            )
         base = f'http://{PUBLIC_HOST}:{self.server.server_address[1]}'
         token = secrets.token_urlsafe(16)
         expires_at = datetime.now(UTC).replace(microsecond=0) + timedelta(
@@ -1761,7 +1767,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
         length = int(self.headers.get('Content-Length') or 0)
         raw = self.rfile.read(length) if length else b''
-        if method == 'PUT' and url.path.startswith('/v1/uploads/blob/'):
+        if method == 'PUT' and url.path.startswith('/stand-in/reports/blob/'):
             return self._put_blob(url.path.rsplit('/', 1)[-1], raw)
         if 'form-urlencoded' in (self.headers.get('Content-Type') or ''):
             body = {k: v[0] for k, v in parse_qs(raw.decode()).items()}
@@ -1795,6 +1801,10 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         if refused is not None:
             return self._reply(*refused)
         self.server.record(method, url.path, query)
+        tool = self.headers.get('X-Ads-Tool')
+        if tool:
+            self.server.tools_used.append((url.path, tool))
+            self.server.offered.append(self.headers.get('X-Ads-Tools-Offered'))
         if _run_routes(self, method, url.path, query, body):
             return None
 
@@ -1811,7 +1821,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             if method == 'POST':
                 self.server.uploaded = body.get('stores', [])
             uploaded = list(self.server.uploaded)
-            available = self.server.workspace_available(uploaded)
+            self.server.switches.append(self.headers.get('X-Ads-Workspace'))
             rows = []
             for s in uploaded:
                 ok = AUTHORIZED_MARK in s['name']
@@ -1833,7 +1843,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                     row['ads_label'] = SERVED[mode]['label'][lang]
                     row['ads_skills'] = list(SERVED[mode]['skills'])
                 rows.append(row)
-            answer = {'stores': rows, 'workspace': {'available': available}}
+            answer = {'stores': rows}
+            if self.server.has_workspace:
+                answer['actions'] = served_actions()
             if self.server.runs.serve_new_fields:
                 answer['acting_store'] = True
                 answer['ads_overview_note'] = OVERVIEW_NOTE[lang_of(query)]
@@ -1883,10 +1895,6 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             if not key:
                 return self._reply(400, {'detail': 'store_key is required'})
             return self._reply(200, _placements(key))
-        if url.path == '/e2e/workspace-gate' and method == 'POST':
-            with self.server._lock:
-                self.server.workspace_gated = bool(body.get('gated'))
-            return self._reply(200, {'gated': self.server.workspace_gated})
         if url.path == '/e2e/targets':
             # The plan's raw material: every keyword target with its
             # current bid and its own figures, live. A copy under the

@@ -9,15 +9,14 @@ side only knows its own tasks:
 
 1. every 10 minutes, the system schedule ``SYSTEM_ADS_PLANS_ID``
    (shown with the other schedules, enabled only while the ads
-   workspace is available: app/ads_plan_schedule.py) asks
-   ``GET /v1/plans?needs_task=true`` — the plans the service says need a
-   task now, each with its ``launch``. That check runs no agent turn;
+   workspace is on: app/ads_plan_schedule.py) asks for the plans the
+   service says need a task now, each with its ``launch``. That check runs no agent turn;
    with nothing due no task starts;
 2. a plan is skipped while an agent is at work on any task in
    ``launch.skip_if_task_open`` here — running or queued, not idle,
    waiting for the person or ended (the one fact only this side has);
-3. otherwise the launch is recorded first (``POST /v1/plans/{id}/
-   launched`` with the task id it is about to use): a 409 (taken,
+3. otherwise the launch is recorded first (with the task id it is
+   about to use): a 409 (taken,
    stale, not due) starts nothing;
 4. then the store's task starts with the served title and request
    (:func:`start_task`), as the schedule's run, and ``AdsPlanLaunch``
@@ -25,8 +24,8 @@ side only knows its own tasks:
    task's ``execute`` declaration counts the person's approval on the
    workspace page as the go-ahead (``launched_plans``).
 
-What the approval says is the service's: ``plan.approval.lines`` on
-``GET /v1/plans/{id}``, written as they came (:func:`approval_lines`).
+What the approval says is the service's: ``plan.approval.lines``,
+written as they came (:func:`approval_lines`).
 There is no client wording to fall back on.
 """
 
@@ -88,9 +87,10 @@ async def approval_lines(
     out: list[str] = []
     for plan_id in plan_ids:
         try:
-            body = await ads_client.call(
+            body = await ads_client.action(
                 db,
-                f'/v1/plans/{plan_id}',
+                'plan_read',
+                {'plan_id': plan_id},
                 params=user_language.params(lang) or None,
             )
         except ads_client.AdsServiceError as exc:
@@ -196,10 +196,10 @@ async def launch(db, plan: dict, schedule_id: str | None = None) -> str:
     task_id = str(uuid.uuid4())
     try:
         # A client fact, never an agent's call: no task or store header.
-        await ads_client.call(
+        await ads_client.action(
             db,
-            f'/v1/plans/{plan["id"]}/launched',
-            method='POST',
+            'plan_launched',
+            {'plan_id': plan['id']},
             json_body={
                 'launch_ref': spec.get('launch_ref'),
                 'task_id': task_id,
@@ -235,13 +235,10 @@ async def run_once(db, schedule_id: str | None = None) -> dict[str, str]:
     Raises:
         ads_client.AdsServiceError: the service could not be asked.
     """
-    body = await ads_client.call(
+    body = await ads_client.action(
         db,
-        '/v1/plans',
-        params={
-            'needs_task': 'true',
-            **await user_language.installation_params(db, None),
-        },
+        'plans_due',
+        params=await user_language.installation_params(db, None),
     )
     plans = body.get('plans') if isinstance(body, dict) else None
     outcome: dict[str, str] = {}

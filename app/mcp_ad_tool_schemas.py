@@ -229,7 +229,31 @@ ADS_SERVICE_TOOLS = [
         'name': 'vibe_seller_ads_call',
         **_ALWAYS_LOADED,
         'description': (
-            "Call the ads service for a store's advertising: read its figures, open a review workspace, run an approved plan, or change ads where the store allows it. The served ads skill documents its paths."
+            'Call the ads service for a store authorized with the Amazon '
+            'Ads API: read its synced figures and change its ads. The '
+            'served ads skill documents its paths.'
+        ),
+        'inputSchema': {
+            'type': 'object',
+            'properties': {
+                'path': {'type': 'string'},
+                'method': {'type': 'string'},
+                'params': {'type': 'object'},
+                'body': {'type': 'object'},
+                'store': {'type': 'string'},
+                'marketplace': {'type': 'string'},
+                'platform': {'type': 'string'},
+            },
+            'required': ['path'],
+        },
+    },
+    {
+        'name': 'vibe_seller_ads_workspace_call',
+        **_ALWAYS_LOADED,
+        'description': (
+            "Call the ads workspace for this store's advertising: review "
+            'proposals, approved plans, the store rules and uploaded '
+            'reports. The served ads skill documents its paths.'
         ),
         'inputSchema': {
             'type': 'object',

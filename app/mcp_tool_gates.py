@@ -28,7 +28,11 @@ _STORE_AD_WORK = (
     'vibe_seller_sync_ad_tables',
 )
 #: The tools that reach the ads service.
-_ADS_SERVICE = ('vibe_seller_ads_call', 'vibe_seller_ads_upload')
+_ADS_SERVICE = (
+    'vibe_seller_ads_call',
+    'vibe_seller_ads_workspace_call',
+    'vibe_seller_ads_upload',
+)
 
 
 @dataclass(frozen=True)
@@ -44,7 +48,7 @@ class TaskContext:
     fanout: bool = False
     #: Its store is authorized with the ads service.
     ads_api: bool = False
-    #: The ads service shows the ads workspace to this install.
+    #: The ads workspace is turned on for this install.
     ads_workspace: bool = False
 
     def to_arg(self) -> str:
@@ -101,24 +105,24 @@ def hidden_reason(tool: str, ctx: TaskContext) -> str | None:
             "advertising is worked in each store's own task, and this "
             'task has no store; a sub-task for the store does that work'
         )
-    if tool == 'vibe_seller_ads_call' and not (
-        ctx.ads_api or ctx.ads_workspace
-    ):
+    if tool == 'vibe_seller_ads_call' and not ctx.ads_api:
         return (
-            "this task's store is not authorized with the ads service and "
-            'the ads workspace is not enabled, so its advertising is worked '
-            'in the seller console'
+            "this task's store is not authorized with the ads service, so "
+            'it has no Ads API'
         )
-    if tool == 'vibe_seller_ads_upload' and (
-        ctx.ads_api or not ctx.ads_workspace
+    if (
+        tool in ('vibe_seller_ads_workspace_call', 'vibe_seller_ads_upload')
+        and not ctx.ads_workspace
     ):
-        return (
-            'uploading ad reports belongs to the ads workspace, for a store '
-            'the service does not sync itself'
-        )
+        return 'the ads workspace is not turned on'
     return None
 
 
 def hidden_refusal(tool: str, reason: str) -> str:
     """The error text for a call to a tool this task is not offered."""
     return f'{tool} is not available in this task: {reason}.'
+
+
+def ads_tools_offered(ctx: TaskContext) -> list[str]:
+    """The ads service's tools a task with *ctx* is offered."""
+    return [t for t in _ADS_SERVICE if hidden_reason(t, ctx) is None]

@@ -1,16 +1,12 @@
 """The ads workspace's system schedule (「广告工作台定时任务」).
 
-It exists only while the ads service shows this installation's ads
-workspace (``workspace.available`` on its store answer): with no
-workspace there is no plan to apply. Created on the first store answer
-that shows it, its title and description kept current on every one.
-An answer that does not show it disables it (still listed, never
-firing), and every task it started that is still live is stopped
-through the normal stop path — nothing of it keeps running out of
-sight; the next answer that shows it enables it again. An unreachable
-service changes nothing. Shown with the other schedules, every 10 minutes, and
-always running like every system schedule. What one fire does is
-:func:`app.ads_plan_tasks.run_schedule_fire`.
+It follows the ads workspace switch (app/ads_workspace_state.py):
+created, or enabled again, when an admin turns the workspace on, its
+title and description made current. Turned off, it is disabled (still
+listed, never firing), and every task it started that is still live is
+stopped through the normal stop path — nothing of it keeps running out of
+sight. Shown with the other schedules, every 10 minutes. What one fire
+does is :func:`app.ads_plan_tasks.run_schedule_fire`.
 """
 
 from __future__ import annotations

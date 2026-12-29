@@ -446,7 +446,7 @@ reloads the task and schedule lists and re-asks the top banner (waiting
 tasks, schedules, integrations, ads). Events sent while the page could not
 hear the server are never replayed, so without this the banner stays stale
 until a reload. The ads nudge is the page's own (`ADS_RECHECK_EVENT`):
-the top banner re-asks its ads state, and `useAdsWorkspaceAvailable`
+the top banner re-asks its ads state, and `useAdsWorkspaceEnabled`
 re-reads the workspace availability (the sidebar entry and the
 card's button), both read from this server, not the ads service. That is not the
 server's `ADS_AUTH_EVENT`: panels that would answer it with a call to

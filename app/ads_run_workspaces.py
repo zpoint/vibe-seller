@@ -1,13 +1,12 @@
 """Run workspaces on a task: the card, its link, and the 执行 return.
 
 An ad task's agent opens a run workspace with the ads service through
-``vibe_seller_ads_call``. Every relayed call names its task
+``vibe_seller_ads_workspace_call``. Every relayed call names its task
 (``X-Origin-Task``, ``routers/ads.py``), so the service records the
 workspace's origin task itself; this side keeps no record and reads no
 answer. External agents reading the task over MCP see the same cards.
 
-- **The card** is the service's: ``GET /v1/workspaces?origin_task=``
-  answers each workspace with a ready ``card`` block in the person's
+- **The card** is the service's: it answers each workspace with a ready ``card`` block in the person's
   language, shown as it came.
 - **The link** is minted on the click that opens it and never stored;
   the task page it was opened from becomes the workspace's
@@ -26,7 +25,7 @@ import re
 from typing import Any
 from urllib.parse import urlsplit
 
-from app import ads_client, user_language
+from app import ads_client, ads_workspace_state, user_language
 from app.events.bus import event_bus
 
 logger = logging.getLogger(__name__)
@@ -43,32 +42,31 @@ def valid_id(value: str | None) -> bool:
     return bool(value and _ID.match(value))
 
 
-async def nudge(task_id: str | None, method: str, path: str) -> None:
-    """A relayed call may have opened or changed one of the task's
-    workspaces (a plan's steps move its items too): an open task page
-    re-reads its cards (nothing is read from the answer)."""
-    if (
-        task_id
-        and method.upper() != 'GET'
-        and path.startswith(('/v1/workspaces', '/v1/plans'))
-    ):
+async def nudge(task_id: str | None, method: str) -> None:
+    """A workspace call that writes may have opened or changed one of the
+    task's workspaces: an open task page re-reads its cards (nothing is
+    read from the answer)."""
+    if task_id and method.upper() != 'GET':
         await event_bus.emit(CHANGED_EVENT, {'task_id': task_id})
 
 
 async def cards_for(db, task_id: str, lang: str | None = None) -> list[dict]:
     """The served card of every workspace this task's agents opened.
 
-    None without asking when this installation never registered with
-    the service: a task page must not be what registers it.
+    None without asking while the workspace is off, or when this
+    installation never registered with the service: a task page must not
+    be what registers it.
 
     Raises:
         ads_client.AdsServiceError: unreachable, or it said no.
     """
+    if not await ads_workspace_state.enabled(db):
+        return []
     if not (await ads_client.get_config(db)).get('configured'):
         return []
-    body = await ads_client.call(
+    body = await ads_client.action(
         db,
-        '/v1/workspaces',
+        'task_cards',
         params={'origin_task': task_id, **user_language.params(lang)},
     )
     rows = body.get('workspaces') if isinstance(body, dict) else None
@@ -86,14 +84,8 @@ async def opened_by(db, workspace_id: str, task_id: str) -> bool:
     Raises:
         ads_client.AdsServiceError: unreachable.
     """
-    try:
-        body = await ads_client.call(db, f'/v1/workspaces/{workspace_id}')
-    except ads_client.AdsServiceError as exc:
-        if exc.status == 404:
-            return False
-        raise
-    ws = body.get('workspace') if isinstance(body, dict) else None
-    return isinstance(ws, dict) and ws.get('origin_task') == task_id
+    cards = await cards_for(db, task_id)
+    return any(c.get('workspace_id') == workspace_id for c in cards)
 
 
 def task_url_ok(url: str, task_id: str) -> bool:
@@ -126,19 +118,15 @@ async def mint_link(
     Raises:
         ads_client.AdsServiceError: unreachable, or it said no.
     """
-    if origin_task_url:
-        await ads_client.call(
-            db,
-            f'/v1/workspaces/{workspace_id}',
-            method='PATCH',
-            json_body={'origin_task_url': origin_task_url},
-        )
-    body = await ads_client.call(
+    body = await ads_client.action(
         db,
-        f'/v1/workspaces/{workspace_id}/link',
-        method='POST',
+        'open_link',
+        {'workspace_id': workspace_id},
         params=user_language.params(lang) or None,
-        json_body={'chrome': 'none'},
+        json_body={
+            'chrome': 'none',
+            **({'origin_task_url': origin_task_url} if origin_task_url else {}),
+        },
     )
     url = body.get('url') if isinstance(body, dict) else None
     if not isinstance(url, str) or not url:
@@ -157,10 +145,10 @@ async def redeem_return(
     Raises:
         ads_client.AdsServiceError: unreachable, or it said no.
     """
-    body = await ads_client.call(
+    body = await ads_client.action(
         db,
-        f'/v1/workspaces/{workspace_id}/return',
-        method='POST',
+        'go_ahead_return',
+        {'workspace_id': workspace_id},
         params=user_language.params(lang) or None,
         json_body={'token': token},
     )

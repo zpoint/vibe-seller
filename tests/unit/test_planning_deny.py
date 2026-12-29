@@ -165,7 +165,7 @@ class TestAdsServiceBypass:
     def test_curl_to_the_service_is_refused(self):
         cmd = f'curl -s "http://{self._host()}/facts/rollup?store_key=x"'
         deny = ads_service_deny('Bash', {'command': cmd})
-        assert deny and 'vibe_seller_ads_call' in deny
+        assert deny and 'ads tools' in deny
 
     def test_wget_and_inline_code_reach_the_service_too(self):
         h = self._host()

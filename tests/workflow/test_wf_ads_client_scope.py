@@ -42,6 +42,9 @@ from tests.e2e import fake_ads_service
 
 pytestmark = pytest.mark.workflow
 
+#: The route behind the workspace tool.
+WS = 'workspace-call'
+
 
 @pytest.fixture(autouse=True)
 def skill_home(tmp_path, monkeypatch):
@@ -64,6 +67,7 @@ async def service(monkeypatch, override_async_session):
                 value=encrypt_password(fake_ads_service.INSTALLATION_KEY),
             )
         )
+        await ads_workspace_state.set_enabled(db, True)
         await db.commit()
     yield server
     server.shutdown()
@@ -122,9 +126,17 @@ async def _task(admin_user, store: Store | None) -> str:
     return task_id
 
 
-async def _call(client, task_id, path, method='GET', body=None, **extra):
+async def _call(
+    client,
+    task_id,
+    path,
+    method='GET',
+    body=None,
+    tool='call',
+    **extra,
+):
     return await client.post(
-        '/api/ads/call',
+        f'/api/ads/{tool}',
         json={
             'path': path,
             'method': method,
@@ -164,11 +176,12 @@ class TestActingStore:
             service.runs.scope_for(other.id, 'noon', market)
         task_id = await _task(admin_user, other)
 
-        unnamed = await _call(admin_client, task_id, '/facts/rollup')
+        unnamed = await _call(admin_client, task_id, '/facts/rollup', tool=WS)
         named = await _call(
             admin_client,
             task_id,
             '/facts/rollup',
+            tool=WS,
             marketplace='AE',
             platform='noon',
         )
@@ -202,21 +215,29 @@ class TestActingStore:
         assert r.status_code == 200, r.text
         assert r.json()['result']['store_key']
 
-    @pytest.mark.parametrize('shown', [False, True])
+    @pytest.mark.parametrize('on', [False, True])
     async def test_the_workspace_is_its_own_module(
-        self, admin_client, admin_user, other, service, shown, monkeypatch
+        self, admin_client, admin_user, other, service, on
     ):
         """No grant: the Ads API is refused either way; the workspace is
-        relayed only while the service shows it."""
-        monkeypatch.setattr(ads_workspace_state, '_available', shown)
+        relayed only while it is on."""
+        async with _db.async_session() as db:
+            await ads_workspace_state.set_enabled(db, on)
+            await db.commit()
         task_id = await _task(admin_user, other)
 
-        workspace = await _call(
-            admin_client, task_id, '/v1/workspaces', 'POST', {'title': 'x'}
+        workspace = await admin_client.post(
+            '/api/ads/workspace-call',
+            json={
+                'path': '/stand-in/reviews',
+                'method': 'POST',
+                'body': {'title': 'x'},
+                'task_id': task_id,
+            },
         )
         live = await _call(admin_client, task_id, '/live/campaigns')
 
-        assert workspace.status_code == (200 if shown else 409)
+        assert workspace.status_code == (200 if on else 409)
         assert live.status_code == 409
         assert live.json()['detail']['code'] == 'ads_api_unavailable'
 
@@ -230,7 +251,9 @@ class TestStoreScoped:
         task_id = await _task(admin_user, store)
         body = {'platform': 'amazon', 'marketplaces': ['SA'], 'title': 'x'}
 
-        r = await _call(admin_client, task_id, '/v1/workspaces', 'POST', body)
+        r = await _call(
+            admin_client, task_id, '/stand-in/reviews', 'POST', body, WS
+        )
 
         assert r.status_code == 200, r.text
         ws = r.json()['result']['workspace']
@@ -242,19 +265,26 @@ class TestStoreScoped:
     ):
         theirs = await _task(admin_user, other)
         opened = await _call(
-            admin_client, theirs, '/v1/workspaces', 'POST', {'title': 'x'}
+            admin_client,
+            theirs,
+            '/stand-in/reviews',
+            'POST',
+            {'title': 'x'},
+            WS,
         )
         ws_id = opened.json()['result']['workspace']['id']
         mine = await _task(admin_user, store)
         index = service.log_index()
 
-        r = await _call(admin_client, mine, f'/v1/workspaces/{ws_id}')
+        r = await _call(
+            admin_client, mine, f'/stand-in/reviews/{ws_id}', tool=WS
+        )
 
         assert r.status_code == 400
         assert 'other_store' in r.json()['detail']
         # One request: the client read no owner of its own first.
         assert [p for _m, p, _q in service.calls_since(index)] == [
-            f'/v1/workspaces/{ws_id}'
+            f'/stand-in/reviews/{ws_id}'
         ]
 
 
@@ -296,7 +326,7 @@ class TestUpload:
         assert (sent['platform'], sent['dry_run']) == ('noon', 'true')
         # The answer names the file, never a grant's URL.
         assert r.json()['result']['files'][0]['filename'] == 'TARGETS.tsv'
-        assert '/v1/uploads/blob/' not in r.text
+        assert '/stand-in/reports/blob/' not in r.text
 
     async def test_a_file_outside_the_stores_folders_is_not_sent(
         self, admin_client, admin_user, other, service, tmp_path
@@ -336,8 +366,8 @@ class TestUpload:
         self, admin_client, admin_user, other, service
     ):
         task_id = await _task(admin_user, other)
-        for path in ('/v1/uploads/url', '/v1/uploads', '/v1/uploads/blob/t'):
-            r = await _call(admin_client, task_id, path, 'POST', {})
+        for path in ('/stand-in/reports/url', '/stand-in/reports'):
+            r = await _call(admin_client, task_id, path, 'POST', {}, WS)
             assert r.status_code == 400
             assert 'vibe_seller_ads_upload' in r.json()['detail']
         assert service.runs.grants == {}

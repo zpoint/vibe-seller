@@ -93,6 +93,7 @@ function adsTarget(input: Input): string {
  */
 const VS_TOOLS: Record<string, { family: string; target?: (i: Input) => string }> = {
   ads_call: { family: 'ads', target: adsTarget },
+  ads_workspace_call: { family: 'ads', target: adsTarget },
   email_info: { family: 'emailRead' },
   get_new_emails: { family: 'emailRead' },
   sync_email_now: { family: 'emailRead' },

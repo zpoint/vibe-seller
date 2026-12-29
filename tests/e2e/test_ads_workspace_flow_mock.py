@@ -82,20 +82,20 @@ def _base(stack) -> str:
     return stack[0].base_url
 
 
-def _sync(api, base: str) -> None:
-    api.post(f'{base}/api/ads/stores/sync').raise_for_status()
+def _switch(api, base: str, on: bool) -> None:
+    api.put(
+        f'{base}/api/ads/workspace', json={'enabled': on}
+    ).raise_for_status()
 
 
 @pytest.fixture
 def store(api, stack):
-    """An authorized store, so the stand-in shows the workspace."""
-    service = stack[1]
+    """An authorized store, with the workspace turned on."""
     found = create_store(
         api,
         f'shop{fake_ads_service.AUTHORIZED_MARK}{int(time.time() * 1000)}',
     )
-    service.workspace_gated = False
-    _sync(api, _base(stack))
+    _switch(api, _base(stack), True)
     return found
 
 
@@ -269,8 +269,7 @@ def test_turning_the_workspace_off_disables_it_and_stops_its_task(
         [live] = [t for t in _schedule_runs(api, base) if t['id'] not in before]
         poll_task_status(api, live['id'], {'running'}, timeout=60)
 
-        service.workspace_gated = True
-        _sync(api, base)
+        _switch(api, base, False)
 
         sched = api.get(f'{base}/api/schedules/{SCHEDULE}').json()
         assert sched['is_active'] is False  # disabled, still listed
@@ -279,8 +278,7 @@ def test_turning_the_workspace_off_disables_it_and_stops_its_task(
     finally:
         with service.runs.lock:
             service.runs.prompt_suffix = ''
-        service.workspace_gated = False
-        _sync(api, base)
+        _switch(api, base, True)
     assert api.get(f'{base}/api/schedules/{SCHEDULE}').json()['is_active']
 
 

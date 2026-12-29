@@ -54,9 +54,9 @@ def mask_url(url: str, *, path: bool = True) -> str:
 
 
 # The signed token of a presigned upload URL that carries it in the path
-# (the ads service's local-disk ``/v1/uploads/blob/<token>``): anyone
+# (``…/blob/<token>``): anyone
 # holding it may write the object, so it is masked like a query value.
-_SIGNED_UPLOAD_PATH = re.compile(r'(/uploads/blob/)[^/?#]+')
+_SIGNED_UPLOAD_PATH = re.compile(r'(/blob/)[^/?#]+')
 
 
 def _masked(arg: object) -> object:

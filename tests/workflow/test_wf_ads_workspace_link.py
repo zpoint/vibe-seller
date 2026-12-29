@@ -12,7 +12,7 @@ import socket
 
 import pytest
 
-from app import ads_client, ads_skill
+from app import ads_client, ads_skill, ads_workspace_state
 from app.models.app_settings import AppSettings
 from app.utils.crypto import encrypt_password
 from tests.e2e import fake_ads_service
@@ -52,6 +52,11 @@ def _upload(service, name: str, local_id: str = 'store-1') -> None:
 
 
 class TestWorkspaceLink:
+    @pytest.fixture(autouse=True)
+    async def _on(self, async_db_session):
+        await ads_workspace_state.set_enabled(async_db_session, True)
+        await async_db_session.commit()
+
     async def test_any_signed_in_user_gets_a_one_time_link(
         self, authenticated_client, test_user, service
     ):
@@ -67,7 +72,7 @@ class TestWorkspaceLink:
         assert body['url'].startswith(fake_ads_service.url_of(service))
         assert '/console/#t=' in body['url']
         assert body['url'].endswith('&chrome=none')
-        # The store id is null (every authorized store is in scope) and
+        # The store id is null (every store is in scope) and
         # chrome none: the core pages without the product sidebar.
         assert service.console_sessions == [
             {'store_id': None, 'chrome': 'none'}
@@ -75,10 +80,11 @@ class TestWorkspaceLink:
         # The installation key never reaches the browser.
         assert fake_ads_service.INSTALLATION_KEY not in response.text
 
-    async def test_no_authorized_store_is_409_ads_workspace_unavailable(
-        self, authenticated_client, service
+    async def test_turned_off_is_409_ads_workspace_unavailable(
+        self, authenticated_client, async_db_session, service
     ):
-        _upload(service, 'acme-plain')
+        await ads_workspace_state.set_enabled(async_db_session, False)
+        await async_db_session.commit()
 
         response = await authenticated_client.post('/api/ads/workspace-link')
 
@@ -135,107 +141,71 @@ class TestAgentCannotMintTheLink:
         assert service.console_sessions == []
 
 
-class TestWorkspaceAvailability:
-    """The entry the UI reads (GET /api/ads/workspace) follows the service.
+class TestTheSwitch:
+    """GET / PUT /api/ads/workspace: an admin's own switch, separate from
+    the Ads API: no store needs an authorization."""
 
-    It is exactly the ads service's last `workspace.available`, from the
-    last store sync: hidden by default, when the service says false, and
-    while it cannot be reached. Nothing local keeps it shown.
-    """
-
-    @pytest.fixture(autouse=True)
-    def _admin(self, async_db_session, test_user):
-        test_user.role = 'admin'
-        async_db_session.add(test_user)
-
-    async def _available(self, client) -> bool:
+    async def _get(self, client) -> bool:
         response = await client.get('/api/ads/workspace')
         assert response.status_code == 200, response.text
-        return response.json()['available']
+        return response.json()['enabled']
 
-    async def test_any_signed_in_user_can_read_availability(
+    async def test_off_by_default_and_read_by_anyone(
         self, authenticated_client
     ):
-        """Not an admin-only door: the sidebar entry is read by everyone."""
-        response = await authenticated_client.get('/api/ads/workspace')
-        assert response.status_code == 200, response.text
-        assert response.json() == {'available': False}
+        assert await self._get(authenticated_client) is False
 
-    async def test_each_sync_shows_or_hides_as_the_service_says(
-        self, authenticated_client, async_db_session, test_store, service
+    async def test_only_an_admin_turns_it_on(
+        self, authenticated_client, service
+    ):
+        r = await authenticated_client.put(
+            '/api/ads/workspace', json={'enabled': True}
+        )
+        assert r.status_code == 403
+        assert await self._get(authenticated_client) is False
+
+    async def test_on_needs_no_authorized_store_and_the_service_hears_it(
+        self, admin_client, async_db_session, test_store, service
     ):
         await async_db_session.commit()
-        sync = '/api/ads/stores/sync'
+        r = await admin_client.put('/api/ads/workspace', json={'enabled': True})
+        assert r.status_code == 200, r.text
+        assert await self._get(admin_client) is True
+        assert service.switches[-1] == 'on'
 
-        _upload(service, 'acme-plain', test_store.id)
-        await authenticated_client.post(sync)
-        assert await self._available(authenticated_client) is False
+        await admin_client.put('/api/ads/workspace', json={'enabled': False})
+        assert await self._get(admin_client) is False
+        assert service.switches[-1] == 'off'
 
-        _upload(service, 'acme-api-store', test_store.id)
-        await authenticated_client.post(sync)
-        assert await self._available(authenticated_client) is True
-
-        # The service gates the tenant off (its beta allowlist): the
-        # entry hides at the next sync, though it was shown before.
-        service.workspace_gated = True
-        await authenticated_client.post(sync)
-        assert await self._available(authenticated_client) is False
-
-        service.workspace_gated = False
-        await authenticated_client.post(sync)
-        assert await self._available(authenticated_client) is True
-
-    async def test_an_unreachable_service_hides_the_entry(
-        self,
-        authenticated_client,
-        async_db_session,
-        test_store,
-        service,
-        monkeypatch,
+    async def test_an_outage_leaves_the_switch_as_it_was(
+        self, admin_client, async_db_session, test_store, service, monkeypatch
     ):
+        """It cannot be turned on without the service, and once on, a
+        failed sync does not turn it off."""
         await async_db_session.commit()
-        # The first sync uploads the list; later ones read it back.
-        await authenticated_client.post('/api/ads/stores/sync')
-        _upload(service, 'acme-api-store', test_store.id)
-        await authenticated_client.post('/api/ads/stores/sync')
-        assert await self._available(authenticated_client) is True
-
+        good = ads_client.SERVICE_URL
         sock = socket.socket()
         sock.bind(('127.0.0.1', 0))
-        dead_port = sock.getsockname()[1]
+        dead = f'http://127.0.0.1:{sock.getsockname()[1]}'
         sock.close()
-        monkeypatch.setattr(
-            ads_client, 'SERVICE_URL', f'http://127.0.0.1:{dead_port}'
-        )
 
-        await authenticated_client.post('/api/ads/stores/sync')
-        assert await self._available(authenticated_client) is False
+        monkeypatch.setattr(ads_client, 'SERVICE_URL', dead)
+        r = await admin_client.put('/api/ads/workspace', json={'enabled': True})
+        assert r.status_code == 503, r.text
+        assert r.json()['detail']['code'] == 'ads_service_unavailable'
+        assert await self._get(admin_client) is False
 
-    async def test_a_value_stored_by_an_older_build_is_not_shown(
-        self, authenticated_client, async_db_session
-    ):
-        """A build that kept the answer sticky left `true` in app_settings;
-        only the service's own answer shows the entry now."""
-        async_db_session.add(
-            AppSettings(key='ads_workspace_available', value='true')
-        )
-        await async_db_session.commit()
-        assert await self._available(authenticated_client) is False
+        monkeypatch.setattr(ads_client, 'SERVICE_URL', good)
+        await admin_client.put('/api/ads/workspace', json={'enabled': True})
+        monkeypatch.setattr(ads_client, 'SERVICE_URL', dead)
+        await admin_client.post('/api/ads/stores/sync')
+        assert await self._get(admin_client) is True
 
-    async def test_a_409_from_the_service_hides_the_entry(
-        self, authenticated_client, async_db_session, service, test_store
+    async def test_a_service_without_the_workspace_cannot_be_turned_on(
+        self, admin_client, async_db_session, test_store, service
     ):
         await async_db_session.commit()
-        # The first sync uploads the list; later ones read it back.
-        await authenticated_client.post('/api/ads/stores/sync')
-        _upload(service, 'acme-api-store', test_store.id)
-        await authenticated_client.post('/api/ads/stores/sync')
-        assert await self._available(authenticated_client) is True
-        # The service no longer holds an authorized store for us.
-        service.workspace_unlocked = False
-        _upload(service, 'acme-plain', test_store.id)
-
-        response = await authenticated_client.post('/api/ads/workspace-link')
-
-        assert response.status_code == 409, response.text
-        assert await self._available(authenticated_client) is False
+        service.has_workspace = False
+        r = await admin_client.put('/api/ads/workspace', json={'enabled': True})
+        assert r.status_code == 503, r.text
+        assert await self._get(admin_client) is False

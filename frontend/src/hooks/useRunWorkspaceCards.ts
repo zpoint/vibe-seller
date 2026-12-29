@@ -4,7 +4,7 @@ import {
   fetchRunWorkspaces,
   type AdsRunWorkspaceCard,
 } from '../lib/adsRunWorkspace'
-import { useAdsWorkspaceKnown } from './useAdsWorkspaceAvailable'
+import { useAdsWorkspaceKnown } from './useAdsWorkspaceEnabled'
 
 const NONE: AdsRunWorkspaceCard[] = []
 

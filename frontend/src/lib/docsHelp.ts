@@ -229,7 +229,7 @@ export const DOCS_HELP = {
     en: 'https://docs.vibe-sellers.com/en/ads-api/#ziniao-blocked',
   },
   /** The ads workspace: the card's help icon beside the open button, and
-   *  for now where that button leads before the workspace is available. */
+   *  linked from the workspace's card. */
   adsWorkspace: {
     zh: 'https://docs.vibe-sellers.com/ads-api/#广告工作台',
     en: 'https://docs.vibe-sellers.com/en/ads-api/#ads-workspace',

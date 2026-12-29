@@ -1079,61 +1079,34 @@ not `authorized`).
   the store is written to its transcript, once per task. The page shows
   it under the task's title, worded from the store's state now.
 
-### Run workspaces on a task
+### Ads workspace
 
-An ad task's agent may open a run workspace with the ads service — a
-reviewable list of proposed changes (`POST /v1/workspaces` through
-`vibe_seller_ads_call`). The service decides and words everything;
-vibe-seller only names the task and shows what it is served:
+Separate from the Ads API: an admin turns it on in Settings →
+Integrations (`PUT /api/ads/workspace`, `app/ads_workspace_state.py`,
+off by default, kept in the database). It needs no authorized store. The
+service decides and words everything; vibe-seller names the task and
+shows what it is served. What the client itself asks for is called by
+name from the `actions` table the service serves (`ads_client.action`),
+so no service path is written here.
 
-- **The card** (`app/ads_run_workspaces.py`): every relayed call carries
-  `X-Origin-Task`, so the service records the opening task itself. The
-  task page (and the external MCP `get_task`) reads
-  `GET /v1/workspaces?origin_task=<task>&lang=` and shows each served
-  `card` block as it came, plus the expiry and "Open list". The link is
-  minted on that click and never stored; the task page it was opened
-  from becomes the workspace's `origin_task_url`.
-- **The 执行 return**: the workspace page sends the person back to that
-  URL with `?ads_workspace=<id>&ads_action=execute&ads_return=<token>`.
-  The page hands the token over; `POST /v1/workspaces/{id}/return`
-  answers the go-ahead once, and it is posted into the task as the
-  person's own message. The agent then executes under the ad-task
-  contract (execution only after a user reply). A task that did not
-  open that workspace says to apply the changes from the store's own
-  task.
-- **Plan tasks** (`app/ads_plan_tasks.py`): the system schedule
-  `_ads_plans` (「广告工作台定时任务」 / "Ads workspace schedule",
-  `app/ads_plan_schedule.py`) is created on the first store answer that
-  shows the ads workspace, is listed under 定时 like the nightly tidy and
-  fires every 10 minutes (`phase_mode=ads_plans`, routed by
-  `cron.all_stores_runner`). When the service stops showing the
-  workspace it is **disabled**, not deleted (listed as 已禁用, never
-  firing, 立即执行 off; the boot step that keeps system schedules on
-  skips it), and every live task it started is stopped through the
-  normal stop path (`task_finalize.stop_as_failed`) — nothing of it keeps
-  running out of sight; the next answer showing the workspace enables it
-  again. Each fire is a cheap check, no agent turn:
-  `GET /v1/plans?needs_task=true` lists the plans the service says need
-  a store task now (every rule — claimed, grace, grown, unclaimed,
-  followed, one per plan — is its). With nothing due no task starts and
-  only the schedule's `last_checked_at` moves.
-  A plan is skipped while an agent is at work (running or queued; not
-  idle, waiting for the person or ended) on a task in its
-  `launch.skip_if_task_open`. Otherwise the launch is recorded first
-  (`POST /v1/plans/{id}/launched {launch_ref, task_id}`, sent without
-  the task/store headers); on 200 the store's task starts with the
-  served `task_title` / `task_prompt` as the schedule's run (in its
-  history; the task page says 「由广告工作台开启」, and its prompt is the
-  served request with no scheduled-task cursor block) and is remembered
-  (`ads_plan_launches`), on 409 nothing starts. That task has no
-  proposal turn of its own: the person's approval on the workspace page
-  is its confirmation, so its `execute` declaration is accepted on that
-  record, and the approval it shows is each plan's
-  `plan.approval.lines` from `GET /v1/plans/{id}` in the task owner's
-  language, written as they came. A service that does not answer them
-  gets the declaration refused once (503, naming the missing lines);
-  declared again, it is recorded with a caveat that the wording could
-  not be read, and no client-written lines.
+- **The agent's tools** follow what is enabled (`app/mcp_tool_gates.py`):
+  nothing enabled → no ads tool; an authorized store →
+  `vibe_seller_ads_call`; the workspace on →
+  `vibe_seller_ads_workspace_call` and `vibe_seller_ads_upload`. Each
+  call names its tool and the tools its task has; which one reaches what
+  is the service's to say.
+- **The card** (`app/ads_run_workspaces.py`): the task page shows the
+  served card under the reply of the turn that opened it. Its link is
+  minted on the click and never stored.
+- **The 执行 return**: the workspace page sends the person back to the
+  task, and the service's go-ahead is posted once as the person's own
+  message; the agent executes under the ad-task contract.
+- **The system schedule** `_ads_plans` (「广告工作台定时任务」,
+  `app/ads_plan_schedule.py`) follows the switch: created or enabled when
+  it is turned on, disabled (still listed) when turned off, with every
+  live task it started stopped. Every 10 minutes it asks which approved
+  changes need a task (`app/ads_plan_tasks.py`) and starts one per store
+  task due; with nothing due no task starts.
 
 ### Store identity in ads calls, uploads and the served texts
 
@@ -1144,13 +1117,10 @@ vibe-seller only names the task and shows what it is served:
   `acting_store: true` (`app/ads_served.py`); any other is refused
   before the call, asking to update the service.
 - **Uploads** (`app/ads_uploads.py`, MCP `vibe_seller_ads_upload`,
-  `POST /api/ads/upload`): the courier. Files in the store's download
-  folder or the task's folder are stat'ed and hashed here; the service
-  checks every rule on `POST /v1/uploads/url` before a byte moves and
-  answers single-use grants; each file goes to its grant through
-  `release_client` (the decided network path), then `POST /v1/uploads`
-  with `file_refs`. A grant's URL never reaches the agent or the log;
-  the pass-through refuses the upload paths.
+  `POST /api/ads/upload`): the courier. Only files in the store's
+  download folder or the task's folder are sent, each to a single-use
+  grant on the decided network path. The service checks every rule; a
+  grant's URL never reaches the agent or the log.
 - **Served texts** (`app/ads_served.py`): each `/me/stores` row's
   `ads_skills` (the served skill(s) the store's task loads — routing
   reads this list), `ads_label` (the store's mode in the all-stores

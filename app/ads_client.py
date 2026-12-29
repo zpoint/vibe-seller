@@ -44,7 +44,7 @@ import os
 import re
 import sys
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, quote, urlsplit
 
 import httpx
 from sqlalchemy import select
@@ -448,6 +448,12 @@ def _note_skill_version(path: str, headers: Any) -> None:
         logger.warning('ads skill version note failed', exc_info=True)
 
 
+#: What the service is told about this client on every call: its version,
+#: and whether its admin has the ads workspace turned on.
+CLIENT_VERSION_HEADER = 'X-Client-Version'
+WORKSPACE_HEADER = 'X-Ads-Workspace'
+
+
 async def call(
     session,
     path: str,
@@ -472,6 +478,13 @@ async def call(
     """
     host, api_key = await _credentials(session)
     _refuse_production(host)
+    sent = {
+        **(headers or {}),
+        CLIENT_VERSION_HEADER: telemetry.APP_VERSION,
+        WORKSPACE_HEADER: (
+            'on' if await ads_workspace_state.enabled(session) else 'off'
+        ),
+    }
     if not path.startswith('/'):
         path = '/' + path
 
@@ -488,7 +501,7 @@ async def call(
                     params=params,
                     json=json_body,
                     data=form,
-                    headers={**(headers or {}), 'X-Api-Key': key},
+                    headers={**sent, 'X-Api-Key': key},
                     timeout=timeout,
                 )
             except httpx.RequestError as exc:
@@ -536,6 +549,34 @@ async def call(
         return response.text
 
 
+async def action(
+    session, name: str, values: dict[str, str] | None = None, **kwargs
+) -> Any:
+    """:func:`call` the served action *name* (``ads_served.actions``).
+
+    *values* fill the path's placeholders, each as one path segment.
+
+    Raises:
+        AdsServiceError: the service serves no such action, or as
+            :func:`call`.
+    """
+    row = (await ads_served.actions(session)).get(name)
+    if row is None:
+        raise AdsServiceError(
+            'The ads service this installation is bound to does not offer '
+            f'this yet ({name}). Update the ads service, then try again.'
+        )
+    path = row['path']
+    for key, value in (values or {}).items():
+        path = path.replace('{' + key + '}', quote(str(value), safe=''))
+    # httpx replaces a URL's own query with ``params``: send both.
+    path, _, query = path.partition('?')
+    params = {**dict(parse_qsl(query)), **(kwargs.pop('params', None) or {})}
+    return await call(
+        session, path, method=row['method'], params=params or None, **kwargs
+    )
+
+
 async def sync_stores(session, *, lang: str | None = None) -> list[dict]:
     """Upload this deployment's stores and record what came back.
 
@@ -562,7 +603,7 @@ async def sync_stores(session, *, lang: str | None = None) -> list[dict]:
         await session.commit()
     rows = _ours(stores, (body or {}).get('stores', []))
     await ads_served.record_installation(session, body)
-    await _apply(session, stores, rows, (body or {}).get('workspace'))
+    await _apply(session, stores, rows)
     return rows
 
 
@@ -632,7 +673,7 @@ async def unbind(
     stores = (await session.execute(select(Store))).scalars().all()
     body = dict(body or {})
     body['stores'] = _ours(stores, body.get('stores', []))
-    await _apply(session, stores, body['stores'], body.get('workspace'))
+    await _apply(session, stores, body['stores'])
     return body
 
 
@@ -654,8 +695,8 @@ def _ours(stores, rows: list[dict]) -> list[dict]:
     ]
 
 
-async def _apply(session, stores, rows: list[dict], workspace=None) -> None:
-    """Record the service's view of the stores and the workspace."""
+async def _apply(session, stores, rows: list[dict]) -> None:
+    """Record the service's view of the stores."""
     by_local: dict[str, dict[str, str]] = {}
     for row in rows:
         if row.get('authorized') and row.get('store_key'):
@@ -674,7 +715,6 @@ async def _apply(session, stores, rows: list[dict], workspace=None) -> None:
         ads_served.record(
             store, [r for r in rows if r.get('local_id') == store.id]
         )
-    ads_workspace_state.record(workspace)
     await session.commit()
 
 

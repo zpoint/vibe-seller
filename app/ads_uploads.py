@@ -6,12 +6,12 @@ the service's skill). This side does only what the service cannot: it
 reads the files, so their rows never pass through the model's context,
 and sends them the way the service takes a file —
 
-1. ``POST /v1/uploads/url`` with each file's name, size and sha256 and
-   the scope (``platform`` / ``marketplace`` from ``fields``). The
+1. ask for grants with each file's name, size and sha256 and the
+   scope (``platform`` / ``marketplace`` from ``fields``). The
    service checks every rule there, before any byte moves, and answers
    one single-use grant per file (``method``, ``url``, ``headers``);
 2. each file sent to its grant, as granted;
-3. ``POST /v1/uploads`` with the grants' ``file_refs`` and ``fields``.
+3. confirm with the grants' ``file_refs`` and ``fields``.
 
 Every refusal is the service's own, passed on with each ``file_ref``
 named back as the file it stands for.
@@ -40,7 +40,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from app import ads_client
+from app import ads_client, ads_served
 from app.config import DOWNLOADS_DIR, VIBE_SELLER_DIR
 from app.models.store import Store
 from app.update_check import release_client
@@ -53,19 +53,21 @@ UPLOAD_TIMEOUT = 300.0
 #: The ``fields`` that name the scope a grant is for.
 _SCOPE_FIELDS = ('platform', 'marketplace')
 
-#: Upload paths only this tool sends (a grant's URL is in the answer).
-_UPLOAD_TOOL_PATHS = ('/v1/uploads', '/v1/uploads/url')
-_UPLOAD_TOOL_PREFIX = '/v1/uploads/blob/'
-
 UPLOAD_TOOL_REFUSAL = (
     '{path} is sent by `vibe_seller_ads_upload`, not by this tool.'
 )
 
 
-def is_upload_tool_path(path: str) -> bool:
-    """Whether *path* is one only the upload tool sends."""
-    bare = path.rstrip('/') or '/'
-    return bare in _UPLOAD_TOOL_PATHS or path.startswith(_UPLOAD_TOOL_PREFIX)
+async def is_upload_call(session, method: str, path: str) -> bool:
+    """Whether a relayed call is one only the upload tool sends (a
+    grant's URL is in the answer)."""
+    served = await ads_served.actions(session)
+    bare = path.split('?', 1)[0].rstrip('/') or '/'
+    return any(
+        row['path'] == bare and row['method'].upper() == method.upper()
+        for name, row in served.items()
+        if name in ('upload_grant', 'upload_commit')
+    )
 
 
 class UploadRefused(Exception):
@@ -227,10 +229,9 @@ async def upload(
     )
     names: dict[str, str] = {}
     try:
-        answer = await ads_client.call(
+        answer = await ads_client.action(
             session,
-            '/v1/uploads/url',
-            method='POST',
+            'upload_grant',
             json_body={
                 'files': [meta for _, meta in described],
                 **{k: fields[k] for k in _SCOPE_FIELDS if k in fields},
@@ -242,10 +243,9 @@ async def upload(
         ):
             await _send(grant, path)
             names[str(grant.get('file_ref'))] = path.name
-        result = await ads_client.call(
+        result = await ads_client.action(
             session,
-            '/v1/uploads',
-            method='POST',
+            'upload_commit',
             form={
                 **{k: _form_value(v) for k, v in fields.items()},
                 'file_refs': ','.join(names),

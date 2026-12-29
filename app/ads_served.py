@@ -78,6 +78,7 @@ async def record_installation(session, body: Any) -> None:
     note_text = body.get('ads_overview_note')
     value = json.dumps({
         'acting_store': body.get('acting_store') is True,
+        'actions': _actions(body),
         'overview_note': (
             note_text
             if isinstance(note_text, str) and note_text.strip()
@@ -97,6 +98,26 @@ async def _installation(session) -> dict:
         value = json.loads(row.value) if row is not None else {}
     except (ValueError, TypeError):
         return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _actions(body: dict) -> dict[str, dict[str, str]]:
+    """The well-formed rows of a served ``actions`` table."""
+    table = body.get('actions')
+    return {
+        str(name): {'method': row['method'], 'path': row['path']}
+        for name, row in (table.items() if isinstance(table, dict) else ())
+        if isinstance(row, dict)
+        and isinstance(row.get('method'), str)
+        and isinstance(row.get('path'), str)
+        and row['path'].startswith('/')
+    }
+
+
+async def actions(session) -> dict[str, dict[str, str]]:
+    """Where the service says each of this client's own asks goes:
+    ``{name: {method, path}}``, a path with ``{placeholders}``."""
+    value = (await _installation(session)).get('actions')
     return value if isinstance(value, dict) else {}
 
 

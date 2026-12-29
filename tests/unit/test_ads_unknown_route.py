@@ -49,6 +49,13 @@ async def _failed_call(monkeypatch, status: int, body: str):
         return 'https://ads.example', 'vas_secret'
 
     monkeypatch.setattr(ads_client, '_credentials', fake_credentials)
+
+    async def workspace_off(_session):
+        return False
+
+    monkeypatch.setattr(
+        ads_client.ads_workspace_state, 'enabled', workspace_off
+    )
     monkeypatch.setattr(
         ads_client.httpx, 'AsyncClient', lambda *a, **kw: Client()
     )

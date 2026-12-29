@@ -27,7 +27,7 @@ interface FakeEventSource { onmessage: Listener; close: () => void }
 export interface BootOptions {
   task?: Partial<Task>
   /** Persisted transcript returned by GET /api/tasks/{id}/messages. */
-  messages?: { role: string; content: string }[]
+  messages?: { role: string; content: string; created_at?: string }[]
   /** Rows in the task list. */
   tasks?: Task[]
   /** Override a URL's response; return undefined to fall through. */
