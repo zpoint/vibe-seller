@@ -297,6 +297,76 @@ class TestInTaskToolsUseStoreNames:
             assert drafts[-1]['store_name'] == 'acme-draft'
 
 
+class TestFilterAndOldRefusals:
+    async def test_unmatched_store_filter_is_an_empty_list_not_an_error(
+        self, admin_client
+    ):
+        """GET /api/tasks?store_id= is a filter. A value that names no
+        store keeps its old answer — an empty list — while a name that
+        matches a store filters by it."""
+        store = await _make_store(admin_client, 'acme-list')
+        made = await admin_client.post(
+            '/api/tasks',
+            json={
+                'title': 'listed',
+                'store_id': store['id'],
+                'plan_mode': False,
+            },
+        )
+        assert made.status_code == 200, made.text
+        unmatched = await admin_client.get(
+            '/api/tasks', params={'store_id': 'no-such-store'}
+        )
+        assert unmatched.status_code == 200, unmatched.text
+        assert unmatched.json() == []
+        by_name = await admin_client.get(
+            '/api/tasks', params={'store_id': 'acme-list'}
+        )
+        assert by_name.status_code == 200, by_name.text
+        assert made.json()['id'] in [t['id'] for t in by_name.json()]
+
+    async def test_store_task_draft_with_unknown_store_stays_outside_scope(
+        self, admin_client
+    ):
+        store = await _make_store(admin_client, 'acme-own')
+        r = await admin_client.post(
+            '/api/tasks',
+            json={'title': 'own', 'store_id': store['id'], 'plan_mode': False},
+        )
+        assert r.status_code == 200, r.text
+        task_id = r.json()['id']
+        draft = await admin_client.post(
+            f'/api/tasks/{task_id}/schedule-draft',
+            json={
+                'title': 'Daily',
+                'prompt': 'work',
+                'scope': 'store',
+                'store_id': 'no-such-store',
+            },
+        )
+        assert draft.status_code == 400, draft.text
+        assert draft.json()['detail']['code'] == 'schedule_scope_outside_store'
+
+    async def test_store_task_ads_call_with_unknown_store_stays_forbidden(
+        self, admin_client
+    ):
+        store = await _make_store(admin_client, 'acme-ads')
+        r = await admin_client.post(
+            '/api/tasks',
+            json={'title': 'ads', 'store_id': store['id'], 'plan_mode': False},
+        )
+        assert r.status_code == 200, r.text
+        called = await admin_client.post(
+            '/api/ads/call',
+            json={
+                'path': '/facts/rollup',
+                'store': 'no-such-store',
+                'task_id': r.json()['id'],
+            },
+        )
+        assert called.status_code == 403, called.text
+
+
 class TestStoreNameIsRecommended:
     def test_both_create_task_schemas_prefer_the_name(self):
         in_task = next(

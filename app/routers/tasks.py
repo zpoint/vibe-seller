@@ -191,11 +191,14 @@ async def list_tasks(
         q = q.where(Task.store_id.is_(None))
     elif store_id:
         # A store reference — id, exact name or slug — names one store.
+        # An unmatched value keeps the filter's old behaviour: no task
+        # carries it, so the answer is an empty list (a filter, not an
+        # action on a store).
         try:
-            store_id = (await resolve_store_ref(db, store_id)).id
-        except StoreRefError as exc:
-            raise as_http_error(exc) from exc
-        q = q.where(Task.store_id == store_id)
+            filter_id = (await resolve_store_ref(db, store_id)).id
+        except StoreRefError:
+            filter_id = store_id
+        q = q.where(Task.store_id == filter_id)
     if parent_task_id:
         q = q.where(Task.parent_task_id == parent_task_id)
     if status:

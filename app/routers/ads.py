@@ -564,10 +564,11 @@ async def _store_for_task(db, task_id: str | None, needle: str | None):
     own = await db.get(Store, task.store_id)
     if needle:
         try:
-            named = await resolve_store_ref(db, needle)
-        except StoreRefError as exc:
-            raise as_http_error(exc) from exc
-        if named.id != own.id:
+            reaches_own = (await resolve_store_ref(db, needle)).id == own.id
+        except StoreRefError:
+            # An unmatched or ambiguous value is not the task's own store.
+            reaches_own = needle in (own.id, own.name, own.slug)
+        if not reaches_own:
             raise HTTPException(
                 status_code=403,
                 detail=(

@@ -162,8 +162,8 @@ async def _resolve_target(
                 named_own = (
                     await resolve_store_ref(db, data.store_id)
                 ).id == task.store_id
-            except StoreRefError as exc:
-                raise as_http_error(exc) from exc
+            except StoreRefError:
+                named_own = False
         if data.scope != 'store' or not named_own:
             name = await _store_name(db, task.store_id)
             raise _bad({
