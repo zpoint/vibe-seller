@@ -32,7 +32,10 @@ name: Release
 #                         for the same reason, and gates publish-testpypi.
 #   1. windows-upgrade-test  Calls windows-upgrade.yml (reusable). Proves
 #                         the native Windows in-place upgrade works
-#                         end-to-end. Waits for the Windows installer
+#                         end-to-end, onto the very installer this run
+#                         publishes (build-windows-installer's), which
+#                         must report the planned version. Records that
+#                         file's sha256. Waits for the Windows installer
 #                         gate (its before/after agent e2e uses the same
 #                         provider keys). Gates publish-testpypi — nothing
 #                         is published anywhere, not even TestPyPI, if
@@ -87,6 +90,14 @@ name: Release
 #   6. verify-pypi        Re-run the same smoke against PyPI (post-publish
 #                         audit; same script, different version + source).
 #   7. github-release     Draft a GitHub Release with auto-generated notes.
+#                         Attaches the installer whose sha256 the upgrade
+#                         gate recorded.
+#
+# build-windows-installer runs early, beside the gates: it builds the one
+# installer of this release and checks the version it carries, and
+# publish-testpypi (so everything after it) needs it. skip_gates skips the
+# install tests, not this check: the installer of such a run is a new
+# build that no job installed.
 #
 # Prerequisites (one-time, per index):
 #
@@ -258,11 +269,15 @@ jobs:
     # Last of the model-running gates: its before/after agent e2e shares
     # the provider keys with the CI, chat bot and installer gates, so it
     # waits for them rather than running beside them.
-    needs: [bundle-pins, windows-installer-test]
+    needs: [plan, bundle-pins, windows-installer-test, build-windows-installer]
     uses: ./.github/workflows/windows-upgrade.yml
     with:
       claude_version: ${{ needs.bundle-pins.outputs.claude }}
       playwright_version: ${{ needs.bundle-pins.outputs.playwright }}
+      # Upgrade onto the file this release publishes, not a rebuild.
+      installer_artifact: VibeSeller-Setup
+      test_inputs_artifact: installer-upgrade-inputs
+      new_version: ${{ needs.plan.outputs.version }}
     # The provider keys for the agent e2e before/after the upgrade.
     secrets: inherit
 
@@ -487,7 +502,8 @@ jobs:
     name: Publish to TestPyPI (dev-versioned)
     # Nothing is published until every gate above has passed; a dry run
     # stops here (every job after this one needs it).
-    needs: [plan, build, windows-upgrade-test, sync-upgrade-test,
+    needs: [plan, build, build-windows-installer,
+           windows-upgrade-test, sync-upgrade-test,
            cli-upgrade-test, pip-upgrade-gate-test, ci-test,
            windows-installer-test, chatbot-e2e-test]
     # A gate skipped by skip_gates does not stop the publish; a failed
@@ -496,6 +512,7 @@ jobs:
       !cancelled()
       && needs.plan.outputs.publish == 'true'
       && needs.build.result == 'success'
+      && needs.build-windows-installer.result == 'success'
       && !contains(needs.*.result, 'failure')
       && !contains(needs.*.result, 'cancelled')
       && (inputs.skip_gates || !contains(needs.*.result, 'skipped'))
@@ -506,6 +523,16 @@ jobs:
     permissions:
       id-token: write
     steps:
+      # Still before anything is published.
+      - name: The upgrade gate installed the installer of this release
+        if: ${{ !inputs.skip_gates }}
+        env:
+          BUILT: ${{ needs.build-windows-installer.outputs.sha256 }}
+          TESTED: ${{ needs.windows-upgrade-test.outputs.installer_sha256 }}
+        run: |
+          echo "built=$BUILT tested=$TESTED"
+          test -n "$TESTED" && test "$TESTED" = "$BUILT"
+
       - name: Download testpypi wheel
         uses: actions/download-artifact@v4
         with:
@@ -899,6 +926,8 @@ jobs:
     needs: [plan, bundle-pins]
     runs-on: windows-latest
     timeout-minutes: 45
+    outputs:
+      sha256: ${{ steps.installer.outputs.sha256 }}
     env:
       # build.ps1 stamps these (scripts/resolve_bundle_pins.py), so the
       # installer bundles the pair the PyPI wheel requires.
@@ -925,6 +954,26 @@ jobs:
           SETUPTOOLS_SCM_PRETEND_VERSION: ${{ needs.plan.outputs.version }}
         run: |
           .\installer\windows\build.ps1 -AppVersion $env:SETUPTOOLS_SCM_PRETEND_VERSION
+      # Before anything is published, and also with skip_gates. An app
+      # that reports another version than the release is offered no later
+      # one. ProductVersion is what Windows shows; the bundled wheel is
+      # what the installed app's /api/version reads.
+      - name: Verify the installer carries the planned version
+        id: installer
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          $exe = 'installer\windows\out\VibeSeller-Setup.exe'
+          python scripts/check_installer_version.py $exe $env:VERSION
+          if ($LASTEXITCODE -ne 0) { throw "installer version check failed" }
+          $wheel = "installer\windows\staging\wheels\vibe_seller-$env:VERSION-py3-none-any.whl"
+          if (-not (Test-Path $wheel)) { throw "the installer does not bundle $wheel" }
+          $sha = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLower()
+          "sha256=$sha" >> $env:GITHUB_OUTPUT
+          # What the upgrade gate needs besides the exe.
+          (Get-ChildItem installer\windows\staging\ms-playwright -Directory).Name |
+            Set-Content installer\windows\staging\browser-dirs.txt
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
@@ -944,10 +993,18 @@ jobs:
           name: bundle-json
           path: installer/windows/staging/bundle.json
           if-no-files-found: error
+      - name: Upload what the upgrade gate tests the installer with
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-upgrade-inputs
+          path: |
+            installer/windows/staging/wheels/*.whl
+            installer/windows/staging/browser-dirs.txt
+          if-no-files-found: error
 
   github-release:
     name: Create GitHub Release
-    needs: [plan, verify-pypi, build-windows-installer]
+    needs: [plan, verify-pypi, build-windows-installer, windows-upgrade-test]
     # Each job it needs succeeded, named one by one: in a job's `if`,
     # needs.*.result also sees the gates skip_gates skipped upstream.
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.verify-pypi.result == 'success' && needs.build-windows-installer.result == 'success' }}
@@ -977,14 +1034,14 @@ jobs:
           name: bundle-json
           path: dist-bundle/
 
-      # Before anything publishes it (mirror or release page): an app
-      # that installs another version is offered no later release.
-      - name: Verify the installer carries the planned version
+      # Byte for byte the file the upgrade gate installed (its version was
+      # checked before PyPI). With skip_gates nothing installed it, so it
+      # is held to what build-windows-installer recorded.
+      - name: Verify the installer is the tested file
         env:
-          VERSION: ${{ needs.plan.outputs.version }}
-        run: >-
-          python3 scripts/check_installer_version.py
-          dist-win/VibeSeller-Setup.exe "$VERSION"
+          EXPECTED: ${{ inputs.skip_gates && needs.build-windows-installer.outputs.sha256 || needs.windows-upgrade-test.outputs.installer_sha256 }}
+        run: |
+          echo "$EXPECTED  dist-win/VibeSeller-Setup.exe" | sha256sum --check --strict
 
       - name: Copy the Windows assets to dl.vibe-sellers.com (R2)
         # Before the release exists, so the mirror already has the
