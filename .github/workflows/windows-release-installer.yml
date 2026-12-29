@@ -1,0 +1,112 @@
+name: Windows Release Installer
+
+# Builds the installer a release ships and checks the version it carries.
+# Called by release.yml once per run: the upgrade gate installs this
+# artifact and the release page gets the same file.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The planned release version (X.Y.Z).
+        required: true
+        type: string
+      claude_version:
+        description: The Claude Code CLI version the release bundles.
+        required: false
+        default: ''
+        type: string
+      playwright_version:
+        description: The Playwright version the release bundles.
+        required: false
+        default: ''
+        type: string
+    outputs:
+      sha256:
+        description: The sha256 of the built VibeSeller-Setup.exe.
+        value: ${{ jobs.build.outputs.sha256 }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and version-check
+    runs-on: windows-latest
+    timeout-minutes: 45
+    outputs:
+      sha256: ${{ steps.installer.outputs.sha256 }}
+    env:
+      # build.ps1 stamps these (scripts/resolve_bundle_pins.py), so the
+      # installer bundles the pair the PyPI wheel requires.
+      BUNDLE_CLAUDE_VERSION: ${{ inputs.claude_version }}
+      BUNDLE_PLAYWRIGHT_VERSION: ${{ inputs.playwright_version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # setuptools-scm needs tag history for the version
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Build installer (the planned version)
+        shell: pwsh
+        env:
+          # A button run has no tag yet, and the stamp leaves the tree
+          # dirty: setuptools-scm would give the bundled wheel a
+          # `+d<date>` local version.
+          SETUPTOOLS_SCM_PRETEND_VERSION: ${{ inputs.version }}
+        run: |
+          .\installer\windows\build.ps1 -AppVersion $env:SETUPTOOLS_SCM_PRETEND_VERSION
+      # Before anything is published, and also with skip_gates. An app
+      # that reports another version than the release is offered no later
+      # one. ProductVersion is what Windows shows; the bundled wheel is
+      # what the installed app's /api/version reads.
+      - name: Verify the installer carries the planned version
+        id: installer
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          $exe = 'installer\windows\out\VibeSeller-Setup.exe'
+          python scripts/check_installer_version.py $exe $env:VERSION
+          if ($LASTEXITCODE -ne 0) { throw "installer version check failed" }
+          $wheel = "installer\windows\staging\wheels\vibe_seller-$env:VERSION-py3-none-any.whl"
+          if (-not (Test-Path $wheel)) { throw "the installer does not bundle $wheel" }
+          $sha = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLower()
+          Write-Host "built installer sha256 $sha (version $env:VERSION)"
+          "sha256=$sha" >> $env:GITHUB_OUTPUT
+          # What the upgrade gate needs besides the exe.
+          (Get-ChildItem installer\windows\staging\ms-playwright -Directory).Name |
+            Set-Content installer\windows\staging\browser-dirs.txt
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VibeSeller-Setup
+          path: installer/windows/out/VibeSeller-Setup.exe
+          if-no-files-found: error
+      # The document the installer embedded as {app}\bundle.json, from
+      # the same build. It goes on the release page as the asset
+      # `bundle.json` (below), and an installed app compares its own copy
+      # with that one to decide whether the new release is a few-MB pip
+      # update or this ~700 MB installer (app/bundle.py). Publishing the
+      # staged file — not a freshly generated one — is what makes the two
+      # sides of the comparison the same bytes.
+      - name: Upload the bundle manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle-json
+          path: installer/windows/staging/bundle.json
+          if-no-files-found: error
+      - name: Upload what the upgrade gate tests the installer with
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-upgrade-inputs
+          path: |
+            installer/windows/staging/wheels/*.whl
+            installer/windows/staging/browser-dirs.txt
+          if-no-files-found: error
