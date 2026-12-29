@@ -26,7 +26,7 @@ that task's ``VIBE_TASK_ID`` is reaped, however it was detached:
   are never in the job — they are the server's/adapter's children,
   not the agent's — and survive task ends by design.
 
-Detached browser-use daemons are caught twice: by the environment
+Detached browser-harness daemons are caught twice: by the environment
 scan, and by their pid files (``BH_RUNTIME_DIR/bu-<name>.pid``, the
 name carrying the task's 8-char prefix — the same identity
 :mod:`app.browser.daemon_reaper` uses).
@@ -119,7 +119,7 @@ def _scan_env_pids_mac(task_id: str) -> list[int]:
 
 
 def _daemon_pidfiles(task_id: str):
-    """This task's browser-use daemon (pid, pidfile, sock) triples."""
+    """This task's browser-harness daemon (pid, pidfile, sock) triples."""
     prefix = task_id[:8]
     found = []
     for bu_name, pid, pf, sock in iter_pidfiles():

@@ -7,13 +7,13 @@
 
 ## What & Why
 
-Team collaboration platform for e-commerce store automation. Users create browser-automation tasks organized by store, executed via browser-use CLI (Chrome/Ziniao) with real-time SSE streaming.
+Team collaboration platform for e-commerce store automation. Users create browser-automation tasks organized by store, executed through the per-store `browser-use` wrapper over the browser-harness engine (Chrome/Ziniao) with real-time SSE streaming.
 
 ## Tech Stack
 
 - **Backend**: Python 3.11+ / FastAPI / SQLAlchemy 2.0 async / SQLite (`~/.vibe-seller/data/vibe_seller.db`) / SSE
 - **Frontend**: React 19 / TypeScript / Vite / Tailwind CSS 4 / react-i18next
-- **Browser**: browser-use CLI with pluggable backends (Chromium engine)
+- **Browser**: browser-harness (CDP daemon) behind the per-store `browser-use` wrapper, with pluggable backends (Chromium engine)
 
 ## Key Conventions
 
@@ -248,7 +248,7 @@ is a harness bug to fix, not an ordering to rely on.
 
 1. Create `app/browser/mybackend.py` implementing `BrowserBackend` from `base.py`
 2. Register in `BrowserManager._get_backend()` in `manager.py`
-3. `BrowserManager` generates per-store wrapper scripts at `~/.vibe-seller/bin/{store-slug}/browser-use` that inject the correct session + CDP endpoint + downloads dir as **env vars** — `BU_NAME`, `BU_CDP_WS` and `VIBE_STORE_DOWNLOADS` (browser-use 0.13 dropped the `--session`/`--cdp-url` flags for a heredoc/env interface; `VIBE_TASK_ID` still keys multi-client CDP proxy isolation). Agent-facing docs NEVER spell the downloads path — the store context and `VIBE_STORE_DOWNLOADS` (also set in the agent launch env) carry the resolved dir, and the CDP mux rewrites any `setDownloadBehavior` that points elsewhere. Daemon state lives under `BH_RUNTIME_DIR` as `bu-<BU_NAME>.pid`, which the reaper keys off. See [docs/browser-use-0.13-migration.md](docs/browser-use-0.13-migration.md).
+3. `BrowserManager` generates per-store wrapper scripts at `~/.vibe-seller/bin/{store-slug}/browser-use` that inject the correct session + CDP endpoint + downloads dir as **env vars** — `BU_NAME`, `BU_CDP_WS` and `VIBE_STORE_DOWNLOADS` (the engine has no `--session`/`--cdp-url` flags: it takes a heredoc on stdin and env vars; `VIBE_TASK_ID` still keys multi-client CDP proxy isolation). Agent-facing docs NEVER spell the downloads path — the store context and `VIBE_STORE_DOWNLOADS` (also set in the agent launch env) carry the resolved dir, and the CDP mux rewrites any `setDownloadBehavior` that points elsewhere. Daemon state lives under `BH_RUNTIME_DIR` as `bu-<BU_NAME>.pid`, which the reaper keys off. See [docs/browser-use-0.13-migration.md](docs/browser-use-0.13-migration.md).
    - **The wrapper is the ONLY safe entrypoint** — bare `browser-use` must never reach the real binary (it would attach to the user's local Chrome). It's written *before* `backend.start()`, boot only wipes *older* wrappers (monotonic `WRAPPER_FORMAT_VERSION` — bump on any breaking wrapper change), and a guard `browser-use` (`bin/_guard`) errors if the wrapper is ever missing. See [docs/browser.md § Wrapper safety](docs/browser.md).
    - **Concurrent subagents need `browser-use --worker N`.** Agent-tool subagents run in the parent's *process* and inherit one `VIBE_TASK_ID`, from which the wrapper derives both the daemon name and the mux client id — so two agents driving the browser at the same time share one tab and interleave (browser_harness has no lock). The flag takes a validated slot NUMBER, and the wrapper derives a separate daemon + mux client on the same logged-in browser; the parent assigns the numbers. The agent never sets `VIBE_TASK_ID` or invents a session name — the wrapper owns the browser environment. See `app/browser/worker_slots.py` and [docs/browser.md § Parallel workers](docs/browser.md#parallel-workers--browser-use---worker-n).
 
@@ -271,7 +271,7 @@ Current skills live in **`app/skills_v2/`** (see "Skill hosting across release l
 3. Update `app/skills_v2/MANIFEST.txt` with relative paths to all files
 4. Sync copies files to `~/.vibe-seller/.claude/skills/my-skill/`
 
-> **Built-in browser-use skill**: `app/skills_v2/browser-harness/SKILL.md` documents the browser-use 0.13 heredoc/helper reference (helpers, env-injection contract, workflows). Agents load it automatically for browser automation tasks.
+> **Built-in browser-harness skill**: `app/skills_v2/browser-harness/SKILL.md` documents the heredoc/helper reference of the `browser-use` wrapper (helpers, env-injection contract, workflows). Agents load it automatically for browser automation tasks.
 
 ### Skill hosting across release lines
 
@@ -349,7 +349,7 @@ pytest tiers never reach a real downstream service: tests/conftest.py pins or sw
 |------|--------|------|-------|
 | **Unit** | `@pytest.mark.unit` | <10s | Pure logic: models, utils, browser manager, git ops, profile CRUD |
 | **Workflow** | `@pytest.mark.workflow` | <60s | Real user journeys: API → DB → state transitions → response shapes |
-| **E2E** | `@pytest.mark.e2e` | Slow | Full browser + UI via browser-use / Playwright |
+| **E2E** | `@pytest.mark.e2e` | Slow | Full browser + UI via the browser-harness wrapper / Playwright |
 
 An e2e test that needs a real model/agent also carries `pytest.mark.real_model` and runs only in the approval-gated `e2e-test` job; every other e2e file is listed in an `e2e-mock-cli-shards` list in `ci.yml` and runs free on every PR (`tests/unit/test_e2e_tiers.py` enforces it; see [docs/testing.md](docs/testing.md#3-tier-architecture)).
 

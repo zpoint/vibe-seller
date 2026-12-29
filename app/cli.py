@@ -263,7 +263,7 @@ def _daemon_detach_kwargs() -> dict:
     closing the terminal) kills every process silently — no traceback,
     no WER entry. ``CREATE_NO_WINDOW`` gives it a hidden console of its
     own (not DETACHED_PROCESS: the daemon's console-app children —
-    agents, browser-use daemons, PowerShell helpers — inherit that
+    agents, browser-harness daemons, PowerShell helpers — inherit that
     console instead of each popping a visible window), and
     ``CREATE_NEW_PROCESS_GROUP`` makes it a group root no event aimed
     at the launcher's console or group can reach.

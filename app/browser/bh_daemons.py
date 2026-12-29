@@ -172,7 +172,7 @@ async def kill_bh_daemons(name_matches: Callable[[str], bool]) -> int:
 
 
 async def kill_aux_daemons() -> int:
-    """Terminate every browser-use daemon whose session ends in
+    """Terminate every browser-harness daemon whose session ends in
     ``-aux``. Returns the count killed.
 
     0.13 daemons are found by their pid file (``BU_NAME`` ends in

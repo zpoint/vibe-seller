@@ -240,7 +240,7 @@ def _listening_pid_by_process(port: int) -> int | None:
 # never uses, so matching it can't hit an unrelated Claude session. Plus
 # the browser daemon it spawns.
 _AGENT_CMDLINE_PATTERN = 'output-format stream-json --input-format stream-json'
-# The browser daemon the agent spawns: browser-use 0.13
+# The browser daemon the agent spawns: browser-harness
 # (``browser_harness.daemon``) plus the legacy 0.12 daemon
 # (``skill_cli.daemon``), kept for one in-place-upgrade cycle.
 _BROWSER_DAEMON_PATTERNS = (
@@ -287,7 +287,7 @@ def _is_task_process(cmdline: str) -> bool:
     ):
         return True
     # Legacy 0.12 wrappers carried a subcommand verb (browser-use open …);
-    # 0.13 wrappers pipe code via stdin so there is no verb in argv. The
+    # Current wrappers pipe code via stdin so there is no verb in argv. The
     # persistent process worth reaping is the daemon (matched above); this
     # verb match only still catches a mid-upgrade 0.12 wrapper poll-loop.
     if _WRAPPER_PATH in cmdline and '/browser-use' in cmdline:

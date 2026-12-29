@@ -240,7 +240,7 @@ class BrowserManager:
 
         Called on server startup — in-memory state is empty so
         any DB session still marked 'running' is stale.
-        Also kills any orphaned browser-use daemons from the
+        Also kills any orphaned browser-harness daemons from the
         previous server run, wipes stale wrapper scripts, and warns
         on a browser-use version mismatch (in-place-upgrade safety —
         see docs/browser-use-0.13-migration.md §8.4).

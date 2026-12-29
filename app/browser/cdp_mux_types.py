@@ -59,7 +59,7 @@ def short_cid(client_id: str, width: int = 8) -> str:
 
 @dataclass
 class ClientState:
-    """Tracks a single downstream client (browser-use CLI)."""
+    """Tracks a single downstream client (a browser-harness daemon)."""
 
     client_id: str
     ws: ServerConnection

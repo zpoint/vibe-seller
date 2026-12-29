@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 
 
 # The browser environment belongs to the wrapper, not to the agent. The
-# wrapper derives BOTH the browser-use daemon name and the CDP mux client
+# wrapper derives BOTH the browser-harness daemon name and the CDP mux client
 # id from VIBE_TASK_ID, which the runtime exports before the agent starts
 # — an agent that rotates it lands every call in a different empty
 # session. What an agent legitimately needs is a way to say "I am a

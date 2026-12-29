@@ -223,7 +223,7 @@ class AgentSession(
         self._emit_lock: asyncio.Lock = asyncio.Lock()
 
     async def _cleanup_browser_daemons(self):
-        """Kill browser-use daemons spawned for this task.
+        """Kill browser-harness daemons spawned for this task.
 
         0.13 daemons are found by pid file — ``BU_NAME`` ends in the
         task's 8-char id (``bu-{slug}-{id8}.pid`` / ``bu-web-{id8}.pid``).
@@ -735,7 +735,7 @@ class AgentSession(
                 except asyncio.CancelledError:
                     pass
 
-        # Kill orphaned browser-use daemons for this task
+        # Kill orphaned browser-harness daemons for this task
         await self._cleanup_browser_daemons()
 
     async def submit_answer(self, request_id: str, answers: dict) -> bool:

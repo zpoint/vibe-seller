@@ -1,13 +1,13 @@
-"""Store-less orchestrator "web" browser-use wrapper generation (0.13).
+"""Store-less orchestrator "web" ``browser-use`` wrapper generation.
 
 Generates ``$VIBE_HOME/bin/_web/browser-use`` — the wrapper for no-store
 (orchestrator) tasks. Split out of ``wrapper.py`` (per-store wrapper) so
 each stays a focused, readable module; keep the shared env-injection +
 wedge-recovery logic in sync between the two.
 
-Like the per-store wrapper, this targets browser-use 0.13: connection
+Like the per-store wrapper, this drives browser-harness: connection
 identity is injected via ``BU_NAME``/``BU_CDP_WS`` env vars (not flags),
-and the agent drives the browser by piping Python via a heredoc/`-c`.
+and the agent drives the browser by piping Python on stdin (a heredoc).
 """
 
 import logging

@@ -1,4 +1,4 @@
-"""Periodic reaper for orphaned browser-use daemon processes.
+"""Periodic reaper for orphaned browser-harness daemon processes.
 
 Runs on the central sync scheduler's ``daemon_reaper`` job (every 5
 minutes, and once at boot), comparing running daemons against active
@@ -98,7 +98,7 @@ _ACTIVE_STATUSES = {
 
 @dataclass
 class DaemonInfo:
-    """Identification info for a browser-use daemon process."""
+    """Identification info for a browser-harness daemon process."""
 
     # Full UUID from a legacy --cdp-url (0.12), or None
     full_task_id: str | None = None

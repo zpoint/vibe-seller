@@ -1,16 +1,16 @@
-"""Per-store browser-use wrapper script generation (browser-use 0.13).
+"""Per-store ``browser-use`` wrapper script generation.
 
 Creates ``$VIBE_HOME/bin/{slug}/browser-use`` — a bash wrapper that
 assigns a per-task session, blocks agent overrides, injects the CDP mux
 proxy endpoint + daemon runtime dir as ENVIRONMENT VARIABLES, auto-starts
 the proxy if down, and bounds each call with a wedge-recovery timeout.
 
-browser-use 0.13 removed the subcommand CLI (``open``/``state``/``click``).
-The agent now pipes Python helper code via a heredoc/`-c`, and connection
-identity moved from flags to env vars:
+The engine behind it (browser-harness) has no subcommands: the agent
+pipes Python helper code on stdin (a heredoc), and connection identity
+is carried by env vars:
 
-  * ``BU_NAME``   — the session/daemon name (was ``--session``)
-  * ``BU_CDP_WS`` — the CDP websocket to attach to (was ``--cdp-url``)
+  * ``BU_NAME``   — the session/daemon name
+  * ``BU_CDP_WS`` — the CDP websocket to attach to
   * ``VIBE_STORE_DOWNLOADS`` — the store's download dir, resolved for
     this server's ``VIBE_HOME`` (skills reference it instead of a
     hardcoded default-home path)
@@ -192,7 +192,7 @@ def write_browser_use_wrapper(
     *,
     slug: str,
 ):
-    """Generate a per-store bash wrapper around browser-use 0.13.
+    """Generate a per-store bash wrapper around browser-harness.
 
     Creates ``~/.vibe-seller/bin/{slug}/browser-use`` that:
     - Assigns a per-task session: ``BU_NAME={slug}-{VIBE_TASK_ID[:8]}``

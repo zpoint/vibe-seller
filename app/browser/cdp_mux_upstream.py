@@ -389,10 +389,8 @@ class _UpstreamMixin:
     async def _startup_download_behavior(self) -> None:
         """Configure Chrome's download path proactively on upstream connect.
 
-        Without this, we rely on browser-use's DownloadsWatchdog to call
-        ``Browser.setDownloadBehavior`` — but that only fires on the
-        first ``Target.attachedToTarget`` event after the daemon starts.
-        Clicks that trigger downloads *before* that event land in
+        Without this, nothing sets ``Browser.setDownloadBehavior`` until
+        a client does, so a click that triggers a download first lands in
         Chrome's last-configured / default directory (for Ziniao that's
         ``~/Library/Application Support/ziniaobrowserdatas/ziniao
         browser/{slug}/``) instead of the per-store
@@ -401,7 +399,7 @@ class _UpstreamMixin:
         Reproduction: before this fix, about half of the downloads from
         a fresh daemon landed in Ziniao's native dir and the other half
         in the proxy-rewritten dir, with the transition happening the
-        first time the watchdog fired — observed 2026-04-24 on a
+        first time a client set the behaviour — observed 2026-04-24 on a
         demo-northshore store while downloading FBA tax invoice PDFs.
 
         Sending this from the proxy on every upstream connect (startup
@@ -459,7 +457,7 @@ class _UpstreamMixin:
         *process* stays alive.  When that happens ``/json/version``
         keeps returning 200 (it is a browser-level endpoint), so the
         per-store browser looks healthy, but a freshly-spawned
-        browser-use daemon's ``BrowserStartEvent`` times out attaching
+        browser-harness daemon's ``BrowserStartEvent`` times out attaching
         to the wedged tab and every ``open`` retry fails identically.
         This is exactly the failure mode that stranded one store’s
         run (CDP "connection timeout" was a symptom, not the cause).
