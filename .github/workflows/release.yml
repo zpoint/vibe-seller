@@ -70,8 +70,9 @@ name: Release
 #                         `build`, all four upgrade gates
 #                         (`windows-upgrade-test`, `sync-upgrade-test`,
 #                         `cli-upgrade-test`, `pip-upgrade-gate-test`),
-#                         `ci-test`, `chatbot-e2e-test` and
-#                         `windows-installer-test`.
+#                         `ci-test`, `chatbot-e2e-test`,
+#                         `windows-installer-test` and
+#                         `installer-verified`.
 #   4. verify-testpypi    Fresh runner: install via `install.sh --test-pypi
 #                         --version <dev>`, start server, run
 #                         `tests/releases/verify_install.sh <dev>` — asserts
@@ -941,7 +942,9 @@ jobs:
   github-release:
     name: Create GitHub Release
     needs: [plan, verify-pypi, build-windows-installer, windows-upgrade-test]
-    # Each job it needs succeeded, named one by one: in a job's `if`,
+    # windows-upgrade-test is needed for the sha256 it recorded;
+    # skip_gates skips it, and verify-pypi already implies it otherwise.
+    # Each other job it needs succeeded, named one by one: in a job's `if`,
     # needs.*.result also sees the gates skip_gates skipped upstream.
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.verify-pypi.result == 'success' && needs.build-windows-installer.result == 'success' }}
     runs-on: ubuntu-latest
