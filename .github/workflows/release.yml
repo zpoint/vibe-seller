@@ -93,11 +93,13 @@ name: Release
 #                         Attaches the installer whose sha256 the upgrade
 #                         gate recorded.
 #
-# build-windows-installer runs early, beside the gates: it builds the one
-# installer of this release and checks the version it carries, and
-# publish-testpypi (so everything after it) needs it. skip_gates skips the
-# install tests, not this check: the installer of such a run is a new
-# build that no job installed.
+# build-windows-installer (windows-release-installer.yml) runs early: it
+# builds the one installer of this release and checks the version it
+# carries. installer-verified (verify-installer.yml) then holds that file
+# to the sha256 the upgrade gate recorded, and publish-testpypi (so
+# everything after it) needs it. skip_gates skips the install tests, not
+# these checks: the installer of such a run is a new build that no job
+# installed.
 #
 # Prerequisites (one-time, per index):
 #
@@ -502,8 +504,7 @@ jobs:
     name: Publish to TestPyPI (dev-versioned)
     # Nothing is published until every gate above has passed; a dry run
     # stops here (every job after this one needs it).
-    needs: [plan, build, build-windows-installer,
-           windows-upgrade-test, sync-upgrade-test,
+    needs: [plan, build, installer-verified, windows-upgrade-test, sync-upgrade-test,
            cli-upgrade-test, pip-upgrade-gate-test, ci-test,
            windows-installer-test, chatbot-e2e-test]
     # A gate skipped by skip_gates does not stop the publish; a failed
@@ -512,7 +513,7 @@ jobs:
       !cancelled()
       && needs.plan.outputs.publish == 'true'
       && needs.build.result == 'success'
-      && needs.build-windows-installer.result == 'success'
+      && needs.installer-verified.result == 'success'
       && !contains(needs.*.result, 'failure')
       && !contains(needs.*.result, 'cancelled')
       && (inputs.skip_gates || !contains(needs.*.result, 'skipped'))
@@ -523,16 +524,6 @@ jobs:
     permissions:
       id-token: write
     steps:
-      # Still before anything is published.
-      - name: The upgrade gate installed the installer of this release
-        if: ${{ !inputs.skip_gates }}
-        env:
-          BUILT: ${{ needs.build-windows-installer.outputs.sha256 }}
-          TESTED: ${{ needs.windows-upgrade-test.outputs.installer_sha256 }}
-        run: |
-          echo "built=$BUILT tested=$TESTED"
-          test -n "$TESTED" && test "$TESTED" = "$BUILT"
-
       - name: Download testpypi wheel
         uses: actions/download-artifact@v4
         with:
@@ -924,83 +915,28 @@ jobs:
   build-windows-installer:
     name: Build Windows installer (for the release)
     needs: [plan, bundle-pins]
-    runs-on: windows-latest
-    timeout-minutes: 45
-    outputs:
-      sha256: ${{ steps.installer.outputs.sha256 }}
-    env:
-      # build.ps1 stamps these (scripts/resolve_bundle_pins.py), so the
-      # installer bundles the pair the PyPI wheel requires.
-      BUNDLE_CLAUDE_VERSION: ${{ needs.bundle-pins.outputs.claude }}
-      BUNDLE_PLAYWRIGHT_VERSION: ${{ needs.bundle-pins.outputs.playwright }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0  # setuptools-scm needs tag history for the version
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Install Inno Setup
-        run: choco install innosetup --no-progress -y
-      - name: Build installer (the planned version)
-        shell: pwsh
-        env:
-          # A button run has no tag yet, and the stamp leaves the tree
-          # dirty: setuptools-scm would give the bundled wheel a
-          # `+d<date>` local version.
-          SETUPTOOLS_SCM_PRETEND_VERSION: ${{ needs.plan.outputs.version }}
-        run: |
-          .\installer\windows\build.ps1 -AppVersion $env:SETUPTOOLS_SCM_PRETEND_VERSION
-      # Before anything is published, and also with skip_gates. An app
-      # that reports another version than the release is offered no later
-      # one. ProductVersion is what Windows shows; the bundled wheel is
-      # what the installed app's /api/version reads.
-      - name: Verify the installer carries the planned version
-        id: installer
-        shell: pwsh
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
-        run: |
-          $exe = 'installer\windows\out\VibeSeller-Setup.exe'
-          python scripts/check_installer_version.py $exe $env:VERSION
-          if ($LASTEXITCODE -ne 0) { throw "installer version check failed" }
-          $wheel = "installer\windows\staging\wheels\vibe_seller-$env:VERSION-py3-none-any.whl"
-          if (-not (Test-Path $wheel)) { throw "the installer does not bundle $wheel" }
-          $sha = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLower()
-          "sha256=$sha" >> $env:GITHUB_OUTPUT
-          # What the upgrade gate needs besides the exe.
-          (Get-ChildItem installer\windows\staging\ms-playwright -Directory).Name |
-            Set-Content installer\windows\staging\browser-dirs.txt
-      - name: Upload installer artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: VibeSeller-Setup
-          path: installer/windows/out/VibeSeller-Setup.exe
-          if-no-files-found: error
-      # The document the installer embedded as {app}\bundle.json, from
-      # the same build. It goes on the release page as the asset
-      # `bundle.json` (below), and an installed app compares its own copy
-      # with that one to decide whether the new release is a few-MB pip
-      # update or this ~700 MB installer (app/bundle.py). Publishing the
-      # staged file — not a freshly generated one — is what makes the two
-      # sides of the comparison the same bytes.
-      - name: Upload the bundle manifest
-        uses: actions/upload-artifact@v4
-        with:
-          name: bundle-json
-          path: installer/windows/staging/bundle.json
-          if-no-files-found: error
-      - name: Upload what the upgrade gate tests the installer with
-        uses: actions/upload-artifact@v4
-        with:
-          name: installer-upgrade-inputs
-          path: |
-            installer/windows/staging/wheels/*.whl
-            installer/windows/staging/browser-dirs.txt
-          if-no-files-found: error
+    uses: ./.github/workflows/windows-release-installer.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      claude_version: ${{ needs.bundle-pins.outputs.claude }}
+      playwright_version: ${{ needs.bundle-pins.outputs.playwright }}
+
+  # Before anything is published: the built installer carries the planned
+  # version and is the file the upgrade gate installed (with skip_gates
+  # nothing installed it, so only the version is proven).
+  installer-verified:
+    name: Verify the release installer
+    needs: [plan, build-windows-installer, windows-upgrade-test]
+    if: >-
+      !cancelled()
+      && needs.plan.result == 'success'
+      && needs.build-windows-installer.result == 'success'
+      && (inputs.skip_gates || needs.windows-upgrade-test.result == 'success')
+    uses: ./.github/workflows/verify-installer.yml
+    with:
+      installer_artifact: VibeSeller-Setup
+      version: ${{ needs.plan.outputs.version }}
+      expected_sha256: ${{ inputs.skip_gates && needs.build-windows-installer.outputs.sha256 || needs.windows-upgrade-test.outputs.installer_sha256 }}
 
   github-release:
     name: Create GitHub Release
@@ -1040,8 +976,9 @@ jobs:
       - name: Verify the installer is the tested file
         env:
           EXPECTED: ${{ inputs.skip_gates && needs.build-windows-installer.outputs.sha256 || needs.windows-upgrade-test.outputs.installer_sha256 }}
-        run: |
-          echo "$EXPECTED  dist-win/VibeSeller-Setup.exe" | sha256sum --check --strict
+        run: >-
+          bash scripts/verify_tested_installer.sh
+          dist-win/VibeSeller-Setup.exe "$EXPECTED"
 
       - name: Copy the Windows assets to dl.vibe-sellers.com (R2)
         # Before the release exists, so the mirror already has the

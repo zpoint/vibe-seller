@@ -59,9 +59,11 @@ def test_one_run_never_uploads_a_name_twice(root):
 
 @pytest.mark.parametrize('name', sorted(set(_files_of_run('release.yml'))))
 def test_a_workflow_downloads_only_what_it_uploads(name):
+    # Its own jobs and those of the workflows it calls.
     uploaded = {
         re.sub(r'\$\{\{.*?\}\}', '*', n)
-        for n in _artifact_names(name, 'upload')
+        for called in _files_of_run(name)
+        for n in _artifact_names(called, 'upload')
     }
     downloads = set(_artifact_names(name, 'download'))
     handed = {n for n in downloads if _INPUT.fullmatch(n)}
@@ -80,12 +82,17 @@ def test_a_name_handed_to_a_callee_is_uploaded_by_the_caller(caller):
             continue
         needs = call.get('needs') or []
         needs = [needs] if isinstance(needs, str) else needs
-        ready = {
-            (step.get('with') or {}).get('name')
-            for job in needs
-            for step in doc['jobs'][job].get('steps') or []
-            if step.get('uses', '').startswith('actions/upload-artifact@')
-        }
+        ready = set()
+        for job in needs:
+            need = doc['jobs'][job]
+            if need.get('uses', '').startswith(_LOCAL):
+                callee = need['uses'].removeprefix(_LOCAL)
+                ready |= set(_artifact_names(callee, 'upload'))
+            ready |= {
+                (step.get('with') or {}).get('name')
+                for step in need.get('steps') or []
+                if step.get('uses', '').startswith('actions/upload-artifact@')
+            }
         for wanted in _artifact_names(uses.removeprefix(_LOCAL), 'download'):
             handed = _INPUT.fullmatch(wanted)
             passed = handed and (call.get('with') or {}).get(handed[1])

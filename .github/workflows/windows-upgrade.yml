@@ -214,9 +214,14 @@ jobs:
         run: |
           $venv = "$env:RUNNER_TEMP\e2e-client"
           python -m venv $venv
+          # The NEW build's own wheel, whatever version it carries: the
+          # version is asserted on the upgraded server, below.
+          $wheels = "$env:GITHUB_WORKSPACE\installer\windows\stagingB\wheels"
+          $own = @(Get-ChildItem $wheels -Filter 'vibe_seller-*.whl')
+          if ($own.Count -ne 1) { throw "expected one vibe_seller wheel in $wheels, found $($own.Count)" }
           & "$venv\Scripts\python.exe" -m pip install -q `
-            --find-links "$env:GITHUB_WORKSPACE\installer\windows\stagingB\wheels" `
-            "vibe-seller==$env:NEW_VER" pytest pytest-asyncio httpx pytest-playwright
+            --find-links $wheels `
+            $own[0].FullName pytest pytest-asyncio httpx pytest-playwright
           if ($LASTEXITCODE -ne 0) { throw "e2e client install failed" }
           echo "E2E_PY=$venv\Scripts\python.exe" >> $env:GITHUB_ENV
           # Browser dirs present before anything is installed: the
