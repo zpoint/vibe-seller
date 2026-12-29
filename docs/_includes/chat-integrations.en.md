@@ -2,7 +2,7 @@
 
 Vibe Seller has three settings that involve chat apps, and they do different jobs. Pick by what you want to do; **first ask who uses it**:
 
-- **[Remote Control](chat-channels.md): you use it.** You message Vibe Seller's bot in WeCom, Feishu, DingTalk or Slack like you would message a colleague: it creates tasks, checks progress and sends results, and it answers you and asks you questions. The one chatting is **you**.
+- **[Remote Control](chat-channels.md): you use it.** You message Vibe Seller's bot in WeCom, Feishu, DingTalk or Slack like you would message a colleague: it creates tasks, checks progress and sends results, and it answers you and asks you questions.
 - **[Chat bots](chat-bots.md): the AI in a task uses them.** When a task runs, the AI in it posts the conclusion or report to the group you picked.
 - **[Office suite (WeCom / Feishu / DingTalk)](workplace-cli.md): the AI in a task uses it.** Once connected, the AI in a task can write documents, build sheets, send messages, schedule events and create to-dos like a person would.
 
