@@ -2,14 +2,14 @@
 description: Slack 群机器人的创建步骤：新建 App、打开 Incoming Webhooks、授权频道并复制 Webhook URL，以及频道固定、不可撤回等注意事项。
 ---
 
-# Slack
+# 群机器人：Slack
 
 **群机器人只往外发消息**：配置后，任务里的 AI 可以用它把结果发到群里。要在聊天里给 Vibe Seller 下指令、
 收回复，用[远程控制](chat-channels.md)，入口在「设置 → 远程控制」。
 
 三种聊天集成（远程控制、群机器人、办公套件）怎么选，见[对比表](chat-channels.md#chat-integrations)。
 
-## 在 Slack 里创建机器人
+## 在 Slack 频道里创建群机器人
 
 1. 打开 [api.slack.com/apps](https://api.slack.com/apps)，点击 **Create New
    App**，选择一个 workspace。
@@ -32,7 +32,7 @@ description: Slack 群机器人的创建步骤：新建 App、打开 Incoming We
 - 不支持发文件；除 Webhook URL 外没有别的安全设置（没有密钥、关键词或
   IP 白名单）。
 
-## 在 Vibe Seller 里添加
+## 在 Vibe Seller 里添加群机器人
 
 1. 打开 Vibe Seller，进入「设置 → 集成 → 群机器人」，点击「添加机器人」；
 2. 填写**名称**（例如「运营告警」），把刚才复制的 **Webhook URL** 整段粘贴进去，

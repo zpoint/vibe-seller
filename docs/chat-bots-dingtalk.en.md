@@ -2,7 +2,7 @@
 description: 'Steps to create a DingTalk group bot: the custom-robot entry, keyword / signing / IP security settings, copying the webhook URL, plus throttling and size limits.'
 ---
 
-# DingTalk (钉钉)
+# Chat bots: DingTalk (钉钉)
 
 **A chat bot only sends outward**: once set up, the AI in a task can use it to post results to the group.
 To give Vibe Seller instructions and get replies in the chat, use
@@ -11,7 +11,7 @@ To give Vibe Seller instructions and get replies in the chat, use
 How Remote Control, chat bots and the office-suite CLIs compare: see the
 [comparison](chat-channels.md#chat-integrations).
 
-## Create the bot in DingTalk
+## Create the chat bot in a DingTalk group
 
 1. Open DingTalk, enter the group and click the **group settings** gear
    at the top right → **Robots → Add robot**, choose the **custom
@@ -44,7 +44,7 @@ Good to know:
   what notifications and the chat list show.
 - No file sending; keep messages under ~20 KB.
 
-## Add it in Vibe Seller
+## Add the chat bot in Vibe Seller
 
 1. Open Vibe Seller, go to **Settings → Integrations → Chat bots**, and
    click **Add Bot**;

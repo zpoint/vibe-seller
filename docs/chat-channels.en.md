@@ -95,7 +95,9 @@ going?" at any time.
 
 Add the bot and @-mention it in every message. Only people who linked
 their account can set it to work; everyone in the group sees the replies
-and results, so ask about sensitive figures in private.
+and results, so ask about sensitive figures in private. Being in a group is
+for talking to it and @-mentioning it; to only post task results into a group,
+use a [chat bot](chat-bots.md) (WeCom: [Chat bots: WeCom](chat-bots-wecom.md)).
 
 ![@-mentioning the bot in a channel](images/chat_slack_demo_channel_en.png){ width="560" }
 
