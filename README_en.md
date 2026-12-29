@@ -28,7 +28,7 @@
 
 🔥 *News* 🔥
 
-- [Jan 2027] **Remote Control: run Vibe Seller from a chat app**: away from your computer, send tasks and follow progress in WeCom / Feishu / DingTalk / Slack, and get results and files back in the chat: [**details**](https://docs.vibe-sellers.com/en/chat-channels/)
+- [Dec 2026] **Remote Control: run Vibe Seller from a chat app**: away from your computer, send tasks and follow progress in WeCom / Feishu / DingTalk / Slack, and get results and files back in the chat: [**details**](https://docs.vibe-sellers.com/en/chat-channels/)
 - [Nov 2026] **Let the AI use WeCom / Feishu / DingTalk**: click Connect, scan or authorize, and the AI writes docs and sheets, sends messages and schedules events: [**details**](https://docs.vibe-sellers.com/en/workplace-cli/)
 - [Nov 2026] **MCP setup**: drive Vibe Seller from the AI tool you already use — Claude, Codex, WorkBuddy, DSH, Qoder: [**details**](https://docs.vibe-sellers.com/en/mcp/)
 - [Nov 2026] **Amazon ads over the Ads API**: the same ad-optimization task went from 147 minutes to 11, with less need to step in: [**details**](https://docs.vibe-sellers.com/en/ads-api/)
