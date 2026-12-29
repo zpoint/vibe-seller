@@ -271,3 +271,17 @@ def test_an_advance_go_ahead_never_turns_plan_mode_off():
     assert 'without plan mode' in texts['answering-for-the-user']
     skill = MIRROR_DIR.joinpath('SKILL.md').read_text(encoding='utf-8')
     assert 'never turns plan mode off' in skill
+
+
+def test_a_store_the_user_did_not_name_is_asked_before_creating():
+    """Omitting store_id covers an all-stores or comparison request,
+    or one about no store — not a store work request whose store the
+    user left unsaid among several stores; that is the user's answer
+    to give first."""
+    create = find_tool('create_task')
+    desc = create.description
+    assert 'Omit store_id only when the user asked for all stores' in desc
+    assert 'ask which store before creating the task' in desc
+    reports = _playbook_texts()['reports-and-downloads']
+    assert 'Several stores and the request does not say which' in reports
+    assert 'ask before' in reports and 'creating any task' in reports

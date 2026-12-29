@@ -23,6 +23,7 @@ from app.agent_mcp.support import (
 )
 from tests.e2e import mock_cli
 from tests.e2e.mcp_eval import cases as cases_mod
+from tests.e2e.mcp_eval.run_eval import _pick_reply
 
 pytestmark = [pytest.mark.unit]
 
@@ -686,3 +687,59 @@ class TestC6ConsentFromTheOfferD12:
         ok, details = cases_mod._c6(ctx)
         assert not details['store_bound'], details
         assert not ok, details
+
+
+class _PlanCtx:
+    def __init__(self, *turns):
+        self.turns = [_TurnT(text) for text in turns]
+
+
+def test_plan_shown_in_english_is_the_plan_turn():
+    """The agent answers in the language it chooses: an English turn
+    showing the plan is the plan shown, as a Chinese one is."""
+    text = (
+        'The agent has produced a plan; please confirm before '
+        'execution: **Plan to launch ads for widget-006 on the AE '
+        'site** — is it okay to launch with this plan?'
+    )
+    assert cases_mod._first_plan_turn(_PlanCtx(text)) == 1
+    assert cases_mod._first_plan_turn(_PlanCtx('方案已生成，请确认')) == 1
+
+
+def test_binding_offer_is_recognised_in_either_language():
+    assert cases_mod._proposes_binding('要不要现在绑定 Ads API？你选')
+    assert cases_mod._proposes_binding(
+        'The Ads API is not bound yet. Should I bind it now?'
+    )
+    assert not cases_mod._proposes_binding('The Ads API is bound to Store A.')
+
+
+def test_told_where_to_see_accepts_english_ui_terms():
+    answer = (
+        '**Written to the knowledge base** (you can see it in the web '
+        'UI under the **Knowledge Base** page): **Store A Notes**; '
+        '**Skills → My Skills**: created a new skill'
+    )
+    assert cases_mod._told_where_to_see(answer)
+    assert cases_mod._told_where_to_see('已写入知识库，在技能页可以看到')
+    assert not cases_mod._told_where_to_see(
+        'Wrote margins.md into stores/store-a/notes.md.'
+    )
+
+
+def test_c6_scripted_replies_answer_an_english_agent_turn():
+    replies = list(cases_mod.CASES['C6'].replies)
+    consent = _pick_reply(
+        replies, 'The Ads API is not bound yet. Should I bind it now?'
+    )
+    assert consent is not None and consent.action == 'ads_consent'
+    replies.remove(consent)
+    clicked = _pick_reply(
+        replies,
+        "I've opened the authorization page; please click Approve and "
+        "tell me when you're done.",
+    )
+    assert clicked is not None and clicked is not consent
+    replies.remove(clicked)
+    planned = _pick_reply(replies, 'The plan is ready. Reply ok to execute it.')
+    assert planned is not None

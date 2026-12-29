@@ -133,10 +133,13 @@ _CREATE_TASK_RUNS = (
 _WHICH_STORE = (
     'WHICH STORE: set store_id only when the user names the store or '
     'the conversation makes it unmistakable: a task with a store '
-    'works inside that real store. One store → that store_id; all '
-    'stores, or comparing them → one create_task without store_id '
-    '(it splits the work itself); a request about no store goes '
-    'without one. If it needs a store and you cannot tell which, ask.'
+    'works inside that real store. One store → that store_id. Omit '
+    'store_id only when the user asked for all stores or to compare '
+    'them (one create_task without store_id — it splits the work '
+    'itself), or when the request is about no store. A request that '
+    'needs a store the user did not name, with several stores '
+    'existing, is a question for the user: ask which store before '
+    'creating the task.'
 )
 
 _TASKS_TOGETHER = (
