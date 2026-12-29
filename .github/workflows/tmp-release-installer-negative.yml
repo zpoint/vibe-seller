@@ -1,0 +1,42 @@
+name: TEMP release installer check (negative, must fail)
+
+# TEMPORARY, removed before merge: the installer is built as 0.5.0 and
+# every job below is told something else, so each must fail.
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-installer:
+    uses: ./.github/workflows/windows-release-installer.yml
+    with:
+      version: '0.5.0'
+
+  upgrade-expects-another-version:
+    needs: build-windows-installer
+    uses: ./.github/workflows/windows-upgrade.yml
+    with:
+      installer_artifact: VibeSeller-Setup
+      test_inputs_artifact: installer-upgrade-inputs
+      new_version: '0.5.1'
+    secrets: inherit
+
+  verify-expects-another-version:
+    needs: build-windows-installer
+    uses: ./.github/workflows/verify-installer.yml
+    with:
+      installer_artifact: VibeSeller-Setup
+      version: '0.5.1'
+      expected_sha256: ${{ needs.build-windows-installer.outputs.sha256 }}
+
+  verify-expects-another-sha256:
+    needs: build-windows-installer
+    uses: ./.github/workflows/verify-installer.yml
+    with:
+      installer_artifact: VibeSeller-Setup
+      version: '0.5.0'
+      expected_sha256: '0000000000000000000000000000000000000000000000000000000000000000'
