@@ -78,6 +78,7 @@ from app.schemas.schedule import (
     ScheduleUpdate,
 )
 from app.schemas.task import TaskResponse
+from app.task_responses import task_responses
 from app.task_states import TaskStatus
 from app.utils.timezone import get_server_timezone
 
@@ -626,7 +627,7 @@ async def list_schedule_tasks(
         )
         .order_by(Task.created_at.desc())
     )
-    return result.scalars().all()
+    return await task_responses(list(result.scalars().all()), db)
 
 
 @router.get('/{schedule_id}/plan', response_model=SchedulePlanResponse)

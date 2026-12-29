@@ -83,6 +83,9 @@ class TaskResponse(BaseModel):
     id: str
     parent_task_id: str | None = None
     store_id: str | None
+    # The store's name, so a caller sees which store the task is on
+    # without resolving store_id (create_task's result echoes it).
+    store: str | None = None
     schedule_id: str | None = None
     title: str
     description: str | None

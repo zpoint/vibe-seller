@@ -59,6 +59,7 @@ from app.schedule_timing import (
     schedule_type_error,
 )
 from app.schemas.schedule import ScheduleDraftRef
+from app.store_refs import StoreRefError, as_http_error, resolve_store_ref
 from app.turn_files import resolve_task_file
 from app.workspace.manager import VIBE_SELLER_DIR
 
@@ -155,9 +156,15 @@ async def _resolve_target(
 ) -> tuple[str | None, str | None, bool]:
     """(store_id, store_name, per_store) the draft is for."""
     if task.store_id:
-        if data.scope != 'store' or (
-            data.store_id and data.store_id != task.store_id
-        ):
+        named_own = True
+        if data.store_id:
+            try:
+                named_own = (
+                    await resolve_store_ref(db, data.store_id)
+                ).id == task.store_id
+            except StoreRefError:
+                named_own = False
+        if data.scope != 'store' or not named_own:
             name = await _store_name(db, task.store_id)
             raise _bad({
                 'code': SCOPE_OUTSIDE_STORE,
@@ -174,7 +181,11 @@ async def _resolve_target(
     if data.scope == 'store':
         if not data.store_id:
             raise _bad('scope "store" needs store_id: the store it runs on.')
-        return data.store_id, await _store_name(db, data.store_id), False
+        try:
+            store = await resolve_store_ref(db, data.store_id)
+        except StoreRefError as exc:
+            raise as_http_error(exc) from exc
+        return store.id, store.name, False
     if data.store_id:
         raise _bad(f'scope "{data.scope}" takes no store_id.')
     return None, None, data.scope == 'each_store'

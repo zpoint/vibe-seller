@@ -49,6 +49,7 @@ from app.events.bus import event_bus
 from app.models.store import Store
 from app.models.task import Task
 from app.models.user import User
+from app.store_refs import StoreRefError, as_http_error, resolve_store_ref
 from app.telemetry_events import TelemetryEvent
 from app.workspace import corrections, managed_skills
 
@@ -561,35 +562,27 @@ async def _store_for_task(db, task_id: str | None, needle: str | None):
     if not task.store_id:
         return await _find_store(db, needle) if needle else None
     own = await db.get(Store, task.store_id)
-    if needle and needle not in (own.id, own.name):
-        raise HTTPException(
-            status_code=403,
-            detail=(
-                f'This task works on store {own.name!r}; it may not reach '
-                f'{needle!r}. Run a task on that store, or a task with no '
-                f'store, to look at it.'
-            ),
-        )
+    if needle:
+        try:
+            reaches_own = (await resolve_store_ref(db, needle)).id == own.id
+        except StoreRefError:
+            # An unmatched or ambiguous value is not the task's own store.
+            reaches_own = needle in (own.id, own.name, own.slug)
+        if not reaches_own:
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    f'This task works on store {own.name!r}; it may not '
+                    f'reach {needle!r}. Run a task on that store, or a '
+                    'task with no store, to look at it.'
+                ),
+            )
     return own
 
 
 async def _find_store(db, needle: str) -> Store:
-    """A store by id or by name, with an error that names the options."""
-    stores = (await db.execute(select(Store))).scalars().all()
-    for store in stores:
-        if store.id == needle:
-            return store
-    matches = [s for s in stores if s.name == needle]
-    if len(matches) == 1:
-        return matches[0]
-    if not matches:
-        raise HTTPException(
-            status_code=404,
-            detail=(
-                f'No store {needle!r}. Known: '
-                f'{", ".join(sorted(s.name for s in stores))}'
-            ),
-        )
-    raise HTTPException(
-        status_code=400, detail=f'{needle!r} matches several stores.'
-    )
+    """A store by id, exact name, or slug — one shared resolver."""
+    try:
+        return await resolve_store_ref(db, needle)
+    except StoreRefError as exc:
+        raise as_http_error(exc) from exc

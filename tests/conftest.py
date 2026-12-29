@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 
-from tests import host_guard, signal_guard
+from tests import host_guard, signal_guard, worker_ports
 from tests.collection_order import long_budget_order
 
 # Disable telemetry across the entire test suite. Set BEFORE any
@@ -177,6 +177,15 @@ if not _E2E_RUN:
         'VIBE_OPENROUTER_MODELS_URL',
     ):
         os.environ.setdefault(_service_url, 'http://127.0.0.1:9')
+    # Each xdist worker gets its own CDP-proxy port band: workers share
+    # the machine's port namespace, and one worker's fresh allocator
+    # took a port another worker's idle sweep had just freed (see
+    # tests/worker_ports.py). A single-process run keeps the default.
+    _worker_proxy_base = worker_ports.worker_proxy_base(
+        os.environ.get('PYTEST_XDIST_WORKER')
+    )
+    if _worker_proxy_base is not None:
+        os.environ.setdefault(worker_ports.BASE_ENV, str(_worker_proxy_base))
 # A URL a test names is the URL it reads: never the dl.vibe-sellers.com
 # mirror in front of it (app/upstream.py). Its own tests switch it on.
 os.environ.setdefault('VIBE_SELLER_MIRROR', 'off')

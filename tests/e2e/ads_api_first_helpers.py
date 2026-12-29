@@ -225,11 +225,23 @@ def poll_task(
 
 
 def parked_user_text(client: httpx.Client, task_id: str, task: dict) -> str:
-    """What the user sees when a task parks: its result so far, plus the
-    text of any question it parked on. A park is the scenario's decision
-    point whichever shape it takes — a turn that ends with the ask or
-    the report in prose, or a live question waiting for an answer."""
+    """What the user sees when a task parks: its result so far, the
+    assistant prose in its conversation, plus the text of any question
+    it parked on. A park is the scenario's decision point whichever
+    shape it takes — a turn that ends with the ask or the report in
+    prose, or a live question waiting for an answer.
+
+    The assistant prose and the option descriptions are read because
+    the user does: an agent that writes its plan as a chat message and
+    then parks on ``AskUserQuestion`` (with the exact values in the
+    option descriptions) has shown the plan on the screen. ``thinking``
+    and ``tool_use`` rows are internal and never count."""
     text = task.get('result') or task.get('error') or ''
+    r = client.get(f'{e2e_helpers.BASE_URL}/api/tasks/{task_id}/messages')
+    r.raise_for_status()
+    for m in r.json():
+        if m.get('role') == 'assistant':
+            text += ' ' + str(m.get('content') or '')
     r = client.get(
         f'{e2e_helpers.BASE_URL}/api/tasks/{task_id}/questions/pending'
     )
@@ -241,9 +253,12 @@ def parked_user_text(client: httpx.Client, task_id: str, task: dict) -> str:
                 str(q.get(k) or '') for k in ('header', 'question')
             )
             for opt in q.get('options') or []:
-                text += ' ' + str(
-                    opt.get('label') or opt if isinstance(opt, dict) else opt
-                )
+                if isinstance(opt, dict):
+                    text += ' ' + ' '.join(
+                        str(opt.get(k) or '') for k in ('label', 'description')
+                    )
+                else:
+                    text += ' ' + str(opt)
     return text.strip()
 
 

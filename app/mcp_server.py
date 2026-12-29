@@ -361,9 +361,13 @@ async def _dispatch(name: str, arguments: dict):
     elif name == 'vibe_seller_list_tasks':
         params = []
         if arguments.get('store_id'):
-            params.append(f'store_id={arguments["store_id"]}')
+            # A store reference may be a display name (spaces, CJK):
+            # encode it like any other query value.
+            params.append(urlencode({'store_id': arguments['store_id']}))
         if arguments.get('parent_task_id'):
-            params.append(f'parent_task_id={arguments["parent_task_id"]}')
+            params.append(
+                urlencode({'parent_task_id': arguments['parent_task_id']})
+            )
         qs = '&'.join(params)
         path = f'/api/tasks?{qs}' if qs else '/api/tasks'
         result = await call_api('GET', path)

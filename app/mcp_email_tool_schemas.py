@@ -27,9 +27,10 @@ EMAIL_TOOLS = [
                 'store_id': {
                     'type': 'string',
                     'description': (
-                        'Optional. A task with no store may name one (id '
-                        'or slug) to see only its mailboxes; a store task '
-                        'always gets its own.'
+                        'Optional. A task with no store may name one '
+                        '(its name, preferred; slug or id also '
+                        'accepted) to see only its mailboxes; a store '
+                        'task always gets its own.'
                     ),
                 },
             },

@@ -12,7 +12,6 @@ import enum
 import inspect
 
 import fastapi.params
-from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import Request
 
@@ -27,6 +26,7 @@ from app.routers import (
     vision as vision_route,
 )
 from app.schemas.task import TaskResponse
+from app.store_refs import StoreRefError, resolve_store_id
 from app.task_delete import active_in_subtree, collect_descendants
 from app.task_states import ACTIVE, TaskStatus
 
@@ -288,20 +288,23 @@ async def store_slug_for(ctx: McpContext, store_id: str) -> str:
 async def store_id_for(ctx: McpContext, value: str | None) -> str | None:
     """The store *value* names: an id, or a store's exact name or slug.
 
-    A caller names stores; copying an opaque id from a list is where
-    another store's gets picked. Anything else is passed on unchanged,
-    for the route to refuse.
+    The same resolver the REST routes use for the in-task MCP server
+    (``app.store_refs``), so the accepted spellings and the error
+    wording are one implementation. An unknown or ambiguous name is one
+    factual error pointing at ``list_stores``.
     """
-    if not value or await ctx.db.get(Store, value):
-        return value or None
-    named = (
-        await ctx.db.scalars(
-            select(Store.id).where(
-                or_(Store.name == value, Store.slug == value)
-            )
-        )
-    ).all()
-    return named[0] if len(named) == 1 else value
+    try:
+        return await resolve_store_id(ctx.db, value)
+    except StoreRefError as exc:
+        raise ToolError(
+            exc.message,
+            code=(
+                ErrorCode.NOT_FOUND
+                if exc.status_code == 404
+                else ErrorCode.BAD_ARGUMENTS
+            ),
+            next_step={'tool': 'list_stores', 'args': {}},
+        ) from exc
 
 
 def callers_default_profile(ctx: McpContext) -> str:
