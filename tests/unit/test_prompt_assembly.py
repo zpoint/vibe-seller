@@ -1732,3 +1732,25 @@ class TestPromptConsistencyFixes:
     def test_mail_sweep_line_is_conditional_on_a_mailbox(self):
         flat = self._flat(SCHEDULED_STORE_MAIL_PROMPT)
         assert flat.startswith('- If this store has a connected mailbox')
+
+
+@pytest.mark.asyncio
+async def test_custom_mcp_note_follows_the_plan_and_context(
+    _patch_async_session, task, store, monkeypatch
+):
+    """Skills and plans describe pages; the note about connected tools is
+    read after them."""
+
+    async def servers():
+        return {'acme': None}
+
+    monkeypatch.setattr('app.task_runner.load_prompt_servers', servers)
+    bundle = await build_system_extra(
+        task,
+        store,
+        header=TaskHeader.AUTO,
+        store_emails=TEST_EMAILS,
+        extra_context='CALLER-CONTEXT-MARK',
+    )
+    sys = bundle.system_extra
+    assert 0 < sys.find('CALLER-CONTEXT-MARK') < sys.find('Custom MCP servers')

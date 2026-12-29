@@ -542,12 +542,12 @@ async def load_prompt_servers() -> dict[str, str | None]:
 
 
 def prompt_note(servers: dict[str, str | None]) -> str | None:
-    """The one line a task's system context gets about custom servers.
+    """What a task's system context says about custom servers.
 
     *servers* maps each key to the name people call it (or ``None``).
-    Names only — the CLI already hands the model each tool's own
-    description; this line tells it the tools are there to be used, and
-    which key a user's 「用西柚MCP…」 means.
+    Names, so the agent knows the tools are there and which key a user's
+    「用西柚MCP…」 means, plus why a tool is worth looking at before a
+    page (skills describe pages). The agent picks what does the job.
     """
     if not servers:
         return None
@@ -561,5 +561,10 @@ def prompt_note(servers: dict[str, str | None]) -> str | None:
     return (
         f'Custom MCP servers (added by an admin in Settings → '
         f'Integrations): {listed}. Use their tools when the task needs '
-        'what they provide.'
+        "what they provide. They work on a service's data directly, so for "
+        'ads, orders or stock they are usually quicker and steadier than '
+        'clicking pages: see what they offer before opening one, also where '
+        'a step is written as page clicks. Their own listing and schemas say '
+        'what they can do and what they take. A change acts on a live '
+        "account, so show it and get the user's yes first."
     )

@@ -12,6 +12,11 @@ Load the `amazon-shared` skill first (Skill tool): marketplace TLD
 map, navigation, the Ziniao login challenge loop, and the ad-console
 vs seller-central account caveat live there.
 
+**Use what the task has.** A listed MCP server may read and change this
+store's ads. It works on the data directly, so see what it offers before
+opening the console. The declaration, TSVs, the user's yes and the
+read-back are the same either way.
+
 ## 0. Declare what this task is for
 
 Before any browser action, call `vibe_seller_declare_ad_task` (already
