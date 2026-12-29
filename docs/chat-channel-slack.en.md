@@ -10,7 +10,7 @@ progress and send results and files back to the same conversation.
 
 This is **Remote Control**, a two-way conversation. To only post task
 results one way into a channel, the simpler
-[group bot (Slack)](chat-bots-slack.md) is enough.
+[chat bot (Slack)](chat-bots-slack.md) is enough.
 
 How connecting works in WeCom, Feishu and DingTalk is on the
 [overview](chat-channels.md).

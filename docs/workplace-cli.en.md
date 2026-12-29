@@ -137,7 +137,7 @@ win over the official text:
 
 |  | Chat bot | Connecting WeCom / Feishu / DingTalk |
 |---|---|---|
-| How you set it up | Paste the group bot's webhook URL — no sign-in, no authorization | An admin scans a QR code or opens a link and authorizes once |
+| How you set it up | Paste the chat bot's webhook URL — no sign-in, no authorization | An admin scans a QR code or opens a link and authorizes once |
 | What the AI can do | Only post messages to the one group the bot is in (WeCom bots can also send files) | Work fully within the authorized account's permissions: read and write docs, sheets, calendars, to-dos and mail, and send messages |
 | Can it read anything? | No, it only posts | Yes — what the authorized account can see |
 | Good for | Pushing task results, daily reports and reminders into a fixed group | Having the AI actually work on the platform: write docs, tidy sheets, schedule events, message people |

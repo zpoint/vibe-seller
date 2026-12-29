@@ -10,7 +10,7 @@ Vibe Seller has three settings that involve chat apps, and they do different job
 
 | | Remote Control | Chat bots | Office suite (WeCom / Feishu / DingTalk) |
 |---|---|---|---|
-| Who uses it | **You** (a person) | **The AI in a task** | **The AI in a task** |
+| Direction | **You → Vibe Seller**: you direct Vibe Seller from the chat | **Vibe Seller's AI → group**: outbound messages only | **Vibe Seller's AI → office suite**: the task AI sends messages and reads/writes docs and sheets |
 | What for | You give Vibe Seller instructions from the chat app on your phone or computer: create tasks, answer questions, see progress, get results and files | The AI in a task posts results, reports and alerts into the group | The AI in a task writes docs and sheets, sends messages, schedules events, creates to-dos |
 | Two-way conversation? | Yes: you send, it replies; it also tells you about progress | No: posts only, cannot read group messages | Not applicable: it is what the AI in a task works with |
 | Typical use | Away from the computer, ask today's sales or request an ad report from your phone | After a task finishes, have the AI post the conclusion to the ops group | Have the AI put the data into a document and send you the link |

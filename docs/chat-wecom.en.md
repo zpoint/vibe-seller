@@ -10,7 +10,7 @@ results and files back to the same chat.
 
 This is **Remote Control**, a two-way conversation. To only post task
 results one way into a group, a
-[group bot (WeCom)](chat-bots-wecom.md) is enough.
+[chat bot (WeCom)](chat-bots-wecom.md) is enough.
 
 The screenshots show the WeCom desktop client in English. Creating a bot in
 the other chat apps is on each app's page; see the [overview](chat-channels.md).
