@@ -280,8 +280,11 @@ def test_a_store_the_user_did_not_name_is_asked_before_creating():
     to give first."""
     create = find_tool('create_task')
     desc = create.description
-    assert 'Omit store_id only when the user asked for all stores' in desc
-    assert 'ask which store before creating the task' in desc
+    assert 'ask the user which store before creating the task' in desc
+    # One store on the install is still passed: nothing fills it in, so
+    # leaving it out makes a task with no store.
+    assert 'a task without store_id has no store' in desc
+    assert 'this install has just one' in desc
     reports = _playbook_texts()['reports-and-downloads']
     assert 'Several stores and the request does not say which' in reports
     assert 'ask before' in reports and 'creating any task' in reports
