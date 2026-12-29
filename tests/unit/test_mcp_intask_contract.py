@@ -20,7 +20,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app import mcp_server
-from app.mcp_tool_gates import TaskContext
+from app.mcp_tool_gates import TaskContext, hidden_reason
 from app.mcp_tool_schemas import TOOLS
 from app.mcp_versions import LATEST_PROTOCOL_VERSION
 from app.version import get_version
@@ -348,3 +348,25 @@ async def test_a_hidden_tool_is_refused_with_its_reason(tool, monkeypatch):
     assert result['isError'] is True
     said = _payload(result)['error']
     assert said.startswith(f'{tool} is not available in this task: '), said
+
+
+@pytest.mark.parametrize(
+    ('facts', 'offered'),
+    [
+        ({}, set()),
+        ({'ads_api': True}, {'vibe_seller_ads_call'}),
+        (
+            {'ads_workspace': True},
+            {'vibe_seller_ads_call', 'vibe_seller_ads_upload'},
+        ),
+        ({'ads_api': True, 'ads_workspace': True}, {'vibe_seller_ads_call'}),
+    ],
+)
+def test_ads_service_tools_need_something_enabled(facts, offered):
+    """Nothing enabled, nothing offered; the Ads API and the workspace
+    each bring the tools behind them."""
+    tools = ('vibe_seller_ads_call', 'vibe_seller_ads_upload')
+    ctx = TaskContext(store=True, **facts)
+    assert {t for t in tools if hidden_reason(t, ctx) is None} == offered
+    no_store = TaskContext(**facts)
+    assert all(hidden_reason(t, no_store) for t in tools)

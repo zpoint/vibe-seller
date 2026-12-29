@@ -302,7 +302,7 @@ class TestUpload:
         self, admin_client, admin_user, other, service, tmp_path
     ):
         stray = tmp_path / 'elsewhere.tsv'
-        stray.write_text('x\n')
+        stray.write_text('x\n', encoding='utf-8')
         task_id = await _task(admin_user, other)
 
         r = await admin_client.post(

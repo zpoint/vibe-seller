@@ -40,6 +40,15 @@ const card = {
 const LIST = '/api/tasks/task-1/ads-workspaces?lang='
 const RETURN = '?ads_workspace=ws-1&ads_action=execute&ads_return=tok-1'
 
+/** The app on an install whose service shows the ads workspace. */
+function bootWithWorkspace(options: Parameters<typeof bootApp>[0] = {}) {
+  return bootApp({
+    ...options,
+    route: (u, ...rest) =>
+      u === '/api/ads/workspace' ? { available: true } : options.route?.(u, ...rest),
+  })
+}
+
 function posts(fetchMock: ReturnType<typeof vi.fn>, suffix: string) {
   return fetchMock.mock.calls.filter(
     ([u, init]) => String(u).endsWith(suffix) && (init as RequestInit | undefined)?.method === 'POST',
@@ -111,7 +120,7 @@ describe('run workspace card', () => {
     const url = 'https://ads.example/run-console/#t=one-time&workspace=ws-1'
     const popup = { opener: {}, closed: false, location: { href: '' }, close: vi.fn() }
     vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window)
-    const { fetchMock } = await bootApp({
+    const { fetchMock } = await bootWithWorkspace({
       route: u => {
         if (u.startsWith(LIST)) return { workspaces: [card] }
         if (u === '/api/tasks/task-1/ads-workspaces/ws-1/link') return { url }
@@ -145,7 +154,7 @@ describe('run workspace card', () => {
       window.history.pushState({}, '', '/tasks/task-1')
       const popup = { opener: {}, closed: false, location: { href: '' }, close: vi.fn() }
       vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window)
-      const { fetchMock } = await bootApp({
+      const { fetchMock } = await bootWithWorkspace({
         route: u => {
           if (u.startsWith(LIST)) return { workspaces: [card] }
           if (u === '/api/tasks/task-1/ads-workspaces/ws-1/link') return { url: 'https://ads.example/x' }
@@ -173,7 +182,7 @@ describe('run workspace card', () => {
 
   it('sits in the conversation under the reply that opened it', async () => {
     window.history.pushState({}, '', '/tasks/task-1')
-    await bootApp({
+    await bootWithWorkspace({
       messages: [
         { role: 'user', content: 'Review last week' },
         { role: 'tool_use', content: OPEN_CALL },
@@ -203,7 +212,7 @@ describe('run workspace card', () => {
       notice: { summary: '1 条需要重新登录卖家后台', link_label: '打开清单查看' },
     }
     const ok = { ...card, workspace_id: 'ws-2', counts: { applied: 3 }, counts_label: '已执行 3', notice: null }
-    const { fetchMock } = await bootApp({
+    const { fetchMock } = await bootWithWorkspace({
       route: u => {
         if (u.startsWith(LIST)) return { workspaces: [ok, failed] }
         if (u.endsWith('/ads-workspaces/ws-1/link')) return { url }
@@ -235,7 +244,7 @@ describe('run workspace card', () => {
       notice: { summary: '1 条需要重新登录卖家后台', cap, link_label: '打开清单查看' },
     }
     const capOnly = { ...card, workspace_id: 'ws-2', notice: { summary: null, cap, link_label: '打开清单查看' } }
-    await bootApp({ route: u => (u.startsWith(LIST) ? { workspaces: [both, capOnly] } : undefined) })
+    await bootWithWorkspace({ route: u => (u.startsWith(LIST) ? { workspaces: [both, capOnly] } : undefined) })
     const notices = await screen.findAllByTestId('ads-run-workspace-notice')
     expect(notices).toHaveLength(2)
     const caps = screen.getAllByTestId('ads-run-workspace-cap')
@@ -253,7 +262,7 @@ describe('run workspace card', () => {
       counts_label: '执行失败 100',
       notice: { summary: '100 条需要重新登录卖家后台', link_label: '打开清单查看' },
     }
-    await bootApp({ route: u => (u.startsWith(LIST) ? { workspaces: [many] } : undefined) })
+    await bootWithWorkspace({ route: u => (u.startsWith(LIST) ? { workspaces: [many] } : undefined) })
     const notice = await screen.findByTestId('ads-run-workspace-notice')
     expect(notice.tagName).toBe('DIV')
     expect(notice.textContent).toBe('100 条需要重新登录卖家后台 · 打开清单查看')
@@ -261,14 +270,14 @@ describe('run workspace card', () => {
 
   it('says a task the ads workspace started came from it', async () => {
     window.history.pushState({}, '', '/tasks/task-1')
-    await bootApp({ task: { schedule_id: '_ads_plans' } })
+    await bootWithWorkspace({ task: { schedule_id: '_ads_plans' } })
     expect(await screen.findByTestId('task-started-by-ads-workspace'))
       .toHaveTextContent(enTranslation.adsRun.startedBy)
   })
 
   it('is absent when the task opened no workspace', async () => {
     window.history.pushState({}, '', '/tasks/task-1')
-    await bootApp({
+    await bootWithWorkspace({
       route: u => (u.startsWith(LIST) ? { workspaces: [] } : undefined),
     })
     expect(screen.queryByTestId('ads-run-workspace-card')).toBeNull()
@@ -277,7 +286,7 @@ describe('run workspace card', () => {
   it('appears when the server says the task opened one', async () => {
     window.history.pushState({}, '', '/tasks/task-1')
     let list: unknown[] = []
-    const { emit } = await bootApp({
+    const { emit } = await bootWithWorkspace({
       route: u => (u.startsWith(LIST) ? { workspaces: list } : undefined),
     })
     expect(screen.queryByTestId('ads-run-workspace-card')).toBeNull()
@@ -298,7 +307,7 @@ describe('the 执行 return', () => {
 
   it('hands the token over once and takes the params off the URL', async () => {
     window.history.pushState({}, '', `/tasks/task-1${RETURN}`)
-    const { fetchMock, unmount } = await bootApp({
+    const { fetchMock, unmount } = await bootWithWorkspace({
       route: u => {
         if (u === '/api/tasks/task-1/ads-workspaces/ws-1/execute') return { posted: true }
         return undefined
@@ -316,7 +325,7 @@ describe('the 执行 return', () => {
     // The App mounting again in this page (not a reload) sends nothing more.
     unmount()
     window.history.pushState({}, '', `/tasks/task-1${RETURN}`)
-    const again = await bootApp({
+    const again = await bootWithWorkspace({
       route: u => (u === '/api/tasks/task-1/ads-workspaces/ws-1/execute' ? { posted: true } : undefined),
     })
     expect(posts(again.fetchMock, '/ads-workspaces/ws-1/execute')).toHaveLength(0)
@@ -330,7 +339,7 @@ describe('the 执行 return', () => {
     window.history.pushState({}, '', `/tasks/task-1${RETURN}`)
     let transcriptServed = false
     let posted = false
-    await bootApp({
+    await bootWithWorkspace({
       route: u => {
         if (u === '/api/tasks/task-1/ads-workspaces/ws-1/execute') {
           // Saved only after the opening transcript was answered.
@@ -358,7 +367,7 @@ describe('the 执行 return', () => {
     await i18n.changeLanguage('zh')
     try {
       window.history.pushState({}, '', '/tasks/task-1?ads_workspace=ws-2&ads_action=execute&ads_return=tok-2')
-      const { fetchMock } = await bootApp({
+      const { fetchMock } = await bootWithWorkspace({
         route: u => (u === '/api/tasks/task-1/ads-workspaces/ws-2/execute' ? { posted: true } : undefined),
       })
 
@@ -372,7 +381,7 @@ describe('the 执行 return', () => {
 
   it('says the changes wait for the agent when the task cannot take it', async () => {
     window.history.pushState({}, '', '/tasks/task-1?ads_workspace=ws-9&ads_action=execute&ads_return=tok-9')
-    await bootApp({
+    await bootWithWorkspace({
       route: u => {
         if (u === '/api/tasks/task-1/ads-workspaces/ws-9/execute') {
           return new Response(JSON.stringify({ detail: { code: 'ads_workspace_not_for_task' } }), { status: 404 })
@@ -386,7 +395,7 @@ describe('the 执行 return', () => {
 
   it('does nothing on an ordinary task URL', async () => {
     window.history.pushState({}, '', '/tasks/task-1')
-    const { fetchMock } = await bootApp()
+    const { fetchMock } = await bootWithWorkspace()
     expect(posts(fetchMock, '/execute')).toHaveLength(0)
   })
 })

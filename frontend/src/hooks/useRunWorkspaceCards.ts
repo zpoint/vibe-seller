@@ -4,6 +4,9 @@ import {
   fetchRunWorkspaces,
   type AdsRunWorkspaceCard,
 } from '../lib/adsRunWorkspace'
+import { useAdsWorkspaceKnown } from './useAdsWorkspaceAvailable'
+
+const NONE: AdsRunWorkspaceCard[] = []
 
 /**
  * The run workspaces this task's agent opened with the ads service,
@@ -16,6 +19,7 @@ export function useRunWorkspaceCards(taskId: string): AdsRunWorkspaceCard[] {
   const [cards, setCards] = useState<AdsRunWorkspaceCard[]>([])
   const [nudge, setNudge] = useState(0)
   const seq = useRef(0)
+  const enabled = useAdsWorkspaceKnown()
 
   useEffect(() => {
     const bump = (e: Event) => {
@@ -32,10 +36,11 @@ export function useRunWorkspaceCards(taskId: string): AdsRunWorkspaceCard[] {
 
   useEffect(() => {
     const mine = ++seq.current
+    if (!enabled) return
     fetchRunWorkspaces(taskId)
       .then(next => { if (mine === seq.current) setCards(next) })
       .catch(() => { /* non-fatal — the next nudge retries */ })
-  }, [taskId, nudge])
+  }, [taskId, nudge, enabled])
 
-  return cards
+  return enabled ? cards : NONE
 }

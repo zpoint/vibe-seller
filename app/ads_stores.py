@@ -18,7 +18,6 @@ from sqlalchemy import select
 from app import (
     ads_auth_state,
     ads_client,
-    ads_plan_schedule,
     ads_skill,
     ads_workspace_state,
     telemetry,
@@ -46,6 +45,17 @@ def _snapshot(stores) -> dict[str, tuple]:
     }
 
 
+#: What follows the service's workspace answer: the system schedule that
+#: starts ads plan tasks. ``app/ads_plan_tasks.py`` registers it, because
+#: the schedule sits above the scheduler, which this module is under.
+_follow_workspace = None
+
+
+def follow_workspace(follower) -> None:
+    global _follow_workspace
+    _follow_workspace = follower
+
+
 async def refresh(
     db, *, skill_on_any_authorized: bool = False, lang: str | None = None
 ) -> list[dict]:
@@ -65,7 +75,9 @@ async def refresh(
     before = _snapshot(stores)
     workspace_before = ads_workspace_state.available()
     try:
-        rows = await ads_client.sync_stores(db, lang=lang)
+        rows = await ads_client.sync_stores(
+            db, **({'lang': lang} if lang else {})
+        )
     except ads_client.AdsServiceError:
         # No answer: the workspace follows the service, so it hides.
         if ads_workspace_state.record(None):
@@ -74,7 +86,8 @@ async def refresh(
     workspace_changed = ads_workspace_state.available() != workspace_before
     # The service answered: its workspace decides whether the system
     # schedule that starts ads plan tasks exists.
-    await ads_plan_schedule.ensure(db, ads_workspace_state.available())
+    if _follow_workspace is not None:
+        await _follow_workspace(db, ads_workspace_state.available())
     stores = (await db.execute(select(Store))).scalars().all()
     after = _snapshot(stores)
     newly_bound = [

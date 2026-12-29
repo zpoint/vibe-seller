@@ -90,7 +90,7 @@ def _skill_correction_note() -> str:
 
 @router.post('/stores/sync')
 async def sync_stores(
-    db=Depends(get_db), user: User = Depends(require_admin)
+    db=Depends(get_db), _user: User = Depends(require_admin)
 ) -> dict:
     """Upload our stores, record which are authorized. Admin only.
 
@@ -104,7 +104,7 @@ async def sync_stores(
     """
     try:
         rows = await ads_stores.refresh(
-            db, skill_on_any_authorized=True, lang=user.ui_language
+            db, skill_on_any_authorized=True, lang=_user.ui_language
         )
     except ads_client.AdsServiceError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -127,7 +127,7 @@ async def unbind_store(
     store_id: str,
     payload: UnbindIn = UnbindIn(),
     db=Depends(get_db),
-    user: User = Depends(require_admin),
+    _user: User = Depends(require_admin),
 ) -> dict:
     """Withdraw one store's Amazon authorization. Admin only.
 
@@ -145,7 +145,7 @@ async def unbind_store(
     )
     try:
         body = await ads_client.unbind(
-            db, store_id, purge=payload.purge, lang=user.ui_language
+            db, store_id, purge=payload.purge, lang=_user.ui_language
         )
     except ads_client.AdsServiceError as exc:
         raise HTTPException(status_code=400, detail=str(exc))

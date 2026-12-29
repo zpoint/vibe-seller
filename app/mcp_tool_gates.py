@@ -27,6 +27,8 @@ _STORE_AD_WORK = (
     'vibe_seller_declare_ad_task',
     'vibe_seller_sync_ad_tables',
 )
+#: The tools that reach the ads service.
+_ADS_SERVICE = ('vibe_seller_ads_call', 'vibe_seller_ads_upload')
 
 
 @dataclass(frozen=True)
@@ -42,6 +44,8 @@ class TaskContext:
     fanout: bool = False
     #: Its store is authorized with the ads service.
     ads_api: bool = False
+    #: The ads service shows the ads workspace to this install.
+    ads_workspace: bool = False
 
     def to_arg(self) -> str:
         """The ``--task-context`` value: ``scheduled=1,store=0,…``."""
@@ -92,15 +96,25 @@ def hidden_reason(tool: str, ctx: TaskContext) -> str | None:
             'a finalize step follows the per-store runs of an all-stores '
             'schedule, and this task does not belong to one'
         )
-    if tool in (*_STORE_AD_WORK, 'vibe_seller_ads_call') and not ctx.store:
+    if tool in (*_STORE_AD_WORK, *_ADS_SERVICE) and not ctx.store:
         return (
             "advertising is worked in each store's own task, and this "
             'task has no store; a sub-task for the store does that work'
         )
-    if tool == 'vibe_seller_ads_call' and not ctx.ads_api:
+    if tool == 'vibe_seller_ads_call' and not (
+        ctx.ads_api or ctx.ads_workspace
+    ):
         return (
-            "this task's store is not authorized with the ads service, "
-            'so its advertising is worked in the seller console'
+            "this task's store is not authorized with the ads service and "
+            'the ads workspace is not enabled, so its advertising is worked '
+            'in the seller console'
+        )
+    if tool == 'vibe_seller_ads_upload' and (
+        ctx.ads_api or not ctx.ads_workspace
+    ):
+        return (
+            'uploading ad reports belongs to the ads workspace, for a store '
+            'the service does not sync itself'
         )
     return None
 

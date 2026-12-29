@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 import sys
 
+from app import ads_workspace_state
 from app.ai.claude_backend_utils import sdk_initialize_request
 from app.auth import create_token
 from app.browser.manager import atomic_write_json, read_mcp_config
@@ -60,6 +61,7 @@ async def task_tool_context(task_id: str) -> TaskContext | None:
             and sched.phase_mode == PhaseMode.FANOUT
         ),
         ads_api=bool(store is not None and store.ads_authorized),
+        ads_workspace=ads_workspace_state.available(),
     )
 
 

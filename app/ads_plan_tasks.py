@@ -38,7 +38,7 @@ import uuid
 
 from sqlalchemy import select
 
-from app import ads_client, user_language
+from app import ads_client, ads_plan_schedule, ads_stores, user_language
 from app.ai.profiles import DEFAULT_PROFILE_ID, resolve_owner_profile
 from app.config import DEFAULT_USER_ID
 from app.database import async_session
@@ -48,6 +48,7 @@ from app.models.schedule import Schedule
 from app.models.store import Store
 from app.models.task import Task
 from app.models.user import User
+from app.scheduler.cron import register_ads_plans_fire
 from app.schemas.task import TaskResponse
 from app.task_launch import schedule_or_run
 from app.task_states import TaskStatus
@@ -291,3 +292,7 @@ async def run_schedule_fire(schedule_id: str, **_job_kwargs) -> None:
             'launched': sum(1 for v in outcome.values() if v == 'launched'),
         },
     )
+
+
+register_ads_plans_fire(run_schedule_fire)
+ads_stores.follow_workspace(ads_plan_schedule.ensure)

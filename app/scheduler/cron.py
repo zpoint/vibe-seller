@@ -14,7 +14,6 @@ from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from sqlalchemy import select
 
-from app.ads_plan_tasks import run_schedule_fire
 from app.ai.ai_readiness import register_ai_setup_check
 from app.ai.profiles import resolve_schedule_profile
 from app.browser.idle_sweep import sweep_idle_browsers
@@ -601,6 +600,16 @@ def add_schedule_job(
     )
 
 
+#: The ads plans check. ``app/ads_plan_tasks.py`` registers it: that
+#: module launches tasks, so the scheduler cannot import it.
+_ads_plans_fire = None
+
+
+def register_ads_plans_fire(fire) -> None:
+    global _ads_plans_fire
+    _ads_plans_fire = fire
+
+
 def all_stores_runner(phase_mode: str | None):
     """What one fire of a no-store schedule runs, by its ``phase_mode``:
     one no-store task (``single``), one task per store (``fanout`` /
@@ -609,7 +618,7 @@ def all_stores_runner(phase_mode: str | None):
     if phase_mode == PhaseMode.SINGLE:
         return run_single_job
     if phase_mode == PhaseMode.ADS_PLANS:
-        return run_schedule_fire
+        return _ads_plans_fire
     return run_fanout_job
 
 
