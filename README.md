@@ -28,6 +28,7 @@
 
 🔥 *最新动态* 🔥
 
+- [2026 年 12 月] **远程控制：在聊天软件里指挥 Vibe Seller**：人不在电脑前，在企业微信 / 飞书 / 钉钉 / Slack 里发消息下任务、看进度，结果和文件发回对话：[**详情**](https://docs.vibe-sellers.com/chat-channels/)
 - [2026 年 11 月] **让 AI 使用企业微信 / 飞书 / 钉钉**：点<kbd>开通</kbd>扫码或授权，AI 就能写文档和表格、发消息、排日程：[**详情**](https://docs.vibe-sellers.com/workplace-cli/)
 - [2026 年 11 月] **MCP 接入**：在 Claude、Codex、WorkBuddy、DSH、Qoder 这些 AI 工具里，一句话让 Vibe Seller 干活：[**详情**](https://docs.vibe-sellers.com/mcp/)
 - [2026 年 11 月] **亚马逊广告直连 Ads API**：同一个广告优化任务从 147 分钟缩短到 11 分钟，人工介入更少：[**详情**](https://docs.vibe-sellers.com/ads-api/)
