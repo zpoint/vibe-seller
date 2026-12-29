@@ -504,8 +504,8 @@ jobs:
     name: Publish to TestPyPI (dev-versioned)
     # Nothing is published until every gate above has passed; a dry run
     # stops here (every job after this one needs it).
-    needs: [plan, build, installer-verified, windows-upgrade-test, sync-upgrade-test,
-           cli-upgrade-test, pip-upgrade-gate-test, ci-test,
+    needs: [plan, build, installer-verified,
+           windows-upgrade-test, sync-upgrade-test, cli-upgrade-test, pip-upgrade-gate-test, ci-test,
            windows-installer-test, chatbot-e2e-test]
     # A gate skipped by skip_gates does not stop the publish; a failed
     # or cancelled one does.
