@@ -13,6 +13,7 @@ Responds to stdin JSON for:
 """
 
 import asyncio
+import csv
 import json
 import os
 from pathlib import Path
@@ -1780,12 +1781,20 @@ def ask_shipping(request_id: str) -> dict | None:
     Returns the control_response, or None when the server interrupted
     us or closed stdin — what a CLI stopped mid-question sees.
     """
+    return ask_questions(SHIPPING_QUESTIONS, request_id)
+
+
+def ask_questions(questions: list[dict], request_id: str) -> dict | None:
+    """Ask *questions* through the real AskUserQuestion control path;
+    wait with NO deadline of our own. Returns the control_response, or
+    None when the server interrupted us or closed stdin — what a CLI
+    stopped mid-question sees."""
     emit({
         'type': 'control_request',
         'request_id': request_id,
         'request': {
             'tool_name': 'AskUserQuestion',
-            'input': {'questions': SHIPPING_QUESTIONS},
+            'input': {'questions': questions},
         },
     })
     while True:
@@ -3569,6 +3578,453 @@ def run_eval_plan(mode: str = 'plan_then_execute'):
     _eval_plan_execute()
 
 
+# ── Chat-channel scenarios (scripted chat + task agents) ─────────
+#
+# A chat bot's agent is a WorkspaceAgentSession (ChatAgentSession):
+# launched with --mode=workspace, the chat prompt
+# (app/prompts/chat_channel.md) appended by file, its MCP servers in
+# its own --mcp-config (an HTTP endpoint carrying the binding's token)
+# and --max-turns when the read-only notice session words a report or
+# an update. Under MOCK_CLI this script plays that agent — no model:
+# it reads the turn's prompt, calls the product's own MCP tools over
+# HTTP the way the CLI would, and replies as the dialog scripted in
+# tests/e2e/chat_harness.py says. The tasks it starts run scripted
+# agents too ([[MOCK_CHAT_TASK:<kind>]] in the brief).
+
+CHAT_PROMPT_HEAD = '# Vibe Seller chat bot'
+#: A task brief the scripted chat agent writes to pick its scripted
+#: task agent: [[MOCK_CHAT_TASK:<kind>]] or
+#: [[MOCK_CHAT_TASK:result:<result text>]].
+CHAT_TASK_RE = re.compile(r'\[\[MOCK_CHAT_TASK:([\w-]+)(?::([^\]]*))?\]\]')
+#: The question a scripted chat task asks when its brief carries
+#: ``[[MOCK_CHAT_TASK:ask]]``; the options are the markets its user
+#: named (``curl -s <url>/markets``), read here for real.
+CHAT_MARKET_QUESTION = 'Which marketplace should the report cover?'
+#: A scripted task takes at least this long before its result: the
+#: chat turn that started it must come back while it is still at work.
+CHAT_TASK_MIN_S = 2.5
+
+
+def arg_value(argv: list[str], flag: str) -> str:
+    """The value of *flag* in an argv (``--flag value`` or
+    ``--flag=value``), or ''."""
+    for index, item in enumerate(argv):
+        if item == flag and index + 1 < len(argv):
+            return argv[index + 1]
+        if item.startswith(flag + '='):
+            return item[len(flag) + 1 :]
+    return ''
+
+
+def chat_launch(argv: list[str]) -> tuple[bool, dict] | None:
+    """``(read_only, mcp_entry)`` when *argv* is a chat session's
+    launch, else None.
+
+    Read BEFORE the first event: the server deletes the token-bearing
+    --mcp-config file when it sees the session's ``init``."""
+    prompt_file = arg_value(argv, '--append-system-prompt-file')
+    if not prompt_file:
+        return None
+    try:
+        text = Path(prompt_file).read_text(encoding='utf-8')
+    except OSError:
+        return None
+    if CHAT_PROMPT_HEAD not in text:
+        return None
+    entry: dict = {}
+    config_file = arg_value(argv, '--mcp-config')
+    if config_file:
+        try:
+            config = json.loads(Path(config_file).read_text(encoding='utf-8'))
+            entry = (config.get('mcpServers') or {}).get('vibe-seller', {})
+        except (OSError, ValueError):
+            entry = {}
+    return '--max-turns' in argv, entry
+
+
+def chat_mcp_call(entry: dict, name: str, arguments: dict) -> tuple[bool, str]:
+    """Call one tool on the chat's HTTP MCP endpoint: (is_error, text)."""
+    headers = {
+        str(key): str(value)
+        for key, value in (entry.get('headers') or {}).items()
+    }
+    headers['Content-Type'] = 'application/json'
+    request = urllib.request.Request(
+        entry.get('url', ''),
+        data=json.dumps({
+            'jsonrpc': '2.0',
+            'id': 1,
+            'method': 'tools/call',
+            'params': {'name': name, 'arguments': arguments},
+        }).encode(),
+        headers=headers,
+    )
+    # Loopback goes direct, never through an env or OS proxy.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(request, timeout=120) as response:
+            payload = json.loads(response.read().decode() or '{}')
+    except urllib.error.HTTPError as exc:
+        return True, f'{exc.code} {exc.read().decode()}'
+    if payload.get('error'):
+        return True, json.dumps(payload['error'])
+    result = payload.get('result') or {}
+    text = ''.join(
+        block.get('text', '')
+        for block in result.get('content') or []
+        if block.get('type') == 'text'
+    )
+    return bool(result.get('isError')), text
+
+
+_CHAT_TOOL_SEQ = 0
+
+
+def chat_tool(entry: dict, name: str, arguments: dict) -> tuple[bool, str]:
+    """Call a chat MCP tool the way the real CLI does: a tool_use event,
+    the tool's real result, then a tool_result event.
+
+    The server subscribes the chat to a task the turn created or
+    steered only from that tool_result."""
+    global _CHAT_TOOL_SEQ
+    _CHAT_TOOL_SEQ += 1
+    tool_id = f'toolu_mock_chat_{os.getpid()}_{_CHAT_TOOL_SEQ}'
+    msg_id, usage = _begin_call()
+    emit({
+        'type': 'assistant',
+        'message': _message(
+            msg_id,
+            usage,
+            [
+                {
+                    'type': 'tool_use',
+                    'id': tool_id,
+                    'name': f'mcp__vibe-seller__{name}',
+                    'input': arguments,
+                }
+            ],
+        ),
+    })
+    _end_call()
+    is_error, text = chat_mcp_call(entry, name, arguments)
+    emit({
+        'type': 'user',
+        'message': {
+            'role': 'user',
+            'content': [
+                {
+                    'type': 'tool_result',
+                    'tool_use_id': tool_id,
+                    'content': text,
+                    'is_error': is_error,
+                }
+            ],
+        },
+    })
+    return is_error, text
+
+
+def word_notice(prompt: str, entry: dict) -> str:
+    """The read-only notice turn: word a report or a progress update.
+
+    A report turn reads its task with ``get_task`` — the same tool the
+    real notice session has — and gives the result back."""
+    found = re.search(
+        r'\[Vibe Seller notice\] The task "[^"]*" \(task_id '
+        r'([0-9a-f-]+)\) is now (\w+)',
+        prompt,
+    )
+    if found:
+        task_id = found.group(1)
+        is_error, text = chat_tool(entry, 'get_task', {'task_id': task_id})
+        if not is_error:
+            try:
+                result = str(json.loads(text).get('result') or '')
+            except (ValueError, AttributeError):
+                result = ''
+            if result.strip():
+                return result.strip()
+        return f'The task finished ({task_id}).'
+    if 'Progress check. Still running' in prompt:
+        titles = re.findall(r'^- "([^"]*)", \w+', prompt, re.MULTILINE)
+        listed = ', '.join(titles) or 'the tasks'
+        return f'Still working on {listed}.'
+    return 'Noted.'
+
+
+def _chat_user_text(prompt: str) -> str:
+    """The user's message: the last paragraph of the turn's prompt."""
+    return prompt.rsplit('\n\n', 1)[-1].strip()
+
+
+def _chat_clicked(prompt: str, entry: dict) -> str | None:
+    """A click on a question card, or None for any other turn.
+
+    The click's note names the task; the scripted agent asks the
+    product which question waits, then answers it with the label the
+    user clicked."""
+    found = re.search(
+        r'The user clicked "([^"]+)" on the card asking "[^"]*" for '
+        r'the task "[^"]*" \(task_id ([0-9a-f-]+)\)',
+        prompt,
+    )
+    if not found:
+        return None
+    choice, task_id = found.group(1), found.group(2)
+    is_error, text = chat_tool(
+        entry, 'get_pending_questions', {'task_id': task_id}
+    )
+    pending = {}
+    if not is_error:
+        pending = json.loads(text or '{}') or {}
+    questions = pending.get('questions') or []
+    if pending.get('pending') and questions:
+        first = questions[0] if isinstance(questions[0], dict) else {}
+        question = str(first.get('question', '')).strip()
+        if question:
+            arguments = {
+                'task_id': task_id,
+                'answers': {question: choice},
+            }
+            if pending.get('request_id'):
+                arguments['request_id'] = pending['request_id']
+            chat_tool(entry, 'answer_question', arguments)
+    return 'Passed your choice to the task.'
+
+
+def _chat_start(entry: dict, title: str, brief: str, **extra) -> str:
+    """create_task over the real MCP tool; the reply to the chat."""
+    is_error, text = chat_tool(
+        entry, 'create_task', {'title': title, 'description': brief, **extra}
+    )
+    if is_error:
+        return f'Could not start the task: {text[:300]}'
+    return f'Started the task "{title}".'
+
+
+def _chat_dispatch(prompt: str, entry: dict) -> str:
+    """One scripted chat turn: read the message and use the real MCP
+    tools (the dialogs are those of tests/e2e/chat_harness.py)."""
+    clicked = _chat_clicked(prompt, entry)
+    if clicked is not None:
+        return clicked
+    said = _chat_user_text(prompt)
+    lowered = said.lower()
+    if 'which product in that file brought in the most revenue' in lowered:
+        found = re.search(r'- ([^\s:]+): (\S+) \(', prompt)
+        uploads = [found.group(2)] if found else []
+        return _chat_start(
+            entry,
+            'file question',
+            f'[[MOCK_CHAT_TASK:file]] {said}',
+            attachment_uploads=uploads,
+        )
+    if 'make me a csv' in lowered:
+        return _chat_start(
+            entry, 'revenue report', f'[[MOCK_CHAT_TASK:report]] {said}'
+        )
+    if 'start a task with no store' in lowered:
+        return _chat_start(
+            entry, 'marketplace report', f'[[MOCK_CHAT_TASK:ask]] {said}'
+        )
+    if 'run it again' in lowered or 'wipe that' in lowered:
+        found = re.search(
+            r'"marketplace report"[^\n]*?\(task_id ([0-9a-f-]+)\)', prompt
+        )
+        task_id = found.group(1) if found else ''
+        if not task_id:
+            ids = re.findall(r'\(task_id ([0-9a-f-]+)\)', prompt)
+            task_id = ids[-1] if ids else ''
+        if not task_id:
+            return 'No task to run again.'
+        is_error, text = chat_tool(entry, 'retry_task', {'task_id': task_id})
+        if is_error:
+            return f'Could not run it again: {text[:300]}'
+        return 'It is waiting for your confirmation.'
+    if 'acme-home' in lowered and 'sell' in lowered:
+        answer = (
+            'acme-home sold 6150 last week.'
+            if 'last week' in lowered
+            else 'acme-home sold 990 yesterday.'
+        )
+        return _chat_start(
+            entry,
+            'store sales',
+            f'[[MOCK_CHAT_TASK:result:{answer}]] {said}',
+            store_id='acme-home',
+        )
+    return 'Noted.'
+
+
+def run_chat_session(first_prompt: str, read_only: bool, entry: dict):
+    """The scripted chat agent.
+
+    One process serves every turn of a chat session (stdin stays open,
+    like the real CLI; exit on EOF or interrupt), and a read-only notice
+    session serves its single turn."""
+    emit({
+        'type': 'system',
+        'subtype': 'init',
+        'session_id': f'mock-chat-{os.getpid()}',
+    })
+    message = first_prompt
+    while True:
+        reply = (
+            word_notice(message, entry)
+            if read_only
+            else _chat_dispatch(message, entry)
+        )
+        emit_text(reply or 'Done.')
+        emit_result(reply or 'Done.')
+        nxt = next_stdin_message()
+        if nxt is None or nxt[0] == 'interrupt':
+            return
+        message = nxt[1]
+
+
+def _chat_markets(prompt: str) -> list[str]:
+    """The marketplaces the brief named (``curl -s <url>/markets``),
+    read here for real."""
+    found = re.findall(r'https?://127\.0\.0\.1:\d+/markets', prompt)
+    if not found:
+        return ['SA', 'AE']
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(found[-1], timeout=10) as response:
+            text = response.read().decode('utf-8', errors='replace')
+    except OSError:
+        return ['SA', 'AE']
+    return [line.strip() for line in text.splitlines() if line.strip()]
+
+
+def _chat_result_via_mcp(result: str, *, files: list[str] | None = None) -> str:
+    """Submit the task's result through the REAL in-task MCP tool, the
+    way the CLI does: the tool_use block in an assistant event, the
+    tool's answer as its tool_result, then the note for the transcript.
+
+    A real tool action (not prose only) is also what tells the
+    finalizer an answered question's turn is done rather than asking
+    again (app.ai.task_status_reconcile)."""
+    body: dict = {'result': result}
+    if files:
+        body['files'] = files
+    tool_id = f'toolu_mock_chat_task_{os.getpid()}'
+    msg_id, usage = _begin_call()
+    emit({
+        'type': 'assistant',
+        'message': _message(
+            msg_id,
+            usage,
+            [
+                {
+                    'type': 'tool_use',
+                    'id': tool_id,
+                    'name': ('mcp__vibe-seller__vibe_seller_set_task_result'),
+                    'input': body,
+                }
+            ],
+        ),
+    })
+    _end_call()
+    is_error = False
+    try:
+        out = asyncio.run(
+            asyncio.wait_for(
+                _call_mcp_tools(
+                    mcp_server_entry(),
+                    [('submit', 'vibe_seller_set_task_result', body)],
+                ),
+                timeout=60,
+            )
+        )
+        note = str(out[0][1])[:500]
+    except Exception as exc:
+        note = f'{type(exc).__name__}: {exc}'
+        is_error = True
+    emit_tool_result(tool_id, note, is_error=is_error)
+    return note
+
+
+def _chat_file_answer() -> str:
+    """The sent file's numbers: the product with the most revenue
+    (units x price) in uploads/units.csv."""
+    path = Path('uploads') / 'units.csv'
+    try:
+        with open(path, encoding='utf-8', newline='') as fh:
+            rows = list(csv.DictReader(fh))
+    except OSError as exc:
+        return f'Could not read {path}: {exc}'
+    best, total = '', 0.0
+    for row in rows:
+        try:
+            revenue = float(row['units']) * float(row['price'])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if revenue > total:
+            best, total = str(row['product']), revenue
+    if not best:
+        return 'No revenue found in the file.'
+    whole = int(total) if total == int(total) else total
+    return f'{best} brought in the most revenue: {whole}.'
+
+
+def run_chat_task(prompt: str, kind: str, arg: str):
+    """A task whose brief carries [[MOCK_CHAT_TASK:<kind>]]: the
+    scripted task agent a chat test's task runs as."""
+    emit_system()
+    time.sleep(DELAY)
+    if kind == 'ask':
+        codes = _chat_markets(prompt)
+        questions = [
+            {
+                'question': CHAT_MARKET_QUESTION,
+                'header': 'Marketplace',
+                'options': [
+                    {'label': code, 'description': code} for code in codes
+                ],
+                'multiSelect': False,
+            }
+        ]
+        response = ask_questions(questions, 'chat-ask-001')
+        if response is None:
+            sys.exit(130)  # stopped while waiting, like a stopped CLI
+        inner = response.get('response', {}).get('response', {})
+        if inner.get('behavior') == 'deny':
+            sys.exit(130)  # declined: nothing to report
+        answers = (inner.get('updatedInput') or {}).get('answers') or {}
+        chosen = answers.get(CHAT_MARKET_QUESTION, '')
+        final = f'Chosen marketplace: {chosen}.'
+        _chat_result_via_mcp(final)
+        emit_text(final)
+        emit_result(final)
+        return
+    time.sleep(CHAT_TASK_MIN_S)
+    if kind == 'result':
+        _chat_result_via_mcp(arg)
+        emit_text(arg)
+        emit_result(arg)
+        return
+    if kind == 'report':
+        name = 'revenue.csv'
+        with open(name, 'w', encoding='utf-8') as fh:
+            fh.write('product,revenue\nwidget-006,90\nwidget-007,189\n')
+        final = 'Revenue per product written to revenue.csv.'
+        _chat_result_via_mcp(final, files=[name])
+        emit_text(final)
+        emit_result(final)
+        return
+    if kind == 'file':
+        final = _chat_file_answer()
+        _chat_result_via_mcp(final)
+        emit_text(final)
+        emit_result(final)
+        return
+    final = 'Done.'
+    _chat_result_via_mcp(final)
+    emit_text(final)
+    emit_result(final)
+
+
 if __name__ == '__main__':
     # Determine mode from args (matches real claude CLI interface).
     # '--mode=workspace' (the workspace-assistant session's launch) is
@@ -3595,6 +4051,11 @@ if __name__ == '__main__':
     else:
         mode = 'execute'  # auto / execute behave alike in the mock
 
+    # A chat session's launch (the chat prompt appended by file, its
+    # own --mcp-config, --max-turns for a notice session). Read before
+    # the first event: the server deletes the config file at init.
+    chat = chat_launch(sys.argv) if mode == 'workspace' else None
+
     # Peek at the assembled prompt: if it carries the ask marker, run
     # the AskUserQuestion echo flow regardless of mode. Consuming the
     # initial user message here is harmless for the other flows — they
@@ -3606,6 +4067,10 @@ if __name__ == '__main__':
         run_eval_scripted_ask()
     elif EVAL_KIND == 'eval_plan':
         run_eval_plan(mode)
+    elif chat is not None:
+        run_chat_session(prompt, *chat)
+    elif chat_task := CHAT_TASK_RE.search(prompt):
+        run_chat_task(prompt, chat_task.group(1), chat_task.group(2) or '')
     elif mode == 'workspace':
         run_workspace(prompt)
     elif CHILDREN_DONE_PREFIX in prompt:

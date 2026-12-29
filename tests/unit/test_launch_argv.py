@@ -21,6 +21,7 @@ import pytest
 from app.ai import launch_artifacts
 from app.ai.claude_backend import AgentSession, ProfileManager
 from app.ai.workspace_assistant import WorkspaceAgentSession
+from app.chat_channels.agent import ChatAgentSession
 from app.config import DOWNLOADS_DIR
 from app.workspace.manager import workspace_manager
 
@@ -188,3 +189,47 @@ def test_no_store_launch_env_has_no_downloads_var(tmp_path, monkeypatch):
 
     ((cmd, kw),) = captured
     assert 'VIBE_STORE_DOWNLOADS' not in kw['env']
+
+
+def test_a_chat_mock_launch_gets_its_mcp_config_and_the_assistant_none(
+    tmp_path, monkeypatch
+):
+    """The chat session's scripted (MOCK_CLI) agent calls the product's
+    MCP tools, so its launch carries the same per-session --mcp-config
+    the real CLI gets. The workspace assistant's scripted launch calls
+    no tool and keeps none."""
+    captured = _prepare(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        'app.ai.workspace_assistant.apply_model_path', _async_noop
+    )
+    monkeypatch.setenv('MOCK_CLI', 'tests/e2e/mock_cli.py')
+
+    async def nothing(_task_id: str) -> None:
+        return None
+
+    chat = ChatAgentSession(
+        token='vst_test',
+        on_task=nothing,
+        session_key='__chat_launch__',
+        prompt='hello',
+    )
+    with pytest.raises(_Spawned):
+        asyncio.run(chat.start())
+    ((chat_cmd, _kw),) = captured
+    config_path = _flag(chat_cmd, '--mcp-config')
+    config = json.loads(config_path.read_text(encoding='utf-8'))
+    server = config['mcpServers']['vibe-seller']
+    assert server['url'].endswith('/api/mcp')
+    assert server['headers']['Authorization'] == 'Bearer vst_test'
+    assert server['headers']['x-vibe-chat'] == '__chat_launch__'
+
+    captured.clear()
+    assistant = WorkspaceAgentSession(
+        session_key='ws-mock-launch',
+        prompt='hello',
+        system_prompt_extra='WS SYS PROMPT',
+    )
+    with pytest.raises(_Spawned):
+        asyncio.run(assistant.start())
+    ((ws_cmd, _kw),) = captured
+    assert '--mcp-config' not in ws_cmd
