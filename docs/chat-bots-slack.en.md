@@ -2,7 +2,7 @@
 description: 'Steps to create a Slack bot: new app, Incoming Webhooks toggle, authorizing a channel and copying the webhook URL, plus channel lock-in and message limits.'
 ---
 
-# Slack
+# Chat bots: Slack
 
 **A chat bot only sends outward**: once set up, the AI in a task can use it to post results to the group.
 To give Vibe Seller instructions and get replies in the chat, use
@@ -11,7 +11,7 @@ To give Vibe Seller instructions and get replies in the chat, use
 How Remote Control, chat bots and the office-suite CLIs compare: see the
 [comparison](chat-channels.md#chat-integrations).
 
-## Create the bot in Slack
+## Create the chat bot in a Slack channel
 
 1. Open [api.slack.com/apps](https://api.slack.com/apps) and **Create
    New App** for your workspace.
@@ -37,7 +37,7 @@ Good to know:
 - No file sending; beyond the Webhook URL there is no security setting
   at all (no secret, keyword or IP allowlist).
 
-## Add it in Vibe Seller
+## Add the chat bot in Vibe Seller
 
 1. Open Vibe Seller, go to **Settings → Integrations → Chat bots**, and
    click **Add Bot**;

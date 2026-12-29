@@ -2,7 +2,7 @@
 description: 'Steps to create a Feishu / Lark group bot: the custom-bot entry, copying the webhook URL, keyword / signature / IP allowlist security, plus rate limits and card markdown.'
 ---
 
-# Feishu / Lark (飞书)
+# Chat bots: Feishu / Lark (飞书)
 
 **A chat bot only sends outward**: once set up, the AI in a task can use it to post results to the group.
 To give Vibe Seller instructions and get replies in the chat, use
@@ -11,7 +11,7 @@ To give Vibe Seller instructions and get replies in the chat, use
 How Remote Control, chat bots and the office-suite CLIs compare: see the
 [comparison](chat-channels.md#chat-integrations).
 
-## Create the bot in Feishu
+## Create the chat bot in a Feishu group
 
 1. In the group, click **More → Settings → Group bots → Add bot** at
    the top right and pick the **custom bot**.
@@ -47,7 +47,7 @@ Good to know:
 - Markdown is sent as a **card**.
 - No file sending.
 
-## Add it in Vibe Seller
+## Add the chat bot in Vibe Seller
 
 1. Open Vibe Seller, go to **Settings → Integrations → Chat bots**, and
    click **Add Bot**;

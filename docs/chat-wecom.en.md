@@ -98,7 +98,9 @@ finishes it sends the result and report files back. You can also ask
 
 On the bot's page click 「添加到群聊」 (Add to group). Only people who
 linked their account can set it to work; everyone in the group sees the
-replies and results, so ask about sensitive figures in private.
+replies and results, so ask about sensitive figures in private. Being in a
+group is for talking to it and @-mentioning it; to only post task results
+into a WeCom group, use a [chat bot](chat-bots-wecom.md).
 
 ![@-mentioning the bot in a group](images/chat_wecom_demo_group_en.png){ width="480" }
 

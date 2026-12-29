@@ -170,7 +170,9 @@ finishes it sends the result and report files back. You can also ask
 In Feishu group settings open **Bots → Add bot**, search for the app's
 name and add it. Only people who linked their account can set it to work;
 everyone in the group sees the replies and results, so ask about
-sensitive figures in private.
+sensitive figures in private. Being in a group is for talking to it and
+@-mentioning it; to only post task results into a Feishu group, use a
+[chat bot](chat-bots-feishu.md).
 
 ![The Bots section of a group with the vibe-seller bot in it](images/chat_feishu_group_settings_en.png){ width="300" }
 

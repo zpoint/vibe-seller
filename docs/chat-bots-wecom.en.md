@@ -2,7 +2,7 @@
 description: 'Steps to create a WeCom group bot: the internal-group rule, where the Message Push entry lives, copying the webhook URL, plus rate, size and file limits.'
 ---
 
-# WeCom (企业微信)
+# Chat bots: WeCom (企业微信)
 
 **A chat bot only sends outward**: once set up, the AI in a task can use it to post results to the group.
 To give Vibe Seller instructions and get replies in the chat, use
@@ -11,7 +11,7 @@ To give Vibe Seller instructions and get replies in the chat, use
 How Remote Control, chat bots and the office-suite CLIs compare: see the
 [comparison](chat-channels.md#chat-integrations).
 
-## Create the bot in WeCom
+## Create the chat bot in a WeCom group
 
 1. Open the WeCom **desktop** client (mobile works too) and enter the
    group that should receive the messages. Only **internal groups**
@@ -41,7 +41,7 @@ Good to know:
 - If the group has "mute all" enabled, messages are accepted but **never
   shown**.
 
-## Add it in Vibe Seller
+## Add the chat bot in Vibe Seller
 
 1. Open Vibe Seller, go to **Settings → Integrations → Chat bots**, and
    click **Add Bot**;
