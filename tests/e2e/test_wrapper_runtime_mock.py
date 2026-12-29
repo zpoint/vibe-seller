@@ -27,13 +27,17 @@ import logging
 import os
 from pathlib import Path
 import re
+import shutil
 import signal
 import subprocess
 import tempfile
 import threading
+import time
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
+from app.browser.downloads import store_downloads_dir
 from app.config import BH_RUNTIME_DIR, VIBE_SELLER_DIR
 from tests.e2e.e2e_helpers import BASE_URL, create_store, run_tag
 
@@ -55,11 +59,29 @@ _UPLOAD_PAGE = (
 )
 
 
+_REPORT = (
+    'sku,qty\n' + ''.join(f'widget-{i:03d},{i}\n' for i in range(300))
+).encode()
+
+
 class _Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split('?')[0]
+        query = parse_qs(urlsplit(self.path).query)
+        name = (query.get('name') or ['report.csv'])[0]
+        disposition = ''
         if path == '/data':
             body, ctype = b'{"ok": 1}', 'application/json'
+        elif path == '/downloads':
+            body = (
+                '<!DOCTYPE html><html><head><title>Downloads</title></head>'
+                f'<body><a id="dl" href="/report?name={name}">get</a>'
+                '</body></html>'
+            ).encode()
+            ctype = 'text/html'
+        elif path == '/report':
+            body, ctype = _REPORT, 'text/csv'
+            disposition = f'attachment; filename="{name}"'
         elif path == '/upload':
             body, ctype = _UPLOAD_PAGE.encode(), 'text/html'
         elif path in _PAGES:
@@ -74,6 +96,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             return
         self.send_response(200)
         self.send_header('Content-Type', ctype)
+        if disposition:
+            self.send_header('Content-Disposition', disposition)
         self.end_headers()
         self.wfile.write(body)
 
@@ -254,6 +278,55 @@ print('RESULT ' + json.dumps({{
     assert got['idle_seconds'] < 5
     assert got['body_type'] == 'str'
     assert got['uploaded'] == 'UPLOADED:sample.txt'
+
+
+def _wait_for_file(path: Path, timeout: float = 30.0) -> bytes:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if path.is_file():
+            return path.read_bytes()
+        time.sleep(0.25)
+    raise AssertionError(f'{path} never appeared')
+
+
+def test_a_download_lands_in_the_stores_download_dir(
+    stores, test_site, live_task_id
+):
+    """A file an agent's click downloads is kept in the store's dir.
+
+    The second download comes after the agent itself points the browser
+    at another directory: the mux rewrites that to the store's dir, so a
+    script cannot send a download somewhere the server does not look.
+    """
+    store = stores[0]
+    downloads = Path(store_downloads_dir(store['slug']))
+    tag = run_tag()
+    names = [f'plain-{tag}.csv', f'redirected-{tag}.csv']
+    elsewhere = Path(tempfile.mkdtemp())
+    code = f"""
+import time
+new_tab("{test_site}/downloads?name={names[0]}")
+wait_for_load()
+js('document.getElementById("dl").click()')
+time.sleep(2)
+cdp("Browser.setDownloadBehavior", behavior="allow",
+    downloadPath={str(elsewhere)!r})
+new_tab("{test_site}/downloads?name={names[1]}")
+wait_for_load()
+js('document.getElementById("dl").click()')
+time.sleep(2)
+print('RESULT {{}}')
+"""
+    try:
+        _result(*_run(store['wrapper'], code, task_id=live_task_id(store)))
+        for name in names:
+            assert _wait_for_file(downloads / name) == _REPORT
+        assert list(elsewhere.iterdir()) == []
+        assert list(downloads.glob(f'*{tag}*.crdownload')) == []
+    finally:
+        for name in names:
+            (downloads / name).unlink(missing_ok=True)
+        shutil.rmtree(elsewhere, ignore_errors=True)
 
 
 def test_a_resumed_session_keeps_its_tabs(stores, test_site, live_task_id):
