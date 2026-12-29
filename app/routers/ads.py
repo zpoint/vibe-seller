@@ -527,9 +527,10 @@ async def _relay(payload: CallIn, db, *, workspace: bool) -> dict:
     ads_path_guard.record(
         payload.task_id, path, ads_path_guard.Outcome.ANSWERED
     )
-    if workspace:
-        # The service recorded any workspace this call opened against the
-        # task (X-Origin-Task); an open task page re-reads its cards.
+    if await ads_workspace_state.enabled(db):
+        # Through either tool: the service recorded any workspace this call
+        # opened against the task (X-Origin-Task), and an approved change
+        # carried out over the Ads API moves its card too.
         await ads_run_workspaces.nudge(payload.task_id, payload.method)
     if isinstance(result, ads_client.AdsFile):
         # The file write (and its mkdir) is one thread hop.

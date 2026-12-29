@@ -43,7 +43,7 @@ def valid_id(value: str | None) -> bool:
 
 
 async def nudge(task_id: str | None, method: str) -> None:
-    """A workspace call that writes may have opened or changed one of the
+    """An ads call that writes may have opened or changed one of the
     task's workspaces: an open task page re-reads its cards (nothing is
     read from the answer)."""
     if task_id and method.upper() != 'GET':

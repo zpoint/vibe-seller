@@ -14,6 +14,7 @@ import pytest
 
 from app import (
     ads_client,
+    ads_run_workspaces,
     ads_skill,
     ads_stores,
     ads_workspace_state,
@@ -156,3 +157,33 @@ async def test_a_call_names_the_tools_its_task_has(admin_client, service):
     task_id = await _task_in('workspace', service)
     await _post(admin_client, 'workspace-call', task_id, '/stand-in/rules')
     assert service.offered[-1] == ','.join((WORKSPACE, UPLOAD))
+
+
+@pytest.mark.parametrize('state', ['ads_api', 'both'])
+async def test_a_write_through_the_ads_api_refreshes_the_card(
+    admin_client, service, state, monkeypatch
+):
+    """An approved change is carried out over the Ads API: the open task
+    page re-reads its card, while the workspace is on."""
+    task_id = await _task_in(state, service)
+    heard = []
+
+    async def emit(name, data):
+        heard.append((name, data))
+
+    monkeypatch.setattr(ads_run_workspaces.event_bus, 'emit', emit)
+    r = await admin_client.post(
+        '/api/ads/call',
+        json={
+            'path': '/e2e/campaign-state',
+            'method': 'POST',
+            'body': {
+                'campaign': fake_ads_service.CAMPAIGN_ID,
+                'state': 'paused',
+            },
+            'task_id': task_id,
+        },
+    )
+    assert r.status_code == 200, r.text
+    told = (ads_run_workspaces.CHANGED_EVENT, {'task_id': task_id}) in heard
+    assert told == (state == 'both')
