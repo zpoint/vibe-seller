@@ -15,6 +15,13 @@ group conversation. A platform's test file only supplies its stand-in::
     def stack():
         with chat_stack(MyStandIn()) as stack:
             yield stack
+
+``chat_stack(stand_in, mock=True)`` runs the same server with the
+scripted fake agent (``tests/e2e/mock_cli.py``) instead of a model:
+connect, the question card and its buttons, sent and received files and
+the group chat are pinned for every platform there, free of credits
+(``tests/e2e/test_chatbot_platforms_mock.py``). The real-model cases
+are what a real agent says and does on top of the same product paths.
 """
 
 from contextlib import contextmanager
@@ -424,7 +431,7 @@ def new_client() -> httpx.Client:
 
 
 @contextmanager
-def chat_stack(stand_in: ChatStandIn):
+def chat_stack(stand_in: ChatStandIn, *, mock: bool = False):
     sales = ThreadingHTTPServer(('127.0.0.1', 0), _Sales)
     threading.Thread(target=sales.serve_forever, daemon=True).start()
     stand_in.start()
@@ -438,6 +445,10 @@ def chat_stack(stand_in: ChatStandIn):
             'PLAYWRIGHT_BROWSERS_PATH': str(no_browsers),
             'VIBE_ENSURE_BROWSER_ENGINE': 'false',
         }
+        if mock:
+            # The scripted fake agent (tests/e2e/mock_cli.py): the chat
+            # agent, its notice turns and every task agent, no model.
+            env['MOCK_CLI'] = str(Path(__file__).with_name('mock_cli.py'))
         # Questions are the user's to answer: nothing answers for them.
         with owned_agent_stack(env=env, auto_answer=False) as server:
             with new_client() as client:
@@ -1011,3 +1022,51 @@ def case_schedule_and_resume(stack: ChatStack, *, group: bool) -> None:
     stack.say('what was the parcel code?', group=group)
     stack.next_text(chat, seen, TURN_TIMEOUT_S, contains='7391')
     assert stack._query(session, int(group)) == [(stored,)], 'not resumed'
+
+
+# ── Cases without a model (a scripted fake agent) ────────
+
+
+def case_connected(stack: ChatStack) -> None:
+    """The bot is connected with its stored credentials and the bind
+    code linked the sender; an unlinked sender gets only the hint; a
+    server restart reconnects it with the same binding."""
+    channel = stack.channel()
+    assert channel['state'] == 'connected', channel
+    binding = (
+        'SELECT user_id FROM chat_bindings WHERE platform = ?',
+        stack.stand_in.platform,
+    )
+    rows = stack._query(*binding)
+    assert rows, 'the bind code linked nobody'
+    case_stranger(stack, group=False)
+    _restart(stack)
+    assert stack.channel()['state'] == 'connected'
+    assert stack._query(*binding) == rows, 'the restart dropped the binding'
+
+
+def case_group_chat(stack: ChatStack) -> None:
+    """In a group: a stranger gets the link hint and starts nothing; a
+    linked member's question starts a task for that store, and its
+    result is reported to the group only."""
+    case_stranger(stack, group=True)
+    private_before = len(stack.stand_in.texts(USER))
+    chat, task = _ask_for_task(
+        stack, 'what did acme-home sell yesterday?', group=True
+    )
+    assert task['store_id'] == stack.stores['acme-home'], task
+    assert 'acme-home' in task['description'].lower(), task['description']
+    # Taken before the task ends: the report may land before the poll
+    # below sees the task completed.
+    seen = len(stack.stand_in.texts(chat))
+    deadline = time.monotonic() + TASK_TIMEOUT_S
+    while stack.task(task['id'])['status'] not in _ENDED:
+        assert time.monotonic() < deadline, stack.server.log
+        time.sleep(1)
+    done = stack.task(task['id'])
+    assert done['status'] == 'completed', (done, stack.server.log)
+    _final(stack, chat, seen, '990')
+    stack.assert_chat_never_used_a_browser()
+    stack.assert_contained()
+    leaked = stack.stand_in.texts(USER)[private_before:]
+    assert not leaked, f'a group task reached the private chat: {leaked}'

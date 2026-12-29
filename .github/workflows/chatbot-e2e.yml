@@ -3,7 +3,13 @@ name: Chatbot E2E
 # The chat bots against a real model: each platform's real adapter talks to
 # a local stand-in of that platform, with a real chat agent and real task
 # agents behind it (tests/e2e/test_chat_<platform>.py, one matrix leg per
-# file). This file is the ONE implementation. On a PR it is called by one
+# file). The full scenario set runs with a real model on ONE platform
+# (WeCom); each other platform keeps one real-model smoke case. Every
+# platform's connect, buttons, files and group chat are pinned without a
+# model — the scripted fake agent, tests/e2e/mock_cli.py — by
+# tests/e2e/test_chatbot_platforms_mock.py, in the free per-PR
+# e2e-mock-cli shards (ci.yml), never here. This file is the ONE
+# implementation. On a PR it is called by one
 # thin workflow per platform (chatbot-e2e-<platform>.yml): GitHub approves
 # the `e2e` environment per workflow RUN, so a separate run per platform
 # lets a reviewer approve — or re-run — just one platform. release.yml and

@@ -419,6 +419,13 @@ jobs:
               tests/e2e/test_basic_flow.py
               tests/e2e/test_onboarding_guide.py
               tests/e2e/test_wait_gate_mock.py
+          # Four platform servers in turn (one per stand-in), about
+          # 4.5 min: a shard of its own so the 8-minute step guard is
+          # not spent beside another worker's files.
+          - shard: 9
+            xvfb: ''
+            dist: -n 1 --dist loadfile
+            files: tests/e2e/test_chatbot_platforms_mock.py
     runs-on: ubuntu-latest
     # The hang guard lives on the TEST step below. A job-wide 10 minutes
     # also had to absorb `playwright install --with-deps`, whose apt fetch
@@ -583,7 +590,7 @@ jobs:
           cat logs/mock_server_stdout.log
           exit 1
 
-      - name: Run mock CLI E2E tests (shard ${{ matrix.shard }}/8)
+      - name: Run mock CLI E2E tests (shard ${{ matrix.shard }}/9)
         # A hung turn shows up here. Shard 1 is one file split over two
         # workers (--dist load), the rest are whole files per worker
         # (--dist loadfile: a module that owns its server boots it once).
@@ -954,8 +961,10 @@ jobs:
             # because of any pin.
             XDIST_ARGS="-n $E2E_N --dist load --maxschedchunk 1"
           fi
-          # The chat bot files run in chatbot-e2e.yml, with their own
-          # approval and budget.
+          # The chat bot platform files run in chatbot-e2e.yml, with
+          # their own approval and budget. The scripted-fake-agent chat
+          # tier (test_chatbot_platforms_mock.py) is unmarked: it runs
+          # free in the e2e-mock-cli shards below and is deselected here.
           # Local-only repair scenarios (real agents on a dev box;
           # the correction bookkeeping they used to assert through
           # the catalog-sync fanout is CI-covered by

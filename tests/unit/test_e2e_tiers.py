@@ -339,3 +339,45 @@ def test_chat_concurrency_keeps_caller_runs_apart():
     assert nightly_lane == 'nightly'
     # The PR callers' lane and the all-platform lanes are all different.
     assert len({release_lane, nightly_lane, 'pr', default_lane}) == 4
+
+
+CHAT_MOCK = 'test_chatbot_platforms_mock.py'
+
+
+def test_the_full_chat_scenario_set_runs_on_one_platform_and_a_smoke_on_the_rest():
+    """What the real-model chat tier runs follows from the platform
+    files: ONE platform carries the whole scenario set, every other
+    platform a single real-model smoke case."""
+    counts = {}
+    for name in sorted(_chat_files()):
+        module, marked, total = _tiers(E2E / name)
+        assert module, f'{name}: the platform file is real_model'
+        counts[name] = total
+    full = sorted(n for n, total in counts.items() if total > 1)
+    assert full == ['test_chat_wecom.py'], counts
+    rest = set(counts) - set(full)
+    assert rest and all(counts[n] == 1 for n in rest), counts
+
+
+def test_every_platforms_chat_mechanics_run_free_with_the_scripted_agent():
+    """Each platform's connect, buttons, files and group chat run with
+    the scripted fake agent (no real_model mark) in a free e2e-mock-cli
+    shard, and never as a chatbot-e2e platform leg."""
+    assert CHAT_MOCK not in _chat_files(), 'a mock file is no platform leg'
+    path = E2E / CHAT_MOCK
+    assert path.is_file(), f'{CHAT_MOCK} is missing'
+    module, marked, total = _tiers(path)
+    assert not module and marked == 0 and total > 0, (
+        'the chat mock tier spends no model'
+    )
+    assert CHAT_MOCK in _shard_files(), 'no e2e-mock-cli shard runs it'
+    source = path.read_text(encoding='utf-8')
+    assert 'STAND_INS' in source, 'it covers every platform stand-in'
+    for case in (
+        'case_connected',
+        'case_question_and_rerun',
+        'case_report',
+        'case_inbound_file',
+        'case_group_chat',
+    ):
+        assert case in source, f'{case} is not run for the platforms'

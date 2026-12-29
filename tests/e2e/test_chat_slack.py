@@ -1,4 +1,12 @@
-"""A Slack app, private and group, with a real agent behind it.
+"""A Slack app, private chat, with a real agent behind it: the
+platform's real-model smoke case.
+
+The full real-model scenario set runs on WeCom
+(``tests/e2e/test_chat_wecom.py``). This file keeps ONE real-model case
+so Slack's real adapter, chat agent and a real task agent are proven
+together against the provider. Its other behaviour (connect, buttons,
+files, group chat) is pinned for every platform, without a model, in
+``tests/e2e/test_chatbot_platforms_mock.py``.
 
 Live acceptance with a real app: docs/chat-channel-slack.md, then the
 steps in ``test_chat_wecom.py``.
@@ -10,8 +18,6 @@ from tests.e2e import chat_harness
 from tests.e2e.chat_standin_slack import SlackStandIn
 
 pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
-
-CHATS = pytest.mark.parametrize('group', [False, True], ids=['dm', 'group'])
 
 
 @pytest.fixture(scope='module')
@@ -26,46 +32,5 @@ def _isolated(stack):
     chat_harness.isolate(stack)
 
 
-@CHATS
-def test_stranger_gets_a_hint_and_nothing_runs(stack, group):
-    chat_harness.case_stranger(stack, group=group)
-
-
-@CHATS
-def test_a_long_task_keeps_the_user_informed(stack, group):
-    chat_harness.case_long_task(stack, group=group)
-
-
-@CHATS
-def test_one_store_question_goes_to_that_store(stack, group):
-    chat_harness.case_one_store(stack, group=group)
-
-
-@CHATS
-def test_report_file_comes_back(stack, group):
-    chat_harness.case_report(stack, group=group)
-
-
-@CHATS
-def test_question_about_a_sent_file(stack, group):
-    chat_harness.case_inbound_file(stack, group=group)
-
-
-def test_five_tasks_survive_a_restart_and_lost_context(stack):
-    chat_harness.case_dispatcher(stack, group=False)
-
-
-def test_the_task_list_stays_in_the_background(stack):
-    chat_harness.case_list_stays_in_background(stack, group=False)
-
-
-def test_listing_stores_stays_on_the_question(stack):
-    chat_harness.case_stores(stack, group=False)
-
-
-def test_a_question_is_clicked_and_a_rerun_is_confirmed(stack):
-    chat_harness.case_question_and_rerun(stack, group=False)
-
-
-def test_a_schedule_is_made_and_the_chat_survives_a_restart(stack):
-    chat_harness.case_schedule_and_resume(stack, group=False)
+def test_one_store_question_goes_to_that_store(stack):
+    chat_harness.case_one_store(stack, group=False)

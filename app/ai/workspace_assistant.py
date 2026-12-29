@@ -282,6 +282,11 @@ class WorkspaceAgentSession(AgentSession):
     def _load_global_mcp(self) -> bool:
         return ProfileManager.get_load_global_mcp(self.profile_id)
 
+    def _mock_mcp_config(self) -> dict | None:
+        """The MCP config a MOCK_CLI launch gets: none for the
+        assistant (its scripted turn calls no tool)."""
+        return None
+
     def _mcp_config(self) -> dict:
         # Skill tools over the SAME stdio MCP the task agents run,
         # restricted by --tools (module constant). NEVER the shared
@@ -400,7 +405,12 @@ class WorkspaceAgentSession(AgentSession):
         # profile that loads global MCP servers gets the per-session
         # file merged in WITHOUT --strict-mcp-config; the default
         # (globals off) gets the strict pair.
-        mcp_config = None if mock_cli else self._mcp_config()
+        # A MOCK_CLI launch is a scripted fake agent, never a model:
+        # the workspace assistant's scripted turn needs no MCP, while
+        # a chat session's scripted agent does — its tools ARE the
+        # path under test, so it gets the same per-session config a
+        # real launch would.
+        mcp_config = self._mock_mcp_config() if mock_cli else self._mcp_config()
         artifacts = await asyncio.to_thread(
             build_launch_artifacts,
             self.task_id,

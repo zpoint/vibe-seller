@@ -18,7 +18,10 @@ E2E splits in two by what a test needs, not by where it was written:
   (`tests/e2e/test_chat_<platform>.py`, those built on `chat_harness`, as
   `scripts/chat_e2e_files.sh` lists them) are the exception: they run only
   in `.github/workflows/chatbot-e2e.yml` (the one implementation), one
-  matrix leg per file (a new platform's file is picked up by itself). On a
+  matrix leg per file (a new platform's file is picked up by itself). The
+  whole scenario set runs with a real model on **WeCom** only
+  (`test_chat_wecom.py`); every other platform keeps **one** real-model
+  smoke case (`case_one_store`, private chat). On a
   PR one thin caller per platform (`.github/workflows/chatbot-e2e-<platform>.yml`,
   one on `pull_request`, same path filter) calls it with that platform, so
   each platform is its own workflow run and its own approval.
@@ -59,6 +62,24 @@ dispatch runs any or all platforms in one run. Reproduce that locally with e.g.
 (plus `E2E_BASE_URL` and `VIBE_HOME` as above).
 Accepting against the real platform is manual: the steps are in each test
 file's docstring.
+
+**The scripted-fake-agent tier** (`tests/e2e/test_chatbot_platforms_mock.py`)
+runs the same server, stand-ins and product code with the scripted fake
+agent (`tests/e2e/mock_cli.py`) instead of a model: it plays the chat agent
+(calling the product's own MCP tools over HTTP — `create_task`,
+`get_pending_questions`, `answer_question`, `retry_task`, `get_task`) and
+the task agents. For **every** platform it pins connect + bind code,
+the question card and its buttons (click answers; re-run waits for the
+confirm button), a sent result file, a received file, and the group chat.
+It carries no `real_model` mark, runs free in the `e2e-mock-cli` shards of
+`ci.yml` (its own shard, 9: one worker, four platform servers in turn),
+and needs no approval.
+`tests/unit/test_e2e_tiers.py` pins the split: one platform file carries
+the full real-model set, the others one case each, and the mock tier is in
+a shard and not a `chatbot-e2e` platform leg.
+Run it locally with
+`MOCK_CLI=$PWD/tests/e2e/mock_cli.py E2E_BASE_URL=http://127.0.0.1:<unused port> VIBE_HOME=<scratch dir> pytest --e2e tests/e2e/test_chatbot_platforms_mock.py`
+(the module skips itself without `MOCK_CLI`).
 
 ## Running Tests
 
@@ -853,6 +874,21 @@ MOCK_CLI_SCENARIO='{"plan":"## Custom Plan","skip_plan":true}' ...
 ```
 
 CI runs this automatically in the `e2e-mock-cli` job (no LLM secrets required).
+
+**The scripted chat agents** (`tests/e2e/test_chatbot_platforms_mock.py`,
+see [Chat bot e2e](#chat-bot-e2e)): the same mock CLI plays a chat bot's
+agent and its tasks. Its launch is recognised by the chat prompt file
+(`app/prompts/chat_channel.md`) it is given, and the product passes it the
+session's own `--mcp-config` (the HTTP `/api/mcp` endpoint carrying the
+binding's token and `x-vibe-chat` header) — the mock emits the assistant's
+`tool_use` event, calls the real MCP tool over HTTP, emits its `tool_result`,
+then its reply. A read-only notice session (`--max-turns`) words a report by
+calling `get_task` and returning the result. The task agents it starts carry
+`[[MOCK_CHAT_TASK:<kind>]]` in the brief (`ask`, `report`, `file`,
+`result:<text>`): `ask` reads the markets URL the brief names and asks
+through the real `AskUserQuestion` control path; `report` writes
+`revenue.csv`; `file` reads `uploads/units.csv`; every one submits its result
+through the real in-task `vibe_seller_set_task_result` tool.
 
 **The scripted catalog tidy** (`test_knowledge_promotion_e2e.py`, `test_ad_tsv_summary_mock.py`): the mock recognises a catalog-sync fanout task by its `CATALOG_DESC_L2`/`CATALOG_DESC_L3` prompt and performs the tidy — every move is a call over the real workspace-file tools, so the product's own gates judge it: the tier gate (a store's run never writes `knowledge/`; the global run never writes a store file), the system-file guard (`STORE.md` and the shared notes are never deleted) and the catalog table gate. Seeds mark each passage's destination with the tag convention documented in `mock_cli.py`. The knowledge tidy is split the same way as the rest of the suite: the judgement — which file each passage belongs in — stays on a real agent (`test_knowledge_mixed_notes_e2e.py`, one messy store); the machinery — the exchange, the gates, the quiet night, the correction bookkeeping — is pinned here in the mock tier.
 

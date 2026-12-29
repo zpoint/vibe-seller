@@ -1,4 +1,10 @@
-"""A WeCom bot, private and group, with a real agent behind it.
+"""A WeCom bot, private and group, with a real agent behind it: the
+full chat scenario set, run with a real model on this one platform.
+
+Each other platform (DingTalk, Feishu, Slack) keeps one real-model
+smoke case of its own; every platform's connect, buttons, files and
+group chat are pinned without a model in
+tests/e2e/test_chatbot_platforms_mock.py.
 
 Live acceptance with a real bot (manual): connect it under Settings →
 Remote Control, link your account, then in a private chat and again in a
