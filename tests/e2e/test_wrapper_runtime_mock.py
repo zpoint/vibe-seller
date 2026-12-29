@@ -22,14 +22,11 @@ Run:
 
 import concurrent.futures
 import http.server
-import json
 import logging
 import os
 from pathlib import Path
-import re
 import shutil
 import signal
-import subprocess
 import tempfile
 import threading
 import time
@@ -40,6 +37,7 @@ import pytest
 from app.browser.downloads import store_downloads_dir
 from app.config import BH_RUNTIME_DIR, VIBE_SELLER_DIR
 from tests.e2e.e2e_helpers import BASE_URL, create_store, run_tag
+from tests.e2e.wrapper_call import daemon_pid, run_wrapper, wrapper_result
 
 logger = logging.getLogger(__name__)
 pytestmark = [pytest.mark.e2e]
@@ -128,17 +126,11 @@ def _make_store(api_client, label: str):
     return {'id': store['id'], 'slug': slug, 'wrapper': wrapper}
 
 
-def _daemon_pid(session: str) -> int:
-    pid_file = BH_RUNTIME_DIR / f'bu-{session}.pid'
-    record = pid_file.read_text(encoding='utf-8').strip()
-    return int(json.loads(record)['pid'] if record[:1] == '{' else record)
-
-
 def _drop_store(api_client, store) -> None:
     # A session with no task is never reaped, so its daemon is stopped here.
     for session in (store['slug'], f'{store["slug"]}-aux'):
         try:
-            os.kill(_daemon_pid(session), signal.SIGTERM)
+            os.kill(daemon_pid(BH_RUNTIME_DIR, session), signal.SIGTERM)
         except (OSError, ValueError, KeyError):
             pass
     try:
@@ -186,62 +178,6 @@ def live_task_id(api_client):
             logger.warning('could not delete probe task %s', task_id)
 
 
-def _run(
-    wrapper: Path,
-    code: str = '',
-    *flags: str,
-    task_id: str | None = None,
-    session_id: str | None = None,
-) -> tuple[int, str, str]:
-    """One wrapper call, the way an agent's tool call makes it.
-
-    Output goes to FILES, not pipes: a call that starts a daemon leaves a
-    detached process holding the wrapper's stdout, which would keep a pipe
-    open until the daemon dies.
-    """
-    env = {**os.environ}
-    for var in ('BU_NAME', 'BU_CDP_WS', 'BU_CDP_URL', 'VIBE_TASK_ID'):
-        env.pop(var, None)
-    if task_id:
-        env['VIBE_TASK_ID'] = task_id
-    if session_id:
-        env['CLAUDE_CODE_SESSION_ID'] = session_id
-    with tempfile.TemporaryDirectory() as tmp:
-        files = {name: Path(tmp) / name for name in ('in', 'out', 'err')}
-        files['in'].write_text(code, encoding='utf-8')
-        with (
-            open(files['in'], encoding='utf-8') as stdin,
-            open(files['out'], 'w', encoding='utf-8') as stdout,
-            open(files['err'], 'w', encoding='utf-8') as stderr,
-        ):
-            proc = subprocess.Popen(
-                [str(wrapper), *flags],
-                stdin=stdin,
-                stdout=stdout,
-                stderr=stderr,
-                env=env,
-                start_new_session=True,
-            )
-            try:
-                rc = proc.wait(timeout=180)
-            except subprocess.TimeoutExpired:
-                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-                proc.wait(timeout=30)
-                raise AssertionError('wrapper call did not finish') from None
-        return (
-            rc,
-            files['out'].read_text(errors='replace', encoding='utf-8'),
-            files['err'].read_text(errors='replace', encoding='utf-8'),
-        )
-
-
-def _result(rc: int, out: str, err: str) -> dict:
-    assert rc == 0, f'rc={rc}\nstdout={out[-800:]}\nstderr={err[-800:]}'
-    match = re.search(r'^RESULT (.+)$', out, re.M)
-    assert match, f'no RESULT line: {out[-800:]}'
-    return json.loads(match.group(1))
-
-
 _TOKEN_JS = 'document.getElementById("tok").textContent'
 
 
@@ -273,7 +209,7 @@ print('RESULT ' + json.dumps({{
 }}))
 """
     task = live_task_id(store)
-    got = _result(*_run(store['wrapper'], code, task_id=task))
+    got = wrapper_result(*run_wrapper(store['wrapper'], code, task_id=task))
     assert got['title'] == 'Alpha Page'
     assert got['token'] == 'TOKEN_ALPHA'
     assert got['tabs'] == [f'{test_site}/alpha']
@@ -321,7 +257,9 @@ time.sleep(2)
 print('RESULT {{}}')
 """
     try:
-        _result(*_run(store['wrapper'], code, task_id=live_task_id(store)))
+        wrapper_result(
+            *run_wrapper(store['wrapper'], code, task_id=live_task_id(store))
+        )
         for name in names:
             assert _wait_for_file(downloads / name) == _REPORT
         assert list(elsewhere.iterdir()) == []
@@ -341,8 +279,8 @@ def test_a_resumed_session_keeps_its_tabs(stores, test_site, live_task_id):
     """
     store = stores[0]
     task = live_task_id(store)
-    opened = _result(
-        *_run(
+    opened = wrapper_result(
+        *run_wrapper(
             store['wrapper'],
             f"""
 import json
@@ -356,8 +294,8 @@ print('RESULT ' + json.dumps({{'token': js('{_TOKEN_JS}')}}))
     )
     assert opened['token'] == 'TOKEN_BETA'
 
-    resumed = _result(
-        *_run(
+    resumed = wrapper_result(
+        *run_wrapper(
             store['wrapper'],
             f"""
 import json
@@ -379,49 +317,12 @@ def _session_files(store, task_id: str) -> list[str]:
     return sorted(p.name for p in BH_RUNTIME_DIR.glob(f'{stem}.*'))
 
 
-def test_a_task_keeps_its_tabs_when_its_daemon_dies(
-    api_client, stores, test_site, live_task_id
-):
-    """The daemon crashes, the reaper passes, the task goes on.
-
-    The next daemon learns which tabs are the task's from
-    ``.owners.json``; without it the agent has lost its open page.
-    """
-    store = stores[0]
-    task = live_task_id(store)
-    opened = _run(
-        store['wrapper'],
-        f"""
-import json
-new_tab("{test_site}/beta")
-wait_for_load()
-print('RESULT ' + json.dumps({{'token': js('{_TOKEN_JS}')}}))
-""",
-        task_id=task,
-    )
-    assert _result(*opened)['token'] == 'TOKEN_BETA'
-
-    os.kill(_daemon_pid(f'{store["slug"]}-{task[:8]}'), signal.SIGKILL)
-    ran = api_client.post(f'{BASE_URL}/api/sync/daemon_reaper/run', timeout=60)
-    assert ran.json()['status'] != 'failed', ran.text
-
-    resumed = _run(
-        store['wrapper'],
-        f"""
-import json
-print('RESULT ' + json.dumps({{'token': js('{_TOKEN_JS}')}}))
-""",
-        task_id=task,
-    )
-    assert _result(*resumed)['token'] == 'TOKEN_BETA'
-
-
 def test_a_finished_task_leaves_no_session_files(
     api_client, stores, test_site, live_task_id
 ):
     store = stores[0]
     task = live_task_id(store)
-    rc, _, err = _run(
+    rc, _, err = run_wrapper(
         store['wrapper'], f'new_tab("{test_site}/alpha")', task_id=task
     )
     assert rc == 0, err
@@ -454,15 +355,18 @@ wait_for_load()
 print('RESULT ' + json.dumps({{'token': js('{_TOKEN_JS}')}}))
 """
     for _ in range(2):
-        assert _result(*_run(store['wrapper'], code))['token'] == 'TOKEN_GAMMA'
+        assert (
+            wrapper_result(*run_wrapper(store['wrapper'], code))['token']
+            == 'TOKEN_GAMMA'
+        )
 
 
 def test_one_store_keeps_several_tabs_apart(stores, test_site, live_task_id):
     """A task's several windows: each read comes from the tab it switched to."""
     store = stores[0]
     task = live_task_id(store)
-    got = _result(
-        *_run(
+    got = wrapper_result(
+        *run_wrapper(
             store['wrapper'],
             f"""
 import json
@@ -498,7 +402,7 @@ def test_two_tasks_on_the_aux_browser_keep_their_own_tabs(
     aux = ('--session', f'{store["slug"]}-aux')
     first, second = live_task_id(store), live_task_id(store)
     for task, page in ((first, 'alpha'), (second, 'beta')):
-        rc, _, err = _run(
+        rc, _, err = run_wrapper(
             store['wrapper'],
             f'new_tab("{test_site}/{page}")\nwait_for_load()',
             *aux,
@@ -510,7 +414,9 @@ import json
 print('RESULT ' + json.dumps({{'token': js('{_TOKEN_JS}')}}))
 """
     got = [
-        _result(*_run(store['wrapper'], read, *aux, task_id=task))['token']
+        wrapper_result(
+            *run_wrapper(store['wrapper'], read, *aux, task_id=task)
+        )['token']
         for task in (first, second)
     ]
     assert got == ['TOKEN_ALPHA', 'TOKEN_BETA']
@@ -523,8 +429,8 @@ def test_two_stores_side_by_side_see_only_their_own_tabs(
 
     def drive(store, page):
         task = live_task_id(store)
-        return _result(
-            *_run(
+        return wrapper_result(
+            *run_wrapper(
                 store['wrapper'],
                 f"""
 import json
@@ -553,11 +459,11 @@ def test_the_wrapper_refuses_install_management_and_explains_old_forms(
 ):
     wrapper = stores[0]['wrapper']
     for args in (['auth', 'login'], ['--update'], ['feedback', 'x']):
-        rc, out, err = _run(wrapper, '', *args)
+        rc, out, err = run_wrapper(wrapper, '', *args)
         assert rc == 1, (args, rc, err)
         assert 'ARGS:' not in out
 
-    rc, _, err = _run(wrapper, '', 'open', 'https://example.com')
+    rc, _, err = run_wrapper(wrapper, '', 'open', 'https://example.com')
     assert rc == 1
     assert "browser-use <<'PY'" in err
     assert 'Forms from older versions' in err

@@ -150,6 +150,7 @@ class TestWriteBrowserUseWrapper:
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
+            encoding='utf-8',
             timeout=30,
         )
         assert result.returncode == 1
@@ -173,6 +174,7 @@ class TestWriteBrowserUseWrapper:
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
+            encoding='utf-8',
             timeout=30,
         )
         assert result.returncode == 1
