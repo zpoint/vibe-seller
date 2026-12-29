@@ -20,8 +20,9 @@ Windows、macOS、Linux 都支持。
 | 飞书 | `lark-cli`（[larksuite/cli](https://github.com/larksuite/cli)） | 消息与群聊、云文档、电子表格、多维表格、云空间、知识库、日历、会议与妙记、任务、邮箱、审批、通讯录 | [飞书](workplace-cli-feishu.md) |
 | 钉钉 | `dws`（[DingTalk-Real-AI/dingtalk-workspace-cli](https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli)） | 单聊、群聊和机器人消息、AI 表格、文档、钉盘、知识库、日程、待办、邮箱、听记、通讯录、DING | [钉钉](workplace-cli-dingtalk.md) |
 
-和[群机器人](chat-bots.md)的区别：群机器人只能往群里推送消息；这里
-开通的是整套办公能力，能读能写。两者可以同时用。
+和[群机器人](chat-bots.md)的区别：两者都是给任务里的 AI 用的；群机器人只能
+往群里推送消息，这里开通的是整套办公能力，能读能写。两者可以同时用。想自己
+在聊天软件里指挥 Vibe Seller，用[远程控制](chat-channels.md)。
 
 ## 先看效果
 

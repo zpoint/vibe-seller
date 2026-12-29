@@ -23,9 +23,10 @@ supported.
 | Feishu / Lark (飞书) | `lark-cli` ([larksuite/cli](https://github.com/larksuite/cli)) | Messages and chats, docs, sheets, Base, drive, wiki, calendar, meetings and minutes, tasks, mail, approvals, contacts | [Feishu](workplace-cli-feishu.en.md) |
 | DingTalk (钉钉) | `dws` ([DingTalk-Real-AI/dingtalk-workspace-cli](https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli)) | Direct, group and robot messages, AI tables, docs, drive, wiki, calendar, to-dos, mail, minutes, contacts, DING | [DingTalk](workplace-cli-dingtalk.en.md) |
 
-Compared with [chat bots](chat-bots.md): a chat bot only pushes
-messages into a group; this connects the whole office suite, read and
-write. You can use both.
+Compared with [chat bots](chat-bots.md): both are for the AI in a task. A
+chat bot only pushes messages into a group; this connects the whole office
+suite, read and write. You can use both. To direct Vibe Seller yourself
+from a chat app, use [Remote Control](chat-channels.md).
 
 ## See it work
 

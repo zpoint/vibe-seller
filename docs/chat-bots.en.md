@@ -13,10 +13,10 @@ to a task, or as a follow-up — and the message goes out. To check a
 setup any time, hit **Test**. The bot only posts outward; reading the
 group back isn't wired up.
 
-This page is about **group bots**: they only push messages into a group
-and cannot hold a conversation. To talk to Vibe Seller two ways from a
-chat app and create or follow tasks remotely, see
-[Remote Control](chat-channels.md).
+This page is about **chat bots**: chat bots are for the AI in a task; they
+only push messages into a group and cannot hold a conversation. To talk to
+Vibe Seller two ways from a chat app and create or follow tasks remotely,
+see [Remote Control](chat-channels.md).
 
 Where each integration is configured and how they divide up: see the
 [Integrations overview](integrations.en.md). How Remote Control, chat
