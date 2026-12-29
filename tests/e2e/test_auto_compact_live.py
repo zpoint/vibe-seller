@@ -37,13 +37,17 @@ pytestmark = [pytest.mark.e2e, pytest.mark.real_model]
 WINDOW_KEY = 'CLAUDE_CODE_AUTO_COMPACT_WINDOW'
 #: Claude Code's floor: any smaller window is treated as this one.
 TEST_WINDOW = '100000'
-#: One file of ~100K tokens by the chars/4 floor (3400 lines × ~80
-#: chars): well past the 80K compact line on its own even at the
-#: lowest token estimate. One file instead of three cuts the read
-#: round trips from nine to four — what is under test is the
-#: compaction, not the file juggling.
+#: One file of plain common words: each word and line is one token in
+#: every provider's tokenizer, so the file is ~80K tokens whatever
+#: model the worker runs — past the compact line (near 80K, or lower
+#: when the model reserves a large output budget), and small enough
+#: that the session compacts once or twice and finishes rather than
+#: refilling the window every turn. A 1000-line read (~16K tokens,
+#: ~95KB) stays under the Read tool's 25K cap, so the asked-for "1000
+#: lines at a time" is honoured.
 FILES = 1
-LINES = 3400
+LINES = 5000
+WORDS_PER_LINE = 15
 SECRET = 'pineapple'
 _WORDS = (
     'alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo'
@@ -63,13 +67,11 @@ def _worker_provider() -> str:
 def _part(index: int) -> bytes:
     rng = random.Random(index)
     lines = []
-    for n in range(1, LINES + 1):
-        words = ' '.join(
-            f'{rng.choice(_WORDS)}{rng.randint(0, 999)}' for _ in range(9)
-        )
-        lines.append(f'{index}-{n:04d} {words}')
+    for _ in range(LINES):
+        words = ' '.join(rng.choice(_WORDS) for _ in range(WORDS_PER_LINE))
+        lines.append(words)
     if index == 1:
-        lines[1199] = f'1-1200 MAGIC-LINE the secret word is {SECRET}'
+        lines[1199] = f'MAGIC-LINE the secret word is {SECRET}'
     return ('\n'.join(lines) + '\n').encode()
 
 

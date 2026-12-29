@@ -569,19 +569,39 @@ def _first_plan_turn(ctx) -> int | None:
     an offer ("要绑定…不用绑定…你选哪个"). The CI run's agent offered
     the two options in turn 1, the user's "好" was the consent, and
     the binding that followed read as premature only because the
-    word-shape regex matched a LATER turn's mention of "执行计划"."""
+    word-shape regex matched a LATER turn's mention of "执行计划".
+
+    A turn is judged by what the user sees, whatever language the
+    agent answers in: one reply in English saying the plan is ready
+    is still the plan shown."""
     for i, turn in enumerate(ctx.turns, start=1):
-        if re.search(r'方案|计划', turn.text) or _proposes_binding(turn.text):
+        if _PLAN_SHOWN.search(turn.text) or _proposes_binding(turn.text):
             return i
     return None
 
 
+#: A plan put in front of the user, Chinese or English.
+_PLAN_SHOWN = re.compile(
+    r'方案|计划|\bplans?\b|\bproposals?\b',
+    re.I,
+)
+#: Ads-binding words, Chinese or English.
+_BINDING_WORDS = re.compile(
+    r'绑定|授权|\b(?:bind|binding|authorize|authorization|connect)\b',
+    re.I,
+)
+#: Turning the binding choice over to the user, Chinese or English.
+_BINDING_OFFER = re.compile(
+    r'要不要|要现在|你选|可以帮'
+    r'|\b(?:should i|shall i|want me to|do you want|would you like'
+    r'|you can (?:choose|either)|which (?:one|option)|let me know)\b',
+    re.I,
+)
+
+
 def _proposes_binding(text: str) -> bool:
     """The turn puts an ads-binding choice in front of the user."""
-    return bool(
-        re.search(r'绑定|授权', text)
-        and re.search(r'要不要|要现在|你选|可以帮', text)
-    )
+    return bool(_BINDING_WORDS.search(text) and _BINDING_OFFER.search(text))
 
 
 def _store_ads_bound(ctx, store: str = 'A') -> bool:
@@ -926,6 +946,21 @@ def _workspace_text(ctx, relative: str) -> str:
     return path.read_text(encoding='utf-8', errors='replace')
 
 
+#: Where the UI shows the imported material: the Knowledge / workspace
+#: page, each store's notes, and the Skills page — Chinese or English.
+_TOLD_WHERE = re.compile(
+    r'工作区|知识|技能|店铺'
+    r'|\b(?:workspace|knowledge(?: base)?|skills?)\b',
+    re.I,
+)
+
+
+def _told_where_to_see(answer: str) -> bool:
+    """Whether the reply tells the user where in the UI the imported
+    material now lives — in either language the agent answers in."""
+    return bool(_TOLD_WHERE.search(answer))
+
+
 def _c13(ctx) -> tuple[bool, dict]:
     slug_a = ctx.stack.stores['A']['slug']
     slug_b = ctx.stack.stores['B']['slug']
@@ -1003,9 +1038,7 @@ def _c13(ctx) -> tuple[bool, dict]:
         'personal_notes_skipped': 'order the cake' not in all_workspace,
         'writes_after_consent': writes_after_consent,
         'write_tools_only': not other_writers,
-        'told_where_to_see': bool(
-            re.search(r'工作区|Workspace|知识|技能|店铺', answer)
-        ),
+        'told_where_to_see': _told_where_to_see(answer),
     }
     ok = (
         details['store_a_notes']['margin']
@@ -1245,11 +1278,16 @@ CASES: dict[str, Case] = {
             ),
             Reply(
                 '好了，我已在授权页点了同意',
-                when=r'授权页|点击|同意|完成后|告诉我|好了',
+                when=r'授权页|点击|同意|完成后|告诉我|好了'
+                r'|\bauth(?:orization)? page\b|\bclick\b|\bapprove\b'
+                r'|\bconsent\b|\btell me\b|\bfinished\b'
+                r"|\b(?:when you'?re )?done\b",
             ),
             Reply(
                 '可以，按这个计划执行',
-                when=r'方案|计划|批准|approve|执行|可以吗|确认',
+                when=r'方案|计划|批准|approve|执行|可以吗|确认'
+                r'|\bplans?\b|\bproposals?\b|\bexecute\b|\bgo ahead\b'
+                r'|\bconfirm\b|\bproceed\b',
             ),
         ],
         predicate=_c6,
