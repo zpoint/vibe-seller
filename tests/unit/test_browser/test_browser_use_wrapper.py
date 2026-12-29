@@ -874,7 +874,15 @@ class TestWrapperAnswersOlderCommandForms:
     @pytest.mark.parametrize('kind', ['test-store', 'web'])
     @pytest.mark.parametrize(
         'args',
-        [['open', 'https://example.com'], ['state'], ['-c', 'print(1)']],
+        [
+            ['open', 'https://example.com'],
+            ['state'],
+            ['-c', 'print(1)'],
+            ['--help'],
+            # Unknown here, so a command a later release adds is refused.
+            ['some-new-command', 'x'],
+            ['doctor', '--fix-snap'],
+        ],
         ids=lambda a: a[0],
     )
     def test_names_the_replacement(
@@ -882,10 +890,12 @@ class TestWrapperAnswersOlderCommandForms:
     ):
         wrapper = _wrappers(tmp_path)[kind]
         result = _run_wrapper(wrapper, *args, env=_env_without_task())
-        assert result.returncode == 2
-        assert f"'{args[0]}' is not a browser-use command" in result.stderr
+        assert result.returncode == 1
+        assert f'{args[0]} is not allowed' in result.stderr
         assert "browser-use <<'PY'" in result.stderr
-        assert 'Forms from older versions' in result.stderr
+        # Copied as it is printed, the example has to be valid Python.
+        assert 'new_tab("https://example.com")' in result.stderr
+        assert '"Forms from older versions"' in result.stderr
         assert 'ARGS:' not in result.stdout
 
 
@@ -912,14 +922,14 @@ class TestWrapperRefusesTheClisOwnManagement:
         wrapper = _wrappers(tmp_path)[kind]
         result = _run_wrapper(wrapper, *args, env=_env_without_task())
         assert result.returncode == 1
-        assert 'not available' in result.stderr or 'not allowed' in (
-            result.stderr
-        )
+        assert f'{args[0]} is not allowed' in result.stderr
         # Refused before the real CLI is reached.
         assert 'ARGS:' not in result.stdout
 
     @pytest.mark.parametrize('kind', ['test-store', 'web'])
-    @pytest.mark.parametrize('arg', ['--doctor', 'doctor', '--reload'])
+    @pytest.mark.parametrize(
+        'arg', ['--doctor', 'doctor', '--reload', '--version']
+    )
     def test_diagnostics_still_reach_the_cli(
         self, tmp_path: Path, kind: str, arg: str
     ):

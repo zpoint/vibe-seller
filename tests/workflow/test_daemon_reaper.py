@@ -321,3 +321,63 @@ class TestDaemonReaperPidFile:
             assert _is_alive(proc), 'aux 0.13 daemon must be skipped'
         finally:
             _ensure_dead(proc)
+
+
+class TestSessionStateLivesAsLongAsItsTask:
+    """What a session keeps beside its pid file (``.owners.json``: which
+    tabs are its own) is read by its next daemon, so it stays for as long
+    as the task is active and goes once the task is over."""
+
+    @staticmethod
+    def _session(runtime, name, *, pid_file):
+        state = [
+            runtime / f'bu-{name}{suffix}'
+            for suffix in ('.owners.json', '.remote', '.spawnlock')
+        ]
+        for path in state:
+            path.write_text('{}', encoding='utf-8')
+            # Hours old: a session's age says nothing about its task.
+            os.utime(path, (1, 1))
+        pid = runtime / f'bu-{name}.pid'
+        if pid_file:
+            pid.write_text('999999', encoding='utf-8')
+        return state, pid
+
+    @pytest.fixture
+    def runtime(self, monkeypatch, tmp_path):
+        monkeypatch.setattr('app.browser.bh_daemons.BH_RUNTIME_DIR', tmp_path)
+        monkeypatch.setattr(
+            'app.browser.bh_daemons.BH_LEGACY_RUNTIME_DIR', None
+        )
+        return tmp_path
+
+    @pytest.mark.parametrize('pid_file', [True, False])
+    async def test_kept_while_the_task_is_active(
+        self, runtime, active_task_id, pid_file
+    ):
+        state, pid = self._session(
+            runtime, f'acme-{active_task_id[:8]}-w2', pid_file=pid_file
+        )
+        await reap_orphaned_daemons()
+        assert not pid.exists(), 'a dead daemon leaves no pid file'
+        assert [p.name for p in state if not p.exists()] == []
+
+    @pytest.mark.parametrize('pid_file', [True, False])
+    async def test_removed_once_the_task_is_over(
+        self, runtime, override_async_session, fake_task_id, pid_file
+    ):
+        state, pid = self._session(
+            runtime, f'acme-{fake_task_id[:8]}', pid_file=pid_file
+        )
+        for path in state:
+            os.utime(path)  # just written: no waiting period either
+        await reap_orphaned_daemons()
+        assert not pid.exists()
+        assert [p.name for p in state if p.exists()] == []
+
+    async def test_a_session_without_a_task_is_kept(
+        self, runtime, override_async_session
+    ):
+        state, _ = self._session(runtime, 'acme-aux', pid_file=False)
+        await reap_orphaned_daemons()
+        assert [p.name for p in state if not p.exists()] == []

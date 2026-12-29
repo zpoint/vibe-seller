@@ -670,9 +670,15 @@ is still called `browser-use`, but that is the wrapper's name, and what
 it execs is the `browser-harness` CLI (`app/browser/bu_binary.py`).
 What we depend on: the heredoc code-eval CLI, `BU_NAME` / `BU_CDP_WS` /
 `BH_RUNTIME_DIR(_SHARED)` / `BH_TMP_DIR(_SHARED)` / `BH_AGENT_WORKSPACE`,
-daemon files `bu-<BU_NAME>.pid` / `.sock` (plus `.owners.json`,
-`.remote` and `.spawnlock`, which the reaper removes with them),
-`--doctor` and `--reload`.
+the files a session keeps, all named `bu-<BU_NAME>.<something>`, and
+`--doctor`, `--reload` and `--version`.
+
+Two lifetimes meet in those files. The pid file and socket belong to one
+daemon. The rest (`.owners.json` above all: which tabs are the session's
+own) is read by the session's *next* daemon, so it lives as long as the
+task: a daemon that crashed, or was stopped with an agent whose task goes
+on, leaves it in place. Only task end (`task_reaper.py`) and the periodic
+reaper, for a task that is no longer active, remove it.
 
 What a wrapper sets, beyond the connection (`BU_NAME`, `BU_CDP_WS`):
 
@@ -686,12 +692,11 @@ What a wrapper sets, beyond the connection (`BU_NAME`, `BU_CDP_WS`):
 A session with no task keeps one CDP client id (`manual-<session>`): the
 harness refuses a session whose endpoint changes (`cdp-mismatch`).
 
-The wrapper refuses the CLI's own `auth`, `feedback`, `skill`,
-`telemetry`, `recordings`, `video`, `mac-approve` and `--update`, and
-answers the command forms older versions had (`open`, `state`, `-c`, ...)
-with the heredoc form and a pointer to the skill's "Forms from older
-versions" table, which is also what the nightly tidy rewrites old notes
-by.
+The wrapper accepts Python on stdin and the diagnostics listed in
+`app/browser/wrapper_args.py`, both wrappers from the same block. Every
+other command line, one a later harness adds included, is refused with
+the heredoc form and a pointer to the skill's "Forms from older versions"
+table, which is also what the nightly tidy rewrites old notes by.
 
 What an agent sees that older versions did not: `new_tab()` prints a
 `new_tab: <id> <url>` line, `close_tab()` returns the closed tab's id,
@@ -718,8 +723,8 @@ upstream promises that a patch leaves them alone. The review, in order:
    the changes to `helpers.py` (names, signatures, what is printed or
    returned), `run.py` (command forms), the daemon and its state files,
    and every `BU_*` / `BH_*` variable.
-2. Check each change against `wrapper.py` / `web_wrapper.py` (exports,
-   refused commands), `bh_agent_helpers.py` (helpers overridden by name),
+2. Check each change against `wrapper.py` / `web_wrapper.py` (exports),
+   `wrapper_args.py` (accepted commands), `bh_agent_helpers.py` (helpers overridden by name),
    `bh_daemons.py` / `daemon_reaper.py` (state files) and the
    browser-harness skill. Bump `WRAPPER_FORMAT_VERSION` if the wrapper
    changes. The skill also syncs to installs on older versions, so a

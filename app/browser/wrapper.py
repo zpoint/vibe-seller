@@ -40,6 +40,7 @@ from app.browser.worker_slots import (
     worker_resolve_block,
     worker_session_regex_fragment,
 )
+from app.browser.wrapper_args import accepted_args_block
 from app.browser.wrapper_files import (  # noqa: F401 — re-export
     WRAPPER_FORMAT_MARKER,
     WRAPPER_FORMAT_VERSION,
@@ -198,8 +199,8 @@ def write_browser_use_wrapper(
     - Assigns a per-task session: ``BU_NAME={slug}-{VIBE_TASK_ID[:8]}``
     - Accepts only ``--session {slug}-aux`` as an override (maps to
       ``BU_NAME``); rejects any other session and agent-supplied
-      ``BU_NAME``/``BU_CDP_URL``/``BU_CDP_WS``/``--mcp``/``--connect``/
-      ``--profile``.
+      ``BU_NAME``/``BU_CDP_URL``/``BU_CDP_WS``, and every command line
+      :mod:`app.browser.wrapper_args` does not list.
     - Injects an EXPLICIT ``BU_CDP_WS`` for every session (both
       backends): per-task sessions get ``client-{task_id}``, aux gets
       the stable ``client-aux`` — always on this store's own proxy.
@@ -456,6 +457,7 @@ def write_browser_use_wrapper(
     worker_init = indent_block(worker_init_block(slots), 8)
     worker_arm = indent_block(worker_flag_arm(slots), 12)
     worker_resolve = indent_block(worker_resolve_block(slots), 8)
+    accepted_args = indent_block(accepted_args_block(), 8)
     worker_re = worker_session_regex_fragment(slots)
     # Group the tail before making it optional: a bare ``-w[1-3]?``
     # would attach the ``?`` to the digit class and make ``-w``
@@ -548,8 +550,8 @@ def write_browser_use_wrapper(
         # loop so `set -u` holds even when the flag is absent.
         {worker_init}
         # The CLI has no subcommands: the agent pipes Python on stdin
-        # (heredoc). We intercept the isolation-relevant flags and the
-        # commands that manage the install, and pass the rest through.
+        # (heredoc). Take out the wrapper's own flags, then check what is
+        # left (wrapper_args.py).
         PASSTHROUGH=()
         while [ $# -gt 0 ]; do
           case "$1" in
@@ -566,26 +568,6 @@ def write_browser_use_wrapper(
               fi
               SESSION="$_REQ_SESSION"
               ;;
-            --cdp-url|--cdp-url=*|--cdp-ws|--cdp-ws=*)
-              echo "ERROR: the CDP endpoint is managed by the wrapper" >&2
-              exit 1
-              ;;
-            --update|--update=*)
-              echo "ERROR: --update is not allowed" >&2
-              exit 1
-              ;;
-            --mcp|--mcp=*)
-              echo "ERROR: --mcp is not allowed" >&2
-              exit 1
-              ;;
-            --connect|--connect=*)
-              echo "ERROR: --connect is not allowed" >&2
-              exit 1
-              ;;
-            --profile|--profile=*)
-              echo "ERROR: --profile is not allowed" >&2
-              exit 1
-              ;;
             *)
               PASSTHROUGH+=("$1")
               shift
@@ -593,30 +575,7 @@ def write_browser_use_wrapper(
           esac
         done
 
-        # The install is managed by Vibe Seller: the agent never signs
-        # in, sends feedback, installs skills or updates the CLI.
-        case "${{PASSTHROUGH[0]:-}}" in
-          auth|feedback|skill|telemetry|recordings|video|mac-approve)
-            echo "ERROR: '${{PASSTHROUGH[0]}}' is not available through this wrapper" >&2
-            exit 1
-            ;;
-        esac
-
-        # Command forms older versions had. The real CLI answers them with
-        # a bare usage text; say what to do instead.
-        case "${{PASSTHROUGH[0]:-}}" in
-          open|state|screenshot|eval|cookies|python|run|connect|close|sessions|profile|cloud|daemon|record|mcp|click|input|type|keys|scroll|get|tab|-c|--code|--json|--headed)
-            echo "ERROR: '${{PASSTHROUGH[0]}}' is not a browser-use command any more." >&2
-            echo "browser-use runs Python that you pipe in on stdin:" >&2
-            echo "  browser-use <<'PY'" >&2
-            echo "  new_tab(\"https://example.com\")" >&2
-            echo "  print(page_info())" >&2
-            echo "  PY" >&2
-            echo "Each old command and its replacement: the browser-harness skill, \"Forms from older versions\"." >&2
-            exit 2
-            ;;
-        esac
-
+        {accepted_args}
         {worker_resolve}
         # Validate session format: {slug}, {slug}-aux, {slug}-{{8hex}},
         # optionally with a `-w<N>` parallel-worker tail.

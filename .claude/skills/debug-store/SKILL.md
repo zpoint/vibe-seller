@@ -119,12 +119,13 @@ The wrapper:
 4. Exports `BU_CDP_WS=ws://127.0.0.1:<proxy_port>/client-<VIBE_TASK_ID>`
    so the browser-use daemon connects through the mux proxy as a unique
    client. (The engine takes the endpoint from this env var — the
-   wrapper *rejects* `--cdp-url`, see the blocked-flags list above.)
+   wrapper *rejects* `--cdp-url`, see below.)
 5. Execs the real `browser-harness` binary with the rest of the args.
 
-The wrapper blocks `--profile`, `--cdp-url`, and `--connect` flags
-because those break the mux. `--headed` is also blocked (managed by
-the wrapper). For non-seller-center pages, use
+The wrapper accepts code on stdin and a few diagnostics
+(`app/browser/wrapper_args.py`). Everything else is refused:
+`--profile`, `--cdp-url` and `--connect` would break the mux, and the
+window mode is the server's setting. For non-seller-center pages, use
 `--session <slug>-aux`. **Behavior depends on backend:**
 
 - **Wrapper format v4** — every session carries an EXPLICIT

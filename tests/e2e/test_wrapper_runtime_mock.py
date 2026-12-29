@@ -129,13 +129,16 @@ def _make_store(api_client, label: str):
     return {'id': store['id'], 'slug': slug, 'wrapper': wrapper}
 
 
+def _daemon_pid(session: str) -> int:
+    pid_file = BH_RUNTIME_DIR / f'bu-{session}.pid'
+    record = pid_file.read_text(encoding='utf-8').strip()
+    return int(json.loads(record)['pid'] if record[:1] == '{' else record)
+
+
 def _drop_store(api_client, store) -> None:
     # A session with no task is never reaped, so its daemon is stopped here.
-    pid_file = BH_RUNTIME_DIR / f'bu-{store["slug"]}.pid'
     try:
-        record = pid_file.read_text(encoding='utf-8').strip()
-        pid = int(json.loads(record)['pid'] if record[:1] == '{' else record)
-        os.kill(pid, signal.SIGTERM)
+        os.kill(_daemon_pid(store['slug']), signal.SIGTERM)
     except (OSError, ValueError, KeyError):
         pass
     try:
@@ -371,6 +374,71 @@ print('RESULT ' + json.dumps({{
     assert resumed['owners'] == ['you']
 
 
+def _session_files(store, task_id: str) -> list[str]:
+    stem = f'bu-{store["slug"]}-{task_id[:8]}'
+    return sorted(p.name for p in BH_RUNTIME_DIR.glob(f'{stem}.*'))
+
+
+def test_a_task_keeps_its_tabs_when_its_daemon_dies(
+    api_client, stores, test_site, live_task_id
+):
+    """The daemon crashes, the reaper passes, the task goes on.
+
+    The next daemon learns which tabs are the task's from
+    ``.owners.json``; without it the agent has lost its open page.
+    """
+    store = stores[0]
+    task = live_task_id(store)
+    opened = _run(
+        store['wrapper'],
+        f"""
+import json
+new_tab("{test_site}/beta")
+wait_for_load()
+print('RESULT ' + json.dumps({{'token': js('{_TOKEN_JS}')}}))
+""",
+        task_id=task,
+    )
+    assert _result(*opened)['token'] == 'TOKEN_BETA'
+
+    os.kill(_daemon_pid(f'{store["slug"]}-{task[:8]}'), signal.SIGKILL)
+    ran = api_client.post(f'{BASE_URL}/api/sync/daemon_reaper/run', timeout=60)
+    assert ran.json()['status'] != 'failed', ran.text
+
+    resumed = _run(
+        store['wrapper'],
+        f"""
+import json
+print('RESULT ' + json.dumps({{'token': js('{_TOKEN_JS}')}}))
+""",
+        task_id=task,
+    )
+    assert _result(*resumed)['token'] == 'TOKEN_BETA'
+
+
+def test_a_finished_task_leaves_no_session_files(
+    api_client, stores, test_site, live_task_id
+):
+    store = stores[0]
+    task = live_task_id(store)
+    rc, _, err = _run(
+        store['wrapper'], f'new_tab("{test_site}/alpha")', task_id=task
+    )
+    assert rc == 0, err
+    assert f'bu-{store["slug"]}-{task[:8]}.owners.json' in _session_files(
+        store, task
+    )
+
+    resp = api_client.post(
+        f'{BASE_URL}/api/tasks/{task}/agent/stop', timeout=60
+    )
+    assert resp.status_code == 200, resp.text
+    deadline = time.monotonic() + 30
+    while _session_files(store, task) and time.monotonic() < deadline:
+        time.sleep(0.5)
+    assert _session_files(store, task) == []
+
+
 def test_a_session_without_a_task_can_be_driven_twice(stores, test_site):
     """No task id, so the store's own session: call it more than once.
 
@@ -464,6 +532,6 @@ def test_the_wrapper_refuses_install_management_and_explains_old_forms(
         assert 'ARGS:' not in out
 
     rc, _, err = _run(wrapper, '', 'open', 'https://example.com')
-    assert rc == 2
+    assert rc == 1
     assert "browser-use <<'PY'" in err
     assert 'Forms from older versions' in err

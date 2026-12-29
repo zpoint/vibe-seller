@@ -163,3 +163,9 @@ async def stop_aux(store_id: str, *, only_if: StopIf | None = None) -> bool:
         except Exception:
             logger.warning('aux browser stop failed', exc_info=True)
         return True
+
+
+async def stop_all_aux() -> None:
+    """Stop every running aux browser; each starts again when next used."""
+    for store_id in list(_backends):
+        await stop_aux(store_id)

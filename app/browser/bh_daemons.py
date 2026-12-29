@@ -3,7 +3,7 @@
 browser-harness spawns each daemon as ``python -m browser_harness.daemon``
 with the session name in the ``BU_NAME`` env var (not argv) and records it
 as ``<BH_RUNTIME_DIR>/bu-<BU_NAME>.pid`` (+ ``.sock`` and the state
-files of :func:`daemon_files`). Identity therefore
+files of :func:`list_session_files`). Identity therefore
 lives in the PID FILE, keyed on ``BU_NAME`` — the wrapper sets
 ``BU_NAME={slug}-{task_id[:8]}`` (or ``{slug}-aux`` / ``web-{id8}``).
 
@@ -21,7 +21,6 @@ import json
 import logging
 from pathlib import Path
 import re
-import time
 
 from app.browser.process_utils import kill_with_escalation
 from app.config import BH_LEGACY_RUNTIME_DIR, BH_RUNTIME_DIR
@@ -59,21 +58,19 @@ def parse_pid_record(text: str) -> int | None:
     return None
 
 
+def _runtime_dirs() -> list[Path]:
+    """The daemon runtime dirs that exist: this release's and the last's."""
+    dirs = dict.fromkeys((BH_RUNTIME_DIR, BH_LEGACY_RUNTIME_DIR))
+    return [d for d in dirs if d is not None and d.is_dir()]
+
+
 def iter_pidfiles() -> Iterator[tuple[str, int | None, Path, Path]]:
     """Yield ``(bu_name, pid|None, pidfile, sockfile)`` per ``bu-*.pid``.
 
     ``pid`` is None when the file is unreadable/corrupt. Callers decide
     whether a pid is live before acting on it.
     """
-    runtimes = [BH_RUNTIME_DIR]
-    if (
-        BH_LEGACY_RUNTIME_DIR is not None
-        and BH_LEGACY_RUNTIME_DIR != BH_RUNTIME_DIR
-    ):
-        runtimes.append(BH_LEGACY_RUNTIME_DIR)
-    for runtime in runtimes:
-        if not runtime.is_dir():
-            continue
+    for runtime in _runtime_dirs():
         for pf in sorted(runtime.glob('bu-*.pid')):
             bu_name = pf.name[len('bu-') : -len('.pid')]
             sock = pf.with_suffix('.sock')
@@ -92,60 +89,21 @@ def unlink_quiet(*paths: Path) -> None:
             pass
 
 
-#: What a session leaves beside ``bu-<name>.pid``: its socket, the
-#: tab-ownership state, the marker of a daemon attached to a remote
-#: browser and the spawn lock. The harness removes the pid file and the
-#: socket on exit and leaves the rest.
-_STATE_SUFFIXES = ('.sock', '.owners.json', '.remote', '.spawnlock')
+def list_session_files() -> list[tuple[str, Path]]:
+    """``(bu_name, path)`` of every file a session keeps, daemon or not.
 
-#: A state file with no pid file is only an orphan once it is older than
-#: this: a daemon being started has its spawn lock before its pid file.
-ORPHAN_STATE_MIN_AGE_SECONDS = 3600
-
-
-def daemon_files(pidfile: Path) -> list[Path]:
-    """The pid file of a session and every file it keeps beside it."""
-    stem = pidfile.name[: -len('.pid')]
-    return [pidfile] + [
-        pidfile.with_name(stem + suffix) for suffix in _STATE_SUFFIXES
-    ]
-
-
-def sweep_orphan_state_files(now: float | None = None) -> int:
-    """Delete state files whose session has no pid file any more.
-
-    A task's session name is never reused, so what it left behind is
-    dead weight; without this the runtime dir grows by a few files per
-    task, forever. Returns the number of files removed.
+    The harness names them all ``bu-<BU_NAME>.<something>``: the pid file
+    and socket it removes on exit, and state the session's NEXT daemon
+    reads (``.owners.json``: which tabs are its own). State therefore
+    belongs to the session, not to one daemon, and is removed only by
+    whoever knows the session is over: the task-end reaper and the
+    periodic one.
     """
-    now = time.time() if now is None else now
-    removed = 0
-    runtimes = [BH_RUNTIME_DIR]
-    if (
-        BH_LEGACY_RUNTIME_DIR is not None
-        and BH_LEGACY_RUNTIME_DIR != BH_RUNTIME_DIR
-    ):
-        runtimes.append(BH_LEGACY_RUNTIME_DIR)
-    for runtime in runtimes:
-        if not runtime.is_dir():
-            continue
-        for path in runtime.glob('bu-*'):
-            suffix = next(
-                (s for s in _STATE_SUFFIXES[1:] if path.name.endswith(s)), None
-            )
-            if suffix is None:
-                continue
-            pidfile = path.with_name(path.name[: -len(suffix)] + '.pid')
-            try:
-                if pidfile.exists():
-                    continue
-                if now - path.stat().st_mtime < ORPHAN_STATE_MIN_AGE_SECONDS:
-                    continue
-                path.unlink()
-                removed += 1
-            except OSError:
-                pass
-    return removed
+    return [
+        (path.name[len('bu-') :].split('.', 1)[0], path)
+        for runtime in _runtime_dirs()
+        for path in sorted(runtime.glob('bu-*.*'))
+    ]
 
 
 async def kill_bh_daemons(name_matches: Callable[[str], bool]) -> int:
@@ -153,7 +111,8 @@ async def kill_bh_daemons(name_matches: Callable[[str], bool]) -> int:
 
     A pid file is acted on only when its PID is a live
     ``browser_harness.daemon`` (guards PID reuse); the pid/sock files are
-    cleaned up either way. Returns the number of daemons killed.
+    cleaned up either way. The session's state stays: an agent stops
+    while its task goes on. Returns the number of daemons killed.
     """
     live = await find_processes_by_pattern(NEW_DAEMON_PATTERN)
     live_pids = set(live)
@@ -164,10 +123,10 @@ async def kill_bh_daemons(name_matches: Callable[[str], bool]) -> int:
         if pid is not None and pid in live_pids:
             await kill_with_escalation(pid)
             killed += 1
-            unlink_quiet(*daemon_files(pf))
+            unlink_quiet(pf, sock)
         elif pid is None or pid not in live_pids:
             # Stale file (daemon gone / PID reused) — just clean up.
-            unlink_quiet(*daemon_files(pf))
+            unlink_quiet(pf, sock)
     return killed
 
 

@@ -1,6 +1,8 @@
 """Tests for BrowserManager: per-store backends, wrappers, etc."""
 
+import os
 from pathlib import Path
+import subprocess
 from unittest import mock
 
 import pytest
@@ -15,6 +17,15 @@ from app.browser.manager import (
 )
 from app.store_slugs import legacy_store_slug as _store_slug
 from app.task_runner import build_store_context
+
+
+def _env_without_browser() -> dict[str, str]:
+    """This process's environment, minus what a wrapper sets itself."""
+    return {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith('BU_') and k != 'VIBE_TASK_ID'
+    }
 
 
 class TestStoreSlug:
@@ -132,11 +143,17 @@ class TestWriteBrowserUseWrapper:
             'test-store', 'ziniao', 9222, store_id='store-1', slug='test-store'
         )
 
-        content = (tmp_path / 'bin' / 'test-store' / 'browser-use').read_text(
-            encoding='utf-8'
+        wrapper = tmp_path / 'bin' / 'test-store' / 'browser-use'
+        result = subprocess.run(
+            ['bash', str(wrapper), '--cdp-url', 'ws://evil'],
+            env=_env_without_browser(),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=30,
         )
-        assert '--cdp-url|--cdp-url=*|--cdp-ws|--cdp-ws=*)' in content
-        assert 'the CDP endpoint is managed by the wrapper' in content
+        assert result.returncode == 1
+        assert '--cdp-url is not allowed' in result.stderr
 
     def test_blocks_mcp_flag(self, tmp_path: Path, monkeypatch):
         """Wrapper script blocks --mcp flag."""
@@ -149,10 +166,17 @@ class TestWriteBrowserUseWrapper:
             'test-store', 'ziniao', 9222, store_id='store-1', slug='test-store'
         )
 
-        content = (tmp_path / 'bin' / 'test-store' / 'browser-use').read_text(
-            encoding='utf-8'
+        wrapper = tmp_path / 'bin' / 'test-store' / 'browser-use'
+        result = subprocess.run(
+            ['bash', str(wrapper), '--mcp'],
+            env=_env_without_browser(),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=30,
         )
-        assert '--mcp is not allowed' in content
+        assert result.returncode == 1
+        assert '--mcp is not allowed' in result.stderr
 
     def test_updates_existing_wrapper(self, tmp_path: Path, monkeypatch):
         """Overwrites wrapper on port change."""

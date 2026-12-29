@@ -495,7 +495,7 @@ Only one Ziniao account can be active per machine (one Ziniao process). The `Bro
 
 Each store gets a dedicated wrapper script at `~/.vibe-seller/bin/{slug}/browser-use` that enforces session isolation — the agent's only entry to the browser-harness engine, which has no subcommands: the agent drives the browser by piping Python helpers via a heredoc, and connection identity is carried by **env vars**. The wrapper:
 - Auto-assigns the per-task session and validates the session name against the store's allowed set; only `--session {slug}-aux` may override (mapped to `BU_NAME`)
-- Blocks `--cdp-url`/`--mcp`/`--connect`/`--profile` flags and agent-supplied `BU_*` env vars (prevents escaping isolation)
+- Accepts Python on stdin and a short list of diagnostics (`app/browser/wrapper_args.py`); refuses every other command line and agent-supplied `BU_*` env vars (prevents escaping isolation)
 - Injects the session name as `BU_NAME` (was `--session`) and, for proxy sessions, the CDP endpoint as `BU_CDP_WS` (was `--cdp-url`), plus `BH_RUNTIME_DIR`/`BH_RUNTIME_DIR_SHARED` for daemon state
 - Auto-starts the CDP proxy if needed
 
