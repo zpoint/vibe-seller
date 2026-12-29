@@ -174,8 +174,8 @@ async def _drain():
         await asyncio.sleep(0)
 
 
-async def _task(db, user_id, **fields) -> Task:
-    task = Task(title='sales', created_by=user_id, status='running', **fields)
+async def _task(db, user_id, title: str = 'sales', **fields) -> Task:
+    task = Task(title=title, created_by=user_id, status='running', **fields)
     db.add(task)
     await db.commit()
     return task
@@ -1601,6 +1601,136 @@ async def test_a_file_already_sent_is_not_sent_again_after_a_restart(
     await _sweep()
     assert not [s for s in again.sent if s[0] == 'file'], again.sent
     assert [s for s in again.sent if s[0] == 'send'], 'still reported'
+
+
+class _HangingWording(ScriptedSession):
+    """A wording turn that never ends, and says when stop cancelled it."""
+
+    began: asyncio.Event
+    cancelled: asyncio.Event
+
+    async def ask(self, prompt: str) -> str:
+        type(self).began.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            type(self).cancelled.set()
+            raise
+
+
+def _hanging_wording(monkeypatch) -> type[_HangingWording]:
+    _HangingWording.began = asyncio.Event()
+    _HangingWording.cancelled = asyncio.Event()
+    monkeypatch.setattr(conversation, 'new_session', _HangingWording)
+    return _HangingWording
+
+
+async def test_a_report_a_shutdown_reaches_while_sending_is_not_sent_twice(
+    chat, async_db_session, test_user, monkeypatch
+):
+    """A graceful stop lets a report that has begun to send finish and
+    record it, so the next boot does not tell it again."""
+    task = await _task(async_db_session, test_user.id)
+    await chat_manager.handle(chat, _message(f'run {task.id}'))
+    task.status = 'completed'
+    await async_db_session.commit()
+    chat.sent.clear()
+
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def slow_send(chat_id, is_group, text):
+        chat.sent.append(('send', chat_id, text, is_group))
+        entered.set()
+        await release.wait()
+
+    monkeypatch.setattr(chat, 'send', slow_send)
+    await chat_manager.check_watches()
+    await entered.wait()  # the chat has the report; it is not recorded yet
+    # A second report still wording: stop() cancels that one in the same
+    # step it would otherwise cancel the sending one.
+    other = await _task(async_db_session, test_user.id, title='other')
+    await chat_manager.handle(chat, _message(f'run {other.id}'))
+    other.status = 'completed'
+    await async_db_session.commit()
+    wording = _hanging_wording(monkeypatch)
+    await chat_manager.check_watches()
+    await wording.began.wait()
+    monkeypatch.setattr(manager_module, 'STOP_GRACE', 0.2)
+    stopping = asyncio.create_task(chat_manager.stop())
+    await wording.cancelled.wait()
+    release.set()
+    await stopping
+    sent = [s for s in chat.sent if s[0] == 'send']
+    assert len(sent) == 1 and sent[0][2].startswith('【sales】\n'), chat.sent
+    monkeypatch.setattr(conversation, 'new_session', ScriptedSession)
+    again = await _next_boot(chat)
+    await _sweep()
+    assert not [
+        s for s in again.sent if s[0] == 'send' and s[2].startswith('【sales】')
+    ], again.sent
+    assert any(
+        s[0] == 'send' and s[2].startswith('【other】') for s in again.sent
+    ), again.sent
+
+
+async def test_an_answer_a_shutdown_reaches_while_sending_is_not_asked_again(
+    chat, async_db_session, test_user, monkeypatch
+):
+    """The reply was going out when stop cancelled the jobs: it still
+    records it, so the next boot does not ask the user to send it again."""
+    other = await _task(async_db_session, test_user.id, title='other')
+    await chat_manager.handle(chat, _message(f'run {other.id}'))
+    other.status = 'completed'
+    await async_db_session.commit()
+
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def slow_reply(message, text, *, final):
+        chat.sent.append(('reply', message.chat_id, text, final))
+        if final:
+            entered.set()
+            await release.wait()
+
+    monkeypatch.setattr(chat, 'reply', slow_reply)
+    chat_manager._spawn(chat_manager.handle(chat, _message('hello')))
+    await entered.wait()  # the reply is going out; not recorded yet
+    wording = _hanging_wording(monkeypatch)
+    await chat_manager.check_watches()
+    await wording.began.wait()
+    monkeypatch.setattr(manager_module, 'STOP_GRACE', 0.2)
+    stopping = asyncio.create_task(chat_manager.stop())
+    await wording.cancelled.wait()
+    release.set()
+    await stopping
+    monkeypatch.setattr(conversation, 'new_session', ScriptedSession)
+    again = await _next_boot(chat)
+    await _sweep()
+    assert not [s for s in again.sent if s[2] == texts.CUT_OFF.en], again.sent
+    assert [s for s in again.sent if s[0] == 'send'], 'other still reported'
+
+
+async def test_a_send_that_never_finishes_is_cancelled_after_the_second_wait(
+    chat, async_db_session, test_user, monkeypatch, caplog
+):
+    """The second wait is bounded: a send retrying for minutes is
+    cancelled and logged rather than holding shutdown open."""
+    task = await _task(async_db_session, test_user.id)
+    await chat_manager.handle(chat, _message(f'run {task.id}'))
+    task.status = 'completed'
+    await async_db_session.commit()
+    entered = asyncio.Event()
+
+    async def stuck_send(chat_id, is_group, text):
+        entered.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(chat, 'send', stuck_send)
+    await chat_manager.check_watches()
+    await entered.wait()
+    monkeypatch.setattr(manager_module, 'STOP_GRACE', 0.05)
+    with caplog.at_level('WARNING'):
+        await asyncio.wait_for(chat_manager.stop(), timeout=2)
+    assert 'chat delivery still running at shutdown: cancelled' in (caplog.text)
 
 
 async def test_the_confirm_button_still_works_after_other_messages(

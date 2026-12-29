@@ -14,6 +14,7 @@ from app.ai.profiles import (
     resolve_owner_profile,
 )
 from app.ai.stop_gates import (
+    AD_SKILLS,
     clear_skill_bindings,
     reset_attempts,
     resolve_skill_gates,
@@ -22,6 +23,7 @@ from app.ai.turn_hold_budget import reset_ledger
 from app.auth import get_current_user
 from app.database import get_db
 from app.events.bus import event_bus
+from app.models.ad_declaration import AdTaskDeclaration
 from app.models.schedule import Schedule
 from app.models.store import Store
 from app.models.task import Task
@@ -61,6 +63,8 @@ from app.telemetry_events import TaskSource, TelemetryEvent
 from app.telemetry_tasks import send_plan_verdict, send_task_created
 from app.telemetry_via import current_via, source_of_via
 from app.turn_files import AttachResult, attach_turn_files
+from app.workspace import corrections
+from app.workspace.managed_skills import ADS_SKILL
 from app.workspace.manager import VIBE_SELLER_DIR
 
 logger = logging.getLogger(__name__)
@@ -581,6 +585,53 @@ async def stop_agent(
     return {'ok': True, 'task_id': task_id, 'status': 'agent_stopped'}
 
 
+async def _ad_correction_facts(db: AsyncSession, task_id: str, loaded) -> dict:
+    """Correction files of the ads skill an ad-declared task is using.
+
+    Returned with the result so a task that loaded its ads skill and
+    made an ad-task declaration is reminded, at the finish, of the
+    correction files on this install and of the skill's Update-log
+    check (only when the corrected skill's installed copy carries one,
+    ``references/updates.md``). A task that declared no ad work, or
+    whose loaded ad skill has no correction file, gets nothing.
+    """
+    used = set(loaded or ()) & (AD_SKILLS | {ADS_SKILL})
+    if not used:
+        return {}
+    declared = await db.scalar(
+        select(AdTaskDeclaration.id)
+        .where(AdTaskDeclaration.task_id == task_id)
+        .limit(1)
+    )
+    if declared is None:
+        return {}
+    pairs, with_log = await asyncio.to_thread(_ad_corrections, used)
+    if not pairs:
+        return {}
+    listed = '; '.join(
+        f'{path} (corrects skill {slug})' for path, slug in pairs
+    )
+    note = f'Correction files on this install for read-only skills: {listed}.'
+    if with_log:
+        note += ' Check them against the skill Update log before finishing.'
+    return {
+        'correction_files': [path for path, _ in pairs],
+        'note': note,
+    }
+
+
+def _ad_corrections(used: set[str]) -> tuple[list[tuple[str, str]], bool]:
+    """(correction path, skill slug) pairs for *used*, and whether any
+    of those skills' installed trees carries an Update log."""
+    pairs = corrections.for_skills(VIBE_SELLER_DIR, used)
+    skills = VIBE_SELLER_DIR / '.claude' / 'skills'
+    with_log = any(
+        (skills / slug / 'references' / 'updates.md').is_file()
+        for _, slug in pairs
+    )
+    return pairs, with_log
+
+
 @router.post('/{task_id}/result')
 async def set_task_result(
     task_id: str,
@@ -724,4 +775,5 @@ async def set_task_result(
         'resolved_from_file': resolved_from_file,
         'files_attached': [f['path'] for f in attached.files],
         'files_skipped': attached.skipped,
+        **(await _ad_correction_facts(db, task_id, loaded)),
     }

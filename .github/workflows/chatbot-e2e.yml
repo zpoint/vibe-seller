@@ -3,44 +3,16 @@ name: Chatbot E2E
 # The chat bots against a real model: each platform's real adapter talks to
 # a local stand-in of that platform, with a real chat agent and real task
 # agents behind it (tests/e2e/test_chat_<platform>.py, one matrix leg per
-# file). Its own workflow, with its own approval, so these cases do not
-# share the step budget of ci.yml's e2e-test.
+# file). This file is the ONE implementation. On a PR it is called by one
+# thin workflow per platform (chatbot-e2e-<platform>.yml): GitHub approves
+# the `e2e` environment per workflow RUN, so a separate run per platform
+# lets a reviewer approve — or re-run — just one platform. release.yml and
+# nightly.yml call this file directly for every platform (serialized).
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'app/chat_channels/**'
-      - 'app/routers/chat_channels.py'
-      - 'app/models/chat_channel.py'
-      - 'app/telemetry_chat.py'
-      - 'app/prompts/**'
-      - 'app/agent_mcp/**'
-      # The chat agent and the task agents are launched from here.
-      - 'app/ai/**'
-      - 'app/task_runner*.py'
-      - 'app/routers/tasks*.py'
-      - 'app/auth.py'
-      - 'app/database.py'
-      - 'app/main.py'
-      - 'app/bundle_pins.json'
-      - 'tests/e2e/test_chat_*.py'
-      - 'tests/e2e/chat_*.py'
-      # What the harness stands on.
-      - 'tests/e2e/conftest.py'
-      - 'tests/e2e/e2e_helpers.py'
-      - 'tests/e2e/own_server.py'
-      - 'tests/conftest.py'
-      - 'pyproject.toml'
-      - 'uv.lock'
-      - 'install.sh'
-      - 'start.sh'
-      - 'scripts/llm_provider_env.sh'
-      - 'scripts/chat_e2e_files.sh'
-      - 'scripts/resolve_bundle_pins.py'
-      - '.github/workflows/chatbot-e2e.yml'
   # release.yml and nightly.yml run it as a publish gate, on the claude /
-  # Playwright they bundle.
+  # Playwright they bundle; the PR platform callers pass `platform` and
+  # `lane: pr`.
   workflow_call:
     inputs:
       claude_version:
@@ -52,6 +24,22 @@ on:
         description: The Playwright version the caller bundles.
         required: false
         default: ''
+        type: string
+      platform:
+        description: >-
+          Run only this platform (e.g. wecom); empty runs every platform
+          (the release / nightly gate).
+        required: false
+        default: ''
+        type: string
+      lane:
+        description: >-
+          Concurrency lane: runs with the same lane, platform and ref
+          cancel each other; a different lane never cancels another run.
+          The PR platform callers pass 'pr'; release.yml and nightly.yml
+          pass their own lane so they never cancel each other.
+        required: false
+        default: 'dispatch'
         type: string
   workflow_dispatch:
     inputs:
@@ -65,16 +53,28 @@ on:
         required: false
         default: ''
         type: string
+      platform:
+        description: 'Run only this platform (e.g. wecom); empty = every platform.'
+        required: false
+        default: ''
+        type: string
 
 concurrency:
-  # A literal: inside workflow_call, github.workflow is the caller's name.
-  group: chatbot-e2e-${{ github.head_ref || github.ref }}
+  # The lane and platform keep independent callers from cancelling each
+  # other on one ref: the four PR platform callers (lane pr, platform
+  # wecom/feishu/dingtalk/slack), release (lane release), nightly (lane
+  # nightly) and a manual dispatch (no lane -> 'dispatch') each have
+  # their own group. A literal, not github.workflow: inside
+  # workflow_call that is the CALLER's name.
+  group: chatbot-e2e-${{ inputs.lane || 'dispatch' }}-${{ inputs.platform || 'all' }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
   # Real models spend provider credits, so on PRs a reviewer approves the
   # `e2e` environment first (the same gate as ci.yml and
   # windows-installer.yml). Releases, nightlies and dispatches skip it.
+  # Environment approval is per workflow run: each PR caller workflow is
+  # its own run, so each platform's gate is approved (or re-run) alone.
   e2e-approval:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -91,14 +91,25 @@ jobs:
       playwright: ${{ steps.pins.outputs.playwright }}
     steps:
       - uses: actions/checkout@v6
-      # Discovered, so a new platform's test file needs no edit here.
+      # Discovered, so a new platform's test file needs no edit here; a
+      # caller's `platform` input narrows the list to that one file.
       - name: List
         id: list
+        env:
+          ONLY: ${{ inputs.platform }}
         run: |
           set -euo pipefail
           names=$(bash scripts/chat_e2e_files.sh \
-            | sed 's#.*/test_chat_##; s#\.py$##' | jq -R . | jq -sc .)
-          echo "platforms=$names" >> "$GITHUB_OUTPUT"
+            | sed 's#.*/test_chat_##; s#\.py$##')
+          if [ -n "$ONLY" ]; then
+            if ! printf '%s\n' "$names" | grep -qxF "$ONLY"; then
+              echo "::error::unknown platform '$ONLY' (known: $(echo "$names" | tr '\n' ' '))"
+              exit 1
+            fi
+            names=$ONLY
+          fi
+          platforms=$(printf '%s\n' "$names" | jq -R . | jq -sc .)
+          echo "platforms=$platforms" >> "$GITHUB_OUTPUT"
       - name: Resolve the bundled claude / Playwright
         id: pins
         env:
@@ -120,6 +131,11 @@ jobs:
     timeout-minutes: 78
     strategy:
       fail-fast: false
+      # One platform leg at a time: every leg shares the same provider
+      # keys (E2E_PROVIDER_MAP), and the four legs at once (8 workers
+      # each) rate-limited the provider (429s). fail-fast stays false
+      # so a failing platform does not hide the others.
+      max-parallel: 1
       matrix:
         platform: ${{ fromJSON(needs.platforms.outputs.platforms) }}
     steps:

@@ -22,6 +22,7 @@ from sqlalchemy import select
 from app.ai import ad_declaration
 import app.database as _db
 from app.models.ad_declaration import AdTaskDeclaration
+from app.models.store import Store
 from tests.workflow.conftest import wait_for_task
 
 pytestmark = pytest.mark.workflow
@@ -540,6 +541,45 @@ class TestTheDeclarationNamesTheAdSkill:
             'app.routers.tasks_ad_declaration.agent_manager.'
             'loaded_skills_and_workspace',
             lambda _t: ({skill}, None),
+        )
+        task_id = await _make_task(admin_client)
+        r = await _declare(admin_client, task_id, 'audit', _ONE_MARKET)
+        assert r.status_code == 200, r.text
+        assert 'load_skill' not in r.json()
+
+    async def test_a_bound_store_is_pointed_at_its_service_skill_only(
+        self, admin_client, install_fake_agent, monkeypatch
+    ):
+        """A store on the ads service has amazon-ads routed out of its
+        workspace and the load refused; the note must name the skill
+        that exists there (amazon-ads-api), never the routed-away one."""
+        monkeypatch.setattr(
+            'app.routers.tasks_ad_declaration.agent_manager.'
+            'loaded_skills_and_workspace',
+            lambda _t: ({'browser-harness'}, None),
+        )
+        task_id = await _make_task(admin_client)
+        store_id = (await admin_client.get(f'/api/tasks/{task_id}')).json()[
+            'store_id'
+        ]
+        async with _db.async_session() as db:
+            store = await db.get(Store, store_id)
+            store.ads_authorized = True
+            await db.commit()
+        r = await _declare(admin_client, task_id, 'audit', _ONE_MARKET)
+        assert r.status_code == 200, r.text
+        note = r.json()['load_skill']
+        assert 'amazon-ads-api' in note, note
+        assert 'amazon-ads or' not in note, note
+        assert 'noon-ads' not in note, note
+
+    async def test_the_service_skill_loaded_is_no_nag(
+        self, admin_client, install_fake_agent, monkeypatch
+    ):
+        monkeypatch.setattr(
+            'app.routers.tasks_ad_declaration.agent_manager.'
+            'loaded_skills_and_workspace',
+            lambda _t: ({'amazon-ads-api'}, None),
         )
         task_id = await _make_task(admin_client)
         r = await _declare(admin_client, task_id, 'audit', _ONE_MARKET)

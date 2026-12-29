@@ -50,10 +50,37 @@ from app.models.store import Store
 from app.models.task import Task
 from app.models.user import User
 from app.telemetry_events import TelemetryEvent
+from app.workspace import corrections, managed_skills
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix='/api/ads', tags=['ads'])
+
+
+def _skill_correction_note() -> str:
+    """Name this install's ads-skill correction file when one exists.
+
+    A 400 from the service can mean the shipped skill describes a call
+    wrongly; the correction file (``app/workspace/corrections.py``)
+    records what this install found wrong instead. The sentence states
+    the file's existence for the agent's next step — the refusal itself
+    is still the service's own answer.
+    """
+    slug = managed_skills.ADS_SKILL
+    path = ''
+    try:
+        installed = managed_skills.installed_service_skills(VIBE_SELLER_DIR)
+        path = corrections.for_skill(slug)
+        present = slug in installed and (VIBE_SELLER_DIR / path).is_file()
+    except OSError:
+        present = False
+    if not present:
+        return ''
+    return (
+        f' This install keeps a correction file for the ads skill at '
+        f'{path} — it records where the shipped skill disagrees with '
+        'the service.'
+    )
 
 
 @router.post('/stores/sync')
@@ -421,6 +448,8 @@ async def agent_call(
         detail = str(exc)
         if exc.unknown_route:
             detail += ads_path_guard.NOT_A_PATH
+        if exc.status == 400:
+            detail += await asyncio.to_thread(_skill_correction_note)
         raise HTTPException(status_code=400, detail=detail)
     ads_path_guard.record(
         payload.task_id, path, ads_path_guard.Outcome.ANSWERED

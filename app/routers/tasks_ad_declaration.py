@@ -33,7 +33,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import ads_auth_notice, question_cards
+from app import ads_auth_notice, ads_routing
 from app.ai import ad_declaration
 from app.ai.claude_backend_manager import agent_manager
 from app.ai.claude_backend_utils import get_next_seq
@@ -41,10 +41,13 @@ from app.ai.stop_gates import AD_SKILLS, record_attempt
 from app.ai.stop_gates.ad_changes import (
     approved_summary,
     declined_earlier,
+    find_approved,
     freeze_approved_changes,
     unfrozen_changes,
 )
+from app.ai.stop_gates.ad_tables import CHANGE_COLUMNS, read_table
 from app.auth import get_current_user
+from app.config import VIBE_SELLER_DIR
 from app.database import get_db
 from app.events.bus import event_bus
 from app.models.ad_declaration import (
@@ -72,7 +75,8 @@ class DeclareAdTaskRequest(BaseModel):
 
 
 async def _user_turns(db: AsyncSession, task_id: str) -> int:
-    """How many user messages this task has had."""
+    """How many user messages this task has had (not an answer the
+    agent's service credential gave)."""
     return (
         await db.scalar(
             select(func.count())
@@ -80,6 +84,7 @@ async def _user_turns(db: AsyncSession, task_id: str) -> int:
             .where(
                 TaskMessage.task_id == task_id,
                 TaskMessage.role == 'user',
+                func.coalesce(TaskMessage.actor, '') != 'service',
             )
         )
     ) or 0
@@ -110,6 +115,7 @@ async def _not_named_since_last_execute(
                     TaskMessage.task_id == task.id,
                     TaskMessage.role == 'user',
                     TaskMessage.created_at > since,
+                    func.coalesce(TaskMessage.actor, '') != 'service',
                 )
             )
         ).all()
@@ -126,13 +132,26 @@ async def _not_named_since_last_execute(
     ]
 
 
-async def _last_user_message_at(db: AsyncSession, task_id: str) -> str | None:
-    return await db.scalar(
-        select(func.max(TaskMessage.created_at)).where(
+async def _replied_since(
+    db: AsyncSession, task_id: str, user_turn: int, created_at: str
+) -> bool:
+    """Whether a person replied after a declaration (its ``user_turn``
+    and ``created_at``): a user message, or an answer given on a
+    question card — never an agent credential's message (actor
+    ``service``)."""
+    if await _user_turns(db, task_id) > user_turn:
+        return True
+    answered = await db.scalar(
+        select(TaskMessage.id)
+        .where(
             TaskMessage.task_id == task_id,
-            TaskMessage.role == 'user',
+            TaskMessage.role == 'answer',
+            TaskMessage.created_at > created_at,
+            func.coalesce(TaskMessage.actor, '') != 'service',
         )
+        .limit(1)
     )
+    return answered is not None
 
 
 async def _user_replied_to_a_proposal(db: AsyncSession, task: Task) -> bool:
@@ -140,12 +159,15 @@ async def _user_replied_to_a_proposal(db: AsyncSession, task: Task) -> bool:
 
     Execution may start only after a phase that PROPOSES a list — an
     ``audit``, or a ``change`` the user named — (this task's, or the
-    parent's for an execution task spawned from it) and a USER message
-    that came after that phase's turn. Without it a phase could apply
-    changes nobody saw: an agent acting on its own audit in the same
-    turn, or an orchestrator's child executing a plan the user was never
-    asked about. Whether the reply means yes is still the agent's reading
-    of it; that the user saw the list and answered is enforced.
+    parent's for an execution task spawned from it) and a reply from the
+    user that came after the proposal: a user message, or an answer the
+    user gave on a question card after the proposal was declared (the
+    persisted ``answer`` message the answer route records for a
+    person's credential). Without it a phase could apply changes nobody
+    saw: an agent acting on its own audit in the same turn, or an
+    orchestrator's child executing a plan the user was never asked
+    about. Whether the reply means yes is still the agent's reading of
+    it; that the user saw the list and answered is enforced.
 
     A ``change`` counts exactly as an ``audit`` does here: naming the
     value themselves does not skip the confirmation, it only changes what
@@ -154,14 +176,24 @@ async def _user_replied_to_a_proposal(db: AsyncSession, task: Task) -> bool:
     for owner_id in (task.id, task.parent_task_id):
         if not owner_id:
             continue
-        shown_turn = await db.scalar(
-            select(func.max(AdTaskDeclaration.user_turn)).where(
-                AdTaskDeclaration.task_id == owner_id,
-                AdTaskDeclaration.kind.in_(ad_declaration.PROPOSAL_KINDS),
+        shown = (
+            await db.execute(
+                select(
+                    AdTaskDeclaration.user_turn,
+                    AdTaskDeclaration.created_at,
+                )
+                .where(
+                    AdTaskDeclaration.task_id == owner_id,
+                    AdTaskDeclaration.kind.in_(ad_declaration.PROPOSAL_KINDS),
+                )
+                .order_by(AdTaskDeclaration.seq.desc())
+                .limit(1)
             )
-        )
-        if shown_turn is not None and (
-            await _user_turns(db, owner_id) > shown_turn
+        ).first()
+        if shown is None:
+            continue
+        if await _replied_since(
+            db, owner_id, shown.user_turn, shown.created_at
         ):
             return True
     return False
@@ -273,55 +305,50 @@ async def _declare(
             # change/audit wording.
             latest = await _latest(db, task_id)
             if latest and latest.kind == KIND_CREATE:
+                # State the fact the agent needs and the next step: a
+                # model read the bare path note as "execute is not for
+                # creates, so POST now" and posted the create before the
+                # user had said yes (a6, e2e-test).
+                if await _replied_since(
+                    db, task_id, latest.user_turn, latest.created_at
+                ):
+                    next_step = (
+                        'The user has replied since your create draft; '
+                        'if that reply is the go-ahead, apply the '
+                        'create with the ads tool directly.'
+                    )
+                else:
+                    next_step = (
+                        'The user has not replied since your create '
+                        'draft — do not send the create to the ads '
+                        'service yet. Show them the exact change (the '
+                        'campaign and its values) and end your turn; '
+                        'apply the create only after they reply in a '
+                        'new message.'
+                    )
                 raise HTTPException(
                     status_code=409,
                     detail=(
                         "A create is applied on the user's go-ahead "
                         "after they've seen the draft — execute and "
                         'its frozen approval are for the changes in '
-                        'CHANGES.tsv.'
+                        f'CHANGES.tsv. {next_step}'
                     ),
                 )
             raise HTTPException(
                 status_code=409,
                 detail=(
-                    'Nothing the user has seen and answered is approved '
-                    'yet — a request to make a change is not the user '
-                    'seeing the exact change. Declare kind="change" (a '
+                    'No reply has come after a change or audit '
+                    'declaration showing what will change — no user '
+                    'message and no answered question card — so no '
+                    'change is approved yet. Declare kind="change" (a '
                     'value they named) or kind="audit" (one you are '
                     'judging), list the changes in CHANGES.tsv, and end '
                     'your turn showing them to the user; declare '
                     '"execute" once they reply.'
                 ),
             )
-        # A change the user's message did not name, picked on a question
-        # card since: the card is the agent's own multiple choice, not the
-        # user approving a money change (observed: "go ahead and apply
-        # it", a card whose first option was a raise, and the raise ran).
-        # Also after the refusal above: an agent told to show the user the
-        # change asked on a card instead, and the card is not a reply.
         new = await asyncio.to_thread(unfrozen_changes, task_id)
-        picked_on_a_card = bool(new) and question_cards.answered_after(
-            task_id, await _last_user_message_at(db, task_id)
-        )
-        if picked_on_a_card:
-            # Declared again after being told: recorded, and posted to
-            # the user as NOT confirmed by them.
-            confirmed = False
-        if (
-            picked_on_a_card
-            and record_attempt(task_id, 'declare:execute_card') == 1
-        ):
-            raise HTTPException(
-                status_code=409,
-                detail=(
-                    'A question card answer does not approve a change to '
-                    'ads: CHANGES.tsv now holds a change no earlier '
-                    'approval did, and the user did not name it in a '
-                    'message. End your turn asking about it in words; '
-                    'declare "execute" once they reply.'
-                ),
-            )
         # A change the user declined at an earlier approval (it froze as
         # `hold`) and has not named since (observed: "only lower widget
         # red, leave everything else"; the agent re-offered the declined
@@ -383,7 +410,10 @@ async def _declare(
     await asyncio.to_thread(
         ad_declaration.write_declaration_file, task_id, kind, scope
     )
-    note = await _skill_note(task_id, kind)
+    routed_away = ads_routing.excluded(task_id) or frozenset(
+        await _routed_away(db, task)
+    )
+    note = await _skill_note(task_id, kind, routed_away)
 
     # Execution starts here: freeze the approval it will be checked
     # against (a re-declaration re-freezes; earlier freezes are kept).
@@ -396,7 +426,26 @@ async def _declare(
     return 'accepted', out
 
 
-async def _skill_note(task_id: str, kind: str) -> str | None:
+async def _routed_away(db: AsyncSession, task: Task) -> set[str]:
+    """The ad skill dirs this task's workspace leaves out, read on *db*.
+
+    The launch records the same answer in ``ads_routing.excluded``; a
+    server that restarted since reads the store's binding here.
+    """
+    if not task.store_id:
+        any_bound = await db.scalar(
+            select(Store.id).where(Store.ads_authorized.is_(True)).limit(1)
+        )
+        return ads_routing.storeless_exclusions(any_bound is not None)
+    store = await db.get(Store, task.store_id)
+    if store is None:
+        return ads_routing.skills_to_exclude([False])
+    return ads_routing.skills_to_exclude([bool(store.ads_authorized)])
+
+
+async def _skill_note(
+    task_id: str, kind: str, routed_away: frozenset[str]
+) -> str | None:
     """Name the ad skill — and only the half of its contract this kind
     owes — when the phase declared without one loaded.
 
@@ -406,10 +455,13 @@ async def _skill_note(task_id: str, kind: str) -> str | None:
     that declared and then browsed with only the browser skill wrote the
     user's standard as a sentence and no CHANGES.tsv at all.
 
-    Only the skills that DO keep that contract are named. `qianniu-ads`
-    counts as an ad skill above — a 千牛 store with its skill loaded must
-    not be nagged to load another platform's — but it documents no
-    TSVs and declares no gates, so pointing it at
+    The skill named is one this task's workspace holds: a store on the
+    ads service carries the service's `amazon-ads-api` skill and the
+    browser `amazon-ads` skill is routed away from it, so the note names
+    `amazon-ads-api` there and never the skill the routing refuses.
+    `qianniu-ads` counts as an ad skill loaded above — a 千牛 store with
+    its skill loaded must not be nagged to load another platform's — but
+    it documents no TSVs and declares no gates, so pointing it at
     CAMPAIGNS.tsv would send the agent to satisfy a contract its own
     skill cannot meet.
 
@@ -420,11 +472,20 @@ async def _skill_note(task_id: str, kind: str) -> str | None:
     loaded, _workspace = await asyncio.to_thread(
         agent_manager.loaded_skills_and_workspace, task_id
     )
-    if AD_SKILLS & set(loaded or ()):
+    if (AD_SKILLS | {ads_routing.API_SKILL}) & set(loaded or ()):
         return None
+    if ads_routing.API_SKILL in routed_away:
+        which = f'{ads_routing.BROWSER_SKILL} or noon-ads'
+    elif ads_routing.BROWSER_SKILL in routed_away:
+        which = ads_routing.API_SKILL
+    else:
+        which = (
+            f'{ads_routing.API_SKILL} (a store on the ads service), '
+            f'{ads_routing.BROWSER_SKILL} or noon-ads (a store without it)'
+        )
     lead = (
-        "Load the ad skill for this store's platform now (amazon-ads or "
-        'noon-ads) and follow its data contract: '
+        f"Load the ad skill for this store's platform now ({which}) and "
+        'follow its data contract: '
     )
     if kind == KIND_CHANGE:
         return lead + (
@@ -451,6 +512,24 @@ AD_APPLY_MARK = {
 }
 
 
+def _approval_read_error(task_id: str) -> str | None:
+    """Why the CHANGES.tsv an execute freeze copies cannot be read.
+
+    Names the file as CHANGES.tsv (the frozen copy is named after the
+    task) so the agent sees which file to fix and what is wrong with it;
+    an absent file is reported as such.
+    """
+    path = VIBE_SELLER_DIR / 'tasks' / task_id / 'CHANGES.tsv'
+    if not path.exists():
+        path = find_approved(task_id)
+    if path is None:
+        return "CHANGES.tsv was not found in this task's workspace"
+    table = read_table(path, CHANGE_COLUMNS)
+    if table is None or not table.error:
+        return None
+    return 'CHANGES.tsv: ' + table.error.split(': ', 1)[-1]
+
+
 async def _with_approval(
     db: AsyncSession,
     task_id: str,
@@ -464,6 +543,7 @@ async def _with_approval(
     still be stopped."""
     await asyncio.to_thread(freeze_approved_changes, task_id)
     approved = await asyncio.to_thread(approved_summary, task_id)
+    read_error = await asyncio.to_thread(_approval_read_error, task_id)
     head = (
         'Applying the approved ad changes:'
         if confirmed
@@ -476,6 +556,8 @@ async def _with_approval(
         + '\n'
         + ('\n'.join(f'- {a}' for a in approved) or '- (none)')
     )
+    if read_error:
+        text += f'\nChanges were not frozen: {read_error}'
     db.add(
         TaskMessage(
             task_id=task_id,
@@ -489,7 +571,7 @@ async def _with_approval(
         'task_message',
         {'task_id': task_id, 'role': 'assistant', 'content': text},
     )
-    return {
+    out = {
         **_as_dict(row),
         'approved': approved,
         'note': (
@@ -499,3 +581,10 @@ async def _with_approval(
             'anything.'
         ),
     }
+    if read_error:
+        out['changes_error'] = read_error
+        out['note'] = (
+            f'{read_error}. Nothing was frozen — fix CHANGES.tsv and '
+            'declare execute again before changing anything.'
+        )
+    return out

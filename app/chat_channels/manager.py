@@ -39,6 +39,7 @@ from app.chat_channels.cards import (
 )
 from app.chat_channels.connection import Channel as _Channel, hold
 from app.chat_channels.conversation import Conversation, Turn
+from app.chat_channels.deliveries import Deliveries
 from app.chat_channels.inflight import Messages
 from app.chat_channels.registry import ADAPTERS
 from app.chat_channels.slots import ChatSlots, evict_idle, make_room
@@ -96,6 +97,8 @@ class ChatManager:
         self._jobs: set[asyncio.Task] = set()
         #: Message turns running or waiting for their chat's turn.
         self._turns: set[asyncio.Task] = set()
+        #: Jobs inside a send-and-record section: stop() spares them.
+        self._deliveries = Deliveries()
         #: (card id, sender) of clicks being handled.
         self._clicking: set[tuple[str, str]] = set()
         #: Watch ids being reported right now.
@@ -117,6 +120,10 @@ class ChatManager:
 
     # ── Lifecycle ────────────────────────────────────────
 
+    def delivering(self):
+        """Hold off shutdown's cancel while a sent message is recorded."""
+        return self._deliveries.section()
+
     async def start(self) -> None:
         async with async_session() as db:
             platforms = (await db.scalars(select(ChatChannel.platform))).all()
@@ -137,8 +144,11 @@ class ChatManager:
         for platform in list(self._channels):
             await self.disconnect(platform)
         for task in tasks:
-            if task:
+            if task and not self._deliveries.holding(task):
                 task.cancel()
+        # Sending and recording is never cut in half: the ones already
+        # in it get a second wait of their own.
+        await self._deliveries.wait(tasks, STOP_GRACE)
         await asyncio.gather(*filter(None, tasks), return_exceptions=True)
         for conversation in list(self._conversations.values()):
             await conversation.close()
@@ -322,8 +332,9 @@ class ChatManager:
             # A caption next to unread audio: answer the caption, and
             # say the voice itself was not read.
             text = f'{texts.VOICE_NOT_READ.of(reads)}\n{text}'
-        if await self._answer(adapter, message, text, in_reply=bool(done)):
-            await self.messages.answered(conversation, message.message_id)
+        with self.delivering():
+            if await self._answer(adapter, message, text, in_reply=bool(done)):
+                await self.messages.answered(conversation, message.message_id)
         await actions.offer(self, adapter, conversation)
         telemetry_chat.reply_sent(
             platform,
@@ -679,36 +690,51 @@ class ChatManager:
         )
         entry = (watch_id, created, key)
         draft = self._drafts.setdefault(entry, inflight.draft_of(watch, key))
+        sent = False
         try:
             # Files first: the wording turn is told what really arrived,
             # so it never has to assume.
             if is_end(key):
                 async with async_session() as db:
                     files = await result_files(db, watch.task_id, since)
-                await delivery.send_results(
-                    adapter,
-                    watch,
-                    files,
-                    draft,
-                    reads,
-                    partial(
-                        inflight.note_files,
-                        async_session,
-                        watch_id,
-                        created,
-                        key,
+                with self.delivering():
+                    await delivery.send_results(
+                        adapter,
+                        watch,
+                        files,
                         draft,
-                    ),
-                )
+                        reads,
+                        partial(
+                            inflight.note_files,
+                            async_session,
+                            watch_id,
+                            created,
+                            key,
+                            draft,
+                        ),
+                    )
             if draft.answer is None:
                 answer, draft.outcome = await self._wording.report(
                     conversation, watch, found, draft.names, reads
                 )
                 draft.answer = titled(found.subject, answer)
-            sent_line = await send_report(
-                self._cards, adapter, watch, found, draft.answer, reads
-            )
+            with self.delivering():
+                sent_line = await send_report(
+                    self._cards, adapter, watch, found, draft.answer, reads
+                )
+                sent = True
+                await self._book_report(
+                    entry,
+                    watch_id,
+                    created,
+                    key,
+                    conversation,
+                    draft,
+                    sent_line,
+                )
         except Exception as error:
+            if sent:
+                raise
             draft.attempts += 1
             if draft.attempts < REPORT_ATTEMPTS:
                 wait = REPORT_RETRY_SECONDS * 2 ** (draft.attempts - 1)
@@ -718,9 +744,30 @@ class ChatManager:
                 )
                 return
             logger.error('%s report given up: %s', adapter.platform, error)
-            sent = False
-        else:
-            sent = True
+            await self._book_report(
+                entry, watch_id, created, key, conversation, draft, None
+            )
+        telemetry_chat.reply_sent(
+            binding.platform,
+            is_group=watch.is_group,
+            outcome=draft.outcome,
+            seconds=time.monotonic() - started,
+            sent_file=bool(draft.names),
+        )
+
+    async def _book_report(
+        self,
+        entry: tuple[str, str, str],
+        watch_id: str,
+        created: str,
+        key: str,
+        conversation: Conversation,
+        draft: delivery.Undelivered,
+        sent_line: str | None,
+    ) -> None:
+        """Record the watch's last status and when it was told (a
+        restart must not tell it again) and the "already sent" lines;
+        *sent_line* is None when no message went out."""
         del self._drafts[entry]
         async with async_session() as db:
             row = await db.get(ChatWatch, watch_id)
@@ -732,7 +779,7 @@ class ChatManager:
                 await db.commit()
         # Booked first: what goes out is never sent again because
         # noting it for the agent failed.
-        if sent:
+        if sent_line is not None:
             await resume.note(
                 async_session, conversation, resume.at_now(sent_line)
             )
@@ -740,13 +787,6 @@ class ChatManager:
                 await resume.note(
                     async_session, conversation, delivered_line(draft.names)
                 )
-        telemetry_chat.reply_sent(
-            binding.platform,
-            is_group=watch.is_group,
-            outcome=draft.outcome,
-            seconds=time.monotonic() - started,
-            sent_file=bool(draft.names),
-        )
 
     async def unbind(self, binding_id: str) -> None:
         async with async_session() as db:

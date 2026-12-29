@@ -21,10 +21,12 @@ which means you have the key wrong.
 This run was started by a schedule, so nobody is there to answer: an
 `AskUserQuestion` comes back declined, and a turn that ends on a
 question simply completes the run. So decide as the user would want:
-take the option you would recommend, or when unsure the one that
-changes and spends nothing (leave a step out when no option is safe
-without them), and list each open question in your result with the
-choice you made and why, so they can correct it. A `wait-condition`
-with `check_strategy: email` waits for an outside party as usual; a
-`manual` one would need a person to wake the task, so the run completes
-instead: say in your result what is still pending.
+take the option you would recommend; when unsure take the safest one
+(the one that changes nothing, spends nothing and can be undone); if
+no option is safe without a person, skip that step. Finish the rest of
+the task. In your final result, add an "Open questions" section listing
+each question you would have asked, the option you took, and why, so
+they can correct it. A `wait-condition` with `check_strategy: email`
+waits for an outside party as usual; a `manual` one would need a person
+to wake the task, so the run completes instead: say in your result what
+is still pending.

@@ -8,6 +8,7 @@ report has delivered are noted on its watch, so a report cut off half way
 goes on where it stopped.
 """
 
+from contextlib import nullcontext
 import json
 import logging
 import uuid
@@ -69,10 +70,13 @@ class Messages:
             row.pending = json.dumps(noted) if noted else None
             await db.commit()
 
-    async def tell_cut_off(self, adapter: ChatAdapter) -> None:
+    async def tell_cut_off(
+        self, adapter: ChatAdapter, hold=nullcontext
+    ) -> None:
         """Tell each chat of *adapter*'s platform whose message an
         earlier run never answered. One that cannot be told now is told
-        at the next connection."""
+        at the next connection. *hold* wraps the send and its record
+        (``ChatManager.delivering``), so a shutdown never cuts them."""
         query = (
             select(ChatSession, ChatBinding, User)
             .join(ChatBinding, ChatBinding.id == ChatSession.binding_id)
@@ -92,24 +96,30 @@ class Messages:
             reads = await language.of(
                 self._sessions, adapter, row.chat_id, binding.external_id
             )
-            try:
-                await delivery.post(
-                    adapter, row.chat_id, row.is_group, texts.CUT_OFF.of(reads)
-                )
-            except Exception as error:
-                logger.warning('%s cut-off note: %s', adapter.platform, error)
-                continue
-            async with self._sessions() as db:
-                fresh = await db.get(ChatSession, (binding.id, row.chat_id))
-                if fresh is None:
+            with hold():
+                try:
+                    await delivery.post(
+                        adapter,
+                        row.chat_id,
+                        row.is_group,
+                        texts.CUT_OFF.of(reads),
+                    )
+                except Exception as error:
+                    logger.warning(
+                        '%s cut-off note: %s', adapter.platform, error
+                    )
                     continue
-                left = [
-                    n
-                    for n in json.loads(fresh.pending or '[]')
-                    if n[0] == self.run
-                ]
-                fresh.pending = json.dumps(left) if left else None
-                await db.commit()
+                async with self._sessions() as db:
+                    fresh = await db.get(ChatSession, (binding.id, row.chat_id))
+                    if fresh is None:
+                        continue
+                    left = [
+                        n
+                        for n in json.loads(fresh.pending or '[]')
+                        if n[0] == self.run
+                    ]
+                    fresh.pending = json.dumps(left) if left else None
+                    await db.commit()
 
 
 def draft_of(watch: ChatWatch, key: str) -> delivery.Undelivered:
