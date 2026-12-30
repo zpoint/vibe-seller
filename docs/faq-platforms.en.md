@@ -146,7 +146,7 @@ of it.
 </details>
 
 <details markdown="1" id="store-login-expired">
-<summary><b>A store's sign-in expired. What now, and can it sign in by itself?</b></summary>
+<summary><b>A store's sign-in expired. What now, and can it sign in to the store platform automatically?</b></summary>
 
 The sign-in is kept in the store's browser and used as long as it is valid. Platforms asking
 you to sign in again from time to time is normal. When that happens:

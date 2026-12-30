@@ -5,7 +5,7 @@ description: Proxy and network — whether reaching the AI model needs a proxy o
 # Proxy & Network
 
 <details markdown="1" id="need-proxy">
-<summary><b>Do I need a proxy to reach the AI model? Can I keep my VPN on?</b></summary>
+<summary><b>Do I need a proxy to reach the AI model? Can I keep my VPN on? Do I set environment variables?</b></summary>
 
 It depends on the model you chose:
 
@@ -15,8 +15,10 @@ It depends on the model you chose:
 - **Claude, GPT, Gemini and similar**: from mainland China, keep a proxy on.
 
 Vibe Seller connects directly first and uses the proxy already on this computer only when that
-fails, so there is no separate setting and no environment variable to set. To take another
-route, change it in your proxy software. If the install command hangs, see
+fails, so there is no separate setting. To take another route, change it in your proxy software.
+
+**No environment variables are needed**: turn on the system proxy in your proxy software and
+Vibe Seller picks it up. They may only come up when the install command hangs, see
 [Install](install.md).
 
 A store browser's proxy is a separate matter, see
