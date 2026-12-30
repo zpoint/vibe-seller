@@ -124,7 +124,7 @@ Chrome 店铺的代理之后可以在「设置 → 店铺 → 编辑」里改。
 </details>
 
 <details markdown="1" id="store-login-expired">
-<summary><b>登录状态掉了怎么办？能自动登录吗？</b></summary>
+<summary><b>店铺登录状态掉了怎么办？店铺平台能自动登录吗？</b></summary>
 
 登录状态保存在店铺的浏览器里，没过期就直接使用。平台隔一段时间要求重新登录是正常的，这时：
 

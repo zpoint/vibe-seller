@@ -5,7 +5,7 @@ description: 代理与网络：连接 AI 模型要不要挂代理或 VPN、要�
 # 代理与网络
 
 <details markdown="1" id="need-proxy">
-<summary><b>连接 AI 模型必须用代理吗？能开 VPN 吗？</b></summary>
+<summary><b>连接 AI 模型必须用代理吗？能开 VPN 吗？要设置环境变量吗？</b></summary>
 
 看你选的模型：
 
@@ -13,8 +13,11 @@ description: 代理与网络：连接 AI 模型要不要挂代理或 VPN、要�
   也能用；连不上时，把代理软件切到“规则模式”，或关掉系统代理再试。
 - **Claude、GPT、Gemini 等**：在中国大陆需要开着代理。
 
-Vibe Seller 优先直接连接，不通时才走电脑上已有的代理，所以没有单独的设置，也不用设环境变量。
-换线路在代理软件里操作。安装命令卡住时见[安装](install.md)。
+Vibe Seller 优先直接连接，不通时才走电脑上已有的代理，所以没有单独的设置，换线路在代理软件
+里操作。
+
+**不需要设置环境变量**，在代理软件里开启系统代理就行，Vibe Seller 会自己识别。只有安装命令
+卡住时才可能用到，见[安装](install.md)。
 
 店铺浏览器的代理是另一回事，见[店铺该用哪个浏览器？](faq-platforms.md#which-browser)。
 
