@@ -5,7 +5,7 @@ import { StatusBadge } from './ui'
 import { AllStoresTaskList } from './AllStoresTaskList'
 import { SchedulePlanPanel } from './SchedulePlanPanel'
 import { PromptMarkdown } from './PromptMarkdown'
-import { scheduleTitle, systemScheduleDescription } from '../lib/systemSchedule'
+import { scheduleStatusKey, scheduleTitle, systemScheduleDescription } from '../lib/systemSchedule'
 import { AttachmentChip } from './AttachmentPicker'
 import { scheduleAttachmentUrl } from '../api'
 
@@ -66,7 +66,9 @@ export function ScheduleDetailView({
   const hasApprovedPlan =
     !!schedule.plan && schedule.plan_status !== 'none'
   const notReady = needsPlan && !hasApprovedPlan
-  const triggerDisabled = hasProgressingScheduleTask || notReady
+  // A disabled system schedule (the ads workspace is off) never fires.
+  const offSystem = !!schedule.is_system && !schedule.is_active
+  const triggerDisabled = hasProgressingScheduleTask || notReady || offSystem
   const triggerTitle = notReady
     ? t(`schedules.planStatus.${schedule.plan_status}`)
     : hasProgressingScheduleTask
@@ -92,7 +94,7 @@ export function ScheduleDetailView({
             <span
               className={`px-2 py-1 text-xs rounded-full font-medium ${schedule.is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}
             >
-              {schedule.is_active ? t('schedules.active') : t('schedules.paused')}
+              {t(scheduleStatusKey(schedule))}
             </span>
           </div>
         </div>
@@ -118,6 +120,11 @@ export function ScheduleDetailView({
         {systemDescription ? (
           <div className="mb-4" data-testid="schedule-system-description">
             <PromptMarkdown text={systemDescription} />
+            {schedule.last_checked_at && (
+              <div className="mt-2 text-xs text-gray-500" data-testid="schedule-last-checked">
+                {t('schedules.systemAdsWorkspace.lastChecked', { time: new Date(schedule.last_checked_at).toLocaleString() })}
+              </div>
+            )}
           </div>
         ) : schedule.description && (
           <div className="mb-4">

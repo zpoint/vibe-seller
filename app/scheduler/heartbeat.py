@@ -17,7 +17,7 @@ from apscheduler.triggers.date import DateTrigger
 from sqlalchemy import func, select
 
 from app import telemetry
-from app.ads_client import api_calls_last_24h
+from app.ads_call_stats import api_calls_last_24h
 from app.ai.profiles import (
     ProfileManager,
     custom_provider_entries,

@@ -1,5 +1,7 @@
 {
   "common": {
+    "cloudTag": "云端",
+    "cloudTagHint": "该云端服务由 Vibe Seller 官方提供",
     "save": "保存",
     "cancel": "取消",
     "create": "创建",
@@ -924,6 +926,12 @@
       "createdFrom": "由任务创建",
       "sourceGone": "创建它的任务已删除",
       "createdHere": "定时任务"
+    },
+    "systemAdsWorkspace": {
+      "title": "广告工作台定时任务",
+      "description": "开通广告工作台后，Vibe Seller 每 10 分钟查看一次你在广告工作台里新批准的调整，有要执行的，就自动在对应店铺开一个任务去执行。",
+      "disabled": "已禁用",
+      "lastChecked": "上次检查：{{time}}"
     }
   },
   "waiting": {
@@ -1007,7 +1015,12 @@
     "blurb": "授权后，AI 调整广告时直接通过亚马逊广告接口操作，不用再点浏览器，批量改广告更快更稳。目前只支持亚马逊店铺。",
     "openWorkspace": "打开广告工作台",
     "openingWorkspace": "正在打开…",
-    "workspaceUnavailable": "还没有已授权 Amazon Ads 的店铺。请先授权店铺，再打开广告工作台。",
+    "workspaceTitle": "Vibe Seller 广告工作台",
+    "workspaceBlurb": "AI 处理广告建议的时候，可以通过工作台卡片和页面的形式呈现给你审核：改什么、从多少改到多少、为什么改，一眼看清楚。",
+    "workspaceTurnOn": "开启",
+    "workspaceTurnOff": "关闭",
+    "workspaceAskAdmin": "由管理员开启。",
+    "workspaceUnavailable": "广告工作台已关闭，管理员可在「设置 → 集成」里开启。",
     "workspaceServiceUnavailable": "广告服务暂时不可用，请稍后重试。",
     "step1": "点击店铺旁的「授权」，复制链接",
     "step2": "点击「打开浏览器授权」，到紫鸟或对应浏览器登录亚马逊后台授权",
@@ -1636,5 +1649,13 @@
     "countdown": "{{seconds}} 秒后自动提交，还可以改选。",
     "thanks": "收到，感谢你的反馈！",
     "error": "提交失败，重新选择即可重试。"
+  },
+  "adsRun": {
+    "open": "打开清单",
+    "opening": "正在打开…",
+    "startedBy": "由广告工作台开启",
+    "expires": "{{date}} 前有效",
+    "waitingForAgent": "已同意的调整已保存在广告服务里。这份清单不是这个任务打开的，请到该店铺自己的任务里让它执行。",
+    "executeFailed": "没能把你的执行指令交给 agent。请在任务里让它执行已同意的调整。"
   }
 }

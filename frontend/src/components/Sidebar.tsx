@@ -6,7 +6,7 @@ import { useOnboardingGuide } from '../hooks/useOnboardingGuide'
 import type { WsFolders } from '../hooks/useWsFolders'
 import { LanguageSwitcher, Tooltip, WsFileItem, Toast } from './ui'
 import { useAdsWorkspaceLink } from '../hooks/useAdsWorkspaceLink'
-import { useAdsWorkspaceAvailable } from '../hooks/useAdsWorkspaceAvailable'
+import { useAdsWorkspaceEnabled } from '../hooks/useAdsWorkspaceEnabled'
 import { SkillItem } from './SkillItem'
 import { StoreFilesSection, WsFoldButton, WsReadErrorRow } from './WorkspaceStoreSections'
 import { WS_FOLD, isWsOpen } from '../lib/wsFold'
@@ -154,12 +154,10 @@ export function Sidebar(props: SidebarProps) {
   // the drawer's CSS transform can't trap the fixed overlay.
   const guide = useOnboardingGuide(currentUser)
 
-  // The ads workspace lives on the ads service. Its entry shows once the
-  // installation has ever had an authorized store (the service's
-  // persisted `workspace.available`); the click mints a one-time link
-  // server-side and opens it in a new window.
+  // The ads workspace's entry shows while an admin has it turned on; the
+  // click mints a one-time link to it.
   const adsWorkspace = useAdsWorkspaceLink()
-  const hasAdsWorkspace = useAdsWorkspaceAvailable()
+  const hasAdsWorkspace = useAdsWorkspaceEnabled()
 
   /* Resizable sidebar: drag the right edge; width persists locally. */
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {

@@ -43,15 +43,21 @@ import logging
 import os
 import re
 import sys
-import time
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, quote, urlsplit
 
 import httpx
 from sqlalchemy import select
 
-from app import ads_auth_state, ads_workspace_state, telemetry
-from app.ads_envelope import error_code, is_unknown_route
+from app import (
+    ads_auth_state,
+    ads_served,
+    ads_workspace_state,
+    telemetry,
+    user_language,
+)
+from app.ads_envelope import body_of, error_code, is_unknown_route
+from app.ads_store_marketplaces import record_marketplaces
 from app.config import DEMO_MODE
 from app.loop_lock import LoopLock
 from app.models.app_settings import AppSettings
@@ -246,7 +252,7 @@ class AdsServiceError(RuntimeError):
     never the status: the same 404 is how the service says "no such
     store" and how FastAPI says "no such route", and only the second
     one means the caller invented a path. Default False, so every other
-    raiser of this error (the registration below, ``resolve_store_key``)
+    raiser of this error (the registration below)
     keeps its meaning unchanged.
     """
 
@@ -256,12 +262,15 @@ class AdsServiceError(RuntimeError):
         status: int | None = None,
         unknown_route: bool = False,
         code: str | None = None,
+        body: Any = None,
     ):
         super().__init__(message)
         self.status = status
         self.unknown_route = unknown_route
         #: The service's error-envelope code (``app/ads_envelope.py``).
         self.code = code
+        #: The whole JSON refusal (the message cuts it short).
+        self.body = body
 
 
 async def get_config(session) -> dict[str, Any]:
@@ -439,6 +448,12 @@ def _note_skill_version(path: str, headers: Any) -> None:
         logger.warning('ads skill version note failed', exc_info=True)
 
 
+#: What the service is told about this client on every call: its version,
+#: and whether its admin has the ads workspace turned on.
+CLIENT_VERSION_HEADER = 'X-Client-Version'
+WORKSPACE_HEADER = 'X-Ads-Workspace'
+
+
 async def call(
     session,
     path: str,
@@ -446,9 +461,15 @@ async def call(
     method: str = 'GET',
     params: dict | None = None,
     json_body: dict | None = None,
+    form: dict | None = None,
+    headers: dict[str, str] | None = None,
     timeout: float = DEFAULT_TIMEOUT,
 ) -> Any:
     """One request to the bound service, authenticated server-side.
+
+    ``form`` sends form fields instead of JSON (``app/ads_uploads.py``);
+    ``headers`` are the client's facts about the call (the store a task
+    acts for, ``routers/ads.py``), sent beside the key.
 
     If the service says the stored key is unknown or revoked, the key is
     replaced (:func:`_replace_dead_key`) and the request is sent once
@@ -457,6 +478,13 @@ async def call(
     """
     host, api_key = await _credentials(session)
     _refuse_production(host)
+    sent = {
+        **(headers or {}),
+        CLIENT_VERSION_HEADER: telemetry.APP_VERSION,
+        WORKSPACE_HEADER: (
+            'on' if await ads_workspace_state.enabled(session) else 'off'
+        ),
+    }
     if not path.startswith('/'):
         path = '/' + path
 
@@ -472,7 +500,8 @@ async def call(
                     f'{host}{path}',
                     params=params,
                     json=json_body,
-                    headers={'X-Api-Key': key},
+                    data=form,
+                    headers={**sent, 'X-Api-Key': key},
                     timeout=timeout,
                 )
             except httpx.RequestError as exc:
@@ -498,6 +527,7 @@ async def call(
             status=response.status_code,
             unknown_route=is_unknown_route(response),
             code=error_code(response),
+            body=body_of(response),
         )
     if not response.content:
         return None
@@ -519,7 +549,35 @@ async def call(
         return response.text
 
 
-async def sync_stores(session) -> list[dict]:
+async def action(
+    session, name: str, values: dict[str, str] | None = None, **kwargs
+) -> Any:
+    """:func:`call` the served action *name* (``ads_served.actions``).
+
+    *values* fill the path's placeholders, each as one path segment.
+
+    Raises:
+        AdsServiceError: the service serves no such action, or as
+            :func:`call`.
+    """
+    row = (await ads_served.actions(session)).get(name)
+    if row is None:
+        raise AdsServiceError(
+            'The ads service this installation is bound to does not offer '
+            f'this yet ({name}). Update the ads service, then try again.'
+        )
+    path = row['path']
+    for key, value in (values or {}).items():
+        path = path.replace('{' + key + '}', quote(str(value), safe=''))
+    # httpx replaces a URL's own query with ``params``: send both.
+    path, _, query = path.partition('?')
+    params = {**dict(parse_qsl(query)), **(kwargs.pop('params', None) or {})}
+    return await call(
+        session, path, method=row['method'], params=params or None, **kwargs
+    )
+
+
+async def sync_stores(session, *, lang: str | None = None) -> list[dict]:
     """Upload this deployment's stores and record what came back.
 
     The upload carries an id and a name per store and **nothing about
@@ -529,17 +587,23 @@ async def sync_stores(session) -> list[dict]:
     """
     stores = (await session.execute(select(Store))).scalars().all()
     payload = {'stores': [{'local_id': s.id, 'name': s.name} for s in stores]}
-    body = await _read_stores(session, payload)
+    lang_q = await user_language.installation_params(session, lang)
+    body = await _read_stores(session, payload, lang_q)
     if body is None:
         body = await call(
-            session, '/me/stores', method='POST', json_body=payload
+            session,
+            '/me/stores',
+            method='POST',
+            json_body=payload,
+            params=lang_q or None,
         )
         await _put(
             session, UPLOADED_KEY, await _stores_fingerprint(session, payload)
         )
         await session.commit()
     rows = _ours(stores, (body or {}).get('stores', []))
-    await _apply(session, stores, rows, (body or {}).get('workspace'))
+    await ads_served.record_installation(session, body)
+    await _apply(session, stores, rows)
     return rows
 
 
@@ -565,7 +629,9 @@ async def _stores_fingerprint(session, payload: dict) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
-async def _read_stores(session, payload: dict) -> dict | None:
+async def _read_stores(
+    session, payload: dict, lang_q: dict[str, str]
+) -> dict | None:
     """What the service has for our stores, when uploading is not needed.
 
     None means upload: the list changed since the last upload, the key
@@ -580,7 +646,7 @@ async def _read_stores(session, payload: dict) -> dict | None:
     if row is None or row.value != wanted:
         return None
     try:
-        body = await call(session, '/me/stores')
+        body = await call(session, '/me/stores', params=lang_q or None)
     except AdsServiceError:
         return None
     if await _stores_fingerprint(session, payload) != wanted:
@@ -588,7 +654,9 @@ async def _read_stores(session, payload: dict) -> dict | None:
     return body
 
 
-async def unbind(session, store_id: str, *, purge: bool = False) -> dict:
+async def unbind(
+    session, store_id: str, *, purge: bool = False, lang: str | None = None
+) -> dict:
     """Drop one store's Amazon authorization with the service.
 
     ``purge`` also deletes its history — unless another installation still
@@ -600,11 +668,12 @@ async def unbind(session, store_id: str, *, purge: bool = False) -> dict:
         f'/me/stores/{store_id}/unbind',
         method='POST',
         json_body={'purge': purge},
+        params=(await user_language.installation_params(session, lang)) or None,
     )
     stores = (await session.execute(select(Store))).scalars().all()
     body = dict(body or {})
     body['stores'] = _ours(stores, body.get('stores', []))
-    await _apply(session, stores, body['stores'], body.get('workspace'))
+    await _apply(session, stores, body['stores'])
     return body
 
 
@@ -626,8 +695,8 @@ def _ours(stores, rows: list[dict]) -> list[dict]:
     ]
 
 
-async def _apply(session, stores, rows: list[dict], workspace=None) -> None:
-    """Record the service's view of the stores and the workspace."""
+async def _apply(session, stores, rows: list[dict]) -> None:
+    """Record the service's view of the stores."""
     by_local: dict[str, dict[str, str]] = {}
     for row in rows:
         if row.get('authorized') and row.get('store_key'):
@@ -643,56 +712,10 @@ async def _apply(session, stores, rows: list[dict], workspace=None) -> None:
             store, [r for r in rows if r.get('local_id') == store.id]
         )
         record_marketplaces(store, [m for m in keys if m])
-    ads_workspace_state.record(workspace)
+        ads_served.record(
+            store, [r for r in rows if r.get('local_id') == store.id]
+        )
     await session.commit()
-
-
-def record_marketplaces(store: Store, marketplaces: list[str]) -> bool:
-    """Add Amazon and the marketplaces the store advertises on to its
-    platform and country lists. Returns whether anything changed.
-
-    An authorized Ads profile is Amazon's own word that the store is on
-    Amazon in that marketplace — firmer than the lists, which a person or
-    an AI guessed. So they are added. Nothing is ever removed: advertising
-    nowhere is not the same as selling nowhere, and an unbound or expired
-    authorization says nothing about where the store sells.
-    """
-    if not marketplaces:
-        return False
-    platforms = _json_list(store.platforms)
-    countries = _json_list(store.countries)
-    try:
-        by_platform = json.loads(store.platform_countries or '{}')
-    except (ValueError, TypeError):
-        by_platform = {}
-    if not isinstance(by_platform, dict):
-        by_platform = {}
-    amazon = list(by_platform.get('amazon') or [])
-
-    before = (list(platforms), list(countries), list(amazon))
-    if 'amazon' not in platforms:
-        platforms.append('amazon')
-    for code in sorted({m.upper() for m in marketplaces}):
-        if code not in countries:
-            countries.append(code)
-        if code not in amazon:
-            amazon.append(code)
-    if (platforms, countries, amazon) == before:
-        return False
-
-    by_platform['amazon'] = amazon
-    store.platforms = json.dumps(platforms)
-    store.countries = json.dumps(countries)
-    store.platform_countries = json.dumps(by_platform)
-    return True
-
-
-def _json_list(raw: str | None) -> list[str]:
-    try:
-        value = json.loads(raw or '[]')
-    except (ValueError, TypeError):
-        return []
-    return [str(v) for v in value] if isinstance(value, list) else []
 
 
 async def auth_url(
@@ -750,17 +773,3 @@ def resolve_store_key(store: Store, marketplace: str | None) -> str:
 
 
 _CALL_TIMES: list = []
-
-
-def note_api_call() -> None:
-    """Record one /call invocation (24h sliding window, in-memory)."""
-    now = time.time()
-    _CALL_TIMES.append(now)
-    cutoff = now - 86400
-    _CALL_TIMES[:] = [t for t in _CALL_TIMES if t >= cutoff]
-
-
-def api_calls_last_24h() -> int:
-    cutoff = time.time() - 86400
-    _CALL_TIMES[:] = [t for t in _CALL_TIMES if t >= cutoff]
-    return len(_CALL_TIMES)

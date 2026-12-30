@@ -4026,6 +4026,280 @@ def run_chat_task(prompt: str, kind: str, arg: str):
     emit_result(final)
 
 
+# ── The ads workspace flow (tests/e2e/test_ads_workspace_flow_mock.py) ──
+#
+# A scripted ad review against the real vibe-seller MCP server (and
+# through it the ads stand-in): ``[[MOCK_ADS_WORKSPACE]]`` reads last
+# week's ads and opens a review workspace, ending the turn asking the
+# person to review; the person's go-ahead (posted by the 执行 return) or
+# a task the ads workspace's schedule started (its served request) reads
+# the approved plan, runs it through the service and reports each change.
+# ``[[MOCK_ADS_HOLD]]`` in a served request keeps that run going, so a
+# test can stop it. ``[[MOCK_ADS_HOLD_UNCLAIMED]]`` /
+# ``[[MOCK_ADS_HOLD_CLAIMED]]`` hold the run before / after its claim
+# until the test releases the plan (the stand-in's ``released``), so a
+# test can interleave another task's claim or a schedule fire.
+# ``plan_claimed`` on the claim (another task runs the plan) ends the run
+# there with the service's ``tell_user``, as the skill says: nothing is
+# executed.
+ADS_WORKSPACE_MARKER = '[[MOCK_ADS_WORKSPACE]]'
+ADS_HOLD_MARKER = '[[MOCK_ADS_HOLD]]'
+ADS_HOLD_UNCLAIMED = '[[MOCK_ADS_HOLD_UNCLAIMED]]'
+ADS_HOLD_CLAIMED = '[[MOCK_ADS_HOLD_CLAIMED]]'
+ADS_GO_AHEAD = ('可以执行', 'Go ahead and apply them')
+ADS_SERVED_REQUEST = ('请现在执行', 'Please make them now')
+_ADS_API = 'vibe_seller_ads_call'
+_ADS_WORKSPACE = 'vibe_seller_ads_workspace_call'
+_WORKSPACE_PATHS = ('/stand-in/reviews', '/stand-in/changes', '/stand-in/rules')
+
+
+def _ads_tool_for(path: str) -> str:
+    return _ADS_WORKSPACE if path.startswith(_WORKSPACE_PATHS) else _ADS_API
+
+
+# ``[[MOCK_ADS_TOOLS]]`` reports what the agent sees: the ads tools the
+# real MCP server offers this task, then one call to each of the three,
+# offered or not, and what each answered.
+ADS_TOOLS_MARKER = '[[MOCK_ADS_TOOLS]]'
+
+
+async def _ads_tools_probe(entry: dict) -> dict:
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    params = StdioServerParameters(
+        command=entry['command'],
+        args=list(entry.get('args', [])),
+        env=dict(entry.get('env') or os.environ),
+        cwd=entry.get('cwd'),
+    )
+    probes = {
+        _ADS_API: {'path': '/facts/rollup', 'params': {'window': '7d'}},
+        _ADS_WORKSPACE: {'path': '/stand-in/rules'},
+        'vibe_seller_ads_upload': {'files': []},
+    }
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            listed = [t.name for t in (await session.list_tools()).tools]
+            answers = {}
+            for name, args in probes.items():
+                res = await session.call_tool(name, args)
+                answers[name] = ''.join(
+                    getattr(b, 'text', '') or '' for b in res.content or []
+                )[:600]
+    return {
+        'offered': sorted(n for n in listed if n in probes),
+        'answers': answers,
+    }
+
+
+def run_ads_tools() -> None:
+    emit_system()
+    seen = asyncio.run(_ads_tools_probe(mcp_server_entry()))
+    text = json.dumps(seen, ensure_ascii=False)
+    emit_text(text)
+    emit_result(text)
+
+
+def is_ads_workspace_turn(prompt: str) -> bool:
+    tail = prompt[-400:]
+    return (
+        ADS_WORKSPACE_MARKER in prompt
+        or any(w in prompt for w in ADS_SERVED_REQUEST)
+        or any(w in tail for w in ADS_GO_AHEAD)
+    )
+
+
+async def _ads_calls(entry: dict, calls: list[dict]) -> list[str]:
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    params = StdioServerParameters(
+        command=entry['command'],
+        args=list(entry.get('args', [])),
+        env=dict(entry.get('env') or os.environ),
+        cwd=entry.get('cwd'),
+    )
+    out = []
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            for args in calls:
+                res = await session.call_tool(_ads_tool_for(args['path']), args)
+                out.append(
+                    ''.join(
+                        getattr(b, 'text', '') or '' for b in res.content or []
+                    )
+                )
+    return out
+
+
+def _ads_call(entry: dict, args: dict) -> dict:
+    """Show the tool call, make it for real, show its answer."""
+    tool_id = f'toolu_ads_{abs(hash(json.dumps(args))) % 100000}'
+    msg_id, usage = _begin_call()
+    emit({
+        'type': 'assistant',
+        'message': _message(
+            msg_id,
+            usage,
+            [
+                {
+                    'type': 'tool_use',
+                    'id': tool_id,
+                    'name': f'mcp__vibe-seller__{_ads_tool_for(args["path"])}',
+                    'input': args,
+                }
+            ],
+        ),
+    })
+    _end_call()
+    [text] = asyncio.run(_ads_calls(entry, [args]))
+    emit_tool_result(tool_id, text[:2000])
+    try:
+        body = json.loads(text)
+    except json.JSONDecodeError:
+        return {}
+    return body.get('result', body) if isinstance(body, dict) else {}
+
+
+def _ads_wait_released(entry: dict, plan_id: str, limit: float = 180) -> None:
+    """Hold until the test releases *plan_id* (not shown as a call)."""
+    deadline = time.time() + limit
+    while time.time() < deadline:
+        [text] = asyncio.run(
+            _ads_calls(
+                entry, [{'path': f'/stand-in/changes/{plan_id}/released'}]
+            )
+        )
+        if re.search(r'"released":\s*true', text):
+            return
+        time.sleep(0.5)
+
+
+def _held_elsewhere_words(answer: dict) -> str | None:
+    """The service's ``tell_user`` when the claim was refused
+    ``plan_claimed`` (another task runs the plan), else None."""
+    text = json.dumps(answer, ensure_ascii=False)
+    if 'plan_claimed' not in text:
+        return None
+    # The refusal arrives as text inside one or more layers of JSON,
+    # some of them ASCII-escaped.
+    text = re.sub(
+        r'\\+u([0-9a-fA-F]{4})', lambda m: chr(int(m.group(1), 16)), text
+    )
+    found = re.search(r'tell_user[\\"\s:]+([^"\\]+)', text)
+    return found.group(1) if found else 'plan_claimed'
+
+
+def _ads_review(entry: dict, prompt: str) -> None:
+    emit_thinking('先读广告数据，再把建议调整放进审阅清单。')
+    rollup = _ads_call(
+        entry, {'path': '/facts/rollup', 'params': {'window': '7d'}}
+    )
+    row = (rollup.get('rows') or [{}])[0]
+    count = re.search(r'(\d+) 条调整', prompt)
+    _ads_call(
+        entry,
+        {
+            'path': '/stand-in/reviews',
+            'method': 'POST',
+            'body': {
+                'platform': 'amazon',
+                'marketplaces': ['SA'],
+                'from': '2026-12-14',
+                'to': '2026-12-20',
+                'title': '沙特站上周广告调整建议',
+                'e2e_pending': int(count.group(1)) if count else 3,
+            },
+        },
+    )
+    text = (
+        f'上周沙特站广告花费 {row.get("spend", "—")} SAR，'
+        f'广告销售额 {row.get("sales", "—")} SAR。\n\n'
+        '我整理了几条出价调整建议，已放进下方的「沙特站上周广告调整建议」'
+        '清单。请点「打开清单」逐条审阅，同意后在清单里点「执行」，'
+        '我就按你批准的内容执行。'
+    )
+    emit_text(text)
+    emit_result(text)
+
+
+def _ads_execute(entry: dict, prompt: str) -> None:
+    emit_thinking('你已在清单里批准，读取计划并逐条执行。')
+    plans = _ads_call(
+        entry,
+        {
+            'path': '/stand-in/changes',
+            'params': {'status': 'open', 'lang': 'zh'},
+        },
+    )
+    plan = (plans.get('plans') or [{}])[0]
+    lines = ((plan.get('approval') or {}).get('lines')) or []
+    if ADS_HOLD_MARKER in prompt:
+        # A test stops this run; it never finishes by itself.
+        time.sleep(600)
+    steps = []
+    if plan.get('id'):
+        if ADS_HOLD_UNCLAIMED in prompt:
+            _ads_wait_released(entry, plan['id'])
+        claimed = _ads_call(
+            entry,
+            {
+                'path': f'/stand-in/changes/{plan["id"]}/claim',
+                'method': 'POST',
+                'params': {'lang': 'zh'},
+            },
+        )
+        stop = _held_elsewhere_words(claimed)
+        if stop is not None:
+            # Another task runs this plan: stop here, say so, run nothing.
+            emit_text(stop)
+            emit_result(stop)
+            return
+        if ADS_HOLD_CLAIMED in prompt:
+            _ads_wait_released(entry, plan['id'])
+        done = _ads_call(
+            entry,
+            {
+                'path': f'/stand-in/changes/{plan["id"]}/execute',
+                'method': 'POST',
+                'body': {'runner_id': claimed.get('runner_id')},
+            },
+        )
+        stop = _held_elsewhere_words(done)
+        if stop is not None:
+            emit_text(stop)
+            emit_result(stop)
+            return
+        steps = done.get('steps') or []
+    failed = {s.get('seq') for s in steps if s.get('status') == 'failed'}
+    report = '\n'.join(
+        f'- 第 {n} 条{"没执行（需要重新登录卖家后台）" if n in failed else "已执行"}：{ln}'
+        for n, ln in enumerate(lines[1:], start=1)
+    )
+    head = (
+        f'已执行 {len(lines) - 1 - len(failed)} 条，{len(failed)} 条没执行：'
+        if failed
+        else '已按你批准的调整执行完毕，全部成功：'
+    )
+    text = f'{head}\n\n{report or "- （无）"}\n\n执行记录已留在广告服务的变更历史里。'
+    emit_text(text)
+    emit_result(text)
+
+
+def run_ads_workspace(prompt: str) -> None:
+    emit_system()
+    entry = mcp_server_entry()
+    if ADS_WORKSPACE_MARKER in prompt and not any(
+        w in prompt[-400:] for w in ADS_GO_AHEAD
+    ):
+        _ads_review(entry, prompt)
+    else:
+        _ads_execute(entry, prompt)
+
+
 if __name__ == '__main__':
     # Determine mode from args (matches real claude CLI interface).
     # '--mode=workspace' (the workspace-assistant session's launch) is
@@ -4074,6 +4348,8 @@ if __name__ == '__main__':
         run_chat_task(prompt, chat_task.group(1), chat_task.group(2) or '')
     elif mode == 'workspace':
         run_workspace(prompt)
+    elif is_ads_workspace_turn(prompt):
+        run_ads_workspace(prompt)
     elif CHILDREN_DONE_PREFIX in prompt:
         # Before every marker: the wake prompt repeats the parent's
         # earlier result, which may echo the marker that spawned them.
@@ -4128,6 +4404,8 @@ if __name__ == '__main__':
         run_spawn_subtasks(prompt)
     elif GUARD_REPLAY_MARKER in prompt:
         run_guard_replay()
+    elif ADS_TOOLS_MARKER in prompt:
+        run_ads_tools()
     elif ADS_CALL_AFTER_RE.search(prompt):
         run_ads_call(ADS_CALL_AFTER_RE.search(prompt).group(1).strip())
     elif ADS_CALL_MARKER in prompt or SCENARIO.get('ads_call'):

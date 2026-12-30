@@ -30,6 +30,7 @@ from app.models.base import Base
 from app.models.email_account import EmailAccount
 from app.models.schedule import Schedule
 from app.models.schedule_constants import (
+    SYSTEM_ADS_PLANS_ID,
     SYSTEM_CATALOG_SYNC_ID,
     PhaseMode,
     StalenessCheck,
@@ -1074,6 +1075,35 @@ class TestScheduledPretaskBlock:
         )
         assert 'vibe_seller_get_schedule_state' in bundle.system_extra
         assert 'Scheduled task — cross-run state' in bundle.system_extra
+
+    @pytest.mark.asyncio
+    async def test_absent_for_the_ads_workspace_schedules_task(
+        self,
+        _patch_async_session,
+        store,
+    ):
+        """A task the ads workspace's schedule starts runs the service's
+        own request for one plan, as served: no cursor block."""
+        served = 'I approved 3 ad changes for acme. Please make them now.'
+        task = Task(
+            id='task-ads-plan-1',
+            title='Apply the 3 ad changes I approved',
+            description=served,
+            store_id=store.id,
+            created_by='user-1',
+            status='pending',
+            plan_mode=False,
+            schedule_id=SYSTEM_ADS_PLANS_ID,
+        )
+        bundle = await build_system_extra(
+            task,
+            store,
+            header=TaskHeader.AUTO,
+            store_emails=TEST_EMAILS,
+        )
+        assert 'vibe_seller_get_schedule_state' not in bundle.system_extra
+        assert 'Scheduled task — cross-run state' not in bundle.system_extra
+        assert served in bundle.prompt
 
     @pytest.mark.asyncio
     async def test_absent_for_non_scheduled_task(

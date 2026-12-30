@@ -34,8 +34,9 @@ from collections.abc import Iterable
 import logging
 import re
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
+from app import ads_served
 from app.ai.shell_patterns import COMMAND_PREFIX
 from app.database import async_session
 from app.models.store import Store
@@ -143,9 +144,9 @@ def refusal(skill: str, *, storeless: bool = False) -> str:
     A task with no store (a schedule's planner, an all-stores
     orchestrator) is not "an unbound store": it writes instructions for
     every store, bound ones included. Telling it "this task's store is
-    not authorized — use the browser skill" contradicted ``ORCHESTRATOR_
-    NOTE`` and sent a CI planner into the browser audit skill and then
-    into testing the API by hand. It gets the design instead.
+    not authorized — use the browser skill" contradicted what it is told
+    about the stores and sent a CI planner into the browser audit skill
+    and then into testing the API by hand. It gets the design instead.
     """
     if storeless:
         return (
@@ -243,7 +244,12 @@ async def task_exclusions(task_id: str, no_store: bool) -> set[str]:
             store = await db.get(Store, task.store_id)
             if store is None:
                 return skills_to_exclude([False])
-            return skills_to_exclude([bool(store.ads_authorized)])
+            out = skills_to_exclude([bool(store.ads_authorized)])
+            if API_SKILL in ads_served.skills(store):
+                # The service names the skill(s) the store's task loads
+                # (its own agent's mode and noon too).
+                out.discard(API_SKILL)
+            return out
     except Exception:
         logger.exception('ads skill routing failed for task %s', task_id)
         return skills_to_exclude([False])
@@ -257,7 +263,11 @@ async def _any_store_bound(db) -> bool:
     direction is the API skill staying out.
     """
     found = await db.execute(
-        select(Store.id).where(Store.ads_authorized.is_(True)).limit(1)
+        select(Store.id)
+        .where(
+            or_(Store.ads_authorized.is_(True), Store.ads_skills.is_not(None))
+        )
+        .limit(1)
     )
     return found.first() is not None
 

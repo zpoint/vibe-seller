@@ -271,6 +271,12 @@ RESTORE_RULES: tuple[RestoreRule, ...] = (
     # Chat platform credentials. The GET never returns a value, so a
     # mask is never an echo: refuse it rather than store it.
     _rule({'PUT'}, '/api/chat-channels/{platform}', _nothing),
+    # The ads workspace's one-time return token: never echoed back.
+    _rule(
+        {'POST'},
+        '/api/tasks/{task_id}/ads-workspaces/{workspace_id}/execute',
+        _nothing,
+    ),
     # Vision — the kie.ai key.
     _rule({'PUT'}, '/api/vision/config', _stored_vision_key),
     # Email accounts — IMAP/SMTP password. The /test route probes

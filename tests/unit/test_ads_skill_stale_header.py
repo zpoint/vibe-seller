@@ -145,6 +145,13 @@ def service(monkeypatch, tmp_path):
     monkeypatch.setattr(ads_skill, 'async_session', fake_async_session)
     monkeypatch.setattr(ads_skill, 'sync_scheduler', scheduler)
     monkeypatch.setattr(ads_client, '_credentials', fake_credentials)
+
+    async def workspace_off(_session):
+        return False
+
+    monkeypatch.setattr(
+        ads_client.ads_workspace_state, 'enabled', workspace_off
+    )
     # A cold machine: nothing read, nothing asked for yet.
     ads_skill.reset_for_tests()
 

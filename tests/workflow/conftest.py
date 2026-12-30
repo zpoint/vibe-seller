@@ -114,6 +114,8 @@ ASYNC_SESSION_MODULES = [
     # The consent watcher (background) and the daily ads job.
     'app.ads_consent',
     'app.sync.jobs',
+    # The ads plans system schedule's fire.
+    'app.ads_plan_tasks',
 ]
 
 

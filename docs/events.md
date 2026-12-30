@@ -50,6 +50,7 @@ Each subscriber gets its own `asyncio.Queue`. Events are JSON-serialized with `t
 | `schedule_draft` | `task_id`, `draft_id`, `title`, `prompt`, `context`, `store_id`, `store_name`, `store_locked`, `per_store`, `schedule_type`, `interval_value`, `schedule_time`, `schedule_day`, `timezone`, `status`, `schedule_id` | `routers/schedule_drafts.py` — the agent drafted a schedule from the chat; the open task shows the card and opens the prefilled form |
 | `schedule_draft_updated` | same fields as `schedule_draft` | `routers/schedule_drafts.py` — a draft changed state: `saved` (with `schedule_id`), `dismissed` (form closed) or `superseded` (a newer draft) |
 | `schedule_triggered` | `schedule_id`, `task_id`, `title` | `cron.py`, `fanout.py`, `schedules.py` |
+| `schedule_checked` | `schedule_id`, `launched` | `ads_plan_tasks.py` — the ads plans system schedule ran its check (started `launched` tasks, maybe none); the schedule list re-reads |
 | `fanout_triggered` | `schedule_id`, `batch_id`, `store_count`, `title` | `fanout.py` |
 | `schedule_skipped` | `schedule_id`, `reason`, `plan_status` | `cron.py`, `fanout.py` |
 | `schedule_waiting_cancelled` | `schedule_id`, `task_id`, `store_id` | `fanout.py` |
@@ -63,6 +64,7 @@ Each subscriber gets its own `asyncio.Queue`. Events are JSON-serialized with `t
 | `ads_auth` | `result` (`changed`, or how a watched consent ended: `bound` / `no_profiles` / `failed`), `store_id?` | `ads_stores.py` (a store sync changed a store's authorization or the ads workspace availability — including a failed sync that hides the entry), `ads_stores.record_lapse` (a typed dead-grant refusal on an agent's call marked a store lapsed), the unbind route in `routers/ads.py` (a store was unbound), `ads_consent.py` (a watched consent ended) — the SPA re-reads the stores and the renewal bar ([subsystems.md § Ads authorization life](subsystems.md#ads-authorization-life)) |
 | `ads_consent` | `store_id`, `status` (`opened` / `login` / `consent` / `returned` / `closed`) | `ads_consent_tab.py` — where the consent tab opened in the store's browser is; `returned` also makes the consent watcher look at once |
 | `settings_changed` | `key`, `value` | `routers/app_settings.py` — after an admin saved a setting (currently `telemetry_enabled`); every open page re-reads what that setting gates, e.g. the web-access poll hides at once when telemetry is switched off |
+| `ads_run_workspace` | `task_id` | `ads_run_workspaces.py` — a task's agent made a workspace or plan call that may have opened or changed one; the task page re-reads its workspace cards |
 | `ping` | (empty) | SSE keepalive |
 
 ### `task_created` — live task list

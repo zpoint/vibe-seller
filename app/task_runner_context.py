@@ -8,7 +8,7 @@ import re
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import ads_routing
+from app import ads_auth_state, ads_routing, ads_served
 from app.ai.unseen_images import agent_note, profile_model, unseen_images
 from app.browser.base import antidetect_display_name, is_antidetect
 from app.browser.bookmarks import read_bookmarks, read_ziniao_bookmarks
@@ -477,10 +477,13 @@ async def build_all_stores_context(
         '',
         'Available stores:',
     ]
-    # Only once some store is bound: until then every store works ads in
-    # the console, and saying so in every prompt is noise.
+    # The ads service's own words where it gives them (app/ads_served.py);
+    # otherwise the client's, and only once some store is bound.
     ads = any(s.ads_authorized for s in stores)
     for s in stores:
+        ads_label = ads_served.label(s) or (
+            ads_routing.label(s.ads_authorized) if ads else None
+        )
         pc = json.loads(s.platform_countries) if s.platform_countries else {}
         if pc:
             pc_str = ', '.join(f'{p}: {", ".join(cs)}' for p, cs in pc.items())
@@ -490,10 +493,13 @@ async def build_all_stores_context(
             f'- "{s.name}" (id: {s.id}) '
             f'— {pc_str} '
             f'— browser: {s.browser_backend}'
-            + (f' — {ads_routing.label(s.ads_authorized)}' if ads else '')
+            + (f' — {ads_label}' if ads_label else '')
         )
-    if ads:
-        lines.extend(['', ads_routing.ORCHESTRATOR_NOTE])
+    overview = await ads_served.overview_note(db) or (
+        ads_routing.ORCHESTRATOR_NOTE if ads else None
+    )
+    if overview:
+        lines.extend(['', overview])
 
     lines.extend([
         '',
@@ -559,13 +565,28 @@ async def build_all_stores_context(
 
 
 async def ads_store_note(store: Store) -> str:
-    """The store's ads path, once any store is bound; else nothing.
+    """What a store task is told about its ads path.
 
-    A fanout child runs its schedule's plan verbatim, and that plan was
-    written for every store at once — this line is what tells this one
-    which path is its own. It goes after the plan: placed earlier, a
-    weaker model followed the plan's "open the console" instead.
+    The service's note for the store (``ads_mode_note``, app/ads_served.py)
+    as it came, unless its authorization lapsed; otherwise the client's
+    note, once any store is bound. A fanout child runs its schedule's plan
+    verbatim, and that plan was written for every store at once — this is
+    what tells this one which path is its own. It goes after the plan:
+    placed earlier, a weaker model followed the plan's "open the console"
+    instead.
     """
+    lapsed = ads_auth_state.of(store)['state'] in (
+        ads_auth_state.EXPIRED,
+        ads_auth_state.REVOKED,
+    )
+    served = None if lapsed else ads_served.note(store)
+    if served is not None:
+        logger.info(
+            'ads path for store %s: served %s',
+            store.name,
+            ','.join(ads_served.skills(store)) or 'no skill',
+        )
+        return served
     async with async_session() as db:
         bound = await db.execute(
             select(Store.id).where(Store.ads_authorized.is_(True)).limit(1)

@@ -74,6 +74,14 @@ class Store(Base):
     ads_expires_at: Mapped[str | None] = mapped_column(String, nullable=True)
     ads_lapse_reason: Mapped[str | None] = mapped_column(String, nullable=True)
     ads_lapsed_at: Mapped[str | None] = mapped_column(String, nullable=True)
+    # What the ads service serves for this store, written only by the
+    # store sync (app/ads_served.py): the skill(s) its task loads (a
+    # JSON list), its mode in a few words for an all-stores list, and
+    # the sentence(s) its own task is told, used as they came. NULL when
+    # the service sends none.
+    ads_skills: Mapped[str | None] = mapped_column(String, nullable=True)
+    ads_label: Mapped[str | None] = mapped_column(String, nullable=True)
+    ads_mode_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[str] = mapped_column(
         String, default=lambda: datetime.now(UTC).isoformat()
     )

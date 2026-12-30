@@ -116,7 +116,7 @@ Renewing is the same as authorizing: click **Re-authorize** next to the store in
 
 ## Ads workspace
 
-The Ads workspace is the web view provided by the ads service for the stores this Vibe Seller has authorized. What you can do there:
+The Ads workspace is the web view provided by the ads service. It works for every store in this Vibe Seller; the Ads API does not have to be authorized first. What you can do there:
 
 - **Overview**: each store's and marketplace's authorization state and expiry, and how historical data is syncing; start a manual sync when one is available.
 - **Suggestions**: the changes proposed for a store's ads (bid changes, pauses, negatives), each showing who proposed it. Approve or reject one or in bulk, edit a value, or choose a different action; an approved suggestion is applied to the Amazon Ads console and recorded in the Execution Log.
@@ -124,8 +124,8 @@ The Ads workspace is the web view provided by the ads service for the stores thi
 - **Rule docs**: the rules the AI's ad analysis follows, kept per store (general rules plus that store's own requirements).
 - **Execution log**: who did what, when, and why; revert a change that can be undone exactly (it restores the previous setting and is recorded as a new operation).
 
-- **How to open it**: in `Settings → Integrations`, on the **Vibe Seller Ads API** card, click **Open ads workspace**. It opens in a new tab — no extra sign-in or key to enter. Each click makes a fresh single-use link; the link is short-lived, so open it from the card rather than bookmarking it.
-- **Requires**: the ads service has opened the workspace for this Vibe Seller; until then the button does not appear on the card or in the sidebar, and there is nothing to do. If an authorization is later revoked or expires, the workspace still opens and points you back to Settings to re-authorize.
+- **How to open it**: in `Settings → Integrations`, on the **Vibe Seller Ads Workspace** card, an admin clicks **Turn on**; then click **Open ads workspace**. It opens in a new tab — no extra sign-in or key to enter. Each click makes a fresh single-use link; the link is short-lived, so open it from the card rather than bookmarking it.
+- **Turning it off**: click **Turn off** on the same card. Tasks the workspace started stop; what is in it is kept.
 
 ## Troubleshooting
 

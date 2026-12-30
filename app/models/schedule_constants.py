@@ -12,6 +12,11 @@ import enum
 # the row needs to be named by ID.
 SYSTEM_CATALOG_SYNC_ID = '_catalog_sync'
 
+# ID of the system schedule that starts a store task for each ads
+# execution plan the ads service says needs one (app/ads_plan_tasks.py).
+# It exists only while the ads workspace is available.
+SYSTEM_ADS_PLANS_ID = '_ads_plans'
+
 
 class PhaseMode(enum.StrEnum):
     """Orchestration shape for an all-stores schedule tick.
@@ -34,6 +39,10 @@ class PhaseMode(enum.StrEnum):
     # then per-store fanout. Used by catalog sync where the L2
     # (global) catalog must be rebuilt before any L3 (per-store).
     # System-only: not exposed in the user-facing create/edit UI.
+
+    ADS_PLANS = 'ads_plans'
+    # A cheap check with the ads service that starts a store task only
+    # for a plan it says is due (app/ads_plan_tasks.py). System-only.
 
 
 # Phase modes a client may request when creating/editing a schedule.

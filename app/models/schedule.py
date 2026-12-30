@@ -67,6 +67,11 @@ class Schedule(Base):
     staleness_check: Mapped[str | None] = mapped_column(
         String(32), nullable=True, default=None
     )  # StalenessCheck enum or None
+    # When a fire last ran its check, for a schedule whose fire may start
+    # no task (the ads plans check). NULL for every other schedule.
+    last_checked_at: Mapped[str | None] = mapped_column(
+        String, nullable=True, default=None
+    )
     # Run a fanout batch's per-store children ONE AT A TIME, in store
     # order, instead of all at once. Every store on the machine shares
     # one anti-detect client, and two stores driving the same portal at

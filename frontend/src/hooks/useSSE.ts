@@ -10,6 +10,7 @@ import { ATTENTION_EVENT } from './useScheduleAttention'
 import { addLiveResult, appendTurnFiles, refreshLatestResult } from '../lib/conversation'
 import { FILES_ROLE } from '../lib/turnFiles'
 import { ADS_AUTH_EVENT, ADS_CONSENT_EVENT, ADS_RECHECK_EVENT } from '../lib/adsAuth'
+import { ADS_RUN_WORKSPACE_EVENT } from '../lib/adsRunWorkspace'
 import { INTEGRATION_ATTENTION_EVENT } from './useIntegrationAttention'
 import { SETTINGS_CHANGED_EVENT } from '../lib/settingsChanged'
 import { CONNECTION_RESTORED_EVENT, noteStreamAlive, reportReachable, reportTrouble } from '../lib/serverConnection'
@@ -234,6 +235,11 @@ export function useSSE({
 
             return { ...prev, ...patch }
           })
+        }
+        if (data.type === 'ads_run_workspace') {
+          // A task's agent opened an ads run workspace: its card appears.
+          window.dispatchEvent(new CustomEvent(ADS_RUN_WORKSPACE_EVENT, { detail: data }))
+          return
         }
         if (data.type === 'ads_auth' || data.type === 'ads_consent') {
           // A store's Amazon Ads authorization changed, or its consent
@@ -646,7 +652,9 @@ export function useSSE({
         if (data.type === 'schedule_title') {
           loadSchedulesRef.current?.()
         }
-        if (data.type === 'schedule_triggered') {
+        // A fire started a task, or (the ads plans check) only ran its
+        // check: the list's run count and last-checked time move.
+        if (data.type === 'schedule_triggered' || data.type === 'schedule_checked') {
           loadSchedulesRef.current?.()
           loadScheduleTasksRef.current?.()
         }

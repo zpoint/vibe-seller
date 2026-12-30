@@ -1,14 +1,16 @@
-"""Which ads path a task is told it is on.
+"""Which ads path a task is told it is on — in the ads service's words.
 
 Skill routing decides what a store task CAN load; the prompt says which
 path it is ON. The case that needs it: an all-stores fanout whose plan
 was written once, by a planner with no store, and is handed verbatim to
 every store — the API ones and the console ones alike. So the planner
-must see which stores are bound, and each store task must hear its own
-path even when the plan says otherwise.
+sees each store's served label and the served note for every store, and
+each store task hears its own served note after the plan, as the last
+word.
 
-Nothing is said until some store is bound: an installation that never
-used the ads service gets exactly the prompt it had before.
+The words are the service's (``app/ads_served.py``): nothing is said
+when it serves none, so an installation that never used the ads service
+gets exactly the prompt it had before.
 """
 
 import os
@@ -26,7 +28,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.pool import StaticPool
 
-from app.ads_routing import API_SKILL, BROWSER_SKILL, ORCHESTRATOR_NOTE
+from app import ads_served
 from app.models.base import Base
 from app.models.store import Store
 from app.models.task import Task
@@ -57,6 +59,14 @@ async def db(monkeypatch):
     await engine.dispose()
 
 
+#: What the service serves (placeholder words: the real ones are its).
+API_NOTE = 'Ads (served): this store reads its ads over the API.'
+CONSOLE_NOTE = 'Ads (served): this store reads its ads in its console.'
+API_LABEL = 'ads (served): API'
+CONSOLE_LABEL = 'ads (served): console'
+OVERVIEW = 'Ads across stores (served): each store does its own.'
+
+
 def _store(store_id: str, name: str, authorized: bool) -> Store:
     return Store(
         id=store_id,
@@ -83,6 +93,24 @@ def console_store():
 async def _seed(db, *stores):
     async with db() as session:
         session.add_all(stores)
+        await session.commit()
+
+
+async def _serve(db, api_store, console_store):
+    """The store answer of a service that words every store's path."""
+    async with db() as session:
+        for store, note, label in (
+            (api_store, API_NOTE, API_LABEL),
+            (console_store, CONSOLE_NOTE, CONSOLE_LABEL),
+        ):
+            row = await session.get(Store, store.id)
+            for each in (row, store):  # the row, and the one a task holds
+                ads_served.record(
+                    each, [{'ads_mode_note': note, 'ads_label': label}]
+                )
+        await ads_served.record_installation(
+            session, {'acting_store': True, 'ads_overview_note': OVERVIEW}
+        )
         await session.commit()
 
 
@@ -117,21 +145,21 @@ async def _prompt(task: Task, store: Store | None) -> str:
     return bundle.system_extra
 
 
-class TestNothingBound:
+class TestNothingServed:
     @pytest.mark.asyncio
     async def test_a_store_task_hears_nothing_about_ads(
         self, db, console_store
     ):
         await _seed(db, console_store)
         body = await _prompt(_fanout_child(console_store), console_store)
-        assert 'Ads API:' not in body
+        assert 'Ads' not in body.split(CONSOLE_PLAN)[1]
 
     @pytest.mark.asyncio
     async def test_the_planner_sees_no_ads_labels(self, db, console_store):
         await _seed(db, console_store)
         body = await _prompt(_planner(), None)
-        assert 'ads: ' not in body
-        assert ORCHESTRATOR_NOTE not in body
+        assert 'ads' not in body.split('Available stores:')[1].split('\n')[1]
+        assert OVERVIEW not in body
 
     @pytest.mark.asyncio
     async def test_a_store_task_hears_only_the_neutral_table_scope(
@@ -148,157 +176,56 @@ class TestNothingBound:
         assert 'write applied through the ads service' not in flat
 
 
-class TestSomeBound:
+class TestServed:
     @pytest.mark.asyncio
-    async def test_the_planner_sees_which_store_takes_which_path(
+    async def test_the_planner_sees_each_stores_served_label(
         self, db, api_store, console_store
     ):
         await _seed(db, api_store, console_store)
+        await _serve(db, api_store, console_store)
         body = await _prompt(_planner(), None)
         assert '"shop-api" (id: store-api)' in body
         api_line = next(ln for ln in body.splitlines() if '"shop-api"' in ln)
         console_line = next(
             ln for ln in body.splitlines() if '"shop-console"' in ln
         )
-        assert api_line.endswith('— ads: API')
-        assert console_line.endswith('— ads: not authorized')
-        assert ORCHESTRATOR_NOTE in body
+        assert api_line.endswith(f'— {API_LABEL}')
+        assert console_line.endswith(f'— {CONSOLE_LABEL}')
+        assert OVERVIEW in body
 
     @pytest.mark.asyncio
-    async def test_an_api_store_is_told_its_path_over_the_plan(
+    async def test_a_store_is_told_its_served_path_over_the_plan(
         self, db, api_store, console_store
     ):
+        """The shared plan still reaches the store; the served note is
+        what answers it, so it comes after the plan — the last word.
+        Placed before it, glm-4.7 followed the plan's console steps on
+        an API store."""
         await _seed(db, api_store, console_store)
+        await _serve(db, api_store, console_store)
         body = await _prompt(_fanout_child(api_store), api_store)
-        assert 'this store is authorized with the ads service' in body
-        assert f'`{API_SKILL}`' in body
-        # The note answers the plan's console steps: it names the ad
-        # console and says what such a mention usually wants. The
-        # shared plan still reaches the store; the note is what
-        # answers it, so it comes after the plan — the last word.
-        # Placed before it, glm-4.7 followed the plan's console steps
-        # on an API store.
-        assert 'mentions the ad console' in body
-        assert 'is not authorized' not in body
-        assert body.rindex('Ads API:') > body.index(CONSOLE_PLAN)
+        assert API_NOTE in body
+        assert CONSOLE_NOTE not in body
+        assert body.rindex(API_NOTE) > body.index(CONSOLE_PLAN)
 
     @pytest.mark.asyncio
-    async def test_the_note_is_a_default_not_a_ban(
-        self, db, api_store, console_store
-    ):
-        """A principle with its reason, and the model's judgment does
-        the rest. In the evidence run that motivated this change,
-        bound stores heard "no browser" and agents carried it past ads
-        into the rest of the task — a user's "open the console" was
-        lectured away, and a mixed request went down one path. The
-        note must leave the console to a user who clearly wants it,
-        leave the rest of the task to whatever tool suits it, and keep
-        the write gate."""
-        await _seed(db, api_store, console_store)
-        body = await _prompt(_fanout_child(api_store), api_store)
-        assert 'asks to see the page' in body
-        assert 'Other work in the task' in body
-        # The write gate (2026-12-14): shown exactly first, then only
-        # the user's explicit yes — even when the request already
-        # spelled it all out. A change spends money or changes what
-        # runs; the user confirms the exact thing.
-        assert 'explicit yes' in body
-        assert 'spelled it all out' in body
-
-    @pytest.mark.asyncio
-    async def test_a_verify_ask_is_answered_from_the_api_with_an_offer(
-        self, db, api_store, console_store
-    ):
-        """Decision Y (2026-12-14): "check / verify it on the console"
-        must not read as wanting the page. The note keeps such an ask
-        on the API — the answer, the same-data fact, and an offer of
-        the console, which opens only when the user still wants it."""
-        await _seed(db, api_store, console_store)
-        body = await _prompt(_fanout_child(api_store), api_store)
-        assert 'verify it on the console' in body
-        assert 'same data the console shows' in body
-        assert 'offer to open the console' in body
-
-    @pytest.mark.asyncio
-    async def test_the_reply_names_where_each_result_came_from(
-        self, db, api_store, console_store
-    ):
-        """Honest reporting: the user should be able to tell how each
-        result was got, so a number read over the API can never be
-        presented as a console read — in the evidence run, an agent
-        summarized "verified on the ad console pages" over numbers
-        that came from the API alone."""
-        await _seed(db, api_store, console_store)
-        body = await _prompt(_fanout_child(api_store), api_store)
-        assert 'how you got each result' in body
-
-    @pytest.mark.asyncio
-    async def test_a_bound_store_hears_the_service_change_history(
-        self, db, api_store, console_store
-    ):
-        """A bound store hears where its writes are recorded: the
-        service's change history, not only the store CHANGE_LOG table
-        (which holds only the rows earlier tasks synced)."""
-        await _seed(db, api_store, console_store)
-        body = await _prompt(_fanout_child(api_store), api_store)
-        flat = ' '.join(body.split())
-        assert (
-            'every write applied through the ads service is in the '
-            "service's change history; the store's `CHANGE_LOG.tsv` "
-            'holds only the rows earlier tasks synced.'
-        ) in flat
-
-    @pytest.mark.asyncio
-    async def test_a_console_store_and_the_planner_hear_no_change_history(
-        self, db, api_store, console_store
-    ):
-        """Only a bound store gets the service sentence: the others
-        are told what their path is without it."""
-        await _seed(db, api_store, console_store)
-        for task, store in (
-            (_fanout_child(console_store), console_store),
-            (_planner(), None),
-        ):
-            body = await _prompt(task, store)
-            assert "service's change history" not in body
-            assert 'write applied through the ads service' not in body
-
-    @pytest.mark.asyncio
-    async def test_a_console_store_is_told_the_api_refuses_it(
+    async def test_each_store_hears_only_its_own(
         self, db, api_store, console_store
     ):
         await _seed(db, api_store, console_store)
+        await _serve(db, api_store, console_store)
         body = await _prompt(_fanout_child(console_store), console_store)
-        assert 'this store is not authorized with the ads service' in body
-        assert 'this store is authorized with' not in body
+        assert CONSOLE_NOTE in body
+        assert API_NOTE not in body
+        assert OVERVIEW not in body
 
     @pytest.mark.asyncio
-    async def test_an_unbound_store_is_not_steered_to_amazon_ad_work(
+    async def test_the_line_follows_what_the_service_last_said(
         self, db, api_store, console_store
     ):
-        """Its line is a fact, not a procedure. Naming the Amazon browser
-        skill told every unbound store — noon ones, ones with no platform
-        recorded — "this is Amazon ad work"; in CI a console review then
-        loaded that skill and ran its full audit procedure, 20 minutes
-        against 8 for the same request without the line."""
+        """A later answer with no note takes the line away again."""
         await _seed(db, api_store, console_store)
-        for task, store in (
-            (_fanout_child(console_store), console_store),
-            (_planner(), None),
-        ):
-            body = await _prompt(task, store)
-            assert f'`{BROWSER_SKILL}`' not in body
-            assert 'Amazon advertising' not in body
-
-    @pytest.mark.asyncio
-    async def test_the_line_follows_the_store_not_the_installation(
-        self, db, api_store, console_store
-    ):
-        """Revoking the last store takes the lines away again."""
-        await _seed(db, api_store, console_store)
-        async with db() as session:
-            row = await session.get(Store, api_store.id)
-            row.ads_authorized = False
-            await session.commit()
-        body = await _prompt(_fanout_child(console_store), console_store)
-        assert 'Ads API:' not in body
+        await _serve(db, api_store, console_store)
+        ads_served.record(api_store, [{}])
+        body = await _prompt(_fanout_child(api_store), api_store)
+        assert API_NOTE not in body

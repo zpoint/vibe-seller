@@ -156,9 +156,10 @@ A terminal status has exactly two writers, by role:
   every branch below it — wait-condition, incomplete-todos, Q&A
   parking — reads the same `task.result` the user will see;
 - an EXTERNAL stop → `app/task_finalize.py` (`stop_as_failed`), used
-  by the user's Stop route and by a terminal browser-start failure
+  by the user's Stop route, by a terminal browser-start failure
   (`app/browser/start_failure.py`, after its store/status selection
-  guard). It commits FAILED first (so the run's own finalizer sees a
+  guard) and by turning the ads workspace off, for the live tasks its
+  schedule started (`app/ads_plan_schedule.py`). It commits FAILED first (so the run's own finalizer sees a
   terminal status and bails), emits `task_update`, stops the agent,
   and re-checks a parent waiting on children. The Stop route also
   ends a task that has not started yet (`pending`/`queued` are in
@@ -546,7 +547,7 @@ The agent never sees or passes `schedule_id`. The server resolves scope from the
 
 **Typed keys.** Most keys are opaque strings, but a few are typed to protect agents from their own SQL-formatting mistakes. Today the only typed key is `email_watermark`, which must be a unix epoch seconds integer as a string (regex `^[0-9]{1,15}$`) — **ISO timestamps are rejected**. This avoids a real failure mode: agents wrote ISO watermarks like `'2026-04-17T13:50:57.009101+00:00'`, then truncated them to `'2026-04-17T13:50:57'` when pasting into a `WHERE date > ...` clause; under SQLite's lex comparison the original email date still counted as "greater than" the truncated watermark and re-appeared on the next run. Agents using `email_watermark` are told to query with `WHERE CAST(strftime('%s', date) AS INTEGER) > <value>`. The typed-value map lives in `_TYPED_VALUE_PATTERNS` in `app/routers/tasks.py`.
 
-One prompt injection glues this to the LLM: `app/prompts/scheduled_pretask.md`, added by `_build_system_extra()` when `task.schedule_id` is set (skipped for catalog-sync runs). It tells the agent to load its cursor with `get_schedule_state` before working and to persist the highest cursor it fully processed with `set_schedule_state` before finishing. A store task's copy also carries `scheduled_store_mail.md` — the `vibe_seller_get_new_emails` sweep that applies the `email_watermark` cursor — since that tool reads a store's mailboxes and is offered only there.
+One prompt injection glues this to the LLM: `app/prompts/scheduled_pretask.md`, added by `_build_system_extra()` when `task.schedule_id` is set (skipped for catalog-sync runs and the ads workspace's `_ads_plans` tasks, which keep no cursor). It tells the agent to load its cursor with `get_schedule_state` before working and to persist the highest cursor it fully processed with `set_schedule_state` before finishing. A store task's copy also carries `scheduled_store_mail.md` — the `vibe_seller_get_new_emails` sweep that applies the `email_watermark` cursor — since that tool reads a store's mailboxes and is offered only there.
 
 Independent from (and complementary to) the coarse `Previous run completed at …` line in `_build_system_context` — that's an automatic default, the watermark tools are precise and agent-controlled.
 

@@ -6,7 +6,7 @@ the matching dispatch branches in ``handle_tool_call``.
 """
 
 from app import vision
-from app.mcp_ad_tool_schemas import _ALWAYS_LOADED, AD_TOOLS
+from app.mcp_ad_tool_schemas import _ALWAYS_LOADED, AD_TOOLS, ADS_SERVICE_TOOLS
 from app.mcp_email_tool_schemas import EMAIL_TOOLS
 from app.mcp_report_tool_schemas import REPORT_TOOLS
 from app.mcp_schedule_tool_schemas import SCHEDULE_DRAFT_TOOLS
@@ -47,67 +47,7 @@ TOOLS = close_schemas([
     *AD_TOOLS,
     *REPORT_TOOLS,
     *WORKSPACE_EDIT_TOOLS,
-    {
-        'name': 'vibe_seller_ads_call',
-        **_ALWAYS_LOADED,
-        'description': (
-            'Call the bound Amazon Ads service. Use this for every '
-            'advertising read or write on an API-authorized store: '
-            'performance roll-ups, drill-downs, historical bids and '
-            'states, negatives, suggestions, the category pool, and '
-            'applying approved changes. The amazon-ads-api skill '
-            'documents the paths and parameters; a task with no store '
-            'may read that skill to plan, but the calls belong to each '
-            "store's own task — this tool refuses them there. Name the "
-            'store the way a person would; never pass an API key or a '
-            'store_key — both are supplied server-side.'
-        ),
-        'inputSchema': {
-            'type': 'object',
-            'properties': {
-                'path': {
-                    'type': 'string',
-                    'description': (
-                        'Service path, e.g. /facts/rollup or /suggestions'
-                    ),
-                },
-                'method': {
-                    'type': 'string',
-                    'description': 'GET (default) or POST',
-                },
-                'params': {
-                    'type': 'object',
-                    'description': (
-                        'Query parameters for the service path; the '
-                        'store and marketplace are chosen by this '
-                        "tool's own fields of that name, so params "
-                        'carries only what the path itself takes.'
-                    ),
-                },
-                'body': {
-                    'type': 'object',
-                    'description': 'JSON body, for POST',
-                },
-                'store': {
-                    'type': 'string',
-                    'description': (
-                        'Store name or id. Resolved to the service key '
-                        'server-side.'
-                    ),
-                },
-                'marketplace': {
-                    'type': 'string',
-                    'description': (
-                        'Marketplace code (SA, AE, US…). Required when '
-                        'the store is authorized on more than one — '
-                        'guessing is how one market is reported as '
-                        'another.'
-                    ),
-                },
-            },
-            'required': ['path'],
-        },
-    },
+    *ADS_SERVICE_TOOLS,
     {
         'name': 'vibe_seller_list_stores',
         'description': (

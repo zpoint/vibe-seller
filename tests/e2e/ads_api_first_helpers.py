@@ -96,6 +96,20 @@ def plain_store(client: httpx.Client, prefix: str) -> dict:
     return create_store(client, f'{prefix}-{_ts()}')
 
 
+def store_with(
+    client: httpx.Client, prefix: str, *, api: bool, workspace: bool
+) -> dict:
+    """A store with the Ads API and / or the ads workspace enabled, synced
+    so its task has the texts the service serves for that state."""
+    base = e2e_helpers.BASE_URL
+    client.put(
+        f'{base}/api/ads/workspace', json={'enabled': workspace}
+    ).raise_for_status()
+    store = (bound_store if api else plain_store)(client, prefix)
+    client.post(f'{base}/api/ads/stores/sync').raise_for_status()
+    return store
+
+
 def note(store_home: Path, store: dict, *lines: str) -> None:
     """Fact lines in a store's own files — where a real store's console
     and seller pages live, never in the user's request. A user says

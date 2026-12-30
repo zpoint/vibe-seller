@@ -24,6 +24,9 @@ src/
     TimezoneSelect.tsx        # Native <select> backed by Intl.supportedValuesOf('timeZone') (no hardcoded list)
     QuestionBanner.tsx        # Agent question card: one pick per question, several for a `multiSelect` one (picks + typed text sent joined, `A, B, text`); once answered it is drawn as the answer card, and only a question replied to in chat instead keeps a summary line
     AttentionBanner.tsx       # ONE top bar: replies > planner questions > task plans > schedule plans > expired workplace authorizations (admins only; opens Settings → Integrations at the platform row)
+    AdsRunWorkspaceCards.tsx  # The ads workspace's cards on a task, placed under the reply of the turn that opened them; "Open list" mints a one-time link on the click
+    AdsExecuteReturn.tsx      # Back from the ads workspace's 执行: posts the go-ahead into the task once and takes the params off the URL
+    settings/AdsWorkspacePanel.tsx  # Settings → Integrations: the ads workspace card, with its own switch, after the Ads API card
     markdown/
       AppMarkdown.tsx         # The ONLY markdown renderer (ESLint refuses react-markdown elsewhere): shared remark/rehype plugins + MarkdownTable
       MarkdownTable.tsx       # Every markdown table: its own sideways scroll box; on hover full screen / copy (TSV) / download Excel
@@ -31,6 +34,7 @@ src/
       StatusBadge.tsx         # Task status pill
       CollapsibleSection.tsx  # Collapsible markdown section
       LanguageSwitcher.tsx    # EN/ZH toggle button
+      CloudTag.tsx            # "Cloud" tag beside a card's title: a service Vibe Seller hosts (said in its tooltip)
       Tooltip.tsx             # Hover/focus tooltip; role=tooltip + aria-describedby, no duplicate accessible name
       DocsHelpLink.tsx        # Error/help links + integration-card DocsIconButton
       WsFileItem.tsx          # Workspace file tree item
@@ -57,12 +61,15 @@ src/
     userContent.ts            # parseUserContent: split a stored user message into text + attachments (app/attachment_markdown.py encoding)
     notice.ts                 # parseNotice: the JSON body of a `notice` transcript row (kinds from `app/ai/unseen_images.py` and the launch/hook environment notices)
     adApply.ts                # parseAdApply: the machine marker on the assistant row an executing ad task writes (`app/routers/tasks_ad_declaration.py` `_with_approval`) — the heading words in the UI's language, the English text below the marker stays for the agent
+    adsRunWorkspace.ts        # The cards' types, their place in the conversation, the link request and the 执行 return
     markdownPlugins.ts        # REMARK_PLUGINS (GFM) + REHYPE_PLUGINS (marks long table cells so they wrap); imported only by AppMarkdown
     tableData.ts              # A rendered table's cells → TSV / sheet rows (plain numbers become numbers) / a download name from the heading above it
     answerBubble.ts           # parseAnswerBubble: a user turn of `Q:` / `A:` pairs, the answers to an agent's questions, live (role `answer`) or parked (the user's turn) (app/question_park.py answered_lines); anything else is an ordinary message
   hooks/
     useSSE.ts                 # SSE event listener hook
     useUpdateFlow.ts          # the in-app update UI state (poll + modal + restart)
+    useRunWorkspaceCards.ts   # A task's ads workspace cards, re-read on `ads_run_workspace` and on focus
+    useAdsWorkspaceEnabled.ts # Whether the ads workspace is on (sidebar entry, cards)
 ```
 
 ### Layout (three panels)
@@ -317,6 +324,9 @@ China-based sellers. Anyone who prefers English switches once (sidebar
 button, or the switch inside the first-run guide) and the choice is
 saved.
 
+`reportUserLanguage` (`i18n/index.ts`) sends the language to the server
+(`PATCH /api/auth/me/language`) on sign-in and on every switch.
+
 **Provider-preset strings come from the server, already translated.**
 Everything about a preset comes from the catalog (`app/ai/provider_presets.py`,
 synced from `main`): order, values, links, and the translations. That means a
@@ -427,7 +437,8 @@ missing from those maps has no docs section yet and shows no link.
 | `task_usage` | Patch the usage fields (list, schedule list, open task) — drives the footer's `TaskUsageMeter` (context bar + cost) |
 | `task_questions` | Show question banner |
 | `agent_done` | Mark agent session complete |
-| `schedule_triggered` | Refresh schedule list |
+| `schedule_triggered` / `schedule_checked` | Refresh schedule list (`schedule_checked`: an `_ads_plans` check ran, with or without starting a task) |
+| `ads_run_workspace` | Re-dispatched as `ADS_RUN_WORKSPACE_EVENT`: the open task re-reads its ads workspace cards |
 | `ws_assistant_message` | Append workspace assistant message |
 | `ws_assistant_turn_done` | TURN end — the assistant process lives across turns, so this is what clears `wsAssistantRunning` (composer back to Send, thinking indicator gone) and refreshes the workspace tree after the assistant's edits |
 | `ws_assistant_done` | PROCESS exit (stop/crash/EOF) — clears `wsAssistantRunning` too, as the backstop so the flag has one clear rule |
@@ -446,7 +457,7 @@ reloads the task and schedule lists and re-asks the top banner (waiting
 tasks, schedules, integrations, ads). Events sent while the page could not
 hear the server are never replayed, so without this the banner stays stale
 until a reload. The ads nudge is the page's own (`ADS_RECHECK_EVENT`):
-the top banner re-asks its ads state, and `useAdsWorkspaceAvailable`
+the top banner re-asks its ads state, and `useAdsWorkspaceEnabled`
 re-reads the workspace availability (the sidebar entry and the
 card's button), both read from this server, not the ads service. That is not the
 server's `ADS_AUTH_EVENT`: panels that would answer it with a call to

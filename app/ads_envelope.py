@@ -67,3 +67,11 @@ def is_unknown_route(response: Any) -> bool:
         and isinstance(body.get('detail'), str)
         and body['detail'].startswith(_NO_ROUTE)
     )
+
+
+def body_of(response: Any) -> Any:
+    """The answer's JSON body, or None when it is not JSON."""
+    try:
+        return response.json()
+    except ValueError:
+        return None

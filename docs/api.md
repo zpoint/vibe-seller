@@ -15,6 +15,7 @@ External agents connect over the MCP endpoint at `/api/mcp` with a `vst_` API to
 | POST | `/api/auth/logout` | Clear auth cookie |
 | POST | `/api/auth/refresh` | Roll the session cookie forward by another 24h window (the frontend keepalive calls it on real activity). **Refused (403) for API-token callers** — a `vst_` credential must never be traded for a session JWT that outlives the token's revocation. |
 | GET | `/api/auth/me` | Return current user (includes `username`, nullable `email`) |
+| PATCH | `/api/auth/me/language` | Body `{language}` (the page's i18n tag, kept as sent, trimmed to 35 characters; empty → 400). Records the UI language the user's page is in (`users.ui_language`), reported on sign-in and on every switch; text the ads service writes for this person is asked for in it as `lang`, and the service reads the tag (`app/user_language.py`). |
 | PATCH | `/api/auth/me/password` | Change own password (`current_password` + `new_password`) |
 | PATCH | `/api/auth/me/profile` | Update own profile: `username`, `name`, `email` (nullable, `EmailStr`), `plan_mode_default`. Admin can change email; send `null` to clear email. |
 
@@ -147,6 +148,9 @@ and the reveal endpoint below.
 | POST | `/api/tasks/{task_id}/error` | Record unrecoverable task error (agent-only via MCP `vibe_seller_set_task_error`). Does NOT transition status; `_auto_run_task` sees `task.error` during cleanup and transitions to FAILED. |
 | POST | `/api/tasks/{task_id}/ad-declaration` | Declare what THIS PHASE of an ad task is for, before any browser work (agent-only via MCP `vibe_seller_declare_ad_task`). Body: `{kind, scope}` where kind ∈ audit/change/create/execute/investigate — `change` is a change the USER named ("lower widget-006 to 1.00"): no coverage, no store-rule judgement on that row, still confirmed; a request to change bids you pick is a one-campaign `audit`. There is no `edit`. `scope` = `{combos[], campaigns[], products[]}`; **absent `combos` means every marketplace the store sells on**. Append-only, one row per declaration. Like every check, one round: within a turn, narrowing at the same kind or correcting `investigate` → `audit` is always accepted (`ad_declaration.supersedes`); any other re-declaration is answered 409 once, and the same call again is recorded as declared. `execute` normally follows a user reply to a declared `audit` or `change` (this task's or its parent's); without one it is 409 once, and on a second call the frozen changes are posted to the conversation marked as not confirmed by the user. On accept, mirrored to `AD_TASK.json` in the task workspace for the stop gates (the row stays authoritative). |
 | POST | `/api/tasks/{task_id}/ad-tables/sync` | Merge this task's ad tables into its store's three tables (agent-only via MCP `vibe_seller_sync_ad_tables`; `tasks_ad_tables.py` → `app/ads_store_tables.sync_task`, run off the event loop). No body. The agent calls it after writing this run's `TARGETS.tsv` / `SEARCH_TERMS.tsv` and after each `EXECUTION_LOG.tsv` row. Response `{task_id, store, campaigns_replaced, rows_written, rows_skipped, change_rows_appended, problems[]}`. It never fails on bad input: a file or row it cannot use is skipped and named in `problems`, so the agent can see it. A task without a store is a no-op (`store: null`). See [subsystems.md § Store ad tables](subsystems.md#store-ad-tables). |
+| GET | `/api/tasks/{task_id}/ads-workspaces` | `lang?`. The ads workspaces this task's agents opened: `{workspaces: [card]}`, each the service's own card, shown as it came. Off or never registered → `[]`; the service down → `503 ads_service_unavailable`. Also in the external MCP `get_task` as `ads_workspaces`. |
+| POST | `/api/tasks/{task_id}/ads-workspaces/{workspace_id}/link` | Body `{origin_task_url?, lang?}`. `{url}` — a one-time link minted now, never stored |
+| POST | `/api/tasks/{task_id}/ads-workspaces/{workspace_id}/execute` | Body `{token, lang?}` — the workspace page sent the person back: the service's go-ahead is posted once as their message. `{posted}` |
 | POST | `/api/tasks/{task_id}/report-declaration` | Declare that this task IS a monthly report-download run, and for which month (agent-only via MCP `vibe_seller_declare_report_run`). Body: `{month: "YYYY-MM"}` — the only thing declared; the expected file list stays server-derived (`app/deliverables/manifest.py`, from the store's capabilities and the calendar), because a denominator the run authors is the one that once reported "9 of 9" against a set of 19. Store-scoped only (400 otherwise: an orchestrator has no store row to derive from). The month must be one that has ENDED — the derived reporting month, or an earlier one for a back-fill the user asked for; the current or a future month is 400, and the refusal names the expected month. Append-only like the ad declaration, and every declared month is owed, so re-declaring can shed nothing. Answer carries `expected_files`, the same list the check will grade against. |
 | GET | `/api/tasks/{task_id}/schedule-state/{key}` | Read a cross-run cursor persisted by a prior run of the same schedule (agent-only via MCP `vibe_seller_get_schedule_state`). Scope resolved server-side from `task.schedule_id`; non-scheduled tasks → 400. Response omits `schedule_id` so the MCP tool output cannot leak it to the agent. Keys must match `[A-Za-z0-9_.-]{1,64}`. |
 | PUT | `/api/tasks/{task_id}/schedule-state/{key}` | Upsert a cross-run cursor (agent-only via MCP `vibe_seller_set_schedule_state`). Body: `{value: string}` (non-empty). Uses SQLite `INSERT ON CONFLICT DO UPDATE` so concurrent manual triggers can't race the PK insert. Same scoping / key rules as GET. Typed keys: `email_watermark` must be a unix epoch seconds integer string (regex `^[0-9]{1,15}$`) — ISO timestamps are rejected because lex compare with microseconds / timezone variants is unsafe. |
@@ -555,10 +559,10 @@ This is NOT `app/mcp_server.py`: that module is the *in-task* stdio MCP
 | GET | `/api/schedule-attachments/staged/{id}` | Download a staged file (the form's chips, a draft's files). |
 | GET | `/api/schedule-attachments/{attachment_id}` | Download a schedule's attachment. |
 | DELETE | `/api/schedules/{id}` | Delete schedule (its attachments with it). An in-flight planning task is stopped and ended as `failed` (`error='Schedule deleted.'`) through the same abort path the prompt-edit and replan flows use — deleting mid-planning never strands a planner parked at `planned` holding an agent slot. |
-| POST | `/api/schedules/{id}/pause` | Pause schedule. A system schedule (`is_system`, the knowledge-catalog sync) always runs: pausing it is a 400, and a boot turns one an older version paused back on (`init_db`). |
+| POST | `/api/schedules/{id}/pause` | Pause schedule. A system schedule (`is_system`: the knowledge-catalog sync, the ads workspace's `_ads_plans`) cannot be paused: 400. A boot turns one an older version paused back on (`init_db`), except `_ads_plans`, which follows the ads workspace switch. |
 | POST | `/api/schedules/{id}/resume` | Resume schedule. Returns 409 for a review schedule without an approved plan (the cron fire-gate, `plan_states.schedule_fires`). |
 | GET | `/api/schedules/{id}/tasks` | List child tasks for schedule |
-| POST | `/api/schedules/{id}/trigger` | Manually trigger schedule. Returns 409 for a review schedule without an approved plan. All-stores schedules route by `phase_mode`: `fanout`/`two_phase` → one task per active store; `single` → one no-store task. Fires a PAUSED schedule too (the pause gates the cron, not the manual trigger — same as the web UI's Run-now button). Store-bound schedules always create one store-scoped task. Before creating a per-store child task, any prior `waiting` task for the same `(schedule, store)` is cancel-forwarded (FAILED with `error_category='superseded_by_next_fire'`) and a `schedule_waiting_cancelled` SSE event is emitted. |
+| POST | `/api/schedules/{id}/trigger` | Manually trigger schedule. Returns 409 for a review schedule without an approved plan. All-stores schedules route by `phase_mode`: `fanout`/`two_phase` → one task per active store; `single` → one no-store task; `ads_plans` (system-only) → one store task per due plan, possibly none. Fires a PAUSED schedule too (the pause gates the cron, not the manual trigger — same as the web UI's Run-now button). Store-bound schedules always create one store-scoped task. Before creating a per-store child task, any prior `waiting` task for the same `(schedule, store)` is cancel-forwarded (FAILED with `error_category='superseded_by_next_fire'`) and a `schedule_waiting_cancelled` SSE event is emitted. |
 | POST | `/api/schedules/{id}/replan` | **Idempotent.** Spawn a new `is_plan_only` Task to write the schedule's plan (it then waits for approval). If a non-terminal planning Task already exists, returns the current response without spawning a duplicate. Returns 400 for auto schedules. |
 | GET | `/api/schedules/attention` | `{plan_approvals: [{schedule_id, title, store_id, plan_version, proposed_at}], planner_questions: [{schedule_id, title, store_id, task_id}]}` — review schedules whose plan waits for approval, and planners waiting on an answer (drives the top banner). (`schedule_review.py`) |
 | POST | `/api/schedules/{id}/plan/approve` | Body `{plan_version?}`. Approve the pending plan → `plan_status='ready'`. 409 unless `pending_approval`; 412 if the plan changed since `plan_version`; 403 for the in-task `ai_bot` user. Compare-and-swap. (`schedule_review.py`) |
@@ -577,6 +581,7 @@ All endpoints returning a schedule serialize these fields:
 | `plan_error_code` | string \| null | Why the plan failed, as a code the UI translates: `planner_died`, `server_restart`, `stopped`, `no_plan`, `start_failed`, `other` (`app.plan_states.PlanFailure`). Cleared with `plan_error`. |
 | `current_planning_task_id` | string \| null | Task ID currently authoring the plan, if any. |
 | `next_run` | string \| null | Next APScheduler fire time (ISO). |
+| `last_checked_at` | string \| null | When `_ads_plans` last checked for due plans (ISO); a check may start no task. |
 | `child_task_count` | int | Count of non-plan-only child tasks. |
 | `last_run_status` | string \| null | Status of the most recent non-plan-only child task. |
 | `pending_questions_count` | int | Count of child tasks in `waiting` (frontend badges this). |
@@ -997,9 +1002,12 @@ never triggers this. Amazon stores only.
 | POST | `/api/ads/stores/sync` | Register if needed, upload the stores and record which are authorized; write an authorized store's marketplaces back onto its `platforms` / `countries` / `platform_countries` (add only). Also how a deployment learns a consent finished; pulls the skill once a store is authorized |
 | POST | `/api/ads/stores/{id}/unbind` | Revoke one store's authorization (admin only). Body `{"purge": bool}`: also delete its ad history, unless another installation still manages the same Amazon ads account (`kept_shared`). Removes the skill when no store is left authorized. A lapsed store (expired or revoked) can be unbound too. The answer also carries `auth` — each store's authorization state, the same summary `POST /api/ads/stores/sync` answers with — so the Settings row updates at once, and the route emits `ads_auth` so other open pages re-read |
 | GET | `/api/ads/stores/{id}/auth-url` | A consent link for the store (admin only). The store list is refreshed first (`ads_stores.refresh`: uploaded when it changed, otherwise read), so the service knows the store before the link is asked for — a fresh install, a store added since the last upload, or a replaced key no longer gets the service's 404 "No store". The service call includes the store's actual `browser_backend` and the app's `client_version`; a service-supplied non-secret `attempt_id` is returned unchanged, and older responses without it remain valid |
-| POST | `/api/ads/call` | The agent's one door (MCP tool `vibe_seller_ads_call`); the key is added here, never seen by the agent |
-| GET | `/api/ads/workspace` | Any signed-in user: `{"available": bool}` — exactly the `workspace.available` the ads service gave on the last store sync this process made, held in memory (`app/ads_workspace_state.py`). False until the first sync (one runs at boot), false while the service is unreachable or omits it, and false whenever the service says so. The sidebar's ads-workspace entry and the settings button show iff this is true |
-| POST | `/api/ads/workspace-link` | Any signed-in user: `{"url"}` — a one-time link to the hosted ads workspace, minted with the installation's key (`POST /console/session`; the workspace covers every authorized store). `409` with `detail = {"code": "ads_workspace_unavailable", "message": "..."}` only when the ads service answers `403 no_authorized_store` (the service withholds the workspace from this tenant; the entry is hidden in memory, as `GET /api/ads/workspace` then reports); the service unreachable or failing → `503` with `detail = {"code": "ads_service_unavailable", "message": "..."}` |
+| POST | `/api/ads/call` | The Ads API tool's door (MCP `vibe_seller_ads_call`); the key is added here, never seen by the agent |
+| POST | `/api/ads/workspace-call` | The ads workspace tool's door (MCP `vibe_seller_ads_workspace_call`); the key is added the same way. `409 ads_workspace_unavailable` while the workspace is off |
+| POST | `/api/ads/upload` | MCP `vibe_seller_ads_upload`: a store's exported ad report files, from its own task (`app/ads_uploads.py`). Body `{files[], fields{}, task_id}`; `fields` is forwarded as is. Each file must be in the store's download folder or the task's folder. Refusals are the service's, naming the file |
+| GET | `/api/ads/workspace` | Any signed-in user: `{"enabled": bool}` — whether the ads workspace is turned on |
+| PUT | `/api/ads/workspace` | Admin only. Body `{"enabled": bool}`. `503 ads_service_unavailable` when it could not be turned on, which leaves it off |
+| POST | `/api/ads/workspace-link` | Any signed-in user: `{"url"}` — a one-time link to the hosted ads workspace. `409` `ads_workspace_unavailable` while it is off; the service unreachable or failing → `503` `ads_service_unavailable` |
 
 `/api/ads/call`:
 
@@ -1012,11 +1020,29 @@ never triggers this. Amazon stores only.
   is not authorized (unbound in Settings, even mid-task), is answered
   `409` with `detail = {"code": "ads_api_unavailable", "state":
   "revoked" | "expired" | "not_authorized", "message": "..."}` and no
-  call to the ads service: its ads go through the browser. The first
+  call to the ads service: its ads go through the browser. The ads
+  workspace is a separate rule: while the service shows it (and takes the
+  acting store), review-workspace and execution-plan calls are relayed for
+  such a store too, and a never-authorized store may also read the reports
+  it uploaded. The first
   typed dead-grant refusal from the service (`X-Error-Code:
   authorization_lapsed`) is answered the same way, after the store is
   recorded as lapsed and the task is noted. See
   [subsystems.md § Ads authorization life](subsystems.md#ads-authorization-life).
+- **The calling task.** Every relayed call carries `X-Origin-Task:
+  <task id>` (set here, never by the agent): the service records it on
+  a workspace the call opens, which is how the task page finds its
+  cards and the 执行 returns there.
+- **The acting store.** A call from a store's task carries
+  `X-Acting-Store: <the store's local id>` (a task with no store: the
+  store it names in `store`, else none); `marketplace` / `platform` go
+  as query parameters. The service resolves the store's data, scopes
+  workspaces and plans to it, and refuses another store's (`other_store`)
+  — the client sends no `store_key` and keeps no cross-store rule. Only a
+  service whose `/me/stores` answer says `acting_store: true` is called
+  (one store sync is tried first); any other gets a 400 asking to update
+  the ads service. Uploads go through their own
+  tool and are refused here.
 - **File answers.** A list the service answers as CSV is saved to
   `tasks/<id>/ads-data/`; the agent gets the path, the row count and the
   metadata from the `X-Meta` header.

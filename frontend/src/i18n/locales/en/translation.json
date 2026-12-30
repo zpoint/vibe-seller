@@ -1,5 +1,7 @@
 {
   "common": {
+    "cloudTag": "Cloud",
+    "cloudTagHint": "This cloud service is provided by Vibe Seller",
     "save": "Save",
     "cancel": "Cancel",
     "create": "Create",
@@ -923,6 +925,12 @@
       "createdFrom": "Created from task",
       "sourceGone": "The task it was created from was deleted",
       "createdHere": "Schedules"
+    },
+    "systemAdsWorkspace": {
+      "title": "Ads workspace schedule",
+      "description": "With the ads workspace on, Vibe Seller checks every 10 minutes for changes you newly approved in the ads workspace and, when some need applying, starts a task in that store to apply them.",
+      "disabled": "Disabled",
+      "lastChecked": "Last checked: {{time}}"
     }
   },
   "waiting": {
@@ -1006,7 +1014,12 @@
     "blurb": "Once authorized, the AI changes your ads directly through the Amazon Ads API instead of clicking through a browser — faster and steadier for bulk changes. Amazon stores only for now.",
     "openWorkspace": "Open ads workspace",
     "openingWorkspace": "Opening…",
-    "workspaceUnavailable": "No store is authorized for Amazon Ads yet. Authorize a store first, then open the ads workspace.",
+    "workspaceTitle": "Vibe Seller Ads Workspace",
+    "workspaceBlurb": "When AI works on ad suggestions, it can present them for your review as a workspace card and page: what changes, from what to what, and why, all at a glance.",
+    "workspaceTurnOn": "Turn on",
+    "workspaceTurnOff": "Turn off",
+    "workspaceAskAdmin": "An admin can turn it on.",
+    "workspaceUnavailable": "The ads workspace is turned off. An admin turns it on in Settings → Integrations.",
     "workspaceServiceUnavailable": "The ads service is unavailable right now. Please try again later.",
     "step1": "Click Authorize next to a store and copy the link",
     "step2": "Click Open the browser to authorize, then sign in to Amazon Seller Central in Ziniao (or that store's browser) and approve",
@@ -1636,5 +1649,13 @@
     "countdown": "Sending in {{seconds}}s. You can still change your answer.",
     "thanks": "Thanks, this helps us decide.",
     "error": "Couldn't send your answer. Pick again to retry."
+  },
+  "adsRun": {
+    "open": "Open list",
+    "opening": "Opening…",
+    "startedBy": "Started by the ads workspace",
+    "expires": "Open until {{date}}",
+    "waitingForAgent": "Your approved changes are saved with the ads service. This task didn't open that list, so ask the store's own task to apply them.",
+    "executeFailed": "Couldn't pass your go-ahead to the agent. Tell it in the task to apply the approved changes."
   }
 }

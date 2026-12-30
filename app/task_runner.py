@@ -14,7 +14,7 @@ from app.email.access import MailboxAccess, mailboxes_for
 from app.events.bus import event_bus
 from app.knowledge_contract import cleanup_scope
 from app.models.schedule import Schedule
-from app.models.schedule_constants import StalenessCheck
+from app.models.schedule_constants import SYSTEM_ADS_PLANS_ID, StalenessCheck
 from app.models.store import Store
 from app.models.task import Task
 from app.plugins import registered_prompt_fragments
@@ -243,7 +243,14 @@ async def build_system_extra(
     # are scheduled but have no cursor to resume, so skip.
     # Plan-only tasks (is_plan_only=True) are creation-time planners,
     # not scheduled runs — they get their own block instead.
-    if task.schedule_id and not is_catalog and not task.is_plan_only:
+    # The ads workspace's schedule runs the service's own request for one
+    # plan (its served task_prompt); it keeps no cursor either.
+    if (
+        task.schedule_id
+        and not is_catalog
+        and task.schedule_id != SYSTEM_ADS_PLANS_ID
+        and not task.is_plan_only
+    ):
         # The new-mail sweep reads a store's mailboxes, so its line is
         # there exactly when the tool is (a scheduled store task).
         parts.append(

@@ -383,16 +383,14 @@ read, routing falls back to the browser skill — the one every store can
 use.
 
 Routing decides what a task *can* load; the prompt says which path is
-its *default* — with the reason, not a ban. Once any store is
-authorized, an authorized store's task is told its Amazon ads go over
-the API even where its task or plan names the console (same result,
-faster), with the browser for ad work the API cannot do and for the
-task's non-ad work; any other store's task is told only that the API
-refuses it. A no-store task — a schedule's planner, an all-stores
-orchestrator — sees each store labelled `ads: API` or `ads: not
-authorized`. This matters for a fanout: its plan is written once and
-handed verbatim to every store. Until a store is authorized none of
-this is said.
+its *default*. Those words are the ads service's (`app/ads_served.py`):
+each store's own task gets the store's served `ads_mode_note`, and a
+no-store task — a schedule's planner, an all-stores orchestrator — sees
+each store with its served `ads_label` and the served
+`ads_overview_note`. A store the service serves a skill to
+(`ads_skills`) gets that skill. This matters for a fanout: its plan is
+written once and handed verbatim to every store. A service that serves
+none of these makes the client say nothing.
 
 A no-store task may read the skills but never call: every
 `vibe_seller_ads_call` (and `vibe_seller_declare_ad_task`) it attempts
@@ -401,10 +399,7 @@ is refused by the PreToolUse hook in every mode
 belongs to each store's own task, and in auto mode the server would
 otherwise resolve whatever store a storeless call names.
 
-An unauthorized store hears a fact, never a skill name: it may sell on
-noon or on nothing recorded, and telling it to use the Amazon browser
-skill made it treat any ad request as Amazon ad work and run that skill's
-full audit procedure. `tests/e2e/test_ads_mixed_fanout.py` runs one
+`tests/e2e/test_ads_mixed_fanout.py` runs one
 schedule over an API store and a console store against a fake service.
 
 ## Run Data (`store-data/`)

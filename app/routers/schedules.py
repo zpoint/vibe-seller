@@ -60,15 +60,12 @@ from app.schedule_timing import (
 )
 from app.scheduler.cron import (
     add_schedule_job_for,
+    all_stores_runner,
     get_schedule_next_run,
     pause_schedule_job,
     remove_schedule_job,
 )
-from app.scheduler.fanout import (
-    create_manual_trigger_task,
-    run_fanout_job,
-    run_single_job,
-)
+from app.scheduler.fanout import create_manual_trigger_task
 from app.scheduler.task_queue import task_queue_scheduler
 from app.schemas.schedule import (
     ScheduleCreate,
@@ -689,10 +686,8 @@ async def trigger_schedule(
 ):
     """Manually trigger a schedule: create a child task now.
 
-    All-stores schedules route by ``phase_mode``:
-    - ``single`` → one no-store task via ``run_single_job``
-    - ``fanout`` / ``two_phase`` → one task per active store via
-      ``run_fanout_job`` (two_phase handled inside the runner)
+    All-stores schedules route by ``phase_mode``, as their timed fires
+    do (``cron.all_stores_runner``).
     """
     schedule = await db.get(Schedule, schedule_id)
     if not schedule:
@@ -708,11 +703,9 @@ async def trigger_schedule(
 
     # All-stores schedules: route by phase_mode (mirror cron.py)
     if schedule.store_id is None:
-        if schedule.phase_mode == PhaseMode.SINGLE:
-            runner = run_single_job
-            response_shape = 'single'
-        else:
-            runner = run_fanout_job
+        runner = all_stores_runner(schedule.phase_mode)
+        response_shape = schedule.phase_mode
+        if response_shape == PhaseMode.TWO_PHASE:
             response_shape = 'fanout'
         asyncio.create_task(
             runner(

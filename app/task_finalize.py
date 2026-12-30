@@ -480,11 +480,12 @@ async def stop_as_failed(
 ) -> bool:
     """THE writer for an EXTERNAL stop of a live task.
 
-    Two callers end a task from OUTSIDE its own run — the user's Stop
-    (``POST /api/tasks/{id}/agent/stop``) and a terminal
-    browser-start failure (``app/browser/start_failure.py``). Both go
-    through here so a terminal status has exactly two writers, by
-    role: the run's OWN outcome → :func:`finalize_terminal_state`;
+    The callers that end a task from OUTSIDE its own run — the user's
+    Stop (``POST /api/tasks/{id}/agent/stop``), a terminal browser-start
+    failure (``app/browser/start_failure.py``) and the ads workspace
+    turned off (``app/ads_plan_schedule.py``) — all go through here, so
+    a terminal status has exactly two writers, by role: the run's OWN
+    outcome → :func:`finalize_terminal_state`;
     an external stop → this function. Nothing else writes one.
 
     Order matters: the FAILED commit happens FIRST, so the run's own

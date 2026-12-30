@@ -27,7 +27,7 @@ interface FakeEventSource { onmessage: Listener; close: () => void }
 export interface BootOptions {
   task?: Partial<Task>
   /** Persisted transcript returned by GET /api/tasks/{id}/messages. */
-  messages?: { role: string; content: string }[]
+  messages?: { role: string; content: string; created_at?: string }[]
   /** Rows in the task list. */
   tasks?: Task[]
   /** Override a URL's response; return undefined to fall through. */
@@ -105,7 +105,8 @@ export async function bootApp(opts: BootOptions = {}) {
 
   const { RouterProvider } = await import('@tanstack/react-router')
   const { router } = await import('../router')
-  await act(async () => { await router.navigate({ href: window.location.pathname }) })
+  // The query string too: the real router starts from the full URL.
+  await act(async () => { await router.navigate({ href: window.location.pathname + window.location.search }) })
   const view = render(<RouterProvider router={router} />)
   // Let auth → task load → transcript load settle.
   for (let i = 0; i < 20; i++) await act(async () => { await new Promise(r => setTimeout(r, 0)) })

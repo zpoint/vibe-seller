@@ -18,6 +18,7 @@ from sqlalchemy import select
 from app import (
     ads_auth_state,
     ads_client,
+    ads_served,
     ads_skill,
     ads_workspace_state,
     telemetry,
@@ -39,12 +40,58 @@ def _snapshot(stores) -> dict[str, tuple]:
             bool(s.ads_authorized),
             s.ads_expires_at,
             s.ads_lapse_reason,
+            s.ads_skills,
         )
         for s in stores
     }
 
 
-async def refresh(db, *, skill_on_any_authorized: bool = False) -> list[dict]:
+#: What follows the workspace switch: the system schedule that starts
+#: approved ad changes. ``app/ads_plan_tasks.py`` registers it, because
+#: the schedule sits above the scheduler, which this module is under.
+_follow_workspace = None
+
+
+def follow_workspace(follower) -> None:
+    global _follow_workspace
+    _follow_workspace = follower
+
+
+async def set_workspace(db, on: bool, *, lang: str | None = None) -> None:
+    """Turn the ads workspace on or off for this install.
+
+    On needs the service: the stores are synced with the switch on, so
+    the first task already has the served texts, and a service that
+    cannot be reached (or cannot do it) leaves the switch off. Off always
+    works; the service hears it now or at the next sync.
+
+    Raises:
+        ads_client.AdsServiceError: it could not be turned on.
+    """
+    was = await ads_workspace_state.enabled(db)
+    await ads_workspace_state.set_enabled(db, on)
+    await db.commit()
+    try:
+        await refresh(db, lang=lang)
+        if on and not await ads_served.actions(db):
+            raise ads_client.AdsServiceError(
+                'The ads service this installation is bound to does not '
+                'offer the ads workspace yet.'
+            )
+    except ads_client.AdsServiceError as exc:
+        if on:
+            await ads_workspace_state.set_enabled(db, was)
+            await db.commit()
+            raise
+        logger.warning('ads workspace turned off; service not told: %s', exc)
+    if _follow_workspace is not None:
+        await _follow_workspace(db, on)
+    await event_bus.emit(CHANGED_EVENT, {'result': 'changed'})
+
+
+async def refresh(
+    db, *, skill_on_any_authorized: bool = False, lang: str | None = None
+) -> list[dict]:
     """Upload/read the stores and record what the service said.
 
     The ads skill is brought along when a store became authorized. The
@@ -59,15 +106,7 @@ async def refresh(db, *, skill_on_any_authorized: bool = False) -> list[dict]:
     """
     stores = (await db.execute(select(Store))).scalars().all()
     before = _snapshot(stores)
-    workspace_before = ads_workspace_state.available()
-    try:
-        rows = await ads_client.sync_stores(db)
-    except ads_client.AdsServiceError:
-        # No answer: the workspace follows the service, so it hides.
-        if ads_workspace_state.record(None):
-            await event_bus.emit(CHANGED_EVENT, {'result': 'changed'})
-        raise
-    workspace_changed = ads_workspace_state.available() != workspace_before
+    rows = await ads_client.sync_stores(db, **({'lang': lang} if lang else {}))
     stores = (await db.execute(select(Store))).scalars().all()
     after = _snapshot(stores)
     newly_bound = [
@@ -77,8 +116,17 @@ async def refresh(db, *, skill_on_any_authorized: bool = False) -> list[dict]:
     ]
     for store_id in newly_bound:
         telemetry.send(TelemetryEvent.ADS_STORE_BOUND, {'store_id': store_id})
-    if newly_bound or (
-        skill_on_any_authorized and any(r.get('authorized') for r in rows)
+    # A store the service newly serves a skill wants it now too (its
+    # own agent's mode uses the same one).
+    newly_served = [
+        s.id
+        for s in stores
+        if s.ads_skills and not before.get(s.id, (None,) * 4)[3]
+    ]
+    if (
+        newly_bound
+        or newly_served
+        or (skill_on_any_authorized and any(r.get('authorized') for r in rows))
     ):
         # An authorized store wants the current skill now, not at the
         # next scheduled run. The refresh itself is the ads_skill sync
@@ -92,7 +140,7 @@ async def refresh(db, *, skill_on_any_authorized: bool = False) -> list[dict]:
                 'ads skill refresh after authorization failed',
                 exc_info=True,
             )
-    if after != before or workspace_changed:
+    if after != before:
         await event_bus.emit(CHANGED_EVENT, {'result': 'changed'})
     return rows
 
