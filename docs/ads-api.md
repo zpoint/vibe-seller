@@ -167,6 +167,13 @@ description: 把亚马逊广告操作从「浏览器点卖家后台」切换为�
 
 </details>
 
+<details markdown="1" id="non-amazon-stores"><summary><b>不是亚马逊店铺，需要授权吗？</b></summary>
+
+不需要。这个授权只用于亚马逊广告，所以打开的一定是亚马逊的页面，和店铺设置无关。其他平台的
+店铺不用点「授权」，直接建任务，AI 会在店铺的浏览器里操作广告后台。
+
+</details>
+
 <details markdown="1" id="bound-vs-unbound"><summary><b>怎么绑定亚马逊广告 API？不绑定有什么区别？</b></summary>
 
 用管理员账号打开「设置 → 集成」，在「Vibe Seller 广告 API 服务」卡片里点店铺旁的

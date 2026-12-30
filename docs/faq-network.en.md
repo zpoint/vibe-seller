@@ -49,6 +49,9 @@ It depends on which proxy you mean:
   proxy** and fill in **Proxy Server**. Ziniao, Zhanfu and similar browsers have
   their proxy set in their own software.
 
+Not sure whether a store needs a proxy? See
+[Which browser should a store use?](faq-platforms.md#which-browser).
+
 </details>
 
 <details markdown="1" id="env-vars">

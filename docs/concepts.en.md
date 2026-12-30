@@ -151,8 +151,8 @@ changing your default changes your schedules too. A schedule pinned to a
 specific model keeps it, unless **Schedules follow the default model** is on
 in **Settings → AI**.
 
-Out of the box the default is the built-in **Claude**, which uses this
-computer's Claude Code sign-in and settings. Where to get keys and which
+Out of the box the default is **Claude**, which uses this computer's Claude
+Code sign-in and settings; Vibe Seller itself comes with no model. Where to get keys and which
 preset to pick: [Configure AI Models](llm-keys.md).
 
 ---

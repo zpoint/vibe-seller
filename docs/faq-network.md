@@ -42,6 +42,8 @@ description: 代理与网络：要不要挂代理或 VPN、任务提示代理连
 - **店铺浏览器的代理**：只有 Chrome 店铺有。编辑店铺，勾选「使用代理」，填写「代理
   服务器」。紫鸟、站斧等浏览器的代理在它们自己的软件里设置。
 
+不确定店铺要不要代理，见[店铺该用哪个浏览器？要不要设代理？](faq-platforms.md#which-browser)。
+
 </details>
 
 <details markdown="1" id="env-vars">
