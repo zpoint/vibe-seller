@@ -23,7 +23,7 @@ date; do not ask the user what "yesterday" means). If the store sells
 on several marketplaces and the user did not say which, name the
 default in the description ("默认 US 站") rather than asking — the task
 agent will ask if it truly cannot proceed. This is read-only work:
-auto mode (omit `plan_mode`).
+auto mode (`plan_mode=false`).
 
 **3. Follow it.** `wait_task`, acting on each `reason`:
 

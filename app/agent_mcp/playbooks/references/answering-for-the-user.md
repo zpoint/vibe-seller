@@ -34,7 +34,9 @@ In plan mode the task stops at `planned` and offers its plan.
 `get_task` reads it.
 
 - **Show the plan to your user and approve only with their go-ahead**
-  — unless they already told you to proceed. That earlier go-ahead
+  — unless they already told you to proceed without asking (the request
+  for the work is not that: the plan is where they first see what it
+  will change and spend). That earlier go-ahead
   approves the plan once it is here (still show it, and still send
   back one that acts beyond what they named); it is never a reason to
   create the task without plan mode. This is the checkpoint

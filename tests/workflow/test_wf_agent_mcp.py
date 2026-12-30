@@ -1545,6 +1545,10 @@ class TestPlanModeParity:
             user.plan_mode_default = True
             await db.commit()
 
+        # The client can see the default before it leaves plan_mode out.
+        started, _ = await call_tool(admin_client, 'get_started', {})
+        assert started['user']['plan_mode_default'] is True
+
         store_id = await make_store(admin_client, 'Plan Mode Store')
         data, _ = await call_tool(
             admin_client,

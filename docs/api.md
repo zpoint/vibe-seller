@@ -529,9 +529,12 @@ transition is asynchronous); its result carries the status it reached.
 `send_message` CONTINUES a task (plan, transcript and progress are kept)
 and `retry_task` STARTS OVER (they are wiped).
 
-`create_task` omits `plan_mode` by default, so the owner's
-`plan_mode_default` applies exactly as in the web UI; the result echoes
-the `plan_mode` the task actually got.
+`create_task` tells the client to choose `plan_mode` by the work: `true`
+for work that changes a store, `false` for read-only work. When it is
+omitted the owner's `plan_mode_default` applies, as in the web UI;
+`get_started` reports that setting as `user.plan_mode_default`, so a
+client that omits it knows what it gets, and the result echoes the
+`plan_mode` the task actually got.
 
 `answer_question` maps the answers onto the **full question text** the
 agent reads (the header or a 1-based index are also accepted) — an answer

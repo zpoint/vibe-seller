@@ -61,16 +61,18 @@ Every task result also carries `status_meaning` and `next_actions` —
 the tools that make sense right now, from the server's own state
 machine. Trust them.
 
-**Plan vs auto.** `create_task` takes `plan_mode`. Omit it and the
-owner's default applies; the result echoes the resolved value. Use plan
-mode when the task changes anything in the store — bids, budgets,
+**Plan vs auto.** `create_task` takes `plan_mode`, and the work decides
+it. `true` when the task changes anything in the store — bids, budgets,
 prices, listings, coupons — and show the plan to your user before
 approving it. A go-ahead the user gives before the plan exists (e.g.
 "the plan is fine, go ahead") is their approval of that plan when it
-arrives; it never turns plan mode off. Read-only work (reports, exports, checks)
-runs auto.
-There is no store-less exception: a task with no store follows the same
-rule (the server resolves it from the user's default like the web UI).
+arrives; it never turns plan mode off. Asking for the work is not that
+go-ahead: the plan is where the user first sees what it will change and
+spend. `false` for read-only work
+(reports, exports, checks). Omitted, the task gets the owner's default,
+one fixed setting whatever the work is (`user.plan_mode_default` in
+`get_started`); the result echoes the resolved value. A task with no
+store follows the same rule.
 
 **Answering questions.** The task agent can ask mid-run. If the user's
 intent covers the answer, answer it; if it does not, ask the user and

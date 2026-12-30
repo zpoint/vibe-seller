@@ -247,6 +247,40 @@ def test_the_routing_line_opens_the_discovery_descriptions():
     assert 'not by scripting it yourself' in create.description
 
 
+def test_plan_mode_is_chosen_by_the_work_not_by_the_default():
+    """The plan rule and the owner's default are two different facts.
+    Told "omit to use the default" beside "plan first for store
+    changes", a client guessed the default was plan mode, omitted the
+    argument for an ads change, and the task ran with no plan. Every
+    surface says the default ignores the work and names where to read
+    it.
+    """
+    create = find_tool('create_task')
+    argument = create.input_schema['properties']['plan_mode']['description']
+    skill = MIRROR_DIR.joinpath('SKILL.md').read_text(encoding='utf-8')
+    for text in (create.description, argument, skill):
+        assert 'whatever the work is' in text.replace('\n', ' ')
+        assert 'user.plan_mode_default' in text
+        assert 'Omit to use' not in text and 'omit plan_mode' not in text
+
+
+def test_a_request_for_the_work_is_not_a_go_ahead_for_its_plan():
+    """The user who asks for ads to be started has not seen the budget.
+    With only "an advance go-ahead approves the plan" to read, a client
+    took the request itself as that go-ahead and approved a daily budget
+    its user never saw. The tools say it themselves: a client may never
+    open a playbook.
+    """
+    skill = MIRROR_DIR.joinpath('SKILL.md').read_text(encoding='utf-8')
+    for text in (
+        find_tool('create_task').description,
+        find_tool('review_plan').description,
+        skill.replace('\n', ' '),
+    ):
+        assert 'Asking for the work is not that go-ahead' in text
+        assert 'what it will change and spend' in text
+
+
 def test_an_advance_go_ahead_never_turns_plan_mode_off():
     """A user who says "the plan is fine, go ahead" before any plan
     exists has approved the plan to come — not asked for a task
