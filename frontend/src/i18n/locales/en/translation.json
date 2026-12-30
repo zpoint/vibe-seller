@@ -1,5 +1,7 @@
 {
   "common": {
+    "cloudTag": "Cloud",
+    "cloudTagHint": "This cloud service is provided by Vibe Seller",
     "save": "Save",
     "cancel": "Cancel",
     "create": "Create",
@@ -1012,8 +1014,8 @@
     "blurb": "Once authorized, the AI changes your ads directly through the Amazon Ads API instead of clicking through a browser — faster and steadier for bulk changes. Amazon stores only for now.",
     "openWorkspace": "Open ads workspace",
     "openingWorkspace": "Opening…",
-    "workspaceTitle": "Ads workspace",
-    "workspaceBlurb": "Review the ad changes your agent suggests, approve the ones you want, and have them applied. Works for every store.",
+    "workspaceTitle": "Vibe Seller Ads Workspace",
+    "workspaceBlurb": "When AI works on ad suggestions, it can present them for your review as a workspace card and page: what changes, from what to what, and why, all at a glance.",
     "workspaceTurnOn": "Turn on",
     "workspaceTurnOff": "Turn off",
     "workspaceAskAdmin": "An admin can turn it on.",

@@ -112,6 +112,13 @@ describe('AdsWorkspacePanel', () => {
     expect(screen.queryByTestId('ads-workspace-toggle')).toBeNull()
   })
 
+  it('says in a tag beside the title that Vibe Seller hosts it', () => {
+    renderPanel()
+    expect(screen.getByRole('heading', { name: enTranslation.ads.workspaceTitle })).toBeInTheDocument()
+    fireEvent.focus(screen.getByTestId('cloud-tag'))
+    expect(screen.getByRole('tooltip', { name: enTranslation.common.cloudTagHint })).toBeInTheDocument()
+  })
+
   it('links the workspace docs section', async () => {
     renderPanel()
     const help = screen

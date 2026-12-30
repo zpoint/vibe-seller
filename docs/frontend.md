@@ -34,6 +34,7 @@ src/
       StatusBadge.tsx         # Task status pill
       CollapsibleSection.tsx  # Collapsible markdown section
       LanguageSwitcher.tsx    # EN/ZH toggle button
+      CloudTag.tsx            # "Cloud" tag beside a card's title: a service Vibe Seller hosts (said in its tooltip)
       Tooltip.tsx             # Hover/focus tooltip; role=tooltip + aria-describedby, no duplicate accessible name
       DocsHelpLink.tsx        # Error/help links + integration-card DocsIconButton
       WsFileItem.tsx          # Workspace file tree item

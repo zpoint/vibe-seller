@@ -124,7 +124,7 @@ The Ads workspace is the web view provided by the ads service. It works for ever
 - **Rule docs**: the rules the AI's ad analysis follows, kept per store (general rules plus that store's own requirements).
 - **Execution log**: who did what, when, and why; revert a change that can be undone exactly (it restores the previous setting and is recorded as a new operation).
 
-- **How to open it**: in `Settings → Integrations`, on the **Ads workspace** card, an admin clicks **Turn on**; then click **Open ads workspace**. It opens in a new tab — no extra sign-in or key to enter. Each click makes a fresh single-use link; the link is short-lived, so open it from the card rather than bookmarking it.
+- **How to open it**: in `Settings → Integrations`, on the **Vibe Seller Ads Workspace** card, an admin clicks **Turn on**; then click **Open ads workspace**. It opens in a new tab — no extra sign-in or key to enter. Each click makes a fresh single-use link; the link is short-lived, so open it from the card rather than bookmarking it.
 - **Turning it off**: click **Turn off** on the same card. Tasks the workspace started stop; what is in it is kept.
 
 ## Troubleshooting

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../api'
 import { LONG_TIMEOUT_MS } from '../../lib/requestDeadline'
 import { DocsHelpLink, DocsIconButton } from '../ui/DocsHelpLink'
+import { CloudTag } from '../ui/CloudTag'
 import { sendEvent } from '../../lib/telemetry'
 import { FrontendEvent } from '../../lib/telemetryEvents'
 import {
@@ -491,7 +492,8 @@ export function AmazonAdsPanel() {
             so the heading's accessible name (what tests and screen
             readers see) is just the card's title. */}
         <div className="flex items-center gap-1 mb-1">
-          <h3 className="font-semibold">{t('ads.title')}</h3>
+          <h3 className="mr-1.5 font-semibold">{t('ads.title')}</h3>
+          <CloudTag />
           <DocsIconButton topic="adsApiPage" />
         </div>
         <p className="text-xs text-gray-500">{t('ads.blurb')}</p>

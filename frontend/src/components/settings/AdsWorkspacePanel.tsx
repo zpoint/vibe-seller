@@ -7,6 +7,7 @@ import { ADS_AUTH_EVENT } from '../../lib/adsAuth'
 import { adsWorkspaceError } from '../../lib/adsWorkspace'
 import { LONG_TIMEOUT_MS } from '../../lib/requestDeadline'
 import { DocsIconButton } from '../ui/DocsHelpLink'
+import { CloudTag } from '../ui/CloudTag'
 import { Toast } from '../ui/Toast'
 
 /**
@@ -38,9 +39,10 @@ export function AdsWorkspacePanel({ isAdmin = false }: { isAdmin?: boolean }) {
     'inline-flex items-center rounded border px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50'
 
   return (
-    <section data-testid="ads-workspace-card" className="rounded-lg border p-4 space-y-2">
+    <section data-testid="ads-workspace-card" className="bg-white rounded-lg border border-gray-200 p-4 space-y-3">
       <div className="flex items-center gap-1">
-        <h3 className="font-semibold">{t('ads.workspaceTitle')}</h3>
+        <h3 className="mr-1.5 font-semibold">{t('ads.workspaceTitle')}</h3>
+        <CloudTag />
         <DocsIconButton topic="adsWorkspace" />
       </div>
       <p className="text-xs text-gray-500">{t('ads.workspaceBlurb')}</p>
