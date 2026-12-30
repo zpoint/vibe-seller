@@ -1,11 +1,11 @@
 ---
-description: Platforms and stores — whether China-domestic stores work, using Taobao/Tmall (Qianniu), running several stores at once, whether stores get linked, which browser a store should use and whether it needs a proxy, repeated verification, what to do when a store's sign-in expires, and whether sign-in is automatic.
+description: Platforms and stores — whether China-domestic stores work, using Taobao/Tmall (Qianniu), running several stores at once, whether stores get linked, which browser a store should use and whether it needs a proxy, what the proxy address is, repeated verification, what to do when a store's sign-in expires, and whether sign-in is automatic.
 ---
 
 # Platforms & Stores
 
 <details markdown="1" id="which-platforms">
-<summary><b>Which platforms are supported? Is any setup needed?</b></summary>
+<summary><b>Which platforms are supported? Do China-domestic stores work?</b></summary>
 
 Any platform you can open and operate in a browser. What differs is whether there
 is a built-in skill (a ready-written way of doing the job):
@@ -19,6 +19,18 @@ is a built-in skill (a ready-written way of doing the job):
 
 Built-in skills work by themselves: nothing to install or switch on. A new store
 needs only a name and a browser, not a platform — just describe the job in the task.
+
+China-domestic stores work too. The built-in skills for **Taobao / Tmall (Qianniu)**:
+
+- **Ads**: analyses Wanxiangtai campaigns and reports and recommends changes;
+  creating, editing or deleting a campaign is left for you to confirm, never done
+  automatically.
+- **Products**: lists and edits price, stock, titles and so on through Qianniu's
+  Excel bulk export and import; you confirm the changes before the import.
+
+On platforms with no built-in skill (JD, Pinduoduo, Douyin Shop, for example), the
+first run may take a few more steps; what works is written into the store's knowledge
+for next time.
 
 </details>
 
@@ -75,42 +87,24 @@ To choose one, see [Which browser backend?](browsers.md#which-browser-backend).
 </details>
 
 <details markdown="1" id="which-browser">
-<summary><b>Which browser should a store use? Does it need a proxy?</b></summary>
+<summary><b>Which browser should a store use? Does it need a proxy, and what is the proxy address?</b></summary>
 
 Match the way you normally open the store's seller center:
 
-- **You use Ziniao or another anti-detect browser**: choose the same browser when you
-  create the store and bind the store's existing profile. The proxy stays as set in the
-  browser software; there is nothing to fill in here.
-- **You use the ordinary browser on your computer, with no proxy set up for it**: choose
-  Chrome and leave **Use proxy** unticked.
-- **You use an ordinary browser with a proxy set up for this store**: choose Chrome, tick
-  **Use proxy** and enter the same proxy address.
+1. **In Ziniao or another fingerprint (anti-detect) browser**: choose the same browser when
+   you create the store and bind the store's existing profile. The proxy stays as set in the
+   browser software; there is nothing to fill in here.
+2. **In an ordinary browser, with no proxy set up for it**: choose Chrome and leave the proxy
+   empty; it follows this computer's network. If you normally work on the store with a VPN on,
+   keep it on; there is no proxy address to look for.
+3. **In an ordinary browser with a proxy set up for this store**: choose Chrome, tick **Use
+   proxy** and enter the same proxy address. It is in your proxy provider's console or your
+   purchase details; with proxy software such as Clash it is `http://127.0.0.1:port`, with the
+   port shown in the software's settings.
 
-Not sure whether you use a proxy? Then you most likely never set one up, so leave it empty
-for now. Without a proxy, a Chrome store follows this computer's network; if you normally
-work on the store with a VPN on, keep it on.
-
-A store's browser cannot be changed later; if you chose the wrong one, create a new store.
-For the differences, see [Which browser backend?](browsers.md#which-browser-backend).
-
-</details>
-
-<details markdown="1" id="domestic-stores">
-<summary><b>Do China-domestic stores work? Which skills do they have?</b></summary>
-
-Yes. Among China-domestic platforms, **Taobao / Tmall (Qianniu)** currently has
-built-in skills:
-
-- **Ads**: analyses Wanxiangtai campaigns and reports and recommends changes;
-  creating, editing or deleting a campaign is left for you to confirm, never done
-  automatically.
-- **Products**: lists and edits price, stock, titles and so on through Qianniu's
-  Excel bulk export and import; you confirm the changes before the import.
-
-Other domestic platforms (JD, Pinduoduo, Douyin Shop, for example) have no
-dedicated skill but work through the browser too. The first run may take a few
-more steps; what works is written into the store's knowledge for next time.
+A Chrome store's proxy can be changed later under **Settings → Stores → Edit**. The browser
+itself cannot be changed; if you chose the wrong one, create a new store. For the differences,
+see [Which browser backend?](browsers.md#which-browser-backend).
 
 </details>
 
@@ -130,7 +124,7 @@ more steps; what works is written into the store's knowledge for next time.
 </details>
 
 <details markdown="1" id="repeated-verification">
-<summary><b>The browser keeps asking for verification when it opens the seller center. What now?</b></summary>
+<summary><b>The browser keeps asking for verification (slider, captcha) when it opens the seller center. What now?</b></summary>
 
 Being asked to sign in or verify the first time is normal: Vibe Seller's Chrome does not
 carry over the sign-in from your everyday browser. Complete it once by hand in the window
@@ -152,38 +146,21 @@ of it.
 </details>
 
 <details markdown="1" id="store-login-expired">
-<summary><b>My Taobao (or other platform) sign-in expired. What now?</b></summary>
+<summary><b>A store's sign-in expired. What now, and can it sign in by itself?</b></summary>
 
-Sign in once more. The sign-in is kept in the store's browser and later tasks
-use it.
+The sign-in is kept in the store's browser and used as long as it is valid. Platforms asking
+you to sign in again from time to time is normal. When that happens:
 
-1. Run a task in that store. When the AI finds it has to sign in, it stops and
-   asks you;
-2. Complete the sign-in in the store browser window it opened (QR code, slider,
-   SMS code);
+1. The AI stops and asks you. When the browser fills in a saved password by itself (Ziniao, for
+   example), the AI carries on;
+2. QR codes, sliders and SMS codes are for you to complete in the store browser window.
+   Signing in to Taobao / Qianniu again always needs you to scan the QR code;
 3. Reply "Signed in, continue" in the task.
 
-If you see no browser window, turn off **Run browsers in the background** under
-**Settings → General**.
+If you see no window, turn off **Run browsers in the background** under **Settings → General**.
+The AI never searches your computer for passwords.
 
-Platforms asking you to sign in again from time to time is normal.
-
-</details>
-
-<details markdown="1" id="store-auto-login">
-<summary><b>Can it sign in to the store platform automatically?</b></summary>
-
-Not for Taobao / Qianniu: you scan the QR code yourself. For other platforms it is
-not guaranteed. There are two different sign-ins:
-
-- **The browser software's own account** (the Ziniao, Zhanfu… client): for some
-  browsers Vibe Seller signs in by itself; see each
-  [setup guide](browsers.md).
-- **The store platform account** (Taobao, Amazon and so on): a sign-in the browser
-  still holds is used as it is; when the browser fills a saved password or code by
-  itself (Ziniao, for example), the AI carries on; otherwise it stops and asks you.
-
-QR codes and sliders are for you to complete. The AI never searches your computer
-for passwords.
+For the account of the browser software itself (the Ziniao, Zhanfu… client), some support
+automatic sign-in; see each [setup guide](browsers.md).
 
 </details>

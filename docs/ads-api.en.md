@@ -81,7 +81,8 @@ Click **Open the browser to authorize**. The consent page opens **in this store'
 
 <details markdown="1"><summary>It doesn't open, or opens with an error?</summary>
 
-- "Could not open the browser": paste the link that was copied for you into the store's browser.
+- "Could not open the browser": paste the link that was copied for you into the store's browser. Do not use your everyday browser, or you may bind the wrong seller account.
+- The link expired: it lasts as long as the page shows; after that, click **Authorize** again.
 - Ziniao says the page "may contain content that does not comply with laws, regulations and policies": see [Ziniao blocks the consent page](#ziniao-blocked).
 
 </details>
@@ -148,6 +149,9 @@ sign in with that store's Amazon seller account. Steps with screenshots:
 browser. It is slower, costs more, and is more likely to stop when a page changes
 or loads slowly. See [What binding buys you](#what-binding-buys-you).
 
+Once a store is bound there is nothing to choose: bound stores use the API, unbound ones the
+browser. Just create tasks as usual.
+
 </details>
 
 <details markdown="1" id="ziniao-blocked"><summary><b>Ziniao says the page "may contain content that does not comply with laws, regulations and policies" (您所访问的网页可能涉及不符合相关法律法规和政策的内容)</b></summary>
@@ -186,12 +190,6 @@ The consent page's domain, listwizard.cloud, is still going through its ICP fili
 
 </details>
 
-<details markdown="1"><summary><b>How do I choose which store uses the Ads API?</b></summary>
-
-You don't — it's automatic. The path follows the **store's binding state**: a store bound to the Ads API gets its ad data through the API, an unbound store keeps going through the browser. Just create tasks as usual.
-
-</details>
-
 <details markdown="1" id="ads-service-unreachable"><summary><b>The panel opens with a red "Could not reach the ads service …"</b></summary>
 
 This machine cannot reach the ads service (firewall / proxy / the service is briefly down). Reopen the page once connectivity is back — every open re-runs the sync and registration.
@@ -206,15 +204,11 @@ If Ziniao showed a "does not comply with laws, regulations and policies" page in
 
 </details>
 
-<details markdown="1"><summary><b>A task says the store isn't bound, or its authorization died</b></summary>
+<details markdown="1" id="reauthorize"><summary><b>A task says the store isn't bound, or has to be re-authorized</b></summary>
 
-Click Authorize / Re-authorize in Settings → Integrations.
+As an admin, click **Authorize** or **Re-authorize** in **Settings → Integrations**; the AI cannot do this for you.
 
-</details>
-
-<details markdown="1"><summary><b>A task says the store has to be re-authorized</b></summary>
-
-The grant the service held is dead (password changed, or the authorization was revoked on Amazon's side). A **person** re-authorizes in Settings — the agent cannot do it for you.
+For a store that was bound before, the usual cause is a changed seller password, or the authorization being revoked on Amazon's side.
 
 </details>
 
@@ -233,12 +227,6 @@ The first history pull takes ~30 minutes; ask again later. Live data is unaffect
 <details markdown="1"><summary><b>One store advertising on several marketplaces</b></summary>
 
 Numbers are kept per marketplace (e.g. `US` / `AE`). Say which marketplace you mean when you ask — nothing gets guessed, so marketplace A's numbers never get read as marketplace B's.
-
-</details>
-
-<details markdown="1"><summary><b>The link won't open / has expired</b></summary>
-
-Link lifetime is whatever the page shows (not long), and the link must be opened **inside the store's own browser environment** (the Ziniao window, or the store's browser) — not your everyday browser, or you may bind the wrong seller account. Expired links: click Authorize again.
 
 </details>
 
