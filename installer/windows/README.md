@@ -238,9 +238,9 @@ because this is the only native-Windows doc.
   (scheme, host and port only — never credentials) and where it was
   set. A proxy that accepts or only times out is kept.
 - **`browser-use` wrappers embed an absolute `REAL_BU`.** Windows
-  installs the console script as `browser-use.exe` with no
-  extensionless sibling, so the old bare-name fallback made the wrapper
-  exec itself. See [docs/browser.md](../../docs/browser.md) §&nbsp;Wrapper
+  installs the engine's console script as `browser-harness.exe` with no
+  extensionless sibling, so the wrapper embeds the resolved absolute path
+  and never relies on a bare command name. See [docs/browser.md](../../docs/browser.md) §&nbsp;Wrapper
   safety.
 
 ## Known first-run-CI risks (expected to need iteration)

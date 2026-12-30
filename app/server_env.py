@@ -29,7 +29,7 @@ def daemon_env() -> dict[str, str]:
     """The env for the detached server process (call after export_port)."""
     env = os.environ.copy()
     # Force UTF-8 text I/O for the daemon and every child it spawns
-    # (agent, browser-use). Windows defaults to cp1252, which raises
+    # (agent, browser-harness daemon). Windows defaults to cp1252, which raises
     # UnicodeEncodeError on the non-ASCII (e.g. '→') in prompts and the
     # generated browser-use wrapper. This makes open()/write_text/
     # read_text default to UTF-8 process-wide, fixing the bug class

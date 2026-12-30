@@ -63,6 +63,7 @@ from app.ai.profiles import (
 )
 from app.ai.usage_meter import UsageMeter
 from app.browser.bh_daemons import LEGACY_DAEMON_PATTERN, kill_bh_daemons
+from app.browser.daemon_reaper import task_prefix_for_bu_name
 from app.browser.downloads import store_downloads_dir
 from app.browser.process_utils import kill_with_escalation, taskkill_tree
 from app.custom_mcp import load_launch_servers
@@ -223,10 +224,10 @@ class AgentSession(
         self._emit_lock: asyncio.Lock = asyncio.Lock()
 
     async def _cleanup_browser_daemons(self):
-        """Kill browser-use daemons spawned for this task.
+        """Kill browser-harness daemons spawned for this task.
 
-        0.13 daemons are found by pid file — ``BU_NAME`` ends in the
-        task's 8-char id (``bu-{slug}-{id8}.pid`` / ``bu-web-{id8}.pid``).
+        They are found by pid file: ``BU_NAME`` carries the task's 8-char
+        id (``bu-{slug}-{id8}[-w<N>].pid`` / ``bu-web-{id8}.pid``).
         Legacy 0.12 daemons (kept for one upgrade cycle) are found by
         argv: full UUID in ``--cdp-url`` (Ziniao) or the 8-char prefix in
         ``--session`` (Chrome). The 8-char prefix has ~1/4 billion
@@ -238,8 +239,10 @@ class AgentSession(
             return
         tid8 = self.task_id[:8]
         try:
-            # 0.13: pid-file BU_NAME ending in this task's id8.
-            await kill_bh_daemons(lambda name: name.endswith(f'-{tid8}'))
+            # By pid file: this task's sessions, --worker slots included.
+            await kill_bh_daemons(
+                lambda name: task_prefix_for_bu_name(name) == tid8
+            )
             # Legacy 0.12: match by argv.
             daemons = await find_processes_by_pattern(LEGACY_DAEMON_PATTERN)
             pids: set[int] = set()
@@ -735,7 +738,7 @@ class AgentSession(
                 except asyncio.CancelledError:
                     pass
 
-        # Kill orphaned browser-use daemons for this task
+        # Kill orphaned browser-harness daemons for this task
         await self._cleanup_browser_daemons()
 
     async def submit_answer(self, request_id: str, answers: dict) -> bool:

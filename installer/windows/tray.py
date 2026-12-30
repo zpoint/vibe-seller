@@ -179,12 +179,12 @@ def _augment_path() -> None:
     The daemon (and its children) must find, by name:
     - ``uv`` — the workspace manager runs ``uv venv``/``uv pip`` to
       build the agent venv (bundled at the install root as uv.exe)
-    - ``browser-use`` / ``playwright`` — in the venv's Scripts dir;
-      the per-store wrapper resolves ``shutil.which('browser-use')``
+    - ``browser-harness`` / ``playwright`` — in the venv's Scripts dir;
+      the per-store wrapper resolves the ``browser-harness`` binary there
     - ``claude`` — the agent CLI
     - ``git`` / ``bash`` / ``curl`` / ``perl`` — bundled Git for Windows
       (PortableGit). Claude Code runs its Bash tool through Git Bash on
-      Windows, and the browser-use wrapper is a bash script that shells
+      Windows, and the ``browser-use`` wrapper is a bash script that shells
       out to curl/perl/sleep.
 
     Also pins ``CLAUDE_CODE_GIT_BASH_PATH`` at the bundled bash.exe:

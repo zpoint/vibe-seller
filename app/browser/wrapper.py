@@ -1,16 +1,16 @@
-"""Per-store browser-use wrapper script generation (browser-use 0.13).
+"""Per-store ``browser-use`` wrapper script generation.
 
 Creates ``$VIBE_HOME/bin/{slug}/browser-use`` — a bash wrapper that
 assigns a per-task session, blocks agent overrides, injects the CDP mux
 proxy endpoint + daemon runtime dir as ENVIRONMENT VARIABLES, auto-starts
 the proxy if down, and bounds each call with a wedge-recovery timeout.
 
-browser-use 0.13 removed the subcommand CLI (``open``/``state``/``click``).
-The agent now pipes Python helper code via a heredoc/`-c`, and connection
-identity moved from flags to env vars:
+The engine behind it (browser-harness) has no subcommands: the agent
+pipes Python helper code on stdin (a heredoc), and connection identity
+is carried by env vars:
 
-  * ``BU_NAME``   — the session/daemon name (was ``--session``)
-  * ``BU_CDP_WS`` — the CDP websocket to attach to (was ``--cdp-url``)
+  * ``BU_NAME``   — the session/daemon name
+  * ``BU_CDP_WS`` — the CDP websocket to attach to
   * ``VIBE_STORE_DOWNLOADS`` — the store's download dir, resolved for
     this server's ``VIBE_HOME`` (skills reference it instead of a
     hardcoded default-home path)
@@ -30,7 +30,7 @@ import textwrap
 import unicodedata
 
 from app.browser.base import is_antidetect
-from app.browser.bu_binary import resolve_browser_use
+from app.browser.bu_binary import resolve_harness
 from app.browser.downloads import store_downloads_dir
 from app.browser.worker_slots import (
     indent_block,
@@ -40,6 +40,7 @@ from app.browser.worker_slots import (
     worker_resolve_block,
     worker_session_regex_fragment,
 )
+from app.browser.wrapper_args import accepted_args_block
 from app.browser.wrapper_files import (  # noqa: F401 — re-export
     WRAPPER_FORMAT_MARKER,
     WRAPPER_FORMAT_VERSION,
@@ -192,14 +193,14 @@ def write_browser_use_wrapper(
     *,
     slug: str,
 ):
-    """Generate a per-store bash wrapper around browser-use 0.13.
+    """Generate a per-store bash wrapper around browser-harness.
 
     Creates ``~/.vibe-seller/bin/{slug}/browser-use`` that:
     - Assigns a per-task session: ``BU_NAME={slug}-{VIBE_TASK_ID[:8]}``
     - Accepts only ``--session {slug}-aux`` as an override (maps to
       ``BU_NAME``); rejects any other session and agent-supplied
-      ``BU_NAME``/``BU_CDP_URL``/``BU_CDP_WS``/``--mcp``/``--connect``/
-      ``--profile``.
+      ``BU_NAME``/``BU_CDP_URL``/``BU_CDP_WS``, and every command line
+      :mod:`app.browser.wrapper_args` does not list.
     - Injects an EXPLICIT ``BU_CDP_WS`` for every session (both
       backends): per-task sessions get ``client-{task_id}``, aux gets
       the stable ``client-aux`` — always on this store's own proxy.
@@ -237,7 +238,7 @@ def write_browser_use_wrapper(
     # An absolute REAL_BU is a correctness requirement, not a nicety —
     # see app/browser/bu_binary.py. Raises rather than emitting a
     # wrapper that would exec itself.
-    real_bu = resolve_browser_use()
+    real_bu = resolve_harness()
 
     port = api_port or BACKEND_PORT
 
@@ -338,7 +339,11 @@ def write_browser_use_wrapper(
         export BU_NAME="$SESSION"
         case "$SESSION" in
           {aux_env_arm}{slug}|{slug}-*)
-            CLIENT_ID="${{VIBE_TASK_ID:-$(uuidgen 2>/dev/null || echo t$(date +%s)$$-$RANDOM)}}${{WORKER_SUFFIX}}"
+            if [ -n "${{VIBE_TASK_ID:-}}" ]; then
+              CLIENT_ID="${{VIBE_TASK_ID}}${{WORKER_SUFFIX}}"
+            else
+              CLIENT_ID="manual-$SESSION"
+            fi
             export BU_CDP_WS="ws://{LOCALHOST}:$PROXY_PORT/client-${{CLIENT_ID}}"
             ;;
         esac
@@ -452,6 +457,7 @@ def write_browser_use_wrapper(
     worker_init = indent_block(worker_init_block(slots), 8)
     worker_arm = indent_block(worker_flag_arm(slots), 12)
     worker_resolve = indent_block(worker_resolve_block(slots), 8)
+    accepted_args = indent_block(accepted_args_block(), 8)
     worker_re = worker_session_regex_fragment(slots)
     # Group the tail before making it optional: a bare ``-w[1-3]?``
     # would attach the ``?`` to the digit class and make ``-w``
@@ -503,9 +509,7 @@ def write_browser_use_wrapper(
         # keeps the BU_NAME in each daemon file (bu-<BU_NAME>.pid/.sock)
         # so the reaper can map daemons back to tasks.
         export BH_RUNTIME_DIR="{BH_RUNTIME_DIR}"
-        export BH_RUNTIME_DIR_SHARED=1
         export BH_TMP_DIR="{BH_TMP_DIR}"
-        export BH_TMP_DIR_SHARED=1
         # Vibe Seller's helpers (wait_for_load waits for the page a click
         # opened) — see app/browser/bh_agent_helpers.py.
         export BH_AGENT_WORKSPACE="{BH_AGENT_WORKSPACE}"
@@ -519,6 +523,12 @@ def write_browser_use_wrapper(
         # inherited value.
         export BH_TELEMETRY=0
         export ANONYMIZED_TELEMETRY=false
+        # The CLI names itself in its hints (`--reload`, doctor): the
+        # agent only ever has the wrapper, called browser-use. The
+        # update check would otherwise tell the agent to upgrade an
+        # install that Vibe Seller manages.
+        export BH_CLI_NAME=browser-use
+        export BH_UPDATE_CHECK=0
         # The store's download dir, resolved for THIS server's home.
         # Skills and scripts reference $VIBE_STORE_DOWNLOADS instead of
         # spelling a default-home path (wrong on any machine running
@@ -537,9 +547,9 @@ def write_browser_use_wrapper(
         # Parallel worker slots (--worker N). Declared before the arg
         # loop so `set -u` holds even when the flag is absent.
         {worker_init}
-        # 0.13 has no subcommands — the agent pipes Python via stdin
-        # (heredoc) or -c. We intercept only the isolation-relevant flags
-        # and pass everything else (e.g. -c '<code>') straight through.
+        # The CLI has no subcommands: the agent pipes Python on stdin
+        # (heredoc). Take out the wrapper's own flags, then check what is
+        # left (wrapper_args.py).
         PASSTHROUGH=()
         while [ $# -gt 0 ]; do
           case "$1" in
@@ -556,22 +566,6 @@ def write_browser_use_wrapper(
               fi
               SESSION="$_REQ_SESSION"
               ;;
-            --cdp-url|--cdp-url=*|--cdp-ws|--cdp-ws=*)
-              echo "ERROR: the CDP endpoint is managed by the wrapper" >&2
-              exit 1
-              ;;
-            --mcp|--mcp=*)
-              echo "ERROR: --mcp is not allowed" >&2
-              exit 1
-              ;;
-            --connect|--connect=*)
-              echo "ERROR: --connect is not allowed" >&2
-              exit 1
-              ;;
-            --profile|--profile=*)
-              echo "ERROR: --profile is not allowed" >&2
-              exit 1
-              ;;
             *)
               PASSTHROUGH+=("$1")
               shift
@@ -579,6 +573,7 @@ def write_browser_use_wrapper(
           esac
         done
 
+        {accepted_args}
         {worker_resolve}
         # Validate session format: {slug}, {slug}-aux, {slug}-{{8hex}},
         # optionally with a `-w<N>` parallel-worker tail.
@@ -590,6 +585,16 @@ def write_browser_use_wrapper(
         # capture_screenshot() writes a fixed shot.png into BH_TMP_DIR, so
         # one dir for every session handed a task another store's picture.
         export BH_TMP_DIR="{BH_TMP_DIR}/$SESSION"
+        # Tabs belong to an owner, by default the agent's session id,
+        # which changes whenever Claude Code resumes and is shared by
+        # its sub-agents. The session this wrapper resolved is stable
+        # per task and per --worker slot, so a resumed task keeps its
+        # tabs and parallel slots never share them. The aux session is
+        # one per store: there the task is what tells the owners apart.
+        export BH_OWNER="$SESSION"
+        if [ "$SESSION" = "{slug}-aux" ] && [ -n "${{VIBE_TASK_ID:-}}" ]; then
+          export BH_OWNER="$SESSION-${{VIBE_TASK_ID:0:8}}"
+        fi
 
     """)
 

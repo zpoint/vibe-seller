@@ -9,8 +9,10 @@ id). The Windows job-object path is proved on native Windows.
 """
 
 import asyncio
+import logging
 import os
 import subprocess
+import sys
 import time
 
 import pytest
@@ -148,3 +150,60 @@ def test_another_tasks_child_is_not_reaped():
 def test_reaping_is_never_fatal():
     # A bogus task id must not raise — reaping is a backstop.
     assert asyncio.run(reap_task_processes('not-a-real-task-id')) == 0
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='signals (Unix)')
+class TestBrowserSessionsEndWithTheirTask:
+    """A task's browser sessions, daemon and files, go when it ends."""
+
+    TASK = 'dd44ee55-0000-4000-8000-000000000000'
+    OTHER = 'ee55ff66-0000-4000-8000-000000000000'
+
+    @pytest.fixture
+    def runtime(self, tmp_path, monkeypatch):
+        monkeypatch.setattr('app.browser.bh_daemons.BH_RUNTIME_DIR', tmp_path)
+        monkeypatch.setattr(
+            'app.browser.bh_daemons.BH_LEGACY_RUNTIME_DIR', None
+        )
+        return tmp_path
+
+    @staticmethod
+    def _session(runtime, name, pid=None):
+        files = [
+            runtime / f'bu-{name}{suffix}'
+            for suffix in ('.sock', '.owners.json', '.remote', '.spawnlock')
+        ]
+        for path in files:
+            path.write_text('{}', encoding='utf-8')
+        if pid is not None:
+            files.append(runtime / f'bu-{name}.pid')
+            files[-1].write_text(str(pid), encoding='utf-8')
+        return files
+
+    def test_the_daemon_dies_and_every_file_goes(self, runtime, caplog):
+        daemon = subprocess.Popen([
+            sys.executable,
+            '-c',
+            'import time; time.sleep(300)',
+            'browser_harness.daemon',
+        ])
+        mine = self._session(runtime, f'acme-{self.TASK[:8]}', daemon.pid)
+        mine += self._session(runtime, f'acme-{self.TASK[:8]}-w2')
+        kept = self._session(runtime, f'acme-{self.OTHER[:8]}')
+        kept += self._session(runtime, 'acme-aux')
+        try:
+            with caplog.at_level(logging.WARNING, logger='app.task_reaper'):
+                killed = asyncio.run(reap_task_processes(self.TASK))
+            assert daemon.wait(timeout=5) is not None
+        finally:
+            _reap(daemon)
+        assert not caplog.records, caplog.text
+        assert killed == 1
+        assert [p.name for p in mine if p.exists()] == []
+        assert [p.name for p in kept if not p.exists()] == []
+
+    def test_files_go_when_the_daemon_is_already_gone(self, runtime):
+        """Stopping the agent stops its daemon first, pid file included."""
+        mine = self._session(runtime, f'acme-{self.TASK[:8]}')
+        asyncio.run(reap_task_processes(self.TASK))
+        assert [p.name for p in mine if p.exists()] == []

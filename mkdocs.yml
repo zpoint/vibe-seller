@@ -316,7 +316,7 @@ nav:
       - Events: events.md
       - Browser Internals: browser.md
       - Ziniao Concurrency: ziniao-concurrency.md
-      - browser-use 0.13 Migration: browser-use-0.13-migration.md
+      - browser-use to browser-harness (history): browser-use-0.13-migration.md
       - Backend: backend.md
       - Frontend: frontend.md
       - API Routes: api.md

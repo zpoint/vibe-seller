@@ -91,3 +91,32 @@ class TestStartAuxIsBounded:
             assert aux_browser._backends['store-1'] is sentinel
 
         asyncio.run(scenario())
+
+    def test_stopping_all_reaches_one_that_is_still_starting(self, monkeypatch):
+        """A start already under way registers its browser only when done;
+        one that stops slowly must not hold the caller either."""
+        stopped = []
+
+        class _SlowBackend:
+            async def start(self, cfg):
+                await asyncio.sleep(0.1)
+
+            async def stop(self, info=None):
+                stopped.append(self)
+                await asyncio.sleep(60)
+
+        monkeypatch.setattr(aux_browser, '_STOP_TIMEOUT', 0.2)
+        monkeypatch.setattr(aux_browser, 'ChromeBackend', _SlowBackend)
+        monkeypatch.setattr(aux_browser, '_free_port', lambda: 54321)
+
+        async def scenario():
+            starting = asyncio.create_task(
+                aux_browser.start_aux(_Store(), headless=False)
+            )
+            await asyncio.sleep(0.02)
+            await asyncio.wait_for(aux_browser.stop_all_aux(), timeout=5)
+            await starting
+
+        asyncio.run(scenario())
+        assert len(stopped) == 1
+        assert not aux_browser._backends

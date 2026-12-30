@@ -2,7 +2,7 @@
 Chrome browser backend.
 
 Launches a Chromium instance via Playwright and starts a CDPMuxProxy
-so multiple browser-use daemon processes can share the same browser.
+so multiple browser-harness daemon processes can share the same browser.
 Same architecture as ZiniaoBackend — one browser per store, isolated
 per-task tabs via the proxy.
 

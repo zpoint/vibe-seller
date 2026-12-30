@@ -43,7 +43,7 @@ or with `VIBE_SELLER_TELEMETRY=0`. See [telemetry.md](telemetry.md).
 - Python 3.11+
 - [uv](https://docs.astral.sh/uv/) (Python package manager)
 - Node.js 18+ with pnpm
-- [browser-use CLI](https://github.com/browser-use/browser-use) (`pip install browser-use` or via uv)
+- No separate browser tooling: the [browser-harness](https://github.com/browser-use/browser-harness) engine is a Python dependency that `uv sync` installs
 
 ## Quick Start
 
@@ -54,8 +54,8 @@ or with `VIBE_SELLER_TELEMETRY=0`. See [telemetry.md](telemetry.md).
 uv sync --extra dev   # --extra dev: pytest and the test floors
 source .venv/bin/activate
 
-# Verify browser-use CLI is available
-browser-use doctor
+# Verify the browser-harness engine is installed
+browser-harness --version
 ```
 
 ### 2. Start the Server
@@ -264,7 +264,7 @@ curl -N http://localhost:7777/api/sse
 | Database | SQLite + aiosqlite | 0.20.0 |
 | Validation | Pydantic | 2.10.4 |
 | SSE | sse-starlette | 2.2.1 |
-| Browser | browser-use CLI (Chromium) | latest |
+| Browser | browser-harness (Chromium over CDP) | 0.1.x |
 | Frontend | React | 19.2.0 |
 | i18n | react-i18next | 15.4.0 |
 | Bundler | Vite | 7.3.1 |
@@ -276,7 +276,7 @@ curl -N http://localhost:7777/api/sse
 ### Implemented
 - Store CRUD with Chrome and Ziniao browser backends
 - Ziniao anti-detect browser integration (auto-launch, profile selection, CDP proxy, WSL support)
-- Per-store browser isolation (unique backend instance, proxy port, browser-use wrapper script per store)
+- Per-store browser isolation (unique backend instance, proxy port, `browser-use` wrapper script per store — the wrapper is the agent's only entry to the browser-harness engine)
 - Ziniao guard: account conflict detection (one Ziniao account per machine, multiple profiles OK)
 - Per-store task concurrency: tasks run concurrently by default; only queued when same platform + different country (Ziniao country-switch constraint)
 - AI agent abstraction layer (`AIAgentBackend` ABC with `ClaudeCodeBackend`)

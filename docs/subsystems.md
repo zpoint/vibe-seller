@@ -339,7 +339,7 @@ Persistent per-account email storage with background sync and SMTP send capabili
 
 ## Chrome Persistent Profiles & Bookmarks
 
-- **Persistent profiles**: Managed by the browser-use (0.13 `browser_harness`) daemon per session. Chrome stores use the `BU_NAME={slug}` env var (0.13; was `--session {slug}`) for profile isolation. Cookies, localStorage, and login sessions survive across tasks.
+- **Persistent profiles**: Managed by the browser-harness daemon per session. Chrome stores use the `BU_NAME={slug}` env var for profile isolation. Cookies, localStorage, and login sessions survive across tasks.
 - **Ziniao aux sessions**: Ziniao stores also get an auxiliary Chrome session (`{slug}-aux`) for non-seller-center URLs (Google, logistics sites, etc.). The aux session starts lazily on first use — zero overhead if unused.
 - **Proxy config**: Only relevant for Chrome stores in UI.
 - **Bookmarks**: `read_bookmarks(slug)` reads `Default/Bookmarks` JSON from the profile dir. Auto-injected into agent context when knowledge files are sparse.
@@ -354,7 +354,7 @@ The `CDPMuxProxy` provides per-task isolation within a single browser session vi
 
 **Dispatch**: All store-task launch paths (create, retry, continue, execute-plan) route through `_schedule_or_run()` which submits to `TaskQueueScheduler` when it's running.  No-store tasks launch directly.  The scheduler uses `can_schedule()` to gate by platform/country compatibility (`RUN`, `RUN_IN_NEW_TAB`, or `QUEUE`).
 
-**Per-task daemon sessions**: Each task gets its own browser-use daemon session, named via the `BU_NAME` env var (0.13): `{slug}-{VIBE_TASK_ID[:8]}`. CDPMuxProxy is the primary isolation mechanism — each task connects with a unique client ID (`/client-{task_id}`, injected as `BU_CDP_WS`) and receives isolated CDP sessions via request ID rewriting and session-based event routing. The wrapper validates the session name via regex (`^{slug}(-aux|(-{8hex})?(-w{N})?)$`).
+**Per-task daemon sessions**: Each task gets its own browser-harness daemon session, named via the `BU_NAME` env var: `{slug}-{VIBE_TASK_ID[:8]}`. CDPMuxProxy is the primary isolation mechanism — each task connects with a unique client ID (`/client-{task_id}`, injected as `BU_CDP_WS`) and receives isolated CDP sessions via request ID rewriting and session-based event routing. The wrapper validates the session name via regex (`^{slug}(-aux|(-{8hex})?(-w{N})?)$`).
 
 **Parallel workers within one task**: a task's *subagents* share its process and therefore its `VIBE_TASK_ID`, so two of them driving the browser at once would land on one daemon and one tab. `browser-use --worker N` gives each concurrent driver its own daemon (`{slug}-{task[:8]}-wN`) and its own mux client (`client-{task}-wN`) on the same logged-in browser. The bound is `VIBE_BROWSER_WORKER_SLOTS` (default 3, `0` disables); the parent agent assigns the numbers. See [browser.md § Parallel workers](browser.md#parallel-workers--browser-use---worker-n).
 
@@ -521,13 +521,13 @@ Yuehulian is a second supported anti-detect client, joining Ziniao — but **Win
 
 **Download-pin enforcement** (`cdp_mux_routing._route_client_message`): when the store's download dir is pinned, a client's `Browser.setDownloadBehavior` OR `Page.setDownloadBehavior` is answered locally with Chrome's success shape and NEVER forwarded — Chrome ties the browser-wide download behaviour to the DevTools session that last set it, and the daemon relay scopes client calls to mortal page sessions, so forwarding (even path-rewritten) would let a tab's death reset the pin (harness lane F2). The pin itself is sent sessionless from the mux's root session on the first upstream connect and every reconnect; `Browser.download*` events stay fanned out to all clients. Without a pin, calls are forwarded unchanged. See [docs/browser.md § Download path override](browser.md).
 
-Each Ziniao store gets a stable CDP multiplexing proxy (`app/browser/cdp_mux_proxy.py`) that listens on `127.0.0.1:{proxy_port}` and connects upstream (WebSocket) to the actual Ziniao `debuggingPort` (which changes on each `startBrowser` call). On WSL, the proxy connects to the Windows gateway IP instead of localhost. The browser-use wrapper's `BU_CDP_WS` env var (0.13; was `--cdp-url`) always points to the stable proxy port with a per-task client ID.
+Each Ziniao store gets a stable CDP multiplexing proxy (`app/browser/cdp_mux_proxy.py`) that listens on `127.0.0.1:{proxy_port}` and connects upstream (WebSocket) to the actual Ziniao `debuggingPort` (which changes on each `startBrowser` call). On WSL, the proxy connects to the Windows gateway IP instead of localhost. The `browser-use` wrapper's `BU_CDP_WS` env var always points to the stable proxy port with a per-task client ID.
 
-**Multi-client support**: Multiple browser-use CLI processes connect simultaneously, each via `ws://127.0.0.1:{proxy_port}/client-{task_id}`. The proxy multiplexes all clients onto a single upstream WebSocket to the browser, using:
+**Multi-client support**: Multiple browser-harness daemons (one per task) connect simultaneously, each via `ws://127.0.0.1:{proxy_port}/client-{task_id}`. The proxy multiplexes all clients onto a single upstream WebSocket to the browser, using:
 - **Request ID rewriting**: Client request IDs are remapped to globally unique IDs; responses are routed back to the originating client
 - **Session-based event routing**: CDP `sessionId` → owning client mapping ensures page events only reach the tab owner
 - **Target filtering**: `Target.getTargets()` responses filtered per-client; cross-client `attachToTarget`/`closeTarget` blocked
-- **Pending event cache**: Handles the race where `Target.attachedToTarget` arrives before `Target.createTarget` response (common with browser-use's `setAutoAttach`)
+- **Pending event cache**: Handles the race where `Target.attachedToTarget` arrives before `Target.createTarget` response (common with browser-harness's `setAutoAttach`)
 
 **Lifecycle**: The proxy stays alive while any task uses it. Client disconnect (clean or crash) triggers cleanup: close the client's tabs, remove routing entries. Startup cleanup closes orphan tabs from prior server crashes.
 

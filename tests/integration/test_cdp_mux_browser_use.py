@@ -1,7 +1,7 @@
 """
-Integration tests: CDPMuxProxy + real browser-use BrowserSession.
+Integration tests: CDPMuxProxy + real CDP clients (tests.integration.cdp_session).
 
-All tests use real browser-use BrowserSession through the proxy.
+All tests drive a real Chrome through the proxy.
 Chrome launched once per module (_browser fixture); proxy is
 per-test (function-scoped) for clean state isolation.
 """
@@ -12,11 +12,11 @@ import socket
 import time
 
 import aiohttp
-from browser_use import BrowserSession
 import pytest
 import websockets
 
 from app.browser.cdp_mux_proxy import CDPMuxProxy
+from tests.integration.cdp_session import CdpSession
 from tests.integration.conftest import cleanup_browser_tabs
 
 SESSION_TIMEOUT = 15
@@ -44,8 +44,8 @@ COUNTER_HTML = (
 
 
 async def make_session(pp, client_id):
-    """Create+start a BrowserSession through the proxy."""
-    s = BrowserSession(cdp_url=f'ws://127.0.0.1:{pp}/client-{client_id}')
+    """Create+start a client session through the proxy."""
+    s = CdpSession(cdp_url=f'ws://127.0.0.1:{pp}/client-{client_id}')
     await asyncio.wait_for(s.start(), timeout=SESSION_TIMEOUT)
     return s
 
@@ -160,12 +160,12 @@ class TestBasicIsolation:
 
     @pytest.mark.asyncio
     async def test_five_simultaneous_start(self, env):
-        """5 BrowserSession.start() concurrently — no race."""
+        """5 client sessions start() concurrently — no race."""
         sessions = await asyncio.gather(
             *[make_session(env['pp'], f's5-{i}') for i in range(5)],
             return_exceptions=True,
         )
-        started = [s for s in sessions if isinstance(s, BrowserSession)]
+        started = [s for s in sessions if isinstance(s, CdpSession)]
         try:
             assert len(started) == 5, (
                 f'Failures: {[s for s in sessions if isinstance(s, Exception)]}'
@@ -192,8 +192,8 @@ class TestBasicIsolation:
 
             # get_page_targets() calls Target.getTargets through
             # each session's proxy connection — verifies filtering.
-            targets_a = sa.get_page_targets()
-            targets_b = sb.get_page_targets()
+            targets_a = await sa.get_page_targets()
+            targets_b = await sb.get_page_targets()
             assert len(targets_a) >= 1
             assert len(targets_b) >= 1
             ids_a = {t.target_id for t in targets_a}

@@ -1,7 +1,7 @@
 # Vibe Seller — containerised dev/test environment.
 #
 # Mirrors the self-hosted CI runner: Python 3.11, Node 20,
-# Claude CLI, Playwright, browser-use.
+# Claude CLI, Playwright, browser-harness.
 #
 # Usage:
 #   docker compose up --build          # server on :7777

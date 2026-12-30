@@ -197,7 +197,7 @@ timing was different.
 
 ### Browser tests
 - Chrome sessions managed by CDPMuxProxy
-- `browser-use open` must succeed on first call (retry = infra bug)
+- The first wrapper call (`browser-use <<'PY' new_tab(...) PY`) must succeed (a retry = infra bug)
 - Browser fixtures create/destroy Chrome processes
 
 ### Agent task tests

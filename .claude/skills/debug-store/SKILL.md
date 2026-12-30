@@ -30,9 +30,9 @@ so you don't need user creds). All you need is:
    `stores.name`, then slugify; or just list `~/.vibe-seller/bin/` for
    the directories that actually exist).
 
-The wrapper runs browser-use 0.13, which has **no subcommands**:
-`browser-use open <url>` / `browser-use sessions` only print an
-"install the CLI 3.0 skill" notice and do nothing. Pipe Python with the
+The wrapper runs the browser-harness engine, which has **no subcommands**:
+`browser-use open <url>` / `browser-use sessions` are refused with a pointer
+to the heredoc form. Pipe Python with the
 harness helpers on stdin instead:
 
 ```bash
@@ -118,13 +118,14 @@ The wrapper:
    `browser_sessions` row; never assume 9222.
 4. Exports `BU_CDP_WS=ws://127.0.0.1:<proxy_port>/client-<VIBE_TASK_ID>`
    so the browser-use daemon connects through the mux proxy as a unique
-   client. (browser-use 0.13 dropped `--cdp-url` for this env var — the
-   wrapper *rejects* `--cdp-url`, see the blocked-flags list above.)
-5. Execs the real `browser-use` binary with the rest of the args.
+   client. (The engine takes the endpoint from this env var — the
+   wrapper *rejects* `--cdp-url`, see below.)
+5. Execs the real `browser-harness` binary with the rest of the args.
 
-The wrapper blocks `--profile`, `--cdp-url`, and `--connect` flags
-because those break the mux. `--headed` is also blocked (managed by
-the wrapper). For non-seller-center pages, use
+The wrapper accepts code on stdin and a few diagnostics
+(`app/browser/wrapper_args.py`). Everything else is refused:
+`--profile`, `--cdp-url` and `--connect` would break the mux, and the
+window mode is the server's setting. For non-seller-center pages, use
 `--session <slug>-aux`. **Behavior depends on backend:**
 
 - **Wrapper format v4** — every session carries an EXPLICIT
@@ -467,7 +468,7 @@ curl -s -H "Authorization: Bearer $VIBE_SELLER_TOKEN" -H 'Content-Type: applicat
     "title": "<short imperative — what the agent should do>",
     "description": "<optional context — country, marketplace, dates>",
     "store_id": "<store_uuid>",
-    "ai_profile_id": "<profile_id>",
+    "profile_id": "<profile_id>",
     "plan_mode": false
   }'
 ```
@@ -478,7 +479,7 @@ The response is the new task row including `id`. Save it:
 TASK_ID=$(curl -s -H "Authorization: Bearer $VIBE_SELLER_TOKEN" -H 'Content-Type: application/json' \
   -X POST "$BASE/api/tasks" \
   -d "$(jq -n --arg t "..." --arg d "..." --arg s "$STORE_ID" --arg p "$PROFILE" \
-        '{title:$t,description:$d,store_id:$s,ai_profile_id:$p,plan_mode:false}')" \
+        '{title:$t,description:$d,store_id:$s,profile_id:$p,plan_mode:false}')" \
   | jq -r .id)
 echo "$TASK_ID"
 ```
@@ -490,7 +491,7 @@ echo "$TASK_ID"
 | `title` | yes | Short imperative; this becomes the agent's primary instruction. |
 | `description` | no | Free-form context — country (`NOON EG`, `Amazon US`), date range, prior-task references. |
 | `store_id` | no\* | Required for store-scoped work. Omit for a non-store task; its mode follows `plan_mode` like any task (omitted → the user's Auto/Review default). |
-| `ai_profile_id` | no | On task CREATE this defaults to the user's `default_profile_id`; on `retry` it does NOT — see "Reproduce what the FRONTEND sends" above. Send the user's (or the schedule's) profile explicitly. `"default"` is a real id meaning plain Claude, not "use the configured one". Live list: `app/ai/profiles.py` + `~/.vibe-seller/profiles.json`. |
+| `profile_id` | no | On task CREATE this defaults to the user's `default_profile_id`; on `retry` it does NOT — see "Reproduce what the FRONTEND sends" above. Send the user's (or the schedule's) profile explicitly. `"default"` is a real id meaning plain Claude, not "use the configured one". Live list: `app/ai/profiles.py` + `~/.vibe-seller/profiles.json`. |
 | `plan_mode` | no | `false` = auto-run, `true` = plan-then-execute (PENDING → DESIGNING → PLANNED → wait for approval). Omitted: the user's default (`plan_mode_default`); a sub-task runs auto. |
 | `parent_task_id` | no | Chains tasks. The new task inherits store + workspace from the parent. |
 | `schedule_id` | no | Set only when creating a one-off ad-hoc fire of an existing schedule; normal task creation should leave this null. |

@@ -1591,14 +1591,15 @@ def run_store_browser_start():
                     'id': tool_id,
                     'name': 'Bash',
                     'input': {
-                        'command': f'{browser_use} -c \'print("open")\'',
+                        'command': f'{browser_use} <<\'PY\'\nprint("open")\nPY',
                     },
                 }
             ],
         },
     })
     proc = subprocess.run(
-        [browser_use, '-c', 'print("open")'],
+        [browser_use],
+        input='print("open")\n',
         capture_output=True,
         text=True,
         timeout=120,

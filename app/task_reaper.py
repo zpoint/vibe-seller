@@ -26,7 +26,7 @@ that task's ``VIBE_TASK_ID`` is reaped, however it was detached:
   are never in the job — they are the server's/adapter's children,
   not the agent's — and survive task ends by design.
 
-Detached browser-use daemons are caught twice: by the environment
+Detached browser-harness daemons are caught twice: by the environment
 scan, and by their pid files (``BH_RUNTIME_DIR/bu-<name>.pid``, the
 name carrying the task's 8-char prefix — the same identity
 :mod:`app.browser.daemon_reaper` uses).
@@ -49,7 +49,11 @@ import sys
 
 import psutil
 
-from app.browser.bh_daemons import iter_pidfiles, unlink_quiet
+from app.browser.bh_daemons import (
+    iter_pidfiles,
+    list_session_files,
+    unlink_quiet,
+)
 from app.browser.daemon_reaper import task_prefix_for_bu_name
 from app.browser.process_utils import kill_with_escalation
 from app.platform import IS_WINDOWS
@@ -118,14 +122,28 @@ def _scan_env_pids_mac(task_id: str) -> list[int]:
     return pids
 
 
-def _daemon_pidfiles(task_id: str):
-    """This task's browser-use daemon (pid, pidfile, sock) triples."""
-    prefix = task_id[:8]
-    found = []
-    for bu_name, pid, pf, sock in iter_pidfiles():
-        if task_prefix_for_bu_name(bu_name) == prefix:
-            found.append((pid, pf, sock))
-    return found
+def _daemon_pids(task_id: str) -> list[int]:
+    """The recorded pids of this task's browser-harness daemons."""
+    return [
+        pid
+        for bu_name, pid, _pf, _sock in iter_pidfiles()
+        if pid and task_prefix_for_bu_name(bu_name) == task_id[:8]
+    ]
+
+
+def _remove_session_files(task_id: str) -> None:
+    """Remove every file this task's browser sessions kept.
+
+    Whether or not a daemon was still running: stopping the agent stops
+    its daemon first and leaves the session's state to the task's end.
+    """
+    unlink_quiet(
+        *(
+            path
+            for bu_name, path in list_session_files()
+            if task_prefix_for_bu_name(bu_name) == task_id[:8]
+        )
+    )
 
 
 async def reap_task_processes(task_id: str) -> int:
@@ -140,8 +158,7 @@ async def reap_task_processes(task_id: str) -> int:
         if IS_WINDOWS:
             killed += _terminate_windows_jobs(task_id)
         pids = await asyncio.to_thread(_scan_env_pids, task_id)
-        daemon_files = await asyncio.to_thread(_daemon_pidfiles, task_id)
-        pids.extend(pid for pid, _pf, _sock in daemon_files if pid)
+        pids.extend(await asyncio.to_thread(_daemon_pids, task_id))
         pids = [p for p in dict.fromkeys(pids) if p != os.getpid()]
         if pids:
             results = await asyncio.gather(
@@ -157,8 +174,7 @@ async def reap_task_processes(task_id: str) -> int:
                     )
                 elif r:
                     killed += 1
-            for _pid, pf, sock in daemon_files:
-                unlink_quiet(pf, sock)
+        await asyncio.to_thread(_remove_session_files, task_id)
         if killed:
             logger.info(
                 'Reaped %d leftover process(es) for ended task %s',

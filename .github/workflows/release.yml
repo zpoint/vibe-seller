@@ -622,14 +622,14 @@ jobs:
       # This exercises the per-store browser-use wrapper — the exact
       # code path that was silently broken in 0.0.1 when installed
       # via `uv tool install` (the tool venv's bin/ is not on PATH,
-      # so wrapper.py's `shutil.which('browser-use')` returned None
-      # and the wrapper baked in the literal string `"browser-use"`,
+      # so wrapper.py's lookup of the `browser-harness` binary returned
+      # None and the wrapper baked in the bare command name,
       # which then failed at exec time with "command not found").
       # Without this step, verify only proves the daemon stands up
       # — not that browser tasks work end-to-end.
       # Inject pytest test-runner deps INTO the uv-tool venv that
       # install.sh just created. That venv already has playwright
-      # (browser-use dep), so pytest runs from the same interpreter
+      # (a direct dependency), so pytest runs from the same interpreter
       # the daemon does and resolves every module the test imports
       # without duplicate installs.
       - name: Install pytest runner deps into the tool venv
@@ -874,14 +874,14 @@ jobs:
       # This exercises the per-store browser-use wrapper — the exact
       # code path that was silently broken in 0.0.1 when installed
       # via `uv tool install` (the tool venv's bin/ is not on PATH,
-      # so wrapper.py's `shutil.which('browser-use')` returned None
-      # and the wrapper baked in the literal string `"browser-use"`,
+      # so wrapper.py's lookup of the `browser-harness` binary returned
+      # None and the wrapper baked in the bare command name,
       # which then failed at exec time with "command not found").
       # Without this step, verify only proves the daemon stands up
       # — not that browser tasks work end-to-end.
       # Inject pytest test-runner deps INTO the uv-tool venv that
       # install.sh just created. That venv already has playwright
-      # (browser-use dep), so pytest runs from the same interpreter
+      # (a direct dependency), so pytest runs from the same interpreter
       # the daemon does and resolves every module the test imports
       # without duplicate installs.
       - name: Install pytest runner deps into the tool venv

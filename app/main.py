@@ -1,7 +1,6 @@
 import asyncio
 from contextlib import asynccontextmanager
 import logging
-import os
 import re
 
 from fastapi import FastAPI
@@ -170,28 +169,6 @@ async def _apply_persisted_telemetry_flag() -> None:
         logger.debug('No persisted telemetry flag', exc_info=True)
 
 
-async def _apply_persisted_browser_headless() -> None:
-    """Project ``browser_headless`` setting onto BROWSER_USE_HEADLESS env.
-
-    The setting drives two distinct code paths:
-      * The Playwright Chrome backend (`app/browser/chrome.py`) reads the
-        ``headless`` value injected by ``BrowserManager`` directly from
-        the DB.
-      * The browser-use CLI — used for ``-aux`` sessions on Ziniao
-        stores, which bypass the CDP proxy — spawns its OWN Chrome and
-        honours the ``BROWSER_USE_HEADLESS`` env var. Children (agent
-        subprocesses → wrapper → browser-use) inherit this server
-        process's environment, so exporting it here covers both paths.
-    """
-    try:
-        async with async_session() as db:
-            row = await db.get(AppSettings, 'browser_headless')
-            headless = bool(row and row.value == 'true')
-        os.environ['BROWSER_USE_HEADLESS'] = 'true' if headless else 'false'
-    except Exception:
-        logger.debug('No persisted browser_headless setting', exc_info=True)
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
@@ -203,7 +180,6 @@ async def lifespan(app: FastAPI):
     # Apply persisted concurrency setting (overrides env default)
     await _apply_persisted_concurrency()
     await _apply_persisted_telemetry_flag()
-    await _apply_persisted_browser_headless()
     telemetry.init()
     # Periodic roll-up of /api/mcp usage counters (app/telemetry_mcp.py).
     mcp_usage_flush_task = asyncio.create_task(telemetry_mcp.usage_flush_loop())

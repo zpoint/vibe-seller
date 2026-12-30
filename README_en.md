@@ -78,7 +78,7 @@ Compared to existing automation tools, Vibe Seller is built around
 what sellers actually need and what today's AI models
 can actually do well: AI-driven by design, with built-in Skills,
 per-store isolation, and fully local deployment. Browser control
-runs on [browser-use](https://github.com/browser-use/browser-use)
+runs on [browser-harness](https://github.com/browser-use/browser-harness)
 instead of blind screenshot-clicking — faster, and far cheaper in
 tokens, than an agent that has to feel out every page from
 scratch.

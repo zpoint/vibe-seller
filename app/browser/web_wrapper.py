@@ -1,20 +1,20 @@
-"""Store-less orchestrator "web" browser-use wrapper generation (0.13).
+"""Store-less orchestrator "web" ``browser-use`` wrapper generation.
 
 Generates ``$VIBE_HOME/bin/_web/browser-use`` — the wrapper for no-store
 (orchestrator) tasks. Split out of ``wrapper.py`` (per-store wrapper) so
 each stays a focused, readable module; keep the shared env-injection +
 wedge-recovery logic in sync between the two.
 
-Like the per-store wrapper, this targets browser-use 0.13: connection
+Like the per-store wrapper, this drives browser-harness: connection
 identity is injected via ``BU_NAME``/``BU_CDP_WS`` env vars (not flags),
-and the agent drives the browser by piping Python via a heredoc/`-c`.
+and the agent drives the browser by piping Python on stdin (a heredoc).
 """
 
 import logging
 import stat
 import textwrap
 
-from app.browser.bu_binary import resolve_browser_use
+from app.browser.bu_binary import resolve_harness
 from app.browser.worker_slots import (
     indent_block,
     max_worker_slots,
@@ -24,6 +24,7 @@ from app.browser.worker_slots import (
     worker_session_regex_fragment,
 )
 from app.browser.wrapper import atomic_write_script
+from app.browser.wrapper_args import accepted_args_block
 from app.browser.wrapper_files import ensure_agent_helpers
 from app.config import (
     BACKEND_PORT,
@@ -79,7 +80,7 @@ def write_web_browser_use_wrapper(
     # An absolute REAL_BU is a correctness requirement, not a nicety —
     # see app/browser/bu_binary.py. Raises rather than emitting a
     # wrapper that would exec itself.
-    real_bu = resolve_browser_use()
+    real_bu = resolve_harness()
 
     port = api_port or BACKEND_PORT
 
@@ -97,6 +98,7 @@ def write_web_browser_use_wrapper(
     worker_init = indent_block(worker_init_block(slots), 8)
     worker_arm = indent_block(worker_flag_arm(slots), 12)
     worker_resolve = indent_block(worker_resolve_block(slots), 8)
+    accepted_args = indent_block(accepted_args_block(), 8)
     worker_re = worker_session_regex_fragment(slots)
     worker_tail = f'({worker_re})?' if worker_re else ''
     session_re = f'^web(-[0-9a-fA-F]{{8}})?{worker_tail}$'
@@ -137,9 +139,7 @@ def write_web_browser_use_wrapper(
         # Isolate browser_harness daemon state under vibe-seller (SHARED so
         # each daemon file carries its BU_NAME for the reaper).
         export BH_RUNTIME_DIR="{BH_RUNTIME_DIR}"
-        export BH_RUNTIME_DIR_SHARED=1
         export BH_TMP_DIR="{BH_TMP_DIR}"
-        export BH_TMP_DIR_SHARED=1
         # Vibe Seller's helpers — same as the per-store wrapper.
         export BH_AGENT_WORKSPACE="{BH_AGENT_WORKSPACE}"
         # No horse-emoji title prefix on driven tabs (pages can observe
@@ -149,6 +149,12 @@ def write_web_browser_use_wrapper(
         # per-store wrapper.
         export BH_TELEMETRY=0
         export ANONYMIZED_TELEMETRY=false
+        # The CLI names itself in its hints (`--reload`, doctor): the
+        # agent only ever has the wrapper, called browser-use. The
+        # update check would otherwise tell the agent to upgrade an
+        # install that Vibe Seller manages.
+        export BH_CLI_NAME=browser-use
+        export BH_UPDATE_CHECK=0
 
         # Per-task session: each task gets its own daemon so concurrent
         # orchestrator tasks never collide on one session config.
@@ -161,8 +167,9 @@ def write_web_browser_use_wrapper(
         # Parallel worker slots (--worker N). Declared before the arg
         # loop so `set -u` holds even when the flag is absent.
         {worker_init}
-        # 0.13 has no subcommands — the agent pipes Python via stdin
-        # (heredoc) or -c. Intercept only the isolation-relevant flags.
+        # The CLI has no subcommands: the agent pipes Python on stdin
+        # (heredoc). Take out the wrapper's own flags, then check what is
+        # left (wrapper_args.py).
         PASSTHROUGH=()
         while [ $# -gt 0 ]; do
           case "$1" in
@@ -179,22 +186,6 @@ def write_web_browser_use_wrapper(
               fi
               SESSION="$_REQ_SESSION"
               ;;
-            --cdp-url|--cdp-url=*|--cdp-ws|--cdp-ws=*)
-              echo "ERROR: the CDP endpoint is managed by the wrapper" >&2
-              exit 1
-              ;;
-            --mcp|--mcp=*)
-              echo "ERROR: --mcp is not allowed" >&2
-              exit 1
-              ;;
-            --connect|--connect=*)
-              echo "ERROR: --connect is not allowed" >&2
-              exit 1
-              ;;
-            --profile|--profile=*)
-              echo "ERROR: --profile is not allowed" >&2
-              exit 1
-              ;;
             *)
               PASSTHROUGH+=("$1")
               shift
@@ -202,6 +193,7 @@ def write_web_browser_use_wrapper(
           esac
         done
 
+        {accepted_args}
         {worker_resolve}
         # Validate session format: web / web-{{8hex}}, optionally with a
         # `-w<N>` parallel-worker tail.
@@ -213,6 +205,12 @@ def write_web_browser_use_wrapper(
         # capture_screenshot() writes a fixed shot.png into BH_TMP_DIR, so
         # one dir for every session handed a task another store's picture.
         export BH_TMP_DIR="{BH_TMP_DIR}/$SESSION"
+        # Tabs belong to an owner, by default the agent's session id,
+        # which changes whenever Claude Code resumes and is shared by
+        # its sub-agents. The session this wrapper resolved is stable
+        # per task and per --worker slot, so a resumed task keeps its
+        # tabs and parallel slots never share them.
+        export BH_OWNER="$SESSION"
 
         # Auto-start: ensure THIS server's web CDP proxy is answering.
         # _vs_proxy_ours is an OWNERSHIP probe (PR C1), not a bare
@@ -270,7 +268,11 @@ def write_web_browser_use_wrapper(
         # that to each parallel worker slot, and lands on BOTH the daemon
         # name and the client id so the two can never disagree.
         export BU_NAME="$SESSION"
-        CLIENT_ID="${{VIBE_TASK_ID:-$(uuidgen 2>/dev/null || python3 -c 'import uuid;print(uuid.uuid4())')}}${{WORKER_SUFFIX}}"
+        if [ -n "${{VIBE_TASK_ID:-}}" ]; then
+          CLIENT_ID="${{VIBE_TASK_ID}}${{WORKER_SUFFIX}}"
+        else
+          CLIENT_ID="manual-$SESSION"
+        fi
         export BU_CDP_WS="ws://{LOCALHOST}:$PROXY_PORT/client-${{CLIENT_ID}}"
 
         # Wedge recovery: bound each call with a hard timeout (perl alarm;
