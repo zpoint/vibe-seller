@@ -1,5 +1,5 @@
 ---
-description: Platforms and stores — whether China-domestic stores work, using Taobao/Tmall (Qianniu), running several stores at once, whether stores get linked, what to do when a store's sign-in expires, and whether sign-in is automatic.
+description: Platforms and stores — whether China-domestic stores work, using Taobao/Tmall (Qianniu), running several stores at once, whether stores get linked, which browser a store should use and whether it needs a proxy, repeated verification, what to do when a store's sign-in expires, and whether sign-in is automatic.
 ---
 
 # Platforms & Stores
@@ -74,6 +74,28 @@ To choose one, see [Which browser backend?](browsers.md#which-browser-backend).
 
 </details>
 
+<details markdown="1" id="which-browser">
+<summary><b>Which browser should a store use? Does it need a proxy?</b></summary>
+
+Match the way you normally open the store's seller center:
+
+- **You use Ziniao or another anti-detect browser**: choose the same browser when you
+  create the store and bind the store's existing profile. The proxy stays as set in the
+  browser software; there is nothing to fill in here.
+- **You use the ordinary browser on your computer, with no proxy set up for it**: choose
+  Chrome and leave **Use proxy** unticked.
+- **You use an ordinary browser with a proxy set up for this store**: choose Chrome, tick
+  **Use proxy** and enter the same proxy address.
+
+Not sure whether you use a proxy? Then you most likely never set one up, so leave it empty
+for now. Without a proxy, a Chrome store follows this computer's network; if you normally
+work on the store with a VPN on, keep it on.
+
+A store's browser cannot be changed later; if you chose the wrong one, create a new store.
+For the differences, see [Which browser backend?](browsers.md#which-browser-backend).
+
+</details>
+
 <details markdown="1" id="domestic-stores">
 <summary><b>Do China-domestic stores work? Which skills do they have?</b></summary>
 
@@ -104,6 +126,28 @@ more steps; what works is written into the store's knowledge for next time.
    Taobao or Qianniu app in the window it opened; any slider or SMS check is yours
    to complete too;
 4. Reply "Signed in, continue" in the task.
+
+</details>
+
+<details markdown="1" id="repeated-verification">
+<summary><b>The browser keeps asking for verification when it opens the seller center. What now?</b></summary>
+
+Being asked to sign in or verify the first time is normal: Vibe Seller's Chrome does not
+carry over the sign-in from your everyday browser. Complete it once by hand in the window
+it opens, and it is kept.
+
+If it keeps asking, start from how you normally open this seller center:
+
+1. **In an anti-detect browser**: use that browser instead; create a new store and bind
+   the existing profile.
+2. **In an ordinary browser**: open the same seller center there again and compare:
+    - **It keeps asking there too**: the cause is the platform or the current network. If a
+      proxy or VPN is on, turn it off or switch node, then try again.
+    - **It does not ask there**: check that both use the same network. If you normally use
+      no proxy, untick **Use proxy** in the store; if you do, enter the same one.
+
+Do not buy a proxy just to get past verification; a changed network can trigger even more
+of it.
 
 </details>
 

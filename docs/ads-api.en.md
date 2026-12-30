@@ -129,6 +129,14 @@ The Ads workspace is the web view provided by the ads service. It works for ever
 
 ## Troubleshooting
 
+<details markdown="1" id="non-amazon-stores"><summary><b>My store is not on Amazon. Do I need to authorize it?</b></summary>
+
+No. This authorization is only for Amazon ads, so it always opens an Amazon page, whatever
+the store's settings are. For stores on other platforms, skip **Authorize** and just create
+a task; the AI works in the ad console in the store's browser.
+
+</details>
+
 <details markdown="1" id="bound-vs-unbound"><summary><b>How do I bind the Amazon Ads API, and what changes if I don't?</b></summary>
 
 Signed in as an admin, open **Settings → Integrations**, authorize the store in the
