@@ -39,7 +39,7 @@ description: 第一次使用：配置 AI、新建店铺、创建第一个任务�
 
 ![添加 AI 模型](images/setup_profile_zh.png)
 
-??? note "已经在用 Claude Code？（点击展开）"
+??? note "已经在用 Claude Code？"
     这台电脑上的 Claude Code 已经登录过的话，不用再填 Key：「AI 模型」列表里内置的「Claude」用的就是它，可以直接去创建任务。
 
     装了 cc-switch 之类的 Claude 账号切换工具？

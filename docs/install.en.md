@@ -17,7 +17,7 @@ Pick your system and follow along — it takes a few minutes. Runs on Windows 10
 
     Once installed, Vibe Seller starts automatically when you sign in to Windows. To turn that on or off, right-click the Vibe Seller tray icon (bottom-right) and check or uncheck **Start at login**.
 
-    ??? note "Install from the command line (click to expand)"
+    ??? note "Install from the command line"
         Open **PowerShell** (search for it in the Start menu), paste this line and press Enter. It does the same as double-clicking the installer:
 
         ```powershell
@@ -51,7 +51,7 @@ Pick your system and follow along — it takes a few minutes. Runs on Windows 10
 
     You can close the terminal once it's started; Vibe Seller keeps running in the background. To have your Mac start it automatically, see [Keep It Running 24/7](always-on.md).
 
-    ??? note "Command stuck? (click to expand)"
+    ??? note "Command stuck?"
         The install command uses your system proxy for downloads when it answers (`VIBE_SELLER_PROXY=off` turns this off). If the command itself hangs, run `export https_proxy=http://127.0.0.1:7890` (your proxy client's port) and try again.
 
         Still stuck? Replace `https://dl.vibe-sellers.com/install.sh` in the command with the GitHub address `https://raw.githubusercontent.com/zpoint/vibe-seller/main/install.sh` and try again.
@@ -79,7 +79,7 @@ Pick your system and follow along — it takes a few minutes. Runs on Windows 10
 
     You can close the terminal once it's started; Vibe Seller keeps running in the background.
 
-    ??? note "Command stuck? (click to expand)"
+    ??? note "Command stuck?"
         The install command uses your system proxy for downloads when it answers (`VIBE_SELLER_PROXY=off` turns this off). If the command itself hangs, run `export https_proxy=http://127.0.0.1:7890` (your proxy client's port) and try again.
 
         Still stuck? Replace `https://dl.vibe-sellers.com/install.sh` in the command with the GitHub address `https://raw.githubusercontent.com/zpoint/vibe-seller/main/install.sh` and try again.
@@ -103,7 +103,7 @@ To update right away:
 
 Upgrading never touches your data.
 
-??? note "The automatic update didn't go through? (click to expand)"
+??? note "The automatic update didn't go through?"
     A regular update waits until the server is idle: no task is running or queued, and no schedule starts in the next 10 minutes. If the server is never idle, an admin is asked to update by hand 24 hours after the download.
 
     When an automatic update fails, the sidebar shows "automatic update failed · update by hand". Click it, and the dialog says "Automatic update failed — please update by hand". Follow it:
@@ -120,7 +120,7 @@ Uninstalling keeps your data. Stores, screenshots and history live in the `.vibe
 
 ## Install failed?
 
-Paste the repo URL <https://github.com/zpoint/vibe-seller> into whatever coding agent you have at hand and say “read the README and install this.” It will work through the docs and the commands and help you troubleshoot. You can also ask in the [community](community.en.md).
+Paste the repo URL <https://github.com/zpoint/vibe-seller> into whatever AI agent you have at hand and say “read the README and install this.” It will work through the docs and the commands and help you troubleshoot. You can also ask in the [community](community.en.md).
 
 ## Advanced
 
@@ -170,7 +170,7 @@ The engine check also runs by itself at every server start, so you rarely need t
 
 Teammates install nothing — they open `http://<your-machine's-ip>:7777`. On Windows, tray → **Copy LAN address** lists both the IP and the machine-name URL and puts one on your clipboard. On macOS / Linux, use that machine's own address.
 
-??? note "Can't reach it from another Windows computer? (click to expand)"
+??? note "Can't reach it from another Windows computer?"
     First check you're using this computer's IP address (tray → **Copy LAN address**), not `localhost`. Still blocked? Windows Firewall is probably blocking port 7777 — add an inbound rule:
 
     1. Open **Windows Defender Firewall → Advanced settings → Inbound Rules → New Rule**;

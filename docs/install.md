@@ -17,7 +17,7 @@ description: 安装 Vibe Seller：Windows 下载安装包双击安装，macOS / 
 
     装好后，Vibe Seller 默认在你登录 Windows 时自动启动。想打开或关闭，右键点击右下角托盘里的 Vibe Seller 图标，勾选或取消 **开机自动启动** 即可。
 
-    ??? note "用命令安装（点击展开）"
+    ??? note "用命令安装"
         在开始菜单搜索 **PowerShell** 打开，粘贴下面这一行后回车，效果和双击安装包一样：
 
         ```powershell
@@ -51,7 +51,7 @@ description: 安装 Vibe Seller：Windows 下载安装包双击安装，macOS / 
 
     启动后关掉终端窗口也没关系，Vibe Seller 会继续在后台运行。想让 Mac 开机后自动启动，见 [7×24 小时运行](always-on.md)。
 
-    ??? note "命令卡住不动？（点击展开）"
+    ??? note "命令卡住不动？"
         安装命令会自动使用系统代理下载（`VIBE_SELLER_PROXY=off` 可以关掉）。如果这行命令本身卡住，先执行 `export https_proxy=http://127.0.0.1:7890`（端口以你的代理软件为准），再重试。
 
         还是不行，把命令里的 `https://dl.vibe-sellers.com/install.sh` 换成 GitHub 地址 `https://raw.githubusercontent.com/zpoint/vibe-seller/main/install.sh` 再试。
@@ -79,7 +79,7 @@ description: 安装 Vibe Seller：Windows 下载安装包双击安装，macOS / 
 
     启动后关掉终端窗口也没关系，Vibe Seller 会继续在后台运行。
 
-    ??? note "命令卡住不动？（点击展开）"
+    ??? note "命令卡住不动？"
         安装命令会自动使用系统代理下载（`VIBE_SELLER_PROXY=off` 可以关掉）。如果这行命令本身卡住，先执行 `export https_proxy=http://127.0.0.1:7890`（端口以你的代理软件为准），再重试。
 
         还是不行，把命令里的 `https://dl.vibe-sellers.com/install.sh` 换成 GitHub 地址 `https://raw.githubusercontent.com/zpoint/vibe-seller/main/install.sh` 再试。
@@ -103,7 +103,7 @@ macOS / Linux 每次都是普通更新。
 
 升级不会动你的数据。
 
-??? note "自动更新没成功？（点击展开）"
+??? note "自动更新没成功？"
     普通更新要等服务器空闲才会进行：没有任务在运行或排队，接下来 10 分钟内也没有定时任务要开始。一直不空闲的话，下好 24 小时后会弹窗请管理员手动更新。
 
     自动更新失败时，左侧栏会显示「自动更新失败 · 点此手动更新」，点开后会提示「自动更新失败，请手动更新」，按提示手动更新就可以：
@@ -120,7 +120,7 @@ macOS / Linux 每次都是普通更新。
 
 ## 安装失败了？
 
-把仓库链接 <https://github.com/zpoint/vibe-seller> 交给你手边任意一个编程助手，说一句“读一下 README 帮我安装”。它会自己查阅文档、执行命令、帮你排查。也可以到 [社区](community.md) 提问。
+把仓库链接 <https://github.com/zpoint/vibe-seller> 交给你手边任意一个 AI Agent，说一句“读一下 README 帮我安装”。它会自己查阅文档、执行命令、帮你排查。也可以到 [社区](community.md) 提问。
 
 ## 进阶
 
@@ -170,7 +170,7 @@ cd vibe-seller
 
 同事不需要安装任何东西，在浏览器打开 `http://<你这台电脑的IP>:7777` 就能一起使用。Windows 上，托盘菜单的 **复制局域网地址** 会列出 IP 地址和机器名地址并自动复制好；macOS / Linux 上直接使用自己的 IP 即可。
 
-??? note "Windows 上其他电脑打不开？（点击展开）"
+??? note "Windows 上其他电脑打不开？"
     先确认地址用的是这台电脑的 IP（托盘 → **复制局域网地址**），不是 `localhost`。还是打不开，多半是 Windows 防火墙拦了 7777 端口，加一条入站规则放行：
 
     1. 打开「Windows Defender 防火墙」→「高级设置」→「入站规则」→「新建规则」；
