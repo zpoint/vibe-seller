@@ -892,6 +892,12 @@ through the real in-task `vibe_seller_set_task_result` tool.
 
 **Ads authorization lapse** (`test_ads_grant_lapse_mock.py`, mock CLI against the fake ads service): the marker `[[MOCK_ADS_CALL]]` (or `MOCK_CLI_SCENARIO={"ads_call": true}` for every task) makes one live read of the task's store through the real in-task tool `vibe_seller_ads_call` and reports what came back: an answer, the typed refusal, or the tool not being offered. `[[MOCK_ADS_CALL_AFTER:<file>]]` makes the same read only once `<file>` exists; the mock writes `<file>.ready` while it waits, so a test can lapse or unbind the store while the task runs.
 
+**Ads workspace** (`test_ads_workspace_flow_mock.py`, mock CLI against the ads stand-in): `[[MOCK_ADS_WORKSPACE]]` opens a review and, after the go-ahead, applies what was approved. `[[MOCK_ADS_HOLD]]` keeps that run going so a test can stop it; `[[MOCK_ADS_HOLD_UNCLAIMED]]` / `[[MOCK_ADS_HOLD_CLAIMED]]` hold it before / after it claims the plan, until the test releases it.
+
+**Which ads tools an agent sees** (`test_ads_tool_access_mock.py`, and `test_ads_tool_access.py` with a real model): `[[MOCK_ADS_TOOLS]]` reports the ads tools the task was offered and what a call to each answers, in the four states — nothing, Ads API only, workspace only, both.
+
+The stand-in is `tests/e2e/fake_ads_service.py`; its workspace paths are invented. It listens on loopback; `E2E_ADS_BIND_HOST` / `E2E_ADS_PUBLIC_HOST` change where it listens and the host its links name, for a preview opened from another machine.
+
 **Question park / decline** (`test_question_park_{mock,live}.py`, `test_question_decline_{mock,live}.py`, journeys in `question_park_flow.py`): each module owns its server (`owned_agent_stack(..., auto_answer=False)` — the default auto-answer would answer the very question under test) with one agent slot. Mock markers: `[[MOCK_ASK_PARK]]` asks and waits with no deadline of its own, and reports the answer a resumed run was handed; `[[MOCK_ASK_ON_EXECUTE]]` asks only in an execute turn (put it in the schedule's description — the execute prompt is the description) and reports a decline. The live modules drive a real model against `fake_seller_shipping.py`, a local two-option shipping page whose access log is the ground truth. `tests/e2e/evidence.py` writes screenshots, task rows, transcripts, the SSE stream and the server log per test under `$E2E_EVIDENCE_DIR` (default `tests/e2e/artifacts/evidence`).
 
 ## Fixtures

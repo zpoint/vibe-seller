@@ -18,6 +18,7 @@ Cross-store scheduling. Three recurring task patterns:
   - `phase_mode='fanout'`: `_run_fanout_job` creates one per-store task fired in parallel, no prerequisite.
   - `phase_mode='single'` (the default when a client sends none): `_run_single_job` creates exactly one `store_id=None` task per tick. Intended for shared work (IMAP sweeps, account health checks, housekeeping) where per-store fanout is wasteful or semantically wrong.
   - `phase_mode='two_phase'` (system-only, currently only the catalog-sync schedule; never client-selectable): Phase 1 creates a single no-store prerequisite task (e.g. global L2 catalog) and awaits completion, then Phase 2 fans out one per-store task (e.g. L3 catalogs).
+  - `phase_mode='ads_plans'` (system-only, the ads workspace's `_ads_plans`): checks for approved changes waiting to be applied and starts a store task for each; a fire may start none (`app/ads_plan_tasks.py`).
 - **Finalize / parent-reduce step** (the *join*, mirror of two_phase's prerequisite): an all-stores fanout schedule may set `Schedule.finalize_description`. When set, `app/scheduler/finalize_reaper.py` (a periodic single-writer reaper, mirrors `plan_reaper`/`stall_reaper`) fires **one** no-store task (`Task.is_finalize=True`) after **every** per-store child of a batch is terminal — handing it a `batch_results.json` (per child: status, result, error, store_slug, task_dir). The framework decides nothing past fire-once-after-all-terminal; the prompt (`finalize_description`) drives retry/summarize/publish. It's agent-authored at plan time via the `vibe_seller_register_finalize` MCP tool and shown in the plan-review panel. `finalize_description` is only valid for all-stores fanout schedules (create/update + the MCP endpoint reject it otherwise). `is_finalize` (not "store_id IS NULL") disambiguates the finalize task from a two_phase L2 prereq task, which is also no-store.
 - **One store at a time** (`Schedule.fanout_serial`, opt-in, all-stores fanout only): a batch's per-store children run one after another, in creation (store) order, instead of all at once. A cron time cannot stagger a fanout, and every store shares one anti-detect client, so two stores driving the same portal in the same instant starve each other at the launch lock. `TaskQueueScheduler._serial_sibling_ahead` holds a child while **any** sibling is RUNNING/DESIGNING (or dispatched and not yet RUNNING) — earlier or later, so a child that comes back after a wake or a retry waits for the one running — or while an **earlier** sibling is still PENDING/QUEUED/PLANNED. FAILED and WAITING release the line (a child asking the user a question may wait a month and holds no agent). The gate is derived from the batch's rows on every tick, so a restart needs no recovery. Create/update reject it with 400 on store-bound and single-phase schedules, where it would silently do nothing; the create and edit modals offer it ("Run in order", under Advanced) only once "One task for each store" is ticked.
 - **Mode resolution on create**: store-bound → forced `single`; else client-supplied value (rejects `two_phase`); else `single`. The create form sends `single` unless "One task for each store" is ticked under Advanced. `phase_mode` and `store_id` are immutable after creation — `ScheduleUpdate` uses `extra='forbid'` so mutation attempts return 422.
@@ -977,8 +978,9 @@ the service holds the Amazon authorization and does the calls.
 - **Write-back**: an authorized store's marketplaces are added to its
   `platforms` / `countries` / `platform_countries` — Amazon's word beats a
   guessed list. Nothing is removed, on sync or on revoke.
-- **Key secrecy**: the agent's one tool, `vibe_seller_ads_call`, goes
-  through `POST /api/ads/call`, which adds the key server-side. The key
+- **Key secrecy**: the agent's ads tools go through this server
+  (`POST /api/ads/call`, `/workspace-call`, `/upload`), which adds the
+  key. The key
   never enters the agent's context, and paths that belong to a person
   (`/me`, `/auth-url`, `/assignments`, `/ads-binding`, `/installations`)
   are refused.
@@ -986,10 +988,11 @@ the service holds the Amazon authorization and does the calls.
   so a deployment needs no public address. `POST /api/ads/stores/sync`
   records which stores are authorized: `Store.ads_store_keys`
   (`{marketplace: store_key}`) and `Store.ads_authorized`.
-- **store_key resolution**: the agent never supplies a store key. The call
-  names a marketplace; `resolve_store_key()` maps it to the key, and
-  refuses rather than guesses when a store has several marketplaces and
-  none was named. A task bound to a store reaches only that store.
+- **Which store a call is for**: the agent never supplies a store key.
+  The server names the task's store on the call (`X-Acting-Store`). For a
+  service that does not take that header, `resolve_store_key()` maps the
+  named marketplace to the key, and refuses rather than guesses when a
+  store has several marketplaces and none was named. A task bound to a store reaches only that store.
 - **File answers**: the service answers a large list as CSV; it is saved
   to `tasks/<id>/ads-data/` and the agent gets the path and row count.
 - **Skill routing**: an authorized store's task sees `amazon-ads-api`
