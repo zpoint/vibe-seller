@@ -244,7 +244,7 @@ reconnect) see the truth.
 
 | Tool | What it is for |
 | --- | --- |
-| `get_started` | The first call: this install's live state (stores, integrations, schedules, AI profile) and, per common intent, whether it is ready and the next step when it is not. |
+| `get_started` | The first call: this install's live state (stores, integrations, schedules, AI profile), your user's role and default task mode (`user.plan_mode_default`), and, per common intent, whether it is ready and the next step when it is not. |
 | `guide` | The playbook for a job — the whole flow as tool calls, when to ask the user, how to get the outcome. No topic lists the topics. |
 | `list_stores` | The stores the token can act on (you need the id before creating a task). |
 | `list_tasks` | What is already running, and what has been done. Filters: store, status, limit. |
@@ -291,10 +291,18 @@ it *right now*. Schedule results carry `plan_status`,
 
 `create_task` takes a `plan_mode` flag. In plan mode the task stops after
 writing a plan and waits for `review_plan` before it touches anything; in
-auto mode it starts working immediately. Omit the flag and the owner's
-default applies — for a task with a store and for one without alike
-(the web UI's「执行模式」default); the resolved value is echoed in the
-result.
+auto mode it starts working immediately.
+
+The agent picks the mode by the work: `true` for work that changes a
+store (ads, prices, listings, money), `false` for read-only work. If it
+omits the flag, the owner's default applies (the web UI's「执行模式」
+default): one fixed setting whatever the work is, for a task with a store
+and for one without alike. `get_started` reports it as
+`user.plan_mode_default`, and the task's result echoes the resolved value.
+
+A user can approve a plan in advance by saying not to ask. Asking for the
+work is not that: the plan is where they first see what it will change
+and spend.
 
 ### Schedules
 
