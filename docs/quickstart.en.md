@@ -39,7 +39,7 @@ Everything else fills itself in. Your key is stored only on your own computer.
 
 ![Add an AI model](images/setup_profile_en.png)
 
-??? note "Already using Claude Code? (click to expand)"
+??? note "Already using Claude Code?"
     If Claude Code is already signed in on this computer, you don't need a key: the built-in **Claude** entry in the **AI Models** list uses it, so you can go straight to creating a task.
 
     Using cc-switch or a similar Claude account switcher?
