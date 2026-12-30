@@ -120,7 +120,7 @@ Uninstalling keeps your data. Stores, screenshots and history live in the `.vibe
 
 ## Install failed?
 
-Paste the repo URL <https://github.com/zpoint/vibe-seller> into whatever coding agent you have at hand and say “read the README and install this.” It will work through the docs and the commands and help you troubleshoot. You can also ask in the [community](community.en.md).
+Paste the repo URL <https://github.com/zpoint/vibe-seller> into whatever AI agent you have at hand and say “read the README and install this.” It will work through the docs and the commands and help you troubleshoot. You can also ask in the [community](community.en.md).
 
 ## Advanced
 

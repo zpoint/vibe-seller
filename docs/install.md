@@ -120,7 +120,7 @@ macOS / Linux 每次都是普通更新。
 
 ## 安装失败了？
 
-把仓库链接 <https://github.com/zpoint/vibe-seller> 交给你手边任意一个编程助手，说一句“读一下 README 帮我安装”。它会自己查阅文档、执行命令、帮你排查。也可以到 [社区](community.md) 提问。
+把仓库链接 <https://github.com/zpoint/vibe-seller> 交给你手边任意一个 AI Agent，说一句“读一下 README 帮我安装”。它会自己查阅文档、执行命令、帮你排查。也可以到 [社区](community.md) 提问。
 
 ## 进阶
 
