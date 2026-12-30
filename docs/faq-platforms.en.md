@@ -79,8 +79,8 @@ To choose one, see [Which browser backend?](browsers.md#which-browser-backend).
 
 Match the way you normally open the store's seller center:
 
-- **You use Ziniao or another anti-detect browser**: choose the same browser when you
-  create the store and bind the store's existing profile. The proxy stays as set in the
+- **You use Ziniao or another fingerprint (anti-detect) browser**: choose the same browser
+  when you create the store and bind the store's existing profile. The proxy stays as set in the
   browser software; there is nothing to fill in here.
 - **You use the ordinary browser on your computer, with no proxy set up for it**: choose
   Chrome and leave **Use proxy** unticked.
@@ -130,7 +130,7 @@ more steps; what works is written into the store's knowledge for next time.
 </details>
 
 <details markdown="1" id="repeated-verification">
-<summary><b>The browser keeps asking for verification when it opens the seller center. What now?</b></summary>
+<summary><b>The browser keeps asking for verification (slider, captcha) when it opens the seller center. What now?</b></summary>
 
 Being asked to sign in or verify the first time is normal: Vibe Seller's Chrome does not
 carry over the sign-in from your everyday browser. Complete it once by hand in the window

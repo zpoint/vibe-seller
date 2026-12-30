@@ -1,5 +1,5 @@
 ---
-description: Proxy and network — whether you need a proxy or VPN, what to do when a task says the proxy refuses connections, whether Zhanfu and other browsers need a proxy, and whether to set environment variables.
+description: Proxy and network — whether you need a proxy or VPN, what the proxy address is and where to find it, what to do when a task says the proxy refuses connections, whether Zhanfu and other browsers need a proxy, and whether to set environment variables.
 ---
 
 # Proxy & Network
@@ -34,6 +34,28 @@ The address a store platform sees is a separate matter: a Chrome store without i
 own proxy follows this computer's system proxy, so switching a VPN on or off can
 change where the platform sees you signing in from. Keep the network stable while
 store tasks run.
+
+</details>
+
+<details markdown="1" id="proxy-address">
+<summary><b>What is the proxy address, and where do I find it?</b></summary>
+
+Most of the time you do not need one, so there is nothing to look for. Go by how you
+normally open the store's seller center, in this order:
+
+1. **In Ziniao or another fingerprint (anti-detect) browser**: choose that browser when you
+   create the store. It uses the proxy already set up there; there is nothing to fill in here.
+2. **In the ordinary browser on your computer, with no proxy set up for it**: choose Chrome
+   and leave the proxy empty. The same goes if you bought a VPN: a Chrome store follows this
+   computer's network.
+3. **In an ordinary browser with a proxy set up for this store**: choose Chrome and enter the
+   proxy address you normally use:
+    - **From a proxy provider**: in the provider's console or your purchase details; it has a
+      host and port, sometimes a username and password too;
+    - **From proxy software on this computer** (Clash, for example): the address is
+      `http://127.0.0.1:port`, with the port shown in the software's settings.
+
+The store's platform does not provide a proxy address.
 
 </details>
 

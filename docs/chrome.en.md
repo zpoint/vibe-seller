@@ -25,6 +25,8 @@ Not using a Chrome store? Skip this page; Vibe Seller supports other browsers to
 3. To route the store through a proxy, tick "**Use proxy**" and fill "**Proxy Server**" and "**Proxy Bypass**"; skip this and the browser follows this computer's system proxy;
 4. Click "**Create**".
 
+If you normally open the store in a fingerprint (anti-detect) browser, choose that browser when you create the store instead of filling in a proxy here; if you use an ordinary browser and never set up a proxy for it, skip this step too.
+
 How to fill in the proxy:
 
 - **Proxy Server**: written like `http://127.0.0.1:7890`; `socks5://host:port` works too, and one that needs a login is written `http://user:password@host:port`;
