@@ -175,6 +175,7 @@ class TestGetStarted:
         its gap and the offer to close it."""
         result, _ = await call_tool(admin_client, 'get_started', {})
         assert result['user']['role'] == 'admin'
+        assert result['user']['plan_mode_default'] is False
         assert result['stores'] == []
         assert result['email']['accounts'] == []
         assert {c['key'] for c in result['workplace_clis']} == {

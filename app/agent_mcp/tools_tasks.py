@@ -570,7 +570,9 @@ async def answer_question(ctx: McpContext, args: dict) -> dict:
     'your own user and approve it only with their go-ahead — unless '
     'they already told you to proceed without asking. That advance '
     'go-ahead approves the plan once it is here; it is never a reason '
-    'to create a store-changing task without plan mode.',
+    'to create a store-changing task without plan mode. Asking for the '
+    'work is not that go-ahead: the plan is where the user first sees '
+    'what it will change and spend.',
     schema(
         {
             'task_id': {'type': 'string', 'description': 'The task id.'},

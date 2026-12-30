@@ -150,16 +150,19 @@ _TASKS_TOGETHER = (
 )
 
 _CREATE_TASK_PLAN = (
-    "TO PLAN OR NOT: omit plan_mode to use the owner's default "
-    '(as the web UI does) — pass plan_mode: false to run straight '
-    'through (pending → running → completed, stopping only if the '
-    'agent asks a question), and plan_mode: true to plan first and '
-    'wait for review_plan. '
-    'Plan first for anything that changes a store (ads, prices, '
-    'listings, money); run directly for read-only or reporting work. '
+    'TO PLAN OR NOT: the work decides. Work that changes a store '
+    '(ads, prices, listings, money): plan_mode: true — it plans first '
+    'and waits for review_plan. Read-only or reporting work: '
+    'plan_mode: false — it runs straight through (pending → running → '
+    'completed, stopping only if the agent asks a question). Omitted, '
+    "the task gets the owner's default: one fixed setting, the same "
+    'whatever the work is (get_started shows it as '
+    'user.plan_mode_default). '
     'A go-ahead the user gives before the plan exists (e.g. "the '
     'plan is fine, go ahead") approves that plan when it arrives — '
-    'it never turns planning off.'
+    'it never turns planning off. Asking for the work is not that '
+    'go-ahead: the plan is where the user first sees what it will '
+    'change and spend.'
 )
 
 _DESCRIPTION_ARG = (
@@ -249,10 +252,11 @@ def _create_task_schema(caps: Capabilities) -> dict:
                 'type': ['boolean', 'null'],
                 'description': (
                     'true to plan first and wait for review_plan; false '
-                    "to run straight through. Omit to use the owner's "
-                    'default, as the web UI does. Work that changes a '
+                    'to run straight through. Work that changes a '
                     'store is true even when the user already said '
-                    'go ahead — their go-ahead approves the plan.'
+                    'go ahead — their go-ahead approves the plan. '
+                    "Omitted: the owner's default (get_started: "
+                    'user.plan_mode_default), whatever the work is.'
                 ),
             },
             'profile_id': {

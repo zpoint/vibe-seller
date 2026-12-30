@@ -292,7 +292,11 @@ async def get_started(ctx: McpContext, args: dict) -> dict:
     chat_channels = bool(bots) or any(w['enabled'] for w in workplace)
 
     return {
-        'user': {'role': ctx.user.role},
+        'user': {
+            'role': ctx.user.role,
+            # What create_task uses when plan_mode is omitted.
+            'plan_mode_default': ctx.user.plan_mode_default,
+        },
         'stores': store_blocks
         if current_capabilities().self_directed
         else [
