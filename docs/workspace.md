@@ -465,7 +465,7 @@ Each task runs in an isolated working directory at `~/.vibe-seller/tasks/{task_i
 
 1. Creates `~/.vibe-seller/tasks/{task_id}/`
 2. Symlinks shared resources into the task directory:
-   - `.claude` — copied from `~/.vibe-seller/.claude` (skills, settings; excludes `.venv`, `__pycache__`). The `browser-use` skill is copied for **every** task, including no-store (orchestrator) tasks — they now have the store-less `web` browser (see [docs/browser.md](browser.md)) and need the skill's CLI reference.
+   - `.claude` — copied from `~/.vibe-seller/.claude` (skills, settings; excludes `.venv`, `__pycache__`). The `browser-harness` skill is copied for **every** task, including no-store (orchestrator) tasks — they now have the store-less `web` browser (see [docs/browser.md](browser.md)) and need the skill's CLI reference.
    - `knowledge` → `~/.vibe-seller/knowledge`
    - `stores` → `~/.vibe-seller/stores`
    - `store-data` → `~/.vibe-seller/store-data`

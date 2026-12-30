@@ -122,23 +122,22 @@ BROWSER_USE_BIN_DIR.mkdir(parents=True, exist_ok=True)
 # wrapper/profile/downloads dir name.
 WEB_BROWSER_SLUG = '_web'
 
-# Per-store download directory (used by CDP proxy to override
-# browser-use's random /tmp dirs with a stable path).
+# Per-store download directory (used by the CDP proxy to pin every
+# download to a stable path).
 DOWNLOADS_DIR = VIBE_SELLER_DIR / 'downloads'
 DOWNLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
-# browser-harness (browser-use 0.13) daemon runtime + tmp dirs.
+# browser-harness daemon runtime + tmp dirs.
 #
-# The 0.13 CLI backs onto the ``browser_harness`` package, which spawns a
+# The ``browser_harness`` package spawns a
 # per-``BU_NAME`` daemon and records it as ``bu-<BU_NAME>.pid`` +
 # ``bu-<BU_NAME>.sock`` under its runtime dir. The wrapper points that dir
-# here (with ``BH_RUNTIME_DIR_SHARED=1``) so every daemon file carries its
-# ``BU_NAME`` — the reaper enumerates them to map daemons back to tasks
+# here, and the reaper enumerates those files to map daemons back to tasks
 # without any cmdline/env scraping (portable; avoids macOS's
 # ``psutil.environ()`` AccessDenied).
 #
 # Bounded for macOS's 104-byte AF_UNIX ``sun_path`` (including its NUL),
-# even with browser-use's maximum 64-character BU_NAME. Existing installs
+# even with the maximum 64-character BU_NAME. Existing installs
 # keep $VIBE_HOME/r when that fits. A longer home falls back to a private,
 # deterministic short path; the reaper also scans the old directory so an
 # upgrade cannot orphan daemons created by the previous release.
@@ -176,7 +175,7 @@ KNOWLEDGE_REPO_URL = (
 # tree — every client released up to v0.0.7 hardcodes it and keeps pulling
 # it, so its content must never assume a newer runtime (pre-v0.0.3 clients
 # lack the local-precedence guard in skills_sync and would pull anything
-# added there). This line ships the browser-use 0.13 (heredoc/env-var)
+# added there). This line ships the heredoc/env-var
 # tree at ``app/skills_v2``. For any future breaking runtime change, freeze
 # the current tree and add ``app/skills_vN+1`` rather than editing in place.
 # See docs/browser-use-0.13-migration.md.

@@ -382,7 +382,7 @@ class ZiniaoBackend(BrowserBackend):
 
         # Start multi-client CDP proxy: listens on 127.0.0.1:proxy_port,
         # connects upstream (WebSocket) to target_host:cdp_port.
-        # Multiple browser-use CLI processes connect via
+        # Multiple browser-harness daemons connect via
         # ws://127.0.0.1:{proxy_port}/client-{task_id}.
         # keep_last_page=True: Ziniao opens each env on a single
         # launcher/seller-central page that IS the environment's window.

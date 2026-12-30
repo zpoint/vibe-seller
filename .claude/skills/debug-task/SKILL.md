@@ -214,7 +214,7 @@ If not, classify the failure:
 | Tool output not usable → workaround | Screenshot returns bytes, agent searches for .png | **Tool integration gap** |
 | File doesn't exist but agent expected it | `Read` error "File does not exist" | **Catalog lists nonexistent file, or agent guessed** |
 | Duplicate table headers in catalog | Agent reads garbled catalog | **Catalog generation bug** |
-| Browser open retried (even once) | >1 `browser-use open` to same URL | **CDP proxy / Ziniao / wrapper script bug** |
+| Browser open retried (even once) | the same URL opened with `new_tab()` more than once | **CDP proxy / Ziniao / wrapper script bug** |
 | Agent says "no failures" in reflection | Contradicts actual log | **Reflection prompt doesn't force log review** |
 
 ### Step 3: For each detour, trace to root cause
@@ -260,9 +260,12 @@ twice, the catalog gets a duplicate header row.
 
 ### Agent hallucinates CLI commands (browser-use and others)
 Agent invents CLI syntax that doesn't exist instead of using the commands
-documented in the loaded skill. Examples seen in the wild:
-- `browser-use scroll 10` (correct: `browser-use scroll down --amount 500`)
-- `browser-use get text` without index (correct: `browser-use get text <index>`)
+documented in the loaded skill. For the browser the engine has no
+subcommands, so these are the usual ones:
+- `browser-use open <url>`, `browser-use click 3`, `browser-use -c '...'`:
+  the wrapper refuses them (exit 1) and points at the heredoc form and the
+  skill's "Forms from older versions" table
+- `upload_file(selector=...)` by keyword (pass both arguments by position)
 - `browser-use screenshot` without path then searching for .png files
 
 **How skill loading works** (important for diagnosis):
@@ -282,8 +285,10 @@ NOT prove its content is in the LLM's context window. Claude Code may
 defer loading skill content until the skill is invoked or until a matching
 `allowed-tools` pattern fires.
 
-**IMPORTANT**: browser-use SKILL.md is an **upstream/official** doc from the
-browser-use project. Do NOT modify it to fix agent behavior issues.
+**IMPORTANT**: `app/skills_v2/browser-harness/SKILL.md` is adapted from the
+upstream browser-harness skill and carries our wrapper contract. Change it
+deliberately: it syncs to every client on every runtime, so each form it
+teaches must work on all of them.
 
 **Diagnosis steps** (in order of evidence strength):
 
@@ -309,10 +314,10 @@ browser-use project. Do NOT modify it to fix agent behavior issues.
    ls ~/.claude/projects/*{task_id}*/*.jsonl
 
    # Search for SKILL.md body content (use strings unique to the skill)
-   # For browser-use: "browser-use doctor", "browser-use tunnel",
-   # "Browser Automation with browser-use CLI"
-   grep -c "browser-use doctor" <transcript.jsonl>
-   grep -c "Browser Automation with browser-use CLI" <transcript.jsonl>
+   # For the browser skill: "Forms from older versions",
+   # "Browser automation with browser-use (heredoc interface)"
+   grep -c "Forms from older versions" <transcript.jsonl>
+   grep -c "Browser automation with browser-use (heredoc interface)" <transcript.jsonl>
    ```
    If count is 0 → **skill body was NEVER loaded into context**.
    If count > 0 → skill body was loaded.
@@ -321,7 +326,7 @@ browser-use project. Do NOT modify it to fix agent behavior issues.
    ```bash
    sqlite3 ~/.vibe-seller/data/vibe_seller.db \
      "SELECT content FROM task_messages \
-      WHERE task_id='{task_id}' AND content LIKE '%browser-use/SKILL.md%';"
+      WHERE task_id='{task_id}' AND content LIKE '%browser-harness/SKILL.md%';"
    ```
 
 Per ctx7 docs, Claude Code skill loading is 3-stage:
@@ -346,21 +351,21 @@ mechanism failed. Known causes:
   mechanism, possibly model-specific or language-specific)
 - Skill body confirmed in context but agent ignored → **LLM behavior**
 
-### Ziniao/browser-use open must succeed on first call
+### The browser must be ready on the agent's first wrapper call
 The infra handles all browser lifecycle: CDP mux proxy, wrapper scripts,
 session management, auto-retry at the infra level. From the agent's
-perspective, `browser-use open <url>` is a **one-shot operation** that
-must always succeed on the first call.
+perspective, opening a page (`new_tab(url)` in the heredoc) is a
+**one-shot operation** that must always succeed on the first call.
 
 **Any retry by the agent = infra bug.** This includes:
-- Agent calls `browser-use open` more than once for the same URL
-- Agent calls `browser-use state` and gets empty/error, then re-opens
-- Agent sleeps and retries after open "just in case"
+- Agent opens the same URL with `new_tab()` more than once
+- Agent calls `page_info()` and gets empty/error, then re-opens
+- Agent sleeps and retries after the open "just in case"
 
 **Root causes** (all in infra, not agent):
 - CDP mux proxy not routing correctly → `cdp_mux_proxy.py`
 - Ziniao process not started before agent launch → `browser/manager.py`
-- Wrapper script not injecting correct `--session`/`--cdp-url` → `~/.vibe-seller/bin/{store}/browser-use`
+- Wrapper script not injecting the correct `BU_NAME`/`BU_CDP_WS` → `~/.vibe-seller/bin/{store}/browser-use`
 - Port conflict between concurrent tasks → CDP proxy isolation bug
 - Stale browser profile → wrapper script or profile management
 

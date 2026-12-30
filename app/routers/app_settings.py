@@ -1,5 +1,4 @@
 import logging
-import os
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -9,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import telemetry
 from app.ai.claude_backend_manager import agent_manager
 from app.auth import get_current_user, is_auth_required
+from app.browser import aux_browser
 from app.browser.manager import kill_aux_daemons
 from app.database import get_db
 from app.env_options import Options
@@ -216,22 +216,16 @@ async def update_settings(
             },
         )
 
-    # Project browser_headless onto BROWSER_USE_HEADLESS env so the
-    # next agent / browser-use subprocess inherits the new value
-    # without requiring a server restart. See main.py
-    # `_apply_persisted_browser_headless` for the full story.
+    # A store's aux browser stays open between calls: close it, and the
+    # sessions attached to it, so the next call opens one in the new
+    # mode. The UI warns the user before this fires. A store browser
+    # reads the setting at its own next start.
     if 'browser_headless' in body:
-        row = await db.get(AppSettings, 'browser_headless')
-        os.environ['BROWSER_USE_HEADLESS'] = (
-            'true' if row and row.value == 'true' else 'false'
-        )
-        # Kill aux daemons so the next agent call respawns one with
-        # the new wrapper flags (--headed). The UI warns the user
-        # before this fires.
         try:
+            await aux_browser.stop_all_aux()
             await kill_aux_daemons()
         except Exception:
-            logger.exception('kill_aux_daemons failed')
+            logger.exception('restarting aux browsers failed')
 
     # Telemetry — one event per accepted setting, with bucketed value.
     for key, value in accepted_settings.items():

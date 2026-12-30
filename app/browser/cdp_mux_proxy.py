@@ -1,7 +1,7 @@
 """
 Multi-client CDP WebSocket multiplexing proxy.
 
-Allows multiple browser-use CLI processes to share a single browser
+Allows multiple browser-harness daemons to share a single browser
 by routing CDP messages based on request IDs and session ownership.
 
 Architecture:
@@ -22,7 +22,7 @@ incognito-like contexts with a fresh cookie jar (verified by test), so
 tasks share the default profile context to inherit pre-logged-in sessions.
 
 Download path override (``download_dir``):
-  macOS sends SIGTERM to the browser-use daemon process after 3-5 min
+  macOS sends SIGTERM to the browser-harness daemon process after 3-5 min
   of background execution (PPID=1, stdout/stderr=/dev/null, no
   terminal).  This is standard macOS behavior for idle background
   processes with no UI — we cannot prevent it.  Each daemon restart
@@ -92,7 +92,7 @@ PENDING_CACHE_TTL = 30.0  # seconds before pending events are discarded
 # Grace period before closing a disconnected client's tabs.
 # If the same client_id reconnects within this window, it
 # recovers its tabs instead of starting from about:blank.
-# The browser-use daemon disconnects after ~4 min idle;
+# The browser-harness daemon disconnects after ~4 min idle;
 # 480s (8 min) gives enough headroom for reconnection.
 DEFAULT_CLEANUP_GRACE = 480.0  # seconds
 
@@ -301,7 +301,7 @@ class CDPMuxProxy(_UpstreamMixin, _RoutingMixin):
     async def _defer_cleanup(self, client_id: str, client: ClientState) -> None:
         """Schedule deferred tab cleanup after grace period.
 
-        The browser-use daemon may disconnect briefly (idle timeout,
+        The browser-harness daemon may disconnect briefly (idle timeout,
         reconnect) and come back with the same client_id. Immediate
         cleanup would destroy tabs the daemon still expects to own.
 

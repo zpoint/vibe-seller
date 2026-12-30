@@ -273,7 +273,7 @@ def venv_processes(app_dir: str) -> list[int]:
 
     PowerShell + CIM because the standard library has no process list
     on Windows, and this has to see the tray (pythonw), the server and
-    any browser-use daemon still holding a ``.pyd`` — none of which is a
+    any browser-harness daemon still holding a ``.pyd`` — none of which is a
     child of this helper.
     """
     root = str(Path(app_dir) / '.venv').replace("'", "''")

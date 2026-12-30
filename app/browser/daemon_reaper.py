@@ -1,11 +1,11 @@
-"""Periodic reaper for orphaned browser-use daemon processes.
+"""Periodic reaper for orphaned browser-harness daemon processes.
 
 Runs on the central sync scheduler's ``daemon_reaper`` job (every 5
 minutes, and once at boot), comparing running daemons against active
 tasks in the DB. Any daemon whose task ID is not in the
-active set is killed.
+active set is killed, and that task's session files are removed.
 
-browser-use 0.13 (browser_harness) spawns each daemon as
+browser-harness spawns each daemon as
 ``python -m browser_harness.daemon`` with the session name in the
 ``BU_NAME`` *env var* (not argv) and records it as
 ``<BH_RUNTIME_DIR>/bu-<BU_NAME>.pid`` (+ ``.sock``). So identity comes
@@ -35,6 +35,7 @@ from app.browser.bh_daemons import (
     LEGACY_DAEMON_PATTERN,
     NEW_DAEMON_PATTERN,
     iter_pidfiles,
+    list_session_files,
     unlink_quiet,
 )
 from app.browser.process_utils import kill_with_escalation
@@ -96,7 +97,7 @@ _ACTIVE_STATUSES = {
 
 @dataclass
 class DaemonInfo:
-    """Identification info for a browser-use daemon process."""
+    """Identification info for a browser-harness daemon process."""
 
     # Full UUID from a legacy --cdp-url (0.12), or None
     full_task_id: str | None = None
@@ -157,17 +158,22 @@ async def _get_active_task_ids() -> set[str]:
 
 
 async def reap_orphaned_daemons() -> int:
-    """Kill daemons whose task ID is not in active tasks.
+    """End every browser session whose task is not active.
 
-    Reaps both 0.13 (pid-file) and legacy 0.12 (argv) daemons. Returns
-    the number of daemons killed.
+    Kills its daemon, both 0.13 (pid-file) and legacy 0.12 (argv), and
+    removes every file the session kept. Returns the number of daemons
+    killed.
     """
+    # Listed BEFORE the active tasks are read: a session that starts in
+    # between is not in the list, so its files cannot be mistaken for a
+    # finished task's.
+    session_files = await asyncio.to_thread(list_session_files)
     new_daemons = await _get_new_daemon_pids()
     legacy_daemons = await _get_legacy_daemon_pids()
     # New wins on a PID collision (a live browser_harness.daemon can't
     # also be a skill_cli.daemon, but merge defensively).
     daemons = {**legacy_daemons, **new_daemons}
-    if not daemons:
+    if not daemons and not session_files:
         return 0
 
     active_ids = await _get_active_task_ids()
@@ -194,6 +200,14 @@ async def reap_orphaned_daemons() -> int:
     for _pid, _tid, cleanup in orphans:
         if cleanup:
             unlink_quiet(*cleanup)
+
+    ended = [
+        path
+        for name, path in session_files
+        if (prefix := task_prefix_for_bu_name(name))
+        and prefix not in active_prefixes
+    ]
+    await asyncio.to_thread(unlink_quiet, *ended)
 
     if orphans:
         logger.info(

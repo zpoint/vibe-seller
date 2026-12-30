@@ -16,7 +16,7 @@ generations, and the fake ``ue_mid`` changes only when a confirm
 arrives AFTER a row was ticked -- so a helper that clicks blind and
 claims success fails here, honestly.
 
-The REAL helper is piped to the REAL browser-use CLI (browser_harness)
+The REAL helper is piped to the REAL browser-harness CLI
 attached to a headless Chromium, with ``SC_HOST=http://127.0.0.1:PORT``
 (the origin form the helper documents for exactly this).
 
@@ -204,13 +204,13 @@ def _browser_ws_url(port: int) -> str:
 
 
 def _run_helper(browser_port: int, srv_port: int, cc: str, run_id: str) -> dict:
-    """Pipe the real helper to the real browser-use CLI; return RESULT.
+    """Pipe the real helper to the real browser-harness CLI; return RESULT.
 
     The daemon runtime dir is a SHORT path (/tmp/...): macOS AF_UNIX
     sun_path caps at 104 bytes and pytest's tmp_path blows past it.
     """
-    bu = Path(sys.executable).parent / 'browser-use'
-    assert bu.exists(), f'browser-use CLI missing at {bu}'
+    bu = Path(sys.executable).parent / 'browser-harness'
+    assert bu.exists(), f'browser-harness CLI missing at {bu}'
     runtime = Path('/tmp') / f'vsw-{run_id}'
     shutil.rmtree(runtime, ignore_errors=True)
     (runtime / 'bh').mkdir(parents=True)

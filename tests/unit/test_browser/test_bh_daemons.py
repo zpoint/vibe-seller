@@ -15,7 +15,12 @@ import json
 
 import pytest
 
-from app.browser.bh_daemons import iter_pidfiles, parse_pid_record
+from app.ai.claude_backend import AgentSession
+from app.browser.bh_daemons import (
+    iter_pidfiles,
+    kill_bh_daemons,
+    parse_pid_record,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -88,3 +93,33 @@ class TestIterPidfiles:
         )
         got = {name: pid for name, pid, _pf, _sock in iter_pidfiles()}
         assert got == {'store-a1b2c3d4': 111, 'old-b2c3d4e5': 222}
+
+
+async def test_stopping_a_daemon_keeps_the_sessions_tab_ownership(
+    tmp_path, monkeypatch
+):
+    """An agent can stop while its task goes on (a wait, a restart): the
+    next daemon of the session reads its tabs from ``.owners.json``."""
+    monkeypatch.setattr('app.browser.bh_daemons.BH_RUNTIME_DIR', tmp_path)
+    monkeypatch.setattr('app.browser.bh_daemons.BH_LEGACY_RUNTIME_DIR', None)
+    owners = tmp_path / 'bu-store-a1b2c3d4.owners.json'
+    owners.write_text('{}', encoding='utf-8')
+    pid = tmp_path / 'bu-store-a1b2c3d4.pid'
+    pid.write_text('999999', encoding='utf-8')
+    await kill_bh_daemons(lambda name: name.endswith('-a1b2c3d4'))
+    assert not pid.exists()
+    assert owners.exists()
+
+
+async def test_stopping_an_agent_stops_its_worker_daemons_too(monkeypatch):
+    names = ['acme-a1b2c3d4', 'acme-a1b2c3d4-w2', 'acme-ffffffff', 'acme-aux']
+    stopped = []
+
+    async def _kill(name_matches):
+        stopped.extend(n for n in names if name_matches(n))
+
+    monkeypatch.setattr('app.ai.claude_backend.kill_bh_daemons', _kill)
+    session = AgentSession.__new__(AgentSession)
+    session.task_id = 'a1b2c3d4-0000-4000-8000-000000000000'
+    await session._cleanup_browser_daemons()
+    assert stopped == ['acme-a1b2c3d4', 'acme-a1b2c3d4-w2']

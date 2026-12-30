@@ -31,7 +31,7 @@ The user runs multiple e-commerce stores (Amazon, Noon, etc.) and currently uses
           ┌──────────────┼──────────────┐
           │              │              │
     ┌─────┴─────┐  ┌────┴────┐  ┌─────┴─────┐
-    │  SQLite   │  │ Browser │  │browser-use│
+    │  SQLite   │  │ Browser │  │ harness   │
     │(SQLAlchemy│  │ Backend │  │   CLI +   │
     │  + alembic│  │(pluggable│ │  Chromium │
     │          )│  │ ziniao/ │  │           │
@@ -138,7 +138,7 @@ PACKAGE (app/skills_v2/)                 LOCAL (~/.vibe-seller/)
                                              my-custom-skill/  ← user-created, never synced
 ```
 
-Skills are reusable procedures that agents load automatically. Skills now ship from **`app/skills_v2/`** (pinned by `SKILLS_SUBDIR` in `app/config.py`); the flagship skill is `browser-harness`, which documents the browser-use 0.13 heredoc/env-var interface. The old `app/skills/` tree is **frozen legacy** — kept only for clients still on browser-use 0.12.x (the subcommand CLI), never edited for the new runtime; future breaking runtime changes freeze the current tree and add `app/skills_vN+1` rather than editing in place. `app/knowledge/` is version-neutral (shared across runtimes). Three-tier sync mirrors the knowledge system: local package sync via `importlib.resources`, remote GitHub sync via `MANIFEST.txt` with 24h cooldown, and on-demand sync before tasks.
+Skills are reusable procedures that agents load automatically. Skills now ship from **`app/skills_v2/`** (pinned by `SKILLS_SUBDIR` in `app/config.py`); the flagship skill is `browser-harness`, which documents the heredoc/env-var interface of the `browser-use` wrapper (over the browser-harness engine). The old `app/skills/` tree is **frozen legacy** — kept only for clients still on browser-use 0.12.x (the subcommand CLI), never edited for the new runtime; future breaking runtime changes freeze the current tree and add `app/skills_vN+1` rather than editing in place. `app/knowledge/` is version-neutral (shared across runtimes). Three-tier sync mirrors the knowledge system: local package sync via `importlib.resources`, remote GitHub sync via `MANIFEST.txt` with 24h cooldown, and on-demand sync before tasks.
 
 **Optional integration bundles** skip this sync pipeline entirely. The Google Workspace bundle is installed out-of-band at runtime:
 
@@ -418,11 +418,11 @@ class ZiniaoBackend(BrowserBackend):
 
 # app/browser/chrome.py
 class ChromeBackend(BrowserBackend):
-    """Standard Chrome via browser-use CLI."""
+    """Standard Chrome via the browser-harness daemon."""
 
-    # No dedicated backend — Chrome stores use browser-use CLI directly
+    # No dedicated backend — Chrome stores use the browser-harness daemon directly
     # with the BU_NAME env var (0.13; was --session) for profile isolation
-    # Persistent profiles: managed by browser-use (browser_harness) daemon
+    # Persistent profiles: managed by the browser-harness daemon
     #   per session
     #   - Cookies, localStorage, login sessions survive restarts
     # Bookmarks: read_bookmarks(slug) parses Chrome Bookmarks JSON
@@ -461,7 +461,7 @@ class CredentialVault:
    - Queries credentials for that store + platform + country
    - Decrypts in memory
    - For **ziniao**: ziniao has its own auto-fill (credentials stored in ziniao profile), so these are backup/fallback
-   - For **chrome**: agent types username/password via browser-use CLI
+   - For **chrome**: agent types username/password via the `browser-use` wrapper
    - For **2FA/OTP**: if `otp_secret` is set, generates TOTP code and fills it
 
 **Encryption key management**:
@@ -480,7 +480,7 @@ Each store = separate browser instance with its own CDP port and proxy. We run *
 ```
 Store1 (ziniao, profile A) ──→ ziniao :debugPort1 ──→ CDPProxy :9222
 Store2 (ziniao, profile B) ──→ ziniao :debugPort2 ──→ CDPProxy :9223
-Store3 (chrome)            ──→ browser-use CLI (BU_NAME env var, no proxy needed)
+Store3 (chrome)            ──→ browser-harness (BU_NAME env var, no proxy needed)
 ```
 
 ### Per-Store Task Queuing
@@ -493,10 +493,10 @@ Only one Ziniao account can be active per machine (one Ziniao process). The `Bro
 
 ### Per-Store Browser-Use Wrapper Isolation
 
-Each store gets a dedicated wrapper script at `~/.vibe-seller/bin/{slug}/browser-use` that enforces session isolation. browser-use 0.13 removed the subcommand CLI (`open`/`state`/`click`) — the agent drives the browser by piping Python helpers via a heredoc, and connection identity moved from flags to **env vars**. The wrapper:
+Each store gets a dedicated wrapper script at `~/.vibe-seller/bin/{slug}/browser-use` that enforces session isolation — the agent's only entry to the browser-harness engine, which has no subcommands: the agent drives the browser by piping Python helpers via a heredoc, and connection identity is carried by **env vars**. The wrapper:
 - Auto-assigns the per-task session and validates the session name against the store's allowed set; only `--session {slug}-aux` may override (mapped to `BU_NAME`)
-- Blocks `--cdp-url`/`--mcp`/`--connect`/`--profile` flags and agent-supplied `BU_*` env vars (prevents escaping isolation)
-- Injects the session name as `BU_NAME` (was `--session`) and, for proxy sessions, the CDP endpoint as `BU_CDP_WS` (was `--cdp-url`), plus `BH_RUNTIME_DIR`/`BH_RUNTIME_DIR_SHARED` for daemon state
+- Accepts Python on stdin and a short list of diagnostics (`app/browser/wrapper_args.py`); refuses every other command line and agent-supplied `BU_*` env vars (prevents escaping isolation)
+- Injects the session name as `BU_NAME` (was `--session`) and, for proxy sessions, the CDP endpoint as `BU_CDP_WS` (was `--cdp-url`), plus `BH_RUNTIME_DIR` for daemon state
 - Auto-starts the CDP proxy if needed
 
 Ziniao stores get **dual-session** support — a main session (`{slug}`) for seller center and an auxiliary session (`{slug}-aux`) for non-seller-center URLs:
@@ -592,7 +592,7 @@ vibe-seller/
 │   ├── scheduler/                # Task scheduling
 │   │   ├── cron.py               # APScheduler cron jobs
 │   │   └── task_queue.py         # Per-store concurrent task scheduler
-│   ├── skills_v2/                # Bundled skills, active (browser-use 0.13)
+│   ├── skills_v2/                # Bundled skills, active (browser-harness)
 │   │   ├── MANIFEST.txt          # File list for remote sync
 │   │   ├── browser-harness/      # Flagship skill (0.13 heredoc CLI)
 │   │   └── amazon-invoice/       # Example skill (invoice generation)
@@ -630,7 +630,7 @@ vibe-seller/
 
 ### 1. Browser Manager (`app/browser/manager.py`)
 
-Orchestrates per-store browser sessions with pluggable backends, Ziniao guard, and browser-use CLI wrapper generation:
+Orchestrates per-store browser sessions with pluggable backends, Ziniao guard, and `browser-use` wrapper generation:
 
 ```python
 class BrowserManager:
@@ -788,7 +788,7 @@ Store-level email connections with IMAP auto-discovery and watermark tracking.
 
 ### Chrome Persistent Profiles & Bookmarks
 
-- **Persistent profiles**: Managed by the browser-use (0.13 `browser_harness`) daemon per session. Chrome stores use the `BU_NAME={slug}` env var (0.13; was `--session {slug}`) for profile isolation. Cookies, localStorage, and login sessions survive across tasks.
+- **Persistent profiles**: Managed by the browser-harness daemon per session. Chrome stores use the `BU_NAME={slug}` env var for profile isolation. Cookies, localStorage, and login sessions survive across tasks.
 - **Ziniao aux sessions**: Ziniao stores also get an auxiliary Chrome session (`{slug}-aux`, still requested via a `--session {slug}-aux` shim the wrapper maps to `BU_NAME`) for non-seller-center URLs (Google, logistics sites, etc.). The aux session starts lazily on first use — zero overhead if unused.
 - **Store-less `web` browser**: No-store (orchestrator) tasks get a single generic Chrome browser (not tied to any store, wrapper at `bin/_web`, sessions `web`/`web-{task[:8]}`) for neutral public web work; seller-center work still delegates to a per-store sub-task. Distinct from the per-store `{slug}-aux`. See [docs/browser.md](docs/browser.md#store-less-web-browser).
 - **Proxy config**: Only relevant for Chrome stores in UI.

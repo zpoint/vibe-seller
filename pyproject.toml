@@ -34,27 +34,20 @@ dependencies = [
     # DoD block from SKILL.md frontmatter (nested YAML with multiline
     # scalars — regex isn't enough). Was previously only a transitive dep.
     "pyyaml",
-    # browser-use 0.13 ("CLI 3.0", commit f768a06c) replaced the
-    # subcommand CLI (`open`/`state`/`click`) and `--session`/`--cdp-url`
-    # flags with a browser_harness heredoc code-eval interface driven by
-    # env vars (BU_NAME / BU_CDP_WS / BU_CDP_URL). The per-store wrapper
-    # (app/browser/wrapper.py), the reaper (pid-file identity), and the
-    # skills_v2 tree are all migrated to it. The `browser-use` entry point
-    # is unchanged, so the wrapper still resolves after an in-place
-    # upgrade. See docs/browser-use-0.13-migration.md.
-    #
-    # Capped below 0.14: the wrapper, reaper and skills_v2 are written
-    # against the 0.13 interface above, and a newer uv resolves a bare
-    # `>=` to a pre-release (uv 0.13 picked browser-use 1.0.0rc5, which
-    # drops the 0.13 dependency set). Raising the cap is a migration —
-    # freeze skills_v2 and audit docs/browser.md first, as for 0.13.
-    "browser-use>=0.13.14,<0.14",
-    # Imported directly: app/browser/bh_agent_helpers.py overrides its
-    # helpers by name (click_at_xy, press_key, wait_for_load,
-    # drain_events). browser-use 0.13.14 pins 0.1.13; the range admits
-    # what the 0.13 line may move to, and the helpers fall back to the
-    # harness's own if a name they wrap is gone.
-    "browser-harness>=0.1.13,<0.2",
+    # browser-harness is the browser engine: a daemon holding one CDP
+    # connection plus the helpers an agent's heredoc script calls, driven
+    # by env vars (BU_NAME / BU_CDP_WS / BH_OWNER). The per-store wrapper
+    # (app/browser/wrapper.py), the reaper (pid-file identity) and the
+    # skills_v2 tree are written against its interface, and
+    # app/browser/bh_agent_helpers.py overrides helpers by name
+    # (click_at_xy, press_key, wait_for_load, drain_events). Its CLI is
+    # the only thing the wrappers exec; the browser-use package (an agent
+    # library on top of it) is not used. Pinned to the exact version all
+    # of that was reviewed against: any release, a patch included, can
+    # change a helper, env var or command form. Every bump is a manual
+    # review — docs/browser.md § Upgrading browser-harness — and moves
+    # HARNESS_VERSION in app/browser/bu_binary.py with it.
+    "browser-harness==0.1.16",
     # Imported directly by the Chrome/Ziniao/winchrome backends and the
     # CDP mux upstream. It used to arrive only through browser-use, so a
     # browser-use release that dropped it broke every import of
@@ -153,6 +146,13 @@ dev = [
     "pytest-rerunfailures>=14.0",
     "httpx>=0.27.0",
     "ruff>=0.6.0",
+    # Test-only imports that used to arrive only through browser-use:
+    # the mock agent CLI (tests/e2e/mock_cli.py) is an MCP *client* of
+    # the in-task stdio server, and the invoice skill's test renders a
+    # PDF with reportlab (the skill itself installs it from its own
+    # requirements.txt into the agents' shared venv).
+    "mcp>=2.1,<3",
+    "reportlab>=4.2.5",
     # openpyxl is a RUNTIME dep now (the gate's export cross-checks) —
     # see [project].dependencies. The skill's ads_bulk.py and its test
     # use the same install.

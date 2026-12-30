@@ -1,5 +1,7 @@
 # browser-use 0.13 (CLI 3.0) Migration Plan
 
+> **History.** This is the record of the move from `browser-use` 0.12 to 0.13 and of what followed. Since wrapper format 13 the server no longer depends on the `browser-use` package at all: it runs on `browser-harness` directly (see [§ 11](#11-update-the-engine-without-the-shim-wrapper-format-13)). The current contract is in [docs/browser.md § browser-harness contract](browser.md). Names below say `browser-use` because that is what they were then; the agent-facing command is still called `browser-use` (the wrapper).
+
 Status: **shipped** (the plan below) · **updated 2026-11-05**: audited
 through browser-use **0.13.14**, floor raised to `browser-use>=0.13.14`
 — see [§ 0](#0-update-2026-11-05--audited-through-01314-floor-raised-to-01314).
@@ -511,3 +513,17 @@ use it (psutil, not `ps`/`os.kill`). Reuse it — don't add platform branches.
   CLI snippets from synced knowledge? (§4.6)
 - **Aux/`web` session semantics** under `BU_NAME` (naming collisions across
   concurrent tasks on the same store).
+
+## 11. Update — the engine without the shim (wrapper format 13)
+
+The `browser-use` package was only a shell around browser-harness (and an
+agent library nothing here uses), and it pins harness. The server now
+depends on `browser-harness==0.1.16` directly, the wrappers exec its
+CLI, and the `browser-use` console script no longer exists in the install.
+The agent-facing command keeps its name — it is the wrapper — so notes and
+skills that say `browser-use <<'PY'` keep working and no stored knowledge
+is rewritten for the rename. What the shim answered for older command
+forms (`open`, `state`, `-c`) the wrapper now answers itself. An installed
+format-12 wrapper execs a binary the upgraded install lacks, so the boot
+wipe reaps it and the server writes a new one. See
+[browser.md § browser-harness contract](browser.md#browser-harness-contract).

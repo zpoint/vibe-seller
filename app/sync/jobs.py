@@ -336,7 +336,7 @@ async def _run_email(ctx: SyncContext) -> SyncResult:
     return SyncResult(status=STATUS_UPDATED, detail={'accounts': 'all'})
 
 
-# ── daemon reaper: orphaned browser-use daemons ───────────────────
+# ── daemon reaper: orphaned browser-harness daemons ───────────────────
 
 
 async def _run_reaper(ctx: SyncContext) -> SyncResult:

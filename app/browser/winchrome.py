@@ -12,7 +12,7 @@ Architecture
 - The CDP debug port is forwarded to WSL via the mirrored-networking
   localhost (networkingMode=mirrored in .wslconfig), so
   http://localhost:<port>/json/version is directly reachable from WSL.
-- CDPMuxProxy wraps the port so multiple browser-use CLI processes can
+- CDPMuxProxy wraps the port so multiple browser-harness daemons can
   share the same Chrome instance, one tab per task (same pattern as
   ZiniaoBackend).
 

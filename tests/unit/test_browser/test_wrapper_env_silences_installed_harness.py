@@ -27,8 +27,10 @@ pytestmark = [
 
 
 def _installed() -> str:
-    path = shutil.which('browser-use', path=str(Path(sys.executable).parent))
-    assert path, 'browser-use is a dependency; it must be installed'
+    path = shutil.which(
+        'browser-harness', path=str(Path(sys.executable).parent)
+    )
+    assert path, 'browser-harness is a dependency; it must be installed'
     return path
 
 

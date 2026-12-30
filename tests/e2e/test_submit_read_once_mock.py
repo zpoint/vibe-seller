@@ -150,8 +150,8 @@ def harness(chromium, tmp_path_factory):
     environment a Vibe Seller wrapper gives it."""
     state = tmp_path_factory.mktemp('submit-read-harness')
     workspace = ensure_agent_helpers().parent
-    cli = shutil.which('browser-use', path=str(Path(sys.executable).parent))
-    assert cli, 'browser-use CLI not installed next to this Python'
+    cli = shutil.which('browser-harness', path=str(Path(sys.executable).parent))
+    assert cli, 'browser-harness CLI not installed next to this Python'
     env = {
         key: value
         for key, value in os.environ.items()

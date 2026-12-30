@@ -11,7 +11,7 @@ environment, including one ``VIBE_TASK_ID``.
 
 The per-store wrapper derives BOTH identifiers from that variable::
 
-    SESSION = '{slug}-${VIBE_TASK_ID:0:8}'  # which browser-use daemon
+    SESSION = '{slug}-${VIBE_TASK_ID:0:8}'  # which browser-harness daemon
     CLIENT_ID = '${VIBE_TASK_ID}'  # which CDP mux client
 
 Because they move together, a **sequential** subagent inheriting the id is

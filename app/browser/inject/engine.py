@@ -4,7 +4,7 @@ A concrete backend supplies an :class:`InjectClient` factory; this engine
 turns it into a :class:`BrowserBackend`: ensure the client is up and
 logged in, open the target store with a debug port injected, verify the
 CDP endpoint, then front it with a ``CDPMuxProxy`` so multiple
-browser-use CLIs share one logged-in env — identical to the
+browser-harness daemons share one logged-in env — identical to the
 HTTP-driven / chrome path from the CDP endpoint onward.
 """
 

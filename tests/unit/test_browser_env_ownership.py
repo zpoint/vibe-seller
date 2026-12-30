@@ -92,4 +92,4 @@ class TestBrowserEnvOwnership:
             encoding='utf-8'
         )
         assert 'SESSION="{slug}-${{VIBE_TASK_ID:0:8}}"' in src
-        assert 'CLIENT_ID="${{VIBE_TASK_ID:-' in src
+        assert 'CLIENT_ID="${{VIBE_TASK_ID}}${{WORKER_SUFFIX}}"' in src
