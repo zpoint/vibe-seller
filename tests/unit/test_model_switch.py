@@ -104,3 +104,54 @@ async def test_the_key_address_and_model_each_change_the_connection(
     after = await model_switch.connection_key('p')
     assert after != before
     assert value not in after
+
+
+_PICTURE = {'type': 'image', 'source': {'type': 'base64', 'data': ''}}
+
+
+def _opened(*content, **event):
+    result = {'type': 'tool_result', 'content': list(content)}
+    return {'type': 'user', 'message': {'content': [result]}, **event}
+
+
+@pytest.mark.parametrize(
+    ('event', 'shown'),
+    [
+        (_opened(_PICTURE), True),
+        ({'message': {'content': [_PICTURE]}}, True),
+        (_opened({'type': 'text', 'text': '"type":"image"'}), False),
+        # A sub-agent's picture is not in the main transcript.
+        (_opened(_PICTURE, parent_tool_use_id='toolu_1'), False),
+        ({'message': {'content': 'photo.png'}}, False),
+        ({'message': {'content': [{'type': 'tool_result'}]}}, False),
+    ],
+)
+def test_a_picture_counts_once_the_main_agent_is_shown_it(event, shown):
+    assert model_switch.shows_image(event) is shown
+
+
+@pytest.mark.parametrize(
+    ('picture_in', 'model', 'refused'),
+    [
+        ('abc', 'glm-5.3[1m]', True),
+        ('abc', 'MiniMax-M3.1-Flash[1m]', False),
+        ('abc', 'a-model-nobody-listed', False),
+        (None, 'glm-5.3[1m]', False),
+        # The picture was in a session this one replaced.
+        ('older', 'glm-5.3[1m]', False),
+    ],
+)
+async def test_only_a_picture_meeting_a_text_only_model_is_refused(
+    monkeypatch, picture_in, model, refused
+):
+    monkeypatch.setattr(
+        ProfileManager,
+        'get_env_for_profile',
+        staticmethod(lambda _: {'ANTHROPIC_MODEL': model}),
+    )
+    task = SimpleNamespace(session_id='abc', image_session_id=picture_in)
+    detail = await model_switch.refuse_switch(task, 'p')
+    assert bool(detail) is refused
+    if refused:
+        assert detail['code'] == 'model_cannot_see_images'
+        assert detail['model'] == 'glm-5.3'

@@ -13,6 +13,9 @@ conversation on another AI profile the same way:
 3. If that fails too, its error is the turn's error. There is no resume
    id left on the second session, so there is no third attempt.
 
+A task whose session carries a picture is not switched to a model known
+to be text-only at all (:func:`refuse_switch`).
+
 Each caller owns the relaunch (they own different process lifecycles);
 what counts as a failed switch, and when a live process no longer runs
 the current model, are decided only here.
@@ -23,7 +26,7 @@ import hashlib
 import re
 
 from app.ai.context_window import main_model
-from app.ai.profiles import ProfileManager
+from app.ai.profiles import ProfileManager, model_sees_images
 from app.errors import NOT_LOGGED_IN_CATEGORY, terminal_error_category
 
 #: Failures of the account or the endpoint. The same request without the
@@ -62,6 +65,47 @@ async def connection_key(profile_id: str) -> str:
         main_model(env) or '',
     )
     return hashlib.sha256('\0'.join(parts).encode()).hexdigest()
+
+
+def shows_image(event: dict) -> bool:
+    """Whether a ``user`` event hands the MAIN agent a picture: the
+    result of opening an image file, an upload or a screenshot alike. A
+    sub-agent's stays in its own transcript."""
+    if event.get('parent_tool_use_id'):
+        return False
+    content = (event.get('message') or {}).get('content')
+    if not isinstance(content, list):
+        return False
+    blocks = [b for b in content if isinstance(b, dict)]
+    for block in list(blocks):
+        inner = block.get('content')
+        if block.get('type') == 'tool_result' and isinstance(inner, list):
+            blocks += [b for b in inner if isinstance(b, dict)]
+    return any(b.get('type') == 'image' for b in blocks)
+
+
+async def refuse_switch(task, profile_id: str) -> dict | None:
+    """Why *task* cannot go on under *profile_id*, as an error detail.
+
+    A picture in the transcript and a model the catalog labels
+    text-only: such a provider answers 400, or drops the picture without
+    a word and the model makes up what it showed. A model the catalog
+    does not know is not refused.
+    """
+    if not task.image_session_id or task.image_session_id != task.session_id:
+        return None
+    env = await asyncio.to_thread(
+        ProfileManager.get_env_for_profile, profile_id
+    )
+    model = main_model(env)
+    if await asyncio.to_thread(model_sees_images, model) is not False:
+        return None
+    model = model.split('[', 1)[0]  # without the ``[1m]`` window tag
+    return {
+        'code': 'model_cannot_see_images',
+        'model': model,
+        'message': f'Switch failed: {model} does not support images.',
+    }
 
 
 def is_model_answer(event: dict) -> bool:

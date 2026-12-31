@@ -710,6 +710,7 @@
     "profileMismatch": "此任务由 {{current}} 执行，不同供应商可能不兼容，切换后结果无法保证",
     "manageProfiles": "管理模型",
     "sending": "发送中…",
+    "switchNoImages": "切换失败：{{model}} 不支持图片。",
     "sendFailed": "消息未发送：{{error}}。内容已放回输入框。",
     "sendTimeout": "服务器未及时响应，消息可能没有送达。请先查看对话再决定是否重发；内容已放回输入框。"
   },

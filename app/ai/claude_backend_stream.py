@@ -22,6 +22,7 @@ from app.ai.model_switch import (
     event_text,
     first_request_failed,
     is_model_answer,
+    shows_image,
 )
 from app.ai.stop_gates.listing_upload_gate import rollover_upload_markers
 from app.ai.stream_event_trace import trace_stream_event
@@ -406,6 +407,8 @@ class _StreamMixin(_TripwireMixin):
             # result showing a vendor's private path is recorded (log
             # + a transcript notice); the task keeps running.
             await self._scan_tool_results_tripwire(event)
+            if shows_image(event):
+                await self._persist_image_session()
 
         if etype == 'assistant':
             # Capture error category from assistant error events

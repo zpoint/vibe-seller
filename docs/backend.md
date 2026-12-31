@@ -265,6 +265,18 @@ A failure of the account or the service (`ACCOUNT_FAILURES`: rejected
 key, no credit, rate limit, overloaded, unreachable) skips step 2: the
 same request without the old transcript would meet the same answer.
 
+**A picture and a text-only model.** Such a provider answers 400, or
+drops the picture silently and the model makes up what it showed, so the
+switch is refused before anything is sent (`refuse_switch`): `POST
+/api/tasks/{id}/messages` answers 409 `model_cannot_see_images`, the
+message is not stored and the task keeps its model. The mark is
+`tasks.image_session_id`: the CLI session in which the main agent was
+handed an image block (`shows_image`, any Read of an upload or a
+screenshot), compared with `session_id`, so a new session starts without
+one. Only a model the catalog labels text-only (`model_sees_images` is
+`False`) is refused; an unlisted one goes through steps 1 to 3. Chat
+bots open no images.
+
 `connection_key` (profile, model, key, service address) says whether a
 LIVE chat or assistant process still runs what the settings say; when
 it does not, the process is closed and its session resumed. A task

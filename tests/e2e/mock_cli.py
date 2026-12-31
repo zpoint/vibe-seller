@@ -1430,7 +1430,9 @@ STORE_BROWSER_MARKER = '[[MOCK_STORE_BROWSER]]'
 DOWNLOAD_PROOF_MARKER = '[[MOCK_DOWNLOAD_PROOF]]'
 
 
-def emit_tool_result(tool_use_id: str, output: str, is_error: bool = False):
+def emit_tool_result(
+    tool_use_id: str, output: str | list, is_error: bool = False
+):
     """A real tool_result for an earlier tool_use (user message)."""
     emit({
         'type': 'user',
@@ -2830,6 +2832,30 @@ def run_read_uploads():
     )
     emit_text(text)
     emit_result(text)
+
+
+# ``[[MOCK_OPEN_PICTURE]]``: open an image file, as the real CLI reports
+# it (the picture is an image block inside the Read's tool_result).
+OPEN_PICTURE_MARKER = '[[MOCK_OPEN_PICTURE]]'
+
+
+def run_open_picture():
+    emit_system()
+    time.sleep(DELAY)
+    picture = {
+        'type': 'image',
+        'source': {'type': 'base64', 'media_type': 'image/png', 'data': ''},
+    }
+    read = {
+        'type': 'tool_use',
+        'id': 'toolu_picture',
+        'name': 'Read',
+        'input': {'file_path': 'uploads/photo.png'},
+    }
+    emit({'type': 'assistant', 'message': {'content': [read]}})
+    emit_tool_result('toolu_picture', [picture])
+    emit_text('A red square.')
+    emit_result('A red square.')
 
 
 def run_workspace_file_ops():
@@ -4418,6 +4444,8 @@ if __name__ == '__main__':
         run_workspace_file_ops()
     elif ECHO_TURN_MARKER in prompt:
         run_echo_turn(prompt)
+    elif OPEN_PICTURE_MARKER in prompt:
+        run_open_picture()
     elif READ_UPLOADS_MARKER in prompt:
         run_read_uploads()
     elif loop := BROWSE_LOOP_RE.findall(prompt):

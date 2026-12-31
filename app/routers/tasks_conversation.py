@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import telemetry, vision
 from app.agent_mcp.in_task import is_agent_credential
 from app.ai.claude_backend_manager import agent_manager
+from app.ai.model_switch import refuse_switch
 from app.ai.profiles import DEFAULT_PROFILE_ID
 from app.ai.unseen_images import chat_attachment_lines, record_notice
 from app.attachment_markdown import with_attachments
@@ -144,18 +145,22 @@ async def send_task_message(
     if not task:
         raise HTTPException(status_code=404, detail='Task not found')
 
+    requested_profile_id = body.get(
+        'profile_id', task.ai_profile_id or DEFAULT_PROFILE_ID
+    )
+    current_profile_id = task.ai_profile_id or DEFAULT_PROFILE_ID
+    is_profile_switch = requested_profile_id != current_profile_id
+    if is_profile_switch and (
+        refusal := await refuse_switch(task, requested_profile_id)
+    ):
+        raise HTTPException(status_code=409, detail=refusal)
+
     # User-action telemetry (both surfaces land here): a message on a
     # parked plan IS the reject verdict; anything else is a message.
     if task.status == TaskStatus.PLANNED:
         send_plan_verdict(task_id, approved=False)
     else:
         send_message_submitted(task_id)
-
-    requested_profile_id = body.get(
-        'profile_id', task.ai_profile_id or DEFAULT_PROFILE_ID
-    )
-    current_profile_id = task.ai_profile_id or DEFAULT_PROFILE_ID
-    is_profile_switch = requested_profile_id != current_profile_id
 
     # Promote staged chat attachments into the task workspace — the ONE
     # moment an attachment becomes visible to the agent. From here we keep

@@ -7,6 +7,7 @@ request, and can fail the way a provider does (``mode``).
 import contextlib
 import http.server
 import json
+import re
 import socket
 import struct
 import threading
@@ -16,6 +17,10 @@ import threading
 CODEWORD = 'PELICAN-42'
 KNOWN = f'the word is {CODEWORD}'
 UNKNOWN = 'no idea'
+
+#: An attached picture named in a prompt: the endpoint opens it first.
+_UPLOAD = re.compile(r'/[^"\s\\]*/uploads/photo\.png')
+_PICTURE = b'"type":"image"'
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
@@ -63,6 +68,12 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 'invalid_request_error',
                 'messages.1.content.0: Invalid `signature` in `thinking` block',
             )
+        elif endpoint.mode == 'refuses_images' and _PICTURE in raw:
+            self._error(
+                400,
+                'invalid_request_error',
+                'Input contains a modality not supported by this model',
+            )
         elif endpoint.mode == 'refuses_all':
             self._error(400, 'invalid_request_error', 'model does not exist')
         elif endpoint.mode == 'dead':
@@ -78,9 +89,17 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self._error(402, 'billing_error', 'Insufficient Balance')
         else:
             text = KNOWN if CODEWORD in request['text'] else UNKNOWN
-            self._answer(body, text, len(endpoint.requests))
+            upload = _UPLOAD.search(request['text'])
+            read = upload and not request['replayed'] and body.get('tools')
+            self._answer(
+                body,
+                text,
+                len(endpoint.requests),
+                opens=upload[0] if read else '',
+            )
 
-    def _answer(self, body: dict, text: str, number: int):
+    def _answer(self, body: dict, text: str, number: int, opens: str = ''):
+        """Answer *text*, or first open the picture *opens*."""
         message = {
             'id': f'msg_fake_{number}',
             'type': 'message',
@@ -96,22 +115,30 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             message['stop_reason'] = 'end_turn'
             self._send(json.dumps(message).encode())
             return
+        block = {'type': 'text', 'text': ''}
+        delta = {'type': 'text_delta', 'text': text}
+        if opens:
+            tool = {'type': 'tool_use', 'id': 'toolu_fake', 'name': 'Read'}
+            block = {**tool, 'input': {}}
+            path = json.dumps({'file_path': opens})
+            delta = {'type': 'input_json_delta', 'partial_json': path}
+        stop = 'tool_use' if opens else 'end_turn'
         events = [
             {'type': 'message_start', 'message': message},
             {
                 'type': 'content_block_start',
                 'index': 0,
-                'content_block': {'type': 'text', 'text': ''},
+                'content_block': block,
             },
             {
                 'type': 'content_block_delta',
                 'index': 0,
-                'delta': {'type': 'text_delta', 'text': text},
+                'delta': delta,
             },
             {'type': 'content_block_stop', 'index': 0},
             {
                 'type': 'message_delta',
-                'delta': {'stop_reason': 'end_turn', 'stop_sequence': None},
+                'delta': {'stop_reason': stop, 'stop_sequence': None},
                 'usage': {'output_tokens': 1},
             },
             {'type': 'message_stop'},
@@ -124,7 +151,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
 class Endpoint:
     """One fake provider. ``mode``: ``ok``, ``refuses_history`` (400 on a
-    replayed conversation only), ``refuses_all``,
+    replayed conversation only), ``refuses_images``, ``refuses_all``,
     ``no_credit``, ``dead`` (the connection is reset)."""
 
     def __init__(self, server: http.server.ThreadingHTTPServer):
@@ -132,12 +159,14 @@ class Endpoint:
         self.mode = 'ok'
         self.requests: list[dict] = []
 
-    def profile_env(self, key: str = 'key-1') -> dict:
+    def profile_env(
+        self, key: str = 'key-1', model: str = 'fake-model'
+    ) -> dict:
         return {
             'ANTHROPIC_BASE_URL': self.url,
             'ANTHROPIC_AUTH_TOKEN': key,
-            'ANTHROPIC_MODEL': 'fake-model',
-            'ANTHROPIC_SMALL_FAST_MODEL': 'fake-model',
+            'ANTHROPIC_MODEL': model,
+            'ANTHROPIC_SMALL_FAST_MODEL': model,
             'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '200000',
             'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1',
             'DISABLE_AUTOUPDATER': '1',

@@ -404,6 +404,7 @@ jobs:
               tests/e2e/test_agent_mcp_workspace.py
               tests/e2e/test_create_task_dialog.py
               tests/e2e/test_submit_read_once_mock.py
+              tests/e2e/test_model_switch_ui_mock.py
           - shard: 8
             xvfb: ''
             dist: -n 4 --dist loadfile

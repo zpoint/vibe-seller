@@ -8,6 +8,7 @@ credits: two local endpoints play the providers, and what each of them
 received is the evidence of which way was taken.
 """
 
+import base64
 import os
 from pathlib import Path
 import shutil
@@ -36,6 +37,12 @@ pytestmark = [
 ROOT = Path(__file__).resolve().parents[2]
 ASK = 'which word was it?'
 DONE = ('completed', 'failed')
+#: Catalog models: one reads text only, one sees pictures.
+TEXT, VISION = 'glm-5.3', 'MiniMax-M3.1-Flash'
+PNG = base64.b64decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9Q'
+    'DwADhgGAWjR9awAAAABJRU5ErkJggg=='
+)
 
 
 def _clean_env() -> dict:
@@ -245,6 +252,83 @@ def test_a_task_does_not_retell_to_a_service_that_would_answer_the_same(
     assert ended['status'] == 'failed'
     assert ended['error_category'] == category
     assert _attempts(b) == ['resumed']
+
+
+def _add_profile(server, endpoint, model: str) -> str:
+    name = f'{model.lower()}-{endpoint.url.rsplit(":", 1)[1]}'
+    env = endpoint.profile_env(model=model)
+    server.post(
+        '/api/profiles', json={'id': name, 'name': name, 'env': env}
+    ).raise_for_status()
+    return name
+
+
+@pytest.fixture
+def picture_task(server, profiles, a) -> dict:
+    """A finished task that opened an attached picture, made as the UI
+    makes one: create, upload, start."""
+    created = server.post(
+        '/api/tasks',
+        json={
+            'title': 'Look at a picture',
+            'description': f'Remember {CODEWORD} and open the picture.',
+            'profile_id': profiles['a'],
+            'plan_mode': False,
+            'defer_start': True,
+        },
+    )
+    created.raise_for_status()
+    task_id = created.json()['id']
+    server.post(
+        f'/api/attachments/{task_id}',
+        files={'file': ('photo.png', PNG, 'image/png')},
+    ).raise_for_status()
+    server.post(f'/api/tasks/{task_id}/start', json={}).raise_for_status()
+    done = _ended(server, task_id)
+    assert done['status'] == 'completed', done['error']
+    assert '"type":"image"' in a.requests[-1]['text'], 'picture not opened'
+    return done
+
+
+def test_a_task_with_a_picture_is_not_switched_to_a_text_only_model(
+    server, picture_task, b
+):
+    url = f'/api/tasks/{picture_task["id"]}'
+    before = server.get(f'{url}/messages').json()
+    refused = server.post(
+        f'{url}/messages',
+        json={'content': ASK, 'profile_id': _add_profile(server, b, TEXT)},
+    )
+    assert refused.status_code == 409
+    assert refused.json()['detail']['code'] == 'model_cannot_see_images'
+    assert not b.requests
+    assert server.get(f'{url}/messages').json() == before
+    now = server.get(url).json()
+    assert now['ai_profile_id'] == picture_task['ai_profile_id']
+    assert now['status'] == 'completed'
+
+    # A model that can see it goes on in the same session.
+    ended, _ = _follow_up(server, picture_task, _add_profile(server, b, VISION))
+    assert ended['status'] == 'completed', ended['error']
+    assert ended['session_id'] == picture_task['session_id']
+    assert '"type":"image"' in b.about(ASK)[-1]['text']
+
+
+def test_a_task_without_a_picture_goes_on_with_a_text_only_model(
+    server, task, b
+):
+    ended, _ = _follow_up(server, task, _add_profile(server, b, TEXT))
+    assert ended['result'] == KNOWN
+    assert _attempts(b) == ['resumed']
+
+
+def test_an_unlisted_model_that_refuses_pictures_gets_the_text(
+    server, profiles, picture_task, b
+):
+    b.mode = 'refuses_images'
+    ended, _ = _follow_up(server, picture_task, profiles['b'])
+    assert _attempts(b)[:2] == ['resumed', 'retold']
+    assert ended['session_id'] != picture_task['session_id']
 
 
 @pytest.mark.parametrize('mode', ['ok', 'refuses_history'])
