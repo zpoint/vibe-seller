@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import store_platforms, telemetry
+from app import ads_consent, store_platforms, telemetry
 from app.auth import get_current_user
 from app.browser import vendor_creds
 from app.browser.bookmarks import read_bookmarks, read_ziniao_bookmarks
@@ -560,6 +560,8 @@ async def _delete_store(
         if remaining == 0:
             await vendor_creds.clear_credentials(db, managed_spec)
     await db.commit()
+    # An open Amazon consent of this store has nobody left to hear of it.
+    await ads_consent.stop_waiting(store_id)
 
     telemetry.send(
         TelemetryEvent.STORE_DELETED,
