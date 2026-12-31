@@ -1,5 +1,5 @@
 ---
-description: "How to create a task, the difference between a task under a store and one under All Stores, Auto vs Review modes, statuses, answering the AI, follow-ups and retry."
+description: "How to create a task, the difference between a task under a store and one under All Stores, Auto vs Review modes, statuses, answering the AI, follow-ups and retry, why a task is slow, and how it differs from RPA."
 ---
 
 # Tasks
@@ -210,3 +210,45 @@ tab. A task queues (status **Queued**) when:
 - a [schedule](schedules.md) has **Run in order** turned on;
 - the number of running tasks has hit the limit — change it in **Settings →
   General → Task Defaults → Tasks running at once** (default 2, up to 10).
+
+## FAQ
+
+<details markdown="1" id="task-slow">
+<summary><b>Why is a task so slow?</b></summary>
+
+**This is normal.** The AI does not run a fixed program: at every step it opens a page, looks
+at the screen, works out what to do next and then clicks. How fast it answers also depends on
+the AI model provider you chose. So even looking up one number can take a few minutes. In
+return you do not have to watch it, and it copes when a page changes.
+
+**A fixed procedure you run often can be made faster**: have the AI write it as a script and
+save it as a skill. Next time it runs the script instead of reading the pages step by step.
+After it has done the job once, say in the task:
+
+```
+Turn what you just did into a script, save it as a skill, and use the script next time
+```
+
+This works the same way as RPA and **suits only procedures that do not change**. When the page
+is redesigned the script stops working, and the AI has to fix it. Leave work that needs
+judgement, such as analysing ads or writing copy, to the AI step by step.
+
+To manage skills, see
+[Skills: teach the AI your procedures](knowledge.md#skills-teach-the-ai-your-procedures).
+Amazon ads need no script of your own: binding the [Ads API](ads-api.md) makes them much
+faster.
+
+</details>
+
+<details markdown="1" id="rpa-difference">
+<summary><b>How is it different from RPA tools such as Yingdao (影刀)?</b></summary>
+
+RPA runs steps that were recorded or written beforehand. It is fast and suits procedures that do
+not change; when a page changes, the steps have to be adjusted.
+
+In Vibe Seller the AI looks at the page and decides each step. It is slower, but there is no
+procedure to build first, it copes when a page changes, and it can do work that needs judgement,
+such as analysing ads or writing copy. For a fixed procedure, the AI can also write a script and
+save it as a skill to run.
+
+</details>

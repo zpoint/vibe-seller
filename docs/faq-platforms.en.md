@@ -1,5 +1,5 @@
 ---
-description: Platforms and stores — whether China-domestic stores work, using Taobao/Tmall (Qianniu), running several stores at once, whether stores get linked, which browser a store should use and whether it needs a proxy, what the proxy address is, repeated verification, what to do when a store's sign-in expires, and whether sign-in is automatic.
+description: Platforms and stores — having the AI list products, listing through an ERP, whether China-domestic stores work, using Taobao/Tmall (Qianniu), running several stores at once, whether stores get linked, which browser a store should use and whether it needs a proxy, what the proxy address is, repeated verification, what to do when a store's sign-in expires, and whether sign-in is automatic.
 ---
 
 # Platforms & Stores
@@ -31,6 +31,53 @@ China-domestic stores work too. The built-in skills for **Taobao / Tmall (Qianni
 On platforms with no built-in skill (JD, Pinduoduo, Douyin Shop, for example), the
 first run may take a few more steps; what works is written into the store's knowledge
 for next time.
+
+</details>
+
+<details markdown="1" id="auto-listing">
+<summary><b>How do I have the AI list products? Does it work on platforms with no built-in skill?</b></summary>
+
+Yes, on both. The easiest way is to **give the AI a reference link** and let it read and
+organise the details itself:
+
+- **A supplier link** (1688, for example): the AI opens the page, collects the title,
+  specifications, material, images and so on, then fills in the listing in the seller center.
+- **A competitor link**: have the AI analyse how their title, selling points and attributes are
+  written, as a reference.
+- **What you already have**: upload images, documents or spreadsheets to the task.
+
+You only add what the link does not say, such as the price and which colours to sell. A task can
+read like this:
+
+```
+List a cup on AliExpress for me.
+1688 link: https://detail.1688.com/offer/xxx.html
+- 3 colours, priced at 13 USD
+- Base the title and description on the 1688 page, in the style of similar products in my store
+- Ask me about any attribute you are not sure of
+- Save it as a draft first; publish after I have checked it
+```
+
+**When there are many attributes**: you do not have to list them one by one. The AI looks in the
+link first and asks you about anything missing or unclear, then carries on with your answer.
+
+If 1688 asks for a sign-in, the AI stops and asks you to scan the QR code in the browser window.
+
+Amazon, Noon and Taobao / Tmall have built-in skills. AliExpress, Shopee and others do not, so
+the first run takes a few more steps; what works is written into the store's knowledge.
+
+</details>
+
+<details markdown="1" id="erp">
+<summary><b>Can I list products through my ERP?</b></summary>
+
+Yes. The AI can work in any web-based system, an ERP included. You handle the login:
+
+1. Create a task under the store and say what to do, e.g. "Open https://erp.example.com and list WIDGET-006 on the US site";
+2. When the AI opens the ERP it stops and asks you to log in. Type your username, password and any verification code in the browser window it opened;
+3. Once you're in, reply "Logged in, go ahead" in the chat and the AI carries on.
+
+The browser usually remembers the login, so you won't need to sign in every time. If it expires, just log in again the same way. The AI never searches the computer for your password.
 
 </details>
 

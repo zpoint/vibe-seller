@@ -7,8 +7,6 @@ description: 稳卖接入 Vibe Seller 的一页说明：下载安装、在主账
 
 稳卖（WenMai）是一款电商防关联浏览器（[官网](https://www.wenmai-ai.com)）。绑定后，Vibe Seller 会自动打开并登录稳卖客户端，再用它打开你的店铺执行任务，不需要你手动操作客户端。
 
-**稳卖后端支持 Windows、macOS，也支持 WSL**。
-
 不用稳卖的话，这一页可以跳过。Vibe Seller 还支持其他浏览器，见 [浏览器](browsers.md)。
 
 ## 下载与安装

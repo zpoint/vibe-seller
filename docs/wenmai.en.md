@@ -7,8 +7,6 @@ description: One page for connecting Wenmai (稳卖) to Vibe Seller — download
 
 Wenmai (稳卖) is an e-commerce anti-detect browser ([official site](https://www.wenmai-ai.com)). Once bound, Vibe Seller opens and logs into the Wenmai client for you, then opens your store through it to run tasks — you never touch the client by hand.
 
-**The Wenmai backend supports Windows and macOS; WSL is also supported.**
-
 Not using Wenmai? Skip this page; Vibe Seller supports other browsers too — see [Browsers](browsers.en.md).
 
 ## Download and install

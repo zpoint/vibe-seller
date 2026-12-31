@@ -7,8 +7,6 @@ description: One page on connecting Zhanfu to Vibe Seller — download and insta
 
 Zhanfu (站斧) is an anti-detect browser from the Ziniao family ([site](https://www.zhanfubrowser.com/), Chinese only). Once bound, Vibe Seller opens your stores through the client's built-in local API and then drives the store pages over CDP.
 
-**The Zhanfu backend supports Windows and macOS, including WSL.**
-
 If you don't use Zhanfu, skip this page. Vibe Seller supports other browsers too — see [Browsers](browsers.en.md).
 
 ## Download and Install
