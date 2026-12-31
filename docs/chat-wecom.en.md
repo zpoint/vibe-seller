@@ -80,11 +80,10 @@ A reply means connecting and linking both worked.
 
 ### When a task needs your choice, press a button or just reply
 
-For example, when an ad-spend question has no period, the bot sends the
-options as buttons on a card; click one, or type a number or your own
-reply.
+When a task has a question for you, its options come as buttons on a
+card; click one, or type a number or your own reply.
 
-![A task question answered on the card (Selected: Last 7 days)](images/chat_wecom_demo_ask_en.png){ width="560" }
+![A task question: pick an option with a button on the card](images/chat_wecom_demo_ask_en.png){ width="560" }
 
 ### Progress and results come back to the same chat
 
