@@ -30,8 +30,8 @@ store window keeps rendering and agent screenshots don't hang
 (see the yuehulian section below). A vendor whose client starts the kernel
 without that flag declares `draw_while_hidden` on its spec instead: the CDP
 proxy then keeps each attached page drawing (a tiny, unacknowledged
-screencast). Downstream of the CDP endpoint they are
-identical.
+screencast). Feikua is the only one that does. Downstream of the CDP
+endpoint they are identical.
 
 **WenmaiBackend** (稳卖) is the inject family's hybrid — an HTTP-driven
 client with inspector only for what the API cannot do; see its section
@@ -193,6 +193,30 @@ a relaunch): `env_was_open` and the close-store verification read the
 kernel process instead (`--browser_id`), and an orphaned kernel — a
 close that raced an in-flight open leaves one no API call recovers —
 is killed by that exact identity, after which a fresh open works.
+
+`feikua.py` (split into `feikua_process.py` / `feikua_cdp.py` /
+`feikua_login.py`) is the other login variant:
+
+- **Port.** 10039, or when taken the next one in steps of 13 up to 10988,
+  then 11001; discovery probes exactly those.
+- **Signed out differs per system.** On Windows every call still answers
+  200 with empty lists, so `/accounts` tells "signed out" from "no
+  stores". On a Mac the API is served only after a sign-in: a running
+  client without an API is `LoginRequired`.
+- **Sign-in.** Windows / WSL only: `feikua_login` submits the member form
+  once, in the client's own main-window program on a profile per account.
+  `vendors/feikua/login-state.json` remembers a refused account (salted
+  digests only), so a wrong password is not tried again until the saved
+  account changes or someone signs in to the client. On a Mac the user signs in to the client.
+- **Check page.** A store opens on Feikua's own check page. `after_open`
+  waits for it (60 s, and one re-check with 30 s more), then opens the
+  store tab. It runs before the CDP proxy starts, whose clean-up would
+  otherwise close the store tab.
+- **Spec flags.** `reopens_hand_opened` (a store opened by hand has no
+  debugging port) and `draw_while_hidden`.
+
+A live smoke (`tests/e2e/feikua_live_smoke.py`, not in CI) covers list,
+open, reopen and close against the real client.
 
 ### `manager.py` — Browser Manager
 
