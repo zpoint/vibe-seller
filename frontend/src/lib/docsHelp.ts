@@ -287,10 +287,6 @@ export const DOCS_HELP = {
     zh: 'https://docs.vibe-sellers.com/mcp-custom/#sample-header',
     en: 'https://docs.vibe-sellers.com/en/mcp-custom/#sample-header',
   },
-  mcpOauth: {
-    zh: 'https://docs.vibe-sellers.com/mcp-custom/#oauth-sign-in',
-    en: 'https://docs.vibe-sellers.com/en/mcp-custom/#oauth-sign-in',
-  },
   mcpVariable: {
     zh: 'https://docs.vibe-sellers.com/mcp-custom/#config-variable',
     en: 'https://docs.vibe-sellers.com/en/mcp-custom/#config-variable',
@@ -409,7 +405,6 @@ export const MCP_CONFIG_ERROR_HELP: Partial<Record<string, DocsHelpTopic>> = {
   config_placeholder: 'mcpSampleHeader',
   config_masked: 'mcpSampleHeader',
   config_variable: 'mcpVariable',
-  config_oauth: 'mcpOauth',
 }
 
 /** Custom MCP: a connection that failed for *reason* (app/custom_mcp_probe.py). */

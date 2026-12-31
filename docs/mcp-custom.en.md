@@ -84,12 +84,6 @@ You pasted the sample from the service's docs, with its "your token here"
 text still in place. Copy the config with your real token from the
 service's console.
 
-**It says to remove `oauth` from the config**
-{: #oauth-sign-in }
-
-Remove the `oauth` entry, keep the address, and save again. If the
-service needs you to sign in, **Authorize** appears.
-
 **"Authorize this on the computer Vibe Seller is installed on"**
 {: #sign-in-local-only }
 
