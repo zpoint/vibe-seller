@@ -1,5 +1,5 @@
 ---
-description: "How to create a task, the difference between a task under a store and one under All Stores, Auto vs Review modes, statuses, answering the AI, follow-ups and retry, and why a task is slow."
+description: "How to create a task, the difference between a task under a store and one under All Stores, Auto vs Review modes, statuses, answering the AI, follow-ups and retry, why a task is slow, and how it differs from RPA."
 ---
 
 # Tasks
@@ -237,5 +237,18 @@ To manage skills, see
 [Skills: teach the AI your procedures](knowledge.md#skills-teach-the-ai-your-procedures).
 Amazon ads need no script of your own: binding the [Ads API](ads-api.md) makes them much
 faster.
+
+</details>
+
+<details markdown="1" id="rpa-difference">
+<summary><b>How is it different from RPA tools such as Yingdao (影刀)?</b></summary>
+
+RPA runs steps that were recorded or written beforehand. It is fast and suits procedures that do
+not change; when a page changes, the steps have to be adjusted.
+
+In Vibe Seller the AI looks at the page and decides each step. It is slower, but there is no
+procedure to build first, it copes when a page changes, and it can do work that needs judgement,
+such as analysing ads or writing copy. For a fixed procedure, the AI can also write a script and
+save it as a skill to run.
 
 </details>

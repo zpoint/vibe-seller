@@ -1,5 +1,5 @@
 ---
-description: Platforms and stores — having the AI list products, whether China-domestic stores work, using Taobao/Tmall (Qianniu), running several stores at once, whether stores get linked, which browser a store should use and whether it needs a proxy, what the proxy address is, repeated verification, what to do when a store's sign-in expires, and whether sign-in is automatic.
+description: Platforms and stores — having the AI list products, listing through an ERP, whether China-domestic stores work, using Taobao/Tmall (Qianniu), running several stores at once, whether stores get linked, which browser a store should use and whether it needs a proxy, what the proxy address is, repeated verification, what to do when a store's sign-in expires, and whether sign-in is automatic.
 ---
 
 # Platforms & Stores
@@ -65,6 +65,19 @@ If 1688 asks for a sign-in, the AI stops and asks you to scan the QR code in the
 
 Amazon, Noon and Taobao / Tmall have built-in skills. AliExpress, Shopee and others do not, so
 the first run takes a few more steps; what works is written into the store's knowledge.
+
+</details>
+
+<details markdown="1" id="erp">
+<summary><b>Can I list products through my ERP?</b></summary>
+
+Yes. The AI can work in any web-based system, an ERP included. You handle the login:
+
+1. Create a task under the store and say what to do, e.g. "Open https://erp.example.com and list WIDGET-006 on the US site";
+2. When the AI opens the ERP it stops and asks you to log in. Type your username, password and any verification code in the browser window it opened;
+3. Once you're in, reply "Logged in, go ahead" in the chat and the AI carries on.
+
+The browser usually remembers the login, so you won't need to sign in every time. If it expires, just log in again the same way. The AI never searches the computer for your password.
 
 </details>
 
