@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import telemetry, vision
 from app.agent_mcp.in_task import is_agent_credential
 from app.ai.claude_backend_manager import agent_manager
+from app.ai.model_switch import text_only_model
 from app.ai.profiles import DEFAULT_PROFILE_ID
 from app.ai.unseen_images import chat_attachment_lines, record_notice
 from app.attachment_markdown import with_attachments
@@ -61,6 +62,7 @@ from app.task_runner_followup import (
     spawn_followup_agent as _spawn_followup_agent,
 )
 from app.task_states import RETRIABLE, WAKEABLE, TaskStatus, assert_transition
+from app.task_switch_refused import fail_refused_switch, with_undelivered
 from app.telemetry_events import TelemetryEvent
 from app.telemetry_tasks import send_message_submitted, send_plan_verdict
 from app.telemetry_via import current_via, note_answer_via
@@ -120,7 +122,8 @@ async def send_task_message(
     """Send a chat message to a running agent with profile switching support.
 
     If profile_id differs from the task's current profile, the agent is
-    restarted with the new profile environment and full chat history.
+    restarted under the new profile and resumes the same Claude Code
+    session (``app.ai.model_switch``).
     """
     # A user message is a person's (the app, or their API token): it is
     # what lets an ad task execute what an audit proposed. The service
@@ -143,18 +146,20 @@ async def send_task_message(
     if not task:
         raise HTTPException(status_code=404, detail='Task not found')
 
+    requested_profile_id = body.get(
+        'profile_id', task.ai_profile_id or DEFAULT_PROFILE_ID
+    )
+    current_profile_id = task.ai_profile_id or DEFAULT_PROFILE_ID
+    is_profile_switch = requested_profile_id != current_profile_id
+    refused_model = await text_only_model(task, requested_profile_id)
+    is_profile_switch = is_profile_switch and not refused_model
+
     # User-action telemetry (both surfaces land here): a message on a
     # parked plan IS the reject verdict; anything else is a message.
     if task.status == TaskStatus.PLANNED:
         send_plan_verdict(task_id, approved=False)
     else:
         send_message_submitted(task_id)
-
-    requested_profile_id = body.get(
-        'profile_id', task.ai_profile_id or DEFAULT_PROFILE_ID
-    )
-    current_profile_id = task.ai_profile_id or DEFAULT_PROFILE_ID
-    is_profile_switch = requested_profile_id != current_profile_id
 
     # Promote staged chat attachments into the task workspace — the ONE
     # moment an attachment becomes visible to the agent. From here we keep
@@ -199,12 +204,12 @@ async def send_task_message(
     # since the agent's last turn: told once, ahead of their words.
     if draft_note := await take_draft_outcomes(db, task_id):
         agent_content = f'{draft_note}\n\n{agent_content}'
+    agent_content = with_undelivered(task, agent_content)
 
-    # If profile changed, update task's attached profile
-    # and clear session_id (new profile = fresh session)
+    # The CLI session is kept: the new profile resumes it, and starts
+    # over with the full conversation only when that fails.
     if is_profile_switch:
         task.ai_profile_id = requested_profile_id
-        task.session_id = None
         task.updated_at = datetime.now(UTC).isoformat()
 
     await db.commit()
@@ -218,16 +223,16 @@ async def send_task_message(
             'content': display_content,
         },
     )
-    if notice:  # images the model cannot see — said before it answers
+    if (
+        notice and not refused_model
+    ):  # images the model cannot see — said before it answers
         await record_notice(task_id, notice)
 
-    # Everything below delivers to the AGENT — use the path-bearing
-    # content so promoted attachments reach it (send_message stdin, wake
-    # trigger_data, resume/fresh-session prompt all read ``content``).
+    # Everything below delivers to the AGENT: the path-bearing content,
+    # so promoted attachments reach it.
     content = agent_content
 
-    # Canonical "message accepted" fields every return path echoes, so the
-    # client can render the exact stored bubble (thumbnails, not paths).
+    # What every return path echoes: the exact stored bubble.
     accepted = {
         'ok': True,
         'task_id': task_id,
@@ -235,6 +240,10 @@ async def send_task_message(
         'content': display_content,
         'attachments': attachments,
     }
+
+    if refused_model:
+        await fail_refused_switch(db, task, content, refused_model)
+        return {**accepted, 'profile_switched': False}
 
     # Handle waiting tasks: treat message as wake action
     if task.status in WAKEABLE:
@@ -252,10 +261,8 @@ async def send_task_message(
             {'task_id': task_id, 'status': TaskStatus.QUEUED},
         )
 
-        # Every woken task goes to the queue — store-less ones too, on
-        # the ``None`` lane (``_dispatch`` resumes it via
-        # execute_woken_task); gating this on store_id would leave it
-        # QUEUED with nothing to start it.
+        # Store-less tasks too, on the ``None`` lane: without a submit
+        # the row stays QUEUED with nothing to start it.
         await task_queue_scheduler.submit(task_id, task.store_id)
 
         return {
@@ -314,7 +321,7 @@ async def send_task_message(
 
     # Determine if we can resume a CLI session (has full context)
     is_plan_feedback = task.status == TaskStatus.PLANNED
-    has_resumable_session = bool(task.session_id) and not is_profile_switch
+    has_resumable_session = bool(task.session_id)
     # Context-rot guard: past a certain transcript size, a resumed
     # session carries more failed-attempt residue than signal (stale
     # paths, superseded conclusions) and re-verifies dead artifacts.

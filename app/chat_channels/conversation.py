@@ -9,6 +9,7 @@ import mimetypes
 import time
 
 from app import attachment_uploads
+from app.ai.model_switch import connection_key, resume_failed
 from app.chat_channels import words
 from app.chat_channels.agent import ChatAgentSession, new_session
 from app.chat_channels.language import writes_in
@@ -165,6 +166,8 @@ class Conversation:
     #: together would otherwise both create it.
     row_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     session: ChatAgentSession | None = None
+    #: What ``session`` was started with (``model_switch.connection_key``).
+    connection: str = ''
     #: Task id -> the state the agent's session knows it in
     #: (``ledger.render``).
     told: dict[str, str] = field(default_factory=dict)
@@ -211,6 +214,14 @@ class Conversation:
     ) -> Turn:
         """Run one turn. Hold ``lock``."""
         self.last_used = time.monotonic()
+        connection = await connection_key(profile_id)
+        if self.session and self.connection != connection:
+            # The default model, its key or its address changed: this
+            # process would keep using the old one. *resume* continues
+            # its session under the new one.
+            logger.info('chat %s: the model connection changed', self.key)
+            await self.close()
+        self.connection = connection
         note = await self._offer_files()
         notes = self._take_notes()
         parts = [
@@ -226,10 +237,19 @@ class Conversation:
         answer, outcome, category, detail = await self._run(
             prompt, text, profile_id, on_task, resume
         )
-        if fresh and resume and not (self.session or _Gone).cli_session_id:
+        if (fresh and resume) and (
+            not (self.session or _Gone).cli_session_id
+            or resume_failed(self.session)
+        ):
             # The stored session cannot be resumed (its transcript is
-            # gone): start over, with the recent messages inline.
-            logger.warning('chat session %s not resumed', self.key)
+            # gone, or this model refused it): start over, with the
+            # recent messages inline.
+            logger.warning(
+                'chat session %s not resumed (%s: %s)',
+                self.key,
+                category,
+                detail[:300],
+            )
             await self.close()
             answer, outcome, category, detail = await self._run(
                 prompt, text, profile_id, on_task, ''

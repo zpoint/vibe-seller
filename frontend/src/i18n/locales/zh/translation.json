@@ -144,6 +144,7 @@
     "error_auth_failed": "API 认证失败，请在「设置 → AI」检查或更换 API 密钥。",
     "error_connection_failed": "连不上 AI 服务。请到「设置 → AI」检查服务地址，或检查网络后重试。",
     "error_claude_not_logged_in": "这台电脑还没有登录 Claude，任务跑不起来。最简单的办法：到「设置 → AI」添加一家 AI 服务商（比如 DeepSeek），不需要 Claude 账号。",
+    "error_model_cannot_see_images": "切换失败：{{model}} 不支持图片。",
     "error_billing_error": "AI 服务账户余额不足或欠费，请到服务商后台充值或查看账单。",
     "error_overloaded": "API 当前过载，请稍后再试。",
     "error_server_error": "API 服务器错误，请稍后重试。",

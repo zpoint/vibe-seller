@@ -124,6 +124,10 @@ class Task(Base):
     cache_write_tokens: Mapped[int | None] = mapped_column(
         Integer, nullable=True
     )
+    # The CLI session a picture was opened in (its transcript carries it):
+    # set to ``session_id``, so a new session starts without one
+    # (app/ai/model_switch.py ``text_only_model``).
+    image_session_id: Mapped[str | None] = mapped_column(String, nullable=True)
     # Main agent's context after its latest call, and that model's
     # window — the "context used" bar.
     context_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)

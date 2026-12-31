@@ -144,6 +144,7 @@
     "error_auth_failed": "API authentication failed. Check or replace your API key in Settings → AI.",
     "error_connection_failed": "Can't reach the AI service. Check the service address in Settings → AI, or check your network and try again.",
     "error_claude_not_logged_in": "Claude is not logged in on this computer, so the task cannot run. The simplest fix: add an AI provider in Settings → AI (DeepSeek is a good choice) — no Claude account needed.",
+    "error_model_cannot_see_images": "Switch failed: {{model}} does not support images.",
     "error_billing_error": "Your AI service account is out of credit or has a billing problem. Top up or check billing on the provider's site.",
     "error_overloaded": "API is overloaded. Please try again later.",
     "error_server_error": "API server error. Please try again later.",

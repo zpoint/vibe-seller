@@ -157,6 +157,8 @@ class FakeAgentCall:
     message: str = ''
     auto_approve_plan: bool = False
     message_history: list[dict] | None = None
+    # The CLI session this launch resumes (``claude --resume``).
+    resume_session_id: str | None = None
 
 
 class _FakeSession:
@@ -198,6 +200,7 @@ class _FakeSession:
         self._question_park: QuestionPark | None = None
         self._stopping: bool = False
         self.prompt: str = ''
+        self.mode: str = 'execute'
         # What set_task_result attached this turn (AgentSession's
         # ``note_recorded_result``): written as the ``files`` row right
         # after the turn's result.
@@ -326,20 +329,20 @@ class FakeAgent(AIAgentBackend):
         # flight, returncode set only at exit (finally below).
         session._proc = _SNS(returncode=None)
         session.prompt = prompt
+        session.mode = mode
         self._sessions[task_id] = session
         self._last_mode[task_id] = mode
-        self.calls.append(
-            FakeAgentCall(
-                task_id=task_id,
-                action='run',
-                prompt=prompt,
-                system_extra=system_extra,
-                mode=mode,
-                profile_id=profile_id,
-                auto_approve_plan=auto_approve_plan,
-                message_history=message_history,
-            )
+        call = FakeAgentCall(
+            task_id=task_id,
+            action='run',
+            prompt=prompt,
+            system_extra=system_extra,
+            mode=mode,
+            profile_id=profile_id,
+            auto_approve_plan=auto_approve_plan,
+            message_history=message_history,
         )
+        self.calls.append(call)
         # Mirror the real manager: when resume=True is requested, look
         # up task.session_id and pin it on the session so the
         # orchestrator's resume-failure detector has a non-None
@@ -353,6 +356,7 @@ class FakeAgent(AIAgentBackend):
                 task = await db.get(Task, task_id)
                 if task and task.session_id:
                     session.resume_session_id = task.session_id
+                    call.resume_session_id = task.session_id
         scenario = self.scenarios.get(task_id, self.default_scenario)
         t = asyncio.create_task(self._do_work(task_id, mode, scenario))
         self._tasks[task_id] = t
@@ -592,12 +596,16 @@ class FakeAgent(AIAgentBackend):
             resume_session_id=None,  # fresh — no --resume
         )
         new_session._proc = _SNS(returncode=None)  # live for the run
+        # The retry inherits the launch, as the real manager's does.
+        new_session.prompt = prior.prompt
+        new_session.mode = prior.mode
         self._sessions[task_id] = new_session
         self._running[task_id] = True
         self.calls.append(
             FakeAgentCall(
                 task_id=task_id,
                 action='retry_without_resume',
+                prompt=new_session.prompt,
             )
         )
         mode = self._last_mode.get(task_id, 'auto')

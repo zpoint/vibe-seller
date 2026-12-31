@@ -27,6 +27,9 @@ logger = logging.getLogger(__name__)
 class _PersistMixin:
     """Opening-prompt, session-id and deliverable persistence."""
 
+    #: The session already noted as carrying a picture.
+    _image_session_id: str | None = None
+
     def _owns_run(self, task) -> bool:
         """Whether this session still owns *task*'s current run.
 
@@ -111,6 +114,18 @@ class _PersistMixin:
                 self.task_id[:8],
                 exc_info=True,
             )
+
+    async def _persist_image_session(self):
+        """Note that this session's transcript carries a picture now."""
+        session_id = self.resume_session_id or self.session_id
+        if not session_id or session_id == self._image_session_id:
+            return
+        async with async_session() as db:
+            task = await db.get(Task, self.task_id)
+            if task is not None and self._owns_run(task):
+                task.image_session_id = session_id
+                await db.commit()
+        self._image_session_id = session_id
 
     async def _settle_missing_plan(self):
         """Decide what a ``plan_then_execute`` run with no plan produced.

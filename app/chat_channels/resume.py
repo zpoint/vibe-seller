@@ -40,7 +40,7 @@ COMPACT_SECONDS = 180
 
 
 async def launch_key(profile_id: str) -> str:
-    """What a stored session is only good with: the profile and model."""
+    """The profile and model a stored session last ran under."""
     env = await asyncio.to_thread(
         ProfileManager.get_env_for_profile, profile_id
     )
@@ -50,11 +50,24 @@ async def launch_key(profile_id: str) -> str:
 async def stored_id(
     db: AsyncSession, conversation: Conversation, key: str
 ) -> str:
-    """The session to resume for *conversation*, or ''."""
+    """The session to resume for *conversation*, or ''.
+
+    Also when it last ran under another profile or model than *key*: a
+    session is not tied to one (``app.ai.model_switch``).
+    """
     row = await db.get(
         ChatSession, (conversation.binding_id, conversation.chat_id)
     )
-    return row.session_id if row and row.launch_key == key else ''
+    if row is None or not row.session_id:
+        return ''
+    if row.launch_key != key:
+        logger.info(
+            'chat session %s continues on another model: %s -> %s',
+            conversation.key,
+            row.launch_key,
+            key,
+        )
+    return row.session_id
 
 
 async def remember(
@@ -144,6 +157,10 @@ async def ask(
         **turn,
     )
     session_id = getattr(conversation.session, 'cli_session_id', '')
+    if not getattr(conversation.session, 'model_answered', True):
+        # Nothing was said in it: the earlier session is still the one
+        # that holds the conversation.
+        session_id = previous
     if session_id:
         async with sessions() as db:
             await remember(

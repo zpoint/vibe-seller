@@ -85,6 +85,8 @@ export function TaskErrorNote({
         defaultValue: text,
         vendor: vendorName,
         store: storeName ?? '',
+        // model_cannot_see_images: the error names the model in backticks.
+        model: /`([^`]+)`/.exec(error)?.[1] ?? '',
         // The error text without its stable [CODE] prefix.
         detail: error.replace(/^\[[A-Z_]+\]\s*/, ''),
       })

@@ -16,7 +16,7 @@
   "tests/e2e/test_catalog_sync.py::TestCatalogSystem::test_catalog_sync_and_agent_usage": 422.4,
   "tests/e2e/test_chrome_concurrent.py::TestChromeConcurrent::test_two_tasks_same_chrome_store": 49.6,
   "tests/e2e/test_chrome_concurrent.py::TestChromeSingleTask::test_single_task_navigates_test_site": 399.3,
-  "tests/e2e/test_compaction.py::TestCompactionOnProfileSwitch::test_profile_switch_preserves_context_via_history_file": 35.3,
+  "tests/e2e/test_compaction.py::TestCompactionOnProfileSwitch::test_profile_switch_resumes_the_session": 35.3,
   "tests/e2e/test_concurrent_tasks.py::TestConcurrentDifferentPlatform::test_different_platforms_run_concurrently": 8.8,
   "tests/e2e/test_concurrent_tasks.py::TestConcurrentDifferentStores::test_different_stores_fully_independent": 22.1,
   "tests/e2e/test_concurrent_tasks.py::TestConcurrentSamePlatformCountry::test_two_browser_tasks_both_complete": 59.1,

@@ -17,10 +17,15 @@ import asyncio
 from datetime import UTC, datetime
 import logging
 
+from sqlalchemy import select
+
 from app.ai.claude_backend_manager import agent_manager
+from app.ai.model_switch import resume_failed as _is_resume_failure
 from app.database import async_session
 from app.events.bus import event_bus
 from app.models.task import Task
+from app.models.task_message import TaskMessage
+from app.task_chat_context import build_chat_context
 from app.task_states import TaskStatus, assert_transition
 
 logger = logging.getLogger(__name__)
@@ -130,52 +135,53 @@ async def _wait_for_session_end(task_id: str, my_session) -> bool:
     return agent_manager.get_session(task_id) is my_session
 
 
-def _is_resume_failure(session) -> bool:
-    """Detect the ``--resume`` failure pattern: the agent
-    subprocess exited non-zero, was a resume attempt, and produced
-    no result text. Used by orchestrators to decide whether to
-    retry the same task fresh (no resume).
+async def _give_conversation(db, task: Task, session) -> None:
+    """Put the task's conversation into the prompt the retry inherits.
 
-    Heuristic: any rc!=0 startup with `resume_session_id` set and
-    no `_result_text` triggers a retry. This catches the
-    `No conversation found with session ID:` case (the common
-    one — happens when the Claude Code transcript was GC'd or
-    the server restarted long enough that the session aged out)
-    plus any other startup failure with no progress made.
-    A future refinement is to surface a typed
-    ``session.resume_rejected`` flag from `claude_backend_stream`
-    after parsing stderr, so the trigger is exact rather than
-    inferred.
+    A follow-up is launched for ``--resume`` with no transcript of its
+    own (the CLI session holds it), so without this the new session knew
+    only the last message. A launch that brought ``message_history``
+    already carries it. In the prompt, not the system prompt: the new
+    session's transcript keeps it for the next ``--resume``.
     """
-    if session is None:
-        return False
-    # The backend ended this run for a reason a fresh session would
-    # meet again (e.g. a rejected API key): not a resume failure.
-    if getattr(session, '_fatal_error', None):
-        return False
-    # Stopped on purpose (the user's Stop, a profile switch, server
-    # shutdown): the stop is final. Such a session dies non-zero with
-    # no result via the interrupt→signal escalation, which matches
-    # this heuristic's shape — but retrying would resurrect the exact
-    # turn somebody ended. The relaunch paths that follow a purposeful
-    # stop spawn their own fresh agent (the /messages handler for a
-    # profile switch, boot recovery for a shutdown); none comes
-    # through here.
-    if getattr(session, '_stopping', False):
-        return False
-    # Stopped on purpose to park on an unanswered question: the
-    # orchestrator parks it; starting it over would lose its place.
-    if getattr(session, '_question_park', None) is not None:
-        return False
-    # Stopped on purpose to free its slot while a plan waits for review.
-    if getattr(session, '_plan_park', False):
-        return False
-    proc = getattr(session, '_proc', None)
-    if proc is None or proc.returncode is None or proc.returncode == 0:
-        return False
-    if not getattr(session, 'resume_session_id', None):
-        return False
-    return not getattr(session, '_result_text', None)
+    if getattr(session, 'message_history', None):
+        return
+    current = await db.scalar(
+        select(TaskMessage.id)
+        .where(TaskMessage.task_id == task.id, TaskMessage.role == 'user')
+        .order_by(TaskMessage.seq.desc())
+        .limit(1)
+    )
+    context = await build_chat_context(
+        task,
+        db,
+        exclude_message_id=current or '',
+        is_plan_feedback=(
+            session.mode == 'plan_then_execute' and bool(task.plan)
+        ),
+        has_resumable_session=False,
+    )
+    if context:
+        session.prompt = f'{context.strip()}\n\n---\n\n{session.prompt}'
+
+
+async def _keep_resumable(task_id: str, resumed, retry) -> None:
+    """The retry failed before the model said anything: the session
+    worth resuming next time (on a model that works) is still the one
+    that holds the whole conversation."""
+    if not getattr(retry, '_is_error_result', False) or getattr(
+        retry, 'model_answered', True
+    ):
+        return
+    resumed_id = resumed.resume_session_id
+    failed_id = retry.session_id
+    # The run's end persists the session's id once more: same answer.
+    retry.session_id = resumed_id
+    async with async_session() as db:
+        task = await db.get(Task, task_id)
+        if task and task.session_id in (None, failed_id):
+            task.session_id = resumed_id
+            await db.commit()
 
 
 async def _maybe_retry_without_resume(task_id: str, my_session):
@@ -222,9 +228,10 @@ async def _maybe_retry_without_resume(task_id: str, my_session):
                 task.error_category = None
                 task.updated_at = datetime.now(UTC).isoformat()
                 await db.commit()
+                await _give_conversation(db, task, my_session)
     except Exception:
-        logger.debug(
-            'Failed to clear stale state before retry for %s',
+        logger.warning(
+            'Failed to prepare the retry without resume for %s',
             task_id,
             exc_info=True,
         )
@@ -256,6 +263,7 @@ async def wait_for_session_with_retry(task_id: str, session):
         return session
     if not await _wait_for_session_end(task_id, retry):
         return None
+    await _keep_resumable(task_id, session, retry)
     return retry
 
 

@@ -782,10 +782,14 @@ fixed line goes out and no model is called. `VIBE_CHAT_PROGRESS_S` /
 
 A chat's agent process is stopped when idle; its CLI `session_id` is
 stored per `(binding_id, chat_id)` in `chat_sessions` with `launch_key`
-— the profile and model it was started under — so the next message
+— the profile and model it last ran under — so the next message
 resumes the conversation (`claude --resume`), also after a server
-restart, but only under the same profile/model (another one starts
-fresh). `Conversation` holds the pending files (up to
+restart and also under another profile or model. A live process whose
+profile, model, key or service address is no longer the current one is
+closed before the next message, which resumes its session on the new
+one ([backend.md § Changing the model](backend.md#changing-the-model-under-a-conversation-aimodel_switchpy)).
+Compaction only touches a session last run under the current pair.
+`Conversation` holds the pending files (up to
 `PENDING_FILES = 10`) and the history handed to a new session
 (`_HISTORY_MESSAGES = 12`, 2000 chars each). Lines the server sent into
 the chat that no agent turn was told yet are kept in

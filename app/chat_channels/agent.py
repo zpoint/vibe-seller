@@ -15,6 +15,7 @@ from pathlib import Path
 from app.agent_mcp.capabilities import CHAT
 from app.agent_mcp.registry import tool_definitions
 from app.ai.claude_backend_utils import system_prompt_file
+from app.ai.model_switch import event_text, first_request_failed
 from app.ai.profiles import DEFAULT_PROFILE_ID
 from app.ai.workspace_assistant import WorkspaceAgentSession
 from app.chat_channels import progress, words
@@ -76,9 +77,8 @@ class ChatAgentSession(WorkspaceAgentSession):
         resume: str = '',
         **kwargs,
     ):
-        super().__init__(**kwargs)
+        super().__init__(resume=resume, **kwargs)
         self._read_only = read_only
-        self._resume = resume
         #: The CLI's session id, once it has started one.
         self.cli_session_id = ''
         #: Main-agent context size of the latest API call, from the
@@ -113,8 +113,7 @@ class ChatAgentSession(WorkspaceAgentSession):
             for d in tool_definitions()
             if d['name'] not in allowed
         )
-        resume = ['--resume', self._resume] if self._resume else []
-        return ['--tools', '', '--disallowedTools', names, *limit, *resume]
+        return ['--tools', '', '--disallowedTools', names, *limit]
 
     def _adjust_env(self, env: dict, settings: dict) -> None:
         # Second line behind ``inert_text``: no file is read, by any
@@ -151,7 +150,7 @@ class ChatAgentSession(WorkspaceAgentSession):
         }
 
     def _prompt_with_history(self) -> str:
-        if self._resume:
+        if self.resume_session_id:
             return self.prompt  # the resumed session has the conversation
         # Inline: this agent has no file tools, so the task agents'
         # "read the history file" form would hide the conversation.
@@ -228,6 +227,7 @@ class ChatAgentSession(WorkspaceAgentSession):
         self._fatal_error = None
         self._credential_rejections = 0
         self._connection_failures = 0
+        self.switch_failed = False
 
     @property
     def error_category(self) -> str | None:
@@ -267,7 +267,9 @@ class ChatAgentSession(WorkspaceAgentSession):
         await self._note_tasks(event)
         if event.get('type') == 'result' and event.get('is_error'):
             # An error result is not a reply: the server words the failure
-            # (``app.chat_channels.errors``) from its category.
+            # (``app.chat_channels.errors``) from its category, unless
+            # the conversation runs the turn again (``resume_failed``).
+            self.switch_failed = first_request_failed(self, event_text(event))
             await self._finish_error(event.get('result') or '')
             return
         await super()._handle_event(event)

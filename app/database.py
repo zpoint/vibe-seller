@@ -183,6 +183,7 @@ def _ensure_added_columns(conn) -> None:
         ('tasks', 'cache_write_tokens', 'INTEGER'),
         ('tasks', 'context_tokens', 'INTEGER'),
         ('tasks', 'context_window', 'INTEGER'),
+        ('tasks', 'image_session_id', 'TEXT'),
         ('tasks', 'usage_model', 'TEXT'),
         ('tasks', 'cost_basis', 'TEXT'),
         ('tasks', 'retry_count', 'INTEGER NOT NULL DEFAULT 0'),

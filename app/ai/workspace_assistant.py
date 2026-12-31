@@ -33,6 +33,12 @@ from app.ai.claude_isolation import (
 )
 from app.ai.compaction import build_history_prompt, dump_history_file
 from app.ai.launch_artifacts import build_launch_artifacts
+from app.ai.model_switch import (
+    connection_key,
+    event_text,
+    first_request_failed,
+    is_model_answer,
+)
 from app.ai.profiles import DEFAULT_PROFILE_ID, ProfileManager
 from app.auth import create_token
 from app.config import AI_BOT_USER_ID, BACKEND_PORT, BASE_DIR
@@ -79,6 +85,12 @@ class WorkspaceAgentSession(AgentSession):
     # ``status.alive``. Class attribute so every construction path
     # reads False, never AttributeError.
     turn_in_flight: bool = False
+    #: Another session took this conversation over (a model switch): its
+    #: end is not the end of the assistant.
+    replaced: bool = False
+    #: Class attributes for the same reason as ``turn_in_flight``.
+    resume_session_id: str | None = None
+    _on_resume_failed: Callable[[], None] | None = None
 
     def __init__(
         self,
@@ -88,6 +100,8 @@ class WorkspaceAgentSession(AgentSession):
         profile_id: str = DEFAULT_PROFILE_ID,
         message_history: list[dict] | None = None,
         on_result: Callable[[str], None] | None = None,
+        resume: str = '',
+        on_resume_failed: Callable[[], None] | None = None,
     ):
         super().__init__(
             task_id=session_key,
@@ -103,6 +117,8 @@ class WorkspaceAgentSession(AgentSession):
         # errors before answering must not erase it). No DB exists for
         # the assistant — this callback is the persistence.
         self._on_result = on_result
+        self.resume_session_id = resume or None
+        self._on_resume_failed = on_resume_failed
 
     def _report_result(self, text: str) -> None:
         if self._on_result is not None:
@@ -126,7 +142,14 @@ class WorkspaceAgentSession(AgentSession):
         turn with ``ws_assistant_turn_done``."""
         etype = event.get('type', '')
 
+        if etype == 'system' and event.get('subtype') == 'init':
+            self.session_id = event.get('session_id') or self.session_id
+
         if etype == 'assistant':
+            if is_model_answer(event):
+                self.model_answered = True
+            elif first_request_failed(self, event_text(event)):
+                return  # the result event right after it says so too
             content = event.get('message', {}).get('content', [])
             for block in content:
                 if block.get('type') == 'text':
@@ -144,6 +167,24 @@ class WorkspaceAgentSession(AgentSession):
                     )
 
         elif etype == 'result':
+            if (
+                self._on_resume_failed is not None
+                and event.get('is_error')
+                and first_request_failed(self, event_text(event))
+            ):
+                # The turn is not over: the manager runs it again in a
+                # new session (app.ai.model_switch).
+                logger.warning(
+                    'Workspace assistant %s: resumed session %s failed '
+                    'its first request under profile %s: %s',
+                    self.task_id,
+                    self.resume_session_id,
+                    self.profile_id,
+                    event_text(event)[:300],
+                )
+                self.switch_failed = self.replaced = True
+                self._on_resume_failed()
+                return
             # Emit content but do NOT close stdin
             text = event.get('result', '')
             if text:
@@ -207,6 +248,8 @@ class WorkspaceAgentSession(AgentSession):
         never outlive its process, so busy closes here too; per-turn
         completion is ``ws_assistant_turn_done`` instead."""
         self.turn_in_flight = False
+        if self.replaced:
+            return
         await event_bus.emit(
             'ws_assistant_done',
             {'session_key': self.task_id, **extra},
@@ -359,11 +402,14 @@ class WorkspaceAgentSession(AgentSession):
             ]
 
         cmd.extend(self._tool_flags())
+        if self.resume_session_id:
+            cmd.extend(['--resume', self.resume_session_id])
 
         logger.info(
-            'Starting workspace assistant %s (profile=%s)',
+            'Starting workspace assistant %s (profile=%s, resume=%s)',
             self.task_id,
             self.profile_id,
+            self.resume_session_id or '-',
         )
 
         env = ProfileManager.get_env_for_profile(self.profile_id)
@@ -484,6 +530,8 @@ class WorkspaceAgentSession(AgentSession):
 
         Blocking (writes the history file) — run it in a thread.
         """
+        if self.resume_session_id:
+            return self.prompt  # the resumed session has the conversation
         history = [
             {'role': m['role'], 'content': m['content']}
             for m in self.message_history
@@ -510,6 +558,9 @@ class WorkspaceAssistantManager:
         # the sessions' ``on_result`` callbacks — a session that errors
         # before answering must not erase the previous answer.
         self._last_replies: dict[str, str] = {}
+        # The endpoint, key and model each live session was started with
+        # (``connection_key``): a session on another one is replaced.
+        self._connections: dict[str, str] = {}
         # One in-flight TOOL send per user (see ``send_lock``).
         self._send_locks: dict[str, asyncio.Lock] = {}
 
@@ -548,11 +599,33 @@ class WorkspaceAssistantManager:
             'role': 'user',
             'content': message,
         })
+        connection = await connection_key(profile_id)
         session = self._sessions.get(key)
         if session and session.running:
-            await session.send_user_message(message)
-            return True
-        return await self._start(key, message, profile_id, system_prompt)
+            same = self._connections.get(key) == connection
+            if same and not session.replaced:
+                await session.send_user_message(message)
+                return True
+            session.replaced = True
+            await session.stop()
+        self._connections[key] = connection
+        return await self._start(
+            key, message, profile_id, system_prompt, self._resumable(session)
+        )
+
+    @staticmethod
+    def _resumable(session: WorkspaceAgentSession | None) -> str:
+        """The CLI session that holds the conversation after *session*,
+        whichever model it ran on, or ''."""
+        if session is None:
+            return ''
+        if session.model_answered:
+            return session.session_id or ''
+        # It added nothing; what it resumed is still good unless that is
+        # what failed.
+        if session.switch_failed:
+            return ''
+        return session.resume_session_id or ''
 
     async def _start(
         self,
@@ -560,8 +633,11 @@ class WorkspaceAssistantManager:
         message: str,
         profile_id: str,
         system_prompt: str,
+        resume: str = '',
     ) -> bool:
-        """Start a new workspace assistant session."""
+        """Start a workspace assistant process: *resume* continues that
+        CLI session, and falls back to a new one with the conversation as
+        text (``app.ai.model_switch``)."""
         await self._semaphore.acquire()
         try:
             # Build message history (exclude last, it's the prompt)
@@ -570,6 +646,11 @@ class WorkspaceAssistantManager:
             def _keep_reply(text: str, _key=key) -> None:
                 self._last_replies[_key] = text
 
+            def _start_over() -> None:
+                asyncio.create_task(
+                    self._start_over(key, message, profile_id, system_prompt)
+                )
+
             session = WorkspaceAgentSession(
                 session_key=key,
                 prompt=message,
@@ -577,6 +658,8 @@ class WorkspaceAssistantManager:
                 profile_id=profile_id,
                 message_history=history,
                 on_result=_keep_reply,
+                resume=resume,
+                on_resume_failed=_start_over,
             )
             self._sessions[key] = session
             await session.start()
@@ -594,6 +677,21 @@ class WorkspaceAssistantManager:
 
         asyncio.create_task(_release_on_done())
         return True
+
+    async def _start_over(
+        self, key: str, message: str, profile_id: str, system_prompt: str
+    ) -> None:
+        """Run the turn again without ``--resume``."""
+        failed = self._sessions[key]
+        await failed.stop()
+        if self._sessions.get(key) is not failed:
+            return  # a newer message already started its own session
+        try:
+            await self._start(key, message, profile_id, system_prompt)
+        except Exception:
+            logger.exception('Workspace assistant %s did not restart', key)
+            failed.replaced = False
+            await failed._emit_process_done(return_code=-1)
 
     async def stop(self, user_id: str) -> bool:
         """Stop the workspace assistant for a user."""
