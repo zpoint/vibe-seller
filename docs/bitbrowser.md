@@ -7,8 +7,6 @@ description: 比特浏览器接入 Vibe Seller 的一页说明：下载安装、
 
 比特浏览器（BitBrowser）是一款防关联浏览器（[官网](https://www.bitbrowser.net/)）。绑定后，Vibe Seller 会通过它的本地接口打开窗口，再用 CDP 控制店铺页面执行任务。
 
-**比特浏览器后端支持 Windows、macOS，也支持 WSL**。
-
 不用比特浏览器的话，这一页可以跳过。Vibe Seller 还支持其他浏览器，见 [浏览器](browsers.md)。
 
 ## 下载与安装

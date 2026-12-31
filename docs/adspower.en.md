@@ -10,8 +10,6 @@ store is bound, Vibe Seller drives it through AdsPower's
 own local API and uses it to open your profiles for tasks; you don't
 need to operate the client by hand.
 
-**The AdsPower backend supports Windows and macOS; WSL is also supported.**
-
 Not using AdsPower? Skip this page. Vibe Seller supports other
 browsers too; see [Browsers](browsers.md).
 

@@ -7,8 +7,6 @@ description: Chrome in Vibe Seller — the built-in browser with nothing to inst
 
 Chrome is Vibe Seller's built-in ordinary browser: the Chromium that comes with Vibe Seller, started by Vibe Seller whenever a task needs it. There is nothing to install and no account to register, and it never touches the Chrome you use day to day.
 
-**The Chrome option supports Windows, macOS and Linux, and WSL is also supported** (showing the browser window from WSL needs WSLg).
-
 Not using a Chrome store? Skip this page; Vibe Seller supports other browsers too — see [Browsers](browsers.en.md).
 
 ## When to pick Chrome

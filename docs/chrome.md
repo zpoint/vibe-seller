@@ -7,8 +7,6 @@ description: Chrome 接入 Vibe Seller 的一页说明：内置浏览器无需�
 
 Chrome 是 Vibe Seller 内置的普通浏览器，用的是 Vibe Seller 自带的 Chromium，任务需要时由 Vibe Seller 自己启动。不用安装任何软件，也不用注册账号，它不会动你电脑上平时用的 Chrome。
 
-**Chrome 支持 Windows、macOS、Linux，也支持 WSL**（在 WSL 里显示浏览器窗口需要 WSLg）。
-
 没有用 Chrome 店铺？这一页可以跳过。Vibe Seller 支持的其他浏览器见 [浏览器](browsers.md)。
 
 ## 什么时候选 Chrome
