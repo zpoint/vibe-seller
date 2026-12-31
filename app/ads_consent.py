@@ -24,7 +24,8 @@ list, so one answers all of them: the service is asked once per tick
 however many stores wait or links were minted. Each store is waited for
 until its own latest link expires — as long as a person can still finish
 the consent, the page must hear of it — and with no link left the
-watcher ends.
+watcher ends. A deleted store is waited for no longer
+(:func:`stop_waiting`): nobody is left to hear how its consent ended.
 """
 
 from __future__ import annotations
@@ -110,6 +111,13 @@ def poke(store_id: str) -> None:
         _poke.set()
 
 
+async def stop_waiting(store_id: str) -> None:
+    """The store was deleted: let its link go, stored copy included."""
+    entry = _live.get(store_id)
+    if entry is not None:
+        await _let_go(store_id, entry)
+
+
 async def resume_all() -> None:
     """At startup: keep waiting for every link that has not expired."""
     async with async_session() as db:
@@ -190,6 +198,10 @@ async def _watch(poked: asyncio.Event) -> None:
             await asyncio.wait_for(poked.wait(), timeout=POLL_SECONDS)
         except TimeoutError:
             pass
+        # The last store waited for was deleted during the wait. Like the
+        # check above, nothing is awaited between this one and the return.
+        if not _live:
+            return
         # Cleared before the look: a poke during it means another look.
         poked.clear()
         # Also for a link that ended during the wait: its consent may
