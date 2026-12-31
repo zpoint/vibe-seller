@@ -23,10 +23,6 @@ Sign in with a **team member account**:
 
     On the computer where Vibe Seller is installed, open the Feikua client and sign in with the steps above.
 
-    If Vibe Seller later says Feikua is not signed in, sign in again in the client, then click **Refresh** or **Retry**.
-
-On Windows, Vibe Seller first tries to sign in with the account you saved, and shows the message only if that fails.
-
 ## What to enter when binding
 
 When creating a store, choose **Feikua** as the browser backend, then click **+** next to the account:
