@@ -1,9 +1,10 @@
 """E2E: what the user sees when a model switch is refused, mock CLI.
 
-A task whose conversation has a picture is not switched to a text-only
-model: the reply box says so in one sentence, keeps what was typed, and
-nothing is sent. A model that sees pictures, or a conversation without
-one, switches as before. (The real CLI's side of it:
+A task whose conversation has a picture cannot go on under a text-only
+model: like any failed turn, the message stays in the conversation and
+the task turns "failed" with the reason, in one sentence. A model that
+sees pictures picks the conversation up again; a conversation without a
+picture just switches. (The real CLI's side of it:
 tests/integration/test_model_switch_cli.py.)
 
 Requires:
@@ -99,8 +100,8 @@ def _open(page, task_id: str, lang: str = 'en') -> None:
     page.get_by_test_id('chat-input').wait_for(timeout=15000)
 
 
-def _send(page, profile_id: str, text: str) -> int:
-    """Pick the model, send, and return the server's status code."""
+def _send(page, profile_id: str, text: str) -> None:
+    """Pick the model and send; back once the server took the message."""
     option = page.locator(f'option[value="{profile_id}"]')
     page.locator('select', has=option).first.select_option(profile_id)
     page.get_by_test_id('chat-input').fill(text)
@@ -108,33 +109,36 @@ def _send(page, profile_id: str, text: str) -> int:
         lambda r: r.request.method == 'POST' and r.url.endswith('/messages')
     ) as sent:
         page.get_by_test_id('chat-input').press('Enter')
-    return sent.value.status
+    assert sent.value.status == 200
 
 
 @pytest.mark.parametrize('lang', ['en', 'zh'])
-def test_a_refused_switch_says_so_and_loses_nothing(
+def test_a_refused_switch_fails_the_task_and_says_why(
     authenticated_page, api, profiles, lang
 ):
     page = authenticated_page
     task_id = _finished_task(api, profiles[VISION], OPEN_PICTURE_MARKER)
-    before = api.get(f'/api/tasks/{task_id}/messages').json()
     _open(page, task_id, lang)
-    assert _send(page, profiles[TEXT], 'what colour is it?') == 409
+    question = 'what colour is it?'
+    _send(page, profiles[TEXT], question)
 
-    error = page.get_by_test_id('chat-send-error')
-    expect(error).to_have_text(REFUSED[lang], timeout=10000)
-    expect(page.get_by_test_id('chat-input')).to_have_value(
-        'what colour is it?'
-    )
-    assert api.get(f'/api/tasks/{task_id}/messages').json() == before
+    error = page.get_by_test_id('task-error')
+    for _ in range(2):  # live, and after a reload
+        expect(error).to_contain_text(REFUSED[lang], timeout=10000)
+        expect(page.get_by_text(REFUSED[lang])).to_have_count(1)  # said once
+        expect(page.get_by_text(question, exact=True)).to_be_visible()
+        page.reload()
     task = api.get(f'/api/tasks/{task_id}').json()
+    assert task['status'] == 'failed'
     assert task['ai_profile_id'] == profiles[VISION]
 
-    # Back on a model that sees pictures, the same text goes through.
-    again = f'{ECHO_TURN_MARKER} what colour is it?'
-    assert _send(page, profiles[VISION], again) == 200
-    expect(error).to_have_count(0)
-    expect(page.get_by_test_id('chat-input')).to_have_value('')
+    # On a model that sees pictures the task goes on, and the agent gets
+    # the question nobody has answered.
+    page.get_by_test_id('chat-input').wait_for(timeout=15000)
+    _send(page, profiles[VISION], f'{ECHO_TURN_MARKER} go on')
+    done = _completed(api, task_id)
+    assert question in done['result']
+    expect(error).to_have_count(0, timeout=10000)
 
 
 def test_a_conversation_without_a_picture_switches(
@@ -144,8 +148,8 @@ def test_a_conversation_without_a_picture_switches(
     task_id = _finished_task(api, profiles[VISION], ECHO_TURN_MARKER)
     _open(page, task_id)
     again = f'{ECHO_TURN_MARKER} go on, please'
-    assert _send(page, profiles[TEXT], again) == 200
+    _send(page, profiles[TEXT], again)
 
     expect(page.get_by_test_id('chat-input')).to_have_value('')
-    expect(page.get_by_test_id('chat-send-error')).to_have_count(0)
+    expect(page.get_by_test_id('task-error')).to_have_count(0)
     assert _completed(api, task_id)['ai_profile_id'] == profiles[TEXT]

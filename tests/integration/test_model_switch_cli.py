@@ -257,9 +257,11 @@ def test_a_task_does_not_retell_to_a_service_that_would_answer_the_same(
 def _add_profile(server, endpoint, model: str) -> str:
     name = f'{model.lower()}-{endpoint.url.rsplit(":", 1)[1]}'
     env = endpoint.profile_env(model=model)
-    server.post(
-        '/api/profiles', json={'id': name, 'name': name, 'env': env}
-    ).raise_for_status()
+    known = server.get('/api/profiles').json()['profiles']
+    if name not in [p['id'] for p in known]:
+        server.post(
+            '/api/profiles', json={'id': name, 'name': name, 'env': env}
+        ).raise_for_status()
     return name
 
 
@@ -290,28 +292,34 @@ def picture_task(server, profiles, a) -> dict:
     return done
 
 
-def test_a_task_with_a_picture_is_not_switched_to_a_text_only_model(
-    server, picture_task, b
+def test_a_task_with_a_picture_fails_on_a_text_only_model(
+    server, picture_task, a, b
 ):
+    question = 'what colour is the square?'
     url = f'/api/tasks/{picture_task["id"]}'
-    before = server.get(f'{url}/messages').json()
-    refused = server.post(
-        f'{url}/messages',
-        json={'content': ASK, 'profile_id': _add_profile(server, b, TEXT)},
-    )
-    assert refused.status_code == 409
-    assert refused.json()['detail']['code'] == 'model_cannot_see_images'
-    assert not b.requests
-    assert server.get(f'{url}/messages').json() == before
-    now = server.get(url).json()
-    assert now['ai_profile_id'] == picture_task['ai_profile_id']
-    assert now['status'] == 'completed'
+    for _ in range(2):  # sent again, it is refused again
+        server.post(
+            f'{url}/messages',
+            json={
+                'content': question,
+                'profile_id': _add_profile(server, b, TEXT),
+            },
+        ).raise_for_status()
+        failed = server.get(url).json()
+        assert failed['status'] == 'failed'
+        assert failed['error_category'] == 'model_cannot_see_images'
+        assert failed['ai_profile_id'] == picture_task['ai_profile_id']
+    assert not b.requests, 'no model was called'
 
-    # A model that can see it goes on in the same session.
+    # A model that sees it goes on in the same session, and is told
+    # what nobody has answered yet.
     ended, _ = _follow_up(server, picture_task, _add_profile(server, b, VISION))
     assert ended['status'] == 'completed', ended['error']
+    assert ended['error_category'] is None
     assert ended['session_id'] == picture_task['session_id']
-    assert '"type":"image"' in b.about(ASK)[-1]['text']
+    [request] = b.about(ASK)
+    assert '"type":"image"' in request['text']
+    assert request['text'].count(question) == 2
 
 
 def test_a_task_without_a_picture_goes_on_with_a_text_only_model(

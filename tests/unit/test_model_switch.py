@@ -149,9 +149,9 @@ async def test_only_a_picture_meeting_a_text_only_model_is_refused(
         'get_env_for_profile',
         staticmethod(lambda _: {'ANTHROPIC_MODEL': model}),
     )
-    task = SimpleNamespace(session_id='abc', image_session_id=picture_in)
-    detail = await model_switch.refuse_switch(task, 'p')
-    assert bool(detail) is refused
-    if refused:
-        assert detail['code'] == 'model_cannot_see_images'
-        assert detail['model'] == 'glm-5.3'
+    task = SimpleNamespace(
+        ai_profile_id='a', session_id='abc', image_session_id=picture_in
+    )
+    expected = 'glm-5.3' if refused else None
+    assert await model_switch.text_only_model(task, 'p') == expected
+    assert await model_switch.text_only_model(task, 'a') is None

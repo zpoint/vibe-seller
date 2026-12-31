@@ -73,21 +73,4 @@ describe('follow-up send feedback', () => {
     // And the next send is not swallowed by a stuck de-dupe guard.
     expect(screen.getByRole('button', { name: /send/i })).toBeEnabled()
   })
-
-  it('a switch to a model that cannot see the conversation\'s picture: says so, text back', async () => {
-    window.history.pushState({}, '', '/tasks/task-1')
-    await bootApp({
-      route: (url, init) => isSend(url, init)
-        ? Promise.resolve(new Response(JSON.stringify({
-          detail: { code: 'model_cannot_see_images', model: 'glm-5.3', message: 'server wording' },
-        }), { status: 409, headers: { 'Content-Type': 'application/json' } }))
-        : undefined,
-    })
-    await screen.findByTestId('chat-input')
-    const input = await typeAndSend('what is in it?')
-
-    expect(screen.getByTestId('chat-send-error').textContent)
-      .toBe('Switch failed: glm-5.3 does not support images.')
-    expect(input.value).toBe('what is in it?')
-  })
 })

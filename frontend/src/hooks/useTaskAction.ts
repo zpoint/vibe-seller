@@ -2,7 +2,6 @@ import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isRequestTimeout } from '../lib/requestDeadline'
 import { isUnreachable } from '../lib/serverConnection'
-import { switchRefusedMessage } from '../lib/switchRefused'
 
 interface ActionState {
   /** Which action is in flight, e.g. 'stop'. */
@@ -46,7 +45,7 @@ export function useTaskAction(taskId: string | null) {
         error: isRequestTimeout(e)
           ? t('tasks.actionTimeout')
           : isUnreachable(e) ? t('connection.unreachable')
-          : switchRefusedMessage(e, t) ?? t('tasks.actionFailed', { error: e instanceof Error ? e.message : String(e) }),
+          : t('tasks.actionFailed', { error: e instanceof Error ? e.message : String(e) }),
       })
     } finally {
       inFlight.current.delete(owner)

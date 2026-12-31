@@ -4,7 +4,6 @@ import type { StagedAttachment } from '../../types'
 import { useDraft, type DraftStore } from '../../lib/draftStore'
 import { isRequestTimeout } from '../../lib/requestDeadline'
 import { isUnreachable } from '../../lib/serverConnection'
-import { switchRefusedMessage } from '../../lib/switchRefused'
 import { ChatComposer } from './ChatComposer'
 
 interface TaskComposerProps {
@@ -81,7 +80,7 @@ export function TaskComposer({
       const error = isRequestTimeout(e)
         ? t('chat.sendTimeout')
         : isUnreachable(e) ? t('connection.unreachable')
-        : switchRefusedMessage(e, t) ?? t('chat.sendFailed', { error: e instanceof Error ? e.message : String(e) })
+        : t('chat.sendFailed', { error: e instanceof Error ? e.message : String(e) })
       // The user has opened another task: keep it for this one, never
       // put it into the other task's box.
       if (!mounted.current) { draft.stash(taskId, { text, attachments: staged, error }); return }
