@@ -69,7 +69,7 @@ the first run takes a few more steps; what works is written into the store's kno
 </details>
 
 <details markdown="1" id="erp">
-<summary><b>Can I list products through my ERP?</b></summary>
+<summary><b>Can I list products through my ERP (Dianxiaomi 店小秘, Miaoshou 妙手, Mabang 马帮, LingXing 领星 and others)?</b></summary>
 
 Yes. The AI can work in any web-based system, an ERP included. You handle the login:
 
