@@ -30,7 +30,9 @@ server; to drive Vibe Seller from another AI tool, see MCP setup.**
 
 Every service is added the same way:
 
-1. Copy the service's MCP config (a `{"mcpServers": …}` block), or get its key.
+1. Copy the service's MCP config. A service that uses a key usually gives
+   JSON (`{"mcpServers": …}`); one you sign in to usually gives just a
+   server URL. Paste either as it is.
 2. In Vibe Seller open **Settings → Integrations**, click **Add MCP** on the
    **Custom MCP servers** card, paste the config, give it a **name**
    ("LingXing ERP") and click **Save**.

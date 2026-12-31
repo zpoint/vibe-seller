@@ -8,24 +8,18 @@ description: 添加马帮 ERP：把马帮个人版 MCP 的地址粘贴到 Vibe S
 马帮 ERP 提供官方 MCP。接入后，任务可以直接使用马帮里的数据，例如订单、
 商品、库存、销售和广告。
 
-## 第一步：粘贴配置
+## 第一步：粘贴服务地址
 
 在安装了 Vibe Seller 的电脑上，打开「设置 → 集成」，在 **自定义 MCP** 卡片点
-**添加 MCP**，粘贴下面的配置。不用密钥，原样粘贴就行：
+**添加 MCP**，粘贴马帮个人版的服务地址，不用密钥：
 
-```json
-{
-  "mcpServers": {
-    "mabang": {
-      "url": "https://gwapi.mabangerp.com/person_mcp/mcp"
-    }
-  }
-}
+```text
+https://gwapi.mabangerp.com/person_mcp/mcp
 ```
 
 **名称**填「马帮ERP」，点 **保存**。
 
-![在 Vibe Seller 粘贴马帮配置](images/custom_mcp_mabang_paste_zh.png)
+![在 Vibe Seller 粘贴马帮的服务地址](images/custom_mcp_mabang_paste_zh.png)
 
 ## 第二步：登录马帮授权
 

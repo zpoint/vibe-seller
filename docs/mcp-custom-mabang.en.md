@@ -9,25 +9,19 @@ Mabang ERP offers an official MCP server. Once it is added, tasks can
 use the data in your Mabang account directly — orders, products, stock,
 sales and ads, for example.
 
-## Step 1: Paste the config
+## Step 1: Paste the server URL
 
 On the computer where Vibe Seller is installed, open **Settings →
 Integrations**, click **Add MCP** on the **Custom MCP servers** card and
-paste the config below. It needs no key — paste it as it is:
+paste the server URL of Mabang's Personal MCP. It needs no key:
 
-```json
-{
-  "mcpServers": {
-    "mabang": {
-      "url": "https://gwapi.mabangerp.com/person_mcp/mcp"
-    }
-  }
-}
+```text
+https://gwapi.mabangerp.com/person_mcp/mcp
 ```
 
 Name it "Mabang ERP" and click **Save**.
 
-![Pasting the Mabang config into Vibe Seller](images/custom_mcp_mabang_paste_en.png)
+![Pasting Mabang's server URL into Vibe Seller](images/custom_mcp_mabang_paste_en.png)
 
 ## Step 2: Sign in to Mabang
 
