@@ -40,6 +40,14 @@ class CustomMcpServer(Base):
     label: Mapped[str | None] = mapped_column(String, nullable=True)
     # seal()ed JSON of the normalized server object.
     config_enc: Mapped[str] = mapped_column(Text, nullable=False)
+    # A server that needs a browser sign-in (app/custom_mcp_signin.py):
+    # seal()ed JSON of its grant (client, tokens, expiry). NULL for a
+    # server that authenticates with what is in ``config_enc``.
+    oauth_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The vendor refused to renew that grant: a person must sign in again.
+    oauth_expired: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default='0'
+    )
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_by: Mapped[str] = mapped_column(
         String, ForeignKey('users.id'), nullable=False

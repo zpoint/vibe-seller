@@ -165,6 +165,7 @@ plugins:
             Custom MCP Overview: 自定义 MCP 总览
             Xiyou Insight: 西柚洞察
             LingXing ERP: 领星 ERP
+            Mabang ERP: 马帮 ERP
             SellerSprite: 卖家精灵
             Chat Bot Overview: 群机器人总览
             WeCom / Feishu / DingTalk Overview: 企业微信 / 飞书 / 钉钉总览
@@ -265,6 +266,7 @@ nav:
               - Xiyou Insight: mcp-custom-xiyou.md
               - Sorftime: mcp-custom-sorftime.md
               - LingXing ERP: mcp-custom-lingxing.md
+              - Mabang ERP: mcp-custom-mabang.md
               - SellerSprite: mcp-custom-sellersprite.md
           - Chat Bots:
               - Chat Bot Overview: chat-bots.md

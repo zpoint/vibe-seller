@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { useScheduleAttention } from '../hooks/useScheduleAttention'
 import { useTaskAttention } from '../hooks/useTaskAttention'
-import { useIntegrationAttention } from '../hooks/useIntegrationAttention'
+import { useIntegrationAttention, useMcpAttention } from '../hooks/useIntegrationAttention'
 import { useAdsAttention } from '../hooks/useAdsAttention'
 import type { PlanApprovalItem, PlannerQuestionItem, Schedule, WaitingTaskItem } from '../types'
 
@@ -16,6 +16,8 @@ interface Props {
   onOpenApproval: (item: PlanApprovalItem) => void
   /** Open Settings → Integrations at *key*'s row (to sign in again). */
   onOpenIntegrations: (key: string) => void
+  /** Open Settings → Integrations at the custom MCP servers. */
+  onOpenCustomMcp: () => void
   /** Open the Amazon Ads panel with *storeId*'s authorization started. */
   onOpenAdsRenewal: (storeId: string) => void
 }
@@ -43,17 +45,19 @@ const BAR =
  *   4. schedule plans waiting for approval;
  *   5. a signed-in workplace platform (WeCom, Feishu…) whose
  *      authorization expired — admins only; a platform
- *      never signed in is not here (GET /api/integrations/cli/attention).
+ *      never signed in is not here (GET /api/integrations/cli/attention);
+ *   6. custom MCP servers whose authorization expired — admins only.
  *
  * It opens the oldest item of its kind; once the last one is handled,
  * the next kind takes its place. Hidden when nothing waits.
  */
-export function AttentionBanner({ schedules, onOpenTask, onOpenQuestion, onOpenApproval, onOpenIntegrations, onOpenAdsRenewal }: Props) {
+export function AttentionBanner({ schedules, onOpenTask, onOpenQuestion, onOpenApproval, onOpenIntegrations, onOpenCustomMcp, onOpenAdsRenewal }: Props) {
   const { t } = useTranslation()
   const ads = useAdsAttention()
   const { approvals, questions } = useScheduleAttention(schedules)
   const tasks = useTaskAttention()
   const platforms = useIntegrationAttention()
+  const mcpServers = useMcpAttention()
   const waiting = tasks.filter(item => item.kind !== 'plan')
   const plans = tasks.filter(item => item.kind === 'plan')
   const renewals = ads.admin ? ads.items : []
@@ -117,6 +121,19 @@ export function AttentionBanner({ schedules, onOpenTask, onOpenQuestion, onOpenA
     return (
       <button type="button" onClick={() => onOpenIntegrations(platforms[0].key)} className={BAR} data-testid="integration-expired-banner">
         <span>{t('integrationBanner.message', { name, count: platforms.length })}</span>
+        <span aria-hidden="true">→</span>
+        <span className="underline underline-offset-2">{t('integrationBanner.action')}</span>
+      </button>
+    )
+  }
+  if (mcpServers.length > 0) {
+    return (
+      <button type="button" onClick={onOpenCustomMcp} className={BAR} data-testid="mcp-expired-banner">
+        <span>
+          {mcpServers.length > 1
+            ? t('integrationBanner.mcpMany', { count: mcpServers.length })
+            : t('integrationBanner.mcpOne', { name: mcpServers[0].title })}
+        </span>
         <span aria-hidden="true">→</span>
         <span className="underline underline-offset-2">{t('integrationBanner.action')}</span>
       </button>

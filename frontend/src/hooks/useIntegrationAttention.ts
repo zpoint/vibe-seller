@@ -23,6 +23,16 @@ export interface IntegrationAttentionItem {
  * content does.
  */
 export function useIntegrationAttention(): IntegrationAttentionItem[] {
+  return useAttentionItems('/api/integrations/cli/attention')
+}
+
+/** Enabled custom MCP servers whose authorization expired — the same
+ *  bar, rules and audience (GET /api/custom-mcp-servers/attention). */
+export function useMcpAttention(): IntegrationAttentionItem[] {
+  return useAttentionItems('/api/custom-mcp-servers/attention')
+}
+
+function useAttentionItems(url: string): IntegrationAttentionItem[] {
   const [items, setItems] = useState<IntegrationAttentionItem[]>([])
   const [nudge, setNudge] = useState(0)
   const seq = useRef(0)
@@ -43,7 +53,7 @@ export function useIntegrationAttention(): IntegrationAttentionItem[] {
   useEffect(() => {
     const mine = ++seq.current
     api
-      .get('/api/integrations/cli/attention')
+      .get(url)
       .then((r: { items?: IntegrationAttentionItem[] } | null) => {
         if (mine !== seq.current) return
         const next = r?.items ?? []
@@ -55,7 +65,7 @@ export function useIntegrationAttention(): IntegrationAttentionItem[] {
       .catch(() => {
         /* non-fatal — the next nudge retries */
       })
-  }, [nudge])
+  }, [nudge, url])
 
   return items
 }

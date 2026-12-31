@@ -21,7 +21,14 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from app import ads_client, ads_skill, ads_stores, vision, vision_catalog_sync
+from app import (
+    ads_client,
+    ads_skill,
+    ads_stores,
+    custom_mcp_signin,
+    vision,
+    vision_catalog_sync,
+)
 from app.ai import model_pricing_sync, provider_presets_sync
 from app.browser.daemon_reaper import reap_orphaned_daemons
 from app.cli_integrations import (
@@ -68,6 +75,7 @@ ENV_PREPARE_JOB = 'env_prepare'
 VISION_JOB = 'vision_catalog'
 PRICING_JOB = 'model_pricing'
 WORKPLACE_CLIS_JOB = 'workplace_clis'
+MCP_SIGN_INS_JOB = 'mcp_sign_ins'
 
 #: AppSettings key behind the skills toggle (Settings → General).
 #: Knowledge and provider presets have NO toggle — an explicit product
@@ -322,6 +330,24 @@ async def _run_workplace_clis(ctx: SyncContext) -> SyncResult:
     )
 
 
+# ── custom MCP: keep the sign-ins alive ───────────────────────────
+
+
+async def _run_mcp_sign_ins(ctx: SyncContext) -> SyncResult:
+    """Renew every signed-in custom MCP server, used or not: a grant
+    nobody renews lapses, and then a person has to sign in again."""
+    outcome = await custom_mcp_signin.renew_all()
+    errors = {k: v for k, v in outcome.items() if v.startswith('error')}
+    error = '; '.join(f'{k}: {e}' for k, e in errors.items()) or None
+    if errors and len(errors) == len(outcome):
+        return SyncResult(status=STATUS_FAILED, error=error, detail=outcome)
+    return SyncResult(
+        status=STATUS_UPDATED if outcome else STATUS_UNCHANGED,
+        error=error,
+        detail=outcome,
+    )
+
+
 # ── email: one pass over the enabled accounts ──────────────────────
 
 
@@ -416,6 +442,13 @@ def core_jobs() -> list[SyncJob]:
             cadence=Cadence.DAILY,
             run=_run_workplace_clis,
             when=_clis_installed,
+            sources=frozenset({SOURCE_EXTERNAL}),
+        ),
+        SyncJob(
+            name=MCP_SIGN_INS_JOB,
+            cadence=Cadence.DAILY,
+            run=_run_mcp_sign_ins,
+            when=custom_mcp_signin.any_signed_in,
             sources=frozenset({SOURCE_EXTERNAL}),
         ),
         SyncJob(

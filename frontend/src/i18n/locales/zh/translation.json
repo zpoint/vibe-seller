@@ -1153,6 +1153,7 @@
     "add": "添加 MCP",
     "configLabel": "MCP 配置",
     "configHint": "粘贴服务商提供的 JSON 配置或服务地址。",
+    "configOr": "或者",
     "configRequired": "请先粘贴配置",
     "nameLabel": "名称",
     "empty": "还没有添加自定义 MCP。",
@@ -1174,7 +1175,7 @@
     "adminOnly": "只有管理员可以添加或修改自定义 MCP。",
     "replaceConfirm": "已经有名为 {{names}} 的服务，要用刚粘贴的配置替换它吗？",
     "deleteConfirm": "删除 MCP 服务「{{name}}」？删除后任务将不能再使用它的工具。",
-    "namePlaceholder": "例如 西柚MCP",
+    "namePlaceholder": "西柚MCP",
     "connecting": "正在连接…",
     "connectFailed": "连不上 {{name}}，没有保存：{{why}}",
     "reasons": {
@@ -1183,14 +1184,19 @@
       "unreachable": "连不上这个地址，请检查网址和网络",
       "timeout": "服务太久没有响应",
       "command_missing": "这台电脑上没有找到要运行的程序，请先安装",
-      "exited": "程序启动后马上退出了"
+      "exited": "程序启动后马上退出了",
+      "expired": "授权已过期，请重新授权",
+      "denied": "你没有点「允许」",
+      "unsupported": "这个服务不支持自动登录授权，请改用 Token 接入",
+      "sign_in_alone": "它需要登录授权，请单独添加",
+      "sign_in_failed": "请再试一次"
     },
     "configErrors": {
       "bad_json": "没认出这段内容，请粘贴服务商提供的 JSON 配置或服务地址。",
       "placeholder": "请求头里还是示例文字，请换成真实的 Token。",
       "variable": "配置里有 ${…} 变量，请换成真实的 Token。",
       "masked": "这是打码后的 Token，请从服务商那里复制完整的。",
-      "oauth": "这个服务要在浏览器里登录授权，任务没法用。请改用服务商提供的 Token 接入。",
+      "oauth": "请删掉配置里的 oauth 这一项再保存，需要登录时会出现「去授权」。",
       "reserved_name": "「{{name}}」是系统保留的名称，请换一个。",
       "invalid_name": "名称只能用字母、数字、- 和 _。",
       "bad_url": "服务地址要以 http:// 或 https:// 开头。",
@@ -1199,7 +1205,20 @@
       "name_missing": "请填写名称。"
     },
     "nameRequired": "请填写名称，例如 西柚MCP。",
-    "keyHint": "AI 调用工具时用的名字"
+    "keyHint": "AI 调用工具时用的名字",
+    "signIn": {
+      "needed": "{{name}} 需要登录授权",
+      "how": "点下面的按钮，在打开的页面里登录并点「允许」。",
+      "open": "去授权",
+      "waiting": "等待你在 {{name}} 完成授权…",
+      "noPage": "没看到授权页面？",
+      "openAgain": "重新打开",
+      "localOnly": "请在安装了 Vibe Seller 的电脑上完成授权。",
+      "failed": "{{name}} 没有授权成功：{{why}}",
+      "expired": "授权已过期",
+      "expiredHint": "任务暂时用不了，请重新授权。",
+      "again": "重新授权"
+    }
   },
   "secrets": {
     "showValue": "显示",
@@ -1288,7 +1307,9 @@
   "integrationBanner": {
     "message": "{{name}}授权已过期，需要重新授权",
     "action": "去重新授权",
-    "taskError": "{{name}}授权已过期"
+    "taskError": "{{name}}授权已过期",
+    "mcpOne": "自定义 MCP「{{name}}」授权已过期，需要重新授权",
+    "mcpMany": "{{count}} 个自定义 MCP 的授权已过期，需要重新授权"
   },
   "aiSetup": {
     "prompt": {

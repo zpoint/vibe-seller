@@ -97,6 +97,16 @@ TOKEN_REFUSALS: tuple[TokenRefusal, ...] = (
     # session outliving the token. Adding/replacing one is a sign-in
     # action; toggling, testing or deleting a saved one is not.
     _refusal({'POST'}, '/api/custom-mcp-servers', 'add custom MCP servers'),
+    _refusal(
+        {'POST'},
+        '/api/custom-mcp-servers/sign-in',
+        'sign in to custom MCP servers',
+    ),
+    _refusal(
+        {'POST'},
+        '/api/custom-mcp-servers/{server_id}/sign-in',
+        'sign in to custom MCP servers',
+    ),
     # A bot credential gives a chat the run of this install, and a bind
     # code turns a chat identity into a user: both are sign-in actions.
     _refusal(

@@ -144,6 +144,7 @@ async def test_plugin_sync_jobs_are_registered_alongside_core(
         'vision_catalog',
         'model_pricing',
         'workplace_clis',
+        'mcp_sign_ins',
         'email',
         'daemon_reaper',
         'env_prepare',
@@ -629,6 +630,8 @@ EXTERNAL_JOBS = {
     'ads_auth',
     'vision_catalog',
     'workplace_clis',
+    # Renews custom MCP sign-ins with their vendors.
+    'mcp_sign_ins',
 }
 SWITCHES = ('VIBE_GITHUB_MAIN_SYNC', 'VIBE_EXTERNAL_SYNC')
 

@@ -406,7 +406,7 @@ class AgentSession(
                     env if load_global_mcp and not user_settings else None
                 ),
                 # Fresh from the DB every launch (app.custom_mcp).
-                custom_mcp=await load_launch_servers(),
+                custom_mcp=await load_launch_servers(self.task_id, env),
             )
             if artifacts['system_prompt'] is not None:
                 cmd.extend([

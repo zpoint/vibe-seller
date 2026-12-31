@@ -18,7 +18,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from sqlalchemy.exc import OperationalError
 
-from app import custom_mcp
+from app import custom_mcp, custom_mcp_probe
 from app.ai import claude_backend_utils as cbu
 from app.ai.claude_backend import AgentSession
 from app.ai.claude_backend_utils import mcp_launch_flags, task_mcp_flags
@@ -475,3 +475,10 @@ async def test_the_agents_init_event_deletes_the_launch_file(tmp_path):
             'session_id': 'already-seen',
         })
     assert not path.exists()
+
+
+def test_every_tool_is_listed_however_many_there_are():
+    """An ERP can have hundreds: the count and the list must agree."""
+    tools = [{'name': f't{i}', 'description': 'd'} for i in range(340)]
+    summary = custom_mcp_probe._summary({}, {'tools': tools})
+    assert summary['tool_count'] == len(summary['tools']) == 340

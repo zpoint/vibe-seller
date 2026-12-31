@@ -2,6 +2,10 @@ import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../api'
 import { LONG_TIMEOUT_MS } from '../../lib/requestDeadline'
+import { canSignInHere, useMcpSignIn, type McpSignInResult, type McpSignInTarget } from '../../hooks/useMcpSignIn'
+import { useScrollIntoViewOnHash } from '../../hooks/useScrollIntoViewOnHash'
+import { INTEGRATION_ATTENTION_EVENT } from '../../hooks/useIntegrationAttention'
+import { McpSignInBox } from './McpSignInBox'
 import { DocsHelpLink, DocsIconButton } from '../ui/DocsHelpLink'
 import { MCP_CONFIG_ERROR_HELP, MCP_REASON_HELP, type DocsHelpTopic } from '../../lib/docsHelp'
 
@@ -21,6 +25,9 @@ export interface CustomMcpServer {
   args?: string[]
   env?: Record<string, string>
   enabled: boolean
+  /** Signed in to with a browser, and whether that has ended. */
+  signed_in?: boolean
+  expired?: boolean
   valid: boolean
   problem: string | null
 }
@@ -35,14 +42,33 @@ export interface McpTestResult {
   tools?: { name: string; description: string }[]
 }
 
+type FailedAdd = Error & {
+  status?: number
+  detail?: {
+    names?: string[]; labels?: string[]; code?: string; name?: string; label?: string
+    error?: string; reason?: string; message?: string
+  }
+}
+
 const LIST_URL = '/api/custom-mcp-servers'
 
 function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
 }
 
+const JSON_EXAMPLE = `{
+  "mcpServers": {
+    "my-service": {
+      "url": "https://example.com/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}`
+
 export function CustomMcpPanel({ isAdmin = false }: { isAdmin?: boolean }) {
   const { t } = useTranslation()
+  // The top bar's 「去重新授权」 opens the page here.
+  useScrollIntoViewOnHash('custom-mcp', 'start')
   const [servers, setServers] = useState<CustomMcpServer[]>([])
   const [adding, setAdding] = useState(false)
   const [config, setConfig] = useState('')
@@ -59,13 +85,47 @@ export function CustomMcpPanel({ isAdmin = false }: { isAdmin?: boolean }) {
 
   const refresh = useCallback(async () => {
     try {
-      setServers(await api.get(LIST_URL))
+      const list: CustomMcpServer[] = await api.get(LIST_URL)
+      setServers(list)
+      return list
     } catch { /* a failed list keeps the last one */ }
   }, [])
 
   useEffect(() => {
     refresh()
   }, [refresh])
+
+  const signIn = useMcpSignIn(
+    (result: McpSignInResult, target: McpSignInTarget) => {
+      if (result.status === 'failed') {
+        setError(t('customMcp.signIn.failed', {
+          name: target.label,
+          why: reasonText(t, result.reason ?? undefined, result.error ?? undefined),
+        }))
+        return
+      }
+      closeForm()
+      setError('')
+      refresh().then(list => {
+        const saved = list?.find(s => s.name === result.name)
+        if (saved && result.test) {
+          setTests(prev => ({ ...prev, [saved.id]: result.test as McpTestResult }))
+        }
+      })
+      window.dispatchEvent(new Event(INTEGRATION_ATTENTION_EVENT))
+    },
+    (e, target) => showFailure(e, target.label),
+  )
+
+  /** Start signing in, or say where it has to be done. */
+  const signInHere = (go: () => void) => {
+    if (canSignInHere()) {
+      setError('')
+      go()
+    } else {
+      setError(t('customMcp.signIn.localOnly'))
+    }
+  }
 
   const runTest = useCallback(async (id: string) => {
     setTests(prev => ({ ...prev, [id]: 'running' }))
@@ -75,10 +135,44 @@ export function CustomMcpPanel({ isAdmin = false }: { isAdmin?: boolean }) {
         `${LIST_URL}/${id}/test`, undefined, { timeoutMs: LONG_TIMEOUT_MS },
       )
       setTests(prev => ({ ...prev, [id]: res }))
+      if (res.reason === 'expired') {
+        // Learned just now: the row and the bar show it too.
+        await refresh()
+        window.dispatchEvent(new Event(INTEGRATION_ATTENTION_EVENT))
+      }
     } catch (e) {
       setTests(prev => ({ ...prev, [id]: { ok: false, error: errorText(e) } }))
     }
-  }, [])
+  }, [refresh])
+
+  const closeForm = () => {
+    setAdding(false)
+    setConfig('')
+    setName('')
+  }
+
+  /** Say why adding or signing in to a server failed. */
+  const showFailure = (e: unknown, label?: string) => {
+    const detail = (e as FailedAdd).detail
+    const code = detail?.code ?? ''
+    if (code === 'connect_failed') {
+      setError(t('customMcp.connectFailed', {
+        name: detail?.label ?? detail?.name ?? label,
+        why: reasonText(t, detail?.reason, detail?.error),
+      }), MCP_REASON_HELP[detail?.reason ?? ''] ?? null)
+    } else if (code === 'sign_in_local_only') {
+      setError(t('customMcp.signIn.localOnly'))
+    } else if (code.startsWith('config_')) {
+      // Say the common mistakes in the user's language; anything else
+      // falls back to the server's own sentence.
+      setError(t(`customMcp.configErrors.${code.slice('config_'.length)}`, {
+        ...detail,
+        defaultValue: detail?.message ?? errorText(e),
+      }), MCP_CONFIG_ERROR_HELP[code] ?? null)
+    } else {
+      setError(errorText(e))
+    }
+  }
 
   const save = async (replace = false) => {
     if (!config.trim()) {
@@ -99,9 +193,7 @@ export function CustomMcpPanel({ isAdmin = false }: { isAdmin?: boolean }) {
         { config, name: name.trim() || null, replace },
         { timeoutMs: LONG_TIMEOUT_MS },
       )
-      setAdding(false)
-      setConfig('')
-      setName('')
+      closeForm()
       setTests(prev => {
         const next = { ...prev }
         for (const s of saved) if (s.test) next[s.id] = s.test
@@ -109,26 +201,10 @@ export function CustomMcpPanel({ isAdmin = false }: { isAdmin?: boolean }) {
       })
       await refresh()
     } catch (e) {
-      const err = e as Error & {
-        status?: number
-        detail?: {
-          names?: string[]; labels?: string[]; code?: string; name?: string; label?: string
-          error?: string; reason?: string; message?: string
-        }
-      }
-      const code = err.detail?.code ?? ''
-      if (code === 'connect_failed') {
-        setError(t('customMcp.connectFailed', {
-          name: err.detail?.label ?? err.detail?.name,
-          why: reasonText(t, err.detail?.reason, err.detail?.error),
-        }), MCP_REASON_HELP[err.detail?.reason ?? ''] ?? null)
-      } else if (code.startsWith('config_')) {
-        // Say the common mistakes in the user's language; anything else
-        // falls back to the server's own sentence.
-        setError(t(`customMcp.configErrors.${code.slice('config_'.length)}`, {
-          ...err.detail,
-          defaultValue: err.detail?.message ?? err.message,
-        }), MCP_CONFIG_ERROR_HELP[code] ?? null)
+      const err = e as FailedAdd
+      if (err.detail?.code === 'sign_in_required') {
+        const label = err.detail.label ?? name.trim()
+        signInHere(() => signIn.ask({ label, config, name: name.trim() || null, replace }))
       } else if (err.status === 409 && err.detail?.names) {
         const names = (err.detail.labels ?? err.detail.names).join(', ')
         if (confirm(t('customMcp.replaceConfirm', { names }))) {
@@ -137,7 +213,7 @@ export function CustomMcpPanel({ isAdmin = false }: { isAdmin?: boolean }) {
           return
         }
       } else {
-        setError(errorText(e))
+        showFailure(e)
       }
     }
     setSaving(false)
@@ -163,13 +239,13 @@ export function CustomMcpPanel({ isAdmin = false }: { isAdmin?: boolean }) {
   }
 
   return (
-    <div className="bg-white rounded-lg border border-gray-200 p-4" data-testid="custom-mcp-card">
+    <div className="bg-white rounded-lg border border-gray-200 p-4 scroll-mt-4" id="custom-mcp" data-testid="custom-mcp-card">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-1">
           <h3 className="font-semibold">{t('customMcp.title')}</h3>
           <DocsIconButton topic="customMcpPage" />
         </div>
-        {isAdmin && !adding && (
+        {isAdmin && !adding && !signIn.target && (
           <button
             type="button"
             data-testid="custom-mcp-add"
@@ -190,7 +266,17 @@ export function CustomMcpPanel({ isAdmin = false }: { isAdmin?: boolean }) {
         </div>
       )}
 
-      {adding && (
+      {signIn.target && (
+        <McpSignInBox
+          label={signIn.target.label}
+          waiting={signIn.waiting}
+          url={signIn.flow?.url ?? null}
+          onOpen={() => signIn.target && signIn.open(signIn.target)}
+          onCancel={signIn.cancel}
+        />
+      )}
+
+      {adding && !signIn.target && (
         <div className="mt-3 space-y-3 border border-gray-200 rounded-lg p-3" data-testid="custom-mcp-form">
           <div>
             <label className="block text-xs font-medium text-gray-600 mb-1" htmlFor="custom-mcp-config">
@@ -202,9 +288,9 @@ export function CustomMcpPanel({ isAdmin = false }: { isAdmin?: boolean }) {
               data-testid="custom-mcp-config"
               value={config}
               onChange={e => setConfig(e.target.value)}
-              rows={11}
+              rows={12}
               spellCheck={false}
-              placeholder={'{\n  "mcpServers": {\n    "my-service": {\n      "url": "https://example.com/mcp",\n      "headers": { "Authorization": "Bearer <token>" }\n    }\n  }\n}'}
+              placeholder={`${JSON_EXAMPLE}\n\n${t('customMcp.configOr')}\n\nhttps://example.com/mcp`}
               className="w-full px-3 py-2 border border-gray-300 rounded text-xs font-mono"
             />
           </div>
@@ -243,7 +329,7 @@ export function CustomMcpPanel({ isAdmin = false }: { isAdmin?: boolean }) {
       )}
 
       <div className="mt-3 space-y-2">
-        {servers.length === 0 && !adding && (
+        {servers.length === 0 && !adding && !signIn.target && (
           <p className="text-sm text-gray-400" data-testid="custom-mcp-empty">{t('customMcp.empty')}</p>
         )}
         {servers.map(s => (
@@ -255,6 +341,7 @@ export function CustomMcpPanel({ isAdmin = false }: { isAdmin?: boolean }) {
             onTest={() => runTest(s.id)}
             onToggle={() => toggle(s)}
             onDelete={() => remove(s)}
+            onSignIn={() => signInHere(() => signIn.open({ id: s.id, label: s.label }))}
           />
         ))}
       </div>
@@ -298,6 +385,7 @@ function ServerRow({
   onTest,
   onToggle,
   onDelete,
+  onSignIn,
 }: {
   server: CustomMcpServer
   isAdmin: boolean
@@ -305,6 +393,7 @@ function ServerRow({
   onTest: () => void
   onToggle: () => void
   onDelete: () => void
+  onSignIn: () => void
 }) {
   const { t } = useTranslation()
   const [showTools, setShowTools] = useState(false)
@@ -329,10 +418,10 @@ function ServerRow({
               {typeLabel(s.type, t)}
             </span>
             <span
-              className={`px-1.5 py-0.5 text-[11px] rounded ${s.enabled ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-600'}`}
+              className={`px-1.5 py-0.5 text-[11px] rounded ${s.expired ? 'bg-amber-100 text-amber-800' : s.enabled ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-600'}`}
               data-testid="custom-mcp-state"
             >
-              {s.enabled ? t('customMcp.enabled') : t('customMcp.disabled')}
+              {s.expired ? t('customMcp.signIn.expired') : s.enabled ? t('customMcp.enabled') : t('customMcp.disabled')}
             </span>
           </div>
           {target && (
@@ -347,21 +436,35 @@ function ServerRow({
               </span>
             </p>
           )}
+          {s.expired && s.enabled && (
+            <p className="text-xs text-amber-700 mt-1">{t('customMcp.signIn.expiredHint')}</p>
+          )}
           {!s.valid && s.problem && (
             <p className="text-xs text-amber-700 mt-1">{t('customMcp.invalid', { problem: s.problem })}</p>
           )}
         </div>
         {isAdmin && (
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              data-testid="custom-mcp-test"
-              onClick={onTest}
-              disabled={test === 'running'}
-              className="px-2.5 py-1 border border-gray-300 rounded text-xs hover:bg-gray-50 disabled:opacity-50"
-            >
-              {test === 'running' ? t('customMcp.testing') : t('customMcp.test')}
-            </button>
+            {s.expired ? (
+              <button
+                type="button"
+                data-testid="custom-mcp-reauthorize"
+                onClick={onSignIn}
+                className="px-2.5 py-1 bg-indigo-600 text-white border border-indigo-600 rounded text-xs hover:bg-indigo-700"
+              >
+                {t('customMcp.signIn.again')}
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid="custom-mcp-test"
+                onClick={onTest}
+                disabled={test === 'running'}
+                className="px-2.5 py-1 border border-gray-300 rounded text-xs hover:bg-gray-50 disabled:opacity-50"
+              >
+                {test === 'running' ? t('customMcp.testing') : t('customMcp.test')}
+              </button>
+            )}
             <button
               type="button"
               data-testid="custom-mcp-toggle"
@@ -381,7 +484,7 @@ function ServerRow({
           </div>
         )}
       </div>
-      {test && test !== 'running' && (
+      {test && test !== 'running' && !s.expired && (
         <div className="mt-2 text-xs" data-testid="custom-mcp-test-result">
           {test.ok ? (
             <div className="text-green-700">

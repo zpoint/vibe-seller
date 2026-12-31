@@ -1,5 +1,5 @@
 ---
-description: Add a custom MCP server — connect an outside MCP service (e.g. Xiyou Insight, Sorftime, LingXing ERP, SellerSprite) so the AI in your tasks can use its tools. How to add one, the page for each service, good-to-know notes, FAQ, and how it differs from MCP setup.
+description: Add a custom MCP server — connect an outside MCP service (e.g. Xiyou Insight, Sorftime, LingXing ERP, Mabang ERP, SellerSprite) so the AI in your tasks can use its tools. How to add one, the page for each service, good-to-know notes, FAQ, and how it differs from MCP setup.
 ---
 
 # Add a Custom MCP Server
@@ -32,10 +32,12 @@ Every service is added the same way:
 
 1. Copy the service's MCP config (a `{"mcpServers": …}` block), or get its key.
 2. In Vibe Seller open **Settings → Integrations**, click **Add MCP** on the
-   **Custom MCP servers** card, paste the config, give it a **name** that says
-   what it does ("Acme ERP (ads, orders)") and click **Save**.
+   **Custom MCP servers** card, paste the config, give it a **name**
+   ("LingXing ERP") and click **Save**.
 3. Saving connects to the service first and saves only if it connects;
-   **Show tools** lists everything it offers.
+   **Show tools** lists everything it offers. Some services ask you to
+   sign in instead of giving you a key: click **Authorize**, sign in on
+   the page that opens and allow access.
 4. Name it in a task ("use Xiyou MCP…").
 
 [Add Xiyou Insight](mcp-custom-xiyou.md) walks through these four steps
@@ -48,6 +50,7 @@ with screenshots.
 | Xiyou Insight | Keyword search volume, ABA rank, suggested bids and more | [Add Xiyou Insight](mcp-custom-xiyou.md) |
 | Sorftime | Market data for Amazon, Walmart, Shopee, Temu, TikTok Shop and 1688 | [Add Sorftime](mcp-custom-sorftime.md) |
 | LingXing ERP | Inventory, listings, sales and profit in your LingXing account | [Add LingXing ERP](mcp-custom-lingxing.md) |
+| Mabang ERP | Orders, products, stock, sales and ads in your Mabang account | [Add Mabang ERP](mcp-custom-mabang.md) |
 | SellerSprite | Amazon's public product, keyword, category and review data | [Add SellerSprite](mcp-custom-sellersprite.md) |
 
 Other services work the same way: look for an "MCP setup", "MCP config"
@@ -79,11 +82,24 @@ You pasted the sample from the service's docs, with its "your token here"
 text still in place. Copy the config with your real token from the
 service's console.
 
-**It says the service needs an OAuth sign-in**
+**It says to remove `oauth` from the config**
 {: #oauth-sign-in }
 
-Tasks run on their own, so nobody is there to authorize. Use the
-token / API key option the service offers instead.
+Remove the `oauth` entry, keep the address, and save again. If the
+service needs you to sign in, **Authorize** appears.
+
+**"Authorize this on the computer Vibe Seller is installed on"**
+{: #sign-in-local-only }
+
+You can only authorize on the computer Vibe Seller is installed on, at
+`http://localhost:7777`. After that it works from anywhere.
+
+**"Authorization expired"**
+{: #sign-in-expired }
+
+Click **Re-authorize** and sign in again. It normally renews itself; you
+only need this after cancelling the authorization at the service, or when
+the computer has been off for a long time.
 
 **It says the config has a `${…}` variable**
 {: #config-variable }

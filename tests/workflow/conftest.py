@@ -58,6 +58,7 @@ ASYNC_SESSION_MODULES = [
     'app.chat_channels.actions',
     'app.chat_channels.manager',
     'app.custom_mcp',
+    'app.custom_mcp_signin',
     'app.rest_secret_guard',
     'app.routers.secrets',
     'app.routers.vision',
