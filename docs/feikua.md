@@ -21,11 +21,14 @@ description: 飞跨浏览器接入 Vibe Seller 的一页说明：下载安装、
 2. 依次填写团队名称、用户名和密码，点登录。
 3. 确认能看到要交给 Vibe Seller 操作的店铺。
 
-!!! warning "macOS：请先在飞跨客户端里登录"
+!!! warning "每台机器都要先手动登录一次"
 
-    飞跨 Mac 版登录成功后才会开放本地接口，Vibe Seller 才能打开店铺。使用前请在这台 Mac 上打开飞跨客户端登录；以后如果提示未登录，在客户端里重新登录，再回到 Vibe Seller 点「刷新」或「重试」。
+    安装 Vibe Seller 的机器，需要先在飞跨客户端里手动登录至少一次才能用，Windows 和 Mac 都一样。
 
-Windows（包括 WSL）上，Vibe Seller 会用你保存的团队名称、用户名和密码自动登录，不需要每次手动操作。
+以后如果掉了登录：
+
+- **Windows（包括 WSL）**：Vibe Seller 会用你保存的团队名称、用户名和密码自动登录。
+- **Mac**：在飞跨客户端里重新登录，再回到 Vibe Seller 点「刷新」或「重试」。
 
 ## 绑定时要填什么
 
