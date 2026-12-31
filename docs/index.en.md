@@ -1,6 +1,6 @@
 ---
 title: "AI automation framework for cross-border sellers"
-description: AI automation framework for cross-border sellers — locally deployed agents drive anti-detect browsers such as Ziniao, AdsPower, HubStudio, Zhanfu, BitBrowser, Wenmai and Yuehulian, or Chrome, via CDP for ad tuning, listing launches, report exports and inventory checks, with any LLM provider.
+description: AI automation framework for cross-border sellers — locally deployed agents drive anti-detect browsers such as Ziniao, AdsPower, HubStudio, Zhanfu, BitBrowser, Wenmai, Yuehulian and Feikua, or Chrome, via CDP for ad tuning, listing launches, report exports and inventory checks, with any LLM provider.
 ---
 
 <h1 align="center">Vibe Seller</h1>
@@ -8,7 +8,7 @@ description: AI automation framework for cross-border sellers — locally deploy
 <p align="center">
   <b>AI automation framework for cross-border sellers — freely connect any LLM.</b><br/>
   Works with Amazon, Noon, Mercado Libre, Qianniu and other marketplaces<br/>
-  Supports Ziniao, AdsPower, HubStudio, Zhanfu, BitBrowser, Wenmai, Yuehulian, Chrome and other browsers<br/>
+  Supports Ziniao, AdsPower, HubStudio, Zhanfu, BitBrowser, Wenmai, Yuehulian, Feikua, Chrome and other browsers<br/>
   Compatible with Claude, GPT, Gemini, DeepSeek, Kimi, MiniMax, GLM, Qwen, or hundreds of models via OpenRouter<br/>
   Runs on macOS, Linux, or Windows · Local-first — code on your machine, data on your disk
 </p>
@@ -95,7 +95,7 @@ scratch.
   and the agent operates it directly — usually right on the
   first try, no step-by-step guidance needed.
 - **Any browser, controlled natively.** Anti-detect browsers such as
-  **Ziniao, AdsPower, HubStudio, Zhanfu, BitBrowser, Wenmai and Yuehulian**, and **plain Chrome**,
+  **Ziniao, AdsPower, HubStudio, Zhanfu, BitBrowser, Wenmai, Yuehulian and Feikua**, and **plain Chrome**,
   are all first-class backends — pick per store. The agent drives the
   logged-in store profile over CDP — not Playwright on vanilla Chrome,
   not UI-coordinate clicks — so risk-control risk stays low and runs
@@ -151,7 +151,7 @@ illustrated walkthrough is the [Quickstart](quickstart.en.md):
    easiest start; how to get one from each provider:
    [Configure AI Models](llm-keys.en.md);
 2. **Add a store**: click **+ New Store**. If your store uses Ziniao,
-   AdsPower, HubStudio, Zhanfu, BitBrowser, Wenmai or Yuehulian, pick that browser; otherwise pick Chrome. Using Ziniao? Its
+   AdsPower, HubStudio, Zhanfu, BitBrowser, Wenmai, Yuehulian or Feikua, pick that browser; otherwise pick Chrome. Using Ziniao? Its
    main account has to grant access first; see
    [Ziniao: Prerequisites](ziniao.en.md#prerequisites-developer-mode-and-webdriver-login);
 3. **Create a task**: select the store, click **+ New Task**, say what you
@@ -191,7 +191,7 @@ description to copy, the settings screenshots and the finished result — see
 | | |
 |---|---|
 | **Getting started** | [Installation](install.en.md) · [Quickstart](quickstart.en.md) · [Configure AI Models](llm-keys.en.md) · [Core Concepts](concepts.en.md) |
-| **Browsers** | [Browsers Overview](browsers.en.md) · [Chrome: Setup Guide](chrome.en.md) · [Ziniao: Setup Guide](ziniao.en.md) · [AdsPower: Setup Guide](adspower.en.md) · [HubStudio: Setup Guide](hubstudio.en.md) · [Zhanfu: Setup Guide](zhanfu.en.md) · [BitBrowser: Setup Guide](bitbrowser.en.md) · [Wenmai: Setup Guide](wenmai.en.md) · [Yuehulian: Setup Guide](yuehulian.en.md) |
+| **Browsers** | [Browsers Overview](browsers.en.md) · [Chrome: Setup Guide](chrome.en.md) · [Ziniao: Setup Guide](ziniao.en.md) · [AdsPower: Setup Guide](adspower.en.md) · [HubStudio: Setup Guide](hubstudio.en.md) · [Zhanfu: Setup Guide](zhanfu.en.md) · [BitBrowser: Setup Guide](bitbrowser.en.md) · [Wenmai: Setup Guide](wenmai.en.md) · [Yuehulian: Setup Guide](yuehulian.en.md) · [Feikua: Setup Guide](feikua.en.md) |
 | **Integrations** | [Overview](integrations.en.md) · [MCP setup](mcp.en.md) · [Amazon Ads API](ads-api.en.md) · [Email](email.en.md) · [Chat bots](chat-bots.en.md) · [Remote Control](chat-channels.en.md) · [WeCom / Feishu / DingTalk](workplace-cli.en.md) · [TickTick / Dida365](ticktick.en.md) · [Google Workspace](google-workspace.en.md) |
 | **Examples** | [All Examples](examples.en.md) · [Daily email digest to WeCom](example-email-wecom.en.md) · [Analyse ad ACOS and apply fixes](example-ads-acos.en.md) · [Weekly listing check](example-listing-check.en.md) · [Monthly sales report](example-daily-report.en.md) · [Export a Ziniao store's finances with Codex](example-mcp.en.md) |
 | **User guide** | [Stores & Browsers](stores.en.md) · [Tasks](using-tasks.en.md) · [Schedules](schedules.en.md) · [Knowledge & Skills](knowledge.en.md) |
@@ -229,7 +229,7 @@ review next week" todo into TickTick. Start at the
 
 Any marketplace you can work in a browser — Amazon, Noon, Mercado Libre, Qianniu (Taobao /
 Tmall), AliExpress, Shopee, TikTok Shop… **If it runs in a browser, Vibe Seller can work it.**
-At its core it is **an AI agent + the store's browser (an anti-detect browser such as Ziniao, AdsPower, HubStudio, Zhanfu, BitBrowser, Wenmai or Yuehulian, or plain Chrome) + built-in tools**: the
+At its core it is **an AI agent + the store's browser (an anti-detect browser such as Ziniao, AdsPower, HubStudio, Zhanfu, BitBrowser, Wenmai, Yuehulian or Feikua, or plain Chrome) + built-in tools**: the
 agent opens the store's back office and storefront the way you would — clicking, reading,
 filling in forms, downloading.
 

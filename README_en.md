@@ -5,7 +5,7 @@
 <p align="center">
   <b>AI automation framework for cross-border sellers — freely connect any LLM.</b><br/>
   Works with Amazon, Noon, Mercado Libre, Qianniu and other marketplaces<br/>
-  Supports Ziniao, AdsPower, HubStudio, Zhanfu, BitBrowser, Wenmai, Yuehulian, Chrome and other browsers<br/>
+  Supports Ziniao, AdsPower, HubStudio, Zhanfu, BitBrowser, Wenmai, Yuehulian, Feikua, Chrome and other browsers<br/>
   Compatible with Claude, GPT, Gemini, DeepSeek, Kimi, MiniMax, GLM, Qwen, or hundreds of models via OpenRouter<br/>
   Runs on macOS, Linux, or Windows · Local-first — code on your machine, data on your disk
 </p>
@@ -90,7 +90,7 @@ scratch.
   and the agent operates it directly — usually right on the
   first try, no step-by-step guidance needed.
 - **Any browser, controlled natively.** Anti-detect browsers such as
-  **Ziniao, AdsPower, HubStudio, Zhanfu, BitBrowser, Wenmai and Yuehulian**, and **plain Chrome**,
+  **Ziniao, AdsPower, HubStudio, Zhanfu, BitBrowser, Wenmai, Yuehulian and Feikua**, and **plain Chrome**,
   are all first-class backends — pick per store. The agent drives the
   logged-in store profile over CDP — not Playwright on vanilla Chrome,
   not UI-coordinate clicks — so risk-control risk stays low and runs
@@ -146,7 +146,7 @@ illustrated walkthrough is the [Quickstart](https://docs.vibe-sellers.com/en/qui
    easiest start; how to get one from each provider:
    [Configure AI Models](https://docs.vibe-sellers.com/en/llm-keys/);
 2. **Add a store**: click **+ New Store**. If your store uses Ziniao,
-   AdsPower, HubStudio, Zhanfu, BitBrowser, Wenmai or Yuehulian, pick that browser; otherwise pick Chrome. Using Ziniao? Its
+   AdsPower, HubStudio, Zhanfu, BitBrowser, Wenmai, Yuehulian or Feikua, pick that browser; otherwise pick Chrome. Using Ziniao? Its
    main account has to grant access first; see
    [Ziniao: Prerequisites](https://docs.vibe-sellers.com/en/ziniao/#prerequisites-developer-mode-and-webdriver-login);
 3. **Create a task**: select the store, click **+ New Task**, say what you
@@ -186,7 +186,7 @@ description to copy, the settings screenshots and the finished result — see
 | | |
 |---|---|
 | **Getting started** | [Installation](https://docs.vibe-sellers.com/en/install/) · [Quickstart](https://docs.vibe-sellers.com/en/quickstart/) · [Configure AI Models](https://docs.vibe-sellers.com/en/llm-keys/) · [Core Concepts](https://docs.vibe-sellers.com/en/concepts/) |
-| **Browsers** | [Browsers Overview](https://docs.vibe-sellers.com/en/browsers/) · [Chrome: Setup Guide](https://docs.vibe-sellers.com/en/chrome/) · [Ziniao: Setup Guide](https://docs.vibe-sellers.com/en/ziniao/) · [AdsPower: Setup Guide](https://docs.vibe-sellers.com/en/adspower/) · [HubStudio: Setup Guide](https://docs.vibe-sellers.com/en/hubstudio/) · [Zhanfu: Setup Guide](https://docs.vibe-sellers.com/en/zhanfu/) · [BitBrowser: Setup Guide](https://docs.vibe-sellers.com/en/bitbrowser/) · [Wenmai: Setup Guide](https://docs.vibe-sellers.com/en/wenmai/) · [Yuehulian: Setup Guide](https://docs.vibe-sellers.com/en/yuehulian/) |
+| **Browsers** | [Browsers Overview](https://docs.vibe-sellers.com/en/browsers/) · [Chrome: Setup Guide](https://docs.vibe-sellers.com/en/chrome/) · [Ziniao: Setup Guide](https://docs.vibe-sellers.com/en/ziniao/) · [AdsPower: Setup Guide](https://docs.vibe-sellers.com/en/adspower/) · [HubStudio: Setup Guide](https://docs.vibe-sellers.com/en/hubstudio/) · [Zhanfu: Setup Guide](https://docs.vibe-sellers.com/en/zhanfu/) · [BitBrowser: Setup Guide](https://docs.vibe-sellers.com/en/bitbrowser/) · [Wenmai: Setup Guide](https://docs.vibe-sellers.com/en/wenmai/) · [Yuehulian: Setup Guide](https://docs.vibe-sellers.com/en/yuehulian/) · [Feikua: Setup Guide](https://docs.vibe-sellers.com/en/feikua/) |
 | **Integrations** | [Overview](https://docs.vibe-sellers.com/en/integrations/) · [MCP setup](https://docs.vibe-sellers.com/en/mcp/) · [Amazon Ads API](https://docs.vibe-sellers.com/en/ads-api/) · [Email](https://docs.vibe-sellers.com/en/email/) · [Chat bots](https://docs.vibe-sellers.com/en/chat-bots/) · [Remote Control](https://docs.vibe-sellers.com/en/chat-channels/) · [WeCom / Feishu / DingTalk](https://docs.vibe-sellers.com/en/workplace-cli/) · [TickTick / Dida365](https://docs.vibe-sellers.com/en/ticktick/) · [Google Workspace](https://docs.vibe-sellers.com/en/google-workspace/) |
 | **Examples** | [All Examples](https://docs.vibe-sellers.com/en/examples/) · [Daily email digest to WeCom](https://docs.vibe-sellers.com/en/example-email-wecom/) · [Analyse ad ACOS and apply fixes](https://docs.vibe-sellers.com/en/example-ads-acos/) · [Weekly listing check](https://docs.vibe-sellers.com/en/example-listing-check/) · [Monthly sales report](https://docs.vibe-sellers.com/en/example-daily-report/) · [Export a Ziniao store's finances with Codex](https://docs.vibe-sellers.com/en/example-mcp/) |
 | **User guide** | [Stores & Browsers](https://docs.vibe-sellers.com/en/stores/) · [Tasks](https://docs.vibe-sellers.com/en/using-tasks/) · [Schedules](https://docs.vibe-sellers.com/en/schedules/) · [Knowledge & Skills](https://docs.vibe-sellers.com/en/knowledge/) |
@@ -224,7 +224,7 @@ review next week" todo into TickTick. Start at the
 
 Any marketplace you can work in a browser — Amazon, Noon, Mercado Libre, Qianniu (Taobao /
 Tmall), AliExpress, Shopee, TikTok Shop… **If it runs in a browser, Vibe Seller can work it.**
-At its core it is **an AI agent + the store's browser (an anti-detect browser such as Ziniao, AdsPower, HubStudio, Zhanfu, BitBrowser, Wenmai or Yuehulian, or plain Chrome) + built-in tools**: the
+At its core it is **an AI agent + the store's browser (an anti-detect browser such as Ziniao, AdsPower, HubStudio, Zhanfu, BitBrowser, Wenmai, Yuehulian or Feikua, or plain Chrome) + built-in tools**: the
 agent opens the store's back office and storefront the way you would — clicking, reading,
 filling in forms, downloading.
 

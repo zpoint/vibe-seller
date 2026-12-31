@@ -124,6 +124,8 @@ async def inject_vendor_store_config(
         browser_config['browser_ref'] = store.browser_oauth
     if spec.reopens_hand_opened:
         browser_config['reopens_hand_opened'] = True
+    if spec.draw_while_hidden:
+        browser_config['draw_while_hidden'] = True
     if spec.credential_fields:
         await vendor_creds.inject_vendor_config(browser_config, db, spec)
     elif spec.client_path_setting:

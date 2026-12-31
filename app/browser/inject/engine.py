@@ -219,6 +219,7 @@ class InjectCdpBackend(BrowserBackend):
                 keep_last_page=True,
                 instance_id=browser_config.get('vibe_instance_id'),
                 listen_sock=browser_config.get('proxy_socket'),
+                draw_while_hidden=bool(browser_config.get('draw_while_hidden')),
             )
             await self._proxy.start()
         except BaseException:
