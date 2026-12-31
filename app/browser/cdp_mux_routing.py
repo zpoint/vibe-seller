@@ -533,6 +533,11 @@ class _RoutingMixin:
                     self._map_session_from_attached(
                         cached_msg, mapping.client_id, client
                     )
+                    cached = cached_msg.get('params', {})
+                    await self._draw_while_hidden(
+                        cached.get('sessionId'),
+                        cached.get('targetInfo', {}).get('type'),
+                    )
                     await self._send_client(client, cached_msg)
                 # Replay cached targetCreated event
                 created_entry = self._pending_created.pop(target_id, None)
@@ -553,6 +558,7 @@ class _RoutingMixin:
             elif session_id:
                 self._session_to_client[session_id] = mapping.client_id
                 client.session_ids.add(session_id)
+                await self._draw_while_hidden(session_id)
                 logger.debug(
                     'CDP session %s -> client %s (attach)',
                     session_id[:16],
@@ -657,6 +663,9 @@ class _RoutingMixin:
             client = self._clients.get(owner_id)
             if client:
                 self._map_session_from_attached(msg, owner_id, client)
+                await self._draw_while_hidden(
+                    params.get('sessionId'), target_info.get('type')
+                )
                 await self._send_client(client, msg)
         else:
             # Race: createTarget response hasn't arrived yet
@@ -665,6 +674,35 @@ class _RoutingMixin:
                 target_id,
             )
             self._pending_attached[target_id] = (time.monotonic(), msg)
+
+    async def _draw_while_hidden(
+        self, session_id: str | None, target_type: str | None = 'page'
+    ) -> None:
+        """Keep a page drawing while its window is minimised.
+
+        A page being screencast keeps drawing; focus emulation and a
+        size override do so only sometimes. The frames are never
+        acknowledged, so the browser sends a few tiny ones and stops.
+
+        Sent before the client hears of the session, so its first
+        screenshot is already safe. Fire-and-forget: the reply has no
+        mapping and is dropped (as for the startup download path).
+        """
+        if not (self.draw_while_hidden and session_id):
+            return
+        if target_type != 'page':
+            return
+        await self._send_upstream({
+            'id': self._next_global_id(),
+            'method': 'Page.startScreencast',
+            'params': {
+                'format': 'jpeg',
+                'quality': 1,
+                'maxWidth': 16,
+                'maxHeight': 16,
+            },
+            'sessionId': session_id,
+        })
 
     def _map_session_from_attached(
         self,

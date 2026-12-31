@@ -140,6 +140,7 @@ plugins:
             "Ziniao: Setup Guide": 紫鸟：配置指南
             "Wenmai: Setup Guide": 稳卖：配置指南
             "Yuehulian: Setup Guide": 悦互联：配置指南
+            "Feikua: Setup Guide": 飞跨浏览器：配置指南
             "AdsPower: Setup Guide": AdsPower：配置指南
             "Zhanfu: Setup Guide": 站斧：配置指南
             "BitBrowser: Setup Guide": 比特浏览器：配置指南
@@ -234,6 +235,7 @@ nav:
           - "BitBrowser: Setup Guide": bitbrowser.md
           - "Wenmai: Setup Guide": wenmai.md
           - "Yuehulian: Setup Guide": yuehulian.md
+          - "Feikua: Setup Guide": feikua.md
           - "AdsPower: Setup Guide": adspower.md
           - "HubStudio: Setup Guide": hubstudio.md
       - Integrations:

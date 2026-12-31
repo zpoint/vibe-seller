@@ -16,7 +16,8 @@ BrowserBackend (abstract)         BrowserManager (singleton)
           ├── WenmaiBackend           稳卖 (Windows + WSL + macOS)
           ├── BitBrowserBackend       比特浏览器 (Windows/macOS, WSL-on-Windows)
           ├── HubStudioBackend        HubStudio (Windows/macOS, WSL-on-Windows)
-          └── ZhanfuBackend           站斧 (Windows/macOS, WSL-on-Windows)
+          ├── ZhanfuBackend           站斧 (Windows/macOS, WSL-on-Windows)
+          └── FeikuaBackend           飞跨 (Windows/macOS, WSL-on-Windows)
 
 All backends front their browser with CDPMuxProxy for shared access and
 cookie persistence; BrowserManager generates a per-store browser-use
@@ -26,7 +27,10 @@ the inject family (yuehulian) drives the GUI client via a Node inspector +
 renderer DOM and plants `--remote-debugging-port` into the launched kernel
 — plus `--disable-backgrounding-occluded-windows`, so a minimized or covered
 store window keeps rendering and agent screenshots don't hang
-(see the yuehulian section below). Downstream of the CDP endpoint they are
+(see the yuehulian section below). A vendor whose client starts the kernel
+without that flag declares `draw_while_hidden` on its spec instead: the CDP
+proxy then keeps each attached page drawing (a tiny, unacknowledged
+screencast). Downstream of the CDP endpoint they are
 identical.
 
 **WenmaiBackend** (稳卖) is the inject family's hybrid — an HTTP-driven

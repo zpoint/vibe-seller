@@ -482,6 +482,18 @@ async def test_twist_default_vendor_gets_no_reopens_flag(
         cfg, _StoreRow('fakevendor', 'fv-ref'), async_db_session
     )
     assert 'reopens_hand_opened' not in cfg
+    assert 'draw_while_hidden' not in cfg
+
+
+async def test_draw_while_hidden_declarant_gets_the_flag_injected(
+    fake_vendor, async_db_session
+):
+    fake_vendor(_spec(draw_while_hidden=True))
+    cfg: dict = {}
+    await inject_vendor_store_config(
+        cfg, _StoreRow('fakevendor', 'fv-ref'), async_db_session
+    )
+    assert cfg['draw_while_hidden'] is True
 
 
 # ── the locator serves install descriptors from the registry ────────
