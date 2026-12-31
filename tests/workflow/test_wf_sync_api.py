@@ -213,6 +213,7 @@ async def test_switched_off_sources_keep_every_job_but_only_their_timers(
             'vision_catalog',
             'model_pricing',
             'workplace_clis',
+            'mcp_sign_ins',
             'email',
             'daemon_reaper',
         } <= set(timers)
@@ -226,6 +227,7 @@ async def test_switched_off_sources_keep_every_job_but_only_their_timers(
             'model_pricing',
             'ads_skill',
             'workplace_clis',
+            'mcp_sign_ins',
         ):
             assert timers[name] is None, name
     finally:

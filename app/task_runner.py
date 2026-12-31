@@ -8,7 +8,12 @@ import logging
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import knowledge_contract, vision
-from app.custom_mcp import load_prompt_servers, prompt_note
+from app.custom_mcp import (
+    load_prompt_servers,
+    load_sign_ins,
+    prompt_note,
+    sign_in_note,
+)
 from app.database import async_session
 from app.email.access import MailboxAccess, mailboxes_for
 from app.events.bus import event_bus
@@ -413,6 +418,7 @@ async def build_system_extra(
     # a note placed early is lost under them.
     if not is_catalog:
         parts.append(prompt_note(await load_prompt_servers()) or '')
+        parts.append(sign_in_note(await load_sign_ins()) or '')
     # After the plan, so it is the last word: a fanout plan is shared.
     if store:
         parts.append(await ads_store_note(store))

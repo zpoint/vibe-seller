@@ -33,6 +33,10 @@ PUBLIC = {
     ('PUT', '/api/skill-uploads/{upload_id}'): 'one-time upload id',
     ('PUT', '/api/attachment-uploads/{upload_id}'): 'one-time upload id',
     ('GET', '/api/dida365/callback'): 'OAuth redirect, checked by state',
+    (
+        'GET',
+        '/api/custom-mcp-servers/sign-in/callback',
+    ): 'OAuth redirect, checked by its one-time state',
 }
 
 

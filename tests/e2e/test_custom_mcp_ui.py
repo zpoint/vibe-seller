@@ -187,3 +187,89 @@ def test_a_server_that_does_not_connect_is_not_saved(
     row = card.get_by_test_id(f'custom-mcp-row-{server_name}')
     expect(row).to_have_count(0)
     expect(card.get_by_test_id('custom-mcp-form')).to_be_visible()
+
+
+@pytest.fixture
+def oauth_server():
+    """A service that wants a browser sign-in instead of a pasted key."""
+    server = fake_mcp_server.serve(oauth=True)
+    yield server
+    server.shutdown()
+
+
+def _answer_on_the_vendor_page(page: Page, open_it, answer: str) -> None:
+    """Click *open_it*; on the tab it opens, choose allow or deny."""
+    with page.context.expect_page() as opened:
+        open_it.click()
+    vendor = opened.value
+    vendor.locator(f'#{answer}').click()
+    vendor.wait_for_url('**/api/custom-mcp-servers/sign-in/callback**')
+    vendor.close()
+
+
+def test_sign_in_expiry_and_signing_in_again(
+    authenticated_page: Page, oauth_server, server_name: str
+):
+    """The whole authorization, as a user meets it.
+
+    Paste an address with no key, be asked to sign in, refuse once,
+    allow, then have the vendor drop the grant: the row and the top bar
+    say so, the top bar leads to the row, and signing in again clears
+    both.
+    """
+    page = authenticated_page
+    card = _open_integrations(page)
+    card.get_by_test_id('custom-mcp-add').click()
+    card.get_by_test_id('custom-mcp-config').fill(
+        fake_mcp_server.url_of(oauth_server)
+    )
+    card.get_by_test_id('custom-mcp-name').fill(server_name)
+    save = card.get_by_test_id('custom-mcp-save')
+    ask = card.get_by_test_id('custom-mcp-sign-in-open')
+    row = card.get_by_test_id(f'custom-mcp-row-{server_name}')
+
+    # Refused at the vendor: said so, and nothing is saved.
+    save.click()
+    _answer_on_the_vendor_page(page, ask, 'deny')
+    expect(card.get_by_test_id('custom-mcp-error')).to_contain_text(
+        f"{server_name} wasn't authorized", timeout=15_000
+    )
+    expect(row).to_have_count(0)
+
+    # Allowed: saved, connected, and no credential is on the page.
+    save.click()
+    _answer_on_the_vendor_page(page, ask, 'allow')
+    expect(row.get_by_test_id('custom-mcp-test-result')).to_contain_text(
+        f'Connected to {fake_mcp_server.SERVER_NAME} — 1 tools',
+        timeout=30_000,
+    )
+    expect(row.get_by_test_id('custom-mcp-state')).to_have_text('On')
+    assert 'Bearer' not in row.inner_text()
+
+    # The vendor drops the grant: only the person can fix that.
+    oauth_server.oauth.revoke()
+    row.get_by_test_id('custom-mcp-test').click()
+    again = row.get_by_test_id('custom-mcp-reauthorize')
+    expect(again).to_be_visible(timeout=30_000)
+    expect(row.get_by_test_id('custom-mcp-state')).to_have_text(
+        'Authorization expired'
+    )
+
+    # Seen from another page, the top bar brings them to the row. The bar
+    # shows one thing at a time and a waiting task comes first, so other
+    # tests' tasks on this shared server are kept out of this page.
+    page.route(
+        '**/api/tasks/attention',
+        lambda route: route.fulfill(json={'waiting_tasks': []}),
+    )
+    page.goto(f'{e2e_helpers.BASE_URL}/tasks')
+    banner = page.get_by_test_id('mcp-expired-banner')
+    expect(banner).to_be_visible(timeout=15_000)
+    banner.click()
+    expect(again).to_be_in_viewport(timeout=15_000)
+
+    _answer_on_the_vendor_page(page, again, 'allow')
+    expect(row.get_by_test_id('custom-mcp-state')).to_have_text(
+        'On', timeout=30_000
+    )
+    expect(again).to_have_count(0)

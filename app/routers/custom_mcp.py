@@ -17,7 +17,9 @@ retry, schedule fire): the server list is read from the DB on every
 launch, never cached in a shared file.
 """
 
+import contextlib
 from datetime import UTC, datetime
+import itertools
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -35,7 +37,9 @@ from app.custom_mcp import (
     seal,
     unseal,
 )
+from app.custom_mcp_oauth import OAuthError
 from app.custom_mcp_probe import ProbeError, probe
+from app.custom_mcp_signin import probe_signed_in, sign_in_offer
 from app.custom_mcp_view import public_view
 from app.database import get_db
 from app.models.custom_mcp_server import CustomMcpServer
@@ -62,7 +66,7 @@ class CustomMcpUpdate(BaseModel):
     enabled: bool
 
 
-def _config_error(e: McpConfigError) -> dict:
+def config_error(e: McpConfigError) -> dict:
     """A 400 body the panel can say in the user's language."""
     return {'code': f'config_{e.code}', 'message': str(e), **e.params}
 
@@ -86,17 +90,95 @@ def _view(row: CustomMcpServer) -> dict:
         # A stored row that no longer passes is skipped at launch —
         # say so instead of showing it as working.
         'valid': valid,
+        # Signed in to with a browser, and whether that has ended.
+        'signed_in': row.oauth_enc is not None,
+        'expired': row.oauth_expired,
         'problem': problem,
         'created_at': row.created_at,
         'updated_at': row.updated_at,
     }
 
 
-async def _get_or_404(db: AsyncSession, server_id: str) -> CustomMcpServer:
+async def get_or_404(db: AsyncSession, server_id: str) -> CustomMcpServer:
     row = await db.get(CustomMcpServer, server_id)
     if row is None:
         raise HTTPException(status_code=404, detail='MCP server not found')
     return row
+
+
+def _address(config: dict) -> str:
+    """The link without its query, which may carry the token."""
+    return config.get('url', '').split('?')[0].rstrip('/')
+
+
+async def keyed_by_link(
+    db: AsyncSession, servers: dict, label: str | None
+) -> dict:
+    """*servers* under a key of their own, or the one their link has.
+
+    A key made from the domain is the same for two services of one
+    vendor. The same link is the same server (to replace); another link
+    is another server. A key the person typed is left alone.
+    """
+    if label is None or label in servers:
+        return servers
+    ((key, config),) = servers.items()
+    link = _address(config)
+    if not link:
+        return servers
+    rows = (await db.execute(select(CustomMcpServer))).scalars().all()
+    for row in rows:
+        with contextlib.suppress(McpConfigError):
+            if _address(unseal(row.config_enc)) == link:
+                return {row.name: config}
+    taken = {row.name for row in rows}
+    names = itertools.chain([key], (f'{key}-{n}' for n in itertools.count(2)))
+    return {next(n for n in names if n not in taken): config}
+
+
+async def name_taken(db: AsyncSession, names) -> None:
+    """409 naming the servers that already use one of *names*."""
+    rows = await db.execute(
+        select(CustomMcpServer).where(CustomMcpServer.name.in_(list(names)))
+    )
+    if taken := rows.scalars().all():
+        raise HTTPException(
+            status_code=409,
+            detail={
+                'message': 'A server with this name already exists',
+                'names': sorted(r.name for r in taken),
+                'labels': sorted(r.label or r.name for r in taken),
+            },
+        )
+
+
+async def _connect_failed(
+    name: str, label: str, config: dict, e: ProbeError, alone: bool
+) -> HTTPException:
+    """The 400 for a server that did not connect. One that wants a
+    browser sign-in instead of a key is ``sign_in_required``: the panel
+    goes on with ``POST /sign-in``."""
+    code, reason = 'connect_failed', e.reason
+    try:
+        if await sign_in_offer(config, e):
+            if alone:
+                code = 'sign_in_required'
+            else:
+                reason = 'sign_in_alone'
+    except OAuthError as err:
+        logger.info('No sign-in to custom MCP %s: %s', name, err)
+        if err.reason == 'unsupported':
+            reason = 'unsupported'
+    return HTTPException(
+        status_code=400,
+        detail={
+            'code': code,
+            'name': name,
+            'label': label,
+            'error': str(e),
+            'reason': reason,
+        },
+    )
 
 
 @router.get('')
@@ -105,7 +187,11 @@ async def list_servers(
     _user: User = Depends(get_current_user),
 ):
     rows = await db.execute(
-        select(CustomMcpServer).order_by(CustomMcpServer.name)
+        select(CustomMcpServer).order_by(
+            # What needs the admin first.
+            CustomMcpServer.oauth_expired.desc(),
+            CustomMcpServer.name,
+        )
     )
     return [_view(r) for r in rows.scalars().all()]
 
@@ -133,7 +219,8 @@ async def add_servers(
         # paste usually holds.
         label = display_label(typed) if len(servers) == 1 else None
     except McpConfigError as e:
-        raise HTTPException(status_code=400, detail=_config_error(e)) from e
+        raise HTTPException(status_code=400, detail=config_error(e)) from e
+    servers = await keyed_by_link(db, servers, label)
     existing = {
         r.name: r
         for r in (
@@ -147,29 +234,15 @@ async def add_servers(
         .all()
     }
     if existing and not data.replace:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                'message': 'A server with this name already exists',
-                'names': sorted(existing),
-                'labels': sorted(r.label or r.name for r in existing.values()),
-            },
-        )
+        await name_taken(db, servers)
     tests: dict[str, dict] = {}
     for name, config in servers.items():
         try:
             tests[name] = {'ok': True, **await probe(config)}
         except ProbeError as e:
             logger.info('Custom MCP %s not saved: %s', name, e)
-            raise HTTPException(
-                status_code=400,
-                detail={
-                    'code': 'connect_failed',
-                    'name': name,
-                    'label': label or name,
-                    'error': str(e),
-                    'reason': e.reason,
-                },
+            raise await _connect_failed(
+                name, label or name, config, e, alone=len(servers) == 1
             ) from e
     now = datetime.now(UTC).isoformat()
     saved = []
@@ -186,6 +259,9 @@ async def add_servers(
             db.add(row)
         else:
             row.config_enc = seal(config)
+            # Replaced by one that needs no sign-in.
+            row.oauth_enc = None
+            row.oauth_expired = False
             row.label = label
             row.updated_at = now
         saved.append(row)
@@ -209,7 +285,7 @@ async def update_server(
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(require_admin),
 ):
-    row = await _get_or_404(db, server_id)
+    row = await get_or_404(db, server_id)
     changed = row.enabled != data.enabled
     row.enabled = data.enabled
     row.updated_at = datetime.now(UTC).isoformat()
@@ -228,7 +304,7 @@ async def delete_server(
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(require_admin),
 ):
-    row = await _get_or_404(db, server_id)
+    row = await get_or_404(db, server_id)
     try:
         transport = unseal(row.config_enc).get('type')
     except McpConfigError:
@@ -251,13 +327,16 @@ async def test_server(
     shows next to the server (a failed test is an answer, not an
     error of this route).
     """
-    row = await _get_or_404(db, server_id)
+    row = await get_or_404(db, server_id)
     try:
         config = normalize_server(row.name, unseal(row.config_enc))
     except McpConfigError as e:
         return {'ok': False, 'error': str(e)}
     try:
-        result = await probe(config)
+        if row.oauth_enc is not None:
+            result = await probe_signed_in(row)
+        else:
+            result = await probe(config)
     except ProbeError as e:
         logger.info('Custom MCP %s test failed: %s', row.name, e)
         outcome = {'ok': False, 'error': str(e), 'reason': e.reason}

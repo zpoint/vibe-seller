@@ -21,7 +21,10 @@ vi.mock('../hooks/useTaskAttention', () => ({ useTaskAttention: () => state.task
 vi.mock('../hooks/useScheduleAttention', () => ({
   useScheduleAttention: () => ({ approvals: [], questions: [] }),
 }))
-vi.mock('../hooks/useIntegrationAttention', () => ({ useIntegrationAttention: () => [] }))
+vi.mock('../hooks/useIntegrationAttention', () => ({
+  useIntegrationAttention: () => [],
+  useMcpAttention: () => [],
+}))
 
 import { AttentionBanner } from '../components/AttentionBanner'
 import { AdsAuthTaskNote } from '../components/AdsAuthTaskNote'
@@ -53,6 +56,7 @@ function bar(onOpenAdsRenewal = vi.fn()) {
         onOpenQuestion={vi.fn()}
         onOpenApproval={vi.fn()}
         onOpenIntegrations={vi.fn()}
+        onOpenCustomMcp={vi.fn()}
         onOpenAdsRenewal={onOpenAdsRenewal}
       />
     </I18nextProvider>,

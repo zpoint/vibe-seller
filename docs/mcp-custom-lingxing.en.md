@@ -34,9 +34,7 @@ expand **Advanced: JSON configuration** and click **Copy JSON**.
 
 In **Settings → Integrations**, click **Add MCP** on the **Custom MCP
 servers** card, paste what you copied as it is (no edits needed), name it
-"LingXing ERP (Amazon ads, orders, stock)" and click **Save**.
-The name tells the AI what the service does, so saying it there makes
-tasks much more likely to use it.
+"LingXing ERP" and click **Save**.
 
 ![Pasting the LingXing config into Vibe Seller](images/custom_mcp_lingxing_paste_en.png)
 

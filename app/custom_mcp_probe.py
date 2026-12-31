@@ -30,7 +30,6 @@ PROBE_TIMEOUT_S = 30.0
 # A local server started through npx/uvx may download its package on
 # first start.
 STDIO_TIMEOUT_S = 90.0
-_MAX_TOOLS = 200
 
 
 class ProbeError(Exception):
@@ -41,9 +40,17 @@ class ProbeError(Exception):
     detail and the fallback.
     """
 
-    def __init__(self, message: str, reason: str = 'other'):
+    def __init__(
+        self,
+        message: str,
+        reason: str = 'other',
+        challenge: str | None = None,
+    ):
         super().__init__(message)
         self.reason = reason
+        #: The ``WWW-Authenticate`` of a 401 ('' when it had none) — where
+        #: a server says it wants a sign-in. ``None``: not a 401.
+        self.challenge = challenge
 
 
 def _request(req_id: int, method: str, params: dict | None = None) -> dict:
@@ -88,7 +95,7 @@ def _summary(init: dict, tools: dict) -> dict:
                 'name': t.get('name', ''),
                 'description': (t.get('description') or '')[:200],
             }
-            for t in listed[:_MAX_TOOLS]
+            for t in listed
             if isinstance(t, dict)
         ],
     }
@@ -115,6 +122,9 @@ def _http_error(resp: httpx.Response) -> ProbeError:
             f'HTTP {resp.status_code}: the server refused the credentials '
             '— check the token / headers',
             'unauthorized',
+            resp.headers.get('www-authenticate', '')
+            if resp.status_code == 401
+            else None,
         )
     if resp.status_code == 404:
         return ProbeError(

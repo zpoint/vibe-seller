@@ -60,6 +60,9 @@ from app.routers.chat_bots import router as chat_bots_router
 from app.routers.chat_channels import router as chat_channels_router
 from app.routers.cli_integrations import router as cli_integrations_router
 from app.routers.custom_mcp import router as custom_mcp_router
+from app.routers.custom_mcp_signin import (
+    router as custom_mcp_signin_router,
+)
 from app.routers.dida365_oauth import (
     refresh_token_if_needed as _refresh_dida365_token,
     router as dida365_oauth_router,
@@ -503,6 +506,7 @@ app.include_router(chat_channels_router)
 app.include_router(web_access_poll_router)
 app.include_router(cli_integrations_router)
 app.include_router(custom_mcp_router)
+app.include_router(custom_mcp_signin_router)
 app.include_router(system_router)
 app.include_router(vision_router)
 # Hosted MCP endpoint for external agents (see app/agent_mcp/). Mounted

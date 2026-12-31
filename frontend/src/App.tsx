@@ -598,6 +598,7 @@ export default function App() {
       onOpenQuestion={(q) => navigate(taskTarget(q.store_id, q.task_id))}
       onOpenApproval={(a) => navigate(scheduleTarget(a.store_id, a.schedule_id))}
       onOpenIntegrations={(key) => openSettings('integrations', `cli-${key}`)}
+      onOpenCustomMcp={() => openSettings('integrations', 'custom-mcp')}
       onOpenAdsRenewal={(storeId) => openSettings('integrations', adsStoreAnchor(storeId))}
     />
     <div className="flex flex-1 min-h-0">

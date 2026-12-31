@@ -9,6 +9,10 @@ told the server is there, the tool call goes out over MCP, and the
 answer — :data:`fake_mcp_server.ANSWER`, which exists nowhere else —
 comes back into the result.
 
+A second task does the same through a server that wants a sign-in and
+whose access token dies after every call: renewing it mid-task is a
+contract between the CLI and Vibe Seller that only a real CLI proves.
+
 Runs on a server this module OWNS (``owned_agent_stack``): a custom
 server is server-global, and on the shared server every other worker's
 tasks would get this one too.
@@ -17,7 +21,9 @@ Needs a real model (``E2E_PROVIDER_MAP``) — skipped in the mock-CLI
 job, where no MCP config is ever launched.
 """
 
+import html
 import os
+import re
 
 import httpx
 import pytest
@@ -34,6 +40,7 @@ if os.environ.get('MOCK_CLI'):
     )
 
 SERVER_NAME = 'e2e-widgets'
+SIGNED_IN_NAME = 'e2e-signed-in'
 SKU = 'WIDGET-006'
 
 
@@ -46,6 +53,13 @@ def own_stack():
 @pytest.fixture(scope='module')
 def mcp_server():
     server = fake_mcp_server.serve()
+    yield server
+    server.shutdown()
+
+
+@pytest.fixture
+def oauth_server():
+    server = fake_mcp_server.serve(oauth=True)
     yield server
     server.shutdown()
 
@@ -125,3 +139,71 @@ def test_a_task_answers_with_the_custom_servers_tool(
     assert fake_mcp_server.ANSWER in (data.get('result') or ''), data.get(
         'result'
     )
+
+
+def _sign_in(client: httpx.Client, server, name: str) -> None:
+    """Add *server* by signing in, as the panel and the browser do."""
+    r = client.post(
+        f'{e2e_helpers.BASE_URL}/api/custom-mcp-servers/sign-in',
+        json={
+            'config': {
+                'mcpServers': {name: {'url': fake_mcp_server.url_of(server)}}
+            },
+            'name': name,
+        },
+    )
+    assert r.status_code == 200, r.text
+    page = httpx.get(r.json()['url'], trust_env=False)
+    allow = re.search(r'id="allow" href="([^"]+)"', page.text)
+    assert allow, page.text
+    vendor = httpx.URL(fake_mcp_server.url_of(server))
+    done = httpx.get(
+        vendor.join(html.unescape(allow.group(1))),
+        follow_redirects=True,
+        trust_env=False,
+    )
+    assert done.status_code == 200, done.text
+
+
+def test_a_sign_in_that_expires_mid_task_is_renewed_unseen(
+    api_client: httpx.Client, oauth_server
+):
+    """The vendor drops the access token after every tool call.
+
+    So the second lookup of one task meets a dead token. The real CLI
+    has to ask Vibe Seller for a new one and repeat the call; the task
+    neither fails nor asks anyone to sign in.
+    """
+    oauth_server.oauth.calls_per_token = 1
+    _sign_in(api_client, oauth_server, SIGNED_IN_NAME)
+    task = e2e_helpers.create_task(
+        api_client,
+        'Look up two widget codes',
+        description=(
+            f'Use the {fake_mcp_server.TOOL_NAME} tool of '
+            f'{SIGNED_IN_NAME} twice, one call after the other: first '
+            f'for SKU {SKU}, then for SKU WIDGET-007. Reply with both '
+            'codes. Do not guess them and do not use a browser.'
+        ),
+    )
+    data = e2e_helpers.poll_task_status(
+        api_client,
+        task['id'],
+        {'completed'},
+        fail_statuses={'failed', 'error', 'cancelled'},
+    )
+    assert data['status'] == 'completed', data.get('error')
+    asked = {
+        ((c.get('params') or {}).get('arguments') or {}).get('sku')
+        for c in oauth_server.tool_calls()
+    }
+    assert {SKU, 'WIDGET-007'} <= asked, asked
+    # Both calls were served, by different tokens: it was renewed.
+    assert len(oauth_server.oauth.used) >= 2, oauth_server.oauth.used
+    assert oauth_server.oauth.renewals() >= 1
+    assert fake_mcp_server.ANSWER in (data.get('result') or '')
+    listed = api_client.get(
+        f'{e2e_helpers.BASE_URL}/api/custom-mcp-servers'
+    ).json()
+    (ours,) = [s for s in listed if s['name'] == SIGNED_IN_NAME]
+    assert not ours['expired']

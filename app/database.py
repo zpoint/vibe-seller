@@ -172,6 +172,13 @@ def _ensure_added_columns(conn) -> None:
         # Custom MCP servers: the display name people typed (「西柚MCP」),
         # apart from the ASCII key tool names are built from.
         ('custom_mcp_servers', 'label', 'TEXT'),
+        # Servers signed in to with a browser (app/custom_mcp_signin.py).
+        ('custom_mcp_servers', 'oauth_enc', 'TEXT'),
+        (
+            'custom_mcp_servers',
+            'oauth_expired',
+            'BOOLEAN NOT NULL DEFAULT 0',
+        ),
         ('tasks', 'source', 'TEXT'),
         ('schedules', 'source_task_id', 'TEXT'),
         ('tasks', 'cost_usd', 'REAL'),

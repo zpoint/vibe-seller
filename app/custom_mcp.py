@@ -35,10 +35,11 @@ What normalization refuses, and why:
   party. The admin pastes the real value instead;
 * a value that is one of our own masks — copying a server back out
   of the list and re-saving it must not store ``****abcd``;
-* ``oauth`` / ``headersHelper`` — a task runs headless, nobody can
-  finish a browser sign-in, and a helper is a shell command run on
-  every connect. Servers that hand out a token work; the error says
-  to use that.
+* ``oauth`` / ``headersHelper`` in a paste — a helper is a shell
+  command run on every connect, and a sign-in is not configured here:
+  a server that wants one says so when it is added, an admin signs in
+  once in the panel, and the launch gets OUR helper
+  (:func:`load_launch_servers`, ``app/custom_mcp_signin.py``).
 
 Credentials live in the config (an ``Authorization`` header, an
 ``env`` key, a token in the URL query). The row keeps it encrypted
@@ -50,15 +51,22 @@ every response goes through :func:`app.custom_mcp_view.public_view`.
 from collections.abc import Iterable
 import json
 import logging
+from pathlib import Path
 import re
+import shlex
+import subprocess
+import sys
 from urllib.parse import urlsplit
 
 from cryptography.fernet import InvalidToken
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.auth import create_token
+from app.config import AI_BOT_USER_ID, BACKEND_PORT
 from app.database import async_session
 from app.models.custom_mcp_server import CustomMcpServer
+from app.platform import IS_WINDOWS
 from app.utils.crypto import decrypt_password, encrypt_password
 
 logger = logging.getLogger(__name__)
@@ -499,25 +507,129 @@ def launch_servers(rows: Iterable[tuple[str, str]]) -> dict[str, dict]:
     return out
 
 
-async def load_launch_servers() -> dict[str, dict]:
+def helper_command(server_id: str, task_id: str) -> str:
+    """The ``headersHelper`` of a signed-in server: a shell command
+    Claude Code runs on connect and after a ``401``."""
+    argv = [
+        sys.executable,
+        '-I',
+        str(Path(__file__).with_name('custom_mcp_headers.py')),
+        server_id,
+        task_id or '-',
+    ]
+    if IS_WINDOWS:
+        return subprocess.list2cmdline(argv)
+    return shlex.join(argv)
+
+
+def helper_env() -> dict[str, str]:
+    """What that command needs to reach this server, for the agent env.
+
+    The AI-bot identity, like the in-task MCP's own token.
+    """
+    base = f'http://127.0.0.1:{BACKEND_PORT}/api/custom-mcp-servers'
+    return {
+        'VIBE_MCP_SIGNIN_URL': base,
+        'VIBE_MCP_SIGNIN_TOKEN': create_token(AI_BOT_USER_ID, 'ai_bot'),
+    }
+
+
+async def load_launch_servers(
+    task_id: str = '', env: dict | None = None
+) -> dict[str, dict]:
     """The ENABLED custom servers, ready for a task's ``--mcp-config``.
 
     The same invariant as for one bad row, one level up: these servers
     are an add-on, so a read that fails costs the launch its custom
     servers (with a warning), never the launch itself.
+
+    A signed-in server carries a ``headersHelper`` instead of a token
+    (what that command needs is added to *env*, the agent's);
+    one whose authorization expired is left out — the prompt says so
+    (:func:`sign_in_note`).
     """
     try:
         async with async_session() as db:
             rows = await db.execute(
-                select(CustomMcpServer.name, CustomMcpServer.config_enc)
-                .where(CustomMcpServer.enabled.is_(True))
+                select(
+                    CustomMcpServer.name,
+                    CustomMcpServer.config_enc,
+                    CustomMcpServer.id,
+                    CustomMcpServer.oauth_enc.is_not(None),
+                )
+                .where(
+                    CustomMcpServer.enabled.is_(True),
+                    CustomMcpServer.oauth_expired.is_(False),
+                )
                 .order_by(CustomMcpServer.name)
             )
             stored = rows.all()
     except SQLAlchemyError as e:
         logger.warning('Custom MCP servers not loaded: %s', e)
         return {}
-    return launch_servers(stored)
+    servers = launch_servers((name, enc) for name, enc, _, _ in stored)
+    for name, _, server_id, signed_in in stored:
+        if signed_in and name in servers:
+            servers[name]['headersHelper'] = helper_command(server_id, task_id)
+            if env is not None:
+                env.update(helper_env())
+    return servers
+
+
+async def load_sign_ins() -> dict[str, tuple[str | None, bool]]:
+    """``{key: (label, expired)}`` of the enabled signed-in servers."""
+    try:
+        async with async_session() as db:
+            rows = await db.execute(
+                select(
+                    CustomMcpServer.name,
+                    CustomMcpServer.label,
+                    CustomMcpServer.oauth_expired,
+                )
+                .where(
+                    CustomMcpServer.enabled.is_(True),
+                    CustomMcpServer.oauth_enc.is_not(None),
+                )
+                .order_by(CustomMcpServer.name)
+            )
+            return {name: (label, gone) for name, label, gone in rows.all()}
+    except SQLAlchemyError as e:
+        logger.warning('Custom MCP sign-ins not loaded: %s', e)
+        return {}
+
+
+def sign_in_note(servers: dict[str, tuple[str | None, bool]]) -> str | None:
+    """What a task does when a server's authorization has expired."""
+    if not servers:
+        return None
+
+    def names(gone: bool) -> str:
+        return ', '.join(
+            f'"{label or key}"'
+            for key, (label, expired) in servers.items()
+            if expired is gone
+        )
+
+    lines = []
+    if expired := names(True):
+        lines.append(
+            f'Custom MCP authorization expired: {expired}. Their tools are '
+            'not available in this run.'
+        )
+    if live := names(False):
+        lines.append(
+            f'Signed in by an admin: {live}. If a tool of theirs says it '
+            'needs authentication or re-authorization, that authorization '
+            'has expired.'
+        )
+    lines.append(
+        'When the task needs a server whose authorization expired, say '
+        'which one in your reply and ask an admin to click "重新授权" '
+        '(Re-authorize) under Settings → Integrations → Custom MCP, then '
+        'to tell you to continue. Never try to sign in yourself. Go on '
+        'with whatever does not need it.'
+    )
+    return ' '.join(lines)
 
 
 async def load_prompt_servers() -> dict[str, str | None]:
@@ -531,7 +643,10 @@ async def load_prompt_servers() -> dict[str, str | None]:
                         CustomMcpServer.name,
                         CustomMcpServer.config_enc,
                         CustomMcpServer.label,
-                    ).where(CustomMcpServer.enabled.is_(True))
+                    ).where(
+                        CustomMcpServer.enabled.is_(True),
+                        CustomMcpServer.oauth_expired.is_(False),
+                    )
                 )
             ).all()
     except SQLAlchemyError as e:

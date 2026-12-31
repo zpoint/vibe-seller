@@ -740,22 +740,55 @@ admin added (Settings → Integrations → Custom MCP servers). User guide:
 
 | Method | Path | Who | Description |
 |--------|------|-----|-------------|
-| GET | `/api/custom-mcp-servers` | any user | List servers — credentials masked (`public_view`), plus `valid` / `problem` for a stored row that no longer normalizes (launches skip it) |
-| POST | `/api/custom-mcp-servers` | admin, **refused for `vst_` tokens** (`TOKEN_REFUSALS`) | Body `{config, name?, replace?}`. `name` is what people call it — any text (the panel requires one, e.g. 「西柚MCP」). When it can be a key as typed (`[A-Za-z0-9_-]`) it is the key; otherwise it is kept as the row's `label` and the key comes from the domain, and the task prompt names both (`` `xydc` ("西柚MCP", tools `mcp__xydc__*`) ``). `config` is what the user pasted: a vendor blurb (text around the JSON is ignored), `{"mcpServers": …}` / `{"servers": …}` / a bare name→config map, or a bare URL. With no `name` (or one that cannot be a key), a remote server is keyed after its URL's domain whatever key the JSON used (`derive_name`: `https://mcp.xydc.com/mcp` → `xydc`; same domain twice → `-2`); a local command keeps its key (a bare one: its package). Every server is **probed before anything is written** (the Test handshake) — a server that does not connect is `400` with `detail = {code: 'connect_failed', name, error}` and nothing is stored. All-or-nothing; an existing name is `409` with `detail.names` unless `replace`. The answer carries each server's probe result as `test` |
+| GET | `/api/custom-mcp-servers` | any user | List servers — credentials masked (`public_view`), plus `valid` / `problem` for a stored row that no longer normalizes (launches skip it), and `signed_in` / `expired` for one with a browser sign-in; expired rows come first |
+| POST | `/api/custom-mcp-servers` | admin, **refused for `vst_` tokens** (`TOKEN_REFUSALS`) | Body `{config, name?, replace?}`. `name` is what people call it — any text (the panel requires one, e.g. 「西柚MCP」). When it can be a key as typed (`[A-Za-z0-9_-]`) it is the key; otherwise it is kept as the row's `label` and the key comes from the domain, and the task prompt names both (`` `xydc` ("西柚MCP", tools `mcp__xydc__*`) ``). `config` is what the user pasted: a vendor blurb (text around the JSON is ignored), `{"mcpServers": …}` / `{"servers": …}` / a bare name→config map, or a bare URL. With no `name` (or one that cannot be a key), a remote server is keyed after its URL's domain whatever key the JSON used (`derive_name`: `https://mcp.xydc.com/mcp` → `xydc`; same domain twice → `-2`, also when a saved server with another link has that key; the same link is the same server, to replace); a local command keeps its key (a bare one: its package). Every server is **probed before anything is written** (the Test handshake) — a server that does not connect is `400` with `detail = {code: 'connect_failed', name, error}` and nothing is stored. All-or-nothing; an existing name is `409` with `detail.names` unless `replace`. The answer carries each server's probe result as `test` |
 | PATCH | `/api/custom-mcp-servers/{id}` | admin | `{enabled}` — on/off without losing the config |
 | DELETE | `/api/custom-mcp-servers/{id}` | admin | Remove it |
-| POST | `/api/custom-mcp-servers/{id}/test` | admin | Connect the way a task would (`initialize` → `tools/list`, over Streamable HTTP, legacy SSE or stdio — `custom_mcp_probe.py`) and answer `{ok, server_name, tool_count, tools}` or `{ok: false, error}` (always `200`) |
+| POST | `/api/custom-mcp-servers/{id}/test` | admin | Connect the way a task would (`initialize` → `tools/list`, over Streamable HTTP, legacy SSE or stdio — `custom_mcp_probe.py`) and answer `{ok, server_name, tool_count, tools}` or `{ok: false, error}` (always `200`). A signed-in server's token is renewed first when due; `reason: 'expired'` means a new sign-in is needed, and the panel offers Re-authorize |
 
 Rules (`app/custom_mcp.py`): every config is normalized to the server
 object Claude Code accepts — Claude Code `exit(1)`s on one invalid
 `--mcp-config` entry, so a vendor's `{"url": …}` without `type` gets
 `type: http` (`/sse` paths: `sse`). Refused with a reason: `oauth` /
-`headersHelper` (headless tasks cannot complete either), any `${VAR}`
+`headersHelper` in a paste (the server signs in and supplies both
+itself, see below), any `${VAR}`
 (expanded from the AGENT's env, which holds the model key), a value that
 is one of our masks, the platform's own names (`vibe-seller`,
 `ticktick`, `playwright`, `browser-use`, …). The row stores the
 normalized config Fernet-encrypted (`config_enc`); there is no partial
 edit, so a mask can never round-trip into storage.
+
+### `custom_mcp_signin.py` — servers that want a browser sign-in
+
+The MCP authorization standard, for any vendor: a 401 names the
+resource metadata (RFC 9728), which names the authorization server (RFC
+8414); Vibe Seller registers itself (RFC 7591) and runs the code + PKCE
+flow. `app/custom_mcp_oauth.py` is the protocol, `app/custom_mcp_signin.py`
+owns the stored grant.
+
+| Method | Path | Who | Description |
+|--------|------|-----|-------------|
+| POST | `/api/custom-mcp-servers/sign-in` | admin, refused for `vst_` tokens | Start signing in to a server being added. Same body as adding one. Adding a server that wants a sign-in answers `400` with `detail.code = 'sign_in_required'`; the panel then calls this. Answers the vendor page's `url` and the flow's `id`. `?lang=` is the language of the closing page |
+| POST | `/api/custom-mcp-servers/{id}/sign-in` | admin, refused for `vst_` tokens | The same for a stored server (「重新授权」) |
+| GET | `/api/custom-mcp-servers/sign-in/callback` | whoever holds the flow's one-time `state` | Where the vendor's page returns to; exchanges the code, connects, and saves |
+| GET | `/api/custom-mcp-servers/sign-in/{flow_id}` | admin | Where that sign-in stands; the panel polls it. A flow lasts 15 minutes |
+| GET | `/api/custom-mcp-servers/attention` | any user (empty unless admin) | Enabled servers whose authorization is over, for the top bar |
+| GET | `/api/custom-mcp-servers/{id}/headers` | a task's own token only | The current `Authorization` header, renewed first when needed |
+
+- **Only this computer.** Vendors accept a loopback return address only
+  (RFC 8252), so starting from any other host is `400`
+  `sign_in_local_only`.
+- **Only Vibe Seller renews.** Refresh tokens are often single use, so
+  two renewers would sign each other out. A launch carries no token: the
+  server entry has a `headersHelper` (`app/custom_mcp_headers.py`) which
+  Claude Code runs when it connects, and again after a 401, before it
+  repeats the call. One lock per server makes any number of tasks share
+  one renewal.
+- **Over means the vendor said so.** `oauth_expired` is set when the
+  vendor refuses the grant, never on a network error or a 5xx. The daily
+  `mcp_sign_ins` sync job renews every grant, used or not, so an idle one
+  does not lapse. A task launched while one is over is told its name and
+  where to sign in again.
 
 ## `chat_bots.py` — Chat Bot Webhooks (WeCom / DingTalk / Feishu / Slack)
 

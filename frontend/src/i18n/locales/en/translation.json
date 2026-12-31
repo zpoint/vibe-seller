@@ -1155,6 +1155,7 @@
     "add": "Add MCP",
     "configLabel": "MCP config",
     "configHint": "Paste the JSON config or server URL the service gives you.",
+    "configOr": "or",
     "configRequired": "Paste the config first",
     "nameLabel": "Name",
     "empty": "No custom MCP yet.",
@@ -1176,7 +1177,7 @@
     "adminOnly": "Only an admin can add or change custom MCP servers.",
     "replaceConfirm": "A server named {{names}} already exists. Replace it with the pasted config?",
     "deleteConfirm": "Delete the MCP server “{{name}}”? Tasks will no longer have its tools.",
-    "namePlaceholder": "e.g. Xiyou MCP",
+    "namePlaceholder": "Xiyou MCP",
     "connecting": "Connecting…",
     "connectFailed": "Couldn't connect to {{name}}, so it wasn't saved: {{why}}",
     "reasons": {
@@ -1185,14 +1186,19 @@
       "unreachable": "can't reach this address — check the URL and the network",
       "timeout": "the service took too long to answer",
       "command_missing": "the program to run isn't installed on this computer",
-      "exited": "the program quit right after starting"
+      "exited": "the program quit right after starting",
+      "expired": "the authorization expired — re-authorize it",
+      "denied": "you didn't choose “Allow”",
+      "unsupported": "this service doesn't support automatic sign-in — connect with a token instead",
+      "sign_in_alone": "it needs you to sign in — add it on its own",
+      "sign_in_failed": "please try again"
     },
     "configErrors": {
       "bad_json": "That doesn't look like an MCP config — paste the JSON or server URL the service gives you.",
       "placeholder": "A header still has the sample text — replace it with your real token.",
       "variable": "The config has a ${…} variable — replace it with the real token.",
       "masked": "That's a masked token — copy the full one from the service.",
-      "oauth": "This service needs a browser sign-in, which tasks can't do — use the service's token option instead.",
+      "oauth": "Remove \"oauth\" from the config and save again. If the service needs you to sign in, an Authorize button appears.",
       "reserved_name": "\"{{name}}\" is a reserved name — pick another.",
       "invalid_name": "Names use letters, digits, - and _ only.",
       "bad_url": "The server address must start with http:// or https://.",
@@ -1201,7 +1207,20 @@
       "name_missing": "Give it a name."
     },
     "nameRequired": "Give it a name, e.g. Xiyou MCP.",
-    "keyHint": "The name the AI uses for its tools"
+    "keyHint": "The name the AI uses for its tools",
+    "signIn": {
+      "needed": "{{name}} needs you to sign in",
+      "how": "Click the button below, then sign in and choose “Allow” on the page that opens.",
+      "open": "Authorize",
+      "waiting": "Waiting for you to authorize {{name}}…",
+      "noPage": "Don't see the page?",
+      "openAgain": "Open it again",
+      "localOnly": "Authorize this on the computer Vibe Seller is installed on.",
+      "failed": "{{name}} wasn't authorized: {{why}}",
+      "expired": "Authorization expired",
+      "expiredHint": "Tasks can't use it until you re-authorize.",
+      "again": "Re-authorize"
+    }
   },
   "secrets": {
     "showValue": "Show",
@@ -1290,7 +1309,9 @@
   "integrationBanner": {
     "message": "{{name}} authorization has expired",
     "action": "Re-authorize",
-    "taskError": "{{name}} authorization has expired"
+    "taskError": "{{name}} authorization has expired",
+    "mcpOne": "Custom MCP server “{{name}}”: authorization has expired",
+    "mcpMany": "{{count}} custom MCP servers need re-authorization"
   },
   "aiSetup": {
     "prompt": {
