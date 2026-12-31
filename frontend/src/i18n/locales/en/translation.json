@@ -458,7 +458,10 @@
     "hubstudioAppSecret": "HubStudio APP Secret",
     "hubstudioGroupCode": "HubStudio team code",
     "zhanfuUsername": "Zhanfu account",
-    "zhanfuPassword": "Zhanfu password"
+    "zhanfuPassword": "Zhanfu password",
+    "feikuaTeamName": "Feikua team name",
+    "feikuaUsername": "Feikua username",
+    "feikuaPassword": "Feikua password"
   },
   "browserVendor": {
     "NoAccount": "No account configured",
@@ -1543,6 +1546,13 @@
       "LoginRequired": "The client is signed out and auto-login failed. Check the HubStudio APP ID / APP Secret / team code in Settings (client: Developer Center → Browser & Cloud Phone API for the first two, User Center → Team Info for the team code), or sign in inside the HubStudio client, then click Refresh.",
       "task": {
         "LoginRequired": "The client is signed out and auto-login failed. Check the HubStudio APP ID / APP Secret / team code (client: Developer Center → Browser & Cloud Phone API for the first two, User Center → Team Info for the team code), or sign in inside the HubStudio client, then click Retry."
+      }
+    },
+    "feikua": {
+      "LoginRequired": "Feikua is not signed in. Open the Feikua client, sign in through 「团队成员登录」 (team member sign-in), then click Refresh. If you saved an account here, also check its team name, username and password.",
+      "NoStores": "The signed-in Feikua account cannot see any stores. Use the main account to grant this member access to stores in Feikua, then click Refresh.",
+      "task": {
+        "LoginRequired": "The store's Feikua browser is not signed in. Open the Feikua client on this machine, sign in through 「团队成员登录」 (team member sign-in), then click Retry. If you saved an account in Settings, also check its team name, username and password."
       }
     },
     "zhanfuLoginRequired": "Not logged in — sign in to the Zhanfu client once (that is enough), then Refresh.",

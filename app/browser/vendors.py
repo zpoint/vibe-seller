@@ -172,6 +172,12 @@ class BrowserVendorSpec:
     # hand-opened env from a server-spawned one. Declared means the
     # open closes-and-reopens instead of attaching — exempt.
     reopens_hand_opened: bool = False
+    # This vendor's kernel stops drawing a minimised window, and a
+    # screenshot of it then never returns. Declared, the CDP proxy keeps
+    # every page an agent attaches to drawing.
+    # Leave it off for a vendor whose kernel is started with
+    # ``--disable-backgrounding-occluded-windows``.
+    draw_while_hidden: bool = False
 
     # The vendor's private on-disk data and local API ports, read by
     # the task-agent guard (app/ai/vendor_guard.py). An entry WITHOUT

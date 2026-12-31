@@ -882,8 +882,10 @@ def _auto_answer_listener(
     try:
         login_client(sse_client, base_url)
         login_client(answer_client, base_url)
-    except (httpx.HTTPStatusError, httpx.ConnectError) as exc:
-        # No default admin / server not up (e.g. a customized local box).
+    except (httpx.HTTPStatusError, httpx.TransportError) as exc:
+        # No default admin / server not up (e.g. a customized local box),
+        # or an owned server stopped while this thread was logging in,
+        # which resets the connection instead of refusing it.
         # The auto-answer only matters for LLM tests, which need auth
         # anyway — let those tests hang/skip on their own terms rather
         # than erroring the whole session.

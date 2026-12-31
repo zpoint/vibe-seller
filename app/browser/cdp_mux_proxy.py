@@ -118,6 +118,7 @@ class CDPMuxProxy(_UpstreamMixin, _RoutingMixin):
         | None = None,
         instance_id: str | None = None,
         listen_sock=None,
+        draw_while_hidden: bool = False,
     ):
         self.listen_port = listen_port
         self.target_port = target_port
@@ -158,6 +159,8 @@ class CDPMuxProxy(_UpstreamMixin, _RoutingMixin):
         # last page closes the browser and tears the whole env down
         # (6.26.x: network SDK aborts with 'ContainerId is missing').
         self.keep_last_page = keep_last_page
+        # See ``BrowserVendorSpec.draw_while_hidden``.
+        self.draw_while_hidden = draw_while_hidden
 
         # Upstream connection to browser
         self._upstream: websockets.ClientConnection | None = None

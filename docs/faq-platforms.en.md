@@ -116,7 +116,7 @@ For what else makes a task wait, see
 
 That depends on the store's browser; Vibe Seller itself provides no isolation:
 
-- **Anti-detect browsers** (Ziniao, Zhanfu, BitBrowser, Wenmai, Yuehulian, AdsPower,
+- **Anti-detect browsers** (Ziniao, Zhanfu, BitBrowser, Wenmai, Yuehulian, Feikua, AdsPower,
   HubStudio): the browser software isolates each store's fingerprint and network
   address, as you set it up there.
 - **Chrome**: each store's sign-in is kept apart. The network can be too: give each

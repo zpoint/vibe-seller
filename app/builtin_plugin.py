@@ -29,6 +29,10 @@ from app.browser.adapters.bitbrowser import (
     BITBROWSER_VENDOR,
     BitBrowserBackend,
 )
+from app.browser.adapters.feikua import (
+    FEIKUA_VENDOR,
+    FeikuaBackend,
+)
 from app.browser.adapters.hubstudio import (
     HUBSTUDIO_VENDOR,
     HubStudioBackend,
@@ -124,3 +128,4 @@ class BuiltinPlugin(Plugin):
             'hubstudio', HubStudioBackend, HUBSTUDIO_VENDOR
         )
         ctx.register_browser_backend('zhanfu', ZhanfuBackend, ZHANFU_VENDOR)
+        ctx.register_browser_backend('feikua', FeikuaBackend, FEIKUA_VENDOR)
