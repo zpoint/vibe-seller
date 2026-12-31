@@ -7,8 +7,6 @@ description: One page for connecting BitBrowser to Vibe Seller — download, cre
 
 BitBrowser (比特浏览器) is an anti-detect browser ([official site](https://www.bitbrowser.net/)). Once bound, Vibe Seller opens profiles through its local API and controls the store page through CDP to run tasks.
 
-**The BitBrowser backend supports Windows and macOS; WSL is also supported.**
-
 Not using BitBrowser? Skip this page; Vibe Seller supports other browsers too — see [Browsers](browsers.en.md).
 
 ## Download and install

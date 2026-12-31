@@ -7,8 +7,6 @@ description: 站斧接入 Vibe Seller 的一页说明：下载安装、创建成
 
 站斧（Zhanfu）是紫鸟旗下的防关联浏览器（[官网](https://www.zhanfubrowser.com/)）。绑定后，Vibe Seller 会通过它自带的本地接口打开店铺，再用 CDP 控制店铺页面执行任务。
 
-**站斧后端支持 Windows、macOS，也支持 WSL**。
-
 不用站斧的话，这一页可以跳过。Vibe Seller 还支持其他浏览器，见 [浏览器](browsers.md)。
 
 ## 下载与安装

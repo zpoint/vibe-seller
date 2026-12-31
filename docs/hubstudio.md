@@ -7,8 +7,6 @@ description: HubStudio 接入 Vibe Seller 的一页说明：下载安装、开�
 
 HubStudio 是一款防关联浏览器（[官网](https://www.hubstudio.cn/)）。绑定后，Vibe Seller 会通过它的本地接口打开环境，再用 CDP 控制店铺页面执行任务。
 
-**HubStudio 后端支持 Windows、macOS，也支持 WSL**。
-
 不用 HubStudio 的话，这一页可以跳过。Vibe Seller 还支持其他浏览器，见 [浏览器](browsers.md)。
 
 ## 下载与安装
