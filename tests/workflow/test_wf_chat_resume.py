@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from app.ai.profiles import ProfileManager
 from app.chat_channels import (
     conversation,
     manager as manager_module,
@@ -35,9 +36,15 @@ class Resumable:
     lost: set[str]
     prompts: list[str]
     histories: list[list[dict]]
+    #: Profile and key each process was started with.
+    models: list[tuple[str, str]]
 
-    def __init__(self, key, *, resume: str = '', history=None, **_):
+    def __init__(
+        self, key, *, resume: str = '', history=None, profile_id='', **_
+    ):
         self.resume = resume
+        env = ProfileManager.get_env_for_profile(profile_id)
+        self.models.append((profile_id, env.get('ANTHROPIC_AUTH_TOKEN', '')))
         self.cli_session_id = ''
         self._task = None
         self.running = True
@@ -63,6 +70,7 @@ class Resumable:
 def agents(monkeypatch):
     Resumable.launches, Resumable.compacted, Resumable.lost = [], [], set()
     Resumable.prompts, Resumable.histories = [], []
+    Resumable.models = []
     monkeypatch.setattr(conversation, 'new_session', Resumable)
     monkeypatch.setattr(resume, 'new_session', Resumable)
     return Resumable
@@ -100,6 +108,34 @@ async def test_a_session_that_cannot_be_resumed_starts_over(chat, agents):
     await _say(chat, 'still there?')
     assert _resumed(agents) == ['', 's1', '']
     assert chat.sent[-1][2] == 'ok'
+
+
+async def test_a_running_chat_follows_the_default_model_and_its_key(
+    chat, agents, async_db_session, test_user, monkeypatch
+):
+    """Within the 15 minutes its process stays up: the next message runs
+    on what the settings say now, in the same CLI session."""
+    keys = {'model-a': 'key-1', 'model-b': 'key-1'}
+    monkeypatch.setattr(
+        ProfileManager,
+        'get_env_for_profile',
+        staticmethod(lambda pid: {'ANTHROPIC_AUTH_TOKEN': keys.get(pid, '')}),
+    )
+
+    async def choose(profile_id: str) -> None:
+        test_user.default_profile_id = profile_id
+        await async_db_session.commit()
+
+    await choose('model-a')
+    await _say(chat, 'hello')
+    await _say(chat, 'same model')
+    assert agents.models == [('model-a', 'key-1')], 'one process for both'
+    await choose('model-b')
+    await _say(chat, 'other model')
+    keys['model-b'] = 'key-2'
+    await _say(chat, 'other key')
+    assert agents.models[1:] == [('model-b', 'key-1'), ('model-b', 'key-2')]
+    assert _resumed(agents) == ['', 's1', 's1']
 
 
 async def test_new_credentials_and_unlinking_forget_the_sessions(

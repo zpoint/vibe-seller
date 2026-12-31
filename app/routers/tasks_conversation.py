@@ -120,7 +120,8 @@ async def send_task_message(
     """Send a chat message to a running agent with profile switching support.
 
     If profile_id differs from the task's current profile, the agent is
-    restarted with the new profile environment and full chat history.
+    restarted under the new profile and resumes the same Claude Code
+    session (``app.ai.model_switch``).
     """
     # A user message is a person's (the app, or their API token): it is
     # what lets an ad task execute what an audit proposed. The service
@@ -200,11 +201,10 @@ async def send_task_message(
     if draft_note := await take_draft_outcomes(db, task_id):
         agent_content = f'{draft_note}\n\n{agent_content}'
 
-    # If profile changed, update task's attached profile
-    # and clear session_id (new profile = fresh session)
+    # The CLI session is kept: the new profile resumes it, and starts
+    # over with the full conversation only when that fails.
     if is_profile_switch:
         task.ai_profile_id = requested_profile_id
-        task.session_id = None
         task.updated_at = datetime.now(UTC).isoformat()
 
     await db.commit()
@@ -314,7 +314,7 @@ async def send_task_message(
 
     # Determine if we can resume a CLI session (has full context)
     is_plan_feedback = task.status == TaskStatus.PLANNED
-    has_resumable_session = bool(task.session_id) and not is_profile_switch
+    has_resumable_session = bool(task.session_id)
     # Context-rot guard: past a certain transcript size, a resumed
     # session carries more failed-attempt residue than signal (stale
     # paths, superseded conclusions) and re-verifies dead artifacts.

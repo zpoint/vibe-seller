@@ -18,6 +18,11 @@ from app.ai.claude_backend_utils import (
     discard_custom_mcp_config,
     get_next_seq,
 )
+from app.ai.model_switch import (
+    event_text,
+    first_request_failed,
+    is_model_answer,
+)
 from app.ai.stop_gates.listing_upload_gate import rollover_upload_markers
 from app.ai.stream_event_trace import trace_stream_event
 from app.ai.task_status_reconcile import reconcile_streaming_run_status
@@ -68,6 +73,10 @@ class _StreamMixin(_TripwireMixin):
     _fatal_error: str | None = None
     _credential_rejections = 0
     _connection_failures = 0
+    #: ``app.ai.model_switch``: the model answered at least once in this
+    #: process; the resumed conversation failed its first request.
+    model_answered = False
+    switch_failed = False
 
     def _on_credential_rejected(self):
         """End the run once the provider has rejected the credential twice.
@@ -408,6 +417,10 @@ class _StreamMixin(_TripwireMixin):
             # answered, so any connection-failure streak is over.
             self._connection_failures = 0
             content = event.get('message', {}).get('content', [])
+            if is_model_answer(event):
+                self.model_answered = True
+            elif first_request_failed(self, event_text(event)):
+                return  # the result event right after it ends the run
             for block in content:
                 if block.get('type') == 'text':
                     if self._executing:

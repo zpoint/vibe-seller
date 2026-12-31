@@ -1,8 +1,10 @@
-"""E2E test: Context compaction on profile switch.
+"""E2E test: a conversation survives a profile switch.
 
-Verifies that when switching profiles (which forces a new CLI
-session), chat history is externalized to a JSON file and the
-new agent can recover context from it.
+The new model continues the CLI session itself (``claude --resume``):
+the session id does not change and the agent recalls what the first
+model was told. What happens when a model refuses the session (the
+conversation goes over as text) needs a provider that fails on demand:
+tests/integration/test_model_switch_cli.py.
 
 Requires: running server with TWO different LLM provider credentials.
 Providers are derived from the first two distinct values in
@@ -12,13 +14,11 @@ A/B are those two distinct providers).
 Marked with @pytest.mark.e2e so they run only on demand.
 """
 
-import json
 import logging
 import time
 
 import pytest
 
-from app.ai.compaction import HISTORY_DIR
 from tests.e2e.conftest import BASE_URL
 from tests.e2e.e2e_helpers import (
     PIPELINE_TIMEOUT,
@@ -164,7 +164,7 @@ _SECRET_CODE = 'ALPHA-7742'
 
 
 class TestCompactionOnProfileSwitch:
-    def test_profile_switch_preserves_context_via_history_file(
+    def test_profile_switch_resumes_the_session(
         self,
         api_client,
         test_store,
@@ -172,8 +172,8 @@ class TestCompactionOnProfileSwitch:
         profile_b,
     ):
         """Create task with a secret code on profile A, switch
-        to profile B, verify agent can recall the code (proving
-        history was externalized and recovered).
+        to profile B, verify the same CLI session continued and the
+        agent can recall the code.
 
         Uses the continue path (not retry — retry deletes
         messages).
@@ -221,8 +221,9 @@ class TestCompactionOnProfileSwitch:
         count_before = len(msgs_before)
 
         # Step 3: Send a chat message with profile B
-        # This triggers a profile switch → new session with
-        # history reconstruction (the code path we're testing).
+        # This triggers a profile switch (the code path we're testing).
+        session_before = _wait_for_session_id(api_client, task_id)
+        assert session_before, 'the first run left no session to resume'
         resp = api_client.post(
             f'{BASE_URL}/api/tasks/{task_id}/messages',
             json={
@@ -243,26 +244,7 @@ class TestCompactionOnProfileSwitch:
         # 'completed' throughout.
         msgs_after = _wait_for_result_message(api_client, task_id, count_before)
 
-        # Step 4: Verify history file was created
-        history_file = HISTORY_DIR / f'{task_id}.json'
-        assert history_file.exists(), (
-            f'History file not found at {history_file}'
-        )
-
-        # Step 5: Verify file contains the secret code
-        file_content = history_file.read_text(encoding='utf-8')
-        history_data = json.loads(file_content)
-        assert isinstance(history_data, list)
-        assert len(history_data) > 0
-
-        all_content = ' '.join(
-            entry.get('content', '') for entry in history_data
-        )
-        assert _SECRET_CODE in all_content, (
-            f'{_SECRET_CODE} not found in history file'
-        )
-
-        # Step 6: Verify agent recovered context.
+        # Step 4: Verify agent recovered context.
         # Include 'thinking' role: some providers (e.g. glm-4.7
         # under interleaved-thinking mode) sometimes return the
         # final answer in a thinking block with no text block. The
@@ -281,11 +263,11 @@ class TestCompactionOnProfileSwitch:
                 f'{response_text[:500]}'
             )
 
-        # Step 7: Verify profile was switched
+        # Step 5: Verify profile was switched
         final = get_task(api_client, task_id)
         assert final.get('ai_profile_id') == PROF_B
 
-        # Step 8: Second follow-up on the SAME profile — exercises
+        # Step 6: Second follow-up on the SAME profile — exercises
         # the --resume path (has_resumable_session=True). Regression
         # guard: claude_backend overwrote task.session_id with each
         # resume's new id, pointing future follow-ups at a transcript
@@ -298,6 +280,9 @@ class TestCompactionOnProfileSwitch:
         assert session_id_before_fu2, (
             'Expected task.session_id to be set after the first '
             'follow-up (it seeds the --resume chain).'
+        )
+        assert session_id_before_fu2 == session_before, (
+            'the new model did not continue the session'
         )
         count_before_fu2 = len(msgs_after)
 
@@ -321,7 +306,7 @@ class TestCompactionOnProfileSwitch:
         )
 
         # Behavior: agent recalls the secret across the --resume.
-        # Accept 'thinking' content for the same reason as Step 6 —
+        # Accept 'thinking' content for the same reason as Step 4 —
         # some providers omit the text block when the answer is
         # short and produce only a thinking block.
         fu2_msgs = [
@@ -356,7 +341,7 @@ class TestCompactionOnProfileSwitch:
             f'after={sid_after_fu2}'
         )
 
-        # Step 9: Task must reach `completed` after the follow-ups.
+        # Step 7: Task must reach `completed` after the follow-ups.
         # Historically follow-ups via /messages bypassed
         # `auto_run_task` and left tasks stuck at RUNNING; only
         # the conversation-stream `result` message (observed by

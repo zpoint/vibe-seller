@@ -136,7 +136,7 @@ SQLAlchemy 2.0 ORM models. All extend `Base` from `app/database.py`.
 | `ChatChannel` | `chat_channels` | One row per configured chat platform: `platform` (primary key) and `credentials_enc` (Fernet-encrypted JSON of the bot's credential fields). Never returned — the API shows only each field's key / label / `secret` flag |
 | `ChatBinding` | `chat_bindings` | A chat account bound to a user by a one-time code: `platform`, `external_id`, `user_id`, the server-minted token (`token_enc`, `token_id` — the `ApiToken` row of kind `chat_bot` the binding acts through) |
 | `ChatWatch` | `chat_watches` | A task a chat started or steered: `binding_id`, `chat_id`, `is_group`, `task_id`, `last_status`, `created_at`, `reported_at` (when its end was reported), `files_sent` (the result files already delivered — a report cut off half way goes on from here) |
-| `ChatSession` | `chat_sessions` | The chat agent's CLI session per `(binding_id, chat_id)`: `session_id`, `launch_key` (profile + model — a session is only resumed under the same pair), `is_group`, `turns`, `used_at`, `compacted_at`, `unsent` (lines the server sent into the chat that no agent turn was told yet), `history`, `context_tokens`, `pending` (a message being answered, struck off once the answer is in — what a restart finds here was cut off) |
+| `ChatSession` | `chat_sessions` | The chat agent's CLI session per `(binding_id, chat_id)`: `session_id`, `launch_key` (profile + model it last ran under), `is_group`, `turns`, `used_at`, `compacted_at`, `unsent` (lines the server sent into the chat that no agent turn was told yet), `history`, `context_tokens`, `pending` (a message being answered, struck off once the answer is in — what a restart finds here was cut off) |
 | `ChatLanguage` | `chat_languages` | The language a person writes in per `(platform, chat_id, sender_id)`: `language` (`zh` / `en`) and `seen_at`; replies and bot texts follow it |
 
 ### Key Fields
@@ -244,6 +244,35 @@ The model connection's path is decided before spawn — see [Model connection ne
 - `tests/unit/test_claude_config_isolation.py` — flag/settings composition per profile kind for the task and assistant launches, `CLAUDE_CONFIG_DIR`, the global-config path rule, malformed/missing `.claude.json`, the global-MCP toggle.
 - `tests/workflow/test_wf_profile_config_isolation.py` — a non-default profile is created, made default and runs while a cc-switch `settings.json` exists.
 - `tests/integration/test_claude_cli_config_isolation.py` — the real CLI against a fake Anthropic endpoint: which endpoint/model each profile kind reaches, that no user `CLAUDE.md` / rule / `~/CLAUDE.md` reaches the provider while the workspace `CLAUDE.md` does, and the global-MCP toggle.
+
+## Changing the model under a conversation (`ai/model_switch.py`)
+
+Tasks, chat bots and the workspace assistant continue one conversation
+on another AI profile by the same rule, decided only in this module:
+
+1. **`claude --resume` under the new profile.** A CLI session is not
+   tied to a model: the transcript is replayed to whatever endpoint the
+   launch names. The session id does not change.
+2. **If the first request of the resumed session fails because of the
+   conversation** (`first_request_failed`: an error before the model
+   answered anything, e.g. a 400 on another vendor's thinking
+   signature; or the transcript is gone), one new session is started
+   with the conversation as text. The refused attempt is only logged.
+3. **If that fails too, its error is reported.** There is no third
+   attempt.
+
+A failure of the account or the service (`ACCOUNT_FAILURES`: rejected
+key, no credit, rate limit, overloaded, unreachable) skips step 2: the
+same request without the old transcript would meet the same answer.
+
+`connection_key` (profile, model, key, service address) says whether a
+LIVE chat or assistant process still runs what the settings say; when
+it does not, the process is closed and its session resumed. A task
+switches when a message carries another `profile_id`.
+
+Callers: `task_session_lifecycle.py` (tasks), `chat_channels/conversation.py`
+(chat bots), `workspace_assistant.py`. Tests that run the real CLI
+against local fake endpoints: `tests/integration/test_model_switch_cli.py`.
 
 ## Model connection network path (`ai/model_path.py`, `ai/agent_proxy.py`)
 

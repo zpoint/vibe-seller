@@ -417,12 +417,13 @@ class AgentSession(
             cmd.extend(task_mcp_flags(ws_dir, load_global_mcp, artifacts))
         logger.info(
             'Starting agent for task %s (mode=%s, profile=%s, '
-            'base_url=%s, model=%s)',
+            'base_url=%s, model=%s, resume=%s)',
             self.task_id,
             self.mode,
             self.profile_id,
             env.get('ANTHROPIC_BASE_URL', '<default>'),
             env.get('ANTHROPIC_MODEL', '<default>'),
+            self.resume_session_id or '-',
         )
         # Pass task ID for multi-client CDP proxy isolation
         env['VIBE_TASK_ID'] = self.task_id

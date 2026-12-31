@@ -55,6 +55,7 @@ import time
 
 from app.ai.background_wait import heartbeat_ms
 from app.ai.claude_backend_turn_hold import _TurnHoldMixin, open_work_banner
+from app.ai.model_switch import event_text, first_request_failed
 from app.env_options import Options
 from app.errors import is_credential_error_result
 from app.telemetry_tasks import accumulate_run_usage
@@ -548,6 +549,8 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
         """
         if return_code == 0:
             return
+        if getattr(self, 'switch_failed', False):
+            return  # noted at the result event; the turn runs again
         if getattr(self, '_question_park', None) is not None:
             # Stopped on purpose: the question went unanswered and the
             # task parks in WAITING (app.question_park) — not an error.
@@ -612,6 +615,24 @@ class _TurnLifecycleMixin(_TurnHoldMixin):
         await accumulate_run_usage(self.task_id, event)
         text = event.get('result', '')
         is_error = event.get('is_error', False)
+        # ── A resumed conversation its model would not take ──
+        # Not the turn's outcome: the orchestrator runs the turn again
+        # with the conversation as text (app.ai.model_switch), so
+        # nothing is shown and the process ends here.
+        if is_error and first_request_failed(self, event_text(event)):
+            self.switch_failed = True
+            self._is_error_result = True
+            self._last_result_event = event_text(event)
+            logger.warning(
+                'Task %s: resumed session %s failed its first request '
+                'under profile %s: %s',
+                self.task_id[:8],
+                self.resume_session_id,
+                self.profile_id,
+                self._last_result_event[:300],
+            )
+            await self._close_stdin('resume_failed', emit=False)
+            return
         # ── The breaker's interrupt ─────────────────────────
         # The loop breaker ended this turn for a looping agent
         # (``_park_looping_turn``): the interrupted result is the

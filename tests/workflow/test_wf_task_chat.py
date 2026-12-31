@@ -10,6 +10,7 @@ from app.main import app as _app
 from app.models.task import Task
 from app.task_states import TaskStatus
 from tests.workflow.conftest import wait_for_task
+from tests.workflow.fake_agent import FakeAgentScenario
 
 pytestmark = pytest.mark.workflow
 
@@ -26,6 +27,18 @@ async def _runs(fake, task_id, more_than: int) -> list:
             return calls
         await asyncio.sleep(0.05)
     return fake.get_calls(task_id=task_id, action='run')
+
+
+async def _set_session_id(task_id: str, session_id: str) -> None:
+    """The CLI session the finished run left behind."""
+    db_gen = _app.dependency_overrides[get_db]()
+    db = await db_gen.__anext__()
+    try:
+        task = await db.get(Task, task_id)
+        task.session_id = session_id
+        await db.commit()
+    finally:
+        await db_gen.aclose()
 
 
 async def _create_store(client, name='Chat Test Store'):
@@ -168,6 +181,64 @@ class TestTaskMessages:
         body = r.json()
         assert body['profile_switched'] is True
         assert body['profile_id'] == 'switch-profile'
+
+    async def test_a_profile_switch_resumes_the_session(
+        self, admin_client, install_fake_agent
+    ):
+        """The new model continues the CLI session itself; the task's
+        conversation is not retold as text."""
+        await admin_client.post(
+            '/api/profiles',
+            json={'id': 'resume-profile', 'name': 'Resume', 'env': {}},
+        )
+        task_id = await self._create_and_wait(admin_client)
+        await _set_session_id(task_id, 'cli-session')
+
+        r = await admin_client.post(
+            f'/api/tasks/{task_id}/messages',
+            json={'content': 'go on', 'profile_id': 'resume-profile'},
+        )
+        assert r.json()['profile_switched'] is True
+        call = (await _runs(install_fake_agent, task_id, 1))[-1]
+        await wait_for_task(admin_client, task_id)
+        assert call.profile_id == 'resume-profile'
+        assert call.resume_session_id == 'cli-session'
+        assert not call.message_history
+        task = (await admin_client.get(f'/api/tasks/{task_id}')).json()
+        assert task['session_id'] == 'cli-session'
+
+    async def test_a_refused_switch_gets_the_conversation_once(
+        self, admin_client, install_fake_agent
+    ):
+        await admin_client.post(
+            '/api/profiles',
+            json={'id': 'refusing-profile', 'name': 'Refusing', 'env': {}},
+        )
+        task_id = await self._create_and_wait(admin_client)
+        await admin_client.post(
+            f'/api/tasks/{task_id}/messages',
+            json={'content': 'remember WIDGET-006'},
+        )
+        await _runs(install_fake_agent, task_id, 1)
+        await wait_for_task(admin_client, task_id)
+        await _set_session_id(task_id, 'cli-session')
+        install_fake_agent.scenarios[task_id] = FakeAgentScenario(
+            simulate_resume_failure_first=True, result='WIDGET-006'
+        )
+
+        await admin_client.post(
+            f'/api/tasks/{task_id}/messages',
+            json={'content': 'which one?', 'profile_id': 'refusing-profile'},
+        )
+        await _runs(install_fake_agent, task_id, 2)
+        done = await wait_for_task(admin_client, task_id)
+        assert (done['status'], done['result']) == ('completed', 'WIDGET-006')
+        [retry] = install_fake_agent.get_calls(
+            task_id=task_id, action='retry_without_resume'
+        )
+        assert 'remember WIDGET-006' in retry.prompt
+        assert retry.prompt.rstrip().endswith('which one?')
+        assert retry.prompt.count('which one?') == 1
 
     async def test_message_wakes_waiting_task(
         self, admin_client, install_fake_agent
