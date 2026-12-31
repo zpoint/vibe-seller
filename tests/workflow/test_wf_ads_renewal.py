@@ -542,6 +542,27 @@ class TestSeveralStoresWait:
 
         await _next(events, 'ads_auth', store_id=b[0])
 
+    async def test_deleting_the_last_store_waited_for_ends_the_looks(
+        self,
+        admin_client,
+        service,
+        shops,
+        mock_browser_wf,
+        override_async_session,
+    ):
+        a, b, *_ = shops
+        await self._mint(admin_client, a, b)
+
+        for shop, left in ((a, {b[0]}), (b, set())):
+            gone = await admin_client.delete(f'/api/stores/{shop[0]}')
+            assert gone.status_code == 200
+            # The stored copy too: a restart must not wait for it again.
+            assert set(await _pending(override_async_session)) == left
+
+        looks = service.looks()
+        await real_sleep(5 * ads_consent.POLL_SECONDS)
+        assert service.looks() == looks
+
     async def test_a_restart_resumes_every_link_still_usable(
         self,
         admin_client,

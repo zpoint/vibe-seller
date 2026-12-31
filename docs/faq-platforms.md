@@ -64,7 +64,7 @@ description: 支持的平台与店铺：怎么让 AI 自动上架商品、能不
 </details>
 
 <details markdown="1" id="erp">
-<summary><b>能用 ERP 上架吗？</b></summary>
+<summary><b>能用 ERP（店小秘、妙手、马帮、领星等）上架吗？</b></summary>
 
 可以。AI 能操作任何网页上的系统，ERP 也一样。需要登录的部分由你来做：
 
