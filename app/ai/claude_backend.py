@@ -417,7 +417,7 @@ class AgentSession(
             cmd.extend(task_mcp_flags(ws_dir, load_global_mcp, artifacts))
         logger.info(
             'Starting agent for task %s (mode=%s, profile=%s, '
-            'base_url=%s, model=%s, resume=%s)',
+            'base_url=%s, model=%s) resume=%s',
             self.task_id,
             self.mode,
             self.profile_id,
