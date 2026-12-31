@@ -19,14 +19,13 @@ Sign in with a **team member account**:
 2. Enter the team name, username and password, then sign in.
 3. Check that you can see the stores Vibe Seller should work on.
 
-!!! warning "Sign in by hand once on every machine"
+!!! warning "Before first use, sign in once by hand"
 
-    On the machine where Vibe Seller is installed, sign in to the Feikua client by hand at least once before use. This applies to both Windows and Mac.
+    On the computer where Vibe Seller is installed, open the Feikua client and sign in with the steps above.
 
-If the client is signed out later:
+    If Vibe Seller later says Feikua is not signed in, sign in again in the client, then click **Refresh** or **Retry**.
 
-- **Windows (including WSL)**: Vibe Seller signs in with the team name, username and password you saved.
-- **Mac**: sign in again in the Feikua client, then click **Refresh** or **Retry** in Vibe Seller.
+On Windows, Vibe Seller first tries to sign in with the account you saved, and shows the message only if that fails.
 
 ## What to enter when binding
 
