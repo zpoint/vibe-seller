@@ -35,7 +35,7 @@ For the user-facing landing page, see [`../README.md`](../README.md).
 
 ## Telemetry
 
-Anonymous usage telemetry, default on. Opt out in Settings → AI Agent
+Anonymous usage telemetry, default on. Opt out in Settings → General
 or with `VIBE_SELLER_TELEMETRY=0`. See [telemetry.md](telemetry.md).
 
 ## Prerequisites
