@@ -1,6 +1,6 @@
 ---
 name: browser-harness
-description: "Drives the browser through the browser-use command, which has no subcommands (no open/click/state): you pipe Python helper code to `browser-use` in a heredoc. Covers the helper API, the per-store wrapper and its sessions, parallel workers, file uploads, and reading pages without vision. Load it before the first browser-use command in any task."
+description: "Drives the browser through the browser-use command, which has no subcommands (no open/click/state): you pipe Python helper code to `browser-use` in a heredoc. Covers the helper API, the per-store wrapper and its sessions, signing in to a website, parallel workers, file uploads, and reading pages without vision. Load it before the first browser-use command in any task."
 allowed-tools: Bash(browser-use:*)
 ---
 
@@ -127,7 +127,7 @@ next call instead of assuming where you left off.
 
 ## Signing in
 
-The same for every website and every store browser:
+For every website whose own skill names no other way, in every browser:
 
 ```bash
 LOGIN_URL=https://seller.example.com/home browser-use < .claude/skills/browser-harness/scripts/bh_signin.py

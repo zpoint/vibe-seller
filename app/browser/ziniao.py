@@ -93,11 +93,6 @@ ZINIAO_VENDOR = BrowserVendorSpec(
     win_app=ZINIAO_WIN_APP,
     private_paths=('ziniao', '紫鸟', '紫鸟浏览器'),
     local_ports=(16851,),
-    login_notes=(
-        'the user saves the account, password, 2FA key and passkey in the '
-        'Ziniao client, on this account (「账号详情」). More about it: '
-        '`knowledge/project/common/ziniao-browser.md`.'
-    ),
     docs={
         'setup': VendorDocsLink(
             topic='ziniaoSetup',

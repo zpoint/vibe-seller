@@ -279,17 +279,14 @@ def build_store_context(
         ctx += f'\nThis task targets platform: {task_platform}'
         if task_country:
             ctx += f', country: {task_country}'
-    ctx += (
-        '\n\nSign-in script: `LOGIN_URL=<the page you need> browser-use < '
-        '.claude/skills/browser-harness/scripts/bh_signin.py`'
-    )
     spec = vendor_spec(backend)
     if spec and spec.login_notes:
         ctx += '\nSigning in with this browser: ' + spec.login_notes
-    if spec and spec.kind == 'plain':
+    if is_antidetect(backend):
         ctx += (
-            '\nThis is plain Chrome: it cannot sync cookies from another '
-            'account or browser, so do not offer that.'
+            '\nWhen the user has to sign in, there is a second way beside '
+            'doing it by hand: they can sync the cookies of an account that '
+            "is signed in (an administrator's, say) in this browser's client."
         )
 
     # Inject bookmarks as initial context.

@@ -753,7 +753,7 @@ BITBROWSER_VENDOR = BrowserVendorSpec(
     picker_kind=PICKER_GENERIC,
     client_kind=CLIENT_LOCAL_API,
     i18n_prefix='vendors.bitbrowser',
-    login_notes=login.LOGIN_NOTES,
+    login_notes='It cannot fill in 2FA codes or host passkeys.',
     docs={
         'setup': VendorDocsLink(
             topic='bitbrowserSetup',

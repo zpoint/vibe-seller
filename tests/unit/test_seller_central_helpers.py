@@ -633,14 +633,15 @@ def test_signin_helper_finishes_inside_the_wrapper_alarm():
 
 
 def test_signin_helper_stops_on_a_broken_env_and_on_a_passkey():
-    """Both are documented hand-offs (SKILL.md §2, §2c), never guessed."""
+    """Both are documented hand-offs (SKILL.md §2), never guessed."""
     src = _signin_src()
     assert 'navigator.webdriver===true' in src and "'broken_env'" in src
     assert "'passkey'" in src
     skill = (_SCRIPTS / 'amazon-shared' / 'SKILL.md').read_text(
         encoding='utf-8'
     )
-    assert 'browser-harness/scripts/bh_signin.py' in skill
+    assert 'browser-harness § Signing in' in skill
+    assert '`broken_env`' in skill
 
 
 def test_fetch_report_tells_pending_from_finished_by_the_count_cell():

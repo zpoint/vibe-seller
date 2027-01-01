@@ -57,50 +57,28 @@ def test_switching_flag_is_scoped_and_redirects_are_pointed_to():
         assert phrase in sites, f'amazon-sites.md must record {phrase!r}'
 
 
-def test_manual_signin_uses_enter_and_the_exception_is_scoped():
+def test_signin_is_left_to_the_one_script():
     shared = _read(_SKILLS / 'amazon-shared' / 'SKILL.md')
     ziniao = _read(_KNOWLEDGE / 'ziniao-browser.md')
     raw = _raw(_SKILLS / 'amazon-shared' / 'SKILL.md')
-    # The manual snippet submits via requestSubmit(), not a raw click.
-    assert 'requestSubmit()' in shared
-    assert "querySelector('#signInSubmit'); if(b) b.click()" not in shared
-    assert 'sign-in / OTP submit' in shared
-    assert 'sign-in form only' in shared
-    # The OTP section follows the same rule.
-    assert 'OTP field or with the enclosing form' in shared
+    # One way to sign in: no second, manual procedure beside the script
+    # (which presses Enter first; tests/integration/test_signin_script.py).
+    assert 'run the sign-in script (browser-harness § Signing in)' in shared
+    for manual in ('requestSubmit', '#signInSubmit', '#ap_password'):
+        assert manual not in raw, f'{manual} belongs in the script'
     # The skill states how things are, not the record of one run.
     assert not re.search(r'20\d\d-\d\d-\d\d', raw)
-    # Generic browser guidance stays method-neutral; the Amazon example
-    # carries the no-op/Enter detail.
+    # Ziniao's own behaviour lives in its knowledge file, with the manual
+    # submit for clients whose skill has no script yet.
+    assert '紫鸟验证码服务' in ziniao and '已托管账号Passkey' in ziniao
     assert 'click the Sign-in / Submit button' in ziniao
     assert 'On Amazon Seller Central a click on the Sign-in button' in ziniao
-    assert 'Submit by pressing Enter' not in ziniao
-    # Backend-neutral sign-in principle, with Ziniao as the worked example.
-    assert "Use whatever the store's browser already provides" in shared
-    assert (
-        'ask the user' in shared
-        and "to complete that step in the store's browser window" in shared
-    )
-    assert "doesn't advance the page twice" in shared
-    assert 'Never type, read out, or look elsewhere for a credential' in shared
-    # The frontmatter description is neutral too (no Ziniao-only rule).
-    desc = re.search(r'^description: "(.*)"$', raw, re.M).group(1)
-    assert 'browser already provides' in desc
-    assert 'Ziniao-stored-else-human' not in raw
     # Never "stop: environment broken" merely because no Ziniao panel showed.
-    assert 'Ziniao-ish' not in shared
     assert 'suspect the environment rather than the account' not in shared
     assert 'navigator.webdriver' in shared
     assert 'A missing Ziniao panel is not, by itself, a broken environment' in (
         shared
     )
-    # Ziniao parts stay as the worked example.
-    for phrase in (
-        'How this looks on Ziniao (worked example)',
-        '紫鸟验证码服务',
-        '已托管账号Passkey',
-    ):
-        assert phrase in raw, f'amazon-shared must record {phrase!r}'
     # bh_signin's broken_env message names what it saw, not a backend.
     signin = _raw(_SKILLS / 'browser-harness' / 'scripts' / 'bh_signin.py')
     assert 'the Ziniao layer did not load' not in signin

@@ -46,13 +46,6 @@ import time
 
 logger = logging.getLogger(__name__)
 
-# ``BrowserVendorSpec.login_notes``: what a store task is told.
-LOGIN_NOTES = (
-    'the user saves the account and password in the Zhanfu client, in '
-    'the settings of this store. It hosts passkeys for Amazon and '
-    'Microsoft pages only.'
-)
-
 # The policy file lives under VIBE_HOME, vendor-owned.
 _POLICY_DIR = Path('vendors') / 'zhanfu'
 _POLICY_FILE = _POLICY_DIR / 'login-state.json'

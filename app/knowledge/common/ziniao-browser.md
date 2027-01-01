@@ -2,8 +2,8 @@
 
 ## Auto-fill: Passwords, 2FA codes and passkeys
 
-This holds on every website, not only Amazon. Sign in with the browser
-skill's sign-in script when it has one; it already knows all of this.
+Sign in with the browser skill's sign-in script when it has one. What
+Ziniao does on a sign-in page, for when it has not:
 
 - Ziniao fills in the account and password saved for the website and never
   submits them. A filled field can look empty when you inspect the page:
@@ -17,9 +17,8 @@ skill's sign-in script when it has one; it already knows all of this.
   or click the Sign-in / Submit button if the page did not move. On Amazon
   Seller Central a click on the Sign-in button can silently no-op,
   so Enter comes first there.
-- A field that is still empty after 10 seconds has nothing saved for this
-  website: ask the user. Never guess a code, and never submit a refused
-  one again.
+- A field that is still empty after 20 seconds has nothing saved for this
+  website.
 
 ## Bookmarks
 

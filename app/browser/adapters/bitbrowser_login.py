@@ -77,14 +77,6 @@ from app.browser.ziniao_utils import get_platform
 
 logger = logging.getLogger(__name__)
 
-# ``BrowserVendorSpec.login_notes``: what a store task is told.
-LOGIN_NOTES = (
-    'the user saves the account and password in the BitBrowser client, '
-    'in this profile. It fills in no 2FA code, even with the key saved '
-    'there, and hosts no passkeys: the user does those steps in the '
-    'window, do not offer to save them.'
-)
-
 # The policy file lives under VIBE_HOME, vendor-owned.
 _POLICY_DIR = Path('vendors') / 'bitbrowser'
 _POLICY_FILE = _POLICY_DIR / 'login-state.json'

@@ -13,19 +13,18 @@ A login page means that the sign-in in this browser expired or was never
 made. Getting past it is part of your task, on any website: use what the
 user has already given you, step by step, until the page you need opens.
 
-Start with the browser-harness skill's sign-in script (its section
-"Signing in"). Mostly the browser holds everything and one run goes the
-whole way. Where it does not (the `-aux` browser has nothing the store
-browser saved), look at the page and go on with what this store's notes or
-the conversation give you: open the login, type in the account, read a
-picture code. Once you are in, make the note on signing in say what worked.
+Sign in the way the platform's skill says. Where it names none, run the
+browser-harness skill's sign-in script (its section "Signing in"): mostly
+the browser holds everything and one run goes the whole way. Where it does
+not, look at the page and go on with what this store's notes or the
+conversation give you: open the login, type in the account, read a picture
+code.
 
 Websites lock accounts over failed sign-ins, so send a value once, and never
 an empty or a guessed one. When it is refused, or nothing you have gets you
 further, ask the user with AskUserQuestion, once: which browser, store and
 website it is, what is missing, and the ways on that fit. One sign-in by
-hand lasts for later tasks; an anti-detect browser can also sync the cookies
-of an account that is signed in. Do not ask for passwords or cookies in the
+hand lasts for later tasks. Do not ask for passwords or cookies in the
 conversation.
 
 Use an account only for the store and the website it was given for.

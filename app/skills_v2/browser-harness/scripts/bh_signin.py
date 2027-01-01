@@ -114,9 +114,8 @@ _used_named = []
 # What the user can do; whoever asks them offers these.
 _WAYS = (
     'Ask the user once. Ways on: sign in by hand in the store browser window '
-    '(it lasts for later tasks), sync the cookies of a signed-in account in '
-    "an anti-detect browser's client, or save what is missing in the "
-    'browser if it can keep it.'
+    '(it lasts for later tasks), save what is missing in the browser if it '
+    'can keep it, or another way your instructions name for this browser.'
 )
 _READ_PANEL = (
     '`panel` is what the store browser drew on this page. If a button there '
@@ -153,7 +152,11 @@ var code=boxes.length>=4&&boxes.length<=8?boxes:rest.filter(function(e){
 var user=rest.filter(function(e){var apiToken=words(e);
   return code.indexOf(e)<0&&(e.type==='email'
     ||/user|email|account|login|phone|mobile/.test(apiToken));}).slice(0,1);
-var at=(location.host+location.pathname+location.hash).toLowerCase();
+// A website may draw its sign-in form in a frame of another address.
+var at=[location.host+location.pathname+location.hash].concat(
+  [].slice.call(document.querySelectorAll('iframe')).filter(function(e){
+    return vis(e)&&e.offsetHeight>99;}).map(function(e){
+    return e.src.split('?')[0];})).join(' ').toLowerCase();
 var loginUrl=new RegExp('(^|[^a-z])(ap|log-?in|sign-?in|logon|sso|passport'
   +'|mfa|2fa|otp|verify|verification|challenge|captcha)([^a-z]|$)').test(at);
 var passkey=[].slice.call(document.querySelectorAll(
@@ -745,7 +748,7 @@ def _sign_in():
                 continue
             tried = (
                 'two different codes: the 2FA key saved in the browser is '
-                'wrong, and so is every further code from it'
+                'probably wrong, and so is every further code from it'
                 if len(codes) > 1
                 else f'the {kind} the browser filled in'
             )

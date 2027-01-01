@@ -345,6 +345,18 @@ async def test_without_a_hosted_passkey_the_password_gets_its_chance(
     assert out['steps'] == ['password', 'code'] and out['ok'] is True
 
 
+async def test_a_form_in_a_frame_of_another_site_is_not_signed_in(
+    store_browser, harness_dirs
+):
+    """The page itself has no field and no word of a login in its address."""
+    with s.Site({'/login': s.PASSWORD_PAGE}) as other:
+        frame = other.url.replace('/home', '/login')
+        page = f'<h1>Welcome</h1><iframe height=300 src="{frame}"></iframe>'
+        with s.Site({'/home': page}) as site:
+            out = await _sign_in(store_browser, harness_dirs, site)
+    assert (out['ok'], out['needs']) == (False, 'unknown'), out
+
+
 async def test_a_signed_in_page_is_left_alone(store_browser, harness_dirs):
     with s.Site({'/home': '<h1>Orders</h1>'}) as site:
         out = await _sign_in(store_browser, harness_dirs, site)

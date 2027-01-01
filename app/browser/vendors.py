@@ -178,11 +178,10 @@ class BrowserVendorSpec:
     # Leave it off for a vendor whose kernel is started with
     # ``--disable-backgrounding-occluded-windows``.
     draw_while_hidden: bool = False
-    # Where this vendor keeps a login and what it does differently on a
-    # sign-in page, for the agent: added to every store task beside the
-    # general sign-in rule (``browser_failure_rules.md``), so a question
-    # to the user can say where to save what is missing. Only what was
-    # seen in the client or its own help belongs here.
+    # What this browser does differently when a website asks for a login,
+    # where that changes what the agent does: added to the store's tasks.
+    # How a login is saved and filled in each client is not for the agent:
+    # docs/browser.md § How each browser handles a website's login.
     login_notes: str = ''
 
     # The vendor's private on-disk data and local API ports, read by

@@ -1,6 +1,6 @@
 ---
 name: amazon-shared
-description: "Common Amazon Seller Central / advertising-console mechanics — marketplace domains and account switching; version-aware navigation (New Seller Central 'NGS' vs classic, navigate by direct URL); sign-in with what the store's browser already provides (existing session, autofill, or a drawn OTP/passkey panel), else the user completes the step in the store's browser window — with a Ziniao worked example; ad-console vs seller-central account caveat; capture rule; Seller Central support cases (Case Lobby) and Account Health / regulatory compliance page mechanics. Prerequisite: every other amazon-* skill (amazon-ads, amazon-reports, amazon-invoice, amazon-listing, …) expects this loaded for cross-cutting auth and navigation."
+description: "Common Amazon Seller Central / advertising-console mechanics — marketplace domains and account switching; version-aware navigation (New Seller Central 'NGS' vs classic, navigate by direct URL); sign-in; ad-console vs seller-central account caveat; capture rule; Seller Central support cases (Case Lobby) and Account Health / regulatory compliance page mechanics. Prerequisite: every other amazon-* skill (amazon-ads, amazon-reports, amazon-invoice, amazon-listing, …) expects this loaded for cross-cutting auth and navigation."
 ---
 
 # Amazon — Shared (auth, navigation, common patterns)
@@ -56,85 +56,25 @@ country on the console's own `Sponsored ads, <Country>` chip
 ## 2. Sign-in
 
 The first page load in a session usually redirects through `/ap/signin`
-even when a previous session is still good. The flow is multi-step
-(email → Continue → password → optional challenges). **Use whatever the
-store's browser already provides**: an existing session, browser
-autofill, or a panel the browser draws for OTP / passkey. After each
-submit, re-read the page (`location.href`). **If a step needs something
-the browser doesn't hold, or a click or submit doesn't advance the page
-twice, stop retrying and ask the user** (with `AskUserQuestion`) **to
-complete that step in the store's browser window**, then continue. Never
-type, read out, or look elsewhere for a credential yourself (see the
-browser-failure rules).
+even when a previous session is still good. Amazon picks the challenges
+(password, OTP, passkey, or several) and varies them from run to run, so
+run the sign-in script (browser-harness § Signing in) with
+`LOGIN_URL=https://sellercentral.amazon.<tld>/home`. It takes them in any
+order, and its `reason` says what to do when it stops.
 
-**On Amazon's sign-in / OTP submit (`/ap/signin` and `/ap/mfa`), a click
-can silently no-op**: the page stays put, the filled field still
-holds its value, and nothing says the click failed. When a
-submit does not move the page, do what a human's Enter key does — press
-Enter inside the password field, and inside the OTP field — or submit
-the form (`form.requestSubmit()`). Re-read `location.href` after each
-step rather than trusting the click. This exception is for Amazon's
-sign-in form only; elsewhere a submit counts as done on the first click
-(browser-harness § Core workflow).
+Bulk pages (upload, upload status) want a sign-in from the last few
+minutes. When a listing helper reports `signed_out`, run the script, then
+that helper again.
 
-`page_info()` does not show auto-filled values, so fields look empty even
-when filled. Check with
-`js("return document.querySelector('#ap_password')?.value ? 'filled':'empty'")`
-(the `?.` keeps it safe on steps where the field is absent).
-
-**The challenge loop.** Amazon's risk control decides which challenges
-appear — password, OTP, passkey, or a combination — and it varies run to
-run (a passkey can be followed by OTP; a trusted session skips both). So
-don't hard-code an order: after each submit, re-read the page and
-resolve whatever is shown, until the URL reaches `/home` or
-`/amazonsell/business`. Use what the browser provides; when it provides
-nothing for a required step, or a click/submit doesn't advance the page
-twice, ask the user to complete that step in the store's browser window
-(above).
-
-### Signing in, on any store browser
-
-Run the sign-in script from your instructions with
-`LOGIN_URL=https://sellercentral.amazon.<tld>/home`
-(`browser-harness/scripts/bh_signin.py`). One call presses Continue,
-submits the filled password, the OTP and the passkey, in whatever order
-Amazon asks, and its `reason` says what to do when it stops
-(browser-harness § Signing in). Bulk pages (upload, upload status) want a
-sign-in from the last few minutes, so a session can lapse while you wait
-for a batch; when a listing helper reports `signed_out`, run this and then
-re-run that helper.
-
-Only when it returns `stuck` or `unknown`, do the shown step by hand.
-Submit by pressing Enter inside the password or OTP field or with the
-enclosing form's `requestSubmit()`, then re-read `location.href`; on
-`/ap/mfa` the button is `#auth-signin-button`, not the password page's
-`#signInSubmit`:
-
-```bash
-browser-use <<'PY'
-js("var f=document.querySelector('#ap_password')?.form; if(f) f.requestSubmit();")
-wait_for_load()
-print(page_info())
-PY
-```
-
-After the last step a sensitive target can show Amazon's login-and-security
-checkup page (`/ap/cnep`, 「登录与安全 安全检查」): its `完成` / Done link goes
-to `/home`; it is not a setting to change.
+A sensitive target can then show Amazon's login-and-security checkup page
+(`/ap/cnep`, 「登录与安全 安全检查」): its `完成` / Done link goes to `/home`;
+it is not a setting to change.
 
 **The broken-environment check** is `js("return navigator.webdriver")`:
 an anti-detect browser reports `false`. If it returns `true` —
 `bh_signin.py`'s `broken_env` — the browser itself is broken: say so and
 stop. **A missing Ziniao panel is not, by itself, a broken environment**:
 each store browser draws its own.
-
-### How this looks on Ziniao (worked example)
-
-Ziniao (紫鸟) fills the password by itself. On `/ap/mfa` its `紫鸟验证码服务`
-panel fetches and fills the code. Where Amazon asks for a passkey, its
-`已托管账号Passkey` popup signs in with the one it hosts, so there is no
-Touch ID / Windows Hello dialog. These belong to the store browser, not to
-Amazon: another browser draws others or none, and the script handles them.
 
 A successful passkey navigation sometimes drops the browser-use session
 (the next call fails with a socket `FileNotFoundError`). That is not a
@@ -192,10 +132,9 @@ The per-domain pins **converge asynchronously**: a switch settles on
 the domain you ran it on immediately (the confirm redirects to the
 target's own domain, so the helper's verification right after it is
 reliable), but sibling domains update with a lag of tens of seconds —
-and a late propagation once transiently reverted a domain I had just
-verified back. Never treat a cross-domain pin
-read minutes after a switch as settled; re-read the domain you are
-about to work on.
+and a late one can revert a domain you already verified. Never treat a
+cross-domain pin read minutes after a switch as settled; re-read the
+domain you are about to work on.
 
 To switch, run the helper — it selects the row, confirms, and reads
 the marketplace back **on the target marketplace's own domain**:
@@ -216,13 +155,12 @@ registration. The RESULT names the click methods that worked
 (`row_method`, `confirm_method`); on failure it says what it tried and
 leaves a screenshot.
 
-**Which click method works is per account.** On four stores rows tick with a JS `.click()` on the
-`button.full-page-account-switcher-account-details` itself and the
+**Which click method works is per account.** On some, rows tick with a JS
+`.click()` on the `button.full-page-account-switcher-account-details` itself and the
 confirm fires only from a JS click on the **shadow-root inner
 `<button>`** of `kat-button[data-test=confirm-selection]` — a
-coordinate click on either did nothing there. Older field notes record
-accounts where only real coordinate clicks count. Never assume a
-method: click, then VERIFY the observable state (the row gains class
+coordinate click on either does nothing there. On others only real
+coordinate clicks count. Never assume a method: click, then VERIFY the observable state (the row gains class
 `full-page-account-switcher-account-selected`; the page leaves the
 switcher), and fall back to the other method when it did not change.
 
@@ -252,12 +190,6 @@ header chip's "Switch Accounts" entry leads to the same page.)
    marketplace's own domain (sometimes via a `mons_sel_mkid=`
    parameter); confirm with `ue_mid` on a fresh `/home` of the TARGET
    domain before trusting later pages.
-   On a US-anchored unified account the page
-   lists the account row plus its current live marketplaces (`… (当前)`)
-   and pending-registration rows (`…（待注册）`); the button carried
-   `data-test="confirm-selection"` and a localized label (「选择账户」 on
-   a zh account). Don't pick a pending row — it would start that
-   market's registration.
 5. If the page or a step is genuinely absent, open the target subdomain
    in a fresh tab and re-read the label; if that fails too, ask the user
    with what you observed. The aux browser has no seller login, so all
