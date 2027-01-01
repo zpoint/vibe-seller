@@ -125,6 +125,20 @@ next call instead of assuming where you left off.
    you have and hand the remaining step to the user with the exact click
    they can do.
 
+## Signing in
+
+The same for every website and every store browser:
+
+```bash
+LOGIN_URL=https://seller.example.com/home browser-use < .claude/skills/browser-harness/scripts/bh_signin.py
+```
+
+It handles a password, a 2FA code and a passkey, and prints one
+`RESULT {json}` line: `ok`, or what stopped it, with what to do next in
+`reason`. Fields can look empty while they are filled, so leave that to the
+script. Chromium's own passkey window (a QR code, "use your phone or
+tablet") cannot be passed here.
+
 ## Screenshots: DOM for data, pictures for confirmation
 
 `capture_screenshot()` saves a PNG (into this server's browser-harness

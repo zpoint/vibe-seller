@@ -113,7 +113,7 @@ if '/ap/signin' in _href or '/ap/mfa' in _href:
             'signed_out': True,
             'reason': (
                 f'signed out -- {HOST} redirected the upload-status page to '
-                'sign-in. Run amazon-shared/scripts/bh_signin.py, then '
+                'sign-in. Run browser-harness/scripts/bh_signin.py, then '
                 're-run this helper; the batch was not looked at.'
             ),
         })
@@ -255,7 +255,7 @@ else:
                 'and re-run this helper; there is nothing to inspect by '
                 'hand. A wait that long usually signs the session out -- '
                 'if this helper then reports signed_out, run '
-                'amazon-shared/scripts/bh_signin.py first.'
+                'browser-harness/scripts/bh_signin.py first.'
             )
         else:
             out['reason'] = (

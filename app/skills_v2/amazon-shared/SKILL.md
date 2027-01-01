@@ -68,16 +68,14 @@ type, read out, or look elsewhere for a credential yourself (see the
 browser-failure rules).
 
 **On Amazon's sign-in / OTP submit (`/ap/signin` and `/ap/mfa`), a click
-can silently no-op** (seen 2026-12-14): the page stays put, the filled
-field still holds its value, and nothing says the click failed. When a
+can silently no-op**: the page stays put, the filled field still
+holds its value, and nothing says the click failed. When a
 submit does not move the page, do what a human's Enter key does — press
 Enter inside the password field, and inside the OTP field — or submit
 the form (`form.requestSubmit()`). Re-read `location.href` after each
-step rather than trusting the click. (On the 2026-12-21 run below a JS
-click on `#signInSubmit` did advance; Enter in the OTP field advanced
-too.) This exception is for Amazon's sign-in form only; elsewhere a
-submit counts as done on the first click (browser-harness § Core
-workflow).
+step rather than trusting the click. This exception is for Amazon's
+sign-in form only; elsewhere a submit counts as done on the first click
+(browser-harness § Core workflow).
 
 `page_info()` does not show auto-filled values, so fields look empty even
 when filled. Check with
@@ -94,113 +92,49 @@ nothing for a required step, or a click/submit doesn't advance the page
 twice, ask the user to complete that step in the store's browser window
 (above).
 
-### How this looks on Ziniao (worked example)
+### Signing in, on any store browser
 
-On a Ziniao (紫鸟) store the browser auto-fills the password, serves the
-OTP through its `紫鸟验证码服务` panel and hosts the passkey behind its
-`已托管账号Passkey` overlay (native panels, §2a). On another anti-detect
-browser a similar panel may appear; Chrome may autofill a saved
-password; if nothing does, ask the user.
-
-Observed live 2026-12-21 on a Ziniao store (password + authenticator-app
-2FA; session re-challenged from a sensitive settings page):
-
-- `/ap/signin` opened directly at the password step with the account
-  preset (`切换账户` offered, no email step); `navigator.webdriver` was
-  `false` and `#ap_password` was already auto-filled.
-- A JS click on `#signInSubmit` advanced to `/ap/mfa`.
-- On `/ap/mfa` the Ziniao `紫鸟验证码服务` native panel appeared over the
-  page (green check, code retrieved) and the OTP field was already
-  filled; pressing Enter in the OTP field advanced.
-- A sensitive target then showed Amazon's login-and-security checkup
-  page (`/ap/cnep`, 「登录与安全 安全检查」) — its `完成` / Done link goes
-  to `/home`; it is not a setting to change.
-- No passkey link or `已托管账号Passkey` overlay appeared on this run
-  (that account has no passkey registered).
-
-Run the helper first — one call walks the DOM part of the loop:
-
-```bash
-SC_HOST=sellercentral.amazon.<tld> browser-use < .claude/skills/amazon-shared/scripts/bh_signin.py
-```
-
-It presses Continue, submits the password Ziniao filled, waits for
-Ziniao's OTP on `/ap/mfa` and submits it, and returns `ok: true` once the
-page leaves `/ap/`. When it returns `needs`, continue from the matching
-section: `passkey` → §2c, `broken_env` → `navigator.webdriver` is `true`
-(below), `stuck` / `human` → read its screenshot and resolve the
-challenge shown, asking the user to complete it in the store's browser
-window if nothing fills it. Bulk pages (upload, upload status) want a
+Run the sign-in script from your instructions with
+`LOGIN_URL=https://sellercentral.amazon.<tld>/home`
+(`browser-harness/scripts/bh_signin.py`). One call presses Continue,
+submits the filled password, the OTP and the passkey, in whatever order
+Amazon asks, and its `reason` says what to do when it stops
+(browser-harness § Signing in). Bulk pages (upload, upload status) want a
 sign-in from the last few minutes, so a session can lapse while you wait
-for a batch; when a listing helper reports `signed_out`, run this and
-then re-run that helper.
+for a batch; when a listing helper reports `signed_out`, run this and then
+re-run that helper.
 
-The manual steps, for what the helper hands back:
+Only when it returns `stuck` or `unknown`, do the shown step by hand.
+Submit by pressing Enter inside the password or OTP field or with the
+enclosing form's `requestSubmit()`, then re-read `location.href`; on
+`/ap/mfa` the button is `#auth-signin-button`, not the password page's
+`#signInSubmit`:
 
 ```bash
 browser-use <<'PY'
-new_tab("https://sellercentral.amazon.<tld>/home")
-wait_for_load()
-# Email step: pre-filled by browser autofill. Continue is not always
-# #continue — if a JS click does nothing, coordinate-click it.
-js("var c=document.querySelector('#continue,input#continue'); if(c) c.click();")
-wait_for_load()
-# Password step: if #ap_password is filled, submit with Enter in the
-# field / the form's requestSubmit(); a click can silently no-op.
 js("var f=document.querySelector('#ap_password')?.form; if(f) f.requestSubmit();")
 wait_for_load()
 print(page_info())
 PY
 ```
 
-If a field is empty, ask the user to complete that step in the store's
-browser window instead of typing.
+After the last step a sensitive target can show Amazon's login-and-security
+checkup page (`/ap/cnep`, 「登录与安全 安全检查」): its `完成` / Done link goes
+to `/home`; it is not a setting to change.
 
 **The broken-environment check** is `js("return navigator.webdriver")`:
-an anti-detect browser (Ziniao and the like) reports `false`. If it
-returns `true` — `bh_signin.py`'s `broken_env` — the browser itself is
-broken: say so and stop; asking for a password or hand-typing your way
-in would not help there. **A missing Ziniao panel is not, by itself, a
-broken environment**: when nothing auto-fills and `navigator.webdriver`
-is not `true`, ask the user to complete the step.
+an anti-detect browser reports `false`. If it returns `true` —
+`bh_signin.py`'s `broken_env` — the browser itself is broken: say so and
+stop. **A missing Ziniao panel is not, by itself, a broken environment**:
+each store browser draws its own.
 
-### 2a. Ziniao panels are native overlays
+### How this looks on Ziniao (worked example)
 
-### 2a. Ziniao panels are native overlays
-
-The OTP service (`紫鸟验证码服务`) and the hosted-passkey picker
-(`已托管账号Passkey`) are drawn by Ziniao, not by the page, so
-`querySelector` cannot find them and a JS `.click()` does nothing. Drive
-them by sight: `capture_screenshot(path)` → read the button's position →
-`click_at_xy(x, y)`.
-
-### 2b. OTP / 2FA
-
-On `/ap/mfa` Ziniao fetches and fills the code (its panel shows
-`验证码获取成功`). Submit by pressing Enter inside the OTP field or with
-the enclosing form's `requestSubmit()`; `#auth-signin-button` (not the
-password page's `#signInSubmit`) is the fallback — coordinate-click it
-if a JS click does not move the page, then re-read `location.href`.
-
-### 2c. Passkey
-
-On accounts where Amazon offers or forces a passkey (not seen on the
-2026-12-21 run above — that account has none registered), the passkey is
-hosted by Ziniao, not by the OS, so there is no Touch ID / Windows Hello
-dialog and login stays automatable:
-
-1. At the password step click **"Sign in with a passkey"** (a normal
-   page link — JS or coordinate click both work).
-2. Ziniao shows its `已托管账号Passkey` overlay with a blue
-   `使用该Passkey登录` button. It is native (§2a): screenshot, then
-   `click_at_xy()` on the button. The overlay lands in a different place
-   each time, so read the coordinates fresh on every attempt.
-3. Continue the challenge loop — this often routes on to OTP (§2b).
-
-If the URL is still on `/ap/signin` about 8 s after the click,
-re-screenshot (the button may have moved) and click again. The only real
-blocker is the overlay never appearing after "Sign in with a passkey" —
-the passkey isn't provisioned in Ziniao for this store; ask the user.
+Ziniao (紫鸟) fills the password by itself. On `/ap/mfa` its `紫鸟验证码服务`
+panel fetches and fills the code. Where Amazon asks for a passkey, its
+`已托管账号Passkey` popup signs in with the one it hosts, so there is no
+Touch ID / Windows Hello dialog. These belong to the store browser, not to
+Amazon: another browser draws others or none, and the script handles them.
 
 A successful passkey navigation sometimes drops the browser-use session
 (the next call fails with a socket `FileNotFoundError`). That is not a
@@ -259,7 +193,7 @@ the domain you ran it on immediately (the confirm redirects to the
 target's own domain, so the helper's verification right after it is
 reliable), but sibling domains update with a lag of tens of seconds —
 and a late propagation once transiently reverted a domain I had just
-verified back (observed 2026-11-11). Never treat a cross-domain pin
+verified back. Never treat a cross-domain pin
 read minutes after a switch as settled; re-read the domain you are
 about to work on.
 
@@ -282,8 +216,7 @@ registration. The RESULT names the click methods that worked
 (`row_method`, `confirm_method`); on failure it says what it tried and
 leaves a screenshot.
 
-**Which click method works is per account.** Live 2026-11-11, four
-stores: rows tick with a JS `.click()` on the
+**Which click method works is per account.** On four stores rows tick with a JS `.click()` on the
 `button.full-page-account-switcher-account-details` itself and the
 confirm fires only from a JS click on the **shadow-root inner
 `<button>`** of `kat-button[data-test=confirm-selection]` — a
@@ -319,7 +252,7 @@ header chip's "Switch Accounts" entry leads to the same page.)
    marketplace's own domain (sometimes via a `mons_sel_mkid=`
    parameter); confirm with `ue_mid` on a fresh `/home` of the TARGET
    domain before trusting later pages.
-   Checked live 2026-12-21 on a US-anchored unified account: the page
+   On a US-anchored unified account the page
    lists the account row plus its current live marketplaces (`… (当前)`)
    and pending-registration rows (`…（待注册）`); the button carried
    `data-test="confirm-selection"` and a localized label (「选择账户」 on
@@ -333,8 +266,7 @@ header chip's "Switch Accounts" entry leads to the same page.)
 ### 4b. Detecting the UI generation
 
 Load `/home` and see where you land (Amazon renames this chrome often —
-re-check on a stale session). Verified 2026-11-18 on four MENA stores
-and again 2026-12-21 on a US store:
+re-check on a stale session). MENA and US stores show one of:
 
 - **NGS** — redirects to `/amazonsell/business?ref=homepage_direct_serve_ngs`;
   the title is the localized product name ("Seller Central" /
@@ -356,7 +288,7 @@ components appear on **both**, so they are not a signal.
 
 **Switching.** On a page served under the NGS trim, append
 `?ngs_do_not_redirect_flag=1` to its URL to render it in classic chrome
-— verified 2026-12-21 on `/business-reports`, `/custom-analytics` and
+— this works on `/business-reports`, `/custom-analytics` and
 `/reportcentral/WelcomePage` (the flag stays in the URL). On a path NGS
 redirects, the flag is dropped and you land on the NGS page (e.g.
 `/myinventory/inventory` still lands on Manage Products) — reach the

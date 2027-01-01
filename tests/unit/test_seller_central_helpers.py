@@ -612,9 +612,9 @@ def test_skill_sequences_a_fresh_mint_across_two_marketplaces():
 
 
 def _signin_src():
-    return (_SCRIPTS / 'amazon-shared' / 'scripts' / 'bh_signin.py').read_text(
-        encoding='utf-8'
-    )
+    return (
+        _SCRIPTS / 'browser-harness' / 'scripts' / 'bh_signin.py'
+    ).read_text(encoding='utf-8')
 
 
 def test_signin_helper_never_types_a_credential():
@@ -640,7 +640,7 @@ def test_signin_helper_stops_on_a_broken_env_and_on_a_passkey():
     skill = (_SCRIPTS / 'amazon-shared' / 'SKILL.md').read_text(
         encoding='utf-8'
     )
-    assert 'amazon-shared/scripts/bh_signin.py' in skill
+    assert 'browser-harness/scripts/bh_signin.py' in skill
 
 
 def test_fetch_report_tells_pending_from_finished_by_the_count_cell():
@@ -755,7 +755,7 @@ def test_switch_helper_reads_the_session_off_an_ordinary_page():
         'amazon-listing/scripts/bh_listing_status.py',
         'amazon-listing/scripts/bh_upload_flatfile.py',
         'amazon-listing/scripts/bh_download_template.py',
-        'amazon-shared/scripts/bh_signin.py',
+        'browser-harness/scripts/bh_signin.py',
         'amazon-shared/scripts/bh_switch_marketplace.py',
     ],
 )

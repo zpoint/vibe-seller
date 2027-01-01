@@ -68,6 +68,8 @@ def test_manual_signin_uses_enter_and_the_exception_is_scoped():
     assert 'sign-in form only' in shared
     # The OTP section follows the same rule.
     assert 'OTP field or with the enclosing form' in shared
+    # The skill states how things are, not the record of one run.
+    assert not re.search(r'20\d\d-\d\d-\d\d', raw)
     # Generic browser guidance stays method-neutral; the Amazon example
     # carries the no-op/Enter detail.
     assert 'click the Sign-in / Submit button' in ziniao
@@ -97,11 +99,10 @@ def test_manual_signin_uses_enter_and_the_exception_is_scoped():
         'How this looks on Ziniao (worked example)',
         '紫鸟验证码服务',
         '已托管账号Passkey',
-        'Observed live 2026-12-21',
     ):
         assert phrase in raw, f'amazon-shared must record {phrase!r}'
     # bh_signin's broken_env message names what it saw, not a backend.
-    signin = _raw(_SKILLS / 'amazon-shared' / 'scripts' / 'bh_signin.py')
+    signin = _raw(_SKILLS / 'browser-harness' / 'scripts' / 'bh_signin.py')
     assert 'the Ziniao layer did not load' not in signin
     assert 'navigator.webdriver=true' in signin
 

@@ -1,5 +1,5 @@
 ---
-description: Platforms and stores — having the AI list products, listing through an ERP, whether China-domestic stores work, using Taobao/Tmall (Qianniu), running several stores at once, whether stores get linked, which browser a store should use and whether it needs a proxy, what the proxy address is, repeated verification, what to do when a store's sign-in expires, and whether sign-in is automatic.
+description: Platforms and stores — having the AI list products, listing through an ERP, whether China-domestic stores work, using Taobao/Tmall (Qianniu), running several stores at once, whether stores get linked, which browser a store should use and whether it needs a proxy, what the proxy address is, repeated verification, what to do when a store's sign-in expires, whether sign-in is automatic, and syncing cookies to avoid scanning a QR code.
 ---
 
 # Platforms & Stores
@@ -207,7 +207,42 @@ you to sign in again from time to time is normal. When that happens:
 If you see no window, turn off **Run browsers in the background** under **Settings → General**.
 The AI never searches your computer for passwords.
 
+With Ziniao or another anti-detect browser you can [sync cookies](#sync-cookie) instead of
+signing in or scanning each time.
+
 For the account of the browser software itself (the Ziniao, Zhanfu… client), some support
 automatic sign-in; see each [setup guide](browsers.md).
+
+</details>
+
+<details markdown="1" id="sync-cookie">
+<summary><b>How do I avoid signing in or scanning a QR code every time? Can I sync cookies (an admin signs in, the robot's sub-account uses it)?</b></summary>
+
+A sign-in or verification page appears because nobody has signed in to this store in this browser
+yet, or because the sign-in expired. One sign-in leaves cookies: until they expire, tasks open the
+seller center with no login, QR code or verification code.
+
+**Ziniao and most other anti-detect browsers** can sync cookies between members: an admin or a
+colleague signs in to the store and syncs it to the sub-account Vibe Seller uses, and the robot
+opens the store already signed in.
+
+1. Give the sub-account Vibe Seller uses access to the store;
+2. As the admin (or any account that can sign in), open the store in the anti-detect browser and
+   sign in;
+3. Sync the cookies. Each browser has its own place for it:
+    - **Ziniao**: right-click in the store window and choose **ziniao browser → 上传最新cookie**
+      (upload the latest cookies). Or, when adding the account, set **同步方式** (sync mode) to
+      **按账号同步cookie** (by account): from then on, signing in and closing the store syncs it
+      ([Ziniao's own page](https://www.ziniao.com/help/docs/account/account_FAQ/why-need-login-again),
+      in Chinese);
+    - **WenMai**: in the store's **编辑** (edit), set Cookie to **按店铺同步Cookie** (by store);
+    - **Others**: look for cookie sync in the store's settings in the client, or ask its support;
+4. Reply "signed in, continue" in the task, or run it again.
+
+**Chrome stores** have no such function: sign in once by hand in the store window, and it is
+remembered in the same way.
+
+Cookies expire too, and some platforms ask again whenever the browser was closed: sync or sign in
+once more. Never paste cookies or passwords into the conversation.
 
 </details>
