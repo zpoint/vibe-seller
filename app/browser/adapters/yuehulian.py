@@ -81,6 +81,15 @@ YUEHULIAN_VENDOR = BrowserVendorSpec(
     ),
     lists_profiles=True,
     i18n_prefix='settings.yuehulian',
+    login_notes=(
+        'the user saves the account and password in the Yuehulian client, '
+        'in the settings of this store, and is filled in only on the website '
+        'address set there: when the script finds nothing filled, run it '
+        'once more with the address the user gave, or else with the other '
+        'address of that marketplace. It cannot '
+        'keep a 2FA key: the user enters that code in the window, do not '
+        'offer to save it.'
+    ),
     docs={
         'setup': VendorDocsLink(
             topic='yuehulianSetup',

@@ -392,6 +392,16 @@ FEIKUA_VENDOR = BrowserVendorSpec(
     client_path_setting='feikua_client_path',
     reopens_hand_opened=True,
     draw_while_hidden=True,
+    login_notes=(
+        'the user saves the account and password in the Feikua client under '
+        '「编辑店铺」 (「店铺账号」, 「店铺密码」) and the 2FA key under '
+        '「店铺管理 → 二步验证」, then the store has to be opened again. On '
+        'macOS the script can press the hosted passkey only while the screen '
+        'is unlocked and when macOS allows Vibe Seller to control the '
+        'computer (Accessibility): name both when it could not. A page '
+        'saying 「该网站暂不支持访问」 is not a login problem: the Feikua '
+        'account needs real-name verification to open that website.'
+    ),
     # Store profiles, kernels and config live under ``feikua`` on both
     # systems; the main window's and the service's own data beside it.
     private_paths=(

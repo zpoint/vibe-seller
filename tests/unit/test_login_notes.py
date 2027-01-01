@@ -1,14 +1,13 @@
 """The sign-in guidance a store task starts with.
 
 One general rule reaches every task; a browser that behaves differently
-adds its own lines (``app/browser/login_notes.py``), and no other store sees them.
+adds its own lines through its vendor spec, and no other store sees them.
 """
 
 from pathlib import Path
 
 import pytest
 
-from app.browser.login_notes import LOGIN_NOTES
 from app.browser.vendors import registered_vendor_specs
 from app.models.store import Store
 from app.prompts import BROWSER_FAILURE_RULES_PROMPT
@@ -36,8 +35,8 @@ def _context(backend: str) -> str:
 
 def test_a_store_gets_its_own_browsers_notes_and_no_others():
     specs = registered_vendor_specs()
-    notes = LOGIN_NOTES
-    assert {'ziniao', 'feikua'} <= set(notes) <= set(specs)
+    notes = {k: s.login_notes for k, s in specs.items() if s.login_notes}
+    assert {'ziniao', 'feikua'} <= set(notes)
     for backend in specs:
         text = _context(backend)
         found = {k for k, note in notes.items() if note in text}

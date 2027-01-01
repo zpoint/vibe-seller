@@ -178,6 +178,12 @@ class BrowserVendorSpec:
     # Leave it off for a vendor whose kernel is started with
     # ``--disable-backgrounding-occluded-windows``.
     draw_while_hidden: bool = False
+    # Where this vendor keeps a login and what it does differently on a
+    # sign-in page, for the agent: added to every store task beside the
+    # general sign-in rule (``browser_failure_rules.md``), so a question
+    # to the user can say where to save what is missing. Only what was
+    # seen in the client or its own help belongs here.
+    login_notes: str = ''
 
     # The vendor's private on-disk data and local API ports, read by
     # the task-agent guard (app/ai/vendor_guard.py). An entry WITHOUT

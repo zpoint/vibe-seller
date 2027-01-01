@@ -13,7 +13,6 @@ from app.ai.unseen_images import agent_note, profile_model, unseen_images
 from app.browser.base import antidetect_display_name, is_antidetect
 from app.browser.bookmarks import read_bookmarks, read_ziniao_bookmarks
 from app.browser.downloads import store_downloads_dir
-from app.browser.login_notes import LOGIN_NOTES
 from app.browser.vendors import vendor_spec
 from app.browser.worker_slots import max_worker_slots
 from app.config import BROWSER_USE_BIN_DIR
@@ -285,8 +284,8 @@ def build_store_context(
         '.claude/skills/browser-harness/scripts/bh_signin.py`'
     )
     spec = vendor_spec(backend)
-    if backend in LOGIN_NOTES:
-        ctx += '\nSigning in with this browser: ' + LOGIN_NOTES[backend]
+    if spec and spec.login_notes:
+        ctx += '\nSigning in with this browser: ' + spec.login_notes
     if spec and spec.kind == 'plain':
         ctx += (
             '\nThis is plain Chrome: it cannot sync cookies from another '

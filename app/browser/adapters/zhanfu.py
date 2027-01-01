@@ -49,8 +49,7 @@ mirrored in this module's contract fixture):
   opened) and retries the close, bounded.
 - The first page after open is an extension check.html store-check
   tab; the store page opens beside it → ``after_open``
-  (:mod:`app.browser.adapters.zhanfu_cdp`) waits for it and focuses
-  it.
+  (:mod:`app.browser.adapters.zhanfu_cdp`) waits and focuses it.
 - Kernels live under ``%LOCALAPPDATA%\\zhanfubrowser``; the list
   rows carry NO kernel field, so a non-Chromium kernel is refused at
   open by the engine's CDP identity check, like HubStudio.
@@ -743,6 +742,7 @@ ZHANFU_VENDOR = BrowserVendorSpec(
     picker_kind=PICKER_GENERIC,
     client_kind=CLIENT_LOCAL_API,
     i18n_prefix='vendors.zhanfu',
+    login_notes=login.LOGIN_NOTES,
     docs={
         'setup': VendorDocsLink(
             topic='zhanfuSetup',

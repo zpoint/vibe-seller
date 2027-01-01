@@ -15,8 +15,7 @@ for any flow (R2):
   ``LOGIN_REQUIRED`` is therefore a clear, actionable error — open
   比特浏览器 and sign in; it stays signed in.
 
-Facts pinned by the Stage-1 probe (``~/bitbrowser-glm/FACTS.md`` on the
-dev machine; the live shapes are mirrored in this module's tests):
+Facts pinned by a live probe (the shapes are mirrored in the tests):
 
 - Port and the optional API token live in the client's own
   ``%APPDATA%\\BitBrowser\\config.json`` (``localServerAddress`` /
@@ -754,6 +753,7 @@ BITBROWSER_VENDOR = BrowserVendorSpec(
     picker_kind=PICKER_GENERIC,
     client_kind=CLIENT_LOCAL_API,
     i18n_prefix='vendors.bitbrowser',
+    login_notes=login.LOGIN_NOTES,
     docs={
         'setup': VendorDocsLink(
             topic='bitbrowserSetup',

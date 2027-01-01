@@ -69,6 +69,11 @@ WENMAI_VENDOR = BrowserVendorSpec(
     # ``WenMaiAIBrowser`` subtree in one distinctive name) and its
     # local API port (3980, the Express server every launch runs).
     private_paths=('WenMaiAIBrowser',),
+    login_notes=(
+        'the user saves the account and password in the Wenmai client under '
+        '「编辑」 of this store, and the 2FA key and the passkey under its '
+        '「更多」 menu (「验证管理」, 「passkey管理」).'
+    ),
     local_ports=(3980,),
     credential_fields=(
         VendorCredentialField('company', 'settings.wenmaiCompany'),
