@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app import telemetry, telemetry_via
 from app.models.base import Base
+from app.models.store import Store
 from app.models.task import (
     Task,
     close_pause,
@@ -417,6 +418,37 @@ async def test_outcome_events_carry_integrations_used(task_env):
     by_name = dict(calls)
     for name in ('task_completed', 'task_failed'):
         assert by_name[name]['integrations_used'] == ['gws', 'ticktick'], name
+
+
+@pytest.mark.parametrize(
+    ('task_platform', 'store_platforms', 'expected'),
+    [
+        (None, {'amazon': ['US'], 'Noon': []}, ['amazon', 'noon']),
+        ('Noon', {'amazon': ['US'], 'noon': []}, ['noon']),
+        (None, {}, []),
+        (None, None, []),
+    ],
+)
+async def test_outcome_events_carry_platforms(
+    task_env, task_platform, store_platforms, expected
+):
+    maker, task, calls = task_env
+    if store_platforms is not None:
+        async with maker() as db:
+            store = Store(
+                name='acme',
+                slug='acme',
+                platform_countries=json.dumps(store_platforms),
+            )
+            db.add(store)
+            await db.commit()
+            task.store_id = store.id
+    task.platform = task_platform
+    await send_task_completed(task)
+    await send_task_failed(task, phase='running', category='cli_error')
+    by_name = dict(calls)
+    for name in ('task_completed', 'task_failed'):
+        assert by_name[name]['platforms'] == expected, name
 
 
 async def test_catalog_sync_task_events_are_marked(task_env):
