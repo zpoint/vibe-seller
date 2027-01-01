@@ -32,6 +32,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
@@ -135,9 +136,16 @@ HOME_TMPL = (
 
 
 class _Server:
-    """Stateful Seller Central fake: state = the session's ue_mid."""
+    """Stateful Seller Central fake: state = the session's ue_mid.
 
-    def __init__(self, fixture: str, mode: dict, initial_mid: str, lang: str):
+    State None = nothing chosen on this domain yet: ``/home`` redirects
+    to the switcher, whose own ``ue_mid`` names the URL host's
+    marketplace (AE here) whatever the session holds.
+    """
+
+    def __init__(
+        self, fixture: str, mode: dict, initial_mid: str | None, lang: str
+    ):
         self.state = initial_mid
         self.fixture = fixture
         self.mode = mode
@@ -149,6 +157,15 @@ class _Server:
                 pass
 
             def do_GET(self):
+                if self.path.startswith('/home') and outer.state is None:
+                    self.send_response(302)
+                    self.send_header(
+                        'Location',
+                        '/account-switcher/default/merchantMarketplace'
+                        '?returnTo=%2Fhome',
+                    )
+                    self.end_headers()
+                    return
                 if self.path.startswith('/home'):
                     body = HOME_TMPL.format(
                         lang=outer.lang, mid=outer.state
@@ -162,9 +179,17 @@ class _Server:
                         .replace(
                             '</body>',
                             FAKE_JS.replace('@MODE@', json.dumps(outer.mode))
-                            + '</body>',
+                            + f'<script>var ue_mid = "{AE}";</script></body>',
                         )
                     )
+                    if outer.state is None:  # no row is "current" yet
+                        html = re.sub(
+                            r' data-test="current-account"|'
+                            r' full-page-account-switcher-account-selected'
+                            r'(?!-)| \((?:当前|current)\)',
+                            '',
+                            html,
+                        )
                     body = html.encode()
                 else:
                     self.send_error(404)
@@ -314,6 +339,26 @@ class TestSwitchMarketplace:
         assert res['row_method'] == 'js-click'
         assert res['confirm_method'] == 'shadow-js'
         assert state == AE
+
+    async def test_nothing_chosen_yet_is_not_on_target(
+        self, _browser, _run_tag
+    ):
+        """A new session has no marketplace on the domain: /home lands
+        on the switcher, whose ue_mid already names the target. The
+        helper must choose the row, not report the host's own id."""
+        res, state = await _switch(
+            'fullpage_zh.html',
+            {'row': 'untrusted', 'confirm': 'untrusted'},
+            None,
+            'AE',
+            'zh-CN',
+            _run_tag + 'nc',
+            _browser,
+        )
+        assert state == AE, res
+        assert res['ok'] is True, res
+        assert res['marketplace'] == AE
+        assert res['confirm_method'] == 'shadow-js'
 
     async def test_en_layout_coordinate_only(self, _browser, _run_tag):
         """The opposite generation (SKILL.md §4a-bis): only real

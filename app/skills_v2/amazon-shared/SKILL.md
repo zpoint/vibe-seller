@@ -263,6 +263,9 @@ verified back (observed 2026-11-11). Never treat a cross-domain pin
 read minutes after a switch as settled; re-read the domain you are
 about to work on.
 
+After a fresh sign-in a domain may have no marketplace chosen: its pages
+redirect to the account switcher until one is. Run the helper then too.
+
 To switch, run the helper — it selects the row, confirms, and reads
 the marketplace back **on the target marketplace's own domain**:
 
@@ -342,7 +345,8 @@ and again 2026-12-21 on a US store:
   `button.ngstrim-nav-menu-trigger` (its `aria-label` is localized,
   "Menu" / 「菜单」); the body begins with the drawer text. The drawer's
   classic switch is an anchor to `/home?ngs_do_not_redirect_flag=1`
-  (「传统卖家平台」 / classic).
+  (「传统卖家平台」 / classic); the Settings menu at the top right has the
+  same link. It holds for that page only: the next plain URL is NGS again.
 - **Classic** — `/home?ngs_do_not_redirect_flag=1` still loads it (title
   "Amazon" / 「亚马逊」): the `navigation-hamburger-menu` web component,
   no `ngstrim-*` nav, and a "New Seller Central" link

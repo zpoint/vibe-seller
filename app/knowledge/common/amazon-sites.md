@@ -204,11 +204,26 @@ not open the other marketplace's domain and sign in again.
   an FBA-only store has shown "0 orders" there. Check which list loaded,
   open the list you mean by its path and confirm it by each row's
   fulfilment channel; a day's full count is the two lists added up.
-- **On a unified account the list is account-wide**: rows from every
-  marketplace, each with its own sales-channel value (`Amazon.ae`,
-  `Amazon.sa`, `Non-Amazon`). The channel filter checkboxes and a
-  `channel=` URL parameter have been seen to change nothing, so count
-  per marketplace from the rows.
+  `/orders-v3/mfn/all` opens that same default list, so it can be the
+  FBA one: read seller-fulfilled orders from the path in the table above.
+- **The FBA list has no "Unshipped" tab** (the seller-fulfilled one
+  does). Its "Pending" tab, `/orders-v3/fba/pending`, holds orders whose
+  payment is still being verified; a paid FBA order shows a payment or
+  invoice status in the list, not whether it has left. Say which number
+  you give. Pending has no date range and ignores `date-range=`: it
+  lists everything pending now.
+- **`/orders-v3/fba/all` leaves cancelled orders out.** They are only
+  under `/orders-v3/fba/canceled`, which takes the same `date-range=`.
+- **On a unified account the list is account-wide or not, depending on
+  the account**: on some it has rows from every marketplace, each with its
+  own sales-channel value (`Amazon.ae`, `Amazon.sa`, `Non-Amazon`); on
+  others only those of the marketplace the page is switched to, and the
+  FBA list's filter column is empty.
+  So count per marketplace from the rows, on every page of the list (a
+  page may hold as few as 15). Where the filter column has sales-channel
+  checkboxes, a tick narrows the list for that page view; some accounts
+  have been seen to ignore it, so check the rows. A `channel=` URL
+  parameter changes nothing.
 - **For a calendar day, put the window in the URL as epoch milliseconds**
   computed in the marketplace's timezone:
   `/orders-v3/fba/all?date-range=<startMs>-<endMs>`. The "last day"
