@@ -66,6 +66,16 @@ AI 执行任何店铺的任务都会参考这里。
 文件写对了，AI 就记对了。官方内容更新时，不会动你的「我的知识」、「店铺知识」和
 「我的技能」。
 
+### 改动什么时候生效
+
+AI 靠一份资料目录查找知识库里的文件：
+
+- **每天半夜自动更新**：系统在凌晨 3 点整理知识库并更新目录，不用你操作。
+- **刚新建或改过的文件，当天的任务可能看不到**。想马上用上，任选一种：
+    - 新建任务时在描述里写明文件，例如“先看知识库里这家店的 `退货规则.md`，再处理退货”；
+    - 手动更新一次：在「任务」页选「全部店铺」，打开「定时」子页里的「每天定时整理店铺知识库」，
+      点「立即执行」，等它跑完再新建任务。
+
 ## 店铺的广告标准
 
 AI 帮你审计和调整亚马逊、Noon 广告时，会按下面这些默认标准判断。每家店情况不同，
@@ -126,7 +136,14 @@ Skill 是一份写给 AI 的操作手册（markdown 步骤说明，可以附带�
 适用于 Skill 文件夹位于运行 Vibe Seller 的电脑上。新建一个任务（「全部店铺」或任一
 店铺均可），在描述中写明 Skill 的路径，例如：
 
-> 把 ~/.codex/skills/invoice-check 导入 Vibe Seller。
+> 把 `C:\Users\你的用户名\.codex\skills\invoice-check` 导入 Vibe Seller。
+
+Codex 的 Skill 默认在下面两个文件夹里，每个 Skill 是其中的一个子文件夹：
+
+| 系统 | 用 Codex 安装的 | 自己放进去的 |
+|---|---|---|
+| Windows | `C:\Users\你的用户名\.codex\skills` | `C:\Users\你的用户名\.agents\skills` |
+| macOS | `~/.codex/skills` | `~/.agents/skills` |
 
 任务会完整导入整个文件夹，包括其中的脚本、模板和图片等文件。
 
@@ -136,12 +153,6 @@ Skill 是一份写给 AI 的操作手册（markdown 步骤说明，可以附带�
 
 ![「我的技能」里的导入技能](images/skill_import_mine_zh.png)
 
-**通过「AI 对话」导入**
-
-适用于 Skill 文件夹位于运行 Vibe Seller 的电脑上。在知识库页切到「AI 对话」，发送：
-
-> 把 ~/.codex/skills/invoice-check 这个 Skill 导入进来。
-
 **通过 MCP 导入**
 
 适用于已[接入 MCP](mcp.md) 的 AI 工具，如 Codex、DSH、WorkBuddy。在该工具的对话中发送：
@@ -149,6 +160,12 @@ Skill 是一份写给 AI 的操作手册（markdown 步骤说明，可以附带�
 “把本地的 invoice-check skill 导入 Vibe Seller。”
 
 AI 工具会将 Skill 文件夹打包上传。这种方式不要求 Skill 与 Vibe Seller 在同一台电脑上。
+
+**通过「AI 对话」导入**
+
+适用于 Skill 文件夹位于运行 Vibe Seller 的电脑上。在知识库页切到「AI 对话」，发送：
+
+> 把 `C:\Users\你的用户名\.codex\skills\invoice-check` 这个 Skill 导入进来。
 
 **导入规则**
 

@@ -77,6 +77,20 @@ If the AI remembers something wrong or out of date, fix the file: these
 files are the AI's entire memory, so a correct file means a correct AI.
 Official updates never touch My Knowledge, Store Knowledge or My Skills.
 
+### When a change takes effect
+
+The AI finds files in the knowledge base through an index:
+
+- **It updates itself every night**: at 3 a.m. the system tidies the knowledge
+  base and updates the index. Nothing for you to do.
+- **Tasks on the same day may miss a file you just added or changed.** To use
+  it right away, do either of these:
+    - name the file in the task's description, e.g. “Read this store's
+      `returns.md` in the knowledge base first, then handle the returns”;
+    - update it by hand: on the **Tasks** page select **All Stores**, open
+      **Daily store knowledge tidy-up** under **Scheduled** and click
+      **Run Now**. Create your task once it finishes.
+
 ## A store's ad standards
 
 When the AI audits or tunes your Amazon or Noon ads, it judges by the default
@@ -150,7 +164,14 @@ For a skill folder on the machine that runs Vibe Seller. Create a task (under
 **All stores** or any store) and give the skill's path in the description, for
 example:
 
-> Import the skill at ~/.codex/skills/invoice-check into Vibe Seller.
+> Import the skill at `C:\Users\YourName\.codex\skills\invoice-check` into Vibe Seller.
+
+Codex keeps skills in these two folders by default, one subfolder per skill:
+
+| System | Installed by Codex | Added by you |
+|---|---|---|
+| Windows | `C:\Users\YourName\.codex\skills` | `C:\Users\YourName\.agents\skills` |
+| macOS | `~/.codex/skills` | `~/.agents/skills` |
 
 The task imports the whole folder, including its scripts, templates and images.
 
@@ -159,13 +180,6 @@ The task imports the whole folder, including its scripts, templates and images.
 Once imported, it shows under **My Skills**:
 
 ![An imported skill under My Skills](images/skill_import_mine_en.png)
-
-**Import in AI Chat**
-
-For a skill folder on the machine that runs Vibe Seller. On the Knowledge page,
-switch to **AI Chat** and send:
-
-> Import the skill at ~/.codex/skills/invoice-check.
 
 **Import over MCP**
 
@@ -176,6 +190,13 @@ tool's chat, send:
 
 The AI tool packs the skill folder and uploads it. The skill doesn't need to be
 on the same machine as Vibe Seller.
+
+**Import in AI Chat**
+
+For a skill folder on the machine that runs Vibe Seller. On the Knowledge page,
+switch to **AI Chat** and send:
+
+> Import the skill at `C:\Users\YourName\.codex\skills\invoice-check`.
 
 **Import rules**
 
