@@ -23,8 +23,10 @@ from app.database import async_session
 from app.errors import http_status_from_text
 from app.models.custom_mcp_server import CustomMcpServer
 from app.models.schedule_constants import SYSTEM_CATALOG_SYNC_ID
+from app.models.store import Store
 from app.models.task import Task, close_pause, open_pause, paused_total
 from app.models.task_message import TaskMessage
+from app.store_platforms import parse_platform_countries
 from app.telemetry_events import TaskSource, TelemetryEvent
 from app.telemetry_via import (
     current_via,
@@ -117,6 +119,22 @@ async def _tool_use_count(db, task_id: str) -> int:
         return result.scalar() or 0
     except Exception:
         return 0
+
+
+async def _task_platforms(db, task: Task) -> list[str]:
+    """The platform the task names, else its store's platforms."""
+    try:
+        names = [task.platform or '']
+        if not names[0].strip() and task.store_id:
+            raw = await db.scalar(
+                select(Store.platform_countries).where(
+                    Store.id == task.store_id
+                )
+            )
+            names = list(parse_platform_countries(raw))
+        return sorted({n.strip().lower() for n in names if n.strip()})[:20]
+    except Exception:
+        return []
 
 
 async def _followup_count(db, task_id: str) -> int:
@@ -232,6 +250,7 @@ def _outcome_props(task: Task) -> dict:
 async def send_task_completed(task: Task) -> None:
     skills_used: list[str] = []
     integrations_used: list[str] = []
+    platforms: list[str] = []
     tool_count = 0
     followups = 0
     try:
@@ -241,6 +260,7 @@ async def send_task_completed(task: Task) -> None:
             )
             tool_count = await _tool_use_count(db, task.id)
             followups = await _followup_count(db, task.id)
+            platforms = await _task_platforms(db, task)
     except Exception:
         pass
     props = _outcome_props(task)
@@ -248,6 +268,7 @@ async def send_task_completed(task: Task) -> None:
         'tool_use_count': tool_count,
         'skills_used': skills_used,
         'integrations_used': integrations_used,
+        'platforms': platforms,
         'followup_count': followups,
     })
     telemetry.send(TelemetryEvent.TASK_COMPLETED, props)
@@ -256,6 +277,7 @@ async def send_task_completed(task: Task) -> None:
 async def send_task_failed(task: Task, *, phase: str, category: str) -> None:
     skills_used: list[str] = []
     integrations_used: list[str] = []
+    platforms: list[str] = []
     followups = 0
     try:
         async with async_session() as db:
@@ -263,6 +285,7 @@ async def send_task_failed(task: Task, *, phase: str, category: str) -> None:
                 db, task.id
             )
             followups = await _followup_count(db, task.id)
+            platforms = await _task_platforms(db, task)
     except Exception:
         pass
     props = _outcome_props(task)
@@ -273,6 +296,7 @@ async def send_task_failed(task: Task, *, phase: str, category: str) -> None:
         'http_status': http_status_from_text(getattr(task, 'error', None)),
         'skills_used': skills_used,
         'integrations_used': integrations_used,
+        'platforms': platforms,
         'followup_count': followups,
     })
     telemetry.send(TelemetryEvent.TASK_FAILED, props)

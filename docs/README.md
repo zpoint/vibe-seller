@@ -83,7 +83,7 @@ site they are marked as such.
 | [api.md](api.md) | All API routes |
 | [agents.md](agents.md) | External-agent MCP API: tokens, tool reference |
 | [testing.md](testing.md) | Test tiers, fixtures, running tests |
-| [telemetry.md](telemetry.md) | What is reported, how to opt out |
+| [telemetry.md](telemetry.md) | Usage telemetry, how to opt out |
 | [vision.md](vision.md) | AI product-image generation internals |
 | [windows-setup.md](windows-setup.md) | Windows + WSL2 service deployment runbook |
 | [macos-setup.md](macos-setup.md) | macOS auto-start (`launchd`) runbook |
