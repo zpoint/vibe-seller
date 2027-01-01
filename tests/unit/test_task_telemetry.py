@@ -425,6 +425,12 @@ async def test_outcome_events_carry_integrations_used(task_env):
     [
         (None, {'amazon': ['US'], 'Noon': []}, ['amazon', 'noon']),
         ('Noon', {'amazon': ['US'], 'noon': []}, ['noon']),
+        ('acme shop', {'amazon': ['US']}, ['other']),
+        (
+            None,
+            {'TikTok Shop': [], 'tiktok': [], 'acme': []},
+            ['other', 'tiktok'],
+        ),
         (None, {}, []),
         (None, None, []),
     ],

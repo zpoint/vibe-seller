@@ -23,6 +23,9 @@ The same goes for the name an MCP client reports about itself when it
 connects (e.g. `claude-code`): it is sent lowercased and cut to 40
 characters, so the maintainers can see which agents drive vibe-seller.
 
+The platforms of a task and of the connected stores are a fixed list
+(`amazon`, `noon`, `taobao`, …); any other name is sent as `other`.
+
 ## Chat channels
 
 A bot you chat with (Settings → Remote Control) reports only that it is used,

@@ -5,6 +5,62 @@ unknown platform is an empty list, never a guess.
 """
 
 import json
+import re
+
+_KNOWN_PLATFORMS = frozenset([
+    '1688',
+    'aliexpress',
+    'allegro',
+    'amazon',
+    'chewy',
+    'coupang',
+    'douyin',
+    'ebay',
+    'etsy',
+    'flipkart',
+    'jd',
+    'jumia',
+    'kuaishou',
+    'lazada',
+    'meesho',
+    'mercadolibre',
+    'myntra',
+    'noon',
+    'ozon',
+    'pinduoduo',
+    'rakuten',
+    'shein',
+    'shopee',
+    'shopify',
+    'taobao',
+    'temu',
+    'tiktok',
+    'tmall',
+    'trendyol',
+    'walmart',
+    'wayfair',
+    'wildberries',
+    'xiaohongshu',
+])
+_PLATFORM_ALIASES = {
+    'qianniu': 'taobao',
+    '千牛': 'taobao',
+    '淘宝': 'taobao',
+    '天猫': 'tmall',
+    '京东': 'jd',
+    '抖音': 'douyin',
+    '拼多多': 'pinduoduo',
+    'pdd': 'pinduoduo',
+    '小红书': 'xiaohongshu',
+    'tiktokshop': 'tiktok',
+}
+
+
+def platform_kind(name: str) -> str:
+    """``name`` as one of the known platforms, else ``other``."""
+    key = re.sub(r'[\s_-]+', '', name.lower())
+    key = _PLATFORM_ALIASES.get(key, key)
+    return key if key in _KNOWN_PLATFORMS else 'other'
 
 
 def parse_platform_countries(raw: str | None) -> dict[str, list[str]]:
