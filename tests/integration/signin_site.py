@@ -79,6 +79,10 @@ class Site:
             def do_POST(self):
                 size = int(self.headers.get('Content-Length') or 0)
                 form = parse_qs(self.rfile.read(size).decode())
+                if self.path == '/ap/slow':
+                    site.submits.append(('password', form['password'][0]))
+                    self._send(204)
+                    return
                 if self.path == '/stats':
                     self._send(204)
                     return
@@ -277,4 +281,53 @@ PICTURE_CODE = (
 )
 SLIDER = _PASSWORD_FORM.replace('type=password', 'type=hidden').replace(
     'type=email', 'type=hidden'
+)
+
+# --- pages a careful sign-in leaves alone, or sends exactly once ---
+# An open page with a password field: nothing says it is a sign-in.
+SETTING = (
+    '<h1>Close account</h1><form method=post action=/ap/signin><input '
+    'id=ap_password name=password type=password><button>Close</button></form>'
+) + fill('#ap_password', PASSWORD)
+# The field allows eight characters, the code has six.
+WIDE_CODE = code_page(
+    fill('#auth-mfa-otpcode', CODE, digit_ms=300), maxlength=8
+)
+# Enter is taken by the page's own script, which answers after 7 seconds.
+SLOW_CALL = (
+    '<form id=f><input name=email type=email value=demo@example.com><input '
+    'id=ap_password name=password type=password><button type=button id=go>Go'
+    '</button></form><script>const send=async()=>{await fetch("/ap/slow",{'
+    'method:"POST",body:"password="+encodeURIComponent(ap_password.value)});'
+    'setTimeout(()=>location.href="/orders",7000)};go.onclick=send;'
+    'ap_password.onkeydown=e=>{if(e.key=="Enter"){e.preventDefault();send()}}'
+    '</script>'
+) + fill('#ap_password', PASSWORD)
+# The code is replaced while the field is being focused.
+REPLACED_CODE = code_page(
+    '<script>const c=document.querySelector("#auth-mfa-otpcode");'
+    f'c.value="{OLD_CODE}";document.querySelector("[name=opt1]").onclick='
+    f'()=>{{c.value="{CODE[:2]}";setTimeout(()=>{{c.value="{CODE}"}},1500)}}'
+    '</script>'
+).replace(
+    '<p><input id=auth-signin-button',
+    '<p><label><input type=checkbox name=opt1> 此浏览器不再要求验证码</label>'
+    '<p><input id=auth-signin-button',
+)
+# Two boxes that could both be meant.
+TWO_TRUST_BOXES = CODE_WITH_BOXES.replace('Send me offers', 'Remember my view')
+# After a refusal the next code comes into the same field digit by digit.
+NEXT_CODE_BY_DIGIT = code_page(
+    '<script>const c=document.querySelector("#auth-mfa-otpcode");'
+    f'c.value="{OLD_CODE}";if(localStorage.sent){{let n=0;const v="{CODE}";'
+    'setTimeout(()=>setInterval(()=>{if(n<6){n++;'
+    'c.value=v.slice(0,n)+c.value.slice(n)}},700),1500)}'
+    'localStorage.sent=1</script>'
+)
+# An account-first page whose address has no usual word for a login.
+ACCOUNT_FIRST = '<input name=email type=email><button>Next</button>'
+# The website's own button, worded like the one the agent named.
+OWN_BUTTON = PASSKEY_ONLY.replace('使用该Passkey登录', '取消') + (
+    f'<button onclick=\'fetch("/ap/passkey",{{method:"POST",body:'
+    f'"passkey=site"}})\'>{RENAMED_BUTTON}</button>'
 )

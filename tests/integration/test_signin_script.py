@@ -361,3 +361,90 @@ async def test_a_signed_in_page_is_left_alone(store_browser, harness_dirs):
     with s.Site({'/home': '<h1>Orders</h1>'}) as site:
         out = await _sign_in(store_browser, harness_dirs, site)
     assert out['ok'] is True and out['steps'] == []
+
+
+async def test_a_password_field_alone_is_not_a_sign_in(
+    store_browser, harness_dirs
+):
+    """Opening a settings page must not send the password filled there."""
+    with s.Site({'/home': s.SETTING}) as site:
+        out = await _sign_in(store_browser, harness_dirs, site)
+    assert site.submits == []
+    assert (out['ok'], out['needs']) == (False, 'unknown'), out
+
+
+@pytest.mark.parametrize(
+    ('code', 'sent'),
+    [
+        (s.WIDE_CODE, [s.CODE]),
+        (s.REPLACED_CODE, [s.CODE]),
+        (s.NEXT_CODE_BY_DIGIT, [s.OLD_CODE, s.CODE]),
+    ],
+    ids=['field-wider-than-code', 'replaced-before-enter', 'next-by-digit'],
+)
+async def test_only_a_settled_code_is_sent(
+    store_browser, harness_dirs, code, sent
+):
+    with s.Site(s.pages(code)) as site:
+        out = await _sign_in(store_browser, harness_dirs, site)
+    assert site.codes() == sent, out
+    assert out['ok'] is True
+
+
+async def test_a_login_sent_by_a_script_is_not_sent_twice(
+    store_browser, harness_dirs
+):
+    pages = {**s.pages(password=s.SLOW_CALL)}
+    with s.Site(pages) as site:
+        out = await _sign_in(store_browser, harness_dirs, site)
+    assert site.submits == [('password', s.PASSWORD)], out
+    assert out['ok'] is True
+
+
+async def test_of_two_trust_boxes_none_is_ticked(store_browser, harness_dirs):
+    with s.Site(s.pages(s.TWO_TRUST_BOXES)) as site:
+        out = await _sign_in(store_browser, harness_dirs, site)
+    assert out['ok'] is True and site.boxes == []
+
+
+@pytest.mark.parametrize(
+    'pages',
+    [
+        {'/home': '/start', '/start': s.ACCOUNT_FIRST},
+        {'/home': '/oauth2/authorize', '/oauth2/authorize': s.ACCOUNT_FIRST},
+        {
+            '/home': '<h1>Hi</h1><iframe height=300 src=/form></iframe>',
+            '/form': s.PASSWORD_PAGE,
+        },
+    ],
+    ids=['account-first', 'oauth', 'form-in-a-plain-frame'],
+)
+async def test_an_open_sign_in_is_not_reported_as_done(
+    store_browser, harness_dirs, pages
+):
+    with s.Site(pages) as site:
+        out = await _sign_in(store_browser, harness_dirs, site)
+    assert out['ok'] is False and site.submits == [], out
+
+
+async def test_another_account_in_a_passkey_list_is_not_used(
+    store_browser, harness_dirs
+):
+    """Also when it is the only one, or its name contains ours."""
+    for accounts in (['other@example.com'], ['demo@example.co', 'a@b.co']):
+        page = s.chooser(*accounts)
+        with s.Site(s.pages(password=page)) as site:
+            out = await _sign_in(store_browser, harness_dirs, site)
+        assert site.submits == [], accounts
+        assert out['needs'] == 'passkey'
+
+
+async def test_a_named_button_is_pressed_only_where_the_browser_draws(
+    store_browser, harness_dirs
+):
+    with s.Site(s.pages(password=s.OWN_BUTTON)) as site:
+        out = await _sign_in(
+            store_browser, harness_dirs, site, button=s.RENAMED_BUTTON
+        )
+    assert site.submits == [], out
+    assert out['needs'] == 'passkey'

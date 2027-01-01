@@ -4,11 +4,12 @@ One general rule reaches every task; a browser that behaves differently
 adds its own lines through its vendor spec, and no other store sees them.
 """
 
+import dataclasses
 from pathlib import Path
 
 import pytest
 
-from app.browser.vendors import registered_vendor_specs
+from app.browser.vendors import BrowserVendorSpec, registered_vendor_specs
 from app.models.store import Store
 from app.prompts import BROWSER_FAILURE_RULES_PROMPT
 from app.task_runner_context import build_store_context
@@ -58,3 +59,13 @@ def test_the_rule_runs_a_script_that_ships():
     manifest = (_APP / 'skills_v2/MANIFEST.txt').read_text('utf-8')
     assert path in manifest.splitlines()
     assert (_APP / 'skills_v2' / path).is_file()
+
+
+def test_a_plugin_that_passes_fields_by_position_keeps_working():
+    """``login_notes`` is by name only; it moves no other field."""
+    by_position = [
+        f.name for f in dataclasses.fields(BrowserVendorSpec) if not f.kw_only
+    ]
+    assert 'login_notes' not in by_position
+    at = by_position.index('draw_while_hidden')
+    assert by_position[at + 1] == 'private_paths'
