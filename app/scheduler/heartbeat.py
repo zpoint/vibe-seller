@@ -38,7 +38,7 @@ from app.models.store import Store
 from app.models.task import Task
 from app.models.user import User
 from app.release_channel import channel_of
-from app.store_platforms import parse_platform_countries, platform_kind
+from app.store_platforms import parse_platform_countries
 from app.sync.scheduler import sync_scheduler
 from app.telemetry_events import TelemetryEvent
 from app.telemetry_mcp import mcp_calls_last_24h
@@ -170,9 +170,7 @@ async def send_install_heartbeat() -> None:
                 store_backend_counts[backend] = (
                     store_backend_counts.get(backend, 0) + 1
                 )
-                for platform in {
-                    platform_kind(p) for p in parse_platform_countries(raw_pc)
-                }:
+                for platform in parse_platform_countries(raw_pc):
                     store_platform_counts[platform] = (
                         store_platform_counts.get(platform, 0) + 1
                     )

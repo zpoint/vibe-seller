@@ -26,7 +26,7 @@ from app.models.schedule_constants import SYSTEM_CATALOG_SYNC_ID
 from app.models.store import Store
 from app.models.task import Task, close_pause, open_pause, paused_total
 from app.models.task_message import TaskMessage
-from app.store_platforms import parse_platform_countries, platform_kind
+from app.store_platforms import parse_platform_countries
 from app.telemetry_events import TaskSource, TelemetryEvent
 from app.telemetry_via import (
     current_via,
@@ -132,7 +132,7 @@ async def _task_platforms(db, task: Task) -> list[str]:
                 )
             )
             names = list(parse_platform_countries(raw))
-        return sorted({platform_kind(n) for n in names if n.strip()})
+        return sorted({n.strip().lower() for n in names if n.strip()})[:20]
     except Exception:
         return []
 
