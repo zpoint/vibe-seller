@@ -17,7 +17,7 @@ the steps here are for a **Global Selling** account.
 | **Spreadsheet** (default) | Anything more than one product, several countries, variations | [`references/bulk-spreadsheet.md`](references/bulk-spreadsheet.md) |
 | **Listing form** | One product, or finding out which field a rejected product fails on | [`references/listing-form.md`](references/listing-form.md) |
 
-A product was refused: [`references/rejections.md`](references/rejections.md).
+A product was rejected: [`references/rejections.md`](references/rejections.md).
 
 ## Before you start
 
@@ -40,9 +40,9 @@ Write the title in English, up to 60 characters: product, brand, model,
 main feature. It cannot be changed after the first sale. Leave out stock,
 shipping and instalments.
 
-For copy written from supplier pages or photos, follow
-`references/listing-copy.md` in the `amazon-listing` skill, with this
-title limit.
+For copy written from supplier pages or photos, read
+`.claude/skills/amazon-listing/references/listing-copy.md` and keep to
+this title limit.
 
 ## Show it, then publish
 
@@ -55,5 +55,5 @@ they agree. Filling a spreadsheet or saving a draft needs no approval.
 - Each product appears on the Listings page (`/listings/list`) for each
   intended country, with the right price and status. The upload page's
   message is not enough.
-- Products that were refused are reported with the reason, never counted
+- Products that were rejected are reported with the reason, never counted
   as created.

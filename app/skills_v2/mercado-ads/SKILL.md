@@ -32,8 +32,9 @@ stops there and asks for one first. Its published conditions are:
 - at least one sale for a company, ten for an individual
 - no overdue invoices
 
-Tell the person which of these is missing and where it stands, from the
-Reputation, Orders and Billing pages.
+Read each one from the Listings, Reputation, Orders and Billing pages and
+tell the person what is missing. Leave the start button alone for this:
+it begins activation, and the pages already give the answer.
 
 ## How campaigns work
 
@@ -47,3 +48,11 @@ Starting ads, creating or reactivating a campaign, and raising a budget
 all spend money. Show the account, products, daily budget and target ROAS,
 and act after the person agrees. Then read the campaign back from its
 page to confirm what was saved.
+
+## Done when
+
+- Every figure or change names its advertiser: country and fulfillment
+  type.
+- For "can it advertise?", each condition is reported with the store's
+  current value, and what is missing is stated.
+- A campaign that was created or changed has been read back from its page.

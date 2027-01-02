@@ -1,4 +1,4 @@
-# Why a product was refused
+# Why a product was rejected
 
 Work from the message, change what it names, and resubmit. When it names
 nothing, put the same product through the listing form, which checks card
@@ -22,7 +22,12 @@ in the store's browser). The ones a seller can act on:
 | Unit or pack mismatch (3709) | "Unit" means 1 per pack; "Pack" means more than 1 |
 | Listing limit reached (5120) | Pause or delete listings in that country; the limit grows with reputation |
 
-If the product still fails without a named field, check the profile page
+**"The entered value is invalid" with code 5126** names no field and is
+not in Mercado's table. Changing the price, title, model or AI-filled
+characteristics does not clear it.
+
+If the product still fails without a named field, confirm it has a real
+barcode, check the profile page
 for unfinished email or company verification, and report the exact
 message and code to the person. Repeating the same submission does not
 help.

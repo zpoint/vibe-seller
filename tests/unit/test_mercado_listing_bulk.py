@@ -132,3 +132,48 @@ def test_errors_prints_what_mercado_said(tmp_path):
     result = run('errors', source)
     assert 'row 8' in result.stdout
     assert 'check all the required fields' in result.stdout
+
+
+def test_a_returned_sheet_keeps_nothing_of_the_last_upload(tmp_path):
+    source = template(tmp_path / 'in.xlsx', returned=True)
+    book = openpyxl.load_workbook(source)
+    ws = book['Spatulas']
+    for number in (8, 9, 10):
+        ws.cell(number, 3).value = f'Old product {number}'
+        ws.cell(number, 4).value = f'OLD-{number}'
+        ws.cell(number, 8).value = 99
+    ws.cell(11, 9).value = 'Classic'
+    book.save(source)
+    spec = tmp_path / 'spec.json'
+    spec.write_text(json.dumps({'sheet': 'Spatulas', 'rows': [GOOD]}))
+    out = tmp_path / 'out.xlsx'
+    result = run('fill', source, '--spec', spec, '--out', out)
+    assert result.returncode == 0, result.stderr
+    ws = openpyxl.load_workbook(out)['Spatulas']
+    assert ws.cell(8, 1).value is None
+    assert ws.cell(8, 3).value == GOOD['Title']
+    assert ws.cell(8, 4).value is None
+    assert ws.cell(8, 8).value is None
+    assert [ws.cell(n, 3).value for n in (9, 10)] == [None, None]
+    assert ws.cell(9, 9).value == 'Classic'
+
+
+def test_a_blank_optional_cell_is_allowed(tmp_path):
+    result, _ = fill(
+        tmp_path,
+        GOOD | {'Mexico / Listing price in US$': None, 'SKU': ''},
+    )
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize('price', [0, -3, True, '12'])
+def test_a_price_must_be_a_positive_number(tmp_path, price):
+    result, _ = fill(tmp_path, GOOD | {'Mexico / Net proceeds in US$': price})
+    assert 'above 0' in result.stderr
+
+
+def test_text_that_looks_like_a_formula_stays_text(tmp_path):
+    result, out = fill(tmp_path, GOOD | {'SKU': '=1+1'})
+    assert result.returncode == 0, result.stderr
+    cell = openpyxl.load_workbook(out)['Spatulas'].cell(8, 3)
+    assert (cell.value, cell.data_type) == ('=1+1', 's')

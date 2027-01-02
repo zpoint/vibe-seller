@@ -15,7 +15,7 @@ is a built-in skill (a ready-written way of doing the job):
 | Amazon | Ads, reports, listings, FBA inbound, invoices, main images, review collection and more |
 | Noon | Ads, report export, listings, FBN, review collection |
 | Taobao / Tmall (Qianniu) | Ads (Wanxiangtai), product listing and editing |
-| Mercado Libre (Global Selling) | Spreadsheet and one-by-one listing, seller center pages, fulfillment and fees, Mercado Ads |
+| Mercado Libre (Global Selling) | Spreadsheet and one-by-one listing, seller center pages, fulfillment and fees, Mercado Ads eligibility and campaign planning |
 | Others (AliExpress, Shopee, TikTok Shop…) | No dedicated skill; the AI still works through the browser |
 
 Built-in skills work by themselves: nothing to install or switch on. A new store

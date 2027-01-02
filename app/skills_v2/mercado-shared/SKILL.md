@@ -11,8 +11,16 @@ store has, then load only the guide for that kind.
 
 ## 1. Which account is this?
 
-Open `https://sellers.mercadolibre.com/sales-summary` and look at where
-it settles and what the page says:
+Settle it from what is already known, in this order:
+
+1. The task, the store's notes and its settings: a country site, a local
+   tax ID or local currency means **local**; "Global Selling",
+   "cross-border", 跨境 or US-dollar prices mean **global**.
+2. The Mercado page the store's browser is already signed in to.
+3. Still unknown: open `https://sellers.mercadolibre.com/sales-summary`.
+   A seller centre in US dollars is a global account. A sign-in form
+   proves nothing, because each site has its own; ask the person which
+   account the store has instead of signing in to find out.
 
 | | Global Selling (cross-border) | Local |
 |---|---|---|
@@ -23,24 +31,21 @@ it settles and what the page says:
 | Payments | `global-selling.mercadopago.com` | The country's Mercado Pago, e.g. `mercadopago.com.br` |
 | Load | [`references/global-pages.md`](references/global-pages.md) | [`references/local-accounts.md`](references/local-accounts.md) |
 
-A sign-in form says nothing about the account type: each site has its
-own. Check the store's notes for the country and login, and try the other
-site before concluding that the store is signed out.
-
-**Local account, and its guide has no section for the job?** Read the
-matching `global-*` page or the global steps in `mercado-listing` /
-`mercado-ads` as background on how the feature works, then do the work on
-the local site from what its pages show. Menus, currency, language, fees
-and shipping options differ, so a global address, limit or price is not
-an answer for a local store.
-
-If a skill dedicated to the store's local account is installed (names
-starting `mercadolivre-` or `mercadopago-`), use it for what it covers.
+**Local account.** If a skill for the store's local account is installed
+(names starting `mercadolivre-` or `mercadopago-`), it comes first: where
+it gives a procedure or a rule, follow that one. When neither it nor
+`local-accounts.md` covers the job, or that skill is only a placeholder,
+read how the feature works on a global account as background
+(`mercado-listing` for listings, `mercado-ads` for ads,
+[`references/global-pages.md`](references/global-pages.md) for anything
+else). Then do the work on the local site from what its pages show.
+Menus, currency, language, fees and shipping options differ, so a global
+address, limit or price is not an answer for a local store.
 
 ## 2. Sign-in
 
-Run the sign-in script (`browser-harness` § Signing in) with the seller
-page as `LOGIN_URL`. Mercado protects sign-in with reCAPTCHA; when it
+Run the sign-in script (`browser-harness` § Signing in) with this
+account's own seller site as `LOGIN_URL`. Mercado protects sign-in with reCAPTCHA; when it
 asks for one, the person completes it in the store's browser window.
 
 Before changing anything, confirm that the account name in the header

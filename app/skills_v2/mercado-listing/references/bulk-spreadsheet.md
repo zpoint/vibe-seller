@@ -55,6 +55,10 @@ python3 "$S" fill "$VIBE_STORE_DOWNLOADS/<file>.xlsx" \
   --spec spec.json --out "$VIBE_STORE_DOWNLOADS/<name>.xlsx"
 ```
 
+The script needs `openpyxl` (`requirements.txt`). A spec fills one tab;
+for several categories, run `fill` once per tab, each time on the file
+the last run saved.
+
 `inspect` prints every column with its name, whether it is required (`*`)
 and its allowed values. Columns differ by category. Name columns in the
 spec exactly as printed:
@@ -81,7 +85,9 @@ spec exactly as printed:
 missing required fields, a title over 60 characters, a value outside the
 list, a barcode with a wrong check digit, or both kinds of price in one
 row. Fix what it names. Mercado's own message often does not say which
-field is wrong, so this is the cheapest place to catch a mistake.
+field is wrong, so this is the cheapest place to catch a mistake. A row that passes can
+still be refused by Mercado, so only the Listings page proves it was
+listed.
 
 - **Prices.** "All countries" net proceeds lists the product in every
   country. To choose countries, leave it empty and fill only those
@@ -105,11 +111,14 @@ it offers a spreadsheet with an **Errors** column added in front.
 Download it and run:
 
 ```bash
+S=.claude/skills/mercado-listing/scripts/listing_bulk.py
 python3 "$S" errors "$VIBE_STORE_DOWNLOADS/<returned file>.xlsx"
 ```
 
-Correct the spec, `fill` the **returned** file with it, and upload that
-file. `inspect` and `fill` handle the extra column. When the message only
+Put only the products that still need listing in the spec, corrected,
+`fill` the **returned** file with it, and upload that file. `fill`
+empties the rows left from the last upload first, and handles the extra
+column. When the message only
 says to check the required fields, see [`rejections.md`](rejections.md).
 
 ## How the sheet is laid out
