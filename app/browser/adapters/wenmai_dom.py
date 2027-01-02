@@ -10,8 +10,8 @@ repo:
   plain ``el.value = x``). Verified live 2026-11-27, client v5.1.0715.
 - The store browser's entry middle page
   (``chrome-extension://<id>/middlePage/index.html``), driven over CDP
-  after ``openEnv``: a 店铺信息 card whose ``button.btn-primary`` is
-  打开店铺. Matched by the ``middlePage`` path — never by the extension
+  after ``openEnv``: a 店铺信息 card with the 打开店铺 button, disabled
+  until the page's network check has passed. Matched by the ``middlePage`` path — never by the extension
   id, which changes per install.
 """
 
@@ -79,19 +79,45 @@ def fill_enterprise_login_js(company: str, username: str, password: str) -> str:
     )
 
 
-# Click 打开店铺 on the store browser's middle page (a 店铺信息 card
-# whose primary button is 打开店铺). 'OK' / 'NOBTN'.
-CLICK_OPEN_STORE_JS = (
-    '(function(){'
-    "var b=document.querySelector('button.btn-primary');"
-    "if(!b)return 'NOBTN';b.click();return 'OK';})()"
+# The store browser's middle page (a 店铺信息 card) checks the store's
+# network before it lets anyone in. While the check runs, and after it has
+# failed, 打开店铺 is disabled; a failed check adds 重新检测 and 智能修复.
+# 智能修复 moves the store to another network line and is a
+# ``button.btn-primary`` BEFORE 打开店铺, so a button is always found by
+# its own words, never as "the first primary one".
+_BUTTON_JS = (
+    'function btn(t){return Array.from('
+    "document.querySelectorAll('button.btn-primary,button.btn-default'))"
+    '.find(function(b){return b.textContent.trim()===t;});}'
 )
 
-# Whether the middle page has rendered its button and finished loading
-# (a click fired into a half-loaded page is silently dropped).
+# 'OK', or 'NOBTN' / 'OFF' naming why nothing was clicked.
+CLICK_OPEN_STORE_JS = (
+    '(function(){' + _BUTTON_JS + "var b=btn('打开店铺');"
+    "if(!b)return 'NOBTN';if(b.disabled)return 'OFF';"
+    "b.click();return 'OK';})()"
+)
+
+# Whether the page lets the store be opened (a click fired into a
+# half-loaded page is silently dropped). The page first draws an enabled
+# button beside 检测失败 for a moment, before its own check has run.
 # true / false.
 MIDDLE_READY_JS = (
-    '(function(){'
-    "return document.readyState==='complete'&&"
-    "!!document.querySelector('button.btn-primary');})()"
+    '(function(){' + _BUTTON_JS + "var b=btn('打开店铺');"
+    "return document.readyState==='complete'&&!!b&&!b.disabled&&"
+    "document.body.innerText.indexOf('检测失败')<0;})()"
+)
+
+# The network check: 'checking', 'failed', or '' once it lets the store be
+# opened (or the page has no 打开店铺 yet).
+CHECK_STATE_JS = (
+    '(function(){' + _BUTTON_JS + "var b=btn('打开店铺');"
+    "if(!b||!b.disabled)return '';"
+    "return btn('重新检测')?'failed':'checking';})()"
+)
+
+# Run the check again on the same network line.
+RECHECK_JS = (
+    '(function(){' + _BUTTON_JS + "var b=btn('重新检测');"
+    "if(!b)return 'NOBTN';b.click();return 'OK';})()"
 )

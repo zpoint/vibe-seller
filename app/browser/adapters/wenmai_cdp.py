@@ -21,13 +21,24 @@ import logging
 import aiohttp
 
 from app.browser.adapters.wenmai_dom import (
+    CHECK_STATE_JS,
     CLICK_OPEN_STORE_JS,
     MIDDLE_READY_JS,
+    RECHECK_JS,
 )
 from app.browser.inject.client import OpenedStore
-from app.browser.inject.errors import CdpUnreachable
+from app.browser.inject.errors import CdpUnreachable, StoreUnavailable
 
 logger = logging.getLogger(__name__)
+
+_CHECK_TEXT = (
+    '稳卖的店铺网络检测{zh}，店铺没有打开。请在稳卖客户端里手动打开'
+    "这个店铺，确认检测通过后再试。/ Wenmai's network check did not {en}, "
+    'so the store was not opened. Open the store in the Wenmai client, '
+    'make sure the check passes, then try again.'
+)
+CHECK_FAILED_TEXT = _CHECK_TEXT.format(zh='没有通过', en='pass')
+CHECK_PENDING_TEXT = _CHECK_TEXT.format(zh='一直没有完成', en='finish')
 
 
 async def click_open_store(opened: OpenedStore) -> None:
@@ -45,8 +56,16 @@ async def click_open_store(opened: OpenedStore) -> None:
     retried — "no middle page" is only concluded after the
     full budget (an early empty listing skipped the click
     entirely, seen live).
+
+    The page also checks the store's network first. A failed check is
+    run again ONCE, as a person would (the line can be up seconds
+    later). Failing again, or never finishing, raises StoreUnavailable:
+    the browser itself is fine, so closing and re-opening it would not
+    help. Only a press that landed counts as one.
     """
     clicks = 0
+    rechecked = False
+    check = ''
     middle: dict | None = None
     for _ in range(15):
         pages = await cdp_pages(opened)
@@ -56,10 +75,19 @@ async def click_open_store(opened: OpenedStore) -> None:
             if middle is None:
                 middle = middle_page(pages)
         if middle is not None:
+            check = await cdp_eval(middle, CHECK_STATE_JS)
+            if check == 'failed':
+                if rechecked:
+                    raise StoreUnavailable(CHECK_FAILED_TEXT)
+                again = await cdp_eval(middle, RECHECK_JS)
+                rechecked = again == 'OK'
+                logger.info('middlePage check failed; 重新检测 → %s', again)
+                await asyncio.sleep(2.0)
+                continue
             ready = await cdp_eval(middle, MIDDLE_READY_JS)
             if ready is True and clicks < 2:
                 clicked = await cdp_eval(middle, CLICK_OPEN_STORE_JS)
-                clicks += 1
+                clicks += clicked == 'OK'
                 logger.info(
                     'middlePage 打开店铺 click #%d → %s',
                     clicks,
@@ -78,6 +106,10 @@ async def click_open_store(opened: OpenedStore) -> None:
             opened.cdp_port,
         )
         return
+    if check == 'checking':
+        raise StoreUnavailable(CHECK_PENDING_TEXT)
+    if check == 'failed':
+        raise StoreUnavailable(CHECK_FAILED_TEXT)
     raise CdpUnreachable(
         'clicked 打开店铺 on the middle page but no store page opened '
         f'({opened.cdp_host}:{opened.cdp_port})'

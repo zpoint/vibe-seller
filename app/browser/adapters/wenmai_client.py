@@ -767,19 +767,26 @@ class RealWenmaiClient(LocalApiClient):
     async def _endpoint_answers(
         self, opened: OpenedStore, *, timeout: float = 8.0
     ) -> bool:
-        """Does the kernel's CDP endpoint answer /json/version?"""
+        """Does the kernel's CDP endpoint answer within ``timeout``?
+
+        Asked until then: a kernel that was just opened refuses the
+        connection for a second or two before it listens.
+        """
         url = f'http://{opened.cdp_host}:{opened.cdp_port}/json/version'
-        try:
-            async with aiohttp.ClientSession() as s:
-                async with s.get(
-                    url, timeout=aiohttp.ClientTimeout(total=timeout)
-                ) as r:
-                    data = await r.json(content_type=None)
-            return bool(
-                isinstance(data, dict) and data.get('webSocketDebuggerUrl')
-            )
-        except (TimeoutError, aiohttp.ClientError, ValueError):
-            return False
+        end = time.monotonic() + timeout
+        while (left := end - time.monotonic()) > 0:
+            try:
+                async with aiohttp.ClientSession() as s:
+                    async with s.get(
+                        url, timeout=aiohttp.ClientTimeout(total=left)
+                    ) as r:
+                        data = await r.json(content_type=None)
+                if isinstance(data, dict) and data.get('webSocketDebuggerUrl'):
+                    return True
+            except (TimeoutError, aiohttp.ClientError, ValueError):
+                pass
+            await asyncio.sleep(min(0.25, left))
+        return False
 
     # ── after_open: the store-entry middle page ──────────────────────
 
