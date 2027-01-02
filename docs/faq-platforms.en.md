@@ -15,7 +15,8 @@ is a built-in skill (a ready-written way of doing the job):
 | Amazon | Ads, reports, listings, FBA inbound, invoices, main images, review collection and more |
 | Noon | Ads, report export, listings, FBN, review collection |
 | Taobao / Tmall (Qianniu) | Ads (Wanxiangtai), product listing and editing |
-| Others (Mercado Libre, AliExpress, Shopee, TikTok Shop…) | No dedicated skill; the AI still works through the browser |
+| Mercado Libre (Global Selling) | Spreadsheet and one-by-one listing, seller center pages, fulfillment and fees, Mercado Ads eligibility and campaign planning |
+| Others (AliExpress, Shopee, TikTok Shop…) | No dedicated skill; the AI still works through the browser |
 
 Built-in skills work by themselves: nothing to install or switch on. A new store
 needs only a name and a browser, not a platform — just describe the job in the task.
@@ -27,6 +28,9 @@ China-domestic stores work too. The built-in skills for **Taobao / Tmall (Qianni
   automatically.
 - **Products**: lists and edits price, stock, titles and so on through Qianniu's
   Excel bulk export and import; you confirm the changes before the import.
+
+For **Mercado Libre**, the AI first checks whether the store is a Global Selling
+(cross-border) or a local account. New products are shown to you before they go live.
 
 On platforms with no built-in skill (JD, Pinduoduo, Douyin Shop, for example), the
 first run may take a few more steps; what works is written into the store's knowledge
