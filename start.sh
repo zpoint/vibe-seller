@@ -162,7 +162,7 @@ BACKEND_PID=$!
 # become healthy" while the server is actually fine.
 HEALTH_URL="http://127.0.0.1:$PORT/api/health"
 HEALTHY=false
-for _ in $(seq 1 30); do
+for _ in $(seq 1 150); do  # 30 s
     if ! kill -0 "$BACKEND_PID" 2>/dev/null; then
         break
     fi
@@ -170,7 +170,7 @@ for _ in $(seq 1 30); do
         HEALTHY=true
         break
     fi
-    sleep 1
+    sleep 0.2
 done
 
 if ! $HEALTHY; then

@@ -5,17 +5,11 @@ launches the browser only once, avoiding SIGSEGV on CI from
 repeated Chromium create/destroy cycles.
 """
 
-import socket
-
 import aiohttp
 from playwright.async_api import async_playwright
 import pytest_asyncio
 
-
-def _free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(('127.0.0.1', 0))
-        return s.getsockname()[1]
+from tests.worker_ports import free_port
 
 
 @pytest_asyncio.fixture(scope='module', loop_scope='module')
@@ -25,7 +19,7 @@ async def _browser():
     Yields the browser's remote-debugging port.  Per-test fixtures
     create their own CDPMuxProxy pointing at this port.
     """
-    bp = _free_port()
+    bp = free_port()
     pw = await async_playwright().start()
     browser = await pw.chromium.launch(
         headless=True,

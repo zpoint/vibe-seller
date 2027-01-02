@@ -13,7 +13,6 @@ per-test for clean state isolation.
 
 import asyncio
 import json
-import socket
 
 import aiohttp
 import pytest
@@ -21,14 +20,7 @@ import websockets
 
 from app.browser.cdp_mux_proxy import CDPMuxProxy
 from tests.integration.conftest import cleanup_browser_tabs
-
-
-def _free_port() -> int:
-    """Find a free ephemeral port."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(('127.0.0.1', 0))
-        return s.getsockname()[1]
-
+from tests.worker_ports import free_port
 
 # ------------------------------------------------------------------
 # Helpers
@@ -110,7 +102,7 @@ async def connect_direct(port):
 async def browser_and_proxy(_browser):
     """CDPMuxProxy on an ephemeral port, backed by module-scoped browser."""
     browser_port = _browser
-    proxy_port = _free_port()
+    proxy_port = free_port()
     p = CDPMuxProxy(
         listen_port=proxy_port,
         target_port=browser_port,

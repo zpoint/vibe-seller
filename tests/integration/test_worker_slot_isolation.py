@@ -34,7 +34,6 @@ import os
 from pathlib import Path
 import re
 import signal
-import socket
 import subprocess
 import tempfile
 import threading
@@ -46,6 +45,7 @@ from app.browser.cdp_mux_proxy import CDPMuxProxy
 import app.browser.wrapper as wrapper_mod
 from app.browser.wrapper import write_browser_use_wrapper
 from tests.integration.conftest import cleanup_browser_tabs
+from tests.worker_ports import free_port
 
 SLUG = 'wslot'
 # The server-instance id shared by the harness's proxy and the wrapper
@@ -63,12 +63,6 @@ PAGES = {
     '/gamma': 'TOKEN_GAMMA',
 }
 _HTML = '<!doctype html><title>{t}</title><p id="tok">{t}</p>'
-
-
-def _free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(('127.0.0.1', 0))
-        return s.getsockname()[1]
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
@@ -100,7 +94,7 @@ def site():
 @pytest.fixture
 async def slot_env(_browser, tmp_path):
     """Proxy on the shared Chromium + a real wrapper pointed at it."""
-    pp = _free_port()
+    pp = free_port()
     proxy = CDPMuxProxy(
         listen_port=pp,
         target_port=_browser,
@@ -116,7 +110,7 @@ async def slot_env(_browser, tmp_path):
             SLUG,
             'chrome',
             pp,
-            api_port=_free_port(),
+            api_port=free_port(),
             store_id='wslot-store',
             slug=SLUG,
             instance_id=INSTANCE_ID,
@@ -336,7 +330,7 @@ class TestWorkerSlotIsolationRealBrowser:
         never gains a client. Before PR C1 the liveness probe accepted
         any 200-answer and the daemon attached straight to it.
         """
-        pp = _free_port()
+        pp = free_port()
         proxy = CDPMuxProxy(
             listen_port=pp,
             target_port=_browser,
@@ -352,7 +346,7 @@ class TestWorkerSlotIsolationRealBrowser:
                     SLUG,
                     'chrome',
                     pp,
-                    api_port=_free_port(),
+                    api_port=free_port(),
                     store_id='wslot-store',
                     slug=SLUG,
                     instance_id=INSTANCE_ID,

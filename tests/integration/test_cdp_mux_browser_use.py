@@ -8,7 +8,6 @@ per-test (function-scoped) for clean state isolation.
 
 import asyncio
 import json
-import socket
 import time
 
 import aiohttp
@@ -18,14 +17,9 @@ import websockets
 from app.browser.cdp_mux_proxy import CDPMuxProxy
 from tests.integration.cdp_session import CdpSession
 from tests.integration.conftest import cleanup_browser_tabs
+from tests.worker_ports import free_port
 
 SESSION_TIMEOUT = 15
-
-
-def _free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(('127.0.0.1', 0))
-        return s.getsockname()[1]
 
 
 # ------------------------------------------------------------------
@@ -116,7 +110,7 @@ async def direct_page_count(bp):
 @pytest.fixture
 async def env(_browser):
     bp = _browser
-    pp = _free_port()
+    pp = free_port()
     proxy = CDPMuxProxy(
         listen_port=pp, target_port=bp, max_clients=10, cleanup_grace=0
     )
