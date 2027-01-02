@@ -9,7 +9,6 @@ own copy in uploads/ with an attachment row, listed in its prompt — the
 same as a file the user attaches to a task — exactly once.
 """
 
-import asyncio
 import json
 from pathlib import Path
 import uuid
@@ -27,6 +26,7 @@ from app.schedule_attachments import ATTACHMENTS_DIR
 from app.task_runner import build_system_extra
 from app.task_states import TaskStatus
 from app.workspace.manager import VIBE_SELLER_DIR
+from tests.workflow.conftest import real_sleep
 
 pytestmark = pytest.mark.workflow
 
@@ -355,7 +355,9 @@ class TestRunsGetTheFiles:
             if calls:
                 run = calls[0]
                 break
-            await asyncio.sleep(0.05)
+            # asyncio.sleep is shortened here, which would end the wait
+            # after about a second.
+            await real_sleep(0.05)
         assert run is not None, 'the fired run never saw the file'
         r = await admin_client.get(f'/api/attachments/{run.task_id}')
         assert [a['file_name'] for a in r.json()] == ['skus.csv']
