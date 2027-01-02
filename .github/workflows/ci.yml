@@ -396,7 +396,6 @@ jobs:
             dist: -n 4 --dist load
             files: >-
               tests/e2e/test_turn_files_mock.py
-              tests/e2e/test_schedule_draft_mock.py
           - shard: 4
             xvfb: xvfb-run -a
             dist: -n 4 --dist loadfile --no-loadscope-reorder
@@ -410,6 +409,8 @@ jobs:
             xvfb: ''
             dist: -n 4 --dist loadfile --no-loadscope-reorder
             files: >-
+              tests/e2e/test_custom_mcp_ui.py
+              tests/e2e/test_ai_setup_guide.py
               tests/e2e/test_ads_panel_store_check_e2e.py
               tests/e2e/test_basic_flow.py
               tests/e2e/test_guard_replay.py
@@ -436,8 +437,6 @@ jobs:
               tests/e2e/test_browser_start_failure_mock.py
               tests/e2e/test_create_task_dialog.py
               tests/e2e/test_all_store.py
-              tests/e2e/test_custom_mcp_ui.py
-              tests/e2e/test_ai_setup_guide.py
               tests/e2e/test_question_decline_mock.py
           - shard: 8
             xvfb: ''
@@ -472,6 +471,10 @@ jobs:
               tests/e2e/test_agent_mcp_files.py
               tests/e2e/test_turn_lifecycle_mock.py
               tests/e2e/test_woken_plan_mock.py
+          - shard: 13
+            xvfb: ''
+            dist: -n 2 --dist load
+            files: tests/e2e/test_schedule_draft_mock.py
           - shard: 10
             xvfb: ''
             dist: -n 4 --dist load --maxschedchunk 1
