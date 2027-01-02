@@ -27,7 +27,10 @@ Opening an advertiser that has never advertised shows an introduction
 with a start button instead of campaigns. With no active listing, Mercado
 stops there and asks for one first. With an active listing, the start
 button opens a first campaign with a daily budget already filled in; the
-"Activate campaign" button on that page starts spending. Its published conditions are:
+"Activate campaign" button on that page starts spending. Ads
+learn about a reactivated listing with a delay, so the request for an
+active listing can still appear for a while after the Listings page
+reports success. Its published conditions are:
 
 - a reputation of yellow or better
 - at least 15 days on Mercado Libre
