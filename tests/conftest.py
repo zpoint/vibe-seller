@@ -404,12 +404,33 @@ def split_longest_first(items):
 
     Their CI shards hand out single tests (scripts/ci_shard.py), so a
     40 s test that starts last is 40 s on one worker with the rest idle.
+    xdist opens by giving every worker TWO tests, so a long one is paired
+    with a short one there; after that they are drawn one at a time.
     """
     path = Path(__file__).parents[1] / 'scripts' / 'ci_test_durations.json'
     known = json.loads(path.read_text(encoding='utf-8'))['split']
     files = {name.split('::')[0] for name in known}
     if items and all(i.nodeid.split('::')[0] in files for i in items):
         items.sort(key=lambda i: -known.get(i.nodeid, 0))
+        workers = int(os.environ.get('PYTEST_XDIST_WORKER_COUNT', '1'))
+        if len(items) > 2 * workers:
+            first, rest, short = (
+                items[:workers],
+                items[workers:-workers],
+                items[-workers:],
+            )
+            pairs = [i for pair in zip(first, short, strict=True) for i in pair]
+            items[:] = [*pairs, *rest]
+
+
+def pytest_make_parametrize_id(config, val, argname):
+    """A test's name must be the same on every worker: no home path in it."""
+    home = os.environ.get('VIBE_TEST_FORCED_HOME')
+    if not home or not isinstance(val, str):
+        return None
+    shown = val.replace(str(Path(home).resolve()), '<home>')
+    shown = shown.replace(home, '<home>')
+    return shown if shown != val else None
 
 
 def pytest_collection_modifyitems(config, items):

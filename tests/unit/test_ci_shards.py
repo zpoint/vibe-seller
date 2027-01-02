@@ -55,7 +55,7 @@ def test_every_file_runs_in_exactly_one_shard(tier):
     assert [name for name, n in runs.items() if n > 1] == []
 
 
-def test_split_files_start_their_longest_test_first():
+def test_split_files_start_their_longest_test_first(monkeypatch):
     """tests/conftest.py sorts a SPLIT run by these measurements."""
     durations = json.loads(ci_shard.DURATIONS.read_text(encoding='utf-8'))
     measured = {name.split('::')[0] for name in durations['split']}
@@ -69,9 +69,14 @@ def test_split_files_start_their_longest_test_first():
 
     names = sorted(durations['split'])
     items = [SimpleNamespace(nodeid=name) for name in names]
+    monkeypatch.setenv('PYTEST_XDIST_WORKER_COUNT', '4')
     split_longest_first(items)
     seconds = [durations['split'][i.nodeid] for i in items]
-    assert seconds == sorted(seconds, reverse=True)
+    longest = sorted(seconds, reverse=True)
+    # Each of the 4 workers opens with one long and one short test.
+    assert seconds[0:8:2] == longest[:4]
+    assert seconds[1:8:2] == longest[-4:]
+    assert seconds[8:] == longest[4:-4]
 
     # Any other file in the run: the order is left alone.
     mixed = [SimpleNamespace(nodeid=n) for n in ['tests/unit/a.py::t', *names]]
