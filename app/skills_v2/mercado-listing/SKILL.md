@@ -1,6 +1,6 @@
 ---
 name: mercado-listing
-description: "Mercado Libre / Mercado Livre (美客多) listings on a Global Selling account: create products in bulk with the category spreadsheet (download, photo links, fill, upload, read the error file) or one at a time in the listing form, choose countries and Full or direct-to-consumer, set net proceeds or price, and work out why a product was rejected. Use when creating, pricing or troubleshooting Mercado listings; for a local account it is background reading only."
+description: "Mercado Libre / Mercado Livre (美客多) listings on a Global Selling account: create products in bulk with the category spreadsheet (download, photo links, fill, upload, read the error file) or one at a time in the listing form, choose countries and Full or direct-to-consumer, set net proceeds or price, edit price, stock and status in Excel, pause or reactivate, and work out why a product was rejected. Use when creating, editing, pausing, pricing or troubleshooting Mercado listings; for a local account it is background reading only."
 allowed-tools: Bash(browser-use:*)
 requires: [mercado-shared]
 ---
@@ -17,14 +17,18 @@ the steps here are for a **Global Selling** account.
 | **Spreadsheet** (default) | Anything more than one product, several countries, variations | [`references/bulk-spreadsheet.md`](references/bulk-spreadsheet.md) |
 | **Listing form** | One product, or finding out which field a rejected product fails on | [`references/listing-form.md`](references/listing-form.md) |
 
+To change, pause or reactivate what is already listed:
+[`references/edit-listings.md`](references/edit-listings.md).
+
 A product was rejected: [`references/rejections.md`](references/rejections.md).
 
 ## Before you start
 
 Have these for every product; ask once for everything that is missing:
 
-- **Barcode (GTIN: EAN, UPC…).** The spreadsheet requires a real one. Use
-  the product's own code. Never make one up or borrow another product's:
+- **Barcode (GTIN: EAN, UPC…).** The spreadsheet marks it required. For a
+  product that has none, common for a seller's own brand, use the listing
+  form and tick "My product does not have it". Use the product's own code. Never make one up or borrow another product's:
   Mercado checks it against the brand and category.
 - **Brand and model**, or `Generic` for an unbranded product. Some brands
   need proof that the seller may sell them.
@@ -55,5 +59,6 @@ they agree. Filling a spreadsheet or saving a draft needs no approval.
 - Each product appears on the Listings page (`/listings/list`) for each
   intended country, with the right price and status. The upload page's
   message is not enough.
+- An edit has been read back from the Listings page.
 - Products that were rejected are reported with the reason, never counted
   as created.

@@ -26,8 +26,12 @@ in the store's browser). The ones a seller can act on:
 not in Mercado's table. Changing the price, title, model or AI-filled
 characteristics does not clear it.
 
-If the product still fails without a named field, confirm it has a real
-barcode, check the profile page
-for unfinished email or company verification, and report the exact
+Check the barcode first: enter the product's own code, or in the listing
+form tick "My product does not have it". Confirm that the brand, photo
+and package details are those of the real product. Company details shown
+as "Not validated" on the profile page do not by themselves stop a
+listing.
+
+If it still fails, report the exact
 message and code to the person. Repeating the same submission does not
 help.

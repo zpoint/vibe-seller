@@ -25,12 +25,16 @@ Open the advertiser from this list rather than from the country picker.
 
 Opening an advertiser that has never advertised shows an introduction
 with a start button instead of campaigns. With no active listing, Mercado
-stops there and asks for one first. Its published conditions are:
+stops there and asks for one first. With an active listing, the start
+button opens a first campaign with a daily budget already filled in; the
+"Activate campaign" button on that page starts spending. Its published conditions are:
 
 - a reputation of yellow or better
 - at least 15 days on Mercado Libre
 - at least one sale for a company, ten for an individual
 - no overdue invoices
+
+Reaching the first-campaign page does not prove these are met.
 
 Read each one from the Listings, Reputation, Orders and Billing pages and
 tell the person what is missing. Leave the start button alone for this:
