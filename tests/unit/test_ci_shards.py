@@ -6,13 +6,16 @@ not match it, would leave files that no CI job runs.
 """
 
 from collections import Counter
+import json
 from pathlib import Path
 import re
+from types import SimpleNamespace
 
 import pytest
 import yaml
 
 from scripts import ci_shard
+from tests.conftest import split_longest_first
 
 pytestmark = pytest.mark.unit
 
@@ -50,3 +53,27 @@ def test_every_file_runs_in_exactly_one_shard(tier):
     assert sorted(every - runs.keys()) == []
     assert sorted(runs.keys() - every) == []
     assert [name for name, n in runs.items() if n > 1] == []
+
+
+def test_split_files_start_their_longest_test_first():
+    """tests/conftest.py sorts a SPLIT run by these measurements."""
+    durations = json.loads(ci_shard.DURATIONS.read_text(encoding='utf-8'))
+    measured = {name.split('::')[0] for name in durations['split']}
+    split = {
+        name
+        for groups in ci_shard.SPLIT.values()
+        for files in groups.values()
+        for name in files
+    }
+    assert measured == split
+
+    names = sorted(durations['split'])
+    items = [SimpleNamespace(nodeid=name) for name in names]
+    split_longest_first(items)
+    seconds = [durations['split'][i.nodeid] for i in items]
+    assert seconds == sorted(seconds, reverse=True)
+
+    # Any other file in the run: the order is left alone.
+    mixed = [SimpleNamespace(nodeid=n) for n in ['tests/unit/a.py::t', *names]]
+    split_longest_first(mixed)
+    assert [i.nodeid for i in mixed] == ['tests/unit/a.py::t', *names]

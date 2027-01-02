@@ -275,7 +275,7 @@ jobs:
           - {shard: 3, dist: loadfile --no-loadscope-reorder}
           - {shard: 4, dist: loadfile --no-loadscope-reorder}
           # Long files, split by test (scripts/ci_shard.py SPLIT).
-          - {shard: split, dist: load}
+          - {shard: split, workers: 6, dist: load --maxschedchunk 1}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -307,7 +307,7 @@ jobs:
       - name: Run workflow tests (shard ${{ matrix.shard }})
         run: >-
           uv run pytest -v --cov=app --cov-report=xml
-          -n 4 --dist ${{ matrix.dist }}
+          -n ${{ matrix.workers || 4 }} --dist ${{ matrix.dist }}
           $(python3 scripts/ci_shard.py workflow ${{ matrix.shard }} 4)
 
       - name: Upload coverage
@@ -330,9 +330,9 @@ jobs:
   # runner with its own server and built frontend. Files whose tests are
   # long and do not share state are split across workers by test (--dist
   # load / worksteal: every worker boots its own owned server); every
-  # other file stays whole on one worker (--dist loadfile), longest files
-  # first (tests/conftest.py; --no-loadscope-reorder keeps that order, xdist
-  # would sort by test COUNT). The headed store-browser module needs a
+  # other file stays whole on one worker (--dist loadfile), in the order
+  # listed: long files first, so none forms the tail
+  # (--no-loadscope-reorder: xdist would sort by test COUNT). The headed store-browser module needs a
   # display and is in shard 4, under xvfb-run. Every e2e file that needs no
   # model runs here on every PR (`-m "not real_model"`); a test that needs
   # a real model carries `real_model` and runs only in the approval-gated
@@ -353,15 +353,14 @@ jobs:
             xvfb: ''
             dist: -n 4 --dist loadfile --no-loadscope-reorder
             files: >-
+              tests/e2e/test_agent_mcp_workspace.py
+              tests/e2e/test_ads_renewal_e2e.py
+              tests/e2e/test_onboarding_guide.py
               tests/e2e/test_sync_scheduler_e2e.py
-              tests/e2e/test_question_park_mock.py
-              tests/e2e/test_no_store_auto_mock.py
-              tests/e2e/test_ad_tsv_summary_mock.py
-              tests/e2e/test_ads_tool_access_mock.py
-              tests/e2e/test_agent_mcp_ops.py
-              tests/e2e/test_gws_e2e.py
-              tests/e2e/test_ads_prod_refusal_e2e.py
-              tests/e2e/test_task_mode_switch.py
+              tests/e2e/test_sync_mirror_e2e.py
+              tests/e2e/test_email_server_detection_ui.py
+              tests/e2e/test_knowledge_promotion_e2e.py
+              tests/e2e/test_browser_start_failure_mock.py
           - shard: 3
             xvfb: ''
             dist: -n 4 --dist load
@@ -372,68 +371,69 @@ jobs:
             xvfb: xvfb-run -a
             dist: -n 4 --dist loadfile --no-loadscope-reorder
             files: >-
-              tests/e2e/test_ads_consent_tab_mock.py
-              tests/e2e/test_knowledge_promotion_e2e.py
-              tests/e2e/test_turn_lifecycle_mock.py
-              tests/e2e/test_question_decline_mock.py
-              tests/e2e/test_cdp_instance_ports.py
-              tests/e2e/test_cli_port_reaches_mcp.py
-              tests/e2e/test_task_usage_ui.py
-              tests/e2e/test_parallel_worker_tabs.py
+              tests/e2e/test_custom_mcp_ui.py
               tests/e2e/test_wrapper_runtime_mock.py
+              tests/e2e/test_waiting_banner_mock.py
+              tests/e2e/test_ads_consent_tab_mock.py
+              tests/e2e/test_cdp_instance_ports.py
+              tests/e2e/test_basic_flow.py
+              tests/e2e/test_all_store.py
+              tests/e2e/test_cli_port_reaches_mcp.py
+              tests/e2e/test_task_mode_switch.py
+              tests/e2e/test_parallel_worker_tabs.py
+              tests/e2e/test_vision_image_ui.py
               tests/e2e/test_wrapper_daemon_crash_mock.py
+              tests/e2e/test_ai_setup_guide.py
           - shard: 5
             xvfb: ''
             dist: -n 4 --dist loadfile --no-loadscope-reorder
             files: >-
-              tests/e2e/test_parked_work_mock.py
-              tests/e2e/test_waiting_banner_mock.py
-              tests/e2e/test_ads_grant_lapse_mock.py
-              tests/e2e/test_wecom_expiry_ui.py
-              tests/e2e/test_email_server_detection_ui.py
-              tests/e2e/test_vision_image_ui.py
+              tests/e2e/test_update_failure_ui.py
+              tests/e2e/test_task_usage_ui.py
+              tests/e2e/test_conversation_ui.py
               tests/e2e/test_wait_gate_mock.py
-              tests/e2e/test_tripwire_mentions_mock.py
+              tests/e2e/test_wecom_expiry_ui.py
+              tests/e2e/test_ads_panel_store_check_e2e.py
+              tests/e2e/test_ads_tool_access_mock.py
+              tests/e2e/test_schedule_review_ui.py
           - shard: 6
             xvfb: ''
             dist: -n 4 --dist loadfile --no-loadscope-reorder
             files: >-
-              tests/e2e/test_sync_mirror_e2e.py
               tests/e2e/test_agent_mcp_files.py
               tests/e2e/test_agent_mcp.py
-              tests/e2e/test_turn_results_mock.py
-              tests/e2e/test_custom_mcp_ui.py
-              tests/e2e/test_workplace_expiry_ui.py
-              tests/e2e/test_guard_replay.py
+              tests/e2e/test_model_switch_ui_mock.py
               tests/e2e/test_submit_read_once_mock.py
-              tests/e2e/test_onboarding_guide.py
+              tests/e2e/test_turn_results_mock.py
+              tests/e2e/test_agent_mcp_ops.py
+              tests/e2e/test_ads_grant_lapse_mock.py
+              tests/e2e/test_guard_replay.py
           - shard: 7
             xvfb: ''
             dist: -n 4 --dist loadfile --no-loadscope-reorder
             files: >-
-              tests/e2e/test_ads_renewal_e2e.py
-              tests/e2e/test_update_failure_ui.py
-              tests/e2e/test_schedule_review_ui.py
-              tests/e2e/test_conversation_ui.py
-              tests/e2e/test_agent_mcp_workspace.py
-              tests/e2e/test_ai_setup_guide.py
-              tests/e2e/test_ads_skill_refresh_e2e.py
-              tests/e2e/test_browser_start_failure_mock.py
-              tests/e2e/test_create_task_dialog.py
+              tests/e2e/test_agent_mcp_schedules.py
+              tests/e2e/test_ad_tsv_summary_mock.py
+              tests/e2e/test_parked_work_mock.py
+              tests/e2e/test_no_store_auto_mock.py
+              tests/e2e/test_question_decline_mock.py
+              tests/e2e/test_ads_prod_refusal_e2e.py
+              tests/e2e/test_workplace_cli_e2e.py
           - shard: 8
             xvfb: ''
             dist: -n 4 --dist loadfile --no-loadscope-reorder
             files: >-
-              tests/e2e/test_plan_approval_mock.py
+              tests/e2e/test_question_park_mock.py
               tests/e2e/test_ads_workspace_flow_mock.py
-              tests/e2e/test_ads_panel_store_check_e2e.py
-              tests/e2e/test_agent_mcp_schedules.py
-              tests/e2e/test_woken_plan_mock.py
-              tests/e2e/test_workplace_cli_e2e.py
+              tests/e2e/test_plan_approval_mock.py
+              tests/e2e/test_create_task_dialog.py
+              tests/e2e/test_gws_e2e.py
+              tests/e2e/test_turn_lifecycle_mock.py
               tests/e2e/test_workspace_file_ops_mock.py
-              tests/e2e/test_model_switch_ui_mock.py
-              tests/e2e/test_all_store.py
-              tests/e2e/test_basic_flow.py
+              tests/e2e/test_woken_plan_mock.py
+              tests/e2e/test_tripwire_mentions_mock.py
+              tests/e2e/test_workplace_expiry_ui.py
+              tests/e2e/test_ads_skill_refresh_e2e.py
           # Each test runs once per chat platform, and a platform has a
           # server of its own. worksteal cuts the collection into one
           # contiguous part per worker: four workers, one platform each.
@@ -621,6 +621,9 @@ jobs:
           # So the browser-start-failure e2e can assert the
           # terminal-stop line in the server's own log.
           MOCK_SERVER_LOG: logs/mock_server_stdout.log
+          # Run the files in the order listed above. durations.json is
+          # measured on the real-model job and knows few of these tests.
+          E2E_DURATIONS_FILE: none
         run: >
           ${{ matrix.xvfb }} uv run pytest --e2e -v --log-cli-level=INFO
           -m "not real_model"
@@ -663,7 +666,7 @@ jobs:
         include:
           - {shard: 1, dist: -n 4 --dist loadfile --no-loadscope-reorder}
           # Long files, split by test (scripts/ci_shard.py SPLIT).
-          - {shard: split, dist: -n 4 --dist load}
+          - {shard: split, dist: -n 4 --dist load --maxschedchunk 1}
           # The sign-in script's own waits are nearly all of its time, so
           # more workers than cores.
           - {shard: sign-in, dist: -n 12 --dist load --maxschedchunk 1}

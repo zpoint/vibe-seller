@@ -168,3 +168,33 @@ class TestStaleHomeSweep:
         assert not old.exists()
         assert fresh.exists()
         assert foreign.exists()
+
+
+class TestEachWorkerHasItsOwnHome:
+    """An xdist worker inherits the controller's environment. It took the
+    controller's home with it, so all workers shared one ``VIBE_HOME`` and
+    a test of ``stop.sh --scoped`` picked another worker's process."""
+
+    def _marked(self, monkeypatch, home, owner, worker):
+        monkeypatch.setenv('VIBE_TEST_FORCED_HOME', str(home))
+        monkeypatch.setenv('VIBE_TEST_FORCED_HOME_OWNER', owner)
+        if worker:
+            monkeypatch.setenv('PYTEST_XDIST_WORKER', worker)
+        else:
+            monkeypatch.delenv('PYTEST_XDIST_WORKER', raising=False)
+        return tc.home_this_process_forced()
+
+    def test_the_controllers_home_is_not_taken(self, monkeypatch, tmp_path):
+        assert self._marked(monkeypatch, tmp_path, 'main', 'gw0') == ''
+        assert self._marked(monkeypatch, tmp_path, 'gw1', 'gw0') == ''
+
+    def test_a_second_import_reuses_the_first_ones(self, monkeypatch, tmp_path):
+        for me in ('gw0', None):
+            home = self._marked(monkeypatch, tmp_path, me or 'main', me)
+            assert home == str(tmp_path)
+
+    def test_this_run_is_in_its_own_home(self):
+        assert os.environ['VIBE_TEST_FORCED_HOME_OWNER'] == os.environ.get(
+            'PYTEST_XDIST_WORKER', 'main'
+        )
+        assert os.environ['VIBE_HOME'] == os.environ['VIBE_TEST_FORCED_HOME']

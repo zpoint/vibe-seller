@@ -11,7 +11,8 @@ list of whole files), because some tests rely on a file's ordering.
 A file that alone takes longer than a shard should is listed in SPLIT
 instead. Its group is a job of its own that hands out single TESTS
 (``--dist load``), so the tests of such a file must not rely on order or
-on each other.
+on each other. tests/conftest.py starts their longest tests first, by the
+"split" section of the same durations file.
 
 The durations in scripts/ci_test_durations.json are seconds per test
 file from a green CI run; a file the map does not name yet (a new test
@@ -48,8 +49,6 @@ SPLIT = {
     'integration': {
         'split': [
             'tests/integration/test_model_switch_cli.py',
-            'tests/integration/test_wenmai_store_check.py',
-            'tests/integration/test_switch_marketplace_switcher.py',
         ],
         'sign-in': ['tests/integration/test_signin_script.py'],
     },
