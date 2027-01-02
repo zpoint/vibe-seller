@@ -135,8 +135,10 @@ jobs:
   # The tier runs as a matrix of shards (scripts/ci_shard.py splits the
   # test FILES into equal measured-duration groups, so every test still
   # runs on every PR and a file's tests stay on one worker, listed
-  # longest-first so xdist's loadfile scheduler has no slow tail); the
-  # required `backend-unit-test` check is the aggregator job below.
+  # longest-first so xdist's loadfile scheduler has no slow tail;
+  # --no-loadscope-reorder keeps that order, xdist would sort by test
+  # COUNT). `-n 4`, not `auto`: auto counts physical cores, 2 of the
+  # runner's 4. The required `backend-unit-test` check is the aggregator job below.
   backend-unit-test-shards:
     needs: bundle-pins
     strategy:
@@ -175,7 +177,7 @@ jobs:
       - name: Run unit tests (shard ${{ matrix.shard }}/5)
         run: >-
           uv run pytest -v --cov=app --cov-report=xml
-          -n auto --dist loadfile
+          -n 4 --dist loadfile --no-loadscope-reorder
           $(python3 scripts/ci_shard.py unit ${{ matrix.shard }} 5)
 
       - name: Upload coverage
@@ -240,7 +242,7 @@ jobs:
       # windows-real test skipping on windows-latest cannot hide.
       - name: Workplace CLI + Windows app-locator tests on ${{ matrix.os }}
         run: >-
-          uv run pytest -v -rs -n auto --dist load
+          uv run pytest -v -rs -n 4 --dist load
           tests/unit/test_cli_integrations_core.py
           tests/unit/test_cli_integrations_login.py
           tests/unit/test_cli_integrations_gws.py
@@ -267,7 +269,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        include:
+          - {shard: 1, dist: loadfile --no-loadscope-reorder}
+          - {shard: 2, dist: loadfile --no-loadscope-reorder}
+          - {shard: 3, dist: loadfile --no-loadscope-reorder}
+          - {shard: 4, dist: loadfile --no-loadscope-reorder}
+          # Long files, split by test (scripts/ci_shard.py SPLIT).
+          - {shard: split, dist: load}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -296,10 +304,10 @@ jobs:
           git config --local user.email "ci@vibe-seller.test"
           git config --local user.name "CI Bot"
 
-      - name: Run workflow tests (shard ${{ matrix.shard }}/4)
+      - name: Run workflow tests (shard ${{ matrix.shard }})
         run: >-
           uv run pytest -v --cov=app --cov-report=xml
-          -n 4 --dist loadfile
+          -n 4 --dist ${{ matrix.dist }}
           $(python3 scripts/ci_shard.py workflow ${{ matrix.shard }} 4)
 
       - name: Upload coverage
@@ -319,18 +327,17 @@ jobs:
         run: exit 1
 
   # The mock-CLI e2e suite runs as a matrix of shards, each on its own
-  # runner with its own server and built frontend. The slowest single
-  # file (the schedule-draft lifecycle, ~93 s of work, owning its
-  # server) is shard 1 and is split across workers by test (--dist load:
-  # every worker boots its own owned server); every other file stays
-  # whole on one worker (--dist loadfile), longest files first in each
-  # shard so the last file cannot form the tail. The headed
-  # store-browser module needs a display and shares shard 4 under
-  # xvfb-run. Every e2e file that needs no model runs here on every
-  # PR (`-m "not real_model"`); a test that needs a real model carries
-  # `real_model` and runs only in the approval-gated e2e-test job.
-  # tests/unit/test_e2e_tiers.py holds every e2e file to one of the two.
-  # The required `e2e-mock-cli` check is the aggregator below.
+  # runner with its own server and built frontend. Files whose tests are
+  # long and do not share state are split across workers by test (--dist
+  # load / worksteal: every worker boots its own owned server); every
+  # other file stays whole on one worker (--dist loadfile), longest files
+  # first (tests/conftest.py; --no-loadscope-reorder keeps that order, xdist
+  # would sort by test COUNT). The headed store-browser module needs a
+  # display and is in shard 4, under xvfb-run. Every e2e file that needs no
+  # model runs here on every PR (`-m "not real_model"`); a test that needs
+  # a real model carries `real_model` and runs only in the approval-gated
+  # e2e-test job. tests/unit/test_e2e_tiers.py holds every e2e file to one
+  # of the two. The required `e2e-mock-cli` check is the aggregator below.
   e2e-mock-cli-shards:
     needs: bundle-pins
     strategy:
@@ -340,21 +347,32 @@ jobs:
           - shard: 1
             xvfb: ''
             dist: -n 2 --dist load
-            files: tests/e2e/test_schedule_draft_lifecycle_mock.py
+            files: >-
+              tests/e2e/test_schedule_draft_lifecycle_mock.py
           - shard: 2
             xvfb: ''
-            dist: -n 2 --dist load
-            files: tests/e2e/test_schedule_draft_mock.py
+            dist: -n 4 --dist loadfile --no-loadscope-reorder
+            files: >-
+              tests/e2e/test_sync_scheduler_e2e.py
+              tests/e2e/test_question_park_mock.py
+              tests/e2e/test_no_store_auto_mock.py
+              tests/e2e/test_ad_tsv_summary_mock.py
+              tests/e2e/test_ads_tool_access_mock.py
+              tests/e2e/test_agent_mcp_ops.py
+              tests/e2e/test_gws_e2e.py
+              tests/e2e/test_ads_prod_refusal_e2e.py
+              tests/e2e/test_task_mode_switch.py
           - shard: 3
             xvfb: ''
-            dist: -n 2 --dist load
-            files: tests/e2e/test_turn_files_mock.py
+            dist: -n 4 --dist load
+            files: >-
+              tests/e2e/test_turn_files_mock.py
+              tests/e2e/test_schedule_draft_mock.py
           - shard: 4
             xvfb: xvfb-run -a
-            dist: -n 4 --dist loadfile
+            dist: -n 4 --dist loadfile --no-loadscope-reorder
             files: >-
               tests/e2e/test_ads_consent_tab_mock.py
-              tests/e2e/test_agent_mcp_files.py
               tests/e2e/test_knowledge_promotion_e2e.py
               tests/e2e/test_turn_lifecycle_mock.py
               tests/e2e/test_question_decline_mock.py
@@ -366,71 +384,64 @@ jobs:
               tests/e2e/test_wrapper_daemon_crash_mock.py
           - shard: 5
             xvfb: ''
-            dist: -n 4 --dist loadfile
+            dist: -n 4 --dist loadfile --no-loadscope-reorder
             files: >-
-              tests/e2e/test_ads_renewal_e2e.py
+              tests/e2e/test_parked_work_mock.py
+              tests/e2e/test_waiting_banner_mock.py
               tests/e2e/test_ads_grant_lapse_mock.py
-              tests/e2e/test_schedule_review_ui.py
               tests/e2e/test_wecom_expiry_ui.py
-              tests/e2e/test_agent_mcp_schedules.py
-              tests/e2e/test_turn_results_mock.py
-              tests/e2e/test_guard_replay.py
-              tests/e2e/test_workspace_file_ops_mock.py
-              tests/e2e/test_task_mode_switch.py
+              tests/e2e/test_email_server_detection_ui.py
+              tests/e2e/test_vision_image_ui.py
+              tests/e2e/test_wait_gate_mock.py
+              tests/e2e/test_tripwire_mentions_mock.py
           - shard: 6
             xvfb: ''
-            dist: -n 4 --dist loadfile
-            files: >-
-              tests/e2e/test_agent_mcp.py
-              tests/e2e/test_question_park_mock.py
-              tests/e2e/test_woken_plan_mock.py
-              tests/e2e/test_plan_approval_mock.py
-              tests/e2e/test_conversation_ui.py
-              tests/e2e/test_ad_tsv_summary_mock.py
-              tests/e2e/test_workplace_expiry_ui.py
-              tests/e2e/test_agent_mcp_ops.py
-              tests/e2e/test_custom_mcp_ui.py
-              tests/e2e/test_tripwire_mentions_mock.py
-          - shard: 7
-            xvfb: ''
-            dist: -n 4 --dist loadfile
-            files: >-
-              tests/e2e/test_waiting_banner_mock.py
-              tests/e2e/test_update_failure_ui.py
-              tests/e2e/test_email_server_detection_ui.py
-              tests/e2e/test_parked_work_mock.py
-              tests/e2e/test_no_store_auto_mock.py
-              tests/e2e/test_browser_start_failure_mock.py
-              tests/e2e/test_agent_mcp_workspace.py
-              tests/e2e/test_create_task_dialog.py
-              tests/e2e/test_submit_read_once_mock.py
-              tests/e2e/test_model_switch_ui_mock.py
-          - shard: 8
-            xvfb: ''
-            dist: -n 4 --dist loadfile
+            dist: -n 4 --dist loadfile --no-loadscope-reorder
             files: >-
               tests/e2e/test_sync_mirror_e2e.py
-              tests/e2e/test_sync_scheduler_e2e.py
-              tests/e2e/test_ads_panel_store_check_e2e.py
-              tests/e2e/test_workplace_cli_e2e.py
-              tests/e2e/test_vision_image_ui.py
-              tests/e2e/test_gws_e2e.py
-              tests/e2e/test_ads_skill_refresh_e2e.py
+              tests/e2e/test_agent_mcp_files.py
+              tests/e2e/test_agent_mcp.py
+              tests/e2e/test_turn_results_mock.py
+              tests/e2e/test_custom_mcp_ui.py
+              tests/e2e/test_workplace_expiry_ui.py
+              tests/e2e/test_guard_replay.py
+              tests/e2e/test_submit_read_once_mock.py
+              tests/e2e/test_onboarding_guide.py
+          - shard: 7
+            xvfb: ''
+            dist: -n 4 --dist loadfile --no-loadscope-reorder
+            files: >-
+              tests/e2e/test_ads_renewal_e2e.py
+              tests/e2e/test_update_failure_ui.py
+              tests/e2e/test_schedule_review_ui.py
+              tests/e2e/test_conversation_ui.py
+              tests/e2e/test_agent_mcp_workspace.py
               tests/e2e/test_ai_setup_guide.py
-              tests/e2e/test_ads_prod_refusal_e2e.py
+              tests/e2e/test_ads_skill_refresh_e2e.py
+              tests/e2e/test_browser_start_failure_mock.py
+              tests/e2e/test_create_task_dialog.py
+          - shard: 8
+            xvfb: ''
+            dist: -n 4 --dist loadfile --no-loadscope-reorder
+            files: >-
+              tests/e2e/test_plan_approval_mock.py
+              tests/e2e/test_ads_workspace_flow_mock.py
+              tests/e2e/test_ads_panel_store_check_e2e.py
+              tests/e2e/test_agent_mcp_schedules.py
+              tests/e2e/test_woken_plan_mock.py
+              tests/e2e/test_workplace_cli_e2e.py
+              tests/e2e/test_workspace_file_ops_mock.py
+              tests/e2e/test_model_switch_ui_mock.py
               tests/e2e/test_all_store.py
               tests/e2e/test_basic_flow.py
-              tests/e2e/test_onboarding_guide.py
-              tests/e2e/test_wait_gate_mock.py
-              tests/e2e/test_ads_workspace_flow_mock.py
-              tests/e2e/test_ads_tool_access_mock.py
-          # Four platform servers in turn (one per stand-in), about
-          # 4.5 min: a shard of its own so the 8-minute step guard is
-          # not spent beside another worker's files.
+          # Each test runs once per chat platform, and a platform has a
+          # server of its own. worksteal cuts the collection into one
+          # contiguous part per worker: four workers, one platform each.
           - shard: 9
             xvfb: ''
-            dist: -n 1 --dist loadfile
-            files: tests/e2e/test_chatbot_platforms_mock.py
+            dist: -n 4 --dist worksteal
+            files: >-
+              tests/e2e/test_chatbot_platforms_mock.py
     runs-on: ubuntu-latest
     # The hang guard lives on the TEST step below. A job-wide 10 minutes
     # also had to absorb `playwright install --with-deps`, whose apt fetch
@@ -596,9 +607,9 @@ jobs:
           exit 1
 
       - name: Run mock CLI E2E tests (shard ${{ matrix.shard }}/9)
-        # A hung turn shows up here. Shard 1 is one file split over two
-        # workers (--dist load), the rest are whole files per worker
-        # (--dist loadfile: a module that owns its server boots it once).
+        # A hung turn shows up here. See the matrix for which shards split
+        # by test and which keep a file on one worker (--dist loadfile: a
+        # module that owns its server boots it once).
         # A module that changes server-wide state (auth switch, settings)
         # owns its server (tests/e2e/own_server.py), never the shared one
         # below. Shard 4 runs under xvfb-run for the headed store-browser
@@ -649,7 +660,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        include:
+          - {shard: 1, dist: -n 4 --dist loadfile --no-loadscope-reorder}
+          # Long files, split by test (scripts/ci_shard.py SPLIT).
+          - {shard: split, dist: -n 4 --dist load}
+          # The sign-in script's own waits are nearly all of its time, so
+          # more workers than cores.
+          - {shard: sign-in, dist: -n 12 --dist load --maxschedchunk 1}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -701,10 +718,10 @@ jobs:
           cat /tmp/claude.log
           exit "$rc"
 
-      - name: Run integration tests (shard ${{ matrix.shard }}/2)
+      - name: Run integration tests (shard ${{ matrix.shard }})
         run: >-
-          uv run pytest -v -n auto --dist loadfile
-          $(python3 scripts/ci_shard.py integration ${{ matrix.shard }} 2)
+          uv run pytest -v ${{ matrix.dist }}
+          $(python3 scripts/ci_shard.py integration ${{ matrix.shard }} 1)
 
   integration-test:
     needs: integration-test-shards
