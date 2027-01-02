@@ -641,6 +641,9 @@ async def proxy(monkeypatch):
     )
     monkeypatch.setattr(ads_consent_tab, 'WATCH_SECONDS', 0.05)
     yield fake
+    # The tab first: a server waits out its timeout (25 s here) for a
+    # connection that is still open.
+    await ads_consent_tab.close_all()
     await runner.cleanup()
 
 

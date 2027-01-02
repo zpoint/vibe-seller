@@ -52,6 +52,12 @@ env:
   # Compile the dependencies once at install, on all cores. Without it the
   # first import does it on one, before the first test starts.
   UV_COMPILE_BYTECODE: '1'
+  # What scripts/resolve_bundle_pins.py reads: the pair the caller bundles,
+  # else the last stable release's. Each free job resolves it for itself
+  # (about a second) instead of waiting for a job that does.
+  BUNDLE_CLAUDE_VERSION: ${{ inputs.claude_version || vars.BUNDLE_CLAUDE_VERSION }}
+  BUNDLE_PLAYWRIGHT_VERSION: ${{ inputs.playwright_version || vars.BUNDLE_PLAYWRIGHT_VERSION }}
+  BUNDLE_FULL_UPGRADE: ${{ inputs.full_upgrade && 'true' || vars.BUNDLE_FULL_UPGRADE }}
 
 jobs:
   # The Claude Code CLI and Chromium (via Playwright) the browser and
@@ -70,10 +76,6 @@ jobs:
       - uses: actions/checkout@v6
       - name: Resolve
         id: pins
-        env:
-          BUNDLE_CLAUDE_VERSION: ${{ inputs.claude_version || vars.BUNDLE_CLAUDE_VERSION }}
-          BUNDLE_PLAYWRIGHT_VERSION: ${{ inputs.playwright_version || vars.BUNDLE_PLAYWRIGHT_VERSION }}
-          BUNDLE_FULL_UPGRADE: ${{ inputs.full_upgrade && 'true' || vars.BUNDLE_FULL_UPGRADE }}
         run: python3 scripts/resolve_bundle_pins.py
 
   pre-commit:
@@ -145,7 +147,6 @@ jobs:
   # COUNT). `-n 4`, not `auto`: auto counts physical cores, 2 of the
   # runner's 4. The required `backend-unit-test` check is the aggregator job below.
   backend-unit-test-shards:
-    needs: bundle-pins
     strategy:
       fail-fast: false
       matrix:
@@ -170,18 +171,27 @@ jobs:
       - name: Create virtual environment
         run: uv venv
 
+      # Resolving stamps the versions into the tree; a unit test pins that
+      # the repository itself says "latest", so the tree is put back.
+      - name: Resolve the bundled Playwright
+        id: pins
+        shell: bash
+        run: |
+          uv run --no-project python scripts/resolve_bundle_pins.py
+          git checkout -- .
+
       # No browser install needed. The Playwright package is the bundled
       # one, named in the install rather than stamped into the tree:
       # a unit test pins that the repository itself says "latest".
       - name: Install dependencies
         env:
-          PLAYWRIGHT_VERSION: ${{ needs.bundle-pins.outputs.playwright }}
+          PLAYWRIGHT_VERSION: ${{ steps.pins.outputs.playwright }}
         run: |
           uv pip install -e ".[dev]" "playwright==$PLAYWRIGHT_VERSION"
 
       - name: Run unit tests (shard ${{ matrix.shard }}/5)
         run: >-
-          uv run pytest -v --cov=app --cov-report=xml
+          uv run pytest -v --durations=8 --cov=app --cov-report=xml
           -n 4 --dist loadfile --no-loadscope-reorder
           $(python3 scripts/ci_shard.py unit ${{ matrix.shard }} 5)
 
@@ -206,7 +216,6 @@ jobs:
   # Windows too, prove each runs there, read its signed-out state and
   # build its skills (Linux runs the same in integration-test below).
   cli-integrations-os:
-    needs: bundle-pins
     strategy:
       fail-fast: false
       matrix:
@@ -226,11 +235,20 @@ jobs:
       - name: Create virtual environment
         run: uv venv
 
+      # Resolving stamps the versions into the tree; a unit test pins that
+      # the repository itself says "latest", so the tree is put back.
+      - name: Resolve the bundled Playwright
+        id: pins
+        shell: bash
+        run: |
+          uv run --no-project python scripts/resolve_bundle_pins.py
+          git checkout -- .
+
       - name: Install dependencies
         # bash on Windows too: the version comes from the environment.
         shell: bash
         env:
-          PLAYWRIGHT_VERSION: ${{ needs.bundle-pins.outputs.playwright }}
+          PLAYWRIGHT_VERSION: ${{ steps.pins.outputs.playwright }}
         run: uv pip install -e ".[dev]" "playwright==$PLAYWRIGHT_VERSION"
 
       # lsof and ports behave differently on macOS, and the Linux tiers
@@ -270,7 +288,6 @@ jobs:
         run: uv run pytest -v tests/unit/test_stop_sh.py
 
   workflow-test-shards:
-    needs: bundle-pins
     strategy:
       fail-fast: false
       matrix:
@@ -296,11 +313,20 @@ jobs:
       - name: Create virtual environment
         run: uv venv
 
+      # Resolving stamps the versions into the tree; a unit test pins that
+      # the repository itself says "latest", so the tree is put back.
+      - name: Resolve the bundled Playwright
+        id: pins
+        shell: bash
+        run: |
+          uv run --no-project python scripts/resolve_bundle_pins.py
+          git checkout -- .
+
       # No browser install needed; the Playwright package is the bundled
       # one (see backend-unit-test).
       - name: Install dependencies
         env:
-          PLAYWRIGHT_VERSION: ${{ needs.bundle-pins.outputs.playwright }}
+          PLAYWRIGHT_VERSION: ${{ steps.pins.outputs.playwright }}
         run: |
           uv pip install -e ".[dev]" "playwright==$PLAYWRIGHT_VERSION"
 
@@ -311,7 +337,7 @@ jobs:
 
       - name: Run workflow tests (shard ${{ matrix.shard }})
         run: >-
-          uv run pytest -v --cov=app --cov-report=xml
+          uv run pytest -v --durations=8 --cov=app --cov-report=xml
           -n ${{ matrix.workers || 4 }} --dist ${{ matrix.dist }}
           $(python3 scripts/ci_shard.py workflow ${{ matrix.shard }} 4)
 
@@ -344,7 +370,6 @@ jobs:
   # e2e-test job. tests/unit/test_e2e_tiers.py holds every e2e file to one
   # of the two. The required `e2e-mock-cli` check is the aggregator below.
   e2e-mock-cli-shards:
-    needs: bundle-pins
     strategy:
       fail-fast: false
       matrix:
@@ -358,13 +383,14 @@ jobs:
             xvfb: ''
             dist: -n 4 --dist loadfile --no-loadscope-reorder
             files: >-
-              tests/e2e/test_parked_work_mock.py
+              tests/e2e/test_waiting_banner_mock.py
+              tests/e2e/test_sync_scheduler_e2e.py
               tests/e2e/test_sync_mirror_e2e.py
-              tests/e2e/test_woken_plan_mock.py
+              tests/e2e/test_vision_image_ui.py
+              tests/e2e/test_workspace_file_ops_mock.py
+              tests/e2e/test_task_mode_switch.py
               tests/e2e/test_ads_renewal_e2e.py
-              tests/e2e/test_turn_lifecycle_mock.py
-              tests/e2e/test_email_server_detection_ui.py
-              tests/e2e/test_onboarding_guide.py
+              tests/e2e/test_custom_mcp_ui.py
           - shard: 3
             xvfb: ''
             dist: -n 4 --dist load
@@ -375,68 +401,71 @@ jobs:
             xvfb: xvfb-run -a
             dist: -n 4 --dist loadfile --no-loadscope-reorder
             files: >-
-              tests/e2e/test_wrapper_runtime_mock.py
-              tests/e2e/test_wrapper_daemon_crash_mock.py
-              tests/e2e/test_waiting_banner_mock.py
               tests/e2e/test_ads_consent_tab_mock.py
+              tests/e2e/test_ads_skill_refresh_e2e.py
               tests/e2e/test_cdp_instance_ports.py
-              tests/e2e/test_submit_read_once_mock.py
-              tests/e2e/test_agent_mcp_ops.py
-              tests/e2e/test_task_usage_ui.py
-              tests/e2e/test_all_store.py
               tests/e2e/test_parallel_worker_tabs.py
-              tests/e2e/test_ads_prod_refusal_e2e.py
-              tests/e2e/test_create_task_dialog.py
-              tests/e2e/test_ads_tool_access_mock.py
               tests/e2e/test_agent_mcp_workspace.py
+              tests/e2e/test_wrapper_daemon_crash_mock.py
+              tests/e2e/test_wrapper_runtime_mock.py
           - shard: 5
             xvfb: ''
             dist: -n 4 --dist loadfile --no-loadscope-reorder
             files: >-
-              tests/e2e/test_cli_port_reaches_mcp.py
-              tests/e2e/test_sync_scheduler_e2e.py
-              tests/e2e/test_question_decline_mock.py
-              tests/e2e/test_workplace_expiry_ui.py
-              tests/e2e/test_gws_e2e.py
-              tests/e2e/test_schedule_review_ui.py
+              tests/e2e/test_create_task_dialog.py
               tests/e2e/test_update_failure_ui.py
-              tests/e2e/test_custom_mcp_ui.py
-              tests/e2e/test_wait_gate_mock.py
-              tests/e2e/test_workplace_cli_e2e.py
+              tests/e2e/test_no_store_auto_mock.py
+              tests/e2e/test_browser_start_failure_mock.py
+              tests/e2e/test_agent_mcp_files.py
           - shard: 6
             xvfb: ''
             dist: -n 4 --dist loadfile --no-loadscope-reorder
             files: >-
-              tests/e2e/test_browser_start_failure_mock.py
-              tests/e2e/test_guard_replay.py
-              tests/e2e/test_workspace_file_ops_mock.py
+              tests/e2e/test_agent_mcp_ops.py
+              tests/e2e/test_ads_panel_store_check_e2e.py
+              tests/e2e/test_ads_prod_refusal_e2e.py
               tests/e2e/test_conversation_ui.py
-              tests/e2e/test_ads_grant_lapse_mock.py
-              tests/e2e/test_tripwire_mentions_mock.py
-              tests/e2e/test_ai_setup_guide.py
-              tests/e2e/test_model_switch_ui_mock.py
+              tests/e2e/test_agent_mcp.py
+              tests/e2e/test_agent_mcp_schedules.py
+              tests/e2e/test_wecom_expiry_ui.py
+              tests/e2e/test_cli_port_reaches_mcp.py
+              tests/e2e/test_task_usage_ui.py
           - shard: 7
             xvfb: ''
             dist: -n 4 --dist loadfile --no-loadscope-reorder
             files: >-
+              tests/e2e/test_tripwire_mentions_mock.py
+              tests/e2e/test_workplace_cli_e2e.py
+              tests/e2e/test_onboarding_guide.py
+              tests/e2e/test_guard_replay.py
+              tests/e2e/test_ai_setup_guide.py
               tests/e2e/test_turn_results_mock.py
-              tests/e2e/test_ad_tsv_summary_mock.py
-              tests/e2e/test_wecom_expiry_ui.py
-              tests/e2e/test_question_park_mock.py
-              tests/e2e/test_no_store_auto_mock.py
-              tests/e2e/test_ads_panel_store_check_e2e.py
-              tests/e2e/test_agent_mcp_files.py
+              tests/e2e/test_wait_gate_mock.py
+              tests/e2e/test_turn_lifecycle_mock.py
+              tests/e2e/test_ads_grant_lapse_mock.py
+              tests/e2e/test_gws_e2e.py
+              tests/e2e/test_question_decline_mock.py
           - shard: 8
             xvfb: ''
             dist: -n 4 --dist loadfile --no-loadscope-reorder
             files: >-
-              tests/e2e/test_agent_mcp.py
               tests/e2e/test_knowledge_promotion_e2e.py
-              tests/e2e/test_ads_skill_refresh_e2e.py
+              tests/e2e/test_woken_plan_mock.py
+              tests/e2e/test_ads_tool_access_mock.py
+              tests/e2e/test_schedule_review_ui.py
               tests/e2e/test_basic_flow.py
-              tests/e2e/test_vision_image_ui.py
-              tests/e2e/test_task_mode_switch.py
-              tests/e2e/test_agent_mcp_schedules.py
+              tests/e2e/test_ad_tsv_summary_mock.py
+          - shard: 11
+            xvfb: ''
+            dist: -n 4 --dist loadfile --no-loadscope-reorder
+            files: >-
+              tests/e2e/test_email_server_detection_ui.py
+              tests/e2e/test_workplace_expiry_ui.py
+              tests/e2e/test_question_park_mock.py
+              tests/e2e/test_parked_work_mock.py
+              tests/e2e/test_model_switch_ui_mock.py
+              tests/e2e/test_all_store.py
+              tests/e2e/test_submit_read_once_mock.py
           - shard: 10
             xvfb: ''
             dist: -n 4 --dist load --maxschedchunk 1
@@ -465,9 +494,7 @@ jobs:
       # below fetches that Playwright's Chromium) the way a release
       # build does.
       - name: Use the bundled claude / Playwright
-        env:
-          BUNDLE_CLAUDE_VERSION: ${{ needs.bundle-pins.outputs.claude }}
-          BUNDLE_PLAYWRIGHT_VERSION: ${{ needs.bundle-pins.outputs.playwright }}
+        id: pins
         run: python3 scripts/resolve_bundle_pins.py
 
       - name: Setup uv
@@ -634,7 +661,7 @@ jobs:
           # measured on the real-model job and knows few of these tests.
           E2E_DURATIONS_FILE: none
         run: >
-          ${{ matrix.xvfb }} uv run pytest --e2e -v --log-cli-level=INFO
+          ${{ matrix.xvfb }} uv run pytest --e2e -v --log-cli-level=INFO --durations=8
           -m "not real_model"
           ${{ matrix.dist }}
           ${{ matrix.files }}
@@ -668,7 +695,6 @@ jobs:
         run: exit 1
 
   integration-test-shards:
-    needs: bundle-pins
     strategy:
       fail-fast: false
       matrix:
@@ -684,9 +710,7 @@ jobs:
       - uses: actions/checkout@v6
 
       - name: Use the bundled claude / Playwright
-        env:
-          BUNDLE_CLAUDE_VERSION: ${{ needs.bundle-pins.outputs.claude }}
-          BUNDLE_PLAYWRIGHT_VERSION: ${{ needs.bundle-pins.outputs.playwright }}
+        id: pins
         run: python3 scripts/resolve_bundle_pins.py
 
       - name: Setup uv
@@ -712,7 +736,7 @@ jobs:
       # CLI does not answer (same rule as install.sh).
       - name: Install Playwright browsers and Claude Code CLI
         env:
-          CLAUDE_VERSION: ${{ needs.bundle-pins.outputs.claude }}
+          CLAUDE_VERSION: ${{ steps.pins.outputs.claude }}
         run: |
           set -euo pipefail
           uv run playwright install chromium > /tmp/playwright.log 2>&1 &
@@ -732,7 +756,7 @@ jobs:
 
       - name: Run integration tests (shard ${{ matrix.shard }})
         run: >-
-          uv run pytest -v ${{ matrix.dist }}
+          uv run pytest -v --durations=8 ${{ matrix.dist }}
           $(python3 scripts/ci_shard.py integration ${{ matrix.shard }} 1)
 
   integration-test:
