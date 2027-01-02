@@ -7,6 +7,7 @@ before 打开店铺, and 智能修复 moves the store to another network line.
 """
 
 import asyncio
+from types import SimpleNamespace
 
 from aiohttp import web
 from playwright.async_api import async_playwright
@@ -19,7 +20,7 @@ from tests.integration.conftest import _free_port
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
-# ``checks``: whether the 1st, 2nd, … network check passes.
+# ``checks``: whether the 1st, 2nd, … network check passes; null never ends.
 _PAGE = """<!doctype html><meta charset=utf-8><body><script>
 const checks=@CHECKS@;window.did=[];
 function draw(state){
@@ -38,7 +39,7 @@ function draw(state){
 function check(){
   draw('检测中…');
   const ok=checks.length>1?checks.shift():checks[0];
-  setTimeout(()=>draw(ok?'检测成功':'检测失败'),200);
+  if(ok!==null)setTimeout(()=>draw(ok?'检测成功':'检测失败'),200);
 }
 check();
 </script>"""
@@ -114,4 +115,45 @@ async def test_a_failed_check_is_said_and_the_line_is_never_changed(
     assert error is not None and error.code == 'STORE_UNAVAILABLE'
     assert '网络检测没有通过' in str(error)
     assert did == ['重新检测']  # one more check, and never 智能修复
+    assert not opened
+
+
+@pytest.fixture
+def quick_polls(monkeypatch):
+    """The click loop's own 2 s pauses, shortened; nothing else."""
+    monkeypatch.setattr(
+        wenmai_cdp,
+        'asyncio',
+        SimpleNamespace(
+            sleep=lambda _s: asyncio.sleep(0.3), wait_for=asyncio.wait_for
+        ),
+    )
+
+
+async def test_a_press_that_did_not_land_is_not_the_second_check(
+    tmp_path, quick_polls, monkeypatch
+):
+    real, lost = wenmai_cdp.cdp_eval, []
+
+    async def first_press_is_lost(target, js):
+        if js == wenmai_cdp.RECHECK_JS and not lost:
+            lost.append(js)
+            return 'EVALFAIL'
+        return await real(target, js)
+
+    monkeypatch.setattr(wenmai_cdp, 'cdp_eval', first_press_is_lost)
+    error, did, opened = await _enter(tmp_path, '[false,true]')
+    assert lost and error is None
+    assert did == ['重新检测', '打开店铺']
+    assert opened
+
+
+@pytest.mark.parametrize('checks', ['[null]', '[false,null]'])
+async def test_a_check_that_never_ends_is_not_a_dead_browser(
+    tmp_path, quick_polls, checks
+):
+    error, did, opened = await _enter(tmp_path, checks)
+    assert error is not None and error.code == 'STORE_UNAVAILABLE'
+    assert '一直没有完成' in str(error)
+    assert '打开店铺' not in did and '智能修复' not in did
     assert not opened

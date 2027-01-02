@@ -108,10 +108,12 @@ MIDDLE_READY_JS = (
     "document.body.innerText.indexOf('检测失败')<0;})()"
 )
 
-# Whether the network check has ended without passing. true / false.
-CHECK_FAILED_JS = (
+# The network check: 'checking', 'failed', or '' once it lets the store be
+# opened (or the page has no 打开店铺 yet).
+CHECK_STATE_JS = (
     '(function(){' + _BUTTON_JS + "var b=btn('打开店铺');"
-    "return !!b&&b.disabled&&!!btn('重新检测');})()"
+    "if(!b||!b.disabled)return '';"
+    "return btn('重新检测')?'failed':'checking';})()"
 )
 
 # Run the check again on the same network line.
