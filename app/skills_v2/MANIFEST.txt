@@ -95,3 +95,15 @@ qianniu-ads/scripts/ads_report.py
 qianniu-ads/requirements.txt
 review-collect/gates/review_completeness_review.py
 review-collect/gates/review_output_gate.py
+mercado-shared/SKILL.md
+mercado-shared/references/global-pages.md
+mercado-shared/references/local-accounts.md
+mercado-shared/references/fulfillment-and-fees.md
+mercado-listing/SKILL.md
+mercado-listing/references/bulk-spreadsheet.md
+mercado-listing/references/listing-form.md
+mercado-listing/references/rejections.md
+mercado-listing/scripts/listing_bulk.py
+mercado-listing/requirements.txt
+mercado-ads/SKILL.md
+mercado-ads/references/campaign-model.md
