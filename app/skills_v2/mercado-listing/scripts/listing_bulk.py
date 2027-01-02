@@ -161,7 +161,7 @@ def check_row(number, row, columns):
                 print(f'note: {name}: {value!r} is a custom value')
         elif column.price and (
             isinstance(value, bool)
-            or not isinstance(value, (int, float))
+            or not isinstance(value, int | float)
             or value <= 0
         ):
             bad(name, 'must be a number above 0, in US dollars')
