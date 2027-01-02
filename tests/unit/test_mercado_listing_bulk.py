@@ -85,13 +85,16 @@ def run(*args):
         [sys.executable, str(SCRIPT), *map(str, args)],
         capture_output=True,
         text=True,
+        encoding='utf-8',
         check=False,
     )
 
 
 def fill(tmp_path, row, *, returned=False):
     spec = tmp_path / 'spec.json'
-    spec.write_text(json.dumps({'sheet': 'Spatulas', 'rows': [row]}))
+    spec.write_text(
+        json.dumps({'sheet': 'Spatulas', 'rows': [row]}), encoding='utf-8'
+    )
     source = template(tmp_path / 'in.xlsx', returned=returned)
     out = tmp_path / 'out.xlsx'
     return run('fill', source, '--spec', spec, '--out', out), out
@@ -145,7 +148,9 @@ def test_a_returned_sheet_keeps_nothing_of_the_last_upload(tmp_path):
     ws.cell(11, 9).value = 'Classic'
     book.save(source)
     spec = tmp_path / 'spec.json'
-    spec.write_text(json.dumps({'sheet': 'Spatulas', 'rows': [GOOD]}))
+    spec.write_text(
+        json.dumps({'sheet': 'Spatulas', 'rows': [GOOD]}), encoding='utf-8'
+    )
     out = tmp_path / 'out.xlsx'
     result = run('fill', source, '--spec', spec, '--out', out)
     assert result.returncode == 0, result.stderr
