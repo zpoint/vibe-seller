@@ -22,6 +22,9 @@ still exposed to another local process; CI and Linux are fully
 isolated. The band is never used by e2e, which owns its own servers.)
 """
 
+import os
+import socket
+
 BASE_ENV = 'VIBE_CDP_PROXY_BASE'
 #: First port of worker gw0's band. Above Linux's default ephemeral max
 #: (60999) and inside resolve_proxy_base's 1024-65000 range.
@@ -47,3 +50,32 @@ def worker_proxy_base(worker: str | None) -> int | None:
     if base + MAX_PORT_WALK >= 65536:
         return None
     return base
+
+
+#: Ports for servers and browsers a test starts itself: below every OS's
+#: ephemeral range, so the kernel never hands one to another process, and
+#: a slice per worker, so no two workers pick the same one.
+FREE_START = 10000
+FREE_SLICE = 400
+_next_free = 0
+
+
+def free_port() -> int:
+    """A port nothing listens on, from this worker's own slice.
+
+    Not ``bind(0)``: between that probe and the real bind the kernel can
+    give the port to any other socket on the machine.
+    """
+    global _next_free
+    digits = os.environ.get('PYTEST_XDIST_WORKER', '').removeprefix('gw')
+    start = FREE_START + int(digits or 0) * FREE_SLICE
+    for _ in range(FREE_SLICE):
+        port = start + _next_free % FREE_SLICE
+        _next_free += 1
+        with socket.socket() as probe:
+            try:
+                probe.bind(('127.0.0.1', port))
+            except OSError:
+                continue
+        return port
+    raise RuntimeError(f'no free port from {start}')

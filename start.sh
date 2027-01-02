@@ -162,7 +162,9 @@ BACKEND_PID=$!
 # become healthy" while the server is actually fine.
 HEALTH_URL="http://127.0.0.1:$PORT/api/health"
 HEALTHY=false
-for _ in $(seq 1 30); do
+# By the clock, not by attempts: one that hangs takes its full 2 s.
+_health_deadline=$((SECONDS + 30))
+while [ "$SECONDS" -lt "$_health_deadline" ]; do
     if ! kill -0 "$BACKEND_PID" 2>/dev/null; then
         break
     fi
@@ -170,7 +172,7 @@ for _ in $(seq 1 30); do
         HEALTHY=true
         break
     fi
-    sleep 1
+    sleep 0.2
 done
 
 if ! $HEALTHY; then

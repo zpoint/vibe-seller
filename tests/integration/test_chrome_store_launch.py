@@ -101,10 +101,10 @@ def _held_cdp_socket() -> tuple[socket.socket, int]:
 
     Production allocates CDP proxy ports bind-before-use and hands the
     mux the held socket (``proxy_socket`` — see ``proxy_ports``, PR C1).
-    This harness used to probe-then-release with ``_free_port()`` and
+    This harness used to probe-then-release with ``free_port()`` and
     let the mux bind the number later — the same race ``proxy_ports``
     was written to kill: ``ChromeBackend.start`` runs its own
-    ``_free_port()`` probe for Chrome's debug port in between, both
+    ``free_port()`` probe for Chrome's debug port in between, both
     probes can be handed the SAME released port, Chrome binds it first
     and the mux's listen then dies with EADDRINUSE (observed in CI).
     Holding the socket closes the window — the kernel cannot hand a

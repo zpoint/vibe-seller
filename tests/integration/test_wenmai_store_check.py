@@ -16,7 +16,7 @@ import pytest
 from app.browser.adapters import wenmai_cdp
 from app.browser.inject.client import OpenedStore
 from app.browser.inject.errors import StoreUnavailable
-from tests.integration.conftest import _free_port
+from tests.worker_ports import free_port
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
@@ -47,7 +47,7 @@ check();
 
 async def _enter(tmp_path, checks):
     """Run click_open_store on the page; (error, buttons pressed, store)."""
-    free_port = _free_port()
+    port = free_port()
     app = web.Application()
 
     async def store(_request):
@@ -68,16 +68,14 @@ async def _enter(tmp_path, checks):
     try:
         async with async_playwright() as pw:
             browser = await pw.chromium.launch(
-                args=[f'--remote-debugging-port={free_port}']
+                args=[f'--remote-debugging-port={port}']
             )
             page = await browser.new_page()
             await page.goto(page_file.as_uri())
             error = None
             try:
                 await asyncio.wait_for(
-                    wenmai_cdp.click_open_store(
-                        OpenedStore('127.0.0.1', free_port)
-                    ),
+                    wenmai_cdp.click_open_store(OpenedStore('127.0.0.1', port)),
                     20,
                 )
             except StoreUnavailable as e:

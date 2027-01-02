@@ -24,7 +24,7 @@ import pytest_asyncio
 
 from app.browser.bu_binary import resolve_harness
 from tests.integration import signin_site as s
-from tests.integration.conftest import _free_port
+from tests.worker_ports import free_port
 
 pytestmark = pytest.mark.asyncio(loop_scope='module')
 
@@ -36,7 +36,7 @@ _HELPERS = _ROOT / 'app/browser/bh_agent_helpers.py'
 @pytest_asyncio.fixture(scope='module', loop_scope='module')
 async def store_browser():
     """Chromium as the product starts it: ``navigator.webdriver`` false."""
-    port = _free_port()
+    port = free_port()
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(
             headless=True,

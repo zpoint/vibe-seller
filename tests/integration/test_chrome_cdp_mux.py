@@ -14,7 +14,6 @@ All tests use real browsers (no mocking).
 
 import asyncio
 import json
-import socket
 
 import aiohttp
 import pytest
@@ -24,14 +23,9 @@ from app.browser.cdp_mux_proxy import CDPMuxProxy
 from app.browser.chrome import PROFILES_DIR, ChromeBackend
 from tests.integration.cdp_session import CdpSession
 from tests.integration.conftest import cleanup_browser_tabs
+from tests.worker_ports import free_port
 
 SESSION_TIMEOUT = 15
-
-
-def _free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(('127.0.0.1', 0))
-        return s.getsockname()[1]
 
 
 # ------------------------------------------------------------------
@@ -130,7 +124,7 @@ async def chrome_env(_browser):
     Yields dict with proxy and ports.
     """
     debug_port = _browser
-    proxy_port = _free_port()
+    proxy_port = free_port()
     proxy = CDPMuxProxy(
         listen_port=proxy_port,
         target_port=debug_port,
@@ -173,7 +167,7 @@ async def chrome_env_with_profile(_browser):
     this one — see the integration-test failure on PR #155).
     """
     debug_port = _browser
-    proxy_port = _free_port()
+    proxy_port = free_port()
     proxy = CDPMuxProxy(
         listen_port=proxy_port,
         target_port=debug_port,
@@ -222,11 +216,11 @@ class TestChromeBackendLifecycle:
     async def test_start_and_stop(self):
         """ChromeBackend.start() launches Chrome + proxy, stop() tears down."""
         backend = ChromeBackend()
-        proxy_port = _free_port()
+        proxy_port = free_port()
         info = await backend.start({
             'proxy_port': proxy_port,
             'headless': True,
-            'store_slug': f'test-lifecycle-{_free_port()}',
+            'store_slug': f'test-lifecycle-{free_port()}',
         })
         try:
             assert info.cdp_port > 0
@@ -254,9 +248,9 @@ class TestChromeBackendLifecycle:
 
     async def test_start_creates_profile_dir(self):
         """ChromeBackend.start() creates user_data_dir for the store slug."""
-        slug = f'test-profile-{_free_port()}'
+        slug = f'test-profile-{free_port()}'
         backend = ChromeBackend()
-        proxy_port = _free_port()
+        proxy_port = free_port()
         info = await backend.start({
             'proxy_port': proxy_port,
             'headless': True,

@@ -552,10 +552,14 @@ install_uv() {
 }
 
 # Not on a pure query (--print-path, --help), and not when tests source
-# this file for its functions.
+# this file for its functions. --check-only downloads nothing and start.sh
+# runs it on every boot, so it does not time the mirrors either.
 if [[ "$PRINT_PATH" != true && "$HELP" != true \
     && "${VIBE_SELLER_INSTALL_SH_NO_MAIN:-}" != 1 ]]; then
     check_os_version
+fi
+if [[ "$PRINT_PATH" != true && "$HELP" != true && "$CHECK_ONLY" != true \
+    && "${VIBE_SELLER_INSTALL_SH_NO_MAIN:-}" != 1 ]]; then
     setup_proxy
     setup_package_sources
 fi

@@ -10,13 +10,13 @@ upstream websocket must never be sent there.
 
 import asyncio
 import json
-import socket
 
 import pytest
 import websockets
 
 from app.browser.cdp_mux_proxy import CDPMuxProxy
 from tests.integration.conftest import cleanup_browser_tabs
+from tests.worker_ports import free_port
 
 _PROXY_VARS = (
     'http_proxy',
@@ -26,12 +26,6 @@ _PROXY_VARS = (
     'HTTPS_PROXY',
     'ALL_PROXY',
 )
-
-
-def _free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(('127.0.0.1', 0))
-        return s.getsockname()[1]
 
 
 async def _remote_only_proxy(
@@ -63,7 +57,7 @@ async def test_upstream_goes_direct_with_a_proxy_in_the_env(
     for var in ('no_proxy', 'NO_PROXY'):
         monkeypatch.delenv(var, raising=False)
 
-    listen_port = _free_port()
+    listen_port = free_port()
     mux = CDPMuxProxy(
         listen_port=listen_port,
         target_port=_browser,

@@ -3,6 +3,7 @@ Shared pytest fixtures for all tests.
 """
 
 import atexit
+import json
 import os
 from pathlib import Path
 import shlex
@@ -107,6 +108,21 @@ def _sweep_stale_test_homes(max_age_s: float = 24 * 3600) -> int:
     return removed
 
 
+def home_this_process_forced() -> str:
+    """The throwaway home THIS process made, '' when it has made none.
+
+    xdist workers inherit the controller's environment, marker included.
+    Its home is not theirs: a worker that took it would share one
+    ``VIBE_HOME`` with every other worker, and whatever goes by that value
+    (``stop.sh --scoped`` reaps the leftovers of one home) would reach
+    into another worker's running test.
+    """
+    owner = os.environ.get('VIBE_TEST_FORCED_HOME_OWNER')
+    home = os.environ.get('VIBE_TEST_FORCED_HOME', '')
+    mine = owner == os.environ.get('PYTEST_XDIST_WORKER', 'main')
+    return home if mine and os.path.isdir(home) else ''
+
+
 if _E2E_RUN:
     # E2e tests drive a SEPARATELY RUNNING server. The test process
     # resolves DB/workspace/log paths through app.config, so its home
@@ -145,13 +161,14 @@ else:
     # import must reuse the home the first one forced — app.config has
     # already latched it — and must not register a second atexit
     # rmtree. The marker env var carries the value across both.
-    _FORCED_HOME = os.environ.get('VIBE_TEST_FORCED_HOME', '')
-    if _FORCED_HOME and os.path.isdir(_FORCED_HOME):
-        _TEST_HOME = _FORCED_HOME
-    else:
+    _TEST_HOME = home_this_process_forced()
+    if not _TEST_HOME:
         _sweep_stale_test_homes()
         _TEST_HOME = tempfile.mkdtemp(prefix='vibe-seller-test-home-')
         os.environ['VIBE_TEST_FORCED_HOME'] = _TEST_HOME
+        os.environ['VIBE_TEST_FORCED_HOME_OWNER'] = os.environ.get(
+            'PYTEST_XDIST_WORKER', 'main'
+        )
         atexit.register(shutil.rmtree, _TEST_HOME, ignore_errors=True)
     os.environ['VIBE_HOME'] = _TEST_HOME
 
@@ -382,6 +399,40 @@ def pytest_addoption(parser):
     )
 
 
+def split_longest_first(items):
+    """Start the longest tests first when only SPLIT files are collected.
+
+    Their CI shards hand out single tests (scripts/ci_shard.py), so a
+    40 s test that starts last is 40 s on one worker with the rest idle.
+    xdist opens by giving every worker TWO tests, so a long one is paired
+    with a short one there; after that they are drawn one at a time.
+    """
+    path = Path(__file__).parents[1] / 'scripts' / 'ci_test_durations.json'
+    known = json.loads(path.read_text(encoding='utf-8'))['split']
+    files = {name.split('::')[0] for name in known}
+    if items and all(i.nodeid.split('::')[0] in files for i in items):
+        items.sort(key=lambda i: -known.get(i.nodeid, 0))
+        workers = int(os.environ.get('PYTEST_XDIST_WORKER_COUNT', '1'))
+        if len(items) > 2 * workers:
+            first, rest, short = (
+                items[:workers],
+                items[workers:-workers],
+                items[-workers:],
+            )
+            pairs = [i for pair in zip(first, short, strict=True) for i in pair]
+            items[:] = [*pairs, *rest]
+
+
+def pytest_make_parametrize_id(config, val, argname):
+    """A test's name must be the same on every worker: no home path in it."""
+    home = os.environ.get('VIBE_TEST_FORCED_HOME')
+    if not home or not isinstance(val, str):
+        return None
+    shown = val.replace(str(Path(home).resolve()), '<home>')
+    shown = shown.replace(home, '<home>')
+    return shown if shown != val else None
+
+
 def pytest_collection_modifyitems(config, items):
     if not config.getoption('--e2e'):
         items[:] = [item for item in items if 'e2e' not in item.keywords]
@@ -403,6 +454,7 @@ def pytest_collection_modifyitems(config, items):
     # budget was measured for (tests/unit/test_schedule_sim.py).
     if config.getoption('--e2e'):
         return
+    split_longest_first(items)
     # Long-budget tests lead their worker's queue (worksteal's
     # contiguous split gives each worker at most one) AND land on
     # distinct provider keys when the map allows — two heavy

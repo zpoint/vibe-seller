@@ -1590,3 +1590,33 @@ def test_install_uv_falls_back_to_the_official_installer(tmp_path):
         'astral.sh/uv' in c
         for c in log.read_text(encoding='utf-8').splitlines()
     )
+
+
+@pytest.mark.unit
+def test_check_only_does_not_time_the_mirrors(tmp_path):
+    """start.sh runs ``install.sh --check-only`` on every boot. It installs
+    nothing, yet it timed every package mirror first: seconds per start,
+    and up to a timeout each when one is unreachable."""
+    log = tmp_path / 'curl.log'
+    curl = tmp_path / 'bin' / 'curl'
+    curl.parent.mkdir()
+    curl.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\n', encoding='utf-8')
+    curl.chmod(0o755)
+    # As on a user's machine: the suite switches mirrors off, and an index
+    # somebody chose is not timed either.
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k != 'VIBE_SELLER_MIRROR'
+        and not k.startswith(('UV_', 'PIP_', 'NPM_CONFIG_', 'npm_config_'))
+        and not k.lower().endswith('_proxy')
+    }
+    env['PATH'] = f'{curl.parent}:{env["PATH"]}'
+    subprocess.run(
+        ['bash', str(INSTALL_SH), '--check-only'],
+        env=env,
+        capture_output=True,
+        timeout=60,
+    )
+    asked = log.read_text(encoding='utf-8') if log.exists() else ''
+    assert 'http' not in asked
