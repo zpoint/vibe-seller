@@ -1,6 +1,6 @@
 ---
 title: "Feikua browser AI automation: setup guide"
-description: "Connect the Feikua browser to Vibe Seller: install it, sign in to the client, what to enter when binding a store, one account per machine, and common sign-in questions."
+description: "Connect the Feikua browser to Vibe Seller: install it, create a team account, sign in to the client, what to enter when binding a store, one account per machine, and common sign-in questions."
 ---
 
 # Feikua: Setup Guide
@@ -10,6 +10,19 @@ Feikua (飞跨浏览器) is an anti-detect browser for cross-border e-commerce (
 ## Download and install
 
 Download the client for your system from the [download page](https://www.feikua.net/download.html) and install it.
+
+## Create a team account
+
+Feikua signs members in with a team name, a username and a password. Sign in to the Feikua client with the main account and open **团队管理 → 成员管理** (team → members) on the left:
+
+1. The first time, click 「升级为团队账号」 (upgrade to a team account) and enter a team name.
+2. Click **▼** next to 「添加成员」 (add member), choose 「单个添加」 (add one), enter a name, username and sign-in password, pick a role, then click 「确认」 (confirm).
+3. On that member's row, click **授权 → 授权店铺** (authorize → stores) and tick the stores Vibe Seller should work on.
+4. Note the **team name**, **username** and **password**. You enter them when binding.
+
+!!! tip "Need more members?"
+
+    A team that has not completed identity verification can have up to 10 members. Verified teams have no limit.
 
 ## Sign in to the Feikua client
 

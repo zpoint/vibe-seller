@@ -1,6 +1,6 @@
 ---
 name: browser-harness
-description: "Drives the browser through the browser-use command, which has no subcommands (no open/click/state): you pipe Python helper code to `browser-use` in a heredoc. Covers the helper API, the per-store wrapper and its sessions, parallel workers, file uploads, and reading pages without vision. Load it before the first browser-use command in any task."
+description: "Drives the browser through the browser-use command, which has no subcommands (no open/click/state): you pipe Python helper code to `browser-use` in a heredoc. Covers the helper API, the per-store wrapper and its sessions, signing in to a website, parallel workers, file uploads, and reading pages without vision. Load it before the first browser-use command in any task."
 allowed-tools: Bash(browser-use:*)
 ---
 
@@ -124,6 +124,20 @@ next call instead of assuming where you left off.
    the official help above). If it still does not resolve, report what
    you have and hand the remaining step to the user with the exact click
    they can do.
+
+## Signing in
+
+For every website whose own skill names no other way, in every browser:
+
+```bash
+LOGIN_URL=https://seller.example.com/home browser-use < .claude/skills/browser-harness/scripts/bh_signin.py
+```
+
+It handles a password, a 2FA code and a passkey, and prints one
+`RESULT {json}` line: `ok`, or what stopped it, with what to do next in
+`reason`. Fields can look empty while they are filled, so leave that to the
+script. Chromium's own passkey window (a QR code, "use your phone or
+tablet") cannot be passed here.
 
 ## Screenshots: DOM for data, pictures for confirmation
 

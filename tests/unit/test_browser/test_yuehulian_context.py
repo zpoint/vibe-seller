@@ -43,15 +43,13 @@ def test_yuehulian_gets_antidetect_dual_browser_context():
     )
 
 
-def test_yuehulian_omits_ziniao_autofill():
-    # Auto-fill is ziniao SBP-specific; yuehulian envs are cookie-persisted.
+def test_yuehulian_omits_ziniao_knowledge():
     ctx = build_store_context(_store('yuehulian'))
     assert 'ziniao-browser.md' not in ctx
 
 
-def test_ziniao_twist_still_has_autofill_and_dual_browser():
+def test_ziniao_twist_still_has_dual_browser():
     ctx = build_store_context(_store('ziniao'))
-    assert 'ziniao-browser.md' in ctx
     assert '## Browser Routing Rules' in ctx
 
 

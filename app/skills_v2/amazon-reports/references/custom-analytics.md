@@ -111,7 +111,7 @@ store's downloads folder your store context names.
 `CA_START`/`CA_END` to keep the tile's default (YTD); `CA_EXPORT=0` only
 reads the tile. It prints one `RESULT {json}` line: `ok`, `marketplace`
 (`ue_mid`), `tile`, `period`, `totals`, `empty`, `exported`, `file`.
-`needs` names the stop: `signin` (run `amazon-shared`'s `bh_signin.py`),
+`needs` names the stop: `signin` (run `browser-harness`'s `bh_signin.py`),
 `range` (refused range — at most 92 days), `chart_tile`, `no_tile`,
 `loading` (run it again), `download`. Move `metric-data.xlsx` out of the downloads dir before the
 next export (SKILL.md, Downloads) — every export has that name.

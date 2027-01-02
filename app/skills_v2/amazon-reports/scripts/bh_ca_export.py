@@ -197,7 +197,7 @@ if '/ap/signin' in _href or '/ap/mfa' in _href:
     out['url'] = _href
     _finish(
         'signin',
-        'signed out -- run amazon-shared/scripts/bh_signin.py, '
+        'signed out -- run browser-harness/scripts/bh_signin.py, '
         'then re-run this helper',
     )
 out['marketplace'] = js('return typeof ue_mid!=="undefined"?ue_mid:null')
