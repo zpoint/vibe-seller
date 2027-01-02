@@ -21,13 +21,22 @@ import logging
 import aiohttp
 
 from app.browser.adapters.wenmai_dom import (
+    CHECK_FAILED_JS,
     CLICK_OPEN_STORE_JS,
     MIDDLE_READY_JS,
+    RECHECK_JS,
 )
 from app.browser.inject.client import OpenedStore
-from app.browser.inject.errors import CdpUnreachable
+from app.browser.inject.errors import CdpUnreachable, StoreUnavailable
 
 logger = logging.getLogger(__name__)
+
+CHECK_FAILED_TEXT = (
+    '稳卖的店铺网络检测没有通过，店铺没有打开。请在稳卖客户端里手动打开'
+    "这个店铺，确认检测通过后再试。/ Wenmai's network check did not pass, "
+    'so the store was not opened. Open the store in the Wenmai client, '
+    'make sure the check passes, then try again.'
+)
 
 
 async def click_open_store(opened: OpenedStore) -> None:
@@ -45,8 +54,14 @@ async def click_open_store(opened: OpenedStore) -> None:
     retried — "no middle page" is only concluded after the
     full budget (an early empty listing skipped the click
     entirely, seen live).
+
+    The page also checks the store's network first. A failed check is
+    run again ONCE, as a person would (the line can be up seconds
+    later); failing again raises StoreUnavailable: the browser itself
+    is fine, so closing and re-opening it would not help.
     """
     clicks = 0
+    rechecked = False
     middle: dict | None = None
     for _ in range(15):
         pages = await cdp_pages(opened)
@@ -56,6 +71,14 @@ async def click_open_store(opened: OpenedStore) -> None:
             if middle is None:
                 middle = middle_page(pages)
         if middle is not None:
+            if await cdp_eval(middle, CHECK_FAILED_JS) is True:
+                if rechecked:
+                    raise StoreUnavailable(CHECK_FAILED_TEXT)
+                rechecked = True
+                again = await cdp_eval(middle, RECHECK_JS)
+                logger.info('middlePage check failed; 重新检测 → %s', again)
+                await asyncio.sleep(2.0)
+                continue
             ready = await cdp_eval(middle, MIDDLE_READY_JS)
             if ready is True and clicks < 2:
                 clicked = await cdp_eval(middle, CLICK_OPEN_STORE_JS)
