@@ -248,6 +248,7 @@ jobs:
           tests/unit/test_browser/test_win_app_locator.py
           tests/unit/test_browser/test_win_app_locator_windows.py
           tests/unit/test_browser/test_powershell_scripts.py
+          tests/unit/test_browser/test_signin_dialog_windows.py
           tests/unit/test_browser/test_scratch_dir.py
           tests/unit/test_browser/test_lnk_file.py
           tests/unit/test_browser/test_yuehulian_win.py

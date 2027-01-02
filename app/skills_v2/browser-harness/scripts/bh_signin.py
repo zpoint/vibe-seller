@@ -33,7 +33,9 @@ is used at most once; a refused code is followed by the next one, once.
 
 import json
 import os
+from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 import threading
@@ -80,7 +82,7 @@ _SETTLED_S = 4.0  # an empty page has no sign-in step
 
 # Buttons store browsers draw, in the vendors' own words, so Chinese whatever
 # language the page is in. Hosted passkey: "使用该Passkey登录" (Ziniao, Zhanfu,
-# Wenmai, Feikua on Windows), "使用飞跨 Passkey 登录" (Feikua on macOS).
+# Wenmai). Feikua asks in a window of its own, see _press_outside.
 _USE_PASSKEY = re.compile(r'^使用.{1,8}Passkey\s*登录$', re.I)
 # The same on a page that asks for the account first (Wenmai).
 _USE_ACCOUNT = re.compile(r'^填入账号并继续$')
@@ -351,20 +353,20 @@ var ours=rows.filter(b=>named.includes(name(b))),e=ours.length===1?ours[0]:rows.
     )
 
 
-def _press_sheet():
-    """Press the same button in a macOS sheet, which is not in the page.
+def _press_outside():
+    """Press the same button in a window that is not in the page.
 
-    Only in this browser's own process: another store's window can show one
-    too. Needs the Accessibility permission for the program that runs Vibe
-    Seller; without it osascript fails and the user is asked instead.
+    Only in this browser's own process: another store's can show one too.
+    Windows: a file Vibe Seller installs. macOS: needs its Accessibility.
     """
-    if sys.platform != 'darwin':
-        return False
     try:
-        # Only the browser itself knows its process, not a page.
         own = cdp('Target.attachToBrowserTarget')['sessionId']
         found = cdp('SystemInfo.getProcessInfo', session_id=own)['processInfo']
-        pid = next(int(p['id']) for p in found if p['type'] == 'browser')
+        pid = [int(p['id']) for p in found if p['type'] == 'browser'][0]
+        own = Path(os.getenv('BH_AGENT_WORKSPACE', '-')).glob('*_window.py')
+        pressed = any(runpy.run_path(str(p))['press'](pid) for p in own)
+        if pressed or sys.platform != 'darwin':
+            return pressed
         listing = (
             'tell application "System Events"\n'
             f'repeat with p in (processes whose unix id is {pid})\n'
@@ -377,9 +379,7 @@ def _press_sheet():
         done = subprocess.run(
             ['osascript', '-e', listing], capture_output=True, timeout=10
         )
-    except (RuntimeError, LookupError, StopIteration, OSError):
-        return False
-    except subprocess.SubprocessError:
+    except (RuntimeError, LookupError, OSError, subprocess.SubprocessError):
         return False
     return done.stdout.strip() == b'pressed'
 
@@ -412,7 +412,7 @@ def _passkey(kind):
             pressed = (
                 _press_own(_USE_PASSKEY)
                 or _press_account_row()
-                or _press_sheet()
+                or _press_outside()
             )
     if not pressed:
         _see_panel()

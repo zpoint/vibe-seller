@@ -7,6 +7,7 @@ wrapper was never written.
 """
 
 import concurrent.futures
+from pathlib import Path
 import threading
 
 import pytest
@@ -43,3 +44,15 @@ def test_concurrent_installs_all_succeed(tmp_path, monkeypatch):
         wrapper_files._AGENT_HELPERS_SOURCE.read_bytes()
     )
     assert not list(workspace.glob('*.tmp')), 'a staging file was left behind'
+
+
+def test_every_passkey_window_is_installed_beside_the_helpers(
+    tmp_path, monkeypatch
+):
+    """The sign-in script finds them by ``*_window.py`` in that folder."""
+    monkeypatch.setattr(wrapper_files, 'BH_AGENT_WORKSPACE', tmp_path)
+    wrapper_files.ensure_agent_helpers()
+    installed = {p.name: p.read_bytes() for p in tmp_path.glob('*_window.py')}
+    adapters = Path(wrapper_files.__file__).with_name('adapters')
+    shipped = adapters / 'feikua_passkey_window.py'
+    assert installed == {shipped.name: shipped.read_bytes()}

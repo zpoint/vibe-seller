@@ -18,6 +18,7 @@ import urllib.request
 import uuid
 
 from playwright.async_api import async_playwright
+import psutil
 import pytest
 import pytest_asyncio
 
@@ -315,6 +316,32 @@ async def test_a_named_button_the_script_knows_by_now_is_dropped(
     assert site.submits == [('passkey', '1')]
     assert out['ok'] is True
     assert 'was not needed' in out['reason']
+
+
+async def test_a_passkey_window_outside_the_page_is_pressed(
+    store_browser, harness_dirs, tmp_path
+):
+    """The press is a file Vibe Seller installs beside its helpers.
+
+    This one answers like the vendor's window does. It gets the browser's
+    process, so that it never touches the window of another store.
+    """
+    shutil.copy(_HELPERS, tmp_path / 'agent_helpers.py')
+    (tmp_path / 'demo_passkey_window.py').write_text(
+        'from browser_harness import helpers\n'
+        'def press(pid):\n'
+        '    helpers.js(\'fetch("/ap/passkey",{method:"POST",body:"passkey=\''
+        '+str(pid)+\'"}).then(()=>location.href="/orders");return 1;\')\n'
+        '    return True\n',
+        encoding='utf-8',
+    )
+    dirs = harness_dirs[0], tmp_path
+    with s.Site(s.pages(password=s.PASSKEY)) as site:
+        out = await _sign_in(store_browser, dirs, site)
+    [(step, pid)] = site.submits
+    assert step == 'passkey'
+    assert 'type=' not in ' '.join(psutil.Process(int(pid)).cmdline())
+    assert out['ok'] is True and out['steps'] == ['passkey']
 
 
 async def test_an_unclear_passkey_list_is_left_to_the_user(
