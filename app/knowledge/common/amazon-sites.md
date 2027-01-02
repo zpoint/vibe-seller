@@ -69,7 +69,7 @@ landed on.
 | Inventory — FBA view | `/amazonsell/fba-inventory` (on NGS redirects to `/manage/fba-inventory`) |
 | Manage Orders (lands on FBA or seller-fulfilled — see below) | `/orders-v3` (NGS nav links `/amazonsell/orders/all`, which redirects to `/orders-v3?page=1`) |
 | Manage Orders — FBA | `/orders-v3/fba/all` |
-| Manage Orders — seller-fulfilled | `/orders-v3/mfn/unshipped/easyship` |
+| Manage Orders — seller-fulfilled, unshipped (Easy Ship) | `/orders-v3/mfn/unshipped/easyship` |
 | Order Details | `/orders-v3/order/{orderId}` |
 | Pricing Dashboard | `/pricing/dashboard` (NGS nav links `/pricing/health`) |
 | Add Products (search) | `/product-search` |
@@ -204,26 +204,12 @@ not open the other marketplace's domain and sign in again.
   an FBA-only store has shown "0 orders" there. Check which list loaded,
   open the list you mean by its path and confirm it by each row's
   fulfilment channel; a day's full count is the two lists added up.
-  `/orders-v3/mfn/all` opens that same default list, so it can be the
-  FBA one: read seller-fulfilled orders from the path in the table above.
-- **The FBA list has no "Unshipped" tab** (the seller-fulfilled one
-  does). Its "Pending" tab, `/orders-v3/fba/pending`, holds orders whose
-  payment is still being verified; a paid FBA order shows a payment or
-  invoice status in the list, not whether it has left. Say which number
-  you give. Pending has no date range and ignores `date-range=`: it
-  lists everything pending now.
-- **`/orders-v3/fba/all` leaves cancelled orders out.** They are only
-  under `/orders-v3/fba/canceled`, which takes the same `date-range=`.
-- **On a unified account the list is account-wide or not, depending on
-  the account**: on some it has rows from every marketplace, each with its
-  own sales-channel value (`Amazon.ae`, `Amazon.sa`, `Non-Amazon`); on
-  others only those of the marketplace the page is switched to, and the
-  FBA list's filter column is empty.
-  So count per marketplace from the rows, on every page of the list (a
-  page may hold as few as 15). Where the filter column has sales-channel
-  checkboxes, a tick narrows the list for that page view; some accounts
-  have been seen to ignore it, so check the rows. A `channel=` URL
-  parameter changes nothing.
+- **Seller-fulfilled orders have no "all" list** (`/orders-v3/mfn/all` can
+  open the FBA one). Each status tab is split by shipping mode (Easy Ship
+  / Self Ship): open the tabs' own links and add up the ones you need.
+- **The list may cover every marketplace or only the current one**, and
+  its channel filter may not work. Count from the rows' sales channel
+  (`Amazon.ae`, `Amazon.sa`, `Non-Amazon`), on every page.
 - **For a calendar day, put the window in the URL as epoch milliseconds**
   computed in the marketplace's timezone:
   `/orders-v3/fba/all?date-range=<startMs>-<endMs>`. The "last day"

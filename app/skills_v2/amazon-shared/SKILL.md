@@ -209,8 +209,7 @@ re-check on a stale session). MENA and US stores show one of:
   `button.ngstrim-nav-menu-trigger` (its `aria-label` is localized,
   "Menu" / 「菜单」); the body begins with the drawer text. The drawer's
   classic switch is an anchor to `/home?ngs_do_not_redirect_flag=1`
-  (「传统卖家平台」 / classic); the Settings menu at the top right has the
-  same link. It holds for that page only: the next plain URL is NGS again.
+  (「传统卖家平台」 / classic).
 - **Classic** — `/home?ngs_do_not_redirect_flag=1` still loads it (title
   "Amazon" / 「亚马逊」): the `navigation-hamburger-menu` web component,
   no `ngstrim-*` nav, and a "New Seller Central" link
