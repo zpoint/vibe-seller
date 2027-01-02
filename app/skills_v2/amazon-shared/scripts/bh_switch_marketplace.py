@@ -252,7 +252,7 @@ def _main():
     def _signed_out():
         out['signed_out'] = True
         _finish(
-            'signed out -- run amazon-shared/scripts/bh_signin.py, '
+            'signed out -- run browser-harness/scripts/bh_signin.py, '
             'then re-run this helper; nothing was switched.'
         )
 

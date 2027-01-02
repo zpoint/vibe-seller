@@ -392,6 +392,12 @@ FEIKUA_VENDOR = BrowserVendorSpec(
     client_path_setting='feikua_client_path',
     reopens_hand_opened=True,
     draw_while_hidden=True,
+    login_notes=(
+        'On macOS its passkey popup can be pressed only while the screen is '
+        'unlocked and Vibe Seller has the Accessibility permission. A page '
+        'saying 「该网站暂不支持访问」 is Feikua blocking that website, not a '
+        'login problem.'
+    ),
     # Store profiles, kernels and config live under ``feikua`` on both
     # systems; the main window's and the service's own data beside it.
     private_paths=(

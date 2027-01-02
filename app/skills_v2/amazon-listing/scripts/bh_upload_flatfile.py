@@ -351,7 +351,7 @@ if '/ap/signin' in _href or '/ap/mfa' in _href:
     out['signed_out'] = True
     _finish(
         f'signed out -- {HOST} redirected the upload page to sign-in. '
-        'Run amazon-shared/scripts/bh_signin.py, then re-run this '
+        'Run browser-harness/scripts/bh_signin.py, then re-run this '
         'helper; nothing was staged.'
     )
 # Fail CLOSED: without BOTH ids the helper cannot prove where the feed
@@ -516,7 +516,7 @@ if not submit:
     if any('BAD_JSON' in a for a in out['alerts']):
         _finish(
             "Amazon's page failed its own request (BAD_JSON) -- usually "
-            'the session lapsing. Run amazon-shared/scripts/bh_signin.py '
+            'the session lapsing. Run browser-harness/scripts/bh_signin.py '
             'and re-run this helper unchanged; nothing was submitted and '
             'the file is not at fault.'
         )

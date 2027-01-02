@@ -183,7 +183,7 @@ def _search(term):
         out['signed_out'] = True
         _finish(
             f'signed out -- {HOST} redirected the inventory search to the '
-            'sign-in page. Run amazon-shared/scripts/bh_signin.py, then '
+            'sign-in page. Run browser-harness/scripts/bh_signin.py, then '
             're-run this helper; nothing was read.'
         )
     rows, last, stable = {}, None, 0
