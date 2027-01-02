@@ -163,6 +163,48 @@ def test_a_returned_sheet_keeps_nothing_of_the_last_upload(tmp_path):
     assert ws.cell(9, 9).value == 'Classic'
 
 
+def refill(tmp_path, rows, prepare):
+    """Fill a returned sheet that ``prepare`` has put leftovers in."""
+    source = template(tmp_path / 'in.xlsx', returned=True)
+    book = openpyxl.load_workbook(source)
+    prepare(book['Spatulas'])
+    book.save(source)
+    spec = tmp_path / 'spec.json'
+    spec.write_text(
+        json.dumps({'sheet': 'Spatulas', 'rows': rows}), encoding='utf-8'
+    )
+    out = tmp_path / 'out.xlsx'
+    result = run('fill', source, '--spec', spec, '--out', out)
+    assert result.returncode == 0, result.stderr
+    return openpyxl.load_workbook(out)['Spatulas']
+
+
+def test_a_leftover_row_without_a_title_is_emptied(tmp_path):
+    def prepare(ws):
+        ws.cell(9, 4).value = 'OLD-SKU'
+        ws.cell(9, 8).value = 99
+
+    ws = refill(tmp_path, [GOOD], prepare)
+    assert [ws.cell(n, 4).value for n in (8, 9)] == [None, None]
+    assert [ws.cell(n, 8).value for n in (8, 9)] == [None, None]
+
+
+def test_an_empty_list_clears_a_tab_with_nothing_to_retry(tmp_path):
+    def prepare(ws):
+        ws.cell(8, 3).value = 'Old product'
+
+    ws = refill(tmp_path, [], prepare)
+    assert (ws.cell(8, 1).value, ws.cell(8, 3).value) == (None, None)
+
+
+def test_a_restored_formula_points_at_its_own_row(tmp_path):
+    def prepare(ws):
+        ws.cell(9, 4).value = '=LEN(C9)'
+
+    ws = refill(tmp_path, [GOOD], prepare)
+    assert ws.cell(8, 4).value == '=LEN(C8)'
+
+
 def test_a_blank_optional_cell_is_allowed(tmp_path):
     result, _ = fill(
         tmp_path,

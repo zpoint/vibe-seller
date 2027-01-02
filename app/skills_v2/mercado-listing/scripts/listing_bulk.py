@@ -17,6 +17,7 @@ import re
 import sys
 
 import openpyxl
+from openpyxl.formula.translate import Translator
 from openpyxl.utils import (
     column_index_from_string,
     get_column_letter,
@@ -198,6 +199,19 @@ def pick_sheet(book, wanted):
     sys.exit(f'name one tab in "sheet": {[ws.title for ws in sheets]}')
 
 
+def used(ws, number, columns):
+    """Whether a row holds anything besides formulas and default choices."""
+    if not blank(ws.cell(number, 1).value):
+        return True
+    for column in columns.values():
+        value = ws.cell(number, column.index).value
+        if column.system or blank(value) or str(value).startswith('='):
+            continue
+        if str(value) not in column.choices:
+            return True
+    return False
+
+
 def empty_products(ws, columns, count):
     """Reset used product rows, and the ``count`` rows to be written.
 
@@ -205,21 +219,24 @@ def empty_products(ws, columns, count):
     is put back to what an unused row contains: the sheet's own formulas
     and default choices.
     """
-    title = title_index(ws)
     last = max(
         (
             number
             for number in range(FIRST_DATA_ROW, ws.max_row + 1)
-            if not blank(ws.cell(number, title).value)
-            or not blank(ws.cell(number, title - 1).value)
+            if used(ws, number, columns)
         ),
         default=FIRST_DATA_ROW - 1,
     )
     last = max(last, FIRST_DATA_ROW + count - 1)
     for index in {1, *(c.index for c in columns.values())}:
-        default = ws.cell(last + 1, index).value
+        source = ws.cell(last + 1, index)
+        default = source.value
         for number in range(FIRST_DATA_ROW, last + 1):
-            ws.cell(number, index).value = default
+            cell = ws.cell(number, index)
+            cell.value = default
+            if source.data_type == 'f' and isinstance(default, str):
+                move = Translator(default, origin=source.coordinate)
+                cell.value = move.translate_formula(cell.coordinate)
 
 
 def inspect(args):
@@ -265,8 +282,8 @@ def fill(args):
     ws = pick_sheet(book, spec.get('sheet'))
     columns = read_columns(book, ws)
     rows = spec.get('rows')
-    if not rows:
-        sys.exit('the spec has no "rows"')
+    if not isinstance(rows, list):
+        sys.exit('the spec has no "rows" list; use [] to empty the tab')
     empty_products(ws, columns, len(rows))
     problems = []
     for offset, row in enumerate(rows):

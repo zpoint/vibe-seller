@@ -118,7 +118,8 @@ python3 "$S" errors "$VIBE_STORE_DOWNLOADS/<returned file>.xlsx"
 Put only the products that still need listing in the spec, corrected,
 `fill` the **returned** file with it, and upload that file. `fill`
 empties the rows left from the last upload first, and handles the extra
-column. When the message only
+column. In a file with several tabs, give a tab that needs no retry
+`"rows": []`, or its old rows are uploaded again. When the message only
 says to check the required fields, see [`rejections.md`](rejections.md).
 
 ## How the sheet is laid out
