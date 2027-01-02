@@ -795,13 +795,14 @@ registered the same way with `spec=None`.
 Reference for changing the sign-in script (`browser-harness/scripts/bh_signin.py`)
 or a vendor's `login_notes`. An agent does not get this: its context carries
 only what changes what it does. Seen in the macOS clients with placeholder
-accounts; AdsPower and HubStudio were not tried.
+accounts, and for Zhanfu, Feikua, WenMai and Yuehulian in the Windows clients
+too; AdsPower and HubStudio were not tried.
 
 | Browser | Account and password | 2FA code | Passkey |
 |---|---|---|---|
 | Ziniao | saved on the account (「账号详情」), filled | filled, panel 「紫鸟验证码服务」 | any website, popup 「使用该Passkey登录」 |
 | Zhanfu | saved in the store's settings, filled | filled, own panel | Amazon and Microsoft only, popup 「使用该 Passkey 登录」 |
-| Feikua | 「编辑店铺」 (「店铺账号」, 「店铺密码」), filled | key under 「店铺管理 → 二步验证」, filled after the store was reopened | macOS: a system sheet 「使用飞跨 Passkey 登录」 |
+| Feikua | 「编辑店铺」 (「店铺账号」, 「店铺密码」), filled | key under 「店铺管理 → 二步验证」, filled after the store was reopened | a window outside the page: a system sheet 「使用飞跨 Passkey 登录」 on macOS, a dialog 「使用该Passkey登录」 on Windows |
 | WenMai | store 「编辑」, filled | store 「更多 → 验证管理」, filled | 「更多 → passkey管理」; Amazon, Microsoft, Wise and Wish, popup 「使用该Passkey登录」 |
 | Yuehulian | saved in the store's settings, filled only on the address set there | none | any website, list `#kpxc-passkey-chooser`, one row per account |
 | BitBrowser | saved in the profile, filled | the key can be saved but no code is filled | none |
@@ -820,8 +821,13 @@ What the script has to cope with:
 - **Ziniao ignores a passkey request without `allowCredentials`.**
 - **A passkey belongs to one address**: one made on `amazon.com.au` is refused
   on `amazon.com`, although WenMai still offers it.
-- **Feikua's sheet is not in the page.** It is pressed through macOS
-  Accessibility, which sees no window while the screen is locked.
+- **Feikua's popup is not in the page.** On macOS it is pressed through
+  Accessibility, which sees no window while the screen is locked. On Windows it
+  is a window that paints itself, with no text another program can read: it is
+  found by its class (`FeikuaPasskeyLoginDialog`) and gets a click posted at the
+  button's place (`app/browser/adapters/feikua_passkey_window.py`, installed beside
+  `agent_helpers.py`). With several saved passkeys it shows one, and the script
+  cannot tell which.
 
 ## § AdsPower
 

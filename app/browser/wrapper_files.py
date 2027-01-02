@@ -91,6 +91,8 @@ WRAPPER_FORMAT_MARKER = 'vibe-seller-wrapper-format:'
 #: The source :func:`ensure_agent_helpers` installs (never imported by
 #: the server — see its docstring).
 _AGENT_HELPERS_SOURCE = Path(__file__).with_name('bh_agent_helpers.py')
+#: Where a vendor module may keep the press for its own passkey window.
+_PASSKEY_WINDOWS = Path(__file__).with_name('adapters')
 
 
 def ensure_agent_helpers() -> Path:
@@ -98,12 +100,21 @@ def ensure_agent_helpers() -> Path:
 
     Called by both wrapper writers, so the file is there (and current)
     whenever a wrapper is: the wrapper's ``BH_AGENT_WORKSPACE`` export
-    points the harness at it. Rewritten only when the content differs,
-    atomically (a running heredoc may be importing it).
+    points the harness at it. The vendors' passkey windows go beside it;
+    the sign-in script runs them from there.
     """
     BH_AGENT_WORKSPACE.mkdir(parents=True, exist_ok=True)
-    target = BH_AGENT_WORKSPACE / 'agent_helpers.py'
-    source = _AGENT_HELPERS_SOURCE.read_bytes()
+    for source in _PASSKEY_WINDOWS.glob('*_passkey_window.py'):
+        _install(source, BH_AGENT_WORKSPACE / source.name)
+    return _install(
+        _AGENT_HELPERS_SOURCE, BH_AGENT_WORKSPACE / 'agent_helpers.py'
+    )
+
+
+def _install(source_file: Path, target: Path) -> Path:
+    """Copy a file, only when the content differs, atomically (a running
+    heredoc may be importing it)."""
+    source = source_file.read_bytes()
     try:
         if target.read_bytes() == source:
             return target
