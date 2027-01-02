@@ -326,7 +326,7 @@ class FakeMiddlePageCdp:
         #: fired before this is silently dropped (the live race).
         self.ready = True
 
-    async def start(self) -> int:
+    async def start(self, port: int = 0) -> int:
         app = web.Application()
         app.router.add_get('/json/list', self._list)
         app.router.add_get('/json/version', self._version)
@@ -334,7 +334,7 @@ class FakeMiddlePageCdp:
         app.router.add_get('/devtools/browser/x', self._browser_ws)
         self.runner = web.AppRunner(app)
         await self.runner.setup()
-        site = web.TCPSite(self.runner, '127.0.0.1', 0)
+        site = web.TCPSite(self.runner, '127.0.0.1', port)
         await site.start()
         self.port = self.runner.addresses[0][1]
         return self.port

@@ -317,6 +317,49 @@ async def test_recover_wedged_env_recovers_a_dead_endpoint(api, monkeypatch):
         await cdp.stop()
 
 
+async def test_recover_wedged_env_waits_for_the_reopened_kernel(
+    api, monkeypatch
+):
+    """A kernel that was just re-opened refuses its port for a second or
+    two before it listens. That is a start, not a wedge: it must not be
+    killed (seen live: every recovery killed the healthy kernel)."""
+    cdp = FakeMiddlePageCdp()
+    await cdp.start()
+    try:
+        port = cdp.port
+        await cdp.stop()
+        api.cdp_port = port  # the re-open's port; nothing listens yet
+        client = _client(api)
+        monkeypatch.setattr(
+            client._proc,
+            'kill_kernel_by_debug_port',
+            lambda *_a: pytest.fail('a starting kernel was killed'),
+        )
+
+        late = []
+
+        async def listen_late():
+            await asyncio.sleep(1.0)
+            await cdp.start(port)
+
+        open_env = client._open_env
+
+        async def open_then_listen(ref):
+            opened = await open_env(ref)
+            late.append(asyncio.create_task(listen_late()))
+            return opened
+
+        monkeypatch.setattr(client, '_open_env', open_then_listen)
+        opened = await client.recover_wedged_env(
+            '100000000001', OpenedStore('127.0.0.1', port)
+        )
+        await asyncio.gather(*late)
+        assert opened.cdp_port == port
+        assert len(late) == 1  # opened once, not again and again
+    finally:
+        await cdp.stop()
+
+
 async def test_recover_wedged_env_dead_twice_is_cdp_unreachable(
     api, monkeypatch
 ):
