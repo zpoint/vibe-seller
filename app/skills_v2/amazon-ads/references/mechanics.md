@@ -70,12 +70,7 @@ redirects to the other), so a prefix mismatch is not a broken link.
 
 **Sign-in.** The ad console redirects through Amazon sign-in on the
 first hit of a session even when Seller Central is signed in. Follow
-`amazon-shared` § 2: it is a challenge loop (password / OTP /
-hosted passkey in whatever order Amazon picks), and Ziniao fills each
-step it has stored. Its OTP panel and passkey overlay are native
-windows, not page DOM, so coordinate-click them. If a step needs a
-credential Ziniao does not hold, ask the user with `AskUserQuestion`;
-never type or store a credential yourself.
+`amazon-shared` § 2.
 
 **Entity ids.** A store's ad console can sit on a different Amazon
 account from its Seller Central (different email and entity id — see

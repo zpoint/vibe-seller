@@ -13,6 +13,7 @@ from app.ai.unseen_images import agent_note, profile_model, unseen_images
 from app.browser.base import antidetect_display_name, is_antidetect
 from app.browser.bookmarks import read_bookmarks, read_ziniao_bookmarks
 from app.browser.downloads import store_downloads_dir
+from app.browser.vendors import vendor_spec
 from app.browser.worker_slots import max_worker_slots
 from app.config import BROWSER_USE_BIN_DIR
 from app.database import async_session
@@ -278,14 +279,14 @@ def build_store_context(
         ctx += f'\nThis task targets platform: {task_platform}'
         if task_country:
             ctx += f', country: {task_country}'
-    if backend == 'ziniao':
-        # The auto-fill behaviour and the login flow are shipped
-        # knowledge (knowledge/project/common/ziniao-browser.md), read
-        # when a login page appears — not repeated in every prompt.
+    spec = vendor_spec(backend)
+    if spec and spec.login_notes:
+        ctx += '\nSigning in with this browser: ' + spec.login_notes
+    if is_antidetect(backend):
         ctx += (
-            '\n\nZiniao auto-fills saved logins and OTP codes, and a filled '
-            'field can look empty: before any login, read '
-            '`knowledge/project/common/ziniao-browser.md`.'
+            '\nWhen the user has to sign in, there is a second way beside '
+            'doing it by hand: they can sync the cookies of an account that '
+            "is signed in (an administrator's, say) in this browser's client."
         )
 
     # Inject bookmarks as initial context.

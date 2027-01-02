@@ -775,7 +775,9 @@ the PR otherwise):
 1. Create the vendor module (`app/browser/adapters/myvendor.py`):
    the `InjectClient` implementation, the `BrowserBackend` subclass, and
    the `BrowserVendorSpec` (display names, credential fields, docs
-   links, `client_factory`; see `vendors.py` above).
+   links, `client_factory`; see `vendors.py` above). Set `login_notes`
+   only when the browser behaves differently on a sign-in page in a way
+   the agent must know (it fills in no 2FA code, say).
 2. Register it in `builtin_plugin.py` (or a private plugin's
    `install()`): `ctx.register_browser_backend('myvendor', MyBackend,
    MYVENDOR_SPEC)`.
@@ -787,6 +789,39 @@ The generic routes (`routers/browser_vendors.py`), the generic picker
 the install locator all pick the vendor up from the registry. A plain
 (non-vendor) engine backend is still `BrowserBackend` from `base.py`,
 registered the same way with `spec=None`.
+
+## How each browser handles a website's login
+
+Reference for changing the sign-in script (`browser-harness/scripts/bh_signin.py`)
+or a vendor's `login_notes`. An agent does not get this: its context carries
+only what changes what it does. Seen in the macOS clients with placeholder
+accounts; AdsPower and HubStudio were not tried.
+
+| Browser | Account and password | 2FA code | Passkey |
+|---|---|---|---|
+| Ziniao | saved on the account (「账号详情」), filled | filled, panel 「紫鸟验证码服务」 | any website, popup 「使用该Passkey登录」 |
+| Zhanfu | saved in the store's settings, filled | filled, own panel | Amazon and Microsoft only, popup 「使用该 Passkey 登录」 |
+| Feikua | 「编辑店铺」 (「店铺账号」, 「店铺密码」), filled | key under 「店铺管理 → 二步验证」, filled after the store was reopened | macOS: a system sheet 「使用飞跨 Passkey 登录」 |
+| WenMai | store 「编辑」, filled | store 「更多 → 验证管理」, filled | 「更多 → passkey管理」; Amazon, Microsoft, Wise and Wish, popup 「使用该Passkey登录」 |
+| Yuehulian | saved in the store's settings, filled only on the address set there | none | any website, list `#kpxc-passkey-chooser`, one row per account |
+| BitBrowser | saved in the profile, filled | the key can be saved but no code is filled | none |
+
+What the script has to cope with:
+
+- **A filled field can read as empty.** Yuehulian and BitBrowser fill the way
+  Chrome does: the page gets the value only after a real click.
+- **Codes arrive digit by digit**, slowest in a covered window, and can expire
+  on the way. 「重新获取验证码」 in the panel brings the next one.
+- **Popups can sit in a closed shadow root**, out of reach for page JS, and
+  ignore a press without a mouse move before it.
+- **A hidden page** (locked screen, covered window) draws no frames, and a
+  mouse move is answered only with the next one. In Feikua focus emulation
+  stops helping after a navigation.
+- **Ziniao ignores a passkey request without `allowCredentials`.**
+- **A passkey belongs to one address**: one made on `amazon.com.au` is refused
+  on `amazon.com`, although WenMai still offers it.
+- **Feikua's sheet is not in the page.** It is pressed through macOS
+  Accessibility, which sees no window while the screen is locked.
 
 ## § AdsPower
 

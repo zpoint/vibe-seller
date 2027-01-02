@@ -1,6 +1,5 @@
 amazon-shared/SKILL.md
 amazon-shared/references/case-lobby-and-compliance.md
-amazon-shared/scripts/bh_signin.py
 amazon-shared/scripts/bh_switch_marketplace.py
 amazon-ads/SKILL.md
 amazon-ads/references/mechanics.md
@@ -63,6 +62,7 @@ review-collect/SKILL.md
 review-collect/references/output-spec.md
 review-collect/references/collect-quickref.md
 browser-harness/SKILL.md
+browser-harness/scripts/bh_signin.py
 save-skill/SKILL.md
 noon-shared/SKILL.md
 noon-shared/scripts/bh_noon_catalog.py

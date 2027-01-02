@@ -1,36 +1,24 @@
 # Ziniao Browser Behavior
 
-## Auto-fill: Passwords & 2FA
+## Auto-fill: Passwords, 2FA codes and passkeys
 
-Ziniao browser has a built-in password manager and 2FA handler. When you encounter a login page (e.g. Amazon Seller Central, Noon, etc.):
+Sign in with the browser skill's sign-in script when it has one. What
+Ziniao does on a sign-in page, for when it has not:
 
-1. **Do NOT ask the user for passwords.** Ziniao auto-fills saved credentials automatically.
-2. **Inspecting the page does NOT show auto-filled values** — input fields appear empty even when filled.
-3. **Read a field's value via browser-use** to check if it has been filled (passwords are redacted automatically).
-4. If the value is non-empty, submit: press Enter inside the field, or click the Sign-in / Submit button — do NOT re-type credentials. Re-read `location.href` after each step; if the page has not moved, try the other method (Enter in the field / the form's `requestSubmit()` / the button).
-5. For **2FA/OTP prompts**, wait 5 seconds for Ziniao to fetch and fill the code, then read the field's value to confirm, then submit the same way (Enter in the field, or the button) and confirm the URL moved.
-6. Only ask the user for credentials if reading the value confirms fields are still empty after 10+ seconds.
-
-See the browser skill for the exact commands to inspect the page,
-read a field's value, and click elements.
-
-## Example: Amazon Seller Central Login
-
-Neutral workflow (see the browser skill for exact commands):
-
-1. Navigate to `https://sellercentral.amazon.com/home` (redirects to
-   sign-in).
-2. Wait ~3s for Ziniao auto-fill.
-3. Inspect the page to find the password input.
-4. Read its value — non-empty means the password is filled.
-5. On Amazon Seller Central a click on the Sign-in button can silently
-   no-op (seen 2026-12-14): press Enter inside the password field (or
-   the form's `requestSubmit()`) first; click the button only as a
-   fallback and re-read `location.href` to confirm the page moved.
-6. On the OTP page, wait ~5s for Ziniao to fetch the OTP.
-7. Inspect the page to find the OTP input, read its value to confirm the
-   code arrived.
-8. Press Enter inside the OTP field and confirm `location.href` left `/ap/`.
+- Ziniao fills in the account and password saved for the website and never
+  submits them. A filled field can look empty when you inspect the page:
+  read the field's value to know (passwords are redacted).
+- On a 2FA page it draws its 「紫鸟验证码服务」 panel and fills the code,
+  sometimes digit by digit: the code is ready when ALL digits are in.
+- For a hosted passkey it draws a 「已托管账号Passkey」 popup after the
+  page's own passkey button was pressed; its 「使用该Passkey登录」 button
+  signs in.
+- Without the script, submit a filled field once: press Enter inside it,
+  or click the Sign-in / Submit button if the page did not move. On Amazon
+  Seller Central a click on the Sign-in button can silently no-op,
+  so Enter comes first there.
+- A field that is still empty after 20 seconds has nothing saved for this
+  website.
 
 ## Bookmarks
 

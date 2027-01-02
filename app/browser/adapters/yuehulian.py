@@ -81,6 +81,10 @@ YUEHULIAN_VENDOR = BrowserVendorSpec(
     ),
     lists_profiles=True,
     i18n_prefix='settings.yuehulian',
+    login_notes=(
+        'It fills in a login only on the website address the user set for '
+        'the store, and no 2FA code.'
+    ),
     docs={
         'setup': VendorDocsLink(
             topic='yuehulianSetup',
