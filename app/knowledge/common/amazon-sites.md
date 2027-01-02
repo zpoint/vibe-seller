@@ -69,7 +69,7 @@ landed on.
 | Inventory — FBA view | `/amazonsell/fba-inventory` (on NGS redirects to `/manage/fba-inventory`) |
 | Manage Orders (lands on FBA or seller-fulfilled — see below) | `/orders-v3` (NGS nav links `/amazonsell/orders/all`, which redirects to `/orders-v3?page=1`) |
 | Manage Orders — FBA | `/orders-v3/fba/all` |
-| Manage Orders — seller-fulfilled | `/orders-v3/mfn/unshipped/easyship` |
+| Manage Orders — seller-fulfilled, unshipped (Easy Ship) | `/orders-v3/mfn/unshipped/easyship` |
 | Order Details | `/orders-v3/order/{orderId}` |
 | Pricing Dashboard | `/pricing/dashboard` (NGS nav links `/pricing/health`) |
 | Add Products (search) | `/product-search` |
@@ -204,11 +204,12 @@ not open the other marketplace's domain and sign in again.
   an FBA-only store has shown "0 orders" there. Check which list loaded,
   open the list you mean by its path and confirm it by each row's
   fulfilment channel; a day's full count is the two lists added up.
-- **On a unified account the list is account-wide**: rows from every
-  marketplace, each with its own sales-channel value (`Amazon.ae`,
-  `Amazon.sa`, `Non-Amazon`). The channel filter checkboxes and a
-  `channel=` URL parameter have been seen to change nothing, so count
-  per marketplace from the rows.
+- **Seller-fulfilled orders have no "all" list** (`/orders-v3/mfn/all` can
+  open the FBA one). Each status tab is split by shipping mode (Easy Ship
+  / Self Ship): open the tabs' own links and add up the ones you need.
+- **The list may cover every marketplace or only the current one**, and
+  its channel filter may not work. Count from the rows' sales channel
+  (`Amazon.ae`, `Amazon.sa`, `Non-Amazon`), on every page.
 - **For a calendar day, put the window in the URL as epoch milliseconds**
   computed in the marketplace's timezone:
   `/orders-v3/fba/all?date-range=<startMs>-<endMs>`. The "last day"

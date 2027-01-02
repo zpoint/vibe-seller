@@ -259,6 +259,9 @@ def _main():
     def _session_marketplace(sso_settle=60):
         """The marketplace the SESSION renders on BASE, an ordinary page.
 
+        None when /home itself lands on the switcher: nothing is chosen
+        on this domain yet (a new session starts that way).
+
         Not off the switcher page: there ue_mid follows the URL host
         (the /ap/signin bounce page defines it too), so the gate is
         the URL leaving /ap/, not ue_mid appearing.
@@ -287,6 +290,8 @@ def _main():
         href = js('return location.href') or ''
         if '/ap/signin' in href or '/ap/mfa' in href:
             _signed_out()
+        if 'account-switcher' in href:
+            return None
         return mid_now
 
     out['marketplace'] = _session_marketplace()

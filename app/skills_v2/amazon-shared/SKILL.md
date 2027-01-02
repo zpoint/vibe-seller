@@ -136,6 +136,9 @@ and a late one can revert a domain you already verified. Never treat a
 cross-domain pin read minutes after a switch as settled; re-read the
 domain you are about to work on.
 
+After a fresh sign-in a domain may have no marketplace chosen: its pages
+redirect to the account switcher until one is. Run the helper then too.
+
 To switch, run the helper — it selects the row, confirms, and reads
 the marketplace back **on the target marketplace's own domain**:
 
